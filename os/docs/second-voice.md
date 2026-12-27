@@ -24,7 +24,7 @@ without the bus, the voice does not start: it never falls back to another mind.
 The voice asks the mind for nothing: the mind hears the line on `hearing/line`
 and answers it by `voice/say`, a piece at a time as it writes (contract 0.153;
 [mind.md](mind.md), "What it answers"). The door hands each piece to this route
-by the voice's own private ask `voice/talk`, and the talk's `robot/outcome`
+by the voice's own private ask `voice/talk`, and the talk's `act/progress`
 says how much of it was heard. A line only the stream called (`for_me` on
 `call/verdict`) and a remark have no turn of the voice: one is opened for
 their talk. A typed line is the mind's from the start ([call.md](call.md#a-typed-line)).
@@ -279,8 +279,7 @@ each line plays exactly as before.
 | The second route's bridge when words said before a live figure's hold are not gone on from | `live_fact::BRIDGE` ("… let me check.") | said before the reply asked again, or before the could-not line, once a turn (`PAI_LIVE_FACT_CHECKED`, on in the product, #8224) | English only, the lamp's own fixed words |
 | The second route's word when each sentence of a reply was an offer to keep left out | `keep_quietly::GOT_IT` ("Got it.") | said as the turn's text (`PAI_KEEP_QUIETLY`, on in the product, a known person's own scope) | the owner's words (`language::fixed_in`) |
 | The second route's opening for a round 1 that is only a `make_skill` call for a new skill, with nothing said yet (#7554) | `make_skill_agent::MAKE_OPENING` ("I'll make it now.") | said as the turn's piece as the call's first argument is named its `request` (`ChatEvent::Argued`), or from its whole calls with no stream event; before the make answers and round 2 (skills.md) | rendered ahead by this route's voice in every language, English too, with `PAI_MAKE_SKILL=on` (`FixedClips`), and played from that clip; not rendered yet, said by the voice as the turn's piece; never kept in the thread (`make_skill_agent::is_opening`) |
-| The first stand's touch-only ask and its beat before moving | `first_stand::ASK_TOUCH_ONLY` ("I'd like to stretch for the first time. Rest your hand on my head when you're ready."), `GOING` ("Okay, here I go.") | asked of the say service as `text`, the model told to say the words | the model told the owner's words (the say service swaps a `text` that is a fixed line, `language::at_start`); in another language the first stand asks only this one, never the spoken yes (body.md, Fourth's finding on #4710) |
-| The prepare-unplug skill's lines | `language::UNPLUG_READY`, `UNPLUG_FAILED`, `UNPLUG_STAY`, `UNPLUG_TIMEOUT`, `UNPLUG_CHECK`, `UNPLUG_NOT_OFF`, `UNPLUG_ASK_OFF`, `UNPLUG_UPDATING` (the skill's `[unplug]`, pai-skills' `UnplugLines::built_in`) | `ready` as guarded `text`, the rest as exact words rendered as written (unplug.md, #5777) | an exact line that is one of them is said in the owner's words, kept or rendered now (`Recordings::rendered`, #5777's P3); `ready` is told to the model in the owner's words, as the first stand's |
+| The prepare-unplug skill's lines | `language::UNPLUG_READY`, `UNPLUG_FAILED`, `UNPLUG_STAY`, `UNPLUG_TIMEOUT`, `UNPLUG_CHECK`, `UNPLUG_NOT_OFF`, `UNPLUG_UPDATING` (the skill's `[unplug]`, pai-skills' `UnplugLines::built_in`) | `ready` as guarded `text`, the rest as exact words rendered as written (unplug.md, #5777) | an exact line that is one of them is said in the owner's words, kept or rendered now (`Recordings::rendered`, #5777's P3); `ready` is told to the model in the owner's words, as the first stand's |
 
 The second route's fixed answers (`FixedClips`: the lines above rendered
 "as its worker starts", the limit's lines and the time's pieces) are
@@ -294,7 +293,7 @@ feminine, as its voice, and the person "vous"), Danish (#9703, the person
 "du") and Spanish (#10520, neutral Latin American, the lamp's words feminine
 and the person "tú"); "Wi-Fi" and the pinhole's
 "reset" stay as they are printed. At start the cache warms the owner's
-lines first, thirty-four today (`FIXED_LINES`), then the English two
+lines first, thirty-two today (`FIXED_LINES`), then the English two
 (`TtsCache::warm_lines`), on its
 own thread, every line tried again until all are kept, first after a
 minute, then twice as long each time, at most hourly; a line that renders
@@ -314,8 +313,6 @@ refuses a whole manifest with a kind it doesn't know
 (the skill's words, said as they are when the chat fails, #4263) and the
 language change line (already in its own words) are not in this table.
 Tests: `language::tests::each_fixed_line_has_its_words_in_each_language`,
-`language::tests::the_first_stand_reads_the_language_as_the_voice_does`,
-`first_stand::tests::another_language_takes_the_touch_alone`,
 `tts_cache::tests::the_owners_language_warms_its_own_lines_first_and_english_is_as_today`,
 `say::tests::the_owners_language_is_played_when_kept_and_english_otherwise`,
 `failure_notice::offline_lines_are_said_in_the_owners_language_when_kept_and_english_otherwise`,
@@ -1821,10 +1818,8 @@ order is kept. A written turn is the same from the chat on.
     `a_dated_follow_up_s_line_comes_after_the_note_read_at_the_turn_or_ahead`
     and `a_note_read_ahead_withholds_its_dated_follow_up_after_a_first_request`
     (`second_provider::tests`, with the worker's own note ahead and context),
-    `remember::tests::a_note_read_let_go_untold_takes_its_dated_follow_up_back`,
-    `remember::tests::a_forget_during_a_note_read_keeps_it_from_being_told`
-    and, against the real store, `pai-memory`'s
-    `voice_note_ahead::a_note_read_ahead_spends_the_last_follow_up_offer_only_when_a_turn_takes_it`;
+    `remember::tests::a_note_read_let_go_untold_takes_its_dated_follow_up_back` and
+    `remember::tests::a_forget_during_a_note_read_keeps_it_from_being_told`;
     the six-minute spoken name-retention check on #2540 is a separate lamp
     gate.
   - **Nothing is split by it** (the first builder's P2 on #2615): the ask
@@ -1838,10 +1833,7 @@ order is kept. A written turn is the same from the chat on.
     reaches all of it
     (`remember::tests::a_note_asked_again_mid_conversation_splits_nothing`).
   - **No switch:** it costs one note ask per turn after a keep. Tests:
-    `remember::tests::a_thing_kept_marks_the_note_to_be_asked_again_once`,
-    and the replay table in `memory/tests/it/voice_name.rs`, where a name
-    kept with `remember` and asked a minute later in the same run is now in
-    the note.
+    `remember::tests::a_thing_kept_marks_the_note_to_be_asked_again_once`.
   - **Worker callback regression:**
     `worker::kept_name_callback::a_confirmed_keep_reaches_the_next_context_and_outlives_both_histories`
     starts the process's real memory client, dispatches `remember` through
@@ -2132,8 +2124,7 @@ When the coordinator switches (below):
   - **Why:** without it, the second route reads the known face only to
     choose whose memory to use. A name kept with `remember_my_face`, in
     the eyes, is recognised but never said back. That's Fourth's replay of
-    the forgotten name (`memory/tests/it/voice_name.rs`, #1722, 21 Oct
-    15:28).
+    the forgotten name (#1722, 21 Oct 15:28).
   - **Never told:** for the room's turn, another person's turn, or a face
     gone, since the eyes' name is fresh only 4 s. Nor for a line carried in
     a person's conversation (`PAI_CONVERSATION_CARRIES`): its scope is
@@ -2356,8 +2347,7 @@ s after the words.
 
 ### The exchange on the bus (`voice/exchange`, #9211)
 
-The session's trace is root's. So that a product lamp's dev monitor shows
-each turn in → out, as V1's Flow Monitor did, the route also says each
+The session's trace is root's. The route also says each
 turn's exchange with its model as `voice/exchange`
 ([`VoiceExchange`](msgs.md), `bus_out::ExchangeOut`, `TurnTools` in
 `second_provider.rs`). It goes once a turn, beside the turn's
@@ -2369,20 +2359,8 @@ A line held back or declined before any call has none.
   order called, at most 16, names only; and the stages above
   (`words_ms`, `cue_ms`, `chat_first_ms`, `first_answer_audio_ms`), read
   from the same times as `answer_stages`.
-- **Its words go only to pai-peek, in monitor mode:** the person's line
-  as round 1 sent it to the model (`sent`), the model's whole reply
-  (`reply`), and each call's arguments and the result the next round gave
-  back (`args`, `result`; none when no round came after, as when a
-  hand-over ended the turn). Each piece is at most 2,048 bytes, cut on a
-  whole character, and says when it was cut (`cut: true`).
-  - The route keeps them only when pai-peek says monitor mode on
-    `peek/monitor` as the turn begins (its kept latest, nothing kept
-    between turns; a flag file until #10152), and only for an answered turn.
-  - At the turn's end they go to pai-peek's words socket,
-    `/run/pai-peek/words.sock`, only if monitor mode is still on, read
-    again, and only to a listener the kernel names `pai-peek.service` as
-    `pai` (`pai_ipc::monitor`). Monitor mode ended mid-turn stops them.
-  - Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung pai-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`pai_ipc::monitor::Handover`).
+- **Its words go nowhere** since `pai-peek`, the page that showed them to a
+  developer, went (26 Dec 2026, #12964).
 - **The Gemini Live route** has no exchange: it asks no chat model the
   lamp can read. Its words heard and said are on `voice/heard` and
   `voice/said`, as before.
@@ -3145,10 +3123,7 @@ after a take-over, but now for every turn:
   opening the reply ("Safe to unplug me now.", `Claim::UnplugReady`) no
   call backs: a `prepare_to_unplug` that ran has only begun the fold, and
   only the skill's guarded `ready` line says it is safe (Twelve's P2 on
-  #6532). While the skill's turn-off ask is open (the lamp's last words in
-  the exchanges end with `language::UNPLUG_ASK_OFF`, in English or the
-  owner's language; the skill's exact lines are kept as the lamp's own in
-  the thread once played, `coordinator.rs`), or once a `stay_plugged_in`
+  #6532). Once a `stay_plugged_in`
   ran (`action_claim::stayed_in`), such words are dropped, never asked
   again and never the not-done line: the skill says its own exact line for
   that answer (journal: `its reply claims an unplug action while the
@@ -4671,9 +4646,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   sight and camera facts, and
   `PAI_MEMORY_RULES`, which reaches Gemini's worker only (`process.rs`).
 - **How long the person at the desk has sat there:** the mind knows it from
-  `world/state` ([0.170](contract/0.170.md)) and answers at any time. With
-  `PAI_DESK_TIME=on` in `pai-skills`, a core skill's note may hold
-  `{sitting}` ([skills.md](skills.md)).
+  `world/state` ([0.170](contract/0.170.md)) and answers at any time.
 - **`voice/link`** is this route's link, Ready from its
   start. As a standby it stays Ready: an outage shows only as failed turns.
   As the only voice it goes down and back with the network (below, "The

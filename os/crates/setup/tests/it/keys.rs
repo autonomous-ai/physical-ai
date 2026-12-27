@@ -175,6 +175,30 @@ fn a_refused_or_unchecked_key_is_not_kept() {
     );
 }
 
+/// The hearing takes the person's Deepgram key only as it starts: kept, changed or removed, it starts again, or a key taken
+/// back would go on being used (Mirror PM on #12964, 26 Dec). No other key is the hearing's, and a refused one changes nothing.
+#[test]
+fn the_hearing_starts_again_for_the_deepgram_key_alone() {
+    let store = Store(folder("hearing"));
+    let mut works = Told(Verdict::Works, vec![]);
+    let mut refused = Told(Verdict::Refused, vec![]);
+    let hears = |asked: &str, check: &mut Told| {
+        let (_, done) = keys::answer(asked, &store, check, true);
+        done.unwrap().restart_hear
+    };
+    assert!(hears(&set("deepgram", ""), &mut works), "kept");
+    let other = r#"{"set":"deepgram","key":"dg-other-key"}"#;
+    assert!(!hears(other, &mut refused), "refused");
+    assert!(hears(other, &mut works), "changed");
+    assert!(hears(r#"{"remove":"deepgram"}"#, &mut works), "removed");
+    for asked in [&set("deepseek", ""), r#"{"remove":"deepseek"}"#] {
+        assert!(!hears(asked, &mut works), "{asked}");
+    }
+    let unit = include_str!("../../../../deploy/product/pai-hear.service");
+    assert!(unit.contains(&format!("{}/deepgram.key", keys::FOLDER)));
+    assert_eq!(keys::Unit::Hear.unit(), "pai-hear.service");
+}
+
 /// The reviewer's P3 2 on #2167: a key that worked but couldn't be written
 /// is never said as "nothing changed". Keeping DeepSeek's takes the old key
 /// away first, so the answer is `not_kept`, the lamp's own, with the old
@@ -984,13 +1008,21 @@ fn the_own_voice_keys_are_read_by_the_voice_alone() {
         }
         if text.contains("LoadCredential=own:") {
             assert!(
-                ["pai-voice.service", "own-keys-voice.conf"].contains(&name.as_str()),
+                ["pai-speak.service", "own-keys-voice.conf"].contains(&name.as_str()),
                 "{name} loads the own keys"
             );
         }
     }
     naming.sort();
-    assert_eq!(naming, ["own-keys-voice.conf", "pai-voice.service"]);
+    assert_eq!(naming, ["own-keys-voice.conf", "pai-speak.service"]);
+    // The hearing takes the one key it hears with, blank where there is none.
+    let hear = include_str!("../../../../deploy/product/pai-hear.service");
+    let file = Service::Deepgram.key_file();
+    assert!(hear.contains(&format!(
+        "SetCredential=own_{file}:\\n\nLoadCredential=own_{file}:{}/{file}\n",
+        keys::FOLDER
+    )));
+    assert_eq!(hear.matches(keys::FOLDER).count(), 1);
     let keys_unit = include_str!("../../../../deploy/product/pai-setup-keys@.service");
     assert!(keys_unit.contains("User=root\n"));
     assert!(keys_unit.contains("ConfigurationDirectoryMode=0700\n"));

@@ -2713,21 +2713,20 @@ fn no_product_file_sets_the_removed_tasks_switch() {
 }
 
 /// A made skill's code of its own (#6307, the last part of #6071) is on in
-/// the product (12 Nov, the lead's ask): `pai-voice` (the making model's
-/// brief and the yes), `pai-skills` (a made skill's `do.task` loads) and
+/// the product (12 Nov, the lead's ask): `pai-skills` (a made skill's `do.task` loads) and
 /// its manage helper (a made skill's scripts held to the cap as it is put
 /// on) each set it `on` once, and so does `pai-cloud` (its skills page
 /// loads a made skill's `do.task` as pai-skills does, 16 Nov); no product
 /// file sets it to anything else.
 #[test]
 fn the_made_scripts_switch_is_on_in_the_product() {
-    let name = pai_voice::made_skill::SCRIPTS_ENVIRONMENT;
+    let name = pai_skills::task::MADE_ENVIRONMENT;
     assert_eq!(name, "PAI_MADE_SCRIPTS");
     let switch = format!("Environment={name}=on");
     let setting = format!("{name}=");
     let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
     // Every unit whose part reads it.
-    for unit in ["pai-skills", "pai-skills-manage@", "pai-voice", "pai-cloud"] {
+    for unit in ["pai-skills", "pai-skills-manage@", "pai-cloud"] {
         let text = fs::read_to_string(product.join(format!("{unit}.service"))).unwrap();
         let lines = text.lines().filter(|line| *line == switch).count();
         assert_eq!(lines, 1, "{unit}");
@@ -2753,43 +2752,6 @@ fn setup_has_no_first_tries_switch() {
                 "{}",
                 path.display()
             );
-        }
-    }
-}
-
-/// A known face giving another name is asked, and only their yes renames
-/// it (#5485, 9 of 9 on lamp-52e6, 9 Nov): both rename switches are on in
-/// the product, and so is the name-learn fix (#7331). Only `pai-voice`
-/// reads them, which sets each `on` once, and no product file sets any of
-/// them to anything else.
-#[test]
-fn the_name_learning_switch_is_on_in_the_product() {
-    let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
-    let voice = fs::read_to_string(product.join("pai-voice.service")).unwrap();
-    assert!(
-        voice
-            .lines()
-            .any(|line| line == "Environment=PAI_NAMES=checked")
-    );
-    for (name, want) in [(
-        pai_voice::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
-        "PAI_NAME_LEARN_FIX",
-    )] {
-        assert_eq!(name, want);
-        let switch = format!("Environment={name}=on");
-        let setting = format!("{name}=");
-        assert_eq!(
-            voice.lines().filter(|line| *line == switch).count(),
-            1,
-            "{name}"
-        );
-        for entry in fs::read_dir(&product).unwrap() {
-            let path = entry.unwrap().path();
-            if let Ok(text) = fs::read_to_string(&path) {
-                for line in text.lines().filter(|line| line.contains(&setting)) {
-                    assert_eq!(line, switch, "{}", path.display());
-                }
-            }
         }
     }
 }

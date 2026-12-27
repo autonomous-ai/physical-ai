@@ -333,7 +333,7 @@ pub struct Engine {
     sudden_since: Option<u64>,
     /// The glance a sudden sound asks for in this tick, for the service to ask of `pai-act`:
     /// when the sound was heard.
-    glance: Option<u64>,
+    glance: Option<(u64, bool)>,
     clips: Vec<ClipState>,
     playout: VecDeque<VoicePlayout>,
     recent_playout: Option<RecentLevel>,
@@ -415,15 +415,16 @@ impl Engine {
         self.world.as_ref().map(|(at, view)| (*at, view))
     }
 
-    /// The glance the last tick asks for, once: when its sound was heard, and its move.
-    pub fn take_glance(&mut self) -> Option<(u64, &crate::Behaviour)> {
-        let heard = self.glance.take()?;
+    /// That it starts at a sudden sound, told once by the tick that judged so: when the sound was heard, the head's
+    /// glance, and whether the head is free for it.
+    pub fn take_glance(&mut self) -> Option<(u64, &crate::Behaviour, bool)> {
+        let (heard, head) = self.glance.take()?;
         let sudden = |clip: &&crate::Behaviour| clip.trigger == Trigger::Sudden;
         self.catalogue
             .behaviours
             .iter()
             .find(sudden)
-            .map(|clip| (heard, clip))
+            .map(|clip| (heard, clip, head))
     }
 
     pub fn new(
@@ -900,7 +901,7 @@ impl Engine {
         self.energy = level;
     }
 
-    /// Whether the privacy switch is closed, as `voice/privacy` says at a
+    /// Whether the privacy switch is closed, as `gate/senses` says at a
     /// request from the head (#711): a tap then gets no look up.
     pub fn set_privacy_muted(&mut self, muted: bool) {
         self.privacy_muted = muted;
@@ -916,9 +917,7 @@ impl Engine {
         self.set_own_held_by(held, held);
     }
 
-    /// Whether the ring may show the feeling, as the last tick that asked the
-    /// body planned the head (`glow.rs`): of a tick that asked it nothing it
-    /// says nothing.
+    /// Whether this tick may begin or renew the feeling in the ring.
     pub fn may_glow(&self) -> crate::glow::May {
         self.may_glow
     }
@@ -945,7 +944,29 @@ impl Engine {
     pub fn thinks(&self, now_us: u64) -> bool {
         self.legacy_voice.is_some_and(|(at, now)| {
             let age = std::time::Duration::from_micros(now_us.saturating_sub(at));
-            now.state == Voice::Thinking && age <= VoiceState::LASTS
+            now.on_its_face() == Voice::Thinking && age <= VoiceState::LASTS
+        })
+    }
+
+    /// Whether the lamp thinks of an answer or says it, also between two of its phrases (`voice/state`, on its face).
+    pub fn talks(&self, now_us: u64) -> bool {
+        self.legacy_voice.is_some_and(|(at, now)| {
+            let age = std::time::Duration::from_micros(now_us.saturating_sub(at));
+            matches!(now.on_its_face(), Voice::Thinking | Voice::Speaking)
+                && age <= VoiceState::LASTS
+        })
+    }
+
+    /// Whether the lamp says something, also between two of its phrases.
+    pub fn speaks(&self, now_us: u64) -> bool {
+        self.talks(now_us) && !self.thinks(now_us)
+    }
+
+    /// Whether its voice is at rest, as `voice/state` says.
+    pub fn voice_rests(&self, now_us: u64) -> bool {
+        self.legacy_voice.is_some_and(|(at, now)| {
+            let age = std::time::Duration::from_micros(now_us.saturating_sub(at));
+            now.on_its_face() == Voice::Resting && age <= VoiceState::LASTS
         })
     }
 
@@ -1563,6 +1584,8 @@ impl Engine {
     /// One requested frame. Catch-up ticks are never generated internally;
     /// skipping time skips obsolete gestures rather than playing them late.
     pub fn tick(&mut self, now_us: u64) -> Output {
+        // A fault, cancellation or stale voice can end this tick before planning.
+        self.may_glow = crate::glow::May::default();
         let _ = self.advance(now_us);
         self.sequence = match self.sequence.checked_add(1) {
             Some(value) => value,
@@ -1782,8 +1805,7 @@ impl Engine {
                 || (!clip.states.contains(&clip_mode) && !continuing)
                 || (clip.quiet_only && room != Room::Quiet)
                 || (clip.stop_when_concentrating && concentrating)
-                || (matches!(clip.trigger, Trigger::Pause | Trigger::Sudden)
-                    && (held || !joints_fresh))
+                || (clip.trigger == Trigger::Pause && (held || !joints_fresh))
             {
                 self.clips[index].started = None;
                 continue;
@@ -1898,7 +1920,8 @@ impl Engine {
                         // A move with a begin and an end is `pai-act`'s to give its turn: it is
                         // asked (`startle::ask`), never drawn into the offsets.
                         if runtime.started.take().is_some() {
-                            self.glance = Some(heard);
+                            // The ring starts with it, and where the head can't, alone.
+                            self.glance = Some((heard, !held && joints_fresh));
                         }
                     }
                     None
@@ -1933,31 +1956,31 @@ impl Engine {
         // behaviour of the catalogue shown this tick and never adds to one.
         // The feeling is an own move of the head: a hold on the lamp's own
         // moves (`GateHold::holds(Own, Move)`) gives the head back.
-        let may_feel = matches!(mode, Voice::Resting | Voice::Listening)
-            && !asleep
+        let free = !asleep
             && !held
             && !concentrating
-            && joints_fresh
             && self.interruption.is_none()
             && !self.own_moves_held;
-        // While it speaks a feeling comes in and none goes (`feeling.rs`).
-        let speaking_free = mode == Voice::Speaking
-            && !asleep
-            && !held
-            && !concentrating
-            && joints_fresh
-            && self.interruption.is_none()
-            && !self.own_moves_held;
+        let may_feel = free && matches!(mode, Voice::Resting | Voice::Listening);
+        let speaking_free = free && mode == Voice::Speaking;
         let behaviour = state.behaviours.len() > before_clips;
-        let (feeling, felt) = self
-            .feeling
-            .step(now_us, may_feel, behaviour, speaking_free);
+        // Measured joints are needed to move the head. While speaking a
+        // feeling comes in and none goes (`feeling.rs`).
+        let (feeling, felt) = self.feeling.step(
+            now_us,
+            may_feel && joints_fresh,
+            behaviour,
+            speaking_free && joints_fresh,
+        );
         offsets = add(offsets, feeling, 1.0);
-        // The ring shows it only with the head (`glow.rs`): it begins at
-        // rest as the head does, and goes on while the head may.
+        // At rest, start with the head if it can move. A missing joint
+        // report leaves the ring free to show the same feeling on its own.
         let go_on = self.enabled && (may_feel || speaking_free) && !self.own_light_held;
         self.may_glow = crate::glow::May {
-            begin: go_on && mode == Voice::Resting && !behaviour && self.feeling.shows(now_us),
+            begin: go_on
+                && mode == Voice::Resting
+                && !behaviour
+                && (!joints_fresh || self.feeling.shows(now_us)),
             go_on,
         };
         if let Some(felt) = felt {

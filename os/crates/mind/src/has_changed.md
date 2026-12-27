@@ -1,0 +1,1 @@
+A small lamp lives on a desk. You are given one thing it said there, and what it is about to say now about the same thing. Does it tell that something has changed or happened there since? Another question or another thought about it is no change. Answer with one word: yes or no.

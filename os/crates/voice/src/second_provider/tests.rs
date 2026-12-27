@@ -1591,43 +1591,6 @@ async fn the_first_words_are_said_before_the_first_sentence_ends() {
     assert_eq!(said, ["said:It is warm and sunny in Hanoi today."]);
 }
 
-/// lamp-52e6, 10 Nov, S3 (#5907): the photo's ask, a written turn the
-/// model wrote from the thread, came out as "I didn't catch that. Try once
-/// more when I stop talking.", naming neither the person nor the photo. The
-/// ask is the lamp's own line: said in its words, the chat never asked,
-/// however ready the model is with a line from before.
-#[tokio::test(start_paused = true)]
-async fn the_photo_ask_is_said_in_its_words_never_a_line_the_model_has_ready() {
-    let script = Arc::new(Script {
-        chats: Mutex::new(
-            [vec![
-                text("I didn't catch that. Try once more when I stop talking."),
-                Ok(ChatEvent::Done),
-            ]]
-            .into(),
-        ),
-        ..Script::default()
-    });
-    let (mut engine, _) = scripted(script.clone());
-    engine.submit(written(1, &crate::photo_faces::turn("Walter", None)));
-    let labels = turn_within(&mut engine, Duration::from_secs(10)).await;
-    assert_eq!(
-        said_in(&labels),
-        ["Someone added your face from a photo, as Walter. Shall I remember you?"],
-        "{labels:?}"
-    );
-    assert!(labels.contains(&"own_words:1".to_owned()), "{labels:?}");
-    assert!(script.asked.lock().unwrap().is_empty());
-}
-
-/// The words a turn's labels say.
-fn said_in(labels: &[String]) -> Vec<&str> {
-    labels
-        .iter()
-        .filter_map(|label| label.strip_prefix("said:"))
-        .collect()
-}
-
 /// A frame of the line's sound read at `at_us`.
 fn audio_at(request: u64, sequence: u64, at_us: u64) -> ProviderInput {
     ProviderInput::Audio {

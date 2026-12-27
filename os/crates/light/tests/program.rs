@@ -1,5 +1,5 @@
 //! The real `pai-light` on a bus of its own: what is asked comes out on
-//! `light/show`, a loser is told, an ask ends with one `robot/outcome`, and
+//! `light/show`, a loser is told, an ask ends with one end on `act/progress`, and
 //! killed and started again it goes on with the person's light
 //! (`docs/light.md`).
 use pai_bus::{Bus, kernel_boot_id, monotonic_us};
@@ -140,7 +140,54 @@ fn what_is_asked_is_settled_and_a_killed_one_goes_on_with_the_persons_light() {
     assert_eq!(show.request, None);
 }
 
-/// An ask with an `id` ends with one `robot/outcome`: done once its light
+/// An ask that comes after its own time, from somebody whose newer light shows: it ends by itself, and the newer light
+/// stays for all of its own time. Whoever really gives their light back names it, or no ask at all.
+#[test]
+fn a_late_ask_leaves_the_newer_light_of_its_asker() {
+    let root = tempfile::Builder::new()
+        .prefix("ll-")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut asks = bus
+        .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "skills")
+        .unwrap();
+    let mut ends = pai_ipc::act_ends::ends(&bus, "test").unwrap();
+    let _program = Program::start(root.path());
+    shown(&bus, |_| true);
+    let asked = |id: &str, colour: &str, for_us: u64| LightRequest {
+        id: Some(id.into()),
+        ..request("skill:tea", Priority::Skill, colour, for_us)
+    };
+    let late = asked("old", "red", 0);
+    let newer = asked("new", "green", 4_000_000);
+    asks.publish_json(1, &newer).unwrap();
+    shown(&bus, |show| colour(show) == Some("green"));
+    asks.publish_json(2, &late).unwrap();
+    let mut end = || {
+        let end = ends.recv(Duration::from_secs(10)).unwrap().expect("no end");
+        end.parse::<RobotOutcome>().unwrap()
+    };
+    let old = end();
+    assert_eq!(
+        (old.ask.as_str(), old.outcome, old.why.as_deref()),
+        ("old", Went::Dropped, Some("expired"))
+    );
+    // By the time in the end itself: when this reader gets to it says nothing of the light.
+    let its = end();
+    assert_eq!(its.ask, "new");
+    let time = newer.claim.until_us..newer.claim.until_us + 1_000_000;
+    assert!(time.contains(&its.at_us), "{} in {time:?}", its.at_us);
+
+    // Given back by its own name, it goes at once.
+    asks.publish_json(3, &asked("next", "blue", 20_000_000))
+        .unwrap();
+    shown(&bus, |show| colour(show) == Some("blue"));
+    asks.publish_json(4, &asked("next", "blue", 0)).unwrap();
+    shown(&bus, |show| show.request.is_none());
+}
+
+/// An ask with an `id` ends with one end on `act/progress`: done once its light
 /// was drawn and lapsed, on time and unasked, and told as the program stops.
 #[test]
 fn an_ask_ends_with_one_outcome_that_says_how_it_went() {
@@ -155,7 +202,7 @@ fn an_ask_ends_with_one_outcome_that_says_how_it_went() {
     let mut ring = bus
         .publisher_declared(LightReached::TOPIC, &LightReached::declaration(), "ring")
         .unwrap();
-    let mut outcomes = bus.subscribe(RobotOutcome::TOPIC, "test").unwrap();
+    let mut outcomes = pai_ipc::act_ends::ends(&bus, "test").unwrap();
     let mut program = Program::start(root.path());
     shown(&bus, |_| true);
     let mut next = || -> RobotOutcome {
@@ -245,10 +292,8 @@ fn on_a_scene_the_outcome_is_the_scenes_and_the_claim_the_hosts() {
         .unwrap();
     // Read on the scene's clock: to the host's, its stamps are another boot's.
     let scene = pai_light::SceneClock::new(&file, "pai-sim-scene").unwrap();
-    let mut outcomes = scene
-        .bus(Bus::new(&bus_root).unwrap())
-        .subscribe(RobotOutcome::TOPIC, "test")
-        .unwrap();
+    let read = scene.bus(Bus::new(&bus_root).unwrap());
+    let mut outcomes = pai_ipc::act_ends::ends(&read, "test").unwrap();
     let _program = Program::start_with(
         &bus_root,
         &[&flags[..], &["pai-sim-scene".as_ref()]].concat(),
@@ -291,7 +336,7 @@ fn a_light_asked_for_by_name_is_answered_when_the_ring_shows_it() {
         .unwrap();
     ring.publish_json(1, &Light::new(true, "warm", 2).unwrap())
         .unwrap();
-    let mut outcomes = bus.subscribe(RobotOutcome::TOPIC, "test").unwrap();
+    let mut outcomes = pai_ipc::act_ends::ends(&bus, "test").unwrap();
     let mut shows = bus.subscribe(LightShow::TOPIC, "ring").unwrap();
     let _program = Program::start(root.path());
     shown(&bus, |_| true);

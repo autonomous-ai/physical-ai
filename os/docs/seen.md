@@ -175,7 +175,7 @@ lamp also says once when the opt-in is turned off.
   |---|---|---|
   | The opt-in | `consent/state`'s `seen_activity`, from `pai-setup-settings.service` alone (below) | no good message (none yet, the last run out, or one that can't be read), no kept yes, or a forget came after it |
   | The opt-in said back | the said-back record (below) | the on line for the kept yes has not begun (`not_said_yet`), so no frame goes before the lamp said it would look; the default's yes under `PAI_NOTICING_BY_DEFAULT` needs no line (#7767) |
-  | The privacy is open | `voice/privacy` (`MicrophonePrivacy`) | the lease is invalid, is not permitted, or is older than 50 ms. The camera looks exactly while the microphone may listen ([eyes.md](eyes.md#when-the-camera-is-open)) |
+  | The privacy is open | `gate/senses` (`GateSenses`), from `pai-gate.service` alone | it says shut, is invalid, or is older than 1.5 s (`GateSenses::LASTS`). The camera looks exactly while the microphone may listen ([eyes.md](eyes.md#when-the-camera-is-open)) |
   | Someone is at the desk | `room/presence` (`someone`) and `humans/faces/tracked` | nobody, no face in view, or either value stale |
   | Awake | `expression/state` (`says_asleep()`, valid and enabled) | asleep, falling asleep, disabled or stale |
 
@@ -230,7 +230,7 @@ lamp also says once when the opt-in is turned off.
   (`mark.rs`) asked the ring for its red dot on `light/mark` before every
   frame and passed none until `light/mark_drawn` said it was drawn. The
   gate above was already the privacy rule: the slide open and capture not
-  muted (`voice/privacy`), so removing the mark lets through no frame the
+  muted (`gate/senses`), so removing the mark lets through no frame the
   gate would stop.
 
 - **The opt-in** (`opt_in.rs`). It is kept as room sounds and face
@@ -256,19 +256,15 @@ lamp also says once when the opt-in is turned off.
   - `--opt-in-folder`, which units from before pass, is taken and ignored,
     said once.
 - **The opt-in said back, once each way** (`said_back.rs`, phase 0's
-  seventh line with the lead's addition, 1b). When the opt-in turns on, and
-  again when it turns off, the lamp says one line, word for word, through
-  the voice's say service
-  ([speaking-first.md](speaking-first.md#asked-by-another-part-the-say-service-939)),
-  the way other parts have the lamp say something: `{"skill":"seen",
-  "text":…, "priority":6, "expires_in_ms":120000}` as a goal on the
-  voice's `voice/say` bus action (`said_back::BusSay`; its private goal
-  service takes `pai-seen.service` as `pai`), on a thread of its own so the
-  gate and the frames never wait. "Begun" is the action's feedback
-  (`{"event":"begun"}`), and any other end is its result's `outcome`.
-  `--say-socket`, which units from before pass, is taken and ignored, said
-  once, and `PAI_SAY_SOCKET` is no longer read: the private `say.sock` is no longer
-  dialled from here (the bus program data goal). The lines:
+  seventh line with the lead's addition, 1b). On a spoken yes, `pai-seen` waits
+  while `voice/now` names a line owed or being answered. Only its own disclosure
+  permits the camera to start, even after a cut, a lost voice or a restart.
+  A spoken stop still closes the gate immediately. When the opt-in turns on, and
+  again when it turns off, the lamp says one line, word for word. It is asked of `pai-act`, as every line of a part's is
+  (`from: part`, `part:seen`, [act.md](act.md), contract 0.325; `said_back::ActSays`), may wait two minutes, and is
+  asked on a thread of its own so the gate and the frames never wait. That it has begun comes on `act/progress`, and how
+  it ended otherwise on `act/progress`. `--say-socket`, which units from before pass, is taken and ignored, said once.
+  The lines:
 
   > On: I'll look now and then to see if you're eating, drinking or
   > slouching. I keep none of the pictures.
@@ -335,9 +331,9 @@ lamp also says once when the opt-in is turned off.
     reached it counts as said, and the off line follows.
   - **No frame before the on line.** The gate stays closed
     (`not_said_yet`) until the on line for the kept yes has begun. A lamp
-    with no say action never opens the gate: this fails closed by
-    design. The product unit runs as `pai`, the user the voice's
-    `voice/say` action takes `pai-seen.service` as.
+    with nobody to say it never opens the gate: this fails closed by
+    design. The product unit runs as `pai`, the user `pai-act` takes
+    `pai-seen.service` as.
   - **No posture frame before the posture line.** With posture sending,
     the on line owed is the posture line. A yes whose plain line was said
     before posture was switched on is owed the posture line once, and
@@ -530,10 +526,12 @@ that one too, aborts a burst under way.
     30 s beat goes on from that saying.
     It goes out whether or not frames do (the opt-in off, the server busy,
     the slide shut, no account given), so a skill's `[[while]] above` on a
-    timer runs on the clock as it would without this part. `seen` `{looked_s, drank, ate, break}` says which of the
+    timer runs on the clock as it would without this part. `seen` `{looked_s, watched_s, drank, ate, break}` says which of the
     three count from something seen, and for how long it has looked (contract 0.314): from the first
     burst answered since the count began, which is again after a stand-up, a forget or a start. It is
-    absent until then: so nobody reads a timer that runs from the arrival as a drink. `pai-world` tells the
+    absent until then. `watched_s` is for how many of those seconds its eyes were on them: 8.4 s for each burst that was
+    answered, so a busy or failed one, a shut slide and a pause for the heat count for nothing. A sip goes unseen between
+    two bursts, and the mind says so. So nobody reads a timer that runs from the arrival as a drink. `pai-world` tells the
     thinking and the talk by it when they last drank or ate ([world.md](world.md), `signals.desk`);
   - `humans/doing_seen` (`DoingSeen`): once for each kind newly seen, not
     seen in the burst before that answered;
@@ -1202,7 +1200,7 @@ eat/yawn readings while talking), so `humans/doing_more` is not said; `PAI_SEEN_
   that round: they hear no `seen/opt_in` yet and count no visits until it
   starts. So `humans/doing` does not run out for long when it stops.
 - **As `pai`**, in `pai-parts.slice`, `Nice=10`. That one user covers
-  what it reaches: the bus (group `pai`, the voice's `voice/say` action
+  what it reaches: the bus (group `pai`, `pai-act`'s `act/ask`
   included, which takes `pai-seen.service` as `pai`) and `camera/image`'s folder
   (`/run/pai-eyes-image`), the eyes' own user's with no group access,
   which every other part's unit has inaccessible but the voice's, whose

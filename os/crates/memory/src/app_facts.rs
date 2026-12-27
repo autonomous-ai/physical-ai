@@ -36,10 +36,10 @@ use crate::{
     store::{Day, Person},
 };
 use pai_msgs::app_fact;
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, Transaction, params};
 
 /// How far ahead of memory's clock a fact's time may be: a future time
-/// can't pass a later forget (as `linked_record`'s deed).
+/// can't pass a later forget.
 const AHEAD_MS: u64 = 5_000;
 
 impl Days {
@@ -218,6 +218,22 @@ impl Days {
         self.forget_set_aside()?;
         Ok(removed)
     }
+}
+
+/// Forget everything of `person` (or everyone's, `None`) at `now`: an
+/// app's fact told before it is refused from now on ([`Days::remember_app_fact`]).
+/// Only a known person's own, or everyone's, is marked.
+pub(crate) fn mark_forgot(tx: &Transaction<'_>, person: Option<&Person>, now: u64) -> Result<()> {
+    let who = match person {
+        None => "",
+        Some(person) if pai_msgs::known::is_person_id(person.as_str()) => person.as_str(),
+        Some(_) => return Ok(()),
+    };
+    tx.execute(
+        "INSERT INTO service_records_forgot(person,at_unix_ms) VALUES(?1,?2) ON CONFLICT(person) DO UPDATE SET at_unix_ms=max(at_unix_ms,?2)",
+        params![who, now],
+    )?;
+    Ok(())
 }
 
 #[cfg(test)]

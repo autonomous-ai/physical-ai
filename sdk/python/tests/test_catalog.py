@@ -3,6 +3,7 @@ reference names that no client may reach."""
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -44,9 +45,10 @@ def test_the_catalog_is_the_reference_but_what_stays_on_the_robot():
     named = headings("topics.md", "###")
     kept_home = named - set(TOPICS)
     assert set(TOPICS) <= named
-    # pai_msgs::STAYS_ON_THE_LAMP but robot/did (retired: no page), and the five private asks'
-    # requests and replies (mind/hear, skills/brief, skills/open, skills/turn, camera/ring).
-    assert catalog()["stays_on_the_robot"] == 26 and catalog()["two_program_only"] == 10
+    # pai_msgs::STAYS_ON_THE_LAMP but robot/did (retired: no page), and the seven private asks'
+    # requests and replies (mind/hear, skills/brief, skills/open, skills/turn, camera/ring, services/read,
+    # services/change).
+    assert catalog()["stays_on_the_robot"] == 31 and catalog()["two_program_only"] == 14
     assert len(kept_home) == catalog()["stays_on_the_robot"] + catalog()["two_program_only"]
     assert set(catalog()["services"]) == headings("services.md", "##")
 
@@ -83,9 +85,12 @@ def test_the_sim_does_not_serve_what_stays_on_the_robot(sim):
 
 
 def test_every_name_has_its_entry_in_lamp_api():
+    # Beside the catalog's, the library keeps released names that no page lists any more.
+    released = json.loads((Path(__file__).resolve().parents[2] / "reference/released.json").read_text())
     for kind, entries in (("topics", pai.api.topics), ("services", pai.api.services)):
         made = {value.name for key, value in vars(entries).items() if not key.startswith("_")}
-        assert made == set(catalog()[kind])
+        assert set(catalog()[kind]) <= made
+        assert made - set(catalog()[kind]) <= set(released[kind])
 
 
 @pytest.mark.parametrize("name", sorted(TOPICS))

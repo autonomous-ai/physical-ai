@@ -55,7 +55,7 @@ pub const MADE_HERE: &str = "here";
 pub const ADDED_FILE: &str = "file";
 
 /// What a skill written in the app in its person's own words says beside
-/// `made: here` (`pai_voice::made_skill::WRITTEN_MARK`, `written: app`):
+/// `made: here` (`crate::installed::WRITTEN_MARK`, `written: app`):
 /// shown as written there, never as one from the Store.
 pub const WRITTEN_IN: &str = "app";
 

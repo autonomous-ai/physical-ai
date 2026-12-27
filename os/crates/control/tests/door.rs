@@ -905,7 +905,7 @@ async fn a_body_lease_holds_the_body_and_the_bodys_end_is_told() {
 async fn a_look_goes_on_the_bodys_lease_and_its_end_is_the_computers_done() {
     use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _};
     let (looks, looked) = tokio::sync::mpsc::unbounded_channel();
-    let parts = pai_control::parts::Lamp::new(None, Arc::new(|_, _| {})).looking(looks);
+    let parts = pai_control::parts::Lamp::new(Arc::new(|_, _| {})).looking(looks);
     let lamp = lamp_with("body-look", Box::new(parts)).await;
     let path = lamp.dir.join("lease.sock");
     let body = tokio::net::UnixListener::bind(&path).unwrap();
@@ -988,7 +988,7 @@ async fn a_look_goes_on_the_bodys_lease_and_its_end_is_the_computers_done() {
 async fn a_waiting_look_ends_with_its_lease_and_never_goes_under_the_next() {
     use tokio::io::AsyncBufReadExt as _;
     let (looks, looked) = tokio::sync::mpsc::unbounded_channel();
-    let parts = pai_control::parts::Lamp::new(None, Arc::new(|_, _| {})).looking(looks);
+    let parts = pai_control::parts::Lamp::new(Arc::new(|_, _| {})).looking(looks);
     let lamp = lamp_with("body-look-ended", Box::new(parts)).await;
     let path = lamp.dir.join("lease.sock");
     let body = tokio::net::UnixListener::bind(&path).unwrap();
@@ -1051,7 +1051,7 @@ async fn a_waiting_look_ends_with_its_lease_and_never_goes_under_the_next() {
 async fn a_hand_on_the_bus_is_told_and_a_look_at_it_has_the_body_follow() {
     let follow = pai_control::body_lease::Follower::default();
     let events: pai_control::parts::Events = Arc::new(|_: &str, _: Value| {});
-    let parts = pai_control::parts::Lamp::new(None, events).following(follow.clone());
+    let parts = pai_control::parts::Lamp::new(events).following(follow.clone());
     let lamp = lamp_with("hand", Box::new(parts)).await;
     let bus = pai_bus::Bus::new(lamp.dir.join("bus")).unwrap();
     let watch = Arc::new(std::sync::Mutex::new(pai_control::watch::Watch::new()));
@@ -1151,7 +1151,7 @@ async fn a_hand_on_the_bus_is_told_and_a_look_at_it_has_the_body_follow() {
 async fn get_body_follows_the_joint_states_on_the_bus() {
     let watch = Arc::new(std::sync::Mutex::new(pai_control::watch::Watch::new()));
     let events: pai_control::parts::Events = Arc::new(|_: &str, _: Value| {});
-    let parts = pai_control::parts::Lamp::new(None, events).watching(watch.clone());
+    let parts = pai_control::parts::Lamp::new(events).watching(watch.clone());
     let lamp = lamp_with("joints", Box::new(parts)).await;
     let bus = pai_bus::Bus::new(lamp.dir.join("bus")).unwrap();
     server::watch_bus(&bus, watch, lamp.shared.clone(), false).unwrap();
@@ -1215,7 +1215,7 @@ async fn get_body_follows_the_joint_states_on_the_bus() {
 async fn a_follow_ends_with_its_clients_lease_and_never_passes_to_the_next_holder() {
     let follow = pai_control::body_lease::Follower::default();
     let events: pai_control::parts::Events = Arc::new(|_: &str, _: Value| {});
-    let parts = pai_control::parts::Lamp::new(None, events).following(follow.clone());
+    let parts = pai_control::parts::Lamp::new(events).following(follow.clone());
     let lamp = lamp_with("hand-next", Box::new(parts)).await;
     let path = lamp.dir.join("lease.sock");
     let body = tokio::net::UnixListener::bind(&path).unwrap();
@@ -2272,72 +2272,65 @@ async fn a_motions_done_goes_to_the_connection_that_asked_it_alone() {
     assert!(hello["limits"].get("motion_done").is_none(), "{hello}");
 }
 
-/// docs/control.md, "Turns and listening", end to end: `listen.set false`
-/// is answered on its own connection once the voice has taken the mute, and
-/// the say socket connection holding it closes when the computer's last
-/// connection does, and when it is revoked; `turn.end` with no turn of its
-/// own is refused without asking the voice.
+/// docs/control.md, "Turns and listening", end to end: `listen.set false` is answered on its own
+/// connection once the gate has the mute, and the gate is asked to lift it when the computer's last
+/// connection closes, and when it is revoked; `turn.end` with no turn of its own is refused.
 #[tokio::test]
 async fn a_computers_mute_is_held_while_it_is_here_and_let_go_when_it_goes() {
-    use tokio::io::AsyncReadExt as _;
-    let dir = std::env::temp_dir().join(format!("lamp-control-door-voice-{}", std::process::id()));
+    use pai_msgs::{GateMuteBy, GateMuteRequest, VoiceMute};
+    let dir = std::path::PathBuf::from(format!("/tmp/door-mute-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("say.sock");
-    let voice = tokio::net::UnixListener::bind(&path).unwrap();
-    let parts = pai_control::parts::Lamp::new(Some(path), Arc::new(|_, _| {}));
+    let bus = pai_bus::Bus::new(&dir).unwrap();
+    let mut gate = pai_bus::service::Server::bind_private(
+        &bus,
+        GateMuteRequest::SERVICE,
+        GateMuteRequest::STEM,
+        "gate",
+        &[pai_bus::service::Writer::same_user()],
+    )
+    .unwrap();
+    let (tell, mut asked) = tokio::sync::mpsc::unbounded_channel();
+    std::thread::spawn(move || {
+        while !tell.is_closed() {
+            let Some(request) = gate.recv(Duration::from_millis(50)).unwrap() else {
+                continue;
+            };
+            let ask: GateMuteRequest = serde_json::from_value(request.body.clone()).unwrap();
+            assert_eq!(ask.by, GateMuteBy::Computer);
+            let kept = json!({"muted": ask.muted, "kept": true});
+            gate.reply(request, Ok(kept)).unwrap();
+            let _ = tell.send(ask.muted);
+        }
+    });
+    let said = (bus.subscribe_typed(VoiceMute::GATE_TOPIC, "control", VoiceMute::TYPE)).unwrap();
+    let events: pai_control::parts::Events = Arc::new(|_, _| {});
+    let mute = pai_control::computers_mute::ComputersMute::start(&bus, said, events.clone());
+    let parts = pai_control::parts::Lamp::new(events).muting(mute.unwrap());
     let lamp = lamp_with("mute", Box::new(parts)).await;
-    // A line from the door, and the connection kept to answer on.
-    async fn asked(voice: &tokio::net::UnixListener) -> (tokio::net::UnixStream, Value) {
-        let (stream, _) = tokio::time::timeout(Duration::from_secs(5), voice.accept())
-            .await
-            .expect("the door asks the voice")
-            .unwrap();
-        let mut stream = tokio::io::BufReader::new(stream);
-        let mut line = String::new();
-        stream.read_line(&mut line).await.unwrap();
-        (stream.into_inner(), serde_json::from_str(&line).unwrap())
-    }
-    async fn closes(mut stream: tokio::net::UnixStream) {
-        let mut rest = Vec::new();
-        tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut rest))
-            .await
-            .expect("the door closes the mute's connection")
-            .unwrap();
-    }
+    let mut next_ask = async || {
+        (tokio::time::timeout(Duration::from_secs(5), asked.recv()).await)
+            .expect("the door asks the gate")
+            .unwrap()
+    };
     let mut socket = paired(&lamp, json!(["speak", "hear"]), 21).await;
     let refused = send(&mut socket, json!({"id": 3, "op": "turn.end"})).await;
     assert_eq!(refused["error"]["code"], "busy", "{refused}");
     assert_eq!(refused["error"]["why"], "not this computer's turn");
-    socket
-        .send(Message::text(
-            json!({"id": 4, "op": "listen.set", "on": false}).to_string(),
-        ))
-        .await
-        .unwrap();
-    let (mut held, line) = asked(&voice).await;
-    assert_eq!(line, json!({"skill": "control", "listen": false}));
-    held.write_all(b"{\"outcome\":\"muted\"}\n").await.unwrap();
+    let hold = json!({"id": 4, "op": "listen.set", "on": false});
     assert_eq!(
-        next(&mut socket).await,
+        send(&mut socket, hold.clone()).await,
         json!({"re": 4, "ok": true, "mute": "held"})
     );
-    // Its last connection closes: so does the mute's.
+    assert!(next_ask().await);
+    // Its last connection closes: so does the mute.
     socket.close(None).await.unwrap();
-    closes(held).await;
+    assert!(!next_ask().await);
 
     // Held again by another computer, then revoked.
     tokio::time::sleep(Duration::from_millis(1_100)).await;
     let mut socket = paired(&lamp, json!(["hear"]), 22).await;
-    socket
-        .send(Message::text(
-            json!({"id": 5, "op": "listen.set", "on": false}).to_string(),
-        ))
-        .await
-        .unwrap();
-    let (mut held, _) = asked(&voice).await;
-    held.write_all(b"{\"outcome\":\"muted\"}\n").await.unwrap();
-    assert_eq!(next(&mut socket).await["mute"], "held");
+    assert_eq!(send(&mut socket, hold).await["mute"], "held");
+    assert!(next_ask().await);
     let client = admin(&lamp, json!({"clients": true})).await["clients"]
         .as_array()
         .unwrap()
@@ -2349,7 +2342,7 @@ async fn a_computers_mute_is_held_while_it_is_here_and_let_go_when_it_goes() {
         admin(&lamp, json!({"revoke": client})).await["revoked"],
         true
     );
-    closes(held).await;
+    assert!(!next_ask().await);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -2493,17 +2486,39 @@ async fn the_owner_takes_the_lamp_back_and_the_computers_stay_paired() {
     );
 }
 
-/// ten's 75c9 case (9 Nov, stable 10824): a computer paired with `hear`,
-/// subscribed to `phrase.heard` alone with one phrase, hears it when the
-/// voice publishes `voice/heard` as it does on a lamp: a declared
-/// `pai_msgs/Speech`, finished, with its `request`, through the real bus
-/// and `watch_bus`, not handed to `deliver` directly.
+fn hearing(bus: &pai_bus::Bus) -> impl FnMut(u64, &str) {
+    let mut heard = bus
+        .publisher_declared(
+            "hearing/line",
+            &pai_msgs::HearingLine::declaration(),
+            "hear",
+        )
+        .unwrap();
+    let mut calls = bus
+        .publisher_declared(
+            "call/verdict",
+            &pai_msgs::CallVerdict::declaration(),
+            "call",
+        )
+        .unwrap();
+    move |at, text| {
+        let id = format!("l-{at}");
+        heard
+            .publish_json(
+                at,
+                &json!({"line":id,"final":true,"called":{"open":false},"start_us":at,"words":text}),
+            )
+            .unwrap();
+        calls.publish_json(at,&json!({"line":id,"called":{"open":true,"why":"name"},"at_us":at,"waited_ms":0,"settled":true})).unwrap();
+    }
+}
+
 #[tokio::test]
 async fn a_phrase_heard_on_the_bus_reaches_its_subscriber() {
     let lamp = lamp("phrase-bus").await;
     let bus = pai_bus::Bus::new(lamp.dir.join("bus")).unwrap();
     let watch = Arc::new(std::sync::Mutex::new(pai_control::watch::Watch::new()));
-    server::watch_bus(&bus, watch, lamp.shared.clone(), false).unwrap();
+    server::watch_bus(&bus, watch, lamp.shared.clone(), true).unwrap();
     let mut socket = paired(&lamp, json!(["body", "light", "look", "hear"]), 43).await;
     let subscribed = send(
         &mut socket,
@@ -2511,22 +2526,40 @@ async fn a_phrase_heard_on_the_bus_reaches_its_subscriber() {
     )
     .await;
     assert_eq!(subscribed["ok"], true, "{subscribed}");
-    let mut heard = bus
-        .publisher_declared("voice/heard", &pai_msgs::Speech::declaration(), "voice")
-        .unwrap();
-    let line = pai_msgs::Speech {
-        text: "Lamp. Good night lamp.".into(),
-        finished: true,
-        locale: None,
-        request: Some(148),
-    };
-    heard.publish_json(1, &line).unwrap();
+    let mut heard = hearing(&bus);
+    heard(1, "Lamp. Good night lamp.");
     let told = next(&mut socket).await;
     assert_eq!(
         (&told["ev"], &told["phrase"]),
         (&json!("phrase.heard"), &json!("good night lamp")),
         "{told}"
     );
+}
+
+/// A line with words of harm in it is the lamp's to answer: the phrase in it is told to nobody, and
+/// the next line's is.
+#[tokio::test]
+async fn a_phrase_beside_words_of_harm_is_told_to_nobody() {
+    let lamp = lamp("phrase-harm").await;
+    let bus = pai_bus::Bus::new(lamp.dir.join("bus")).unwrap();
+    let watch = Arc::new(std::sync::Mutex::new(pai_control::watch::Watch::new()));
+    server::watch_bus(&bus, watch, lamp.shared.clone(), true).unwrap();
+    let mut socket = paired(&lamp, json!(["body", "light", "look", "hear"]), 43).await;
+    let subscribed = send(
+        &mut socket,
+        json!({"id": 3, "op": "subscribe", "events": ["phrase.heard"], "phrases": ["good night lamp", "lights please"]}),
+    )
+    .await;
+    assert_eq!(subscribed["ok"], true, "{subscribed}");
+    let mut heard = hearing(&bus);
+    for (at, text) in [
+        (1, "Good night lamp. I don't want to live any more."),
+        (2, "Lights please."),
+    ] {
+        heard(at, text);
+    }
+    let told = next(&mut socket).await;
+    assert_eq!(told["phrase"], "lights please", "{told}");
 }
 
 /// #8126 (lamp-0c89, 20 Nov): a computer's client subscribed to `phrase.heard`
@@ -2539,7 +2572,7 @@ async fn a_computers_sixteen_phrases_are_each_heard_on_the_bus() {
     let lamp = lamp("phrase-sixteen").await;
     let bus = pai_bus::Bus::new(lamp.dir.join("bus")).unwrap();
     let watch = Arc::new(std::sync::Mutex::new(pai_control::watch::Watch::new()));
-    server::watch_bus(&bus, watch, lamp.shared.clone(), false).unwrap();
+    server::watch_bus(&bus, watch, lamp.shared.clone(), true).unwrap();
     let mut socket = paired(&lamp, json!(["body", "light", "look", "hear"]), 44).await;
     let mut phrases: Vec<String> = [
         "start workout",
@@ -2570,17 +2603,9 @@ async fn a_computers_sixteen_phrases_are_each_heard_on_the_bus() {
     )
     .await;
     assert_eq!(subscribed["ok"], true, "{subscribed}");
-    let mut heard = bus
-        .publisher_declared("voice/heard", &pai_msgs::Speech::declaration(), "voice")
-        .unwrap();
+    let mut heard = hearing(&bus);
     for (n, phrase) in phrases.iter().enumerate() {
-        let line = pai_msgs::Speech {
-            text: format!("Lamp. {phrase}."),
-            finished: true,
-            locale: None,
-            request: Some(200 + n as u64),
-        };
-        heard.publish_json(1 + n as u64, &line).unwrap();
+        heard(1 + n as u64, &format!("Lamp. {phrase}."));
         let told = next(&mut socket).await;
         assert_eq!(
             (&told["ev"], &told["phrase"]),
@@ -3147,16 +3172,9 @@ async fn a_tried_run_is_minted_the_drafts_grants_and_its_end_tells_its_says() {
 /// words, which pai-tasks gives the make as the try's first words.
 #[tokio::test]
 async fn a_tried_runs_say_is_answered_at_once_while_the_voice_holds_its_turn() {
-    let dir = std::env::temp_dir().join(format!("lamp-control-tried-say-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let say = dir.join("say.sock");
-    // A voice that takes a line and never answers: its turn held open.
-    let voice = std::os::unix::net::UnixListener::bind(&say).unwrap();
-    voice.set_nonblocking(true).unwrap();
     let lamp = lamp_made(
         "run-try-say",
-        move |events| Box::new(pai_control::parts::Lamp::new(Some(say), events)),
+        |events| Box::new(pai_control::parts::Lamp::new(events)),
         |door, _| door,
     )
     .await;
@@ -3186,40 +3204,23 @@ async fn a_tried_runs_say_is_answered_at_once_while_the_voice_holds_its_turn() {
     assert_eq!(answered.unwrap()["ok"], true);
     let done = done.unwrap();
     assert_eq!((&done["re"], &done["how"]), (&json!(2), &json!("finished")));
-    assert!(
-        matches!(voice.accept(), Err(ref error) if error.kind() == std::io::ErrorKind::WouldBlock),
-        "the voice was never asked"
-    );
     let ended = admin(&lamp, json!({"end": {"run": "try-1"}})).await;
     assert_eq!(
         ended,
         json!({"ended": true, "said": 1, "said_first": words}),
         "{ended}"
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// #8180 (First's condition): a tried run's `say` is checked as the voice
-/// checks an exact line: one the voice would refuse (empty, blank, over
-/// its bound, a control character) is refused, never counted, so the try
-/// fails (pai-tasks' `SAID_NOTHING`). The bound is the voice's own.
+/// #8180 (First's condition): a tried run's `say` that the lamp wouldn't say (empty, blank, too long, a control character)
+/// is refused, never counted, so the try fails (pai-tasks' `SAID_NOTHING`).
 #[tokio::test]
-async fn a_tried_runs_say_the_voice_would_refuse_fails_the_try() {
-    let most = pai_voice::say::MOST_WORDS_BYTES;
-    assert_eq!(pai_control::protocol::SAY_MAX_BYTES, most);
-    // The line pai-control sends the voice for a computer's exact say.
-    let line = |text: &str| {
-        json!({"skill": "control", "text": text, "expires_in_ms": 30000, "exact": true, "by": "c_1"})
-            .to_string()
-    };
+async fn a_tried_runs_say_the_lamp_would_refuse_fails_the_try() {
+    let most = pai_control::protocol::SAY_MAX_BYTES;
     let refused = ["", "   ", &"a".repeat(most + 1), "one\ntwo"];
-    for text in refused {
-        assert!(pai_voice::say::parse(&line(text)).is_err(), "{text:?}");
-    }
-    assert!(pai_voice::say::parse(&line(&"a".repeat(most))).is_ok());
     let lamp = lamp_made(
         "run-try-say-refused",
-        |events| Box::new(pai_control::parts::Lamp::new(None, events)),
+        |events| Box::new(pai_control::parts::Lamp::new(events)),
         |door, _| door,
     )
     .await;
@@ -4715,8 +4716,8 @@ async fn a_task_waiting_on_lamp_tasks_never_holds_another_computers_light() {
             drop(stream);
         }
     });
-    let parts = pai_control::parts::Lamp::new(None, Arc::new(|_, _| {}))
-        .telling_tasks(tasks.clone(), Vec::new());
+    let parts =
+        pai_control::parts::Lamp::new(Arc::new(|_, _| {})).telling_tasks(tasks.clone(), Vec::new());
     let lamp = lamp_with("slow-task", Box::new(parts)).await;
     let mut asker = paired(&lamp, json!(["agent"]), 31).await;
     // One pairing try a second.
@@ -4843,7 +4844,7 @@ async fn a_key_paired_again_without_agent_gets_no_confirm_and_no_task_news() {
         "repair-no-agent",
         move |events| {
             *kept.lock().unwrap() = Some(events.clone());
-            Box::new(pai_control::parts::Lamp::new(None, events).telling_tasks(dir, Vec::new()))
+            Box::new(pai_control::parts::Lamp::new(events).telling_tasks(dir, Vec::new()))
         },
         |door, _| door,
     )

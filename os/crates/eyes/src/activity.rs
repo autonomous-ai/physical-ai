@@ -184,6 +184,8 @@ pub struct Judge {
     /// A face lost as if standing up, when, the sitting it left, and the
     /// side of the picture it was last seen at.
     leaving: Option<(u64, u32, Option<Side>)>,
+    /// The side whoever sat there last left by, seen to stand up: until a face sits there again.
+    left_by: Option<Side>,
     said: Option<(Activity, u64)>,
     journaled_at: Option<u64>,
     /// The journal's line for a sitter's face lost, once a loss: how its
@@ -337,6 +339,7 @@ impl Judge {
     /// The sitter's face in a look: follow them, start a sitting if none.
     fn accept(&mut self, now_us: u64, face: Look) {
         self.leaving = None;
+        self.left_by = None;
         let new_sitting = self.last_face.is_none_or(|last| {
             now_us.saturating_sub(last) > u64::from(RoomActivity::SITTING_GAP_S) * 1_000_000
         });
@@ -578,7 +581,9 @@ impl Judge {
             return None;
         }
         self.leaving = Some((u64::MAX / 2, 0, None));
-        (lost_at < u64::MAX / 2).then_some(StoodUp { sitting_s, side })
+        let went = lost_at < u64::MAX / 2;
+        self.left_by = self.left_by.or(side.filter(|_| went));
+        went.then_some(StoodUp { sitting_s, side })
     }
 
     /// What the face at the desk shows at `now_us`, while the eyes look.
@@ -618,6 +623,7 @@ impl Judge {
             sitting_s,
             baseline: self.baseline.is_some() && state != Activity::Away,
             yawns: 0,
+            left_by: self.left_by.filter(|_| state == Activity::Away),
         })
     }
 
@@ -1160,6 +1166,19 @@ mod tests {
             judge.looked(131 * S, &[]);
             judge.looked(132 * S + S / 2, &[]);
             assert_eq!(judge.stood_up(133 * S).unwrap().side, side, "{across}");
+            // While the chair is empty the side is told with it.
+            let away = |judge: &mut Judge, from_s: u64, to_s: u64| {
+                looks(judge, from_s, to_s, None);
+                let now = judge.now(to_s * S).unwrap();
+                assert_eq!(now.state, Activity::Away);
+                now.left_by
+            };
+            assert_eq!(away(&mut judge, 133, 160), side, "{across}");
+            // Back within the same sitting, and gone an hour later with nobody seeing them rise: nobody
+            // knows which way (Reviewer 5, 26 Dec).
+            looks(&mut judge, 190, 3_600, Some(sat));
+            assert_eq!(judge.now(3_600 * S).unwrap().left_by, None);
+            assert_eq!(away(&mut judge, 3_601, 3_700), None, "{across}");
         }
     }
 

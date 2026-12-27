@@ -88,10 +88,8 @@ body = {{ gesture = "{gesture}" }}
         } else {
             made.clone()
         };
-        assert_eq!(
-            pai_voice::made_skill::kept_on_names(&made_dir),
-            ["my-happy", "my-nod"]
-        );
+        let kept = fs::read(made_dir.join("made.json")).unwrap();
+        assert_eq!(kept, serde_json::to_vec(&index).unwrap());
         for skill in &loaded {
             assert!(pai_skills::made_by_ask(skill, &dir.join(&skill.name)));
         }

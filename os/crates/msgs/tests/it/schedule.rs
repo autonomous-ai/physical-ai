@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 fn notice() -> ScheduleNotice {
     ScheduleNotice {
+        words: None,
         id: 7,
         delivery: 11,
         due_unix_ms: 1_791_964_800_000,
@@ -17,6 +18,7 @@ fn notice() -> ScheduleNotice {
 
 fn due() -> ScheduleDue {
     ScheduleDue {
+        told: Vec::new(),
         stamp: ClockStamp {
             clock_id: "schedule-test-boot".into(),
             at_us: 900_000,
@@ -28,6 +30,9 @@ fn due() -> ScheduleDue {
         ready: true,
         pending: 2,
         waiting_for_clock: 1,
+        skill: None,
+        yours: Vec::new(),
+        missed_skill: false,
         oldest: Some(notice()),
     }
 }
@@ -235,6 +240,27 @@ fn oldest_is_present_if_and_only_if_enabled_ready_and_pending() {
 }
 
 #[test]
+fn a_scheduled_skill_is_independent_of_speech_and_withdrawn_with_the_owner() {
+    let mut value = due();
+    value.skill = value.oldest.take();
+    value.pending = 0;
+    assert!(value.check().is_ok());
+    let mut other = value.clone();
+    other.ready = false;
+    assert!(other.check().is_err());
+    other = value.clone();
+    other.enabled = false;
+    assert!(other.check().is_err());
+    value.oldest = value.skill.clone();
+    value.pending = 1;
+    assert!(value.check().is_err());
+    value.oldest.as_mut().unwrap().id += 1;
+    assert!(value.check().is_ok());
+    value.skill.as_mut().unwrap().delivery = 0;
+    assert!(value.check().is_err());
+}
+
+#[test]
 fn unknown_lateness_is_not_converted_to_an_on_time_claim() {
     for late in [false, true] {
         for late_by_ms in [None, Some(0), Some(u64::MAX)] {
@@ -341,4 +367,34 @@ fn discovery_is_additive_and_declares_latest_topics_with_a_three_second_lifespan
             .all(|(name, _)| *name != ScheduleDue::TOPIC)
     );
     assert!(declaration_of("schedule/unknown").is_none());
+}
+
+#[test]
+fn only_the_lamp_knows_the_words_due_and_told() {
+    let public = due();
+    let mut body = json!(public);
+    let words = json!({"kind":"timer", "text":"eggs", "person":"p-0123456789abcdef"});
+    body["oldest"]["words"] = words.clone();
+    body["told"] = json!([{"id":6,"delivery":1,"said_unix_ms":2000,"words":words}]);
+    let mut private: ScheduleDue = serde_json::from_value(body).unwrap();
+    private.check().unwrap();
+    let bytes = serde_json::to_vec(&private).unwrap();
+    for filtered in [
+        pai_msgs::leaving_the_lamp(ScheduleDue::TOPIC, &bytes),
+        pai_msgs::WorldView::for_skills(ScheduleDue::TOPIC, &bytes),
+    ] {
+        assert_eq!(
+            serde_json::from_slice::<Value>(&filtered).unwrap(),
+            json!(public)
+        );
+    }
+    let mut broken = private.clone();
+    broken.told[0].words.person = Some("not a person id".into());
+    assert!(broken.check().is_err());
+    let mut broken = private.clone();
+    broken.told.push(broken.told[0].clone());
+    assert!(broken.check().is_err());
+    private.skill = private.oldest.take();
+    private.pending = 0;
+    assert!(private.check().is_err());
 }

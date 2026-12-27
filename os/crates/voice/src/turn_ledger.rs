@@ -321,11 +321,10 @@ pub fn terminal_known(reason: &str) -> bool {
 
 /// The origin a written turn's basis (`commit_written_turn`'s `basis`) is
 /// admitted as. A basis not listed is `other`; a test lists every one passed.
-pub const WRITTEN_ORIGINS: [(&str, Origin); 14] = [
+pub const WRITTEN_ORIGINS: [(&str, Origin); 13] = [
     ("asked_again", Origin::System),
     ("care_still_here", Origin::System),
     ("update_give_way", Origin::System),
-    ("photo_face_ask", Origin::System),
     ("lamp_tells_news", Origin::System),
     ("mind_talk", Origin::System),
     ("run_write_read_back", Origin::System),
@@ -1796,8 +1795,8 @@ mod tests {
                 checked += 1;
             }
         }
-        // 8 since the voice's own look turns and the old setup walk went (Brain v3).
-        assert!(checked >= 8, "{checked}");
+        // 7 since the voice's own look turns, the old setup walk and its photo question went (Brain v3).
+        assert!(checked >= 7, "{checked}");
         for name in ["crate::run_write_yes::BASIS", "crate::long_make::BASIS"] {
             assert!(COORDINATOR.contains(name));
         }

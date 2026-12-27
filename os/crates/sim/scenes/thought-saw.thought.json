@@ -2,8 +2,8 @@
   "model": "lamp-stream",
   "turns": [
     {
-      "when": ": arrived",
-      "first_ms": 7500,
+      "when": "Your body: standing",
+      "first_ms": 2500,
       "every_ms": 10,
       "say": "seeing: he is writing something by hand\nlistening: nothing\nthe people: one, alone\nthe mood: curious\nawareness: a page on the desk\nthought: what is he writing\nhabits: nothing\naction selection: look down at the page\nlearning: nothing\nactions:\n- body: look down"
     },

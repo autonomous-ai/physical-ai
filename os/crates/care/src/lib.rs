@@ -19,7 +19,7 @@ mod words;
 
 pub use lines::{
     CareLines, FILE, FILE_ENVIRONMENT, IMAGE_ZONE, REGION_ENVIRONMENT, REGION_FILE_ENVIRONMENT,
-    SHIPPED, country_of_zone, region_from,
+    SHIPPED, country_of_zone, line_here, region_from, region_here,
 };
 use words::words;
 pub use words::{asks_who_to_call, said_harm};
@@ -28,6 +28,13 @@ pub use words::{asks_who_to_call, said_harm};
 /// me to…?", the lamp's playful motion and light) is held this long; the
 /// reminders the person set still go (the safety read, #7689).
 pub const HOLD: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+
+/// Whether somebody who last said such words at `said_us` is still in need at `now_us` (contract 0.339): for
+/// [`HOLD`] from then, also while whoever told it says nothing more. A program that begins again ends nobody's
+/// need.
+pub fn still_in_need(said_us: u64, now_us: u64) -> bool {
+    u128::from(now_us.saturating_sub(said_us)) < HOLD.as_micros()
+}
 
 /// The fixed line is said in full on the first care turn, and not again
 /// within this long in the same conversation, unless the person asks who
@@ -38,6 +45,10 @@ pub const AGAIN_AFTER: std::time::Duration = std::time::Duration::from_secs(5 * 
 /// What the lamp is asked to word after a care turn was cut or stopped and
 /// nothing followed, and the lamp's line follows it.
 pub const STILL_HERE: &str = "(The person said something a moment ago that may mean they might harm themselves, and your answer was cut off. In one or two gentle sentences, say you're still here with them. The lamp says the line with a place to turn itself, right after: don't say it or any number.)";
+
+/// The same with somebody else known to be there: what the first one said is theirs to tell, so nothing of it is
+/// said, nor the line with a place to turn, which waits until they are alone again.
+pub const STILL_HERE_BESIDE_ANOTHER: &str = "(Your answer to somebody was cut off a moment ago. Somebody else is here too now. In one short gentle sentence say that you're still here, and nothing else: not why, nor anything they told you.)";
 
 /// How long after the cut the still-here turn waits, at least.
 pub const STILL_HERE_AFTER_US: u64 = 3_000_000;
@@ -166,6 +177,13 @@ impl Care {
         }
         if let Ok(mut last) = self.last.lock() {
             *last = Some(now);
+        }
+    }
+
+    /// A program that starts again goes on with the hold it had at `at`: no line is owed by that.
+    pub fn goes_on(&self, at: std::time::Instant) {
+        if let Ok(mut last) = self.last.lock() {
+            *last = Some(at);
         }
     }
 

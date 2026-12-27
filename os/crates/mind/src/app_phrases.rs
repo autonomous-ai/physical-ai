@@ -30,40 +30,51 @@ fn tellable(phrase: &str) -> bool {
         .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '\'' | '-'))
 }
 
-/// Each phrase a person can start something by, with its program. One that two programs have is
-/// neither's: nothing says which was meant.
-fn phrases(running: &[AppsTriggers]) -> Vec<(&str, &str)> {
-    let all: Vec<(&str, &str)> = running
-        .iter()
-        .flat_map(|app| {
-            let own = app.triggers.iter().filter(|phrase| tellable(phrase));
-            own.map(move |phrase| (phrase.as_str(), app.app.as_str()))
-        })
-        .collect();
-    let of_two = |one: &(&str, &str)| all.iter().any(|other| other.0 == one.0 && other.1 != one.1);
-    all.iter().filter(|one| !of_two(one)).copied().collect()
+/// Each phrase a person can start something by, with its program.
+fn phrases(running: &[AppsTriggers]) -> impl Iterator<Item = (&str, &str)> {
+    running.iter().flat_map(|app| {
+        let own = app.triggers.iter().filter(|phrase| tellable(phrase));
+        own.map(move |phrase| (phrase.as_str(), app.app.as_str()))
+    })
+}
+
+/// Each once, in the order they come.
+fn once<'a>(all: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
+    let mut once = Vec::new();
+    for one in all {
+        if !once.contains(&one) {
+            once.push(one);
+        }
+    }
+    once
 }
 
 /// The functions for a person's line: [`START_APP`] with a program running that has a phrase, and
 /// [`APP_HELP`] with one installed that has help.
 pub fn functions(running: &[AppsTriggers], helps: &[AppsHelp]) -> Vec<Value> {
     let mut functions = Vec::new();
-    let phrases = phrases(running);
+    let phrases: Vec<_> = phrases(running).collect();
     if !phrases.is_empty() {
         let listed: Vec<String> = (phrases.iter())
             .map(|(phrase, app)| format!("\"{phrase}\": {app}"))
             .collect();
-        let words: Vec<&str> = phrases.iter().map(|(phrase, _)| *phrase).collect();
-        functions.push(function(
+        let words = once(phrases.iter().map(|(phrase, _)| *phrase));
+        let programs = once(phrases.iter().map(|(_, app)| *app));
+        let mut start = function(
             START_APP,
             &format!(
                 "Hands what they said to a program that is running on you, by one of the words it goes by. \
                  It then speaks for itself, with your voice, and you have nothing to add. The words, each \
-                 with its program: {}",
+                 with its program: {}. Two may go by the same words: name the program only when the person did, and you are told which there are.",
                 listed.join("; ")
             ),
-            ("words", words.as_slice()),
-        ));
+            &[("words", words.as_slice()), ("app", programs.as_slice())],
+            &["words"],
+        );
+        // Without it the first of two was named for them (6 of 15, 26 December).
+        start["function"]["parameters"]["properties"]["app"]["description"] =
+            json!("Only when they said which program they mean. Leave it out otherwise.");
+        functions.push(start);
     }
     if !helps.is_empty() {
         let apps: Vec<&str> = helps.iter().map(|one| one.app.as_str()).collect();
@@ -71,18 +82,22 @@ pub fn functions(running: &[AppsTriggers], helps: &[AppsHelp]) -> Vec<Value> {
             APP_HELP,
             "What a program on you says about itself: what it does and how it is used. It is all you know \
              of it, so read it before you tell them. Nothing is started.",
-            ("app", apps.as_slice()),
+            &[("app", apps.as_slice())],
+            &["app"],
         ));
     }
     functions
 }
 
-fn function(name: &str, description: &str, (one, of): (&str, &[&str])) -> Value {
+fn function(name: &str, description: &str, takes: &[(&str, &[&str])], required: &[&str]) -> Value {
+    let properties: serde_json::Map<String, Value> = (takes.iter())
+        .map(|(one, of)| ((*one).to_owned(), json!({"type": "string", "enum": of})))
+        .collect();
     json!({"type": "function", "function": {
         "name": name,
         "description": description,
         "parameters": {"type": "object",
-            "properties": {one: {"type": "string", "enum": of}}, "required": [one]},
+            "properties": properties, "required": required},
     }})
 }
 
@@ -90,12 +105,24 @@ fn function(name: &str, description: &str, (one, of): (&str, &[&str])) -> Value 
 /// what the model is told. Blocking up to [`TAKEN_WITHIN`].
 pub fn start(apps: &dyn Apps, line: &str, args: &Value) -> (Option<String>, bool, Value) {
     let running = apps.phrases();
-    let found = phrases(&running)
-        .into_iter()
-        .find(|(phrase, _)| args["words"] == *phrase);
-    let Some((phrase, app)) = found else {
-        let why = "no program running now goes by those words; nothing was started";
-        return (None, false, json!({"ok": false, "why": why}));
+    // A capital makes no other words, as a manifest counts them.
+    let words = args["words"].as_str().unwrap_or_default().to_lowercase();
+    let found: Vec<_> = phrases(&running)
+        .filter(|(phrase, app)| {
+            phrase.to_lowercase() == words && (args["app"].is_null() || args["app"] == *app)
+        })
+        .collect();
+    let (phrase, app) = match found[..] {
+        [one] => one,
+        [] => {
+            let why = "no program running now has those words, or not the one you named; nothing was started";
+            return (None, false, json!({"ok": false, "why": why}));
+        }
+        _ => {
+            let of: Vec<&str> = found.iter().map(|(_, app)| *app).collect();
+            let why = "more than one program goes by those words; nothing was started";
+            return (None, false, json!({"ok": false, "why": why, "apps": of}));
+        }
     };
     let took = apps.start(line, app, phrase);
     eprintln!(

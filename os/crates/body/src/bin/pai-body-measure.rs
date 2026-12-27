@@ -5,7 +5,7 @@
 use pai_body::calibration::UnitId;
 use std::{ffi::OsString, path::PathBuf};
 
-const USAGE: &str = "pai-body-measure --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY [--write ABSOLUTE_FILE] [--seated | --low-stand]\n\nThe factory's per-lamp body step: reads the lamp at rest with torque off (pai-body-inspect's\nread-only plan: no register writes, no torque, no motion) and prints this lamp's own\nlamp.env (BODY_POSES: --home, --folded-arm, --stand, --pitch-window, --torque). With --write\nit also writes that file, which must not exist yet (/etc/pai/body/lamp.env on the product).\nRefused, with why, where the body would refuse the poses. {home}--gaze is not measured here (body.md).\nWith --seated the file holds only --home, --pitch-window and --torque on: a lamp whose first stand\nno person has confirmed yet, whose body then holds and moves the head and base only, never the arm (#2163).\nWith --low-stand it is lamp body v2's: the low stand from this lamp's own rest, servos let go at rest (--body v2).\nStop the body and every other bus owner first. Linux only.\n\npai-body-measure first-stand --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --body-user USER [--bus-root DIR] [--say-socket FILE] [--lamp-env FILE] [--record FILE]\n\nA seated lamp's first stand, confirmed at the lamp (pai_body::first_stand, #2396): once someone is near\n(eyes/near on --bus-root's bus)\nit asks through the voice's say service, and a touch on the head or a button held a second, or a short\nspoken yes with a face near, is the yes;\nthen the body is stopped, the arm stood at 30% and 100% as the factory's steps stand it, this arm's\nstand written into --lamp-env (/etc/pai/body/lamp.env), and the body started again. A second touch\nwhile it moves stops it, and nothing is written. Nothing moves without the yes. As root.\n\npai-body-measure sweep --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --seconds N [--write ABSOLUTE_FILE]\n\nA hand sweep of each joint's range of motion (#3504, #3558): the same read-only plan, run again and\nagain on one open port for N seconds (1 to 600) while a person moves each joint from end to end. No\nregister is written; refused, with why, unless torque is off on all five. Prints each joint's arc, the\npositive way from one end to the other (one across the 0/4095 seam says so: elbow 3900-300), and a\nlamp.env comment line, \"# Swept by hand: ...\". With --write it appends that line to an existing\nlamp.env that has none yet, and changes nothing else. Stop the body and every other bus owner first.\nLinux only.\n\npai-body-measure let-go --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY [--lamp-env FILE]\n\nBefore the power goes (#3697, docs/shutdown.md), once the body has stopped: reads each joint and, only\nfor a lamp that is down (the head within 20 counts of --lamp-env's --home, the arm of its --folded-arm\nwhen it has one), writes torque off to all five and reads each joint's torque back. A lamp found up keeps\nits torque. Prints one JSON line, each joint with where it was and its torque; exits 0 only when every\njoint reads back let go. As the body's user, never root. Linux only.\n";
+const USAGE: &str = "pai-body-measure --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY [--write ABSOLUTE_FILE] [--seated | --low-stand]\n\nThe factory's per-lamp body step: reads the lamp at rest with torque off (pai-body-inspect's\nread-only plan: no register writes, no torque, no motion) and prints this lamp's own\nlamp.env (BODY_POSES: --home, --folded-arm, --stand, --pitch-window, --torque). With --write\nit also writes that file, which must not exist yet (/etc/pai/body/lamp.env on the product).\nRefused, with why, where the body would refuse the poses. {home}--gaze is not measured here (body.md).\nWith --seated the file holds only --home, --pitch-window and --torque on: a lamp whose first stand\nno person has confirmed yet, whose body then holds and moves the head and base only, never the arm (#2163).\nWith --low-stand it is lamp body v2's: the low stand from this lamp's own rest, servos let go at rest (--body v2).\nStop the body and every other bus owner first. Linux only.\n\npai-body-measure sweep --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --seconds N [--write ABSOLUTE_FILE]\n\nA hand sweep of each joint's range of motion (#3504, #3558): the same read-only plan, run again and\nagain on one open port for N seconds (1 to 600) while a person moves each joint from end to end. No\nregister is written; refused, with why, unless torque is off on all five. Prints each joint's arc, the\npositive way from one end to the other (one across the 0/4095 seam says so: elbow 3900-300), and a\nlamp.env comment line, \"# Swept by hand: ...\". With --write it appends that line to an existing\nlamp.env that has none yet, and changes nothing else. Stop the body and every other bus owner first.\nLinux only.\n\npai-body-measure let-go --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY [--lamp-env FILE]\n\nBefore the power goes (#3697, docs/shutdown.md), once the body has stopped: reads each joint and, only\nfor a lamp that is down (the head within 20 counts of --lamp-env's --home, the arm of its --folded-arm\nwhen it has one), writes torque off to all five and reads each joint's torque back. A lamp found up keeps\nits torque. Prints one JSON line, each joint with where it was and its torque; exits 0 only when every\njoint reads back let go. As the body's user, never root. Linux only.\n";
 
 /// [`USAGE`] with the home pitch clamp said from the code's own numbers
 /// (`Limits::FOLDED.pitch_home`, `poses::HOME_PITCH_TOLERANCE`,
@@ -159,77 +159,6 @@ fn measured_at() -> String {
         rest / 3_600,
         rest % 3_600 / 60
     )
-}
-
-/// `first-stand`'s options, with the product's paths where none is given.
-fn first_stand_options(
-    args: impl IntoIterator<Item = OsString>,
-) -> Result<pai_body::first_stand::Options, &'static str> {
-    let mut args = args.into_iter();
-    let mut values = std::collections::BTreeMap::new();
-    while let Some(key) = args.next() {
-        let key = key
-            .into_string()
-            .map_err(|_| "every option must be UTF-8")?;
-        let value = args.next().ok_or("every option requires a value")?;
-        let value = value
-            .into_string()
-            .map_err(|_| "every value must be UTF-8")?;
-        if !matches!(
-            key.as_str(),
-            "--device"
-                | "--unit-id"
-                | "--lock-directory"
-                | "--body-user"
-                | "--bus-root"
-                | "--say-socket"
-                | "--lamp-env"
-                | "--record"
-                | "--presence-file"
-        ) || values.insert(key, value).is_some()
-        {
-            return Err("unknown or duplicate option");
-        }
-    }
-    // A first-stand line from before #10152 may still pass it: taken and ignored (eyes/near now).
-    if values.remove("--presence-file").is_some() {
-        eprintln!("pai-body-measure: --presence-file is no longer used: eyes/near (#10152)");
-    }
-    let mut take = |key: &str, default: Option<&str>| {
-        values
-            .remove(key)
-            .or_else(|| default.map(str::to_owned))
-            .ok_or("--device, --unit-id, --lock-directory and --body-user are required")
-    };
-    let unit_id = take("--unit-id", None)?;
-    UnitId::new(&unit_id).map_err(|_| "invalid explicit unit ID")?;
-    let exe = std::env::current_exe().map_err(|_| "cannot find this program's own path")?;
-    let options = pai_body::first_stand::Options {
-        unit_id,
-        device: take("--device", None)?.into(),
-        lock_directory: take("--lock-directory", None)?.into(),
-        body_user: take("--body-user", None)?,
-        bus_root: take("--bus-root", Some("/run/pai-bus"))?.into(),
-        say_socket: take("--say-socket", Some("/run/pai-say/say.sock"))?.into(),
-        lamp_env: take("--lamp-env", Some("/etc/pai/body/lamp.env"))?.into(),
-        record: take("--record", Some("/var/lib/pai-body/first-stand.json"))?.into(),
-        body: exe.with_file_name("pai-body"),
-        measure: exe,
-    };
-    if ![
-        &options.device,
-        &options.lock_directory,
-        &options.bus_root,
-        &options.say_socket,
-        &options.lamp_env,
-        &options.record,
-    ]
-    .into_iter()
-    .all(|path| bounded(path))
-    {
-        return Err("paths must be bounded absolute UTF-8 paths without parent traversal");
-    }
-    Ok(options)
 }
 
 /// `sweep`'s options (#3504).
@@ -399,16 +328,6 @@ fn sweep(options: &Sweep) -> Result<(), Box<dyn std::error::Error>> {
 
 fn main() -> std::process::ExitCode {
     let mut args = std::env::args_os().skip(1).peekable();
-    if args.peek().is_some_and(|first| first == "first-stand") {
-        args.next();
-        return match first_stand_options(args) {
-            Err(error) => {
-                eprintln!("{error}\n{}", usage());
-                std::process::ExitCode::from(2)
-            }
-            Ok(options) => first_stand(&options),
-        };
-    }
     if args.peek().is_some_and(|first| first == "sweep") {
         args.next();
         let result = match sweep_options(args) {
@@ -454,23 +373,6 @@ fn main() -> std::process::ExitCode {
             std::process::ExitCode::FAILURE
         }
     }
-}
-
-#[cfg(target_os = "linux")]
-fn first_stand(options: &pai_body::first_stand::Options) -> std::process::ExitCode {
-    match pai_body::first_stand::run(options) {
-        Ok(()) => std::process::ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("pai-first-stand: {error}");
-            std::process::ExitCode::FAILURE
-        }
-    }
-}
-
-#[cfg(not(target_os = "linux"))]
-fn first_stand(_: &pai_body::first_stand::Options) -> std::process::ExitCode {
-    eprintln!("pai-body-measure: first-stand is Linux only");
-    std::process::ExitCode::FAILURE
 }
 
 /// `let-go`'s options: the rest read's port options, and `--lamp-env`

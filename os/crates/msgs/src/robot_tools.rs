@@ -5,7 +5,7 @@
 //! The list is always whole: a tool whose part is away answers `failed`, `why: away`. A robot's skills and a running
 //! app's own tools aren't here: they come after it, and change.
 
-use crate::{BodyMoveRequest, Light};
+use crate::{BodyMoveRequest, Light, status};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -52,10 +52,12 @@ const ALL: &[ToolCaller] = &ToolCaller::ALL;
 /// Only for a line a person said to the robot: words in a mail an agent reads must not become a setting or a memory
 /// forgotten.
 const ASKED: &[ToolCaller] = &[ToolCaller::Talk];
+/// For work alone: the skill says how, and what comes back is told by the talk as what the work found.
+const AGENT: &[ToolCaller] = &[ToolCaller::Agent];
 const MINDS: &[ToolCaller] = &[ToolCaller::Talk, ToolCaller::Thinking];
 
-/// The sixteen.
-pub const ROBOT_TOOLS: [RobotTool; 17] = [
+/// All of them.
+pub const ROBOT_TOOLS: [RobotTool; 21] = [
     RobotTool {
         name: "move",
         line: |caller| match caller {
@@ -63,8 +65,9 @@ pub const ROBOT_TOOLS: [RobotTool; 17] = [
                 "Make one or more of your own moves, in order. stand, lower and sit set your height."
             }
             ToolCaller::Agent => {
-                "Make one or more of your own moves, in order. stand, lower and sit set your height; \
-                stand is the height a person asked you to have, when one did."
+                "Make one or more of your own moves, in order, each with its light. stand, lower and sit set your \
+                height; stand is the height a person asked you to have, when one did. The others are the moves \
+                status tells with of: moves."
             }
         },
         parts: &["pai-body"],
@@ -73,11 +76,7 @@ pub const ROBOT_TOOLS: [RobotTool; 17] = [
         inputs: |_| {
             object(
                 json!({"moves": {"type": "array", "minItems": 1, "items": object(
-                    json!({
-                        "name": {"type": "string", "enum": tool_moves()},
-                        "level": {"type": "integer", "minimum": 1, "maximum": 5,
-                                  "description": "How big and quick. Leave it out for the usual."},
-                    }),
+                    json!({"name": {"type": "string"}}),
                     &["name"],
                 )}}),
                 &["moves"],
@@ -108,8 +107,9 @@ pub const ROBOT_TOOLS: [RobotTool; 17] = [
         name: "light",
         line: |caller| match caller {
             ToolCaller::Talk => {
-                "Change your own light, when somebody asks for it. Without seconds it stays as you \
-                set it; seconds only when they say for how long, and then it goes back to what it was: \"your \
+                "Change your own light, when somebody asks for it. Without seconds it holds until \
+                you put your light out yourself, as you do when nobody is there; what they want of it for then, \
+                however they say it, is from_now_on. seconds only when they say for how long, and then it goes back to what it was: \"your \
                 light on for ten minutes\" is on with seconds 600, and no timer. For \"a moment\", 5. pattern, \
                 with seconds, is how it moves, beside to: \"be a candle\" is to warm, pattern candle. A colour by \
                 its name: warm is a warm white, and white and warm are colours, not brightness (\"make it warm\" \
@@ -139,14 +139,22 @@ pub const ROBOT_TOOLS: [RobotTool; 17] = [
                 ToolCaller::Talk => &["to"],
                 ToolCaller::Thinking | ToolCaller::Agent => &["to", "seconds"],
             };
-            object(
-                json!({
-                    "to": {"type": "string", "enum": to},
-                    "seconds": {"type": "integer", "minimum": 1, "maximum": 86_400},
-                    "pattern": {"type": "string", "enum": ["breathe", "candle", "pulse"]},
-                }),
-                required,
-            )
+            let mut inputs = json!({
+                "to": {"type": "string", "enum": to},
+                "seconds": {"type": "integer", "minimum": 1, "maximum": 86_400},
+                "pattern": {"type": "string", "enum": ["breathe", "candle", "pulse"]},
+            });
+            // The mind alone knows who is there: a person's ask is a person's, and an agent sees no room. Its twin,
+            // `nobody`, for as long as they are there, is a skill's to ask: taken for this one, it would leave
+            // whoever comes home in the dark (Reviewer 6, 26 Dec).
+            if caller == ToolCaller::Thinking {
+                inputs["until"] = json!({
+                    "type": "string",
+                    "enum": ["someone"],
+                    "description": "For while nobody is there: as it was again the moment somebody comes.",
+                });
+            }
+            object(inputs, required)
         },
     },
     RobotTool {
@@ -168,6 +176,18 @@ pub const ROBOT_TOOLS: [RobotTool; 17] = [
         },
     },
     RobotTool {
+        name: "go_to_sleep",
+        line: |_| {
+            "Go to sleep yourself, because somebody tells you to, in whatever words. Only this puts you to sleep: call \
+             it before you say a word about it. With words alone you stay awake, and go on hearing and seeing. How \
+             they wake you comes back with it: tell them so in your good night."
+        },
+        parts: &["pai-gate"],
+        answers: ToolAnswers::Begins,
+        callers: ASKED,
+        inputs: nothing,
+    },
+    RobotTool {
         name: "see",
         line: |caller| match caller {
             ToolCaller::Agent => {
@@ -177,15 +197,26 @@ pub const ROBOT_TOOLS: [RobotTool; 17] = [
             // As core-loop-m2 counted it on #12964, 25 Dec: seldom called in fewer words.
             ToolCaller::Talk => {
                 "Take a picture of what is in front of you now and look at it yourself, with no \
-                move: what somebody holds up or shows you, a label or a page to read, what lies on \
-                the desk."
+                move: the room you are in and what stands in it, somebody and what they are doing, \
+                what they hold up or show you, a label or a page to read, what lies on the desk. \
+                The few words that go with this call are its `say`, which they hear while you \
+                look, so you write none beside it."
             }
             ToolCaller::Thinking => "What is in front of you now, with no move.",
         },
         parts: &["pai-eyes"],
         answers: ToolAnswers::Result,
         callers: ALL,
-        inputs: nothing,
+        inputs: |caller| match caller {
+            ToolCaller::Talk => object(
+                json!({"say": {"type": "string",
+                    "description": "What they hear meanwhile: two to four words of yours. More than that is still \
+                        being said when you have the picture, and holds your answer up. You have seen nothing yet, \
+                        so no answer and no guess."}}),
+                &["say"],
+            ),
+            ToolCaller::Thinking | ToolCaller::Agent => nothing(caller),
+        },
     },
     RobotTool {
         name: "remember_face",
@@ -325,6 +356,7 @@ pub const ROBOT_TOOLS: [RobotTool; 17] = [
                     "id": {"type": "integer", "minimum": 1, "description": "As list gave it. Never guess one."},
                     "text": {"type": "string", "description": "What it is for, in a few of their words."},
                     "seconds": {"type": "integer", "minimum": 1, "description": "From now."},
+                    "more_seconds": {"type": "integer", "description": "With change, for a timer: so much longer than now, less than 0 for shorter."},
                     "time": time(""),
                     "day": {"type": "string",
                             "description": "today, tomorrow or YYYY-MM-DD. Left out: the next time it is that time, or with change the date it has."},
@@ -355,8 +387,7 @@ pub const ROBOT_TOOLS: [RobotTool; 17] = [
                 "task": {"type": "string", "description": "Longer work, when no skill is meant for it. It is offered to the person first."},
                 "words": {"type": "string", "description": "What they said, and what the work needs to know."},
                 "on": {"type": "string", "description": "Only when they said where this longer work is to be \
-                       done: \"robot\" for yourself, or a computer as your status names it (\"office\", \
-                       \"claude on computer 2\")."},
+                       done: \"robot\" for yourself, or a computer as your status names it."},
             });
             // A yes, and more about work under way, are a person's, in a line of theirs.
             if caller == ToolCaller::Talk {
@@ -373,45 +404,107 @@ pub const ROBOT_TOOLS: [RobotTool; 17] = [
     },
     RobotTool {
         name: "status",
-        line: |_| {
-            "Look up what is set up and allowed on you: whether your camera is on and whose face you may \
-               read, your volume, voice and language, whether reports go out about you and who turned them off, \
-               their linked accounts, and which computers are on, signed in, and have agents that can work."
+        line: |caller| match caller {
+            ToolCaller::Talk | ToolCaller::Thinking => {
+                "Look up what is set up and allowed on you: whether your camera is on and whose face you may \
+                read, your volume, voice and language, whether reports go out about you and who turned them off, \
+                their linked accounts, and which computers are on, signed in, and have agents that can work."
+            }
+            ToolCaller::Agent => {
+                "Look up the moves you can make, and what is set up and allowed on you: whether your camera is on \
+                and whose face you may read, your volume, voice and language, whether reports go out about you and \
+                who turned them off, their linked accounts, and which computers are on, signed in, and have agents \
+                that can work."
+            }
         },
         parts: &["pai-services", "pai-tasks", "pai-control", "pai-voice"],
         answers: ToolAnswers::Result,
         callers: ALL,
+        inputs: |caller| {
+            let mut of = json!({"type": "string", "enum": status::OF,
+                "description": "accounts: their linked accounts; computer: their computers and the agents on them; \
+                                usage_reports: the reports about how you run, that go to your makers; settings: camera, faces, \
+                                volume, voice, language"});
+            // The minds have the acts before them already.
+            if caller == ToolCaller::Agent {
+                of["enum"] = [&status::OF[..], &[status::MOVES]].concat().into();
+                let others = of["description"].as_str().unwrap_or_default();
+                of["description"] = format!("{others}; moves: the names move takes").into();
+            }
+            object(json!({"of": of}), &["of"])
+        },
+    },
+    RobotTool {
+        name: "account",
+        line: |_| {
+            "Read in an account the person linked to the robot, such as their calendar. The skill you work by says \
+             which service, what to read there, and with what."
+        },
+        parts: &["pai-services"],
+        answers: ToolAnswers::Result,
+        callers: AGENT,
         inputs: |_| {
             object(
-                json!({"of": {"type": "string", "enum": ["accounts", "computer", "usage_reports", "settings"],
-                    "description": "accounts: their linked accounts; computer: their computers and the agents on them; \
-                                    usage_reports: the reports about how you run, that go to your makers; settings: camera, faces, \
-                                    volume, voice, language"}}),
-                &["of"],
+                json!({
+                    "service": {"type": "string"},
+                    "what": {"type": "string"},
+                    "with": {"type": "object", "description": "What that read takes, by its names."},
+                }),
+                &["service", "what"],
             )
         },
     },
     RobotTool {
+        name: "account_change",
+        line: |_| {
+            "Send, make or change something in an account the person linked to the robot, such as a mail or an event \
+             in their calendar. The skill you work by says which service, what to do there, and with what. The person \
+             is asked first: they are told all of it and it is done only on their yes, so don't ask them yourself. It \
+             waits until they have answered, and gives you their words, whether those were a yes, and what was done. \
+             When they want it otherwise, call it again with what they want."
+        },
+        parts: &["pai-services", "pai-tasks"],
+        answers: ToolAnswers::Result,
+        callers: AGENT,
+        inputs: |_| {
+            object(
+                json!({
+                    "service": {"type": "string"},
+                    "what": {"type": "string"},
+                    "with": {"type": "object", "description": "What that takes, by its names."},
+                }),
+                &["service", "what", "with"],
+            )
+        },
+    },
+    RobotTool {
+        name: "ask_person",
+        line: |_| {
+            "Ask the person who gave you this work something only they can tell you: a choice, or their yes. Ask \
+             before you do what can't be undone, such as sending something, with all of it in the question, so that \
+             they know what they say yes to. Write it as the robot says it aloud to them. It waits until they have \
+             answered, however long that takes, and gives you their words and whether those were a yes."
+        },
+        parts: &["pai-tasks"],
+        answers: ToolAnswers::Result,
+        callers: AGENT,
+        inputs: |_| object(json!({"question": {"type": "string"}}), &["question"]),
+    },
+    RobotTool {
         name: "set_setting",
         line: |_| "Change one of your settings. Only when asked.",
-        parts: &[
-            "pai-actions",
-            "pai-voice",
-            "pai-control",
-            "pai-tasks",
-            "pai-eyes",
-        ],
+        parts: &["pai-voice", "pai-control", "pai-tasks", "pai-eyes"],
         answers: ToolAnswers::Result,
         callers: ASKED,
         inputs: |_| {
             object(
                 json!({
-                    "name": {"type": "string", "enum": ["volume", "language", "voice", "usage_reports", "watching_desk",
+                    "name": {"type": "string", "enum": ["volume", "language", "voice", crate::SPEECH_SPEED, "usage_reports", "watching_desk",
                                                         "work_goes_to", "tell_others_i_was_here", "ask_my_name"]},
                     "value": {"type": ["string", "integer"],
                         "description": "volume: louder or quieter for a step, 0 to 100 when they say a number, mute or \
                                         unmute. language: what you hear and speak from then on, by its name. voice: \
-                                        its name. usage_reports: off; back on is done in the app. watching_desk: on \
+                                        its name. speech_speed: slow, normal or fast. usage_reports: off; back on is done in the app. watching_desk: on \
                                         or off; off when they don't want to be looked at or watched, as your camera \
                                         stays on when you only turn your head away. work_goes_to, who does their \
                                         longer work: robot, that is you, or a computer's own name, as status tells \
@@ -476,34 +569,16 @@ impl RobotTool {
     }
 }
 
-/// The moves a model may name: all the contract's but a feeling's own (it names the feeling, and the move follows), the
-/// whole-arm looks (`look` makes those), and two. `perk_up`: where a standing lamp's head rests its bounds leave it no room
-/// (it was made in 3 of 11 asks, 24 Dec). `shift`: another way of sitting at rest, which a lamp that talks takes only once it
-/// is done. `lower` and `sit` are the two lower stands ([`body_move`]).
-pub fn tool_moves() -> Vec<&'static str> {
-    let not = [
-        BodyMoveRequest::STAND,
-        BodyMoveRequest::FOLD,
-        BodyMoveRequest::SHIFT,
-        "perk_up",
-    ];
-    let own = BodyMoveRequest::NAMED.into_iter().filter(|name| {
-        !not.contains(name) && !BodyMoveRequest::FELT.contains(name) && !name.starts_with("aim_")
-    });
-    [BodyMoveRequest::STAND, "lower", "sit"]
-        .into_iter()
-        .chain(own)
-        .collect()
-}
-
-/// A move a model named as `pai-act` is asked for it: the body's own word, and for `lower` how high, in percent of the
+/// The lamp's height as the `move` tool names it, by the body's own word, and for `lower` how high, in percent of the
 /// lamp's own (`args.share`, contract 0.194), the Pose skill's. `stand` names none: it is at the height a person
-/// asked for, else at the lamp's own (0.222).
-pub fn body_move(name: &str) -> (&str, Option<u8>) {
+/// asked for, else at the lamp's own (0.222). None for any other name: that is an act of the library's
+/// ([`crate::ActLibrary`], contract 0.345).
+pub fn stand_move(name: &str) -> Option<(&'static str, Option<u8>)> {
     match name {
-        "lower" => (BodyMoveRequest::STAND, Some(60)),
-        "sit" => (BodyMoveRequest::FOLD, None),
-        other => (other, None),
+        "stand" => Some((BodyMoveRequest::STAND, None)),
+        "lower" => Some((BodyMoveRequest::STAND, Some(60))),
+        "sit" => Some((BodyMoveRequest::FOLD, None)),
+        _ => None,
     }
 }
 
@@ -567,7 +642,9 @@ fn fits(given: &Value, schema: &Value, at: &str) -> Result<(), String> {
                 return Err(format!("{name} is missing"));
             }
         }
-        for (name, value) in fields {
+        // One with no properties named is another program's to check.
+        let named = schema["properties"].as_object();
+        for (name, value) in fields.iter().filter(|_| named.is_some()) {
             match schema["properties"].get(name) {
                 Some(inner) => fits(value, inner, name)?,
                 None => return Err(format!("there is no {name}")),
@@ -593,7 +670,7 @@ mod tests {
                 .map(|tool| tool.name)
                 .collect()
         };
-        assert_eq!(of(ToolCaller::Talk).len(), 17);
+        assert_eq!(of(ToolCaller::Talk).len(), 18);
         let agent = [
             "move",
             "look",
@@ -603,6 +680,9 @@ mod tests {
             "web_search",
             "timer",
             "status",
+            "account",
+            "account_change",
+            "ask_person",
         ];
         assert_eq!(of(ToolCaller::Agent), agent);
         let mut thinking = of(ToolCaller::Thinking);
@@ -663,6 +743,21 @@ mod tests {
     }
 
     #[test]
+    fn all_spoken_settings_are_known_to_the_talk() {
+        for setting in crate::SETTINGS {
+            let args = json!({"name": setting.name, "value": "example"});
+            assert_eq!(
+                may("set_setting", args, ToolCaller::Talk),
+                Ok(()),
+                "{}",
+                setting.name
+            );
+        }
+        let speed = json!({"name": crate::SPEECH_SPEED, "value": "slow"});
+        assert!(may("set_setting", speed, ToolCaller::Agent).is_err());
+    }
+
+    #[test]
     fn a_wrong_call_says_what_is_wrong() {
         let talk = |name, args| may(name, args, ToolCaller::Talk).unwrap_err();
         assert_eq!(talk("dance", json!({})), "there is no tool dance");
@@ -675,13 +770,9 @@ mod tests {
             talk("move", json!({"moves": "nod"})),
             "moves has to be of type array"
         );
-        assert!(
-            talk("move", json!({"moves": [{"name": "aim_desk"}]}))
-                .starts_with("name is one of stand, lower, sit, nod")
-        );
         assert_eq!(
-            talk("move", json!({"moves": [{"name": "nod", "level": 9}]})),
-            "level is out of its range"
+            talk("move", json!({"moves": [{"name": "nod", "level": 2}]})),
+            "there is no level"
         );
         assert_eq!(
             talk("light", json!({"to": "red", "seconds": 0})),
@@ -737,18 +828,27 @@ mod tests {
         assert_eq!(inputs["dependentRequired"], json!({"name": ["said"]}));
     }
 
-    /// Each move a model may name is asked for by one of the body's own names.
+    /// Only its height is the body's own move by name: no other name of the body's is one here.
     #[test]
-    fn the_moves_are_the_bodys() {
-        let moves = tool_moves();
-        assert!(
-            moves
-                .iter()
-                .all(|name| BodyMoveRequest::NAMED.contains(&body_move(name).0))
+    fn only_the_height_is_the_bodys_own() {
+        assert_eq!(
+            stand_move("lower"),
+            Some((BodyMoveRequest::STAND, Some(60)))
         );
-        assert_eq!(body_move("lower"), (BodyMoveRequest::STAND, Some(60)));
-        for not in ["shift", "fold", "perk_up", "aim_left", "cower"] {
-            assert!(!moves.contains(&not), "{not}");
+        assert_eq!(stand_move("sit"), Some((BodyMoveRequest::FOLD, None)));
+        assert_eq!(stand_move("stand"), Some((BodyMoveRequest::STAND, None)));
+        for name in BodyMoveRequest::NAMED {
+            assert_eq!(stand_move(name).is_some(), name == "stand", "{name}");
+        }
+    }
+
+    /// The minds are told the acts by themselves; an agent looks them up.
+    #[test]
+    fn an_agent_alone_looks_up_the_moves() {
+        let of = json!({"of": "moves"});
+        assert_eq!(may("status", of.clone(), ToolCaller::Agent), Ok(()));
+        for mind in [ToolCaller::Talk, ToolCaller::Thinking] {
+            assert!(may("status", of.clone(), mind).is_err());
         }
     }
 

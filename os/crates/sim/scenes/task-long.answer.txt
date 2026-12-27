@@ -1,0 +1,13 @@
+These are the trains from Hanoi to Hue tomorrow:
+1. 05:40 from Hanoi, train SE7, 19 hours to Hue, sleeper and soft seat.
+2. 06:10 from Hanoi, train SE5, 14 hours to Hue, sleeper and soft seat.
+3. 08:05 from Hanoi, train SE9, 17 hours to Hue, sleeper and soft seat.
+4. 09:15 from Hanoi, train NA1, 12 hours to Hue, sleeper and soft seat.
+5. 11:30 from Hanoi, train SE19, 18 hours to Hue, sleeper and soft seat.
+6. 13:20 from Hanoi, train SE11, 15 hours to Hue, sleeper and soft seat.
+7. 15:45 from Hanoi, train QB1, 13 hours to Hue, sleeper and soft seat.
+8. 17:25 from Hanoi, train SE21, 16 hours to Hue, sleeper and soft seat.
+9. 19:20 from Hanoi, train SE3, 14 hours to Hue, sleeper and soft seat.
+10. 20:35 from Hanoi, train SE1, 13 hours to Hue, sleeper and soft seat.
+11. 21:10 from Hanoi, train NA3, 12 hours to Hue, sleeper and soft seat.
+12. 22:00 from Hanoi, train SP3, 15 hours to Hue, sleeper and soft seat.

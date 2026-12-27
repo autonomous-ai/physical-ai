@@ -51,7 +51,7 @@ fn only_exact_pilot_folders_are_pre_approved() {
     let (_root, folder) = whole("stretch-break");
     fs::write(folder.join(RUN), "print(\"Say what you like.\")\n").unwrap();
     assert!(!pre_approved(&folder));
-    let (_root, folder) = whole("head-pat");
+    let (_root, folder) = whole("desk-tutor");
     assert!(!pre_approved(&folder));
     let (root, folder) = whole("sip-of-water");
     let renamed = root.path().join("photo-booth");

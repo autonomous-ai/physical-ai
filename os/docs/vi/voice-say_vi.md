@@ -35,7 +35,7 @@ của hợp đồng). Một yêu cầu còn có thể mang `cause` (một mã, h
 `claim` (`pai_msgs::Claim`: `source`, `priority`, `clock_id`, `until_us`).
 Mã của yêu cầu là mã lần gọi của nó. Yêu cầu không mang cả hai là yêu cầu
 như hiện nay: được nhận, xếp hàng và trả lời đúng như trước, và không có gì
-được đăng lên `robot/outcome`. Giọng nói kiểm tra yêu cầu Brain v3 ngay khi
+được đăng lên `act/progress`. Giọng nói kiểm tra yêu cầu Brain v3 ngay khi
 nhận, như `pai-body` kiểm tra `body/move`:
 
 - mã lần gọi và `cause` là mã hợp lệ, và `source` của claim là một mã;
@@ -92,7 +92,7 @@ câu của chính giọng nói là của một người hoặc còn nợ (ngôn 
 của thân đèn, nói một lần khi thân đèn buông. Câu đó vẫn được nói như hiện
 nay cho tới khi PM quyết định nó là của chính đèn hay là một lời cảnh báo.
 
-Mỗi yêu cầu Brain v3 đã được nhận kết thúc bằng đúng một `robot/outcome`
+Mỗi yêu cầu Brain v3 đã được nhận kết thúc bằng đúng một kết thúc trên `act/progress`
 (`who: voice`, `what: say`, kèm `ask` và `cause` của nó), đăng với nguồn của
 giọng nói. Yêu cầu bị `outranked` cũng được đăng một lần, như hợp đồng yêu
 cầu:

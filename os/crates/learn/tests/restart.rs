@@ -1,18 +1,21 @@
 //! The real learner is killed between memory's atomic replacement and its reply.
 //! The private bus peers below stand in for the service loop, using memory's real
 //! page files. The scripted model records every line it was asked to read.
+mod common;
+
 use pai_bus::{
     Bus,
     service::{Server, Writer},
 };
 use pai_memory::{pages::Pages, store::LocalTime};
+use pai_msgs::WorldState;
 use serde_json::{Value, json};
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
     path::Path,
     process::{Child, Command, Stdio},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const WHO: &str = "p-0123456789abcdef";
@@ -110,10 +113,42 @@ fn interrupted(start: Start) {
                 .spawn()
                 .unwrap(),
         );
-        serve(&mut remember, |q| {
-            assert_eq!(q["begin"], true);
-            json!({"ok":true,"from":pages.list_mark()})
-        });
+        // The room keeps talking across the start and the restart. In the first
+        // case it is a conversation with the lamp through its first look.
+        let mut world = bus
+            .publisher_declared(
+                WorldState::TOPIC,
+                &WorldState::declaration(),
+                WorldState::SOURCE,
+            )
+            .unwrap();
+        let start_talking = matches!(start, Start::New) && !resume;
+        let began = Instant::now();
+        let mut closed = None;
+        for n in 1.. {
+            let talking = start_talking && began.elapsed() < Duration::from_secs(6);
+            let now = pai_bus::monotonic_us();
+            let view = common::world(now, n, talking);
+            world.publish_json(now, &view).unwrap();
+            if !talking {
+                closed.get_or_insert_with(Instant::now);
+            }
+            if let Some(ask) = remember.recv(WorldState::EVERY).unwrap() {
+                assert!(!talking, "learning started during the talk");
+                eprintln!(
+                    "conversation closed to start of learning: {:?}",
+                    closed.unwrap().elapsed()
+                );
+                assert_eq!(ask.body["begin"], true);
+                let mark = json!({"ok":true,"from":pages.list_mark()});
+                remember.reply(ask, Ok(mark)).unwrap();
+                break;
+            }
+            assert!(
+                began.elapsed() < Duration::from_secs(30),
+                "the TV held up learning"
+            );
+        }
         serve(&mut recall, |q| {
             assert_eq!(*q, json!({"op":"said_by","back":0}));
             json!({"said":{(WHO):205}})

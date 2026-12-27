@@ -40,6 +40,10 @@ pub(crate) struct FakeState {
     /// Called at each `send`, with the turn: the agent's side (the
     /// launcher's claim, a make's `answer.md`).
     on_send: Option<OnSend>,
+    /// It takes no more than this many runs at once.
+    room: Option<usize>,
+    /// Sends it had no room for.
+    turned_away: u32,
     /// The next send is refused after `on_send`, never taken (a 4xx).
     refused_after_hook: bool,
     /// The next send is answered busy after `on_send`, never taken.
@@ -170,6 +174,11 @@ impl AgentSession for Fake {
         }
         let mut state = self.state();
         state.on_send = hook;
+        let going = (state.runs.values().filter(|(_, end)| end.is_none())).count();
+        if state.room.is_some_and(|room| going >= room) {
+            state.turned_away += 1;
+            return Err(Error::Full("as many runs as it takes".into()));
+        }
         if std::mem::take(&mut state.refused_after_hook) {
             return Err(Error::Refused("the gateway refused the turn".into()));
         }
@@ -824,10 +833,8 @@ fn a_stalled_bus_never_holds_a_turn(engine: Engine) {
     let lamp = started(Fake::of(engine));
     until("ready", || lamp.direct.is_ready());
     let began = Instant::now();
-    let agent = joined(
-        lamp.direct
-            .spoken_launch(&launch(kind(engine), "Find a flight")),
-    );
+    let words = launch(kind(engine), "Find a flight");
+    let agent = joined(lamp.direct.launch_work(Some(12), &words));
     until("sent", || lamp.fake.state().sent.len() == 1);
     let run = lamp.fake.run_of(1);
     lamp.fake.set(&run, |progress| {
@@ -863,6 +870,8 @@ fn a_stalled_bus_never_holds_a_turn(engine: Engine) {
         "{told:?}"
     );
     assert!(told.iter().all(|step| step.check().is_ok()), "{told:?}");
+    // Each is said as its task's, from the hand-over on: before the store knows who has it.
+    assert!(told.iter().all(|step| step.task == Some(12)), "{told:?}");
 }
 
 /// U3: "how is it going?" mid-run: the tracker (`get_progress`), the work
@@ -1984,7 +1993,7 @@ fn a_stop_between_the_pumps_pick_and_its_send_never_sends_it(engine: Engine) {
     );
 }
 
-/// The rebase of #8996 onto pai-voice's pump: `hand_over` claims the turn
+/// The rebase of #8996 onto lamp-voice's pump: `hand_over` claims the turn
 /// (`sending`), then finds the session full and leaves it queued while the
 /// rotation's reset runs on its own thread. Not being sent there, it is
 /// safely queued again: a stop meanwhile drops it at once, `stopped`, and
@@ -2501,6 +2510,74 @@ fn a_quiet_thinking_run_is_stuck_at_the_base_limit() {
     assert!(quiet_past(base, &progress, at + base));
 }
 
+#[test]
+fn a_question_blocks_only_a_turn_that_needs_its_place() {
+    for engine in [Engine::Openclaw, Engine::Hermes] {
+        let direct = Direct::new(Box::new(Fake::of(engine)), Arc::new(AtomicBool::new(false)));
+        let turn = |name, id| {
+            direct
+                .enqueue_in(name, Some(id), TurnKind::Spoken, "Go", None)
+                .unwrap()
+        };
+        let first = turn("lamp-x", 7);
+        let same = turn("lamp-x", 8);
+        let next = turn("lamp-y", 9);
+        let blocked = |agent: &str| direct.queued_turn(agent).unwrap().blocked_by;
+        direct.lock().find_mut(&first).unwrap().run = Some(RunId("run-1".into()));
+        assert_eq!(blocked(&next), None);
+        direct.lock().find_mut(&first).unwrap().question = Some(Question::Waiting);
+        assert_eq!(blocked(&same), Some(7));
+        assert_eq!(blocked(&next), (engine == Engine::Openclaw).then_some(7));
+        direct.lock().full_at = Some(1);
+        assert_eq!(blocked(&next), Some(7));
+        direct.lock().find_mut(&first).unwrap().question =
+            Some(Question::Returned(SystemTime::now()));
+        assert_eq!(blocked(&next), None);
+        assert_eq!(blocked(&same), None);
+    }
+}
+
+/// An open question is work in progress. Only its own turn can wait
+/// past the ordinary tool limit, and the answer starts the next quiet spell.
+#[test]
+fn a_question_keeps_only_its_own_run_alive_until_the_answer() {
+    let direct = Arc::new(Direct::new(
+        Box::new(Fake::of(Engine::Hermes)),
+        Arc::new(AtomicBool::new(false)),
+    ));
+    set_test_lamp(Some(direct.clone()));
+    let turn = |id| {
+        direct
+            .enqueue_in("lamp-x", Some(id), TurnKind::Spoken, "Find a train", None)
+            .unwrap()
+    };
+    let (agent, other) = (turn(7), turn(8));
+    let work = serde_json::from_value(serde_json::json!({
+        "store_id": "a".repeat(32), "tasks": [
+            {"id":7, "status":"started", "cause":"line-1", "line_us":1, "goal":"Find a train"}
+        ]
+    }))
+    .unwrap();
+    let mut asks = crate::person_asks::Asks::default();
+    asks.ask(&work, 7, ("Which train?", &[]), 100).unwrap();
+    let mut progress = mid_run(RunId("run-1".into()));
+    progress.last_tool.as_mut().unwrap().name = "ask_person".into();
+    let late = Duration::from_secs(31 * 60);
+    progress.updated_at = SystemTime::now() - late;
+    let stuck = |who: &str, now| direct.is_stuck(who, Some(&progress), now);
+    assert!(!stuck(&agent, SystemTime::now()));
+    assert!(stuck(&other, SystemTime::now()));
+    asks.answer((7, 100), ("The express", false), late.as_micros() as u64)
+        .unwrap();
+    assert_eq!(
+        asks.state(7, 100).unwrap()["answer"]["words"],
+        "The express"
+    );
+    assert!(!stuck(&agent, SystemTime::now()));
+    assert!(stuck(&agent, SystemTime::now() + late));
+    set_test_lamp(None);
+}
+
 /// A tool started with no result yet (a build, a `sleep`) is not stuck at
 /// the base limit, only at six times it.
 #[test]
@@ -2766,6 +2843,65 @@ fn hermes_tasks_go_side_by_side() {
     assert_eq!(state(&one), "working");
     lamp.fake.answer(&lamp.fake.run_of(1), "Two days in Hue.");
     until("the first answered", || state(&one) == "idle");
+}
+
+/// Hermes with room for `room` runs, ready.
+fn with_room(room: usize) -> Started {
+    let lamp = started(Fake::of(Engine::Hermes));
+    until("ready", || lamp.direct.is_ready());
+    lamp.fake.state().room = Some(room);
+    lamp
+}
+
+/// A task of its own name, handed to Hermes.
+fn hermes_task(lamp: &Started, name: &str) -> String {
+    let mut launch = launch(EngineKind::Hermes, name);
+    launch.name = name.into();
+    joined(lamp.direct.spoken_launch(&launch))
+}
+
+/// With every place taken a task isn't failed, however long the others take: it says that it hasn't
+/// begun, isn't sent again and again, and goes as soon as one of them ends.
+#[test]
+fn a_task_that_finds_no_room_goes_once_another_ends() {
+    let lamp = with_room(2);
+    let state = |agent: &str| lamp.direct.observe(agent).unwrap().state;
+    let one = hermes_task(&lamp, "lamp-1");
+    let two = hermes_task(&lamp, "lamp-2");
+    until("both sent", || lamp.fake.state().sent.len() == 2);
+    assert!(!lamp.direct.waits(&one) && !lamp.direct.waits(&two));
+    let three = hermes_task(&lamp, "lamp-3");
+    let four = hermes_task(&lamp, "lamp-4");
+    until("turned away", || lamp.fake.state().turned_away > 0);
+    std::thread::sleep(3 * BUSY_RETRY);
+    assert_eq!(lamp.fake.state().turned_away, 1);
+    assert!(lamp.direct.waits(&three) && lamp.direct.waits(&four));
+    assert!(lamp.direct.is_ready());
+    // One that waits can be stopped, and nothing of it was ever sent.
+    let stopped = lamp.direct.stop(&three, Duration::from_secs(5));
+    assert_eq!(stopped, Stop::Stopped);
+    lamp.fake.answer(&lamp.fake.run_of(2), "Done.");
+    until("the fourth sent", || lamp.fake.state().sent.len() == 3);
+    assert_eq!(lamp.fake.state().sent[2].task_id, "lamp-4");
+    until("begun", || !lamp.direct.waits(&four));
+    assert_eq!(
+        (state(&one), state(&four)),
+        ("working".into(), "working".into())
+    );
+}
+
+/// The places are taken by runs that aren't this part's: no end of its own would tell it that there
+/// is room, so it asks again, and is never failed for it.
+#[test]
+fn a_task_that_finds_no_room_among_others_runs_asks_again() {
+    let lamp = with_room(0);
+    let one = hermes_task(&lamp, "lamp-1");
+    let more = SEND_TRIES_MOST + 1;
+    until("asked again", || lamp.fake.state().turned_away >= more);
+    assert!(lamp.direct.waits(&one));
+    lamp.fake.state().room = None;
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    assert!(!lamp.direct.waits(&one));
 }
 
 /// What a person adds to a task waits for that task's own turn, and for no

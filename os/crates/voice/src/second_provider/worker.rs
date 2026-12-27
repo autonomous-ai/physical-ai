@@ -1438,13 +1438,6 @@ pub fn serve(
             socket.clone(),
             tools.who.as_deref().map(crate::known_faces::known_of),
         );
-        // The rules' typed fact for the policy, as the Live route says it
-        // (`provider_worker`): without it `memory/rules` was never said on
-        // this route, so pai-policy's `--rules` had nothing to obey and a
-        // kept "no hello" held nothing (#5409, lamp-52e6, 5 Nov).
-        if let Some(root) = files.bus_root.as_deref().filter(|_| crate::rules::on()) {
-            crate::rules::bus_on(root, socket);
-        }
     }
     // The voice unit's credentials (`LoadCredential=`), passed to this
     // worker alone (`process.rs`).
@@ -1796,14 +1789,13 @@ pub fn serve(
             }
         };
         // Each answered or failed turn's exchange with the model
-        // (`voice/exchange`, #9211): on the bus with no words; its words, an
-        // answered turn's only, to pai-peek's words socket while it is in monitor mode.
+        // (`voice/exchange`, #9211): on the bus with no words.
         match crate::bus_out::ExchangeOut::on(root) {
             Ok(out) => {
                 let out = Mutex::new(out);
-                engine = engine.telling_exchanges(Arc::new(move |exchange, answered| {
+                engine = engine.telling_exchanges(Arc::new(move |exchange| {
                     if let Ok(mut out) = out.lock() {
-                        out.tell(exchange, answered, pai_ipc::monotonic_us());
+                        out.tell(exchange, pai_ipc::monotonic_us());
                     }
                 }));
             }

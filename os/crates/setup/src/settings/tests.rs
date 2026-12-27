@@ -7,6 +7,40 @@ use pai_msgs::consent::{
 use std::cell::RefCell;
 use std::path::PathBuf;
 
+#[test]
+fn pace_is_kept_before_answering_and_leaves_the_voice_alone() {
+    let files = Files::new("pace");
+    let language = files.0.join("language");
+    let voice = files.0.join("voice");
+    std::fs::write(&voice, "Brian\n").unwrap();
+    let path = files.0.join(pai_msgs::SPEECH_SPEED_FILE);
+    let ask = |value| {
+        answered(
+            &json!({"line":"l-1","name":"speech_speed","value":value}),
+            &|_, word| pace(&language, None, word),
+        )
+    };
+    // The first one kept is no change when they hear none by it.
+    for (word, was) in [
+        ("normal", "normal"),
+        ("slow", "normal"),
+        ("slow", "slow"),
+        ("fast", "slow"),
+        ("normal", "fast"),
+    ] {
+        let (reply, changed) = (ask(word).unwrap(), word != was);
+        assert_eq!(reply["was"], was);
+        assert_eq!(reply["value"], word);
+        assert_eq!(reply["changed"], changed);
+        assert_eq!(std::fs::read_to_string(&path).unwrap().trim(), word);
+    }
+    assert!(ask("0.1").is_err());
+    assert!(pace(&language, Some("Phonon"), "slow").is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "normal\n");
+    assert_eq!(std::fs::read_to_string(&voice).unwrap(), "Brian\n");
+    assert!(pace(&voice.join("language"), None, "slow").is_err());
+}
+
 /// A consent folder of its own, and the file an old setup kept in it.
 struct Files(PathBuf);
 impl Files {
@@ -215,27 +249,39 @@ fn a_failed_migration_writes_no_done_mark_and_is_tried_again() {
 fn looking_is_stopped_and_begun_again_by_asking() {
     let files = Files::new("asked");
     files.start(true);
+    let was = RefCell::new(String::new());
     let told = |on| {
         let kept = watch(&files.0, true, on).unwrap();
         assert_eq!(kept.value, if on { "on" } else { "off" });
         for key in [SEEN_ACTIVITY, FACE_EXPRESSIONS] {
             assert_eq!(allowed(&files.at(key), key, true), on, "{key}");
         }
-        (kept.changed, kept.note.is_some())
+        was.replace(kept.was.unwrap());
+        if on {
+            let note = kept.note.as_deref().unwrap();
+            assert!(note.contains("now and then"));
+            assert!(note.contains("meals, drinks"));
+            assert!(note.contains("keep none of the pictures"));
+        } else {
+            // What "off" leaves is said too.
+            assert!(kept.note.is_some());
+        }
+        kept.changed
     };
     // On by default: nothing to begin, and no file is written for it.
-    assert_eq!(told(true), (false, false));
+    assert!(!told(true));
     assert!(!files.at(SEEN_ACTIVITY).exists());
-    assert_eq!(told(false), (true, false));
+    assert!(told(false));
     let no = read(&files.at(SEEN_ACTIVITY), SEEN_ACTIVITY);
     assert!(no.no && no.by.as_deref() == Some(BY_VOICE));
-    assert_eq!(told(false), (false, false));
-    assert_eq!(told(true), (true, true));
+    assert!(!told(false));
+    assert!(told(true));
     // Their face alone was off: it is on again, with nothing new for pai-seen to say.
     let held = consent::hold(&files.0).unwrap();
     held.keep_no(FACE_EXPRESSIONS, 70, BY_APP).unwrap();
     drop(held);
-    assert_eq!(told(true), (true, false));
+    assert!(told(true));
+    assert_eq!(was.take(), "on for what they do, off for their faces");
 }
 
 /// A stop is newer than every yes the app sent before it, and one that can't be kept is told as not kept.
@@ -259,6 +305,7 @@ fn an_ask_is_kept_as_asked_and_answered_with_what_came_of_it() {
         asked.replace(Some((name.to_owned(), value.to_owned())));
         Ok(VoiceSetReply {
             value: value.to_owned(),
+            was: None,
             changed: true,
             note: None,
         })
@@ -267,6 +314,7 @@ fn an_ask_is_kept_as_asked_and_answered_with_what_came_of_it() {
         ("watching_desk", "off"),
         ("language", "es"),
         ("voice", "Brian"),
+        ("speech_speed", "slow"),
     ] {
         let ask = json!({"line": "l-1", "name": name, "value": value});
         let kept = json!({"value": value, "changed": true});

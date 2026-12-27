@@ -7,7 +7,7 @@ use pai_bus::{Bus, Publisher};
 use pai_msgs::{
     AirFeel, AirState, ClockStamp, ControlGesture, HandTrack, HeadPet, OwnVoiceEvidence,
     SoundClasses, SoundScores, SoundWindow, Speech, TouchEvent, TouchGesture, TouchIntent,
-    TouchSource,
+    TouchSource, TouchSourceState, TouchState,
 };
 use serde_json::{Value, json};
 use std::{
@@ -265,6 +265,78 @@ fn tap(contact: u64, now_us: u64) -> TouchEvent {
     }
 }
 
+/// A hand laid on the head, as the real controls tell it at once: a stop for a lamp that speaks.
+pub(crate) fn laid_on(contact: u64, sequence: u64, now_us: u64) -> TouchEvent {
+    TouchEvent {
+        stamp: stamp(sequence, now_us),
+        gesture: TouchGesture::Touch,
+        when_speaking: TouchIntent::Stop,
+        when_quiet: TouchIntent::Notice,
+        when_asleep: None,
+        released_us: None,
+        active_mask: 1,
+        active_names: vec!["head".to_owned()],
+        ..tap(contact, now_us)
+    }
+}
+
+/// The same hand let go again, soon enough to be a tap.
+pub(crate) fn let_go(laid: &TouchEvent, sequence: u64, now_us: u64) -> TouchEvent {
+    TouchEvent {
+        stamp: stamp(sequence, now_us),
+        began_us: laid.began_us,
+        ..tap(laid.contact_id, now_us)
+    }
+}
+
+/// The hand laid on as `contact` strokes the head, at its `nth` telling, or has `ended`.
+pub(crate) fn stroked(contact: u64, nth: u64, began_us: u64, now_us: u64, ended: bool) -> HeadPet {
+    let swaps = 3 + u32::try_from(nth).unwrap_or(0);
+    let long_s = now_us.saturating_sub(began_us).max(1) as f32 / 1_000_000.0;
+    HeadPet {
+        stamp: stamp(nth + 1, now_us),
+        began_us,
+        petted_us: now_us.min(began_us + 800_000),
+        swaps,
+        swaps_per_second: swaps as f32 / long_s,
+        resting: ended,
+        ended,
+        ..pet(contact, now_us)
+    }
+}
+
+/// What the pads on the head say at their `nth` telling, with the `hand` (its contact, and since when) that
+/// strokes them, or free. A hand that strokes counts as none held, as with the real controls.
+pub(crate) fn pads(hand: Option<(u64, u64)>, nth: u64, now_us: u64) -> TouchState {
+    TouchState {
+        stamp: stamp(nth + 1, now_us),
+        session_id: CONTROLS.to_owned(),
+        enabled: true,
+        sources: vec![TouchSourceState {
+            source: TouchSource::Head,
+            name: "head".to_owned(),
+            reader_session_id: Some(CONTROLS.to_owned()),
+            ready: true,
+            fault: None,
+            observed_us: Some(now_us),
+            armed: true,
+            active: Some(hand.is_some()),
+            contact_id: hand.map(|(contact, _)| contact),
+            began_us: hand.map(|(_, began_us)| began_us),
+            held_us: None,
+            active_mask: Some(u16::from(hand.is_some())),
+            active_names: hand.map(|_| "head".to_owned()).into_iter().collect(),
+            position: None,
+            toward_pad: None,
+            distance: 0.0,
+            speed: 0.0,
+        }],
+        latest: Vec::new(),
+        event_sequence: 0,
+        rejected_inputs: 0,
+    }
+}
+
 /// A pet just told apart: three swaps in its first 800 ms.
 fn pet(contact: u64, now_us: u64) -> HeadPet {
     HeadPet {
@@ -342,10 +414,13 @@ pub fn air_of(text: &str) -> Option<AirState> {
         values.insert(key.to_owned(), json!(value.parse::<f64>().ok()?));
     }
     let number = |key: &str| values.get(key).and_then(Value::as_f64);
+    let pm2_5 = number("pm2_5").map(|v| v as f32);
     let co2_ppm = number("co2_ppm").map(|v| v.clamp(0.0, 40_000.0) as u16);
     let air = AirState {
         pm1_0: number("pm1_0").map(|v| v as f32),
-        pm2_5: number("pm2_5").map(|v| v as f32),
+        pm2_5,
+        dust: pai_msgs::AirDust::of_pm2_5(pm2_5),
+        pm2_5_times_dust_mark: pai_msgs::AirDust::times_mark(pm2_5),
         pm4_0: number("pm4_0").map(|v| v as f32),
         pm10: number("pm10").map(|v| v as f32),
         humidity: number("humidity").map(|v| v as f32),
@@ -393,6 +468,7 @@ mod tests {
     fn a_reading_is_words_and_its_feel_follows_the_carbon_dioxide() {
         let air = air_of("pm2_5=41 co2_ppm=1350").unwrap();
         assert_eq!(air.pm2_5, Some(41.0));
+        assert_eq!(air.dust, Some(pai_msgs::AirDust::Dusty));
         assert_eq!(air.co2_ppm, Some(1350));
         assert_eq!(air.feel, AirFeel::Stuffy);
         assert!(air.humidity.is_none());
@@ -439,6 +515,9 @@ mod tests {
         stimuli.step().unwrap();
         let said: HeadPet = pet.recv(wait).unwrap().unwrap().parse().unwrap();
         said.check().unwrap();
+        for hand in [None, Some((7, 1_000_000))] {
+            pads(hand, 3, 2_000_000).check().unwrap();
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

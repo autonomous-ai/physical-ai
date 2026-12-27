@@ -74,10 +74,7 @@ impl Acting {
                         | ActFrom::Skill
                         | ActFrom::Agent
                 );
-            let of_the_body = |name| {
-                BodyMoveRequest::NAMED.contains(&name) || BodyMoveRequest::WORDS.contains(&name)
-            };
-            asked && act.what.as_deref().is_some_and(|name| !of_the_body(name))
+            asked && (act.what.as_deref()).is_some_and(|name| !BodyMoveRequest::is_own(name))
         });
         self.acts = Some((is, now_us));
     }
@@ -227,6 +224,7 @@ mod tests {
             let now = ActHeld {
                 id: "a-1".into(),
                 from,
+                kind: None,
                 asked_by: None,
                 cause: None,
                 what: Some(what.into()),
@@ -259,6 +257,8 @@ mod tests {
             other,
             since_us: 1,
             sits_since_us: None,
+            arm_seat: None,
+            stand_motion: None,
         }
     }
 
@@ -343,6 +343,7 @@ mod tests {
                     now: Some(ActHeld {
                         id: "a-1".into(),
                         from,
+                        kind: None,
                         asked_by: asked_by.map(str::to_owned),
                         cause: None,
                         what: what.map(str::to_owned),

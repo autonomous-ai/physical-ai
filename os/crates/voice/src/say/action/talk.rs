@@ -119,19 +119,19 @@ impl Talks {
         let over = |open: &Open| open.watched.try_recv() == Err(mpsc::TryRecvError::Disconnected);
         self.open.retain(|open| !over(open));
         if too_late(goal.deadline, Instant::now()) {
-            let _ = server.refuse(goal, TOO_LATE);
+            ask::refuse(server, goal, TOO_LATE, teller);
             return None;
         }
         let unit = goal.caller.unit.as_deref();
         let Some(unit) = unit.filter(|unit| [MIND, ACT].contains(unit)) else {
-            let _ = server.refuse(goal, "not allowed");
+            ask::refuse(server, goal, "not allowed", teller);
             return None;
         };
         let piece = TalkPiece::deserialize(&goal.body)
             .ok()
             .filter(|piece| piece.check().is_ok());
         let (Some(piece), Some(hand)) = (piece, self.hand.clone()) else {
-            let _ = server.refuse(goal, "invalid_piece");
+            ask::refuse(server, goal, "invalid_piece", teller);
             return None;
         };
         if let Some(open) = self.open.iter_mut().find(|open| open.talk == piece.talk) {
@@ -144,7 +144,7 @@ impl Talks {
                     }
                 }
                 Err(why) => {
-                    let _ = server.refuse(goal, &why);
+                    ask::refuse(server, goal, &why, teller);
                 }
             }
             return None;
@@ -158,12 +158,12 @@ impl Talks {
                 begins_before_us: None,
             };
             let why = give(&hand, &piece, within).err();
-            let _ = server.refuse(goal, why.as_deref().unwrap_or(OVER));
+            ask::refuse(server, goal, why.as_deref().unwrap_or(OVER), teller);
             return None;
         }
         // Without it nothing would end a talk no turn of the voice takes.
         let Some(by) = goal.body.get("start_before_us").and_then(Value::as_u64) else {
-            let _ = server.refuse(goal, "invalid_piece");
+            ask::refuse(server, goal, "invalid_piece", teller);
             return None;
         };
         let asked_us = pai_ipc::monotonic_us();
@@ -179,7 +179,7 @@ impl Talks {
         let ask = match admitted {
             Ok(ask) => ask,
             Err(why) => {
-                let _ = server.refuse(goal, why);
+                ask::refuse(server, goal, why, teller);
                 return None;
             }
         };
@@ -197,21 +197,18 @@ impl Talks {
                 .map(|holder| ("outranked", End::outranked(holder)))
         };
         if let Some((why, end)) = refused {
-            let _ = server.refuse(goal, why);
-            if let Some(ask) = &ask {
-                teller.tell(ask.ended(end, asked_us, pai_ipc::monotonic_us()));
-            }
+            ask::refuse_as(server, goal, why, end, teller);
             return None;
         }
         // Its first word begins by the asker's own deadline, and while its
         // claim holds.
         let by_us = Some(claim.map_or(by, |claim| by.min(claim.until_us)));
         let Some(line) = line.filter(|line| self.phrases.talk(line).is_none()) else {
-            let _ = server.refuse(goal, NO_LINE);
+            ask::refuse(server, goal, NO_LINE, teller);
             return None;
         };
         let Some(slot) = Slot::take(&lines.open) else {
-            let _ = server.refuse(goal, "busy");
+            ask::refuse(server, goal, "busy", teller);
             return None;
         };
         let (watching, watched) = mpsc::channel();
@@ -228,7 +225,7 @@ impl Talks {
         let taken = open.take(&hand, piece, Some(line.clone()), by_us, goal.deadline);
         if let Err(why) = taken {
             self.phrases.talk_closed(&line);
-            let _ = server.refuse(goal, &why);
+            ask::refuse(server, goal, &why, teller);
             return None;
         }
         let cancel = Cancel::default();
@@ -261,13 +258,10 @@ impl Talks {
             send,
             _watching: watching,
         };
-        let id = match server.accept(goal) {
-            Ok(id) => id,
-            Err(_) => {
-                watch.stop();
-                watch.phrases.talk_closed(&watch.line);
-                return None;
-            }
+        let Some(id) = ask::accept(server, goal, teller) else {
+            watch.stop();
+            watch.phrases.talk_closed(&watch.line);
+            return None;
         };
         self.open.push(open);
         let _ = thread::Builder::new()

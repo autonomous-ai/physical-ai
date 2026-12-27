@@ -53,35 +53,6 @@ until its model is put there and the voice is told where.
   frames left open, so a clip of any length runs.
 - `pai-same-voice pairs MODEL.onnx LIST.tsv` prints the cosine of every
   pair of clips and how long each took.
-- `cargo run --release -p pai-voice-eval --example same_voice_pairs --
-  MODEL.onnx INDEX.tsv [--end-silence-ms 600] [--pairs]` reads the bars on
-  labelled clips (`file<TAB>voice`) as the voice prints them. Each clip is
-  cut into lines by the voice's `TurnDetector` (its silence window alone),
-  and each line is printed from its start, pre-roll included, at most
-  `ASKED_AT`; lines under `LEAST_SAMPLES` are counted, not printed. It
-  prints the spread of three groups: pieces of one clip (the join's
-  question), the same voice in two clips, and another voice. It also gives
-  how many fall on each side of `DIFFERENT_BELOW` and `SAME_FROM`, and the
-  bar with the fewest pairs on the wrong side. Numbers only. In place of
-  the index it takes a microphone's recording (`--bus`, `pai-bus record
-  DIR mic2/audio`'s `mic2_audio.jsonl`), cut by when each line was played
-  (`--plays`, `start_unix_ms<TAB>end_unix_ms<TAB>voice` or the night
-  kit's round `.json`, whose `rows` give `start`, `end` in Unix seconds
-  and `voice`; `--offset-ms` for the two clocks). Each clip runs from 300 ms before its play to 700 ms
-  after, never past the plays on either side. Keep the 300 ms lead:
-  `afplay`'s start time is taken before its sound begins. It also counts
-  the plays with no line heard, the blocks lost inside the clips, the
-  lines too short to print, and the plays with no sound recorded at all,
-  which are left out (only none recorded for every play stops the run). These are diagnostics, not proof the times
-  line up: the first and last tend to rise when the times miss the sound,
-  but a recording with no loss counts 0 lost at any offset. `at_unix_ms`
-  is when a block was published, not when it was heard, so one constant
-  `--offset-ms` can't take out a delay that varies.
-  `tools/mic2-voice-table.sh` does the whole run from the computer that
-  plays a night-kit round: `pai-bus record` of `mic2/audio` on the lamp
-  over ssh, the round, the clocks' offset from `date` before and after,
-  then this table at 300 and 600 ms end silence. The recording is removed
-  from the lamp and from that computer at the end.
 
 ## A number for each voice (`hearing/line`'s `sound.voice`, contract 0.215)
 
@@ -110,6 +81,26 @@ passed for the first one's: such a talk is told as one person's, as it was
 without a number. One person alone never got a second number (60 lines a
 round). **Not measured:** people's own voices, and a lamp's microphone in a
 room.
+
+**With `pai-hear` in the old voice's place** the number comes from `pai-same-voice` as a program of its own, `pai-same-voice
+whose MODEL`: `pai-hear` asks it over the bus (`voices/whose`, [contract 0.332](contract/0.332.md); `same-voice/src/whose.rs`),
+and a line is held against all lines of a voice, on average, and not against the likest one, so a long talk makes the next
+person no more alike (`lately.rs`). There are two bars: under `DIFFERENT_BELOW` (0.30) it is another voice, from `SAME_FROM`
+(0.45) on the same, and between them no number is said. It lets every voice go when the gate says that the senses are shut,
+or says nothing any more.
+
+Counted on 26 December 2026 on a lamp's `mic2` (the PM's lines of 05:30 to 05:50, 34 of them quiet around, 11 computer voices
+whose names are known, the first 1.8 s of each): one voice's lines are 0.58 alike in the middle, 0.37 or more in 90 of 100
+pairs; two voices' 0.20 in the middle, 0.44 or less in 95 of 100. 600 made-up talks of the five voices with five lines and more:
+
+| A line is held against | The next person under the first one's number, after 4 lines | Two taking turns: a line under the other's number, with none | One person told as two |
+|---|---:|---:|---:|
+| the likest line, 0.30 (the old voice's way) | 36% | 12%, 0 | 4% |
+| all lines, 0.30 | 22% | 10%, 0 | 6% |
+| all lines, 0.40 | 10% | 4%, 0 | 27% |
+| **all lines, 0.30 and 0.45** | **5%** | **4%, 13%** | **7%** |
+
+**Not measured:** people's own voices, another lamp, and lines the bars weren't chosen on.
 
 ## Measured (fourth builder's Intel Mac, 2026-10-15)
 

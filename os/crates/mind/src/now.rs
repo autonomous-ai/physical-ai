@@ -4,6 +4,58 @@
 use pai_msgs::{DeskWork, PostureRegion};
 use serde_json::Value;
 
+/// The sensor's comparison, in the same words for the talk, thinking and skill question.
+pub fn dust_comparison(times: f64) -> String {
+    let mark = pai_msgs::AirDust::DUSTY_ABOVE;
+    format!("about {times:.1} times the {mark} µg/m³ mark")
+}
+
+/// The base heats up. Keep its two measurements separate from the room's air in
+/// both models' pictures. Only `pai-air` knows the bands (contract 0.362).
+pub fn air_for_model(picture: &mut serde_json::Map<String, Value>) {
+    let Some(Value::Object(air)) = picture.get_mut("air") else {
+        return;
+    };
+    if let Some(feel) = air.remove("feel") {
+        // “Fresh” by CO2 alone says nothing about fine dust.
+        let stuffiness = if feel == "fresh" {
+            Value::from("not_stuffy")
+        } else {
+            feel
+        };
+        air.insert("stuffiness_from_co2".into(), stuffiness);
+    }
+    if let Some(times) = air.remove("pm2_5_times_dust_mark").and_then(|v| v.as_f64()) {
+        air.insert(
+            "pm2_5_vs_dust_mark".into(),
+            Value::from(dust_comparison(times)),
+        );
+    }
+    if air.contains_key("dust") {
+        air.insert(
+            "dusty_above_ug_m3".into(),
+            Value::from(pai_msgs::AirDust::DUSTY_ABOVE),
+        );
+    }
+    air.insert("room_temperature".into(), Value::from("unknown"));
+    air.insert("room_humidity".into(), Value::from("unknown"));
+    let mut base = serde_json::Map::new();
+    if let Some(celsius) = air.remove("inside_warm_lamp_base_celsius") {
+        base.insert("temperature_celsius".into(), celsius);
+    }
+    if let Some(humidity) = air.remove("inside_warm_lamp_base_humidity_percent") {
+        base.insert("relative_humidity_percent".into(), humidity);
+    }
+    if !base.is_empty() {
+        // Temperature rose and relative humidity fell as the base warmed (docs/air.md).
+        base.insert(
+            "heat_from_lamp".into(),
+            Value::from("raises_temperature_and_lowers_relative_humidity"),
+        );
+        picture.insert("inside_warm_lamp_base".into(), Value::Object(base));
+    }
+}
+
 /// What has been so for how long, from `world/state`, on the host's monotonic clock: whether
 /// someone is here (`here`, held 20 s so a turn away is no leaving) and since when, the person's
 /// line (`turn`) and since when, and what the lamp is doing (`self.doing`) and since when. Each
@@ -14,6 +66,8 @@ use serde_json::Value;
 pub struct Now {
     /// Since when someone has been here, while they are.
     pub here: Option<u64>,
+    /// The eyes stopped looking for a while since then (contract 0.454).
+    pub unwatched: bool,
     /// For how long nobody had been here before them, where the world saw the last one leave: a few
     /// minutes and a night are not one coming back.
     pub alone: Option<u64>,
@@ -37,15 +91,30 @@ pub struct Now {
     pub desk: Option<pai_msgs::AtDesk>,
     /// Whether what its eyes see is dark, and since when (`seen.light`, contract 0.301).
     pub eyes: Option<pai_msgs::SeenLight>,
+    /// Why the lamp has no view now, and since when.
+    pub eyes_shut: Option<pai_msgs::EyesShut>,
+    /// The gate is open for the talk to ask for a picture (contract 0.402).
+    pub gate_open: bool,
     /// A hand pushing the body (`self.hand`), and since when.
     pub hand: Option<u64>,
     /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
     /// for the one it already has.
     pub light: Option<pai_msgs::WorldLight>,
+    /// When it was told to wait, while nobody has spoken to it or touched it since
+    /// (`signals.told_to_wait`, contract 0.346).
+    pub told_to_wait: Option<u64>,
     /// What was asked and still waits for its turn, from `act/now` ([`Now::waits`]).
     pub waiting: Vec<Waiting>,
     /// What a new lamp has not met yet (`self.meeting`, contract 0.212).
     pub meeting: Option<pai_msgs::SetupMeeting>,
+    pub first_start: Option<pai_msgs::FirstStart>,
+    /// It hears, understands and speaks (`self.ready`).
+    pub ready: bool,
+    /// It has said something since they came, and since it could hear an answer (`self.ready_us`), that wasn't cut
+    /// short, or is saying it.
+    pub said_to_them: bool,
+    /// The lamp's own parts that aren't well, each in its own words (`self.unwell`, contract 0.321).
+    pub unwell: Vec<pai_msgs::SelfUnwell>,
 }
 
 /// An act that waits for the body, the voice or a skill's turn.
@@ -75,6 +144,8 @@ pub struct Posture {
     pub chosen: Option<Chosen>,
     /// A hand left it where it is.
     pub by_hand: bool,
+    /// It can't get up by itself.
+    pub waits_for_hand: bool,
 }
 
 /// Whose `stand` or `fold` the posture is (contract 0.119).
@@ -87,6 +158,14 @@ pub enum Chosen {
 }
 
 impl Now {
+    /// The same for whoever is told more of the touch beside it ([`touched`]), so that it is told once.
+    pub fn without_the_touch(mut self, world: &Value) -> Self {
+        if world["touch"]["source"].is_string() {
+            self.unseen = self.unseen.and_then(|_| crate::not_seen(world));
+        }
+        self
+    }
+
     /// From a `world/state` as `pai-world` says it.
     pub fn of(world: &Value) -> Self {
         let since = |value: &Value| value["since_us"].as_u64();
@@ -125,12 +204,14 @@ impl Now {
             asked: lamp["posture"]["asked"]["share"].as_u64(),
             chosen: None,
             by_hand: lamp["posture"]["by_hand"].as_bool() == Some(true),
+            waits_for_hand: lamp["posture"]["waits_for_hand"].as_bool() == Some(true),
         });
         let hand = (lamp["hand"]["pushed"].as_bool() == Some(true))
             .then(|| since(&lamp["hand"]))
             .flatten();
         Self {
             here,
+            unwatched: world["here"]["unwatched"] == true,
             alone,
             unseen: face_gone(world).then(|| crate::unseen(world)).flatten(),
             turn,
@@ -140,10 +221,26 @@ impl Now {
             sitting: world["signals"]["desk"]["sitting_since_us"].as_u64(),
             desk: serde_json::from_value(world["signals"]["desk"].clone()).ok(),
             eyes: serde_json::from_value(world["seen"]["light"].clone()).ok(),
+            eyes_shut: serde_json::from_value(world["signals"]["eyes_shut"].clone()).ok(),
+            gate_open: world["signals"]["camera"] == true,
             hand,
             light: crate::light_of(world),
+            told_to_wait: world["signals"]["told_to_wait"]["since_us"].as_u64(),
             waiting: Vec::new(),
             meeting: serde_json::from_value(lamp["meeting"].clone()).ok(),
+            first_start: serde_json::from_value(lamp["first_start"].clone()).ok(),
+            ready: lamp["ready"] == true,
+            said_to_them: here.is_some_and(|here| {
+                let happened = world["happened"]["entries"]
+                    .as_array()
+                    .into_iter()
+                    .flatten();
+                // "I'm still starting" doesn't tell them that by now it hears.
+                let since = lamp["ready_us"].as_u64().max(Some(here));
+                let mut said = happened.filter(|one| one["at_us"].as_u64() >= since);
+                said.any(|one| one["said"].is_object() && one["said"]["cut"] != true)
+            }),
+            unwell: serde_json::from_value(lamp["unwell"].clone()).unwrap_or_default(),
         }
     }
 
@@ -177,9 +274,45 @@ impl Now {
 
     /// In words, at `now_us`: a line for each that is known.
     pub fn words(&self, now_us: u64) -> String {
+        self.words_with_gate(now_us, self.gate_open)
+    }
+
+    /// The thinking also hears the gate directly. A newer close wins.
+    pub fn words_with_gate(&self, now_us: u64, open: bool) -> String {
         let long = |since: u64| for_how_long(now_us.saturating_sub(since));
         let mut text = self.meeting.as_ref().map(new_here).unwrap_or_default();
-        if let Some(since) = self.here {
+        if let (Some(met), Some(start)) = (&self.meeting, self.first_start) {
+            use pai_msgs::{FirstHearing, FirstUpdatePhase};
+            // Whoever has heard it, or talked with it, knows.
+            if met.began_ms.is_none() && met.greeted_ms.is_none() {
+                text.push_str(match start.hearing {
+                    // Said to them already, or being said: there is nothing left to tell.
+                    FirstHearing::Listening if open && self.ready && self.said_to_them => "",
+                    FirstHearing::Listening if open && self.ready && self.here.is_some() => "You have been set up, and you hear by now. Whoever set you up can't see that, and is waiting to know whether they can talk to you.\n",
+                    FirstHearing::Listening if open && self.ready => "You have been set up, and you hear by now.\n",
+                    FirstHearing::Slide => "You have been set up, but your microphone slide is shut, so you hear nobody.\n",
+                    FirstHearing::Muted => "You have been set up, but your microphone is muted, so you hear nobody.\n",
+                    _ => "You have been set up, and you are still starting: your hearing isn't there yet.\n",
+                });
+            }
+            if met.updating
+                && let Some(phase) = start.update
+            {
+                text.push_str(match phase {
+                    FirstUpdatePhase::Checking => "You are checking for an update.\n",
+                    FirstUpdatePhase::Fetching => "You are downloading an update.\n",
+                    FirstUpdatePhase::Switching => "An update is preparing to switch versions.\n",
+                    FirstUpdatePhase::Watching => "You are checking how the new version runs.\n",
+                    FirstUpdatePhase::Restoring => "You are restoring the previous version.\n",
+                });
+            }
+        }
+        if let Some(since) = self.here.filter(|_| self.unwatched) {
+            text.push_str(&format!(
+                "Someone is here with you now. Somebody was {} ago too, and you weren't looking for a part of the time between.\n",
+                long(since)
+            ));
+        } else if let Some(since) = self.here {
             text.push_str(&format!(
                 "Someone has been here with you for {}",
                 long(since)
@@ -202,12 +335,56 @@ impl Now {
                 None => ".\n".to_owned(),
             });
         }
-        if let Some(light) = &self.eyes {
+        if let Some(shut) = self.eyes_shut {
+            use pai_msgs::EyesShutBy;
+            let why = match (shut.why, shut.since_us.map(long)) {
+                (EyesShutBy::Desk, duration) => {
+                    let ago = duration
+                        .map(|span| format!(" {span} ago"))
+                        .unwrap_or_default();
+                    format!(
+                        "You have no picture now: you stopped watching{ago}, at their request, and only their word begins it again, not you."
+                    )
+                }
+                (why, duration) => {
+                    let held = duration.map_or_else(
+                        || "are shut".to_owned(),
+                        |span| format!("have been shut for {span}"),
+                    );
+                    let reason = if why == EyesShutBy::Slide {
+                        "The privacy slide is closed."
+                    } else {
+                        "You are muted."
+                    };
+                    format!("Your eyes {held}. {reason}")
+                }
+            };
+            text.push_str(&why);
+            text.push_str(" What you remember seeing before is not a view of the room now.");
+            if shut.why == EyesShutBy::Desk && self.gate_open && open {
+                text.push_str(" When they ask about something to be seen, your voice takes that one picture and answers them.");
+            }
+            text.push('\n');
+        } else if let Some(light) = &self.eyes {
             text.push_str(&before_its_eyes(light, now_us));
         }
         if let Some(unseen) = &self.unseen {
             text.push_str(unseen);
             text.push('\n');
+        }
+        // The eyes are in the lamp's face: the picture's left is its own.
+        if let Some(desk) = &self.desk
+            && let Some((side, until)) = desk.left_by.zip(desk.sat_until_us)
+        {
+            let (side, theirs) = match side {
+                pai_msgs::Side::Left => ("left", "right"),
+                pai_msgs::Side::Right => ("right", "left"),
+            };
+            let ago = for_how_long(now_us.saturating_sub(until));
+            text.push_str(&format!(
+                "Whoever sat at the desk stood up {ago} ago and went off to what was your {side} then, \
+                 which was their {theirs} as they faced you.\n"
+            ));
         }
         if let Some((state, since)) = &self.turn {
             // Never the state's own name: told "resumed", the model took it for their word, and
@@ -216,13 +393,41 @@ impl Now {
                 pai_msgs::TurnState::Speaking => Some("is speaking"),
                 pai_msgs::TurnState::Pausing => Some("has paused in the middle of speaking"),
                 pai_msgs::TurnState::Resumed => Some("is speaking again after a pause"),
+                pai_msgs::TurnState::GoesOn => {
+                    Some("else, who was talking before, goes on talking")
+                }
                 pai_msgs::TurnState::Ended => None,
             };
             if let Some(what) = what {
                 text.push_str(&format!("Someone {what}, for {}.\n", long(*since)));
             }
         }
-        if let Some(posture) = &self.posture {
+        if let Some(since) = self.told_to_wait {
+            // Told only that nobody had spoken since, the thinking took up the story by itself a minute later, 27 of 52
+            // times; told whose it is to say, 0 of 52 (Builder 4's count on #12964, 26 Dec).
+            text.push_str(&format!(
+                "Someone told you to wait, {} ago, and nobody has told you to go on since. When to go on is theirs to say.\n",
+                long(since)
+            ));
+        }
+        // What it waits for the body itself says: that is told here, and not once more among what is unwell.
+        let waits = self.posture.as_ref().is_some_and(|now| now.waits_for_hand);
+        let its_own =
+            |one: &pai_msgs::SelfUnwell| waits && one.part == "body" && !one.says.is_empty();
+        if waits {
+            // Not that it fell, which it may not have, nor a help that the body didn't name: a hand can't
+            // stand up a lamp without its setup.
+            let why = match self.unwell.iter().find(|one| its_own(one)) {
+                Some(body) => format!(
+                    "What is wrong with you and what you need, as you would say it: {}",
+                    body.says
+                ),
+                None => "You don't yet know why or how someone can help.".to_owned(),
+            };
+            text.push_str(&format!(
+                "Your body is waiting for help. You can't get up or move by yourself. {why}\n"
+            ));
+        } else if let Some(posture) = &self.posture {
             text.push_str(&format!(
                 "Your body: {}, {}% up",
                 posture.stand, posture.share
@@ -249,6 +454,36 @@ impl Now {
                 "A hand is pushing your body, for {}.\n",
                 long(since)
             ));
+        }
+        let works = |one: &&pai_msgs::SelfUnwell| one.level == pai_msgs::Level::Warn;
+        let unwell = self.unwell.iter().filter(|one| !its_own(one));
+        let (off, down): (Vec<_>, Vec<_>) = unwell.partition(works);
+        // How it stands is told by nobody either: the body is gone, not only amiss.
+        let gone = self.posture.is_none() && down.iter().any(|one| one.part == "body");
+        for (what, parts) in [
+            ("Not working in you now", down),
+            ("Working in you, but not as it should", off),
+        ] {
+            let parts: Vec<String> = (parts.iter())
+                .map(|one| {
+                    let says = if one.says.is_empty() {
+                        String::new()
+                    } else {
+                        format!(": {}", one.says)
+                    };
+                    format!("{}, for {}{says}", one.part, long(one.since_us))
+                })
+                .collect();
+            if !parts.is_empty() {
+                text.push_str(&format!("{what}: {}.\n", parts.join("; ")));
+            }
+        }
+        if gone {
+            // "Can you dance?" was answered "Yes! Want to see one?" with the body off: that it wasn't working was told, and
+            // beside it a long list of moves as its own (the lamp, 27 Dec).
+            text.push_str(
+                "Without your body none of your moves plays now, and your head doesn't turn.\n",
+            );
         }
         if let Some(light) = &self.light {
             text.push_str(&crate::light_now(light, now_us));
@@ -306,8 +541,8 @@ fn new_here(met: &pai_msgs::SetupMeeting) -> String {
         ),
         (
             met.petted_ms,
-            "how it feels when somebody touches your head",
-            "had your head touched",
+            "how it feels when somebody pats your head",
+            "been patted on the head",
         ),
         (
             met.called_ms,
@@ -347,10 +582,72 @@ fn new_here(met: &pai_msgs::SetupMeeting) -> String {
         };
         text.push_str(&format!("You have not yet {list}.\n"));
     }
-    if met.updating {
-        text.push_str("You are being updated, and will start again when it is done.\n");
-    }
     text
+}
+
+/// Whether a hand is on its head, in words (contract 0.360): that none is, too. Told only that it has
+/// pads there, the talk said that it felt a hand when nobody touched it (a lamp, 26 Dec). The thinking
+/// is told it its own way ([`hand_told`]).
+pub fn head(world: &Value, now_us: u64) -> Option<String> {
+    let felt = world["signals"]["head"].clone();
+    let felt: pai_msgs::HeadFelt = serde_json::from_value(felt).ok()?;
+    let long = |since_us: u64| for_how_long(now_us.saturating_sub(since_us));
+    Some(match (felt.hand, felt.since_us.map(long)) {
+        // Between two strokes, or left there after one, it is a hand that rests.
+        (Some(true), Some(long)) if world["signals"]["pat"]["resting"] == false => {
+            format!("Somebody is patting your head now, for {long}.")
+        }
+        (Some(true), Some(long)) => format!("A hand is on your head now, for {long}."),
+        (Some(false), Some(long)) => {
+            format!("No hand is on your head now, and you have felt none there for {long}.")
+        }
+        _ => "You can't tell now whether a hand is on your head.".to_owned(),
+    })
+}
+
+/// The newest touch, in words: where, how, and how long ago (contract 0.371). Told only that it "was
+/// touched", the talk couldn't say where. Nothing while a hand is on its head, which is told by itself
+/// ([`head`]).
+pub fn touched(world: &Value) -> Option<String> {
+    use pai_msgs::{TouchGesture, TouchSource};
+    if world["signals"]["head"]["hand"].as_bool() == Some(true) {
+        return None;
+    }
+    let touch: pai_msgs::WorldTouch = serde_json::from_value(world["touch"].clone()).ok()?;
+    let how = match (touch.source?, touch.kind) {
+        (TouchSource::Head, _) if touch.patted => "they patted your head",
+        (TouchSource::Head, TouchGesture::Tap) => "a tap on your head",
+        (TouchSource::Head, TouchGesture::Touch) => "a hand on your head",
+        (TouchSource::Head, _) => "a hand that stayed on your head",
+        (TouchSource::Primary, _) => "a press of the button on your base",
+        (TouchSource::Reset, _) => "a press of the small reset button",
+        (TouchSource::Strip, TouchGesture::Slide) => "a finger along the strip on your base",
+        (TouchSource::Strip, _) => "a finger on the strip on your base",
+    };
+    let ago = crate::ago(std::time::Duration::from_millis(touch.ms_ago));
+    Some(format!("Somebody last touched you {ago}: {how}."))
+}
+
+/// The hand on its head and the newest touch, a line each, as the thinking is told them (contract
+/// 0.404): it plays the acts, so it is told what one does while the hand is there, and that the hand
+/// has let go. Nothing of a head that no hand has touched, nor while nobody can say.
+pub fn hand_told(world: &Value, now_us: u64) -> String {
+    let felt = &world["signals"]["head"];
+    let hand = match (felt["hand"].as_bool(), felt["left_us"].as_u64()) {
+        (Some(true), _) => head(world, now_us).map(|told| {
+            format!("{told} Any act of yours now would push your head against that hand.")
+        }),
+        (Some(false), Some(left_us)) => {
+            let ago = crate::ago(std::time::Duration::from_micros(
+                now_us.saturating_sub(left_us),
+            ));
+            Some(format!("The hand on your head let go {ago}."))
+        }
+        _ => None,
+    };
+    (hand.into_iter().chain(touched(world)))
+        .map(|line| line + "\n")
+        .collect()
 }
 
 /// Whether the last face it saw has gone, and isn't only out of view for a moment as somebody looks
@@ -371,35 +668,58 @@ fn at_the_desk(desk: &pai_msgs::AtDesk, since: u64, now_us: u64) -> String {
     let mut text = String::new();
     if desk.first_today == Some(true) {
         text.push_str(", for the first time today");
+        if desk.unwatched {
+            text.push_str(" that you saw");
+        }
     }
     if let Some(until) = desk.sat_until_us {
         let empty = for_how_long(since.saturating_sub(until));
-        text.push_str(&format!("; before that nobody sat there for {empty}"));
+        // Whoever shut the slide and stayed in the chair was told that nobody had sat there.
+        text.push_str(&match desk.unwatched {
+            true => format!(
+                "; you last saw somebody there {empty} before that, and you weren't looking for a part of the time between"
+            ),
+            false => format!("; before that nobody sat there for {empty}"),
+        });
     }
     text.push_str(".\n");
     let ago = |at: u64| for_how_long(now_us.saturating_sub(at));
     let seen = desk.last_seen.unwrap_or_default();
     let more = desk.seen_more.unwrap_or_default();
     let all = [
-        ("drink", seen.drank_us),
-        ("eat", seen.ate_us),
-        ("take a break", seen.break_us),
-        ("yawn", more.yawned_us),
-        ("stretch", more.stretched_us),
-        ("celebrate", more.celebrated_us),
+        ("drink", seen.drank_us, more.drank_times),
+        ("eat", seen.ate_us, more.ate_times),
+        ("take a break", seen.break_us, 0),
+        ("yawn", more.yawned_us, 0),
+        ("stretch", more.stretched_us, 0),
+        ("celebrate", more.celebrated_us, 0),
     ];
-    let told = (all.iter()).filter_map(|(what, at)| Some(format!("{what} {} ago", ago((*at)?))));
+    let told = all.iter().filter_map(|(what, at, times)| {
+        let often = match times {
+            0 | 1 => String::new(),
+            times => format!(
+                " ({times} times that you saw in the last {})",
+                ago(seen.since_us)
+            ),
+        };
+        Some(format!("{what} {} ago{often}", ago((*at)?)))
+    });
     let told: Vec<String> = told.collect();
     if !told.is_empty() {
         text.push_str(&format!("You last saw them {}.\n", told.join(", ")));
     }
-    let unseen = all[..2].iter().filter(|(_, at)| at.is_none());
-    let unseen: Vec<&str> = unseen.map(|(what, _)| *what).collect();
+    let unseen = all[..2].iter().filter(|(_, at, _)| at.is_none());
+    let unseen: Vec<&str> = unseen.map(|(what, ..)| *what).collect();
     if desk.last_seen.is_some() && !unseen.is_empty() {
         let unseen = unseen.join(" or ");
+        let watched = seen.watched_s.map(|watched_s| {
+            let watched = for_how_long(u64::from(watched_s) * 1_000_000);
+            format!(", in which your eyes were on them for {watched} in all")
+        });
         text.push_str(&format!(
-            "You have not seen them {unseen} in the last {}.\n",
-            ago(seen.since_us)
+            "You have not seen them {unseen} in the last {}{}.\n",
+            ago(seen.since_us),
+            watched.unwrap_or_default()
         ));
     }
     if let Some(posture) = &desk.posture {

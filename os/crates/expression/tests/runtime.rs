@@ -1,8 +1,8 @@
 use pai_bus::{Bus, Header, Kind, Message};
 use pai_expression::{Catalogue, runtime};
 use pai_msgs::{
-    ClockStamp, Diagnostic, ExpressionBody, ExpressionLight, ExpressionState, JointState, Light,
-    Voice, VoiceEvent, VoiceTiming,
+    ClockStamp, Diagnostic, ExpressionBody, ExpressionLight, ExpressionState, GateSenses,
+    JointState, Light, Voice, VoiceEvent, VoiceTiming,
 };
 use std::{
     fs,
@@ -74,6 +74,12 @@ fn world(holds: &[&str], here: Option<bool>) -> pai_msgs::WorldView {
         someone,
         since_us: 1,
         nobody_since_us: None,
+        unwatched: false,
+        heard_us: None,
+        felt_us: None,
+        unseen_since_us: None,
+        last_sign_us: None,
+        seen_empty: false,
     });
     view
 }
@@ -602,20 +608,25 @@ mod sleep_name {
         const STEP_US: u64 = 50_000;
         let mut lamp = SleepingService::new();
         let mut breathes = |feels: Option<&str>| {
-            if let Some(kind) = feels {
-                let bus = lamp.bus.clone();
-                let answer = asked_to_feel(&bus, json!({"kind": kind}), || {
-                    lamp.step_by(STEP_US);
-                });
-                assert_eq!(answer["ok"], true, "{answer}");
-            }
+            // Named again as its breath is over.
+            let again = |lamp: &mut SleepingService, step: u32| {
+                if let Some(kind) = feels.filter(|_| step.is_multiple_of(104)) {
+                    let bus = lamp.bus.clone();
+                    let answer = asked_to_feel(&bus, json!({"kind": kind}), || {
+                        lamp.step_by(STEP_US);
+                    });
+                    assert_eq!(answer["ok"], true, "{answer}");
+                }
+            };
             // In, past the layer's blend and the breath's catch-up, and the feeling's own move.
-            for _ in 0..600 {
+            for step in 0..600 {
+                again(&mut lamp, step);
                 lamp.step_by(STEP_US);
             }
             let (mut in_full, mut out_full) = ((0.0, 0), (0.0, 0));
             let mut pace = 0.0;
-            for _ in 0..600 {
+            for step in 0..600 {
+                again(&mut lamp, 600 + step);
                 let output = lamp.step_by(STEP_US);
                 let breath = output.state.mood.unwrap().breath;
                 pace = breath.pace;
@@ -706,9 +717,9 @@ mod sleep_name {
                 signals: json!({}),
                 head: head.then(|| {
                     bus.publisher_declared(
-                        pai_msgs::MicrophonePrivacy::TOPIC,
-                        &pai_msgs::MicrophonePrivacy::declaration(),
-                        "voice",
+                        pai_msgs::GateSenses::TOPIC,
+                        &pai_msgs::GateSenses::declaration(),
+                        "gate",
                     )
                     .unwrap()
                 }),
@@ -720,28 +731,11 @@ mod sleep_name {
             }
         }
 
-        /// `voice/privacy` with the switch closed or open, read at the next
+        /// `gate/senses` with the switch closed or open, read at the next
         /// look.
         fn switch(&mut self, closed: bool) {
-            let at = self.now_us;
-            let privacy = self.head.as_mut().expect("with the head");
-            let lease = pai_msgs::MicrophonePrivacy {
-                stamp: ClockStamp {
-                    clock_id: "test".into(),
-                    at_us: at,
-                    sequence: at,
-                },
-                session_id: "0123456789abcdef".into(),
-                controller_boot: "0123456789abcdef0123456789abcdef".into(),
-                microphone_generation: 1,
-                observed_us: at - 10_000,
-                expires_at_us: at + 30_000,
-                permitted: false,
-                physical_muted: Some(closed),
-                no_slide: false,
-            };
-            lease.check().unwrap();
-            privacy.publish_json(987_654_321, &lease).unwrap();
+            let gate = self.head.as_mut().expect("with the head");
+            gate.publish_json(987_654_321, &slide(closed)).unwrap();
         }
 
         /// [`Self::switch`], then a tap on the head, both read at the next
@@ -875,7 +869,7 @@ mod sleep_name {
             // It began 400 ms ago, and the world tells it at the next step.
             let now = self.now_us;
             self.signals["name"] = json!({
-                "began_us": now - 400_000 - TICK_US, "at_us": now, "sure": true,
+                "began_us": now - 400_000 - TICK_US, "at_us": now, "sure_percent": 96,
             });
         }
 
@@ -912,8 +906,6 @@ mod sleep_name {
 
     #[test]
     fn a_privacy_read_error_refuses_a_tap_until_a_valid_open_lease() {
-        use pai_msgs::MicrophonePrivacy;
-
         let mut lamp = SleepingService::with_head(|service| service, true);
         let bus = Bus::new(&lamp._root.0).unwrap();
         for _ in 0..5 {
@@ -922,28 +914,9 @@ mod sleep_name {
         let switch = |lamp: &mut SleepingService, closed: bool| {
             let at = lamp.now_us;
             let publisher = lamp.head.as_mut().unwrap();
-            let lease = MicrophonePrivacy {
-                stamp: ClockStamp {
-                    clock_id: "test".into(),
-                    at_us: at,
-                    sequence: publisher.totals().published + 1,
-                },
-                session_id: publisher.boot().to_owned(),
-                controller_boot: "0123456789abcdef0123456789abcdef".into(),
-                microphone_generation: 1,
-                observed_us: at,
-                expires_at_us: at + 50_000,
-                permitted: !closed,
-                physical_muted: Some(closed),
-                no_slide: false,
-            };
-            lease.check().unwrap();
-            publisher.publish_json(at, &lease).unwrap();
-            let message = bus.latest(MicrophonePrivacy::TOPIC).unwrap().unwrap();
-            assert_eq!(message.header.boot, lease.session_id);
-            assert_eq!(message.header.seq, lease.stamp.sequence);
-            assert_eq!(message.header.at_us, at);
-            assert_eq!(message.parse::<MicrophonePrivacy>().unwrap(), lease);
+            publisher.publish_json(at, &slide(closed)).unwrap();
+            let message = bus.latest(GateSenses::TOPIC).unwrap().unwrap();
+            assert_eq!(message.parse::<GateSenses>().unwrap(), slide(closed));
         };
 
         switch(&mut lamp, true);
@@ -952,9 +925,9 @@ mod sleep_name {
 
         // The retained envelope cannot be read. This is an actual Bus error,
         // distinct from no publisher or a parseable envelope with a bad payload.
-        fs::write(lamp._root.0.join("voice/privacy/latest"), b"broken\n").unwrap();
+        fs::write(lamp._root.0.join("gate/senses/latest"), b"broken\n").unwrap();
         assert_eq!(
-            bus.latest(MicrophonePrivacy::TOPIC).unwrap_err().kind(),
+            bus.latest(GateSenses::TOPIC).unwrap_err().kind(),
             std::io::ErrorKind::InvalidData
         );
         lamp.tap();
@@ -974,9 +947,9 @@ mod sleep_name {
 
         // No new tap: an unreadable envelope during that accepted look must
         // end it with the same bounded ease-out as a valid closed lease.
-        fs::write(lamp._root.0.join("voice/privacy/latest"), b"broken\n").unwrap();
+        fs::write(lamp._root.0.join("gate/senses/latest"), b"broken\n").unwrap();
         assert_eq!(
-            bus.latest(MicrophonePrivacy::TOPIC).unwrap_err().kind(),
+            bus.latest(GateSenses::TOPIC).unwrap_err().kind(),
             std::io::ErrorKind::InvalidData
         );
         let steps = (0..20)
@@ -1238,80 +1211,48 @@ fn each_scope_holds_the_lamps_own_acts_by_their_output() {
 }
 
 /// #711: with `--head-touch`, a request from the head is weighed with the
-/// last `voice/privacy` said: closed, unknown or invalid counts as closed
-/// however late (no sender's trouble reads as open, the reviewer on #1282
-/// and #1301); only a valid open lease, or nothing ever said, is open.
+/// last `gate/senses` said: a slide closed or not known, and a word that
+/// can't be, count as closed however late (no sender's trouble reads as open,
+/// the reviewer on #1282 and #1301); only an open slide, or nothing ever
+/// said, is open.
 #[test]
-fn a_closed_switch_reads_from_the_last_privacy_lease_said() {
+fn a_closed_switch_reads_from_the_last_word_of_the_gate() {
     let root = Root::new();
     let bus = Bus::new(&root.0).unwrap();
-    let latest = || bus.latest(pai_msgs::MicrophonePrivacy::TOPIC).unwrap();
+    let latest = || bus.latest(GateSenses::TOPIC).unwrap();
     assert!(!runtime::privacy_muted_in(latest()));
     let mut out = bus
-        .publisher_declared(
-            pai_msgs::MicrophonePrivacy::TOPIC,
-            &pai_msgs::MicrophonePrivacy::declaration(),
-            "voice",
-        )
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
         .unwrap();
-    let lease = |sequence, physical_muted: Option<bool>| pai_msgs::MicrophonePrivacy {
-        stamp: ClockStamp {
-            clock_id: "boot".into(),
-            at_us: 1_000_000,
-            sequence,
-        },
-        session_id: "0123456789abcdef".into(),
-        controller_boot: "0123456789abcdef0123456789abcdef".into(),
-        microphone_generation: 1,
-        observed_us: if physical_muted.is_some() { 990_000 } else { 0 },
-        expires_at_us: 1_030_000,
-        permitted: false,
-        physical_muted,
-        no_slide: false,
-    };
-    for (sequence, physical_muted, closed) in [
-        (1, Some(true), true),
-        (2, Some(false), false),
-        (3, None, true),
-    ] {
-        let said = lease(sequence, physical_muted);
-        said.check().unwrap();
-        out.publish_json(sequence, &said).unwrap();
-        assert_eq!(
-            runtime::privacy_muted_in(latest()),
-            closed,
-            "{physical_muted:?}"
-        );
+    for (at, (open, why, closed)) in (1..).zip([
+        (false, Some("slide"), true),
+        (true, None, false),
+        (false, Some("slide_fault"), true),
+        (false, Some("controls_gone"), true),
+        // A mute closes no slide, and a lamp without one has none to close.
+        (false, Some("muted"), false),
+        (false, Some("put_to_sleep"), false),
+        (true, Some("no_slide"), false),
+        // Shut with no reason is no word of the gate's.
+        (false, None, true),
+    ]) {
+        let why = why.map(str::to_owned);
+        out.publish_json(at, &GateSenses { open, why }).unwrap();
+        assert_eq!(runtime::privacy_muted_in(latest()), closed, "{at}");
     }
-    // Closed, then past the lease's 50 ms and the bus's 50 ms of grace:
-    // still closed, until an open one replaces it.
-    out.publish_json(4, &lease(4, Some(true))).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(150));
-    assert!(latest().unwrap().expired);
-    assert!(runtime::privacy_muted_in(latest()));
-    out.publish_json(5, &lease(5, Some(false))).unwrap();
-    assert!(!runtime::privacy_muted_in(latest()));
-    // A lease that fails its check, said after an open one: closed, the
-    // safe side (the reviewer on #1301).
-    let mut bad = lease(6, Some(false));
-    bad.microphone_generation = 0;
-    assert!(bad.check().is_err());
-    out.publish_json(6, &bad).unwrap();
-    assert!(runtime::privacy_muted_in(latest()));
-    // A lamp with no slide (`no-slide`): its valid lease is open, muted by
-    // software or not, since it has no switch to close, as a lamp without
-    // the route. Its unknown lease, with the Controls word stale, is closed.
-    for (sequence, permitted) in [(7, true), (8, false)] {
-        let mut no_slide = lease(sequence, None);
-        no_slide.no_slide = true;
-        no_slide.observed_us = 990_000;
-        no_slide.permitted = permitted;
-        no_slide.check().unwrap();
-        out.publish_json(sequence, &no_slide).unwrap();
-        assert!(!runtime::privacy_muted_in(latest()), "{permitted}");
+    // Closed, and nothing said since for longer than it lasts: still closed.
+    out.publish_json(9, &slide(true)).unwrap();
+    let mut old = latest().unwrap();
+    old.expired = true;
+    assert!(runtime::privacy_muted_in(Some(old)));
+}
+
+/// The gate's word with the slide closed or open.
+fn slide(closed: bool) -> GateSenses {
+    GateSenses {
+        open: !closed,
+        why: closed.then(|| "slide".to_owned()),
     }
-    out.publish_json(9, &lease(9, None)).unwrap();
-    assert!(runtime::privacy_muted_in(latest()));
 }
 
 /// The journal says the liveliness the idle layer takes from the feeling, first and on a change
@@ -1335,7 +1276,8 @@ mod feeling_light {
     use super::*;
     use pai_bus::{Publisher, Subscriber};
     use pai_expression::{feeling, glow, notice};
-    use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, FeltKind, WorldState};
+    use pai_msgs::ActLibrary;
+    use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, FeltKind, VoiceState, WorldState};
     use serde_json::{Value, json};
     use std::time::Duration;
 
@@ -1349,6 +1291,7 @@ mod feeling_light {
         bus: Bus,
         voice: Publisher,
         joints: Publisher,
+        joints_say: bool,
         world: Publisher,
         asks: Subscriber,
         wall_ms: Arc<AtomicU64>,
@@ -1368,8 +1311,18 @@ mod feeling_light {
         world_says: bool,
         /// Whether the voice still says where it is.
         voice_says: bool,
+        /// Work that waits for a person's answer, and a look on the web, as the world has them.
+        waits: bool,
+        looks: bool,
+        /// The ask that tells what the look brought is there.
+        tells: bool,
+        /// Its `voice/state`, which goes with its timing.
+        voice_state: Publisher,
         /// What `pai-act` says has the head; none, and it says nothing.
         turns: Option<ActNow>,
+        library: Publisher,
+        /// The acts there are, until they are said: the topic keeps them.
+        there: Option<Vec<&'static str>>,
         now: Publisher,
         _root: Root,
     }
@@ -1382,8 +1335,24 @@ mod feeling_light {
         /// The ring's lifts for a person (`notice.rs`).
         lifts: usize,
         head: Option<&'static str>,
+        body_requested: bool,
         /// Listening, it knows of nobody who talks.
         no_line: bool,
+    }
+
+    /// The acts the product has, by their files, as `pai-act` lists them on `act/library`.
+    fn own_library() -> Vec<&'static str> {
+        static ACTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+        let acts = ACTS.get_or_init(|| {
+            let acts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/acts");
+            let files = std::fs::read_dir(acts).unwrap();
+            let names = files.filter_map(|file| {
+                let name = file.unwrap().file_name().into_string().unwrap();
+                name.strip_suffix(".py").map(str::to_owned)
+            });
+            names.collect()
+        });
+        acts.iter().map(String::as_str).collect()
     }
 
     impl Lamp {
@@ -1407,7 +1376,11 @@ mod feeling_light {
             let own_light = level.map(|level| Light::new(true, "white", level).unwrap());
             Self {
                 now: publisher(ActNow::TOPIC, ActNow::declaration(), "act"),
+                library: publisher(ActLibrary::TOPIC, ActLibrary::declaration(), "act"),
+                there: Some(own_library()),
                 voice: publisher(VoiceTiming::TOPIC, VoiceTiming::declaration(), "voice"),
+                voice_state: publisher(VoiceState::TOPIC, VoiceState::declaration(), "voice"),
+                joints_say: true,
                 joints: publisher(JointState::TOPIC, JointState::declaration(), "body"),
                 world: world_from(&bus, WorldState::SOURCE),
                 asks: bus
@@ -1425,6 +1398,9 @@ mod feeling_light {
                 line_since: None,
                 world_says: true,
                 voice_says: true,
+                waits: false,
+                looks: false,
+                tells: false,
                 turns: Some(ActNow::default()),
                 _root: root,
             }
@@ -1448,8 +1424,28 @@ mod feeling_light {
                         }))
                         .unwrap()
                     }),
+                    looking: (self.looks)
+                        .then(|| {
+                            let mut look = json!({"line": "l-0", "since_us": 1});
+                            if self.tells {
+                                look["ask"] = json!("found-1");
+                            }
+                            serde_json::from_value(look).unwrap()
+                        })
+                        .into_iter()
+                        .collect(),
+                    verdict: self.looks.then(|| {
+                        serde_json::from_value(json!({"line": "l-0", "waited_ms": 0, "at_us": 1,
+                            "called": {"open": true, "why": "name"}}))
+                        .unwrap()
+                    }),
                     ..Default::default()
                 });
+                if self.waits {
+                    let work = json!({"doing": [], "tasks": [{"id": 7, "status": "started",
+                        "line_us": 5, "waits_for": "person", "asks": 1}]});
+                    view.lamp = Some(serde_json::from_value(work).unwrap());
+                }
                 self.world.publish_json(self.now_us, &view).unwrap();
             }
             let mut timing = voice(self.now_us);
@@ -1459,6 +1455,8 @@ mod feeling_light {
             timing.accepting_input = self.line_since.is_some();
             if self.voice_says {
                 self.voice.publish_json(self.now_us, &timing).unwrap();
+                let state = json!({"state": self.state});
+                self.voice_state.publish_json(self.now_us, &state).unwrap();
             }
             let joints = JointState {
                 name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
@@ -1469,9 +1467,18 @@ mod feeling_light {
                 effort: vec![0.; 5],
                 commanded: vec![0.; 5],
             };
-            self.joints.publish_json(self.now_us, &joints).unwrap();
+            if self.joints_say {
+                self.joints.publish_json(self.now_us, &joints).unwrap();
+            }
             if let Some(turns) = &self.turns {
                 self.now.publish_json(self.now_us, turns).unwrap();
+            }
+            let act =
+                |name: &&str| json!({"name": name, "line": "A move.", "digest": "0a".repeat(32)});
+            if let Some(there) = self.there.take() {
+                let acts: Vec<Value> = there.iter().map(act).collect();
+                let library = json!({"acts": acts});
+                self.library.publish_json(self.now_us, &library).unwrap();
             }
             let now = self.now_us;
             let output = self.service.step(|| now, wall);
@@ -1493,6 +1500,7 @@ mod feeling_light {
                 at_us: now,
                 asks,
                 lifts,
+                body_requested: output.body.is_some(),
                 head: names
                     .into_iter()
                     .find(|name| output.state.behaviours.iter().any(|said| said == name)),
@@ -1540,7 +1548,7 @@ mod feeling_light {
             let mut lamp = Lamp::new(NOON);
             assert!(asked(&lamp.run(2)).is_empty(), "nothing felt");
             let mut steps = lamp.feel(json!({"kind": kind}));
-            steps.extend(lamp.run(20));
+            steps.extend(lamp.run(3));
             let ring = steps.iter().position(|step| !step.asks.is_empty());
             assert!(ring.is_some(), "{kind:?}");
             assert_eq!(
@@ -1595,7 +1603,7 @@ mod feeling_light {
         assert!(acts(&mut lamp).is_empty(), "under its own words");
         lamp.state = Voice::Resting;
         lamp.holds = vec!["move"];
-        lamp.run(5);
+        lamp.run(2);
         assert!(acts(&mut lamp).is_empty(), "held");
         lamp.holds.clear();
         lamp.run(20);
@@ -1646,7 +1654,7 @@ mod feeling_light {
             let mut lamp = Lamp::new(NOON);
             lamp.turns = kept.clone();
             lamp.feel(json!({"id": "t-1", "kind": "happy", "strength": "big"}));
-            lamp.run(20);
+            lamp.run(3);
             assert!(lamp.acts.is_empty(), "{kept:?}: {:?}", lamp.acts);
             lamp.turns = Some(ActNow::default());
             lamp.run(20);
@@ -1663,10 +1671,71 @@ mod feeling_light {
         assert!(lamp.acts.is_empty(), "{:?}", lamp.acts);
     }
 
-    /// Whatever keeps the head from showing the feeling keeps the ring from
-    /// it, and so does the gate's hold on the lamp's own light.
+    /// It asks for an act there is, by `act/library`. With none that shows it, the feeling has its light
+    /// and its posture, and nobody is asked for a move that isn't there.
     #[test]
-    fn the_ring_never_shows_a_feeling_the_head_may_not() {
+    fn a_feelings_move_is_one_the_lamp_has() {
+        for (there, asked) in [
+            (vec!["droop", "fear"], vec!["droop"]),
+            (vec!["laugh", "fear"], vec![]),
+            (vec![], vec![]),
+        ] {
+            let mut lamp = Lamp::new(NOON);
+            lamp.there = Some(there);
+            let mut steps = lamp.feel(json!({"id": "t-1", "kind": "sad", "strength": "big"}));
+            steps.extend(lamp.run(20));
+            let acts: Vec<&str> = lamp
+                .acts
+                .iter()
+                .map(|ask| ask.action.what.as_str())
+                .collect();
+            assert_eq!(acts, asked);
+            assert!(steps.iter().any(|step| !step.asks.is_empty()));
+        }
+    }
+
+    #[test]
+    fn the_ring_shows_a_feeling_without_joints_and_the_head_joins_when_they_return() {
+        let mut lamp = Lamp::new(NOON);
+        lamp.joints_say = false;
+        let mut alone = lamp.feels("happy");
+        alone.extend(lamp.run(2));
+        assert!(alone.iter().all(|step| !step.body_requested));
+        assert!(lamp.acts.is_empty());
+        let glow = asked(&alone);
+        let first = glow.first().expect("a light without a move");
+        assert_eq!(first.cause.as_deref(), Some(glow::CAUSE));
+        assert_eq!(first.action.what, "warm");
+        assert_eq!(first.action.args["level"], 4);
+        lamp.joints_say = true;
+        let together = lamp.run(2);
+        assert!(
+            together.iter().any(
+                |step| step.body_requested && step.head == Some(feeling::name(FeltKind::Happy))
+            )
+        );
+        let again = asked(&together);
+        assert!(!again.is_empty());
+        assert!(again.iter().all(|ask| ask.id == first.id));
+
+        lamp.feels("calm");
+        lamp.feels("happy");
+        lamp.joints_say = false;
+        lamp.run(1);
+        let stale = lamp.run(2);
+        // The internal posture eases out, but the arm gets no request.
+        assert!(stale.iter().all(|step| !step.body_requested));
+        assert!(!asked(&stale).is_empty());
+
+        // A loss of voice timing is still a stop, even on a tick that
+        // returns early, before the planner has computed a new glow.
+        lamp.voice_says = false;
+        lamp.run(1);
+        assert!(asked(&lamp.run(2)).is_empty());
+    }
+
+    #[test]
+    fn the_ring_respects_holds_pause_and_speech_with_or_without_joints() {
         type Kept = (&'static str, i32, fn(&mut Lamp));
         let kept: [Kept; 5] = [
             ("the gate holds own", NOON, |lamp| {
@@ -1686,15 +1755,18 @@ mod feeling_light {
             }),
         ];
         for (why, minute, keep) in kept {
-            let mut lamp = Lamp::new(minute);
-            keep(&mut lamp);
-            // The pause is looked at once a second of the host's own time.
-            if why == "paused" {
-                std::thread::sleep(Duration::from_millis(1_100));
+            for joints in [true, false] {
+                let mut lamp = Lamp::new(minute);
+                lamp.joints_say = joints;
+                keep(&mut lamp);
+                // The pause is looked at once a second of the host's own time.
+                if why == "paused" {
+                    std::thread::sleep(Duration::from_millis(1_100));
+                }
+                lamp.run(1);
+                assert!(asked(&lamp.feels("happy")).is_empty(), "{why}");
+                assert!(asked(&lamp.run(5)).is_empty(), "{why}, joints={joints}");
             }
-            lamp.run(1);
-            assert!(asked(&lamp.feels("happy")).is_empty(), "{why}");
-            assert!(asked(&lamp.run(5)).is_empty(), "{why}");
         }
     }
 
@@ -1749,7 +1821,7 @@ mod feeling_light {
     #[test]
     fn a_hold_in_the_middle_ends_the_ring_with_the_head() {
         let mut lamp = Lamp::new(NOON);
-        lamp.feels("happy");
+        lamp.feels("sad");
         let steps = lamp.run(3);
         let glow = asked(&steps);
         let last = glow.last().expect("a glow");
@@ -1772,14 +1844,45 @@ mod feeling_light {
     #[test]
     fn a_feeling_goes_on_when_the_world_goes_quiet_and_ends_by_its_own_time() {
         let mut lamp = Lamp::new(NOON);
-        lamp.feels("happy");
-        assert!(!asked(&lamp.run(10)).is_empty(), "it is felt");
+        lamp.feels("sad");
+        assert!(!asked(&lamp.run(2)).is_empty(), "it is felt");
         lamp.world_says = false;
-        lamp.run(5);
-        let steps = lamp.run(5);
+        lamp.run(4);
+        let steps = lamp.run(2);
         assert!(!asked(&steps).is_empty() && steps.iter().all(|step| step.head.is_some()));
-        lamp.run(75);
-        assert!(asked(&lamp.run(3)).is_empty(), "nobody named it again");
+        lamp.run(4);
+        assert!(asked(&lamp.run(3)).is_empty(), "its breath is over");
+    }
+
+    /// Through the program: work that waits for them is seen once, after the lamp's own words; and while it looks something
+    /// up for them the point goes round though its voice rests.
+    #[test]
+    fn the_ring_says_that_work_waits_and_that_it_is_still_looking() {
+        let lifts = |steps: &[Step]| steps.iter().map(|step| step.lifts).sum::<usize>();
+        let points = |steps: &[Step]| {
+            let point = |ask: &&ActRequest| ask.cause.as_deref() == Some(ActRequest::THINKS);
+            asked(steps).into_iter().filter(point).count()
+        };
+        let mut lamp = Lamp::new(NOON);
+        lamp.here = Some(true);
+        lamp.run(1);
+        (lamp.waits, lamp.state) = (true, Voice::Speaking);
+        assert_eq!(lifts(&lamp.run(3)), 0, "it still says what it asks them");
+        lamp.state = Voice::Resting;
+        assert_eq!(lifts(&lamp.run(20)), 1);
+        (lamp.waits, lamp.looks) = (false, true);
+        let steps = lamp.run(4);
+        assert!(points(&steps) >= 4, "{}", points(&steps));
+        lamp.tells = true;
+        assert!(points(&lamp.run(2)) > 0, "its telling waits for its turn");
+        lamp.state = Voice::Speaking;
+        lamp.run(1);
+        assert_eq!(points(&lamp.run(2)), 0, "it says what came");
+        // The mind lets go of the look a moment after the last word.
+        lamp.state = Voice::Resting;
+        assert_eq!(points(&lamp.run(1)), 0, "it is told");
+        lamp.looks = false;
+        assert_eq!(points(&lamp.run(2)), 0);
     }
 
     /// The world says its picture at a change and else once a second, and a

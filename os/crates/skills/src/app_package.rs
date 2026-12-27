@@ -673,7 +673,7 @@ fn read_app_package(bytes: &[u8], keys: Option<&[[u8; 32]]>) -> Result<AppPackag
         ));
     }
     for asset in &manifest.assets {
-        pai_voice::say::decode_sound_with_limit(&files[asset.as_str()], ASSET_MOST_FRAMES)
+        crate::wav::decode_sound_with_limit(&files[asset.as_str()], ASSET_MOST_FRAMES)
             .map_err(|why| format!("{asset}: {why}"))?;
     }
     // The companion skills: `skills` names exactly the folders under skills/,

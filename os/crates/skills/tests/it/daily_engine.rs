@@ -1087,7 +1087,7 @@ fn a_daily_watch_reset_by_a_silent_camera_says_so_once() {
 
 /// Add a yield to the greeting for the synthetic daily routine above.
 fn welcome_back(root: &Path) -> Skill {
-    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/welcome-back");
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills/welcome-back");
     let folder = root.join("welcome-back");
     fs::create_dir_all(folder.join("lights")).unwrap();
     for file in ["SKILL.md", "skill.toml", "lights/warm_glow.toml"] {
@@ -1567,7 +1567,7 @@ fn a_claimed_day_and_a_spoken_window_say_why_not_run() {
 /// The installed greeting stays short even with the legacy present setting
 /// (`PAI_NUDGES_PRESENT=on`, #5207).
 fn welcome_back_present(_root: &Path) -> Skill {
-    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/welcome-back");
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills/welcome-back");
     let greeting = pai_skills::load_with(&from, true).unwrap();
     assert!(pai_skills::yield_notes(std::slice::from_ref(&greeting)).is_empty());
     greeting

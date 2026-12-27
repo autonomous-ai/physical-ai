@@ -1,7 +1,7 @@
 //! The talker's side of the day's record (contract 0.124): what the model was asked for a line or for
 //! the lamp's own words, everything it answered, and what came of it, a row at a time, to
 //! `pai-memory` ([`pai_ipc::day_record`]). It is written as it goes, and it decides nothing.
-use crate::model::{Ask, Call, Model, Piece};
+use crate::model::{Ask, By, Call, Model, Piece};
 use crate::{Decision, OWN_KEEPS, Own, PERSONA, clock};
 use pai_ipc::day_record::{About, DayRecord, part};
 use pai_msgs::memory_record::{Part, Withheld};
@@ -21,6 +21,8 @@ pub(crate) struct Telling {
     messages: usize,
     /// What it is told that no record may have ([`Self::leave_out`]).
     unwritten: String,
+    /// Which models took its asks.
+    by: By,
 }
 
 impl Telling {
@@ -32,6 +34,16 @@ impl Telling {
             cause,
             ..Self::default()
         }
+    }
+
+    /// Which models take its asks.
+    pub fn by(&self) -> &By {
+        &self.by
+    }
+
+    /// Its first ask was with a model already, taken as `by` says.
+    pub fn begun_by(&mut self, by: By) {
+        self.by = by;
     }
 
     /// No words of it are kept from here on.
@@ -66,11 +78,6 @@ impl Telling {
     /// Why its words are kept out, when they are.
     pub fn withheld(&self) -> Option<Withheld> {
         self.withheld
-    }
-
-    /// Set when it was given a sign-in's code or account: its decision and memory go by it too.
-    pub fn sign_in(&self) -> Option<Withheld> {
-        self.withheld.filter(|why| *why == Withheld::SignIn)
     }
 
     fn row(&self, what: &str, facts: Value, words: Value, parts: Vec<Part>) {
@@ -114,7 +121,7 @@ impl Telling {
 
     /// Asks `model`, and writes down what it was given and all it answers, also what is never said.
     pub fn ask(&mut self, model: &dyn Model, ask: Ask) -> mpsc::Receiver<Piece> {
-        let pieces = model.ask(ask.clone());
+        let pieces = model.ask_telling(ask.clone(), self.by.taken());
         self.asked(model, &ask, pieces)
     }
 
@@ -176,6 +183,11 @@ impl Telling {
         self.answered(pieces)
     }
 
+    /// The talk goes on from its first `messages`: what an ask had after them was for that ask alone.
+    pub fn goes_on_from(&mut self, messages: usize) {
+        self.messages = messages;
+    }
+
     /// `pieces` handed on as they come, and all of them written once they end or nobody reads on.
     fn answered(&self, mut pieces: mpsc::Receiver<Piece>) -> mpsc::Receiver<Piece> {
         let (to, handed) = mpsc::channel(64);
@@ -191,7 +203,7 @@ impl Telling {
                         first_ms: Option<u64>| {
                 telling.row(
                     "answered",
-                    json!({"round": round, "ended": ended, "why": why, "first_ms": first_ms,
+                    json!({"round": round, "model": telling.by.last(), "ended": ended, "why": why, "first_ms": first_ms,
                         "took_ms": began.elapsed().as_millis() as u64}),
                     json!({"text": text, "calls": calls}),
                     Vec::new(),
@@ -304,7 +316,6 @@ mod tests {
             cut: false,
             as_is: false,
             of: Vec::new(),
-            misnamed: false,
             unheard: String::new(),
         };
         assert_eq!(

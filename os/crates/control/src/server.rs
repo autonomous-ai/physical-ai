@@ -286,6 +286,8 @@ pub struct Shared {
     /// Where the owner's yeses to skills' tasks are kept (`--state-dir`,
     /// [`crate::task_yes`]): none, and the yes requests are refused.
     task_yes: Mutex<Option<PathBuf>>,
+    /// The skills that wanted to run and have no yes ([`crate::task_yes::Wanted`]).
+    pub skills_wanted: Arc<crate::task_yes::Wanted>,
     /// The owner's yeses to apps and what pai-control holds of them
     /// ([`crate::app_yes`]), in memory only.
     apps: Mutex<(crate::app_yes::Yeses, crate::app_yes::Live)>,
@@ -602,6 +604,7 @@ impl Shared {
             manage: Mutex::new(None),
             apps_manage: Mutex::new(None),
             task_yes: Mutex::new(None),
+            skills_wanted: Arc::default(),
             apps: Mutex::default(),
             apps_dir: Mutex::new(PathBuf::from(crate::app_yes::APPS_DIR)),
             took_sink: Mutex::new(None),
@@ -1052,6 +1055,7 @@ impl Shared {
                 manage: Mutex::new(None),
                 apps_manage: Mutex::new(None),
                 task_yes: Mutex::new(None),
+                skills_wanted: Arc::default(),
                 apps: Mutex::default(),
                 apps_dir: Mutex::new(PathBuf::from(crate::app_yes::APPS_DIR)),
                 took_sink: Mutex::new(None),
@@ -1217,6 +1221,16 @@ impl Shared {
             .leases()
             .holding(crate::protocol::Part::Body, now)
             .map(str::to_owned)
+    }
+
+    /// Skip asking memory when nobody could receive a reply. Delivery still
+    /// checks the subscription and grant for each individual connection.
+    pub(crate) fn wants_replies(&self) -> bool {
+        self.open.lock().expect("open").values().any(|open| {
+            open.client.is_some()
+                && open.grants.contains(&Grant::Speech)
+                && open.events.contains(&EventKind::LampSaid)
+        })
     }
 
     /// What the bus said, handed on: each event to every connection that
@@ -2923,6 +2937,16 @@ fn admin_answer(
         from_the_voice,
         wall_ms(),
     ) {
+        // Refused for want of a yes: its owner is asked, once they are there.
+        let name = asked
+            .get(crate::task_yes::CHECK)
+            .map(|check| &check["name"]);
+        if let Some(name) = name
+            .and_then(Value::as_str)
+            .filter(|_| answer["agreed"] == false)
+        {
+            shared.skills_wanted.wants(name);
+        }
         return answer;
     }
     // A removed app's kept settings, panel and notes go: the apps helper's
@@ -3233,7 +3257,7 @@ pub fn spoken_pin(pin: &str) -> String {
 }
 
 /// Milliseconds since the epoch, by the lamp's wall clock.
-fn wall_ms() -> u64 {
+pub(crate) fn wall_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
@@ -3242,12 +3266,13 @@ fn wall_ms() -> u64 {
 
 /// The bus topics the door reads, each subscribed on its own thread, every
 /// message handed to `watch` and what it means delivered.
-pub const TOPICS: [&str; 24] = [
+pub const TOPICS: [&str; 25] = [
     "humans/faces/tracked",
     "humans/hands/tracked",
     "room/stood_up",
     "name/heard",
-    "voice/heard",
+    "hearing/line",
+    "call/verdict",
     "voice/line",
     "ears/classes",
     "controls/gesture",
@@ -3255,7 +3280,7 @@ pub const TOPICS: [&str; 24] = [
     "voice/state",
     "robot/pause",
     "gate/muted",
-    "voice/privacy",
+    "gate/senses",
     "light/state",
     "light/drawn",
     "world/state",
@@ -3269,13 +3294,8 @@ pub const TOPICS: [&str; 24] = [
     "diagnostics",
 ];
 
-/// Who may say the mute and the privacy lease, which gate a computer's
-/// camera, microphone and speaker: the gate's service alone and the voice's
-/// alone, as the kernel names each message's sender.
-const VOICE: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-voice.service", "root")];
-
-/// A subscription to `topic`: for the mute and the lease, one `checked`
-/// makes against its one writer. A simulator's parts are run by no service, so
+/// A subscription to `topic`: for the mute and the senses, which gate a computer's camera, microphone
+/// and speaker, one `checked` makes against their one writer, as the kernel names each sender. A simulator's parts are run by no service, so
 /// there it is a plain one, for [`heard_from`].
 fn watched(
     bus: &pai_bus::Bus,
@@ -3290,7 +3310,9 @@ fn watched(
 ) -> std::io::Result<pai_bus::Subscriber> {
     let (type_name, writers) = match topic {
         "gate/muted" => (pai_msgs::VoiceMute::TYPE, pai_msgs::VoiceMute::GATE_WRITERS),
-        "voice/privacy" => (pai_msgs::MicrophonePrivacy::TYPE, VOICE),
+        "gate/senses" => (pai_msgs::GateSenses::TYPE, pai_msgs::GateSenses::WRITERS),
+        "hearing/line" => (pai_msgs::HearingLine::TYPE, pai_msgs::HearingWord::WRITERS),
+        "call/verdict" => (pai_msgs::CallVerdict::TYPE, pai_msgs::CallVerdict::WRITERS),
         _ => return bus.subscribe(topic, "control"),
     };
     if simulator {
@@ -3300,12 +3322,21 @@ fn watched(
     }
 }
 
+/// A person's mute as the gate says it, for the computers' own (`crate::computers_mute`).
+pub fn gates_mute(bus: &pai_bus::Bus, simulator: bool) -> std::io::Result<pai_bus::Subscriber> {
+    let topic = pai_msgs::VoiceMute::GATE_TOPIC;
+    watched(bus, topic, simulator, |bus, topic, type_name, writers| {
+        bus.subscribe_from(topic, "control", type_name, writers)
+    })
+}
+
 /// Whether a message on `topic` is heard: in a simulator, the mute and the
-/// lease only from a publisher that names itself the gate and the voice.
+/// senses only from a publisher that names itself the gate.
 fn heard_from(topic: &str, simulator: bool, source: &str) -> bool {
     let writer = match topic {
-        "gate/muted" => "gate",
-        "voice/privacy" => "voice",
+        "gate/muted" | "gate/senses" => "gate",
+        "hearing/line" if simulator => return matches!(source, "hear" | "voice"),
+        "call/verdict" => "call",
         _ => return true,
     };
     !simulator || source == writer
@@ -3320,6 +3351,10 @@ pub fn watch_bus(
     shared: Arc<Shared>,
     simulator: bool,
 ) -> std::io::Result<()> {
+    // Only product services can prove their identity to the kernel.
+    if !simulator && cfg!(target_os = "linux") {
+        crate::replies::start(bus, shared.clone())?;
+    }
     let (sent, mut taken) = mpsc::unbounded_channel::<(String, Value, u64)>();
     for topic in TOPICS {
         let mut subscriber = watched(bus, topic, simulator, |bus, topic, type_name, writers| {
@@ -3334,7 +3369,7 @@ pub fn watch_bus(
             let mut unread_said = false;
             // What `watch` last read from this topic, and when: a state
             // message that says the same is passed over here, not handed on
-            // (lamp-75c9's idle CPU was `voice/privacy`'s hundred a second),
+            // (lamp-75c9's idle CPU was a privacy lease said a hundred times a second),
             // but a repeat still goes on now and then for `Watch::lapse`.
             let mut kept: Option<(Value, u64)> = None;
             loop {
@@ -3376,7 +3411,7 @@ pub fn watch_bus(
         });
     }
     tokio::spawn(async move {
-        // A privacy lease that stops coming lapses with no message to say
+        // A `gate/senses` that stops coming lapses with no message to say
         // so: checked every LEASE_TICK, and only once every message already
         // come is taken (`biased`), so a stall never judges a lease before
         // its renewal waiting in the queue.
@@ -3494,11 +3529,11 @@ mod tests {
     }
 
     #[test]
-    fn a_simulator_takes_the_mute_and_lease_by_their_writers_names() {
+    fn a_simulator_takes_the_mute_and_the_senses_by_their_writers_name() {
         assert!(super::heard_from("gate/muted", true, "gate"));
         assert!(!super::heard_from("gate/muted", true, "voice"));
-        assert!(super::heard_from("voice/privacy", true, "voice"));
-        assert!(!super::heard_from("voice/privacy", true, "bridge"));
+        assert!(super::heard_from("gate/senses", true, "gate"));
+        assert!(!super::heard_from("gate/senses", true, "voice"));
         assert!(super::heard_from("voice/state", true, "bridge"));
     }
 
@@ -3625,6 +3660,7 @@ mod tests {
         );
         let call = |n: u64| pai_msgs::AppCall {
             call: format!("app-1-2-{n}"),
+            line: Some("l-1".into()),
             app: "gym-coach".into(),
             name: "set_plan".into(),
             args: json!({"sets": 3}),
@@ -3643,6 +3679,7 @@ mod tests {
         assert!(app_inbox.try_recv().is_err(), "nothing sent yet");
         // Sent, then a second while it is in flight is busy.
         assert_eq!(shared.send_call(&call(3), true, t0), Ok(()));
+        // Its line is the lamp's own: the app is not told it.
         assert_eq!(
             app_inbox.try_recv().unwrap().value,
             json!({"ev": "app.call", "call": "app-1-2-3", "name": "set_plan", "args": {"sets": 3}})
@@ -3725,6 +3762,7 @@ mod tests {
         shared.apps.lock().unwrap().1.connection("gym-coach", true);
         let call = |n: u64| pai_msgs::AppCall {
             call: format!("app-1-2-{n}"),
+            line: None,
             app: "gym-coach".into(),
             name: "set_plan".into(),
             args: json!({}),

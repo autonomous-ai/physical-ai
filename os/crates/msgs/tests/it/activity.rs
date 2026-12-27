@@ -9,6 +9,7 @@ use std::time::Duration;
 #[test]
 fn activity_is_a_state_and_three_counts() {
     let reading = RoomActivity {
+        left_by: None,
         state: Activity::HeadDown,
         for_s: 340,
         sitting_s: 2710,
@@ -42,6 +43,7 @@ fn activity_is_a_state_and_three_counts() {
     }
     // Away has no sitting; leaning in or head down needs the baseline.
     let away = RoomActivity {
+        left_by: None,
         state: Activity::Away,
         for_s: 30,
         sitting_s: 0,
@@ -80,6 +82,7 @@ fn activity_is_a_state_and_three_counts() {
 #[test]
 fn yawns_are_a_count_said_from_the_first() {
     let sat = RoomActivity {
+        left_by: None,
         state: Activity::AtDesk,
         for_s: 60,
         sitting_s: 1800,

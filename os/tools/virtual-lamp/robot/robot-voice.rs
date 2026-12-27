@@ -1,7 +1,7 @@
 // Container-only pai-sim driver. The usual twin starts a servo bus, ring
 // and eyes even on a keyless run. Here only the audio edge is simulated.
 use pai_bus::Bus;
-use pai_msgs::{Diagnostic, RoomSound, SaidLine};
+use pai_msgs::{Diagnostic, GateSenses, RoomSound, SaidLine};
 use std::{collections::BTreeMap, fs, io, path::Path, thread, time::Duration};
 
 // Read raw manifests independently of pai-skills' eligibility filter.
@@ -28,6 +28,21 @@ fn main() -> io::Result<()> {
     let mut lines = bus.subscribe_typed(SaidLine::TOPIC, "robot_test", SaidLine::TYPE)?;
     let mut reports =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "voice")?;
+    // The gate's word, by which pai-ears opens its microphone: this robot has no slide.
+    pai_sim::units::open(bus.root())?;
+    pai_sim::units::standing_in("pai-gate.service", "pai");
+    let mut gate =
+        bus.publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")?;
+    gate.stamp_monotonic_clock();
+    thread::spawn(move || {
+        let open = GateSenses {
+            open: true,
+            why: Some("no_slide".to_owned()),
+        };
+        while gate.publish_json(pai_ipc::monotonic_us(), &open).is_ok() {
+            thread::sleep(GateSenses::EVERY);
+        }
+    });
     let voice = bus.clone();
     let server =
         thread::spawn(move || pai_sim::voice::serve_say(Path::new("say.sock"), &voice, false));

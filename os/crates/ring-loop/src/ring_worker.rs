@@ -219,8 +219,9 @@ pub fn run_with_caps(
     }
 }
 
+/// The limits on what the ring shows, from the bus: dark while they can't be read.
 #[cfg(target_os = "linux")]
-fn open_caps(bus_root: Option<&std::path::Path>) -> crate::ring_caps::RingCaps {
+pub fn open_caps(bus_root: Option<&std::path::Path>) -> crate::ring_caps::RingCaps {
     let opened = bus_root
         .ok_or_else(|| io::Error::other("output caps require --bus-root"))
         .and_then(|root| {
@@ -728,6 +729,10 @@ fn service(
         if let Some(head) = head.as_mut() {
             face.hand(head.tick(at));
         }
+        if let Some(button) = button.as_mut() {
+            let began = button.began();
+            face.finger(button.tick(at).is_some(), began);
+        }
         if at.saturating_sub(peak_said_at) >= RING_SAID_WINDOW_US {
             peak_said_at = at;
             let (peak, fades) = (ring.take_peak(), ring.take_fades());
@@ -902,6 +907,7 @@ fn service(
             }
             face.pattern(light.pattern());
             face.feeling(light.feeling());
+            face.chosen(light.chosen());
             face.fade(light.fade(), at);
             face.pixels(light.pixels());
             face.dims_words(light.dims_words());
@@ -1001,14 +1007,14 @@ const CAP_EASE_US: u64 = 200_000;
 
 /// The output cap as the ring applies it: from where it was to the newest
 /// cap over [`CAP_EASE_US`], linearly.
-struct CapEase {
+pub(crate) struct CapEase {
     from: u16,
     to: u16,
     since_us: u64,
 }
 
 impl CapEase {
-    fn new(value: u16) -> Self {
+    pub(crate) fn new(value: u16) -> Self {
         Self {
             from: value,
             to: value,
@@ -1017,7 +1023,7 @@ impl CapEase {
     }
 
     /// `true` when the target changed.
-    fn toward(&mut self, target: u16, at_us: u64) -> bool {
+    pub(crate) fn toward(&mut self, target: u16, at_us: u64) -> bool {
         if target == self.to {
             return false;
         }
@@ -1027,7 +1033,7 @@ impl CapEase {
         true
     }
 
-    fn now(&self, at_us: u64) -> u16 {
+    pub(crate) fn now(&self, at_us: u64) -> u16 {
         let elapsed = at_us.saturating_sub(self.since_us).min(CAP_EASE_US);
         let (from, to) = (i64::from(self.from), i64::from(self.to));
         let value = from + (to - from) * elapsed as i64 / CAP_EASE_US as i64;
@@ -1555,6 +1561,7 @@ mod drawn_tests {
                 person_at_ms: None,
                 request: Some(asked.clone()),
                 taken_at_us: Some(monotonic_us()),
+                chosen: None,
             };
             let bus = Bus::new(&root).unwrap();
             let declared = pai_msgs::LightShow::declaration();

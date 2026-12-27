@@ -75,25 +75,46 @@ pub struct Asked {
     pub to: String,
     /// The light whole, colour and level at once, as the app sets it.
     pub whole: Option<Light>,
-    /// For how long, and then as it was. None: it stays, as the person's own light.
+    /// For how long, and then as it was. None, and no `until` either: it stays, as the person's own light.
     pub seconds: Option<u64>,
     /// How it moves, for a light that ends by itself.
     pub pattern: Option<PatternKind>,
+    /// It ends by who is there: sooner than its `seconds`, or by this alone.
+    pub until: Option<Until>,
+}
+
+impl Asked {
+    /// Whether it goes back by itself to the light the person has.
+    pub fn ends(&self) -> bool {
+        self.seconds.is_some() || self.until.is_some()
+    }
+}
+
+/// The argument for a light that ends by who is there: one of [`Until`].
+pub const UNTIL: &str = "until";
+
+/// Who has to be there, or gone, for a light to end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Until {
+    /// It is for while nobody is there: whoever comes has their own light at once.
+    Someone,
+    /// It is for whoever is there now, and stays for as long as they do.
+    Nobody,
 }
 
 /// The longest a light may be asked for to end by itself: a day. Longer is a light that stays.
 pub const MOST_SECONDS: u64 = 24 * 60 * 60;
 const PATTERNS: [&str; 3] = ["breathe", "candle", "pulse"];
 
-/// What `args` ask for: `to`, the one word it is to be, `seconds` for a light that ends by itself,
-/// and with it a `pattern`; or `light` alone, a light whole that stays ([`whole`]). None for anything
+/// What `args` ask for: `to`, the one word it is to be, `seconds` or `until` for a light that ends by itself,
+/// and with either a `pattern`; or `light` alone, a light whole that stays ([`whole`]). None for anything
 /// else, or anything more.
 pub fn asked(args: &Value) -> Option<Asked> {
     let args = args.as_object()?;
     if let Some(light) = args.get(WHOLE).filter(|_| args.len() == 1) {
         return whole(light);
     }
-    let known = |name: &String| ["to", "seconds", "pattern"].contains(&name.as_str());
+    let known = |name: &String| ["to", "seconds", "pattern", UNTIL].contains(&name.as_str());
     if !args.keys().all(known) {
         return None;
     }
@@ -105,15 +126,22 @@ pub fn asked(args: &Value) -> Option<Asked> {
         None => None,
         Some(pattern) => Some(serde_json::from_value(pattern.clone()).ok()?),
     };
-    if pattern.is_some() && seconds.is_none() {
-        return None;
-    }
-    Some(Asked {
+    let until = match args.get(UNTIL) {
+        None => None,
+        Some(until) => Some(match until.as_str()? {
+            "someone" => Until::Someone,
+            "nobody" => Until::Nobody,
+            _ => return None,
+        }),
+    };
+    let asked = Asked {
         to: to(args)?,
         whole: None,
         seconds,
         pattern,
-    })
+        until,
+    };
+    (asked.pattern.is_none() || asked.ends()).then_some(asked)
 }
 
 /// The argument for a light whole. The app's alone ([`crate::Calls`]), and no model is told of it.
@@ -133,6 +161,7 @@ fn whole(light: &Value) -> Option<Asked> {
         whole: Some(light),
         seconds: None,
         pattern: None,
+        until: None,
     })
 }
 
@@ -164,18 +193,17 @@ pub fn pattern(kind: PatternKind, light: Light) -> Option<(LightPattern, Light)>
     light.on.then_some((pattern, Light { level, ..light }))
 }
 
-/// What a light that ends by itself is answered with.
-pub fn for_a_while_line(light: &Light, seconds: u64) -> String {
-    let time = match seconds {
-        1 => "1 second".to_owned(),
-        s if s % 3600 == 0 => format!("{} hours", s / 3600),
-        s if s % 60 == 0 => format!("{} minutes", s / 60),
-        s => format!("{s} seconds"),
-    };
-    let time = match seconds {
-        60 => "1 minute".to_owned(),
-        3600 => "1 hour".to_owned(),
-        _ => time,
+/// What a light that ends by itself is answered with: `seconds` from now, or as `until` has it.
+pub fn for_a_while_line(light: &Light, seconds: Option<u64>, until: Option<Until>) -> String {
+    let time = match (seconds, until) {
+        (Some(1), _) => "for 1 second".to_owned(),
+        (Some(60), _) => "for 1 minute".to_owned(),
+        (Some(3600), _) => "for 1 hour".to_owned(),
+        (Some(s), _) if s % 3600 == 0 => format!("for {} hours", s / 3600),
+        (Some(s), _) if s % 60 == 0 => format!("for {} minutes", s / 60),
+        (Some(s), _) => format!("for {s} seconds"),
+        (None, Some(Until::Nobody)) => "until nobody is there".to_owned(),
+        (None, _) => "until somebody comes".to_owned(),
     };
     let is = if light.on {
         format!(
@@ -187,21 +215,19 @@ pub fn for_a_while_line(light: &Light, seconds: u64) -> String {
     } else {
         "off".to_owned()
     };
-    format!("My light will be {is}, for {time}, and then as it was.")
+    format!("My light will be {is}, {time}, and then as it was.")
 }
 
 /// The job `args` ask for, from `shown`, the light the ring says it shows,
 /// and whether something is drawn over it (`covered`). What the light can't do
 /// is refused before anything is read.
 pub fn job(args: &Value, shown: Option<Light>, covered: bool) -> Job {
-    let Some(Asked {
-        to, whole, seconds, ..
-    }) = asked(args)
-    else {
+    let Some(asked) = asked(args) else {
         return failed(NO_SUCH);
     };
     // For a while, it is asked for even when it is so already: it may be changed meanwhile.
-    let covered = covered || seconds.is_some();
+    let covered = covered || asked.ends();
+    let Asked { to, whole, .. } = asked;
     let Some(now) = shown else {
         return failed(UNREAD);
     };
@@ -227,6 +253,12 @@ pub fn job(args: &Value, shown: Option<Light>, covered: bool) -> Job {
             None => colour(to, now, covered),
         },
     }
+}
+
+/// Whether `args` ask for a light worked out from the one they see: a step, a level or a colour. On and off are
+/// about their own.
+pub fn goes_from_what_shows(args: &Value) -> bool {
+    asked(args).is_some_and(|asked| asked.whole.is_none() && !["on", "off"].contains(&&*asked.to))
 }
 
 /// On, in the colour and at the level it had.
@@ -364,7 +396,7 @@ pub fn catalog() -> Vec<Function> {
         .collect();
     vec![Function {
         name: LIGHT,
-        description: "Change your own light, when somebody asks for it. Without seconds it stays as you set it; seconds only when they say for how long, and then it goes back to what it was: \"your light on for ten minutes\" is on with seconds 600, and no timer. For \"a moment\", 5. pattern, with seconds, is how it moves, beside to: \"be a candle\" is to warm, pattern candle. A colour by its name: warm is a warm white, and white and warm are colours, not brightness (\"make it warm\" is warm, \"make it white\" is white). brighter and dimmer are one step, for more light, or for a light too bright, harsh or not soft enough; 1 to 5 goes straight to that level: \"as bright as you can\" is 5, \"as low as you can\" is 1. warmer (cosier, more golden) and cooler (whiter, more like daylight) are one step in tone, also for \"a little warm\" or \"a bit cooler\". on and off keep its colour. \"Turn yourself up\" or \"down\" is your voice, not your light.",
+        description: "Change your own light, when somebody asks for it. Without seconds it holds until you put your light out yourself, as you do when nobody is there; what they want of it for then, however they say it, is from_now_on. seconds only when they say for how long, and then it goes back to what it was: \"your light on for ten minutes\" is on with seconds 600, and no timer. For \"a moment\", 5. pattern, with seconds, is how it moves, beside to: \"be a candle\" is to warm, pattern candle. A colour by its name: warm is a warm white, and white and warm are colours, not brightness (\"make it warm\" is warm, \"make it white\" is white). brighter and dimmer are one step, for more light, or for a light too bright, harsh or not soft enough; 1 to 5 goes straight to that level: \"as bright as you can\" is 5, \"as low as you can\" is 1. warmer (cosier, more golden) and cooler (whiter, more like daylight) are one step in tone, also for \"a little warm\" or \"a bit cooler\". on and off keep its colour. \"Turn yourself up\" or \"down\" is your voice, not your light.",
         parameters: Some(json!({
             "type": "object",
             "properties": {

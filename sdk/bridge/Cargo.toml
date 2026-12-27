@@ -35,7 +35,7 @@ serde_json.workspace = true
 base64 = "0.22"
 # A staged skill package named by its SHA-256 (`src/skills.rs`).
 sha2.workspace = true
-# The WebSocket server, pinned as pai-control, lamp-gemini and pai-voice pin them.
+# The WebSocket server, pinned as pai-control and pai-hear pin them.
 tokio = { version = "=1.53.1", features = ["rt", "net", "time", "sync", "macros", "io-util", "signal", "process"] }
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["std", "sink"] }
@@ -55,6 +55,10 @@ pai-bus = { path = "../../os/crates/bus", features = ["test-seam"] }
 jpeg-encoder = "=0.7.1"
 # A test's eyes on the bus for `eyes/who` (`pai_ipc::eyes_who::fake_eyes`).
 pai-ipc = { path = "../../os/crates/ipc", features = ["test-seam"] }
+
+# The real `pai-world` in a play of a line and its answer (`tests/bridge.rs`): what a part makes of
+# them by itself, no stand-in says.
+pai-world = { path = "../../os/crates/world" }
 
 [lints]
 workspace = true

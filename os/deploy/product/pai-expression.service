@@ -8,7 +8,7 @@ ConditionPathExists=|/etc/pai/parts/expression
 PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
-After=pai-voice.service pai-body.service
+After=pai-speak.service pai-body.service
 # Started again for as long as it takes (docs/keeper.md, "Restart limits"): no feeling shows while it is gone.
 StartLimitIntervalSec=0
 

@@ -9,11 +9,8 @@
 //! ([`crate::engine::Engine::works`]: the dispatch's state, the newest
 //! settled `harness show` observation's state, tools and answer), the
 //! watch's `harness ps` read ([`crate::progress::Tracker::line`]: state and
-//! last active, never its `about` words) and, while steps are read
-//! (pai-peek in monitor mode, #9211), each
-//! OpenClaw tool call's name and number from its transcript
-//! ([`crate::steps`]); not read, its step stays empty and its tools come
-//! from `harness show` alone.
+//! last active, never its `about` words) and a direct task's newest tool call,
+//! its name and number ([`crate::direct`]).
 //!
 //! Kept in memory only, never written: after a restart of pai-tasks a
 //! store task's record is opened again: its start and end the store's,

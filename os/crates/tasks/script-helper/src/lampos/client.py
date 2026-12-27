@@ -1259,7 +1259,10 @@ class Lamp:
         if error is not None and (not isinstance(error, str) or error == "" or any(unicodedata.category(c) == "Cc" for c in error)):
             raise LampError("answer: error is one line of text, no control characters", code="bad_request")
         fields: dict[str, Any] = {"call": call, "result": result} if result is not None else {"call": call, "error": error}
-        return bool((await self.request("app.answer", **fields)).get("taken"))
+        reply = await self.request("app.answer", **fields)
+        if reply.get("taken") and reply.get("left_out"):
+            _log.warning("lampos: app.answer left_out %s", reply["left_out"])
+        return bool(reply.get("taken"))
 
     async def settings(self) -> dict:
         """The owner's values for every key of the manifest's settings (the default for one never set), by key. The
@@ -1637,7 +1640,7 @@ class Lamp:
         """Keep a clip on the lamp as `name`, over one of the same name, to
         play with `sound(name)`: a WAV of 16-bit mono PCM at 24 kHz, at most
         30 s, within the voice's loudness cap: no sample past -12 dBFS and no
-        10 ms past -30 dBFS RMS (so a steady tone peaks near -27 dBFS at most).
+        10 ms past -20 dBFS RMS (so a steady tone peaks near -17 dBFS at most).
         `wav` is its bytes or a path.
         Sent in parts, as the lamp takes them; the lamp checks it whole and
         refuses it with why. Returns the clip as kept: name, bytes, ms."""

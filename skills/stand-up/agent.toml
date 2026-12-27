@@ -9,4 +9,4 @@ body = { look_at = "face" }
 
 [[do]]
 body = { gesture = "curious" }      # a small tilt toward them: shall we?
-say = "They have been sitting for a very long time. In one short, friendly line, suggest standing up and moving about for a minute."
+say = "In one short, friendly line, suggest standing up and moving about for a minute."

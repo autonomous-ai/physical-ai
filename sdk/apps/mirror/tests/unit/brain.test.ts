@@ -87,7 +87,8 @@ test('a decision names its skill, its verdict and its reason, and an outcome of 
   const { brain } = model();
   brain.hear('skills/impulses', impulses);
   brain.hear('policy/decisions', { impulse: 'i1', verdict: 'go', why: 'settled_opening', to: 'skill', opening: 'settled', deadline_ms: 800 });
-  brain.hear('robot/outcome', { ask: 'a1', cause: 'i1', who: 'voice', what: 'say hello', outcome: 'did', why: null, by: null, at_us: 7, took_ms: 1210 });
+  brain.hear('act/progress', { id: 'a1', cause: 'i1', kind: 'speech', what: 'say hello', status: 'started', at_us: 6, took_ms: 300 });
+  brain.hear('act/progress', { id: 'a1', cause: 'i1', kind: 'speech', what: 'say hello', status: 'done', at_us: 7, took_ms: 1210 });
   const { trace } = brain.view();
   assert.equal(trace.length, 1);
   assert.equal(trace[0].verdict, 'go');
@@ -99,13 +100,13 @@ test('a decision names its skill, its verdict and its reason, and an outcome of 
 const turn = { id: 's1-0', cause: 's1', from: 'thought', kind: 'body', turn: 'given', at_us: 5 };
 const verdict = { about: 'impulse', choice: 'go', probability: 1, answers: {}, by: 'rule', took_ms: 0, shadow: false,
   impulse: 's1-0', verdict: 'go', why: 'given', to: 'skill', opening: 'settled', deadline_ms: 20_000 };
-const nodded = { ask: 's1-0', cause: 's1', who: 'body', what: 'nod', outcome: 'did', at_us: 9, took_ms: 700 };
+const nodded = { id: 's1-0', cause: 's1', kind: 'move', what: 'nod', status: 'done', at_us: 9, took_ms: 700 };
 
 test('an asked act is one entry named by its kind and who asked, whichever of its two topics comes first', () => {
   for (const order of [['act/turns', 'policy/decisions'], ['policy/decisions', 'act/turns']]) {
     const { brain } = model();
     for (const topic of order) brain.hear(topic, topic === 'act/turns' ? turn : verdict);
-    brain.hear('robot/outcome', nodded);
+    brain.hear('act/progress', nodded);
     const { trace } = brain.view();
     assert.equal(trace.length, 1, order[0] + ' first');
     assert.deepEqual([trace[0].label, trace[0].verdict, trace[0].why], ['body, asked by thought → skill · opening settled', 'go', 'given']);
@@ -118,7 +119,7 @@ test('act/turns alone tells every turn, so the panel works once policy/decisions
   brain.hear('act/turns', { ...turn, turn: 'follows' });
   brain.hear('act/turns', turn);
   brain.hear('act/turns', { ...turn, id: 's2-0', kind: 'talk', turn: 'passed', why: 'busy' });
-  brain.hear('robot/outcome', nodded);
+  brain.hear('act/progress', nodded);
   assert.deepEqual(brain.view().trace.map(e => [e.label, e.verdict, e.why, e.followed.length]), [
     ['talk, asked by thought', 'dropped', 'busy', 0],
     ['body, asked by thought', 'go', 'given', 1],
@@ -128,8 +129,10 @@ test('act/turns alone tells every turn, so the panel works once policy/decisions
 
 test('an outcome with no decision before it stands on its own, with who cut or outranked it', () => {
   const { brain } = model();
-  brain.hear('robot/outcome', { ask: 'a9', cause: null, who: 'body', what: 'nod', outcome: 'cut', why: 'higher', by: 'person', at_us: 1, took_ms: 90 });
-  const [entry] = brain.view().trace;
+  brain.hear('act/progress', { id: 'a9', kind: 'move', what: 'nod', status: 'stopped', why: 'higher', by: 'person', at_us: 1, took_ms: 90 });
+  brain.hear('act/progress', { id: 'a8', kind: 'light', what: 'glow', status: 'stopped', why: 'busy', began: false, at_us: 2, took_ms: 0 });
+  const [dropped, entry] = brain.view().trace;
+  assert.deepEqual([dropped.label, dropped.verdict], ['light glow · 0 ms', 'dropped'], 'let go before it began');
   assert.equal(entry.kind, 'outcome');
   assert.equal(entry.verdict, 'cut');
   assert.equal(entry.why, 'higher, by person');
@@ -146,7 +149,7 @@ test('the mind says what it did, or why it kept quiet', () => {
 
 test('the trace is newest first and never longer than its limit', () => {
   const { brain } = model();
-  for (let i = 0; i < TRACE_LONGEST + 5; i++) brain.hear('robot/outcome', { ask: 'a' + i, who: 'light', what: 'glow ' + i, outcome: 'did', at_us: i });
+  for (let i = 0; i < TRACE_LONGEST + 5; i++) brain.hear('act/progress', { id: 'a' + i, kind: 'light', what: 'glow ' + i, status: 'done', at_us: i });
   const { trace } = brain.view();
   assert.equal(trace.length, TRACE_LONGEST);
   assert.equal(trace[0].label, 'light glow ' + (TRACE_LONGEST + 4));
@@ -155,7 +158,7 @@ test('the trace is newest first and never longer than its limit', () => {
 test('messages that are not what the contract says are ignored, never thrown on', () => {
   const { brain } = model();
   for (const bad of [null, 'text', 3, [], {}, { impulses: 'x' }, { self: 5 }]) {
-    for (const topic of ['world/state', 'skills/impulses', 'act/turns', 'policy/decisions', 'mind/decision', 'robot/outcome']) brain.hear(topic, bad);
+    for (const topic of ['world/state', 'skills/impulses', 'act/turns', 'policy/decisions', 'mind/decision', 'act/progress']) brain.hear(topic, bad);
   }
   const view = brain.view();
   assert.deepEqual([view.held, view.trace], [[], []]);

@@ -1,4 +1,5 @@
-# Two jobs at once: his notes, then a packing list while those are still being tidied. Asked in the middle what it is working on, the talk
+# Two jobs at once: his notes, then a packing list while those are still being tidied. The talk is told what is going, and that this is
+# other work it says by asking again with `beside` (contract 0.217). Asked in the middle what it is working on, the talk
 # is told both, each with its number. He stops the second by name: that one ends, and the first goes on to its own end. Run it with
 # `pai-sim run DIR --brain --tasks --tasks-for 60 --mind-script task-two.model.json`.
 0:05 arrive

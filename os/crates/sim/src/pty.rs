@@ -436,10 +436,18 @@ mod tests {
 
     #[test]
     fn a_request_read_after_a_hold_is_carried_out_but_gets_no_late_reply() {
-        let hold_next = std::sync::atomic::AtomicBool::new(false);
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let hold_next = AtomicBool::new(false);
+        // The loop stands, and the request is written while it does: the hold ends only after that, however slow the machine.
+        let holding = AtomicBool::new(false);
+        let written = AtomicBool::new(false);
         let (first, held, after) = served(
             || {
-                if hold_next.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                if hold_next.swap(false, Ordering::SeqCst) {
+                    holding.store(true, Ordering::SeqCst);
+                    while !written.load(Ordering::SeqCst) {
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
                     std::thread::sleep(Duration::from_millis(40));
                 }
             },
@@ -449,8 +457,12 @@ mod tests {
                 // The body's start is over a second after its first reply.
                 std::thread::sleep(START + Duration::from_millis(100));
                 // The loop is held 40 ms; the request is read after it, which the body (12 ms) has given up on.
-                hold_next.store(true, std::sync::atomic::Ordering::Relaxed);
+                hold_next.store(true, Ordering::SeqCst);
+                while !holding.load(Ordering::SeqCst) {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
                 slave.write_all(&PING).expect("the held request");
+                written.store(true, Ordering::SeqCst);
                 let held = given(slave, Duration::from_millis(300), 1);
                 slave.write_all(&PING).expect("the next request");
                 let after = given(slave, Duration::from_secs(5), 6);

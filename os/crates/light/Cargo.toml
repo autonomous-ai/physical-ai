@@ -12,10 +12,16 @@ pai-env = { path = "../pai-env" }
 # The words every setting is answered in (`pai_ipc::settled`).
 pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
+# The ring itself, where the unit has this program draw it (`src/ring.rs`).
+pai-ring = { path = "../ring" }
+pai-ring-loop = { path = "../ring-loop" }
+pai-turn-owner = { path = "../turn-owner" }
 serde_json.workspace = true
 signal-hook = "0.4"
 
 [dev-dependencies]
+# The head's breath and the ring's, held to one (tests/one_breath.rs, #1670).
+pai-expression = { path = "../expression" }
 # A program run with a log that takes no more (`log_relay::ends_with_a_full_log`).
 pai-ipc = { path = "../ipc", features = ["test-seam"] }
 # A test names the caller of `light/call` itself.

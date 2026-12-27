@@ -63,6 +63,10 @@ impl PauseAnswers {
     }
 
     pub fn take(&self, answer: CallPause) {
+        // It waits for the answer anyhow.
+        if answer.finished == Finished::Asked {
+            return;
+        }
         {
             let mut kept = held(&self.kept);
             kept.retain(|other| other.line != answer.line);

@@ -9,4 +9,4 @@ body = { look_at = "face" }
 
 [[do]]
 body = { gesture = "stretching" }
-say = "{sitting} They have been sitting a while. In one short, playful line, suggest a quick stretch, as the lamp stretches too."
+say = "In one short, playful line, suggest a quick stretch, as the lamp stretches too."

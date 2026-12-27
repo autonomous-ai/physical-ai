@@ -142,13 +142,12 @@ mod boot_id_tests {
 /// them and [`RUN_SOCKETS`] both read.
 pub const SCHEDULE_SOCKET: &str = "schedule/call.sock";
 pub const MEMORY_SOCKET: &str = "memory/memory.sock";
-pub const ACTIONS_SOCKET: &str = "actions/call.sock";
 
 /// EVERY socket a lamp run makes under its folder, by its path in it. A Unix socket's address is short
 /// (`pai_bus::MOST_SOCKET_PATH_BYTES`), and a path past it was not refused anywhere: a part's listener could not bind, and the
 /// hand-over's line never reached the mind. Start-up checks this list; a test reads the sources for a `.sock` name that is not
 /// in it, so a new socket cannot be missed.
-pub const RUN_SOCKETS: [&str; 12] = [
+pub const RUN_SOCKETS: [&str; 11] = [
     "world.sock",
     "say.sock",
     "manage.sock",
@@ -160,7 +159,6 @@ pub const RUN_SOCKETS: [&str; 12] = [
     "gaze.sock",
     SCHEDULE_SOCKET,
     MEMORY_SOCKET,
-    ACTIONS_SOCKET,
 ];
 
 /// Why a lamp run in `dir` cannot make all its sockets, or `None`: the longest of them under `dir` is checked against the limit,
@@ -195,7 +193,7 @@ pub fn most_folder_bytes() -> usize {
 mod socket_path_tests {
     use super::*;
 
-    /// A lamp folder whose longest socket (`memory/memory.sock`, `schedule/call.sock` and `actions/call.sock` are longer than
+    /// A lamp folder whose longest socket (`memory/memory.sock` and `schedule/call.sock` are longer than
     /// `screen-feed.sock`) would pass the limit is refused with the path and the way out; the longest path at exactly the limit
     /// is not, and one byte over is.
     #[test]

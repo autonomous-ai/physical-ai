@@ -241,8 +241,7 @@ fn the_setup_walk_blocks_it() {
 fn read(boot: &str) -> Lease {
     Lease::Fresh {
         boot: boot.to_owned(),
-        physical: Some(false),
-        no_slide: false,
+        slide: SlideState::Open,
     }
 }
 
@@ -370,25 +369,23 @@ fn frozen_too_long_in_all_stops_it() {
 }
 
 /// The privacy reading lost stops it at once, frozen or not: the lease
-/// gone (older than 250 ms) or no longer reading the slide, or from
-/// another of the voice's boots, once one with the slide read was seen. A
-/// closed slide is a reading. A lamp whose voice never said a reading is
-/// not judged by it, and a lamp with no slide reads by its own lease.
+/// gone (older than the gate's word lasts) or no longer knowing the slide,
+/// or from another of the gate's boots, once one with the slide known was
+/// seen. A closed slide is a reading. A lamp whose gate never said a
+/// reading is not judged by it.
 #[test]
 fn the_privacy_reading_lost_stops_it_at_once() {
     let unknown = Lease::Fresh {
         boot: "a".into(),
-        physical: None,
-        no_slide: false,
+        slide: SlideState::Unknown,
     };
     let closed = Lease::Fresh {
         boot: "a".into(),
-        physical: Some(true),
-        no_slide: false,
+        slide: SlideState::Closed,
     };
     for (lost, words) in [
-        (Lease::Gone, "gone or older than 250 ms"),
-        (unknown.clone(), "no longer reads the slide"),
+        (Lease::Gone, "gone or older than 1500 ms"),
+        (unknown.clone(), "no longer knows the slide"),
         (read("b"), "another of its boots"),
     ] {
         for frozen in [false, true] {
@@ -419,21 +416,6 @@ fn the_privacy_reading_lost_stops_it_at_once() {
     assert_eq!(watch.look(10, Ok(()), &read("a")), Act::Nothing);
     assert!(matches!(
         watch.look(20, Ok(()), &Lease::Gone),
-        Act::Stop {
-            error: "privacy_lost",
-            ..
-        }
-    ));
-    // No slide: its lease is a reading.
-    let no_slide = Lease::Fresh {
-        boot: "a".into(),
-        physical: None,
-        no_slide: true,
-    };
-    let mut watch = Watch::default();
-    assert_eq!(watch.look(0, Ok(()), &no_slide), Act::Nothing);
-    assert!(matches!(
-        watch.look(10, Ok(()), &Lease::Gone),
         Act::Stop {
             error: "privacy_lost",
             ..

@@ -9,6 +9,7 @@
       "say": "lamp"
     },
     {
+      "first": "You think all day in short steps",
       "when": "what day is it",
       "first_ms": 300,
       "every_ms": 5,

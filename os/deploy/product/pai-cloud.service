@@ -20,7 +20,7 @@ ConditionPathExists=/etc/pai/voice/credential
 ConditionPathExists=/var/lib/lampos-update/state.json
 # After the owner's language is on the bus (setup/language, published at boot by pai-setup-language, #10709's
 # A41), so the app's first system.info as the lamp starts never says `en` for want of it.
-After=network-online.target pai-actions.service pai-setup-language.service
+After=network-online.target pai-setup-language.service
 Wants=network-online.target
 # Started again for as long as it takes (docs/keeper.md, "Restart limits"): the app can't reach the lamp while it is gone.
 StartLimitIntervalSec=0
@@ -119,8 +119,6 @@ Environment=PAI_PHOTO_FACES=on
 # Memory's narrow socket (A8, #6852; cloud.md "The faces it knows"): face.remove forgets the person's memories
 # too, never reading them. pai-memory.service opens it for this group.
 Environment=PAI_MEMORY_FORGET_SOCKET=/run/pai-memory/forget.sock
-# The owner's dev monitor from the app (#5883, #6401; cloud.md "The dev monitor"): monitor.set/get/link in `can`, so the
-# app shows its switch. The monitor itself stays off until the owner turns it on in the app. On for every lamp: the lead's call (16 Nov).
 # PAI_STORE_APPS: #7415, the Store apps; on in the product by the first builder's DEFAULT-ON of 20 Nov; its rules are its rows in docs/switches.md.
 Environment=PAI_STORE_APPS=on
 # PAI_OWN_KEYS: #2094, #8367, a person's own model, hearing and voice keys from the app; on in the product by the first
@@ -436,13 +434,12 @@ StandardError=journal
 SyslogIdentifier=pai-cloud
 NoNewPrivileges=yes
 ProtectSystem=strict
-# The bus (the microphones, health and the light, the app's photos for the eyes) and pai-actions'
-# socket (the volume);
+# The bus (the microphones, health and the light, the app's photos for the eyes);
 # pai-voice's app-make socket, for a skill typed in the app (#2813);
 # pai-tasks' app route, for Harness signed in from the app with PAI_TASKS_SIGN_IN_APP=on (#5198);
 # pai-control's admin socket, while developer access is on; and pai-voice's say socket, for
 # the app's onboarding pages said done (#6076); and the apps' staging folder, where an install's package waits for the helper (#7415, #7956).
-ReadWritePaths=/run/pai-bus /run/pai-actions -/run/pai-attachments -/run/pai-skills -/run/pai-app-make -/run/pai-services -/run/pai-tasks -/run/pai-control -/run/pai-say -/var/lib/pai-apps-staging
+ReadWritePaths=/run/pai-bus -/run/pai-attachments -/run/pai-skills -/run/pai-app-make -/run/pai-services -/run/pai-tasks -/run/pai-control -/run/pai-say -/var/lib/pai-apps-staging
 ProtectHome=yes
 PrivateTmp=yes
 # No capability is needed (Fourth on #1404): the broker, the ping and the bus. Netlink is for `iw`,

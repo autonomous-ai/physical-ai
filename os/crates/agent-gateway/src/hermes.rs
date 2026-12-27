@@ -665,8 +665,9 @@ impl AgentSession for Session {
                 self.mark_down(&r.error_words());
                 return Err(Error::Refused(r.error_words()));
             }
-            // At the concurrent-run cap, or draining: try again.
-            429 | 503 => return Err(Error::NotReady(r.error_words())),
+            429 => return Err(Error::Full(r.error_words())),
+            // Draining: try again.
+            503 => return Err(Error::NotReady(r.error_words())),
             _ => {
                 self.unconfirmed.remove(&pending);
                 self.log(&format!(

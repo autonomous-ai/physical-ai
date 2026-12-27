@@ -1,9 +1,10 @@
 //! What an agent's job does, step by step (`agent/step`, contract 0.340): handed over, each tool it takes
 //! up, each call of a model and of a skill, a question for leave, a stop, its end. Said by whoever did the
-//! step, once it is done, and read by Robot Monitor. Numbers, ids and codes only: never a word handed over
+//! step, once it is done, and read by Robot Monitor, by `pai-control` for
+//! a paired computer and by the bridge for a program. Numbers, ids and codes only: never a word handed over
 //! or answered, a tool's arguments or its result.
 use crate::Invalid;
-use crate::tasks::engine_named;
+use crate::tasks::{engine_named, store_named};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
@@ -50,6 +51,13 @@ pub struct AgentStep {
     /// The job's id at its agent. Absent where whoever says the step can't tell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
+    /// The work it belongs to, by its number and its store as `tasks/status` names them: both or neither.
+    /// Absent for a job that is no task (a skill's own run, a make), and where whoever says the step can't
+    /// tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub store_id: Option<String>,
     /// The step's name, by its `what`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
@@ -74,6 +82,13 @@ impl AgentStep {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }
 
+    /// The tool the agent takes up with this step, if it does: what a computer or a program that gave the
+    /// work is told of it.
+    pub fn tool_begun(&self) -> Option<&str> {
+        let begun = self.what == AgentStepKind::Doing && self.outcome == "started";
+        (begun && !self.name.is_empty()).then_some(&self.name)
+    }
+
     pub fn check(&self) -> Result<(), Invalid> {
         // A code's shape, which no sentence, path or id fits.
         let code = |code: &str| engine_named(code);
@@ -86,6 +101,13 @@ impl AgentStep {
         if !self.agent.as_deref().is_none_or(agent_step_agent) {
             return Err(Invalid(
                 "an agent is 1..64 ASCII letters, digits, '-' or '_'".into(),
+            ));
+        }
+        let named = self.store_id.as_deref().is_none_or(store_named);
+        if self.task == Some(0) || self.task.is_some() != self.store_id.is_some() || !named {
+            return Err(Invalid(
+                "a task is a positive number with its store_id, 32 lowercase hexadecimal characters"
+                    .into(),
             ));
         }
         if !agent_step_name(&self.name) {
@@ -132,6 +154,8 @@ mod tests {
             what: AgentStepKind::Doing,
             engine: Some("claude".into()),
             agent: Some("5f0c2a8e-1b2d-4c3e-8f4a-0123456789ab".into()),
+            task: Some(12),
+            store_id: Some("0123456789abcdef0123456789abcdef".into()),
             name: "mcp__lamp__light_on".into(),
             outcome: "started".into(),
             bytes_in: 0,
@@ -149,6 +173,8 @@ mod tests {
         let bare = AgentStep {
             engine: None,
             agent: None,
+            task: None,
+            store_id: None,
             name: String::new(),
             ..step()
         };
@@ -168,6 +194,22 @@ mod tests {
         );
         let words = || "turn the light off".to_owned();
         for wrong in [
+            AgentStep {
+                task: Some(0),
+                ..step()
+            },
+            AgentStep {
+                store_id: None,
+                ..step()
+            },
+            AgentStep {
+                task: None,
+                ..step()
+            },
+            AgentStep {
+                store_id: Some(words()),
+                ..step()
+            },
             AgentStep {
                 engine: Some(words()),
                 ..step()

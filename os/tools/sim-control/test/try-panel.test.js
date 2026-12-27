@@ -53,19 +53,11 @@ test('the sound starts on, says plainly that a click unlocks it, and the first c
 test('a real voice is told to the page only with --real-voice and the keys its route needs', async () => {
   const { voiceKeySet } = await import('../examples/twin/virtual-lamp.js');
   const keys = (...set) => ['main.gemini', 'own.deepseek', 'own.deepseek_url', 'own.deepgram', 'own.elevenlabs', 'own.openai', 'relay.key'].map((k) => `${k}: ${set.includes(k) ? 'set (file)' : 'not set'}`).join('\n');
-  // --real-voice (Live) needs the Gemini key and nothing else.
-  assert.equal(voiceKeySet(keys('main.gemini'), 'live'), true);
-  assert.equal(voiceKeySet(keys('relay.key'), 'live'), false, 'relay-only with --real-voice has no voice');
-  assert.equal(voiceKeySet(keys(), 'live'), false);
-  // --real-voice=second needs the relay key, or deepseek + deepgram + (elevenlabs or openai).
-  assert.equal(voiceKeySet(keys('relay.key'), 'second'), true);
-  assert.equal(voiceKeySet(keys('main.gemini'), 'second'), false, 'Gemini-only with =second has no voice');
-  assert.equal(voiceKeySet(keys('own.deepgram'), 'second'), false, 'a lone own.deepgram is not a route');
-  assert.equal(voiceKeySet(keys('own.deepseek', 'own.deepgram'), 'second'), false, 'no speech key');
-  assert.equal(voiceKeySet(keys('own.deepseek', 'own.deepgram', 'own.openai'), 'second'), true);
-  assert.equal(voiceKeySet(keys('own.deepseek', 'own.deepgram', 'own.elevenlabs'), 'second'), true);
-  assert.equal(voiceKeySet('own.deepseek_url: set\nrelay.key: not set\n', 'second'), false, 'a url alone is not a key');
-  assert.equal(voiceKeySet('', 'second'), false, 'a failed voice-keys call is no voice');
+  assert.equal(voiceKeySet(keys('relay.key')), true);
+  assert.equal(voiceKeySet(keys()), false);
+  assert.equal(voiceKeySet(keys('own.deepseek', 'own.deepgram', 'own.elevenlabs')), false, 'the voice runs on the relay key alone');
+  assert.equal(voiceKeySet('relay.url: set\nrelay.key: not set\n'), false, 'a url alone is not a key');
+  assert.equal(voiceKeySet(''), false, 'a failed voice-keys call is no voice');
 });
 
 test('the sound unlocks on the pointer RELEASE (a touch press is not an activation), leaves Escape alone, stays armed until the audio really runs, and a start gives way to Off', () => {

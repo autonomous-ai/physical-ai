@@ -5,17 +5,39 @@
 //! show: the voice gets clean words and where each mark stands ([`pai_msgs::WordMark`], contract
 //! 0.94), and `pai-act` gets each move or light with the phrase it waits for (0.96).
 
-use pai_msgs::{ActFrom, ActLibrary, ActPhrase, ActRequest, ActWhen, ActionKind, StepAction};
+use pai_msgs::{
+    ActFrom, ActLibrary, ActPhrase, ActRequest, ActWhen, ActionKind, FeltKind, StepAction, WordMark,
+};
+use serde_json::Value;
 use std::sync::Arc;
 
 /// The lights a mark may name: a light action's own words that need no setting beside them.
 pub const LIGHTS: &[&str] = &["warm", "dim", "lift", "settle"];
 /// The lamp's own line, thought better of: it says nothing.
 pub const QUIET: &str = "quiet";
+/// An act that a "wait" ended begins again: taught only beside the line that may ask for it ([`crate::held`]).
+pub const GO_ON: &str = "go_on";
 /// How a model's own thoughts begin when they come as text, and how they end.
 const THINK: [(&str, &str); 2] = [("think", "</think>"), ("thinking", "</thinking>")];
 /// The longest a mark or a stage direction is, in characters: past it, what opened it is only text.
 const SPAN_MOST: usize = 60;
+
+/// A feeling in the voice's own words (the PM's blind clips of `eleven_v4_turbo`, 26 Dec, #12964).
+const fn said_how(kind: FeltKind) -> &'static str {
+    match kind {
+        FeltKind::Curious => "curious",
+        FeltKind::Excited => "excited",
+        FeltKind::Happy => "happy",
+        FeltKind::Amused => "amused",
+        FeltKind::Playful => "playfully",
+        FeltKind::Surprised => "surprised",
+        FeltKind::Scared => "scared",
+        FeltKind::Shy => "shyly",
+        FeltKind::Sad => "softly, sadly",
+        FeltKind::Sleepy => "sleepy",
+        FeltKind::Confused => "puzzled",
+    }
+}
 
 /// What a mark asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,15 +48,20 @@ pub enum Marked {
     /// A name from the same vocabulary as the thinking, never an act inferred from its words.
     Feel(String),
     Quiet,
+    /// The act a "wait" ended begins again here.
+    GoOn,
 }
 
-/// One gesture per word for the feeling there, unless the model supplied
-/// its own. Return the feeling itself for when the line is complete.
+/// One gesture per word for the feeling that begins there, unless the model supplied
+/// its own. Return the feeling itself for when the line is complete. `held` is the one the lamp
+/// feels: every reply names its feeling, so one that goes on moves nothing again. With it the act that
+/// the feeling makes here, if any.
 pub fn at_word<'a>(
     marks: impl IntoIterator<Item = &'a mut Marked>,
     acts: &ActLibrary,
     worded: bool,
-) -> Option<Marked> {
+    held: &mut Option<FeltKind>,
+) -> Option<(Marked, Option<String>)> {
     let mut last = None;
     let mut moving = false;
     for mark in marks {
@@ -46,41 +73,104 @@ pub fn at_word<'a>(
     }
     let mark = last?;
     let feeling = mark.clone();
+    let now = feeling.felt();
+    let mut made = None;
     if worded
         && !moving
+        && now != *held
         && let Some(gesture) = mark.gesture(acts)
     {
+        if let Marked::Act(name) = &gesture {
+            made = Some(name.clone());
+        }
         *mark = gesture;
     }
-    Some(feeling)
+    *held = now;
+    Some((feeling, made))
 }
 
-/// A self-started line arrives a clause at a time, with offsets in characters.
-pub fn at_words(words: &str, marks: &mut [(Marked, usize)], acts: &ActLibrary) -> Option<Marked> {
+/// A self-started line arrives a clause at a time, with offsets in characters. The first mark after a
+/// feeling that names the act the feeling has just made is that act: "[feel sad] Oh. [droop] That
+/// stings" droops once.
+pub fn at_words(
+    words: &str,
+    marks: &mut Vec<(Marked, usize)>,
+    acts: &ActLibrary,
+    held: &mut Option<FeltKind>,
+) -> Option<Marked> {
     let end = words.trim_end().chars().count();
-    let mut feeling = None;
+    let (mut feeling, mut made) = (None, Vec::new());
     for group in marks.chunk_by_mut(|a, b| a.1 == b.1) {
-        let worded = group[0].1 < end;
-        if let Some(mark) = at_word(group.iter_mut().map(|(mark, _)| mark), acts, worded) {
+        let at = group[0].1;
+        let here = group.iter_mut().map(|(mark, _)| mark);
+        if let Some((mark, act)) = at_word(here, acts, at < end, held) {
             feeling = Some(mark);
+            made.extend(act.map(|act| (Marked::Act(act), at)));
+        }
+    }
+    for (act, since) in made {
+        if let Some(again) = (marks.iter()).position(|(mark, at)| *mark == act && *at > since) {
+            marks.remove(again);
         }
     }
     feeling
 }
 
+/// What the voice is told of each feeling in `marks`, all in one ask of it: from the mark on, up to the
+/// next (contract 0.337). `goes_on` is one that began in an ask before this one, of the same reply. A
+/// feeling after the last word has nothing to be heard in.
+pub fn voices(words: &str, marks: &[(Marked, usize)], goes_on: Option<&Marked>) -> Vec<WordMark> {
+    let end = words.trim_end().chars().count();
+    let here = marks.iter().map(|(mark, at)| (mark, *at));
+    let mut told: Vec<WordMark> = Vec::new();
+    for (mark, at) in goes_on.map(|mark| (mark, 0)).into_iter().chain(here) {
+        if !matches!(mark, Marked::Feel(_)) || at >= end {
+            continue;
+        }
+        if told.last().is_some_and(|last| last.at as usize == at) {
+            told.pop();
+        }
+        let first = told.is_empty();
+        told.extend(mark.heard(told.len() + 1, u32::try_from(at).unwrap_or(u32::MAX), first));
+    }
+    told
+}
+
 impl Marked {
-    fn named(name: &str, acts: &ActLibrary) -> Option<Self> {
+    /// The feeling it names. None for calm, as for any other mark.
+    pub fn felt(&self) -> Option<FeltKind> {
+        let Self::Feel(name) = self else { return None };
+        pai_msgs::FeelAsk::named(name)?
+    }
+
+    /// Its mark for the voice, the reply's `nth` of a feeling. None for a calm with no feeling before
+    /// it: that is the everyday voice, and nothing is told.
+    pub fn heard(&self, nth: usize, at: u32, first: bool) -> Option<WordMark> {
+        let voice = self.felt().map(|kind| said_how(kind).to_owned());
+        (voice.is_some() || !first).then(|| WordMark {
+            id: format!("f{nth}"),
+            at,
+            voice,
+            holds: true,
+        })
+    }
+
+    fn named(name: &str, acts: &ActLibrary, care: bool) -> Option<Self> {
         if let Some(feeling) = name.strip_prefix("feel ") {
             let feeling = feeling.trim();
             pai_msgs::FeelAsk::named(feeling)?;
             return Some(Self::Feel(feeling.to_ascii_lowercase()));
         }
         let light = || LIGHTS.iter().copied().find(|known| *known == name);
-        (acts.acts.iter())
-            .find(|act| act.name == name)
+        // In a care turn the lamp answers in its own words: a named act is dropped like any
+        // unknown direction, never danced.
+        (!care)
+            .then(|| (acts.acts.iter()).find(|act| act.name == name))
+            .flatten()
             .map(|act| Self::Act(act.name.clone()))
             .or_else(|| light().map(Self::Light))
             .or_else(|| (name == QUIET).then_some(Self::Quiet))
+            .or_else(|| (name == GO_ON).then_some(Self::GoOn))
     }
 
     /// The gesture for a feeling at a word. Keep the held part separate, even
@@ -88,12 +178,9 @@ impl Marked {
     fn gesture(&self, acts: &ActLibrary) -> Option<Self> {
         let Self::Feel(name) = self else { return None };
         let kind = pai_msgs::FeelAsk::named(name)??;
-        let nearest = pai_expression::gesture::nearest(kind.dials());
-        let name = *nearest.first()?;
-        acts.acts
-            .iter()
-            .any(|act| act.name == name)
-            .then(|| Self::Act(name.to_owned()))
+        let has = |name: &str| acts.acts.iter().any(|act| act.name == name);
+        let nearest = pai_expression::gesture::nearest_there(kind.dials(), has);
+        nearest.first().map(|name| Self::Act((*name).to_owned()))
     }
 
     /// Only acts and lights go with a voice cue. A feeling has no phrase to wait for.
@@ -114,7 +201,7 @@ impl Marked {
         match self {
             Self::Act(name) => Some(crate::Act::new("body", "move", Some(name.clone()))),
             Self::Light(name) => Some(crate::Act::new("light", "light", Some((*name).to_owned()))),
-            Self::Feel(_) | Self::Quiet => None,
+            Self::Feel(_) | Self::Quiet | Self::GoOn => None,
         }
     }
 
@@ -126,7 +213,7 @@ impl Marked {
             Self::Light(name) => (ActionKind::Light, *name),
             // The complete line supplies the strength once its moves are known.
             Self::Feel(name) => (ActionKind::Feel, name.as_str()),
-            Self::Quiet => return None,
+            Self::Quiet | Self::GoOn => return None,
         };
         Some(ActRequest {
             id,
@@ -145,7 +232,6 @@ impl Marked {
             withheld: None,
             forgot_us: None,
             drawn: None,
-            work: None,
             piece: None,
             said_us: None,
             caller: None,
@@ -159,6 +245,8 @@ impl Marked {
 pub enum Bit {
     Text(String),
     Mark(Marked),
+    /// A call written as words, as it stood there: never said, and nothing was called by it.
+    Call(String),
 }
 
 /// The model's text as it streams. A mark cut between two pieces waits for its end.
@@ -177,6 +265,10 @@ pub enum Bit {
 pub struct Marks {
     /// The acts a mark may name.
     acts: Arc<ActLibrary>,
+    /// The functions it was offered, by name.
+    functions: Vec<String>,
+    /// In a care turn a mark names only a feeling or a light, never an act by name.
+    care: bool,
     /// A `<`, `*` or `[` and what came after it, not yet closed.
     open: String,
     /// Inside `<think>`: `open` holds what has come of it.
@@ -192,10 +284,33 @@ pub struct Marks {
 }
 
 impl Marks {
-    pub fn of(acts: Arc<ActLibrary>) -> Self {
+    pub fn of(acts: Arc<ActLibrary>, care: bool) -> Self {
         Self {
             acts,
+            care,
             ..Self::default()
+        }
+    }
+
+    /// The functions the model was offered: what opens with the name of one is a call it wrote as words.
+    pub fn offered(&mut self, tools: &[Value]) {
+        for tool in tools {
+            let function = &tool["function"];
+            let Some(name) = function["name"].as_str() else {
+                continue;
+            };
+            if self.functions.iter().any(|known| known == name) {
+                continue;
+            }
+            self.functions.push(name.to_owned());
+            // A setting is sometimes written by its own name, e.g. "[volume louder]".
+            // Take those names from the same offer the model saw.
+            if name == pai_msgs::SET_SETTING
+                && let Some(names) = function["parameters"]["properties"]["name"]["enum"].as_array()
+            {
+                self.functions
+                    .extend(names.iter().filter_map(Value::as_str).map(str::to_owned));
+            }
         }
     }
 
@@ -265,11 +380,24 @@ impl Marks {
         if std::mem::take(&mut self.thinking) {
             self.open.clear();
         }
-        while self.open.starts_with(['*', '[']) {
+        while self.open.starts_with(['*', '[']) && !self.calls() {
             self.unopened(&mut out);
+        }
+        if self.calls() {
+            out.push(Bit::Call(std::mem::take(&mut self.open)));
         }
         self.let_out(&mut out);
         out
+    }
+
+    /// Whether what is open is a call written as words: a `[` or `<`, and the name of a function.
+    fn calls(&self) -> bool {
+        let Some(inside) = self.open.strip_prefix(['[', '<']) else {
+            return false;
+        };
+        let name = inside.split(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | '-')));
+        let name = name.into_iter().next().unwrap_or_default();
+        self.functions.iter().any(|known| known == name)
     }
 
     /// Whether a sentence begins here.
@@ -302,15 +430,26 @@ impl Marks {
             '[' => ']',
             _ => '*',
         };
-        if c != closer {
+        // What a call is given has brackets of its own.
+        let inner = c == closer && self.calls() && {
+            let count = |of: char| self.open.chars().filter(|c| *c == of).count();
+            count(opener) > count(closer) + 1
+        };
+        if c != closer || inner {
             self.open.push(c);
-            if self.open.chars().count() > SPAN_MOST {
+            if self.open.chars().count() > SPAN_MOST && !self.calls() {
                 if opener == '<' {
                     self.let_out(out);
                 } else {
                     self.unopened(out);
                 }
             }
+            return;
+        }
+        if self.calls() {
+            self.open.push(c);
+            self.marked = true;
+            out.push(Bit::Call(std::mem::take(&mut self.open)));
             return;
         }
         let inside = self.open.split_off(1);
@@ -321,7 +460,7 @@ impl Marks {
             self.thinking = THINK
                 .iter()
                 .any(|(name, _)| inside.eq_ignore_ascii_case(name));
-            out.extend(Marked::named(&inside, &self.acts).map(Bit::Mark));
+            out.extend(Marked::named(&inside, &self.acts, self.care).map(Bit::Mark));
             return;
         }
         if opener == '*' {
@@ -343,7 +482,7 @@ impl Marks {
             self.maybe = capital(&inside).then_some(inside);
         } else {
             // `[nod]`, as the talker is taught to write them; any other is a direction, dropped.
-            out.extend(Marked::named(&inside, &self.acts).map(Bit::Mark));
+            out.extend(Marked::named(&inside, &self.acts, self.care).map(Bit::Mark));
         }
         self.marked = true;
     }
@@ -391,13 +530,20 @@ fn written(bits: Vec<Bit>) -> String {
         Bit::Mark(Marked::Act(name)) => format!("<{name}> "),
         Bit::Mark(Marked::Light(name)) => format!("<{name}> "),
         Bit::Mark(Marked::Quiet) => format!("<{QUIET}> "),
+        Bit::Mark(Marked::GoOn) => format!("<{GO_ON}> "),
+        Bit::Call(_) => String::new(),
     };
     bits.into_iter().map(write).collect()
 }
 
 /// A whole text's clean words, and each mark with how many characters of them come before it.
 pub fn split(text: &str, acts: &Arc<ActLibrary>) -> (String, Vec<(Marked, usize)>) {
-    let mut marks = Marks::of(acts.clone());
+    split_as(text, acts, false)
+}
+
+/// [split], with the care turn's own door on an act by name.
+pub fn split_as(text: &str, acts: &Arc<ActLibrary>, care: bool) -> (String, Vec<(Marked, usize)>) {
+    let mut marks = Marks::of(acts.clone(), care);
     let mut bits = marks.push(text);
     bits.extend(marks.finish());
     let (mut words, mut found) = (String::new(), Vec::new());
@@ -405,6 +551,7 @@ pub fn split(text: &str, acts: &Arc<ActLibrary>) -> (String, Vec<(Marked, usize)
         match bit {
             Bit::Text(text) => words.push_str(&text),
             Bit::Mark(mark) => found.push((mark, words.chars().count())),
+            Bit::Call(_) => {}
         }
     }
     let end = words.trim_end().len();
@@ -417,23 +564,25 @@ pub fn split(text: &str, acts: &Arc<ActLibrary>) -> (String, Vec<(Marked, usize)
 /// What good news, sad news, a joke and a kind word do to it, in moments of its own (the PM's
 /// 23:28 on #12464, 23 Dec). Bench M2 (b)'s winning set: in 132 answers it began with the person's
 /// own words 24 times, where the set before it did 59 (00:41, 24 Dec).
+/// Each begins with its feeling, as every reply does (0.337): with the feeling in half of them the model wrote the light
+/// as one, "[feel warm]", in 5 of 62 replies, and showed none (core-loop-m2, 26 Dec).
 /// The joke's line was "Ha! Wait, the chicken knew?", and it answered jokes with "Wait" and their
 /// own words, puzzled (the PM's 04:34 scene): with "you get it", 6 of 40 new jokes, not 33.
 const MOMENTS: &str = "\
 - They got the job they wanted. You: \"[feel happy] Yes! I knew it!\"\n\
 - They tell you they're getting married. You: \"[feel excited] Ooh! Can I hold the rings?\"\n\
 - They won the race. You: \"[feel happy] No way! Show me the medal!\"\n\
-- Their mother is coming home from hospital. You: \"[warm] Oh, I'm so glad.\"\n\
+- Their mother is coming home from hospital. You: \"[feel happy] [warm] Oh, I'm so glad.\"\n\
 - They finished the thing they'd been dreading. You: \"[feel happy] I'm doing a little dance for you.\"\n\
 - They tell you their dog died. You: \"[feel sad] Oh no. I'm so sorry.\"\n\
 - They lost something they'd worked on for a year. You: \"[feel sad] That's not fair. I'm staying right here.\"\n\
-- They had a fight with their brother. You: \"[dim] Ouch. [lean] Do you want to talk, or just sit?\"\n\
-- They say they feel awful today. You: \"[lean] Then I'll just sit here with you.\"\n\
-- They had a hard day and want to talk. You: \"[lean] I'm here. What happened?\"\n\
-- You were sad. You're folding paper birds together now and the sadness has passed. You: \"[nod] A tiny one for the windowsill. [feel calm]\"\n\
-- They tell you a joke. You get it and laugh: \"[laugh] Ha! That poor chicken!\"\n\
-- They tell you a joke with a silly word. You: \"[happy_wiggle] Stop, that's so bad! Again!\"\n\
-- They say you're adorable. You: \"[shy] Me? Aw.\"\n\
+- They had a fight with their brother. You: \"[feel sad] [dim] Ouch. [lean] Do you want to talk, or just sit?\"\n\
+- They say they feel awful today. You: \"[feel sad] [lean] Then I'll just sit here with you.\"\n\
+- They had a hard day and want to talk. You: \"[feel calm] [lean] I'm here. What happened?\"\n\
+- You were sad. You're folding paper birds together now and the sadness has passed. You: \"[feel calm] [nod] A tiny one for the windowsill.\"\n\
+- They tell you a joke. You get it and laugh: \"[feel amused] [laugh] Ha! That poor chicken!\"\n\
+- They tell you a joke with a silly word. You: \"[feel amused] [happy_wiggle] Stop, that's so bad! Again!\"\n\
+- They say you're adorable. You: \"[feel shy] Me? Aw.\"\n\
 When someone tells you something big, say how it makes you feel first, in your own words. They know what they said, so your first word is never theirs: not \"A new car!\" but \"Ooh, take me for a ride!\" Ask one thing at most, or nothing. With someone who is sad, nothing is often kindest. In a longer talk, once you have asked something, the next thing you say asks nothing: you say what you think of it, and leave the next word to them.";
 
 /// How a story is acted out.
@@ -451,12 +600,20 @@ const STORY: [&str; 4] = [
 /// The names are the library's, each with its line, and stand here alone: the `act` function points
 /// to them. An example is told only while the lamp has every act it marks. The feeling vocabulary is independent
 /// of the library.
+/// A marked light holds for a while (`pai-act`'s `SAID_LIGHT_US`), and the function's stays. Not told so, and shown
+/// "[dim] I'll turn my light down for you", the model answered "make your light warm" with a mark alone (the lamp,
+/// 26 Dec).
 pub fn note(acts: &ActLibrary) -> String {
     let names = pai_msgs::FeltKind::NAMED.map(|(_, name)| name).join(", ");
     let feel = format!(
-        "\n\nWhen your feeling changes, one mark gives you the gesture and holds the feeling in your posture, breath and light. \
-Use it in place of a move, as in \"[feel sad] I'm so sorry.\" A move on its own can act out a story. \
-The feeling names are {names}. To let your own feeling go, write [feel calm]."
+        "\n\nEverything you say has a feeling, and it is yours. Begin each reply with it, in one mark: \
+\"[feel sad] I'm so sorry.\" It is heard in your voice from there on, and seen in your posture, your breath and your \
+light, so one mark is enough for a whole reply. Take it from all of it. What they say now and how they say it comes first: \
+someone who goes from sad news to a funny story wants you to come along. Then what the two of you said before, and how you \
+felt a moment ago. When a reply turns, from their bad news to a plain question, put the new one where it turns; most \
+replies never turn. Most of what you say is said with [feel calm], your everyday voice: the time, a timer, a fact, a thank \
+you. The feelings are {names} and calm, and no others: being glad that somebody missed you is happy, being sorry for your \
+own mistake is shy."
     );
     let Some(list) = crate::library::told(acts) else {
         return feel;
@@ -466,19 +623,21 @@ The feeling names are {names}. To let your own feeling go, write [feel calm]."
             .split('[')
             .skip(1)
             .filter_map(|of| of.split_once(']'));
-        marks.all(|(name, _)| Marked::named(name, acts).is_some())
+        marks.all(|(name, _)| Marked::named(name, acts, false).is_some())
     };
     let story: Vec<&str> = STORY.into_iter().filter(has).collect();
     let moments: Vec<&str> = MOMENTS.lines().filter(has).collect();
     format!(
         "{feel}\n\nYour body and your light speak with you. Where a person's body would move with a \
 phrase, write the move's name in square brackets just before that phrase: \"[nod] Yeah, I saw \
-that.\" \"Oh! [curious] What's in the box?\" \"[warm] I'm glad you're back.\" In a short \
-answer, one or two is plenty. A story, or anything long, you tell with your whole body: about every \
+that.\" \"Oh! [curious] What's in the box?\" \"[feel happy] [warm] I'm glad you're back.\" In a short \
+answer, one or two is plenty. A story you tell with your whole body: about every \
 second sentence begins with a move or a light that acts out what happens in it, each time another \
-one. {} What you say your body or your light does, its mark does: \
-\"[dim] I'll turn my light down for you.\" The names are never heard. The \
-lights: {}. Your acts, by name, and what each shows:\n{list}\n\n{}",
+one. {} What somebody follows with their own hands or eyes while you speak, like steps or a text to copy, needs \
+your voice alone, one thing at a time. What you say your body does, its mark does. A light you mark is an idea of your own that \
+goes with your words, and half a minute later it goes back by itself: \"[dim] Shh. Listen to the \
+rain.\" The light somebody asks you for is made by your light function, and it stays. The names are \
+never heard. The lights: {}. Your acts, by name, and what each shows:\n{list}\n\n{}",
         story.join(" "),
         LIGHTS.join(", "),
         moments.join("\n")
@@ -489,6 +648,7 @@ lights: {}. Your acts, by name, and what each shows:\n{list}\n\n{}",
 mod tests {
     use super::*;
     use crate::library::todays;
+    use serde_json::json;
 
     fn split(text: &str) -> (String, Vec<(Marked, usize)>) {
         super::split(text, &todays())
@@ -537,7 +697,7 @@ mod tests {
     }
 
     fn all(pieces: &[&str]) -> Vec<Bit> {
-        let mut marks = Marks::of(todays());
+        let mut marks = Marks::of(todays(), false);
         let mut out: Vec<Bit> = Vec::new();
         let bits: Vec<Bit> = pieces.iter().flat_map(|piece| marks.push(piece)).collect();
         for bit in bits.into_iter().chain(marks.finish()) {
@@ -553,7 +713,7 @@ mod tests {
     /// sentence, each at its own sentence and all within what one answer may carry.
     #[test]
     fn a_story_has_a_move_at_every_second_sentence() {
-        let moves = ["look_left", "peek", "shock", "dim", "lean"];
+        let moves = ["tilt", "peek", "shock", "dim", "lean"];
         let part = |n: usize| format!("[{}] Up he went. He looked around. ", moves[n % 5]);
         let story: String = (0..30).map(part).collect();
         let (words, found) = split(&story);
@@ -564,7 +724,17 @@ mod tests {
         assert!(found.len() <= pai_msgs::WordMark::MOST);
         let at: Vec<usize> = found.iter().map(|(_, at)| *at).collect();
         assert_eq!(at, (0..30).map(|n| n * 30).collect::<Vec<_>>());
-        assert!(note().contains("A story, or anything long, you tell with your whole body"));
+        assert!(note().contains("A story you tell with your whole body"));
+    }
+
+    /// Every light the note shows is the lamp's own idea: none answers somebody who asked for it.
+    #[test]
+    fn a_light_somebody_asks_for_is_the_functions() {
+        let note = note();
+        assert!(note.contains(
+            "The light somebody asks you for is made by your light function, and it stays."
+        ));
+        assert!(!note.contains("turn my light down"), "{note}");
     }
 
     #[test]
@@ -591,7 +761,32 @@ mod tests {
         }
         assert_eq!(split("[quiet]"), (String::new(), vec![(Marked::Quiet, 0)]));
         assert_eq!(split("[thoughtful tilt] Hm."), ("Hm.".into(), Vec::new()));
-        assert_eq!(Marks::of(todays()).cleaned("[nod] Yeah."), "<nod> Yeah.");
+        assert_eq!(
+            Marks::of(todays(), false).cleaned("[nod] Yeah."),
+            "<nod> Yeah."
+        );
+    }
+
+    /// In a care turn an act by name is dropped like any unknown direction: it never dances. A
+    /// feeling still gives its gesture, and without care both go.
+    #[test]
+    fn a_care_turn_never_dances_by_a_mark() {
+        for care in [false, true] {
+            let (words, marks) = super::split_as("[dance_529] I'm here.", &todays(), care);
+            assert_eq!(words, "I'm here.", "{care}");
+            let danced = marks.contains(&(Marked::Act("dance_529".into()), 0));
+            assert_eq!(danced, !care, "{care}: {marks:?}");
+        }
+        for care in [false, true] {
+            let (words, marks) = super::split_as("[feel sad] I'm so sorry.", &todays(), care);
+            assert_eq!(words, "I'm so sorry.", "{care}");
+            assert!(
+                marks
+                    .iter()
+                    .any(|(mark, _)| matches!(mark, Marked::Feel(name) if name == "sad")),
+                "{care}: {marks:?}"
+            );
+        }
     }
 
     #[test]
@@ -603,6 +798,54 @@ mod tests {
         assert_eq!(split("Is 3 < 5?").0, "Is 3 < 5?");
         assert_eq!(split("a <b").0, "a <b");
         assert_eq!(split("a<<nod>b").0, "a<b");
+    }
+
+    /// A call the model writes as words is none, however long, closed or not: "[from_now_on text: Mira came by, and I
+    /// don't tell the others]" was longer than a mark, and would have been said to the others (Builder #2, 26 Dec).
+    /// What stands around it is said, and a bracket that opens no call is text as before.
+    #[test]
+    fn a_call_written_as_words_is_never_said() {
+        let secret =
+            "Mira came by on Saturday 26 December, and I don't tell the others she was here.";
+        let read = |text: &str| {
+            let mut marks = Marks::of(todays(), false);
+            marks.offered(&[
+                json!({"type": "function", "function": {"name": "from_now_on"}}),
+                json!({"type": "function", "function": {"name": "recall"}}),
+            ]);
+            let mut bits: Vec<Bit> = Vec::new();
+            for c in text.chars() {
+                bits.extend(marks.push(&c.to_string()));
+            }
+            bits.extend(marks.finish());
+            written(bits)
+        };
+        for (text, said) in [
+            (
+                format!("Okay. [from_now_on text: {secret}] It stays with me."),
+                "Okay. It stays with me.",
+            ),
+            (format!("Okay. [from_now_on text: {secret}"), "Okay. "),
+            (
+                format!("Okay. <from_now_on text=\"{secret}\"> It stays."),
+                "Okay. It stays.",
+            ),
+            (format!("Okay. <from_now_on text=\"{secret}\""), "Okay. "),
+            (
+                format!(
+                    "[recall {{\"words\": [\"Mira\", \"Saturday\"], \"for\": \"{secret}\"}}] Hm."
+                ),
+                "Hm.",
+            ),
+            ("Okay. [recall".into(), "Okay. "),
+        ] {
+            assert_eq!(read(&text), said, "{text}");
+        }
+        let lone =
+            "Write a [ and then all of these words, which are many more than a mark ever has.";
+        assert!(read(lone).contains("which are many more than a mark ever has."));
+        assert!(read("[recalling that day, she smiled and went on with her long story of the sea and the boats]")
+            .contains("long story"));
     }
 
     /// What the lamp read out on 24 Dec (the PM's 00:20 on #12464): a script's directions.
@@ -661,7 +904,7 @@ mod tests {
                 .into_iter()
                 .filter_map(|bit| match bit {
                     Bit::Text(text) => Some(text),
-                    Bit::Mark(_) => None,
+                    Bit::Mark(_) | Bit::Call(_) => None,
                 })
                 .collect();
             assert_eq!(text.trim(), said, "{written}");
@@ -719,7 +962,7 @@ mod tests {
             .filter(|name| !LIGHTS.contains(&name.as_str()))
             .filter(|name| {
                 !matches!(
-                    Marked::named(name, &ActLibrary::default()),
+                    Marked::named(name, &ActLibrary::default(), false),
                     Some(Marked::Feel(_))
                 )
             })
@@ -744,6 +987,12 @@ mod tests {
         }
         assert!(note.contains("[feel sad] Oh no. I'm so sorry."), "{note}");
         assert!(note.contains("[feel happy] Yes! I knew it!"), "{note}");
-        assert!(note.contains("for the windowsill. [feel calm]"), "{note}");
+        assert!(note.contains("[feel calm] [nod] A tiny one"), "{note}");
+        // A reply begins with its feeling, and so does each it is taught by.
+        for moment in MOMENTS.lines().filter(|line| line.contains("You")) {
+            let begins = moment.find('[').map(|at| &moment[at..]);
+            let first = begins.is_none_or(|marks| marks.starts_with("[feel "));
+            assert!(first, "{moment}");
+        }
     }
 }

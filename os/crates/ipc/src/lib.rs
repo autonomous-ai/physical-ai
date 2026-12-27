@@ -22,18 +22,18 @@
 pub mod act_ask;
 pub mod act_ends;
 pub mod action_evidence;
-pub mod actions_call;
 pub mod actions_done;
 /// Who is asking, from the kernel ([`pai_bus::caller`]): it lives in the bus,
 /// whose writer-checked topics read it too (`docs/bus.md`), and is the same
 /// module here.
 pub use pai_bus::caller;
+pub mod call_id;
 pub mod camera_authority;
 mod clock;
 pub mod day_record;
 pub mod eyes_who;
 pub mod log_relay;
-pub mod monitor;
+pub mod near;
 pub mod private_call;
 pub mod private_store;
 pub mod receipts;
@@ -41,6 +41,7 @@ pub mod robot_outcome;
 pub mod service_call;
 pub mod settled;
 pub mod skills_call;
+pub mod speak;
 pub mod stalls;
 pub mod start_asks;
 pub mod volume_call;

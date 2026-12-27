@@ -215,8 +215,7 @@ fn tools_as_today() -> [Tool; 3] {
     ]
 }
 
-/// The four seen reactions' shared stop (`skills/seen-*/skill.toml`,
-/// `[stop] tool`): their spoken remarks only.
+/// The four seen reactions' shared stop (`[stop] tool`): their spoken remarks only.
 pub const REMARKS: &str = "seen_remarks";
 
 /// The words that stop something, directly before one of

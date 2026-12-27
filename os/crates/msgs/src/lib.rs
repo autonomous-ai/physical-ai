@@ -54,12 +54,24 @@ pub use pai_bus::logging::{Log, LogLevel};
 pub mod kit;
 pub mod lan;
 mod service_call;
+mod services_change;
 mod services_linked;
+mod services_read;
 pub mod status;
 pub mod timer_tool;
+/// What the lamp says when it has no answer to give.
+pub mod trouble;
+/// What it says as a person's Update now is about to start it again.
+pub mod update_line;
+pub mod word_for_word;
 pub use service_call::{ServiceCall, ServiceResult};
+pub use services_change::*;
 pub use services_linked::*;
+pub use services_read::*;
 
+mod act_holds;
+pub mod address;
+pub use act_holds::*;
 mod act_progress;
 pub use act_progress::*;
 mod expression;
@@ -111,8 +123,6 @@ mod brain_vision;
 pub use brain_vision::*;
 mod brain_thought;
 pub use brain_thought::*;
-mod brain_turn;
-pub use brain_turn::*;
 mod brain_act;
 pub use brain_act::*;
 mod robot_tools;
@@ -141,9 +151,10 @@ pub use memory_told::{
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
 /// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
-/// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155), what the lamp
+/// lamp (`call/verdict`, contract 0.53), what the lamp
 /// remembers of the days (`memory/today`, `memory/week`), the voice's care line (`voice/care`,
 /// contract 0.186), the area a person set for where the lamp stands (`setup/place`, contract 0.302),
+/// how they wrote that they would like the lamp to be (`setup/character`, contract 0.375),
 /// and what the thinking noticed and the talk is saying (`mind/state`, `talk/state`, 0.162).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
@@ -165,20 +176,25 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     ActLibrary::TOPIC,
     HearingLine::TOPIC,
     HearingLine::BESIDE,
-    ThoughtListening::TOPIC,
+    HearingHeard::TOPIC,
+    HearingWord::TOPIC,
     CallVerdict::TOPIC,
     CallPause::TOPIC,
-    MindTurn::TOPIC,
+    StopSettled::TOPIC,
+    CallOpen::TOPIC,
     MemoryToday::TOPIC,
     MemoryWeek::TOPIC,
     TasksProgress::TOPIC,
     TasksRequest::TOPIC,
     TaskSignIn::TOPIC,
     VoiceCare::TOPIC,
+    VoiceSaying::TOPIC,
     ScheduleNext::TOPIC,
     SetupPlace::TOPIC,
+    SetupCharacter::TOPIC,
     MindState::TOPIC,
     TalkState::TOPIC,
+    SkillsWaiting::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what the lamp
@@ -189,17 +205,25 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
 /// view holds the feeling as `self.mood.felt`. A path walks into every item
 /// of a list it meets, so a field of each item is named the same way.
 pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
+    (ScheduleDue::TOPIC, "oldest.words"),
+    (ScheduleDue::TOPIC, "skill.words"),
+    (ScheduleDue::TOPIC, "yours.words"),
+    (ScheduleDue::TOPIC, "told"),
     (ExpressionState::TOPIC, Mood::FELT),
     (WorldView::TOPIC, WorldView::FELT),
     (WorldView::TOPIC, WorldView::HAPPENED),
-    (WorldView::TOPIC, WorldView::MEMORY),
+    (MindDecision::TOPIC, MindDecision::ABOUT),
+    (MindDecision::TOPIC, MindDecision::TAKEN_UP),
     (WorldView::TOPIC, WorldView::SIGNALS),
     (WorldView::TOPIC, WorldView::PERSON),
     (WorldView::TOPIC, WorldView::FACE),
+    (WorldView::TOPIC, WorldView::PHOTO),
+    (WorldView::TOPIC, WorldView::VISIT),
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
     (WorldView::TOPIC, WorldView::TIMERS),
     (WorldView::TOPIC, WorldView::TASKS),
     (WorldView::TOPIC, WorldView::SIGN_IN),
+    (WorldView::TOPIC, WorldView::UNWELL),
 ];
 
 /// A JSON message on `topic` as it may leave the lamp: the fields
@@ -289,6 +313,8 @@ mod onboarding;
 pub use onboarding::*;
 mod online;
 pub use online::*;
+pub mod relay_near;
+pub use relay_near::RelayNear;
 mod phrase;
 pub use phrase::*;
 mod arrival;
@@ -318,7 +344,10 @@ pub use consent_state::*;
 mod computers;
 mod own_face;
 mod setting;
-pub use computers::{Computer, OFFICE, OWN_TARGET, ROBOT, computers, work_goes_to};
+pub use computers::{
+    Computer, NO_AGENT, NO_COMPUTER, OFFICE, OWN_TARGET, ROBOT, computer_for, computers,
+    place_named, places, work_goes_to,
+};
 pub use own_face::*;
 pub use setting::*;
 mod output_caps;
@@ -332,17 +361,20 @@ pub use heat::*;
 mod account;
 pub use account::*;
 mod setup_language;
+pub mod setup_lines;
 pub use setup_language::*;
 mod setup_meeting;
+mod skill_yes;
 pub use setup_meeting::*;
+pub use skill_yes::*;
 mod setup_voice;
 pub use setup_voice::*;
+mod setup_character;
+pub use setup_character::*;
 mod setup_place;
 mod setup_zone;
 pub use setup_place::*;
 pub use setup_zone::*;
-mod peek_monitor;
-pub use peek_monitor::*;
 mod eyes_near;
 pub use eyes_near::*;
 mod eyes_light;
@@ -405,6 +437,8 @@ pub mod memory_person;
 pub mod memory_record;
 /// A person's routines in their page's one form (the Dec 22 build, "Routines").
 pub mod routines;
+/// `thought/found`: the pages of the thinking's own look-up, for the voice that tells them.
+pub mod thought_found;
 
 /// Strict local required-face IPC and verification proof; no bus topic.
 pub mod required_face;
@@ -451,7 +485,7 @@ pub mod consent;
 pub mod privacy_light;
 
 /// Whether Harness's own self-update is held: on the stable feed and any
-/// other, not on the pai-voice feed (the canary, #6300). Decided here for
+/// other, not on the lamp-voice feed (the canary, #6300). Decided here for
 /// pai-tasks and lamp-update both.
 pub mod harness_hold;
 
@@ -490,9 +524,8 @@ pub const SLEEP_LINE: &str = "Going to sleep. Tap my head to wake me.";
 /// keyed by these exact words.
 pub const BACK_LINE: &str = "I'm back and listening.";
 
-/// What `pai-mind` asks the voice to say for a timer that is due, before the timer's own text, when
-/// no model words it (contract 0.177). The voice says it in the owner's language
-/// (`pai_voice::language::ring_said`) and keeps the whole line rendered (`pai_voice::ring_clips`).
+/// What `pai-mind` has said for a timer that is due, before the timer's own text, when no model
+/// words it (contract 0.177).
 pub const RING_TIMER_DONE: &str = "Your timer is done.";
 /// [`RING_TIMER_DONE`] for a reminder.
 pub const RING_REMINDER_DUE: &str = "You have a reminder.";
@@ -548,7 +581,7 @@ impl Audio {
     pub const TOPICS: [&str; 2] = ["mic1/audio", "mic2/audio"];
     /// Microphone 2 at the same moment as `mic2/audio`, cleaned so that a person who speaks while
     /// the lamp does is kept, and more of the lamp's own voice with them. For who listens for one
-    /// word it knows; who asks whether anybody speaks at all reads `mic2/audio`.
+    /// word it knows, or reads what is said; who asks whether anybody speaks at all reads `mic2/audio`.
     pub const OVER_VOICE_TOPIC: &str = "mic2/over_voice";
     /// Legacy 20 ms audio topic. Current voice and name services neither publish nor consume it.
     pub const SLEEP_TOPIC: &str = "mic2/sleep_audio";
@@ -560,7 +593,7 @@ impl Audio {
     /// the microphone's fixed 20 ms.
     pub const SPEAKER_TOPIC: &str = "speaker/audio";
     /// The sound the VOICE plays, put on the bus instead of into a sound card
-    /// (`pai-voice --speaker-device bus:speaker1`, for a developer's computer
+    /// (`pai-sound --speaker bus:speaker1`, for a developer's computer
     /// beside pai-sim): the voice publishes it and a simulator plays it. The
     /// reverse of [`Audio::SPEAKER_TOPIC`], which carries a computer's sound
     /// into the voice. The same header and `json+pcm` payload, 24 kHz mono
@@ -870,6 +903,26 @@ pub struct Speaking {
     /// corners.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<SpeakingFrom>,
+    /// How well the lips fit the sound, in the newest second of this face
+    /// that was read. Whatever `state` says: who said a line is put together
+    /// from these over the line's own seconds, by who knows the line.
+    /// Absent when none was read under this passing id in the last minute.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lips: Option<LipsRead>,
+}
+
+/// One second of a face's lips against the sound the lamp heard in it
+/// (Light-ASD, `PAI_EYES_SPEAKING_ASD`): read only while a voice is heard,
+/// for the one or two faces near the lamp.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LipsRead {
+    /// The mean score of the second's frames: higher when the lips fit the
+    /// sound, under 0 when they don't. Of two faces read in the same seconds
+    /// the higher one is the likelier speaker.
+    pub fit: f32,
+    /// When the second ended, on the lamp's monotonic clock: it began a
+    /// second before. The same number again is the same read.
+    pub end_us: u64,
 }
 
 /// What a face's `speaking` was judged from.
@@ -992,14 +1045,15 @@ impl Faces {
     }
 
     /// A message on `topic` as skills may see it (#7442, the Reviewer-lead's
-    /// P2 on #7450): on [`Self::TOPIC`], each face's `pitch` and `looking`
-    /// are taken out unless `allowed`, the face-expressions yes as
-    /// `consent/state` holds it now ([`ConsentFollow::allowed`]: no message,
-    /// one run out, a kept no or a file the voice can't read is no yes), says
-    /// so; it is asked only for a payload that carries either. Where a face
-    /// looks is for the lamp's own parts (the voice's said-to-me rule); a
-    /// skill can send what it reads off the lamp. Any other topic, a payload
-    /// with neither field, or not JSON, is passed as it came.
+    /// P2 on #7450): on [`Self::TOPIC`], each face's `pitch` and `looking`,
+    /// and its mouth's `lips`, are taken out unless `allowed`, the
+    /// face-expressions yes as `consent/state` holds it now
+    /// ([`ConsentFollow::allowed`]: no message, one run out, a kept no or a
+    /// file the voice can't read is no yes), says so; it is asked only for a
+    /// payload that carries one of them. Where a face looks, and how its lips
+    /// fit what is said, is for the lamp's own parts; a skill can send what it
+    /// reads off the lamp. Any other topic, a payload with none of them, or
+    /// not JSON, is passed as it came.
     pub fn for_skills<'a>(
         topic: &str,
         payload: &'a [u8],
@@ -1020,6 +1074,8 @@ impl Faces {
             .flatten()
             .filter_map(serde_json::Value::as_object_mut)
         {
+            let mouth = (face.get_mut("speaking")).and_then(serde_json::Value::as_object_mut);
+            had |= mouth.is_some_and(|mouth| mouth.remove("lips").is_some());
             had |= face.remove("pitch").is_some() | face.remove("looking").is_some();
         }
         if !had || allowed() {
@@ -1049,6 +1105,56 @@ pub struct FacesAged {
     /// are: no name hangs on it, and nobody waits for it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub again: BTreeMap<String, String>,
+}
+
+/// Where the lamp is asked to say something (`speak/say`, a private action of `pai-speak`): a line as
+/// it is written, a talk in pieces ([`TalkPiece`]) or a recording.
+pub const SAY_ACTION: &str = "speak/say";
+/// Its type.
+pub const SAY_TYPE: &str = "pai_msgs/Say";
+
+/// A sound of the lamp's own with no words, as `speak/say` is asked for it (`sound`). It isn't speech:
+/// `voice/state` never says `speaking` for it, so a hand that comes meanwhile stops nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OwnSound {
+    /// "Hm?": it felt a tap and listens, or it was woken.
+    Hm,
+    /// The breath it falls asleep with.
+    Breath,
+}
+
+impl OwnSound {
+    /// What an act's script names it under, beside its words (`robot.sound`).
+    pub const ARG: &str = "sound";
+    /// How long [`Self::Breath`] sounds.
+    pub const BREATH_MS: u32 = 900;
+    /// How loud a sound with no words is, as RMS: the lamp's own, and at most a skill's or a paired computer's clip. On a
+    /// lamp -30 was heard only with an ear at it, -25 faintly and -20 clearly (#849). Its speech is about 4 dB louder.
+    pub const DBFS: f64 = -20.0;
+}
+
+/// The sound that goes before the words of what a person set to be told of at its time, in the same talk: they look up
+/// first, and hear the words then. The mind names it as it hands on the words ([`Ring::ARG`] of `speak/say`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ring {
+    /// Once: a timer, a reminder.
+    Timer,
+    /// A wake-up call: softly at first, louder and closer together, until somebody speaks or it has grown to the full.
+    WakeUp,
+}
+
+impl Ring {
+    pub const ARG: &str = "ring";
+
+    /// How long it sounds before the words at the most, whoever may stir.
+    pub const fn at_most_s(self) -> u64 {
+        match self {
+            Self::Timer => 1,
+            Self::WakeUp => 34,
+        }
+    }
 }
 
 /// What was heard, or what was said, as text (`voice/heard`,
@@ -1089,6 +1195,7 @@ pub enum Voice {
     Resting,
     Listening,
     Thinking,
+    /// Its words sound: from the first of their sound to the last, and in no silence between.
     Speaking,
 }
 
@@ -1105,17 +1212,54 @@ pub struct VoiceState {
     /// With `speaking` (contract 0.286): the words that sound answer nobody. It is a remark of the
     /// lamp's own, or a line a program had it say. The speaker says it, as only the ask tells: an
     /// answer to somebody may begin from rest too. Nobody talks with the lamp then, so nothing that
-    /// comes with a talk follows. Absent for an answer, and from a writer that doesn't say.
+    /// comes with a talk follows. With `holds` too, beside whatever state that is. Absent for an
+    /// answer, and from a writer that doesn't say.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub remark: bool,
+    /// With `listening` or `thinking`: it has begun to say something that isn't over, and none of it
+    /// sounds now. It lets somebody talk, or the next words aren't there yet. Never with `resting`, in
+    /// which nothing is begun. Absent while they sound, once they are over, and from a writer that
+    /// doesn't say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub holds: bool,
 }
 
 impl VoiceState {
-    /// `state`, and no remark.
+    /// `state`, with no remark and nothing it holds.
     pub const fn of(state: Voice) -> Self {
         Self {
             state,
             remark: false,
+            holds: false,
+        }
+    }
+
+    /// The state for whoever asks whether it is in the middle of something, as a stop does: speaking
+    /// also while it holds the rest. Whoever asks whether its voice sounds reads `state`.
+    pub const fn with_what_it_holds(&self) -> Voice {
+        if self.holds {
+            Voice::Speaking
+        } else {
+            self.state
+        }
+    }
+
+    /// The state for its face, the light's and the head's: speaking also while only its next words aren't
+    /// there. It would else drop its face and take it up again in the middle of an answer. While it lets
+    /// somebody talk it listens.
+    pub const fn on_its_face(&self) -> Voice {
+        match self.state {
+            Voice::Thinking if self.holds => Voice::Speaking,
+            _ => self.with_somebody(),
+        }
+    }
+
+    /// The state for whoever takes `listening` and `thinking` for a talk with somebody: a remark that
+    /// doesn't sound now is none.
+    pub const fn with_somebody(&self) -> Voice {
+        match self.state {
+            Voice::Listening | Voice::Thinking if self.remark => Voice::Resting,
+            state => state,
         }
     }
 
@@ -1526,7 +1670,7 @@ pub struct SaidLine {
     pub scope: Option<LineScope>,
     /// The Brain v3 ask this line says, when the voice took it as one
     /// (`voice/say`'s call id, asked with a claim; contract 0.4): the voice
-    /// ends that ask with its own `robot/outcome`, so no reader tells
+    /// ends that ask with its own end on `act/progress`, so no reader tells
     /// another for the line. An id ([`is_id`]); absent for every other line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
@@ -1979,6 +2123,22 @@ impl Light {
         Self::COLOURS.contains(&name)
     }
 
+    /// It as a model is told it, before and after a change ([`Change`]): one that is off with the light it comes
+    /// on as.
+    pub fn in_words(&self) -> String {
+        let shows = format!(
+            "{} at level {} of {}",
+            self.colour,
+            self.level,
+            Self::BRIGHTEST
+        );
+        if self.on {
+            shows
+        } else {
+            format!("off, {shows} when it is on")
+        }
+    }
+
     /// The colour is one of the ten and the level from 1 to 5, whether the
     /// light is on or off: a light that is off still has the colour it
     /// would be.
@@ -2165,8 +2325,8 @@ pub struct Health {
     pub quiet_ms: u64,
 }
 
-fn is_zero(value: &u64) -> bool {
-    *value == 0
+fn is_zero<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 
 impl Health {
@@ -2275,42 +2435,67 @@ impl BoardState {
     }
 }
 
-/// The lamp's name was heard in what its microphone hears (`name/heard`):
+/// Something like the lamp's name was heard in what its microphone hears (`name/heard`):
 /// "Hey Lamp" or "Lamp ơi", as a sound, by a part that listens for
-/// nothing else. It is a sign that the lamp was called and never proof:
-/// a name like the lamp's sets it off, and a call can be missed.
+/// nothing else, and how sure that part is. It is a sign that the lamp was called and never proof:
+/// a name like the lamp's sets it off, and a call can be missed. Who reads it decides how sure is
+/// sure enough for what it does (contract 0.342).
+///
+/// One hearing is told from its first sign, while the word is still being said, again each time
+/// the listener is surer, and once more when it is over, with the surest it was.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NameHeard {
-    /// How sure the listener was, from 0 to 1: the highest it reached
-    /// while the name was being said.
+    /// Which hearing: when its first sign was told, in microseconds since the host started, the same
+    /// on each message of it. 0 from a writer before 0.342, which says each hearing once.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub hearing: u64,
+    /// How sure the listener is, from 0 to 1: the highest it reached so far.
     pub score: f32,
-    /// How long before this was sent the name began to be heard, in
-    /// milliseconds.
+    /// How long before this was sent the sound was that it is so sure of, in milliseconds.
     pub ago_ms: u32,
+    /// It is still being said, and may get surer. Absent on the hearing's last word.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rising: bool,
 }
 
 impl NameHeard {
     pub const TYPE: &str = "pai_msgs/NameHeard";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "name/heard";
-    /// The same hearing's first sign (#782): said as soon as the score
-    /// reaches the listener's bar, while the name is still being said,
-    /// with the score so far, and `ago_ms` from when it reached it. Its
-    /// final word is still on [`Self::TOPIC`], with the highest score. A
-    /// first sign with no final word was a near miss.
-    pub const RISING_TOPIC: &str = "name/rising";
-    /// A hearing that reached a lower bar than the listener's own
-    /// (`pai-name --near`): said when it is over, with
-    /// the highest score it reached and `ago_ms` from when it reached that
-    /// bar, so its window is from then to the message's time. One that
-    /// reached the listener's bar is said here too. Nothing reads it as
-    /// the name alone.
-    pub const NEAR_TOPIC: &str = "name/near";
-    /// The first sign of something so like the name that it may be it (`pai-name --nearing`,
-    /// contract 0.259), as [`Self::RISING_TOPIC`] is the name's own: said while the word is still
-    /// being said. Nothing takes it for a call: the light lifts at it and lets go again.
-    pub const NEARING_TOPIC: &str = "name/nearing";
-    /// Each hearing is over when it has been sent. None is promised.
+    /// How sure `pai-name` is when a hearing is taken for the lamp's name in the sound. The words
+    /// may still show a mention rather than a call. Both `pai-mind` and
+    /// `pai-act` when alone use this bar.
+    pub const ITS_NAME: f32 = 0.9;
+    /// The name counts for a line if it began to be heard no more than this
+    /// before the line began: the name is the first thing said, and the voice
+    /// takes a moment to be sure someone is speaking.
+    pub const BEFORE_US: u64 = 1_500_000;
+    /// How long before it was heard to begin the name can have been begun: "Hey".
+    pub const SAID_BEFORE_US: u64 = 500_000;
+
+    /// The sound is dated from this report's bus stamp. Queue time at a reader
+    /// must not move it into the next person's line.
+    pub fn began_us(&self, sent_us: u64) -> u64 {
+        sent_us.saturating_sub(u64::from(self.ago_ms) * 1_000)
+    }
+
+    /// When its first sign was. [`Self::began_us`] of a later report is where the listener was surer, and that is
+    /// later the more slowly the name was said.
+    pub fn first_us(&self, sent_us: u64) -> u64 {
+        let began_us = self.began_us(sent_us);
+        match self.hearing {
+            0 => began_us,
+            first_us => first_us.min(began_us),
+        }
+    }
+
+    /// Whether a name begun at `began_us` can belong to a line begun at `start_us`.
+    /// One begun once the line was over can't: that is the reader's to know.
+    pub fn opens(began_us: u64, start_us: u64) -> bool {
+        began_us.saturating_add(Self::BEFORE_US) >= start_us
+    }
+
+    /// Each is told once and not kept. None is promised.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }
@@ -2345,6 +2530,9 @@ pub struct StopHeard {
     /// stop. With neither they are words of a talk, and `pai-gate` holds nothing.
     #[serde(default, skip_serializing_if = "StopOver::is_nothing")]
     pub over: StopOver,
+    /// Which word it is (contract 0.338): when it had been heard, on the clock of the sound it was heard
+    /// in, as `hearing/heard` counts too. Whoever holds the lamp for it, or says what it was, names it so.
+    pub word_us: u64,
 }
 
 /// What a stop word was said over ([`StopHeard::over`]).
@@ -2374,6 +2562,9 @@ pub enum StopWord {
 
 impl StopHeard {
     pub const TYPE: &str = "pai_msgs/StopHeard";
+    /// All the sound one hearing is made from, in microseconds: no word that is told began longer than this before
+    /// [`Self::word_us`]. How long the word itself was, nobody knows.
+    pub const HEARD_OF_US: u64 = 2_030_000;
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "stop/heard";
     /// Who may write it: a reader that acts on a stop takes it from
@@ -2389,6 +2580,9 @@ impl StopHeard {
     pub fn check(&self) -> Result<(), Invalid> {
         if !(0.0..=1.0).contains(&self.score) {
             return invalid(format!("score is {}: from 0 to 1", self.score));
+        }
+        if self.word_us == 0 {
+            return invalid("a stop word was heard at some time".into());
         }
         Ok(())
     }
@@ -3473,23 +3667,24 @@ impl VoiceMute {
     }
 }
 
-/// What the people at the lamp asked it about speaking up, as typed facts
-/// for the policy (`memory/rules`, `docs/memory-days.md`, "Rules"). The
-/// voice says it when a session opens for someone and when one of their
-/// rules is kept or forgotten; it is kept until the next. Only booleans
-/// and a count: never the words of a rule.
+/// What the people at the lamp asked of it from then on, as facts for its
+/// skills, which read no words (`memory/rules`, contract 0.263). Memory says
+/// it at its start and whenever a wish is kept, taken back, forgotten or
+/// ends; it is kept until the next. Only booleans and a count: never the
+/// words of a wish. In `quiet`, `quiet_mornings`, `hello` and `news` a
+/// `false` or a null means "not known", not that nobody asked: a wish about
+/// speaking up is told to the talk and the stream in its words, and to no
+/// program.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rules {
-    /// Whose rules, beside the room's: the memory's person id (`p-` and
-    /// 16 hex digits) of the known person at the lamp, or `everyone` when
-    /// nobody was known.
+    /// Whose: `everyone`, as these are the room's.
     pub person: String,
     /// Asked never to speak first, unprompted.
     pub quiet: bool,
     /// Asked not to speak first, unprompted, in the mornings (before noon,
     /// the lamp's local time).
     pub quiet_mornings: bool,
-    /// How many rules, of every kind, the room's and theirs.
+    /// How many of the room's wishes hold, of every kind.
     pub rules: u32,
     /// The greeting on arrival (#883), from rules about it. Absent from a
     /// message of before #813's typed rules: nothing held.
@@ -3500,7 +3695,7 @@ pub struct Rules {
     pub news: Unprompted,
     /// Asked to keep the light on (#1677): the light does not go out when
     /// nobody is there. The room's, whoever asked. Absent from an older
-    /// voice's message: not asked. Written only when true, so a message
+    /// message: not asked. Written only when true, so a message
     /// that holds nothing about the light is as before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub keep_light_on: bool,
@@ -3742,16 +3937,6 @@ pub fn memory_topics() -> Vec<(&'static str, Declaration)> {
     ]
 }
 
-/// The first sign of each hearing of the lamp's name (`name/rising`, #782),
-/// separate from the original seventeen, where its final word is.
-pub fn name_topics() -> Vec<(&'static str, Declaration)> {
-    vec![
-        (NameHeard::RISING_TOPIC, NameHeard::declaration()),
-        (NameHeard::NEAR_TOPIC, NameHeard::declaration()),
-        (NameHeard::NEARING_TOPIC, NameHeard::declaration()),
-    ]
-}
-
 /// A stop word heard (`stop/heard`, #828), separate from the original
 /// seventeen.
 pub fn stop_topics() -> Vec<(&'static str, Declaration)> {
@@ -3799,7 +3984,6 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(shutdown_topics())
         .chain(body_topics())
         .chain(arbitration_topics())
-        .chain(name_topics())
         .chain(stop_topics())
         .chain(sleep_audio_topics())
         .chain(over_voice_topics())
@@ -3836,7 +4020,6 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(heat_topics())
         .chain(reports_topics())
         .chain(account_topics())
-        .chain(peek_monitor_topics())
         .chain(eyes_near_topics())
         .chain(eyes_light_topics())
         .chain(bodies_topics())
@@ -3949,20 +4132,25 @@ mod tests {
                 super::ActLibrary::TOPIC,
                 super::HearingLine::TOPIC,
                 super::HearingLine::BESIDE,
-                super::ThoughtListening::TOPIC,
+                super::HearingHeard::TOPIC,
+                super::HearingWord::TOPIC,
                 super::CallVerdict::TOPIC,
                 super::CallPause::TOPIC,
-                super::MindTurn::TOPIC,
+                super::StopSettled::TOPIC,
+                super::CallOpen::TOPIC,
                 super::MemoryToday::TOPIC,
                 super::MemoryWeek::TOPIC,
                 super::TasksProgress::TOPIC,
                 super::TasksRequest::TOPIC,
                 super::TaskSignIn::TOPIC,
                 super::VoiceCare::TOPIC,
+                super::VoiceSaying::TOPIC,
                 super::ScheduleNext::TOPIC,
                 super::SetupPlace::TOPIC,
+                super::SetupCharacter::TOPIC,
                 super::MindState::TOPIC,
                 super::TalkState::TOPIC,
+                super::SkillsWaiting::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
@@ -3974,10 +4162,8 @@ mod tests {
         assert_eq!(super::ActLibrary::TOPIC, "act/library");
         assert_eq!(super::HearingLine::TOPIC, "hearing/line");
         assert_eq!(super::HearingLine::BESIDE, "hear2/line");
-        assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
         assert_eq!(super::CallPause::TOPIC, "call/pause");
-        assert_eq!(super::MindTurn::TOPIC, "mind/turn");
         assert_eq!(super::VoiceCare::TOPIC, "voice/care");
     }
 
@@ -3990,17 +4176,25 @@ mod tests {
         assert_eq!(
             super::FIELDS_STAY_ON_THE_LAMP,
             [
+                ("schedule/due", "oldest.words"),
+                ("schedule/due", "skill.words"),
+                ("schedule/due", "yours.words"),
+                ("schedule/due", "told"),
                 ("expression/state", "mood.felt"),
                 ("world/state", "self.mood.felt"),
                 ("world/state", "happened"),
-                ("world/state", "memory"),
+                ("mind/decision", "about"),
+                ("mind/decision", "taken_up"),
                 ("world/state", "signals"),
                 ("world/state", "people.person"),
                 ("world/state", "people.face"),
+                ("world/state", "people.photo"),
+                ("world/state", "people.visit"),
                 ("world/state", "focus.line"),
                 ("world/state", "self.timers"),
                 ("world/state", "self.tasks"),
                 ("world/state", "self.sign_in"),
+                ("world/state", "self.unwell"),
             ]
         );
         let felt = br#"{"mood":{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}}"#;
@@ -4181,6 +4375,7 @@ mod tests {
             state: SpeakingState::Unknown,
             score: 0.0,
             from: None,
+            lips: None,
         };
         assert_eq!(
             serde_json::to_string(&speaking).unwrap(),
@@ -4190,6 +4385,7 @@ mod tests {
             state: SpeakingState::Yes,
             score: 0.02,
             from: Some(SpeakingFrom::Mesh),
+            lips: None,
         };
         assert_eq!(
             serde_json::to_string(&meshed).unwrap(),
@@ -4206,8 +4402,22 @@ mod tests {
                 state: SpeakingState::Yes,
                 score: 0.05,
                 from: None,
+                lips: None,
             })
         );
+        let read = Speaking {
+            lips: Some(LipsRead {
+                fit: -0.5,
+                end_us: 7_000_000,
+            }),
+            ..speaking
+        };
+        let said = serde_json::to_string(&read).unwrap();
+        assert_eq!(
+            said,
+            "{\"state\":\"unknown\",\"score\":0.0,\"lips\":{\"fit\":-0.5,\"end_us\":7000000}}"
+        );
+        assert_eq!(serde_json::from_str::<Speaking>(&said).unwrap(), read);
     }
 
     #[test]
@@ -4321,6 +4531,18 @@ mod tests {
         ));
         let face = seen(gaze, true);
         assert_eq!((face.pitch, face.looking), (Some(0.6), Some(false)));
+        // How the lips fit the sound goes by the same yes; what was made of the mouth stays.
+        let lips = br#"{"faces":[{"id":"f1","xmin":0.2,"ymin":0.2,"xmax":0.4,"ymax":0.5,"confidence":0.9,"speaking":{"state":"no","score":0.0,"lips":{"fit":0.5,"end_us":7}}}]}"#;
+        let mouth = |allowed| seen(lips, allowed).speaking.unwrap();
+        assert_eq!(
+            mouth(true).lips,
+            Some(LipsRead {
+                fit: 0.5,
+                end_us: 7
+            })
+        );
+        assert_eq!(mouth(false).lips, None);
+        assert_eq!(mouth(false).state, SpeakingState::No);
         let plain = br#"{"faces":[{"id":"f1","pitch":0.6}]}"#;
         assert_eq!(
             &*Faces::for_skills("room/activity", plain, || panic!("asked")),
@@ -4382,6 +4604,38 @@ mod tests {
             ..VoiceState::of(Voice::Speaking)
         };
         round_trip(&remark, "{\"state\":\"speaking\",\"remark\":true}");
+        let holds = VoiceState {
+            holds: true,
+            ..VoiceState::of(Voice::Listening)
+        };
+        round_trip(&holds, "{\"state\":\"listening\",\"holds\":true}");
+        assert_eq!(holds.with_what_it_holds(), Voice::Speaking);
+        assert_eq!(holds.on_its_face(), Voice::Listening);
+        let waits = VoiceState {
+            holds: true,
+            ..VoiceState::of(Voice::Thinking)
+        };
+        assert_eq!(waits.on_its_face(), Voice::Speaking, "its next words");
+        assert_eq!(
+            VoiceState::of(Voice::Thinking).on_its_face(),
+            Voice::Thinking
+        );
+        assert_eq!(
+            VoiceState::of(Voice::Listening).with_what_it_holds(),
+            Voice::Listening
+        );
+        for (state, talk) in [
+            (Voice::Listening, Voice::Resting),
+            (Voice::Thinking, Voice::Resting),
+            (Voice::Speaking, Voice::Speaking),
+        ] {
+            let remark = VoiceState {
+                remark: true,
+                ..VoiceState::of(state)
+            };
+            assert_eq!(remark.with_somebody(), talk);
+            assert_eq!(VoiceState::of(state).with_somebody(), state);
+        }
         needs::<VoiceState>("{\"state\":\"resting\"}", "state");
         // A state this version does not know is not guessed at.
         assert!(serde_json::from_str::<VoiceState>("{\"state\":\"dreaming\"}").is_err());
@@ -5143,8 +5397,9 @@ mod tests {
             ago_ms: 0,
             word: None,
             over: StopOver::default(),
+            word_us: 9,
         };
-        let text = "{\"score\":0.93,\"ago_ms\":0}";
+        let text = "{\"score\":0.93,\"ago_ms\":0,\"word_us\":9}";
         round_trip(&heard, text);
         let dancing = StopHeard {
             over: StopOver {
@@ -5153,14 +5408,19 @@ mod tests {
             },
             ..heard
         };
-        let over = "{\"score\":0.93,\"ago_ms\":0,\"over\":{\"words\":false,\"move\":true}}";
+        let over =
+            "{\"score\":0.93,\"ago_ms\":0,\"over\":{\"words\":false,\"move\":true},\"word_us\":9}";
         round_trip(&dancing, over);
         let paused = StopHeard {
             word: Some(StopWord::Pause),
             ..heard
         };
-        round_trip(&paused, "{\"score\":0.93,\"ago_ms\":0,\"word\":\"pause\"}");
+        round_trip(
+            &paused,
+            "{\"score\":0.93,\"ago_ms\":0,\"word\":\"pause\",\"word_us\":9}",
+        );
         needs::<StopHeard>(text, "ago_ms");
+        needs::<StopHeard>(text, "word_us");
         assert_eq!(heard.check(), Ok(()));
         assert!(
             StopHeard {
@@ -5185,8 +5445,10 @@ mod tests {
     #[test]
     fn the_name_heard_is_a_score_and_how_long_ago_it_began() {
         let heard = NameHeard {
+            hearing: 0,
             score: 0.75,
             ago_ms: 640,
+            rising: false,
         };
         let text = "{\"score\":0.75,\"ago_ms\":640}";
         round_trip(&heard, text);
@@ -5199,24 +5461,21 @@ mod tests {
         assert!(odd.check().unwrap_err().0.contains("score"));
         let declared = NameHeard::declaration();
         assert_eq!((declared.kind, declared.period()), (Kind::Event, None));
-        // Its first sign is the same message on a topic of its own, not one
-        // of the original seventeen.
+        assert_eq!(declaration_of(NameHeard::TOPIC), Some(declared));
+        // Still being said: on the same topic, before its last word.
+        let first = NameHeard {
+            hearing: 7,
+            rising: true,
+            ..heard
+        };
+        // Surer 640 ms before it was sent, and its first sign was before that. One that doesn't say is dated as it was.
         assert_eq!(
-            declaration_of(NameHeard::RISING_TOPIC),
-            Some(declared.clone())
+            (first.began_us(1_640_000), first.first_us(1_640_000)),
+            (1_000_000, 7)
         );
-        assert_eq!(
-            declaration_of(NameHeard::NEAR_TOPIC),
-            Some(declared.clone())
-        );
-        assert_eq!(declaration_of(NameHeard::NEARING_TOPIC), Some(declared));
-        assert!(
-            first_topics()
-                .iter()
-                .all(|(topic, _)| *topic != NameHeard::RISING_TOPIC
-                    && *topic != NameHeard::NEAR_TOPIC
-                    && *topic != NameHeard::NEARING_TOPIC)
-        );
+        assert_eq!(heard.first_us(1_640_000), 1_000_000);
+        let text = "{\"hearing\":7,\"score\":0.75,\"ago_ms\":640,\"rising\":true}";
+        round_trip(&first, text);
     }
 
     #[test]

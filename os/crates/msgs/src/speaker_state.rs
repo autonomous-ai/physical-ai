@@ -104,13 +104,17 @@ pub fn speaker_state_topics() -> Vec<(&'static str, Declaration)> {
 /// The speaker's volume as the person and every caller see it
 /// (`speaker/volume`): `volume` is 0 to 100 of what the lamp allows (its
 /// ceiling), as the app's slider and pai-control's `volume` op set it, and
-/// `muted` is a volume of nothing. pai-voice, the only writer of the
+/// `muted` is a volume of nothing. pai-sound, the only writer of the
 /// speaker's control, says it once it starts and after each change it makes,
 /// asked by the voice, the app or a paired computer, so a reader such as
 /// pai-control's `volume.changed` sees every change without reading the
 /// mixer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpeakerVolume {
+    /// The mixer is already at or below the floor for a quieter step. Only the owner knows
+    /// the raw level behind the current share of the ceiling. Absent on older lamps.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub at_floor: bool,
     pub volume: u8,
     pub muted: bool,
 }
@@ -220,13 +224,22 @@ mod tests {
 
     #[test]
     fn a_volume_is_0_to_100_and_muted_exactly_at_0() {
-        let at = |volume, muted| SpeakerVolume { volume, muted }.check().is_ok();
+        let at = |volume, muted| {
+            SpeakerVolume {
+                volume,
+                muted,
+                at_floor: false,
+            }
+            .check()
+            .is_ok()
+        };
         assert!(at(40, false) && at(0, true) && at(100, false));
         assert!(!at(101, false) && !at(0, false) && !at(40, true));
         let said: SpeakerVolume = serde_json::from_str(r#"{"volume":35,"muted":false}"#).unwrap();
         assert_eq!(
             said,
             SpeakerVolume {
+                at_floor: false,
                 volume: 35,
                 muted: false
             }

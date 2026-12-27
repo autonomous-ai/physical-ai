@@ -4,7 +4,7 @@
 use crate::{Audio, Invalid, VoicePlayout, expression::identifier};
 use pai_bus::{Declaration, Writer};
 use serde::{Deserialize, Serialize};
-use std::io;
+use std::{io, time::Duration};
 
 fn invalid<T>(why: &str) -> Result<T, Invalid> {
     Err(Invalid(why.to_owned()))
@@ -21,6 +21,10 @@ pub struct SpeakerPlay {
     /// How many samples of that ask came before this block. For a block lost on the way silence of
     /// its length is played, so that all after it sounds at its time.
     pub from: u64,
+    /// On a first block, the answer paused between sentences for this scheduled call.
+    /// It resumes from its own next sample after the call (contract 0.401).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
     /// Nothing more comes of it: with `from` and this block's samples, its whole length is known.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub last: bool,
@@ -75,6 +79,12 @@ impl SpeakerPlay {
             None if self.drop => {}
             None => return invalid("sound says whose it is"),
         }
+        if let Some(before) = &self.before {
+            identifier(before, "before")?;
+            if self.drop || self.from != 0 || self.of.as_ref() == Some(before) {
+                return invalid("only another ask's first block can go between sentences");
+            }
+        }
         if self.drop && (self.last || !samples.is_empty()) {
             return invalid("a drop comes alone");
         }
@@ -119,6 +129,10 @@ pub struct SpeakerPlayed {
     pub end_us: u64,
     /// How loud, 0 to 1, for the ring and the body.
     pub level: f32,
+    /// How loud the ask goes on right after `end_us`, one for each [`SpeakerPlayed::STRETCH`], as far as `pai-sound`
+    /// has it in hand (contract 0.291): the head needs a moment to get to a word. A drop takes it back.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub coming: Vec<f32>,
     /// Once the ask is over. Said again for each `last` or `drop` of it that comes after.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended: Option<PlayedEnd>,
@@ -129,6 +143,9 @@ impl SpeakerPlayed {
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "speaker/played";
     pub const WRITERS: &[Writer] = &[Writer::new("pai-sound.service", "pai")];
+    pub const STRETCH: Duration = Duration::from_millis(20);
+    /// The most of what is coming in one message: the longest time ahead the old voice told it.
+    pub const COMING_MOST: usize = 10;
 
     /// As often as `voice/playout`, whose place it takes.
     pub fn declaration() -> Declaration {
@@ -157,6 +174,11 @@ impl SpeakerPlayed {
         if !(0.0..=1.0).contains(&self.level) {
             return invalid("the level is within 0 and 1");
         }
+        if self.coming.len() > Self::COMING_MOST
+            || self.coming.iter().any(|level| !(0.0..=1.0).contains(level))
+        {
+            return invalid("what is coming is a few levels, each within 0 and 1");
+        }
         Ok(())
     }
 }
@@ -167,6 +189,7 @@ mod tests {
 
     fn play(of: Option<&str>, last: bool, drop: bool) -> SpeakerPlay {
         SpeakerPlay {
+            before: None,
             of: of.map(str::to_owned),
             from: 480,
             last,
@@ -223,6 +246,7 @@ mod tests {
             start_us: 1_000,
             end_us: 21_000,
             level: 0.4,
+            coming: Vec::new(),
             ended: None,
         };
         let good = |change: fn(&mut SpeakerPlayed)| {
@@ -233,6 +257,9 @@ mod tests {
         let none = |heard: &mut SpeakerPlayed| (heard.to, heard.end_us) = (480, 1_000);
         assert!(good(|_| {}));
         assert!(good(|heard| heard.ended = Some(PlayedEnd::Whole)));
+        assert!(good(|heard| heard.coming = vec![0.5; 10]));
+        assert!(!good(|heard| heard.coming = vec![0.5; 11]));
+        assert!(!good(|heard| heard.coming = vec![1.5]));
         for ended in [PlayedEnd::Whole, PlayedEnd::Dropped, PlayedEnd::Failed] {
             let mut over = heard.clone();
             none(&mut over);

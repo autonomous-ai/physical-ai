@@ -9,7 +9,7 @@ original, written here as chords and notes; no recording, sample or sound font
 is used, so there is nobody to ask before it is played, recorded or sent.
 
 Piano leads on purpose: through lamp-52e6's microphone a piano held over the
-music bar and an upbeat track did not (`skills/music-sway/skill.toml`).
+music bar and an upbeat track did not.
 Needs numpy. The WAV is a build artifact and is not committed.
 """
 import sys

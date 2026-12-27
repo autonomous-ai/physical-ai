@@ -9,12 +9,17 @@
 //! lamp asks for itself below `safety` (the PM, 12:04 23 Dec on #12464).
 //!
 //! An asker gives its light back by asking again with a time already
-//! passed, or by not asking again before its time. A claim holds only on
+//! passed (with the same id or none), or by not renewing it. An expired
+//! request for another id cannot give this one back. A claim holds only on
 //! the ring's own clock, and never for more than 30 s from now
 //! ([`pai_msgs::Claim::holds_at`]), so a skill renews what it keeps.
 //!
+//! A call is a sign on the standing colour. It keeps its own id and
+//! expiry, so the time and order of the colour never change with it.
+//! A person's new light changes what the sign shows too.
+//!
 //! The person comes first. When they ask for their own light
-//! (`light/command`), every request below a person's whose claim began
+//! (`light/command`), every ordinary request below a person's whose claim began
 //! before then gives way, and stays given way while its asker renews it
 //! without a gap; the asker's next claim, after that one has lapsed or been
 //! given back, is heard again. A claim given way still has its asker's one
@@ -28,9 +33,11 @@
 //! again after each renewal while it stays hidden ([`Requests::outranked`]).
 //!
 //! An ask with an `id` ends once, however it goes ([`Requests::ends`]): the
-//! contract's one `robot/outcome` for each (`docs/light.md`, "How an ask
+//! contract's one end on `act/progress` for each (`docs/light.md`, "How an ask
 //! ends"). Another `id` from an asker is a new ask, and a new claim.
-use pai_msgs::{Light, LightOutranked, LightRequest, Priority, Went, is_id};
+use pai_msgs::{
+    Light, LightOutranked, LightOwner, LightPattern, LightRequest, Priority, Went, is_id,
+};
 use std::collections::VecDeque;
 
 /// At most this many askers are kept at once, given way or not; another is
@@ -60,7 +67,9 @@ pub const PART: &str = "pai-";
 /// and the virtual lamp's programs under one), a request is taken as it names itself.
 pub fn sent_by_its_own(request: &LightRequest, unit: Option<&str>) -> bool {
     match unit {
-        Some(PROGRAMS) => !request.claim.source.starts_with(SDK),
+        Some(PROGRAMS) => {
+            !request.claim.source.starts_with(SDK) && request.claim.source != LightRequest::CALLED
+        }
         Some(unit) => unit == ACTS || !unit.starts_with(PART),
         None => true,
     }
@@ -94,7 +103,7 @@ pub fn standing(request: &LightRequest) -> u8 {
 /// renewing one is never told of it twice.
 const MOST_ENDED: usize = 64;
 
-/// How an ask with an `id` ended, for its one `robot/outcome`.
+/// How an ask with an `id` ended, for its one end on `act/progress`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct End {
     pub id: String,
@@ -111,6 +120,9 @@ pub struct End {
 
 struct Held {
     request: LightRequest,
+    /// The sign expression asked for. Used as given when light has no more
+    /// recent view of the colour (e.g. a light kept across a restart).
+    call: Option<Light>,
     /// When, on the ring's clock, it was last taken: a renewal moves it.
     taken_at_us: u64,
     /// The order it was taken in, so the newest of equal priority wins.
@@ -140,7 +152,9 @@ struct Held {
 /// ask for the next as it goes.
 fn plays_on(request: &LightRequest) -> bool {
     let source = request.claim.source.as_str();
-    request.pixels.is_some() || source == "pai-act" || source.starts_with("skill:")
+    request.pixels.is_some()
+        || ["pai-act", LightRequest::SAID].contains(&source)
+        || source.starts_with("skill:")
 }
 
 /// The light that plays on the ring stands still ([`Requests::stand_still`]).
@@ -193,7 +207,9 @@ impl Requests {
     /// gives the light back. A request held may still be given way. One
     /// with an `id` that is not held ends there ([`Requests::ends`]).
     pub fn take(&mut self, request: LightRequest, now_us: u64, before_person: bool) -> bool {
-        if !self.knows(&request) {
+        let holds = request.claim.holds_at(&self.clock_id, now_us);
+        let expired = request.claim.until_us <= now_us;
+        if !self.knows(&request) || (!holds && !expired) {
             // A bad renewal leaves the ask it renews as it was.
             if !self
                 .held
@@ -204,26 +220,28 @@ impl Requests {
             }
             return false;
         }
-        let holds = request.claim.holds_at(&self.clock_id, now_us);
         let at = self
             .held
             .iter()
             .position(|held| held.request.claim.source == request.claim.source);
+        if expired {
+            // A release names the current ask or the source alone. A late
+            // request for another id ends only that request.
+            if let Some(at) =
+                at.filter(|&at| request.id.is_none() || self.held[at].request.id == request.id)
+            {
+                let mut held = self.held.swap_remove(at);
+                self.over(&mut held);
+            } else {
+                self.refuse(&request, "expired", now_us);
+            }
+            return false;
+        }
         let before = at.map(|at| self.held.swap_remove(at));
         let (same_ask, before) = match before {
-            // Another id is another ask. A light given back without one ends
-            // the ask it gives back.
             Some(mut held) if held.request.id != request.id => {
-                if holds || request.id.is_some() {
-                    self.replaced(&mut held, now_us);
-                } else {
-                    self.over(&mut held);
-                }
+                self.replaced(&mut held, now_us);
                 (None, None)
-            }
-            Some(mut held) if !holds => {
-                self.over(&mut held);
-                return false;
             }
             Some(held) => {
                 let clock_id = &self.clock_id;
@@ -238,15 +256,6 @@ impl Requests {
             }
             None => (None, None),
         };
-        if !holds {
-            let why = if request.claim.until_us <= now_us {
-                "expired"
-            } else {
-                "refused"
-            };
-            self.refuse(&request, why, now_us);
-            return false;
-        }
         let clock_id = &self.clock_id;
         let holding = self
             .held
@@ -272,7 +281,16 @@ impl Requests {
             let ended = id.is_some_and(|id| self.ended.contains(id));
             (now_us, false, ended, now_us)
         });
+        let call = (request.claim.source == LightRequest::CALLED
+            && request.claim.priority == Priority::Conversation
+            && request.pixels.is_none()
+            && request.drawn.is_none()
+            && request
+                .pattern
+                .is_none_or(|p| p.kind == pai_msgs::PatternKind::Circle))
+        .then(|| request.light.clone());
         self.held.push(Held {
+            call,
             request,
             taken_at_us: now_us,
             drawn_us,
@@ -285,6 +303,12 @@ impl Requests {
             ended,
         });
         true
+    }
+
+    /// Whether the ask `id` was neither taken nor ended before.
+    pub fn is_new(&self, id: &str) -> bool {
+        let held = |held: &Held| held.request.id.as_deref() == Some(id);
+        !self.held.iter().any(held) && !self.ended.iter().any(|ended| ended == id)
     }
 
     /// The ask `id`, while it goes on: whether the ring has shown it yet. None once it has ended,
@@ -421,7 +445,7 @@ impl Requests {
     }
 
     /// An ask that was never taken.
-    fn refuse(&mut self, request: &LightRequest, why: &'static str, now_us: u64) {
+    pub fn refuse(&mut self, request: &LightRequest, why: &'static str, now_us: u64) {
         // What it carries was not checked, or did not pass.
         let id_of = |id: &Option<String>| id.clone().filter(|id| is_id(id));
         let Some(id) = id_of(&request.id) else {
@@ -481,18 +505,62 @@ impl Requests {
     }
 
     fn given_way(&self, held: &Held) -> bool {
-        held.request.claim.priority < Priority::Person
+        held.call.is_none()
+            && held.request.claim.priority < Priority::Person
             && (held.before_person || self.person_at_us.is_some_and(|at| held.since_us < at))
     }
 
-    /// Where the request shown at `now_us` is held, if one holds and has
-    /// not given way.
+    /// The light and, while it answers, the sign on it. A paired computer,
+    /// app preview or safety claim still has the ring to itself.
+    fn layers(&self, now_us: u64) -> (Option<usize>, Option<usize>) {
+        let active =
+            |h: &Held| h.call.is_some() && h.request.claim.holds_at(&self.clock_id, now_us);
+        let call = self.held.iter().position(active);
+        let Some(sign) = call else {
+            return (self.shown_of(now_us, |_| true), None);
+        };
+        let base = self.shown_of(now_us, |r| !LightOwner::is_a_sign(&r.claim.source));
+        if let Some(i) = base {
+            let r = &self.held[i].request;
+            if r.claim.priority == Priority::Safety
+                || r.claim.source.starts_with(SDK)
+                || r.claim.source == PREVIEW
+            {
+                return (base, None);
+            }
+        }
+        (base, Some(sign))
+    }
+
     fn shown_at(&self, now_us: u64) -> Option<usize> {
+        let (base, sign) = self.layers(now_us);
+        sign.or(base)
+    }
+
+    /// Keep the light itself untouched. Settle only the sign's colour here,
+    /// so a new command or a mark during the line can change it, and the
+    /// confirmation from the ring matches the light it was actually given.
+    pub(crate) fn answer_over(&mut self, now_us: u64, person: Option<&Light>) {
+        let (base, Some(sign)) = self.layers(now_us) else {
+            return;
+        };
+        let standing = base.map(|i| &self.held[i].request.light).or(person);
+        let held = &self.held[sign];
+        let answer = standing.map(|light| light.answering_call(held.request.pattern.is_some()));
+        if let Some(light) = answer.or_else(|| held.call.clone()) {
+            self.held[sign].request.light = light;
+        }
+    }
+
+    /// The same, of those that are `one`.
+    fn shown_of(&self, now_us: u64, one: impl Fn(&LightRequest) -> bool) -> Option<usize> {
         self.held
             .iter()
             .enumerate()
             .filter(|(_, held)| {
-                held.request.claim.holds_at(&self.clock_id, now_us) && !self.given_way(held)
+                held.request.claim.holds_at(&self.clock_id, now_us)
+                    && !self.given_way(held)
+                    && one(&held.request)
             })
             .max_by_key(|(_, held)| (standing(&held.request), held.order))
             .map(|(at, _)| at)
@@ -501,6 +569,14 @@ impl Requests {
     /// The request shown at `now_us`, if one holds and has not given way.
     pub fn shown(&self, now_us: u64) -> Option<&LightRequest> {
         self.shown_at(now_us).map(|at| &self.held[at].request)
+    }
+
+    /// The light shown at `now_us` over the person's own, under the lamp's signs that it hears, thinks or notices
+    /// someone: a sign goes by itself, and nobody means it by the lamp's light ([`LightOwner::is_a_sign`]).
+    pub fn over_theirs(&self, now_us: u64) -> Option<&Light> {
+        let light = |request: &LightRequest| !LightOwner::is_a_sign(&request.claim.source);
+        let at = self.shown_of(now_us, light)?;
+        Some(&self.held[at].request.light)
     }
 
     /// While `still`, the light an act or a program plays on the ring stands as it is, whatever that
@@ -581,16 +657,21 @@ impl Requests {
     /// once for what is over it, again when that changes, and again after
     /// each renewal while it stays hidden; the one shown is told nothing.
     pub fn outranked(&mut self, now_us: u64, mut tell: impl FnMut(&str, &str)) {
-        let shown = self.shown_at(now_us);
+        let (shown, sign) = self.layers(now_us);
         for at in 0..self.held.len() {
             let held = &self.held[at];
-            let by = if Some(at) == shown || !held.request.claim.holds_at(&self.clock_id, now_us) {
+            let by = if Some(at) == shown
+                || Some(at) == sign
+                || !held.request.claim.holds_at(&self.clock_id, now_us)
+            {
                 None
             } else if self.given_way(held) {
                 Some(LightOutranked::PERSON)
             } else {
                 // One holds that has not given way, so one is shown.
-                shown.map(|shown| self.held[shown].request.claim.source.as_str())
+                shown
+                    .or(sign)
+                    .map(|shown| self.held[shown].request.claim.source.as_str())
             };
             if held.told.as_deref() == by {
                 continue;
@@ -601,6 +682,21 @@ impl Requests {
             }
             self.held[at].told = by;
         }
+    }
+
+    /// The breath of what the lamp feels, while it holds: none over a light a person works by, where a feeling
+    /// lifts the light once and doesn't breathe.
+    pub fn feels(&self, now_us: u64) -> Option<(Light, LightPattern)> {
+        let its = |held: &&Held| {
+            let claim = &held.request.claim;
+            claim.source == LightRequest::FEELING && claim.holds_at(&self.clock_id, now_us)
+        };
+        let held = self
+            .held
+            .iter()
+            .find(its)
+            .filter(|held| !self.given_way(held))?;
+        Some((held.request.light.clone(), held.request.pattern?))
     }
 
     /// The light shown at `now_us`, if a request holds.
@@ -800,6 +896,33 @@ mod tests {
         assert_eq!(colour(&requests, 14 * S), None, "the person's light");
     }
 
+    /// While the lamp may have been told to stop, what plays on may ask for its next light and doesn't get it yet: an act's,
+    /// a skill's, and one marked in the lamp's words.
+    #[test]
+    fn a_light_marked_in_the_words_stands_still_as_an_acts_does() {
+        let drawn = |requests: &Requests, now_us| {
+            let (request, _) = requests.shown_taken(now_us).unwrap();
+            request.light.colour
+        };
+        for source in ["pai-act", LightRequest::SAID, "skill:tea"] {
+            let mut requests = Requests::new(BOOT);
+            requests.take(
+                request(source, Priority::Conversation, 20 * S, "pink"),
+                S,
+                false,
+            );
+            requests.stand_still(true, 2 * S);
+            requests.take(
+                request(source, Priority::Conversation, 20 * S, "blue"),
+                3 * S,
+                false,
+            );
+            assert_eq!(drawn(&requests, 4 * S), "pink", "{source}");
+            requests.stand_still(false, 5 * S);
+            assert_eq!(drawn(&requests, 6 * S), "blue", "{source}");
+        }
+    }
+
     #[test]
     fn the_lamps_own_ask_for_a_light_by_pai_act() {
         let from =
@@ -810,6 +933,12 @@ mod tests {
         // A person's program names itself, and no paired computer.
         assert!(from("my-program", Some(PROGRAMS)));
         assert!(!from("control:c_1", Some(PROGRAMS)));
+        assert!(!from(LightRequest::CALLED, Some(PROGRAMS)));
+        assert!(from(LightRequest::CALLED, Some(ACTS)));
+        assert!(!pai_msgs::ActAskReply::may_name(
+            Some(PROGRAMS),
+            Some(LightRequest::CALLED)
+        ));
         for unit in [
             "pai-control.service",
             "pai-skills.service",
@@ -1109,6 +1238,77 @@ mod tests {
         requests.reached(source, &Light::new(true, colour, 3).unwrap());
     }
 
+    #[test]
+    fn a_new_setting_changes_the_sign_in_place_and_the_old_colour_never_returns() {
+        let mut requests = Requests::new(BOOT);
+        let mut sign = request(LightRequest::CALLED, Priority::Conversation, 5 * S, "warm");
+        sign.id = Some("answer".into());
+        let green = Light::new(true, "green", 1).unwrap();
+        let blue = Light::new(true, "blue", 2).unwrap();
+        requests.take(sign.clone(), S, false);
+        requests.answer_over(S, Some(&green));
+        assert_eq!(requests.light(S), Some(&green.answering_call(false)));
+        requests.person_asked(2 * S);
+        requests.ends(2 * S, |_| panic!("the sign still holds"));
+        requests.answer_over(2 * S, Some(&blue));
+        assert_eq!(requests.light(2 * S), Some(&blue.answering_call(false)));
+        // A late acknowledgement of the previous drawing cannot begin this one.
+        requests.reached(LightRequest::CALLED, &green.answering_call(false));
+        assert!(requests.begun().is_empty());
+        requests.reached(LightRequest::CALLED, &blue.answering_call(false));
+        assert_eq!(requests.begun().len(), 1);
+        requests.take(sign, 3 * S, false);
+        requests.answer_over(3 * S, Some(&blue));
+        assert_eq!(requests.light(3 * S), Some(&blue.answering_call(false)));
+        let mut ends = Vec::new();
+        requests.ends(5 * S, |end| ends.push(end));
+        assert_eq!(ends.len(), 1);
+        assert_eq!(ends[0].went, Went::Did);
+        assert!(requests.shown(5 * S).is_none());
+    }
+
+    #[test]
+    fn a_call_leaves_the_computer_preview_and_safety_lights_alone() {
+        for (source, priority) in [
+            ("control:c_1", Priority::Skill),
+            (PREVIEW, Priority::Conversation),
+            ("safe", Priority::Safety),
+        ] {
+            let mut requests = Requests::new(BOOT);
+            let base = request(source, priority, 3 * S, "blue");
+            requests.take(base.clone(), S, false);
+            requests.take(
+                request(LightRequest::CALLED, Priority::Conversation, 4 * S, "warm"),
+                2 * S,
+                false,
+            );
+            assert_eq!(requests.shown(2 * S), Some(&base));
+            requests.outranked(2 * S, |who, by| {
+                assert_eq!((who, by), (LightRequest::CALLED, source))
+            });
+            assert_eq!(colour(&requests, 3 * S), Some("warm"));
+        }
+    }
+
+    /// The sign that it was called shows over all, and the light under it is the one that is over theirs. That it
+    /// noticed them is a sign too, and may lie under the first.
+    #[test]
+    fn a_sign_is_no_light_over_theirs() {
+        let mut requests = Requests::new(BOOT);
+        let sign = request("expression-called", Priority::Conversation, 9 * S, "white");
+        requests.take(sign, S, false);
+        let noticed = request("expression-notice", Priority::Idle, 9 * S, "warm");
+        requests.take(noticed, S, false);
+        assert!(requests.shown(S).is_some());
+        assert_eq!(requests.over_theirs(S), None);
+        let skill = request("skill:x", Priority::Skill, 9 * S, "red");
+        let red = skill.light.clone();
+        requests.take(skill, S, false);
+        let shown = requests.shown(S).unwrap();
+        assert_eq!(shown.claim.source, "expression-called");
+        assert_eq!(requests.over_theirs(S), Some(&red));
+    }
+
     /// Renewed under its `id`, it is one ask: nothing is told until its
     /// light lapses, and it was done if the ring showed it.
     #[test]
@@ -1135,6 +1335,51 @@ mod tests {
             }]
         );
         assert_eq!(look(&mut requests, 16 * S), [], "once");
+    }
+
+    #[test]
+    fn a_late_ask_cannot_give_back_a_different_light_from_the_same_source() {
+        for reached in [false, true] {
+            let mut requests = Requests::new(BOOT);
+            let green = ask("skill:a", "current", 10 * S, "green");
+            assert!(requests.take(green.clone(), S, false));
+            if reached {
+                drew(&mut requests, "skill:a", "green");
+            }
+            for (id, until, why) in [("old", 2 * S, "expired"), ("far", 60 * S, "refused")] {
+                let late = ask("skill:a", id, until, "red");
+                assert!(!requests.take(late.clone(), 2 * S, false));
+                assert_eq!(requests.shown(2 * S), Some(&green));
+                assert_eq!(requests.goes_on("current"), Some(reached));
+                assert_eq!(
+                    look(&mut requests, 2 * S),
+                    told(id, Went::Dropped, Some(why), None)
+                );
+                assert!(!requests.take(late, 3 * S, false));
+                assert!(look(&mut requests, 3 * S).is_empty());
+            }
+            drew(&mut requests, "skill:a", "green");
+            assert_eq!(
+                look(&mut requests, 10 * S),
+                told("current", Went::Did, None, None)
+            );
+        }
+    }
+
+    #[test]
+    fn a_bad_renewal_keeps_the_light_and_an_unnamed_release_ends_it() {
+        let mut requests = Requests::new(BOOT);
+        assert!(requests.take(ask("skill:a", "current", 10 * S, "green"), S, false));
+        drew(&mut requests, "skill:a", "green");
+        assert!(!requests.take(ask("skill:a", "current", 60 * S, "blue"), 2 * S, false));
+        assert!(look(&mut requests, 2 * S).is_empty());
+        assert_eq!(colour(&requests, 2 * S), Some("green"));
+        assert!(!requests.take(request("skill:a", Priority::Skill, 0, "blue"), 3 * S, false));
+        assert_eq!(
+            look(&mut requests, 3 * S),
+            told("current", Went::Did, None, None)
+        );
+        assert_eq!(colour(&requests, 3 * S), None);
     }
 
     /// A light given back early was done too. Without an `id` nothing is

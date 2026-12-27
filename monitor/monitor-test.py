@@ -232,6 +232,10 @@ class TenMinutes(unittest.TestCase):
         self.assertEqual(read(dict(end, text="a line")), end)
         self.assertNotIn("what", read(dict(end, what="Some words, said aloud.")))
         self.assertNotIn("status", read(dict(end, status="did")))
+        # A skill's run and an agent's work end there too, and nowhere else.
+        for kind in ("skill", "work"):
+            self.assertEqual(read(dict(end, kind=kind))["kind"], kind)
+        self.assertNotIn("robot/outcome", lamp_loop.FIELDS)
 
     def test_the_loop_reads_what_stays_on_the_lamp_only_when_this_page_asks(self):
         self.assertFalse(lamp_loop.DEBUG)

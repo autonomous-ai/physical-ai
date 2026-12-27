@@ -200,7 +200,7 @@ kế tiếp, và khi đó giọng nói không khai báo hàm nào của dịch v
 | `pai-cloud` (`crates/cloud/src/services.rs`) | `pai` | Nhận các kind của ứng dụng, lấy dữ liệu của một liên kết từ backend và chuyển tiếp; xoá khi đăng xuất |
 | `pai-voice` (`crates/voice/src/services.rs`) | root | Khai báo ba hàm cho mô hình và giữ cổng gửi |
 
-Trên bus `pai-services` trả lời đúng một việc, `services/linked`: những dịch vụ nào đã liên kết, chỉ bằng tên, do `pai-mind` hỏi cho câu của một người ([0.191](../contract/0.191.md)). Trong phòng riêng thì ai nói cũng được trả lời; ngoài ra thì không ai.
+Trên bus `pai-services` trả lời ba việc. `services/linked`: những dịch vụ nào đã liên kết, chỉ bằng tên, do `pai-mind` hỏi cho câu của một người ([0.191](../contract/0.191.md)) và do `pai-thought` hỏi để biết đã đến lúc của một kỹ năng đọc tài khoản đó hay chưa ([0.326](../contract/0.326.md)). `services/read`: một lần đọc, với các giới hạn của một kỹ năng tự tạo (không có thư bảo mật, không có toàn văn), do `pai-control` hỏi cho agent của đèn, khi kỹ năng agent đang làm nêu tên dịch vụ đó trong file của chính nó ([0.311](../contract/0.311.md)). `events` của lịch nhận thêm `day`: `today`, `tomorrow` hoặc một ngày, theo giờ của đèn. `services/change`: một thay đổi, là một thư hay một sự kiện, cũng do `pai-control` hỏi, khi file đó ghi `"write"` ([0.328](../contract/0.328.md)). Lần đầu nó nói hết sẽ làm gì và chưa làm gì cả; được hỏi lại kèm đúng điều đó, sau khi người dùng đồng ý, nó mới làm, nếu vẫn đúng như vậy. Trong phòng riêng thì ai nói cũng được trả lời; ngoài ra thì không ai.
 
 `pai-services` có hai cửa dưới `/run/pai-services`
 (`RuntimeDirectory=`, `root:pai` 0750). Mỗi cửa nhận một dòng JSON và trả
@@ -2077,7 +2077,7 @@ hai lần bị mô hình trả về thành thêm một khóa bên trong, bị t�
 | Đạt khi | Đọc từ | Nếu không |
 |---|---|---|
 | Đã đăng ký khuôn mặt chủ đèn | Tên chủ đèn gõ lúc cài đặt, hỏi dịch vụ riêng `memory/person` của memory một lần, khi cổng của việc đọc được xét lần đầu (A42 của #10709: tên chỉ đi giữa các chương trình qua một dịch vụ riêng; tối đa 2 giây, memory tắt hoặc chậm là không có tên; `memory.md` "The owner's name") và mắt, được hỏi trên `eyes/who` của bus (bus root riêng của pai-skills; thay cho tệp known từ #10152) | "no owner's face enrolled": bỏ qua ngay (cả khi tên rỗng) |
-| Không riêng tư: micro được biết là mở, đèn không ngủ hay tắt tiếng | `routine::kept_asleep`, `voice/privacy` (`permitted`) | "private" |
+| Không riêng tư: micro được biết là mở, đèn không ngủ hay tắt tiếng | `routine::kept_asleep`, `gate/senses` (`open`) | "private" |
 | Không tạm dừng (thay cho chế độ không làm phiền) | `robot/pause` | "paused" |
 | Không trong giờ yên lặng: giờ chủ đèn đặt trong app (mặc định tắt), hoặc `[quiet]` của kỹ năng; giờ địa phương không rõ thì tính là yên lặng khi một trong hai được đặt | `pai_local_time::quiet_hours` | "quiet hours" |
 | Tối đa một khuôn mặt trong tầm nhìn (`faces_at_most = 1`) | `humans/faces/tracked`, mới trong 3 s | "not alone" |

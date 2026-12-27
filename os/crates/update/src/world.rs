@@ -1,14 +1,19 @@
 //! What an update touches besides the filesystem, each behind a trait so
 //! the tests play it: systemd, the bus (what the voice says and the lamp's
 //! health), the disk's free room and the clock. The real ones are here.
-use crate::{judge::UnitState, quiet::Heard};
+use crate::{judge::UnitState, quiet::Heard, update_now::GIVE_WAY_MOST};
 use pai_bus::{Bus, Subscriber};
-use pai_msgs::{Health, MicrophonePrivacy, VoiceMute, VoiceState};
+use pai_ipc::speak::{self, Ended, Line, Look, Says};
+use pai_msgs::{ActStatus, GateSenses, Health, SlideState, VoiceMute, VoiceState};
 use std::{
     collections::BTreeMap,
     fs, io,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -157,6 +162,17 @@ pub trait Systemd {
 pub trait Ears {
     /// What the voice said on the bus in the next `wait`, which this takes.
     fn listen(&mut self, wait: Duration) -> Vec<Heard>;
+    /// Asks the shared action layer to have it said that the lamp is being updated, as a person
+    /// pressed Update now. Whether it could be asked.
+    fn ask_to_tell(&mut self) -> bool {
+        false
+    }
+    /// How that line goes, as last told: its words have begun, or how it ended.
+    fn told(&mut self) -> Option<ActStatus> {
+        None
+    }
+    /// That line is taken back: the lamp goes now.
+    fn tell_no_more(&mut self) {}
     /// The lamp's health, if it is published and has not expired.
     fn health(&mut self) -> Option<Health>;
 }
@@ -813,7 +829,59 @@ pub struct BusEars {
     state: Option<Subscriber>,
     mute: Option<Subscriber>,
     speech: Vec<Subscriber>,
+    telling: Option<Telling>,
 }
+
+/// The line asked for as a person's Update now is about to start the lamp again, and how it goes: what
+/// follows it is a thread of its own, as the round goes on meanwhile.
+#[derive(Default)]
+struct Telling {
+    went: Arc<Mutex<Option<ActStatus>>>,
+    back: Arc<AtomicBool>,
+}
+
+impl Telling {
+    /// Asked of `pai-act`, as the lamp's last words before it goes off are: in the language it is set to,
+    /// before every other line that waits.
+    fn ask(bus: &Bus, language: &str) -> Self {
+        let telling = Self::default();
+        let (went, back) = (Arc::clone(&telling.went), Arc::clone(&telling.back));
+        let (bus, words) = (bus.clone(), pai_msgs::update_line::updating_now(language));
+        thread::spawn(move || {
+            let tell = |status| *went.lock().unwrap_or_else(PoisonError::into_inner) = Some(status);
+            let line = Line {
+                part: NAME,
+                says: Says::Words(words),
+                // The updater's moment, and the one more of a lamp that isn't quiet yet.
+                waits: GIVE_WAY_MOST * 2,
+                first: true,
+                voice: None,
+                only_if_here: true,
+            };
+            // And one more for a sentence begun at the end of them.
+            let until = Instant::now() + GIVE_WAY_MOST * 3;
+            let ended = speak::follow(&bus, NAME, &line, until, |begun| {
+                if begun {
+                    tell(ActStatus::Started);
+                }
+                if back.load(Ordering::Acquire) {
+                    Look::Back
+                } else {
+                    Look::Goes
+                }
+            });
+            tell(match ended {
+                Ok(ended) if ended.outcome == Ended::SPOKEN => ActStatus::Done,
+                Ok(ended) if ended.begun => ActStatus::Stopped,
+                _ => ActStatus::Failed,
+            });
+        });
+        telling
+    }
+}
+
+/// The language the lamp is set to, as set-up keeps it.
+const LANGUAGE_FILE: &str = "/etc/pai/setup/language";
 
 /// The name this program subscribes under.
 pub(crate) const NAME: &str = "update";
@@ -842,6 +910,7 @@ impl BusEars {
                     state: None,
                     mute: None,
                     speech: Vec::new(),
+                    telling: None,
                 };
             }
         };
@@ -864,51 +933,47 @@ impl BusEars {
             state,
             mute,
             speech,
+            telling: None,
         }
     }
 }
 
 impl BusEars {
-    /// The voice's newest privacy lease, when it is fresh and valid: whether
-    /// it says the slide is closed. None from a lamp whose voice says none.
-    fn slide(&self) -> Option<Heard> {
-        let message = self.bus.as_ref()?.latest(MicrophonePrivacy::TOPIC).ok()??;
+    /// The gate's newest word of the senses, no older than `lasts` and valid,
+    /// with the boot that said it.
+    fn senses(&self, lasts: Duration) -> Option<(String, GateSenses)> {
+        let message = self.bus.as_ref()?.latest(GateSenses::TOPIC).ok()??;
         let age = unix_ms().saturating_sub(message.header.at_unix_ms);
-        if age > crate::quiet::STATE_LASTS.as_millis() as u64 {
+        if age > lasts.as_millis() as u64 {
             return None;
         }
-        let lease: MicrophonePrivacy = message.parse().ok()?;
-        lease.check().ok()?;
+        let senses: GateSenses = message.parse().ok()?;
+        senses.check().ok()?;
+        Some((message.header.boot, senses))
+    }
+
+    /// Whether the slide is closed, as the gate tells it. None from a lamp
+    /// whose gate says nothing.
+    fn slide(&self) -> Option<Heard> {
+        let (_, senses) = self.senses(crate::quiet::STATE_LASTS)?;
         Some(Heard::Slide {
-            closed: lease.physical_muted == Some(true),
+            closed: senses.slide() == SlideState::Closed,
         })
     }
 }
 
 impl BusEars {
-    /// The voice's newest privacy lease for the Hermes install's watch
+    /// The gate's newest word of the slide for the Hermes install's watch
     /// (#5978): fresh within [`crate::hermes_schedule::LOST_AFTER`] and
-    /// valid, with its boot and what it reads of the slide; else gone.
+    /// valid, with its boot and the slide it tells; else gone.
     pub fn lease(&self) -> crate::hermes_schedule::Lease {
         use crate::hermes_schedule::{LOST_AFTER, Lease};
-        let Some(Ok(Some(message))) = self
-            .bus
-            .as_ref()
-            .map(|bus| bus.latest(MicrophonePrivacy::TOPIC))
-        else {
-            return Lease::Gone;
-        };
-        let age = unix_ms().saturating_sub(message.header.at_unix_ms);
-        if age > LOST_AFTER.as_millis() as u64 {
-            return Lease::Gone;
-        }
-        match message.parse::<MicrophonePrivacy>() {
-            Ok(lease) if lease.check().is_ok() => Lease::Fresh {
-                boot: format!("{}/{}", lease.session_id, lease.controller_boot),
-                physical: lease.physical_muted,
-                no_slide: lease.no_slide,
+        match self.senses(LOST_AFTER) {
+            Some((boot, senses)) => Lease::Fresh {
+                boot,
+                slide: senses.slide(),
             },
-            _ => Lease::Gone,
+            None => Lease::Gone,
         }
     }
 }
@@ -935,7 +1000,7 @@ impl Ears for BusEars {
                         if age <= crate::quiet::STATE_LASTS.as_millis() as u64
                             && let Ok(said) = message.parse::<VoiceState>()
                         {
-                            heard.push(Heard::State(said.state));
+                            heard.push(Heard::State(said.with_what_it_holds()));
                         }
                     }
                 }
@@ -963,14 +1028,32 @@ impl Ears for BusEars {
                 }
             }
             // The privacy slide (#4710): a voice it muted says no state and
-            // no mute, only its lease, renewed every 10 ms. Read without
-            // subscribing, as lamp-control reads it, by the state's 3 s.
+            // no mute. The gate says it once a second; read without
+            // subscribing, by the state's 3 s.
             if let Some(slide) = self.slide() {
                 heard.push(slide);
             }
             if Instant::now() >= until {
                 return heard;
             }
+        }
+    }
+
+    fn ask_to_tell(&mut self) -> bool {
+        let language = fs::read_to_string(LANGUAGE_FILE).unwrap_or_default();
+        self.telling = self.bus.as_ref().map(|bus| Telling::ask(bus, &language));
+        self.telling.is_some()
+    }
+
+    fn told(&mut self) -> Option<ActStatus> {
+        let went = &self.telling.as_ref()?.went;
+        *went.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn tell_no_more(&mut self) {
+        // The switch goes on whether or not this is heard.
+        if let Some(telling) = &self.telling {
+            telling.back.store(true, Ordering::Release);
         }
     }
 
@@ -1361,11 +1444,49 @@ mod tests {
         assert_eq!(ears.health(), None);
     }
 
-    /// The privacy slide (#4710): the voice's newest lease is read without
-    /// subscribing. A valid one says whether the slide is closed; one that
-    /// is not valid, or none, is heard as nothing.
+    /// The privacy slide (#4710): the gate's newest word of the senses is
+    /// read without subscribing. A valid one says whether the slide is
+    /// closed, also under a mute; one that is not valid, or none, is heard
+    /// as nothing. The install's watch reads the same.
+    /// The updater's line goes to `pai-act` first, in the lamp's language, and how it ends is heard; one
+    /// that is held is taken back, and one refused isn't waited for.
     #[test]
-    fn the_bus_reads_the_slide_from_the_voices_newest_lease() {
+    fn it_is_asked_of_pai_act_that_the_lamp_is_being_updated() {
+        let root = tempfile::Builder::new()
+            .prefix("upd-say-")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let mut ends = ["spoken", "refused:muted", "held"].into_iter();
+        let unit = pai_msgs::ActAskReply::UPDATER;
+        let asks = speak::fake_act(&bus, unit, move |_| ends.next().unwrap());
+        let mut ears = BusEars::new(root.path(), &mut |_| {});
+        let mut goes = |back: bool| {
+            ears.telling = Some(Telling::ask(&bus, "vi"));
+            let ask = asks.recv_timeout(Duration::from_secs(10)).unwrap();
+            assert_eq!(ask.source(), Some("part:update"));
+            assert!(ask.goes_first());
+            assert!(ask.piece.unwrap().text.starts_with("Mình"));
+            if back {
+                assert_eq!(ears.told(), None, "it waits");
+                ears.tell_no_more();
+            }
+            let until = Instant::now() + Duration::from_secs(10);
+            loop {
+                match ears.told() {
+                    Some(ActStatus::Started) | None => assert!(Instant::now() < until),
+                    Some(ended) => return ended,
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+        };
+        assert_eq!(goes(false), ActStatus::Done);
+        assert_eq!(goes(false), ActStatus::Failed);
+        assert_eq!(goes(true), ActStatus::Failed);
+    }
+
+    #[test]
+    fn the_bus_reads_the_slide_from_the_gates_newest_word() {
         let root = tempfile::Builder::new()
             .prefix("lu-")
             .tempdir_in("/tmp")
@@ -1381,44 +1502,36 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert!(slides(&ears.listen(Duration::from_millis(300))).is_empty());
-        let mut publisher = bus
-            .publisher_declared(
-                MicrophonePrivacy::TOPIC,
-                &MicrophonePrivacy::declaration(),
-                "voice",
-            )
+        assert_eq!(ears.lease(), crate::hermes_schedule::Lease::Gone);
+        let mut gate = bus
+            .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
             .unwrap();
-        let lease = |sequence: u64, closed: bool| MicrophonePrivacy {
-            stamp: pai_msgs::ClockStamp {
-                clock_id: "host".into(),
-                at_us: 2_000,
-                sequence,
-            },
-            session_id: "0123456789abcdef".into(),
-            controller_boot: "0123456789abcdef0123456789abcdef".into(),
-            microphone_generation: 1,
-            observed_us: 1_000,
-            expires_at_us: 40_000,
-            permitted: !closed,
-            physical_muted: Some(closed),
-            no_slide: false,
-        };
-        for (sequence, closed) in [(1, true), (2, false)] {
-            publisher
-                .publish_json(sequence, &lease(sequence, closed))
+        for (sequence, open, why, slide) in [
+            (1, false, Some("slide"), SlideState::Closed),
+            (2, true, None, SlideState::Open),
+            (3, false, Some("muted"), SlideState::Open),
+            (4, false, Some("controls_gone"), SlideState::Unknown),
+        ] {
+            let why = why.map(str::to_owned);
+            gate.publish_json(sequence, &GateSenses { open, why })
                 .unwrap();
             let heard = ears.listen(Duration::from_millis(300));
+            let closed = slide == SlideState::Closed;
             assert_eq!(
                 slides(&heard).last(),
                 Some(&Heard::Slide { closed }),
                 "{heard:?}"
             );
+            match ears.lease() {
+                crate::hermes_schedule::Lease::Fresh { slide: told, .. } => assert_eq!(told, slide),
+                crate::hermes_schedule::Lease::Gone => panic!("a fresh word is read"),
+            }
         }
-        // Not a valid lease (a permit with the slide closed): nothing.
-        let mut wrong = lease(3, true);
-        wrong.permitted = true;
-        publisher.publish_json(3, &wrong).unwrap();
+        // Not valid (shut, and no reason said): nothing.
+        gate.publish_json(5, &serde_json::json!({"open": false}))
+            .unwrap();
         assert!(slides(&ears.listen(Duration::from_millis(300))).is_empty());
+        assert_eq!(ears.lease(), crate::hermes_schedule::Lease::Gone);
     }
 
     #[test]

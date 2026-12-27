@@ -172,12 +172,10 @@ pub const UNPLUG_TIMEOUT: &str = "I'm still plugged in, so I'm getting back up."
 pub const UNPLUG_CHECK: &str = "I can't get up by myself; I need to be checked.";
 pub const UNPLUG_NOT_OFF: &str =
     "I couldn't turn myself off just now, so please don't unplug me yet.";
-pub const UNPLUG_ASK_OFF: &str =
-    "My arm is folded. Shall I turn myself off now? Say yes, and I will.";
 pub const UNPLUG_UPDATING: &str = "I'm in the middle of an update, so I can't turn myself off yet. I'll get back up; ask me again once it's done.";
 
-/// What the lamp says when the owner's Update now (#7517) finds someone
-/// talking with it: once, before the switch restarts it.
+/// What the lamp says before its owner's Auto update (#8769) restarts it,
+/// with that switch's lines on: once. An Update now lamp-update says itself (`pai_msgs::update_line`).
 pub const UPDATING_NOW: &str = "I'm updating now. I'll be back in a minute.";
 
 /// [`UPDATING_NOW`] in Vietnamese, Japanese, Chinese, Korean, French, Danish and Spanish. Kept out of
@@ -536,36 +534,9 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Está bien, lo conservo.",
         ],
     ),
-    // The first stand's ask and its "here I go", sent to the say service as
-    // text (Fourth's finding on #4710). In another language than English it
-    // asks for the touch alone, never the spoken yes.
-    (
-        pai_body::first_stand::ASK_TOUCH_ONLY,
-        [
-            "Mình muốn vươn vai lần đầu tiên. Khi nào bạn sẵn sàng thì đặt tay lên đầu mình nhé.",
-            "はじめて体を伸ばしてみたいな。準備ができたら、頭に手をのせてね。",
-            "我想第一次伸个懒腰。你准备好了，就把手放在我头上吧。",
-            "처음으로 몸을 좀 풀어 보고 싶어요. 준비되면 제 머리에 손을 살짝 올려 주세요.",
-            "J'aimerais m'étirer pour la première fois. Posez la main sur ma tête quand vous le souhaitez.",
-            "Jeg vil gerne strække mig for første gang. Læg din hånd på mit hoved, når du er klar.",
-            "Me gustaría estirarme por primera vez. Pon tu mano sobre mi cabeza cuando quieras.",
-        ],
-    ),
-    (
-        pai_body::first_stand::GOING,
-        [
-            "Được rồi, mình bắt đầu đây.",
-            "よし、いくよ。",
-            "好，我开始啦。",
-            "좋아요, 시작할게요.",
-            "Bon, c'est parti.",
-            "Okay, så er det nu.",
-            "Bueno, allá voy.",
-        ],
-    ),
     // A seated lamp's one line, sent by pai-body as exact words (#7281).
     (
-        pai_body::seat_say::RESTS,
+        "I'm a bit warm, so I'll rest a little while.",
         [
             "Mình hơi nóng, nên mình nghỉ một lúc nhé.",
             "ちょっと熱くなっちゃった。少し休むね。",
@@ -577,7 +548,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     (
-        pai_body::seat_say::WAITS,
+        "I need a rest. Hold my head a second when you'd like me up.",
         [
             "Mình cần nghỉ một chút. Khi nào muốn mình dậy, giữ đầu mình một giây nhé.",
             "ちょっと休ませてね。起きてほしいときは、頭を1秒おさえてね。",
@@ -663,18 +634,6 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     (
-        UNPLUG_ASK_OFF,
-        [
-            "Mình gập tay xong rồi. Mình tự tắt luôn nhé? Bạn nói “có” là mình tắt.",
-            "アームをたたんだよ。このまま電源を切ろうか？「はい」って言ってくれたら切るね。",
-            "我的手臂已经收好了。要我现在关机吗？说“好”，我就关。",
-            "팔을 접었어요. 지금 전원을 끌까요? '네'라고 하시면 끌게요.",
-            "Mon bras est replié. Je m'éteins maintenant ? Dites oui, et je le fais.",
-            "Min arm er foldet sammen. Skal jeg slukke mig selv nu? Sig ja, så gør jeg det.",
-            "Ya doblé mi brazo. ¿Me apago ahora? Di que sí y lo hago.",
-        ],
-    ),
-    (
         UNPLUG_UPDATING,
         [
             "Mình đang cập nhật dở nên chưa tự tắt được. Mình sẽ đứng dậy lại; cập nhật xong thì bạn nhờ mình lần nữa nhé.",
@@ -687,7 +646,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     // The skills' own words, sent as exact words (#5999): Smoky air's line
-    // (`skills/smoky-air`) and each of Head pat's (`skills/head-pat`); Dusty
+    // (`skills/smoky-air`) and those Head pat had; Dusty
     // air's is worded by the voice since #9608. A line reworded in its skill
     // file is no longer one of these, and is said as written, in English.
     (
@@ -1158,6 +1117,43 @@ mod tests {
         }
     }
 
+    /// Set-up's own lines are the same words here and where they go when this program does.
+    #[test]
+    fn set_ups_lines_are_the_same_in_their_new_home() {
+        for code in ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"] {
+            let language = Language::parse(code).unwrap();
+            let lines = pai_msgs::setup_lines::all("en");
+            for (line, there) in lines.zip(pai_msgs::setup_lines::all(code)) {
+                assert_eq!(fixed_in(language, line), there, "{code}");
+            }
+        }
+    }
+
+    /// So is the updater's own line.
+    #[test]
+    fn the_updaters_line_is_the_same_in_its_new_home() {
+        for (code, _) in pai_msgs::LANGUAGES {
+            let there = pai_msgs::update_line::updating_now(code);
+            assert_eq!(
+                updating_now(Language::parse(code).unwrap()),
+                there,
+                "{code}"
+            );
+        }
+    }
+
+    /// The lamp's lines for when it has no answer are the same words here and where they go when this
+    /// program does (`pai_msgs::trouble`).
+    #[test]
+    fn the_lines_with_no_answer_are_the_same_in_their_new_home() {
+        for code in ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"] {
+            let language = Language::parse(code).unwrap();
+            for (line, there) in pai_msgs::trouble::all("en").zip(pai_msgs::trouble::all(code)) {
+                assert_eq!(fixed_in(language, line), there, "{code}");
+            }
+        }
+    }
+
     #[test]
     fn a_korean_name_drops_its_vocative_copula() {
         let ko = |name| without_vocative(name, Some(Language::Korean));
@@ -1341,15 +1337,16 @@ mod tests {
     #[test]
     fn only_a_fixed_line_is_kept_as_said() {
         assert!(is_fixed(UNPLUG_STAY));
-        assert!(is_fixed(UNPLUG_ASK_OFF));
         // The skills' own words (#5999).
         assert!(is_fixed(
             "The air reads like smoke. If something's burning, please check it."
         ));
         assert!(is_fixed("Hehe, that tickles."));
         // A seated lamp's lines (#7281).
-        assert!(is_fixed(pai_body::seat_say::RESTS));
-        assert!(is_fixed(pai_body::seat_say::WAITS));
+        assert!(is_fixed("I'm a bit warm, so I'll rest a little while."));
+        assert!(is_fixed(
+            "I need a rest. Hold my head a second when you'd like me up."
+        ));
         assert!(!is_fixed("My pairing check is 3 F 9 A, 0 B 2 C."));
         assert!(!is_fixed("Two new mails, from the bakery."));
     }
@@ -1429,32 +1426,6 @@ mod tests {
             Language::Vietnamese.fixed(pai_msgs::SLEEP_LINE),
             Some("Mình ngủ đây. Chạm vào đầu mình để đánh thức nhé.")
         );
-        // The first stand's ask and "here I go" (#4710).
-        assert_eq!(
-            fixed_in(Some(Language::Korean), pai_body::first_stand::GOING),
-            "좋아요, 시작할게요."
-        );
-        assert_eq!(
-            fixed_in(None, pai_body::first_stand::ASK_TOUCH_ONLY),
-            pai_body::first_stand::ASK_TOUCH_ONLY
-        );
-    }
-
-    /// The first stand reads the voice's language file, and takes a language
-    /// as not English exactly where the voice does.
-    #[test]
-    fn the_first_stand_reads_the_language_as_the_voice_does() {
-        use pai_body::first_stand::{LANGUAGE_FILE, speaks_other_than_english};
-        assert_eq!(LANGUAGE_FILE, FILE_ENVIRONMENT);
-        for text in [
-            "", "en", "vi", "ja\n", "zh", " ko ", "fr", "da\n", "es", "de", "JA",
-        ] {
-            assert_eq!(
-                speaks_other_than_english(Some(text)),
-                matches!(Language::parse(text), Ok(Some(_))),
-                "{text:?}"
-            );
-        }
     }
 
     #[test]

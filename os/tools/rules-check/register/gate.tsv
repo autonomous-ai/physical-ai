@@ -1,1 +1,2 @@
+gate/lib.rs OPEN_STEADY_US	safety	How long a closed slide has to read open before the senses open: a bouncing contact, or a slide left halfway, opens nothing. The old voice's own bound (REOPEN_STABLE_US), which the gate lacked; it closes at once.
 gate/main.rs SHUT_TIMES	safety	How often the gate says a shut in a row, so that one lost on a full queue still closes the camera and the microphones at once; it decides nothing.

@@ -14,7 +14,6 @@ use pai_bus::{
 use pai_msgs::{ClockStamp, Diagnostic, Level, ScheduleDue, ScheduleNext};
 use serde_json::Value;
 use std::{
-    cell::RefCell,
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
     os::unix::{
@@ -166,6 +165,7 @@ struct Report {
     items: usize,
     /// Stored reminders this build can't read, kept and not sounded (#1680).
     unread: usize,
+    unplaced: usize,
     /// The zone asked for and the one used, when this build doesn't know
     /// the one asked for (#1680).
     zone_fallback: Option<(String, String)>,
@@ -175,7 +175,7 @@ struct Report {
 /// What one line asks of the store's thread.
 enum Job {
     /// The store's own request.
-    Store(Request),
+    Store { request: Request, for_talk: bool },
     /// A person's ask of a tool ([`crate::tools`]): all its reads and its change in one go.
     Tool(Ask),
 }
@@ -326,6 +326,7 @@ fn report<P: crate::engine::Persistence>(
         next: engine.next(),
         items: engine.counts(&sample).0,
         unread: engine.unread(),
+        unplaced: engine.unplaced_count(),
         zone_fallback: engine
             .zone_fallback()
             .map(|(asked, zone)| (asked.to_owned(), zone.to_owned())),
@@ -334,36 +335,33 @@ fn report<P: crate::engine::Persistence>(
     })
 }
 
-/// Tells how `ask` ended on `robot/outcome` (Brain v3: every act ends with one); a read is no act.
+/// Tells how `ask` ended on `act/progress` (Brain v3: every act ends with one); a read is no act.
 fn tell(ask: &Ask, reply: &Value, began_us: u64) {
     let Some(act) = ask.act() else { return };
-    use pai_msgs::Went;
-    // Asked by words that name no one item, or an item with no clock time: nothing was changed.
-    // A program's own line has its whole reply as the result, so its result is one further in.
-    let inner = &reply["result"]["result"];
-    let result = if inner.is_object() {
-        inner
-    } else {
-        &reply["result"]
-    };
-    let nothing = |done: &str| result[done] == false;
-    let (went, why) = match reply["code"].as_str() {
-        _ if nothing("cancelled") => (Went::Dropped, Some("no_one_match")),
-        // Set again at the new time, with the old one still there.
-        _ if nothing("moved") && result["old_kept"] == true => (Went::Failed, Some("old_kept")),
-        _ if nothing("moved") => (Went::Dropped, Some("not_moved")),
-        _ if reply["ok"] == true => (Went::Did, None),
-        Some(why @ ("unavailable" | "uncertain")) => (Went::Failed, Some(why)),
-        // Its own no, by its own code: nothing was changed.
-        Some(why) => (Went::Dropped, Some(why)),
-        None => (Went::Failed, Some("uncertain")),
-    };
+    let (went, why, effect) = outcome(reply);
     pai_ipc::robot_outcome::begin_at(act, ask.id.as_deref(), ask.cause.as_deref(), began_us)
+        .with_effect(effect)
         .end(went, why, None);
+}
+
+fn outcome(reply: &Value) -> (pai_msgs::Went, Option<&str>, Option<pai_msgs::Effect>) {
+    use pai_msgs::Went;
+    if reply["ok"] == true {
+        // A program's own line has its whole reply as the result.
+        let result = &reply["result"];
+        let inner = result.get("result").unwrap_or(result);
+        return (Went::Did, None, crate::tools::effect(inner));
+    }
+    match reply["code"].as_str() {
+        Some(why @ ("unavailable" | "uncertain")) => (Went::Failed, Some(why), None),
+        Some(why) => (Went::Dropped, Some(why), None),
+        None => (Went::Failed, Some("uncertain"), None),
+    }
 }
 
 fn work<C: Clock>(
     mut engine: Engine<Store>,
+    mut pages: crate::pages::Pages,
     clock: C,
     incoming: Receiver<Work>,
     current: Arc<Mutex<Report>>,
@@ -380,14 +378,8 @@ fn work<C: Clock>(
                         ask.unanswered(false)
                     } else {
                         let now = clock.sample()?;
-                        let store = RefCell::new(&mut engine);
                         requests = requests.saturating_add(1);
-                        ask.answer(&|request| {
-                            store
-                                .borrow_mut()
-                                .answer(request.clone(), &now)
-                                .unwrap_or_else(|error| refusal(error.code, error.message))
-                        })
+                        engine.answer_tool(ask, &now)
                     };
                     // Told here, where it is done: an asker that waited no longer still has how
                     // its act ended.
@@ -404,9 +396,9 @@ fn work<C: Clock>(
                         code: "timeout",
                         message: "The queued request expired before it started.",
                     }));
-                } else if let Job::Store(request) = work.job {
+                } else if let Job::Store { request, for_talk } = work.job {
                     let now = clock.sample()?;
-                    let result = engine.answer(request, &now);
+                    let result = engine.read_for(request, &now, for_talk);
                     requests = requests.saturating_add(1);
                     let failed = engine.failed();
                     let _ = work.response.try_send(result);
@@ -421,6 +413,7 @@ fn work<C: Clock>(
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
         let now = clock.sample()?;
+        pages.apply(&mut engine, &now)?;
         engine.tick(&now).map_err(io::Error::other)?;
         let next = report(&engine, now, requests)?;
         *current
@@ -509,7 +502,7 @@ fn serve_client(
         return;
     }
     let answer = match read_line(&mut stream, accepted + READ_DEADLINE) {
-        Ok(line) => answer(&line, accepted + request_deadline, owner),
+        Ok(line) => answer(&line, accepted + request_deadline, owner, None),
         Err(e) if e.kind() == io::ErrorKind::InvalidInput => too_long_request(),
         Err(_) => refusal(
             "incomplete",
@@ -527,7 +520,21 @@ fn too_long_request() -> Value {
     refusal("too_long", "Request exceeds 8192 bytes.")
 }
 
-fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>) -> Value {
+// The raw socket has no service identity. A skill is never made out of a reminder.
+fn permits(unit: Option<&str>, request: &Request) -> bool {
+    match request {
+        Request::SetSkill { .. }
+        | Request::SetYours { .. }
+        | Request::SkillNews { .. }
+        | Request::SkillTold { .. } => unit == Some("pai-mind.service"),
+        Request::GetSkill { .. } | Request::SkillBlocked { .. } | Request::AckSkill { .. } => {
+            unit == Some("pai-tasks.service")
+        }
+        _ => unit != Some("pai-tasks.service"),
+    }
+}
+
+fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>, unit: Option<&str>) -> Value {
     if line.len() > MAX_LINE_BYTES {
         return too_long_request();
     }
@@ -535,9 +542,16 @@ fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>) -> Value {
         .ok()
         .and_then(|line| Ask::of(&line));
     let job = match asked {
+        Some(_) if unit == Some("pai-tasks.service") => {
+            return refusal("not_allowed", "Only scheduled work.");
+        }
         Some(ask) => Job::Tool(ask),
         None => match Request::parse(line) {
-            Ok(request) => Job::Store(request),
+            Ok(request) if permits(unit, &request) => Job::Store {
+                request,
+                for_talk: unit == Some("pai-mind.service"),
+            },
+            Ok(_) => return refusal("not_allowed", "Wrong caller for that work."),
             Err(code) => {
                 return refusal(
                     code,
@@ -548,9 +562,19 @@ fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>) -> Value {
     };
     let ask = match &job {
         Job::Tool(ask) => Some(ask.clone()),
-        Job::Store(_) => None,
+        Job::Store { .. } => None,
     };
     let began_us = pai_ipc::robot_outcome::now_us();
+    if let Some(ask) = &ask
+        && let Some(act) = ask.act()
+    {
+        let (id, cause) = (ask.id.as_deref(), ask.cause.as_deref());
+        if !pai_ipc::robot_outcome::holds(act, id, cause, deadline) {
+            let reply = ask.unanswered(false);
+            tell(ask, &reply, began_us);
+            return reply;
+        }
+    }
     let (tx, rx) = mpsc::sync_channel(1);
     let queued = Work {
         job,
@@ -601,6 +625,7 @@ use crate::client::{SERVICE, TYPE};
 const CALLERS: &[Writer] = &[
     Writer::new("pai-act.service", "pai"),
     Writer::new("pai-mind.service", "pai"),
+    Writer::new("pai-tasks.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
     Writer::new("pai-voice.service", "root"),
     Writer::new("pai-cloud.service", "pai"),
@@ -610,6 +635,7 @@ const CALLERS: &[Writer] = &[
 const CALLERS: &[Writer] = &[
     Writer::new("pai-act.service", "pai"),
     Writer::new("pai-mind.service", "pai"),
+    Writer::new("pai-tasks.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
     Writer::new("pai-voice.service", "root"),
     Writer::new("pai-cloud.service", "pai"),
@@ -651,7 +677,16 @@ fn serve_calls(
             }
         };
         let deadline = Instant::now() + budget(&call.header, bus.now(), limit);
-        let mut reply = answer(&serde_json::to_vec(&call.body)?, deadline, &owner);
+        let unit = call.caller.unit.as_deref();
+        // A developer's simulator has no systemd. The private server has
+        // checked the same-user caller. Never trust a source name on a lamp.
+        #[cfg(not(target_os = "linux"))]
+        let unit = unit.or(match call.header.source.as_str() {
+            "mind" => Some("pai-mind.service"),
+            "tasks" => Some("pai-tasks.service"),
+            _ => None,
+        });
+        let mut reply = answer(&serde_json::to_vec(&call.body)?, deadline, &owner, unit);
         if serde_json::to_vec(&reply)?.len() > MAX_REPLY_BYTES {
             reply = too_long_reply();
         }
@@ -753,14 +788,21 @@ fn serve_bound<C: Clock>(
     let mut diagnostic =
         topics.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "schedule")?;
     let topics_clock = config.topics_clock.clone();
+    // One store per publisher. Keep just the scene timestamps of deliveries
+    // still in the bounded history, including across a temporary withdrawal.
+    let mut said_on_scene = std::collections::BTreeMap::new();
     let server = bind_calls(&bus)?;
     let (owner_tx, owner_rx) = mpsc::sync_channel(REQUEST_QUEUE);
     let _stop_on_drop = StopOnDrop(stop.clone());
+    let pages = crate::pages::Pages::watch(&bus, stop.clone()).unwrap_or_else(|why| {
+        eprintln!("schedule: installed page times unavailable: {why}");
+        crate::pages::Pages::default()
+    });
     let owner_current = current.clone();
     let owner_stop = stop.clone();
     let owner = thread::Builder::new()
         .name("schedule-store".into())
-        .spawn(move || work(engine, clock, owner_rx, owner_current, owner_stop))?;
+        .spawn(move || work(engine, pages, clock, owner_rx, owner_current, owner_stop))?;
     let (clients_tx, clients_rx) = mpsc::sync_channel::<(UnixStream, Instant)>(CLIENT_QUEUE);
     let clients_rx = Arc::new(Mutex::new(clients_rx));
     let rejected = Arc::new(AtomicU64::new(0));
@@ -795,6 +837,8 @@ fn serve_bound<C: Clock>(
     let mut last_revision = None;
     let mut was_ready = None;
     let mut publish_errors = 0u64;
+    // Those the last report had counted: how it is now is what failed since.
+    let mut reported_errors = 0u64;
     let mut failure = None;
     while !stop.load(Ordering::Acquire)
         && config.run_for.is_none_or(|limit| started.elapsed() < limit)
@@ -836,16 +880,33 @@ fn serve_bound<C: Clock>(
                 state.ready = ready;
                 if !ready {
                     state.oldest = None;
+                    state.told.clear();
+                    state.skill = None;
+                    state.yours.clear();
+                    state.missed_skill = false;
                 }
                 // The value's own stamp stays the schedule's clock; the
                 // message is stamped on the scene's when it runs on one.
-                let at_us = topics_clock
-                    .as_ref()
-                    .map_or(state.stamp.at_us, |clock| clock.now().0);
+                let scene = topics_clock.as_ref().map(|clock| clock.now());
+                let at_us = scene.map_or(state.stamp.at_us, |(at, _)| at);
+                let wall = scene.map(|(_, ms)| ms);
+                // Translate each acknowledgement once. A scene can jump overnight
+                // between heartbeats while the host advances only a second.
+                if ready && let Some(ms) = wall.and_then(|ms| i64::try_from(ms).ok()) {
+                    said_on_scene
+                        .retain(|key, _| state.told.iter().any(|d| (d.id, d.delivery) == *key));
+                    for deed in &mut state.told {
+                        deed.said_unix_ms = *said_on_scene
+                            .entry((deed.id, deed.delivery))
+                            .or_insert_with(|| {
+                                let age = report.sample.unix_ms.saturating_sub(deed.said_unix_ms);
+                                ms.saturating_sub(age)
+                            });
+                    }
+                }
                 publish(&mut due, at_us, &state, &mut publish_errors);
                 // Said only while it is known: an old list would be told as today's.
                 if ready {
-                    let wall = topics_clock.as_ref().map(|clock| clock.now().1);
                     let ahead = on_the_topics_clock(report.next, wall, report.sample.unix_ms);
                     publish(&mut next, at_us, &ahead, &mut publish_errors);
                 }
@@ -854,7 +915,7 @@ fn serve_bound<C: Clock>(
                 let set_aside = crate::store::kept_aside(&config.dir).ok().flatten();
                 let (level, message) = if !ready {
                     (Level::Error, "Schedule storage worker is not progressing")
-                } else if publish_errors > 0 {
+                } else if publish_errors > reported_errors {
                     (Level::Warn, "Schedule has bus publication failures")
                 } else if set_aside.is_some() {
                     (
@@ -865,6 +926,11 @@ fn serve_bound<C: Clock>(
                     (
                         Level::Warn,
                         "Schedule kept stored reminders from a newer build that this build can't read; they will not sound",
+                    )
+                } else if report.unplaced > 0 {
+                    (
+                        Level::Warn,
+                        "Schedule is full. Read unscheduled_skills for the pages without a time",
                     )
                 } else if report.zone_fallback.is_some() {
                     (
@@ -895,9 +961,13 @@ fn serve_bound<C: Clock>(
                 if report.unread > 0 {
                     report_out = report_out.with("unread", report.unread);
                 }
+                if report.unplaced > 0 {
+                    report_out = report_out.with("unscheduled_skills", report.unplaced);
+                }
                 if let Some((asked, zone)) = &report.zone_fallback {
                     report_out = report_out.with("zone_asked", asked).with("zone", zone);
                 }
+                reported_errors = publish_errors;
                 publish(&mut diagnostic, at_us, &report_out, &mut publish_errors);
                 last_revision = Some(state.revision);
                 was_ready = Some(ready);
@@ -962,6 +1032,45 @@ mod tests {
     use std::cell::RefCell;
 
     #[test]
+    fn answered_timer_requests_report_what_changed_for_people_and_programs() {
+        use pai_msgs::{Effect, Went};
+        use serde_json::json;
+        for (result, expected) in [
+            (json!({"changed":false}), Effect::Nothing),
+            (json!({"moved":false}), Effect::Nothing),
+            (json!({"cancelled":false}), Effect::Nothing),
+            (json!({"skipped":false}), Effect::Nothing),
+            (
+                json!({"status":"committed","changed":false,"old_kept":true}),
+                Effect::Partly,
+            ),
+            (
+                json!({"status":"committed","moved":false,"old_kept":true}),
+                Effect::Partly,
+            ),
+            (json!({"status":"already_set"}), Effect::Already),
+            (
+                json!({"status":"committed","changed":true}),
+                Effect::Changed,
+            ),
+        ] {
+            let line = json!({"ok":true,"result":result});
+            let program = json!({"ok":true,"result":line});
+            for reply in [&line, &program] {
+                assert_eq!(outcome(reply), (Went::Did, None, Some(expected)), "{reply}");
+            }
+        }
+        assert_eq!(
+            outcome(&json!({"ok":false,"code":"uncertain"})),
+            (Went::Failed, Some("uncertain"), None)
+        );
+        assert_eq!(
+            outcome(&json!({"ok":false,"code":"not_found"})),
+            (Went::Dropped, Some("not_found"), None)
+        );
+    }
+
+    #[test]
     fn a_reply_may_be_written_for_as_long_as_the_request_was_allowed() {
         let accepted = Instant::now();
         // On a lamp the request deadline is the shorter: the reply bound is unchanged.
@@ -1006,6 +1115,75 @@ mod tests {
                 boot_id: "test-boot".into(),
                 wall_trusted: true,
             })
+        }
+    }
+
+    #[test]
+    fn scheduled_skills_require_the_right_private_caller_for_each_half() {
+        let guard = crate::protocol::Guard {
+            store_id: "0123456789abcdef0123456789abcdef".into(),
+            revision: 1,
+            request_id: "line-1".into(),
+        };
+        let set = Request::SetSkill {
+            guard: guard.clone(),
+            skill: "agenda".into(),
+            text: "Read my calendar".into(),
+            when: crate::time::When::After { seconds: 30 },
+            cause: "line-1".into(),
+            person: None,
+        };
+        // From a program its words would pass for a person's wish.
+        let yours = Request::SetYours {
+            guard: guard.clone(),
+            text: "Look up what's on at eight".into(),
+            when: crate::time::When::After { seconds: 30 },
+            person: None,
+        };
+        let get = Request::GetSkill {
+            store_id: guard.store_id.clone(),
+            id: 1,
+            delivery: 1,
+        };
+        let news = Request::SkillNews {
+            store_id: guard.store_id.clone(),
+            after_id: 0,
+        };
+        let told = Request::SkillTold {
+            store_id: guard.store_id.clone(),
+            id: 1,
+            delivery: 1,
+        };
+        let blocked = Request::SkillBlocked {
+            store_id: guard.store_id.clone(),
+            id: 1,
+            delivery: 1,
+            why: "no_harness".into(),
+        };
+        let ack = Request::AckSkill {
+            guard,
+            id: 1,
+            delivery: 1,
+        };
+        for unit in [
+            None,
+            Some("pai-act.service"),
+            Some("pai-skills.service"),
+            Some("pai-control.service"),
+            Some("pai-voice.service"),
+            Some("pai-mind.service"),
+            Some("pai-tasks.service"),
+        ] {
+            for call in [&set, &yours, &news, &told] {
+                assert_eq!(permits(unit, call), unit == Some("pai-mind.service"));
+            }
+            for call in [&get, &blocked, &ack] {
+                assert_eq!(permits(unit, call), unit == Some("pai-tasks.service"));
+            }
+            assert_eq!(
+                permits(unit, &Request::Get { id: 1 }),
+                unit != Some("pai-tasks.service")
+            );
         }
     }
 

@@ -616,29 +616,26 @@ fn a_core_skill_is_never_installed_replaced_or_removed() {
     assert!(why.contains("curtsy says kind = \"core\""), "{why}");
     assert!(left(&skills).is_empty());
     // As lamp-update install puts it.
-    copy(
-        &skills_root().join("welcome-back"),
-        &skills.join("welcome-back"),
-    );
-    let before = read_folder(&skills.join("welcome-back")).unwrap();
+    copy(&skills_root().join("light-out"), &skills.join("light-out"));
+    let before = read_folder(&skills.join("light-out")).unwrap();
     let theirs = copied(
         &dir.path().join("theirs"),
-        "welcome-back",
+        "light-out",
         "kind = \"core\"",
         "kind = \"installable\"",
     );
     let why = package::install(&skills, None, &theirs).unwrap_err();
     assert!(
-        why.contains("welcome-back is a core skill on this lamp"),
+        why.contains("light-out is a core skill on this lamp"),
         "{why}"
     );
-    let why = package::remove(&skills, None, "welcome-back").unwrap_err();
+    let why = package::remove(&skills, None, "light-out").unwrap_err();
     assert_eq!(
         why,
-        "welcome-back is a core skill: it comes with the lamp and can't be removed"
+        "light-out is a core skill: it comes with the lamp and can't be removed"
     );
-    assert_eq!(left(&skills), ["welcome-back"]);
-    assert_eq!(read_folder(&skills.join("welcome-back")).unwrap(), before);
+    assert_eq!(left(&skills), ["light-out"]);
+    assert_eq!(read_folder(&skills.join("light-out")).unwrap(), before);
 }
 
 #[test]
@@ -937,10 +934,7 @@ fn a_folder_with_a_link_or_nowhere_to_go_is_not_installed() {
 fn a_list_says_each_skills_name_kind_version_and_what_it_may_use() {
     let dir = tempfile::tempdir().unwrap();
     let skills = dir.path().join("skills");
-    copy(
-        &skills_root().join("welcome-back"),
-        &skills.join("welcome-back"),
-    );
+    copy(&skills_root().join("smoky-air"), &skills.join("smoky-air"));
     copy(
         &skills_root().join("desk-tutor"),
         &skills.join("desk-tutor"),
@@ -977,21 +971,21 @@ fn a_list_says_each_skills_name_kind_version_and_what_it_may_use() {
         ]
     );
     assert_eq!(
-        &columns(lines[2])[..3],
-        ["stuffy-air", "installable", "1.0.0"]
+        &columns(lines[3])[..3],
+        ["stuffy-air", "installable", "1.1.0"]
     );
     assert!(
-        columns(lines[2])[3]
+        columns(lines[3])[3]
             .starts_with("not loaded: not permitted: body.gesture needs body = true"),
         "{listed}"
     );
     assert_eq!(
-        columns(lines[3]),
+        columns(lines[2]),
         [
-            "welcome-back",
+            "smoky-air",
             "core",
             "1.0.0",
-            "reads humans/faces/tracked, voice/state; speak, light, body, who is at the lamp"
+            "reads air/state; speak, light, body"
         ]
     );
 }
@@ -1503,7 +1497,7 @@ fn a_skill_turned_off_runs_nothing_through_its_function() {
     assert_eq!(off.err().as_deref(), Some(pai_skills::TOOL_TURNED_OFF));
     // Turned back on only by the call, never said on without it (#7562's
     // row at 03:2x: "back on" was said with no call).
-    assert!(pai_skills::TOOL_TURNED_OFF.contains("calling make_skill with turn_on"));
+    assert!(pai_skills::TOOL_TURNED_OFF.contains("use turn_skills"));
     assert!(pai_skills::TOOL_TURNED_OFF.contains("never say it is on or back on unless"));
     // A line that asked to use it is told it is off, never turned on
     // (#7562's row at 10:53: "use my btc price skill" was turned on).
@@ -1830,12 +1824,12 @@ fn every_path_a_no_to_reports_writes_is_writable_to_the_manage_helper() {
         .map(|path| path.trim_start_matches('-'))
         .collect();
     let state = Path::new(pai_skills::package::STATE_DIR);
-    let made = Path::new(pai_voice::made_skill::DIRECTORY);
+    let made = Path::new(pai_skills::installed::DIRECTORY);
     for written in [
         state.join(pai_skills::usage::RUNS_FILE),
         state.join(pai_skills::usage::LOCK),
-        made.join(pai_voice::made_counts::FILE),
-        made.join(pai_voice::made_counts::LOCK),
+        made.join(pai_skills::installed::FILE),
+        made.join(pai_skills::installed::LOCK),
     ] {
         assert!(
             writable.iter().any(|path| written.starts_with(path)),

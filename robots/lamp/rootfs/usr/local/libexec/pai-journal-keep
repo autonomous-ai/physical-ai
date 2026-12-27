@@ -29,7 +29,8 @@
 # `setup`, from pai-journal-setup.timer every 3 minutes (#5144): a tester's
 #   setup on lamp-0c4e (3 Nov) was gone from the 20M journal within 4
 #   hours, so its failed face step couldn't be read back. While the setup
-#   walk is under way (setup done, and the voice's onboarding file missing
+#   walk is under way (setup done, and the lamp's first talk not over by
+#   setup's own record; without one, the old voice's onboarding file missing
 #   or without an outcome for one of its steps), and for 20 runs (an hour)
 #   after it ends, each of this boot's closed journal files is copied, oldest
 #   first, to $keep/setup, up to 24 MB, stopping at the first that doesn't
@@ -44,7 +45,9 @@
 #   (a redo), which replaces it, whichever comes first; and the owner's
 #   "forget everything" deletes it at once (pai-voice's setup_journal.rs,
 #   which leaves .forgotten: nothing more of that walk is copied). 24 MB at
-#   most, each file written once. A lamp whose walk ended before this ran
+#   most, each file written once. A walk still under way after the 72 hours
+#   is marked .forgotten too: nothing more of it is copied. A lamp whose walk
+#   ended before this ran
 #   keeps nothing. Journald is never rotated, restarted nor signalled here.
 #
 # The last two boots' copies hold the same kind of lines as the setup's, so
@@ -89,13 +92,20 @@ fault_most=5
 steps="where_you_sit who_you_are how_you_sound touch privacy giving_way room_sounds face_expressions preferences"
 
 # Whether the setup walk is under way, as lamp-update's walk.rs reads it:
-# setup done, and the onboarding file not written yet or without an
-# outcome for one of the steps (its "steps" object, written compact by the
-# voice). A file that can't be read is no walk.
+# setup done, and by setup's own record (pai_msgs::SetupMeeting) the lamp's
+# first talk isn't over. A lamp with no such record goes by the old voice's
+# onboarding file: not written yet, or without an outcome for one of the
+# steps (its "steps" object, written compact by the voice). A file that
+# can't be read is no walk.
 walking() {
     [ -f "$1" ] || return 1
-    [ -e "$2" ] || return 0
     local text
+    if [ -e "$3" ]; then
+        text=$(head -c 65536 "$3" 2>/dev/null) || return 1
+        case "$text" in *'"ended_ms":'*) return 1 ;; '{'*) return 0 ;; esac
+        return 1
+    fi
+    [ -e "$2" ] || return 0
     text=$(head -c 65536 "$2" 2>/dev/null) || return 1
     case "$text" in *'"steps":{'*) ;; *) return 1 ;; esac
     for step in $steps; do
@@ -259,6 +269,7 @@ setup)
     expire_boots
     done_marker=${PAI_JOURNAL_SETUP_DONE:-/var/lib/pai-setup/done}
     progress=${PAI_JOURNAL_PROGRESS:-/var/lib/pai/voice/onboarding/progress.json}
+    meeting=${PAI_JOURNAL_MEETING:-/var/lib/pai-setup/meeting.json}
     from=${PAI_JOURNAL_FROM:-/var/log/journal/$(cat /etc/machine-id 2>/dev/null)}
     slot=$keep/setup
     now=$(date +%s)
@@ -272,10 +283,14 @@ setup)
             rm -f "$run"/pai-kept-setup-*.journal
             rm -rf "$slot"
             echo "lamp-journal-setup: the setup's journal kept is deleted after 72 hours" >&2
+            # The same walk isn't kept anew.
+            if walking "$done_marker" "$progress" "$meeting"; then
+                mkdir -p "$slot" && touch "$slot/.started" "$slot/.forgotten"
+            fi
             exit 0
         fi
     fi
-    if walking "$done_marker" "$progress"; then
+    if walking "$done_marker" "$progress" "$meeting"; then
         # A walk begun again (a redo, a reset) replaces the setup kept.
         if [ -e "$slot/.ended" ] || [ -e "$slot/.after" ]; then
             rm -f "$run"/pai-kept-setup-*.journal

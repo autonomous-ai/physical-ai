@@ -4,8 +4,8 @@
 //! (`one-clock`, `docs/brain-v3-acceptance.md`).
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    ActRequest, ClockStamp, ControlsState, GateAskStopRequest, GateHold, GateSenses, GateStop,
-    HoldTier, PrivacySwitch, StopBy,
+    ActRequest, ClockStamp, ControlsState, GateAskStopRequest, GateHold, GateMaySay, GateSenses,
+    GateStop, HoldTier, MaySay, PrivacySwitch, StopBy, VoiceMute,
 };
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
@@ -275,11 +275,12 @@ fn a_shut_is_said_three_times_and_an_open_twice_a_second() {
     };
     tell(true);
     assert!(said_in(false, Duration::from_millis(400)) >= 3);
-    tell(false);
-    // The controls' word is good for less than this: said again meanwhile.
-    let mut opens = said_in(true, Duration::from_millis(700));
-    tell(false);
-    opens += said_in(true, Duration::from_millis(700));
+    // Told over and over, as the controls do: it opens once it is steady.
+    let mut opens = 0;
+    for _ in 0..14 {
+        tell(false);
+        opens += said_in(true, Duration::from_millis(100));
+    }
     assert!((2..=4).contains(&opens), "{opens}");
 }
 
@@ -291,14 +292,15 @@ fn the_slide_closed_shuts_the_senses_at_once() {
     let mut took = Vec::new();
     for turn in 0..20 {
         let closed = turn % 2 == 0;
-        let now = pai_bus::monotonic_us();
         let from = Instant::now();
-        controls.publish_json(now, &slide(closed, now)).unwrap();
-        while senses
-            .recv(Duration::from_secs(2))
-            .unwrap()
-            .is_none_or(|said| said.parse::<GateSenses>().unwrap().open == closed)
-        {
+        loop {
+            // As the controls say it, every 20 ms.
+            let now = pai_bus::monotonic_us();
+            controls.publish_json(now, &slide(closed, now)).unwrap();
+            let said = senses.recv(Duration::from_millis(20)).unwrap();
+            if said.is_some_and(|said| said.parse::<GateSenses>().unwrap().open != closed) {
+                break;
+            }
             assert!(from.elapsed() < Duration::from_secs(2), "never said");
         }
         took.push(from.elapsed());
@@ -521,4 +523,175 @@ fn a_mute_asked_is_kept_across_a_gate_killed_and_lifted_only_by_asking() {
     assert_eq!(ask(false, None), kept(false));
     senses_say((true, None));
     assert_eq!(muted_says(), (false, None));
+}
+
+/// The slide against the program itself: closed, the lamp is asleep, also with a gate begun again
+/// meanwhile, which says so before it hears the controls. Opened, it is awake, whoever had put it to
+/// sleep, and also if the power went while it was closed: that sleep isn't on the disk any more.
+#[test]
+fn a_closed_slide_puts_it_to_sleep_and_opening_it_wakes_it() {
+    let root = root("gsl");
+    let state = root.path().join("state");
+    std::fs::create_dir(&state).unwrap();
+    // A hand had put it to sleep, on a gate that ran before.
+    let asleep =
+        r#"{"version":1,"muted":true,"sleep":true,"muted_by":"sleep","by":"head","at_ms":1}"#;
+    let bus = Bus::new(root.path().join("bus")).unwrap();
+    let mut mutes = bus
+        .subscribe_typed(VoiceMute::GATE_TOPIC, "test", VoiceMute::TYPE)
+        .unwrap();
+    let mut controls = bus
+        .publisher_declared(ControlsState::TOPIC, &ControlsState::declaration(), "test")
+        .unwrap();
+    let start = || {
+        Running(
+            Command::new(env!("CARGO_BIN_EXE_pai-gate"))
+                .env_clear()
+                .env("LAMPOS_CONTAINER", "1")
+                .arg("--bus-root")
+                .arg(root.path().join("bus"))
+                .arg("--state-dir")
+                .arg(&state)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        )
+    };
+    // All that is said until the lamp is `asleep`, or not, the slide being told all along.
+    let mut until = |closed: Option<bool>, asleep: bool| {
+        let (mut said, end) = (Vec::new(), Instant::now() + Duration::from_secs(20));
+        while said.last() != Some(&asleep) {
+            assert!(Instant::now() < end, "closed {closed:?}: {said:?}");
+            if let Some(closed) = closed {
+                let now = pai_bus::monotonic_us();
+                controls.publish_json(now, &slide(closed, now)).unwrap();
+            }
+            if let Some(word) = mutes.recv(Duration::from_millis(50)).unwrap() {
+                said.push(word.parse::<VoiceMute>().unwrap().asleep());
+            }
+        }
+        said
+    };
+    let first = start();
+    until(Some(false), false);
+    until(Some(true), true);
+    drop(first);
+    let second = start();
+    assert_eq!(
+        until(None, true),
+        [true],
+        "asleep before it hears the controls"
+    );
+    assert_eq!(
+        until(Some(true), true),
+        [true],
+        "never awake while it is closed"
+    );
+    until(Some(false), false);
+    drop(second);
+
+    std::fs::write(state.join("mute.json"), asleep).unwrap();
+    let _third = start();
+    until(Some(true), true);
+    let end = Instant::now() + Duration::from_secs(10);
+    while !std::fs::read_to_string(state.join("mute.json"))
+        .unwrap()
+        .contains(r#""muted":false"#)
+    {
+        assert!(Instant::now() < end, "the sleep is still on the disk");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    until(Some(false), false);
+}
+
+/// Killed and begun again, the gate asks for no quiet of its own: before it hears the controls it says
+/// nothing of what may be said, and then what stood before. A lamp put to sleep sleeps since then, so an
+/// alarm that sounds isn't ended.
+#[test]
+fn a_gate_begun_again_ends_nothing_that_is_said() {
+    let root = root("gbe");
+    let state = root.path().join("state");
+    std::fs::create_dir(&state).unwrap();
+    let bus = Bus::new(root.path().join("bus")).unwrap();
+    let mut told = bus
+        .subscribe_typed(GateMaySay::TOPIC, "test", GateMaySay::TYPE)
+        .unwrap();
+    let mut senses = bus
+        .subscribe_typed(GateSenses::TOPIC, "test", GateSenses::TYPE)
+        .unwrap();
+    let mut controls = bus
+        .publisher_declared(ControlsState::TOPIC, &ControlsState::declaration(), "test")
+        .unwrap();
+    let start = || {
+        Running(
+            Command::new(env!("CARGO_BIN_EXE_pai-gate"))
+                .env_clear()
+                .env("LAMPOS_CONTAINER", "1")
+                .arg("--bus-root")
+                .arg(root.path().join("bus"))
+                .arg("--state-dir")
+                .arg(&state)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        )
+    };
+    // The first word of what may be said, the slide being told open all along.
+    let mut first = |told: &mut Subscriber| {
+        let end = Instant::now() + Duration::from_secs(20);
+        loop {
+            assert!(Instant::now() < end, "nothing said");
+            let now = pai_bus::monotonic_us();
+            controls.publish_json(now, &slide(false, now)).unwrap();
+            if let Some(word) = told.recv(Duration::from_millis(50)).unwrap() {
+                break word.parse::<GateMaySay>().unwrap();
+            }
+        }
+    };
+    let asleep =
+        r#"{"version":1,"muted":true,"sleep":true,"muted_by":"sleep","by":"head","at_ms":1}"#;
+    for (kept, may) in [(None, MaySay::All), (Some(asleep), MaySay::Set)] {
+        if let Some(kept) = kept {
+            std::fs::write(state.join("mute.json"), kept).unwrap();
+        }
+        let gate = start();
+        let before = loop {
+            let said = first(&mut told);
+            if said.may == may {
+                break said;
+            }
+        };
+        assert_eq!(before.ends_before_us.is_some(), kept.is_some());
+        // The bus sends a word before it keeps it, and one killed in between leaves the word before it.
+        let end = Instant::now() + Duration::from_secs(20);
+        while bus
+            .latest(GateMaySay::TOPIC)
+            .unwrap()
+            .is_none_or(|last| last.parse::<GateMaySay>().unwrap() != before)
+        {
+            assert!(Instant::now() < end, "the word isn't kept");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        drop(gate);
+        // The controls' last word is good a moment longer, and a gate begun within it knows the slide at once.
+        while bus
+            .latest(ControlsState::TOPIC)
+            .unwrap()
+            .is_some_and(|last| !last.expired)
+        {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        while told.recv(Duration::from_millis(100)).unwrap().is_some() {}
+        while senses.recv(Duration::from_millis(100)).unwrap().is_some() {}
+        let _again = start();
+        // It is up, its senses shut since it knows of no slide yet.
+        let shut = senses.recv(Duration::from_secs(20)).unwrap().expect("up");
+        assert!(!shut.parse::<GateSenses>().unwrap().open);
+        assert!(told.recv(Duration::from_millis(300)).unwrap().is_none());
+        assert_eq!(first(&mut told), before);
+    }
 }

@@ -615,6 +615,8 @@ fn refusals_and_a_busy_server_answer_as_such() {
     let f = Fake::start();
     let mut s = ready(&f);
     f.knobs(|k| k.runs_status = Some(429));
+    assert!(matches!(s.send(&turn("t1", "x")), Err(Error::Full(_))));
+    f.knobs(|k| k.runs_status = Some(503));
     assert!(matches!(s.send(&turn("t1", "x")), Err(Error::NotReady(_))));
     f.knobs(|k| k.runs_status = Some(400));
     assert!(matches!(s.send(&turn("t1", "x")), Err(Error::Refused(_))));

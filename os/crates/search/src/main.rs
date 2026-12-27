@@ -98,8 +98,14 @@ impl Proxy {
     }
 }
 
+/// All that pai-cloud passes on of one search: its `COUNT` pages and `CONTENT_CHARS` of each. With three
+/// pages of 500 characters, more than two thirds of what had been fetched was thrown away, and the talk
+/// looked a second time, 2 to 3 s more, in 5 of 18 look-ups (the test lamp, 26 Dec).
+const PAGES: usize = 5;
+const PAGE_CHARS: usize = 1_000;
+
 fn results(body: &Value) -> Option<Value> {
-    let cut = |s: &str| s.trim().chars().take(500).collect::<String>();
+    let cut = |s: &str| s.trim().chars().take(PAGE_CHARS).collect::<String>();
     let items: Vec<_> = body["results"]
         .as_array()?
         .iter()
@@ -122,7 +128,7 @@ fn results(body: &Value) -> Option<Value> {
             }
             Some(told)
         })
-        .take(3)
+        .take(PAGES)
         .collect();
     Some(json!({"results": items}))
 }

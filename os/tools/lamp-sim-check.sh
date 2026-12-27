@@ -18,7 +18,8 @@ PORT=${PAI_SIM_CHECK_PORT:-${LAMP_SIM_CHECK_PORT:-$(python3 -c 'import socket; s
 # folder outside any world-writable one).
 DIR=$HOME/.lampsim-check-$$
 HOMEDIR=$DIR/home
-fail() { echo "lamp-sim-check: FAIL: $*" >&2; kill_lamp; exit 1; }
+# What the lamp itself said goes with it: a part that is away says why only there.
+fail() { echo "lamp-sim-check: FAIL: $*" >&2; tail -n 60 "$DIR/run.log" >&2; kill_lamp; exit 1; }
 kill_lamp() { [ -n "${SIM:-}" ] && kill "$SIM" 2>/dev/null; sleep 2; }
 mkdir -p "$HOMEDIR" && chmod 700 "$DIR" || exit 2
 trap 'kill_lamp; rm -rf "$DIR"' EXIT
@@ -52,13 +53,13 @@ async def main():
         assert body["known"], body
         await lamp.light("green", 3, 1500)
         await lamp.gesture("nod")
-        # The ring says what it drew a moment later.
-        for _ in range(30):
-            light = (await lamp.get("light"))["light"]
-            if light["on"] and light["colour"] == "green":
+        # The person's own light stays what it is; what the ring draws for this computer stands beside it, a moment later.
+        for _ in range(12):
+            shows = (await lamp.get("light"))["light"].get("shows") or {}
+            if shows.get("on") and shows["colour"] == "green":
                 break
             await asyncio.sleep(0.1)
-        assert light["on"] and light["colour"] == "green", light
+        assert shows.get("on") and shows["colour"] == "green", shows
 asyncio.run(main())
 PY
 echo "python round trip: ok"

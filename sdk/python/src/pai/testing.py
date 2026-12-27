@@ -1668,8 +1668,8 @@ class FakeAgent:
     ``says``), the answer
     {"task_id": "42", "store": <32-hex>} once pai-tasks confirmed it, and then the task's events
     on the bridge-made think/slow/events, which keeps none: each
-    {"task_id", "store", "state", "completion": "unverified"}, a working one with the step (the
-    lamp's own tasks/step message, without words), a finished one with its "answer" and
+    {"task_id", "store", "state", "completion": "unverified"}, a working one with the step (a
+    tool its agent took up, by name, without words), a finished one with its "answer" and
     "untrusted": true; failed and stopped may say an "error", needs_input none, and unknown ends
     the watch only with an "error"."""
 
@@ -1692,7 +1692,7 @@ class FakeAgent:
         # answer out, a RuntimeError the task's failure.
         self.ask = ask
         self._asked = itertools.count(42)
-        # Fast: at once, its steps tasks/step's (call, reply). Else as the robot's agent: queued,
+        # Fast: at once, its steps a tool's call and a reply. Else as the robot's agent: queued,
         # starting, a progress line about every second (kind progress, about), then its end.
         self.fast = bridge.fast if fast is None else fast
         self.end = end  # the final state: finished, failed, stopped, needs_input or unknown
@@ -1772,7 +1772,7 @@ class FakeAgent:
         return {"task_id": task_id, "store": store, "state": state, "completion": "unverified", **more}
 
     def _step(self, n: int, kind: str, tool: str = "", **more: Any) -> dict[str, Any]:
-        # A tasks/step message as the bus carries it (#9231): its args and result without words.
+        # A step as the bridge tells it: its args and result, where there are any, without words.
         return {
             "task": 42,
             "engine": "openclaw",

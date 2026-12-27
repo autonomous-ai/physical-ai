@@ -117,7 +117,7 @@ pub fn spans(reach: Reach) -> ([u16; crate::JOINT_COUNT], [[u16; 2]; crate::JOIN
     (pose, spans)
 }
 
-/// The fate of a look with no clear way there, as the journal and `robot/outcome` tell it.
+/// The fate of a look with no clear way there, as the journal and `act/progress` tell it.
 pub const NOT_CLEAR: &str = "dropped: it would meet the lamp or the desk";
 
 /// How many moves are kept made: a lamp aims from a few poses, so few are ever made.

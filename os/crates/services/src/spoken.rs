@@ -77,6 +77,12 @@ pub fn whole_text(code: &str, what: &str) -> bool {
     WHOLE_TEXTS.contains(&(code, what))
 }
 
+/// The one whole text a skill that came with the lamp may read: a mail, for whoever's it is and asks what
+/// it says (contract 0.328).
+pub fn lamps_own_may_read(code: &str, what: &str) -> bool {
+    (code, what) == ("gmail", "message")
+}
+
 /// Whether `what` is a read whose shape the asker writes ([`FREE_FORM`]).
 pub fn free_form(what: &str) -> bool {
     FREE_FORM.contains(&what)
@@ -132,10 +138,11 @@ pub fn skill_read_refused(code: &str, what: &str) -> Option<String> {
         .then(|| format!("{code} reads {}, not {what:?}", fixed.join(", ")))
 }
 
-/// Every service a made skill may read, in the catalogue's order.
+/// Every service a made skill may read, by its one name, in the catalogue's order.
 pub fn readable() -> Vec<&'static str> {
     catalog::SERVICES
         .iter()
+        .filter(|service| service.way_into.is_none())
         .map(|service| service.code)
         .filter(|code| not_readable(code).is_none())
         .collect()
@@ -344,7 +351,6 @@ mod tests {
                 "google_calendar",
                 "google_drive",
                 "figma",
-                "figma-api",
                 "github",
                 "linear",
                 "asana",

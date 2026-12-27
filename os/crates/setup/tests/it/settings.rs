@@ -92,12 +92,16 @@ fn a_setting_asked_for_is_kept_and_said_with_no_voice_there() {
     };
     looks(true);
     let off = ask(&bus, "watching_desk", "off").unwrap();
-    assert_eq!(off, json!({"value": "off", "changed": true}));
+    assert_eq!(
+        off,
+        json!({"value": "off", "was": "on", "changed": true, "note": pai_msgs::VoiceSetReply::DESK_OFF_NOTE})
+    );
     let took = looks(false);
     eprintln!("a no said {took:?} after its answer");
     assert!(took < Duration::from_millis(500), "{took:?}");
 
     let spanish = ask(&bus, "language", "es").unwrap();
+    assert_eq!(spanish["was"], "en");
     assert_eq!(
         (&spanish["value"], &spanish["changed"]),
         (&json!("es"), &json!(true))
@@ -107,16 +111,38 @@ fn a_setting_asked_for_is_kept_and_said_with_no_voice_there() {
     let said: SetupLanguage = said.parse().unwrap();
     assert_eq!(said.language.as_deref(), Some("es"));
     let again = ask(&bus, "language", "es").unwrap();
-    assert_eq!(again, json!({"value": "es", "changed": false}));
-    ask(&bus, "voice", "Brian").unwrap();
+    assert_eq!(again, json!({"value": "es", "was": "es", "changed": false}));
+    let chosen = ask(&bus, "voice", "Brian").unwrap();
+    assert_eq!(chosen["was"], pai_msgs::chosen_voice::of_language("es"));
+    assert_eq!(chosen["value"], "Brian");
+    assert_eq!(chosen["changed"], true);
+    let pace = ask(&bus, "speech_speed", "slow").unwrap();
+    assert_eq!(pace["was"], "normal");
+    assert_eq!(pace["value"], "slow");
+    assert_eq!(pace["changed"], true);
     let voice = pai_setup::change::beside_language(&config, "voice");
     assert_eq!(fs::read_to_string(voice).unwrap().trim(), "Brian");
     assert!(ask(&bus, "volume", "louder").is_err());
 
-    // Started anew: the no still stands.
+    // Started anew: the previous values are read back from what was kept.
     drop(program);
     let (_program, _) = start(&root);
     std::thread::sleep(Duration::from_millis(300));
     let off = ask(&bus, "watching_desk", "off").unwrap();
-    assert_eq!(off, json!({"value": "off", "changed": false}));
+    assert_eq!(
+        off,
+        json!({"value": "off", "was": "off", "changed": false, "note": pai_msgs::VoiceSetReply::DESK_OFF_NOTE})
+    );
+    let again = ask(&bus, "watching_desk", "on").unwrap();
+    assert_eq!(again["was"], "off");
+    assert_eq!(again["note"], pai_msgs::VoiceSetReply::DESK_NOTE);
+    let same = ask(&bus, "voice", "Brian").unwrap();
+    assert_eq!(
+        same,
+        json!({"value": "Brian", "was": "Brian", "changed": false})
+    );
+    let normal = ask(&bus, "speech_speed", "normal").unwrap();
+    assert_eq!(normal["was"], "slow");
+    assert_eq!(normal["value"], "normal");
+    assert_eq!(normal["changed"], true);
 }

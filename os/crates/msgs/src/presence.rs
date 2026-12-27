@@ -1,6 +1,7 @@
 //! Whether anyone is at the lamp (`room/presence`, #1677,
-//! `docs/presence.md`): a face the eyes saw or a voice the lamp heard
-//! lately, or nobody, and for how long. One signal for every reader, the
+//! `docs/presence.md`): a face the eyes saw lately, or nobody, and for how
+//! long. Sight alone: who said something to the lamp from out of its picture
+//! `pai-world` adds, in `world/state`'s `here`. One signal for every reader, the
 //! light going out when nobody is there among them (Messages, #1673, was to
 //! read it too, to send news to the app instead of into an empty room, and
 //! was built without it: it reads none). Two readings of the same
@@ -24,12 +25,12 @@ use std::time::Duration;
 /// A reader treats no fresh value as not known, never as nobody.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoomPresence {
-    /// A face was seen, or a voice heard, within
+    /// A face was seen within
     /// [`RoomPresence::SOMEONE_WITHIN_S`], or a sure body in view held them
     /// since; but nobody sooner once the eyes' body runs have looked and
     /// found nobody to hold: 3.5 s after a face that left with no body seen
     /// after it, [`RoomPresence::NOW_WITHIN_S`] after a body seen after the
-    /// face or a voice, and not before the 20 s after a body that held them
+    /// face, and not before the 20 s after a body that held them
     /// alone for 3 s (head down, turned away) or in a dark picture (16 and 18 Dec,
     /// `docs/presence.md`, "A room seen empty ends the pause"). A reader that
     /// acts on a leaving takes nobody only once `nobody_s` is 20 or more after
@@ -42,11 +43,17 @@ pub struct RoomPresence {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub someone_now: Option<bool>,
     /// How long nobody has been at the lamp, in whole seconds: since the
-    /// last face seen, voice heard or sure body holding them, or, with no
-    /// face or voice since the eyes began looking, since they began. 0 while
+    /// last face seen or sure body holding them, or, with no
+    /// face since the eyes began looking, since they began. 0 while
     /// someone is there.
     pub nobody_s: u32,
-    /// Most recent sign of someone present, a face or a voice. Absent when nobody is
+    /// The eyes have looked at the place itself since, in enough light, and there is no body in it
+    /// (contract 0.390). Without it nobody can be said to have gone: `someone` is false too for whoever
+    /// sleeps at the desk with their face down, once their body has held them as long as one does. It
+    /// stands until a face is seen or it grows dark.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub seen_empty: bool,
+    /// What showed them: a face. A voice, from an older eyes' message alone. Absent when nobody is
     /// present or on older messages.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<SeenBy>,
@@ -71,8 +78,7 @@ impl RoomPresence {
     /// one late message never reads as not known.
     pub const LASTS: Duration = Duration::from_secs(3);
     /// A face lost or a voice gone quiet for less than this is someone who
-    /// looked away or paused, not someone who left: the voice's Arrival
-    /// forgives the same 20 s (`crates/voice/src/speak_up.rs`).
+    /// looked away or paused, not someone who left.
     pub const SOMEONE_WITHIN_S: u32 = 20;
     /// `someone_now`'s window: a face or voice within this long is someone
     /// at the lamp now. Past it, nobody is seen now, though `someone` may
@@ -83,6 +89,10 @@ impl RoomPresence {
     /// `lampos-rows-10725`: `offline/presence-baseline.txt`, "face sure 0.70
     /// or 0.10 tall, 5 s"; `offline/presence-sources.txt`, part A).
     pub const NOW_WITHIN_S: u32 = 5;
+    /// A sure body holds somebody at most this long after what showed them, their face or their
+    /// voice: a coat on a chair, or a poster, is not someone all night. Nor is what lies on the lamp's
+    /// pads for longer without moving, a cap or a cloth, a hand.
+    pub const BODY_HOLDS_AT_MOST: Duration = Duration::from_secs(600);
 
     /// The newest replaces the one before, once a second, each good for
     /// three.

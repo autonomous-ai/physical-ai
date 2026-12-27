@@ -588,3 +588,23 @@ def test_without_keep_connected_an_app_fails_at_pai_controls_restart():
                 assert failed.value.code == "closed"
 
     run(go())
+
+
+def test_answer_logs_field_reasons_but_not_the_apps_values(caplog, monkeypatch):
+    async def go():
+        async with FakeLamp(app=True, app_name="lessons") as fake:
+            async with await Lamp.connect_app(path=fake.app_path) as lamp:
+                async def answer(self, op, **fields):
+                    assert op == "app.answer"
+                    if fields["result"]["note"]:
+                        return {"taken": True, "left_out": {"note": "over 200 characters"}}
+                    return {"taken": True}
+
+                monkeypatch.setattr(Lamp, "request", answer)
+                assert await lamp.answer("c", {"note": "private" * 31})
+                assert await lamp.answer("c", {"note": ""})
+
+    run(go())
+    lines = [line for line in caplog.messages if "app.answer left_out" in line]
+    assert len(lines) == 1 and "note" in lines[0] and "over 200 characters" in lines[0]
+    assert "private" not in lines[0]

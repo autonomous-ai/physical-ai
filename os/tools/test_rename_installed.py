@@ -92,7 +92,7 @@ class Rewrite(unittest.TestCase):
                 result = replay.rewrite(path, old)
                 self.assertEqual(json.loads(result), expected)
                 self.assertEqual(replay.rewrite(path, result), result)
-                if (tool["ROOT"] / "os/deploy/product/pai-voice.service").exists():
+                if (tool["ROOT"] / "os/crates/voice/pai-voice.service").exists():
                     live = json.loads((tool["ROOT"] / path).read_text())
                     if field:
                         self.assertEqual(live[field], expected[field])

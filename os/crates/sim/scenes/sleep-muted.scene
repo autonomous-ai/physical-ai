@@ -1,6 +1,6 @@
 # Awake and asleep, one rule (PM 08:09, #12464): muted is not asleep. Someone sits in view and the lamp is muted at 0:20;
 # with them there it must stay awake, and the stream must go on stepping through the two muted minutes. `mute` is the
-# voice's mute (`voice/mute`), as a long press of the button gives it. Run it with `pai-sim run DIR --brain`, at ten times.
+# person's mute (`gate/muted`), asked of the gate as the button asks it. Run it with `pai-sim run DIR --brain`, at ten times.
 0:05 arrive
 0:08 sit
 0:20 mute

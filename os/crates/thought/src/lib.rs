@@ -3,19 +3,25 @@
 //! and on the clock while awake; each step's record published on `thought/step`
 //! (`docs/thought.md`).
 pub mod back;
+pub mod curious;
 pub mod day;
 mod day_rows;
 pub mod describe;
 pub mod feeling;
 pub mod find;
+pub mod fits;
 pub mod glimpse;
+pub mod handover;
+pub mod linked;
 pub mod lookup;
 pub mod moment;
+pub mod once;
 pub mod people;
 pub mod record;
 pub mod seen;
 pub mod stops;
 pub mod stream;
+mod taken;
 pub mod thinking;
 pub mod who;
 

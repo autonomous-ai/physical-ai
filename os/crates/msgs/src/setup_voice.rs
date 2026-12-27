@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 /// The voice the lamp speaks in.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SetupVoice {
+    /// The kept speaking pace, when the selected voice takes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed: Option<String>,
     /// Its name; none for a voice of the person's own whose name only their service knows.
     pub voice: Option<String>,
     /// Whose voice it is when it is the person's own: the service, as they read its name.
@@ -25,6 +28,13 @@ impl SetupVoice {
     }
 
     pub fn check(&self) -> Result<(), crate::Invalid> {
+        if self
+            .speed
+            .as_deref()
+            .is_some_and(|s| !crate::SPEECH_SPEEDS.contains(&s))
+        {
+            return crate::invalid("unknown speech speed".into());
+        }
         let named = |name: &Option<String>| {
             name.as_deref().is_none_or(|name| {
                 (1..=64).contains(&name.len()) && !name.chars().any(char::is_control)
@@ -50,6 +60,7 @@ mod tests {
     #[test]
     fn a_voice_has_a_name_or_its_service_and_is_declared() {
         let said = |voice: Option<&str>, own: Option<&str>| SetupVoice {
+            speed: None,
             voice: voice.map(str::to_owned),
             own: own.map(str::to_owned),
         };

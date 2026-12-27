@@ -1,6 +1,6 @@
 //! Short, deadline-bound calls on two declared event topics.
 //!
-//! Use the same nonempty call_id for retries of one write. The last 128
+//! A new call takes a new id ([`call_id`]); a retry of one write keeps its own. The last 128
 //! outcomes live in this server process, keyed by caller unit, uid and id.
 //! A restart or eviction ends that guarantee. Keep the Request for deferred
 //! work and pass it back to the same server. Poll the server via AsFd.
@@ -141,6 +141,27 @@ impl Protocol {
             answer,
         })
     }
+}
+
+/// An id for a new call of `caller`'s that no other call has, this start's or an earlier one's: a
+/// server gives an id it knows the answer it gave before. A retry of one write keeps its id.
+pub fn call_id(caller: &str) -> String {
+    use std::sync::{
+        OnceLock,
+        atomic::{AtomicU64, Ordering},
+    };
+    static STARTED: OnceLock<u128> = OnceLock::new();
+    static CALLS: AtomicU64 = AtomicU64::new(0);
+    let started = STARTED.get_or_init(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos())
+    });
+    format!(
+        "{caller}.{}.{started}.{}",
+        std::process::id(),
+        CALLS.fetch_add(1, Ordering::Relaxed)
+    )
 }
 
 /// How often [`Client::call_while`] reads whether its call is still wanted.
@@ -642,6 +663,8 @@ pub struct Server {
     fixture: Option<Caller>,
     pending: Vec<Pending>,
     kept: VecDeque<(Key, Outcome)>,
+    /// When a private service's callers were last looked through, by their folder's own time.
+    callers_changed: Option<(i64, i64)>,
 }
 
 impl AsFd for Server {
@@ -729,6 +752,8 @@ impl Server {
         private: bool,
     ) -> io::Result<Self> {
         let p = Protocol::new(name, ty)?;
+        // Who watches the receipts is looked for as on any topic, and told of no caller's wait.
+        let watched = bus.clone();
         let bus = bus.clone().rescan_every(Duration::ZERO);
         let replies = bus.publisher_declared(&p.reply, &p.answer, source)?;
         crate::declare::write(
@@ -740,7 +765,7 @@ impl Server {
             bus.directory_mode,
         )?;
         let done = if private {
-            Some(bus.publisher_declared(
+            Some(watched.publisher_declared(
                 &format!("{name}/done"),
                 &Declaration::new("pai_msgs/ServiceDone", 1, Kind::Event),
                 source,
@@ -780,6 +805,7 @@ impl Server {
             fixture: None,
             pending: Vec::new(),
             kept: VecDeque::new(),
+            callers_changed: None,
         })
     }
 
@@ -851,22 +877,25 @@ impl Server {
         // it, if it names it, and that part is listed by unit and user.
         // Its request then says that unit, as a lamp's kernel would: a server
         // that judges an ask by its caller's unit (`body/move`) judges the
-        // same here.
+        // same here. One that stands in for several parts is each of them, as
+        // for a topic's reader ([`crate::writers`]).
         #[cfg(feature = "sim-paths")]
         let (allowed, kernel) = {
             let mut kernel = kernel;
-            let part = kernel
-                .as_ref()
-                .filter(|_| !allowed)
-                .and_then(|caller| crate::sim_units::named(self.bus.root(), caller.pid))
-                .filter(|(unit, user)| {
-                    self.named
-                        .iter()
-                        .any(|(listed, as_user)| listed == unit && as_user == user)
-                });
+            let part = kernel.as_ref().filter(|_| !allowed).and_then(|caller| {
+                let (root, pid) = (self.bus.root(), caller.pid);
+                let first = crate::sim_units::named(root, pid);
+                let is = |unit: &str, user: &str| {
+                    first
+                        .as_ref()
+                        .is_some_and(|(its, as_user)| its == unit && as_user == user)
+                        || crate::sim_units::stands_for(root, pid, unit, user)
+                };
+                self.named.iter().find(|(unit, user)| is(unit, user))
+            });
             let named = part.is_some();
             if let (Some(caller), Some((unit, _))) = (&mut kernel, part) {
-                caller.unit = Some(unit);
+                caller.unit = Some((*unit).to_owned());
             }
             (allowed || named, kernel)
         };
@@ -876,6 +905,17 @@ impl Server {
             };
             let path = self.bus.root().join(self.replies.topic()).join("subs");
             let dir = Held::open(self.bus.root(), &path)?;
+            // Each answer here goes straight to its caller, so no publish looks through the readers.
+            // A caller that was killed leaves its socket: cleared once somebody has come or gone since.
+            if self.callers_changed.is_none() || dir.changed_at().ok() != self.callers_changed {
+                self.callers_changed = dir.changed().ok().flatten();
+                // Only the finished name: a caller that comes binds another first.
+                for (left, _) in dir.names().unwrap_or_default() {
+                    if left.ends_with(".sock") {
+                        crate::subscribe::cleared_at(&dir, &left);
+                    }
+                }
+            }
             let name = reply_name(pid, &header.boot);
             let target = socket()?;
             let Ok(id) = dir.connect(&target, &name) else {
@@ -1074,6 +1114,10 @@ impl Server {
             let sent = self.replies.directed(at, &payload, false, |bytes| {
                 crate::attach::send(target, bytes, file).map(|_| ())
             });
+            // For whoever watches alone: with nobody there, nothing is made and nothing said.
+            if !done.listened_to() {
+                return sent.map(|_| ());
+            }
             // Never copy error text, ids or application data into receipts.
             let status = match (&sent, result) {
                 (Err(_), _) => "dropped",

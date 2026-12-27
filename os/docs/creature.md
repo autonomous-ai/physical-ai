@@ -123,9 +123,9 @@ is released or the reader has failed.
 | "Hey Lamp" or "Lamp, ..." | Turns to you (to your face if it sees one), the eye's arc points at you, answers | Now; bare "Lamp" #694 |
 | A conversation | Nods in your pauses, looks away while thinking, back before its first word, eye pulses with its voice | Now |
 | You talk over it | Stops and listens | Now for sentences (6 of 10 played), weak for one word; tonight's work |
-| Two people talk near it | Stays out | Now. A glance at whoever laughs was dropped (the lead on #1711, 21 Oct: the owner never asked for it); `skills/laugh-glance` stays parked and off |
+| Two people talk near it | Stays out | Now. Whether it does something at a laugh the thinking decides ([thought.md](thought.md#what-happens-at-the-desk)) |
 | A bang, something dropped | One startled glance, then lets it go; the next ones get nothing | Now when awake; resting #710 |
-| Music | Once, a slight sway when music has played a while, only if it is not working with you | A core skill, `skills/music-sway` on `ears/classes` (#1669), its bar kept from lamp-52e6 (#2475). On in the product since #5770, with the product's ears scoring room sounds with our own YAMNet conversion, released with the update (#6232, sound-events.md) |
+| Music | Moves along with it now and then, in its style | The thinking hears that music plays and which of four styles it may be, and picks the act ([thought.md](thought.md#what-happens-at-the-desk)) |
 | A long silence | Breathing eye, tiny shifts of weight; slower by day, and asleep after 15 minutes with nobody seen or heard ([thought.md](thought.md)) | Rest clip now; sleep to build |
 | You smile, sound glad or lively, or seem low | Glad: a small lift of the head and a warm breath at your light's level; lively: the same lift, quicker; low: a small, slow lowering and its light a shade warmer and dimmer, keeping you quiet company. Once, small, never while talking, over your work, asleep or at night | Built: `pai-expression` shows it in the head and the light together as it begins ([alive.md](alive.md#the-feeling-in-the-head-and-the-ring)). The bigger move after a talk is `skills/feelings` (#3691), installed off. Both on Mood's `felt`; neither has had its lamp check |
 
@@ -135,7 +135,7 @@ is released or the reader has failed.
 |---|---|---|
 | Someone sits down | Looks up, eye brightens; a person it knows gets a word now and then ("you're back"), a stranger a glance | Faces now; who it knows to build |
 | You look at it | Looks back; the eye opens | To build |
-| You leave | Watches you go a moment, settles | Built: `skills/watch-you-leave` (#1669 (e)), a small base turn toward the side the sitter left by, held about 2 s; on in the product since #2834, with the eyes' `PAI_ACTIVITY`; its lamp row, someone at the arm after a full update, is still owed |
+| You leave | Watches you go a moment, settles | Built: the thinking is told that they left and looks after them ([thought.md](thought.md#what-happens-at-the-desk)) |
 | You have been working long without a break | Once in a while, a stretch of its own, as an invitation, never a lecture | Optional since #10603, `skills/stretch-break`. Since #2834 the product's eyes say `room/activity`, so it also waits while a head is down and lets that sitting's stretch go if they don't look up within ten minutes |
 
 ### The air and the day

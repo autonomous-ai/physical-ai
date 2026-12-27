@@ -28,7 +28,7 @@
 //!   [`Config::grace`]; the run ends aborted (confirmed) once the process
 //!   is gone, as Hermes's `cancelled`.
 //! - At most [`Config::max_runs`] runs at once; another send is
-//!   [`Error::NotReady`] until one ends, as Hermes's server's 429.
+//!   [`Error::Full`] until one ends, as Hermes's server's 429.
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
@@ -304,7 +304,7 @@ impl AgentSession for Session {
         self.ready(Duration::ZERO)?;
         let open = self.shared.lock().running().len();
         if open >= self.cfg.max_runs {
-            return Err(Error::NotReady(format!(
+            return Err(Error::Full(format!(
                 "{open} runs already, the most at once"
             )));
         }

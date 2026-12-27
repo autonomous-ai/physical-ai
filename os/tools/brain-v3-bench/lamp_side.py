@@ -26,6 +26,10 @@ import subprocess
 import sys
 import time
 
+if "ends_beside" not in globals():  # on a lamp it stands in front of this script (`side_code`)
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    from act_ends import ends_beside
+
 HOME = "/var/lib/pai-bench"
 VOICE, ACTIONS, SKILLS = "pai-voice.service", "pai-actions.service", "pai-skills.service"
 NAME = "pai-name.service"
@@ -69,7 +73,7 @@ CARRY_SAY_MS = 45000
 REMINDER_ACTS = {"set_reminder", "set_timer"}
 # The topics whose payloads the verdicts read. Of every other topic only who sent on it is kept, so a
 # pass's recording (about 0.3 MB a second on lamp-dbda) is not all held in the lamp's memory.
-READ_TOPICS = {"body/posture", "hearing/line", "light/state", "mind/decision", "robot/outcome", "schedule/due",
+READ_TOPICS = {"body/posture", "hearing/line", "light/state", "mind/decision", "robot/outcome", "act/progress", "schedule/due",
                "skills/impulses", "voice/heard", "voice/said"}
 # record-all stops for good at its size limit, 64 MiB unless told: lamp-dbda reached that in 212 s, before a
 # live pass's look and task. So the limit follows the round's length, well over that rate, within the disk.
@@ -139,6 +143,9 @@ def read_recording(lines):
         if topic == "voice/said" and isinstance(payload, dict):
             payload["_by"] = source  # the bus name that said it: which program, never words
         out.messages.append((ms, topic, payload))
+    # An end told on act/progress alone (contract 0.336).
+    for place, end in ends_beside([(topic, payload) for _, topic, payload in out.messages]):
+        out.messages.append((out.messages[place][0], "robot/outcome", end))
     out.messages.sort(key=lambda m: m[0])
     return out
 
@@ -452,18 +459,19 @@ def task_chain(messages, lines, heard, start_ms, end_ms, voice_asked):
     decisions = set()
     for line in lines or {None}:
         decisions |= decisions_on(messages, line, start_ms, end_ms)
-    asks, ended = [], None
+    # A decision is told again as it acts and as its words are over, each time with all its acts: the last one counts.
+    asked, ended = {}, None
     for ms, t, pl in messages:
         if not start_ms <= ms < end_ms:
             continue
         if t == "mind/decision" and pl.get("id") in decisions:
-            asks += [[a.get("verb"), a.get("setting")] for a in pl.get("acts") or [] if a.get("actor") == "tasks"]
+            asked[pl["id"]] = [[a.get("verb"), a.get("setting")] for a in pl.get("acts") or [] if a.get("actor") == "tasks"]
         elif t == "robot/outcome" and pl.get("who") == "tasks" and act_name(pl.get("what"))[0] in TASK_STARTS:
             ask = re.fullmatch(r"(.+)-a\d+", pl.get("ask") or "")
             mine = (ask and ask.group(1) in decisions) or (pl.get("cause") and pl["cause"] in lines)
             if (mine or (voice_asked and not pl.get("cause"))) and not (ended and ended[0] == "did"):
                 ended = [pl.get("outcome"), pl.get("why")]
-    return asks, ended
+    return [ask for asks in asked.values() for ask in asks], ended
 
 
 def light_changed(messages, start_ms, end_ms):

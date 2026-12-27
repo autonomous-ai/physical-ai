@@ -1,9 +1,10 @@
-//! How the lamp's own acts go (`act/progress`, `docs/brain-v3-contract.md`): the part that does an act
+//! What becomes of each ask (`act/progress`, `docs/brain-v3-contract.md`): the part that does it
 //! tells that it started, where it lasts, and its end, once. `pai-act` tells what no part can: that one
-//! waits, and the end of one it never gave on. It takes the place of `robot/outcome`, whose readers
-//! move to it one by one; until then each end is told on both, made here from the one, so the two can't
-//! come to differ.
-use crate::{Actor, Declaration, Invalid, Kind, OutcomeFrom, RobotOutcome, Undone, Went};
+//! waits, and the end of one it never gave on. An end is told here and nowhere else; in the code it is
+//! a [`RobotOutcome`], which [`ActProgress::of`] and [`ActProgress::end`] turn into it and back.
+use crate::{
+    Actor, Change, Declaration, Effect, Invalid, Kind, OutcomeFrom, RobotOutcome, Undone, Went,
+};
 use serde::{Deserialize, Serialize};
 
 /// How an act stands.
@@ -34,6 +35,28 @@ pub enum ActSort {
     /// Of a timer, a reminder or an alarm: set, moved or ended.
     Timer,
     Setting,
+    /// A skill's run on the robot.
+    Skill,
+    /// Work asked of an agent: that it was handed over, stopped or signed in to. How the work itself
+    /// stands is `tasks/progress`.
+    Work,
+}
+
+impl ActSort {
+    /// What the part `who` does. None for an app: its tool is a question, whose answer (`apps/called`) is
+    /// its end.
+    pub fn of(who: Actor) -> Option<Self> {
+        Some(match who {
+            Actor::Voice => Self::Speech,
+            Actor::Body => Self::Move,
+            Actor::Light => Self::Light,
+            Actor::Schedule => Self::Timer,
+            Actor::Actions => Self::Setting,
+            Actor::Skills => Self::Skill,
+            Actor::Tasks => Self::Work,
+            Actor::Apps => return None,
+        })
+    }
 }
 
 fn yes() -> bool {
@@ -68,6 +91,13 @@ pub struct ActProgress {
     /// Of speech: how many of its characters were played to their end, spaces left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard: Option<u32>,
+    /// Of one that was done: what it changed (0.420). Absent when its part doesn't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect: Option<Effect>,
+    /// Each thing it was about, before and after, where its part says so. Of one that failed too: a switch that
+    /// couldn't be saved has moved all the same.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<Change>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
     /// Who ended it, or had the turn.
@@ -92,62 +122,64 @@ impl ActProgress {
     pub const TYPE: &str = "pai_msgs/ActProgress";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "act/progress";
-    /// The parts that do the acts, `pai-act`, and `pai-world` for the voice's lines and the receipts it
-    /// still turns into ends, as the kernel names them.
+    /// The parts that do the acts and `pai-act`, as the kernel names them. Nobody tells an end for another.
     pub const WRITERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new("pai-body.service", "pai"),
         pai_bus::Writer::new("pai-light.service", "pai"),
         pai_bus::Writer::new("pai-voice.service", "root"),
-        pai_bus::Writer::new("pai-actions.service", "pai"),
+        pai_bus::Writer::new("pai-speak.service", "pai"),
+        // The volume is a setting it does itself.
+        pai_bus::Writer::new("pai-sound.service", "pai"),
         pai_bus::Writer::new("pai-schedule.service", "pai"),
+        pai_bus::Writer::new("pai-skills.service", "pai"),
+        pai_bus::Writer::new("pai-tasks.service", "pai"),
         pai_bus::Writer::new("pai-act.service", "pai"),
-        pai_bus::Writer::new("pai-world.service", "pai"),
     ];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }
 
-    /// The act `id` of the part `who` waits: taken at `at_us`, and can't go yet. None as [`Self::started`].
-    pub fn waits(ask: (&str, Option<&str>), who: Actor, what: String, at_us: u64) -> Option<Self> {
-        Some(Self {
+    /// The act `id` waits: taken at `at_us`, and can't go yet.
+    pub fn waits(ask: (&str, Option<&str>), kind: ActSort, what: String, at_us: u64) -> Self {
+        Self {
             status: ActStatus::Waits,
             began: false,
-            ..Self::started(ask, who, what, at_us, 0)?
-        })
+            ..Self::started(ask, kind, what, at_us, 0)
+        }
     }
 
-    /// The act `id` of the part `who` started at `at_us`, asked for `took_ms` before. None for a part
-    /// whose own is no act.
+    /// The act `id` started at `at_us`, asked for `took_ms` before.
     pub fn started(
         (id, cause): (&str, Option<&str>),
-        who: Actor,
+        kind: ActSort,
         what: String,
         at_us: u64,
         took_ms: u64,
-    ) -> Option<Self> {
-        let end = RobotOutcome {
-            ask: id.to_owned(),
-            cause: cause.map(str::to_owned),
-            who,
+    ) -> Self {
+        Self {
+            id: id.to_owned(),
+            status: ActStatus::Started,
+            kind,
             what,
-            outcome: Went::Did,
+            cause: cause.map(str::to_owned),
+            asked_by: None,
+            from: None,
+            task: None,
+            heard: None,
+            effect: None,
+            changes: Vec::new(),
             why: None,
             by: None,
             by_ask: None,
-            from: None,
+            began: true,
+            undone: Vec::new(),
             at_us,
             took_ms,
-            undone: Vec::new(),
-            heard: None,
-        };
-        Some(Self {
-            status: ActStatus::Started,
-            ..Self::of(&end)?
-        })
+        }
     }
 
-    /// The act's end as `robot/outcome` tells it; none while it waits or goes on.
+    /// The act's end; none while it waits or goes on.
     pub fn end(&self) -> Option<RobotOutcome> {
         let outcome = match self.status {
             ActStatus::Waits | ActStatus::Started => return None,
@@ -165,9 +197,13 @@ impl ActProgress {
                 ActSort::Light => Actor::Light,
                 ActSort::Timer => Actor::Schedule,
                 ActSort::Setting => Actor::Actions,
+                ActSort::Skill => Actor::Skills,
+                ActSort::Work => Actor::Tasks,
             },
             what: self.what.clone(),
             outcome,
+            effect: self.effect,
+            changes: self.changes.clone(),
             why: self.why.clone(),
             by: self.by.clone(),
             by_ask: self.by_ask.clone(),
@@ -179,17 +215,9 @@ impl ActProgress {
         })
     }
 
-    /// The same end, as this topic tells it. None for a skill's run and for work, which are no act
-    /// (`tasks/progress` tells them), and for an app's tool, which answers its caller.
+    /// The same end, as this topic tells it. None of an app's ([`ActSort::of`]).
     pub fn of(end: &RobotOutcome) -> Option<Self> {
-        let kind = match end.who {
-            Actor::Voice => ActSort::Speech,
-            Actor::Body => ActSort::Move,
-            Actor::Light => ActSort::Light,
-            Actor::Schedule => ActSort::Timer,
-            Actor::Actions => ActSort::Setting,
-            Actor::Skills | Actor::Tasks | Actor::Apps => return None,
-        };
+        let kind = ActSort::of(end.who)?;
         let status = match end.outcome {
             Went::Did => ActStatus::Done,
             Went::Failed => ActStatus::Failed,
@@ -205,6 +233,8 @@ impl ActProgress {
             from: end.from,
             task: None,
             heard: end.heard,
+            effect: end.effect,
+            changes: end.changes.clone(),
             why: end.why.clone(),
             by: end.by.clone(),
             by_ask: end.by_ask.clone(),
@@ -233,6 +263,9 @@ impl ActProgress {
         if self.heard.is_some() && self.kind != ActSort::Speech {
             return invalid("only speech is heard");
         }
+        if self.effect.is_some() && self.status != ActStatus::Done {
+            return invalid("only an act that was done says what it changed");
+        }
         if let Some(asked_by) = &self.asked_by {
             crate::check_id("asked_by", asked_by)?;
         }
@@ -245,6 +278,8 @@ impl ActProgress {
             who: Actor::Voice,
             what: self.what.clone(),
             outcome,
+            effect: self.effect,
+            changes: self.changes.clone(),
             why: self.why.clone(),
             by: self.by.clone(),
             by_ask: self.by_ask.clone(),
@@ -255,5 +290,32 @@ impl ActProgress {
             heard: self.heard,
         }
         .check()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `pai-world` takes a line's start and the volume's end from the programs that say and do them, by
+    /// their units' names and users.
+    #[test]
+    fn the_programs_that_speak_and_set_the_volume_are_named_as_their_units_have_them() {
+        for (name, unit) in [
+            (
+                "pai-speak.service",
+                include_str!("../../../deploy/product/pai-speak.service"),
+            ),
+            (
+                "pai-sound.service",
+                include_str!("../../../deploy/product/pai-sound.service"),
+            ),
+        ] {
+            let user = unit.lines().find_map(|line| line.strip_prefix("User="));
+            let mut writers = ActProgress::WRITERS.iter();
+            let does = writers.find(|writer| writer.unit == name);
+            assert_eq!(does.map(|writer| writer.user), user, "{name}");
+            assert!(user.is_some());
+        }
     }
 }

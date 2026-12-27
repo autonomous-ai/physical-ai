@@ -928,7 +928,7 @@
       "pattern": "^[a-z][a-z0-9_-]{0,63}$"
     },
     "sound.upload": {
-      "description": "One part of a clip of this computer's own, sent in order from part 0: a WAV of 16-bit mono PCM at 24 kHz, at most 30 s, no sample past -12 dBFS and no 10 ms past -30 dBFS RMS (the voice's own bound). Each part's answer carries got; the last part's carries sound, once the clip is checked and kept, over one of the same name. A computer keeps at most 64 clips and 20 MB (hello's limits.sounds); a revoke deletes them.",
+      "description": "One part of a clip of this computer's own, sent in order from part 0: a WAV of 16-bit mono PCM at 24 kHz, at most 30 s, no sample past -12 dBFS and no 10 ms past -20 dBFS RMS (the voice's own bound). Each part's answer carries got; the last part's carries sound, once the clip is checked and kept, over one of the same name. A computer keeps at most 64 clips and 20 MB (hello's limits.sounds); a revoke deletes them.",
       "type": "object",
       "properties": {
         "id": {
@@ -2325,6 +2325,14 @@
             },
             "clip_max_bytes": {
               "type": "integer"
+            },
+            "loudest_dbfs": {
+              "description": "No 10 ms of a clip is louder than this, as RMS. A lamp that doesn't say it takes -30 at most.",
+              "type": "number"
+            },
+            "peak_dbfs": {
+              "description": "No sample of a clip is past this. A lamp that doesn't say it takes -12 at most.",
+              "type": "number"
             },
             "part_max_chars": {
               "type": "integer"
@@ -3864,19 +3872,17 @@
       "additionalProperties": false
     },
     "service_grant": {
-      "description": "A linked service's grant, a skill run's alone (on the control socket, from the owner's yes; never a paired computer's): <code>-read reads it, <code>-write prepares a write the person's spoken yes sends. The codes are lamp-services' (gmail covers gmail-app, figma covers figma-api).",
+      "description": "A linked service's grant, a skill run's alone (on the control socket, from the owner's yes; never a paired computer's): <code>-read reads it, <code>-write prepares a write the person's spoken yes sends. The codes are lamp-services', one for each service, whichever way the person signed in.",
       "type": "string",
       "pattern": "^(gmail|google_calendar|google_drive|figma|github|linear|asana|ahrefs|facebook|grokbot|slack|mondaydotcom|hubspot|amplitude|notion)-(read|write)$"
     },
     "service_code": {
-      "description": "A linked service's code, as lamp-services' catalog has it.",
+      "description": "A linked service's one name, as lamp-services' catalog has it.",
       "enum": [
         "gmail",
-        "gmail-app",
         "google_calendar",
         "google_drive",
         "figma",
-        "figma-api",
         "github",
         "linear",
         "asana",

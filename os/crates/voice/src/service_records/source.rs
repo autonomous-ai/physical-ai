@@ -439,6 +439,3 @@ pub fn run(
     );
     (told, true)
 }
-
-#[cfg(test)]
-mod tests;

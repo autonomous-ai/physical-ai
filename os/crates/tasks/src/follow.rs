@@ -222,8 +222,10 @@ impl Follows {
             .name("tasks-follow".into())
             .spawn(move || {
                 let events = sender.clone();
-                let end = lane.watch(&machine, &agent, &flag, &mut |event| {
-                    let _ = events.send((id, number, Note::Event(event)));
+                let end = crate::agent_steps::of_task(id, || {
+                    lane.watch(&machine, &agent, &flag, &mut |event| {
+                        let _ = events.send((id, number, Note::Event(event)));
+                    })
                 });
                 let _ = sender.send((id, number, Note::End(end)));
             });

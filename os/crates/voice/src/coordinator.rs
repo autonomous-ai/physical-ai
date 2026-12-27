@@ -105,7 +105,7 @@ const DIAGNOSTIC_SHUTDOWN_GRACE: Duration = Duration::from_millis(750);
 /// The workers' shared grace on a stop without audio diagnostics, as `serve`
 /// always runs. A worker not gone by then is killed and reaped.
 const SHUTDOWN_GRACE: Duration = Duration::from_millis(300);
-/// `TimeoutStopSec` of `deploy/product/pai-voice.service`: systemd kills
+/// `TimeoutStopSec` of `crates/voice/pai-voice.service`: systemd kills
 /// what is left of the voice this long after its SIGTERM. Checked against
 /// the unit by a test.
 #[cfg(test)]
@@ -4513,7 +4513,7 @@ thread_local! {
     /// `TEST_CAMERA_FOLLOWS_EYES`: the process's environment is shared.
     static TEST_SIMPLE_CALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's lamp's name heard at the start of this many of the
-    /// next lines begun offline, as `name/rising` would tell it (#9697
+    /// next lines begun offline, as `name/heard` would tell it (#9697
     /// c7650733667): the loop reads hearings only from the bus.
     static TEST_NAMED_LINES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     /// A loop test's room busy with other people's talk, for the busy-room
@@ -4895,16 +4895,7 @@ fn conversation_with_gate_inner(
     // audio is what follows them, a wait cue or the down line before them
     // being no answer (`AnswerAudio`).
     let mut answer_audio = AnswerAudio::default();
-    // Each answer's wait, for the opt-in report counters (#6256 F8).
-    let mut turn_time_out = crate::turn_time_out::TurnTimeOut::from_environment();
     leases.keep(rig, owner, &mut stalls)?;
-    // A face added from a photo, asked about once at the lamp
-    // (`PAI_PHOTO_FACES=on`, #1968): the eyes on the bus, and when they
-    // were last asked whether one is here.
-    let photo_faces = (lifetime.continuous() && crate::photo_faces::on())
-        .then(crate::eyes_bus::from_environment)
-        .flatten()
-        .map(crate::photo_faces::Watch::start);
     // Whether someone is at the lamp, when the eyes keep a presence file
     // for it: for a reminder or news that waits for a person, and who a
     // skill's note is told is there. The hello on an arrival is Welcome
@@ -5063,8 +5054,9 @@ fn conversation_with_gate_inner(
     let mut rising_in = rig
         .call_wait_blocks
         .is_some()
-        .then(|| crate::bus_out::NameIn::from_environment_on(pai_msgs::NameHeard::RISING_TOPIC))
-        .flatten();
+        .then(crate::bus_out::NameIn::from_environment)
+        .flatten()
+        .map(crate::bus_out::NameIn::rising);
     leases.keep(rig, owner, &mut stalls)?;
     // A pause said over the lamp, as `pai-call` judged it.
     let mut pauses = crate::pause_in::PauseIn::from_environment();
@@ -5107,8 +5099,9 @@ fn conversation_with_gate_inner(
     let mut asker_shadow: Option<(u64, u64, u64)> = None;
     let mut asker_named = asker_first
         .is_some()
-        .then(|| crate::bus_out::NameIn::from_environment_on(pai_msgs::NameHeard::RISING_TOPIC))
-        .flatten();
+        .then(crate::bus_out::NameIn::from_environment)
+        .flatten()
+        .map(crate::bus_out::NameIn::rising);
     if asker_first.is_some() {
         eprintln!(
             "pai-voice: asker first{}: for {} s while an answer is awaited, speech more than {:.0} dB under the asker's takes no turn; {}",
@@ -5122,7 +5115,7 @@ fn conversation_with_gate_inner(
             if asker_named.is_some() {
                 "the lamp's name said in it still does"
             } else {
-                "the lamp's name is not heard here (no name/rising on the bus)"
+                "the lamp's name is not heard here (no name/heard on the bus)"
             }
         );
     }
@@ -5152,7 +5145,7 @@ fn conversation_with_gate_inner(
             json!({"kind":"call_wait_policy","at_us":monotonic_us(),
                 "wait_ms":u64::from(blocks) * 10,
                 "most_speech_ms":u64::from(crate::activity::CALL_SPEECH_BLOCKS) * 10,
-                "basis":"the first sign of the lamp's name from pai-name on the bus (name/rising) in an utterance that is only that so far"}),
+                "basis":"the first sign of the lamp's name from pai-name on the bus (name/heard) in an utterance that is only that so far"}),
         )?;
     }
     // The end sent early, if that is switched on: the request is ended to
@@ -6175,9 +6168,9 @@ fn conversation_with_gate_inner(
             rig.publish(snapshot)?;
             last_publish = monotonic_us();
         }
-        // The owner's Update now (#7517): a reply of the lamp's own being
-        // spoken ends, so it says it is updating before lamp-update restarts
-        // it. A person's line under way is answered with those words instead.
+        // Auto update (#8769), with its lines on: a reply of the lamp's own
+        // being spoken ends, so it says it is updating before lamp-update
+        // restarts it. The owner's Update now lamp-update says itself.
         if give_way.owed(true)
             && !paused
             && privacy_state == PrivacyState::Allowed
@@ -6525,9 +6518,6 @@ fn conversation_with_gate_inner(
                                 json!({"kind":"answer_first_audio","turn":request,"at_us":now_us,
                                 "after_decision_ms":after}),
                             )?;
-                            if let Some(after_ms) = after {
-                                turn_time_out.told(after_ms);
-                            }
                         }
                         let received_frames = samples.len();
                         current.append_provider_packet(samples, received_at_us, spoken);
@@ -9272,10 +9262,9 @@ fn conversation_with_gate_inner(
                 back_owed_since = None;
             }
         }
-        // The owner's Update now (#7517): once a round, to someone near, the
-        // lamp says it is updating, in the owner's words, before lamp-update
-        // restarts it. Nobody near: nothing. Auto update (#8769): by day to
-        // the room, and once its round has switched, the done line by day.
+        // Auto update (#8769), with its lines on: once a round the lamp says
+        // it is updating before lamp-update restarts it, by day to the room;
+        // and once its round has switched, the done line by day.
         let give_way_near = give_way.near(
             reply.is_some() || admission.owns_stream(),
             Some(last_speech_us.max(said_at_us.unwrap_or(0))).filter(|at| *at > 0),
@@ -10107,40 +10096,6 @@ fn conversation_with_gate_inner(
         }
         if let Some(presence) = presence.as_mut() {
             presence.watch(clock);
-        }
-        // A face added from a photo at the lamp, unconfirmed: asked once,
-        // gently, as the lamp's own written turn, while it is quiet (#1968);
-        // in English its fixed words, never the model's (#5907).
-        // The person's spoken yes or no is theirs to give; no answer in the
-        // meeting is the eyes' to let go.
-        if let Some(watch) = photo_faces.as_ref()
-            && !care_holds
-            && reply.is_none()
-            && provider_queue.is_empty()
-            && !admission.owns_stream()
-            && !submission_draining
-            && snapshot.listening_ready(now())
-            && clock.saturating_sub(last_turn_us) >= 3_000_000
-            && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
-        {
-            // The eyes took it as asked: say it now. Else ask them to.
-            if let Some(name) = watch.asked() {
-                eprintln!("pai-voice: a face added from a photo is at the lamp; asking them once");
-                snapshot = commit_written_turn(
-                    owner,
-                    reply,
-                    &mut provider_queue,
-                    &crate::photo_faces::turn(&name, crate::language::now()),
-                    "photo_face_ask",
-                    provider_session,
-                    rig.playout_start,
-                    trace,
-                    |state| rig.publish(state),
-                )?;
-                last_publish = monotonic_us();
-            } else if let Some(name) = watch.to_ask() {
-                watch.ask(name);
-            }
         }
         // News from an agent, told the way a chief of staff would: when
         // someone is at the lamp (its eyes say so, or a person said
@@ -12014,7 +11969,7 @@ fn commit_written_turn(
     Ok(snapshot)
 }
 
-/// The first sign of the lamp's name as it is said (`name/rising`), for a
+/// The first sign of the lamp's name as it is said (`name/heard`), for a
 /// call's wait (#782): an utterance that is only the call so far waits for
 /// the rest, and the record says so. When the name began, if it was heard.
 fn hear_the_call(
@@ -13987,7 +13942,7 @@ mod tests {
     /// with either grace stays within half of the timeout.
     #[test]
     fn every_bounded_step_of_a_stop_stays_inside_the_units_stop_timeout() {
-        let unit = include_str!("../../../deploy/product/pai-voice.service");
+        let unit = include_str!("../../../crates/voice/pai-voice.service");
         assert!(
             unit.lines()
                 .any(|line| line == format!("TimeoutStopSec={}s", UNIT_STOP_TIMEOUT.as_secs())),

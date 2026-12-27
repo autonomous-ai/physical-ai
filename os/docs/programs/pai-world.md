@@ -9,7 +9,6 @@ The one shared picture of now. It joins what every sense and actor says into `wo
 - **What the person is doing,** on `world/doing`, for `pai-mind` alone.
 - **What the senses said,** in `signals`: the newest of each, as it was said, for the programs that move or stop the lamp by it. It stays on the lamp too.
 - **What happened,** in `world/state`'s `happened`: one numbered list of what was heard, what the lamp said, what its acts came to and what changed in the room, which stays on the lamp.
-- **A bridge, for now:** it writes `robot/outcome` for the voice's lines and some command receipts, until each actor writes its own.
 
 Everywhere but in `happened` it says times, counts and states only: never a word someone said. No name and no picture is on either. The docs say it "decides nothing". It never says whether now is a good moment, but a few fields are small judgments made with timers (see "Rules to go").
 
@@ -26,9 +25,10 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `act/progress` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-voice` |
+| `account/state` | – | `pai-cloud` |
+| `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice` |
+| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `act/turns` | event | `pai-act` |
-| `actions/done` | – | – |
 | `air/state` | – | `pai-air` |
 | `attention/focus` | kept | `pai-attention` |
 | `body/gesture` | – | `pai-body` |
@@ -36,7 +36,8 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `body/motors` | – | `pai-body` |
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
-| `call/verdict` | kept | `pai-mind` |
+| `call/open` | kept | `pai-mind` |
+| `call/verdict` | kept | `pai-hear`, `pai-mind` |
 | `consent/state` | – | `pai-setup` |
 | `controls/gesture` | – | `pai-controls` |
 | `controls/pet` | – | `pai-controls` |
@@ -49,8 +50,9 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `eyes/light` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
-| `gate/senses` | kept | `pai-gate` |
-| `hearing/line` | event | `pai-mind`, `pai-voice` |
+| `gate/senses` | kept | `pai-gate`, `pai-hear` |
+| `hearing/heard` | kept | `pai-hear` |
+| `hearing/line` | event | `pai-hear`, `pai-mind`, `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
 | `humans/doing` | – | `pai-seen` |
@@ -60,7 +62,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `humans/familiar` | – | `pai-eyes` |
 | `humans/gestures` | – | `pai-eyes` |
 | `humans/posture` | – | `pai-seen` |
-| `light/command` | kept | `pai-actions`, `pai-light` |
+| `light/command` | kept | `pai-light` |
 | `light/drawn` | – | – |
 | `light/show` | kept | `pai-light` |
 | `light/state` | – | – |
@@ -69,12 +71,9 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `mind/decision` | event | `pai-mind` |
 | `mind/moment` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-skills` |
 | `mind/state` | kept | `pai-thought` |
-| `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-mind` |
 | `name/heard` | – | `pai-name` |
-| `name/nearing` | – | `pai-name` |
-| `name/rising` | – | `pai-name` |
+| `name/rising` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-name` |
 | `robot/health` | – | – |
-| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice` |
 | `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
 | `room/stood_up` | – | `pai-eyes` |
@@ -82,28 +81,27 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `schedule/next` | – | `pai-schedule` |
 | `setup/meeting` | – | `pai-setup` |
 | `setup/zone` | – | `pai-setup` |
-| `skills/impulses` | kept | `pai-skills` |
-| `stop/heard` | event | `pai-stop` |
+| `skills/impulses` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-skills` |
+| `speaker/played` | – | `pai-hear`, `pai-sound` |
+| `stop/heard` | event | `pai-hear`, `pai-stop` |
 | `talk/state` | kept | `pai-mind` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |
-| `tasks/status` | – | `pai-tasks` |
-| `voice/line` | – | `pai-voice` |
-| `voice/now` | – | `pai-voice` |
+| `tasks/status` | – | `pai-control`, `pai-tasks` |
+| `update/status` | – | – |
+| `voice/line` | – | `pai-speak`, `pai-voice` |
+| `voice/now` | – | `pai-speak`, `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
-| `voice/privacy` | – | `pai-voice` |
-| `voice/said` | – | `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
-| `voice/state` | – | `pai-voice` |
+| `voice/state` | – | `pai-speak`, `pai-voice` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought` |
 | `world/doing` | kept | `pai-mind` |
 | `world/events` | event | `pai-setup`, `pai-thought`; not yet: `pai-skills` |
-| `world/state` | kept | `pai-act`, `pai-attention`, `pai-body`, `pai-control`, `pai-expression`, `pai-learn`, `pai-memory`, `pai-mind`, `pai-setup`, `pai-skills`, `pai-tasks`, `pai-thought` |
+| `world/state` | kept | `pai-act`, `pai-attention`, `pai-body`, `pai-control`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-setup`, `pai-skills`, `pai-tasks`, `pai-thought` |
 
 ## Its code and tests
 
@@ -111,7 +109,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 - **On a lamp:** `os/deploy/product/pai-world.service`
 - **Tests:** beside the code and in `os/crates/world/tests/full_log.rs`, `os/crates/world/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-world`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-sounds-stop`, `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `company-answered`, `company-unanswered`, `first-arrival`, `first-faced`, `first-joke`, `first-rest`, `first-two-talking`, `first-unnamed`, `idle-shift`, `mind-both-know`, `model-gone`, `posture`, `power-gone`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `setting-not-kept`, `settings`, `skill-look`, `skill-start-stop`, `sleep-muted`, `task`, `task-fails`, `task-stop`, `thought-feeling-acts`, `thought-knock`, `thought-laugh`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-skill-asked`, `thought-skill-twice`, `thought-tools`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-dance-wait`, `company-answered`, `company-unanswered`, `first-arrival`, `first-faced`, `first-hold-wait`, `first-minute`, `first-minute-there`, `first-two-talking`, `first-unnamed`, `light-at-its-lowest`, `posture`, `seam-record`, `seam-stand-fold`, `sleep-muted`, `task`, `task-fails`, `task-long-company`, `thought-laugh`, `thought-welcome`
 
 <!-- /facts -->
 
@@ -150,4 +148,4 @@ The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-sc
 - `os/crates/world/src/lib.rs`: `World`, what is kept from the senses, and the older half of the picture (`snapshot`).
 - `os/crates/world/src/view.rs`: the newer half: here, people, self, heard, seen, news.
 - `os/crates/world/src/changes.rs`: when a difference becomes a `world/events` message.
-- `os/crates/world/src/outcome.rs`: the `robot/outcome` bridge. Then the long page, [world.md](../world.md).
+- `os/crates/world/src/under_way.rs`: what the lamp is doing now. Then the long page, [world.md](../world.md).

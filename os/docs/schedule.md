@@ -1,9 +1,9 @@
-# Schedule: timers and reminders that survive a restart
+# Schedule for timers, reminders and skills
 
 ## Calling Schedule
 
 When enabled, Schedule answers both `call.sock` and the private bus service
-`schedule/call` (`pai_msgs/ScheduleCall`), with the same JSON object on either path. The reply body keeps
+`schedule/call` (`pai_msgs/ScheduleCall`), with the same JSON for timers and reminders. Scheduled skills use the private service only. The reply body keeps
 the socket's exact answer, including refusals and uncertain outcomes. Both
 paths share one store queue, the same guards and the same size bounds.
 Off Linux (the simulator on a developer's machine) the bus service also
@@ -15,6 +15,83 @@ A queued change must start before both the call and store deadlines.
 Only the receipt on `schedule/call/done` is public. Every asker takes answers
 only from `pai-schedule.service` (#10152), and no part dials the socket.
 
+## Running a skill at a time someone asks for
+
+“Read my calendar every weekday at half past eight” and “remind me to read my calendar” ask for different things.
+For the first, the talker sends `set_skill` on the private `schedule/call` service.
+It names an installed skill, the work in the person's words, the line that asked, the person if known and a time.
+For the second, the lamp says a reminder. A reminder's text never authorizes work.
+
+Use `start_skill.when` only for the time the work should begin. “Find a train for nine tomorrow”
+starts the search now. “At eight tomorrow, find a train for nine” starts the search at eight.
+In both cases the departure time stays in the task.
+
+`schedule/due` carries separate notices for speech and work. A skill can start while the lamp waits for a chance to say a reminder.
+Only `pai-tasks` can ask for `get_skill` with the store, id and delivery. It gets the instruction only while that occurrence is pending.
+The private reply includes `work.because`, a sentence saying whether a person
+or the skill scheduled this run. When the clock is trusted it gives the due
+occurrence's weekday, date, time and zone, even if work begins late. It
+contains no name or copy of the instruction. Older replies omit it.
+It sends `ack_skill` after saving the task. If the answer is lost, the same occurrence keeps its task id on retry.
+The normal task result goes to the talker. No part says the instruction as a reminder.
+
+When the start is refused, `pai-tasks` sends the reason code in `skill_blocked` and tries the next pending skill.
+The talker reads `skill_news` for the person present and sends `skill_told` once they hear it.
+The refusal and its receipt belong to that occurrence. Both survive a restart. Neither completes the work.
+Once the agent can take the job, the usual acknowledgement advances the schedule and clears that news.
+
+Before the work is due, `schedule/next` gives the talker its name, time, repeat flag and id so the person can ask about it or cancel it.
+The full instruction stays in the private store.
+
+A weekday repeat uses Monday through Friday in the time zone where it was set.
+A repeat set in conversation that fell due while the lamp was off comes up once on return and advances to the next future time after acknowledgement.
+The list shows the skill by name. Cancellation removes a future run and forgetting the person removes their schedules.
+The store is written as schema 1 or 2, whatever it holds. An older build that a lamp goes back to doesn't know a skill's
+or a page's time, nor a repeat from Monday to Friday or on a list of days. It keeps each of those as it is, unsounded,
+and sounds the ordinary timers and reminders; with the next update the kept ones are there again
+(`the_build_before_sounds_the_ordinary_alarms_and_keeps_the_new_kinds`).
+
+### A time that belongs to a skill
+
+The [skill’s own time](skill-format.md#a-pages-own-time) comes from the enabled list.
+`pai-schedule` listens to `skills/changed` and reads `skills/brief` on a separate thread.
+Only a complete answer can remove a time. A saved skill waits for confirmation on restart.
+A reload that keeps the same name and time keeps the same occurrence and delivery id.
+If the store fills up, existing reminders keep their places. Health warns, and both the diagnostic and
+`status` give the number of enabled skill times that did not fit in `unscheduled_skills`.
+Read `{"op":"unscheduled_skills"}` with `schedule/call` or its local socket for the names. The bridge routes it like `list_set`.
+The reply lists up to eight names in `skills`. If it has a `next_after`, send that value as `after` to get the next page.
+When `confirmed` is false, the current list or clock is unavailable. An empty reply then tells you nothing about capacity.
+When space opens up, the scheduler reads the enabled times again and sets the next future run for each page that now fits.
+
+A different time replaces the old one. Disabling or removing the skill withdraws its own time.
+A time the person set separately stays theirs to cancel. The task owner opens the page at launch,
+so the skill owner still checks whether the skill is on and permitted.
+
+Only `pai-tasks` collects the delivery. An agent page goes into the task store. For a skill with
+steps, the private `get_skill` reply includes `work.at_its_time: true`. The task owner asks
+`act/ask` for that skill with `args.at_its_time: true` and acknowledges it when the action
+owner accepts the turn. A refusal leaves it due. The task owner remembers accepted
+deliveries in memory while it retries lost receipts. A restart between acceptance and
+receipt can repeat a local step.
+
+When the lamp was off at a skill’s own time, the scheduler advances to the next future occurrence.
+It keeps the latest missed delivery for that skill. The talker reads its name and time privately,
+waits until somebody is there and says what was missed. Acknowledging that news leaves later runs alone.
+A start that had already been offered before shutdown keeps its existing delivery for recovery.
+
+Builds of 24 to 26 December wrote schema 3, 4 and 5 for these. They are still read, and written back as 1 or 2.
+
+### What the lamp does itself at a time
+
+"At seven, look up what's on at eight" is the lamp's own job then, and not something to be read out
+([0.382](contract/0.382.md)). Only `pai-mind` can keep one (`set_yours` on `schedule/call`: `text`, `when`, `person`).
+`schedule/due` offers all that are due as `yours`, beside `oldest`, and they aren't in `pending`: what is only to be
+said never waits for it. `get` then has `person`, `asked_ago_ms`, `due_ago_ms` and `missed` (it fell due while this part was off) too, and its item `you_do_it`. The talk acknowledges
+it (`ack`) once it is done and told. It is listed, cancelled, snoozed, forgotten and too late as a reminder is.
+`move_reminder` doesn't move one, as only the talk can set it: it is told to set it anew and cancel the old one.
+It needs no newer schema: an older build can't read the item, keeps it and never says it, and rings all others.
+
 ## Who asks, and how
 
 `pai-schedule` does the timer and reminder tools itself (`schedule/src/tools.rs`; contract 0.173).
@@ -22,15 +99,33 @@ Until 25 December 2026 `pai-actions` did.
 
 | Asked | Way | Answered |
 |---|---|---|
-| A change: `set_timer`, `set_reminder`, `repeat_reminder`, `cancel_reminder`, `snooze_reminder`, `move_reminder` | `act/ask`; `pai-act` asks `schedule/call` | the tool's own result, and one `robot/outcome` from `pai-schedule` (`who: "schedule"`) |
+| A change: `set_timer`, `set_reminder`, `repeat_reminder`, `cancel_reminder`, `snooze_reminder`, `move_reminder`, `change_timer`, `skip_reminder` | `act/ask`; `pai-act` asks `schedule/call` | the tool's own result, and one end on `act/progress` from `pai-schedule` (`who: "schedule"`) |
 | A developer's program's own line of a change (`set`, `cancel`, `snooze`, …), through `pai-bridge` | `act/ask` as `schedule_change`, the line whole | the same, with the schedule's own reply |
 | A developer's program, through `pai-bridge`: a change | `act/ask`, as an app asks, for nobody by name | the same |
-| A developer's program, written for the kit's `schedule/call`: any line but a read | `act/ask`, `call` `schedule_change`, the line whole in `args`; `pai-bridge` puts it there | the reply the line has on `schedule/call`, whole as the act's `result`, and one `robot/outcome` named `schedule_change` |
+| A developer's program, written for the kit's `schedule/call`: any line but a read | `act/ask`, `call` `schedule_change`, the line whole in `args`; `pai-bridge` puts it there | the reply the line has on `schedule/call`, whole as the act's `result`, and one end on `act/progress` named `schedule_change` |
 | The list: `list_reminders` | `schedule/call` | in the same turn; it is no act, so it has no outcome |
 | A person's whole forget: `{"op":"schedule_forget","person":"p-…"}` | `schedule/call` | how many went, and one outcome |
 
+- A successful named change ends with `did`. The private result and the end on `act/progress`
+  report the same `effect`. A confirmed change gives `changed`. A duplicate timer gives
+  `already`. A request with no single match or no occurrence to change gives `nothing`.
+  A replacement that might leave the old timer or reminder running too gives `partly`.
+  Its private result includes `old_kept: true`.
+- A refusal ends with `dropped` and a code such as `not_found`, `conflict` or `bad_arguments`.
+  An unavailable service or an uncertain result ends with `failed`. Neither carries an effect.
+- Only the private result has `thing`, `was` and `now` in words. For example, the tea timer
+  might go from “5 min, 4 min left” to “8 min, 8 min left”. A replacement names the old id
+  in `was` and the current one in `thing`. A new timer starts from “none” and a cancelled one
+  ends with “cancelled”. Each side includes the set and due times when the clock is known.
+  Read the list again for any detail omitted to fit the result limit.
+- A list keeps its returned order and gives a timer's duration in `seconds`. When a timer
+  changes, the replacement keeps `first_set_unix_ms` in the store, on the lamp's existing
+  `schedule/next` item and in the list. Its own `set_unix_ms` dates the change. The human
+  `set_day` and `set_clock` still describe the first setting. The optional time is absent
+  for older items and when the change happened without a trusted clock.
+
 - **On `schedule/call`** a tool is `{"op":"call","name","args"}`, with `caller`, `id` and `cause` beside
-  it if known. Its callers are `pai-act`, `pai-mind`, `pai-cloud`, `pai-skills` and
+  it if known. Its callers are `pai-act`, `pai-mind`, `pai-tasks`, `pai-cloud`, `pai-skills` and
   `pai-control` (as `pai`) and `pai-voice` (root).
 - **An agent's work** (contract 0.207) asks through its door, `pai-control`: a change by `act/ask`, the list here. Its
   claim names it (`claim.source`, `agent:7`). What it sets keeps that in the id of its ask (`agent:7.` and the rest),
@@ -41,13 +136,20 @@ Until 25 December 2026 `pai-actions` did.
 - **`schedule_change`** is for such programs alone: `pai-act` takes it from `pai-bridge` and nobody else, it is
   never a model's, and it comes without a `caller`
   beside it, as the line inside says whose it is. It takes up to 8192 bytes, as a line here does. A read inside it
-  (`status`, `list`, `list_set`, `get`, `list_reminders`) is refused with `bad_request`.
-- **`caller`** (`pai_msgs::ScheduleCaller`, `{"asker":{"person","owner"},"setter","everyone"}`) is whose
-  reminders the line hears and changes, and who one it sets is kept as. Without one it is the room's.
-  The app, and the voice in the private room, say `everyone`.
-- **How it ended:** `did`; `dropped` when nothing was changed, with the tool's code (`not_found`,
-  `conflict`, `bad_arguments`, …), or `no_one_match` and `not_moved`; `failed` with `unavailable`, `uncertain`, or
-  `old_kept` when a move set the new one and couldn't take the old one away.
+  (`status`, `list`, `list_set`, `get`, `unscheduled_skills`, `list_reminders`) is refused with `bad_request`.
+- **`caller`** (`pai_msgs::ScheduleCaller`, `{"asker":{"person","owner"},"setter","everyone"}`).
+  The app and the voice in a private room set `everyone` to see and change every
+  item. A new timer or reminder keeps its `setter` even in a private room.
+  With private mode off, a voice request can list and change only the
+  asker's items and the room's. An item with no setter belongs to the room.
+  A request without a caller sees and changes only the room's items
+  ([0.189](contract/0.189.md)).
+- **Who set it.** When the setter is known, `list_reminders` gives `set_by` in words relative
+  to the person asking. The private room still shares everything. The talker's private `schedule/call`
+  reads (`get` on a pending item and `list` with `pending_only`) carry the setter's `person` as
+  `schedule/next` already does. The talker uses it locally to describe the people at the lamp.
+  The id also scopes `schedule/due` on the lamp. It stays out of model prompts, tool results,
+  ordinary socket replies, skills and SDK clients.
 - **How long it takes:** setting a timer took 20 ms asked of `pai-schedule` itself and 22 ms through
   `pai-act`, nearly all of it the store's write to disk; the list took 1.7 ms (medians of 100 each;
   the worst 43, 47 and 4 ms). That was an unoptimised build on a busy Mac; a lamp's disk is not in it.
@@ -488,9 +590,9 @@ save, so the build that wrote it finds it again. It counts toward the 128-item
 bound, and health warns ("Schedule kept stored reminders from a newer build
 that this build can't read; they will not sound") with `unread`. The part
 starts and serves. An item that reads but doesn't hold together (an incoherent
-`local`, id 0, empty text) still refuses the store. A new stored value still
-needs a `schema` bump, pinned by `a_new_stored_value_comes_with_a_schema_bump`
-(`src/engine/stored.rs`). Tests:
+`local`, id 0, empty text) still refuses the store. A new stored value
+must be one an older build can't read, so that it keeps the item and sounds the others; the values are
+pinned by `every_value_a_stored_reminder_can_hold_is_known_here` (`src/engine/stored.rs`). Tests:
 `a_reminder_this_build_cannot_read_is_kept_as_it_is_and_the_part_serves`,
 `a_reminder_by_newer_rules_for_a_known_zone_is_kept_unread` and two beside
 it (`tests/forward.rs`),
@@ -560,8 +662,11 @@ expect at 1, is still refused (corruption, not a newer build). Tests:
 `each_set_aside_at_the_same_version_keeps_its_own_stamp`
 (`tests/it/storage.rs`), `a_newer_schedule_database_is_set_aside_and_the_part_serves`
 (`tests/it/runtime.rs`). A future writer
-must bump the JSON schema for new enum values, required fields, raised bounds,
-or optional fields whose omission could change scheduling or delivery behavior.
+doesn't raise the JSON schema for one new kind of item: an older build would set
+every alarm of the lamp aside. The item itself must be unreadable to an older
+build: a new enum value, another shape, or, for an optional field whose omission
+would change what is done or when, a place inside such a value. The number rises
+only where the store as a whole can no longer be read.
 
 There is one storage owner, protected by a lifetime advisory lock. Each change
 is prepared on a copy, committed with `synchronous=FULL`, and followed by a
@@ -594,9 +699,10 @@ not calculate an epoch timestamp from a conversation's opening time.
 | `{"kind":"at","time":"09:00","day":"tomorrow"}` | The next local calendar date, not now plus 24 hours. |
 | `{"kind":"at","time":"09:00","day":"2028-02-29","zone":"Asia/Ho_Chi_Minh"}` | An exact valid calendar date and explicit IANA zone. |
 | `{"kind":"daily","time":"09:00"}` | Every local date at 09:00, initially strictly after now. |
+| `{"kind":"days","days":["monday","friday"],"time":"09:00"}` | Every Monday and Friday at 09:00 local time. Use one to seven different lowercase day names. |
 | `{"kind":"weekly","weekday":"monday","time":"09:00"}` | Every Monday at 09:00, initially strictly after now. Weekdays are full lowercase English names. |
-| `{"kind":"every","hours":1}` | Every hour, the first an hour from now, up to the whole minute. `minutes` or `hours`, never both, 15 minutes to 24 hours in all (the first builder on #4710, 2 Nov 17:4x: "a lamp reminding someone every few minutes is a nag"). |
-| `{"kind":"every","minutes":90,"from":"08:00","to":"18:00"}` | Every 90 minutes inside a daily window: its start (08:00), then each step while still inside it; after its end, its next start. `from` and `to` are both given or neither, any `HH:MM`; a window across midnight (`22:00` to `02:00`) runs into the next day, and equal ones are the whole day, the same as none. |
+| `{"kind":"every","hours":1}` | Every hour, the first an hour from now, up to the whole minute. `minutes` or `hours`, never both, a minute to 24 hours in all. |
+| `{"kind":"every","minutes":90,"from":"08:00","to":"18:00"}` | Every 90 minutes inside a daily window: its start (08:00), then each step up to its end, that one too (from 08:00 to 18:00 every two hours is also at 18:00); after it, its next start. `from` and `to` are both given or neither, any `HH:MM`; a window across midnight (`22:00` to `02:00`) runs into the next day, and equal ones are the whole day, the same as none. |
 
 Times are exact ASCII `HH:MM` on a 24-hour clock. `9:00`, `09:0`, AM/PM strings,
 seconds, unknown fields, and invented relative-day words are refused. Dates are
@@ -607,10 +713,13 @@ Omitting the zone selects the configured zone for that new request, with
 later, or the system's zone under `--zone system`, does not move existing
 reminders: each keeps the zone it was set in.
 
-Every new timer, reminder, and snooze requires trusted wall time, including an
-elapsed timer: it needs a durable wall deadline for a later boot. On the same
-boot, an elapsed timer uses its stored boot deadline even if wall time moves or
-becomes untrusted. Linux uses `CLOCK_BOOTTIME`, so suspend counts toward elapsed
+A time of day needs trusted wall time to be set. A timer or a snooze, so many
+seconds from now, doesn't: after a power cut with no network the lamp counts all
+the same. It then says beside the answer that it doesn't know the time of day
+(`wall_trusted: false`), and the model says how long, not when. Once the time is
+known, such a timer gets its real wall deadline, and its real set time, in one
+write. On the same boot, an elapsed timer uses its stored boot deadline even if
+wall time moves or becomes untrusted. Linux uses `CLOCK_BOOTTIME`, so suspend counts toward elapsed
 timers. Development hosts use `CLOCK_MONOTONIC`; suspend behavior on those hosts
 is not a Linux qualification. Bus stamps separately use shared
 `CLOCK_MONOTONIC` microseconds and the host boot identity, matching other lamp
@@ -618,8 +727,13 @@ topics. Do not compare a BOOTTIME deadline directly with a bus stamp.
 
 After reboot, an elapsed timer falls back to its persisted Unix deadline. With
 untrusted wall time it waits, rather than guessing how much time passed.
-That fallback was calculated when the timer was created; a later wall-clock
-correction during the original boot does not rewrite it. The same-boot elapsed
+That fallback was calculated when the timer was created; for one set with a
+trusted clock, a later correction during the original boot does not rewrite it.
+One set or put off without the time keeps with it that its clock time is a guess
+(`guessed`, `snooze_guessed`), over a restart of `pai-schedule` too. If the power
+goes again before the time is known, how long it was off nobody can say: once the
+time is known it is due by the guess, maybe early, `late` with `late_by_ms: null`,
+and the model is told that how late it is isn't known. The same-boot elapsed
 deadline stays correct, but the post-reboot estimate can inherit that earlier
 wall-clock error. Qualifying clock trust and reboot recovery is part of the
 lamp handoff.
@@ -716,8 +830,10 @@ lamp-06c1 at 11450, 11 Nov 01:30, "Call the plumber." was said, "snooze it"
 came 9 s later, and with the reminder already gone from the set list only
 `list_reminders` ran; the lamp said "Snoozing it for five minutes. Nothing
 is due right now, so there's nothing to snooze.", and the cancel after it
-found it "already gone"). For `SAID_SNOOZABLE_MS` (2 min) after it was said,
-its said-record entry keeps the item as it was (`Said::again`, optional
+found it "already gone"). A one-time item stays changeable for as long as
+the minds remember the announcement (`pai_msgs::OWN_KEEPS`, ten minutes).
+At exactly ten minutes its id is no longer offered for snooze or cancel.
+Until then the record keeps the original item (`Said::again`, optional
 stored metadata, so no `schema` bump), and survives a restart. `Snooze` of
 that id and its said delivery sets it again, as it was, then snoozes it: the
 delivery goes up by one and it is due `seconds` from now. `Cancel` of that id
@@ -739,58 +855,28 @@ ahead, so the ones missed in between are stepped over, not delivered. The
 stored deadline is not rewritten by a scan (its receipt names it); only an
 acknowledgement moves it. With an untrusted wall clock nothing is stepped.
 
-**Too late to mean anything is dropped, never said** (#5258, #5219, the PM's
-yes on #5385, 5 Nov 18:29). On lamp-e82d a one-minute timer due 21:49:37
-rang into a sleep mute, was never proven said, and was offered again 18.4
-hours later as the lamp woke. Every scan (`Engine::tick`, which also runs
-before every request) drops a pending occurrence that is:
+**However late one is, it stays due until it was said** (contract 0.352). Until
+then a timer more than 10 min late, a reminder more than 2 h late and one from
+an earlier day were dropped with only a journal line: due at 23:58 with the
+power back at 00:01, nobody ever heard of it. The limits came from a one-minute
+timer that rang 18.4 hours late, as a lamp woke, as if it were over just now
+(#5258, #5219). What was wrong there was how it was told: `pai-mind` tells the
+model how long ago it was due (`was_due`, `owed.rs`: "5 h 30 min ago, at 12:00"), and asks `pai-schedule` for
+that as it is told, not as it fell due: of one that comes every hour, another is
+meant after a night asleep. Said without the model, in the words made ahead ("Your
+timer is done."), a late one still sounds like one that is over now.
 
-- a **timer** more than `TIMER_TOO_LATE_MS` (10 min) past due. A timer here
-  is one set for at most `ROOM_TIMER_MS` (2 h), a kitchen's or a roast's
-  (`Item::short_timer`); a longer one set from now ("in three weeks, renew
-  my prescription") is a reminder for this rule;
-- a **reminder** more than `REMINDER_TOO_LATE_MS` (2 h) past due, or due on
-  an earlier day than today in the lamp's zone (`time::earlier_day`): one
-  due at 23:50 is not said at 00:05. So a reminder due just before local
-  midnight (23:58) and offered after it (00:01) is dropped, however few
-  minutes late, since it is from an earlier day.
-
-Exactly 10 min or 2 h late is still said. Lateness is `late_by_ms` as `due`
-and `get` report it (a repeat's newest missed occurrence); one whose lateness
-is unknown (the wall clock not yet trusted) is never dropped. Only Schedule
-makes an occurrence due, so the rule covers the first offer after time off,
-a long mute or a sleep, and every later one: an attempt the voice holds or
-offers once more finds the item gone (`not_found`, or a stale delivery), as
-after a cancel. An occurrence the voice read for its offer (`get`, or the
-pending page it joins late ones from) before the cut-off is not dropped for
-`OFFERED_HOLD_MS` (1 min) after that read, so one rung at 9:59 late and
-acknowledged at 10:01 is kept as said (#5447's P3). Reads after the cut-off
-don't renew it, so a held or muted one is dropped at most a minute later.
-The hold is in memory only; a restart forgets it. No switch: like #5219's
-fix, it changes when an existing behaviour ends, not what the lamp does.
-
-A dropped one-off leaves the items; a dropped repeat goes on to its next
-occurrence still ahead, as an acknowledged one does. Schedule writes one line
-for each, never its words: `schedule: timer id 7 delivery 1 dropped, too late
-to mean anything (late_by_ms 66240000); it is not said`. The store keeps it in
-its own record, `dropped_late`, shaped and bounded as the said record (below;
-`said_unix_ms` is when it was dropped, `waiting` is false), so it is never
-told as said. It is optional stored metadata, so no `schema` bump: an older
-build ignores it and drops it on its next save. A person's `forget` drops
-theirs too. The drop clears the last mutation's exact-retry receipt when it
-names the dropped item as it was; a retry then meets the newer revision, a
-`conflict`, never a second item.
+`dropped_late` in the store is what older builds dropped. None is added; it is
+read, so that a person's `forget` reaches it.
 
 Tests (`crates/schedule/tests/it/engine.rs`):
-`a_timer_ten_minutes_late_still_rings_and_one_a_second_more_is_dropped`,
-`a_reminder_two_hours_late_still_rings_and_one_a_second_more_is_dropped`,
-`a_reminder_due_before_local_midnight_is_dropped_after_it`,
-`a_timer_waiting_out_a_sleep_mute_is_dropped_not_rung_when_the_lamp_wakes`,
-`a_repeat_too_late_drops_only_that_occurrence`,
-`nothing_is_dropped_on_a_clock_not_yet_trusted` and
-`a_timer_offered_before_its_cut_off_and_acked_after_it_is_kept_as_said`; the line,
-`a_dropped_one_is_logged_by_kind_id_and_lateness_never_its_words`
-(`engine.rs`).
+`however_late_one_is_it_stays_due_until_it_was_said`,
+`a_repeat_missed_for_days_is_due_once_and_goes_on`,
+`those_an_older_build_dropped_are_read_and_forgotten`,
+`a_timer_is_counted_without_the_time_of_day_and_gets_its_real_one`,
+`a_guessed_time_is_known_for_one_after_a_restart_and_of_a_snooze` and
+`a_guess_from_another_boot_is_never_told_as_how_late_it_is`. A hundred
+wishes from the right call to the ring: `tests/it/hundred.rs`.
 
 Acknowledging a one-off removes it from the items and keeps it in the said
 record (below). Acknowledging a repeat advances to its
@@ -804,8 +890,7 @@ On lamp-29e7 on 1 Nov four one-time reminders, 13 to 38 hours late after
 the microphones had been closed, were said back to back in 34 s as they
 opened, in the middle of a conversation; each acknowledgement removed its
 item, and six minutes later "what reminders did I set earlier?" listed
-nothing and the lamp said "I don't see either still set". (That late, they
-are now dropped, never said, above.) So:
+nothing and the lamp said "I don't see either still set". So:
 
 - **The said record.** The store keeps the one-time reminders and timers
   already said (`State::said`): the text, kind, due instant and its local
@@ -906,13 +991,14 @@ not a sequence to replay with the illustrated revision:
 ```json
 {"op":"set","guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":7,"request_id":"request-42"},"text":"Check the pasta","when":{"kind":"after","seconds":480}}
 {"op":"set","guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":7,"request_id":"request-43"},"text":"Water the plant","when":{"kind":"at","time":"09:00","day":"tomorrow"}}
+{"op":"skip","guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":7,"request_id":"skip-44"},"id":7,"day":"tomorrow","through":"friday"}
 {"op":"cancel","guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":7,"request_id":"request-44"},"id":1}
 {"op":"snooze","guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":7,"request_id":"request-45"},"id":1,"delivery":2,"seconds":600}
 {"op":"ack","guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":7,"request_id":"playout-46"},"id":1,"delivery":2}
 ```
 
 Successful mutations return `ok:true`, `store_id`, and the committed revision,
-plus the item/delivery and operation result. Creation and snooze also return
+plus the item/delivery and operation result. Creation, skip and snooze also return
 the resolved `due_unix_ms` and canonical `local` value. Text must contain
 1–300 UTF-8 bytes, contain no control characters, and not be whitespace only.
 The byte bound is checked before surrounding whitespace is trimmed. Unicode is
@@ -992,18 +1078,25 @@ period and a 3-second lifespan. The owner also publishes on revision and
 readiness changes. The period is `runtime::REPORT_EVERY`, given as
 `Config::report_every`; tests give 50 ms, so a test that reads the report
 does not wait a second for it (#1806). Its fields are `stamp`, `store_id`, `revision`, `enabled`,
-`ready`, pending count, waiting-for-clock count, and optional `oldest` metadata:
-`id`, `delivery`, `due_unix_ms`, `late`, and optional `late_by_ms`. There is no
-reminder text in this topic. It is a hint to inspect durable work, not a queue
-of speech commands. Multiple due items remain in the private store even though
-the topic carries only the oldest one.
+`ready`, counts of pending speech and items waiting for the clock, and optional delivery details.
+`oldest` names the first timer or reminder and `skill` the first agent job. Each carries
+`id`, `delivery`, `due_unix_ms`, `late`, and optional `late_by_ms`. The optional `missed_skill` flag asks the talker to read a missed start privately. On the lamp,
+`oldest.words` carries the kind, label and optional setter for speech. The last 16 spoken deliveries
+appear in `told`, oldest first, with the same details and their acknowledgement times
+([0.430](contract/0.430.md)). These fields stay out of skills and SDK clients. The private store
+remains authoritative for all deliveries. The talk reads its own pending jobs in `yours`.
+
+The voice owns a delivery from its deadline until it is acknowledged. The
+thinking still receives `signals.due` for turn-taking. Its model sees upcoming
+countdowns and acknowledged announcements. The age of an announcement runs
+from `said_unix_ms`. A pending item appears in neither list.
 
 The consumer must validate the message shape, current host boot, shared
 monotonic age, bus publisher identity, and ordering. A restarted publisher's
 sequence belongs to its new bus identity. A renewed heartbeat does not create
 another delivery. `ready` means the Schedule owner is progressing; it says
 nothing about Voice's privacy state or ability to speak. Disabled or unready
-metadata offers no actionable `oldest`. If publishing fails, the committed
+metadata offers neither notice. If publishing fails, the committed
 pending work remains available through the socket and future publications.
 
 `diagnostics` reports item/pending/waiting counts, requests, wall trust, storage
@@ -1011,23 +1104,88 @@ readiness, publication failures, and refused clients. It does not log reminder
 text or model arguments. Failure diagnostics are not an acknowledgement. There
 is no bus acknowledgement topic: completion is a guarded private `ack` request.
 
-## Proposed model tools
+## Skipping a reminder
 
-The six proposals, and `move_reminder` (#8840), are `pai-schedule`'s own tools, behind Voice's
-declaration/routing gate (`PAI_SCHEDULE_TOOLS=on`, with its `PAI_ACTIONS_DIR`). The provider
-declarations are in [`schedule/src/tools.rs`](../crates/schedule/src/tools.rs):
+“Skip my water reminder tomorrow” keeps today's reminder and the same series
+after tomorrow. A skip changes one series in place. It keeps its id, words,
+owner, time zone, clock and repeat. Only a permanent cancellation ends it.
+
+Use `day: "next"` for one occurrence. Use `today`, `tomorrow`, a lowercase
+weekday or a date in `YYYY-MM-DD` for a whole day in the reminder's zone.
+An optional `time` in `HH:MM` picks one occurrence that day. A range starts
+on `day` and includes the last day in `through`. “Back on Friday” therefore
+ends the break on Thursday. `this_week` runs from today through Sunday.
+
+When the lamp confirms a pause, it names the last day off. The tool gives
+`last_silent_day` as a weekday and local date from the break just saved.
+For “I'm back on Friday” that day is Thursday. For “through Friday” it is
+Friday. A pause can start after the next ring, so the next due time alone
+cannot answer this. Skipping one occurrence gives its date and time instead.
+
+Restoring a day brings back the series at its existing times. Days can be
+put back in any order, even across a restart. The original series keeps
+its id and the other skipped days stay quiet.
+
+The reply, `get` and the list show `skipped` while the series carries exceptions.
+Each entry has `from` and `through` as local dates and an optional `time`.
+For example, `[{"from":"2026-12-29","through":"2026-12-30"}]` means the
+reminder stays quiet Tuesday and Wednesday. The next due time always refers
+to an occurrence that will run. If the current delivery is skipped, its old
+acknowledgement can no longer advance the series.
+
+The talk's upcoming list also shows `left_out` alongside the visible series,
+even when the next due time stays the same. If the lamp cannot work out
+the dates of one stored series, it keeps that entry unread. Other alarms
+and reminders continue to run.
+
+A skip covers a snoozed occurrence if its new time falls in the break.
+Skipping a different day leaves the snooze alone. The repeat keeps its
+original clock in either case.
+
+If today's reminder has already sounded, asking to skip today changes
+nothing. The service returns `skipped: false` with the next due time and the
+same revision. The tool reports `status: "unchanged"`. The same applies to
+any valid period with no remaining occurrence.
+
+“Do remind me today after all” calls `skip_reminder` with the series id
+or its unique text, `day: "today"` and `restore: true`. This puts back the
+remaining times on that day and keeps the days on either side quiet.
+Omit `time` and `through` when restoring a day. If nothing remains to put
+back, the tool reports `unchanged`.
+
+A caller needs the same access as for a cancellation. A timer, a one-time
+reminder or a skill schedule refuses a skip with `not_series`. An invalid
+range gives `bad_time`. Up to 24 entries fit beside a reminder in a bounded list.
+A further entry returns `skips_full` and leaves all existing dates in place.
+A move would replace the series, so it leaves a series with skips alone.
+The schedule drops spent exceptions as it acknowledges deliveries. The
+ordinary deadline stays in the store alongside the skipped dates. An older
+build rings on the ordinary schedule, including skipped days. An older
+build that saves the store drops the skips.
+
+## Model tools
+
+`pai-schedule` supplies the talk model with nine tools. Their definitions are in [`schedule/src/tools.rs`](../crates/schedule/src/tools.rs):
 
 | Tool | Required arguments | Optional arguments | Schedule operation |
 |---|---|---|---|
 | `set_timer` | `text` | `seconds`: the length they said. Without it nothing is set, the code is `no_length`, and the words say to ask them for how long: a length the call had to have was made up | `Set` with `After` |
-| `set_reminder` | `text` | `time`, as they said it (without it nothing is set and the code is `no_time`, as with a timer's length), `day`, `zone`, `fold` | `Set` with `At` |
+| `set_reminder` | `text` | `time`, as they said it (without it nothing is set and the code is `no_time`, as with a timer's length), `day`, `zone`, `fold` | `Set` with `At`. One for when something happens ("when I'm back") is the talk's `remind_when`: it never comes here, memory keeps it (contract 0.433) |
 | `repeat_reminder` | `text`, `time`, `every` | `weekday` (required for weekly), `zone` | `Set` with `Daily` or `Weekly` |
 | `list_reminders` | none (empty object allowed) | `pending_only` (default false), `after_id` (default 0) | `ListSet` with the line's `asker`, at most eight source items per page, only the line's own, and the room's (set by no one) |
+| `skip_reminder` | `day` and either `id` or `text` | `through`, `time` or `restore` | Skip part of one repeating reminder. If several reminders match, ask which one. |
 | `cancel_reminder` | `id`, or `text` | none | `Cancel` of the selected whole item/series, only the line's own or the room's; by `text`, the one item whose text holds the words (case and edge spaces aside), resolved from the line's own list, else the matches named and nothing cancelled |
-| `snooze_reminder` | `id`, `seconds` | none | `Get` then `Snooze` of the exact pending delivery, or of a one-time one said within two minutes (its said delivery, from `ListSet`'s `said`), only the line's own or the room's |
-| `move_reminder` (#8840) | `time`, `day`, and `id` or `text` | | The one reminder named, resolved from the line's own list as a cancel by `text` is: `Set` again with its words at `time`, keeping how it repeats (daily stays `Daily`, weekly keeps its weekday, once stays `At`), its zone, and for a one-time one the `day` said, or its own date where a caller leaves the day out; a repeating one takes no day; as the mover's, or as the room's when the old one was the room's (`list_set`'s `set_by_room`); then `Cancel` of the old one. Never neither: a failed `Set` changes nothing. A failed `Cancel` leaves both, told as not moved with `old_kept`, `old_id` and the new `id`. A `Set` whose reply is lost (`uncertain`) is told as uncertain with no `old_id`, so both may then be set, as when pai-schedule stops between the two. Several or none matching: named, nothing moves. A timer, or an `every` series, is not moved by clock: told so, nothing changes. A new id, not the old one: there is no edit op in pai-schedule, so a store an older build reads is the same |
+| `snooze_reminder` | `id`, `seconds` | none | `Get` then `Snooze` of the exact pending delivery, or of a one-time item announced less than ten minutes ago (its said delivery, from `ListSet`'s `said`), only the line's own or the room's |
+| `move_reminder` (#8840) | `time`, `day`, and `id` or `text` | | The one reminder named, resolved from the line's own list as a cancel by `text` is: `Set` again with its words at `time`, keeping how it repeats (daily stays `Daily`, weekly keeps its weekday, once stays `At`), its zone, and for a one-time one the `day` said, or its own date where a caller leaves the day out; a repeating one takes no day; with the original setter, including no setter for a room reminder; then `Cancel` of the old one. Never neither: a failed `Set` changes nothing. A failed `Cancel` leaves both, told as not moved with `old_kept`, `old_id` and the new `id`. A `Set` whose reply is lost (`uncertain`) is told as uncertain with no `old_id`, so both may then be set, as when pai-schedule stops between the two. Several or none matching: named, nothing moves. A timer, or an `every` series, is not moved by clock: told so, nothing changes. A new id, not the old one: there is no edit op in pai-schedule, so a store an older build reads is the same |
+| `change_timer` | `id`, and `more_seconds` or `left_seconds` | | A timer that still runs rings so much later (below 0: sooner), or so long from now: `Get` for what is left of it, `Set` again with its words and original setter, then `Cancel` of the old one, as a move does it (never neither; `old_kept`). Less than nothing left, a reminder, or an id they don't have: told so, nothing changes. Before it there was no call for "Two more minutes", and the talk said yes and did nothing (Bench M2's count: 9 of 24 changes right, 21 with it) |
 
-Text is 1–300 UTF-8 bytes, nonblank and without controls. Seconds are whole
+The text for a reminder, timer or scheduled skill must fit in 300 UTF-8
+bytes. A `bad_text` refusal says whether the text is too long, blank or
+contains control characters. It leaves the schedule unchanged and omits
+the private text. A skill requested for later never starts immediately on
+refusal. The limit applies only to scheduled work.
+
+Seconds are whole
 integers from 1 through 31,536,000. `time` is exact `HH:MM`; `day` is `today`,
 `tomorrow`, `next`, or `YYYY-MM-DD` in 1970–9999. An omitted day means the next
 strictly future occurrence; for `move_reminder` it means the date the reminder
@@ -1066,10 +1224,10 @@ that are due now and not yet said; leave it out to list everything that is
 set"), `cancel_reminder` says to list without it, and a list asked
 `pending_only` that left items out carries `not_yet_due` (their count, from
 `Status`) and a `next` telling the model to list again before saying none
-are set (`pai_actions::schedule::NOT_YET_DUE`). The count is best effort: a
+are set (`pai_schedule::tools::NOT_YET_DUE`). The count is best effort: a
 `Status` that can't be read leaves the list as it was. Test:
 `a_just_set_timer_is_listed_counted_beside_a_due_only_list_and_cancelled_for_good`
-(`crates/actions/tests/it/schedule.rs`, against the real Schedule service).
+(`crates/schedule/tests/it/tools.rs`, against the real Schedule service).
 Each listed item also says its `kind`, and `cancel_reminder` says to cancel
 only an item of the kind asked for, so "cancel my timer" with a reminder also
 due cancels only the timer. The list stays oldest first. Test:
@@ -1084,7 +1242,7 @@ model calling `recall`, or nothing, and saying it did not remember. So
 `list_reminders`' description now ends (`LIST_ASKED`, after the earlier
 text, kept as `LIST_BEFORE`): any question about their reminders or timers
 (what is set, when it is due or when it was set; since #8181, their own, at
-any point, "not recall or lamp_help", below), in any wording or
+any point, "not lamp_help", below), in any wording or
 language, even one that sounds a word short, is answered only after calling
 this in that turn, not recall; and never list reminders unasked (rule 8).
 The wording and language part is #7987's: on lamp-52e6 (gate 1079) "Hey
@@ -1157,7 +1315,7 @@ and `kept::each_kept_state_reads_with_its_items` (`crates/schedule/tests/it`),
 `an_item_without_a_readable_set_time_lists_with_it_unknown`,
 `an_older_schedule_is_listed_without_set_times` and
 `list_reminders_is_described_for_questions_about_reminders`
-(`crates/actions/tests/it/schedule.rs`).
+(`crates/schedule/tests/it/tools.rs`).
 
 **Reminders already said are answered from the list too (29e7, 2 Nov).**
 `list_reminders` returns `said_recently` beside `items`: the line's said
@@ -1165,9 +1323,10 @@ record (above), newest first, each with `text`, `kind`, `said_day` and
 `said_clock` (when the lamp said it), `due_day` and `due_clock`, `on_time`,
 and `waiting_for_answer`; `said_complete` is false when some did not fit
 the 4,080-byte result. Its description adds `LIST_SAID`: asked what was set
-earlier, use both lists, "I reminded you at 10:49 about the report", never
-none set. Only Voice's `list_reminders` has it (`list_set`); the app's list
-has none. One said within the last two minutes (C68, above) also has its
+earlier, use both lists, "I reminded you at 10:49"; what is older than their
+seven days is in neither, and is `recall`'s (27 Dec: "Did I set a reminder
+about the rent last month?" was answered from the lists alone, "no"). Only Voice's `list_reminders` has it (`list_set`); the app's list
+has none. One said less than ten minutes ago (C68, above) also has its
 `id`, and the result `said_note` (`JUST_SAID`): "snooze it" or "again in N minutes" is `snooze_reminder` with it,
 "cancel it" `cancel_reminder` (by id, or by its words, which also match it).
 `snooze_reminder` on a gone id reads the line's said record for its
@@ -1181,39 +1340,39 @@ says so with no snooze is held (the action-claim check,
 `a_snooze_after_the_window_does_nothing_and_says_so`,
 `another_persons_line_never_snoozes_or_cancels_a_reminder_just_said` and
 `the_0130_plumber_sequence_snoozes_then_cancels`
-(`crates/actions/tests/it/schedule.rs`).
+(`crates/schedule/tests/it/tools.rs`).
 
-**The same timer asked for twice in a moment is one (29e7, 2 Nov).** One
-"remind me in 5 minutes" left two water timers there, ids 8 and 9, set
-29 s apart: the journal shows the first `set_timer` in request 9's first
-chat round (22:52:12), then request 11, a later two-word line, calling
-`list_reminders` and then `set_timer` again in its second round
-(22:52:41), for two minutes (timer 9 rang at 22:54:41; timer 8, five
-minutes, at 22:57:12). It was not a retried round (each call was answered
-in 29 to 30 ms, and no round was asked twice): the model set a second
-timer on a later line and left the first, and the lamp's "a two-minute
-timer just went off" was timer 9's own length. So, for a voice line:
+**Another timer or a retry?** Someone puts in a second egg and asks
+for another five minutes on a new voice line.
+Each line gets its own timer, even with the same label, duration and
+start time. On a single line, “two egg timers, five minutes each” still
+makes one timer if both calls use the same label. Give them distinct
+labels, such as “first egg” and “second egg”, or ask separately.
 
-- A line's set reads its own first page (`list_set`) instead of `status`
-  for its guard: the same round trips as before.
-- `set_timer` for the same words (case and spacing aside) and the same
-  length as a timer the line set within `SAME_SET_WITHIN_MS` (2 min) and
-  not yet due, snoozed or said sets nothing: the result is that timer's,
-  `status: "already_set"`, "there is one, not two" (by each item's
-  `set_unix_ms` and the reply's `now_unix_ms`, Schedule's clock).
-- A set whose words match a timer or reminder the line has set and not yet
-  due (another length or time) is set, and its result names the other
-  (`same_words_set`, `{id, kind, clock}`) with `note` (`SAME_WORDS`): if the
-  new one replaces it, cancel the old one by its id; if both are wanted, say
-  there are two. `set_timer`'s description says the same: cancel the one
-  being changed before setting the new one, never leave both.
-- The app's calls (`call`, `call_plain`) are unchanged.
+The voice sends the id of the line that asked as `cause`. A call can
+have a fresh act id when the same line comes through again. Schedule
+recognizes the original timer by the request id it saved on the item.
+The id is a digest of the store, line, setter, label (ignoring case and
+extra spaces), seconds and wake setting. It fits the existing record.
+The line and setter stay out of the list shown to the model.
 
-Tests (`crates/actions/tests/it/schedule.rs`, against the real Schedule
-service): `a_reminder_said_late_is_listed_as_said_to_its_own_line_only`,
-`the_same_timer_asked_for_twice_in_a_moment_is_one`; and
-`list_set_says_when_each_was_set_to_the_millisecond`
-(`crates/schedule/tests/it/engine.rs`).
+- Schedule checks every visible page for that request id. A retry while
+  the timer is still there gets `status: "already_set"` and the same timer
+  id. The elapsed time between requests plays no part.
+- A reminder by a time is known again the same way.
+- The mind names the line a deed was *first* asked in. When a new line cuts
+  the answer and the talk asks for the same thing over again, it is still the
+  first line's ask, and nothing new is set. "2", the lamp's own "two minutes"
+  heard as a line, had set the same reminder a second time (27 Dec).
+- With no line id, there is no evidence of a retry. An agent's own work
+  keeps its existing request id prefix.
+- A different duration on the same line can set another timer. The first
+  page still supplies `same_words_set` for matching labels. To change the
+  end of an existing timer, use `change_timer`.
+
+The Schedule service tests in `crates/schedule/tests/it/tools.rs` cover
+a second egg, a delayed retry, a timer beyond the first page and requests
+without a line id.
 
 **Whose reminders a line hears (Reviewer-three's after-merge P2 on #4527,
 the first builder's (a), 31 Oct).** After #4527 sent every question about
@@ -1270,7 +1429,7 @@ dropping the field (its items then are no one's: the room's, heard on every line
   `the_rooms_line_is_told_only_how_many_belong_to_someone`
   (`tests/it/engine.rs`) and
   `the_rooms_list_tells_only_how_many_belong_to_someone_with_the_switch_on`
-  (`crates/actions/tests/it/schedule.rs`).
+  (`crates/schedule/tests/it/tools.rs`).
 - **A timer set with nobody sure is the room's** (option 1 on #4656's
   after-merge P2), as every item set by no one now is (below). Every line
   hears, cancels and snoozes a timer set as no one's, of any length; the
@@ -1334,7 +1493,7 @@ and
 (`crates/schedule/tests/it/engine.rs`);
 `each_person_hears_and_changes_only_their_own_and_the_rooms_reminders_through_the_real_server`
 and `a_persons_forget_cancels_their_reminders_only_through_the_voices_own_op`
-(`crates/actions/tests/it/schedule.rs`); `tools::schedule_whose`'s three
+(`crates/schedule/tests/it/tools.rs`); `tools::schedule_whose`'s three
 (`crates/voice`); `face_remove_entirely_cancels_the_persons_reminders`
 (`crates/cloud`).
 
@@ -1585,7 +1744,7 @@ outbox ([memory-days.md](memory-days.md)), and no Schedule request is added.
 - **No creator, nothing.** Outside the private room, a reminder set as the
   room's (nobody sure, an unknown face, the room's line) is never written,
   nor its ring or cancel. In the private room (`PAI_PRIVATE_ROOM`, on in
-  the product) the Schedule's item stays everyone's, but its record is kept
+  the product) everyone can hear and change the item. Its record is kept
   for the person a keep in the line would go to, else the owner, so it is
   never dropped while the lamp knows its owner (#7960's ROW on lamp-06c1:
   every voice reminder there kept no row). A ring or cancel of an id the voice did
@@ -1609,8 +1768,8 @@ and `a_forget_lets_them_go` (`service_records/reminder_rows.rs`).
 
 ## How a due one is said
 
-`schedule/due` says that one is due, by its id and delivery and never the
-person's words. `pai-mind` (`crates/mind/src/owed.rs`) reads the words from
+`schedule/due` names the oldest spoken occurrence for the thinking.
+`pai-mind` (`crates/mind/src/owed.rs`) checks the exact id and delivery and reads the words from
 `schedule/call` (`get`) and asks `pai-act` for a turn to talk, as for any
 remark; a person asked for it, so it ranks as theirs. The mind words it and
 the voice says it, as any talk. When the model has no words for it, or keeps quiet, the next
@@ -1618,7 +1777,7 @@ ask is said in plain ones ("You have a reminder." or "Your timer is done.",
 and the person's text), from a clip the voice rendered while its speech
 service answered ([offline.md](offline.md#timers-and-reminders-with-no-link)).
 
-`schedule/due` names the oldest alone, so with more than one due the mind reads the others from
+`schedule/due` names the oldest spoken item alone, so with more than one due the mind reads the others from
 `schedule/call` (`list`, `pending_only`) and has them all told in one telling. Each is still let go by
 itself: when the next one is the oldest, the model is asked whether the words already heard told it
 (and is given what else they were to tell, so that "the pasta" isn't taken for "the pasta sauce"),
@@ -1629,7 +1788,8 @@ Cut or never begun, it is still due and is asked again. Begun and cut, the
 model is told so with the very words that were heard, and its quiet then means that they
 have had it. Words nobody heard any of are said at the next ask as they were written. A newer
 line doesn't drop it: the voice says it in its first pause
-([0.209](contract/0.209.md)). While the lamp is
+([0.209](contract/0.209.md)). On a lamp they put to sleep it rings all the same
+([0.367](contract/0.367.md)). While the lamp is
 muted or its slide is shut it isn't asked, and stays due. The contract:
 [0.177](contract/0.177.md). Tests:
 `cargo test -p pai-mind --lib owed`.
@@ -1641,11 +1801,15 @@ Reminders skill asked for it. Both are gone.
 ## What is still to come
 
 `schedule/next` (`pai_msgs/ScheduleNext` version 1, **Latest**, each second and at once on a
-change, good for 3 seconds; contract [0.189](contract/0.189.md)) is the list of the timers and
-reminders still to come, the soonest first: `{items[<=16]{id, kind, text, person, set_unix_ms,
+change, good for 3 seconds; contracts [0.189](contract/0.189.md) and [0.329](contract/0.329.md)) lists upcoming
+timers, reminders and skills in order. The fields are `{items[<=16]{id, kind, text, person, set_unix_ms,
 due_unix_ms, due_local, again}, more}`. `more` counts those past the sixteenth. One that is due
 has left it and is `schedule/due`'s. An empty list says that none is set; while the storage
 worker doesn't progress nothing is said, so no old list is taken for today's.
+
+An installed skill first appears after the skills service confirms its time on this boot.
+If a later list is delayed, the time stays visible. A complete list can move or remove it.
+When the time comes it leaves this list as usual. Starting the skill still requires a current list.
 
 It holds people's words, so it is in `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`.
 `pai-world` puts it in `world/state` as `self.timers`. On a scene's clock its times are the

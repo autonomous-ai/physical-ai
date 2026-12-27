@@ -28,7 +28,7 @@ measured yet: the dry run tested the tools, not the lamp.
   different-person pairs. We take both, read on the lamp's own frames.
 - **Multi-object tracking.** Identity switches as the count of times a
   tracked person's label changes while they stay. We take this as "flicker".
-- **[voice-eval.md](voice-eval.md).** Pre-registered scenarios, an
+- **The old voice's own runner.** Pre-registered scenarios, an
   append-only ledger and reports that keep laptop and lamp evidence apart.
   We take the same rules for vision.
 - **The eyes' own replays** (`glance_replay`, `full_look_replay`). They

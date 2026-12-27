@@ -61,6 +61,7 @@ fn reminder_due_during_move_survives_restart_and_stays_acknowledged_on_return() 
     let reply = schedule
         .answer(
             Request::Set {
+                wake: false,
                 guard: guard(&schedule, "set"),
                 person: None,
                 text: "Water the plant".into(),

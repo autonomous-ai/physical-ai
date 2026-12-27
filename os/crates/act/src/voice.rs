@@ -1,21 +1,23 @@
 //! The voice's side of a talk said as it is written (contract 0.153): each piece is a `voice/say`
 //! goal of its own, asked in order on one thread, and `pai-voice` ends the first one's as the talk's.
 //! A sound of an act's own (contract 0.256) is one goal, which begins at once or not at all.
-use crate::{ACT_WAIT, BUS_NAME, Replied, TAKEN_BACK, claim_for, turns};
+use crate::{ACT_WAIT, BUS_NAME, Replied, TAKEN_BACK, claim_for, turns, unanswered};
 use pai_bus::{
     Bus,
     action::{Client, UNKNOWN_GOAL},
 };
+use pai_ipc::act_ends::VOICE;
 use serde_json::{Value, json};
 use std::io;
 
-/// The client, and the talk the voice took last. That one is known longer than any client: a call
+/// The client, the last talk and the line it may pause for. That one is known longer than any client: a call
 /// that failed leaves the client in doubt, not the talk. The sounds of the act that made the last one
 /// are kept too, each ask with its goal.
 #[derive(Default)]
 pub(crate) struct Voice {
     client: Option<Client>,
     talk: Option<Talk>,
+    between: Option<Talk>,
     sounds: Vec<(String, String)>,
     sounds_of: Option<String>,
 }
@@ -33,8 +35,10 @@ impl Voice {
     fn client(&mut self, bus: &Bus) -> io::Result<&mut Client> {
         let client = match self.client.take() {
             Some(client) => client,
-            // How a talk went comes on `robot/outcome`: what the goals say of it isn't listened to.
-            None => Client::asking_private(bus, "voice/say", "pai_msgs/Say", BUS_NAME)?,
+            // How a talk went comes on `act/progress`: what the goals say of it isn't listened to.
+            None => {
+                Client::asking_private(bus, pai_msgs::SAY_ACTION, pai_msgs::SAY_TYPE, BUS_NAME)?
+            }
         };
         Ok(self.client.insert(client))
     }
@@ -73,7 +77,11 @@ impl Voice {
 pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
     match ask {
         turns::Ask::Hush { id, of } => {
-            let talk = voice.talk.iter().map(|talk| (&talk.ask, &talk.goal));
+            let talk = voice
+                .talk
+                .iter()
+                .chain(&voice.between)
+                .map(|talk| (&talk.ask, &talk.goal));
             let sounds = voice.sounds.iter().map(|(ask, goal)| (ask, goal));
             let Some((_, goal)) = talk.chain(sounds).find(|(ask, _)| **ask == of) else {
                 return Replied::refused("over");
@@ -89,7 +97,11 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
             Ok(Ok(_)) => Replied::taken(),
             Ok(Err(why)) => Replied::refused(&why),
             Err(error) => {
-                let open = voice.talk.as_ref().filter(|talk| talk.talk == piece.talk);
+                let open = voice
+                    .talk
+                    .iter()
+                    .chain(&voice.between)
+                    .find(|talk| talk.talk == piece.talk);
                 if let Some(goal) = open.map(|talk| talk.goal.clone()) {
                     voice.take_back(bus, &id, &goal);
                 }
@@ -100,12 +112,47 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
             id,
             cause,
             answers,
+            between,
             piece,
             begins_by_us,
             priority,
             holds_us,
+            whose,
         } => {
-            let mut body = json!(*piece);
+            let mut body = match whose {
+                None => json!(*piece),
+                // All its words are there: the voice says them as theirs, not as a talk of the lamp's.
+                Some(turns::Whose {
+                    skill,
+                    by,
+                    file,
+                    voice,
+                    rings,
+                }) => {
+                    let left_us = begins_by_us.map_or(holds_us, |by_us| {
+                        by_us.saturating_sub(pai_ipc::monotonic_us())
+                    });
+                    let mut line = match file {
+                        Some(file) => json!({"file": file}),
+                        None => json!({"text": piece.text, "marks": piece.marks, "exact": true}),
+                    };
+                    line["skill"] = json!(skill);
+                    line["expires_in_ms"] = json!((left_us / 1_000).max(1));
+                    if let Some(by) = by {
+                        line["by"] = json!(by);
+                    }
+                    if let Some(voice) = voice {
+                        line["voice"] = json!(voice);
+                    }
+                    if rings {
+                        line[pai_msgs::ActRequest::RINGS] = json!(true);
+                    }
+                    line
+                }
+            };
+            if between {
+                body["between"] = json!(true);
+            }
             body["cause"] = json!(cause);
             body["claim"] = json!(claim_for(priority, holds_us));
             if let Some(line) = answers {
@@ -118,7 +165,12 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                 Ok(Ok(goal)) => {
                     // One with nothing to say is never the talk under way.
                     if !piece.has_nothing() {
-                        voice.talk = Some(Talk {
+                        let slot = if between {
+                            &mut voice.between
+                        } else {
+                            &mut voice.talk
+                        };
+                        *slot = Some(Talk {
                             talk: piece.talk,
                             ask: id,
                             goal,
@@ -126,7 +178,7 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                     }
                     Replied::taken()
                 }
-                Ok(Err(why)) => Replied::refused(&why),
+                Ok(Err(why)) => Replied::told(&why),
                 // Whether the voice has it isn't known, nor its goal. The same call asked again is
                 // answered as the first one was, and one it never had is past its time to begin.
                 Err(error) if error.kind() == io::ErrorKind::TimedOut => {
@@ -134,29 +186,36 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                     match voice.goal(bus, &id, &body) {
                         // The voice tells the end of what it says is over; else its asker is told here.
                         Ok(Ok(goal)) if voice.take_back(bus, &id, &goal) => {
-                            Replied::refused(TAKEN_BACK)
+                            Replied::told(TAKEN_BACK)
                         }
-                        Ok(Ok(_)) => Replied::failed(&error),
-                        Ok(Err(why)) => Replied::refused(&why),
-                        Err(_) => Replied::failed(&error),
+                        Ok(Err(why)) => Replied::told(&why),
+                        Ok(Ok(_)) | Err(_) => unanswered(bus, VOICE, &id, &error),
                     }
                 }
-                Err(error) => Replied::failed(&error),
+                Err(error) => unanswered(bus, VOICE, &id, &error),
             }
         }
         turns::Ask::Sound {
             id,
             cause,
             words,
+            own,
             made,
             priority,
         } => {
             let claim = claim_for(priority, pai_msgs::Claim::MOST_US);
-            let body = json!({
+            let expires_in_ms = pai_msgs::Claim::MOST_US / 1_000;
+            let body = match own {
+                Some(sound) => json!({
+                    "sound": sound, "act": true, "expires_in_ms": expires_in_ms,
+                    "cause": cause, "claim": claim,
+                }),
+                None => json!({
                 "skill": pai_msgs::ACT_SOUND_SKILL, "text": words, "exact": true, "act": true,
-                "made_only": made, "expires_in_ms": pai_msgs::Claim::MOST_US / 1_000,
+                "made_only": made, "expires_in_ms": expires_in_ms,
                 "cause": cause, "claim": claim,
-            });
+                }),
+            };
             match voice.goal(bus, &id, &body) {
                 Ok(Ok(goal)) => {
                     if voice.sounds_of != cause {
@@ -166,8 +225,8 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                     voice.sounds.push((id, goal));
                     Replied::taken()
                 }
-                Ok(Err(why)) => Replied::refused(&why),
-                Err(error) => Replied::failed(&error),
+                Ok(Err(why)) => Replied::told(&why),
+                Err(error) => unanswered(bus, VOICE, &id, &error),
             }
         }
         _ => Replied::refused("not_ours"),
@@ -190,10 +249,12 @@ mod tests {
             id: "p1".into(),
             cause: None,
             answers: Some("l1".into()),
+            between: false,
             piece: piece(1),
             begins_by_us: Some(pai_ipc::monotonic_us() + 9_000_000),
             priority: pai_msgs::Priority::Person,
             holds_us: 1_000_000,
+            whose: None,
         }
     }
 
@@ -210,8 +271,8 @@ mod tests {
         let bus = Bus::new(&root).unwrap();
         let mut voice = Server::bind_private_for_test(
             &bus,
-            "voice/say",
-            "pai_msgs/Say",
+            pai_msgs::SAY_ACTION,
+            pai_msgs::SAY_TYPE,
             "voice",
             &[pai_bus::Writer::new("pai-act.service", "root")],
             pai_bus::caller::Caller {
@@ -253,6 +314,26 @@ mod tests {
         let heard = speaks.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
         (said, heard)
+    }
+
+    #[test]
+    fn a_story_break_keeps_the_storys_cancellation_goal() {
+        let mut other = first();
+        if let turns::Ask::Say {
+            id, between, piece, ..
+        } = &mut other
+        {
+            *id = "other".into();
+            *between = true;
+            piece.talk = "other".into();
+        }
+        let stop = turns::Ask::Hush {
+            id: "stop".into(),
+            of: "p1".into(),
+        };
+        let (said, heard) = with_a_voice_slow_on("neither", true, vec![first(), other, stop]);
+        assert_eq!(said, ["", "", ""]);
+        assert_eq!(heard, ["p1", "other", "stopped"]);
     }
 
     /// The voice had the piece after all: it isn't left with a talk whose rest never comes.

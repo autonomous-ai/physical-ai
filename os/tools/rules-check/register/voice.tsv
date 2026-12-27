@@ -8,6 +8,7 @@ voice/owner.rs LONGEST	plumbing	the longest owner's name kept, the eyes' own bou
 voice/owner.rs MOST	plumbing	the most bytes read of the kept file, the bound its old writer had
 voice/pause_judged.rs KEPT	plumbing	Memory's end for the mind's answers about pauses: one line is open at a time, so eight are more than can be asked for. It decides nothing.
 voice/pause_judged.rs LOOK_EVERY	plumbing	How often a waiting line looks at which minds the bus lists, and the reader's thread's longest wait for one message; the line ends by that fact, not by the time
+voice/remember.rs REQUEST_BYTES	plumbing	the existing memory socket frame bounds the journal buffer too, checked against pai-memory's MOST_LINE_BYTES
 voice/respeaker_stream.rs QUIET_BLOCKS	plumbing	where a burst ends in a log line of sound levels
 voice/respeaker_stream.rs SHORTEST_BLOCKS	plumbing	the shortest burst that gets such a log line
 voice/respeaker_stream.rs SPEECH	plumbing	which blocks such a log line counts

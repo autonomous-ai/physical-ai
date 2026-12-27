@@ -348,7 +348,7 @@ class Bridge:
 
     def brain_demo(self) -> None:
         """--brain-demo: the Brain v3 story the simulator plays with --brain-demo (sdk/python/src/pai/sim_brain.py, loaded from there
-        so there is one story), on this bridge: skills/impulses, policy/decisions, mind/decision, robot/outcome, and
+        so there is one story), on this bridge: skills/impulses, policy/decisions, mind/decision, act/progress, and
         world/state with self, here and turn beside this bridge's own fields."""
         import importlib.util
 

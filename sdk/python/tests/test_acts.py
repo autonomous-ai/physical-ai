@@ -336,6 +336,18 @@ def test_the_list_has_what_an_act_says_itself(tmp_path):
     assert "says" not in told["nod"]
 
 
+def test_a_reflex_sounds_without_words_and_says_what_it_is():
+    told = {act["name"]: act for act in acts(motion.Library(LAMP))}
+    for name, sound in [("hm", "hm"), ("falling_asleep", "breath"), ("waking", "hm")]:
+        assert told[name]["reflex"] and "voice_only" not in told[name]
+        with Script(LAMP, act=name) as script:
+            asked = script.hear()
+            assert asked == {"id": asked["id"], "action": {"kind": "talk", "what": sound, "args": {"sound": sound}}}
+            script.say({"id": asked["id"], "went": "did"})
+            assert script.hear() == {"done": True}
+    assert "reflex" not in told["nod"]
+
+
 def test_a_recording_goes_straight_and_a_drawn_move_smoothly():
     for name, path in [("nod", "straight"), ("dance_529", None)]:
         with Script(LAMP, act=name) as script:

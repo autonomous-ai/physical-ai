@@ -23,8 +23,7 @@
 //! The privacy slide closed is the same (the first builder on #4710): its
 //! mute is not `gate/muted`'s, and a voice muted by it says no state, so a
 //! lamp left on privacy was never quiet and took no update. It is read from
-//! the voice's newest lease (`voice/privacy`, `physical_muted`), by the same
-//! 3 s.
+//! the gate (`gate/senses`, shut for the slide), by the same 3 s.
 //!
 //! Pure: it is told what was heard and when, and asked at a time.
 use pai_msgs::{SaidLine, TurnState, Voice, VoiceMute, WorldState};
@@ -90,8 +89,8 @@ pub enum Heard {
     State(Voice),
     /// Its mute (`gate/muted`).
     Mute(VoiceMute),
-    /// Its newest privacy lease (`voice/privacy`): whether it says the
-    /// slide is closed.
+    /// The gate's newest word of the senses (`gate/senses`): whether it says
+    /// the slide is closed.
     Slide { closed: bool },
 }
 
@@ -105,7 +104,7 @@ pub struct Quiet {
     state: Option<(Voice, u64)>,
     /// The last mute said, and when.
     mute: Option<(VoiceMute, u64)>,
-    /// The last lease read, whether it said the slide closed, and when.
+    /// The gate's last word read, whether it said the slide closed, and when.
     slide: Option<(bool, u64)>,
 }
 
@@ -150,7 +149,7 @@ impl Quiet {
     /// seconds, and for at least `long` nobody has been heard, nothing has
     /// been said and the voice has been in no other state. Ok at once when
     /// the voice has said within three seconds that it is muted (asleep or
-    /// for privacy), or its newest lease says the privacy slide is closed,
+    /// for privacy), or the gate says that the privacy slide is closed,
     /// unless a fresh state says it is in a turn. Otherwise
     /// why not, for a person.
     pub fn for_at_least(&self, long: Duration, now_ms: u64) -> Result<(), String> {
@@ -307,13 +306,13 @@ mod tests {
 
     #[test]
     fn a_lamp_muted_by_its_own_slide_is_quiet_at_once() {
-        // Muted by the slide, the voice says no state and no mute: only its
-        // lease, which says the slide closed.
+        // Muted by the slide, the voice says no state and no mute: only
+        // the gate says the slide closed.
         let mut quiet = Quiet::new(0);
         quiet.hear(Heard::Speech, S);
         quiet.hear(Heard::Slide { closed: true }, 2 * S);
         assert_eq!(quiet.for_at_least(QUIET, 2 * S), Ok(()));
-        // A stale lease says nothing of now; an open one is not quiet.
+        // A stale word says nothing of now; an open one is not quiet.
         assert!(quiet.for_at_least(QUIET, 6 * S).is_err());
         quiet.hear(Heard::Slide { closed: false }, 6 * S);
         assert!(quiet.for_at_least(QUIET, 6 * S).is_err());

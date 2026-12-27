@@ -32,10 +32,12 @@ impl Held {
         self.now.is_none() || self.said.is_none()
     }
 
-    fn read(&mut self) {
+    fn read(&mut self, mark: Option<&str>) {
         let Some(said) = &mut self.said else { return };
         while let Ok(Some(message)) = said.recv(Duration::ZERO) {
-            if let Ok(now) = message.parse() {
+            if let Ok(now) = message.parse::<MemoryOfPerson>()
+                && mark.is_none_or(|mark| now.forgot == mark)
+            {
                 self.now = Some(now);
             }
         }
@@ -47,6 +49,8 @@ pub struct People {
     bus: Bus,
     ask: Asked,
     held: HashMap<String, Held>,
+    /// The latest mark on memory/pages, independent of the one-shot event.
+    forgot: Option<String>,
 }
 
 /// From memory alone, checked by the kernel on a lamp.
@@ -72,22 +76,21 @@ pub fn in_view(world: &Value) -> Vec<String> {
         .collect()
 }
 
+fn told(services: &Bus, person: Option<&str>) -> Option<MemoryTold> {
+    let (name, kind) = (memory_page::SERVICE, memory_page::TYPE);
+    let memory = &[crate::day::MEMORY];
+    let mut client = Client::new_private_from(services, name, kind, "thought", memory).ok()?;
+    // Its own for each ask: a server answers an id it knows with what it answered then.
+    let call = format!("in-view-{}", pai_bus::monotonic_us());
+    let reply = client.call(&call, &MemoryTold::ask(person), crate::day::WAIT);
+    serde_json::from_value(reply.ok()?).ok()
+}
+
 impl People {
     /// Their topics are on `bus`; memory's service is asked on `services`.
     pub fn new(bus: &Bus, services: &Bus) -> Self {
         let services = services.clone();
-        Self::asking(bus, move |id| {
-            let (name, kind) = (memory_page::SERVICE, memory_page::TYPE);
-            let memory = &[crate::day::MEMORY];
-            let mut client =
-                Client::new_private_from(&services, name, kind, "thought", memory).ok()?;
-            // Its own for each ask: a server answers an id it knows with what it answered then.
-            let call = format!("in-view-{}", pai_bus::monotonic_us());
-            let told = client.call(&call, &MemoryTold::ask(Some(id)), crate::day::WAIT);
-            serde_json::from_value::<MemoryTold>(told.ok()?)
-                .ok()?
-                .person
-        })
+        Self::asking(bus, move |id| told(&services, Some(id))?.person)
     }
 
     fn asking(
@@ -98,6 +101,22 @@ impl People {
             bus: bus.clone(),
             ask: Arc::new(ask),
             held: HashMap::new(),
+            forgot: None,
+        }
+    }
+
+    /// A page predating a missed forget is no longer usable, even when the
+    /// first notice comes from the next run of memory. A restart alone does
+    /// not change this mark. A pending answer is checked on arrival too.
+    pub fn after_forget_mark(&mut self, mark: &str) {
+        if self.forgot.as_deref() == Some(mark) {
+            return;
+        }
+        self.forgot = Some(mark.to_owned());
+        for held in self.held.values_mut() {
+            if held.now.as_ref().is_some_and(|now| now.forgot != mark) {
+                held.now = None;
+            }
         }
     }
 
@@ -129,7 +148,9 @@ impl People {
                 let mut asking = tokio::task::spawn_blocking(move || ask(&id));
                 if first && let Ok(told) = tokio::time::timeout(crate::day::WAIT, &mut asking).await
                 {
-                    held.now = told.ok().flatten();
+                    held.now = told.ok().flatten().filter(|page| {
+                        self.forgot.as_ref().is_none_or(|mark| *mark == page.forgot)
+                    });
                 } else {
                     held.asking = Some(asking);
                 }
@@ -141,10 +162,12 @@ impl People {
                 let told = asking.await.ok().flatten();
                 // What the topic said meanwhile is the newer.
                 if held.wants() {
-                    held.now = told;
+                    held.now = told.filter(|page| {
+                        self.forgot.as_ref().is_none_or(|mark| *mark == page.forgot)
+                    });
                 }
             }
-            held.read();
+            held.read(self.forgot.as_deref());
         }
     }
 
@@ -158,7 +181,7 @@ impl People {
     pub fn forget(&mut self) {
         for held in self.held.values_mut() {
             // What is queued was said before it, and stands for nothing now.
-            held.read();
+            held.read(self.forgot.as_deref());
             (held.now, held.asked, held.asking) = (None, false, None);
         }
     }
@@ -474,5 +497,44 @@ mod tests {
         people.follow(&ids, false).await;
         assert_eq!(people.of(ANA), Some(of("")), "asked anew");
         assert_eq!(*asks.lock().unwrap(), 3);
+    }
+    #[tokio::test]
+    async fn a_delayed_page_or_private_answer_cannot_restore_a_forgotten_person() {
+        let root = tempfile::Builder::new()
+            .prefix("tpm")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let mut people = People::asking(&bus, |_| Some(of("old")));
+        let ids = [ANA.to_owned()];
+        people.follow(&ids, false).await;
+        assert_eq!(people.of(ANA), Some(of("old")));
+        let mut memory = bus
+            .publisher_declared(
+                &pai_msgs::person_topic(ANA).unwrap(),
+                &MemoryOfPerson::declaration(),
+                "memory",
+            )
+            .unwrap();
+        people.after_forget_mark("2f");
+        assert_eq!(people.of(ANA), None);
+        people.follow(&ids, true).await;
+        assert_eq!(
+            people.of(ANA),
+            None,
+            "the service still returned the old page"
+        );
+        let new = MemoryOfPerson {
+            forgot: "2f".into(),
+            ..of("new")
+        };
+        memory.publish_json(1, &new).unwrap();
+        people.follow(&ids, false).await;
+        assert_eq!(people.of(ANA), Some(new.clone()));
+        memory.publish_json(2, &of("old")).unwrap();
+        people.follow(&ids, false).await;
+        assert_eq!(people.of(ANA), Some(new.clone()));
+        people.after_forget_mark("2f");
+        assert_eq!(people.of(ANA), Some(new));
     }
 }

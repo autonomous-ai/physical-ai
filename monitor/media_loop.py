@@ -15,7 +15,7 @@
 #   {"k": "faces", "t": ms, "f": [...]}                       humans/faces/tracked: each face's id, box,
 #                                                            confidence, facing, looking and speaking
 #   {"k": "lvl", "t": ms, "db": dBFS, "floor": dBFS, "own": bool}   ears/level, the room's loudness
-#   {"k": "ev", "topic": T, "t": ms, "f": {...}}             name/heard, name/rising, stop/heard (score, ago_ms),
+#   {"k": "ev", "topic": T, "t": ms, "f": {...}}             name/heard, stop/heard (score, ago_ms, rising),            
 #                                                            hearing/line (line, final, called, who, start_us),
 #                                                            voice/heard and voice/said (text, finished, request:
 #                                                            a piece of a line's words), controls/touch (source,
@@ -48,7 +48,7 @@ SPEECH = ("voice/heard", "voice/said")
 TOUCH = "controls/touch"
 FORGOT = ("memory/forgot", "memory/forgot_one")
 LINE = "voice/line"
-EVENTS = ("name/heard", "name/rising", "stop/heard", "hearing/line", LINE) + SPEECH + (TOUCH,) + FORGOT
+EVENTS = ("name/heard", "stop/heard", "hearing/line", LINE) + SPEECH + (TOUCH,) + FORGOT
 TEXT_MOST = 2000
 SOURCES = {"primary", "reset", "head", "strip"}
 GESTURES = {"touch", "tap", "stroke", "hold", "slide"}

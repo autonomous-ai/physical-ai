@@ -1010,10 +1010,8 @@ fn capture_covers_product_wants_even_without_enablement_links() {
         wanted(originals.values().map(String::as_str), "lamp-"),
         expected
     );
-    assert_eq!(
-        wanted(install::PRODUCT.iter().map(|(_, text)| *text), "pai-"),
-        expected
-    );
+    // The old voice asked for the controls and the waking ring, which the target starts by itself.
+    assert!(wanted(install::PRODUCT.iter().map(|(_, text)| *text), "pai-").is_subset(&expected));
 }
 
 #[test]

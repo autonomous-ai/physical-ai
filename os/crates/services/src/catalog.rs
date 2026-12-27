@@ -28,6 +28,10 @@ impl Method {
 pub struct Service {
     /// V1's connector code, the store's file name and the tools' `service`.
     pub code: &'static str,
+    /// The service this is another way into, for somebody who signed in otherwise: Google's sign-in is a
+    /// way into `gmail`. Whoever asks names the service ([`asked_as`]), and `pai-services` alone picks the
+    /// link ([`ways`], contract 0.383).
+    pub way_into: Option<&'static str>,
     /// The name a person hears.
     pub name: &'static str,
     /// The hosts its token may be sent to: one of these or a subdomain.
@@ -68,6 +72,7 @@ const FIGMA_WRITES: &[(Method, &str)] = &[(Post, "/v1/files/*/comments")];
 pub const SERVICES: &[Service] = &[
     Service {
         code: "gmail",
+        way_into: None,
         name: "Gmail",
         // An app password goes over IMAP and SMTP only; a Google sign-in
         // (OAuth) over Gmail's REST API only, which refuses an app password.
@@ -90,6 +95,7 @@ pub const SERVICES: &[Service] = &[
     // Renewed through the backend under this code, as Google Calendar is.
     Service {
         code: "gmail-app",
+        way_into: Some("gmail"),
         name: "Gmail with Google sign-in",
         hosts: &["gmail.googleapis.com"],
         api: Some("https://gmail.googleapis.com"),
@@ -100,6 +106,7 @@ pub const SERVICES: &[Service] = &[
     },
     Service {
         code: "google_calendar",
+        way_into: None,
         name: "Google Calendar",
         hosts: &["www.googleapis.com"],
         api: Some("https://www.googleapis.com"),
@@ -121,6 +128,7 @@ pub const SERVICES: &[Service] = &[
     },
     Service {
         code: "google_drive",
+        way_into: None,
         name: "Google Drive",
         hosts: &["www.googleapis.com"],
         api: Some("https://www.googleapis.com"),
@@ -138,6 +146,7 @@ pub const SERVICES: &[Service] = &[
     },
     Service {
         code: "figma",
+        way_into: None,
         name: "Figma",
         hosts: &["api.figma.com"],
         api: Some("https://api.figma.com"),
@@ -149,6 +158,7 @@ pub const SERVICES: &[Service] = &[
     // The backend's own code for Figma; V1's table has both.
     Service {
         code: "figma-api",
+        way_into: Some("figma"),
         name: "Figma",
         hosts: &["api.figma.com"],
         api: Some("https://api.figma.com"),
@@ -159,6 +169,7 @@ pub const SERVICES: &[Service] = &[
     },
     Service {
         code: "github",
+        way_into: None,
         name: "GitHub",
         hosts: &["api.github.com"],
         api: Some("https://api.github.com"),
@@ -186,6 +197,7 @@ pub const SERVICES: &[Service] = &[
     },
     Service {
         code: "linear",
+        way_into: None,
         name: "Linear",
         hosts: &["api.linear.app"],
         api: Some("https://api.linear.app"),
@@ -196,6 +208,7 @@ pub const SERVICES: &[Service] = &[
     },
     Service {
         code: "asana",
+        way_into: None,
         name: "Asana",
         hosts: &["app.asana.com"],
         api: Some("https://app.asana.com"),
@@ -214,6 +227,7 @@ pub const SERVICES: &[Service] = &[
     },
     Service {
         code: "ahrefs",
+        way_into: None,
         name: "Ahrefs",
         hosts: &["api.ahrefs.com"],
         api: Some("https://api.ahrefs.com"),
@@ -225,6 +239,7 @@ pub const SERVICES: &[Service] = &[
     },
     Service {
         code: "facebook",
+        way_into: None,
         name: "Facebook Page",
         hosts: &["graph.facebook.com"],
         api: Some("https://graph.facebook.com"),
@@ -247,6 +262,7 @@ pub const SERVICES: &[Service] = &[
     // https://docs.x.ai/docs/guides/tools/search-tools). Not the Grok agent.
     Service {
         code: "grokbot",
+        way_into: None,
         // The app's and the Store's name for it.
         name: "Ask Grok",
         hosts: &["api.x.ai"],
@@ -262,6 +278,7 @@ pub const SERVICES: &[Service] = &[
     // on one of these hosts.
     Service {
         code: "slack",
+        way_into: None,
         name: "Slack",
         hosts: &["mcp.slack.com"],
         api: None,
@@ -272,6 +289,7 @@ pub const SERVICES: &[Service] = &[
     },
     Service {
         code: "mondaydotcom",
+        way_into: None,
         name: "monday.com",
         hosts: &["mcp.monday.com"],
         api: None,
@@ -282,6 +300,7 @@ pub const SERVICES: &[Service] = &[
     },
     Service {
         code: "hubspot",
+        way_into: None,
         name: "HubSpot",
         hosts: &["mcp.hubspot.com"],
         api: None,
@@ -292,6 +311,7 @@ pub const SERVICES: &[Service] = &[
     },
     Service {
         code: "amplitude",
+        way_into: None,
         name: "Amplitude",
         // Its US and EU data centres.
         hosts: &["mcp.amplitude.com", "mcp.eu.amplitude.com"],
@@ -306,6 +326,7 @@ pub const SERVICES: &[Service] = &[
     // every read on lamp-9adf, 4 Nov 22:19-22:21.
     Service {
         code: "notion",
+        way_into: None,
         name: "Notion",
         hosts: &["mcp.notion.com"],
         api: None,
@@ -318,6 +339,35 @@ pub const SERVICES: &[Service] = &[
 
 /// The Graph API version the lamp asks Facebook with.
 pub const FACEBOOK_VERSION: &str = "v19.0";
+
+impl Service {
+    /// Whether anything can be read over it.
+    pub fn reads(&self) -> bool {
+        self.mcp.is_some() || !self.reads.is_empty()
+    }
+
+    /// Whether anything can be written over it.
+    pub fn writes(&self) -> bool {
+        self.mcp.is_some() || !self.writes.is_empty()
+    }
+}
+
+/// What whoever asks calls the service that `code` names: what the person has, whichever way they signed
+/// in. A skill's file from before contract 0.383 may name the link.
+pub fn asked_as(code: &str) -> &str {
+    service(code)
+        .and_then(|service| service.way_into)
+        .unwrap_or(code)
+}
+
+/// The links into the service that `code` names, its own first.
+pub fn ways(code: &str) -> impl Iterator<Item = &'static Service> {
+    let own = service(asked_as(code));
+    let others = SERVICES
+        .iter()
+        .filter(move |way| own.is_some_and(|own| way.way_into == Some(own.code)));
+    own.into_iter().chain(others)
+}
 
 /// The service a code names.
 pub fn service(code: &str) -> Option<&'static Service> {
@@ -481,6 +531,25 @@ pub fn graphql_read_only(document: &str) -> Result<(), &'static str> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// One name for what the person has: each way in leads to a service that is there, which is none itself.
+    #[test]
+    fn a_service_has_one_name_whichever_way_they_signed_in() {
+        let codes = |code: &str| ways(code).map(|way| way.code).collect::<Vec<_>>();
+        for named in ["gmail", "gmail-app"] {
+            assert_eq!(asked_as(named), "gmail");
+            assert_eq!(codes(named), ["gmail", "gmail-app"]);
+        }
+        assert_eq!(codes("figma-api"), ["figma", "figma-api"]);
+        assert_eq!(codes("github"), ["github"]);
+        assert!(codes("no-such-service").is_empty());
+        for way in SERVICES.iter().filter(|service| service.way_into.is_some()) {
+            let own = service(asked_as(way.code)).unwrap();
+            assert!(own.way_into.is_none(), "{}", way.code);
+        }
+        let app = service("gmail-app").unwrap();
+        assert!(app.writes() && !app.reads());
+    }
 
     #[test]
     fn a_token_goes_only_to_its_own_hosts() {

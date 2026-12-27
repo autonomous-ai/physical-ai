@@ -102,7 +102,7 @@ pub struct LightRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawn: Option<DrawnLight>,
     /// This ask's own id (Brain v3's contract 0.23): the ring then ends it
-    /// with exactly one `robot/outcome` whose `ask` is this. Without one it
+    /// with exactly one end on `act/progress` whose `ask` is this. Without one it
     /// is told as before, on `light/reached` and `light/outranked`. A
     /// renewal keeps the id of the ask it renews.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -296,10 +296,51 @@ impl LightPattern {
     }
 }
 
+impl Light {
+    /// Answer in the colour that stands. At the ceiling it dips instead
+    /// of lifting. On an unlit lamp the sign alone comes on in amber.
+    pub fn answering_call(&self, thinking: bool) -> Self {
+        let mut sign = if self.on {
+            self.clone()
+        } else {
+            Self {
+                on: true,
+                colour: "warm".into(),
+                level: 1,
+            }
+        };
+        if thinking {
+            // At ceiling 24 the moving point at level 1 rounds to the
+            // same single step as the tail. Only the point needs level 2.
+            sign.level = sign.level.max(2);
+        } else if self.on {
+            sign.level = if self.level == Self::BRIGHTEST {
+                Self::BRIGHTEST - 2
+            } else {
+                self.level + 1
+            };
+        }
+        sign
+    }
+}
+
 impl LightRequest {
+    /// The lift and the travelling point passed on by pai-act for a call.
+    pub const CALLED: &str = "expression-called";
     /// The source of the light that shows what the lamp feels, as `pai-act` passes it on. It says that it is one, and
     /// never which.
     pub const FEELING: &str = "expression-feeling";
+    /// The lamp's lights by whose they are: the ring keeps one for each name, and the rank decides between names. So
+    /// what one of them asks never takes the place of another's: the lower waits under the higher, and is told.
+    ///
+    /// A light for a while that a person asked for ("blue for ten minutes"): the talk's to hand on.
+    pub const THEIRS: &str = "light-theirs";
+    /// A light for a while that the lamp thought of by itself.
+    pub const OWN: &str = "light";
+    /// A light marked in the lamp's words.
+    pub const SAID: &str = "pai-act-said";
+    /// The three: no program's.
+    pub const NAMES: [&str; 3] = [Self::THEIRS, Self::OWN, Self::SAID];
     pub const TYPE: &str = "pai_msgs/LightRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "light/request";
@@ -382,14 +423,18 @@ pub struct LightShow {
     /// `person`, never without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person_at_ms: Option<u64>,
-    /// The request shown over the person's light, as it was asked: it is
-    /// shown while its `claim` holds.
+    /// The request shown over the person's light while its `claim` holds.
+    /// For a call it carries the sign in the colour that stands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<LightRequest>,
     /// When `request` was last taken, on its claim's clock: another time is
     /// a renewal. Always with a `request`, never without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub taken_at_us: Option<u64>,
+    /// The light as the lamp chose it by itself, while `request` has what it feels breathing in it (contract 0.459):
+    /// it is then drawn in the feeling's shape, as the feeling's own light is ([`LightRequest::FEELING`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen: Option<Light>,
 }
 
 impl LightShow {
@@ -416,7 +461,11 @@ impl LightShow {
                 "a request shown goes with when it was taken".into(),
             ));
         }
+        if self.chosen.is_some() && self.request.is_none() {
+            return Err(Invalid("a light chosen goes with the request shown".into()));
+        }
         self.person.as_ref().map_or(Ok(()), Light::check)?;
+        self.chosen.as_ref().map_or(Ok(()), Light::check)?;
         self.request.as_ref().map_or(Ok(()), LightRequest::check)
     }
 }
@@ -571,47 +620,6 @@ impl RingMarkDrawn {
     }
 }
 
-/// The user a part runs as, by its product unit's `User=`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RunsAs {
-    Root,
-    Lampos,
-}
-
-/// The most each part's caller may ask at, by its systemd unit (phase 0 of
-/// the lamp programming protocol, #3504): a claim above it is held to it.
-pub const MOST_BY_UNIT: [(&str, RunsAs, Priority); 6] = [
-    ("pai-voice.service", RunsAs::Root, Priority::Person),
-    // The app's light preview asks at conversation (`cloud/src/lamp.rs`).
-    ("pai-cloud.service", RunsAs::Lampos, Priority::Conversation),
-    // The voice's light and volume tools go through it.
-    (
-        "pai-actions.service",
-        RunsAs::Lampos,
-        Priority::Conversation,
-    ),
-    ("pai-skills.service", RunsAs::Lampos, Priority::Skill),
-    // The programming door (#3715), not `pai-controls`, the touch pads.
-    ("pai-control.service", RunsAs::Lampos, Priority::Skill),
-    ("pai-expression.service", RunsAs::Lampos, Priority::Idle),
-];
-
-/// The most a caller may ask at, as the kernel named it (`pai_ipc::caller`):
-/// its unit's in [`MOST_BY_UNIT`], only while it runs as that unit's user
-/// (`lampos`: that user's uid, if known); `None`, no bound, for root's own
-/// helpers, which keep what they ask; and idle for anyone else, a known
-/// unit with another user's uid among them.
-pub fn most_for(unit: Option<&str>, uid: u32, lampos: Option<u32>) -> Option<Priority> {
-    let named = MOST_BY_UNIT.iter().find(|(name, _, _)| Some(*name) == unit);
-    match named {
-        Some((_, RunsAs::Root, most)) if uid == 0 => Some(*most),
-        Some((_, RunsAs::Lampos, most)) if Some(uid) == lampos => Some(*most),
-        Some(_) => Some(Priority::Idle),
-        None if uid == 0 => None,
-        None => Some(Priority::Idle),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -645,30 +653,6 @@ mod tests {
         ] {
             wrong.check().unwrap_err();
         }
-    }
-
-    #[test]
-    fn each_unit_asks_at_most_at_its_own_and_only_as_its_own_user() {
-        use Priority::*;
-        let lampos = Some(990);
-        let most = |unit, uid| most_for(unit, uid, lampos);
-        assert_eq!(most(Some("pai-voice.service"), 0), Some(Person));
-        assert_eq!(most(Some("pai-cloud.service"), 990), Some(Conversation));
-        assert_eq!(most(Some("pai-actions.service"), 990), Some(Conversation));
-        assert_eq!(most(Some("pai-skills.service"), 990), Some(Skill));
-        assert_eq!(most(Some("pai-control.service"), 990), Some(Skill));
-        assert_eq!(most(Some("pai-expression.service"), 990), Some(Idle));
-        // Root's own helpers keep what they ask.
-        assert_eq!(most(Some("pai-waking.service"), 0), None);
-        assert_eq!(most(None, 0), None);
-        // A known name with another unit's user is nobody's.
-        assert_eq!(most(Some("pai-voice.service"), 990), Some(Idle));
-        assert_eq!(most(Some("pai-skills.service"), 1000), Some(Idle));
-        assert_eq!(most(Some("pai-skills.service"), 0), Some(Idle));
-        assert_eq!(most_for(Some("pai-skills.service"), 990, None), Some(Idle));
-        // Anyone else asks at idle.
-        assert_eq!(most(None, 1000), Some(Idle));
-        assert_eq!(most(Some("pai-eyes.service"), 990), Some(Idle));
     }
 
     fn claim(priority: Priority, until_us: u64) -> Claim {

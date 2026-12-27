@@ -1,0 +1,7 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "for lunch", "again": true, "first_ms": 300, "every_ms": 10, "say": "Soup."},
+    {"again": true, "first_ms": 300, "every_ms": 10, "say": "It's ten past ten."}
+  ]
+}

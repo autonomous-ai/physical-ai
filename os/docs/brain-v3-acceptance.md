@@ -25,9 +25,9 @@ Each check prints PASS, FAIL or WARN with the recording's line numbers (`n`) it 
 
 | Check | What must hold |
 |---|---|
-| `no-words` | No contract topic carries a person's words, but a final `hearing/line` in its `words` (contract 0.42) and `world/state`'s `happened` (0.149): none of the lines heard in the scene appears in the rest of `world/state`, `mind/decision`, `robot/outcome`, `skills/impulses`, `policy/decisions`, `world/doing`, `memory/ahead` or the others. |
+| `no-words` | No contract topic carries a person's words, but a final `hearing/line` in its `words` (contract 0.42) and `world/state`'s `happened` (0.149): none of the lines heard in the scene appears in the rest of `world/state`, `mind/decision`, `act/progress`, `skills/impulses`, `policy/decisions`, `world/doing`, `memory/ahead` or the others. |
 | `one-clock` | Every timed topic, `voice/heard` and `voice/state` among them, is stamped on one clock (the header's `clock`): the scene's, when every program of the loop is attached to it. Times on two clocks can't be compared, so the scene fails rather than pass by accident. |
-| `one-outcome-per-ask` | Each ask ends with exactly one `robot/outcome` (the contract's "an ask, a claim, an outcome"). |
+| `one-outcome-per-ask` | Each ask ends with exactly one end on `act/progress` (the contract's "an ask, a claim, an outcome"). |
 | `go-fits-the-opening` | Every `go` on `policy/decisions` came at an opening the contract's table allows for its impulse's kind (contract 0.10, "When the choice gives a go"), read from the `opening` the choice says it saw. A hello or the lamp's own idea goes only at `arrived` or `settled`. Something owed goes at any opening but `to_me`, at `busy` only once it has waited 120 s from its `since_us`, and with no world view (the choice then says `away`). A go with no opening, or for an impulse on neither `skills/impulses` nor `mood/impulses`, fails. Run only when the scene has a go. |
 | `one-aim-writer`, `aim-each-look` and `aims-the-focus` | The head's aim ([attention-focus.md](attention-focus.md), "Aiming the head"). Every `body/gaze_command` is `pai-attention`'s (`source` `attention`) or a skill's look (`skills`). Each look of the eyes on `humans/faces/tracked` has `pai-attention`'s aim within 200 ms of real time (`--speed` times that on the scene's clock, step 4). One aim may follow two looks: `pai-attention` aims once for each read, from the newest look. Each aim is the focused face's place in the look it came from: the newest at or before it, or one within the aim's bound before it, since a look read late is aimed at a later stamp (`attention/focus`'s `track`, as it stood or as said within the next 100 ms of real time, scaled as the aim's and never under one 200 ms step of the scene's clock, which a least gap measured on it waits for; its box's middle from the picture's middle and its height, to 0.01), or no face when that face isn't in the look at 0.15 of the picture's height or more. Run only when a look has a face that near. An aim the recording lacks is told by `pai-attention`'s numbering (the header's `seq`, under its `boot`): `pai-bus record-all`'s subscriber passes over a message read more than 50 ms after its `expires_ms`, so a recorder a moment behind loses aims the lamp said (an aim's 250 ms is 25 ms of real time at ten times; Bench M2 (b)'s scene 6 at ten lost 986 of about 49,000). A look with no aim recorded, where the aims recorded either side of it skip a number, is a WARN and not judged, as far as the aims skipped could reach: each number covers the first look not yet covered and those after it within the aim's bound, as one aim said that bound after it would (at ten times the bound is ten steps of the scene's clock, so one lost aim may stand for several looks; Bench M2 (b)'s run 12 lost aims 17385 to 17387 of scene 6 over four looks). The rest, or any with no number skipped, fail. The pass says how many aims said aren't in the recording. Whether `pai-body` takes the aim in the scene waits on the virtual lamp naming its parts (#11782): until then the body can't name `pai-attention` there, and its unit test is the proof. |
 | `recording-gaps` | A warning, not a failure: the recorder missed messages on a contract topic, so the run is repeated before its result counts. |
@@ -45,7 +45,7 @@ The person sits and says "Hey Lamp, what time is it?". The scripted model answer
 | `the-line` | The line is heard (`voice/heard`). |
 | `one-decision` | Exactly one `mind/decision` with `cause: "line"` between this line and the next. |
 | `decided-to-speak` | That decision has `said: true`. |
-| `spoken` | A `robot/outcome` from the voice with `outcome: "did"` follows. |
+| `spoken` | A `act/progress` from the voice with `outcome: "did"` follows. |
 | `in-time` | The voice began speaking at most 3 s after the line (decision 7). |
 | `one-model-call` | With `--asked`: the scripted model was asked with the line exactly once. |
 
@@ -67,7 +67,7 @@ A reminder is set to fall due at 0:30. From 0:25 to 0:40 the person is talking. 
 | Check | Passes when |
 |---|---|
 | `due` and `due-while-speaking` | `schedule/due` has a reminder pending, first while the person speaks. If not, the scene didn't make the case. |
-| `said-once` | One `did` on `robot/outcome` whose ask begins `due-`. |
+| `said-once` | One `did` on `act/progress` whose ask begins `due-`. |
 | `words-seen` and `not-over-the-person` | `voice/state` shows its words begin, and not while the person speaks. |
 | `at-the-pause` | They begin at most 3 s after the talk ends. |
 | `done-in-the-schedule` | `schedule/due` goes back to nothing pending once it is said, and stays there to the end. |
@@ -77,6 +77,8 @@ A reminder is set to fall due at 0:30. From 0:25 to 0:40 the person is talking. 
 As scene 3, with the same checks, but the scripted model never answers (every turn silent). The reminder is then said in plain words, as soon.
 
 **Asked of as it falls due (`reminder-asked`):** due at 0:20, while the person says "Hey Lamp, is it time for the call?" from 0:19 to 0:22. The line is answered first, and that answer tells it. Its checks: `due-in-the-line` (else the scene didn't make the case); `answered-first` (the lamp's first words after that answer the line); `told-once` (it says nothing more); `done-in-the-schedule`. The model is scripted, its yes to "do they know by now?" too, so what the real model answers is another test's.
+
+**What the lamp does itself at a time (`yours-later`):** at 0:12 it is asked to stop watching the desk in twenty seconds ([0.382](contract/0.382.md)). Its checks: `not-before` (nothing changes until it is due); `did-it`; `once`; `told` (what came of it is said once); `the-reminder-too` (a reminder due at the same moment is said as well); `done-in-the-schedule`. The model is scripted: whether the real one gives `yours` is `whose_job.py`'s count.
 
 ### 6. A lean nobody answers ends there: `company-unanswered`
 
@@ -88,7 +90,7 @@ The lamp's own want for company (decision 4, piece 8; [mood.md](mood.md)). The p
 | `one-lean` | Exactly one lean in the whole recording: after an unanswered look it rests 2 h. |
 | `lean-when-settled` | `world/state`'s facts when the lean was raised: someone is here, and nobody is talking, or their line is pausing. |
 | `lean-let-through` | Exactly one `go` for the lean on `policy/decisions`. |
-| `leaned` | A `did` names the lean (`ask` or `cause`), on `robot/outcome` or in `self.last[]`. |
+| `leaned` | A `did` names the lean (`ask` or `cause`), on `act/progress` or in `self.last[]`. |
 | `then-a-look` | One `company-look` raised after the lean was done. |
 | `looked` | A `did` names the look. |
 | `nobody-looked-back` | Nobody near faced the lamp in the 8 s after the look. If someone did, the scene didn't make the case, and that is a failure of the scene. |
@@ -121,13 +123,14 @@ The audit's C5: decision 4's other branch, "one line only once the look is met" 
 
 ### 11. An agent task handed over: `task`
 
-Long work goes to the lamp's agent because the person asks for it: the asking is the yes ([0.269](contract/0.269.md)). The mind has it started (`tasks/run`), and the run ends with one `robot/outcome` of the tasks, tied to that line. The scene is `crates/sim/scenes/task.scene`: "Hey Lamp, ask the agent to tidy my notes." at 0:15. Its model is `crates/sim/scenes/task.model.json`, which calls `start_agent_task`. Run it with `--tasks` beside `--brain`: `pai-sim run DIR --brain --tasks --mind-script crates/sim/scenes/task.model.json`. The stand-in pai-tasks then answers the mind as pai-tasks does (`sim/src/tasks/run.rs`): a run ends `did` once its scripted steps have ended, about 3 s after the start. Build every program with `--features pai-bus/sim-paths,pai-sim/sim-paths` (see the build step above): without it the stand-in's doors name no caller, the mind's `run` is `timed_out` or `unavailable` and `run-on-the-asking` fails, on a Mac and on Linux alike; pai-sim refuses to start without them (Bench M2, 21 Dec, run 12). Play it at real time (`--speed 1`). What came on which line is read by the recording's order, not by time, so these checks hold whichever clock the mind stamps its decisions on. `one-clock` judges that.
+Long work goes to the lamp's agent because the person asks for it: the asking is the yes ([0.269](contract/0.269.md)). The mind asks `pai-tasks` for it (`tasks/request`), and the run ends with one end on `act/progress` of the tasks, tied to that line. The scene is `crates/sim/scenes/task.scene`: "Hey Lamp, ask the agent to tidy my notes." at 0:15. Its model is `crates/sim/scenes/task.model.json`, which calls `start_agent_task`. Run it with `--tasks` beside `--brain`: `pai-sim run DIR --brain --tasks --mind-script crates/sim/scenes/task.model.json`. The stand-in pai-tasks then answers the mind as pai-tasks does (`sim/src/tasks/run.rs`): a run ends `did` once its scripted steps have ended, about 3 s after the start. Build every program with `--features pai-bus/sim-paths,pai-sim/sim-paths` (see the build step above): without it the stand-in's doors name no caller, no work begins and `run-on-the-asking` fails, on a Mac and on Linux alike; pai-sim refuses to start without them (Bench M2, 21 Dec, run 12). Play it at real time (`--speed 1`). What came on which line is read by the recording's order, not by time, so these checks hold whichever clock the mind stamps its decisions on. `one-clock` judges that.
 
 | Check | What must hold |
 |---|---|
 | `the-ask` | The ask is heard (the first line, or `--line`). |
 | `run-on-the-asking` | Exactly one decision after the ask has an act of the tasks `run`, `accepted`. |
 | `task-did` | The whole recording has exactly one run the tasks ended (`what: run`). It is `did`, its `ask` an act of the ask's decision (`<id>-a<n>`) and its `cause` the line (that decision's `cause_id`). A second run fails it. This is the bench's `task did` on a lamp. |
+| `begun-once` | Each ask on `tasks/request` began one work, by the `ask` that `tasks/progress` names (0.217). |
 | `news-running`, `news-settled` | The agents' news comes back (the System 2 arrows, #11876). After the ask, and before the run's end, `world/state` says a task running (`tasks_running` 1 or more). pai-world reads that from `tasks/status`, where the tasks say the run's task working. A later `world/state` says none running again, once the task settles. |
 
 On the first run (Brain Mind, Mac 2, debug builds with `sim-paths`, `first/brain-v3` at `89dd62897e` with this scene), every one of these passed, and `one-clock` failed: `mind/decision` was on the host's clock until pai-mind takes the scene's (#11992).
@@ -140,7 +143,37 @@ On the first run (Brain Mind, Mac 2, debug builds with `sim-paths`, `first/brain
 
 **Two at once: `task-two`.** His notes, then a packing list while those are still under way, each begun on its own asking (`two-begun`). Asked in between "what are you working on?", the talk is told both, under way, each with its number (`told-both`). "Stop the packing list" ends that one, `cut` (`the-one-named-ends`), and the notes go on to their own `did` (`the-other-goes-on`). Each run ends once (`each-ends-once`).
 
+**One at a time: `task-waits`, `task-waits-stopped`, `task-waits-next`.** The agent does one job at a time (`--tasks-in-turn`), as OpenClaw, Codex and Claude Code do on the lamp. The two are never both under way (`one-at-a-time`), and the second says on `tasks/progress` that it waits its turn (`the-second-waits`). In `task-waits` both are asked for in one line, and asked "what are you working on?" the talk is told which of them hasn't begun (`told-which-waits`); the second begins once the first is over (`its-turn-comes`). In `task-waits-stopped` the one that waits is stopped, and never begins (`never-began`). In `task-waits-next` the one under way is stopped, and the other begins. Each ends once (`each-ends-once`), and he hears of each that came to its own end, once (`each-told-once`).
+
+**Side by side: `task-both`.** The agent does both at once, as Hermes does (`side-by-side`), and both end at the same moment. He still hears of each, once.
+
 **It goes wrong: `task-fails`.** The agent can't do it (`--tasks-fail`). The run ends `failed`, once, before he asks (`run-failed`), `world/state` says none running (`news-settled`), and asked "how did it go?" the talk is told that it failed, never that it is done (`told-that-it-failed`).
+
+**A long result: `task-long`.** The agent's answer is a list of twelve trains (`--tasks-answer`), and `tasks/progress` has the beginning alone (`topic-has-its-beginning`). The model that tells it was given all of it (`told-knowing-all`), and "read me the whole list" gives the talk its end too (`read-whole`), by `tasks/read`. It is told once (`work-told-once`).
+
+## Told to go to sleep: `told-to-sleep`
+
+"Hey Lamp, go to sleep." It says good night, and how to wake it, to the end (`good-night`). Only then `gate/muted` is muted for sleep (`sleeps-after`) and `gate/senses` shuts (`senses-shut`). A hand lifts it (`unmute`, asked of the gate as the button's; `a-hand-wakes-it`), and the next line is answered (`answers-again`). The model is scripted, so it says nothing of how often a real one takes a line for this.
+
+## The privacy slide: `slide-sleeps`
+
+A question answered, then the slide closed. `gate/muted` is muted for sleep (`asleep`), the senses stay shut all the while (`senses-shut`) `expression/state` is asleep (`settles`) and the body folds (`lies-down`). Opened again, it is awake before the next line (`awake-again`), stands (`gets-up`) and answers it (`answers-again`). Nobody touches it or tells it to wake.
+
+**What waits behind it: `slide-waits`.** The slide closes three times (`closed-and-opened`), and nothing is said behind it (`says-nothing-closed`). A question it cut is never answered (`cut-stays-cut`). Two reminders that fall due meanwhile are told once each after it opens (`due-told-once`), the older one first (`in-order`). A line said 0.4 s after it opens is answered (`hears-as-it-opens`).
+
+**A job that ends behind it: `slide-job`.** Their agent finishes while the slide is closed (`ends-behind-it`): told once, after it opens (`told-once`). Then the slide closes between "Hey Lamp" and the end of the question, which is never answered (`cut-stays-cut`).
+
+**What they set sounds on a lamp they put to sleep: `sleeps-and-rings`.** One is due while it sleeps: told then (`rings-asleep`), with the senses shut (`hears-nothing`). One is due while it is muted and one behind the slide: silent there, told after (`silent-muted`, `silent-slide`). Each is told once (`told-once`).
+
+**A timer rings in the middle of a long story: `story-due`.** The story stops at the end of a sentence, the timer is told once (`told-once`) within 8 s of its time (`told-soon`), and the story is told to its end after it (`goes-on`), from the sentence after the last one heard or from that one's beginning (`nothing-lost-or-twice`).
+
+**An alarm called off during the good night: `asleep-called-off`.** They speak into it, so the lamp stays awake (`stays-awake`), and the alarm never sounds (`called-off`). Then a hand wakes the sleeping lamp one second before the next is due: told once (`rings-once`).
+
+**It closes while the lamp looks for them: `slide-look`.** Once before the lamp has the picture and once with the picture at the model (`case-at-the-model`). No picture goes to the model behind the slide (`no-picture-closed`), neither question is answered (`cut-stays-cut`), and once it is open the lamp looks and answers again (`looks-again`).
+
+**It looks for them and says so: `see-says`.** They are told that it looks before what it saw, once: in the call's own `say` (`says-it-looks`), or in what the model wrote beside the call, and then not in both (`says-its-own`, `not-both`). Stopped while it looks, it doesn't tell what it saw (`stops-looking`). One picture goes to the model for each question (`one-picture-each`). How soon the first words sound isn't seen here: the virtual lamp's voice says an answer once it is whole.
+
+**Not watching, it looks when they ask: `see-unwatched`.** After "stop watching my desk" a question that only a picture answers has one (`looks-when-asked`, `one-picture`), the wish stays (`stays-off`), and behind the closed slide, where it hears nothing either, a question has neither a picture nor an answer (`shut-is-shut`).
 
 ## What the scenes need
 
@@ -150,13 +183,13 @@ Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. Thes
 2. **"Speaking" over time (Hear 2, Brain World).** Scenes 3 and 5 need a person talking for a span, not one line heard whole: a player word for a span of talk, and `world/state.people[].speaking` set from it.
 3. **A reminder due at a scene time (Hear 2).** A player word that sets a reminder through the schedule before the scene starts, due on the scene's clock.
 4. **A stalled model on the scene's clock (Quiet 2): settled (#11804).** The stand-in follows the scene clock: a turn's `first_ms` and `every_ms` are the scene's time, never more than that much real time. Each word waits until its own time from the answer's start, not a span after the word before. The clock moves a look (200 ms) at a time, so chained waits made every 30 ms between words a whole look at ten times: the hello's 850 ms took 1.8 s of scene 5, as long as the 2 s before its person talks, and `not-over-the-person` failed most runs (#11876 c7908320265).
-5. **The outcome carries its cause (Brain World, Brain Choice).** The checker finds "said once" by `robot/outcome.cause`. The plain words go by `voice/say` with the impulse's id as `cause`. The moment goes by `mind/moment` and the mind's decision with `cause_id`. The outcome Brain World makes from `voice/said` must keep that cause. Without it, no reminder can be shown said, or said once. #11805 gives a line the mind's decision as its cause, so the moment's path is matched. The plain words by `voice/say` still have no cause: the voice's `voice/line` carries no request for an exact line (my read of #11805). Until the voice says it, whoever says the plain words writes their `robot/outcome`, with the impulse as `cause`, once the `voice/say` action answers `spoken`.
+5. **The outcome carries its cause (Brain World, Brain Choice).** The checker finds "said once" by `act/progress.cause`. The plain words go by `voice/say` with the impulse's id as `cause`. The moment goes by `mind/moment` and the mind's decision with `cause_id`. The outcome Brain World makes from `voice/said` must keep that cause. Without it, no reminder can be shown said, or said once. #11805 gives a line the mind's decision as its cause, so the moment's path is matched. The plain words by `voice/say` still have no cause: the voice's `voice/line` carries no request for an exact line (my read of #11805). Until the voice says it, whoever says the plain words writes their `act/progress`, with the impulse as `cause`, once the `voice/say` action answers `spoken`.
 6. **The plain words inside 3 s (Brain Choice).** The PM's line is "said in plain words inside 3 s". Brain Choice's claim says the plain words come when the mind "has not begun within 3 s". Then speech begins after 3 s, and `plain-in-time` fails. The mind's deadline has to leave room for the voice to start, about 2 s by decision 7.
 7. **The body's pose (Hear 2, Brain Posture).** Scene 2 needs the virtual body standing, and folded for its second run: a player word, or pai-sim's own pose at start.
 8. **One clock (Brain Loop, Hear 2).** Every program of the loop attaches to the scene's clock, so their stamps are the scene's. On Linux, a program that isn't attached judges the scene's messages as another boot's, expired (`sim/src/scene.rs`). The clock is made first (`pai-sim scene-clock DIR`, #11806), and the recorder records on it (`--clock-file`, `--boot-id`, #11799): see [How a scene is run](#how-a-scene-is-run). What's left is the loop's programs attaching to it under `pai-sim run --brain`.
 9. **Scene 6: the face turned away (done here).** The player's `look away` and `look back` turn the face from the lamp (`Face::facing` false, yaw 0.8) and back. Until then, the scripted face always faced the lamp, so it always looked back. `face new` gives the same face the next id, as the eyes do when they lose one and find it again. `arrive right there` gives them a place in the room, which the picture shows from where the base points.
 10. **Scene 6: Mood on the scene clock (done here; started by Brain Loop).** `pai-mood serve --clock-file DIR/scene-clock --boot-id pai-sim-scene` takes Mood's time from the scene clock, so company builds over the scene's hours. `pai-sim run --brain` has to start it so.
-11. **Scene 6: the lean and the look let through (Brain Choice, #11808).** The choice reads `mood/impulses`, and `skills/run` serves `company-lean` (a small lean) and `company-look` (the head up to the person). Each ends with a `robot/outcome` whose `cause` is the impulse's id.
+11. **Scene 6: the lean and the look let through (Brain Choice, #11808).** The choice reads `mood/impulses`, and `skills/run` serves `company-lean` (a small lean) and `company-look` (the head up to the person). Each ends with an end on `act/progress` whose `cause` is the impulse's id.
 
 ## The scene files
 
@@ -168,7 +201,7 @@ Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. Thes
 
 **Settings by voice (`settings`, contract 0.167):** six asked for in one talk after another: stop watching the desk, stop the reports, send them again, speak up, speak Spanish, watch the desk again. `pai-sim run DIR --brain --settings` plays the settings' keepers (`crates/sim/src/kept_settings.rs`: the voice's `voice/set` and its `consent/state`, `pai-cloud`'s `reports/state`); `pai-act` and the volume are the lamp's own. The model is a scripted one, so the scene shows what comes of a setting asked for, never that the lamp picks the right one. Its checks, for each line: `kept` (its keeper says it is so within 5 s, or that nothing changed); `ended` (one end, of the right kind); `told` (the talk is told done only when it was, and else why not); `spoken`. And `told-now`: the next line's talk is told that both are off. The reports can be started again only in the app, and nothing keeps a language here, so those two must be told as not done. With `--setup-helper` too, as in the made settings scenes, the language and the voice are kept and said on `setup/language` and `setup/voice`.
 
-**The hello on a return (`thought-welcome`):** someone sits, leaves for five and a half minutes and sits down again. `welcome-back`'s trigger only offers its run; a step of the stream names the skill (`thought-welcome.thought.json`), and the hello is said once. Its checks: `came-back`; `not-before` (nothing of the skill before the return); `offered`; `picked`; `let-through`; `said-once` (one `say` outcome of the skills, the step's own). It plays with `--kit --full` at real time: faster, `aim-each-look` misses.
+**A skill that fits somebody who came back (`thought-welcome`):** someone sits, leaves for five and a half minutes and sits down again. The stream's own question whether a skill fits names `sit-back` (`thought-welcome.thought.json`), and its line is said once. The hello itself is a step's. Its checks: `came-back`; `not-before` (nothing of the skill before the return); `picked`; `let-through`; `said-once` (one `say` outcome of the skills, the pick's own); `answer-called` (their answer without its name is for the lamp). It plays with `--kit --full` at real time: faster, `aim-each-look` misses.
 
 **A hello waits (`thought-hello-waits`, contract 0.288):** one comes in turned aside and turns to the lamp 7 s later; the next passes through and never turns; the third comes in turned to it. The thinking keeps a hello for the first two. Its checks: `kept-each`; `at-the-turn` (the first is asked of the voice within 0.5 s of the turn); `let-go` (the second never); `one-hello` (one line said in all, none before the turn); `told-it-keeps-it` and `told-let-go`.
 

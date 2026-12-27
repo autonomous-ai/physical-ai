@@ -219,7 +219,7 @@ pub struct Glow {
     glows: Glows,
     source: String,
     /// The id of the light it asks for, the same through every step and
-    /// renewal of the run: `pai-light` then ends it with one `robot/outcome`
+    /// renewal of the run: `pai-light` then ends it with one end on `act/progress`
     /// (contract 0.115). It names no skill, as a run may hide its own.
     id: String,
     /// The run's own ask, which the light's outcome names as its cause.
@@ -526,7 +526,7 @@ impl Glow {
             return None;
         }
         // The ring lets it go at once, and shows the person's light again.
-        let taking_back = pai_ipc::actions_call::call_id("skill");
+        let taking_back = pai_ipc::call_id::call_id("skill");
         let args = serde_json::json!({ ActRequest::SOURCE: source });
         let cause = cause.as_deref();
         let now_us = crate::clock::stamp_us();

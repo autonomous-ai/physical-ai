@@ -187,6 +187,7 @@ impl Day {
                 Withheld::Care => "care",
                 Withheld::Forgot => "forgot",
                 Withheld::SignIn => "sign_in",
+                Withheld::BetweenUs => "between_us",
             })
         } else if row.began_us <= self.forgot_us
             || (row.forgot_us).is_some_and(|knows_us| self.untold || knows_us < self.told_us)
@@ -504,6 +505,12 @@ mod tests {
         assert_eq!(rows[1]["words"]["messages"][0], "what time is it");
         assert_eq!(rows[1]["withheld"], Value::Null);
         assert_eq!(rows[2]["withheld"], "care");
+        let mut private = row("d-4", NOON, 22, &[]);
+        private.withheld = Some(Withheld::BetweenUs);
+        private.words.clear();
+        day.add("talker", &private).unwrap();
+        assert_eq!(folder.rows()[3]["withheld"], "between_us");
+        assert!(folder.rows()[3]["words"].is_null());
     }
 
     /// What begins after a forget may still be told from what didn't know of it: no words of it are

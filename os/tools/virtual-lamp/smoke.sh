@@ -26,15 +26,15 @@ url=$(docker logs "$NAME" 2>&1 | grep -oE 'http://localhost:'$PAGE'/[^ ]*' | hea
 code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: localhost:$PAGE" "http://127.0.0.1:$PAGE/") ; [ "$code" = 200 ] || fail "the plain page answered $code"
 bad=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: evil.example:$PAGE" "http://127.0.0.1:$PAGE/") ; [ "$bad" = 403 ] || fail "a foreign Host was answered $bad"
 other=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: localhost:$PAGE" -H "Origin: http://evil.example" "http://127.0.0.1:$PAGE/") ; [ "$other" = 403 ] || fail "a foreign Origin was answered $other"
-# The real voice (a dummy relay key and an address that never resolves: nothing leaves this computer): pai-voice, pai-controls and the
-# systemctl stand-in are in the image, and pai-sim started the voice on the second route (the voice's own line about its model/speech).
+# The real voice (a dummy relay key and an address that never resolves: nothing leaves this computer): its programs and pai-controls are
+# in the image, and pai-sim started them.
 voice_up=""
-for _ in $(seq 1 60); do docker logs "$NAME" 2>&1 | grep -q '^pai-voice second: the voice is ' && { voice_up=1; break; }; sleep 1; done
-[ -n "$voice_up" ] || fail "pai-voice did not start on the second route (it is in the image, with pai-controls and a systemctl stand-in)"
-# And it stays up: the first try holds (a try that ended would say "did not start": the mic publisher's rescan once made every try end).
+for _ in $(seq 1 60); do docker logs "$NAME" 2>&1 | grep -q "the lamp's voice runs: pai-sound, pai-speak, pai-hear" && { voice_up=1; break; }; sleep 1; done
+[ -n "$voice_up" ] || fail "the lamp's voice did not start (its programs are in the image, with pai-controls)"
+# And it stays up: one that ends is said.
 sleep 12
-! docker logs "$NAME" 2>&1 | grep -q 'the real voice did not start' || fail "the real voice ended after it started"
-echo "smoke: the real voice started on the second route and held for 12 s (dummy key, no network)"
+! docker logs "$NAME" 2>&1 | grep -q 'pai-\(sound\|speak\|hear\) ended' || fail "the real voice ended after it started"
+echo "smoke: the lamp's voice started and held for 12 s (dummy key, no network)"
 echo "smoke: the plain page address answers without a key ($code); a foreign Host ($bad) and a foreign Origin ($other) are refused"
 # Not on the network: the door and the page are published on the host's loopback only.
 published=$(docker port "$NAME" | tr '\n' ' ')

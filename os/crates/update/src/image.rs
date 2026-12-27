@@ -151,7 +151,7 @@ pub fn for_variant(
 
 /// The part a written file restarts, if any.
 pub fn restarts(path: &str) -> Option<&'static str> {
-    (path == ASOUND).then_some("pai-voice.service")
+    (path == ASOUND).then_some("pai-sound.service")
 }
 
 /// What is run once these of the image's files are written or put back, in
@@ -687,7 +687,7 @@ mod tests {
             [("systemctl daemon-reload".to_owned(), false)]
         );
         assert!(commands(&[ASOUND]).is_empty());
-        assert_eq!(restarts(ASOUND), Some("pai-voice.service"));
+        assert_eq!(restarts(ASOUND), Some("pai-sound.service"));
         assert_eq!(restarts("/etc/udev/rules.d/99-lamp-device.rules"), None);
     }
 

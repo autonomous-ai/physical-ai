@@ -18,3 +18,17 @@ starts nothing. No scene plays it: the virtual lamp has a stand-in for it. No mo
 A job is right when Harness was asked to start it once, `tasks/progress` said that it began and how it ended, with the
 agent's own answer, and that word was owed to whoever asked until it was told, and not after. It ends with a `ROW` line
 for the page, and with 1 when a job was wrong.
+
+# A job on the person's computer, with real models
+
+`on_a_computer.py` counts what the first half of the way makes of twenty lines: find a file, open a page, draft a mail.
+Does the talk give the job to an agent, once, and to the right one? And does the agent with the mail skill save a draft
+where it used to send? Ten lines about things on the desk stand beside them, for the skill that looks for those. It needs
+the relay's address, its key and the two models, as its first lines say. Nothing here starts an agent or reaches a
+computer or an account.
+
+# A wish with a time in it, with real models
+
+`again_later.py`: "look it up now and once more in fifty minutes". Does the talk begin the part for now and give the later
+one to the schedule as the lamp's own? And does an agent that gets the whole wish promise a look that nothing will start?
+Beside the ten wishes stand five whose time is no later part. At most 92 calls. Nothing here starts an agent.

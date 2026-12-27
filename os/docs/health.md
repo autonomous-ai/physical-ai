@@ -30,7 +30,9 @@ a part reports whether or not anybody listens. The skill Not feeling well
 since its lamp check, row 8 on lamp-52e6 (20 Oct; `install::PRODUCT_SKILLS`).
 
 Asked how it is, the lamp answers from `world/state` ([world.md](world.md)), whose `self.health` is this
-topic's level with the worst part's name. Until 24 Dec 2026 the voice told its
+topic's level with the worst part's name, and whose `self.unwell` has each part that isn't well in its
+own words. So a part's message is read by the lamp's own mind: a plain sentence, with nothing of a
+person in it. Until 24 Dec 2026 the voice told its
 own chat of it (`PAI_HEALTH_FACTS`); both are gone.
 
 ## The commands
@@ -53,7 +55,7 @@ own chat of it (`PAI_HEALTH_FACTS`); both are gone.
 | `--run` | Where the clock's state is read | `/run` |
 | `--disk` | Any path on the disk whose free room is watched | `/` |
 | `--clock` | Who says whether the clock is set: `timesync`, systemd-timesyncd's marker under `--run`; or `kernel`, the kernel's own answer (`adjtimex`, as `timedatectl`'s `NTPSynchronized`), which any time client sets, with the marker still believed first (#830, [offline.md](offline.md)) | `timesync` |
-| `--online` | `on` to publish `robot/online` too, once each report's time: whether the lamp can reach the internet, from the voice's `link` fact on `diagnostics` (`ready` and `connecting` are online, `down` is not, a voice not reporting or stale, or saying `closed` while it waits with its microphones off (#1371), is unknown), with its `down_for_s` (#830, [offline.md](offline.md)) | `off` |
+| `--online` | `on` to publish `robot/online` too, once each report's time: whether the lamp can reach the internet, from the voice's `link` fact on `diagnostics` (`ready` and `connecting` are online, `down` is not, with none reporting, or one saying `closed` while it waits with its microphones off (#1371), what the probe found), with its `down_for_s` (#830, [offline.md](offline.md)) | `off` |
 | `--reach-probe` | With `--online on`, test TCP connectivity every 30 seconds and retry every 5 seconds after failure. Each probe has a four-second deadline. Health publishes the verdict on `robot/online`, including between conversations ([offline.md](offline.md)). | `off` outside the product unit |
 
 At startup, if `/etc/pai/robot.toml` exists, `serve` checks the part markers
@@ -192,12 +194,6 @@ time go in, a `Health` comes out):
   its start. `warn` when none does ("the head reads no touch") or while a pad
   touched since the start is left out (controls.md, "Said when no pad is
   there").
-- **The dev monitor** is its own item, `dev monitor`, sent by pai-cloud
-  only while the owner's dev monitor is on (#7432, cloud.md, "The dev
-  monitor"): `ok`, "on since 3 h 12 min ago, off by itself in 20 h 48 min".
-  Off, pai-cloud says it stopped on purpose (above), so the item goes,
-  also once as it starts with the dev monitor off; it
-  turns itself off a day after it was turned on.
 - **The lamp's level** is the worst item's, and `stale` at least when a
   part is missing.
 - **The lamp's message** is empty when the level is ok. Otherwise it is

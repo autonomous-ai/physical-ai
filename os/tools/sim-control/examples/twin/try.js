@@ -11,8 +11,8 @@
 //                  the sound, so a laptop or a container with no host microphone can still talk to the lamp). Anyone with the page's link
 //                  (the token in it) can then speak to the lamp from their browser; it is off unless given.
 //
-// --controls, --real-voice[=second]  passed to `pai-sim run`: the real pai-controls beside the lamp, and the real pai-voice (=second: its second
-//                  route, on your own keys or a team's relay key; PAI_RELAY_KEY in a .env). The voice needs pai-voice, pai-gate, pai-mind and pai-controls in --bin-dir.
+// --controls, --real-voice[=second]  passed to `pai-sim run`: the real pai-controls beside the lamp, and the lamp's voice, on your team's
+//                  relay key (PAI_RELAY_KEY in a .env). It needs pai-sound, pai-speak, pai-hear, pai-turn-end, pai-gate, pai-mind and pai-controls in --bin-dir.
 //
 // --lan-address IP  the one network address the page is served on (default: the first real Ethernet or Wi-Fi address,
 //                  never a Docker, VM or VPN one; the others are listed). It must be one of this computer's own.

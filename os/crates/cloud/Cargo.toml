@@ -75,10 +75,12 @@ base64 = "0.22"
 # Setup's own settings and writer, so the account is read where and as setup
 # writes it (tests/it/setup.rs).
 pai-setup = { path = "../setup" }
-# The voice's own ring, so a preview is tried against its arbitration
+# The ring's own loop, so a preview is tried against its arbitration
 # (tests/it/ring.rs, the reviewer on #1464).
 pai-light = { path = "../light" }
-pai-voice = { path = "../voice" }
+pai-ring-loop = { path = "../ring-loop" }
+# How long a wish its maker takes (`make_skill`'s tests).
+pai-tasks = { path = "../tasks" }
 # A test's eyes on the bus (`eyes_who::fake_eyes_by`).
 pai-ipc = { path = "../ipc", features = ["test-seam"] }
 # The tests' broker reads and writes with rumqttc's own codec.

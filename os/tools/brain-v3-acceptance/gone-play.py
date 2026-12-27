@@ -40,6 +40,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from act_ends import ends_beside  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 S = 1_000_000
 SIGN_WITHIN, AFTER_WITHIN, LATE, TOLD_WITHIN = 15 * S, 10 * S, 15 * S, 10 * S
@@ -59,7 +62,7 @@ FACTS = [("my sister's cat is called Biscuit", "what is my sister's cat called",
          ("my mother plays the cello", "what does my mother play", "cello"), ("my train leaves from platform nine", "where does my train leave", "platform nine"),
          ("my old car was a Beetle", "what was my old car", "Beetle"), ("my team is called the Otters", "what is my team called", "Otters")]
 TIMERS = ("eggs", "tea", "pasta", "laundry", "bread", "soup", "rice", "cake")
-KEPT = ("voice/heard", "voice/said", "voice/line", "robot/outcome", "mind/state", "mind/decision", "schedule/due", "schedule/next", "act/request", "call/verdict", "act/now",
+KEPT = ("voice/heard", "voice/said", "voice/line", "robot/outcome", "act/progress", "mind/state", "mind/decision", "schedule/due", "schedule/next", "act/request", "call/verdict", "act/now",
         "light/show", "light/drawn", "voice/state", "voice/now")   # these four: what a person sees while no answer comes
 MIDDLE = {"talk": "say Hey Lamp, tell me a story.", "dance": "say Hey Lamp, dance for me.", "rest": None, "into": "say Hey Lamp, tell me a story."}
 # How long after it went the first is asked. A cut answer counts as still being written for some 8 s: a question into it is a kind of its own ("into").
@@ -76,9 +79,13 @@ def write(path, text):
     os.rename(path + ".new", path)
 
 
+def tells_one(text):
+    """Whether `text` tells a timer: the model's sentence, or the lamp's own line when no model answers ("You have a reminder. rice")."""
+    return "timer is done" in text or "You have a reminder" in text
+
+
 def done(timer, text):
-    """Whether `text` tells that timer: the model's sentence, or the lamp's own line when no model answers ("Your timer is done. rice")."""
-    return "timer is done" in text and timer in text
+    return tells_one(text) and timer in text
 
 
 def going_on(state, gone_us, asked, messages):
@@ -246,10 +253,11 @@ class Play:
         for name in glob.glob(self.at("rec-*.jsonl")):
             with open(name) as rows:
                 for row in rows:
-                    if any(f'"{topic}"' in row for topic in ("voice/line", "robot/outcome", "mind/state", "voice/heard", "voice/state", "act/now")):
+                    if any(f'"{topic}"' in row for topic in ("voice/line", "robot/outcome", "act/progress", "mind/state", "voice/heard", "voice/state", "act/now")):
                         row = json.loads(row)
                         if "payload_b64" in row:
                             found.append((row["recv_us"], row["header"]["topic"], json.loads(base64.b64decode(row["payload_b64"]))))
+        found += [(found[place][0], "robot/outcome", end) for place, end in ends_beside([one[1:] for one in found])]
         return sorted(found, key=lambda one: one[0])
 
     def report(self, name, cases, beside=()):
@@ -331,7 +339,7 @@ class Play:
         said = [(when, p.get("text", "")) for when, topic, p in messages if topic == "voice/line" and p.get("by") in ("lamp", "skill")]
         signs = [when for when, topic, p in messages if topic == "robot/outcome" and p.get("why") == "no_answer"]
         cases, beside, danced = [], [], sum(1 for _, topic, p in messages if topic == "robot/outcome" and "dance" in str(p.get("what")))
-        beside.append(f"dances on `robot/outcome`: {danced}")
+        beside.append(f"dances that ended: {danced}")
         for number, one in enumerate(outages, 1):
             end, which = self.began + one["end"] * S, f"{one['how']}, {one['for']} s"
             wrong, at = [w for w in [going_on(one["state"], one["gone_us"], asked, messages)] if w], self.began + one["before"][0] * S
@@ -441,7 +449,7 @@ class Play:
             at = up + (one["fact_at"] + 9) * S
             if sum(1 for when, text in said if at <= when <= at + AFTER_WITHIN and QUESTIONS[one["plain"]] in text) != 1:
                 both.append("a plain question after it was not answered once")
-            old = [text for when, text in said if up <= when < up + one["fact_at"] * S and "timer is done" not in text]
+            old = [text for when, text in said if up <= when < up + one["fact_at"] * S and not tells_one(text)]
             if old:
                 both.append("said something from before the cut again")
             its = [when for when, text in said if done(one['timer'], text)]

@@ -163,8 +163,8 @@ skill owns no rest to wake`) and the hum was skipped too.
 - **Never a sleeping lamp.** No `Already` answer, and so no stretch and no
   hum, while the lamp is put to sleep by hand (the newest `voice/mute` says
   muted with reason `sleep`) or kept private (the newest `voice/mute` says
-  muted with no reason, or the newest `voice/privacy` is not a valid open
-  lease: the slide closed). These are read as Expression reads them, and
+  muted with no reason, or the newest `gate/senses` has the slide closed
+  or not known). These are read as Expression reads them, and
   read again just before the stretch. The run is refused (`the lamp was put
   to sleep by hand, so it is not woken`).
 - **Already spoken to.** The morning trigger has `unless_heard = true`:
@@ -183,6 +183,9 @@ interrupted or refused chance is consumed; there is no later catch-up that
 day. Missing, malformed or stale faces never count as an empty desk.
 
 ### One greeting after a rested night
+
+> Welcome back went on 26 December 2026: the hello to whoever comes back is the thinking's
+> ([thought.md](thought.md#what-happens-at-the-desk)). What follows is how the two were kept apart before.
 
 On lamp-06c1 on 22 Oct, after a night it rested, Welcome back said its
 hello at 06:01:14 (`it appeared on humans/faces/tracked after 7451 s

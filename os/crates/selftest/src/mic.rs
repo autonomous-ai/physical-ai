@@ -453,9 +453,9 @@ fn judged(declared: bool, heard: &Result<Heard, String>, usb: Option<&Usb>) -> P
             );
         }
         let why = if declared {
-            "no sound for 2 s: the microphone is closed (privacy switch) or pai-voice stopped giving it"
+            "no sound for 2 s: the microphone is closed (privacy switch) or pai-sound stopped giving it"
         } else {
-            "nothing was ever said on mic2/audio: pai-voice gives it only with PAI_BUS=on and PAI_BUS_AUDIO=on"
+            "nothing was ever said on mic2/audio: is pai-sound running?"
         };
         return PartResult::new(part, Verdict::NotChecked, why);
     }
@@ -578,7 +578,11 @@ mod tests {
         assert_eq!(closed.verdict, Verdict::NotChecked);
         assert!(closed.reason.contains("privacy"));
         let never = voice_mic(false, &Ok(Heard::default()), None);
-        assert!(never.reason.contains("PAI_BUS_AUDIO"), "{}", never.reason);
+        assert!(
+            never.reason.contains("is pai-sound running?"),
+            "{}",
+            never.reason
+        );
         assert_eq!(
             voice_mic(true, &Err("gone".into()), None).verdict,
             Verdict::Fail

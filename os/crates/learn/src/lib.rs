@@ -1,12 +1,13 @@
 //! pai-learn: the list of what the lamp has learned about the people it talks with
 //! (`docs/learn.md`, contract 0.100). [`learner`] is when to make one and what is new since the
 //! last, [`list`] what the model is told and how its answer is read. Here is what it takes from
-//! the bus: that somebody was heard, from what just happened as `pai-world` lists it.
+//! the bus: whether a conversation with the lamp is open, as `pai-world` reports it.
 pub mod learner;
 pub mod list;
 pub mod night;
 
-use pai_msgs::{WorldEventKind, WorldHappened};
+use pai_msgs::WorldState;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// pai-learn's name as a publisher.
 pub const PUBLISHER: &str = "learn";
@@ -17,41 +18,38 @@ pub const SUBSCRIBER: &str = "learn";
 pub const PUBLISHERS: [&str; 1] = [PUBLISHER];
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
-/// The one part of `world/state` pai-learn reads: the rest is passed over.
-#[derive(Debug, Default, serde::Deserialize)]
-pub struct World {
-    pub happened: Option<WorldHappened>,
-}
-
-impl World {
-    /// Whether what it read is as the contract has it.
-    pub fn fits(&self) -> bool {
-        self.happened.iter().all(|list| list.check().is_ok())
-    }
-}
-
-/// How far into the world's list it has read; none before the first.
+/// The list and the night work between talks. Only a fresh picture from
+/// `pai-world` can say the conversation is closed (contract 0.318).
 #[derive(Debug, Default)]
-pub struct Heard {
-    taken_n: Option<u64>,
+pub struct BetweenTalks {
+    closed_until_us: AtomicU64,
 }
 
-impl Heard {
-    /// Whether the list tells of a line heard since it was last read, whoever it was said to. The
-    /// first list is only read up to its end.
-    pub fn hears(&mut self, world: &World) -> bool {
-        let Some(list) = &world.happened else {
-            return false;
+impl BetweenTalks {
+    /// The bus drops expired messages on receipt. Keep the remaining decision
+    /// on our clock, since the publisher can run on the virtual lamp's clock.
+    pub fn read(&self, message: &pai_bus::Message) -> bool {
+        let view = message.parse::<WorldState>().ok().filter(|state| {
+            message.header.source == WorldState::SOURCE && !message.expired && state.check().is_ok()
+        });
+        self.update(
+            pai_bus::monotonic_us(),
+            view.map(|state| state.conversation_open),
+        );
+        view.is_some()
+    }
+
+    fn update(&self, now_us: u64, conversation_open: Option<bool>) {
+        let until = match conversation_open {
+            Some(false) => now_us.saturating_add(WorldState::LASTS.as_micros() as u64),
+            _ => 0,
         };
-        let from = match self.taken_n.replace(list.n) {
-            None => return false,
-            // The lamp started again, and the count with it.
-            Some(taken) if taken > list.n => 0,
-            Some(taken) => taken,
-        };
-        list.entries
-            .iter()
-            .any(|entry| entry.n > from && entry.kind == WorldEventKind::Heard)
+        self.closed_until_us.store(until, Ordering::Relaxed);
+    }
+
+    /// No picture, an unreadable one or a publisher gone away leaves the work pending.
+    pub fn now(&self, now_us: u64) -> bool {
+        now_us < self.closed_until_us.load(Ordering::Relaxed)
     }
 }
 

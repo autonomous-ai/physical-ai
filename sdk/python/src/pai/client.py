@@ -972,8 +972,8 @@ class Lamp:
         It listens to the bridge's ``think/slow/events`` before handing
         the task over, then follows its own task's events, matched by both ``task_id`` and
         ``store`` (#9419): ``on_step(step)`` receives observed progress lines (``kind: progress``,
-        ``about`` untrusted text, ``run`` and ``n`` identifying the tracked change), plus any
-        redacted ``tasks/step`` messages (``kind`` call/reply/error, ``tool``, ``ok``). Progress
+        ``about`` untrusted text, ``run`` and ``n`` identifying the tracked change), plus each
+        tool its agent took up (``kind: call``, ``tool``, ``n`` counted from 1; no words). Progress
         is sampled, not a replay of every tool call; older/disabled Tasks can have no steps.
         The answer comes with the ``finished`` event. Returns the answer, the
         agent's own words (untrusted text), or None when it finished without any. Raises

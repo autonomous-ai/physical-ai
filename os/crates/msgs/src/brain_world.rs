@@ -18,6 +18,15 @@ use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
+/// Of a face somebody added from a photo: whether its person was asked if it may be kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PhotoAsk {
+    ToAsk,
+    /// Asked, and they haven't said yes or no.
+    Asked,
+}
+
 /// One person the world view holds: states, and memory's id for one the eyes know, never a name. What they are
 /// doing (`humans/doing_now`) is not here (contract 0.3): it stays on the
 /// lamp, away from skills and the bridge, until the vision owner says how it
@@ -60,6 +69,38 @@ pub struct WorldPerson {
     /// only of one the eyes know, who was here before since `pai-world` began. None is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub away_s: Option<u32>,
+    /// Somebody added their face from a photo, and they have not said yet whether it may be kept:
+    /// whether the lamp has asked them. Never the name it was added under. It stays on the lamp, and
+    /// no skill is given it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<PhotoAsk>,
+    /// This stay of theirs, by a name of its own (contract 0.481). It stays on the lamp, and no skill or model is given
+    /// it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visit: Option<WorldVisit>,
+}
+
+/// One stay of one person at the lamp: a hello is for that, and for no other.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldVisit {
+    /// `visit-<when they came>-<track>`. The same through a look aside, a face lost and found again under another
+    /// passing id, and once the eyes know who it is; another once they come back after having been away.
+    pub id: String,
+    /// The lamp has said something since they came, and it was heard.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spoken: bool,
+}
+
+impl WorldVisit {
+    /// The visits in `world` in which the lamp has said nothing yet: whoever asks to speak now may be saying hello.
+    pub fn without_a_word(world: &serde_json::Value) -> Vec<String> {
+        let people = world["people"].as_array();
+        (people.into_iter().flatten())
+            .filter(|one| one["visit"]["spoken"] != true)
+            .filter_map(|one| one["visit"]["id"].as_str())
+            .map(str::to_owned)
+            .collect()
+    }
 }
 
 /// One face, for as long as the eyes hold it: by their word alone, never by a guess.
@@ -85,7 +126,7 @@ pub struct SelfDoing {
 
 /// One of the lamp's own last acts, with its outcome's ids (contract 0.1):
 /// something owed is confirmed from the kept state as well as from the
-/// `robot/outcome` event, so a lost event never makes the lamp say it
+/// `act/progress` event, so a lost event never makes the lamp say it
 /// twice, or not at all.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LastAct {
@@ -124,6 +165,10 @@ pub struct SelfPosture {
     /// A hand left it where it is, as `body/posture` said it (contract 0.82).
     #[serde(default)]
     pub by_hand: bool,
+    /// It can't get up or move by itself and waits for somebody's help (contract 0.355). What for, the
+    /// body says in `self.unwell`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waits_for_hand: bool,
 }
 
 /// Whether a hand is pushing the lamp, as `body/hand` last said it from
@@ -153,12 +198,54 @@ pub struct SelfMotors {
     pub folds_at_c: u8,
 }
 
+/// A part of the lamp that isn't well (`self.unwell`, contract 0.321), as `robot/health` said it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelfUnwell {
+    /// The part, as it names itself on `diagnostics`.
+    pub part: String,
+    /// `warn` for one that works, though something is off; any other for one that doesn't.
+    pub level: crate::Level,
+    /// What is the matter, in the part's own words or `pai-health`'s for one that says nothing.
+    pub says: String,
+    /// Since when, on the host's monotonic clock.
+    pub since_us: u64,
+}
+
 /// Something the lamp is waiting on: an impulse held, an answer from the
 /// mind.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Waiting {
     pub kind: String,
     pub since_us: u64,
+}
+
+/// Live facts for the phone and the first conversation. None of these are
+/// saved in the record of what the lamp has met.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstStart {
+    pub hearing: FirstHearing,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<FirstUpdatePhase>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FirstHearing {
+    Starting,
+    Slide,
+    Muted,
+    Listening,
+}
+
+/// The active phases of `update/status`. A check alone promises no installation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FirstUpdatePhase {
+    Checking,
+    Fetching,
+    Switching,
+    Watching,
+    Restoring,
 }
 
 /// The lamp itself (`self` on the wire).
@@ -180,6 +267,9 @@ pub struct WorldSelf {
     /// Its health, as a short code (`ok`, `hot`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health: Option<String>,
+    /// Each part that isn't well, the worst first, at most [`Self::LIST_MOST`]. For the mind alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unwell: Vec<SelfUnwell>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posture: Option<SelfPosture>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -206,9 +296,28 @@ pub struct WorldSelf {
     /// happened, and on a lamp set up before it was told.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meeting: Option<crate::SetupMeeting>,
+    /// It hears, it knows its name, it understands and it speaks, each by a sign of its own (contract 0.442): sound that
+    /// goes on behind an open gate, `pai-name` in `robot/health`, `talk/state` and `voice/state`. False until all are there, and while
+    /// one is missing: the slide shut, a mute, a part that is gone. Not whether it reaches the internet
+    /// (`robot/online`). Absent from an older `pai-world`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ready: Option<bool>,
+    /// When it was ready for the first time since its ears were last opened, on this boot's clock. Words that began before
+    /// that were nobody's to answer: a lamp that said "I'm still starting" hasn't said that it hears. A sign that stands
+    /// still for a moment doesn't begin it anew: in the middle of its hello, that would have it say it twice. Absent until it
+    /// was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ready_us: Option<u64>,
+    /// What is true now during setup's first meeting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_start: Option<FirstStart>,
     /// How far signing a person's computer in has come (contract 0.235): absent while there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign_in: Option<crate::TaskSignIn>,
+    /// Since when the lamp's own account has been signed out (`account/state`, contract 0.343): nothing
+    /// that goes over it works, its models among it. Absent while it is signed in, and when nobody says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed_out_since_us: Option<u64>,
 }
 
 /// The light the lamp shows at rest (`world/state`'s `self.light`, from
@@ -227,6 +336,10 @@ pub struct WorldLight {
     /// The ask it came of, when that had an id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
+    /// The line, touch or app's ask in which a person asked the lamp for it, as `act/turns` says. Absent: nobody is
+    /// known to have.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<String>,
     /// Since when it has been this light for this asker, on the lamp's
     /// monotonic clock; for the person's own, when they asked. Absent when
     /// that was before the lamp started, which isn't known.
@@ -258,17 +371,25 @@ pub enum LightOwner {
 
 impl LightOwner {
     /// Whether a claim's `source` is the light's answer to a call, or that the lamp thinks
-    /// (`ActRequest::CALLED`): a sign over a light, for as long as a line is said and answered.
+    /// (`ActRequest::CALLED`), or that it notices someone (`ActRequest::NOTICED`) or starts
+    /// at a sound (`ActRequest::STARTLED`): a sign over a light, for as
+    /// long as a line is said and answered, or a face is new.
     /// `self.light` stays the light under it, which is the one anybody means by the lamp's light.
     pub fn is_a_sign(source: &str) -> bool {
-        source.strip_prefix("expression-") == Some(crate::ActRequest::CALLED)
+        source == crate::LightRequest::CALLED
+            || source.strip_prefix("expression-").is_some_and(|cause| {
+                [crate::ActRequest::NOTICED, crate::ActRequest::STARTLED].contains(&cause)
+            })
     }
 
     /// Whose a request is, by its claim's `source`. The one place that reads
     /// it: every other part takes `self.light`.
     pub fn of(source: &str) -> Self {
         match source {
-            "pai-act" => Self::Lamp,
+            "pai-act"
+            | crate::LightRequest::THEIRS
+            | crate::LightRequest::OWN
+            | crate::LightRequest::SAID => Self::Lamp,
             // The lamp's own agent (`ActRequest::agents`).
             _ if source.starts_with("agent:") => Self::Lamp,
             "cloud" => Self::App,
@@ -285,6 +406,8 @@ impl WorldSelf {
     pub const LAST_MOST: usize = 8;
     /// The most acts under way, and things waited on.
     pub const LIST_MOST: usize = 16;
+    /// The most bytes of what a part says is the matter: `pai-health`'s own bound.
+    pub const SAYS_MOST: usize = 160;
 
     pub fn check(&self) -> Result<(), Invalid> {
         if self.doing.len() > Self::LIST_MOST || self.waiting.len() > Self::LIST_MOST {
@@ -313,6 +436,9 @@ impl WorldSelf {
             if let Some(ask) = &light.ask {
                 check_id("self.light.ask", ask)?;
             }
+            if let Some(by) = &light.asked_by {
+                check_id("self.light.asked_by", by)?;
+            }
         }
         for last in self.last.iter().chain(&self.passed) {
             check_id("self.last.ask", &last.ask)?;
@@ -336,6 +462,18 @@ impl WorldSelf {
         if let Some(health) = &self.health {
             check_code("self.health", health)?;
         }
+        if self.unwell.len() > Self::LIST_MOST {
+            return invalid(format!("self.unwell: at most {}", Self::LIST_MOST));
+        }
+        for one in &self.unwell {
+            check_code("self.unwell.part", &one.part)?;
+            if one.says.len() > Self::SAYS_MOST || one.says.contains(char::is_control) {
+                return invalid(format!(
+                    "self.unwell.says: one line of at most {} bytes",
+                    Self::SAYS_MOST
+                ));
+            }
+        }
         if let Some(posture) = &self.posture
             && posture.share > 100
         {
@@ -357,14 +495,52 @@ pub struct WorldTouch {
     /// What kind, as `controls/touch` names it.
     pub kind: TouchGesture,
     pub ms_ago: u64,
+    /// Where (contract 0.371). None from an older `pai-world` alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<crate::TouchSource>,
+    /// The hand went to and fro over the head: a pat (`controls/pet`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub patted: bool,
+}
+
+impl WorldTouch {
+    /// Whether it was a pat on the head: a tap, or a hand that went to and fro. A touch that only began is none yet, and
+    /// one that pushes the head never comes to more ([`TouchGesture::Touch`]). A hand that stays may as well hold the
+    /// lamp fast, and nothing tells the two apart.
+    pub fn a_pat(&self) -> bool {
+        self.source == Some(crate::TouchSource::Head)
+            && (self.patted || self.kind == TouchGesture::Tap)
+    }
+}
+
+/// Why the world has no current air reading. Silence alone says nothing about the hardware.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AirUnavailable {
+    SensorNotFitted,
+    NoReadingNow,
 }
 
 /// The air, as `air/state` last said it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldAir {
     pub feel: AirFeel,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub co2_ppm: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pm2_5_ug_m3: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dust: Option<crate::AirDust>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pm2_5_times_dust_mark: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inside_warm_lamp_base_celsius: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inside_warm_lamp_base_humidity_percent: Option<f32>,
+    /// Since when it has felt so (contract 0.326). Absent when nobody heard it turn: it was so when
+    /// `pai-world` began to hear of the air, or heard of it again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
 }
 
 /// A hold in force, as `gate/hold` and the actors say it.
@@ -399,8 +575,8 @@ pub struct WorldFocus {
     pub line: Option<String>,
 }
 
-/// Whether someone is at the lamp, as `room/presence` says it, held a minute
-/// past its nobody: out of the camera's view is not a leaving, and one stay
+/// Whether someone is at the lamp, seen (`room/presence`), heard saying something to it or felt by
+/// their hand on it, held a minute past the last sign: out of the camera's view is not a leaving, and one stay
 /// keeps its `since_us` through it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHere {
@@ -411,6 +587,33 @@ pub struct WorldHere {
     /// when that isn't known: nobody left since `pai-world` started, or the eyes had stopped looking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nobody_since_us: Option<u64>,
+    /// With someone here: the eyes stopped looking for a while since `since_us`, for longer than a stay is held
+    /// (contract 0.454). Somebody was here then and is now; whether they were in between nobody knows.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unwatched: bool,
+    /// With someone here: when somebody last said something to the lamp whom the eyes didn't see
+    /// saying it, so that they may still be there beside whoever is in view. Absent when nobody did
+    /// since someone came.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard_us: Option<u64>,
+    /// With someone here: when a hand was last on the lamp with nobody in view, as in a dark room, so
+    /// that whoever it was may still be there. Absent when there was none since someone came.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub felt_us: Option<u64>,
+    /// With nobody in view: when the eyes last saw somebody. Absent while they see somebody. Told from
+    /// their first word of it on: a look away is told so too, and is no leaving.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unseen_since_us: Option<u64>,
+    /// With nobody in view, and nobody heard or felt who may still be there (`heard_us`, `felt_us`):
+    /// the last sign of anybody. `someone` goes on for as long as a stay is held, so whoever has to know of
+    /// an empty desk goes by this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_sign_us: Option<u64>,
+    /// The eyes have looked at the place since they last saw somebody and there is nobody in it
+    /// (`RoomPresence::seen_empty`, contract 0.390). `someone` false alone doesn't say so: whoever sleeps
+    /// there with their face down is no longer counted, and is there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub seen_empty: bool,
 }
 
 /// Where the line a person is saying to the lamp is, as `hearing/turn` says
@@ -419,12 +622,16 @@ pub struct WorldHere {
 pub struct WorldTurn {
     pub state: TurnState,
     pub since_us: u64,
+    /// It is part of a talk with the lamp: begun in one, or the lamp was called in it. A television's
+    /// line, or people's among themselves, is open too (contract 0.355).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub of_a_talk: bool,
 }
 
 /// `world/state` with Brain v3's additions: today's [`WorldState`], and
 /// beside it the people, whether someone is here, their line, the lamp itself, the touch, the air
 /// and the holds, each absent until `pai-world` fills it. The same topic,
-/// type and declaration as [`WorldState`]. The words are in `happened` and `memory` alone, which
+/// type and declaration as [`WorldState`]. The words are in `happened` and `signals.line` alone, which
 /// stay on the lamp, as `signals` does.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldView {
@@ -443,6 +650,9 @@ pub struct WorldView {
     pub touch: Option<WorldTouch>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub air: Option<WorldAir>,
+    /// Absent whenever there is a reading, and on older publishers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub air_unavailable: Option<AirUnavailable>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hold: Vec<WorldHold>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -457,7 +667,8 @@ pub struct WorldView {
     /// (contract 0.90): never a word a person said, never a name. Absent when nothing did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub news: Option<String>,
-    /// For how many whole seconds `pai-world` has been watching (contract 0.115): an age that is
+    /// For how many whole seconds the eyes have looked without a stop (contracts 0.115, 0.454), absent
+    /// while they don't: an age that is
     /// absent hasn't happened in that time, which after a start is not "never".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watching_s: Option<u64>,
@@ -487,6 +698,10 @@ pub struct WorldHeard {
     /// [`WorldHeard::MUSIC_HELD_S`]. Never the lamp's own sound.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub music_playing_s: Option<u64>,
+    /// How long ago the music that was told last was heard for the last time (contract 0.471): only once it
+    /// is known to have stopped, and until other music is told or the room's sound isn't known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music_stopped_ms_ago: Option<u64>,
     /// Which styles that music sounds most like, likeliest first
     /// (`ears/classes`' `styles`): an order, not a sureness, and there is one
     /// for music that is none of the four too. Its name says so, since a model
@@ -576,15 +791,19 @@ impl WorldView {
     pub const NEWS_MOST: usize = 200;
     /// The field of `self` that stays on the lamp, as a dotted path.
     pub const FELT: &str = "self.mood.felt";
-    /// The parts that stay on the lamp whole: the words, the memory, and what the senses said.
+    /// The parts that stay on the lamp whole: the words, and what the senses said.
     pub const HAPPENED: &str = "happened";
     /// Memory's id for each of the people ([`WorldPerson::person`]).
     pub const PERSON: &str = "people.person";
     /// Whose very face each one's is (contract 0.270).
     pub const FACE: &str = "people.face";
+    /// Whose face somebody added from a photo, and hasn't said whether it may be kept
+    /// ([`WorldPerson::photo`]).
+    pub const PHOTO: &str = "people.photo";
+    /// This stay of theirs, by its name (contract 0.481), as [`Self::PHOTO`] stays on the lamp.
+    pub const VISIT: &str = "people.visit";
     /// Which line the one attended to says ([`WorldFocus::line`]).
     pub const FOCUS_LINE: &str = "focus.line";
-    pub const MEMORY: &str = "memory";
     pub const SIGNALS: &str = "signals";
     /// The timers and reminders still to come (contract 0.189): what people asked for, in their words.
     pub const TIMERS: &str = "self.timers";
@@ -592,21 +811,31 @@ impl WorldView {
     pub const TASKS: &str = "self.tasks";
     /// How far signing a person's computer in has come (contract 0.235).
     pub const SIGN_IN: &str = "self.sign_in";
+    /// What is the matter with which of its parts, in words.
+    pub const UNWELL: &str = "self.unwell";
+    /// That the lamp's account is signed out (contract 0.343).
+    pub const SIGNED_OUT: &str = "self.signed_out_since_us";
 
-    /// A message on `topic` as skills may see it: `world/state` without what stays on the lamp, whoever
+    /// A message on `topic` as skills may see it: `world/state` and `schedule/due` without private fields, whoever
     /// has said yes to what. Any other message is passed as it came.
     pub fn for_skills<'a>(topic: &str, payload: &'a [u8]) -> std::borrow::Cow<'a, [u8]> {
         use std::borrow::Cow;
+        if topic == crate::ScheduleDue::TOPIC {
+            return crate::leaving_the_lamp(topic, payload);
+        }
         let private = [
             Self::HAPPENED,
-            Self::MEMORY,
             Self::SIGNALS,
             Self::PERSON,
             Self::FACE,
+            Self::PHOTO,
+            Self::VISIT,
             Self::FOCUS_LINE,
             Self::TIMERS,
             Self::TASKS,
             Self::SIGN_IN,
+            Self::UNWELL,
+            Self::SIGNED_OUT,
         ];
         (topic == Self::TOPIC)
             .then(|| crate::without(payload, &private))
@@ -624,6 +853,7 @@ impl WorldView {
             lamp: None,
             touch: None,
             air: None,
+            air_unavailable: None,
             hold: Vec::new(),
             focus: None,
             heard: None,
@@ -819,8 +1049,8 @@ impl WorldEventKind {
             Self::TaskEnded => "a task ended",
             Self::Muted => "you were muted",
             Self::Unmuted => "you were unmuted",
-            Self::SlideShut => "your microphone was shut",
-            Self::SlideOpen => "your microphone was opened",
+            Self::SlideShut => "your slide was shut",
+            Self::SlideOpen => "your slide was opened",
             Self::QuietHours => "quiet hours began",
             Self::QuietHoursOver => "quiet hours ended",
             Self::Outcome
@@ -972,6 +1202,8 @@ impl GateSenses {
     /// `why` as the gate is stopped on purpose: nobody reads the slide or a
     /// person's mute from then on.
     pub const STOPPING: &str = "gate_stopping";
+    /// `why` while the lamp sleeps because somebody sent it to sleep.
+    pub const PUT_TO_SLEEP: &str = "put_to_sleep";
     /// The one unit a sense takes it from: `pai-gate.service`, run as `pai`
     /// (`deploy/product/pai-gate.service`). Any other part, root in another
     /// unit and a login shell are refused, so nothing but the gate can open
@@ -1005,6 +1237,75 @@ impl GateSenses {
     }
 }
 
+/// What the lamp may say, least first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MaySay {
+    /// Not a sound: muted, or the slide closed.
+    Nothing,
+    /// Only what a person set to sound at its time, an alarm, a timer, a reminder, and a warning: put
+    /// to sleep, or awake with senses that a fault shuts.
+    Set,
+    All,
+}
+
+/// What the lamp may say now (`gate/may_say`, contract 0.367), written by `pai-gate`. [`GateSenses`] is
+/// what may come in; neither follows from the other.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GateMaySay {
+    pub may: MaySay,
+    /// When a person asked for less than before, on the host's monotonic clock, while they want it: what
+    /// was asked to be said before that ends, what is asked after it goes by [`Self::may`]. None where
+    /// nobody asked, as in a fault: what sounds goes to its end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends_before_us: Option<u64>,
+}
+
+impl GateMaySay {
+    pub const TYPE: &str = "pai_msgs/GateMaySay";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "gate/may_say";
+    pub const WRITERS: &[pai_bus::Writer] = GateSenses::WRITERS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(GateSenses::EVERY)
+            .lasting(GateSenses::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.ends_before_us == Some(0) {
+            return invalid("ends_before_us is 0".into());
+        }
+        if self.may == MaySay::All && self.ends_before_us.is_some() {
+            return invalid("nothing ends where all may be said".into());
+        }
+        Ok(())
+    }
+
+    /// `may`, and nobody asked for less.
+    pub fn of(may: MaySay) -> Self {
+        Self {
+            may,
+            ends_before_us: None,
+        }
+    }
+
+    /// Whether something may begin to sound. `rings`: a person set it to sound at its time.
+    pub fn lets(&self, rings: bool) -> bool {
+        match self.may {
+            MaySay::Nothing => false,
+            MaySay::Set => rings,
+            MaySay::All => true,
+        }
+    }
+
+    /// Whether what was asked at `asked_us` ends, sounding or not.
+    pub fn ends(&self, asked_us: u64) -> bool {
+        self.ends_before_us.is_some_and(|ends| asked_us < ends)
+    }
+}
+
 /// How a person asked a stop ([`GateStop`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1014,6 +1315,10 @@ pub enum StopBy {
     /// A press the controls read as a stop (`controls/state`'s
     /// `latest_stop`).
     Touch,
+    /// A line `pai-mind` judged a "wait" (`kind: "pause"`, contract 0.346). It ends what a stop ends:
+    /// the lamp stands at ease, and what it was at can be asked for again. Nothing is held after it,
+    /// work for an agent goes on, and `gate/hold` says that the lamp was told to wait.
+    Wait,
 }
 
 /// A person's stop (contract 0.57), as `pai-gate` alone asks it on
@@ -1028,7 +1333,7 @@ pub enum StopBy {
 pub struct GateStop {
     /// The stop's id: the line's for a stop said on a line, `said-<at_us>`
     /// (the verdict's) for one said before any line began, `touch-<n>` for a
-    /// press.
+    /// press, and `wait-` before either of the first two for a "wait".
     pub id: String,
     pub by: StopBy,
     /// When the gate took it, on the host's monotonic clock.
@@ -1059,6 +1364,7 @@ impl GateStop {
         let what = match self.by {
             StopBy::Said => Self::SAID,
             StopBy::Touch => Self::TOUCH,
+            StopBy::Wait => Self::WAIT,
         };
         crate::ActRequest {
             id: self.id.clone(),
@@ -1076,7 +1382,6 @@ impl GateStop {
             withheld: None,
             forgot_us: None,
             drawn: None,
-            work: None,
             piece: None,
             said_us: Some(self.said()),
             caller: None,
@@ -1092,6 +1397,7 @@ impl GateStop {
         let by = match request.action.what.as_str() {
             Self::SAID => StopBy::Said,
             Self::TOUCH => StopBy::Touch,
+            Self::WAIT => StopBy::Wait,
             _ => return None,
         };
         Some(Self {
@@ -1110,6 +1416,7 @@ impl GateStop {
 
     const SAID: &str = "said";
     const TOUCH: &str = "touch";
+    const WAIT: &str = "wait";
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
@@ -1220,8 +1527,12 @@ pub enum GateMuteBy {
     Button,
     /// The head (`pai-controls`).
     Head,
-    /// The app or a paired computer (`pai-control`).
+    /// A paired computer (`pai-control`): its lift lifts its own mute alone.
     Computer,
+    /// The app's `mic.set` (`pai-cloud`), which only lifts.
+    App,
+    /// A person's "go to sleep" (`pai-mind`), which only mutes: a muted lamp hears nobody.
+    Said,
 }
 
 impl GateMuteRequest {
@@ -1234,6 +1545,8 @@ impl GateMuteRequest {
     pub const CALLERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new("pai-controls.service", "pai"),
         pai_bus::Writer::new("pai-control.service", "pai"),
+        pai_bus::Writer::new("pai-cloud.service", "pai"),
+        pai_bus::Writer::new("pai-mind.service", "pai"),
     ];
 
     pub fn declaration() -> Declaration {
@@ -1248,8 +1561,9 @@ impl GateMuteRequest {
     }
 }
 
-/// `gate/mute`'s answer: the mute as it now is, kept on disk. An ask that
-/// could not be kept is refused instead.
+/// `gate/mute`'s answer: the mute as `gate/muted` now has it, so a lift with the slide closed is still
+/// `muted`. `kept: false` is a mute that shuts the senses and
+/// isn't on the disk yet, which the gate goes on trying. A lift that couldn't be kept is refused.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateMuteReply {
     pub muted: bool,
@@ -1340,6 +1654,23 @@ pub struct GateHold {
     /// Why, as a short code; always given when anything is held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// With [`GateHold::MAYBE_STOP`], the newest word it holds for ([`crate::StopHeard::word_us`],
+    /// contract 0.338), until `stop/settled` has reached it. `pai-mind` finds here a word it never read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub word_us: Option<u64>,
+    /// The lamp was told to wait, and nobody has spoken to it or touched it since (contract 0.346).
+    /// Nothing is held for it: what it was at is over ([`StopBy::Wait`]), and whoever acts knows why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told_to_wait: Option<ToldToWait>,
+}
+
+/// A "wait" said to the lamp (`gate/hold`, and `world/state`'s signals).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToldToWait {
+    /// The line it was said in, or, before any line began, `said-<at_us>` as [`GateStop::id`] has it.
+    pub line: String,
+    /// When it was said.
+    pub since_us: u64,
 }
 
 impl GateHold {
@@ -1351,8 +1682,8 @@ impl GateHold {
     /// A hold older than this holds nothing.
     pub const LASTS: Duration = Duration::from_secs(3);
     pub const SCOPES_MOST: usize = 16;
-    /// `why` while it holds `move` and `speak` because the lamp may have been
-    /// told to stop (contract 0.67): the stop model heard "stop" or "wait" and
+    /// `why` while it holds `move` because the lamp may have been
+    /// told to stop (contracts 0.67 and 0.403): the stop model heard "stop" or "wait" and
     /// the line isn't known yet for what it was.
     pub const MAYBE_STOP: &str = "maybe_stop";
 
@@ -1375,6 +1706,12 @@ impl GateHold {
         // reader drop the whole hold (contract 0.9).
         for scope in &self.scopes {
             check_code("scope", scope)?;
+        }
+        if self.word_us.is_some() && self.why.as_deref() != Some(Self::MAYBE_STOP) {
+            return invalid("only what may be a stop is held for a word".into());
+        }
+        if let Some(told) = &self.told_to_wait {
+            check_id("told_to_wait.line", &told.line)?;
         }
         match &self.why {
             Some(why) => check_code("why", why),
@@ -1479,6 +1816,7 @@ pub fn brain_world_topics() -> Vec<(&'static str, Declaration)> {
         (WorldEvent::TOPIC, WorldEvent::declaration()),
         (WorldDoing::TOPIC, WorldDoing::declaration()),
         (GateSenses::TOPIC, GateSenses::declaration()),
+        (GateMaySay::TOPIC, GateMaySay::declaration()),
         (GateHold::TOPIC, GateHold::declaration()),
         (GateAskStopRequest::TOPIC, GateAskStopRequest::declaration()),
         (GateAskStopReply::TOPIC, GateAskStopReply::declaration()),

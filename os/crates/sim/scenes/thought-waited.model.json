@@ -1,0 +1,24 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "walk in the forest",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "[quiet]"
+    },
+    {
+      "when": "no more stories",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "All right, that's it for today."
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "Okay."
+    }
+  ]
+}

@@ -172,8 +172,12 @@ A skill does nothing that would surprise the person who asked for it.
   script reads it itself with `await lamp.service_read(service, args)`
   (sdk.md lists it and its args), or the skill's one step is the lamp's own
   `read` step (format.md, "Reading a linked service") when a plain read
-  said aloud is enough. A `service_write` is only prepared: the owner's
-  spoken yes sends it, never the run. The script never holds a token.
+  said aloud is enough. A `service_write` prepares a change. A held reply
+  means it has not been sent. The lamp asks the caller to confirm the
+  exact change. One run can ask about one change. A second request
+  returns `asked_already`. Without a caller or a timely yes it stays
+  unsent. A timely answer still counts if the service is slow.
+  The script never confirms the change or holds a token.
   examples/agenda-count.
 - **The public web**: the skill's own code granted `net`, as "The
   internet" above says: urllib reaches the public web on ports 80 and 443

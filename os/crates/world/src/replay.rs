@@ -7,9 +7,7 @@
 //!
 //! The recording is read in its order (`n`). A message on one of pai-world's
 //! topics is taken as [`read::feed`] takes it, judged by the clocks the
-//! recording kept: its `recv_us`, the wall clock the first line ties to it,
-//! and the recording host's boot id, so the slide's lease is judged as the
-//! lamp judged it. A source gone, as the recorder heard it, is gone here
+//! recording kept: its `recv_us`, and the wall clock the first line ties to it. A source gone, as the recorder heard it, is gone here
 //! too, judged as [`read::look`] judges it: of the gone and back notices a
 //! look gave a topic (one `recv_us`), only the last counts, so a publisher
 //! that began again is no source gone (Builder 4's P2 on #11801). Each slide
@@ -88,7 +86,6 @@ pub struct Replay {
 
 /// The first line of a recording: what it was made on.
 struct MadeOn {
-    boot: Option<String>,
     recv_us: u64,
     recv_unix_ms: u64,
 }
@@ -120,7 +117,7 @@ fn unbase64(text: &str) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-/// `state` as JSON, without what a replay can't give: the publisher's count, the news, since when
+/// `state` as JSON, without what a replay can't give: the publisher's count, the news and since when somebody stirred, since when
 /// it watched, whose face it was (asked of the eyes, not on the bus's topics), what had happened by the recording's first line, and a mind that is gone, as one
 /// never heard is so by when pai-world began.
 fn comparable(mut state: Value) -> Value {
@@ -134,12 +131,16 @@ fn comparable(mut state: Value) -> Value {
                 person.remove("person");
             }
         }
-        if let Some(Value::Object(signals)) = fields.get_mut("signals")
-            && signals
-                .get("mind")
-                .is_some_and(|mind| mind["why"] == pai_msgs::MindState::GONE)
-        {
-            signals.remove("mind");
+        // By when pai-world itself looked.
+        if let Some(Value::Object(lamp)) = fields.get_mut("self") {
+            lamp.remove("ready_us");
+        }
+        if let Some(Value::Object(signals)) = fields.get_mut("signals") {
+            // By a change that has held a moment, as `news`.
+            signals.remove("stirred_us");
+            if (signals.get("mind")).is_some_and(|mind| mind["why"] == pai_msgs::MindState::GONE) {
+                signals.remove("mind");
+            }
         }
     }
     state
@@ -201,7 +202,6 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
         let line: Value = serde_json::from_str(&text).map_err(|error| invalid(number, error))?;
         if let Some(made) = line.get("recording") {
             made_on = Some(MadeOn {
-                boot: made["boot"].as_str().map(str::to_owned),
                 recv_us: made["recv_us"].as_u64().unwrap_or(0),
                 recv_unix_ms: made["recv_unix_ms"].as_u64().unwrap_or(0),
             });
@@ -212,7 +212,6 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
             .ok_or_else(|| invalid(number, "a recording begins with what it was made on"))?;
         let recv_us = line["recv_us"].as_u64().unwrap_or(made.recv_us);
         let clock = Clock {
-            boot: made.boot.as_deref(),
             now_us: recv_us,
             now_unix_ms: made.recv_unix_ms + recv_us.saturating_sub(made.recv_us) / 1_000,
         };
@@ -286,7 +285,6 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
         // pai-world takes a moment after every look, which moves what runs
         // out by age; so does the replay, after every message it takes.
         let _ = world.view(recv_us, quiet);
-        let _ = world.take_outcomes();
         let _ = world.take_events();
     }
     notices.apply(&mut world);

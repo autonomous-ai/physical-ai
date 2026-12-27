@@ -922,6 +922,17 @@ impl People {
                 });
     }
 
+    /// Private reply for one speaker. A missing record gives no answer either way.
+    pub fn visit_sharing(&self, id: &str) -> serde_json::Value {
+        let person = self
+            .called(id)
+            .and_then(|name| self.people.iter().find(|p| p.name == name));
+        match person {
+            Some(person) => serde_json::json!({"visits": person.tell_visits == Some(true)}),
+            None => serde_json::json!({"error":"not_known"}),
+        }
+    }
+
     /// The names of those who said yes to being named to others (#1997).
     pub fn tellable(&self) -> Vec<String> {
         self.people
@@ -934,14 +945,21 @@ impl People {
     /// Their yes (`true`) or no to being named to others, saved; whether
     /// they are someone the lamp remembers.
     pub fn tell_visits(&mut self, name: &str, yes: bool) -> Result<bool> {
+        Ok(self.set_visits(name, yes)?.is_some())
+    }
+
+    /// Save their answer and return the previous permission of that same
+    /// person. No remembered person means no change and no previous value.
+    pub fn set_visits(&mut self, name: &str, yes: bool) -> Result<Option<bool>> {
         let mut next = self.people.clone();
         let Some(person) = next.iter_mut().find(|person| same_name(&person.name, name)) else {
-            return Ok(false);
+            return Ok(None);
         };
+        let was = person.tell_visits == Some(true);
         person.tell_visits = yes.then_some(true);
         self.save(&next)?;
         self.people = next;
-        Ok(true)
+        Ok(Some(was))
     }
 
     /// How alike this print is to the nearest of anyone's kept prints,
@@ -1682,6 +1700,16 @@ fn repair_file(path: &Path) -> io::Result<(PathBuf, File)> {
     Ok((temporary, file))
 }
 
+/// Who said something: the passing id their face had then, and when they had said it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SaidBy {
+    pub face: String,
+    /// From their first sound in the line to their last.
+    pub from_us: u64,
+    pub to_us: u64,
+}
+
 /// What the voice service asks of the eyes on the bus's `eyes/who`: one
 /// line of JSON, `{"remember":"A"}`, `{"forget":"A"}`,
 /// `{"list":true}` or `{"who":true}`. With one name for one face
@@ -1699,6 +1727,8 @@ pub enum Ask {
         apart: bool,
         /// Kept only for a face the eyes know (#7704).
         known_only: bool,
+        /// Whose face it is of, by the line that asked (contract 0.351): no other's is kept.
+        of: Option<SaidBy>,
     },
     /// The old ask for a face from a photo in a folder shared with
     /// pai-cloud: answered `photos_off`, since a photo comes in parts on the
@@ -1725,6 +1755,8 @@ pub enum Ask {
     /// What the person who said a line asks of their own face (contract 0.202), by memory's id:
     /// [`People::called`] says whom the eyes keep under it.
     Theirs(pai_msgs::TheirFace),
+    /// Read the identified speaker's own permission to mention their visit.
+    VisitSharing(String),
     List,
     /// The names, and the faces from photos that wait
     /// for their person's yes: only pai-cloud asks this, for the owner's
@@ -1819,6 +1851,15 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
             _ => None,
         };
     }
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct VisitSharing {
+        visit_sharing: String,
+    }
+    if let Ok(ask) = serde_json::from_slice::<VisitSharing>(line) {
+        return pai_msgs::known::is_person_id(&ask.visit_sharing)
+            .then_some(Ask::VisitSharing(ask.visit_sharing));
+    }
     if let Some(ask) = pai_msgs::TheirFace::of(line) {
         return Some(Ask::Theirs(ask));
     }
@@ -1894,6 +1935,7 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
         apart: Option<bool>,
         known_only: Option<bool>,
         photo: Option<String>,
+        of: Option<SaidBy>,
     }
     let line: Line = serde_json::from_slice(line).ok()?;
     match line {
@@ -1907,6 +1949,7 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
             apart: None,
             known_only: None,
             photo: None,
+            of: None,
         } => Some(Ask::Remember(name)),
         Line {
             remember: Some(name),
@@ -1918,11 +1961,13 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
             apart,
             known_only,
             photo: None,
+            of,
         } => Some(Ask::RememberOne {
             name,
             replace: replace.unwrap_or(false),
             apart: apart.unwrap_or(false),
             known_only: known_only.unwrap_or(false),
+            of,
         }),
         Line {
             remember: None,
@@ -1934,6 +1979,7 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
             apart: None,
             known_only: None,
             photo: None,
+            of: None,
         } => Some(Ask::Forget(name)),
         Line {
             remember: None,
@@ -1945,6 +1991,7 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
             apart: None,
             known_only: None,
             photo: None,
+            of: None,
         } => Some(Ask::List),
         Line {
             remember: None,
@@ -1956,6 +2003,7 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
             apart: None,
             known_only: None,
             photo: None,
+            of: None,
         } => Some(Ask::Who),
         Line {
             remember: Some(name),
@@ -1967,6 +2015,7 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
             apart: None,
             known_only: None,
             photo: Some(file),
+            of: None,
         } => Some(Ask::RememberPhoto { name, file }),
         _ => None,
     }
@@ -2208,6 +2257,9 @@ pub struct Held {
     /// (the Reviewer-lead's HOLD on #5546), until a print reads their face
     /// again ([`Held::printed`]).
     unbroken: bool,
+    /// Whether the face was in every look since a print last read it as theirs. A hold carried to another
+    /// id by its place doesn't make it so ([`Held::by_place`]).
+    read_on: bool,
     /// Looks in a row without the match's id, none of them with a near face.
     missed: u8,
     /// Whether a look since the last check lacked the match's id: the next
@@ -2277,6 +2329,7 @@ impl Held {
             follows: false,
             pending: None,
             unbroken: false,
+            read_on: false,
             missed: 0,
             gapped: false,
             last_print: None,
@@ -2536,6 +2589,7 @@ impl Held {
         self.matched_at = Some(now);
         self.kept_at = Some(now);
         self.unbroken = id.is_some();
+        self.read_on = true;
         self.missed = 0;
         self.gapped = false;
         self.matched_id = id;
@@ -2551,8 +2605,9 @@ impl Held {
     /// printed check must then read their face ([`Held::printed`]), while an
     /// unprinted one keeps them only within that face-less bound.
     pub fn looked(&mut self, in_view: impl FnOnce(&str) -> bool, anyone: bool) {
-        // With no passing id at the match there is nothing to miss.
+        // With no passing id at the match there is nothing to miss, but a face at all.
         let Some(matched) = self.matched_id.as_deref() else {
+            self.read_on &= anyone;
             return;
         };
         if in_view(matched) {
@@ -2560,18 +2615,25 @@ impl Held {
             return;
         }
         self.gapped = true;
+        self.read_on = false;
         self.missed = self.missed.saturating_add(1);
         if anyone || self.missed > UNBROKEN_MISSES {
             self.unbroken = false;
         }
     }
 
+    /// Whether the name is held by the place alone: the face was out of view since a print last read it as
+    /// theirs, so whoever is there now may be somebody else.
+    pub fn by_place(&self) -> bool {
+        self.holding() && !self.read_on
+    }
+
     /// The likeness [`Held::printed`] reads for this print: to the last
-    /// print, only after a gap; `None` otherwise ([`decision_likenesses`]).
+    /// print, only after a gap, until one is read as theirs again; `None` otherwise ([`decision_likenesses`]).
     pub fn gap_likeness(&self, print: &[f32]) -> Option<f32> {
         self.last_print
             .as_deref()
-            .filter(|_| self.gapped)
+            .filter(|_| self.gapped || !self.read_on)
             .map(|last| likeness(last, print))
     }
 
@@ -2587,32 +2649,32 @@ impl Held {
     /// the likeness to the reference (`None` with none) and whether it was
     /// read as the same face, for the journal; else `None`.
     pub fn printed(&mut self, print: &[f32], id: Option<&str>) -> Option<(Option<f32>, bool)> {
-        if !self.gapped {
-            return None;
-        }
-        self.gapped = false;
         let alike = self.last_print.as_deref().map(|last| likeness(last, print));
         let same = alike.is_some_and(|alike| alike >= SAME_PERSON);
-        match (same, self.matched_id.as_deref()) {
-            (true, Some(matched)) if id == Some(matched) => {
-                self.unbroken = true;
-                self.missed = 0;
+        if self.gapped {
+            match (same, self.matched_id.as_deref()) {
+                (true, Some(matched)) if id == Some(matched) => {
+                    self.unbroken = true;
+                    self.missed = 0;
+                }
+                (true, Some(_)) => self.pending = id.map(str::to_owned),
+                (true, None) => {}
+                // With `PAI_FACE_STICKY`, an unknown print on the held face's
+                // own or followed id never drops them (the plan's T3): only a new
+                // id does.
+                (false, _) if self.is_sticky() => {}
+                (false, _) => {
+                    self.unbroken = false;
+                    self.pending = None;
+                }
             }
-            (true, Some(_)) => self.pending = id.map(str::to_owned),
-            (true, None) => {}
-            // With `PAI_FACE_STICKY`, an unknown print on the held face's
-            // own or followed id never drops them (the plan's T3): only a new
-            // id does.
-            (false, _) if self.is_sticky() => {}
-            (false, _) => {
-                self.unbroken = false;
-                self.pending = None;
+            if same {
+                self.last_print = Some(print.to_vec());
             }
         }
-        if same {
-            self.last_print = Some(print.to_vec());
-        }
-        Some((alike, same))
+        // They may be on another id by now, beside whoever has theirs: that says nothing of the held face.
+        self.read_on |= same && self.on_held_face(id);
+        std::mem::take(&mut self.gapped).then_some((alike, same))
     }
 
     /// Whether a check that found nobody keeps the one known: only within
@@ -2741,6 +2803,7 @@ impl Held {
     /// Let go at once: the camera closed, or the check let them go.
     pub fn let_go(&mut self) {
         self.unbroken = false;
+        self.read_on = false;
         self.missed = 0;
         self.gapped = false;
         self.last_print = None;
@@ -3189,6 +3252,19 @@ pub fn after_remembering(looked_for: &mut Option<Instant>, kept: bool) {
     }
 }
 
+/// Whose face a remembering is of.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Whose {
+    /// Whoever is there.
+    #[default]
+    Anybody,
+    /// The one with this print, read as they asked ([`crate::bus_out::Ids::print_of`]).
+    Theirs(Vec<f32>),
+    /// Somebody of whom no print was read as they asked: nobody can be told to be them. The eyes look
+    /// all the same, for what is in the way may be seen: they are too far off, or out of the picture.
+    NoPrint,
+}
+
 /// Remembering someone: their prints, taken over a few looks while they are
 /// the one face at the lamp.
 #[derive(Debug)]
@@ -3202,11 +3278,14 @@ pub struct Taking {
     pub apart: bool,
     /// Kept only for a face the eyes know ([`Refused::NotKnown`], #7704).
     pub known_only: bool,
+    /// Whose face it is of.
+    pub of: Whose,
     prints: Vec<Vec<f32>>,
     started_us: u64,
     saw_any: bool,
     saw_far: bool,
     saw_two: bool,
+    saw_another: bool,
 }
 
 /// The name as it is kept, for a name asked in another case.
@@ -3297,6 +3376,8 @@ pub enum NotTaken {
     NoFace,
     TooFar,
     TwoFaces,
+    /// The face at the lamp can't be told to be the one it was asked for.
+    NotThem,
 }
 
 impl NotTaken {
@@ -3305,6 +3386,7 @@ impl NotTaken {
             Self::NoFace => "no_face",
             Self::TooFar => "too_far",
             Self::TwoFaces => "two_faces",
+            Self::NotThem => "not_them",
         }
     }
 }
@@ -3316,17 +3398,20 @@ impl Taking {
             one_face: None,
             apart: false,
             known_only: false,
+            of: Whose::Anybody,
             prints: Vec::new(),
             started_us: now_us,
             saw_any: false,
             saw_far: false,
             saw_two: false,
+            saw_another: false,
         }
     }
 
     /// One look: the heights of the faces in it, as shares of the
     /// picture's, and the print of the largest when there is one near.
-    /// A print counts only when that face is the one face at the lamp.
+    /// A print counts only when that face is the one face at the lamp, and one person's with the one
+    /// asked for: never by its place, which another may have taken.
     pub fn look(&mut self, heights: &[f32], print: Option<Vec<f32>>) {
         let near = heights
             .iter()
@@ -3335,10 +3420,16 @@ impl Taking {
         self.saw_any |= !heights.is_empty();
         self.saw_far |= !heights.is_empty() && near == 0;
         self.saw_two |= near > 1;
-        if near == 1
-            && let Some(print) = print
-            && self.prints.len() < MOST_PRINTS
-        {
+        let Some(print) = print.filter(|_| near == 1) else {
+            return;
+        };
+        let theirs = match &self.of {
+            Whose::Anybody => true,
+            Whose::Theirs(of) => likeness(of, &print) >= SAME_PERSON,
+            Whose::NoPrint => false,
+        };
+        self.saw_another |= !theirs;
+        if theirs && self.prints.len() < MOST_PRINTS {
             self.prints.push(print);
         }
     }
@@ -3352,6 +3443,8 @@ impl Taking {
     pub fn given_up(&self, now_us: u64) -> Option<NotTaken> {
         let why = if self.saw_two {
             NotTaken::TwoFaces
+        } else if self.saw_another {
+            NotTaken::NotThem
         } else if self.saw_far {
             NotTaken::TooFar
         } else {
@@ -3360,7 +3453,9 @@ impl Taking {
         let looked_for = now_us.saturating_sub(self.started_us);
         let enough = self.prints.len() >= MOST_PRINTS;
         let nobody = !self.saw_any && looked_for >= NOBODY_FOR_US;
-        (!enough && (looked_for >= TAKING_FOR_US || nobody)).then_some(why)
+        // Somebody is there and may be them: more looks tell nothing more.
+        let untold = self.of == Whose::NoPrint && self.saw_another;
+        (!enough && (looked_for >= TAKING_FOR_US || nobody || untold)).then_some(why)
     }
 }
 
@@ -4188,6 +4283,82 @@ mod tests {
             Some(false)
         );
         assert!(!held.keeps_print(then, Some(0.12), Some("f3")));
+    }
+
+    /// Contract 0.374: a name is by the place alone once the face was out of view, whoever has its id then,
+    /// until a print is theirs. The hold itself goes on.
+    #[test]
+    fn a_name_is_by_the_place_from_a_gap_to_the_next_print_of_theirs() {
+        let start = Instant::now();
+        let print = |at: usize| {
+            let mut print = vec![0.0; PRINT];
+            print[at] = 1.0;
+            print
+        };
+        let (theirs, other) = (print(0), print(1));
+        let held = || {
+            let mut held = Held::new(true).sticky(true).following(true);
+            held.matched_print(start, Some("f3".to_owned()), &theirs);
+            assert!(!held.by_place());
+            held
+        };
+        let empty =
+            |held: &mut Held, looks: u8| (0..looks).for_each(|_| held.looked(|_| false, false));
+        let back = |held: &mut Held| held.looked(|id| id == "f3", true);
+
+        // Nobody for one look, and somebody there with their id: by the place, print after print of another,
+        // and the hold goes on. A print of theirs ends it.
+        let mut left = held();
+        empty(&mut left, 1);
+        back(&mut left);
+        for _ in 0..2 {
+            assert!(left.by_place());
+            left.printed(&other, Some("f3"));
+            assert!(left.keeps_print(start, Some(0.0), Some("f3")));
+        }
+        assert!(left.gap_likeness(&theirs).is_some());
+        left.printed(&theirs, Some("f3"));
+        assert!(!left.by_place());
+        assert!(left.gap_likeness(&theirs).is_none());
+
+        // Another face near and theirs not: at once. Taken to the new id by its place, it stays so; a match ends it.
+        let mut moved = held();
+        moved.looked(|id| id == "f4", true);
+        assert!(moved.by_place());
+        assert!(moved.follow(start, Some("f4"), Some("f3"), 1) && moved.carry(Some("f4")));
+        assert!(moved.by_place());
+        moved.matched_print(start, Some("f4".to_owned()), &theirs);
+        assert!(!moved.by_place());
+
+        // Reviewer 6, #12964: another has their id and was printed, and then they are beside that one on a new
+        // id. Their print there leaves the name by the place. Printed first, they take it to the new id.
+        let mut beside = held();
+        empty(&mut beside, 1);
+        back(&mut beside);
+        beside.printed(&other, Some("f3"));
+        beside.printed(&theirs, Some("f4"));
+        assert!(beside.by_place());
+        let mut first = held();
+        empty(&mut first, 1);
+        back(&mut first);
+        first.printed(&theirs, Some("f4"));
+        assert!(!first.by_place() && first.carry(Some("f4")));
+
+        // Poor prints of a face never out of view leave it theirs, and nobody held is nobody by the place.
+        let mut stays = held();
+        back(&mut stays);
+        stays.printed(&other, Some("f3"));
+        assert!(!stays.by_place());
+        stays.let_go();
+        assert!(!stays.by_place());
+
+        // Matched with no passing id: a face at all is what can be missed.
+        let mut no_id = Held::new(true);
+        no_id.matched(start, None);
+        no_id.looked(|_| false, true);
+        assert!(!no_id.by_place());
+        empty(&mut no_id, 1);
+        assert!(no_id.by_place());
     }
 
     /// The Reviewer-lead's P2 on #9622: with `PAI_EYES_NPU`'s `,print` on,
@@ -5627,6 +5798,24 @@ mod tests {
                 assert_eq!(ask(&beta, wish).of_theirs(&people), Ok(put));
             }
             let nobody = pai_msgs::known::person_id("Gamma");
+            let alpha = pai_msgs::known::person_id("Alpha");
+            people.set_visits("Alpha", true).unwrap();
+            let before = std::fs::read(&people.path).unwrap();
+            assert_eq!(
+                people.visit_sharing(&alpha),
+                serde_json::json!({"visits":true})
+            );
+            assert_eq!(
+                people.visit_sharing(&beta),
+                serde_json::json!({"visits":false})
+            );
+            assert_eq!(
+                people.visit_sharing(&nobody),
+                serde_json::json!({"error":"not_known"})
+            );
+            assert_eq!(std::fs::read(&people.path).unwrap(), before);
+            assert!(ask_of(br#"{"visit_sharing":"Alpha"}"#).is_none());
+            assert!(ask_of(br#"{"visit_sharing":"p-be9688998f085098","do":"tell"}"#).is_none());
             assert_eq!(
                 ask(&nobody, "forget").of_theirs(&people),
                 Err(serde_json::json!({"error": "not_known"}))
@@ -5656,6 +5845,23 @@ mod tests {
             people.listed(false),
             serde_json::json!({"people": ["Gamma"]})
         );
+    }
+
+    #[test]
+    fn the_previous_visit_permission_belongs_to_the_person_who_asked() {
+        let path = file("visit-change");
+        let mut people = People::open(path.clone()).unwrap();
+        people.remember("Alpha", vec![print(0.1)], 1).unwrap();
+        people.remember("Beta", vec![print(0.7)], 2).unwrap();
+        assert_eq!(people.set_visits("Alpha", true).unwrap(), Some(false));
+        assert_eq!(people.set_visits("Beta", false).unwrap(), Some(false));
+        assert_eq!(people.set_visits("Gamma", true).unwrap(), None);
+        let mut again = People::open(path.clone()).unwrap();
+        assert_eq!(again.set_visits("Alpha", true).unwrap(), Some(true));
+        assert_eq!(again.set_visits("Alpha", false).unwrap(), Some(true));
+        assert_eq!(again.set_visits("Alpha", false).unwrap(), Some(false));
+        assert!(again.tellable().is_empty());
+        let _ = std::fs::remove_file(path);
     }
 
     /// #1997, the lead's yes: a remembered person's yes to being named to
@@ -6534,7 +6740,8 @@ mod tests {
                 name: "A".into(),
                 replace: false,
                 apart: false,
-                known_only: false
+                known_only: false,
+                of: None
             })
         );
         assert_eq!(
@@ -6543,7 +6750,8 @@ mod tests {
                 name: "A".into(),
                 replace: true,
                 apart: false,
-                known_only: false
+                known_only: false,
+                of: None
             })
         );
         assert_eq!(
@@ -6552,7 +6760,8 @@ mod tests {
                 name: "A".into(),
                 replace: false,
                 apart: true,
-                known_only: false
+                known_only: false,
+                of: None
             })
         );
         assert_eq!(
@@ -6561,8 +6770,28 @@ mod tests {
                 name: "A".into(),
                 replace: false,
                 apart: false,
-                known_only: true
+                known_only: true,
+                of: None
             })
+        );
+        // For the one who said the line.
+        assert_eq!(
+            ask_of(br#"{"remember":"A","one_face":true,"of":{"face":"f3","from_us":7,"to_us":9}}"#),
+            Some(Ask::RememberOne {
+                name: "A".into(),
+                replace: false,
+                apart: false,
+                known_only: false,
+                of: Some(SaidBy {
+                    face: "f3".into(),
+                    from_us: 7,
+                    to_us: 9
+                })
+            })
+        );
+        assert_eq!(
+            ask_of(br#"{"remember":"A","of":{"face":"f3","from_us":7,"to_us":9}}"#),
+            None
         );
         assert_eq!(ask_of(br#"{"remember":"A","known_only":true}"#), None);
         assert_eq!(ask_of(br#"{"remember":"A","apart":true}"#), None);
@@ -6684,6 +6913,57 @@ mod tests {
         }
         assert_eq!(taking.given_up(1), None);
         assert_eq!(taking.taken().unwrap().len(), MOST_PRINTS);
+    }
+
+    /// Asked for the one who said the line: whoever sits there instead, or comes after them, isn't kept,
+    /// wherever they are and whatever id they have. A look at which nobody can tell counts for nothing.
+    #[test]
+    fn a_face_is_kept_only_of_the_one_who_asked() {
+        let asked = || {
+            let mut taking = Taking::new("A".into(), 0);
+            taking.of = Whose::Theirs(print(0.3));
+            taking
+        };
+        assert!(likeness(&print(0.3), &print(0.9)) < SAME_PERSON);
+        let near = |taking: &mut Taking, whose: f32| taking.look(&[0.2], Some(print(whose)));
+        let mut taking = asked();
+        for _ in 0..MOST_PRINTS {
+            near(&mut taking, 0.9);
+        }
+        assert!(taking.taken().is_none());
+        assert_eq!(taking.given_up(TAKING_FOR_US), Some(NotTaken::NotThem));
+        // They leave after two looks, and another is there.
+        let mut taking = asked();
+        for whose in [0.3, 0.3, 0.9, 0.9, 0.9, 0.9] {
+            near(&mut taking, whose);
+        }
+        assert!(taking.taken().is_none());
+        // One look in which they aren't known, and then they are.
+        let mut taking = asked();
+        near(&mut taking, 0.9);
+        for _ in 0..MOST_PRINTS {
+            near(&mut taking, 0.3);
+        }
+        assert_eq!(taking.taken().unwrap(), vec![print(0.3); MOST_PRINTS]);
+    }
+
+    /// No print was read of whoever asked: none is kept, and what the eyes see says why. Whoever sits
+    /// near is told at once that it can't be told, and one across the room to come closer.
+    #[test]
+    fn with_no_print_of_whoever_asked_the_eyes_say_what_is_in_the_way() {
+        let looked = |heights: &[f32], print: Option<Vec<f32>>| {
+            let mut taking = Taking::new("A".into(), 0);
+            taking.of = Whose::NoPrint;
+            taking.look(heights, print);
+            assert!(taking.taken().is_none());
+            (taking.given_up(1), taking.given_up(TAKING_FOR_US))
+        };
+        let not_them = Some(NotTaken::NotThem);
+        assert_eq!(looked(&[0.2], Some(print(0.3))), (not_them, not_them));
+        assert_eq!(looked(&[0.05], None), (None, Some(NotTaken::TooFar)));
+        assert_eq!(looked(&[], None), (None, Some(NotTaken::NoFace)));
+        // Near, and turned so far that no print could be read.
+        assert_eq!(looked(&[0.2], None), (None, Some(NotTaken::NoFace)));
     }
 
     #[test]

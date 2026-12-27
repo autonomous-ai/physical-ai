@@ -21,6 +21,16 @@ pub fn of(args: &Value) -> Result<(&'static str, Map<String, Value>), String> {
             &[("id", "id"), ("seconds", "seconds")],
             &[],
         ),
+        ("change", given) if given.contains_key("more_seconds") => (
+            "change_timer",
+            &[("id", "id"), ("more_seconds", "more_seconds")],
+            &[],
+        ),
+        ("change", given) if given.contains_key("seconds") => (
+            "change_timer",
+            &[("id", "id"), ("seconds", "left_seconds")],
+            &[],
+        ),
         ("change", _) => (
             "move_reminder",
             &[("id", "id"), ("time", "time")],
@@ -107,6 +117,16 @@ mod tests {
                 json!({"op": "change", "id": 3, "time": "10:00", "day": "tomorrow"}),
                 "move_reminder",
                 json!({"id": 3, "time": "10:00", "day": "tomorrow"}),
+            ),
+            (
+                json!({"op": "change", "id": 3, "more_seconds": -60}),
+                "change_timer",
+                json!({"id": 3, "more_seconds": -60}),
+            ),
+            (
+                json!({"op": "change", "id": 3, "seconds": 600}),
+                "change_timer",
+                json!({"id": 3, "left_seconds": 600}),
             ),
             (
                 json!({"op": "cancel", "id": 3}),

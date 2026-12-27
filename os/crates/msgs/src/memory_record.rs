@@ -57,6 +57,8 @@ pub enum Withheld {
     Forgot,
     /// An answer's that was given a sign-in's code or account to say (contract 0.235).
     SignIn,
+    /// The answer is about a wish made in confidence, or a change to one.
+    BetweenUs,
 }
 
 /// A long text that seldom changes, kept once where rows name it: a row has `{"part": is}` in its

@@ -207,7 +207,7 @@ fn runs_past_the_cap_wait_until_one_ends() {
     cfg.max_runs = 1;
     let mut s = quiet(crate::claude::session(cfg));
     let first = s.send(&turn("t1")).unwrap();
-    assert!(matches!(s.send(&turn("t2")), Err(Error::NotReady(_))));
+    assert!(matches!(s.send(&turn("t2")), Err(Error::Full(_))));
     assert_eq!(s.running().len(), 1);
     s.abort(&first).unwrap();
     let second = s.send(&turn("t2")).unwrap();

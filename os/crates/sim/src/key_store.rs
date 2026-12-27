@@ -211,7 +211,7 @@ pub fn set(path: &Path, at: usize, value: &str, fix_mode: bool) -> Result<Kept, 
     let full = format!("{group}.{name}");
     let value = text_of(&full, "the prompt", value)?
         .ok_or_else(|| Refusal(format!("{full} is empty: nothing was stored")))?;
-    // A key is sent to the address beside it, so that address must be one pai-voice would take: https, a host, no ? # or @.
+    // A key is sent to the address beside it, so that address must be https, a host, no ? # or @.
     if matches!(full.as_str(), "own.deepseek_url" | "relay.url")
         && !crate::real_voice::service_url_ok(&value)
     {

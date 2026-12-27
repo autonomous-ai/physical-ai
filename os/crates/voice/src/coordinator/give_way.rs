@@ -1,21 +1,12 @@
-//! The owner's Update now (#7517): lamp-update gives the voice a moment
-//! before its switch restarts it (`update/status`, `round.asked == "now"`
-//! with `round.waiting == "give_way"`, at most 10 s). With someone near (a
-//! turn under way, or speech in the last [`NEAR_US`]), the lamp's own reply
-//! is ended and it says [`crate::language::UPDATING_NOW`] once, in the
-//! owner's language, through the model's route as written; a line heard
-//! meanwhile is answered with the same words and no chat. Nobody near, or
-//! the lamp asleep or muted (the conversation's cycle has ended then):
-//! nothing is said, and lamp-update switches as soon as it is quiet.
+//! Auto update's lines (#8769). The owner's Update now (#7517) lamp-update says itself: it asks
+//! `pai-act`, and nothing here says a word of it.
 //!
-//! The owner's Auto update (#8769): a round it switches gives way the same
-//! (`round.asked == "auto"`). By day the line is said once even with nobody
-//! near, so the room hears the lamp is updating; in the lamp's quiet hours
-//! (`pai_local_time::quiet_hours`, the one definition pai-control and
-//! pai-skills keep) only to someone near, as Update now's, and a line heard
-//! is answered with it as above. At night "near" is only a turn under way or
-//! speech since the lamp first saw the round, so a "goodnight" said before it
-//! gets no unasked line.
+//! The owner's Auto update: lamp-update gives the voice a moment before its switch restarts it
+//! (`update/status`, `round.asked == "auto"` with `round.waiting == "give_way"`, at most 10 s). By
+//! day the line ([`crate::language::UPDATING_NOW`]) is said once even with nobody near, so the room
+//! hears the lamp is updating; in the lamp's quiet hours (`pai_local_time::quiet_hours`, the one
+//! definition pai-control and pai-skills keep) only to someone near: a turn under way, or speech
+//! since the lamp first saw the round, so a "goodnight" said before it gets no unasked line.
 //!
 //! Once such a round has switched (`last.outcome == "switched"` for the round
 //! this voice saw as Auto update's), by day the lamp says
@@ -28,10 +19,7 @@
 //! Off, an Auto update round says nothing, day or night, not even to someone
 //! who speaks during it (the product owner, 27 Nov: silent when off); a line
 //! heard is answered as any other, and the ring still shows the update
-//! (`PAI_RING_UPDATE`). Update now's line is not this switch's.
-//!
-//! No switch of its own for Update now: lamp-update says this only with `LAMP_UPDATE_NOW`
-//! on, and pai-cloud asks for it only with its own.
+//! (`PAI_RING_UPDATE`).
 use pai_msgs::UpdateStatus;
 
 /// How often `update/status` is read: well within lamp-update's 3 s of
@@ -42,11 +30,11 @@ const READ_EVERY_US: u64 = 250_000;
 pub(super) const NEAR_US: u64 = 45_000_000;
 
 /// The round giving way to the voice, by when it began, as `status` says it:
-/// fresh, switching, asked now (or by Auto update, #8769) and giving way.
-/// None otherwise.
+/// fresh, switching, asked by Auto update (#8769) and giving way. None
+/// otherwise, and so for an Update now: lamp-update says that itself.
 pub(super) fn giving_way(status: &UpdateStatus) -> Option<u64> {
     let round = status.round.as_ref()?;
-    (status.now == "switching" && (round.asked_now() || round.asked_auto()) && round.giving_way())
+    (status.now == "switching" && round.asked_auto() && round.giving_way())
         .then_some(round.started_at_unix_ms)
 }
 
@@ -187,14 +175,7 @@ impl GiveWay {
         self.auto = round.is_some() && status.is_some_and(auto);
         self.quiet_hours = quiet_hours;
         if round.is_some() && round != self.round {
-            eprintln!(
-                "pai-voice: {}: giving way before the switch",
-                if self.auto {
-                    "Auto update"
-                } else {
-                    "the owner's Update now"
-                }
-            );
+            eprintln!("pai-voice: Auto update: giving way before the switch");
         }
         if round.is_some() && round != self.round {
             self.seen_at_us = clock;
@@ -290,19 +271,21 @@ mod tests {
     }
 
     #[test]
-    fn only_an_update_now_round_giving_way_is_given_way_to() {
-        let now = Some(UpdateRound::ASKED_NOW);
+    fn only_auto_updates_round_giving_way_is_given_way_to() {
+        let auto = Some(UpdateRound::ASKED_AUTO);
         let give = Some(UpdateRound::WAITING_GIVE_WAY);
-        assert_eq!(giving_way(&switching(now, give, 7)), Some(7));
-        // A plain round waiting for quiet, an Update now still waiting or
-        // already switching, and any other phase: nothing.
+        assert_eq!(giving_way(&switching(auto, give, 7)), Some(7));
+        // The owner's Update now, which lamp-update says; a plain round; one
+        // still waiting for quiet or already switching; any other phase.
+        let now = Some(UpdateRound::ASKED_NOW);
+        assert_eq!(giving_way(&switching(now, give, 7)), None);
         assert_eq!(giving_way(&switching(None, give, 7)), None);
         assert_eq!(
-            giving_way(&switching(now, Some(UpdateRound::WAITING_QUIET), 7)),
+            giving_way(&switching(auto, Some(UpdateRound::WAITING_QUIET), 7)),
             None
         );
-        assert_eq!(giving_way(&switching(now, None, 7)), None);
-        let mut fetching = switching(now, give, 7);
+        assert_eq!(giving_way(&switching(auto, None, 7)), None);
+        let mut fetching = switching(auto, give, 7);
         fetching.now = "fetching".into();
         assert_eq!(giving_way(&fetching), None);
     }
@@ -360,7 +343,7 @@ mod tests {
             false,
             0,
         );
-        assert!(way.owed(true), "Update now's line is not this switch's");
+        assert!(!way.owed(true), "Update now is said by lamp-update");
         let mut watching = switching(auto, None, 9);
         watching.now = "watching".into();
         way.take(Some(&watching), false, 0);
@@ -485,7 +468,7 @@ mod tests {
             "spoken during it"
         );
         assert!(way.near(true, None, 101_000_000), "a turn under way");
-        // By day, any speech within 45 s, as Update now's.
+        // By day, any speech within 45 s.
         way.take(Some(&switching(auto, give, 10)), false, 100_000_000);
         assert!(way.near(false, Some(70_000_000), 101_000_000));
     }
@@ -493,10 +476,10 @@ mod tests {
     #[test]
     fn the_line_is_owed_once_a_round_and_only_to_someone_near() {
         let mut way = told();
-        let now = Some(UpdateRound::ASKED_NOW);
+        let auto = Some(UpdateRound::ASKED_AUTO);
         let give = Some(UpdateRound::WAITING_GIVE_WAY);
         assert!(!way.owed(true));
-        way.take(Some(&switching(now, give, 7)), false, 0);
+        way.take(Some(&switching(auto, give, 7)), true, 0);
         // Nobody near: not owed.
         assert!(!way.owed(false));
         assert!(way.owed(true));
@@ -505,8 +488,8 @@ mod tests {
         // The give-way over: nothing more, and nothing told.
         way.take(None, false, 0);
         assert!(!way.owed(true));
-        // A later round's Update now is its own.
-        way.take(Some(&switching(now, give, 9)), false, 0);
+        // A later round is its own.
+        way.take(Some(&switching(auto, give, 9)), true, 0);
         assert!(way.owed(true));
     }
 

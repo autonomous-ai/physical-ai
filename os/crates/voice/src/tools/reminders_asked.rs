@@ -31,7 +31,7 @@ mod tests {
         let listing = pai_schedule::tools::LIST_DESCRIBED;
         for words in [
             "their own reminders or timers at any point",
-            "not recall or lamp_help",
+            "not lamp_help",
         ] {
             assert!(listing.contains(words), "{words}: {listing}");
         }

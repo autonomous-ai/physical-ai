@@ -34,10 +34,9 @@ each, with whitespace collapsed. Talk around the lamp that it did not answer
 is not kept: it is dropped when the next thing is heard, or when an answer
 begins more than 20 seconds later.
 
-The memory's journal (`Thread::finished`) is handed each side up to the
-memory's own bounds, not the excerpts a new session is told: what the person
-said up to 600 bytes (`heard`, `pai_memory::store::HEARD_BYTES`), and what
-the lamp said up to 800 (`said`, `SAID_BYTES`). These copies are kept beside
+The journal (`Thread::finished`) receives the whole exchange that fits in
+the memory request, both the person's words (`heard`) and the lamp's reply
+(`said`). Only the session reads the shorter excerpts. These copies are kept beside
 the excerpts in RAM only, never in the file. A cut answer hands on only what
 was played; an answer given up puts the person's whole line back for the next
 answer; a forget drops them with the rest. Until 15 December 2026 the journal

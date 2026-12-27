@@ -137,11 +137,12 @@ fn calendar_deadlines_require_wall_trust_even_on_the_original_boot() {
 }
 
 #[test]
-fn creation_always_requires_a_trusted_wall_clock() {
+fn a_time_of_day_needs_a_trusted_wall_clock_and_a_length_none() {
     let mut now = clock("2026-10-14T08:00:00Z");
     now.wall_trusted = false;
+    let counted = resolve(&When::After { seconds: 1 }, &now, "UTC").unwrap();
+    assert_eq!(remaining_ms(&counted, &now), Ok(Some(1_000)));
     for when in [
-        When::After { seconds: 1 },
         at("09:00", None, None, None),
         daily("09:00", "UTC"),
         weekly(Weekday::Monday, "09:00", "UTC"),

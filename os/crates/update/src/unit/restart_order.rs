@@ -200,7 +200,7 @@ mod tests {
                 .iter()
                 .any(|(name, _)| *name == "pai-setup-wifi.socket")
         );
-        assert!(units.iter().any(|(name, _)| *name == "pai-voice.service"));
+        assert!(units.iter().any(|(name, _)| *name == "pai-speak.service"));
         assert_eq!(
             start_order(units.iter().copied()).unwrap().len(),
             units.len()
@@ -253,24 +253,19 @@ mod tests {
     /// lamp-52e6's reboot, 27 Oct 16:37 (#3697): Controls was ordered after
     /// the voice, so systemd stopped it first and the voice, its privacy
     /// switch gone, ended with 1 and came back muted by the restart guard.
-    /// The voice now starts after Controls, so it stops before it, in the
-    /// product's units, with no cycle.
+    /// `pai-gate` reads the slide and says what may be heard now. It starts
+    /// after Controls, so it stops before it, in the product's units, with no
+    /// cycle.
     #[test]
-    fn the_voice_starts_after_controls_so_it_stops_first() {
-        let voice = include_str!("../../../../deploy/product/pai-voice.service");
+    fn the_gate_starts_after_controls_so_it_stops_first() {
+        let gate = include_str!("../../../../deploy/product/pai-gate.service");
         let controls = include_str!("../../../../deploy/product/pai-controls.service");
         let order = start_order([
-            ("pai-voice.service", voice),
+            ("pai-gate.service", gate),
             ("pai-controls.service", controls),
         ])
         .unwrap();
-        assert_eq!(order, ["pai-controls.service", "pai-voice.service"]);
-        assert!(
-            voice
-                .lines()
-                .any(|line| line.starts_with("Wants=") && line.contains("pai-controls.service")),
-            "{voice}"
-        );
+        assert_eq!(order, ["pai-controls.service", "pai-gate.service"]);
     }
 
     #[test]

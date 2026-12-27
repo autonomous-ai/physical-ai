@@ -64,8 +64,9 @@ lamp-lock.sh <lamp> run <builder> <session> routine -- \
   -20 dBFS, the lamp's own speech, and played at the lamp's own volume. The
   runner never changes the volume and never plays a tone. `--no-voice` mutes
   them, and a missing prompt is silence.
-- **pai-voice holds the speaker on V2.** So each prompt is played with
-  pai-voice stopped, and pai-voice is started again (`--voice-settle`, 6 s)
+- **pai-sound holds the speaker on V2** (pai-voice on a build that still has
+  it). So each prompt is played with that unit stopped, and it is started again
+  (`--voice-settle`, 6 s)
   before every step that needs it. A prompt is always finished before a step
   uses the microphones or speaker.
 - **Post a slot first:** the prompts, the self-test and the spoken exchange
@@ -115,15 +116,14 @@ sudo python3 factory-voice.py -- ./steps.sh --unit-id <ID> --write --from 4   # 
   unset), so the touch window asks for the head and the button only; `--strip`
   asks for the swipe too.
 - **The speaker.**
-  - **Steps 1 to 3** run on a lamp not set up: pai-voice is not running and
+  - **Steps 1 to 3** run on a lamp not set up: pai-sound is not running and
     `aplay -D device_speaker` has the speaker.
-  - **Step 4** runs on a set-up lamp. pai-voice holds the speaker the whole
-    time it runs (a continuous PCM clock, `crates/voice/src/playback.rs`) and
-    must keep running for the self-test. So before `steps.sh` starts, as
-    `routine-run.py` does, pai-voice is stopped and the whole self-test is
+  - **Step 4** runs on a set-up lamp. pai-sound holds the speaker the whole
+    time it runs (pai-voice on a build that still has it) and must keep running for the self-test. So before `steps.sh` starts, as
+    `routine-run.py` does, that unit is stopped and the whole self-test is
     told up front: "In about one minute I will stand up. When I am up, touch
     my head, then press my button. Keep doing it for twenty seconds." Then
-    pai-voice is started again and given `--voice-settle` (6 s). During step
+    it is started again and given `--voice-settle` (6 s). During step
     4 a prompt the speaker refuses is skipped and said once on the console.
   - **`--auto-reset`** (a batch's explicit choice) answers a passed
     self-test's reset too, after `--before-reset CMD` has run.

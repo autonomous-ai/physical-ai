@@ -71,6 +71,7 @@
     "/etc/pai/setup/wifi-setup.json",
     "/etc/pai/setup/display-name",
     "/etc/pai/setup/voice",
+    "/etc/pai/setup/speech-speed",
     "/etc/pai/setup/character",
     "/etc/pai/setup/energy",
     "/etc/pai/person",
@@ -82,7 +83,8 @@
     "/etc/lampOS/setup/auto-update-off",
     "/etc/systemd/system/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf",
     "/etc/pai/setup/quiet-hours",
-    "/etc/wpa_supplicant/wpa_supplicant-wlan0.conf"
+    "/etc/wpa_supplicant/wpa_supplicant-wlan0.conf",
+    "/var/lib/pai-speak"
   ],
   "stop": [
     "/usr/local/bin/pai-keeper",

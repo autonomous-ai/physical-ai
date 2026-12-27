@@ -29,6 +29,26 @@ fn component(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"@._-".contains(&b))
 }
 
+/// What a part became whose name went with it: hearing and speaking were one program, and the one that
+/// speaks is in its place (docs/hear-and-speak.md).
+const SUCCEEDED: [(&str, &str); 1] = [("lamp-voice.service", "pai-speak.service")];
+
+/// The unit in `old`'s place after the move. Every other than [`SUCCEEDED`] keeps its name behind the new
+/// prefix. None: no unit of the old product is called that.
+pub(crate) fn new_name(old: &str) -> Option<String> {
+    if let Some((_, new)) = SUCCEEDED.iter().find(|(from, _)| *from == old) {
+        return Some((*new).to_owned());
+    }
+    match old {
+        "lampos.target" => Some("pai.target".to_owned()),
+        "lampos.slice" => Some("pai.slice".to_owned()),
+        _ => old
+            .strip_prefix("lamp-")
+            .or_else(|| old.strip_prefix("lampos-"))
+            .map(|rest| format!("pai-{rest}")),
+    }
+}
+
 /// Supply the reviewed (old name, canonical name, canonical text) triples
 /// for this machine, including installed generated units. Omit unchanged
 /// units (notably updater and recovery). Pass the previously verified
@@ -39,17 +59,7 @@ pub fn plan(units: &[(&str, &str, &str)], enabled: &[&str]) -> Result<Links, Str
     let mut names = BTreeMap::new();
     let mut canonical = BTreeSet::new();
     for &(old, new, _) in units {
-        let suffix = old
-            .strip_prefix("lamp-")
-            .or_else(|| old.strip_prefix("lampos-"));
-        let expected = match old {
-            "lampos.target" => "pai.target".to_owned(),
-            "lampos.slice" => "pai.slice".to_owned(),
-            _ => format!(
-                "pai-{}",
-                suffix.ok_or_else(|| format!("unknown unit {old}"))?
-            ),
-        };
+        let expected = new_name(old).ok_or_else(|| format!("unknown unit {old}"))?;
         if !component(old)
             || old.starts_with("lamp-update")
             || new != expected

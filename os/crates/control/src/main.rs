@@ -1,7 +1,7 @@
 //! `pai-control`: the lamp's local programming door (docs/control.md, #3504).
 //!
 //! ```text
-//! pai-control serve [--state-dir DIR] [--listen ADDR] [--admin-socket PATH] [--name NAME]
+//! pai-control serve [--state-dir DIR] [--skills-dir DIR] [--listen ADDR] [--admin-socket PATH] [--name NAME]
 //!                    [--say-socket PATH] [--bus-root DIR]
 //!                    [--camera-image-folder PATH|off] [--remote on|off]
 //!                    [--camera-opens-on-demand]
@@ -40,7 +40,7 @@
 
 use std::path::{Path, PathBuf};
 
-use pai_control::{cert, pairing::Clients, parts, server, session};
+use pai_control::{cert, computers_mute::ComputersMute, pairing::Clients, parts, server, session};
 use std::sync::{Arc, Mutex};
 
 const STATE_DIR: &str = "/var/lib/pai-control";
@@ -474,7 +474,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     let task_news: Vec<(&'static str, pai_bus::Subscriber)> = bus
         .as_ref()
         .map(|bus| {
-            [pai_msgs::TaskStep::TOPIC, pai_msgs::TaskStatus::TOPIC]
+            [pai_msgs::AgentStep::TOPIC, pai_msgs::TaskStatus::TOPIC]
                 .into_iter()
                 .filter_map(|topic| bus.subscribe(topic, "control").ok().map(|sub| (topic, sub)))
                 .collect()
@@ -494,17 +494,32 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // `tool.call`, asked of the robot's own programs, only with a bus.
     let tools = bus
         .as_ref()
-        .map(pai_control::tools::Tools::new)
+        .map(|bus| pai_control::tools::Tools::new(bus, &state))
         .transpose()
         .map_err(|error| format!("the work on the bus: {error}"))?;
+    if let Some(tools) = &tools {
+        door.skill_questions(tools.clone());
+    }
     // The `volume` op, asked on the bus's act/ask, only with a bus.
     let volume = bus.as_ref().map(|bus| bus.root().to_owned());
     // agent.task's `status` and `targets` asked on the bus, with one (#10152).
     let tasks_bus = bus.clone();
+    // `listen.set`, asked of the gate, only with a bus.
+    let mute_bus = bus.clone();
     let shared = server::Shared::new_with(door, identity.pin.clone(), move |events| {
-        let lamp = parts::Lamp::new(say, events)
+        let mute = mute_bus.and_then(|bus| {
+            server::gates_mute(&bus, simulator)
+                .and_then(|said| ComputersMute::start(&bus, said, events.clone()))
+                .map_err(|error| eprintln!("pai-control: no computer's mute here: {error}"))
+                .ok()
+        });
+        let lamp = parts::Lamp::new(events)
             .watching(watching)
             .with_clips(clips);
+        let lamp = match mute {
+            Some(mute) => lamp.muting(mute),
+            None => lamp,
+        };
         let mut lamp = match hearing {
             Some((listen, marking)) => lamp.hearing(listen, marking, sink_for_ears, microphone),
             None => lamp,
@@ -556,6 +571,44 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // The owner's yeses to skills' tasks (#6305), in its own state folder,
     // which pai-skills can't write (`pai_control::task_yes`).
     shared.set_task_yes_folder(state.clone());
+    // What a skill needs the owner's yes for, and that yes or no, by the mind alone (`control/skill_yes`).
+    if let Some(bus) = &bus {
+        use pai_msgs::{SKILL_YES, SKILL_YES_CALLERS, SKILL_YES_TYPE};
+        let bound = pai_bus::service::Server::bind_private(
+            bus,
+            SKILL_YES,
+            SKILL_YES_TYPE,
+            "control",
+            SKILL_YES_CALLERS,
+        );
+        match bound {
+            Ok(server) => {
+                use pai_msgs::SkillsWaiting;
+                let (state, wanted) = (state.clone(), shared.skills_wanted.clone());
+                let skills = option(arguments, "--skills-dir");
+                let skills = skills.unwrap_or_else(|| pai_control::task_yes::SKILLS.to_owned());
+                let skills = PathBuf::from(skills);
+                let (topic, declared) = (SkillsWaiting::TOPIC, SkillsWaiting::declaration());
+                let mut waiting = bus
+                    .publisher_declared(topic, &declared, "control")
+                    .map_err(|error| format!("{topic}: {error}"))?;
+                let say = move |now: &SkillsWaiting| {
+                    if let Err(error) = waiting.publish_json(pai_ipc::monotonic_us(), now) {
+                        eprintln!("pai-control: {topic} not said: {error}");
+                    }
+                };
+                std::thread::Builder::new()
+                    .name("skill-yes".into())
+                    .spawn(move || {
+                        static NEVER: std::sync::atomic::AtomicBool =
+                            std::sync::atomic::AtomicBool::new(false);
+                        pai_control::task_yes::serve(server, &state, &skills, &wanted, say, &NEVER);
+                    })
+                    .map_err(|error| format!("{SKILL_YES}: {error}"))?;
+            }
+            Err(error) => eprintln!("pai-control: {SKILL_YES} off: {error}"),
+        }
+    }
     let _ = sink.set(shared.binary());
     if let Some(speaker) = speaker_for_door {
         shared.set_speaker(speaker);

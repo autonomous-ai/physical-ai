@@ -35,8 +35,8 @@ SIM = """#!/bin/sh
 case "$1" in
 scene-clock) echo "$*" > "$2/clock-args"; echo "1 2" > "$2/scene-clock"; exit 0 ;;
 run) echo "$*" > "$2/run-args"; env > "$2/run-env"
-     # A program of its own beside it, and the bus: what a cut has to end, and to put away.
-     [ -n "$STUB_PARTS" ] && { mkdir -p "$2/bus"; sleep 600 & echo "$!" >> "$2/parts"; }
+     # A program of its own beside it, in a group of its own as `pai-sim` starts each, and the bus: what a cut has to end, and to put away.
+     [ -n "$STUB_PARTS" ] && { mkdir -p "$2/bus"; python3 -c 'import os; os.setpgid(0, 0); os.execvp("sleep", ["sleep", "600"])' & echo "$!" >> "$2/parts"; }
      [ -n "$STUB_SIM_EXITS" ] && { echo "cannot listen on 127.0.0.1:7731: Address already in use" >&2; exit 1; }
      [ -n "$STUB_NO_LINE" ] || echo "pai-bus: built for the virtual lamp (sim-paths): a stand-in"
      exec sleep 600 ;;
@@ -45,8 +45,9 @@ esac
 exit 3
 """
 BUS = """#!/bin/sh
-# The recorder's stand-in: writes its file (the last argument) and stays.
+# The recorder's stand-in: writes its file (the last argument) and stays. Asked what it dropped, it says so.
 for last; do :; done
+[ "$last" = drops ] && { [ -n "$STUB_NO_DROPS" ] && { echo "no bus here" >&2; exit 1; }; echo "hearing/turn world.7.28 dropped=2"; exit 0; }
 echo '{"recording": {"format": 1}}' > "$last"
 exec sleep 600
 """
@@ -73,7 +74,7 @@ def script(path, text):
 class Bench(unittest.TestCase):
     def setUp(self):
         # dir="/tmp": tempfile's own default root is long on a Mac (/var/folders/.../T/), long enough on
-        # its own to make the 39-byte folder cap (LONGEST_FOLDER) fail every test here, not just a real
+        # its own to make the folder cap (LONGEST_FOLDER) fail every test here, not just a real
         # socket's.
         self.temp = tempfile.TemporaryDirectory(dir="/tmp")
         self.addCleanup(self.temp.cleanup)
@@ -83,7 +84,9 @@ class Bench(unittest.TestCase):
         script(os.path.join(self.bin, "pai-bus"), BUS)
         self.check = os.path.join(self.temp.name, "check")
         script(self.check, CHECK)
-        self.root = os.path.join(self.temp.name, "r")
+        short = tempfile.TemporaryDirectory(dir="/tmp", prefix="")
+        self.addCleanup(short.cleanup)
+        self.root = short.name
         self.saved = dict(os.environ)
         self.addCleanup(self.restore)
 
@@ -120,6 +123,17 @@ class Table(unittest.TestCase):
                 if part.endswith(".json"):
                     self.assertTrue(os.path.isfile(part), (name, part))
 
+    def test_no_script_says_a_field_twice(self):
+        """The stand-in for the model refuses such a script, and the lamp ends at once; Python takes the last and says nothing."""
+        def once(fields):
+            names = [name for name, _ in fields]
+            self.assertEqual(len(names), len(set(names)), names)
+            return dict(fields)
+        for name in sorted(os.listdir(runner.SCENE_FILES)):
+            if name.endswith(".json"):
+                with self.subTest(name):
+                    json.loads(slurp(os.path.join(runner.SCENE_FILES, name)), object_pairs_hook=once)
+
     def test_every_scripted_stream_answers_inside_the_lamps_wait(self):
         # pai-mind's FIRST_WITHIN: a first word later than 8 s is `stalled`, no step. thought-cancel waits it out on purpose.
         for name, spec in runner.SCENES.items():
@@ -137,7 +151,7 @@ class Table(unittest.TestCase):
 
     def test_only_the_sleep_scenes_are_made_at_night(self):
         # The sleep scenes (PM 08:09, one rule, no clock) play the same rule at 14:00 and at 23:00 on purpose.
-        hours = {"sleep-night": "23:00", "sleep-afternoon": "14:00", "sleep-wakes": "14:00",
+        hours = {"made-room-night": "02:10", "sleep-night": "23:00", "sleep-afternoon": "14:00", "sleep-wakes": "14:00",
                  "sleep-muted": "14:00", "alone-awake": "14:00"}
         for name, spec in runner.SCENES.items():
             self.assertEqual(spec["at"], hours.get(name, "10:00"), name)
@@ -166,7 +180,7 @@ class Table(unittest.TestCase):
         started = set(re.findall(r'_PROGRAM: &str = "(pai-[a-z-]+)"', kit_parts))
         self.assertIn("pai-act", started)  # the source stays the ground truth; this just says it was read
         started |= {"pai-sim", "pai-bus", "pai-body", "pai-control", "pai-skills", "lamp-bridge",
-                    "pai-actions", "pai-update"}
+                    "pai-update"}
         build, _ = runner.build_commands("/x/target/release")
         for program in sorted(started):
             self.assertIn(program, build, program)
@@ -223,6 +237,19 @@ class Runs(Bench):
         self.assertEqual(scene[-2:], ["--speed", "10"])
         self.assertTrue(scene[1].endswith("company-answered.scene"), scene)
 
+    def test_what_the_bus_dropped_is_asked_while_the_lamp_runs_and_given_to_the_check(self):
+        self.go("line")
+        kept = os.path.join(self.only_folder(), "drops.txt")
+        self.assertEqual(slurp(kept), "hearing/turn world.7.28 dropped=2\n")
+        script(self.check, '#!/bin/sh\necho "PASS args: $*"\n')
+        code, _ = self.go("line")
+        logs = [slurp(os.path.join(self.root, name, "check.log")) for name in self.folders()]
+        self.assertEqual((code, sum("--drops" in log for log in logs)), (0, 1))
+
+    def test_a_bus_that_doesnt_say_what_it_dropped_is_no_play(self):
+        code, _ = self.go("line", STUB_NO_DROPS="1")
+        self.assertEqual(code, 2)
+
     def test_a_failed_check_exits_1_and_says_which(self):
         code, out = self.go("company-answered", STUB_CHECK_FAILS="1")
         self.assertEqual(code, 1, out)
@@ -275,6 +302,22 @@ class Runs(Bench):
         names = [line.split()[0] for line in slurp(os.path.join(folder, "pids")).splitlines()]
         self.assertEqual(names, ["lamp-before", "lamp", "recorder"])
 
+    def test_the_scenes_know_how_a_job_is_told(self):
+        """A script or a check that waits for words the talk is no longer asked with passes over a job nobody told."""
+        here = os.path.dirname(os.path.abspath(__file__))
+        os_folder = os.path.join(here, "..", "..")
+        asks = re.search(r'const WORK_ASK: &str = "([^"]*)"', slurp(os.path.join(os_folder, "crates/mind/src/owed.rs"))).group(1)
+        had = re.search(r'const HAD_RESULT: &str = "([^"]*)"', slurp(os.path.join(os_folder, "crates/mind/src/owed.rs"))).group(1)
+        had = re.sub(r"\\\n\s*", "", had)
+        waits = re.search(r'^TELLS_WORK = "([^"]*)"', slurp(os.path.join(here, "check.py")), re.M).group(1)
+        self.assertIn(waits, asks.lower())
+        for name in ("task", "task-fails", "task-long", "task-long-talk", "task-long-cut", "task-long-company", "task-plan", "task-two", "task-write", "slide-job"):
+            turns = json.loads(slurp(os.path.join(os_folder, "crates/sim/scenes", name + ".model.json")))["turns"]
+            self.assertIn(waits, [turn.get("when") for turn in turns], name)
+            # And whether they have had it: with no answer the lamp tells it a second time, in plain words.
+            knows = [turn["first"] for turn in turns if turn.get("say") == "yes" and turn.get("again") and turn.get("first")]
+            self.assertTrue(knows and all(words in had for words in knows), name)
+
     def test_a_made_scene_is_made_from_its_number_and_played_with_its_own_script(self):
         code, said = self.go("made-timers", "--seed", "7")
         self.assertEqual(code, 0, said)
@@ -284,6 +327,24 @@ class Runs(Bench):
         self.assertIn("--mind-script", slurp(os.path.join(folder, "run-args")))
         self.assertIn("made.model.json", slurp(os.path.join(folder, "run-args")))
         self.assertEqual(len(json.loads(slurp(os.path.join(folder, "cases.json")))["cases"]), 8)
+
+    def test_the_first_hearing_cannot_spend_a_made_skills_only_pick(self):
+        code, said = self.go("made-skills", "--seed", "1")
+        self.assertEqual(code, 0, said)
+        folder = self.only_folder()
+        turns = json.loads(slurp(os.path.join(folder, "made.thought.json")))["turns"]
+        cases = json.loads(slurp(os.path.join(folder, "cases.json")))["cases"]
+        self.assertEqual(len(cases), 5)
+        # The program's own words for a line that was for another person: they changed, and the scene waited for the old ones.
+        stream = slurp(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "crates", "thought", "src", "stream.rs"))
+        told, = re.findall(r'SaidTo::Person => "([^"]+)"', stream)
+        for case in cases:
+            pick, = [t for t in turns if t.get("say", "").startswith(case["skill"] + ":")]
+            self.assertFalse(pick.get("again"))
+            words = json.dumps(case["words"])
+            self.assertNotIn(pick["when"], "they said: " + words)
+            self.assertNotIn(pick["when"], "they said to you: " + words)
+            self.assertIn(pick["when"], f"{told}: " + words)
 
     def test_pids_end_when_the_lamp_fails_too(self):
         code, _ = self.go("company-answered", STUB_SCENE_RC="1")
@@ -298,9 +359,9 @@ class Runs(Bench):
         folder = self.only_folder()
         self.assertLess(len(os.path.basename(folder)), 16)
         self.assertEqual(slurp(os.path.join(folder, "scene")).strip(), "company-answered")
-        # 8x5090's own default (home 12 bytes + /.lampsim) leaves the lamp's longest socket under 103 bytes.
-        longest = len("/home/system/.lampsim/") + len(os.path.basename(folder))
-        self.assertLessEqual(longest + len("/bus/humans/faces/tracked/subs/attention.4194304.99.sock"), 103)
+        # In CI's own home, and 8x5090's, the default root leaves the lamp's longest socket room.
+        for home in ("/home/runner", "/home/system"):
+            self.assertLessEqual(len(f"{home}/.p/{os.path.basename(folder)}"), runner.LONGEST_FOLDER)
 
     def test_each_run_has_its_own_private_folder(self):
         self.go("company-answered")

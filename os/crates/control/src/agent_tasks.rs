@@ -6,8 +6,8 @@
 //! else on the public `request.sock` in `dir` (the product's
 //! `/run/pai-tasks`); prepare and confirm stay on `app.sock` there.
 //! The product refuses computer requests on the app socket. A simulator
-//! can supply its own task stand-in. The task steps and end
-//! (`tasks/status`'s settled) come back as `task.progress` and `task.done`
+//! can supply its own task stand-in. The tools the agent takes up
+//! (`agent/step`) and the task's end (`tasks/status`'s settled) come back as `task.progress` and `task.done`
 //! to the computer that started it, and to no other.
 use crate::protocol::{Error, ErrorCode};
 use serde_json::{Value, json};
@@ -22,17 +22,15 @@ use std::time::Duration;
 const WAIT: Duration = Duration::from_secs(2);
 /// The most an answer may be.
 const ANSWER_MOST: u64 = 64 * 1024;
-/// The most bytes of a `task.done`'s `result`, the agent's last words
-/// (`pai_msgs::TASK_STEP_MOST_ANSWER_BYTES`, as a reply step's text).
-const RESULT_MOST: usize = pai_msgs::TASK_STEP_MOST_ANSWER_BYTES;
+/// The most bytes of a `task.done`'s `result`, the agent's last words.
+const RESULT_MOST: usize = 4_096;
 /// The lamp's own target in pai-tasks (`pai_tasks::runtime::PAI_TARGET`).
 const PAI_TARGET: &str = "lamp";
 /// pai-tasks' sockets' folder in the product (`--tasks-dir`).
 pub const TASKS_DIR: &str = "/run/pai-tasks";
 /// The engines a computer's task goes to: the lamp's own agent, whichever is
 /// its default (`targets`' `lamp`), told as it is. Both run through
-/// pai-tasks' same route and direct session; only OpenClaw's steps are read
-/// yet, so a Hermes task has no `task.progress`.
+/// pai-tasks' same route and direct session.
 pub const ENGINES: [&str; 2] = ["openclaw", "hermes"];
 /// pai-tasks' unit, run as `pai`: the only one whose answers pai-control
 /// takes for its reads on the bus.
@@ -90,9 +88,8 @@ struct Owners {
     by_task: HashMap<Key, String>,
     order: std::collections::VecDeque<Key>,
     done: std::collections::HashSet<Key>,
-    /// Each task's last `reply` step's result: its agent's last words, said
-    /// with its `task.done`.
-    last_reply: HashMap<Key, String>,
+    /// How many steps of each task were told: the next one's `n`.
+    steps: HashMap<Key, u32>,
     /// pai-tasks' store now, from the newest `status` or `tasks/status`:
     /// another store's tasks are forgotten.
     store: Option<String>,
@@ -108,7 +105,7 @@ impl Owners {
         self.by_task.retain(|key, _| key.0 == store);
         self.order.retain(|key| key.0 == store);
         self.done.retain(|key| key.0 == store);
-        self.last_reply.retain(|key, _| key.0 == store);
+        self.steps.retain(|key, _| key.0 == store);
     }
 }
 
@@ -290,7 +287,7 @@ impl AgentTasks {
             if let Some(old) = owners.order.pop_front() {
                 owners.by_task.remove(&old);
                 owners.done.remove(&old);
-                owners.last_reply.remove(&old);
+                owners.steps.remove(&old);
             }
         }
     }
@@ -304,25 +301,25 @@ impl AgentTasks {
             // A step names its store (pai-tasks' `store_id`); one that
             // does not is no task's here: another topic's newest store is
             // not this step's (the Reviewer's P2 on #9130).
-            "tasks/step" => {
-                let (Some(task), Some(store)) =
-                    (payload["task"].as_u64(), payload["store_id"].as_str())
+            pai_msgs::AgentStep::TOPIC => {
+                // A tool taken up is a step for the computer; what else is said of the job (handed over,
+                // thinking, a tool's end) is not, and its end comes with `tasks/status`.
+                let Ok(step) = serde_json::from_value::<pai_msgs::AgentStep>(payload.clone())
                 else {
                     return out;
                 };
-                // A call, a reply or an error is a step of the agent's; a
-                // `prompt` (#9231's step 0, the task as handed over) is not.
-                if !matches!(payload["kind"].as_str(), Some("call" | "reply" | "error")) {
+                let (Some(tool), Some(task), Some(store)) =
+                    (step.tool_begun(), step.task, step.store_id.clone())
+                else {
                     return out;
-                }
-                let key = (store.to_owned(), task);
+                };
+                let key = (store, task);
                 if let Some(client) = owners.by_task.get(&key).cloned() {
-                    out.push((client, progress(payload, at)));
-                    if payload["kind"] == "reply"
-                        && let Some(result) = payload["result"].as_str().filter(|r| !r.is_empty())
-                    {
-                        owners.last_reply.insert(key, result.to_owned());
-                    }
+                    let n = owners.steps.entry(key).or_default();
+                    *n = n.saturating_add(1);
+                    let step = json!({"ev": "task.progress", "at": at, "task": task, "n": *n,
+                        "kind": "call", "tool": tool});
+                    out.push((client, step));
                 }
             }
             "tasks/status" => {
@@ -360,12 +357,10 @@ impl AgentTasks {
                     };
                     if owners.done.insert(key.clone()) {
                         let mut event = done(task, settled, at);
-                        // pai-tasks' answer is the agent's last words; the
-                        // reply step seen on the bus (with no words since
-                        // #9211, so none on a real brain) only if it gave none.
-                        // Only a task that finished has a result.
+                        // pai-tasks' answer is the agent's last words. Only a
+                        // task that finished has a result.
                         if event["state"] == "finished"
-                            && let Some(result) = answer.as_ref().or(owners.last_reply.get(&key))
+                            && let Some(result) = &answer
                         {
                             event["result"] = json!(result);
                         }
@@ -377,25 +372,6 @@ impl AgentTasks {
         }
         out
     }
-}
-
-/// `task.progress` from a `tasks/step` payload: the agent's words in
-/// `args` and `result`, as pai-tasks cut them, each only when the step
-/// carries some. A step with no words (#9231 puts every step on the bus
-/// without them, `TaskStep::without_words`) is its number, kind, tool and
-/// `ok` alone.
-fn progress(step: &Value, at: &str) -> Value {
-    let mut out = json!({"ev": "task.progress", "at": at, "task": step["task"], "n": step["n"],
-        "kind": step["kind"], "tool": step["tool"]});
-    for field in ["args", "result"] {
-        if let Some(words) = step[field].as_str().filter(|words| !words.is_empty()) {
-            out[field] = json!(words);
-        }
-    }
-    if let Some(ok) = step["ok"].as_bool() {
-        out["ok"] = json!(ok);
-    }
-    out
 }
 
 /// `task.done` from a settled task: pai-tasks' `idle` is `finished`.
@@ -635,24 +611,40 @@ mod tests {
         assert!(started.elapsed() < WAIT, "{:?}", started.elapsed());
     }
 
+    /// The agent of `store`'s task `task` takes up `tool`, as pai-tasks says it.
+    fn takes_up(task: u64, store: &str, tool: &str) -> Value {
+        let step = pai_msgs::AgentStep {
+            what: pai_msgs::AgentStepKind::Doing,
+            engine: Some("openclaw".into()),
+            agent: Some("a".into()),
+            task: Some(task),
+            store_id: Some(store.into()),
+            name: tool.into(),
+            outcome: "started".into(),
+            bytes_in: 0,
+            bytes_out: 0,
+            ms: 0,
+            at_unix_ms: 1,
+        };
+        serde_json::to_value(step).unwrap()
+    }
+
     #[test]
     fn a_tasks_steps_and_end_go_only_to_the_computer_that_started_it_its_end_once() {
         let tasks = AgentTasks::new(PathBuf::from("/nowhere"));
         tasks.owned("s", 7, "c_aa");
-        let step = json!({"task": 7, "engine": "openclaw", "n": 2, "at_unix_ms": 1, "kind": "reply",
-            "tool": "", "args": "", "result": "Your notes are tidy.", "ok": true, "store_id": "s"});
-        let told = tasks.told("tasks/step", &step, "2026-11-30T12:00:09Z");
+        let step = takes_up(7, "s", "web_search");
+        let told = tasks.told("agent/step", &step, "2026-11-30T12:00:09Z");
         assert_eq!(told.len(), 1);
         assert_eq!(told[0].0, "c_aa");
         assert_eq!(told[0].1["ev"], "task.progress");
-        assert_eq!(told[0].1["result"], "Your notes are tidy.");
-        assert_eq!(told[0].1["ok"], true);
+        assert_eq!(told[0].1["tool"], "web_search");
         // Another task's step: nobody here started it.
         assert!(
             tasks
                 .told(
-                    "tasks/step",
-                    &json!({"task": 8, "n": 1, "store_id": "s"}),
+                    "agent/step",
+                    &takes_up(8, "s", "web_search"),
                     "2026-11-30T12:00:09Z"
                 )
                 .is_empty()
@@ -665,7 +657,7 @@ mod tests {
         assert_eq!(told[0].0, "c_aa");
         assert_eq!(
             told[0].1,
-            json!({"ev": "task.done", "at": "2026-11-30T12:00:10Z", "task": 7, "state": "finished", "result": "Your notes are tidy."})
+            json!({"ev": "task.done", "at": "2026-11-30T12:00:10Z", "task": 7, "state": "finished"})
         );
         // Said again on the next status: not told twice.
         assert!(
@@ -692,11 +684,10 @@ mod tests {
                 .told("tasks/status", &settled("new"), "2026-11-30T12:00:10Z")
                 .is_empty()
         );
-        let step = json!({"task": 7, "n": 1, "kind": "call", "tool": "t", "args": "", "result": "",
-            "store_id": "new"});
+        let step = takes_up(7, "new", "t");
         assert!(
             tasks
-                .told("tasks/step", &step, "2026-11-30T12:00:11Z")
+                .told("agent/step", &step, "2026-11-30T12:00:11Z")
                 .is_empty()
         );
         // And the old store's task is forgotten, not kept for its number.
@@ -707,40 +698,43 @@ mod tests {
         );
         // A task of the new store started here is told.
         tasks.owned("new", 7, "c_bb");
-        let told = tasks.told("tasks/step", &step, "2026-11-30T12:00:13Z");
+        let told = tasks.told("agent/step", &step, "2026-11-30T12:00:13Z");
         assert_eq!(told.len(), 1);
         assert_eq!(told[0].0, "c_bb");
     }
 
-    /// The Reviewer-lead's note on #9130 (12:08): with #9231 every step is
-    /// on the bus with no words, and a task's prompt is its step 0. A
-    /// wordless step is told as its number, kind, tool and `ok`, with no
-    /// `args` or `result`; the prompt is not told; and its `task.done` has
-    /// no `result`, no reply's words having been seen.
+    /// Of all that is said of a job, the computer is told each tool taken up, counted from 1, in the shape
+    /// `task.progress` has: no thinking, no tool's end, no other's step and no words.
     #[test]
-    fn a_wordless_step_is_told_without_words_and_a_prompt_not_at_all() {
+    fn each_tool_taken_up_is_told_once_and_nothing_else_of_the_job() {
         let tasks = AgentTasks::new(PathBuf::from("/nowhere"));
         tasks.owned("s", 7, "c_aa");
-        let at = "2026-12-01T12:00:00Z";
-        let prompt = json!({"task": 7, "engine": "openclaw", "n": 0, "at_unix_ms": 1, "kind": "prompt",
-            "tool": "", "args": "", "result": "", "store_id": "s"});
-        assert!(tasks.told("tasks/step", &prompt, at).is_empty());
-        for (n, kind, tool) in [(1, "call", "web_search"), (2, "reply", "")] {
-            let step = json!({"task": 7, "engine": "openclaw", "n": n, "at_unix_ms": 1, "kind": kind,
-                "tool": tool, "args": "", "result": "", "ok": true, "store_id": "s"});
-            let told = tasks.told("tasks/step", &step, at);
-            assert_eq!(
-                told[0].1,
-                json!({"ev": "task.progress", "at": at, "task": 7, "n": n, "kind": kind, "tool": tool, "ok": true})
-            );
-        }
-        let settled = json!({"store_id": "s", "run": 1, "tasks": [], "unread": [],
-            "settled": [{"task": 7, "engine": "openclaw", "state": "idle", "settled": true, "at_unix_ms": 5}]});
-        let told = tasks.told("tasks/status", &settled, at);
-        assert_eq!(
-            told[0].1,
-            json!({"ev": "task.done", "at": at, "task": 7, "state": "finished"})
-        );
+        let at = "2026-12-26T08:00:00Z";
+        let of = |what: &str, name: &str, outcome: &str| {
+            let mut said = takes_up(7, "s", name);
+            said["what"] = json!(what);
+            said["outcome"] = json!(outcome);
+            said
+        };
+        let mut nobodys = takes_up(7, "s", "web_search");
+        nobodys.as_object_mut().unwrap().remove("task");
+        nobodys.as_object_mut().unwrap().remove("store_id");
+        let job = [
+            of("handed", "spoken", "ok"),
+            of("doing", "", "thinking"),
+            of("doing", "web_search", "started"),
+            of("doing", "web_search", "finished"),
+            nobodys,
+            of("doing", "read_file", "started"),
+            of("doing", "", "writing"),
+            of("ended", "spoken", "answered"),
+        ];
+        let told: Vec<Value> = (job.iter())
+            .flat_map(|said| tasks.told("agent/step", said, at))
+            .map(|(_, event)| event)
+            .collect();
+        let call = |n: u32, tool: &str| json!({"ev": "task.progress", "at": at, "task": 7, "n": n, "kind": "call", "tool": tool});
+        assert_eq!(told, [call(1, "web_search"), call(2, "read_file")]);
     }
 
     /// The Reviewer's P2 on #9130: steps and statuses come on threads of
@@ -752,27 +746,26 @@ mod tests {
         let tasks = AgentTasks::new(PathBuf::from("/nowhere"));
         tasks.owned("old", 7, "c_aa");
         let step = |store: Option<&str>| {
-            let mut step = json!({"task": 7, "n": 1, "kind": "reply", "tool": "", "args": "",
-                "result": "the new store's private words"});
-            if let Some(store) = store {
-                step["store_id"] = json!(store);
+            let mut said = takes_up(7, store.unwrap_or_default(), "web_search");
+            if store.is_none() {
+                said.as_object_mut().unwrap().remove("store_id");
             }
-            step
+            said
         };
         assert!(
             tasks
-                .told("tasks/step", &step(Some("new")), "2026-12-01T12:00:00Z")
+                .told("agent/step", &step(Some("new")), "2026-12-01T12:00:00Z")
                 .is_empty(),
             "the new store's step went to the old store's computer"
         );
         assert!(
             tasks
-                .told("tasks/step", &step(None), "2026-12-01T12:00:01Z")
+                .told("agent/step", &step(None), "2026-12-01T12:00:01Z")
                 .is_empty(),
             "a step naming no store was routed"
         );
         // The old store's own step still goes to its computer.
-        let told = tasks.told("tasks/step", &step(Some("old")), "2026-12-01T12:00:02Z");
+        let told = tasks.told("agent/step", &step(Some("old")), "2026-12-01T12:00:02Z");
         assert_eq!(told.len(), 1);
         assert_eq!(told[0].0, "c_aa");
     }
@@ -959,11 +952,9 @@ mod tests {
                 json!({"ev": "task.done", "at": at, "task": task, "state": "finished"})
             );
         }
-        // A task that did not finish has no result, even with a reply step seen.
+        // A task that did not finish has no result, even with a step seen.
         tasks.owned("s", 11, "c_aa");
-        let step = json!({"task": 11, "engine": "openclaw", "n": 1, "at_unix_ms": 1, "kind": "reply",
-            "tool": "", "args": "", "result": "half an answer", "store_id": "s"});
-        tasks.told("tasks/step", &step, at);
+        tasks.told("agent/step", &takes_up(11, "s", "web_search"), at);
         let told = tasks.told("tasks/status", &settled(11, "failed"), at);
         assert_eq!(
             told[0].1,

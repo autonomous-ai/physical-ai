@@ -42,7 +42,7 @@ use std::{
 /// The switch: the ring shows an update only with `on`.
 pub const ENVIRONMENT: &str = "PAI_RING_UPDATE";
 /// Where the last round's end whose look was drawn (or dropped) is kept.
-pub const KEEP_PATH: &str = "/var/lib/pai/voice/update-cue";
+pub const KEEP_PATH: &str = "/var/lib/pai/light/update-cue";
 
 /// Whether the switch is on in this process's environment.
 pub fn enabled() -> bool {

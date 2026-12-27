@@ -85,7 +85,7 @@ class FakeLamp(FakeBridge):
         events = {
             "ears/sudden": "lamp_msgs/SuddenSound", "room/stood_up": "lamp_msgs/StoodUp",
             "body/gesture": "lamp_msgs/BodyGesture", "light/request": "lamp_msgs/LightRequest",
-            "voice/said": "lamp_msgs/Speech", "think/slow/events": "json", "tasks/step": "json",
+            "voice/said": "lamp_msgs/Speech", "think/slow/events": "json",
         }
         for topic, schema in events.items():
             self.add_topic(topic, schema, kind="event")

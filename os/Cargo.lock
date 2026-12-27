@@ -2250,6 +2250,7 @@ dependencies = [
  "pai-robot-file",
  "pai-schedule",
  "pai-volume",
+ "pai-world",
  "rustix",
  "serde",
  "serde_json",
@@ -2949,28 +2950,17 @@ name = "pai-act"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-care",
  "pai-env",
+ "pai-expression",
+ "pai-gate",
  "pai-ipc",
  "pai-msgs",
+ "pai-sound",
+ "pai-speak",
  "serde",
  "serde_json",
  "signal-hook",
-]
-
-[[package]]
-name = "pai-actions"
-version = "0.1.0"
-dependencies = [
- "getrandom 0.4.3",
- "pai-bus",
- "pai-env",
- "pai-ipc",
- "pai-msgs",
- "pai-schedule",
- "rusqlite",
- "rustix",
- "serde",
- "serde_json",
  "tempfile",
 ]
 
@@ -3038,6 +3028,7 @@ dependencies = [
  "hound",
  "pai-ipc",
  "pai-turn-owner",
+ "rustfft",
  "rustix",
  "serde",
  "serde_json",
@@ -3051,6 +3042,7 @@ version = "0.1.0"
 dependencies = [
  "nix 0.29.0",
  "pai-bus",
+ "pai-care",
  "pai-env",
  "pai-ipc",
  "pai-keeper",
@@ -3093,6 +3085,7 @@ name = "pai-care"
 version = "0.1.0"
 dependencies = [
  "pai-env",
+ "pai-local-time",
  "serde",
  "serde_json",
  "unicode-normalization",
@@ -3123,12 +3116,13 @@ dependencies = [
  "pai-light",
  "pai-local-time",
  "pai-msgs",
+ "pai-ring-loop",
  "pai-schedule",
  "pai-services",
  "pai-setup",
  "pai-skills",
+ "pai-tasks",
  "pai-update",
- "pai-voice",
  "reqwest",
  "ring",
  "rumqttc",
@@ -3155,6 +3149,7 @@ dependencies = [
  "libc",
  "pai-body",
  "pai-bus",
+ "pai-care",
  "pai-env",
  "pai-expression",
  "pai-ipc",
@@ -3162,7 +3157,7 @@ dependencies = [
  "pai-msgs",
  "pai-services",
  "pai-skills",
- "pai-voice",
+ "pai-speak",
  "rcgen",
  "ring",
  "rustix",
@@ -3308,7 +3303,9 @@ dependencies = [
  "hound",
  "log",
  "pai-bus",
+ "pai-care",
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
  "pai-turn-end-wire",
  "reqwest",
@@ -3387,8 +3384,12 @@ dependencies = [
  "nix 0.29.0",
  "pai-bus",
  "pai-env",
+ "pai-expression",
  "pai-ipc",
  "pai-msgs",
+ "pai-ring",
+ "pai-ring-loop",
+ "pai-turn-owner",
  "serde_json",
  "signal-hook",
  "tempfile",
@@ -3409,13 +3410,11 @@ version = "0.1.0"
 dependencies = [
  "pai-bus",
  "pai-env",
- "pai-gemini",
  "pai-ipc",
  "pai-local-time",
  "pai-memory-tiers",
  "pai-msgs",
  "pai-thought",
- "pai-voice",
  "rusqlite",
  "rustix",
  "serde",
@@ -3471,7 +3470,6 @@ dependencies = [
  "base64 0.22.1",
  "h2",
  "http",
- "pai-actions",
  "pai-bus",
  "pai-care",
  "pai-env",
@@ -3482,6 +3480,7 @@ dependencies = [
  "pai-model-standin",
  "pai-msgs",
  "pai-schedule",
+ "pai-speak",
  "pai-volume",
  "pai-world",
  "reqwest",
@@ -3489,6 +3488,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sha2",
  "signal-hook",
  "tempfile",
  "tokio",
@@ -3591,23 +3591,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pai-peek"
-version = "0.1.0"
-dependencies = [
- "axum",
- "futures-util",
- "libc",
- "pai-bus",
- "pai-env",
- "pai-ipc",
- "pai-keeper",
- "pai-msgs",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
 name = "pai-phonon"
 version = "0.1.0"
 dependencies = [
@@ -3695,7 +3678,12 @@ version = "0.1.0"
 dependencies = [
  "hound",
  "libc",
+ "pai-bus",
+ "pai-env",
+ "pai-msgs",
  "rustfft",
+ "serde_json",
+ "signal-hook",
  "tract-onnx",
 ]
 
@@ -3715,6 +3703,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha2",
  "signal-hook",
  "tempfile",
 ]
@@ -3744,6 +3733,7 @@ dependencies = [
  "pai-bus",
  "pai-camera",
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
  "rand_core 0.6.4",
  "reqwest",
@@ -3859,17 +3849,16 @@ dependencies = [
  "objc2-foundation",
  "pai-act",
  "pai-bus",
+ "pai-controls",
  "pai-env",
  "pai-eyes",
  "pai-ipc",
  "pai-local-time",
- "pai-mind",
  "pai-model-standin",
  "pai-msgs",
  "pai-ring",
  "pai-ring-loop",
  "pai-tasks",
- "pai-voice",
  "pai-volume",
  "rustix",
  "serde",
@@ -3899,7 +3888,7 @@ dependencies = [
  "pai-services",
  "pai-tasks",
  "pai-update",
- "pai-voice",
+ "pai-world",
  "regex",
  "ring",
  "rustix",
@@ -3921,10 +3910,7 @@ dependencies = [
  "pai-ipc",
  "pai-msgs",
  "pai-ring-loop",
- "pai-turn-owner",
- "pai-voice",
  "pai-volume",
- "serde_json",
  "signal-hook",
  "thread-priority",
 ]
@@ -3937,6 +3923,31 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "pai-speak"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures-util",
+ "hound",
+ "pai-bus",
+ "pai-care",
+ "pai-env",
+ "pai-ipc",
+ "pai-msgs",
+ "pai-sound",
+ "reqwest",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "signal-hook",
+ "tempfile",
+ "tokio",
+ "webpki-roots 1.0.9",
 ]
 
 [[package]]
@@ -4008,8 +4019,10 @@ dependencies = [
  "pai-checked-replace",
  "pai-env",
  "pai-ipc",
+ "pai-local-time",
  "pai-msgs",
  "pai-robot-file",
+ "pai-schedule",
  "pai-update",
  "reqwest",
  "rusqlite",
@@ -4030,11 +4043,13 @@ name = "pai-thought"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-env",
  "pai-ipc",
  "pai-local-time",
  "pai-mind",
  "pai-model-standin",
  "pai-msgs",
+ "pai-world",
  "serde",
  "serde_json",
  "signal-hook",
@@ -4083,18 +4098,17 @@ dependencies = [
  "gpiocdev",
  "httparse",
  "libc",
- "pai-actions",
  "pai-apps",
  "pai-bus",
  "pai-checked-replace",
  "pai-controls",
- "pai-gemini",
+ "pai-ipc",
  "pai-local-time",
+ "pai-mind",
  "pai-msgs",
  "pai-robot-file",
  "pai-schedule",
  "pai-skills",
- "pai-voice",
  "pai-volume",
  "ring",
  "rusqlite",
@@ -4129,7 +4143,6 @@ dependencies = [
  "hyper-util",
  "log",
  "nix 0.29.0",
- "pai-actions",
  "pai-audio",
  "pai-body",
  "pai-bus",
@@ -4178,32 +4191,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pai-voice-eval"
-version = "0.1.0"
-dependencies = [
- "hound",
- "pai-audio",
- "pai-expression",
- "pai-ipc",
- "pai-local-time",
- "pai-memory",
- "pai-msgs",
- "pai-observer",
- "pai-same-voice",
- "pai-skills",
- "pai-sound-fixtures",
- "pai-turn-end",
- "pai-turn-end-wire",
- "pai-turn-owner",
- "pai-voice",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
- "signal-hook",
-]
-
-[[package]]
 name = "pai-voice-processes"
 version = "0.1.0"
 
@@ -4226,6 +4213,7 @@ name = "pai-world"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-care",
  "pai-env",
  "pai-ipc",
  "pai-local-time",

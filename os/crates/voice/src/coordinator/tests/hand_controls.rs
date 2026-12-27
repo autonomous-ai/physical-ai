@@ -4580,7 +4580,7 @@ fn a_computers_mute_keeps_the_muted_wait_closed_until_it_is_lifted() {
 fn a_boot_session_stall_under_the_product_unit_is_ridden_not_an_exit() {
     let unit = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../deploy/product/pai-voice.service"),
+            .join("../../crates/voice/pai-voice.service"),
     )
     .unwrap();
     let product_on = unit

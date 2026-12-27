@@ -2,7 +2,8 @@
 //! the eyes say it: `remember_face`, `forget_face`, `keep_photo_face`, and the setting `tell_others_i_was_here`.
 //!
 //! A forget and that setting are for whoever said the line, by memory's id as `world/state` has it. When nobody can tell
-//! who said it, nothing is asked. A remembering is of the one face at the lamp, under the name they said. A yes or no
+//! who said it, nothing is asked. A remembering is of the face that said the line and of no other (contract 0.351), under
+//! the name they said. A yes or no
 //! about a photo is for the face the eyes have asked about and see now.
 use crate::Replied;
 use pai_bus::Bus;
@@ -38,19 +39,32 @@ const NO_PHOTO: &str = "Nobody whose face came from a photo is in front of you n
      again.";
 const KNOWN_ALREADY: &str =
     "You already know this face, by another name, so the photo changed nothing.";
-const NOT_ASKED: &str = "You haven't asked them yet whether to remember the face from the photo.";
+
+const WHO_SPEAKS: &str = "You can't tell who is speaking, so you kept no face. Say so, and ask them to look at you and say it once \
+     more.";
 
 /// Nobody can tell who said the line.
 const WHO_ASKED: &str = "cant_tell_who_asked";
 
-/// One call about a face, for the line said by `person`.
+/// Whom the call `name` is for: whoever said its line. Of a forget that line may be gone with everything else they asked to
+/// be forgotten: then whoever the mind had settled on before (`caller`).
+pub(crate) fn whose<'a>(
+    name: &str,
+    said_it: Option<&'a str>,
+    caller: Option<&'a pai_msgs::ScheduleCaller>,
+) -> Option<&'a str> {
+    let settled = caller.filter(|_| name == FORGET_FACE);
+    said_it.or_else(|| settled?.asker.person.as_deref())
+}
+
+/// One call about a face, for the line said by `person`, whose passing `face` the eyes saw saying it.
 pub(crate) fn call(
     bus: &Bus,
     eyes: &mut Option<Client>,
     id: &str,
     name: &str,
     args: &Value,
-    person: Option<&str>,
+    (person, face): (Option<&str>, Option<&(String, [u64; 2])>),
 ) -> Replied {
     if !pai_msgs::asks_their_face(name, args) {
         return failed("args_not_facts", None);
@@ -66,9 +80,13 @@ pub(crate) fn call(
             {
                 return failed("no_name", Some(NO_WORDS));
             }
+            // Whose yes it was: a face beside them, or one there in their place, said none.
+            let Some((face, [from_us, to_us])) = face else {
+                return failed(WHO_ASKED, Some(WHO_SPEAKS));
+            };
             // Two questions, and a yes to each of its own.
             let spelled = args["spelled"] == true;
-            let ask = json!({"remember": called, "one_face": true,
+            let ask = json!({"remember": called, "one_face": true, "of": {"face": face, "from_us": from_us, "to_us": to_us},
                 "replace": args["new_name"] == true, "apart": spelled});
             match asked(bus, eyes, id, &ask, LOOKS_WITHIN) {
                 Ok(answer) => remembered(&answer, spelled),
@@ -101,7 +119,15 @@ pub(crate) fn tell_others(
         wish,
         |answer| match answer["visits"].as_str() {
             Some(kept) if kept == value => {
-                did(json!({"name": pai_msgs::TELL_OTHERS, "value": kept}))
+                let mut result = json!({"name": pai_msgs::TELL_OTHERS, "value": kept});
+                if let Some(was @ ("yes" | "no")) = answer["was"].as_str()
+                    && let Some(change) =
+                        pai_msgs::Setting::change(pai_msgs::TELL_OTHERS, was, kept)
+                {
+                    change.beside(&mut result);
+                }
+                // Their permission stays in the answer to who asked.
+                did(result)
             }
             _ => not_done(answer),
         },
@@ -145,9 +171,6 @@ fn photo(bus: &Bus, eyes: &mut Option<Client>, id: &str, keep: bool) -> Replied 
             false => failed("not_here", Some(NO_PHOTO)),
         };
     };
-    if here["asked"] != true {
-        return failed("not_asked", Some(NOT_ASKED));
-    }
     let answer = match keep {
         true => json!({"photo_yes": name}),
         false => json!({"photo_no": name}),
@@ -235,6 +258,10 @@ fn not_done(answer: &Value) -> Replied {
         "not_like_them" => Some(NOT_LIKE_THEM),
         "no_face" => Some("You saw no face. They should look at you and ask again."),
         "too_far" => Some("Their face was too far away. They should come closer and ask again."),
+        "not_them" => Some(
+            "You can't tell that the one in front of you is the one who said it, so you kept no face. Whoever wants \
+             it kept should look at you and say it once more.",
+        ),
         "two_faces" => Some("There was more than one face. Only they should be in front of you."),
         "not_here" => Some("You can't see them now. They should look at you and ask again."),
         "not_known" => Some("You don't know their face, so you name them to nobody."),
@@ -340,20 +367,23 @@ mod tests {
                     json!({"photo_here": true}),
                     json!({"photo_here": "Generated Person", "asked": false}),
                 ),
+                // Said so soon that the eyes hadn't heard yet that they were asked.
+                (yes(), json!({"remembered": "Generated Person"})),
             ],
         );
         let mut client = None;
         let mut answer = |id: &str, keep: bool| {
             let args = json!({"keep": keep});
-            call(&bus, &mut client, id, KEEP_PHOTO_FACE, &args, None)
+            call(&bus, &mut client, id, KEEP_PHOTO_FACE, &args, (None, None))
         };
         let kept = answer("s-1", true);
         assert_eq!(kept.ends, Some(Went::Did));
         assert_eq!(kept.result, Some(json!({"name": "Generated Person"})));
         assert_eq!(answer("s-2", false).ends, Some(Went::Did));
-        for (id, keep) in [("s-3", false), ("s-4", true), ("s-5", true), ("s-6", true)] {
+        for (id, keep) in [("s-3", false), ("s-4", true), ("s-5", true)] {
             assert_eq!(answer(id, keep).ends, Some(Went::Failed), "{id}");
         }
+        assert_eq!(answer("s-6", true).ends, Some(Went::Did));
         played.join().unwrap();
         let _ = std::fs::remove_dir_all(root);
     }
@@ -372,7 +402,7 @@ mod tests {
         );
         let mut client = None;
         let mut forget =
-            |ask: &str, who| call(&bus, &mut client, ask, FORGET_FACE, &json!({}), who);
+            |ask: &str, who| call(&bus, &mut client, ask, FORGET_FACE, &json!({}), (who, None));
         // Nobody can tell who asked: the eyes hear nothing of it.
         let nobody = forget("s-0", None);
         assert_eq!((nobody.accepted, nobody.why.as_str()), (false, WHO_ASKED));
@@ -386,10 +416,39 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// "Forget me, my name and my face": the line that says who asked is gone before the face is (dev.sh, 27 Dec).
+    #[test]
+    fn a_forgotten_line_leaves_whom_the_mind_settled_on() {
+        let settled: pai_msgs::ScheduleCaller =
+            serde_json::from_value(json!({"asker": {"person": "p-ana"}})).unwrap();
+        let of = |name, said_it, caller| whose(name, said_it, caller);
+        assert_eq!(of(FORGET_FACE, None, Some(&settled)), Some("p-ana"));
+        assert_eq!(
+            of(FORGET_FACE, Some("p-ben"), Some(&settled)),
+            Some("p-ben")
+        );
+        assert_eq!(of(FORGET_FACE, None, None), None);
+        // Nothing else is anybody's by it.
+        assert_eq!(of(KEEP_PHOTO_FACE, None, Some(&settled)), None);
+    }
+
+    /// Nobody knows whose yes it was: the eyes are asked nothing, and the lamp says that it can't tell.
+    #[test]
+    fn a_face_is_kept_of_nobody_when_it_cant_be_told_who_spoke() {
+        let (bus, root) = a_bus("whose");
+        let args = json!({"name": "Mara", "said": "I'm Mara."});
+        let told = call(&bus, &mut None, "s-1", REMEMBER_FACE, &args, (None, None));
+        assert_eq!((told.accepted, told.why.as_str()), (false, WHO_ASKED));
+        assert_eq!(told.ends, Some(Went::Failed));
+        let words = told.result.unwrap()["error"].as_str().unwrap().to_owned();
+        assert!(words.contains("can't tell who is speaking"), "{words}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn a_name_the_eyes_know_otherwise_is_asked_about_before_it_changes() {
         let (bus, root) = a_bus("remember");
-        let ask = |new_name: bool| json!({"remember": "Anna", "one_face": true, "replace": new_name, "apart": false});
+        let ask = |new_name: bool| json!({"remember": "Anna", "one_face": true, "of": {"face": "f3", "from_us": 7, "to_us": 9}, "replace": new_name, "apart": false});
         let played = eyes(
             &bus,
             vec![
@@ -401,8 +460,16 @@ mod tests {
             ],
         );
         let mut client = None;
-        let mut remember =
-            |id: &str, args: Value| call(&bus, &mut client, id, REMEMBER_FACE, &args, None);
+        let mut remember = |id: &str, args: Value| {
+            call(
+                &bus,
+                &mut client,
+                id,
+                REMEMBER_FACE,
+                &args,
+                (None, Some(&("f3".to_owned(), [7, 9]))),
+            )
+        };
         let first = remember("s-1", json!({"name": "Anna", "said": "I'm Anna."}));
         assert_eq!((first.accepted, first.why.as_str()), (false, "known_as"));
         let words = first.result.unwrap()["error"].as_str().unwrap().to_owned();
@@ -424,7 +491,7 @@ mod tests {
     #[test]
     fn a_name_they_spelled_is_no_yes_to_being_called_by_it() {
         let (bus, root) = a_bus("spelled");
-        let ask = |new_name: bool, spelled: bool| json!({"remember": "Bram", "one_face": true, "replace": new_name, "apart": spelled});
+        let ask = |new_name: bool, spelled: bool| json!({"remember": "Bram", "one_face": true, "of": {"face": "f3", "from_us": 7, "to_us": 9}, "replace": new_name, "apart": spelled});
         let known = json!({"error": "known_as", "known_as": "Bea"});
         let played = eyes(
             &bus,
@@ -441,8 +508,16 @@ mod tests {
             ],
         );
         let mut client = None;
-        let mut remember =
-            |id: &str, args: Value| call(&bus, &mut client, id, REMEMBER_FACE, &args, None);
+        let mut remember = |id: &str, args: Value| {
+            call(
+                &bus,
+                &mut client,
+                id,
+                REMEMBER_FACE,
+                &args,
+                (None, Some(&("f3".to_owned(), [7, 9]))),
+            )
+        };
         let words = |told: Replied| told.result.unwrap()["error"].as_str().unwrap().to_owned();
         let first = words(remember("s-1", json!({"name": "Bram", "said": "Bram."})));
         assert!(first.ends_with("and spelled true."), "{first}");
@@ -475,7 +550,14 @@ mod tests {
             (json!({"name": "Tom"}), NO_WORDS),
             (json!({"name": "Tom", "said": " "}), NO_WORDS),
         ] {
-            let told = call(&bus, &mut client, "s-1", REMEMBER_FACE, &args, None);
+            let told = call(
+                &bus,
+                &mut client,
+                "s-1",
+                REMEMBER_FACE,
+                &args,
+                (None, Some(&("f3".to_owned(), [7, 9]))),
+            );
             assert_eq!((told.accepted, told.why.as_str()), (false, "no_name"));
             assert_eq!(told.ends, Some(Went::Failed));
             assert_eq!(told.result, Some(json!({"error": words})));
@@ -503,6 +585,14 @@ mod tests {
             vec![
                 (
                     json!({"theirs": id, "do": "dont_tell"}),
+                    json!({"visits": "no", "was": "yes"}),
+                ),
+                (
+                    json!({"theirs": id, "do": "dont_tell"}),
+                    json!({"visits": "no", "was": "no"}),
+                ),
+                (
+                    json!({"theirs": id, "do": "dont_tell"}),
                     json!({"visits": "no"}),
                 ),
                 (
@@ -514,8 +604,22 @@ mod tests {
         let mut client = None;
         let mut tell =
             |ask: &str, value: &str| tell_others(&bus, &mut client, ask, value, Some(&id));
+        for (ask, was, effect) in [
+            ("s-1", "yes", pai_msgs::Effect::Changed),
+            ("s-same", "no", pai_msgs::Effect::Already),
+        ] {
+            let reply = tell(ask, "no");
+            assert_eq!(reply.effect(), Some(effect));
+            assert!(reply.changes.is_empty());
+            let mut expected = json!({"name": pai_msgs::TELL_OTHERS, "value": "no"});
+            pai_msgs::Setting::change(pai_msgs::TELL_OTHERS, was, "no")
+                .unwrap()
+                .beside(&mut expected);
+            assert_eq!(reply.result, Some(expected));
+        }
+        // Older eyes said only what is kept.
         assert_eq!(
-            tell("s-1", "no").result,
+            tell("s-old", "no").result,
             Some(json!({"name": "tell_others_i_was_here", "value": "no"}))
         );
         let not = tell("s-2", "yes");

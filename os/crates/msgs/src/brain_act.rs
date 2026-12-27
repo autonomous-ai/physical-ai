@@ -22,8 +22,14 @@ pub fn rank(from: ActFrom) -> u8 {
         ActFrom::App => 2,
         ActFrom::Attention => 3,
         ActFrom::Talk => 4,
-        // A skill's step, an agent's or a computer's, as the brain's own acts and the run itself.
-        ActFrom::Thought | ActFrom::Skill | ActFrom::Agent | ActFrom::Computer => 5,
+        // A skill's step, an agent's, a computer's or what a part or a program has to say, as the brain's own acts and
+        // the run itself.
+        ActFrom::Thought
+        | ActFrom::Skill
+        | ActFrom::Agent
+        | ActFrom::Computer
+        | ActFrom::Part
+        | ActFrom::Program => 5,
         ActFrom::Expression => 6,
     }
 }
@@ -36,6 +42,12 @@ pub struct ActTurn {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
+    /// [`crate::ActRequest::asked_by`]: the line, touch or app's ask in which a person asked for it (contract 0.429).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<String>,
+    /// The line it answers or was asked in, or the speech whose words it goes with (contract 0.443).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<String>,
     pub from: ActFrom,
     pub kind: ActionKind,
     /// One of [`ActTurn::TURNS`]: `given` (sent to its part), `follows`
@@ -114,6 +126,12 @@ impl ActTurn {
         if let Some(cause) = &self.cause {
             check_id("cause", cause)?;
         }
+        if let Some(asked_by) = &self.asked_by {
+            check_id("asked_by", asked_by)?;
+        }
+        if let Some(of) = &self.of {
+            check_id("of", of)?;
+        }
         if !Self::TURNS.contains(&self.turn.as_str()) {
             return invalid(format!(
                 "turn {:?} is not one of {:?}",
@@ -161,6 +179,10 @@ pub struct ActHeld {
     /// The request's own id.
     pub id: String,
     pub from: ActFrom,
+    /// What it asks for (contract 0.336). None for the answer to a line, which is no request, and for
+    /// a posture the body was asked for itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ActionKind>,
     /// The line, touch or app's ask in which a person asked for it; none is the lamp's own idea.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_by: Option<String>,
@@ -247,6 +269,10 @@ pub struct NamedAct {
     /// makes each ahead.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub says: Vec<String>,
+    /// Its file says that it is a reflex (contract 0.304): the lamp does it by itself for what was done to it, and no
+    /// mind is offered it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reflex: bool,
 }
 
 /// The name an act's own sound is asked of the voice under (`voice/say`'s `skill`, contract 0.256).
@@ -273,6 +299,18 @@ impl ActLibrary {
 
     pub fn check(&self) -> Result<(), Invalid> {
         self.acts.iter().try_for_each(NamedAct::check)
+    }
+
+    /// The acts that move the lamp or light it, which an agent and a computer may ask for by name. One
+    /// that is only how the voice says some words has nothing to do without them, and a reflex is the lamp's own.
+    pub fn moves(&self) -> impl Iterator<Item = &str> {
+        let moves = (self.acts.iter()).filter(|act| !act.voice_only && !act.reflex);
+        moves.map(|act| act.name.as_str())
+    }
+
+    /// Whether `name` is one of the [`Self::moves`].
+    pub fn has_move(&self, name: &str) -> bool {
+        self.moves().any(|there| there == name)
     }
 }
 
@@ -322,7 +360,7 @@ impl ActHeld {
 /// What `act/ask` answers at once (stage 1, seam 1). The request is an
 /// [`crate::ActRequest`], as on `act/request`; the service is for an ask that
 /// answers a person, whose asker words its next line from the answer. How the
-/// act ended comes on `robot/outcome` under the request's id. Private: a
+/// act ended comes on `act/progress` under the request's id. Private: a
 /// part's answer may hold words.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ActAskReply {
@@ -363,7 +401,25 @@ impl ActAskReply {
         pai_bus::Writer::new("pai-tasks.service", "pai"),
         pai_bus::Writer::new(Self::APP, "pai"),
         pai_bus::Writer::new(Self::BRIDGE, "pai"),
+        pai_bus::Writer::new(Self::PARTS[0], "root"),
+        pai_bus::Writer::new(Self::PARTS[1], "root"),
+        pai_bus::Writer::new(Self::PARTS[2], "root"),
+        pai_bus::Writer::new(Self::PARTS[3], "root"),
+        pai_bus::Writer::new(Self::PARTS[4], "root"),
+        // As a person's Update now is about to start the lamp again.
+        pai_bus::Writer::new(Self::UPDATER, "root"),
+        // The eyes' promise: what they look for, said before they look.
+        pai_bus::Writer::new("pai-seen.service", "pai"),
     ];
+    /// Set-up's own: a changed Wi-Fi, the hotspot, the pinhole, the wipe and the shutdown.
+    pub const PARTS: [&str; 5] = [
+        "pai-setup-wifi@.service",
+        "pai-setup-recover.service",
+        "pai-setup-reset.service",
+        "pai-setup-wipe.service",
+        "lamp-setup-shutdown.service",
+    ];
+    pub const UPDATER: &str = "lamp-update.service";
     const TALKER: &str = "pai-mind.service";
     const SKILLS: &str = "pai-skills.service";
     const VOICE: &str = "pai-voice.service";
@@ -375,7 +431,7 @@ impl ActAskReply {
     /// the voice for what a person said, the app's for the app, `pai-control` for a computer, an
     /// agent, or the person at a computer (`app`, the volume), `pai-bridge` for a developer's program,
     /// or as the app for the volume, the timers and the light of the programs already out, and
-    /// `pai-tasks` for an agent. No unit is named off a lamp, where one user runs them all.
+    /// `pai-tasks` for an agent, and set-up, the updater, the eyes and the app's page for themselves. No unit is named off a lamp, where one user runs them all.
     pub fn may_ask(unit: Option<&str>, from: ActFrom) -> bool {
         match unit {
             None => true,
@@ -385,15 +441,25 @@ impl ActAskReply {
             Some(Self::DOOR) => {
                 matches!(from, ActFrom::App | ActFrom::Agent | ActFrom::Computer)
             }
-            Some(Self::APP) => from == ActFrom::App,
-            Some(Self::BRIDGE) => matches!(from, ActFrom::App | ActFrom::Computer),
-            Some(_) => from == ActFrom::Agent,
+            // For the person at the app, and for what its pages have to say.
+            Some(Self::APP) => matches!(from, ActFrom::App | ActFrom::Part),
+            Some(Self::BRIDGE) => {
+                matches!(from, ActFrom::App | ActFrom::Computer | ActFrom::Program)
+            }
+            // An instance of a template has its own number: every unit but `pai-tasks` that may ask at all is a part.
+            Some("pai-tasks.service") => from == ActFrom::Agent,
+            Some(_) => from == ActFrom::Part,
         }
     }
 
     /// Whether `unit` may ask under the name `source` of a computer: a paired one's is
     /// `pai-control`'s to give, a developer's program's the bridge's.
     pub fn may_name(unit: Option<&str>, source: Option<&str>) -> bool {
+        // Only pai-act itself puts this source on the ring, after it has
+        // recognized an answer to a call from expression.
+        if source == Some(crate::LightRequest::CALLED) {
+            return false;
+        }
         let paired = source.is_some_and(|source| source.starts_with("control:"));
         match unit {
             Some(Self::DOOR) => source.is_none() || paired,

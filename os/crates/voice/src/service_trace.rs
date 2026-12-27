@@ -162,7 +162,6 @@ impl SharedMetadata {
                             "continued_after_early_end",
                             "back_online",
                             "asked_again",
-                            "photo_face_ask",
                             "run_write_read_back",
                             "long_make_told",
                             "fixture_at_ms",

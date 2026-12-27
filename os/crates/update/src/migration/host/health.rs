@@ -215,11 +215,6 @@ fn genuine(path: &str, text: &str) -> bool {
 // shipped image catalog later grows other versions.
 const VOICE_KEEP: &str = "/etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf";
 const VOICE_KEEP_SHA: &str = "2543c96ac961514dfd9222d563981be62c9ecb4f87d8b1cab960ef6997c6aabf";
-// The new product's own hook, which a round of it leaves on a lamp that
-// then returned. The precheck passes it by the shipped catalog; so does
-// health, or the next switch returns by itself.
-const PAI_VOICE_KEEP: &str = "/etc/systemd/system/pai-voice.service.d/pai-fault-keep.conf";
-
 // systemd merges overrides from the old alias too.
 fn known_override(name: &str, path: &str) -> bool {
     known_override_at(Path::new("/"), name, path)
@@ -232,7 +227,7 @@ fn known_override_at(root: &Path, name: &str, path: &str) -> bool {
     else {
         return false;
     };
-    if unit != name && unit != name.replacen("pai-", "lamp-", 1) {
+    if unit != name && new_name(unit) != name {
         return false;
     }
     let full = root.join(&path[1..]);
@@ -240,10 +235,7 @@ fn known_override_at(root: &Path, name: &str, path: &str) -> bool {
         return false;
     };
     match (name, file) {
-        ("pai-voice.service", "pai-fault-keep.conf") if path == PAI_VOICE_KEEP => {
-            crate::migration::graph::image_dropin(path, &full)
-        }
-        ("pai-voice.service", "lamp-fault-keep.conf") if path == VOICE_KEEP => {
+        ("pai-speak.service", "lamp-fault-keep.conf") if path == VOICE_KEEP => {
             regular_file::read(&full, crate::manifest::MOST_UNIT_BYTES)
                 .is_ok_and(|bytes| crate::manifest::sha256_hex(&bytes) == VOICE_KEEP_SHA)
         }
@@ -438,9 +430,17 @@ pub(crate) fn kept_all(issues: &str) {
     }
 }
 
-fn candidate(old: &str) -> String {
-    old.replacen("lampos-", "pai-", 1)
-        .replacen("lamp-", "pai-", 1)
+/// The unit in `old`'s place after the move.
+fn new_name(old: &str) -> String {
+    unit::activation::new_name(old).unwrap_or_else(|| old.to_owned())
+}
+
+/// The health parts in `old`'s place after the move, where one was split.
+fn parts_after(old: &str) -> &'static [&'static str] {
+    match old {
+        "voice" => &["sound", "hear", "speak"],
+        _ => &[],
+    }
 }
 
 impl Before {
@@ -462,16 +462,20 @@ impl Before {
                 .live
                 .iter()
                 .chain(&self.completed)
-                .any(|old| candidate(old) == name)
+                .any(|old| new_name(old) == name)
     }
 
     /// The previously healthy parts now missing or degraded.
     fn missing<'a>(&'a self, now: &BTreeSet<String>) -> Vec<&'a String> {
-        self.parts.iter().filter(|p| !now.contains(*p)).collect()
+        let here = |old: &str| {
+            let new = parts_after(old);
+            now.contains(old) || !new.is_empty() && new.iter().all(|part| now.contains(*part))
+        };
+        self.parts.iter().filter(|old| !here(old)).collect()
     }
 
     fn compare(&self, now: &BTreeSet<String>) -> Result<(), String> {
-        if self.parts.is_subset(now) {
+        if self.missing(now).is_empty() {
             Ok(())
         } else {
             Err("previously healthy diagnostic missing or degraded".into())
@@ -521,7 +525,7 @@ fn snapshot(
         if state.running() && state.held().is_none() && !state.failed_start() {
             before.live.insert(old.to_owned());
         } else if state.ended_cleanly()
-            && decision(&row.replacen(old, &candidate(old), 1), text).is_ok()
+            && decision(&row.replacen(old, &new_name(old), 1), text).is_ok()
         {
             before.completed.insert(old.to_owned());
         }
@@ -672,12 +676,9 @@ impl<'a> Plan<'a> {
         let mut issues = Vec::new();
         let mut idle = BTreeSet::new();
         for old in baseline.independent().difference(running) {
-            match old
-                .strip_prefix("lamp-")
-                .or_else(|| old.strip_prefix("lampos-"))
-            {
-                Some(suffix) => {
-                    idle.insert(format!("pai-{suffix}"));
+            match unit::activation::new_name(old) {
+                Some(new) => {
+                    idle.insert(new);
                 }
                 None => issues.push(format!("{old}: bad saved activation name")),
             }
@@ -895,7 +896,7 @@ mod tests {
         let mut plan = Plan {
             units: [
                 ("pai.target", ""),
-                ("pai-voice.service", ""),
+                ("pai-speak.service", ""),
                 ("pai-records.timer", ""),
             ]
             .into(),
@@ -908,11 +909,11 @@ mod tests {
         let mut seen = Seen {
             lamp: Ok(()),
             list: Ok(
-                "pai.target loaded active active\npai-voice.service loaded active running\n".into(),
+                "pai.target loaded active active\npai-speak.service loaded active running\n".into(),
             ),
             updater_alone: true,
             shown: Ok(format!(
-                "Id=pai.target\n\nId=pai-voice.service\n\nId=pai-records.timer\nActiveState=inactive\n\nId={gateway}\n"
+                "Id=pai.target\n\nId=pai-speak.service\n\nId=pai-records.timer\nActiveState=inactive\n\nId={gateway}\n"
             )),
             kit: Ok(false),
             links: [(gateway, true)].into(),
@@ -1198,7 +1199,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         let file = root.join(&VOICE_KEEP[1..]);
-        let name = "pai-voice.service";
+        let name = "pai-speak.service";
         let check = || known_override_at(root, name, VOICE_KEEP);
         let stock = fs::read("tests/fixtures/21233/lamp-fault-keep.conf.fixture").unwrap();
         let shipped = crate::image::shipped_from(crate::image::SHIPPED).unwrap();
@@ -1209,7 +1210,7 @@ mod tests {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         assert!(!check());
         fs::write(&file, &stock).unwrap();
-        let exit = "/etc/systemd/system/pai-voice.service.d/exit-note.conf";
+        let exit = "/etc/systemd/system/pai-speak.service.d/exit-note.conf";
         let note = root.join(&exit[1..]);
         fs::create_dir_all(note.parent().unwrap()).unwrap();
         fs::write(&note, install::EXIT_NOTE).unwrap();
@@ -1223,20 +1224,8 @@ mod tests {
         assert!(!both());
         fs::write(&note, install::EXIT_NOTE).unwrap();
         assert!(!known_override_at(root, "pai-body.service", VOICE_KEEP));
-        // The new product's own hook from a round before a return, as
-        // shipped (`robots/lamp/rootfs`) and no other bytes.
-        if let Some(rootfs) = crate::repo_file::path("robots/lamp/rootfs") {
-            let own = root.join(&PAI_VOICE_KEEP[1..]);
-            fs::create_dir_all(own.parent().unwrap()).unwrap();
-            fs::write(&own, "[Service]\n").unwrap();
-            assert!(!known_override_at(root, name, PAI_VOICE_KEEP));
-            fs::copy(rootfs.join(&PAI_VOICE_KEEP[1..]), &own).unwrap();
-            assert!(known_override_at(root, name, PAI_VOICE_KEEP));
-            assert!(!known_override_at(root, "pai-body.service", PAI_VOICE_KEEP));
-            fs::remove_file(&own).unwrap();
-        }
         for other in [
-            VOICE_KEEP.replace("lamp-voice", "pai-voice"),
+            VOICE_KEEP.replace("lamp-voice", "pai-speak"),
             VOICE_KEEP.replace("/etc/", "/run/"),
             VOICE_KEEP.replace("lamp-fault", "other-fault"),
         ] {
@@ -1399,7 +1388,7 @@ mod tests {
             assert!(intent.contains(&format!("lamp-{part}.service")));
         }
         assert!(!intent.contains(Variant::OpenClaw.unit().0));
-        assert!(before.required("pai-voice.service"));
+        assert!(before.required("pai-speak.service"));
         assert!(!before.required("pai-air-clock.service"));
         assert!(!before.required("pai-body.service"));
         assert!(

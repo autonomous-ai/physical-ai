@@ -253,7 +253,7 @@ pub const SERVICE_GRANTS: &[&str] = &[
 pub const NET_SWITCH: &str = "PAI_TASK_NET";
 /// The switch for a run granted [`NET_GRANT`] on a gateway agent
 /// (OpenClaw, #7742; `on` exactly, off unless set, on in the product's
-/// pai-tasks and pai-voice): with it and [`NET_SWITCH`] on, such a run
+/// pai-tasks): with it and [`NET_SWITCH`] on, such a run
 /// gets its own egress socket as a Hermes run's, and the skill-start
 /// launcher's fence holds its script in a network of its own with a relay
 /// to that socket alone ([`crate::gateway::FENCE_NET_EDITS`]). Off, it is
@@ -262,8 +262,7 @@ pub const GATEWAY_NET_SWITCH: &str = "PAI_TASK_NET_GATEWAY";
 /// The task grant that gives the run the public web: never pai-control's own,
 /// so never in a one-run token; checked by the owner's yes as any grant.
 pub const NET_GRANT: &str = "net";
-/// An agent skill's `run` (`pai_voice::upload_agent::INSTRUCTIONS`,
-/// `PAI_UPLOAD_TO_AGENT`): a file added in the app, kept whole, which
+/// An agent skill's `run` (`PAI_UPLOAD_TO_AGENT`): a file added in the app, kept whole, which
 /// Hermes follows rather than runs.
 pub const AGENT_INSTRUCTIONS: &str = "scripts/SKILL.md";
 /// Said when a run that must have a fresh home of its own (an agent
@@ -385,6 +384,13 @@ pub struct HandOver {
     /// The voice identified a named request. This cannot authorize a send.
     #[serde(default)]
     pub asked_aloud: bool,
+    /// The caller reported by pai-skills, never by the script.
+    #[serde(default)]
+    pub cause: Option<String>,
+    #[serde(default)]
+    pub person: Option<String>,
+    #[serde(default)]
+    pub line_us: Option<u64>,
     /// A watch told once while it holds (#10046, pai-skills'
     /// `task::WATCH_MARK`, with its `PAI_WATCH_HOLDS` on): its run that
     /// tells asks its agent for [`WATCH_LINE`]. Absent, as every other
@@ -521,10 +527,6 @@ fn folder_ok(skill: &str, folder: &Path, skills: &Path) -> Result<(), &'static s
 
 /// The most bytes of a fixed write's content, as JSON.
 pub const MOST_WRITE_BYTES: usize = 8 * 1024;
-/// The services with two codes, the second named as the first in a run's
-/// grant (`pai_control::protocol::SERVICE_CODES_FOLDED`).
-const FOLDED: [(&str, &str); 2] = [("gmail-app", "gmail"), ("figma-api", "figma")];
-
 /// One made skill's fixed write handed over by pai-skills
 /// (`pai_skills::service_write::WriteStep::hand_line`): `{"op":
 /// "skill_write", "skill", "folder", "grants": ["<code>-write"], "write"}`,
@@ -569,16 +571,13 @@ impl WriteHandOver {
         }
         folder_ok(&self.skill, &self.folder, skills)?;
         let text = |key: &str| self.write.get(key).and_then(Value::as_str);
-        let (Some(service), Some(_)) = (text("service"), text("action")) else {
+        if text("service").is_none() || text("action").is_none() {
             return Err("the write names no service or action");
-        };
-        let code = FOLDED
-            .iter()
-            .find_map(|(other, own)| (*other == service).then_some(*own))
-            .unwrap_or(service);
-        let grant = format!("{code}-write");
-        if self.grants != [grant.as_str()] || !grant_known(&grant) {
-            return Err("a write's run holds one grant, its service's -write");
+        }
+        // Which service the one grant has to be for, `pai-control` knows from the skill's own file.
+        if !matches!(self.grants.as_slice(), [grant] if grant.ends_with("-write") && grant_known(grant))
+        {
+            return Err("a write's run holds one grant, a service's -write");
         }
         if Value::Object(self.write.clone()).to_string().len() > MOST_WRITE_BYTES {
             return Err("the write is too long");
@@ -1005,7 +1004,7 @@ pub const TELL_LINE: &str = "Your last answer is said aloud to the owner by the 
 /// pai-skills reads its answer as holding only when it starts with
 /// `holds:` (`pai_skills::task::HOLDS_HEAD`, said without it); any other
 /// words are judged ([`HOLDS_FIELD`]) and never told unasked otherwise. A
-/// lone dash (the brief a make writes, `pai_voice::make_no_cannot::SCRIPT`)
+/// lone dash (as the brief a make writes asks)
 /// says it surely doesn't hold now, and clears the watch's told mark; so a
 /// run that couldn't tell (no reading, a rate limit) says so in words with
 /// no head, which leave the mark as it is (the third read's P2: a dash for
@@ -1492,7 +1491,7 @@ pub fn answer_for(
         return run_on_token(
             &write.skill,
             &write.grants,
-            (true, false, false),
+            (true, false, None),
             tokens,
             runner,
             |run, token| {
@@ -1561,7 +1560,7 @@ pub fn answer_for(
     // through a runner that keeps it (Harness's, or a make's from the run's
     // own `answer.md`).
     let tells = tells_answer(runner);
-    let mode = (false, tells, hand.asked_aloud);
+    let mode = (false, tells, Some(&hand));
     let mut told = run_on_token(&hand.skill, &asked, mode, tokens, runner, |run, token| {
         // `net` gets its way out only with pai-control's yes naming it for
         // this folder as it is (the token can't carry it): never on the
@@ -1765,7 +1764,7 @@ fn tell_run(
 fn run_on_token(
     skill: &str,
     grants: &[String],
-    (write, tells, asked_aloud): (bool, bool, bool),
+    (write, tells, hand): (bool, bool, Option<&HandOver>),
     tokens: &dyn Tokens,
     runner: &dyn Runner,
     made: impl FnOnce(
@@ -1774,7 +1773,7 @@ fn run_on_token(
     ) -> Result<(SkillRun, Option<crate::skill_make::MadeFolder>), Value>,
 ) -> Value {
     let run_id = run_id();
-    let minted = match tokens.mint_for(skill, &run_id, asked_aloud) {
+    let minted = match tokens.mint_for(skill, &run_id, hand.is_some_and(|h| h.asked_aloud)) {
         Ok(minted) => minted,
         Err(why) => return refusal("no_token", &why),
     };
@@ -1797,7 +1796,11 @@ fn run_on_token(
         Err(refused) => return refused,
     };
     run.write = write;
+    let bound = hand.and_then(|h| crate::person_asks::bind(h, &run_id, &run.cancel));
     let ran = runner.run(&run, &|| ending.end());
+    if let Some(bound) = bound {
+        bound.end(ran.is_ok() && !run.cancelled());
+    }
     let ended = match ran {
         Ok(_) => SkillTaskStage::Ran,
         Err(_) => SkillTaskStage::Failed,
@@ -5083,6 +5086,7 @@ fn stop_run(
     run: String,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) {
+    crate::person_asks::revoke(&run);
     let set = cancel.clone();
     let spawned = std::thread::Builder::new()
         .name("tasks-skill-stop".into())
@@ -6112,10 +6116,19 @@ mod tests {
         let refused = answer_with(&write_line(|_| {}), true, skills(), &other, &idle);
         assert_eq!(refused["error"], "no_token");
         assert!(idle.seen.borrow().is_empty());
+        // Asking for another service than the yes is to: nothing runs.
+        let theirs = FakeTokens {
+            yes: Some(vec!["gmail-write".into()]),
+            ..FakeTokens::default()
+        };
+        let idle = super::tests::runner(&theirs, Ok(1));
+        let github = write_line(|v| v["grants"] = json!(["github-write"]));
+        let refused = answer_with(&github, true, skills(), &theirs, &idle);
+        assert_eq!(refused["error"], "no_token");
+        assert!(idle.seen.borrow().is_empty());
         // Out of its bounds: refused before any token.
         let edits: Vec<Edit> = vec![
             Box::new(|v| v["grants"] = json!(["gmail-write", "camera"])),
-            Box::new(|v| v["grants"] = json!(["github-write"])),
             Box::new(|v| v["grants"] = json!(["gmail-read"])),
             Box::new(|v| v["folder"] = json!("/tmp/arrive-mail")),
             Box::new(|v| v["skill"] = json!("../x")),

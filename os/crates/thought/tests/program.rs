@@ -5,8 +5,7 @@
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
     Called, CalledWhy, HearingLine, LineBy, LineSource, MemoryForgot, MemoryForgotOne, MemoryPages,
-    PageCounts, SaidLine, StepCause as Cause, ThoughtListening, ThoughtStep, WorldEvent,
-    WorldEventKind, WorldState,
+    PageCounts, SaidLine, StepCause as Cause, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
 };
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
@@ -33,8 +32,9 @@ fn private(path: &Path, text: &str) {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).unwrap();
 }
 
-/// The running program, ended if a test fails before it stops it.
-struct Running(Child);
+/// The running program, ended if a test fails before it stops it, and its journal, read as it is written:
+/// what nobody reads in time a program leaves out (`pai_ipc::log_relay`).
+struct Running(Child, Option<thread::JoinHandle<String>>);
 
 impl Drop for Running {
     fn drop(&mut self) {
@@ -44,12 +44,20 @@ impl Drop for Running {
 }
 
 impl Running {
+    fn new(mut program: Child) -> Self {
+        let mut stderr = program.stderr.take().unwrap();
+        let read = thread::spawn(move || {
+            let mut text = Vec::new();
+            let _ = stderr.read_to_end(&mut text);
+            String::from_utf8_lossy(&text).into_owned()
+        });
+        Self(program, Some(read))
+    }
+
+    /// All of its journal, once it is over.
     fn stderr(&mut self) -> String {
-        let mut text = String::new();
-        if let Some(mut stderr) = self.0.stderr.take() {
-            let _ = stderr.read_to_string(&mut text);
-        }
-        text
+        let read = self.1.take();
+        read.map_or_else(String::new, |read| read.join().unwrap())
     }
 }
 
@@ -110,9 +118,6 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     let mut steps = bus
         .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
         .unwrap();
-    let mut listening = bus
-        .subscribe_typed(ThoughtListening::TOPIC, "test", ThoughtListening::TYPE)
-        .unwrap();
     let mut world = bus
         .publisher_declared(
             WorldState::TOPIC,
@@ -165,7 +170,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         .as_millis() as u64;
     let earlier = serde_json::json!({"at_ms": wall_ms - 60_000, "text": "He holds a cake."});
     private(&seen_file, &format!("{earlier}\n"));
-    let mut program = Running(
+    let mut program = Running::new(
         Command::new(env!("CARGO_BIN_EXE_pai-thought"))
             .env_clear()
             .arg("--bus-root")
@@ -197,6 +202,10 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         .publish_json(
             now,
             &HearingLine {
+                name_in_line: None,
+                words_before_name: false,
+                since_name: false,
+                another_voice: false,
                 line: "line-7".into(),
                 r#final: true,
                 called: Called {
@@ -209,6 +218,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
                 start_us: now - 1_000_000,
                 words: Some("what time is it".into()),
                 until_us: None,
+                person_sure: None,
                 sound: None,
                 opened: None,
                 care: false,
@@ -235,18 +245,6 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     };
     // The change names what caused it: the event's ref, the line's id.
     assert_eq!(second.cause_id.as_deref(), Some("line-7"));
-    // Whether the line was for the lamp, on its own topic, out before the step's record. It is
-    // the answer of the step that told the line: nonstop, the call's or one just before it, never
-    // the first.
-    let said: ThoughtListening = listening
-        .recv(Duration::ZERO)
-        .unwrap()
-        .expect("its answer for the line")
-        .parse()
-        .unwrap();
-    assert_eq!((said.line.as_str(), said.for_me), ("line-7", true));
-    let by = said.step.expect("a step said it");
-    assert!(since.contains(&by), "{by} of {since:?}");
     assert!(
         heard_at.elapsed() < Duration::from_secs(2),
         "{:?}",
@@ -391,6 +389,10 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     let mut say = |line: &str| {
         let now = monotonic_us();
         let said = HearingLine {
+            name_in_line: None,
+            words_before_name: false,
+            since_name: false,
+            another_voice: false,
             line: line.into(),
             r#final: true,
             called: Called {
@@ -403,6 +405,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             start_us: now - 1_000_000,
             words: Some(line.into()),
             until_us: None,
+            person_sure: None,
             sound: None,
             opened: None,
             care: false,
@@ -527,17 +530,11 @@ fn nonstop_steps_back_to_back() {
     let mut acts = bus
         .subscribe_typed(
             pai_msgs::ActRequest::TOPIC,
-            "test_acts",
+            pai_msgs::ActRequest::READER,
             pai_msgs::ActRequest::TYPE,
         )
         .unwrap();
-    let mut outcomes = bus
-        .publisher_declared(
-            pai_msgs::RobotOutcome::TOPIC,
-            &pai_msgs::RobotOutcome::declaration(),
-            "body",
-        )
-        .unwrap();
+    let mut outcomes = pai_ipc::act_ends::ActEnds::on(&bus, "body").unwrap();
     let mut said = bus
         .publisher_declared(
             pai_msgs::SaidLine::TOPIC,
@@ -565,7 +562,7 @@ fn nonstop_steps_back_to_back() {
             }
         })
     };
-    let mut program = Running(
+    let mut program = Running::new(
         Command::new(env!("CARGO_BIN_EXE_pai-thought"))
             .env_clear()
             .arg("--bus-root")
@@ -624,7 +621,8 @@ fn nonstop_steps_back_to_back() {
     // What the body did is told in the moments after it.
     let did = serde_json::json!({"ask": "a-1", "cause": null, "who": "body", "what": "move.look_at_face",
         "outcome": "did", "at_us": monotonic_us(), "took_ms": 300});
-    outcomes.publish_json(monotonic_us(), &did).unwrap();
+    let did: pai_msgs::RobotOutcome = serde_json::from_value(did).unwrap();
+    outcomes.tell(monotonic_us(), &did).unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
     while !standin.asked().iter().any(|asked| {
         asked.body["messages"]
@@ -649,6 +647,105 @@ fn nonstop_steps_back_to_back() {
         ),
         "{stderr}"
     );
+}
+
+/// Contract 0.265, in the program itself: the first words of a line, and a second later its better ones,
+/// said again and again as `pai-hear` says them. The step after that is told of it once, and no later one
+/// has the first words any more.
+#[test]
+fn a_lines_better_words_take_the_first_ones_place() {
+    let root = root("thk");
+    let bus = Bus::new(root.path()).unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let script = pai_model_standin::Script::parse(
+        &serde_json::json!({
+            "turns": [{"again": true, "first_ms": 10, "every_ms": 1, "say": RECORD}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let standin = pai_model_standin::Standin::start(script).unwrap();
+    let key = files.path().join("key");
+    private(&key, standin.token());
+    let settings = files.path().join("second.json");
+    private(
+        &settings,
+        &serde_json::json!({
+            "llm_base_url": standin.base_url(),
+            "llm_model": "the-voices-own",
+            "llm_credential_file": key,
+        })
+        .to_string(),
+    );
+    let models = files.path().join("models");
+    private(&models, "pai-thought qwen/qwen4-35b-a3b\n");
+    let mut lines = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
+    let mut program = Running::new(
+        Command::new(env!("CARGO_BIN_EXE_pai-thought"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path())
+            .arg("--second-config")
+            .arg(&settings)
+            .arg("--models")
+            .arg(&models)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let picture = serde_json::json!({"people_in_view": 1, "muted": false, "privacy": "open"});
+    let asked = || -> Vec<String> {
+        let asked = standin.asked().into_iter();
+        (asked.map(|asked| asked.body["messages"].to_string())).collect()
+    };
+    let began_us = monotonic_us();
+    let mut until = |again: &str, words: &str, told: &dyn Fn(&[String]) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !told(&asked()) {
+            assert!(Instant::now() < deadline, "{words} never told: {}", {
+                let _ = program.0.kill();
+                program.stderr()
+            });
+            let line = serde_json::json!({"line": "l-1", "final": true, "called": {"open": false},
+                "start_us": began_us, "words": words, "again": again});
+            lines.publish_json(monotonic_us(), &line).unwrap();
+            world.publish_json(monotonic_us(), &picture).unwrap();
+            thread::sleep(Duration::from_millis(100));
+        }
+    };
+    const FIRST: &str = "King Lamb. Play some jazz.";
+    const BETTER: &str = "Hey, Lamp. Play some jazz.";
+    until("coming", FIRST, &|asked| {
+        asked.iter().any(|asked| asked.contains(FIRST))
+    });
+    let note = "now read a second time and better";
+    let first = |asked: &[String]| asked.iter().position(|asked| asked.contains(note));
+    until("better", BETTER, &|asked| {
+        first(asked).is_some_and(|n| asked.len() > n + 5)
+    });
+    let asked = asked();
+    let after = &asked[first(&asked).unwrap()..];
+    assert!(
+        !after.iter().any(|asked| asked.contains(FIRST)),
+        "{after:?}"
+    );
+    assert!(
+        after.iter().all(|asked| asked.contains(BETTER)),
+        "{after:?}"
+    );
+    assert!(!after[1..].iter().any(|asked| asked.contains(note)));
+    let _ = program.0.kill();
 }
 
 /// Contract 0.180, in the program itself: what a step asks to know goes to no part, no step waits
@@ -688,7 +785,7 @@ fn what_it_asks_to_know_is_told_to_a_later_step() {
     let mut acts = bus
         .subscribe_typed(
             pai_msgs::ActRequest::TOPIC,
-            "test_acts",
+            pai_msgs::ActRequest::READER,
             pai_msgs::ActRequest::TYPE,
         )
         .unwrap();
@@ -699,7 +796,7 @@ fn what_it_asks_to_know_is_told_to_a_later_step() {
             WorldState::SOURCE,
         )
         .unwrap();
-    let mut program = Running(
+    let mut program = Running::new(
         Command::new(env!("CARGO_BIN_EXE_pai-thought"))
             .env_clear()
             .arg("--bus-root")
@@ -719,7 +816,7 @@ fn what_it_asks_to_know_is_told_to_a_later_step() {
         (standin.asked().iter()).any(|asked| asked.body["messages"].to_string().contains(words))
     };
     let deadline = Instant::now() + Duration::from_secs(20);
-    while !told("you looked up \\\"small blue bird\\\" on the web: it can't be asked now") {
+    while !told("you wanted to look up \\\"small blue bird\\\" on the web: it can't be asked now") {
         assert!(Instant::now() < deadline, "never told: {}", {
             let _ = program.0.kill();
             program.stderr()
@@ -803,7 +900,7 @@ fn a_skill_added_while_it_runs_reaches_the_opening() {
             }
         })
     };
-    let mut program = Running(
+    let mut program = Running::new(
         Command::new(env!("CARGO_BIN_EXE_pai-thought"))
             .env_clear()
             .arg("--bus-root")
@@ -837,10 +934,12 @@ fn a_skill_added_while_it_runs_reaches_the_opening() {
                     continue;
                 };
                 asked.fetch_add(1, Ordering::Relaxed);
-                let mut skills =
-                    vec![serde_json::json!({"skill": "dance", "asked": true, "does": "Dances."})];
+                let mut skills = vec![
+                    serde_json::json!({"skill":"move","asked":true,"does":"Move on request."}),
+                    serde_json::json!({"skill":"dance","page":true,"does":"Dances."}),
+                ];
                 if count.load(Ordering::Relaxed) > 1 {
-                    skills.push(serde_json::json!({"skill": "juggle", "asked": true, "does": "Juggles light."}));
+                    skills.push(serde_json::json!({"skill": "juggle", "page": true, "does": "Juggles light."}));
                 }
                 let answer = serde_json::json!({"brief": null, "skills": skills});
                 server.reply(request, Ok(answer)).unwrap();
@@ -861,6 +960,15 @@ fn a_skill_added_while_it_runs_reaches_the_opening() {
             assert!(Instant::now() < by, "{does}: not in the opening");
             next_step(&mut steps, &mut program);
         }
+        assert!(
+            !standin
+                .asked()
+                .last()
+                .unwrap()
+                .body
+                .to_string()
+                .contains("Move on request.")
+        );
         assert_eq!(asked.load(Ordering::Relaxed), n, "asked once a change");
     }
     // The same count said again and again asks for nothing.

@@ -79,11 +79,11 @@ fn the_program_says_a_stop_and_a_pause_as_soon_as_they_are_heard() {
     };
     for (heard, kind) in [
         (
-            json!({"score": 0.97, "ago_ms": 0, "word": "pause", "over": {"words": true}}),
+            json!({"score": 0.97, "ago_ms": 0, "word_us": 9, "word": "pause", "over": {"words": true}}),
             CallKind::Pause,
         ),
         (
-            json!({"score": 0.97, "ago_ms": 0, "word": "stop", "over": {"words": true}}),
+            json!({"score": 0.97, "ago_ms": 0, "word_us": 9, "word": "stop", "over": {"words": true}}),
             CallKind::Stop,
         ),
     ] {
@@ -114,7 +114,7 @@ fn the_program_takes_a_stop_over_a_move_and_none_over_nothing() {
         .unwrap();
     let _running = judge(&bus, &root, &[]);
     for taken in [false, true] {
-        let heard = json!({"score": 0.97, "ago_ms": 0, "word": "stop", "over": {"move": taken}});
+        let heard = json!({"score": 0.97, "ago_ms": 0, "word_us": 9, "word": "stop", "over": {"move": taken}});
         stops.publish_json(monotonic_us(), &heard).unwrap();
         let within = Duration::from_millis(if taken { 5_000 } else { 500 });
         let kind = verdict(&mut verdicts, within).and_then(|verdict| verdict.kind);
@@ -205,7 +205,8 @@ fn with_its_port_taken_it_still_judges_a_stop() {
         .publish_json(monotonic_us(), &json!({"state": "speaking"}))
         .unwrap();
     sleep(Duration::from_millis(100));
-    let heard = json!({"score": 0.97, "ago_ms": 0, "word": "stop", "over": {"words": true}});
+    let heard =
+        json!({"score": 0.97, "ago_ms": 0, "word_us": 9, "word": "stop", "over": {"words": true}});
     stops.publish_json(monotonic_us(), &heard).unwrap();
     let said = verdict(&mut verdicts, Duration::from_secs(5)).expect("a verdict");
     assert_eq!(said.kind, Some(CallKind::Stop), "{said:?}");
@@ -241,7 +242,8 @@ fn with_no_key_it_still_judges_a_stop_and_ends_when_asked() {
         .publish_json(monotonic_us(), &json!({"state": "speaking"}))
         .unwrap();
     sleep(Duration::from_millis(100));
-    let heard = json!({"score": 0.97, "ago_ms": 0, "word": "stop", "over": {"words": true}});
+    let heard =
+        json!({"score": 0.97, "ago_ms": 0, "word_us": 9, "word": "stop", "over": {"words": true}});
     stops.publish_json(monotonic_us(), &heard).unwrap();
     let said = verdict(&mut verdicts, Duration::from_secs(5)).expect("a verdict");
     assert_eq!(said.kind, Some(CallKind::Stop), "{said:?}");

@@ -130,7 +130,8 @@ impl Moments {
                     &[&seen.frame.data_url()],
                 )}),
             ],
-            tools: Vec::new(),
+            what: "a moment kept",
+            ..Ask::default()
         };
         self.writing = Some(Writing {
             id: id.to_owned(),

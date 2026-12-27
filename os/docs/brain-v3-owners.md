@@ -14,7 +14,7 @@ Each program has one short page to read first: [programs/](programs/README.md).
 | `pai-tasks` and the agents it runs | the agents team (the Lead) | #10528 |
 | the SDK, the virtual lamp (`pai-sim`), the bridge, the Playground and its rooms | the laptop team | the Queue #11258 |
 | `pai-cloud` and the app's side | the app team | the Queue #11258 |
-| `pai-mind`, `pai-world`, `pai-choice` (the choice, split out of `pai-policy`), `pai-policy` (its old decision model, leaving), `pai-posture`, `pai-attention`, `pai-stop`, `pai-gate`, `pai-learn`, `pai-expression`, `pai-skills`, `pai-schedule`, `pai-actions`, `pai-body`, `pai-controls`, `pai-air`, the bus, the message types (`pai_msgs`) and the updater | the PM's builders | the Queue #11258 |
+| `pai-mind`, `pai-world`, `pai-choice` (the choice, split out of `pai-policy`), `pai-policy` (its old decision model, leaving), `pai-posture`, `pai-attention`, `pai-stop`, `pai-gate`, `pai-learn`, `pai-expression`, `pai-skills`, `pai-schedule`, `pai-body`, `pai-controls`, `pai-air`, the bus, the message types (`pai_msgs`) and the updater | the PM's builders | the Queue #11258 |
 
 A program that is not in this table belongs to the team that owned it on `main`. Ask on the Queue before changing it.
 

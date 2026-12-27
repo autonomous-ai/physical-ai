@@ -87,6 +87,10 @@ default-filter = 'all()'
 # pai-world's among them), and each hidden failure would have cost another
 # build. The whole test run takes 16 min, so stopping early saves little.
 fail-fast = false
+# A test that never ends is stopped after ten minutes and named as a failure. On
+# 2026-12-27 one in each of two parts held its part for its whole 90 minutes, and
+# the tests behind it never ran.
+slow-timeout = { period = "60s", terminate-after = 10 }
 
 # By hand: only the realtime group, e.g.
 #   cargo nextest run --release --workspace --profile realtime -j 1

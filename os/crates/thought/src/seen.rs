@@ -39,11 +39,12 @@ pub enum Felt {
 }
 
 impl Felt {
-    /// From a step's mood answer.
-    pub fn of(answer: &str) -> Self {
-        match crate::feeling::named(answer) {
-            Some(Some(kind)) => Self::Kind(kind),
-            Some(None) => Self::Calm,
+    /// From what a step went out with (`felt`), and its mood answer: with none and nothing new to feel it
+    /// was calm.
+    pub fn of(felt: Option<FeltKind>, answer: &str) -> Self {
+        match felt {
+            Some(kind) => Self::Kind(kind),
+            None if crate::feeling::known(answer) => Self::Calm,
             None => Self::Unknown,
         }
     }
@@ -427,12 +428,15 @@ mod tests {
         let day = SeenDay::open(dir.path(), NOON + MINUTE).unwrap();
         let seen = day.all().next().unwrap();
         assert_eq!((seen.until_ms, seen.felt), (NOON, None));
-        for (answer, felt, line) in [
-            ("Calm", Felt::Calm, "\"calm\""),
-            ("sad", Felt::Kind(FeltKind::Sad), "\"sad\""),
-            ("wistful, a little", Felt::Unknown, "\"unknown\""),
+        let sad = Some(FeltKind::Sad);
+        for (held, answer, felt, line) in [
+            (None, "Calm", Felt::Calm, "\"calm\""),
+            (sad, "sad", Felt::Kind(FeltKind::Sad), "\"sad\""),
+            (sad, "still", Felt::Kind(FeltKind::Sad), "\"sad\""),
+            (None, "still", Felt::Calm, "\"calm\""),
+            (None, "wistful, a little", Felt::Unknown, "\"unknown\""),
         ] {
-            assert_eq!(Felt::of(answer), felt);
+            assert_eq!(Felt::of(held, answer), felt);
             assert_eq!(serde_json::to_string(&felt).unwrap(), line);
             assert_eq!(serde_json::from_str::<Felt>(line).unwrap(), felt);
         }

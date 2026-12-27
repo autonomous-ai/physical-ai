@@ -33,16 +33,14 @@ one picture for one ask, is.
 | Topic | Kind | Written by |
 |---|---|---|
 | `body/joint_states` | – | `pai-body` |
-| `call/verdict` | kept | `pai-mind` |
-| `gate/senses` | kept | `pai-gate` |
-| `hearing/line` | event | `pai-mind`, `pai-voice` |
+| `gate/senses` | kept | `pai-gate`, `pai-hear` |
 | `humans/bodies/tracked` | – | – |
 | `humans/hands/wanted` | – | `pai-control` |
-| `mic2/audio` | – | `pai-voice` |
+| `mic2/audio` | – | `pai-sound`, `pai-voice` |
 | `seen/opt_in` | – | `pai-seen` |
 | `update/status` | – | – |
-| `voice/activity` | – | `pai-voice` |
-| `voice/state` | – | `pai-voice` |
+| `voice/state` | – | `pai-speak`, `pai-voice` |
+| `world/state` | kept | `pai-world` |
 
 From the hardware: the camera.
 
@@ -53,16 +51,16 @@ From the hardware: the camera.
 | `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-thought` |
 | `camera/image` | – | `pai-control`, `pai-npu`, `pai-seen` |
 | `eyes/light` | – | `pai-world` |
-| `eyes/near` | – | `pai-body`, `pai-voice` |
+| `eyes/near` | – | `pai-voice` |
 | `humans/bodies/tracked` | – | `pai-world` |
 | `humans/doing_now` | – | `pai-world` |
-| `humans/faces/tracked` | – | `pai-control`, `pai-peek`, `pai-seen`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
+| `humans/faces/tracked` | – | `pai-seen`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
 | `humans/familiar` | – | `pai-voice`, `pai-world` |
 | `humans/gestures` | – | `pai-world` |
-| `humans/hands/tracked` | – | `pai-control` |
-| `room/activity` | – | `pai-seen`, `pai-skills`, `pai-voice`, `pai-world` |
-| `room/presence` | – | `pai-act`, `pai-peek`, `pai-seen`, `pai-world` |
-| `room/stood_up` | – | `pai-control`, `pai-seen`, `pai-skills`, `pai-world` |
+| `humans/hands/tracked` | – | no program |
+| `room/activity` | – | `pai-seen`, `pai-voice`, `pai-world` |
+| `room/presence` | – | `pai-seen`, `pai-skills`, `pai-world` |
+| `room/stood_up` | – | `pai-seen`, `pai-world` |
 
 ## Asks
 
@@ -73,7 +71,7 @@ From the hardware: the camera.
 | `camera/ring` (the design's; not seen in the code) | by the design, not seen in the code: `pai-thought` |
 | `eyes/known` | no program |
 | `eyes/photo` | no program |
-| `eyes/who` | `pai-act`, `pai-skills`, `pai-voice`; by the design, not seen in the code: `pai-cloud`; not yet: `pai-memory`, `pai-mind` |
+| `eyes/who` | `pai-act`, `pai-mind`, `pai-skills`, `pai-voice`; by the design, not seen in the code: `pai-cloud`; not yet: `pai-memory` |
 
 | It asks | Answered by |
 |---|---|

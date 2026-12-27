@@ -353,6 +353,8 @@ mod tests {
             self.answers().map(|()| AirState {
                 pm1_0: Some(1.0),
                 pm2_5: Some(2.0),
+                pm2_5_times_dust_mark: pai_msgs::AirDust::times_mark(Some(2.0)),
+                dust: Some(pai_msgs::AirDust::NotElevated),
                 pm4_0: Some(3.0),
                 pm10: Some(4.0),
                 humidity: Some(40.0),

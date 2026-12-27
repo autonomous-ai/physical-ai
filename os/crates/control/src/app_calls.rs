@@ -91,8 +91,16 @@ pub fn answer_op(
         }
         _ => return refuse(re, ErrorCode::BadRequest, shape),
     };
+    let success = answer.is_ok();
     let taken = live.answer_call(name, call, answer, now);
-    crate::protocol::ok(re, json!({"taken": taken}))
+    let mut reply = json!({"taken": taken});
+    if taken && success {
+        let (_, left_out) = pai_msgs::app_tool_result(&frame["result"]);
+        if !left_out.is_empty() {
+            reply["left_out"] = Value::Object(left_out);
+        }
+    }
+    crate::protocol::ok(re, reply)
 }
 
 /// A call's end as its journal line says it: `answered`, the lamp's word,

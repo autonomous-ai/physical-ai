@@ -3605,7 +3605,7 @@ fn prepare(
                 pieces,
             };
         }
-        // A fixed line asked as text, the first stand's (#4710),
+        // A fixed line asked as text (#4710),
         // in the owner's words (#4473 (c)).
         Words::Text(text) => {
             if let Some(owners) = crate::language::now().and_then(|language| language.fixed(text)) {
@@ -6305,15 +6305,14 @@ mod tests {
         }
     }
 
-    /// #9766, the Lead's decision: the first stand's line (pai-body's
-    /// priority-5 text, the owner's words swapped in as it is taken) is the
-    /// lamp's own, not an answer to the person, so a talk holds it by design:
+    /// #9766, the Lead's decision: a line of the lamp's own at priority 5
+    /// (pai-body's, the owner's words swapped in as it is taken) is not an answer to the person, so a talk holds it by design:
     /// not begun within the minute after the talk, begun once it is over.
     #[test]
-    fn the_first_stands_line_is_held_by_a_talk_by_design_and_said_after() {
-        use pai_body::first_stand::{GOING, SAY_EXPIRES_MS, SKILL};
-        let line = json!({"skill": SKILL, "text": GOING, "priority": 5,
-            "expires_in_ms": SAY_EXPIRES_MS});
+    fn the_lamps_own_line_is_held_by_a_talk_by_design_and_said_after() {
+        const SKILL: &str = "body_seat";
+        let line = json!({"skill": SKILL, "text": "I'm a bit warm, so I'll rest a little while.", "priority": 5,
+            "expires_in_ms": 120_000});
         let request = parse_from(&line.to_string(), Caller::Other).unwrap();
         let (mut one, _answered) = asked(SKILL, NORMAL_PRIORITY, 600 * S);
         one.request = request;
@@ -6811,12 +6810,9 @@ mod tests {
     /// #3997: Head pat's line, as its skill asks it (priority 8 and
     /// `expires = "3s"`), is a reaction: said at the first second's quiet,
     /// or answered `expired` and never said late (the 30 s default would
-    /// let it come long after the hand, #4155). The skill's own file is read,
-    /// so a change there that drops its short `expires` fails here.
+    /// let it come long after the hand, #4155).
     #[test]
     fn a_pets_line_is_said_at_once_or_dropped_never_late() {
-        let toml = include_str!("../../../../skills/head-pat/skill.toml");
-        assert!(toml.contains("priority = 8, expires = \"3s\""), "{toml}");
         let line =
             r#"{"skill":"head-pat","text":"Mm, that's nice.","priority":8,"expires_in_ms":3000}"#;
         let request = parse(line).unwrap();

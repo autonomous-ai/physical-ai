@@ -47,7 +47,7 @@ environment from any other package providing `pai`.
 | Python + `pai` | Write reflexes with `pai.listen`; read `pai.latest`; keep your own state with `pai.publish(..., latest=True)`. Event topics do not retain a value. |
 | Body and light helpers | `pai.move` and `pai.gesture` wait for body completion by default and report supplied refusal reasons. `pai.light(colour, level)` borrows the ring, released by its context manager or duration. |
 | Think fast | Ask the lamp's configured chat model for a short answer. `pai.think_fast(prompt)` returns text; `persona=False` requests a plain model response. It does not speak automatically. |
-| Think slow | Give the lamp's agent a task with `pai.think_slow(task, on_step=print)`. It returns text without Task news by default; opt in with `say=True` (0.1.48). It follows the task to its final answer; a lamp as shipped sends no agent steps, so `on_step` sees none there. |
+| Think slow | Give the lamp's agent a task with `pai.think_slow(task, on_step=print)`. It returns text without Task news by default; opt in with `say=True` (0.1.48). It follows the task to its final answer; `on_step` gets each tool the agent takes up. |
 | Physical Skills | New lamp behaviours with two small files and no code: `pai skill deploy`, `ls` and `rm` (start page, Part 2). Proactive Skills start themselves when the lamp notices something. They run on a real lamp. |
 | Simulated lamp | the SDK simulator stands in for a lamp on a laptop without one: topics, services, deploy. Mirror shows what it says and can read it aloud. It has no camera, microphone or Physical Skills. |
 | Generated reference | Browse [topic fields and service shapes](reference/). |
@@ -102,7 +102,7 @@ a run of at least 30 seconds resets that delay. Use
   RC2 testing found an intermittent tutorial-04 topic readback failure and an
   unavailable fast socket on that test lamp. Those results are not a claim
   that v1 has passed the release recheck; organisers must verify their chosen
-  build. A lamp as shipped sends no think slow steps.
+  build.
 - **Topics:** a client-created event topic leaves the channel list about ten
   seconds after its last publisher leaves. A declared latest topic keeps its
   channel and value after the publisher leaves; this is not durable storage.

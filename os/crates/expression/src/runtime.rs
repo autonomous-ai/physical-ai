@@ -3,7 +3,8 @@ use crate::{Catalogue, Engine, Input, Output};
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
     ClockStamp, Diagnostic, ExpressionBody, ExpressionState, HearingTurn, JointState, Level,
-    VoicePlayout, VoiceProgress, VoiceSound, VoiceState, VoiceTiming, WorldState, WorldView,
+    SpeakerPlayed, VoiceNow, VoicePlayout, VoiceProgress, VoiceSound, VoiceState, VoiceTiming,
+    WorldState, WorldView,
 };
 use std::{
     fs::{self, File, OpenOptions},
@@ -32,29 +33,23 @@ pub const INPUTS: [(&str, &str); 7] = [
     (WorldView::TOPIC, WorldView::TYPE),
 ];
 
-/// Whether the last `voice/privacy` said is the privacy switch closed. It
-/// is open only when that lease is valid and says `physical_muted: false`;
-/// closed, unknown (the lamp can't listen then either), or a lease that
-/// fails its check or doesn't parse, all count as closed, however late, so
-/// no sender's trouble reads as open (the reviewer on #1282 and #1301).
-/// Only never said counts as open, so a lamp without the route looks up as
-/// before. Read at each request from the head and at each step of a look
-/// up, never subscribed: the lease is said every 10 ms (#711). Only the
-/// Controls privacy route (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) says it
-/// at all. A valid lease of a lamp with no slide (`no_slide`) is open: it
-/// has no switch to close, as a lamp without the route.
+/// Whether the last `gate/senses` said is the privacy slide closed. Closed, unknown (the lamp can't
+/// listen then either) and a word that can't be read all count as closed, however late, so no
+/// sender's trouble reads as open (the reviewer on #1282 and #1301). Only never said counts as open:
+/// a lamp without a gate looks up as before. A mute alone, and a lamp with no slide, are open: no slide
+/// is closed there. Read at each request from the head and at each step of a look up, never subscribed.
 pub fn privacy_muted_in(message: Option<pai_bus::Message>) -> bool {
     message.is_some_and(|message| {
         message
-            .parse::<pai_msgs::MicrophonePrivacy>()
+            .parse::<pai_msgs::GateSenses>()
             .ok()
-            .filter(|lease| lease.check().is_ok())
-            .is_none_or(|lease| lease.physical_muted != Some(false) && !lease.no_slide)
+            .filter(|senses| senses.check().is_ok())
+            .is_none_or(|senses| senses.slide() != pai_msgs::SlideState::Open)
     })
 }
 
 fn read_privacy_muted(bus: &Bus) -> bool {
-    match bus.latest(pai_msgs::MicrophonePrivacy::TOPIC) {
+    match bus.latest(pai_msgs::GateSenses::TOPIC) {
         Ok(message) => privacy_muted_in(message),
         // A failed read is not the deliberate no-publisher compatibility case.
         Err(_) => true,
@@ -82,6 +77,8 @@ impl GateHeld {
         let hold = pai_msgs::GateHold {
             scopes: view.hold.iter().map(|hold| hold.scope.clone()).collect(),
             why: None,
+            word_us: None,
+            told_to_wait: None,
         };
         Self {
             own_moves: hold.holds(ActFor::Own, Output::Move),
@@ -317,7 +314,7 @@ pub fn owner_lock(root: &Path) -> io::Result<File> {
     Ok(file)
 }
 
-/// How the planner is, for the lamp's health: a warning only for what is
+/// How the planner is, by what failed since its last report, for the lamp's health: a warning only for what is
 /// wrong with the planner or what it needs and lacks. What it notes about
 /// one turn (an answer that came at short notice, so the look back was
 /// shortened) is said in the message and is not a warning: such a note is
@@ -421,12 +418,18 @@ pub struct Service {
     /// What was taken from the lamp's one picture, and when what goes on in
     /// it was last given to the engine.
     world_in: crate::world_in::WorldIn,
+    /// The turns of a talk without the old voice, and what is heard of the lamp's voice then.
+    new_voice: crate::new_voice::NewVoice,
+    played: Subscriber,
+    answers: Subscriber,
     going_on_at: Option<u64>,
     body: Publisher,
     state: Publisher,
     diagnostic: Publisher,
     sequence: u64,
     last_report: Option<u64>,
+    /// The bus operations that had failed by the last report: how it is now is what failed since.
+    reported: (u64, u64),
     last_state: Option<u64>,
     local: Option<crate::local_time::LocalTime>,
     last_daytime: Option<u64>,
@@ -439,7 +442,7 @@ pub struct Service {
     mood_told: Option<pai_msgs::Mood>,
     /// The liveliness last said in the journal (`pai_msgs::MoodTaken`).
     mood_said: pai_msgs::MoodTaken,
-    /// With `--head-touch`, where `voice/privacy` is read at each request
+    /// With `--head-touch`, where `gate/senses` is read at each request
     /// from the head: a closed privacy switch is no look up (#711).
     privacy: Option<Bus>,
     /// The clock was last found not set: said once until it is.
@@ -463,6 +466,7 @@ pub struct Service {
     /// The light's first answer to a person, on the glow's publisher
     /// (`notice.rs`).
     notice: crate::notice::Notice,
+    reflexes: crate::reflexes::Reflexes,
     /// On a virtual lamp's scene, the host's monotonic clock: the service steps
     /// on the scene's time, but the body's joints come stamped on the host's
     /// clock, and it takes `expression/body` on the host's.
@@ -515,6 +519,14 @@ impl Service {
                 .map(|(topic, kind)| bus.subscribe_typed(topic, "expression", kind))
                 .collect::<io::Result<_>>()?,
             world_in: crate::world_in::WorldIn::default(),
+            new_voice: crate::new_voice::NewVoice::new(clock, state.boot()),
+            played: bus.subscribe_from(
+                SpeakerPlayed::TOPIC,
+                "expression",
+                SpeakerPlayed::TYPE,
+                SpeakerPlayed::WRITERS,
+            )?,
+            answers: bus.subscribe_typed(VoiceNow::TOPIC, "expression", VoiceNow::TYPE)?,
             going_on_at: None,
             body: bus.publisher_declared(
                 ExpressionBody::TOPIC,
@@ -529,6 +541,7 @@ impl Service {
             state,
             sequence: 0,
             last_report: None,
+            reported: (0, 0),
             last_state: None,
             local: None,
             last_daytime: None,
@@ -546,6 +559,7 @@ impl Service {
             feeling: None,
             head: None,
             notice: crate::notice::Notice::default(),
+            reflexes: Default::default(),
             body_on_host: None,
             minute: None,
             held: GateHeld::default(),
@@ -708,6 +722,41 @@ impl Service {
         let _ = take(&mut self.engine, now_us, inputs);
     }
 
+    /// What was heard of the lamp's voice, and the turn as it is now, without the old voice.
+    fn take_turns(&mut self, now_us: u64) {
+        let mut inputs = Vec::new();
+        for _ in 0..DRAIN_LIMIT {
+            let Ok(Some(message)) = self.answers.recv(Duration::ZERO) else {
+                break;
+            };
+            match message.parse::<VoiceNow>() {
+                Ok(now) => self.new_voice.answers(now_us, &now),
+                Err(_) => self.counts.refused += 1,
+            }
+        }
+        for _ in 0..DRAIN_LIMIT {
+            let Ok(Some(message)) = self.played.recv(Duration::ZERO) else {
+                break;
+            };
+            match message.parse::<SpeakerPlayed>() {
+                Ok(played) if played.check().is_ok() => {
+                    inputs.extend(self.new_voice.played(now_us, &played));
+                }
+                _ => self.counts.refused += 1,
+            }
+        }
+        inputs.extend(self.new_voice.turns(now_us));
+        if let Err(why) = take(&mut self.engine, now_us, inputs) {
+            self.counts.refused += 1;
+            if self.counts.refused <= 5 || self.counts.refused.is_power_of_two() {
+                eprintln!(
+                    "pai-expression: refused a turn ({}): {why}",
+                    self.counts.refused
+                );
+            }
+        }
+    }
+
     /// The clock is injected here too: tests can use real sockets without
     /// sleeping through any behavior. Each valid topic has a bounded budget.
     pub fn step(&mut self, now: impl Fn() -> u64, wall_ms: u64) -> Output {
@@ -723,6 +772,25 @@ impl Service {
         }
         let mut felt_asks = Vec::new();
         if let Some((asks, held)) = self.mood.as_mut() {
+            let view = (self.engine.world())
+                .filter(|(at, _)| {
+                    Duration::from_micros(began.saturating_sub(*at)) <= WorldState::LASTS
+                })
+                .map(|(_, view)| view);
+            let around = crate::held::Around {
+                talks: self.engine.talks(began),
+                line: view.and_then(|view| {
+                    let line =
+                        crate::notice::call(view).or_else(|| crate::notice::line_for_it(view))?;
+                    let turn = view.signals.as_ref().and_then(|now| now.turn.as_ref());
+                    let its = turn.filter(|turn| turn.line == line);
+                    Some((line, its.map(|turn| turn.since_us)))
+                }),
+                someone: view
+                    .and_then(|view| view.here.as_ref())
+                    .map(|here| here.someone),
+            };
+            held.lives(around, began);
             held.tick(began);
             felt_asks = asks.take(held, began);
             let mood = held.mood();
@@ -800,6 +868,11 @@ impl Service {
                 let accepted = parsed.and_then(|value| {
                     let inputs = match value {
                         Input::World { stamp, value } => self.world_in.inputs(stamp, *value),
+                        Input::VoiceState { stamp, value } => {
+                            let by = &message.header.source;
+                            self.new_voice.state(received, by, &value);
+                            vec![Input::VoiceState { stamp, value }]
+                        }
                         value => vec![value],
                     };
                     take(&mut self.engine, received, inputs)
@@ -866,6 +939,7 @@ impl Service {
         }
         let at_us = now();
         self.go_on(at_us);
+        self.take_turns(at_us);
         // Read privacy again at the final planning boundary.
         if (self.engine.looking_up() || self.rest.is_some())
             && let Some(bus) = &self.privacy
@@ -882,7 +956,8 @@ impl Service {
             .map(|(_, view)| view);
         let held = view.map(GateHeld::of).unwrap_or_default();
         let presence = self.notice.presence(view);
-        let said = view.map(crate::notice::Said::of);
+        let mut said = view.map(crate::notice::Said::of);
+        let hands = view.and_then(crate::reflexes::Told::of);
         let mood = self.mood.as_ref().map(|(_, held)| held.mood());
         let felt = (mood.as_ref()).and_then(|mood| mood.felt_at(at_us).cloned());
         self.engine.set_felt(felt.clone());
@@ -921,23 +996,35 @@ impl Service {
         });
         // The turn's light is planned, not published (Brain v3): nothing read
         // `expression/light`, and the ring draws the turn and the unplug's
-        // sleep itself. What the lamp feels is asked of the ring, in the
-        // tick that planned the head, and never while nothing is asked of
-        // the head: paused, or ready to unplug (`glow.rs`).
+        // sleep itself. Pause and unplug hold both the head and the glow,
+        // even on a tick with no joint measurements.
         let free = (self.head.as_mut()).is_some_and(|head| head.free(at_us));
-        let glance = (self.engine.take_glance())
-            .map(|(heard_us, clip)| crate::startle::ask(clip, heard_us, at_us))
-            .filter(|_| output.body.is_some() && !paused);
+        let starts = self.engine.take_glance();
+        let started = starts.is_some();
+        let glance = starts
+            .filter(|(_, _, head)| *head && output.body.is_some() && !paused)
+            .map(|(heard_us, clip, _)| crate::startle::ask(clip, heard_us, at_us));
+        let looks_up = self.engine.looking_up();
+        let reflex =
+            (hands.as_ref()).and_then(|hands| self.reflexes.step(at_us, hands, looks_up, free));
         if let Some((asks, glow, moves)) = &mut self.feeling {
+            if let Some(ask) = reflex.filter(|_| !paused) {
+                eprintln!(
+                    "pai-expression: a hand on its head asks for {}",
+                    ask.action.what
+                );
+                account(&mut self.counts, asks.publish_json(at_us, &ask));
+            }
             if let Some(ask) = glance {
                 account(&mut self.counts, asks.publish_json(at_us, &ask));
             }
             let moving = free && output.body.is_some() && !paused && self.engine.may_glow().begin;
-            if let Some(ask) = moves.step(at_us, felt.as_ref(), moving) {
+            let has = |name: &str| self.head.as_ref().is_some_and(|head| head.has(name));
+            if let Some(ask) = moves.step(at_us, felt.as_ref(), moving, has) {
                 eprintln!("pai-expression: a feeling asks for {}", ask.action.what);
                 account(&mut self.counts, asks.publish_json(at_us, &ask));
             }
-            let may = if output.body.is_none() {
+            let may = if paused || self.unplug.as_ref().is_some_and(|unplug| unplug.latched) {
                 crate::glow::May::default()
             } else {
                 self.engine.may_glow()
@@ -961,10 +1048,28 @@ impl Service {
                 answer: asking,
                 lift: asking && !self.held.own_light,
             };
-            let thinks = self.engine.thinks(at_us);
-            let to_others = said.as_ref().is_some_and(|said| said.to_others);
+            if let Some(said) = &mut said
+                && said.light.is_none()
+            {
+                said.light = self.engine.person_light().cloned();
+            }
+            if started {
+                let shows = said.as_ref().and_then(|said| said.light.as_ref());
+                let shows = shows.or(self.engine.person_light());
+                if let Some(ask) = crate::notice::at_a_sound(at_us, &self.clock, may, shows) {
+                    eprintln!("pai-expression: the light starts at a sudden sound at {at_us} us");
+                    account(&mut self.counts, asks.publish_json(at_us, &ask));
+                }
+            }
+            if let Some(said) = &mut said {
+                said.talks = self.engine.talks(at_us);
+            }
+            let speaks = self.engine.speaks(at_us);
+            let looks =
+                (said.as_ref()).is_some_and(|said| self.notice.looks_for_them(said, speaks));
+            let thinks = self.engine.thinks(at_us) || looks && self.engine.voice_rests(at_us);
             if let Some((begins, ask)) =
-                (self.notice).thinks(at_us, &self.clock, thinks, to_others, may)
+                (self.notice).thinks(at_us, &self.clock, thinks, said.as_ref(), may)
             {
                 if begins {
                     eprintln!("pai-expression: the light shows that it thinks, at {at_us} us");
@@ -988,6 +1093,7 @@ impl Service {
                         crate::notice::Why::Look => "a look",
                         crate::notice::Why::Heard => "a line heard",
                         crate::notice::Why::Called => "a call",
+                        crate::notice::Why::Waits => "work that waits for them",
                     },
                     ask.action.args["level"]
                 );
@@ -1035,6 +1141,7 @@ impl Service {
             .is_none_or(|last| at_us.saturating_sub(last) >= 1_000_000)
         {
             let report = self.report(&output);
+            self.reported = (self.counts.input_errors, self.counts.output_errors);
             account(
                 &mut self.counts,
                 self.diagnostic.publish_json(at_us, &report),
@@ -1050,7 +1157,13 @@ impl Service {
     }
 
     fn report(&self, output: &Output) -> Diagnostic {
-        let (level, message) = standing(&self.counts, self.engine.fault(), &output.state);
+        let since = Counts {
+            input_errors: self.counts.input_errors - self.reported.0,
+            output_errors: self.counts.output_errors - self.reported.1,
+            records_lost: self.counts.records_lost,
+            ..Counts::default()
+        };
+        let (level, message) = standing(&since, self.engine.fault(), &output.state);
         let mut report = Diagnostic::new(level, "expression", &message);
         for (key, value) in [
             ("accepted", self.counts.accepted),
@@ -1426,12 +1539,11 @@ mod unplug_tests {
         assert!(!output.state.behaviours.contains(&"asleep".into()));
     }
 
-    /// Ready to unplug, nothing is asked of the head, so the ring isn't
-    /// asked to show a feeling either.
+    /// Unplug holds the ring even if the arm has already stopped reporting.
     #[test]
     fn a_lamp_ready_to_unplug_shows_no_feeling_in_the_ring() {
         use pai_msgs::{ActRequest, JointState};
-        for ready in [false, true] {
+        for (ready, joints) in [(false, true), (true, true), (true, false)] {
             let mut fixture =
                 Fixture::with_initial_voice(true, true, Catalogue::builtin(), false, false);
             let bus = fixture.bus.clone();
@@ -1464,21 +1576,23 @@ mod unplug_tests {
                 )
                 .unwrap();
             Fixture::publish_world(&bus, WorldSignals::default());
-            bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
-                .unwrap()
-                .publish_json(
-                    1,
-                    &JointState {
-                        name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
-                            .map(str::to_owned)
-                            .to_vec(),
-                        position: vec![0.; 5],
-                        velocity: vec![0.; 5],
-                        effort: vec![0.; 5],
-                        commanded: vec![0.; 5],
-                    },
-                )
-                .unwrap();
+            if joints {
+                bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
+                    .unwrap()
+                    .publish_json(
+                        1,
+                        &JointState {
+                            name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
+                                .map(str::to_owned)
+                                .to_vec(),
+                            position: vec![0.; 5],
+                            velocity: vec![0.; 5],
+                            effort: vec![0.; 5],
+                            commanded: vec![0.; 5],
+                        },
+                    )
+                    .unwrap();
+            }
             let mut held = crate::held::Held::new(1_000_000);
             let happy = serde_json::from_value(serde_json::json!({"kind": "happy"})).unwrap();
             held.asked(&happy, 1_000_000).unwrap();
@@ -1492,6 +1606,71 @@ mod unplug_tests {
             }
             let asked = ring.recv(Duration::ZERO).unwrap().is_some();
             assert_eq!(asked, !ready, "ready to unplug: {ready}");
+        }
+    }
+
+    /// Without the old voice: `pai-speak` and `pai-sound` on the bus, and the head has its life and the turn.
+    #[test]
+    fn with_the_new_voice_on_the_bus_the_head_lives() {
+        let product = include_str!("../../../deploy/product/settings/expression.json");
+        let catalogue = Catalogue::from_json(product).unwrap();
+        for (by, lives) in [("speak", true), ("voice", false)] {
+            let mut fixture =
+                Fixture::with_initial_voice(true, false, catalogue.clone(), false, false);
+            // A test is no `pai-sound.service`: on Linux its word would be refused.
+            let heard = fixture.bus.subscribe_typed(
+                SpeakerPlayed::TOPIC,
+                "expression",
+                SpeakerPlayed::TYPE,
+            );
+            fixture.service.played = heard.unwrap();
+            let mut speak = fixture
+                .bus
+                .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), by)
+                .unwrap();
+            let state = Voice::Speaking;
+            let mut sound = fixture
+                .bus
+                .publisher(SpeakerPlayed::TOPIC, Kind::Event, "sound")
+                .unwrap();
+            let played = SpeakerPlayed {
+                of: Some("say-1".into()),
+                from: 0,
+                to: 480,
+                start_us: 1_000_000,
+                end_us: 1_020_000,
+                level: 0.4,
+                coming: vec![0.8; 8],
+                ended: None,
+            };
+            let names = ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"];
+            let joints = JointState {
+                name: names.map(str::to_owned).to_vec(),
+                position: vec![0.0; 5],
+                commanded: vec![],
+                velocity: vec![],
+                effort: vec![],
+            };
+            let bus = &fixture.bus;
+            let mut body = bus
+                .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
+                .unwrap();
+            // Each says its word again and again, as on the lamp: a slow disk makes a single one old.
+            let by_when = std::time::Instant::now() + Duration::from_secs(20);
+            let output = loop {
+                speak.publish_json(1, &VoiceState::of(state)).unwrap();
+                sound.publish_json(1, &played).unwrap();
+                Fixture::publish_world(&fixture.bus, WorldSignals::default());
+                body.publish_json(1_000_000, &joints).unwrap();
+                let output = fixture.step(unix_ms());
+                let missing = &output.state.missing;
+                let of = |one: &String| one == "light setting" || one == "fresh measured joints";
+                if !missing.iter().any(of) {
+                    break output;
+                }
+                assert!(std::time::Instant::now() < by_when, "{missing:?}");
+            };
+            assert_eq!(output.body.is_some(), lives, "{by}: {:?}", output.state);
         }
     }
 
@@ -1568,8 +1747,8 @@ mod unplug_tests {
         let mut fixture = Fixture::new(true, true);
         fixture.request("ready", "r1");
         fixture.say(
-            pai_msgs::MicrophonePrivacy::TOPIC,
-            serde_json::json!({"physical_muted":true}),
+            pai_msgs::GateSenses::TOPIC,
+            serde_json::json!({"open": false, "why": "slide"}),
         );
         assert!(
             !fixture

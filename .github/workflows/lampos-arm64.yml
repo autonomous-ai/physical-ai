@@ -35,7 +35,7 @@ name: lampOS on ARM64
 # publishes that run's build instead of building again (#6556, job reuse).
 #
 # A pull request tests only the crates its diff changes, every crate that
-# depends on them, and lamp-cloud, lamp-voice-eval and lamp-update, whose
+# depends on them, and pai-cloud, pai-env and pai-update, whose
 # tests read other crates' files (the project lead's proposal, 19 Oct 2026,
 # #1711; .github/scripts/lampos-pr-crates.py). Cargo.lock, any Cargo.toml,
 # crates/msgs, bus and ipc, deploy/, skills/, the docs tests read, .config/,
@@ -414,7 +414,7 @@ jobs:
           base=os
           if ! git cat-file -e HEAD^1:os; then base=lampOS; fi
           git show "HEAD^1:$base/docs/switches.md" > "$RUNNER_TEMP/base-switches.md"
-          rustc --edition=2024 --test os/crates/voice-eval/tests/it/switches.rs -o "$RUNNER_TEMP/register-test"
+          rustc --edition=2024 --test os/crates/pai-env/tests/switches.rs -o "$RUNNER_TEMP/register-test"
           LAMPOS_SWITCHES_BASE="$RUNNER_TEMP/base-switches.md" "$RUNNER_TEMP/register-test"
       # A train's pull request restores only a cache lamp-voice's push saved, by
       # its exact key, or builds cold: lamp-voice may publish this build (#6556),

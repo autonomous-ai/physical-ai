@@ -57,15 +57,23 @@ struct State {
     bus: Bus,
     /// When it was last said, on the bus's time.
     said_us: Option<u64>,
-    /// The line being spoken, by what cancels it.
-    saying: Option<Arc<AtomicBool>>,
-    /// A person stopped the line being spoken ([`State::stop`]).
-    stopped: bool,
+    /// The lines being spoken: one, or an answer and the call it gave way to.
+    saying: Vec<Saying>,
     /// They stopped it by beginning to speak, with a line of theirs that is open since.
     spoken_over: bool,
+    /// When a person last said or pressed stop, on the bus's time, till `voice/say` has ended what it had yet to begin.
+    stopped_us: Option<u64>,
     /// One line is spoken at a time by this voice, whichever door asked for it. Each voice its
     /// own, so two in one process (the tests) never wait for each other.
     turn: Arc<Mutex<()>>,
+}
+
+/// One line being spoken.
+struct Saying {
+    /// What cancels it.
+    cancel: Arc<AtomicBool>,
+    /// A person stopped it ([`State::stop`]).
+    stopped: bool,
 }
 
 impl State {
@@ -81,9 +89,9 @@ impl State {
             progress: Voice::Resting,
             bus: bus.clone(),
             said_us: None,
-            saying: None,
-            stopped: false,
+            saying: Vec::new(),
             spoken_over: false,
+            stopped_us: None,
             turn: Arc::default(),
         }
     }
@@ -91,9 +99,7 @@ impl State {
     /// `asked`'s line begins; `cancelled` is what cuts it. An exact one that names no line it answers is a remark
     /// (contract 0.286), as the real voice's is: the lamp speaks, and the body isn't held by it.
     fn begin(&mut self, asked: &Value, cancelled: &Arc<AtomicBool>) {
-        self.saying = Some(Arc::clone(cancelled));
-        self.stopped = false;
-        self.spoken_over = false;
+        self.sounds(cancelled);
         let exact = asked["exact"] == true;
         if !exact {
             self.progress = Voice::Speaking;
@@ -101,24 +107,58 @@ impl State {
         self.say(VoiceState {
             state: Voice::Speaking,
             remark: exact && answers(asked).is_none(),
+            holds: false,
         });
     }
 
-    /// The line ended; whether a person stopped it.
-    fn end(&mut self) -> bool {
-        self.saying = None;
-        self.progress = Voice::Resting;
-        self.say(VoiceState::of(Voice::Resting));
-        std::mem::take(&mut self.stopped)
+    /// The line that `cancelled` cuts ended; whether a person stopped it.
+    fn end(&mut self, cancelled: &Arc<AtomicBool>) -> bool {
+        let stopped = self.over(cancelled);
+        // An answer that gave way to it goes on.
+        let now = if self.saying.is_empty() {
+            Voice::Resting
+        } else {
+            Voice::Speaking
+        };
+        self.progress = now;
+        self.say(VoiceState::of(now));
+        stopped
     }
 
-    /// A person said stop: cuts the line being spoken, whoever asked for it. False with none.
+    /// What `cancelled` cuts sounds now.
+    fn sounds(&mut self, cancelled: &Arc<AtomicBool>) {
+        if self.saying.is_empty() {
+            self.spoken_over = false;
+        }
+        self.saying.push(Saying {
+            cancel: Arc::clone(cancelled),
+            stopped: false,
+        });
+    }
+
+    /// Whether what `cancelled` cuts sounds now.
+    fn says(&self, cancelled: &Arc<AtomicBool>) -> bool {
+        (self.saying.iter()).any(|one| Arc::ptr_eq(&one.cancel, cancelled))
+    }
+
+    /// It sounds no more; whether a person stopped it.
+    fn over(&mut self, cancelled: &Arc<AtomicBool>) -> bool {
+        let at = (self.saying.iter()).position(|one| Arc::ptr_eq(&one.cancel, cancelled));
+        at.is_some_and(|at| self.saying.remove(at).stopped)
+    }
+
+    /// A person said stop: cuts what is being spoken, whoever asked for it. False with nothing.
     fn stop(&mut self, spoken_over: bool) -> bool {
-        let Some(saying) = &self.saying else {
+        if !spoken_over {
+            self.stopped_us = Some(self.bus.now().monotonic_us);
+        }
+        if self.saying.is_empty() {
             return false;
-        };
-        saying.store(true, Ordering::SeqCst);
-        self.stopped = true;
+        }
+        for one in &mut self.saying {
+            one.cancel.store(true, Ordering::SeqCst);
+            one.stopped = true;
+        }
         self.spoken_over = spoken_over;
         true
     }
@@ -168,8 +208,7 @@ fn standing(
         bus,
     )));
     let mut lease = Lease::new(bus, scene)?;
-    // The voice's software mute, never on here: a computer's camera, microphone and speaker open only on its word.
-    // A scene that mutes says it itself, and this says none meanwhile.
+    // The voice's own mute, never on here: a person's is `pai-gate`'s.
     let mut mute = bus.publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")?;
     // What pai-expression reads of the voice (`voice/progress`, every 100 ms, as the product's catalogue asks): a voice at rest, ready to
     // listen. With it, and a quiet room as pai-world has it, it grants a skill's rest, as on a lamp.
@@ -192,9 +231,7 @@ fn standing(
         for sequence in 1_u64.. {
             lease.say();
             let at_us = pai_ipc::monotonic_us();
-            if mute_due(muted_said_us, at_us)
-                && !lease.scene.as_ref().is_some_and(Clock::says_the_mute)
-            {
+            if mute_due(muted_said_us, at_us) {
                 muted_said_us = at_us;
                 // Paced by the host's clock, stamped on the bus's, as the lease is.
                 let _ = mute.publish_json(lease.now_us(), &json!({"muted": false}));
@@ -786,7 +823,7 @@ fn say(
     utter(&asked, &cancelled, phonon);
     let cut = cancelled.load(Ordering::SeqCst);
     tell_worded(lines, &asked, None, bus.now().monotonic_us, cut);
-    if locked(state).end() {
+    if locked(state).end(&cancelled) {
         writeln!(
             stream,
             "{}",
@@ -983,7 +1020,10 @@ fn volume_on(
     bus: &Bus,
     stop: &std::sync::atomic::AtomicBool,
 ) -> std::io::Result<()> {
-    pai_ipc::robot_outcome::start(bus, pai_msgs::Actor::Voice, "voice")?;
+    // Under the name it has on a lamp, where `pai-sound` tells it. A process tells one part's ends on the
+    // clock of whoever opens that part first: as the voice's, this one's put the stand-in's own ends on the
+    // host's clock, and in a scene `pai-act` never heard that an answer was over (#12992).
+    pai_ipc::robot_outcome::start(bus, pai_msgs::Actor::Voice, "sound")?;
     let speaker = pai_volume::service::Speaker {
         sound: Some(Volume::new(Control(50), 100)),
         owed: None,
@@ -1200,7 +1240,7 @@ mod tests {
             );
             assert_eq!(state.progress, progress, "{asked}");
             assert!(state.stop(false) && cancelled.load(Ordering::SeqCst));
-            assert!(state.end());
+            assert!(state.end(&cancelled));
             let message = said.recv(Duration::from_secs(2)).unwrap().unwrap();
             let rests = message.parse::<VoiceState>().unwrap();
             assert_eq!(rests.state, Voice::Resting);

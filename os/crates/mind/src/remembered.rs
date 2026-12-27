@@ -11,9 +11,9 @@
 //! A person's page is read only for the one whose face said the line, or who alone is in view and
 //! known. A forget is gone from the very next line: nothing held from before it is told again. An
 //! answer under way is let go by the forget itself.
-use crate::acts::{FROM_NOW_ON, NOT_ANY_MORE};
+use crate::acts::{CHANGES_WISH, FROM_NOW_ON, NOT_ANY_MORE};
 use crate::{Line, Mind};
-use pai_local_time::LocalTime;
+use pai_local_time::{LocalTime, day_of};
 use pai_msgs::memory_asked::{TOLD, TakeBack};
 use pai_msgs::memory_told::{MemoryOfPerson, MemoryToday, MemoryWeek};
 use serde_json::{Value, json};
@@ -61,7 +61,8 @@ impl Remembered {
             .as_ref()
             .filter(|today| !today.text.trim().is_empty())
         {
-            text.push_str("\n\nToday so far, as you wrote it down:\n");
+            // A kept topic can outlive midnight, even while the clock is unset.
+            text.push_str(&format!("\n\nYour notes for {} so far:\n", today.day));
             text.push_str(today.text.trim());
         }
         text.push_str(&self.asked());
@@ -71,6 +72,20 @@ impl Remembered {
     /// What they asked of the lamp from then on, theirs and then the room's, each under whose it is
     /// and with its place among them all; empty when nobody asked anything.
     fn asked(&self) -> String {
+        let text = self.wishes();
+        if text.is_empty() {
+            return text;
+        }
+        let number = format!(
+            "A number is for {NOT_ANY_MORE}, {FROM_NOW_ON} and the {CHANGES_WISH} of {CORRECT} alone: never say it. Each stands, also after you have \
+             said okay, until you call {NOT_ANY_MORE} with its number: when they let you go back to \
+             how you were, call it."
+        );
+        format!("\n\n{TOLD} {number}{text}")
+    }
+
+    /// The list of them alone.
+    pub fn wishes(&self) -> String {
         let theirs = self.person.as_ref().map(|person| {
             let whose = match &person.name {
                 Some(name) => format!("{name} asked:"),
@@ -89,18 +104,41 @@ impl Remembered {
                     text.push_str(&format!("\n{whose}"));
                 }
                 number += 1;
-                text.push_str(&format!("\n- ({number}) {}", one.text));
+                // Told alone, the talk might do it in its next answer, and it would come once more in its time.
+                let once = match one.when {
+                    Some(_) => {
+                        "Once, and you say it by yourself when that happens, not in an answer: "
+                    }
+                    None => "",
+                };
+                text.push_str(&format!("\n- ({number}) {once}{}", one.text));
             }
         }
-        if text.is_empty() {
-            return text;
+        text
+    }
+
+    /// The two topics arrive independently. A completed day supersedes its draft.
+    /// A stale page still carries the room's wishes, which have their own lifetimes.
+    fn on_day(mut self, now: Option<i64>) -> Self {
+        if let Some(now) = now {
+            let start = now - pai_msgs::memory_told::WEEK_DAYS as i64;
+            if let Some(week) = &mut self.week {
+                week.days
+                    .retain(|d| day_of(&d.day).is_some_and(|day| (start..now).contains(&day)));
+            }
+            if let Some(page) = &mut self.today
+                && day_of(&page.day).is_some_and(|day| !(start..=now).contains(&day))
+            {
+                page.text.clear();
+            }
         }
-        let number = format!(
-            "A number is for {NOT_ANY_MORE} and {FROM_NOW_ON} alone: never say it. Each stands, also after you have \
-             said okay, until you call {NOT_ANY_MORE} with its number: when they let you go back to \
-             how you were, call it."
-        );
-        format!("\n\n{TOLD} {number}{text}")
+        let mut week = self.week.iter().flat_map(|week| &week.days);
+        if let Some(page) = &mut self.today
+            && week.any(|d| d.day == page.day && !d.text.trim().is_empty())
+        {
+            page.text.clear();
+        }
+        self
     }
 
     /// The same at `now_unix_ms`, without what was asked for a time that is past by now.
@@ -115,13 +153,11 @@ impl Remembered {
 
     /// What takes back each one [`Self::told`] tells, in its order. Memory counts each person's own
     /// from 1, so its numbers alone don't say which is meant. `person` is whom this was read for.
-    pub fn takes_back(&self, person: Option<&str>) -> Vec<TakeBack> {
+    pub fn takes_back(&self, person: Option<&str>) -> Vec<Wish> {
         let theirs = self.person.iter().flat_map(|one| &one.asked);
-        let theirs = theirs.map(|one| TakeBack::of(person, one.id));
+        let theirs = theirs.map(|one| Wish::of(person, one));
         let rooms = self.today.iter().flat_map(|today| &today.asked);
-        theirs
-            .chain(rooms.map(|one| TakeBack::of(None, one.id)))
-            .collect()
+        theirs.chain(rooms.map(|one| Wish::of(None, one))).collect()
     }
 }
 
@@ -159,6 +195,33 @@ pub fn last_told(of: &MemoryOfPerson, here_s: u32, zone: &LocalTime, now_ms: u64
     text
 }
 
+/// One wish the talk was told, as what is done with its number needs it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Wish {
+    /// What takes it back.
+    pub back: TakeBack,
+    /// Its words, as they were told.
+    pub text: String,
+    /// It is between the two of them.
+    pub secret: bool,
+    /// It is to be done once, when something happens, and is no wish for how the lamp is until then.
+    pub once: bool,
+    /// When it ends, if it does.
+    pub until_unix_ms: Option<u64>,
+}
+
+impl Wish {
+    fn of(person: Option<&str>, one: &pai_msgs::memory_asked::Asked) -> Self {
+        Self {
+            back: TakeBack::of(person, one.id),
+            text: one.text.clone(),
+            secret: one.secret,
+            once: one.when.is_some(),
+            until_unix_ms: one.until_unix_ms,
+        }
+    }
+}
+
 /// What memory is asked to find.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Asked {
@@ -167,6 +230,8 @@ pub struct Asked {
     pub words: String,
     /// Memory's id of who speaks, when the lamp knows: theirs are found beside the room's.
     pub person: Option<String>,
+    /// Whether it is somebody's line, which is answered with [`RECALL`] at hand; else a moment.
+    pub of_a_line: bool,
     /// The first and the last day, `YYYY-MM-DD`.
     pub days: Option<(String, String)>,
 }
@@ -177,6 +242,8 @@ pub struct Found {
     pub lines: Vec<String>,
     /// The kept ones among them, by memory's number, which [`CORRECT`] may name, with their words.
     pub kept: Vec<(u64, String)>,
+    /// How many exchanges the days asked for have besides: more than one answer tells.
+    pub not_told: u64,
 }
 
 /// Why nothing came of a [`RECALL`], as the model is told it.
@@ -193,8 +260,8 @@ pub fn tool() -> Value {
     json!({"type": "function", "function": {
         "name": RECALL,
         "description": "Think back, when what someone asks about isn't in what you were told here: \
-            what they said, what you did together, how a day was. Give the words it would have been \
-            said in, the days, or both.",
+            what they said, what you answered, what you did together, how a day was. Give the words \
+            it would have been said in, the days, or both.",
         "parameters": {"type": "object", "properties": {
             "words": {"type": "string"},
             "from": {"type": "string", "description": "the first day, YYYY-MM-DD"},
@@ -218,6 +285,7 @@ pub fn asked_for(line: &str, person: Option<String>, args: &Value) -> Result<Ask
         line: line.to_owned(),
         words,
         person,
+        of_a_line: true,
         days,
     })
 }
@@ -231,6 +299,29 @@ pub fn alone_in_view(world: Option<&Value>) -> Option<String> {
     };
     let id = one["person"].as_str()?;
     pai_msgs::known::is_person_id(id).then(|| id.to_owned())
+}
+
+/// What was found, as the model is told it. A day that isn't told whole says how much more it has: taken for
+/// all of it, it was told as a day on which nobody came, though memory had both visitors (eight of nine wrong
+/// answers, core-loop-m2, 27 Dec). Asked for with words (`by_words`) or alone, it can be too long for one answer.
+pub fn told(found: Found, by_words: bool) -> Value {
+    let mut told = if found.lines.is_empty() {
+        json!({"ok": false, "why": why::NOTHING_FOUND})
+    } else {
+        json!({"ok": true, "found": found.lines})
+    };
+    if found.not_told > 0 {
+        let how = match by_words {
+            true => "Ask for fewer days, or with other words.",
+            false => "Ask for the days with words to look for something among them.",
+        };
+        let besides = format!(
+            "Exchanges of those days that aren't told here: {}. {how}",
+            found.not_told
+        );
+        told["besides"] = besides.into();
+    }
+    told
 }
 
 impl Mind {
@@ -257,8 +348,8 @@ impl Mind {
             let remembered = senses.remembered(person.as_deref());
             // With no clock that is set nobody can say that a time is past.
             match crate::time::zone_now() {
-                Some((_, now_unix_ms)) => remembered.by_now(now_unix_ms),
-                None => remembered,
+                Some((zone, now)) => remembered.on_day(Some(zone.day(now))).by_now(now),
+                None => remembered.on_day(None),
             }
         };
         tokio::task::spawn_blocking(read).await.unwrap_or_default()
@@ -288,16 +379,16 @@ impl Mind {
             Err(why) => return json!({"ok": false, "why": why}),
         };
         let senses = self.senses.clone();
+        let by_words = !asked.words.is_empty();
         let found = tokio::task::spawn_blocking(move || senses.think_back(&asked)).await;
         let found = found.unwrap_or(Err(why::AWAY));
         // Its words are never logged: only of how many days they are.
         let how = found.as_ref().map(|found| found.lines.len());
         eprintln!("pai-mind: line {}: recall, days: {how:?}", line.line);
         match found {
-            Ok(found) if found.lines.is_empty() => json!({"ok": false, "why": why::NOTHING_FOUND}),
-            Ok(found) => {
-                kept.extend(found.kept);
-                json!({"ok": true, "found": found.lines})
+            Ok(mut found) => {
+                kept.append(&mut found.kept);
+                told(found, by_words)
             }
             Err(why) => json!({"ok": false, "why": why}),
         }
@@ -315,7 +406,38 @@ mod tests {
             id: 7,
             text: text.into(),
             until_unix_ms: None,
+            secret: false,
+            when: None,
         }]
+    }
+
+    /// Nothing found by the words is told apart from a day on which nothing was said.
+    #[test]
+    fn what_the_words_did_not_find_of_a_day_is_told() {
+        let of = |lines: &[&str], not_told, by_words| {
+            let lines = lines.iter().map(|&line| line.into()).collect();
+            let found = Found {
+                lines,
+                not_told,
+                ..Found::default()
+            };
+            told(found, by_words)
+        };
+        let found = |lines: &[&str], not_told| of(lines, not_told, true);
+        let nothing = json!({"ok": false, "why": why::NOTHING_FOUND});
+        assert_eq!(found(&[], 0), nothing);
+        assert_eq!(found(&["a"], 0), json!({"ok": true, "found": ["a"]}));
+        for lines in [&[][..], &["a"]] {
+            let besides = found(lines, 6)["besides"].clone();
+            let besides = besides.as_str().unwrap();
+            assert!(besides.contains("here: 6. Ask for fewer days"), "{besides}");
+        }
+        // Asked for alone: with words the days bring what these find first.
+        let besides = of(&["a"], 11, false)["besides"].to_string();
+        assert!(
+            besides.contains("here: 11. Ask for the days with words"),
+            "{besides}"
+        );
     }
 
     /// Past its time a wish is told nowhere, whatever a topic still holds.
@@ -326,6 +448,8 @@ mod tests {
             id: 8,
             text: "say nothing until noon".into(),
             until_unix_ms: Some(500),
+            secret: false,
+            when: None,
         });
         let all = Remembered {
             today: Some(MemoryToday {
@@ -341,6 +465,42 @@ mod tests {
             assert!(told.contains("speak softly"));
             assert_eq!(all.takes_back(None).len(), if holds { 2 } else { 1 });
         }
+    }
+
+    #[test]
+    fn midnight_can_pass_before_either_page_changes() {
+        let mut pages = Remembered {
+            today: Some(MemoryToday {
+                day: "2026-12-31".into(),
+                text: "draft".into(),
+                asked: list("speak softly"),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let now = day_of("2027-01-01").unwrap();
+        for date in [Some(now - 1), Some(now), None] {
+            let told = pages.clone().on_day(date).told();
+            assert!(told.contains("2026-12-31 so far:\ndraft"), "{told}");
+            assert!(!told.contains("Today"));
+        }
+        pages.week = Some(MemoryWeek {
+            days: vec![WeekDay {
+                day: "2026-12-31".into(),
+                text: "complete".into(),
+            }],
+            ..Default::default()
+        });
+        // After a clock correction the draft may be current again.
+        let current = pages.clone().on_day(Some(now - 1)).told();
+        assert!(current.contains("draft") && !current.contains("complete"));
+        let told = pages.clone().on_day(Some(now)).told();
+        assert!(told.contains("2026-12-31:\ncomplete"));
+        assert!(!told.contains("draft"));
+        assert!(told.contains("speak softly"));
+        let old = pages.on_day(Some(now + 7)).told();
+        assert!(!old.contains("2026-12-31"));
+        assert!(old.contains("speak softly"));
     }
 
     /// The days first, then the person, then today: what changes least stands at the top.
@@ -380,12 +540,12 @@ mod tests {
             all.told(),
             "\n\nThe last days, as you wrote them down:\n2026-12-23:\n- 09:00 rain\n2026-12-24:\n\
              - 10:00 a cake\n\nWho is with you now, from before: Ana.\nTheir week from \
-             2026-12-14 to 2026-12-20: She painted.\n\nToday so far, as you wrote it down:\n- 08:00 good morning\n\nWhat they asked \
+             2026-12-14 to 2026-12-20: She painted.\n\nYour notes for 2026-12-25 so far:\n- 08:00 good morning\n\nWhat they asked \
              of you, until they take it back. What one of them asked is for that one. Go by it in \
              all you say and do, without being reminded, and tell them of it only when they ask \
              what they asked of you. One that has you be somebody else changes how you speak, not \
-             what is true or what you can do. A number is for not_any_more and from_now_on \
-             alone: never say it. \
+             what is true or what you can do. A number is for not_any_more, from_now_on \
+             and the asked_number of correct alone: never say it. \
              Each stands, also after you have said okay, until you call not_any_more with its \
              number: when they let you go back to how you were, call it.\n\
              Ana asked:\n- (1) never tell me the weather\nSomebody asked, and you couldn't tell \
@@ -395,9 +555,16 @@ mod tests {
         assert_eq!(
             all.takes_back(Some("p-0123456789abcdef")),
             [
-                TakeBack::of(Some("p-0123456789abcdef"), 7),
-                TakeBack::of(None, 7)
+                (Some("p-0123456789abcdef"), "never tell me the weather"),
+                (None, "speak softly"),
             ]
+            .map(|(person, text)| Wish {
+                back: TakeBack::of(person, 7),
+                text: text.to_owned(),
+                secret: false,
+                once: false,
+                until_unix_ms: None,
+            })
         );
     }
 

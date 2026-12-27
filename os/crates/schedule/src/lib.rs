@@ -2,6 +2,7 @@
 pub mod client;
 pub mod door;
 pub mod engine;
+mod pages;
 pub mod protocol;
 pub mod runtime;
 pub mod scene;

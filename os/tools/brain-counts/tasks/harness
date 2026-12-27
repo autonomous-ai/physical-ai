@@ -24,8 +24,11 @@ if op == "new":
     if "REFUSED" in words:
         print(json.dumps({"ok": False, "error": {"code": "SPAWN_FAILED", "message": "no"}})); sys.exit(1)
     works = float((re.search(r"WORKS([\d.]+)", words) or [0, "1"])[1])
+    answer = "Done with %s." % (token[0] if token else "it")
+    if "LONG" in words:
+        answer = "\n".join("%d. Thing %d of %s." % (n, n, token[0]) for n in range(1, 81))
     job = {"id": str(uuid.uuid4()), "name": flag("--name"), "engine": args[1], "at": time.time(), "works": works,
-           "answer": "Done with %s." % (token[0] if token else "it")}
+           "answer": answer}
     with open(job_file(job["id"]), "w") as file: json.dump(job, file)
     if "SLOWLY" in words: time.sleep(1)
     said({"ok": True, "machineId": flag("--machine"), "agent": {"id": job["id"], "name": job["name"], "engine": args[1],

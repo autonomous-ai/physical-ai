@@ -32,7 +32,7 @@ pub struct Startle {
     pub keyframes: Vec<Keyframe>,
 }
 
-/// Its name in what the lamp did (`robot/outcome`).
+/// Its name in what the lamp did (`act/progress`).
 pub const ASKED_AS: &str = "glance_at_sound";
 /// Between two frames of the move as it is asked.
 const STEP_MS: u16 = 50;
@@ -83,7 +83,6 @@ pub fn ask(clip: &Behaviour, heard_us: u64, now_us: u64) -> ActRequest {
         })),
         said_us: None,
         task: None,
-        work: None,
         piece: None,
         caller: None,
     }

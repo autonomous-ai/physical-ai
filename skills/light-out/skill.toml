@@ -1,52 +1,16 @@
-# Light out when you leave (#1677; the owner, 19 Oct 07:2x: the light dims and
-# goes out when nobody is there and comes back when you sit down, a core
-# skill). It reads the eyes' room/presence (PAI_PRESENCE=on in pai-eyes),
-# the one signal of someone at the lamp (#1673's Messages was to read it too,
-# and reads none), held 20 s by pai-skills (pai_msgs::HeldPresence), and
-# asks pai-act for the light going out: the person's own light is never touched, and it is
-# theirs again, as they kept it (PAI_LIGHT_KEEP), the moment the ask ends.
-# Written to pai-skills' schema (docs/skills.md); its defaults are in
-# docs/presence.md.
+# Light out when you leave (#1677): the light goes out slowly while nobody is there, and is the
+# person's own again as somebody comes. It never speaks or moves. When, is its `when` in
+# SKILL.md: the lamp picks it (docs/skills.md).
 needs = ["eyes", "light"]
-# A core skill (docs/skills.md, "Core and installable skills"), excluded from
-# the product pending its lamp check (install::NOT_PRODUCT_SKILLS).
-# Without the eyes' room/presence it does nothing.
+# Core, and not in the product until its lamp check (install::NOT_PRODUCT_SKILLS).
 kind = "core"
-version = "1.0.0"
+version = "1.1.0"
 
-# What it may read and use, and nothing more: whether anyone is at the lamp,
-# the voice's state, and the light. It never speaks or moves.
+# What it may read and use, and nothing more.
 [permissions]
-topics = ["room/presence", "voice/state", "memory/rules"]
 light = true
 
-[trigger]
-topic = "room/presence"
-field = "nobody_s"
-above = 599               # nobody for ten minutes: faces and voices miss a person reading face down, so longer than V1's 5-minute dim
-rearm = "ends"            # once each time nobody is there; again only after someone came back
-wait = "1h"               # the lamp speaking when the ten minutes come (a reminder into an empty room): it goes out once that ends
-
-[[while]]                 # never in the middle of a turn
-topic = "voice/state"
-field = "state"
-equals = "resting"
-
-[[while]]                 # not when asked to keep the light on (the room's rule, whoever said it)
-topic = "memory/rules"
-field = "keep_light_on"
-not_equals = true
-unknown = "holds"         # a lamp without the rules switch says nothing on memory/rules: it still goes out
-
-[quiet]                   # not at night: the night is the lamp's sleep (Expression's 23:00 to 06:00)
-from = "23:00"
-to = "06:00"
-
-[ask]
-policy = "light"
-
 [[do]]
-# Out over 30 s, like falling asleep: to the ring's ember, never dark, which
-# still shows the lamp can hear. Given back the moment someone is seen or
-# heard, or when the eyes stop looking.
-light = { out = true, over = "30s", until = "ends" }
+# Slowly, like falling asleep: to the ring's ember, never dark, which still shows the
+# lamp can hear. pai-light gives the person's light back as somebody comes.
+light = { out = true, until = "someone" }

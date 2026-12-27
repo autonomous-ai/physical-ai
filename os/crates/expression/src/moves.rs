@@ -18,12 +18,17 @@
 //! program did has had its move.
 use crate::gesture::Move;
 use pai_bus::{Bus, Subscriber};
-use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, Felt, FeltStrength, StepAction};
-use std::{io, time::Duration};
+use pai_msgs::{
+    ActFrom, ActLibrary, ActNow, ActRequest, ActionKind, Felt, FeltStrength, StepAction,
+};
+use std::{collections::BTreeSet, io, time::Duration};
 
-/// Whether the head is free, as `pai-act` says it (`act/now`).
+/// What `pai-act` says of the head: whether it is free (`act/now`), and which acts there are
+/// (`act/library`).
 pub struct Head {
     acts: Subscriber,
+    library: Subscriber,
+    names: BTreeSet<String>,
     /// When it was last told, and whether nothing had the head then or waited for it.
     told: Option<(u64, bool)>,
 }
@@ -32,6 +37,8 @@ impl Head {
     pub fn on(bus: &Bus) -> io::Result<Self> {
         Ok(Self {
             acts: bus.subscribe_typed(ActNow::TOPIC, "expression", ActNow::TYPE)?,
+            library: bus.subscribe_typed(ActLibrary::TOPIC, "expression", ActLibrary::TYPE)?,
+            names: BTreeSet::new(),
             told: None,
         })
     }
@@ -44,9 +51,21 @@ impl Head {
                 self.told = Some((now_us, free));
             }
         }
+        while let Ok(Some(message)) = self.library.recv(Duration::ZERO) {
+            if let Ok(library) = message.parse::<ActLibrary>()
+                && library.check().is_ok()
+            {
+                self.names = library.acts.into_iter().map(|act| act.name).collect();
+            }
+        }
         self.told.is_some_and(|(at_us, free)| {
             free && Duration::from_micros(now_us.saturating_sub(at_us)) <= ActNow::LASTS
         })
+    }
+
+    /// Whether `pai-act` has an act of that name, by the newest list it said. None before one came.
+    pub fn has(&self, name: &str) -> bool {
+        self.names.contains(name)
     }
 }
 
@@ -61,14 +80,22 @@ pub struct Moves {
 impl Moves {
     /// The move to ask at `now_us`, if one is due. `may`: the head may begin to show the
     /// feeling (`glow::May::begin`) and is free ([`Head::free`]).
-    pub fn step(&mut self, now_us: u64, felt: Option<&Felt>, may: bool) -> Option<ActRequest> {
+    /// `has`: whether there is an act of that name ([`Head::has`]). With none that shows it, the feeling
+    /// has its posture and its light alone.
+    pub fn step(
+        &mut self,
+        now_us: u64,
+        felt: Option<&Felt>,
+        may: bool,
+        has: impl Fn(&str) -> bool,
+    ) -> Option<ActRequest> {
         let from_us = *self.from_us.get_or_insert(now_us);
         let felt = felt?;
         let dials = felt.dials();
         let near = match felt.strength {
             FeltStrength::Small => return None,
-            FeltStrength::Medium => crate::gesture::nearest_at_medium(dials),
-            FeltStrength::Big => crate::gesture::nearest(dials)
+            FeltStrength::Medium => crate::gesture::nearest_at_medium_there(dials, has),
+            FeltStrength::Big => crate::gesture::nearest_there(dials, has)
                 .into_iter()
                 .map(Move::whole)
                 .collect(),
@@ -83,7 +110,6 @@ impl Moves {
             .find(|gesture| Some(gesture.name) != self.played);
         let gesture = *other.or(near.first())?;
         self.played = Some(gesture.name);
-        let look = pai_body::clips::look(gesture.name, None).is_some();
         let made = [("size", gesture.size), ("speed", gesture.speed)];
         let made = made.into_iter().filter(|(_, by)| *by != 1.0);
         Some(ActRequest {
@@ -93,11 +119,7 @@ impl Moves {
             asked_by: None,
             from: ActFrom::Expression,
             action: StepAction {
-                kind: if look {
-                    ActionKind::Body
-                } else {
-                    ActionKind::Act
-                },
+                kind: ActionKind::Act,
                 what: gesture.name.to_owned(),
                 args: made.map(|(arg, by)| (arg.to_owned(), by.into())).collect(),
                 answers: None,
@@ -109,7 +131,6 @@ impl Moves {
             said_us: None,
             caller: None,
             task: None,
-            work: None,
             piece: None,
         })
     }
@@ -141,7 +162,7 @@ mod tests {
     ) -> Vec<(u64, ActRequest)> {
         (from..to)
             .step_by(20_000)
-            .filter_map(|now| Some((now, moves.step(now, Some(felt), may)?)))
+            .filter_map(|now| Some((now, moves.step(now, Some(felt), may, |_| true)?)))
             .collect()
     }
 
@@ -150,7 +171,7 @@ mod tests {
         for (kind, name) in FeltKind::NAMED {
             for strength in [FeltStrength::Small, FeltStrength::Medium, FeltStrength::Big] {
                 let mut moves = Moves::default();
-                moves.step(S, None, true);
+                moves.step(S, None, true, |_| true);
                 let asks = run(
                     &mut moves,
                     2 * S,
@@ -223,7 +244,7 @@ mod tests {
     #[test]
     fn the_same_feeling_again_is_not_the_same_gesture() {
         let mut moves = Moves::default();
-        moves.step(S, None, true);
+        moves.step(S, None, true, |_| true);
         let played: Vec<_> = (1..7)
             .map(|time| {
                 let since = time * 10 * S;
@@ -236,33 +257,13 @@ mod tests {
         assert!(played.windows(2).all(|two| two[0] != two[1]), "{played:?}");
     }
 
-    /// The moves the body has itself are far enough to be seen; the drawn acts' files are measured in
-    /// `sdk/python/tests/test_acts.py`.
-    #[test]
-    fn the_bodys_own_moves_for_a_feeling_can_be_seen() {
-        let least = crate::feeling::SEEN.to_degrees() as f32;
-        let own = crate::gesture::names().filter_map(|name| {
-            pai_body::clips::look(name, None).or_else(|| pai_body::felt_moves::played(name))
-        });
-        let mut seen = Vec::new();
-        for clip in own {
-            let counts = clip.frames.iter().flatten().map(|to| to.unsigned_abs());
-            let degrees = f32::from(counts.max().unwrap()) * 360.0 / 4_096.0;
-            assert!(degrees > least, "{}: {degrees:.1} degrees", clip.name);
-            seen.push(clip.name);
-        }
-        for name in ["recoil", "shrink", "hide"] {
-            assert!(seen.contains(&name), "{name} of {seen:?}");
-        }
-    }
-
     /// Begun while the lamp speaks or is held, it waits for the head; begun before this program
     /// started, or said by a writer that doesn't say when, it is left.
     #[test]
     fn it_waits_for_the_head_and_a_restart_plays_nothing_again() {
         let glad = felt(FeltKind::Happy, FeltStrength::Big, 2 * S);
         let mut moves = Moves::default();
-        moves.step(S, None, true);
+        moves.step(S, None, true, |_| true);
         assert!(run(&mut moves, 2 * S, 8 * S, &glad, false).is_empty());
         assert_eq!(run(&mut moves, 8 * S, 20 * S, &glad, true)[0].0, 8 * S);
         assert!(run(&mut Moves::default(), 3 * S, 20 * S, &glad, true).is_empty());
@@ -271,7 +272,7 @@ mod tests {
             ..glad
         };
         let mut moves = Moves::default();
-        moves.step(S, None, true);
+        moves.step(S, None, true, |_| true);
         assert!(run(&mut moves, 2 * S, 20 * S, &undated, true).is_empty());
     }
 }

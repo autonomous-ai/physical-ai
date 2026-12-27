@@ -77,8 +77,12 @@ impl Record {
         };
         let (own, ask) = (line["own"].as_str(), line["ask"].as_str());
         let elsewhere = match own {
-            Some(own) => own == "care",
-            None => line["source"] == "reply" || ask.is_some_and(|ask| ask.starts_with("d-")),
+            Some("care") => true,
+            // A reminder names the purpose of the line. The mind can still have written its words.
+            None | Some("reminder") => {
+                line["source"] == "reply" || ask.is_some_and(|ask| ask.starts_with("d-"))
+            }
+            Some(_) => false,
         };
         let id = ask.or(line["answers"].as_str()).unwrap_or("voice");
         let words = if elsewhere {
@@ -99,7 +103,7 @@ impl Record {
                 "light": request["light"], "pattern": request["pattern"],
                 "drawn": !request["pixels"].is_null(), "source": request["claim"]["source"],
                 "priority": request["claim"]["priority"], "cause": request["cause"],
-                "ask": request["id"],
+                "ask": request["id"], "chosen": show["chosen"],
             })
         });
         let shown = json!({"person": show["person"], "person_at_ms": show["person_at_ms"],
@@ -163,6 +167,16 @@ mod tests {
             (
                 json!({"text": "b", "by": "lamp", "source": "exact", "ask": "d-1-2-s1"}),
                 "d-1-2-s1",
+                None,
+            ),
+            (
+                json!({"text":"tea", "by":"lamp", "source":"exact", "own":"reminder", "ask":"d-1-2-s1"}),
+                "d-1-2-s1",
+                None,
+            ),
+            (
+                json!({"text":"tea", "by":"lamp", "source":"reply", "own":"reminder", "ask":"due-1"}),
+                "due-1",
                 None,
             ),
             (

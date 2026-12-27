@@ -37,6 +37,11 @@ use std::{
 /// A task's text, at most (`engine::MAX_PROMPT_BYTES`): #7245, 18 Nov:
 /// 3,000, the user's call, room for the make's reading list (2,000 before).
 pub const MAX_PROMPT_BYTES: usize = 3000;
+
+/// The engine has already checked the person's words before adding a skill
+/// page, the occasion and the pane header. They travel together in one argv
+/// entry. Linux MAX_ARG_STRLEN is 32 pages including the terminating NUL.
+pub(crate) const HANDOVER_BYTES: usize = 32 * 4096 - 1;
 /// The most a task takes in a request line once JSON-escaped (P3 on #3239):
 /// a control character escapes to 6 bytes, so 3,000 of them would overflow
 /// the 8,192-byte line. Twice the raw bound, so that quotes, backslashes,
@@ -1091,6 +1096,10 @@ impl Target {
 
 impl Launch {
     pub fn validate(&self) -> Result<(), String> {
+        self.validate_with_limit(MAX_PROMPT_BYTES)
+    }
+
+    pub(crate) fn validate_with_limit(&self, limit: usize) -> Result<(), String> {
         self.target.validate()?;
         if !token(&self.name, 80) || !self.name.as_bytes()[0].is_ascii_alphanumeric() {
             return Err("invalid_name".into());
@@ -1098,7 +1107,7 @@ impl Launch {
         // The pinned --task parser refuses a value beginning with --. Do not
         // rewrite the task or silently select another CLI permission mode.
         if self.prompt.trim().is_empty()
-            || self.prompt.len() > MAX_PROMPT_BYTES
+            || self.prompt.len() > limit
             || self.prompt.starts_with("--")
             || self.prompt.contains('\0')
         {
@@ -1266,7 +1275,9 @@ pub struct Cli {
     config: CliConfig,
     caller_session: String,
     operation: Mutex<()>,
-    poisoned: AtomicBool,
+    /// Calls whose cleanup exceeded its budget. A watch and a status
+    /// read can finish independently, so retain every unfinished child.
+    unfinished: Mutex<Vec<OwnedChild>>,
     /// The program's identity each call checks; a stable new one from
     /// lamp-update's install is followed ([`follow_executable`], #11288).
     executable: Mutex<ExecutableIdentity>,
@@ -1483,7 +1494,7 @@ impl Cli {
             config,
             caller_session,
             operation: Mutex::new(()),
-            poisoned: AtomicBool::new(false),
+            unfinished: Mutex::default(),
             executable: Mutex::new(executable),
             folders,
             resume: std::sync::OnceLock::new(),
@@ -1526,9 +1537,17 @@ impl Cli {
     /// the launch can close it (a skill's run, #7171). `None` for any other
     /// outcome, or a reply naming no agent of that name.
     pub fn launch_naming(&self, launch: &Launch) -> (LaunchOutcome, Option<String>) {
+        self.launch_with_limit(launch, MAX_PROMPT_BYTES)
+    }
+
+    pub(crate) fn launch_prepared(&self, launch: &Launch) -> LaunchOutcome {
+        self.launch_with_limit(launch, HANDOVER_BYTES).0
+    }
+
+    fn launch_with_limit(&self, launch: &Launch, limit: usize) -> (LaunchOutcome, Option<String>) {
         let began = Instant::now();
         let mut seen = Seen::default();
-        let outcome = self.launch_seen(launch, &mut seen);
+        let outcome = self.launch_seen(launch, &mut seen, limit);
         self.index_launched(launch, &outcome);
         let line = dispatch_line(launch, &outcome, &seen, began.elapsed());
         eprintln!("{line}");
@@ -1542,9 +1561,9 @@ impl Cli {
         (outcome, named)
     }
 
-    fn launch_seen(&self, launch: &Launch, seen: &mut Seen) -> LaunchOutcome {
+    fn launch_seen(&self, launch: &Launch, seen: &mut Seen, limit: usize) -> LaunchOutcome {
         let not_sent = |code: &str| LaunchOutcome::NotSent { code: code.into() };
-        if let Err(code) = launch.validate() {
+        if let Err(code) = launch.validate_with_limit(limit) {
             return not_sent(&code);
         }
         // A session named with the switch off: never a new one in its place.
@@ -2188,7 +2207,7 @@ impl Cli {
             return Typed::NotSent("invalid_agent".into());
         }
         if words.trim().is_empty()
-            || words.len() > MAX_PROMPT_BYTES
+            || words.len() > HANDOVER_BYTES
             || words.starts_with("--")
             || words.contains('\0')
         {
@@ -2328,7 +2347,7 @@ impl Cli {
             return Took::NotSent("invalid_name".into());
         }
         if words.trim().is_empty()
-            || words.len() > MAX_PROMPT_BYTES
+            || words.len() > HANDOVER_BYTES
             || words.starts_with("--")
             || words.contains('\0')
         {
@@ -4081,7 +4100,7 @@ impl Cli {
         &self,
         method: crate::sign_in::Method,
     ) -> Result<Box<dyn crate::sign_in::Link>, String> {
-        if self.poisoned.load(Ordering::Acquire) {
+        if !self.cleanup_complete() {
             return Err("cleanup_incomplete".into());
         }
         if !self.executable_current() {
@@ -4303,6 +4322,16 @@ impl Cli {
         result
     }
 
+    /// A new call may observe an exit or pipe EOF that came after the
+    /// previous call returned. Never signal the old process group again.
+    fn cleanup_complete(&self) -> bool {
+        let Ok(mut unfinished) = self.unfinished.lock() else {
+            return false;
+        };
+        unfinished.retain_mut(|child| !child.collected());
+        unfinished.is_empty()
+    }
+
     fn run_once(
         &self,
         args: &[OsString],
@@ -4312,7 +4341,7 @@ impl Cli {
         sink: Option<&mut LineSink<'_>>,
     ) -> Result<Reply, RunError> {
         let error = |code, spawned| RunError { code, spawned };
-        if self.poisoned.load(Ordering::Acquire) {
+        if !self.cleanup_complete() {
             return Err(error("cleanup_incomplete", false));
         }
         if self.cancelled(also) {
@@ -4345,7 +4374,10 @@ impl Cli {
         let mut owned = OwnedChild::new(child);
         let result = self.capture(&mut owned, deadline, stdout_limit, also, sink);
         if !owned.finish() {
-            self.poisoned.store(true, Ordering::Release);
+            self.unfinished
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(owned);
             return Err(error("cleanup_incomplete", true));
         }
         result.map_err(|code| error(code, true))
@@ -4415,7 +4447,7 @@ impl Cli {
             }
             if let Some((at, code)) = exit {
                 if stdout_done && stderr_done {
-                    owned.exited_with_closed_pipes = true;
+                    owned.closed_pipes = true;
                     let stdout = if sink.is_some() {
                         std::mem::take(&mut last_line)
                     } else {
@@ -4532,8 +4564,8 @@ impl PipeTail {
 struct OwnedChild {
     child: Child,
     pid: Pid,
-    cleaned: bool,
-    exited_with_closed_pipes: bool,
+    group_signal: Option<rustix::io::Result<()>>,
+    closed_pipes: bool,
     tail: Option<PipeTail>,
 }
 impl OwnedChild {
@@ -4542,57 +4574,50 @@ impl OwnedChild {
         Self {
             child,
             pid,
-            cleaned: false,
-            exited_with_closed_pipes: false,
+            group_signal: None,
+            closed_pipes: false,
             tail: None,
         }
     }
     fn finish(&mut self) -> bool {
-        if self.cleaned {
-            return true;
-        }
         // NOWAIT above reserves the child PID until this group signal: a
         // reaped PID must not be reused as an unrelated process-group target.
-        let group = kill_process_group(self.pid, Signal::KILL);
-        let _ = self.child.kill();
+        if self.group_signal.is_none() {
+            self.group_signal = Some(kill_process_group(self.pid, Signal::KILL));
+            let _ = self.child.kill();
+        }
         let until = Instant::now() + REAP_LIMIT;
-        let mut reaped = false;
-        let mut pipes_closed = self.exited_with_closed_pipes;
         loop {
-            if !reaped {
-                match self.child.try_wait() {
-                    Ok(Some(_)) => reaped = true,
-                    Ok(None) => {}
-                    Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                    Err(_) => break,
-                }
-            }
-            if let Some(tail) = &mut self.tail {
-                pipes_closed = tail.drain_once();
-            }
-            if reaped && pipes_closed {
-                break;
+            if self.collected() {
+                return true;
             }
             if Instant::now() >= until {
-                break;
+                return false;
             }
             thread::sleep(Duration::from_millis(1));
         }
-        self.exited_with_closed_pipes = reaped && pipes_closed;
-        self.cleaned = true;
+    }
+
+    fn collected(&mut self) -> bool {
+        // Child caches a reaped status. Only the original nonblocking
+        // pipes can establish EOF, even when a different process held them.
+        if let Some(tail) = &mut self.tail {
+            self.closed_pipes = tail.drain_once();
+        }
+        if !matches!(self.child.try_wait(), Ok(Some(_))) || !self.closed_pipes {
+            return false;
+        }
         // Darwin's killpg1 skips zombies and returns EPERM when a group has
-        // no live members. Accept that case only after observing exit and
-        // both pipe EOFs; a live or pipe-holding child still fails closed.
-        let group_stopped = matches!(group, Ok(()) | Err(rustix::io::Errno::SRCH))
-            || (cfg!(target_os = "macos")
-                && self.exited_with_closed_pipes
-                && group == Err(rustix::io::Errno::PERM));
-        reaped && pipes_closed && group_stopped
+        // no live members. Accept that case only after exit and both EOFs.
+        matches!(
+            self.group_signal,
+            Some(Ok(()) | Err(rustix::io::Errno::SRCH))
+        ) || (cfg!(target_os = "macos") && self.group_signal == Some(Err(rustix::io::Errno::PERM)))
     }
 }
 impl Drop for OwnedChild {
     fn drop(&mut self) {
-        if !self.cleaned {
+        if self.group_signal.is_none() {
             let _ = self.finish();
         }
     }

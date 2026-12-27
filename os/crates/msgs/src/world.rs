@@ -59,8 +59,9 @@ pub struct WorldState {
     /// A person's line is being heard now, or ended within the last 2 s.
     pub someone_talking: bool,
     pub talking_to: TalkingTo,
-    /// Voices heard in the last 60 s, as far as can be told: 0 none, 1 one,
-    /// 2 two or more, which nothing tells since the old voice went.
+    /// Whether a line was said aloud in the last 60 s: 0 or 1. 2 was "two
+    /// voices or more", which nothing tells since the old voice went
+    /// (contract 0.290): who said a line stands with the line.
     pub voices_recent: u8,
     /// How long ago the lamp's newest words ended. Absent until it has
     /// spoken since pai-world began.
@@ -71,8 +72,8 @@ pub struct WorldState {
     /// A turn is under way, the 20 s window after the lamp's words is open,
     /// or a call was let out within its 15 s carry.
     pub conversation_open: bool,
-    /// What is left of the 20 s window after the lamp's newest words, as
-    /// pai-voice runs it under `PAI_SIMPLE_CALL`: after answers and after
+    /// What is left of the 20 s window after the lamp's newest words:
+    /// after answers and after
     /// the lamp's own reminders alike. 0 when shut.
     pub window_left_ms: u32,
     /// Agent tasks working, starting or installing now.
@@ -101,8 +102,8 @@ impl WorldState {
     pub const EVERY: Duration = Duration::from_secs(1);
     /// A snapshot means nothing this long after it was made: three periods.
     pub const LASTS: Duration = Duration::from_secs(3);
-    /// The voice's follow-on window (`crates/voice/src/follows_on.rs`,
-    /// `WITHIN_US`).
+    /// The window after the lamp's words, as `pai-mind` judges a line by it
+    /// (`WINDOW_US` in `crates/mind/src/call.rs`).
     pub const WINDOW_MS: u32 = 20_000;
 
     /// The newest replaces the one before, once a second, each good for

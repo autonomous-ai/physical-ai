@@ -702,8 +702,14 @@ mod tests {
 
     #[test]
     fn latest_gaze_is_one_observation_and_null_is_a_real_release() {
+        // An aim is good for a quarter of a second. On the machine's own clock a test that stood still for longer
+        // found it too old, and rightly: here time goes on only where the test says so.
+        static NOW_MS: AtomicU64 = AtomicU64::new(9_000);
         let root = Scratch::new();
-        let bus = Bus::new(&root.0).unwrap();
+        let bus = Bus::new(&root.0).unwrap().clocks(
+            || NOW_MS.load(Ordering::Relaxed),
+            || NOW_MS.load(Ordering::Relaxed) * 1_000,
+        );
         let mut input = fixture(
             &bus,
             Targets::gaze(&bus).unwrap(),
@@ -745,9 +751,9 @@ mod tests {
         assert!(aimed.age.is_some_and(|age| age >= said), "{aimed:?}");
         // What it waited in the queue is part of its picture's age.
         eyes.publish_json(6, &aged).unwrap();
-        std::thread::sleep(Duration::from_millis(40));
+        NOW_MS.fetch_add(40, Ordering::Relaxed);
         let age = input.newest().and_then(|aimed| aimed.age).expect("an age");
-        assert!(age >= said + Duration::from_millis(39), "{age:?}");
+        assert_eq!(age, said + Duration::from_millis(40));
         // There, and the head isn't to follow them.
         assert!(!aimed.let_go);
         aged["let_go"] = json!(true);

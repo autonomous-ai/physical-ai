@@ -589,9 +589,15 @@ fn a_working_bus_that_fails_stays_failed_until_publication_really_recovers() {
 
     // Keep the old publisher's tree for inspection while its configured root
     // becomes a file. This exercises failure of an already-used Publisher.
+    // The file lies ready, and what the publisher made again in between goes aside too.
     let bus = scratch.path("b");
-    fs::rename(&bus, scratch.path("old-b")).unwrap();
-    fs::write(&bus, b"synthetic sustained bus obstruction").unwrap();
+    let obstruction = scratch.path("obstruction");
+    fs::write(&obstruction, b"synthetic sustained bus obstruction").unwrap();
+    let obstructed = (0..100).any(|n| {
+        fs::rename(&bus, scratch.path(&format!("old-b-{n}"))).unwrap();
+        fs::rename(&obstruction, &bus).is_ok()
+    });
+    assert!(obstructed, "the publisher made its folder again each time");
     ok(
         &scratch,
         json!({"op":"remember","at_unix_ms":now(),"text":"synthetic note while reporting is broken"}),

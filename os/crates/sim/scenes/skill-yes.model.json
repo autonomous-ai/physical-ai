@@ -1,0 +1,19 @@
+{
+  "model": "lamp-talk",
+  "turns": [
+    {"when": "what is due:", "again": true, "first_ms": 200, "say": "no"},
+    {"when": "somebody gave you a photo of the person", "again": true, "first_ms": 400, "every_ms": 20, "say": "Somebody gave me a photo of you, as Lan. Shall I remember you?"},
+    {"when": "they said next: \"hey lamp, yes, please remember me", "again": true, "first_ms": 300, "say": "yes"},
+    {"when": "yes, please remember me", "first_ms": 400, "every_ms": 20, "say": "I'll remember you."},
+    {"role": "tool", "first_ms": 300, "say": "Nice to meet you, Lan."},
+    {"when": "start the photo booth", "first_ms": 400, "calls": [{"name": "photo_booth", "arguments": {}}]},
+    {"role": "tool", "first_ms": 300, "every_ms": 20, "say": "It uses my camera and changes my light. May it?"},
+    {"when": "they said next: \"hey lamp, yes, that is fine", "again": true, "first_ms": 300, "say": "yes"},
+    {"when": "what will be done: ", "again": true, "first_ms": 300, "say": "no"},
+    {"when": "yes, that is fine", "first_ms": 400, "every_ms": 20, "say": "Okay."},
+    {"role": "tool", "first_ms": 300, "every_ms": 20, "say": "Smile!"},
+    {"when": "one more photo please", "first_ms": 400, "calls": [{"name": "photo_booth", "arguments": {}}]},
+    {"role": "tool", "first_ms": 300, "every_ms": 20, "say": "Smile again!"},
+    {"again": true, "first_ms": 400, "every_ms": 20, "say": "Okay."}
+  ]
+}

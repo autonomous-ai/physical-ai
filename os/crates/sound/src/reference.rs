@@ -1,9 +1,10 @@
 //! What the speaker played, beside what the microphone heard: one block of the one for each block of the other, so
 //! that the canceller can take it out. The two devices have clocks of their own; `pai_audio::drift` follows the
-//! difference, as it does in the old voice, whose numbers these are (`tests/as_today.rs`).
+//! difference, as it did in the old voice, whose numbers these are (`tests/as_it_was.rs`).
 use pai_audio::{
-    CAPTURE_RATE, EchoProcessor, RENDER_RATE, RENDER_SAMPLES, Result,
+    CAPTURE_RATE, CAPTURE_SAMPLES, EchoProcessor, RENDER_RATE, RENDER_SAMPLES, Result,
     drift::{CAPACITY_FRAMES, Controller, Resampler, TARGET_FRAMES},
+    duplex::Hearing,
 };
 use std::collections::VecDeque;
 
@@ -90,6 +91,7 @@ impl Reference {
         self.rate.hold();
         self.ring.set_ppm(self.rate.ppm());
         echo.reset();
+        echo.read_at(self.rate.ppm());
         self.begun += 1;
         true
     }
@@ -124,7 +126,16 @@ impl Reference {
         let owed = since.min(SINCE_US) as f64 * f64::from(RENDER_RATE) / 1e6;
         let ppm = self.rate.observe(self.ring.unread() as f64 + owed);
         self.ring.set_ppm(ppm);
+        echo.read_at(ppm);
         Ok(Some(late as u16))
+    }
+
+    /// Whether nothing of the lamp's can still be in the room at `now_us`: there is no speaker, or what it took last has
+    /// long been played, and rung out.
+    pub fn silent(&self, now_us: u64) -> bool {
+        let blocks = usize::from(Hearing::EVALUATED.clear_after_blocks);
+        let rings = (blocks * CAPTURE_SAMPLES) as u64 * 1_000_000 / u64::from(CAPTURE_RATE);
+        now_us.saturating_sub(self.at_us) >= CARD_HOLDS_US + rings
     }
 
     /// How much faster the speaker's clock is than the microphone's, as far as it is learned.
@@ -136,8 +147,6 @@ impl Reference {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pai_audio::CAPTURE_SAMPLES;
-    use pai_audio::duplex::own;
 
     /// The lamp talks for eight seconds, on a clock 157 ppm faster than the microphone's, and is heard 60 ms later.
     /// Half way the card runs dry and starts again, as after a stall.
@@ -186,7 +195,7 @@ mod tests {
             let heard = heard.try_into().unwrap();
             let late = reference.step(0, now, &mut echo).unwrap();
             let left = echo.capture(&heard, late.expect("it knows")).unwrap();
-            told.push((heard, left, echo.evidence().as_ref().and_then(own)));
+            told.push((heard, left, echo.whose()));
         }
         assert_eq!(reference.begun, 2);
         // Never said to be somebody else's: not at the start either, nor while the room rings with what it played before
@@ -207,12 +216,14 @@ mod tests {
         }
     }
 
-    /// With no speaker, or one that stopped telling, nothing is known, and it says so.
+    /// With no speaker, or one that stopped telling, nothing is known, and it says so. What it took last may ring for a
+    /// moment yet; then nothing in the room is the lamp's.
     #[test]
     fn a_speaker_that_says_nothing_is_not_known() {
         let mut reference = Reference::default();
         let mut echo = EchoProcessor::new(false);
         assert_eq!(reference.step(0, 1_000_000, &mut echo).unwrap(), None);
+        assert!(reference.silent(1_000_000));
         reference.from_card(FromCard::Starts);
         for _ in 0..2 {
             reference.from_card(FromCard::Took {
@@ -223,5 +234,7 @@ mod tests {
         }
         assert!(reference.step(0, 1_005_000, &mut echo).unwrap().is_some());
         assert_eq!(reference.step(0, 1_050_000, &mut echo).unwrap(), None);
+        assert!(!reference.silent(1_050_000) && !reference.silent(1_330_000));
+        assert!(reference.silent(1_340_000));
     }
 }

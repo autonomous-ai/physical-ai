@@ -15,11 +15,11 @@ pub(crate) fn coach() -> AppsTools {
     .unwrap()
 }
 
-/// The apps, played: one answer for every call, and the calls asked.
+/// The apps, played: one answer for every call, and the calls asked, each with its line first.
 pub(crate) struct Played {
     pub running: Vec<AppsTools>,
     pub answer: Result<Value, String>,
-    pub asked: Mutex<Vec<(String, String, Value)>>,
+    pub asked: Mutex<Vec<([String; 3], Value)>>,
     pub phrases: Vec<AppsTriggers>,
     pub helps: Vec<AppsHelp>,
     /// Whether a start is taken, and each one asked: its line, app and phrase.
@@ -31,11 +31,9 @@ impl Apps for Played {
     fn running(&self) -> Vec<AppsTools> {
         self.running.clone()
     }
-    fn call(&self, app: &str, tool: &str, args: Value) -> Result<Value, String> {
-        self.asked
-            .lock()
-            .unwrap()
-            .push((app.to_owned(), tool.to_owned(), args));
+    fn call(&self, line: &str, app: &str, tool: &str, args: Value) -> Result<Value, String> {
+        let asked = ([line, app, tool].map(String::from), args);
+        self.asked.lock().unwrap().push(asked);
         self.answer.clone()
     }
     fn phrases(&self) -> Vec<AppsTriggers> {
@@ -127,7 +125,7 @@ fn the_app_running_longest_keeps_its_place() {
 fn a_call_that_does_not_fit_its_schema_never_reaches_the_app() {
     let apps = played(Ok(json!({})));
     let one = &offered_now(&apps.running, "")[0];
-    let (asked, told) = call(&apps, &Mutex::default(), one, &json!({"days": 9}));
+    let (asked, told) = call(&apps, &Mutex::default(), "l-1", one, &json!({"days": 9}));
     assert!(!asked);
     assert_eq!(told["ok"], false, "{told}");
     assert!(told["why"].as_str().unwrap().contains("days"), "{told}");
@@ -144,13 +142,12 @@ fn an_answer_is_told_as_data_and_names_the_next_tools() {
     })));
     let named = Mutex::default();
     let one = &offered_now(&apps.running, "")[0];
-    let (asked, told) = call(&apps, &named, one, &json!({"days": 3}));
+    let (asked, told) = call(&apps, &named, "l-1", one, &json!({"days": 3}));
     assert!(asked);
     assert_eq!(
         apps.asked.lock().unwrap()[0],
         (
-            "gym-coach".to_owned(),
-            "set_plan".to_owned(),
+            ["l-1", "gym-coach", "set_plan"].map(String::from),
             json!({"days": 3})
         )
     );
@@ -173,13 +170,58 @@ fn an_answer_is_told_as_data_and_names_the_next_tools() {
     assert_eq!(offered(&[again], &named, "", &[]).len(), 2);
 }
 
+/// The call still succeeded. A missing field must not look like the whole answer.
+#[test]
+fn a_successful_app_call_can_have_an_incomplete_answer() {
+    let one = &offered_now(&[coach()], "")[1];
+    let told = |result| {
+        let apps = played(Ok(result));
+        let (asked, told) = call(&apps, &Mutex::default(), "l-1", one, &json!({}));
+        assert!(asked);
+        assert_eq!(told["ok"], true);
+        told
+    };
+    let mixed = told(json!({"note": "", "n": 3, "next": "n".repeat(121),
+        "jobs": [{"name": "é".repeat(201)}], "deep": {"a": {"b": {"c": [5]}}}}));
+    assert_eq!(
+        mixed["left_out"],
+        json!({"jobs[0].name":"over 200 characters",
+        "next":"over 120 characters", "deep.a.b.c":"deeper than 4 levels"})
+    );
+    assert_eq!(mixed["result"]["n"], 3);
+    for (sent, kept) in [
+        (json!({"answer": "é".repeat(201)}), json!({})),
+        (json!({"n": 3, "next": "n".repeat(121)}), json!({"n": 3})),
+        (json!({"a": [1, "https://x.io", 2]}), json!({"a": [1, 2]})),
+        (
+            json!({"a": {"b": {"c": {"d": {"e": 1}}}}}),
+            json!({"a": {"b": {"c": {}}}}),
+        ),
+        (json!({"Bad Key": 3}), json!({})),
+    ] {
+        let reply = told(sent);
+        assert_eq!(reply["result"], kept);
+        assert_eq!(reply["left_out"].as_object().unwrap().len(), 1, "{reply}");
+    }
+    for sent in [
+        json!({}),
+        json!({"n": 3, "note": ""}),
+        json!({"tools": ["get_progress"]}),
+        json!({"answer": "é".repeat(200), "next": "n".repeat(120)}),
+        json!({"a": [1, 2], "answer": "yes https://x.io"}),
+    ] {
+        let reply = told(sent);
+        assert!(reply.get("left_out").is_none(), "{reply}");
+    }
+}
+
 /// The lamp's word for a call with no answer, and an app's own error line, are told apart.
 #[test]
 fn a_call_with_no_answer_is_told_in_the_lamps_words() {
     let one = &offered_now(&[coach()], "")[1];
     let told = |word: &str| {
         let apps = played(Err(word.to_owned()));
-        call(&apps, &Mutex::default(), one, &json!({})).1
+        call(&apps, &Mutex::default(), "l-1", one, &json!({})).1
     };
     let late = told("timeout");
     assert_eq!(
@@ -228,6 +270,7 @@ fn on_the_bus_a_call_is_answered_by_its_own_id() {
                 .expect("a call");
             let call: AppCall = message.parse().unwrap();
             call.check().unwrap();
+            assert_eq!(call.line, Some(format!("l-{days}")));
             assert_eq!(call.args, json!({"days": days}));
             for (id, days) in [("app-1-1-1".to_owned(), 7), (call.call.clone(), days)] {
                 let answer = AppCalled {
@@ -245,7 +288,8 @@ fn on_the_bus_a_call_is_answered_by_its_own_id() {
         ids
     });
     for days in 1..=2 {
-        let answer = apps.call("gym-coach", "set_plan", json!({"days": days}));
+        let line = format!("l-{days}");
+        let answer = apps.call(&line, "gym-coach", "set_plan", json!({"days": days}));
         assert_eq!(answer, Ok(json!({"days": days})));
     }
     let ids = control.join().unwrap();

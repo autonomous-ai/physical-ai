@@ -2,8 +2,12 @@
 
 `pai-learn` keeps short lists in plain sentences of what the lamp has learned about the people it
 talks with. It reads the talk from `pai-memory`, asks a model, and gives the lists back to
-`pai-memory` to keep. Off `world/state`'s `happened`, the one list `pai-world` keeps of what just
-happened, it takes one thing: that somebody was heard, so it can wait for a quiet.
+`pai-memory` to keep. The list and the night use `conversation_open` in `world/state`.
+`pai-world` keeps the conversation open through a call, an answer and a follow-up
+([0.318](contract/0.318.md)). A radio or people talking among themselves can
+keep making sound after it closes. Their words in `happened` play no part in scheduling.
+The reader wakes on `world/state` or `gate/senses`. It waits for a valid world update at
+startup and again if the last one becomes unreadable or expires (`WorldState::LASTS`).
 
 What a person did just after one of the lamp's acts is told to the thinking itself, in order
 (`pai-thought`); the notes this program made of it are gone (contract 0.181).
@@ -27,8 +31,9 @@ things, their days, and what they like and don't like from the lamp. Its whole c
 "read what's new, write the list", so another engine (Mem0, for one) can take its place.
 
 **On the lamp** (contract 0.100), a thread of its own
-makes the list. It runs after 60 s with no line heard (any `hearing/line`), at
-most once every 5 minutes, and once at the start, so it never holds up a reply:
+makes the list. Every 5 seconds it checks whether the conversation is closed.
+It starts a round on the first eligible check and at most once every 5 minutes after that.
+A check during a conversation leaves the round due.
 - **One list for each known speaker.** Memory identifies the speaker even for a line stored with the room.
   The learner uses `said_by` to find personal ids and `said_after` with that id to read just their lines.
   No speaker means no list entry. Today's events stay in the journal. The old room list stays on disk.
@@ -50,9 +55,12 @@ most once every 5 minutes, and once at the start, so it never holds up a reply:
   its answer or an entry that isn't text) leaves the list as it was and tries
   again 5 minutes later, said once in the journal until it changes. **An empty
   list never replaces one:** one bad answer must not empty it.
-- **A conversation the model never answers** is passed over after two rounds
-  that got no further, but only once a later one is answered (at most three in a
-  round), so while the model is out of reach nothing is lost.
+- **A conversation the model never answers** is asked a line at a time after two
+  rounds that got no further, so what else was said in it, a correction too, still
+  gets to the list. A line with no list is passed over; behind three of them in a row, what
+  is left of that conversation is too, so it holds up none of the talk after it. Both only
+  once something later is answered (at most three conversations on end), so while the model
+  is out of reach nothing is lost.
 - **A forget** of one thing or everything that removed any talk
   removes every list in `pai-memory` itself, since it can't be told which entry
   came from what was forgotten; one of a person removes theirs and the room's. Each moves
@@ -62,7 +70,7 @@ most once every 5 minutes, and once at the start, so it never holds up a reply:
   (`forgotten`). A change of mark clears the in-memory cache. Surviving lists retain
   their own positions. Each removed list is rebuilt from its speaker's remaining history.
   Each round that made any is one journal line:
-  the entry count, line count and elapsed milliseconds.
+  the entry count, line count, how many of them were passed over and elapsed milliseconds.
 - **Both readers** ask for the same `learned` page by id. The talker reads it for a known speaker or
   a sole known addressee when the lamp initiates a remark. The thinking reads it for a known person alone
   in view. A missing list stays absent. Neither reader falls back to the old room list or personal notes.
@@ -79,8 +87,8 @@ which rules, is memory's: [memory-days.md](memory-days.md), "Nightly pass B" and
   day turns, so a restart loses nothing.
 - **The days first**, the oldest first, then the weeks, for a week is written from its days. A week waits while one of its days
   couldn't be read yet.
-- **A talk goes first.** Memory does one thing at a time, so what the model said is handed to it once nobody has been heard for
-  as long as the list waits, and never in the middle of a talk.
+- **A talk goes first.** The night checks that the conversation is closed before starting a job
+  and again before handing the model’s answer to memory.
 - **Only with the slide open.** While `gate/senses` says the slide is shut, or says nothing, no word of anybody's is sent. Shut
   while the model answers, the call is dropped and the job stays owed. A mute or sleep doesn't stop it: nothing is heard for it.
 - **A failure** (no answer in time, or one that isn't a JSON object) keeps nothing. The job is asked once more that day, and

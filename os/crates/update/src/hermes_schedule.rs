@@ -35,6 +35,7 @@ use crate::{
     records::Flocked,
     world::{BusEars, Ears, Systemctl, Systemd},
 };
+use pai_msgs::SlideState;
 use rustix::fs::{FlockOperation, Mode, OFlags};
 use std::{
     fs::File,
@@ -85,16 +86,16 @@ pub const RESTED: Duration = BETWEEN_TURNS;
 /// one-shot's `TimeoutStartSec` (an hour), which counts on while it is
 /// frozen.
 pub const MOST_FROZEN: Duration = Duration::from_secs(40 * 60);
-/// The voice's privacy lease is renewed every 10 ms and lasts 50 ms
-/// (`pai_msgs::MicrophonePrivacy`). The newest one older than this, once a
-/// fresh one was seen, is the reading lost: past its life by the watch's
-/// own look and a little slack, so a late look is not taken for a loss.
-pub const LOST_AFTER: Duration = Duration::from_millis(250);
+/// The gate says each second whether the senses may take anything in, and
+/// why not (`pai_msgs::GateSenses`). The newest one past its life, once one
+/// that knew the slide was seen, is the reading lost.
+pub const LOST_AFTER: Duration = pai_msgs::GateSenses::LASTS;
 /// How often the watch looks while the install runs.
 pub const LOOK_EVERY: Duration = Duration::from_millis(100);
-/// How long into an install the watch waits for a privacy lease before it
-/// says, once, that it runs with no privacy watch (the voice renews its
-/// lease every 10 ms, so a working bus has one long before this).
+/// How long into an install the watch waits for a privacy reading before it
+/// says, once, that it runs with no privacy watch (the gate's newest is
+/// there to read from the first look, so a working bus has one long before
+/// this).
 pub const NO_LEASE_SAID_AFTER: Duration = Duration::from_secs(1);
 
 /// What [`window`] is told.
@@ -135,31 +136,21 @@ pub fn window(moment: &Moment) -> Result<Window, String> {
     Ok(Window::Reached)
 }
 
-/// The voice's newest privacy lease as the watch reads it.
+/// The gate's newest word of the senses as the watch reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Lease {
-    /// Fresh (younger than [`LOST_AFTER`]) and valid: the voice's boot
-    /// that said it, the slide's level when read (`physical_muted`), and
-    /// whether it is a lamp with no slide.
-    Fresh {
-        boot: String,
-        physical: Option<bool>,
-        no_slide: bool,
-    },
+    /// Fresh (younger than [`LOST_AFTER`]) and valid: the gate's boot that
+    /// said it, and the slide as it tells it (a lamp with none reads open).
+    Fresh { boot: String, slide: SlideState },
     /// Older than [`LOST_AFTER`], not valid, or none.
     Gone,
 }
 
 impl Lease {
-    /// A reading the voice can open its microphones on: the slide read, or
-    /// a lamp with none.
+    /// A reading the ears can open on: the slide known, open or closed.
     fn read(&self) -> Option<&str> {
         match self {
-            Self::Fresh {
-                boot,
-                physical,
-                no_slide,
-            } if physical.is_some() || *no_slide => Some(boot),
+            Self::Fresh { boot, slide } if *slide != SlideState::Unknown => Some(boot),
             _ => None,
         }
     }
@@ -194,8 +185,8 @@ pub struct Watch {
     frozen_since_ms: Option<u64>,
     /// The freezes before the current one, in all.
     frozen_ms: u64,
-    /// The voice's boot whose lease was last read with the slide known:
-    /// none until one is (a lamp whose voice says none is not judged).
+    /// The gate's boot whose word was last read with the slide known: none
+    /// until one is (a lamp whose gate says none is not judged).
     read_from: Option<String>,
     /// When the watch first looked, on its clock.
     began_ms: Option<u64>,
@@ -218,7 +209,7 @@ impl Watch {
     /// One look at `now_ms`: `quiet`, rested for [`RESTED`], and the newest
     /// privacy `lease`. A reading lost after one was seen stops the install
     /// at once, frozen or not: the lease gone, the slide no longer read, or
-    /// a lease from another of the voice's boots (it ended and began
+    /// a word from another of the gate's boots (it ended and began
     /// again). Frozen [`MOST_FROZEN`] in all stops it too. Otherwise it is
     /// frozen while the voice is not quiet, and thawed once it has rested.
     pub fn look(&mut self, now_ms: u64, quiet: Result<(), String>, lease: &Lease) -> Act {
@@ -248,19 +239,17 @@ impl Watch {
             (Some(boot), Some(before)) if boot != before => {
                 return Some(self.stop(
                     "privacy_lost",
-                    "the voice's privacy lease comes from another of its boots: the reading was lost"
+                    "the gate's word of the slide comes from another of its boots: the reading was lost"
                         .to_owned(),
                 ));
             }
             (None, Some(_)) => {
                 let why = match lease {
                     Lease::Gone => format!(
-                        "the voice's privacy lease is gone or older than {} ms",
+                        "the gate's word of the slide is gone or older than {} ms",
                         LOST_AFTER.as_millis()
                     ),
-                    Lease::Fresh { .. } => {
-                        "the voice's privacy lease no longer reads the slide".to_owned()
-                    }
+                    Lease::Fresh { .. } => "the gate no longer knows the slide".to_owned(),
                 };
                 return Some(self.stop("privacy_lost", why));
             }
@@ -319,7 +308,7 @@ impl Watch {
         }
     }
 
-    /// The line to say once when no privacy lease was read with the slide
+    /// The line to say once when no word of the gate was read with the slide
     /// known in the install's first [`NO_LEASE_SAID_AFTER`]: such an install
     /// runs with no privacy watch (a bus permission or a renamed topic would
     /// look the same), and the journal says so. `None` otherwise, and after
@@ -334,7 +323,7 @@ impl Watch {
         }
         self.said_no_lease = true;
         Some(format!(
-            "Hermes's install runs with no privacy watch: no privacy lease with the slide read was seen on voice/privacy in its first {} ms",
+            "Hermes's install runs with no privacy watch: no word of the slide was seen on gate/senses in its first {} ms",
             NO_LEASE_SAID_AFTER.as_millis()
         ))
     }

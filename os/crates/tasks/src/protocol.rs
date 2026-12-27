@@ -102,7 +102,10 @@ pub enum Request {
         id: u64,
         prepared_digest: String,
         session_id: String,
-        /// The line whose yes this is: a `tasks/run` goal's `robot/outcome` carries it.
+        /// The ask this starts the work for: the `tasks/run` goal's own call id, never read from a body.
+        #[serde(skip)]
+        ask: Option<String>,
+        /// The line whose yes this is: a `tasks/run` goal's `act/progress` carries it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cause: Option<String>,
         /// The asker's claim, carried for the record. Absent, as before.
@@ -115,24 +118,32 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         person: Option<String>,
     },
-    /// A skill on the robot, begun at once (contract 0.188): what the person
-    /// asked for by name needs no yes, so there is no offer. On a trusted
-    /// route only. The task keeps the skill's name and the words; its page is
-    /// opened as the run starts ([`crate::skill_page`]).
-    Skill {
+    /// Work begun at once, asked for on `tasks/request` (contract 0.217): the
+    /// asking is the yes, so there is no offer. The guard's request id is the
+    /// ask's own: asked again under it, it is the same work and never a
+    /// second. On a trusted route only. A skill's task keeps its name and the
+    /// words; its page is opened as the run starts ([`crate::skill_page`]).
+    Start {
         guard: Guard,
-        skill: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        occasion: Option<Box<crate::handover::Occasion>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        skill: Option<String>,
+        /// Where they said it is to be done ([`pai_msgs::place_named`]).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<String>,
         /// What they said, and what the work needs to know.
         words: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cause: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        claim: Option<pai_msgs::Claim>,
         /// As [`Self::Confirm`]'s.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         line_us: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         person: Option<String>,
+        /// They asked to be told as it ends ([`pai_msgs::TasksRequest::tell`]).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        tell: bool,
     },
     /// A look at the session the person named on `target`'s computer, in
     /// their words (#6274, [`crate::harness::Cli::look_session`]), on the
@@ -209,6 +220,50 @@ pub enum Request {
         store_id: String,
         id: u64,
         word: u64,
+    },
+    /// The agent of work `id` asks whoever gave it that work, by `pai-control`
+    /// ([`crate::person_asks`], contract 0.312).
+    AskPerson {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        run: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        skill: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        until_us: Option<u64>,
+        question: String,
+        /// What of it they have to hear as it stands, such as the addresses a mail goes to
+        /// (contract 0.328).
+        #[serde(default)]
+        say: Vec<String>,
+    },
+    /// What became of its question `word`: their answer, or that it waits.
+    Asked {
+        id: u64,
+        word: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        run: Option<String>,
+        #[serde(default)]
+        finish: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        result: Option<String>,
+    },
+    /// What the person said to question `word` of work `id`, from the
+    /// action layer: their words, whether those were a yes, and when their
+    /// line ended on the bus's clock.
+    AnswerAsk {
+        id: u64,
+        word: u64,
+        words: String,
+        yes: bool,
+        line_us: u64,
+    },
+    /// The whole words of work `id`, for whoever tells them: `tasks/progress` has their beginning
+    /// ([`pai_msgs::TaskWords`]).
+    Read {
+        store_id: String,
+        id: u64,
     },
     /// Start Harness's sign-in by a spoken code, or give back the one open
     /// (`serve --sign-in-by-code`, [`crate::sign_in`]): on the trusted
@@ -319,7 +374,7 @@ impl Request {
         match self {
             Self::Prepare { guard, .. }
             | Self::Confirm { guard, .. }
-            | Self::Skill { guard, .. }
+            | Self::Start { guard, .. }
             | Self::Cancel { guard, .. }
             | Self::Stop { guard, .. }
             | Self::Observe { guard, .. }
@@ -334,13 +389,17 @@ impl Request {
         matches!(
             self,
             Self::Confirm { .. }
-                | Self::Skill { .. }
+                | Self::Start { .. }
                 | Self::Session { .. }
                 | Self::ForgetSessions {}
                 | Self::ClaimSpeech { .. }
                 | Self::AckSpeech { .. }
                 | Self::Told { .. }
                 | Self::WorkTold { .. }
+                | Self::AskPerson { .. }
+                | Self::Asked { .. }
+                | Self::AnswerAsk { .. }
+                | Self::Read { .. }
                 | Self::SignInStart {}
                 | Self::SignInState {}
                 | Self::SignInTakeCode { .. }
@@ -393,7 +452,7 @@ impl Request {
             Self::WorkList { .. } => "work_list",
             Self::Prepare { .. } => "prepare",
             Self::Confirm { .. } => "confirm",
-            Self::Skill { .. } => "skill",
+            Self::Start { .. } => "start",
             Self::Session { .. } => "session",
             Self::ForgetSessions {} => "forget_sessions",
             Self::Cancel { .. } => "cancel",
@@ -403,6 +462,10 @@ impl Request {
             Self::AckSpeech { .. } => "ack_speech",
             Self::Told { .. } => "told",
             Self::WorkTold { .. } => "work_told",
+            Self::AskPerson { .. } => "ask_person",
+            Self::Asked { .. } => "asked",
+            Self::AnswerAsk { .. } => "answer_ask",
+            Self::Read { .. } => "read",
             Self::SignInStart {} => "sign_in_start",
             Self::SignInState {} => "sign_in_state",
             Self::SignInTakeCode { .. } => "sign_in_take_code",

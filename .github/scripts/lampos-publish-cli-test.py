@@ -26,8 +26,8 @@ def fixture_names(source):
     # The real CLI uses the checkout's package list. Keep the expected
     # release membership independent of how the publisher classifies it.
     groups = json.loads((source / "os/deploy/package-binaries.json").read_bytes())
-    prefix = "pai-" if "pai-voice" in groups["core"] else "lamp-"
-    retained = {"lamp-update", prefix + "voice", prefix + "body-measure", prefix + "body-mood"}
+    prefix = "pai-" if "pai-speak" in groups["core"] else "lamp-"
+    retained = {"lamp-update", prefix + "speak", prefix + "body-measure", prefix + "body-mood"}
     excluded = {prefix + "station", "schedule_check", "replay_cost"}
     return retained, excluded
 

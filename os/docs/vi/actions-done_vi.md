@@ -73,10 +73,6 @@ tên skill, nhãn máy tính, source do bên gọi tự khai hay ID chuỗi tùy
 ID mới không đổi giao thức riêng. Thứ tự hoàn thành có thể khác thứ tự cấp ID;
 luôn giữ bộ `(source, boot, request_id)`, không coi là ID toàn hệ thống.
 
-`pai-voice-eval export` đếm các bản tin `actions/done` bị bỏ qua theo tên
-topic cố định trong `left-out.json`. Không xuất trường payload nào và không
-tạo replay biên nhận, kể cả khi bản ghi có trường bổ sung.
-
 `ActionServer::operation` là danh mục hữu hạn dùng chung.
 Với Tasks, danh mục có `remote_default` và `remote_default_clear`: các mã yêu
 cầu đã nhận diện nhưng owner từ chối trên tuyến công khai `request.sock` bằng
@@ -344,6 +340,4 @@ chứng minh âm học, chuyển động, CPU bo mạch hay độ trễ đầu-c
 phần này. Consumer #9184 của Tests phụ trách tích hợp chỉ có số đếm và xác minh
 các khoảng.
 
-`pai-voice-eval export` đếm cả `actions/done` và `actions/coverage` là topic
-bị bỏ; không xuất payload, ID quan sát, định danh độ phủ, trường bổ sung hay
-tệp replay. Ghi bus thô là tùy chọn cục bộ riêng và giữ nguyên gói thô.
+Ghi bus thô là tùy chọn cục bộ riêng và giữ nguyên gói thô.

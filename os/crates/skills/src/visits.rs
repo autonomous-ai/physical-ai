@@ -7,7 +7,7 @@
 use pai_msgs::{RoomPresence, SeenBy};
 // A value is filled in one pass, never read as a slot, as the voice fills
 // its skills' words (#940).
-use pai_voice::skill_words::fill;
+use crate::lines::fill;
 use serde::Deserialize;
 use std::collections::VecDeque;
 

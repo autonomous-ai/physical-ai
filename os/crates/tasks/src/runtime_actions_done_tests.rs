@@ -127,8 +127,6 @@ impl ReceiptOwner {
             status: None,
             reads: None,
             set_up: None,
-            watched: Vec::new(),
-            prompts: BTreeMap::new(),
             sign_in: Default::default(),
         }));
         let (send, incoming) = mpsc::sync_channel(1);

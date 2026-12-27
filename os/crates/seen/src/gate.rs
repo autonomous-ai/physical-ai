@@ -4,10 +4,10 @@
 //!
 //! 1. the owner's opt-in is on ([`crate::opt_in`]), and the lamp has begun
 //!    saying so for this yes ([`crate::said_back`]), so the ring's first
-//!    camera mark is never one the person was not told of. A lamp with no
-//!    say service never opens the gate;
-//! 2. the camera's privacy is open: a fresh `voice/privacy` lease that
-//!    permits capture (the camera looks exactly while the microphone may
+//!    camera mark is never one the person was not told of. A lamp with
+//!    nobody to say it never opens the gate;
+//! 2. the camera's privacy is open: a fresh `gate/senses`, from `pai-gate`
+//!    alone, that says open (the camera looks exactly while the microphone may
 //!    listen, docs/eyes.md); a frame's own lineage is checked again when it
 //!    comes ([`crate::frames`]);
 //! 3. someone is at the desk: a fresh `room/presence` saying someone, and a
@@ -31,7 +31,7 @@ pub struct Inputs {
     /// The on line for the kept yes has begun (said back, in this run or
     /// kept from an earlier one).
     pub said_on: bool,
-    /// `voice/privacy`: a fresh, valid lease, and whether it permits.
+    /// `gate/senses`: whether it is open, by a fresh word.
     pub privacy_open: Option<bool>,
     /// `room/presence`: someone at the lamp.
     pub someone: Option<bool>,

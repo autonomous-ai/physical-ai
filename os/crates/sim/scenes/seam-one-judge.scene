@@ -1,7 +1,7 @@
 # Seam 2 of the product owner's order of work (24 Dec, #12464), contract 0.114: `pai-mind` alone judges "for me" and "stop",
 # and says one settled verdict for every line, after its words. The lines are Stop's and hear-m2's cases, where two judges
 # disagreed or an answer was lost: "stop the timer" over a story is a request, "stop" over one is a stop, a bus stop is
-# neither, and a request whose next sound comes a second later is still answered. The real `pai-voice` isn't on the virtual lamp:
+# neither, and a request whose next sound comes a second later is still answered. The real `pai-hear` isn't on the virtual lamp:
 # this holds `pai-mind`'s half, with the stand-in voice acting on its settled verdict; the voice's own half is read off a lamp
 # (`live-check.py --seams`). Run it with `pai-sim run DIR --brain --mind-script seam-one-judge.model.json`.
 0:05 arrive

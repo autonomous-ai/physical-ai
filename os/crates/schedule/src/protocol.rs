@@ -26,6 +26,11 @@ pub struct Guard {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
     Status {},
+    /// Page times that did not fit. Names stay on the private read path.
+    UnscheduledSkills {
+        #[serde(default)]
+        after: Option<String>,
+    },
     List {
         #[serde(default)]
         after_id: u64,
@@ -66,16 +71,78 @@ pub enum Request {
     },
     /// `person`: who set it, a memory person id; none when nobody is sure.
     Set {
+        /// They asked the lamp to wake them. Older callers leave it out.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        wake: bool,
         guard: Guard,
         text: String,
         when: When,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         person: Option<String>,
     },
+    /// A person's instruction to run a named skill at a time. Only the talker can set it.
+    SetSkill {
+        guard: Guard,
+        skill: String,
+        text: String,
+        cause: String,
+        when: When,
+        person: Option<String>,
+    },
+    /// What the talk is to do itself at a time, as a person asked it to. Only the talker can set it: from
+    /// anybody else these words would pass for a person's.
+    SetYours {
+        guard: Guard,
+        text: String,
+        when: When,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<String>,
+    },
+    /// Only pai-tasks can collect or acknowledge a due skill.
+    GetSkill {
+        store_id: String,
+        id: u64,
+        delivery: u64,
+    },
+    /// A refused start stays due. Only the first refusal needs telling.
+    SkillBlocked {
+        store_id: String,
+        id: u64,
+        delivery: u64,
+        why: String,
+    },
+    SkillNews {
+        store_id: String,
+        after_id: u64,
+    },
+    SkillTold {
+        store_id: String,
+        id: u64,
+        delivery: u64,
+    },
+    AckSkill {
+        guard: Guard,
+        id: u64,
+        delivery: u64,
+    },
     /// With `asker`, an item that line may not see is `not_found`.
     Cancel {
         guard: Guard,
         id: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        asker: Option<Asker>,
+    },
+    /// Omit one time or a range of local days without replacing the series.
+    Skip {
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        restore: bool,
+        guard: Guard,
+        id: u64,
+        day: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        through: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        time: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         asker: Option<Asker>,
     },
@@ -118,7 +185,11 @@ impl Request {
     pub fn guard(&self) -> Option<&Guard> {
         match self {
             Self::Set { guard, .. }
+            | Self::SetSkill { guard, .. }
+            | Self::SetYours { guard, .. }
+            | Self::AckSkill { guard, .. }
             | Self::Cancel { guard, .. }
+            | Self::Skip { guard, .. }
             | Self::Snooze { guard, .. }
             | Self::Forget { guard, .. }
             | Self::Ack { guard, .. } => Some(guard),
@@ -128,17 +199,35 @@ impl Request {
 
     /// Whether it only tells what is set.
     pub fn reads(&self) -> bool {
-        matches!(self.name(), "status" | "list" | "list_set" | "get")
+        matches!(
+            self.name(),
+            "status"
+                | "unscheduled_skills"
+                | "list"
+                | "list_set"
+                | "get"
+                | "get_skill"
+                | "skill_news"
+        )
     }
 
     pub fn name(&self) -> &'static str {
         match self {
             Self::Status {} => "status",
+            Self::UnscheduledSkills { .. } => "unscheduled_skills",
             Self::List { .. } => "list",
             Self::ListSet { .. } => "list_set",
             Self::Get { .. } => "get",
             Self::Set { .. } => "set",
+            Self::SetSkill { .. } => "set_skill",
+            Self::SetYours { .. } => "set_yours",
+            Self::GetSkill { .. } => "get_skill",
+            Self::SkillBlocked { .. } => "skill_blocked",
+            Self::SkillNews { .. } => "skill_news",
+            Self::SkillTold { .. } => "skill_told",
+            Self::AckSkill { .. } => "ack_skill",
             Self::Cancel { .. } => "cancel",
+            Self::Skip { .. } => "skip",
             Self::Snooze { .. } => "snooze",
             Self::Forget { .. } => "forget",
             Self::Noticed {} => "noticed",

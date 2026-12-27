@@ -20,13 +20,12 @@ const NO_APPS: &str =
     "/dev/null/off: this virtual lamp deploys no programs; run yours with ROBOT set";
 
 /// Where the bridge finds each part's socket under its `/run`, and where the lamp's folder has it.
-const LINKS: [(&str, &str); 7] = [
+const LINKS: [(&str, &str); 6] = [
     ("pai-say/say.sock", "say.sock"),
     ("pai-body/mood.sock", "mood.sock"),
     ("pai-body/gaze.sock", "gaze.sock"),
     ("pai-schedule/call.sock", "schedule/call.sock"),
     ("pai-skills-manage/manage.sock", "manage.sock"),
-    ("pai-actions", "actions"),
     ("pai-skills", "skills-tools"),
 ];
 /// The eyes' folder for `camera/image`'s file under the bridge's `/run`, as a lamp's (`pai_eyes::camera_image::PATH`'s folder): a link to the
@@ -94,35 +93,11 @@ pub fn run_folder(dir: &Path) -> io::Result<PathBuf> {
     Ok(run)
 }
 
-/// pai-actions for the kit's `actions/call` (the lights among them), if it is beside pai-sim: its program and arguments, its folder made
-/// private. `RUN/pai-actions` leads there.
-pub fn actions(
-    bin: &Path,
-    bus_root: &Path,
-    dir: &Path,
-) -> io::Result<Option<(PathBuf, Vec<String>)>> {
-    let program = bin.join("pai-actions");
-    if !program.is_file() {
-        return Ok(None);
-    }
-    let folder = dir.join("actions");
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&folder)?;
-    let given = [
-        "--dir",
-        &folder.display().to_string(),
-        "--bus-root",
-        &bus_root.display().to_string(),
-    ]
-    .map(str::to_owned)
-    .to_vec();
-    Ok(Some((program, given)))
-}
-
 /// The product's catalogue (`deploy/product/settings/expression.json`), written into the lamp's folder.
 const EXPRESSION: &str = include_str!("../../../deploy/product/settings/expression.json");
+/// The startle, a glance at a sudden sound, is a core skill's file: a lamp's update places it, and pai-expression reads
+/// it once as it starts. Without it a knock moved nothing here, and on a lamp it does.
+const STARTLE: &str = include_str!("../../../../skills/startle/skill.toml");
 
 /// pai-expression as `pai-expression.service` runs it (the lamp's own life, and who grants a skill's rest), or none
 /// when there is none beside pai-sim.
@@ -138,6 +113,8 @@ pub fn expression(
     }
     let catalogue = dir.join("expression.json");
     std::fs::write(&catalogue, EXPRESSION)?;
+    let startle = dir.join("startle.toml");
+    std::fs::write(&startle, STARTLE)?;
     let given = [
         "serve",
         "--enable",
@@ -148,6 +125,8 @@ pub fn expression(
         clock_id,
         "--catalogue",
         &catalogue.display().to_string(),
+        "--startle",
+        &startle.display().to_string(),
         "--zone",
         "system",
         "--head-touch",
@@ -221,6 +200,19 @@ mod tests {
         assert!(wanted(&args(&["--kit=x"])).is_err());
     }
 
+    /// As a lamp has it: with the glance at a sudden sound that a core skill's file holds.
+    #[test]
+    fn its_expression_starts_at_a_sudden_sound() {
+        let dir = std::env::temp_dir().join(format!("lamp-sim-startle-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("pai-expression"), "").unwrap();
+        let (_, given) = expression(&dir, &dir, &dir, "boot").unwrap().unwrap();
+        let at = given.iter().position(|arg| arg == "--startle").unwrap();
+        let skill = std::fs::read_to_string(&given[at + 1]).unwrap();
+        assert!(skill.contains("[startle]"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn the_run_folder_leads_to_the_lamps_sockets_and_is_made_again() {
         let dir = std::env::temp_dir().join(format!("lamp-sim-kit-{}", std::process::id()));
@@ -255,19 +247,6 @@ mod tests {
             std::fs::canonicalize(run.join(IMAGE_FOLDER)).unwrap(),
             std::fs::canonicalize(crate::eyes::image_folder(&dir)).unwrap()
         );
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn actions_start_only_where_the_program_is() {
-        let dir = std::env::temp_dir().join(format!("lamp-sim-kit-act-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let bus = dir.join("bus");
-        assert!(actions(&dir, &bus, &dir).unwrap().is_none());
-        std::fs::write(dir.join("pai-actions"), b"").unwrap();
-        let (_, given) = actions(&dir, &bus, &dir).unwrap().unwrap();
-        assert_eq!(given[1], dir.join("actions").display().to_string());
-        assert!(dir.join("actions").is_dir());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -5,9 +5,8 @@
 //! The legacy voice protocol, kept for older callers, follows below.
 //!
 //! A voice make handed to the lamp's own Hermes in a skill run's namespace
-//! (#6643, the first builder's guard, 12 Nov 18:15): the voice's make that
-//! DeepSeek couldn't keep (`pai_voice::make_skill_agent`,
-//! `PAI_MAKE_SKILL_AGENT`) is written by Hermes started exactly as a
+//! (#6643, the first builder's guard, 12 Nov 18:15): the caller's make that
+//! DeepSeek couldn't keep (`PAI_MAKE_SKILL_AGENT`) is written by Hermes started exactly as a
 //! skill's `do.task` run is ([`crate::skill_task::HermesRunner`],
 //! row-6443's path), through its namespace wrapper: only its own folder,
 //! its work folder and the skills, pai-control's `control.sock` alone and
@@ -42,10 +41,10 @@
 //! - **The line** ([`MakeLine`]): `{"op":"skill_make","rules","within_ms"}`,
 //!   the system prompt and the brief as one text, and how long the run may
 //!   take (at most [`MOST_WITHIN`], 10 minutes since #7245; up to [`RUN_ON_MOST_WITHIN`], 10
-//!   minutes, for a make marked `"may_run_on":true`, pai-voice's
+//!   minutes, for a make marked `"may_run_on":true`, the caller's
 //!   `PAI_MAKE_MAY_RUN_ON`, #6811), checked whole ([`MakeLine::parse`]);
 //!   with `"guide":true` too
-//!   (pai-voice's `PAI_MAKE_AGENT_GUIDE`), the lamp's skill-creator guide
+//!   (the caller's `PAI_MAKE_AGENT_GUIDE`), the lamp's skill-creator guide
 //!   is given ([`GUIDE_FILE`]).
 //! - **The guide** ([`GUIDE`], only when the line asks for it): a lamp
 //!   version of V1's `skill-creator` (Apache-2.0), written 0600 beside the
@@ -59,12 +58,12 @@
 //! - **The check's switches** (`"switches"`, only with `"guide":true`,
 //!   Heron's P2 on #6768): the run is started with a cleared environment,
 //!   so the guide's `pai-skills pack` would load the draft with none of
-//!   the lamp's switches and refuse a step the voice's own check (run with
-//!   pai-voice's) accepts. The line carries pai-voice's values of the
+//!   the lamp's switches and refuse a step the caller's own check (run with
+//!   its switches) accepts. The line carries the caller's values of the
 //!   switches `pai-skills` reads as it loads a skill to pack it,
 //!   [`CHECK_SWITCHES`] alone, each `"on"` or `"off"`
 //!   ([`CheckSwitches`]); each `on` is put in the run's environment, as
-//!   pai-voice's worker has it, so the two checks agree.
+//!   the caller has it, so the two checks agree.
 //! - **The make's folder**: `make-<run id>` in the lamp's work folder (the
 //!   one a skill's run starts in, shown to Hermes in its namespace), 0700,
 //!   with the rules in [`RULES_FILE`], 0600. The run starts there and is
@@ -83,11 +82,10 @@
 //!   `no_answer`.
 //! - **The socket** ([`MakeHandOvers`]): `serve` binds
 //!   [`MAKE_SOCKET`] serves talk and app page requests (0.298) and the
-//!   legacy protocol only for pai-voice as root. One make at a time,
+//!   legacy protocol only for [`CALLER_UNIT`] as root. One make at a time,
 //!   sweeping old make folders first ([`sweep`]). It is not bound only
 //!   when the hand-over is on: that switch, `PAI_MAKE_SKILL_AGENT`, is
-//!   pai-voice's alone (set in its unit, which the unit census keeps), so
-//!   pai-tasks can't see it.
+//!   the caller's alone, so pai-tasks can't see it.
 use crate::protocol::refusal;
 use crate::skill_task::{
     NOT_HELD_OFF, NOT_HELD_OFF_ONE_PATH, Runner, SkillRun, read_line_within, run_id, write_answer,
@@ -101,7 +99,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 /// pai-tasks' make socket, beside its others in its own runtime folder
-/// (`lampos`'s, 0700), 0600: pai-voice, run as root, reaches it as it does
+/// (`lampos`'s, 0700), 0600: [`CALLER_UNIT`], run as root, reaches it as it does
 /// `request.sock` (`PAI_TASKS_DIR`).
 pub const MAKE_SOCKET: &str = "/run/pai-tasks/skill-make.sock";
 /// The one unit whose lines are taken, run as root.
@@ -118,7 +116,7 @@ pub const LEAST_WITHIN: Duration = Duration::from_secs(1);
 // builder's call on #6811, 18 Nov 17:23, the owner's yes).
 pub const MOST_WITHIN: Duration = Duration::from_secs(10 * 60);
 /// The most a make marked "may run on" may be given (`"may_run_on":true`,
-/// pai-voice's `PAI_MAKE_MAY_RUN_ON`, #6811): ten minutes, the same as
+/// the caller's `PAI_MAKE_MAY_RUN_ON`, #6811): ten minutes, the same as
 /// [`MOST_WITHIN`] since #7245.
 pub const RUN_ON_MOST_WITHIN: Duration = Duration::from_secs(600);
 /// The rules' file in a make's folder.
@@ -127,8 +125,8 @@ pub const RULES_FILE: &str = "rules.md";
 pub const ANSWER_FILE: &str = "answer.md";
 /// The refusal code of a make the lamp's default agent takes no make for
 /// here: Codex or Claude Code off their direct path or outside their
-/// namespace (#9646, #9647). pai-voice makes the skill with its own model
-/// then, as before (`pai_voice::make_skill_agent`'s not-held-off codes).
+/// namespace (#9646, #9647). The caller makes the skill with its own model
+/// then.
 pub const NOT_TAKEN: &str = "not_taken";
 /// How a make's folder's name begins.
 pub const FOLDER_HEAD: &str = "make-";
@@ -158,7 +156,7 @@ pub struct MakeLine {
     /// only beside `"guide":true`; `null` is not one.
     #[serde(default, deserialize_with = "given")]
     pub switches: Option<CheckSwitches>,
-    /// #7245: pai-voice's one run path (always on), so the make goes
+    /// #7245: the caller's one run path (always on), so the make goes
     /// to the lamp's default agent as its data says ([`MakeGateway`]):
     /// only when the line says `true`. Without it, the lamp's Hermes in
     /// its namespace ([`MakeHermes`]) as before, byte for byte.
@@ -170,7 +168,7 @@ pub struct MakeLine {
     /// [`NOT_READY_LINE`] instead (Harness hasn't looked yet).
     #[serde(default)]
     pub engine: Option<String>,
-    /// #6811: pai-voice's `PAI_MAKE_MAY_RUN_ON` on, so the voice let the
+    /// #6811: the caller's `PAI_MAKE_MAY_RUN_ON` on, so it let the
     /// person go after a minute and the make may run on: its `within_ms`
     /// may be up to [`RUN_ON_MOST_WITHIN`]. Only when the line says `true`;
     /// without it, [`MOST_WITHIN`] as before.
@@ -190,8 +188,8 @@ fn given<'de, D: serde::Deserializer<'de>>(switches: D) -> Result<Option<CheckSw
 /// `PAI_SKILL_WRITES` (a `write` step or a `"write"` permission,
 /// `pai_skills::service_write::ENVIRONMENT`). The others it reads at
 /// `pack` change no verdict (`PAI_NUDGES_PRESENT`: both forms are checked)
-/// or are read only as a skill runs or goes on (`PAI_SKILL_READS`, `PAI_MADE_SCRIPTS`). pai-skills' and pai-voice's
-/// tests hold this list to their own names.
+/// or are read only as a skill runs or goes on (`PAI_SKILL_READS`, `PAI_MADE_SCRIPTS`). pai-skills'
+/// tests hold this list to its own names.
 pub const CHECK_SWITCHES: [&str; 2] = ["PAI_AGENT_SERVICES", "PAI_SKILL_WRITES"];
 
 /// The asks switch the agent's check is given when pai-tasks has it on
@@ -222,7 +220,7 @@ pub struct CheckSwitches {
 
 impl CheckSwitches {
     /// The run's environment lines for them: `NAME=on` for each one on,
-    /// none for one off, as pai-voice's worker is given only an exact
+    /// none for one off, as the caller is given only an exact
     /// `on`.
     pub fn env(&self) -> Vec<(&'static str, String)> {
         [
@@ -475,8 +473,7 @@ fn examples_in(at: &rustix::fd::OwnedFd) -> std::io::Result<()> {
     Ok(())
 }
 /// The lamp's own check of a skill's folder the guide names: the skills
-/// part's `pack`, the very check the voice packs a made skill with
-/// (`pai_voice::made_skill::PROGRAM`), seen inside the make's namespace
+/// part's `pack`, seen inside the make's namespace
 /// as it is outside (`/opt` is neither hidden nor written to). It reads the
 /// folder and writes its package only under `--out`, the run's own `/tmp`.
 pub const CHECK_PROGRAM: &str = "/opt/pai/skills/current/pai-skills";
@@ -1130,9 +1127,7 @@ pub(crate) fn chat_skill(chat: &str) -> Option<String> {
     (!is_example(toml, card)).then_some(text)
 }
 
-/// The example skill the rules show the model whole
-/// (`make_skill_local::EXAMPLE`, pai-voice's; pai-voice depends on
-/// pai-tasks, so it is copied here): its `SKILL.md` name, and its
+/// The example skill the rules show the model whole: its `SKILL.md` name, and its
 /// `skill.toml`.
 const EXAMPLE_NAME: &str = "example-only";
 const EXAMPLE_TOML: &str = "kind = \"installable\"
@@ -1457,7 +1452,7 @@ fn answer_on_gateway(
 }
 
 /// The refusal's code of a gateway make that couldn't start because
-/// Harness or the gateway isn't ready yet (#7245): pai-voice says
+/// Harness or the gateway isn't ready yet (#7245): the caller says
 /// [`NOT_READY_LINE`] for it.
 pub const NOT_READY: &str = "not_ready";
 /// What the person is told, at once, for [`NOT_READY`].
@@ -1894,7 +1889,7 @@ pub(crate) mod pages;
 impl MakeHandOvers {
     /// The lamp's: [`MAKE_SOCKET`], the lamp's Hermes in its namespace
     /// ([`lamp_runner`], the network as [`NET_SWITCH`] says) and its work
-    /// folder. Only pai-voice can access the legacy operations.
+    /// folder. Only [`CALLER_UNIT`] can access the legacy operations.
     pub fn lamp(home: &Path, harness: crate::skill_task::SkillHarnessSlot) -> Self {
         let held = held(pai_env::var(NET_SWITCH).ok().as_deref());
         eprintln!(

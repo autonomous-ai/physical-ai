@@ -1023,15 +1023,14 @@ fn an_unreachable_pinned_host_is_not_silently_skipped_for_product() {
 }
 
 #[test]
-fn a_product_voice_ignores_its_legacy_pinned_releases_template() {
-    // Model the real historical Voice folder difference with Voice itself,
-    // not an Eyes unit that starts another binary.
+fn a_product_part_ignores_its_legacy_pinned_releases_template() {
+    // The real historical difference: the old system's voice, and the program that has its place.
     let mut lamp = Lamp::installed();
-    let product = lamp.read("/etc/systemd/system/pai-voice.service");
+    let product = lamp.read("/etc/systemd/system/pai-speak.service");
     let legacy = voice_unit(&sha("lamp-voice 1"));
     assert_eq!(
         unit::linked(&product),
-        Some(("/opt/pai/voice/".into(), "pai-voice".into()))
+        Some(("/opt/pai/speak/".into(), "pai-speak".into()))
     );
     let pinned = unit::program(&legacy).unwrap();
     assert_eq!(
@@ -1045,7 +1044,7 @@ fn a_product_voice_ignores_its_legacy_pinned_releases_template() {
     ] {
         let unit = Unit {
             lamp: host,
-            unit: "pai-voice.service".into(),
+            unit: "pai-speak.service".into(),
             sha256: sha(&text),
             size: text.len() as u64,
         };
@@ -1057,12 +1056,12 @@ fn a_product_voice_ignores_its_legacy_pinned_releases_template() {
     }
     needing(&mut lamp, build, manifest::PRODUCT_UNITS_UPDATER);
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
-    assert_eq!(lamp.read("/etc/systemd/system/pai-voice.service"), product);
+    assert_eq!(lamp.read("/etc/systemd/system/pai-speak.service"), product);
     assert_eq!(
-        fs::read_link(lamp.root.join("opt/pai/voice/current"))
+        fs::read_link(lamp.root.join("opt/pai/speak/current"))
             .unwrap()
             .to_str(),
-        Some(sha("pai-voice 2").as_str())
+        Some(sha("pai-speak 2").as_str())
     );
-    assert!(lamp.said.iter().any(|line| line == &format!("skipping pinned pai-voice.service for {}: the installed part uses /opt/pai/voice/current", lamp.config.lamp)));
+    assert!(lamp.said.iter().any(|line| line == &format!("skipping pinned pai-speak.service for {}: the installed part uses /opt/pai/speak/current", lamp.config.lamp)));
 }

@@ -92,6 +92,8 @@
 //!    when not read since the last run), else on the words handed over and
 //!    read. A gateway down is reconnected to for ever;
 //!    a queued turn waits [`QUEUED_MOST`] of it, then ends not ready.
+//!    An agent with no room for another run ([`Error::Full`]) is neither down
+//!    nor failing: the turn keeps its place and goes once a run ends.
 //!    A gateway drop under a run ends it, and every turn queued behind it,
 //!    with the shared [`pai_agent_gateway::DROPPED`] words; nothing is
 //!    run again.
@@ -669,6 +671,13 @@ pub struct RunSeen {
     pub ended_unix_ms: Option<u64>,
 }
 
+/// An answer is progress even before the gateway reports the tool result.
+#[derive(Clone, Copy, Debug)]
+enum Question {
+    Waiting,
+    Returned(SystemTime),
+}
+
 #[derive(Clone, Debug)]
 struct Run {
     /// The engine whose session it is handed to.
@@ -677,6 +686,7 @@ struct Run {
     name: String,
     /// The task's number in the store, if it has one.
     work: Option<u64>,
+    question: Option<Question>,
     /// Its own agent id (a UUID), as the store follows it.
     agent: String,
     kind: TurnKind,
@@ -777,6 +787,9 @@ struct Inner {
     forget_due: bool,
     /// No turn is handed over before this ([`BUSY_RETRY`]).
     retry_at: Option<Instant>,
+    /// With this many of these turns under way the agent had no room for another
+    /// ([`Error::Full`]): none is handed over until fewer are.
+    full_at: Option<usize>,
     /// The gateway refused an idle rotation's reset (not busy, not timed
     /// out): no idle look tries it again until a reset answers; the
     /// turn-start check still rotates or sends as it is.
@@ -800,6 +813,14 @@ struct Inner {
 }
 
 impl Inner {
+    /// How many of these turns the agent has under way.
+    fn going(&self) -> usize {
+        self.runs.iter().filter(|run| run.in_flight()).count()
+    }
+    fn full(&self) -> bool {
+        self.full_at
+            .is_some_and(|full| full > 0 && self.going() >= full)
+    }
     /// A turn whose stop is unresolved and not yet expired: its run may be
     /// going in the kept conversation, untracked.
     fn unresolved(&self) -> bool {
@@ -1100,7 +1121,7 @@ impl Direct {
         let mut names = Vec::new();
         for run in inner.runs.iter_mut().filter(|run| run.end.is_none()) {
             if let Some(id) = run.run.clone() {
-                aborts.push((run.agent.clone(), id));
+                aborts.push((run.agent.clone(), run.work, id));
             }
             run.end = Some(End::Failed(SWITCHED.into()));
             names.push(run.name.clone());
@@ -1119,11 +1140,16 @@ impl Direct {
             let spawned = std::thread::Builder::new()
                 .name(format!("{}-switch", self.engine.argument()))
                 .spawn(move || {
-                    for (agent, run) in aborts {
+                    for (agent, task, run) in aborts {
                         let began = Instant::now();
                         let aborted = me.session().abort(&run);
                         let took = began.elapsed();
-                        crate::agent_steps::stopped(me.engine, &agent, "switch", &aborted, took);
+                        let turn = crate::agent_steps::Turn {
+                            engine: me.engine,
+                            agent: &agent,
+                            task,
+                        };
+                        crate::agent_steps::stopped(turn, "switch", &aborted, took);
                         if let Err(error) = aborted {
                             eprintln!(
                                 "tasks: direct: run {} not aborted at the agent switch: {error}",
@@ -1204,6 +1230,7 @@ impl Direct {
             sent_at: None,
             progress: None,
             end: Some(end),
+            question: None,
             stop_asked: false,
             stop_taken: false,
             sending: false,
@@ -1318,11 +1345,13 @@ impl Direct {
             }
             let next = {
                 let inner = self.lock();
+                let full = inner.full();
                 // Spoken tasks go ahead of skill runs and makes, as in the
                 // one session's queue; else the oldest first.
                 // One task's turns go in the order they were asked.
                 let mut next = inner.runs.iter().filter(|run| {
                     run.queued()
+                        && (!full || run.stop_asked)
                         && !inner
                             .runs
                             .iter()
@@ -1370,13 +1399,14 @@ impl Direct {
             let mut session = self.session();
             let waited = session.wait(run, slice);
             let progress = session.progress(run);
-            let stuck = matches!(waited, Err(Error::TimedOut)) && self.is_stuck(progress.as_ref());
+            let stuck = matches!(waited, Err(Error::TimedOut))
+                && self.is_stuck(agent, progress.as_ref(), SystemTime::now());
             if stuck {
                 // Best effort: the run ends here whatever the abort.
                 let began = Instant::now();
                 let aborted = session.abort(run);
                 let took = began.elapsed();
-                crate::agent_steps::stopped(self.engine, agent, "stuck", &aborted, took);
+                crate::agent_steps::stopped(self.said_as(agent), "stuck", &aborted, took);
                 if let Err(error) = aborted {
                     eprintln!("tasks: direct: stuck run {} not aborted: {error}", run.0);
                 }
@@ -1691,6 +1721,7 @@ impl Direct {
             sent_at: None,
             progress: None,
             end: None,
+            question: None,
             stop_asked: false,
             stop_taken: false,
             sending: false,
@@ -1757,6 +1788,7 @@ impl Direct {
             self.hand_over_stopped(agent, &turn);
             return;
         }
+        let going = self.lock().going();
         let mut session = self.session();
         // The skill-start fence's allow-list, read over the session before
         // each skill run (a restarted gateway may have lost it, #7280) and
@@ -1845,6 +1877,7 @@ impl Direct {
                 inner.idle_rotated = false;
                 inner.turns += 1;
                 inner.failed_sends = 0;
+                inner.full_at = None;
                 let turns = inner.turns;
                 // Cancelled while it was being handed over: aborted at once;
                 // stopped by the person meanwhile: aborted for their stop.
@@ -1882,16 +1915,37 @@ impl Direct {
                     crate::one_session::nth(turns)
                 );
                 crate::agent_steps::handed(
-                    self.engine,
-                    agent,
+                    self.said_as(agent),
                     turn.kind,
                     turn.message.len(),
                     began.elapsed(),
                 );
             }
+            Err(Error::Full(why)) => self.no_room(agent, &turn.task_id, going, &why),
             Err(error) => self.send_failed(agent, &turn.task_id, error),
         }
         self.changed.notify_all();
+    }
+
+    /// The agent had no room for `agent`'s turn, with `going` of these under way. Its places are what
+    /// is missing, not the agent and nothing about the turn: it keeps its place here, no try is
+    /// counted, and it goes once one of those ends. With none of them under way it is somebody else's
+    /// runs that fill it, whose end nobody tells: asked again after a pause.
+    fn no_room(&self, agent: &str, task: &str, going: usize, why: &str) {
+        let mut inner = self.lock();
+        inner.full_at = Some(going);
+        if going == 0 {
+            inner.retry_at = Some(Instant::now() + BUSY_RETRY);
+        }
+        let Some(run) = inner.find_mut(agent) else {
+            return;
+        };
+        run.sending = false;
+        // Stopped by the person meanwhile, and nothing has it: it is over.
+        if run.stop_asked && !run.maybe_taken {
+            run.end.get_or_insert(End::Stopped);
+        }
+        eprintln!("tasks: direct: {task}: waits for a place, {going} under way: {why}");
     }
 
     /// A send of `agent`'s turn failed with `error`. The gateway not ready:
@@ -2170,10 +2224,22 @@ impl Direct {
         }
     }
 
-    /// Whether a run, its last event `progress`, is stuck: quiet past its
-    /// [`quiet_limit`] (V1's busyTTL).
-    fn is_stuck(&self, progress: Option<&Progress>) -> bool {
-        progress.is_some_and(|progress| quiet_past(self.stuck_after, progress, SystemTime::now()))
+    /// Waiting for a person isn't a silent agent. After the person answers,
+    /// count quiet from whichever happened last, their answer or a gateway event.
+    fn is_stuck(&self, agent: &str, progress: Option<&Progress>, now: SystemTime) -> bool {
+        let Some(progress) = progress else {
+            return false;
+        };
+        if !quiet_past(self.stuck_after, progress, now) {
+            return false;
+        }
+        match self.lock().find(agent).and_then(|run| run.question) {
+            Some(Question::Waiting) => false,
+            Some(Question::Returned(at)) => now
+                .duration_since(at)
+                .is_ok_and(|quiet| quiet >= quiet_limit(self.stuck_after, progress)),
+            None => true,
+        }
     }
 
     fn after_wait(&self, agent: &str, waited: Result<Outcome, Error>, progress: Option<Progress>) {
@@ -2235,6 +2301,11 @@ impl Direct {
         let mut told = None;
         if let Some(run) = inner.find_mut(agent) {
             let kind = run.kind;
+            let turn = crate::agent_steps::Turn {
+                engine: self.engine,
+                agent,
+                task: run.work,
+            };
             match ended {
                 Some((end, last)) => {
                     let (outcome, bytes) = match &end {
@@ -2250,17 +2321,14 @@ impl Direct {
                         .sent_at
                         .and_then(|at| at.elapsed().ok())
                         .unwrap_or_default();
-                    let engine = self.engine;
-                    told = Some(crate::agent_steps::ended(
-                        engine, agent, kind, outcome, bytes, took,
-                    ));
+                    told = Some(crate::agent_steps::ended(turn, kind, outcome, bytes, took));
                     // A cancel's end stays the one told.
                     run.end.get_or_insert(end);
                 }
                 None => {
                     if let Some(progress) = progress {
                         let old = run.progress.as_ref();
-                        told = crate::agent_steps::went_on(self.engine, agent, old, &progress);
+                        told = crate::agent_steps::went_on(turn, old, &progress);
                         run.progress = Some(progress);
                     }
                 }
@@ -2459,12 +2527,21 @@ impl Direct {
         Stop::Unconfirmed
     }
 
+    /// `agent`'s turn as its steps name it.
+    fn said_as<'a>(&self, agent: &'a str) -> crate::agent_steps::Turn<'a> {
+        crate::agent_steps::Turn {
+            engine: self.engine,
+            agent,
+            task: self.lock().find(agent).and_then(|run| run.work),
+        }
+    }
+
     /// `agent`'s `run` aborted on the session, the abort said on
     /// `agent/step` with `reason` once answered.
     fn cut(&self, agent: &str, run: &RunId, reason: &'static str) -> Result<(), Error> {
         let began = Instant::now();
         let aborted = self.session().abort(run);
-        crate::agent_steps::stopped(self.engine, agent, reason, &aborted, began.elapsed());
+        crate::agent_steps::stopped(self.said_as(agent), reason, &aborted, began.elapsed());
         aborted
     }
 
@@ -2480,7 +2557,7 @@ impl Direct {
         self.changed.notify_all();
         let began = Instant::now();
         let aborted = session.abort(run);
-        crate::agent_steps::stopped(self.engine, agent, "stop", &aborted, began.elapsed());
+        crate::agent_steps::stopped(self.said_as(agent), "stop", &aborted, began.elapsed());
         self.stop_answered(agent, !refused(&aborted));
         drop(session);
         self.changed.notify_all();
@@ -2672,6 +2749,28 @@ impl Direct {
     /// `agent`'s turn as `harness show` gave it; `None` for one not here.
     pub fn observe(&self, agent: &str) -> Option<Observation> {
         self.lock().find(agent).map(observation_of_run)
+    }
+
+    /// Whether `agent`'s turn is here and hasn't begun: another is before it, or the agent has no room.
+    /// One whose hand-over may have reached the agent isn't: nobody can say that it didn't begin.
+    pub fn waits(&self, agent: &str) -> bool {
+        self.queued_turn(agent).is_some()
+    }
+
+    fn queued_turn(&self, agent: &str) -> Option<Queued> {
+        let inner = self.lock();
+        let turn = inner.find(agent).filter(|run| run.safely_queued())?;
+        let full = !side_by_side(self.engine) || inner.full();
+        let blocked_by = inner.runs.iter().find_map(|run| {
+            (run.in_flight()
+                && run.work != turn.work
+                && !run.stop_asked
+                && matches!(run.question, Some(Question::Waiting))
+                && (full || run.name == turn.name))
+                .then_some(run.work)
+                .flatten()
+        });
+        Some(Queued { blocked_by })
     }
 
     /// Every turn here as `harness ps` rows.
@@ -3220,7 +3319,7 @@ fn not_ready_code(error: &Error) -> pai_msgs::EngineNotReady {
         Error::Refused(_) => Why::Refused,
         Error::Lost(_) => Why::Lost,
         Error::TimedOut => Why::TimedOut,
-        Error::Busy(_) => Why::Busy,
+        Error::Busy(_) | Error::Full(_) => Why::Busy,
         Error::UnknownRun(_) | Error::Unsupported(_) => Why::Other,
     }
 }
@@ -3405,9 +3504,36 @@ pub fn harness_watched(watched: &[Watched]) -> Vec<Watched> {
         .collect()
 }
 
+/// The owner of the work reports when its agent asks the person or
+/// resumes. No inference from tool names or the age of the last event.
+pub(crate) fn waiting_for_person(id: u64, waiting: bool) {
+    for direct in lamps() {
+        let mut inner = direct.lock();
+        for run in &mut inner.runs {
+            if run.work == Some(id) && run.end.is_none() {
+                run.question = Some(if waiting {
+                    Question::Waiting
+                } else {
+                    Question::Returned(SystemTime::now())
+                });
+            }
+        }
+    }
+}
+
 /// The lamp's direct session whose turn `agent` is.
 pub fn lamp_owns(agent: &str) -> Option<Arc<Direct>> {
     lamps().into_iter().find(|direct| direct.owns(agent))
+}
+
+/// A turn the agent has not taken yet. Only a question occupying
+/// a place this turn needs can hold it up.
+pub(crate) struct Queued {
+    pub blocked_by: Option<u64>,
+}
+
+pub(crate) fn lamp_queue(agent: &str) -> Option<Queued> {
+    lamp_owns(agent)?.queued_turn(agent)
 }
 
 fn tokens_in(text: &str) -> u64 {
@@ -3599,6 +3725,7 @@ pub fn listed_of(
         sent_at: None,
         progress: progress.cloned(),
         end: end.cloned(),
+        question: None,
         stop_asked: false,
         stop_taken: false,
         sending: false,
@@ -3656,6 +3783,7 @@ pub fn observation_of(agent: &str, progress: Option<&Progress>, end: Option<&End
         sent_at: None,
         progress: progress.cloned(),
         end: end.cloned(),
+        question: None,
         stop_asked: false,
         stop_taken: false,
         sending: false,

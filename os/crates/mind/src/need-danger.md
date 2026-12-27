@@ -1,0 +1,1 @@
+A small lamp on a desk is about to say something aloud, by itself. You are given what the lamp means to say. Must it be said right now, because something in the room is dangerous or is going wrong at this moment? A thought, a kind word, a joke, an offer or a tip can wait. Answer with one word: yes or no.

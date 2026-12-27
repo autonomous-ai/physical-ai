@@ -17,11 +17,11 @@
 use pai_ears::classes::{Frontend, Model, PATCH_HOP, Patch, Styles, bounds};
 use std::path::Path;
 
-/// `skills/music-sway/skill.toml`'s `above`, `for` and `gap`.
+/// Music as `pai-world` tells it: over this, for so long, a quiet bar not ending it.
 const MUSIC_ABOVE: f32 = 0.6;
 const MUSIC_FOR_S: f32 = 20.0;
 const MUSIC_GAP_S: f32 = 5.0;
-/// `skills/laugh-glance/skill.toml`'s `above`.
+/// A laugh as `pai-world` tells it.
 const LAUGHTER_ABOVE: f32 = 0.05;
 const RATE: usize = 16_000;
 

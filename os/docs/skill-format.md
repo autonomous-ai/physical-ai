@@ -56,6 +56,16 @@ only when the model calls the skill's tool and when not, and any rule on
 what the lamp says as it calls. The voice
 lists it in place of the description (#6218, skills.md, "Tools for the
 model"); a longer one is left out with a journal line, and the skill loads as without it.
+In a skill without a function, `when` is the one sentence its moment is picked by, at most 300 bytes:
+what it does and for whom that is good ("Suggests a sip of water in one short, friendly line, for somebody
+who hasn't drunk for a long while."). Write no hours or minutes in it: they are checked as thresholds, and
+the moment around them is missed. `pai-thought` is told it in place of the description and the triggers,
+with how long ago the skill was last done ([0.326](contract/0.326.md)).
+It can lean only on what that question is told: the day and the time, who is there, for how long and after how
+long away, sitting, their head down or leaned in, how they sat, seen drinking, eating or at a screen, just stood
+up, what was said, music, how the air feels, the lamp's own light and health, its day so far, and what they asked
+of it. Nobody tells it the weather, the room's warmth or an entry of the calendar: a sentence that needs one of
+those is not picked, or now and then picked wrongly.
 
 **A made skill's `SKILL.md`** (#8157; made by the lamp's agent with
 code of its own, never a built-in, Store or pushed skill's) has three more
@@ -178,7 +188,7 @@ outside ASCII can pass the schema and still be too long on the lamp.
 `SKILL.md` as the page to go by, the person's words, and the robot's own tools (`move`, `look`,
 `light` and the rest). `SKILL.md`'s `description` says when the skill is for, and what stands
 below the front matter says how to do it, in plain words. `skill.toml` then has only `format`,
-`enabled`, `needs`, `kind`, `version`, `page` and `permissions`. With `camera = true` it waits for
+`enabled`, `needs`, `kind`, `version`, `page`, `permissions` and an optional `schedule`. With `camera = true` it waits for
 the owner's yes to its camera, as any skill that looks. It is started as work
 (`tasks/request {skill}`), and `skills/run` answers `not_runnable`.
 
@@ -191,6 +201,34 @@ version = "1.0.0"
 [permissions]
 camera = true
 ```
+
+#### A page’s own time
+
+To run an agent page every weekday at 08:30, include this in `skill.toml`.
+
+```toml
+page = true
+
+[schedule]
+kind = "weekdays"
+time = "08:30"
+```
+
+Use the lamp’s local clock in 24-hour `HH:MM`. Use `daily` for every day.
+For a single day each week use `kind = "weekly"` and add, for example, `weekday = "monday"`.
+For several days use `kind = "days"` and add `days = ["monday", "friday"]`.
+Name each day once in lowercase. The lamp keeps one slot for the whole list.
+The page itself tells the agent what to do. Turning the skill on enables its time.
+When the lamp is off at that time, it skips that run and tells someone what it missed when they return.
+Turning it off or removing it withdraws that time. A time someone gave the lamp
+in conversation is a separate request. The camera and other permissions still apply.
+
+A skill with steps may have a `[schedule]` too, in place of a trigger. A lone trigger on `clock/local`
+with a `during` of one minute (`from = "22:00", to = "22:01"`) says the same thing and is read as one,
+including a trigger with `days = ["mon", "fri"]` or `days = "weekend"`.
+With a `[[while]]`, a longer window or a second trigger, the lamp still weighs the moment.
+A linked service can be read only with its owner present and alone. Writing to one still
+needs the owner’s explicit approval. The schedule cannot give that permission.
 
 Any other skill needs a trigger or a tool, and at least one step (a core `own_move` skill has
 neither: the lamp's choice starts it). It says, sounds
@@ -233,6 +271,10 @@ uses are the protocol's events, read where they come from:
 | `touch` | `topic = "controls/touch"` | none |
 | `button` | `topic = "controls/gesture"` | none |
 
+A skill with a trigger and no `when` of its own is told to the thinking by its trigger in words, the ones the facts
+have: "When somebody pats your head", "When somebody laughs", "When PM2.5 is over 8 µg/m³". A `when` in the author's own words
+says more, and stands in its place.
+
 Keys of a trigger:
 - `topic` (required) and a test:
   - `field` (a dot path into the message) with one of `equals`, `above` or
@@ -260,19 +302,15 @@ Keys of a trigger:
 - `instead_of = "NAME"`: with `once_per_day`, this trigger's run takes the
   chance of a later trigger of the skill on the same topic, whose cooldown
   begins then: one run, not two (#5207, Welcome back's day's first hello).
-- `stands_in_for_group = true`: with `follows`, in a skill with a
-  `[budget]` group, this word stands in for the group's other nudges: while
-  it is still to come their due chances wait (never a `warning`), and their
-  cooldowns begin with the word. A window that closes without the word
-  holds nothing again until it runs (#5620, Quiet focus's until the owner,
-  27 Nov, when it left the `[budget]`: no shipped skill has it now).
+- `stands_in_for_group` is gone: no skill of the lamp's used it. A file that has it is refused, as for any
+  word the format doesn't know; take the line out.
 
 A `[[while]]` condition takes `topic`, `field`, `equals`, `not_equals`,
 `above`, `below`, `for`, `present = true` or `faces_at_most` (1 to 8) on
 `humans/faces/tracked`, `unknown = "holds"` or `unknown = "holds_stale"`
 (#6543: also holds on a value that has run out), and `drops_kept = true` (#6543, #7668: only on `voice/privacy`,
-a field's test without `for` or `unknown`; the slide is told by pai-skills on
-a change, never subscribed, and its closing drops every chance the skill
+a field's test without `for` or `unknown`; the word for whether the lamp may see and hear,
+which pai-skills reads on `gate/senses` and tells on a change, never subscribed, and its closing drops every chance the skill
 keeps for its `wait`, and a `rise` forgets what it read before).
 
 ### Steps: the actions
@@ -330,13 +368,12 @@ read = { service = "google_calendar", what = "events", day = "tomorrow" }
 ```
 
 - `service`: any linked service with a fixed read: `gmail`,
-  `google_calendar`, `google_drive`, `figma`, `figma-api`,
-  `github`, `linear`, `asana`, `facebook`; never `gmail-app`, which only
-  sends, nor the MCP services (Notion among them since #5308) or `ahrefs`,
+  `google_calendar`, `google_drive`, `figma`,
+  `github`, `linear`, `asana`, `facebook`; never the MCP services (Notion among them since #5308) or `ahrefs`,
   whose reads are all free-form.
 - `what`: one of the service's reads as `service_read` lists them, but one
   that gives a whole text (`gmail`'s `message`, `google_drive`'s `text`,
-  `figma`'s and `figma-api`'s `comments`) or a
+  `figma`'s `comments`) or a
   free-form one (`query`, `get`, `call`).
 - `day = "today"` or `"tomorrow"`: a calendar's `events` only, and needed
   there; `count` 1 to 10 for anything else (mail's `recent` 5 if left out);
@@ -460,7 +497,7 @@ Format 1 also has, beyond the protocol's six:
 - `output_limits`: private light and volume ceilings;
 - `say = "quoted"`: an add-on's grant only, with `propose` naming `say`, for a proposed say's words;
 - `propose`: an add-on's acts;
-- `services`: a read step's linked service, as `"read"` ("Reading a linked service", above);
+- `services`: a read step's linked service, as `"read"` ("Reading a linked service", above); for a skill the agent does by its `page`, the accounts its work reads in, or with `"write"` changes too, each change once the person said yes to it (contracts [0.311](contract/0.311.md) and [0.328](contract/0.328.md));
 - `core`: `own_move`, `prepare_unplug` and `startle`, for core skills only.
 
 ### The gaps

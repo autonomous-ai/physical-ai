@@ -39,8 +39,7 @@ impl SetupLanguage {
     }
 
     /// Whether the owner's language is one the lamp speaks other than
-    /// English: as `pai_body::first_stand::speaks_other_than_english` reads
-    /// the file, none and `en` are English.
+    /// English: none and `en` are English.
     pub fn other_than_english(&self) -> bool {
         self.language.as_deref().is_some_and(|code| code != "en")
     }

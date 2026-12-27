@@ -1,0 +1,9 @@
+# A remark of the lamp's own gives way to a question, and isn't lost: he laughs, and the thinking has a danger to tell. While its
+# voice words it he asks the time. The question is answered first, the thinking is told that its words weren't said as he spoke
+# first, and it says them after the answer. Whether a model would is a count's to say: the thinking is scripted here. Run it with
+# `pai-sim run DIR --brain --thought-script thought-gave-way.thought.json --mind-script thought-gave-way.model.json`.
+0:05 arrive
+0:08 sit
+0:20 laugh 0:21
+0:22 say Hey Lamp, what time is it?
+0:45 end

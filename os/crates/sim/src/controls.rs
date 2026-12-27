@@ -1,9 +1,9 @@
 //! The real `pai-controls`, started beside the lamp when asked (`pai-sim run DIR --controls`): it
-//! publishes `controls/state` on the lamp's bus, which a real `pai-voice`'s privacy route waits
+//! publishes `controls/state` on the lamp's bus, which the real `pai-gate` waits
 //! for. No stand-in: on a desktop it runs as it does on a lamp with no slide
 //! (`PAI_PRIVACY_CONTROLS=no-slide`, no pins file, so it reads no pin and reports its input as
 //! missing) and says `no_privacy_slide` on every state, on this boot's clock, as the voice's
-//! fence requires (`crates/voice/src/privacy_bus.rs`). No button or slide is simulated.
+//! fence requires. No button or slide is simulated.
 //!
 //! With `--pads` its head can be touched: it reads the product's four pads (and its button) from `DIR/pads`, by their names (`none`:
 //! no hand), as they would read their lines ([`with_pads`]), so what is a tap, a stroke or a hold is the product's own.

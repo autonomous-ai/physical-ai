@@ -86,6 +86,19 @@ impl Task {
     fn matches(&self, value: &Value) -> bool {
         value["store_id"] == self.store && value["task"].as_u64() == Some(self.id)
     }
+
+    /// The program's own step, its `n`th, when `said` (`agent/step`) is this task's agent taking up a tool.
+    fn step(&self, said: Value, n: u32) -> Option<Value> {
+        if !self.matches(&said) {
+            return None;
+        }
+        let said: pai_msgs::AgentStep = serde_json::from_value(said).ok()?;
+        let tool = said.tool_begun()?;
+        Some(
+            json!({"task": self.id, "store_id": self.store, "engine": said.engine, "n": n,
+            "kind": "call", "tool": tool, "at_unix_ms": said.at_unix_ms}),
+        )
+    }
 }
 
 /// Called from a bridge connection. The independent bounded worker keeps
@@ -113,7 +126,7 @@ pub(crate) async fn service(shared: &Arc<Shared>, req: Value) -> Result<Value, S
     // not disappear between admission and starting its watch.
     let step_feed = shared
         .feeds
-        .topic(&shared.config.bus, "tasks/step")
+        .topic(&shared.config.bus, pai_msgs::AgentStep::TOPIC)
         .map_err(|_| "task step subscription unavailable".to_owned())?;
     let status_feed = shared
         .feeds
@@ -349,6 +362,7 @@ async fn follow(
     let deadline = tokio::time::Instant::now() + WATCH_WITHIN;
     let mut last_state = String::new();
     let mut failures = 0;
+    let mut told = 0u32;
     loop {
         let poll = tokio::select! {
             _ = tokio::time::sleep_until(deadline) => {
@@ -359,9 +373,10 @@ async fn follow(
             },
             _ = tick.tick() => true,
             step = steps.recv() => {
-                if let Ok(step) = step && let Some(value) = from_tasks(&step) && task.matches(&value) {
+                if let Ok(step) = step && let Some(step) = from_tasks(&step).and_then(|step| task.step(step, told + 1)) {
+                    told += 1;
                     let mut event = task.event("working");
-                    event["step"] = value;
+                    event["step"] = step;
                     publish_event(&event);
                 }
                 false
@@ -544,6 +559,32 @@ mod tests {
         value["revision"] = json!(revision);
         value
     }
+    /// A program is told of a tool its own task's agent takes up, in the shape `on_step` has always had, and of
+    /// nothing else the job says.
+    #[test]
+    fn a_program_is_told_the_tools_its_own_task_takes_up() {
+        let task = Task {
+            id: 42,
+            store: STORE.to_owned(),
+        };
+        let said = |task: u64, store: &str, name: &str, outcome: &str| {
+            json!({"what": "doing", "engine": "hermes", "agent": "a", "task": task, "store_id": store,
+                "name": name, "outcome": outcome, "bytes_in": 0, "bytes_out": 0, "ms": 0, "at_unix_ms": 9})
+        };
+        let step = task.step(said(42, STORE, "web_search", "started"), 3);
+        let told = json!({"task": 42, "store_id": STORE, "engine": "hermes", "n": 3, "kind": "call",
+            "tool": "web_search", "at_unix_ms": 9});
+        assert_eq!(step, Some(told));
+        for other in [
+            said(41, STORE, "web_search", "started"),
+            said(42, OTHER, "web_search", "started"),
+            said(42, STORE, "web_search", "finished"),
+            said(42, STORE, "", "thinking"),
+        ] {
+            assert_eq!(task.step(other, 3), None);
+        }
+    }
+
     fn status() -> Value {
         identity(json!({"summary":{"session_id":SESSION}}), 0)
     }

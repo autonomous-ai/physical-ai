@@ -35,13 +35,13 @@ def test_think_slow_follows_its_events_and_returns_the_finished_answer(bridge, c
     # fake bridge counts a call before it as a violation), and asks with {"task", "say"}: say false
     # unless asked (Tests' HOLD on #9566: an older bridge refuses it, and is told apart).
     assert agent.requests == [{"task": "Check tomorrow's weather", "say": False}]
-    # Its own task's steps, each the robot's tasks/step message, not another task's.
+    # Its own task's steps, each as the bridge tells it, not another task's.
     assert [(step["task"], step["n"], step["kind"], step["tool"]) for step in steps] == [
         (42, 1, "call", "web_search"),
         (42, 2, "reply", ""),
     ]
     bridge.wait_for(lambda: bridge.subscribed() == [])
-    # It follows think/slow/events alone: no tasks/step or tasks/status of its own any more.
+    # It follows think/slow/events alone: no agent/step or tasks/status of its own any more.
     named = {channel["id"]: channel["topic"] for channel in bridge.channels.values()}
     asked = {named[each["channelId"]] for message in bridge.ops if message["op"] == "subscribe" for each in message["subscriptions"]}
     assert asked == {EVENTS}

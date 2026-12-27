@@ -3,6 +3,7 @@ use crate::{
     card::{self, Card},
     log,
     microphone::{self, Block, Gate},
+    speaker_check::Check,
 };
 use pai_audio::{BLOCK_MS, CAPTURE_RATE, device::CaptureDevice};
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
@@ -81,13 +82,13 @@ impl Microphone {
                 .flat_map(|sample| sample.to_le_bytes())
                 .collect()
         };
-        let sound = header.block(&bytes(&first.sound, &block.sound))?;
-        self.sound
-            .publish_bytes(block.at_us, Audio::ENCODING, &sound)?;
-        // The same moment of the room, so it is the same one's.
+        // The same moment of the room, so it is the same one's. It goes first: whoever goes by the other finds it there.
         let kept = header.block(&bytes(&first.over_voice, &block.over_voice))?;
         self.over_voice
             .publish_bytes(block.at_us, Audio::ENCODING, &kept)?;
+        let sound = header.block(&bytes(&first.sound, &block.sound))?;
+        self.sound
+            .publish_bytes(block.at_us, Audio::ENCODING, &sound)?;
         Ok(())
     }
 }
@@ -114,6 +115,8 @@ pub fn serve<D: CaptureDevice>(
     let mut senses = from(bus, GateSenses::TOPIC, GateSenses::TYPE, writers)?;
     let writers = SpeakerPlay::WRITERS;
     let mut asks = from(bus, SpeakerPlay::TOPIC, SpeakerPlay::TYPE, writers)?;
+
+    let mut check = Check::on(bus)?;
 
     let gate = Gate::default();
     let refused = AtomicU64::new(0);
@@ -188,8 +191,10 @@ pub fn serve<D: CaptureDevice>(
                         _ => gate.shut(),
                     }
                 }
+                check.answers();
                 match told.recv_timeout(LOOK) {
                     Ok(Told::Heard(block)) if gate.is_open() => {
+                        check.hears(&block);
                         if let Err(error) = ears.hears(block) {
                             log(&format!("{MICROPHONE}: {error}"));
                         }
@@ -209,8 +214,9 @@ pub fn serve<D: CaptureDevice>(
                         &report(gate, refused, speaker_counts, microphone_counts),
                     );
                     let _ = says.alive();
-                    if !microphone_counts.open.load(Ordering::Relaxed) {
-                        // Closed isn't gone.
+                    if !gate.is_open() {
+                        // Closed isn't gone. One that should hear and can't is: whoever waits for its sound has to
+                        // know that none comes.
                         let _ = ears.sound.alive();
                         let _ = ears.over_voice.alive();
                     }

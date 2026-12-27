@@ -160,7 +160,8 @@ impl Describer {
                 json!({"role": "system", "content": prompt.trim()}),
                 json!({"role": "user", "content": content}),
             ],
-            tools: Vec::new(),
+            what: "what it sees",
+            ..Ask::default()
         };
         self.running = Some(Running {
             call: Call::start(&self.model, ask, self.within),

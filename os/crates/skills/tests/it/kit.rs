@@ -210,7 +210,7 @@ fn the_kit_asks_only_while_the_kit_is_on_and_only_its_own() {
     let line = format!("{{\"install_kit\": \"{sha}\"}}");
     assert_eq!(ask(&lamp, &line, Asker::Bridge, false)["refused"], KIT_OFF);
     assert!(!lamp.dev.join("desk-texts").exists());
-    for other in [Asker::App, Asker::Voice, Asker::Control] {
+    for other in [Asker::App, Asker::Control] {
         assert_eq!(ask(&lamp, &line, other, true)["refused"], NOT_THE_KITS);
     }
     // The bridge asks for nothing else, the kit on or not.
@@ -234,7 +234,7 @@ fn the_bridge_is_given_the_kits_folder_only_while_the_kit_is_on() {
     assert_eq!(package::kit_folder(Asker::Bridge, false, kit), Err(KIT_OFF));
     assert_eq!(package::kit_folder(Asker::Any, true, kit), Ok(Some(kit)));
     assert_eq!(package::kit_folder(Asker::Any, false, kit), Ok(None));
-    for other in [Asker::App, Asker::Voice, Asker::Control] {
+    for other in [Asker::App, Asker::Control] {
         for on in [true, false] {
             assert_eq!(
                 package::kit_folder(other, on, kit),

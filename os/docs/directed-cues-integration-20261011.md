@@ -5,7 +5,7 @@ for Gemini and the cached-reply provider. The test runner can schedule a
 follow-up after observed playback retirement or a topic change during observed
 playback. It no longer withholds these Gemini scenarios solely for proposal P1.
 See the [producer contract](live-session-cues.md) and
-[runner behavior](voice-eval-directed-cues.md).
+runner behavior.
 
 This changes observation and test scheduling, not the production microphone,
 VAD, addressee policy, prompt, voice model or motor authority. Metadata cues do

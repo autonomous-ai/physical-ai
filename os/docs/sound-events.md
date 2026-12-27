@@ -14,6 +14,34 @@ measurement. The product's
 without them publishes `invalid_model`. Without the privacy route Ears publishes levels and sudden changes,
 not music or laughter.
 
+## `ears/somebody`: is there a voice in this sound?
+
+The same model answers one private call ([contract 0.306](contract/0.306.md)),
+on a thread of its own, so that a long line never holds up the room's sounds.
+`pai-hear` attaches a line's sound from `mic2/audio`. It is heard a second at a
+time, a patch each half second and the last one at its end. A sound shorter than
+a patch (982 ms) is heard three times, at the end, in the middle and at the
+begin of a second of silence. The answer is the surest of Speech,
+Child speech, Conversation, Narration and Whispering in the surest patch.
+
+Before padding, `ears/somebody` gives just its own copy of a quiet line one
+uniform gain toward 64 RMS in signed 16-bit samples (about −54 dBFS). The gain
+never exceeds 2 or the headroom of the loudest sample. Silence and louder lines
+keep their level. This avoids losing short, soft words in the log-mel features
+without changing the transcription, the room scores or the number of passes.
+Speech from a television is speech too. This score cannot say who called the lamp.
+
+It is answered only while the microphones are open. It needs no yes to room
+sounds (the PM on #12964, 26 Dec): what it is given is a line the hearing had
+already taken, never the room. The sound is overwritten with the answer, best
+effort as for a patch.
+
+**Counted** on 26 Dec through `examples/somebody_in.rs`, on lines the hearing had
+taken on one lamp, each from 300 ms before it begins: 52 of people, four of them
+too soft for microphone 1, have 0.95 to 1.00; 15 of the lamp's own motors 0.00 to
+0.37; 12 of the lamp's own voice 0.00 to 0.99. The recordings are of a room and
+stay on the builders' own computers.
+
 ## Purpose and boundaries
 
 Classify the existing room microphone (mic1, 16 kHz mono) locally. The
@@ -182,12 +210,8 @@ ever held two windows in a row over 0.3. In 16.8 minutes of people talking
 0.09. So Laugh glance takes **one window over 0.3**, no longer two over 0.5:
 5 of the 9 laughs, and none of the talk (the tables are on #1669).
 
-**Parked (21 Oct):** no skill reads `scores.laughter` now: the owner never
-asked to listen for other people laughing, so the laugh glance is off and
-kept (`skills/laugh-glance`, held out of the product by
-`install::NOT_PRODUCT_SKILLS`). The score is still published. Install never
-removes a skill, so a copy already put on a lamp by hand (#2399's trial) stays
-and still acts until its folder is removed.
+**No skill reads the scores now.** `pai-world` tells the thinking of a laugh and of music, and it decides
+what to do ([thought.md](thought.md#what-happens-at-the-desk)).
 
 **Through a lamp's microphone** (lamp-52e6, #2399, 21 Oct, `tools/joys-scores.sh`
 with `KEEP_DIR`, from a speaker beside the lamp in a talking office): laughs
@@ -200,20 +224,11 @@ on a jazz vocal (60 s and 22 s in), never on the empty office, and not on an
 upbeat track whose 60 s held under the bar too often. Each skill keeps one
 case made of that run's own scores.
 
-The first of them, the music sway (`skills/music-sway`, #2834), is on in
-the product since #5770. `pai-ears` scores the classes in the
-product since 9 Nov (#5748), with YAMNet's two files from our own
-conversion (below) in `models.json`. Music sway reads
-`scores.music` and does nothing without this topic. It never sways to the
-lamp's own music (#2833): a requested recording (#1757) plays while
-`voice/state` is `listening`, which its `resting` condition holds back, and
-that condition must have held 2 s, past the ears' last window of the music.
+`pai-ears` scores the classes in the product since 9 Nov (#5748), with YAMNet's two files from our own
+conversion (below) in `models.json`.
 
-Only after this evidence do the `kind = "core"` skills use the topic: a small
-rare music sway, and following a departing person with Nine's presence
-contract (#1677). A glance at laughter was dropped (the lead on #1711, 21 Oct:
-never asked for); `skills/laugh-glance` stays parked and off. None acts over the lamp's speech or a
-person addressing it. Departure is not inferred from sound classification.
+Until 26 December 2026 a music sway, a glance at a laugh and a look after whoever left were skills with
+triggers of their own. Departure is not inferred from sound classification.
 
 The offline voice-eval exporter recognizes `ears/classes` in its omitted-topic
 counts. It does not export score payloads or make them behavioral evidence.
@@ -339,8 +354,9 @@ yes to room sounds holds on `consent/state` (asked every 100 ms,
 second and a later yes starts it again;
 [privacy-switch.md](privacy-switch.md)). With privacy
 controls off, one journal line says no classifier runs, and none does: no
-queue, thread or model. With `no-slide` and no yes the thread waits: no
-model is loaded and no block is taken (`Intake::admit`).
+queue, thread or model. With `no-slide` and no yes the thread waits and
+no block is taken (`Intake::admit`); the model is loaded all the same, for
+`ears/somebody` above.
 
 **Model.** `PAI_EARS_CLASSES_MODEL` is the absolute path to `yamnet.onnx`,
 with `yamnet.data` beside it. Both are pinned in the code by size and
@@ -377,7 +393,7 @@ patches take 15,712 real samples. A window's `start_us`/`end_us` are whole
 20 ms blocks on the capture clock (read-completion time minus 20 ms, and the
 last block's read completion), so they cover the patch's full FFT extent.
 `own_voice` is `present` for a window with a block captured while the
-voice said, freshly, that the lamp was speaking (ears' speaking flag, the
+lamp itself sounded (`speaker/played`), or its voice said, freshly, that it was speaking (ears' speaking flag, the
 one its sudden sounds use), so Laugh glance's and Music sway's `own_voice`
 guards hold at the lamp's own voice (#1757's read, 22 Oct). Otherwise it is `unknown`, never
 `clear`: the flag turns a stale voice state into "not speaking", which is

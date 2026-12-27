@@ -606,6 +606,10 @@ impl Hearing {
         self.finals
             .push((waiting.request, Some(waiting.line.clone())));
         self.push(HearingLine {
+            name_in_line: None,
+            words_before_name: false,
+            since_name: false,
+            another_voice: false,
             line: waiting.line,
             r#final: true,
             called,
@@ -615,6 +619,7 @@ impl Hearing {
             start_us: waiting.start_us.max(1),
             words: Some(within_most(words).to_owned()).filter(|words| !words.is_empty()),
             until_us: None,
+            person_sure: None,
             sound,
             opened: Some(opened),
             care: care.turn && !words.is_empty(),
@@ -664,6 +669,10 @@ impl Hearing {
     ) {
         let (who, face) = apart(who);
         self.push(HearingLine {
+            name_in_line: None,
+            words_before_name: false,
+            since_name: false,
+            another_voice: false,
             line: line.to_owned(),
             r#final: false,
             called,
@@ -680,6 +689,7 @@ impl Hearing {
             harm: false,
             cut_answer: false,
             until_us,
+            person_sure: None,
         });
     }
 
@@ -1660,9 +1670,15 @@ pub fn run(
                         }
                     }
                     NameHeard::TOPIC => {
-                        hearing.name_heard(now);
+                        // Every hearing is told, with how sure it is (contract 0.342).
+                        let name = message.parse::<NameHeard>().ok().filter(|name| {
+                            !name.rising && name.score >= crate::called::LEAST_SCORE
+                        });
+                        if name.is_some() {
+                            hearing.name_heard(now);
+                        }
                         // Whose voice said it is the one that asks.
-                        if !shut && let Ok(name) = message.parse::<NameHeard>() {
+                        if !shut && let Some(name) = name {
                             crate::asker_gone::name_began(
                                 now.saturating_sub(u64::from(name.ago_ms) * 1_000),
                             );

@@ -1,0 +1,15 @@
+# "Wait" in the middle of a story, a question answered in between, then "go on": the lamp says the rest as it was written, from the
+# phrase it was cut in, and none of what the model writes after its mark. Then the same with a dance, which begins again from its
+# start. The stand-in writes the mark only where the lamp's own note offers it. Run it with
+# `pai-sim run DIR --brain --mind-script go-on-after-wait.model.json`.
+0:05 arrive
+0:08 sit
+0:12 say Hey Lamp, tell me about the history of lamps.
+0:20 say Hey Lamp, wait.
+0:25 say Hey Lamp, what time is it?
+0:31 say Hey Lamp, go on.
+0:58 say Hey Lamp, do the hype dance.
+1:05 say Hey Lamp, wait.
+1:10 say Hey Lamp, what time is it?
+1:16 say Hey Lamp, go on.
+1:45 end

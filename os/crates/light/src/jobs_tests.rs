@@ -310,6 +310,8 @@ fn what_the_light_cannot_do_is_refused() {
         json!({"to": "blue", "seconds": "ten"}),
         json!({"to": "blue", "pattern": "breathe"}),
         json!({"to": "blue", "seconds": 5, "pattern": "blink"}),
+        json!({"to": "off", "seconds": 5, "until": "morning"}),
+        json!({"to": "off", "seconds": 5, "until": true}),
         json!({"to": null}),
         json!({}),
         Value::Null,
@@ -340,6 +342,7 @@ fn the_one_tool_offers_what_the_light_takes() {
             whole: None,
             seconds: None,
             pattern: None,
+            until: None,
         };
         assert_eq!(asked(&json!({ "to": to })), Some(stays));
     }
@@ -379,19 +382,24 @@ fn a_light_for_a_while_says_how_long_and_moves_only_where_it_is_seen() {
         false,
     );
     assert!(matches!(again, Job::Ask { light, .. } if light == warm));
-    for (seconds, time) in [
-        (1, "1 second"),
-        (10, "10 seconds"),
-        (60, "1 minute"),
-        (600, "10 minutes"),
-        (3600, "1 hour"),
+    for (seconds, until, time) in [
+        (Some(1), None, "for 1 second"),
+        (Some(10), None, "for 10 seconds"),
+        (Some(60), None, "for 1 minute"),
+        (Some(600), None, "for 10 minutes"),
+        (Some(3600), None, "for 1 hour"),
+        (Some(7200), Some(Until::Someone), "for 2 hours"),
+        (None, Some(Until::Someone), "until somebody comes"),
+        (None, Some(Until::Nobody), "until nobody is there"),
     ] {
-        let said = for_a_while_line(&warm, seconds);
-        assert!(
-            said.contains(&format!(" for {time}, and then as it was")),
-            "{said}"
-        );
+        let said = for_a_while_line(&warm, seconds, until);
+        let ends = format!(", {time}, and then as it was.");
+        assert!(said.ends_with(&ends), "{said}");
     }
+    // Off already, it is asked for: it is to be off for as long as nobody comes.
+    let off = json!({"to": "off", "until": "someone"});
+    let out = job(&off, Some(light(false, "warm", 2)), false);
+    assert!(matches!(out, Job::Ask { light, .. } if !light.on));
 }
 
 /// A light asked to move is seen to move: too low for it, it is raised to where it can be, and no
@@ -409,5 +417,21 @@ fn a_pattern_brings_the_light_it_is_seen_in() {
         let (moves, lit) = pattern(kind, light(true, "red", had)).unwrap();
         assert_eq!((moves.kind, lit), (kind, light(true, "red", has)), "{had}");
         assert!(pattern(kind, light(false, "red", had)).is_none());
+    }
+}
+
+/// What was once heard wrong, still told by the one tool: "make it white" went to brighter
+/// (#1316), "a little warm" to the colour (#6456), "a touch softer" to the volume (#1367), and
+/// "turn yourself down" to the light (#1712).
+#[test]
+fn the_one_tool_tells_a_colour_a_step_and_the_voice_apart() {
+    let [tool] = catalog().try_into().unwrap();
+    for fact in [
+        "white and warm are colours, not brightness",
+        "one step in tone, also for \"a little warm\" or \"a bit cooler\"",
+        "a light too bright, harsh or not soft enough",
+        "\"Turn yourself up\" or \"down\" is your voice, not your light.",
+    ] {
+        assert!(tool.description.contains(fact), "{fact}");
     }
 }

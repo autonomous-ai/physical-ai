@@ -9,8 +9,8 @@ use std::io;
 pub struct MicrophoneSound {
     #[serde(flatten)]
     pub audio: Audio,
-    /// Whether what is left in the block after the canceller is the lamp's own sound. Absent: not known, as in
-    /// `pai-voice`'s `mic2/audio`. It tells whose a sound would be, never that anybody spoke.
+    /// Whether what is left in the block after the canceller is the lamp's own sound. Absent: not known.
+    /// It tells whose a sound would be, never that anybody spoke.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub own: Option<bool>,
 }

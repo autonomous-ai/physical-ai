@@ -615,7 +615,7 @@ one is chosen) and kept in the thread as the lamp's:
   sent (the main test lamp, 22 Dec 00:09, 23 Dec 23:31 and 24 Dec 00:03: two
   of the three were stories, cut in their middle, whose rest was never
   said). The sound's line goes out final with no words, and the talk's
-  `robot/outcome` has how much of the answer was heard (contract 0.153);
+  `act/progress` has how much of the answer was heard (contract 0.153);
   the mind starts on its verdict, and its model chooses: the rest of it, a short question, or nothing
   (mind.md). What it writes is an answer as any: cut in its turn by a line
   with no words, the mind is asked again, told of that one. The journal: "a

@@ -1,7 +1,7 @@
 //! The virtual lamp's scene clock (`pai-sim scene-clock`): a file the scene
 //! player moves, `MONOTONIC_US WALL_MS`, read at each use, and its boot id.
 //!
-//! Only `robot/outcome` follows it, as `pai-body`'s does, so a scene's checks
+//! Only `act/progress` follows it, as `pai-body`'s does, so a scene's checks
 //! see one clock (`docs/brain-v3-contract.md`, "On a scene's clock"). Every
 //! claim on a light, and so what is shown and until when, stays on the
 //! host's.

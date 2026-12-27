@@ -89,7 +89,7 @@ fn made_task_skill(skills: &Path) {
     )
     .unwrap();
     fs::write(folder.join("scripts/main.py"), "print('pear')\n").unwrap();
-    // Put on by the manage helper (`install_made`): its record, not the
+    // Put on by the manage helper: its record, not the
     // Store's.
     let installed = pai_skills::package::Installed {
         sha256: "ef".repeat(32),
@@ -226,7 +226,7 @@ fn a_named_call_still_requires_task_approval() {
 }
 
 #[test]
-fn the_voices_just_made_call_still_requires_approval() {
+fn a_writer_mark_never_replaces_a_named_ask() {
     let (_dir, socket, _running, lines) = start(true);
     let in_args = call(
         &socket,
@@ -246,6 +246,7 @@ fn the_voices_just_made_call_still_requires_approval() {
         &socket,
         &json!({"op": "call", "name": "fruit_check", "args": {}, "spoken_ask": false, "just_made": "pear-probe"}),
     );
+    assert_eq!(just_made["error"], pai_skills::NOT_NAMED);
     assert!(
         lines.recv_timeout(Duration::from_millis(500)).is_err(),
         "an unapproved task reached the worker {just_made}"
@@ -253,27 +254,16 @@ fn the_voices_just_made_call_still_requires_approval() {
 }
 
 #[test]
-fn the_voices_just_made_run_now_still_requires_approval() {
+fn the_retired_run_op_never_hands_a_task_to_a_worker() {
     let (_dir, socket, _running, lines) = start(true);
-    let unnamed = call(
-        &socket,
-        &json!({"op": "run", "skill": "pear-made", "spoken_ask": false}),
-    );
-    assert_eq!(unnamed["error"], pai_skills::NOT_NAMED, "{unnamed}");
-    let another = call(
-        &socket,
-        &json!({"op": "run", "skill": "pear-made", "spoken_ask": false, "just_made": "pear-probe"}),
-    );
-    assert_eq!(another["error"], pai_skills::NOT_NAMED, "{another}");
+    for mark in [json!(null), json!("pear-probe"), json!("pear-made")] {
+        let reply = call(
+            &socket,
+            &json!({"op":"run", "skill":"pear-made", "spoken_ask":true,"just_made":mark}),
+        );
+        assert_eq!(reply["ok"], false, "{reply}");
+    }
     assert!(lines.recv_timeout(Duration::from_millis(500)).is_err());
-    let just_made = call(
-        &socket,
-        &json!({"op": "run", "skill": "pear-made", "spoken_ask": false, "just_made": "pear-made"}),
-    );
-    assert!(
-        lines.recv_timeout(Duration::from_millis(500)).is_err(),
-        "an unapproved task reached the worker {just_made}"
-    );
 }
 
 /// A fresh privacy lease that permits capture, renewed every 10 ms as the
@@ -292,32 +282,17 @@ impl OpenLease {
         let renewer = std::thread::spawn(move || {
             let mut lease = bus
                 .publisher_declared(
-                    pai_msgs::MicrophonePrivacy::TOPIC,
-                    &pai_msgs::MicrophonePrivacy::declaration(),
-                    "voice",
+                    pai_msgs::GateSenses::TOPIC,
+                    &pai_msgs::GateSenses::declaration(),
+                    "gate",
                 )
                 .unwrap();
-            let clock = pai_bus::kernel_boot_id().unwrap_or("host").to_owned();
-            for sequence in 1u64.. {
-                if !flag.load(std::sync::atomic::Ordering::Relaxed) {
-                    break;
-                }
+            let open = pai_msgs::GateSenses {
+                open: true,
+                why: None,
+            };
+            while flag.load(std::sync::atomic::Ordering::Relaxed) {
                 let now = pai_ipc::monotonic_us();
-                let open = pai_msgs::MicrophonePrivacy {
-                    stamp: pai_msgs::ClockStamp {
-                        clock_id: clock.clone(),
-                        at_us: now,
-                        sequence,
-                    },
-                    session_id: "0123456789abcdef".into(),
-                    controller_boot: "0123456789abcdef0123456789abcdef".into(),
-                    microphone_generation: 1,
-                    observed_us: now,
-                    expires_at_us: now + pai_msgs::MICROPHONE_PRIVACY_FRESH_US,
-                    permitted: true,
-                    physical_muted: Some(false),
-                    no_slide: false,
-                };
                 lease.publish_json(now, &open).unwrap();
                 std::thread::sleep(Duration::from_millis(10));
             }

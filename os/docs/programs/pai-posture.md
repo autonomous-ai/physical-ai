@@ -25,6 +25,7 @@ It turns the raw angles of the joints into one fact, `body/posture`: where the l
 | `body/hand` | – | `pai-body` |
 | `body/joint_states` | – | `pai-body` |
 | `body/limits` | – | `pai-body` |
+| `body/now` | – | `pai-body` |
 | `body/stand_asked` | – | `pai-act` |
 
 ## What it writes
@@ -39,7 +40,7 @@ It turns the raw angles of the joints into one fact, `body/posture`: where the l
 - **On a lamp:** `os/deploy/product/pai-posture.service`
 - **Tests:** beside the code and in `os/crates/posture/tests/program.rs`, `os/crates/posture/tests/replay.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-posture`
-- **Scenes that check a topic it writes:** `posture`, `seam-stand-fold`
+- **Scenes that check a topic it writes:** `posture`, `seam-stand-fold`, `slide-sleeps`
 
 <!-- /facts -->
 

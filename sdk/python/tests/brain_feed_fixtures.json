@@ -69,43 +69,39 @@
   },
   {
    "at_s": 18.3,
-   "topic": "robot/outcome",
+   "topic": "act/progress",
    "message": {
-    "ask": "L0-ask-1",
-    "cause": "L0-mind-1",
-    "who": "light",
+    "id": "L0-ask-1",
+    "status": "done",
+    "kind": "light",
     "what": "glow",
-    "outcome": "did",
-    "why": null,
-    "by": null,
+    "cause": "L0-mind-1",
     "took_ms": 120,
     "at_us": 18300000
    }
   },
   {
    "at_s": 19.9,
-   "topic": "robot/outcome",
+   "topic": "act/progress",
    "message": {
-    "ask": "L0-ask-2",
-    "cause": "L0-mind-1",
-    "who": "voice",
+    "id": "L0-ask-2",
+    "status": "done",
+    "kind": "speech",
     "what": "say",
-    "outcome": "did",
-    "why": null,
-    "by": null,
+    "cause": "L0-mind-1",
     "took_ms": 1500,
     "at_us": 19900000
    }
   },
   {
    "at_s": 20.4,
-   "topic": "robot/outcome",
+   "topic": "act/progress",
    "message": {
-    "ask": "L0-ask-3",
-    "cause": "L0-mind-1",
-    "who": "body",
+    "id": "L0-ask-3",
+    "status": "stopped",
+    "kind": "move",
     "what": "nod",
-    "outcome": "cut",
+    "cause": "L0-mind-1",
     "why": "person_touch",
     "by": "person",
     "took_ms": 600,
@@ -131,15 +127,13 @@
   },
   {
    "at_s": 34.0,
-   "topic": "robot/outcome",
+   "topic": "act/progress",
    "message": {
-    "ask": "L0-ask-4",
-    "cause": "L0-mind-2",
-    "who": "voice",
+    "id": "L0-ask-4",
+    "status": "done",
+    "kind": "speech",
     "what": "say",
-    "outcome": "did",
-    "why": null,
-    "by": null,
+    "cause": "L0-mind-2",
     "took_ms": 2000,
     "at_us": 34000000
    }
@@ -164,15 +158,13 @@
   },
   {
    "at_s": 44.0,
-   "topic": "robot/outcome",
+   "topic": "act/progress",
    "message": {
-    "ask": "L0-ask-5",
-    "cause": null,
-    "who": "body",
+    "id": "L0-ask-5",
+    "status": "failed",
+    "kind": "move",
     "what": "stretch",
-    "outcome": "failed",
     "why": "reach_limit",
-    "by": null,
     "took_ms": 900,
     "at_us": 44000000
    }

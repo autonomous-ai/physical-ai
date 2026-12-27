@@ -77,6 +77,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut progress = false;
     let mut push_wait = false;
     let mut close_told = false;
+    let mut answer_ended = false;
     let mut set_up_later = false;
     let mut sign_in_by_code = false;
     let mut folder_missing = false;
@@ -96,6 +97,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             "--progress" => progress = true,
             "--push-wait" => push_wait = true,
             "--close-told" => close_told = true,
+            "--answer-ended" => answer_ended = true,
             "--set-up-later" => set_up_later = true,
             "--sign-in-by-code" => sign_in_by_code = true,
             "--folder-missing" => folder_missing = true,
@@ -216,6 +218,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         progress,
         push_wait,
         close_told,
+        answer_ended,
         targets_newer,
         set_up_later: set_up_later.then_some(SetUpLater {
             targets: targets_path,

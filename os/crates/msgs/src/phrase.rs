@@ -1,6 +1,6 @@
 //! The lamp's words and its moves together (`docs/brain-v3-contract.md`,
 //! `voice/phrase`): the writer of the words marks a phrase ([`WordMark`]),
-//! apart from the words, and `pai-voice` says when that phrase plays
+//! apart from the words, and `pai-speak` says when that phrase plays
 //! ([`VoicePhrase`]). What a mark stands for, a move or a light, is known to
 //! its writer and to `pai-act`, never to the voice.
 use crate::brain_v3::check_id;
@@ -21,6 +21,10 @@ pub struct WordMark {
     /// act's own ([`crate::NamedAct::voice`], contract 0.221). A voice that can't leaves it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<String>,
+    /// It is a feeling, which a phrase isn't over with: the voice says every sentence from here on so, up to the next mark
+    /// that holds. One with no `voice` is calm: from there on nothing is told to the voice.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub holds: bool,
 }
 
 impl WordMark {
@@ -135,23 +139,83 @@ impl VoiceSentence {
     }
 }
 
+/// `voice/saying`: a piece of what `pai-speak` says, most often a sentence, with its words and where
+/// they lie in the ask's sound (contract 0.292). Said as that piece's sound begins to come, before any
+/// of it is heard, and once more with its end as all of it has. Counted in the samples that
+/// `speaker/played` counts, so with it a listener knows when each of the lamp's own words sounds. A sentence begun
+/// once more, as somebody spoke in the middle of it, is said again with the same `at` and its new `from`: the newest
+/// holds (contract 0.476).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceSaying {
+    /// The ask, as `speaker/played` names it.
+    pub of: String,
+    /// How many characters of the ask's words come before it.
+    pub at: u32,
+    /// Its own.
+    pub words: String,
+    /// The sample of the ask's sound that its own begins at.
+    pub from: u64,
+    /// The sample it ends before; none while its sound is still coming.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<u64>,
+}
+
+impl VoiceSaying {
+    pub const TYPE: &str = "pai_msgs/VoiceSaying";
+    pub const VERSION: u32 = 1;
+    /// Stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
+    pub const TOPIC: &str = "voice/saying";
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_id("of", &self.of)?;
+        if self.words.trim().is_empty() {
+            return invalid("a piece with no words".to_owned());
+        }
+        match self.to {
+            Some(to) if to <= self.from => {
+                invalid(format!("it ends at {to}, not after {}", self.from))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
 /// `voice/now`: which line of a person's the voice is answering now
 /// (contract 0.120), kept, so one lost is made good within a second. Never
 /// any words.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceNow {
-    /// The line, from when its answer is asked until that answer is over or
-    /// cut; none while the voice answers nobody. The id is
-    /// `hearing/line`'s.
+    /// The line, from when it is settled as said to the lamp, before its answer
+    /// is asked, until that answer is over or cut, or none comes; none while the
+    /// voice answers nobody. The id is `hearing/line`'s.
     pub answers: Option<String>,
     /// When it was so, on the host's monotonic clock.
     pub at_us: u64,
+    /// The voice has none of that answer yet (contract 0.386): somebody waits for it, and whether it
+    /// comes only the mind knows. Absent once the voice has it, and from a writer that doesn't say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub owed: bool,
+    /// That answer stands still, as somebody speaks (contract 0.405). Absent while it sounds, and from a writer that
+    /// doesn't say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub silent: bool,
+    /// How many of its characters were heard until it stood still (contract 0.405). To the last whole word, spaces left
+    /// out, as `act/progress` tells it at the end. Absent when nobody heard any of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard: Option<u32>,
 }
 
 impl VoiceNow {
     pub const TYPE: &str = "pai_msgs/VoiceNow";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/now";
+    /// Why the voice doesn't take a line of the mind's that answers nobody: somebody is owed an answer,
+    /// which goes first. The mind asks again after it.
+    pub const ANSWER_FIRST: &str = "answer_first";
     /// How often it is said, beside on a change.
     pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 
@@ -166,6 +230,12 @@ impl VoiceNow {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
+        if self.silent && (self.answers.is_none() || self.owed) {
+            return invalid("only an answer the voice has stands still".to_owned());
+        }
+        if self.heard.is_some() && !self.silent {
+            return invalid("how much was heard is told where it stands still".to_owned());
+        }
         self.answers
             .as_deref()
             .map_or(Ok(()), |line| check_id("answers", line))
@@ -231,12 +301,36 @@ mod tests {
         let nobody = VoiceNow {
             answers: None,
             at_us: 9,
+            owed: false,
+            silent: false,
+            heard: None,
         };
         assert_eq!(nobody.check(), Ok(()));
         assert_eq!(
             serde_json::to_value(&nobody).unwrap(),
             json!({"answers": null, "at_us": 9})
         );
+        let owed: VoiceNow =
+            serde_json::from_value(json!({"answers": "line-7", "at_us": 5, "owed": true})).unwrap();
+        assert!(owed.owed && !answers.owed);
+        for (more, good) in [
+            (
+                json!({"answers": "line-7", "silent": true, "heard": 14}),
+                true,
+            ),
+            (json!({"answers": "line-7", "silent": true}), true),
+            (json!({"answers": "line-7", "heard": 3}), false),
+            (
+                json!({"answers": "line-7", "silent": true, "owed": true}),
+                false,
+            ),
+            (json!({"answers": null, "silent": true}), false),
+        ] {
+            let mut said = more.clone();
+            said["at_us"] = json!(5);
+            let now: VoiceNow = serde_json::from_value(said).unwrap();
+            assert_eq!(now.check().is_ok(), good, "{more}");
+        }
         let bad = VoiceNow {
             answers: Some("a line".into()),
             ..nobody

@@ -1,6 +1,6 @@
 //! Additive bus front end. Only the owner mutates the store. No worker
 //! or agent is awaited on the bus thread. Each `tasks/run` goal ends with
-//! one `robot/outcome` (`docs/brain-v3-contract.md`), its `ask` the goal's
+//! one end on `act/progress` (`docs/brain-v3-contract.md`), its `ask` the goal's
 //! call id: refused is `dropped`, then `did`, `cut` or `failed` as it ends.
 use super::*;
 use crate::{
@@ -11,6 +11,7 @@ use pai_bus::{
     action::{self, Outcome},
     service::{self, Writer},
 };
+use pai_ipc::act_ends::ActEnds;
 use pai_ipc::start_asks::{Starts, Weighed};
 use pai_msgs::{Actor, RobotOutcome, TasksRequest, Went};
 use std::collections::VecDeque;
@@ -18,21 +19,21 @@ use std::collections::VecDeque;
 #[path = "bus_yes.rs"]
 mod yes;
 
+#[path = "scheduled.rs"]
+mod scheduled;
+
 // The agent grant route in pai-control uses only these public reads.
 // Its gated prepare, confirm and private result reads stay on its app path.
 const CONTROL: &str = "pai-control.service";
 const CONTROL_READS: &[&str] = &["status", "targets"];
 const VOICE: &str = "pai-voice.service";
 /// Brain v3's action layer: `pai-act` is the one writer of the parts' asks, so it asks
-/// `tasks/status`, `tasks/prepare` and `tasks/run` for either half of the mind, beside the voice, on
-/// the voice's route; for a person who wants work stopped, what is going and `tasks/stop`; and for
-/// one who says where their work goes, the computers and the default there (contract 0.167). A cancel is not among them: an offer nobody says yes to lapses here
-/// (`CONFIRM_MS`). Its confirm is checked here for a person's yes (`yes`).
+/// on the voice's route for a person who wants work stopped, what is going and `tasks/stop`; and for
+/// one who says where their work goes, the computers and the default there (contract 0.167). Work is
+/// asked for on `tasks/request`, by the mind itself.
 const ACT: &str = "pai-act.service";
 const ACT_OPS: &[&str] = &[
     "status",
-    "prepare",
-    "confirm",
     "tasks_now",
     "get_task",
     "stop",
@@ -40,11 +41,17 @@ const ACT_OPS: &[&str] = &[
     "remote_default",
     "remote_default_clear",
 ];
-/// The talker, for a person's question about their computers: this read alone (contract 0.188).
+/// The talker: for a person's question about their computers (contract 0.188), and for the whole of
+/// what their work said last, before it tells them (contract 0.312).
 const MIND: &str = "pai-mind.service";
-const MIND_READS: &[&str] = &["targets"];
-/// And that somebody was told what came of their work, from the one who tells it.
-const MIND_TOLD: &str = "work_told";
+const MIND_READS: &[&str] = &["targets", "get_observation"];
+/// And that somebody was told what came of their work, from the one who tells it; and, to tell it,
+/// the whole of its words.
+const MIND_TELLS: &[&str] = &["work_told", "read"];
+/// What an agent asks the person whose work it does, from the door its calls come by
+/// ([`crate::person_asks`]), and what they answered, from the action layer.
+const PERSON_ASK: &[&str] = &["ask_person", "asked"];
+const PERSON_ANSWER: &str = "answer_ask";
 /// And, once a person has asked it to forget everything about them, that the agents' conversations go
 /// too (contract 0.297).
 const MIND_FORGETS: &str = "forget_sessions";
@@ -109,7 +116,7 @@ impl Waiting {
         // that passed that check may be committing after the client times
         // out. Keep the goal and receiver until the owner answers, so the
         // same call_id can recover the accepted goal on retry.
-        let begins = matches!(request, Request::Confirm { .. } | Request::Skill { .. });
+        let begins = matches!(request, Request::Confirm { .. } | Request::Start { .. });
         let reply_by = (!begins).then_some(deadline);
         let (response, rx) = mpsc::sync_channel(1);
         owner
@@ -139,12 +146,13 @@ impl Waiting {
     }
 }
 struct Confirmation {
-    /// None for a skill, which is asked for on `tasks/request`.
+    /// None for what is asked for on `tasks/request`.
     goal: Option<action::Goal>,
-    /// The work it starts; a skill has none, and its number comes with the answer.
+    /// The work it starts; one asked for there has none, and its number comes with the answer.
     id: Option<u64>,
     wait: Waiting,
     ask: RunAsk,
+    accepted: Option<scheduled::Acceptance>,
 }
 /// One `tasks/run` goal as an ask (`docs/brain-v3-contract.md`): its id (the
 /// goal's call id), its cause (the confirm's, when it carries one) and when it
@@ -154,6 +162,8 @@ struct RunAsk {
     id: String,
     cause: Option<String>,
     began_us: u64,
+    /// The work it became, by its number, once there is one.
+    task: Option<u64>,
 }
 enum Active {
     Task {
@@ -178,23 +188,24 @@ pub(super) struct Bridge {
     confirmations: Vec<Confirmation>,
     active: BTreeMap<String, Active>,
     answers: VecDeque<(String, Value)>,
-    /// `robot/outcome`, when it could be declared.
-    outcomes: Option<Publisher>,
+    /// Where each run's end is told, when it could be declared.
+    outcomes: Option<ActEnds>,
     /// Each accepted goal's ask, by key.
     asks: BTreeMap<String, RunAsk>,
     /// The sign-in being asked about and the lines called for the lamp, for its answer.
     yeses: yes::Yeses,
-    /// The skills either mind asks for (`tasks/request`), when that could be read.
+    /// What either mind asks for (`tasks/request`), when that could be read.
     starts: Option<Starts>,
+    scheduled: Option<scheduled::Starts>,
 }
 
-/// One `tasks/run` ask's end on `robot/outcome`, with the confirm's cause when
+/// One `tasks/run` ask's end (`act/progress`), with the confirm's cause when
 /// it carried one (one that is no id is left out). A reason that is no
 /// short code is left out; a failure with none says `failed`. A call id the
 /// contract takes as no ask id (too long, or other than letters, digits and
 /// `-_.:@`) gets no outcome: the message's own check refuses it, and the goal
 /// is served as before.
-fn tell(out: &mut Option<Publisher>, ask: &RunAsk, went: Went, why: Option<&str>) {
+fn tell(out: &mut Option<ActEnds>, ask: &RunAsk, went: Went, why: Option<&str>) {
     let Some(out) = out else { return };
     let at_us = pai_bus::monotonic_us();
     let why = why
@@ -207,6 +218,9 @@ fn tell(out: &mut Option<Publisher>, ask: &RunAsk, went: Went, why: Option<&str>
         who: Actor::Tasks,
         what: "run".to_owned(),
         outcome: went,
+        // A completed job changed from asked to done. Its words stay with the job.
+        effect: (went == Went::Did && ask.task.is_some()).then_some(pai_msgs::Effect::Changed),
+        changes: Vec::new(),
         why,
         by: None,
         by_ask: None,
@@ -217,8 +231,28 @@ fn tell(out: &mut Option<Publisher>, ask: &RunAsk, went: Went, why: Option<&str>
         heard: None,
     };
     if outcome.check().is_ok() {
-        let _ = out.publish_json(at_us, &outcome);
+        let _ = out.tell_for(at_us, &outcome, ask.task);
     }
+}
+
+/// The public action result keeps its shape. The part that asked
+/// also needs the reason the work never got under way.
+fn finish_ask(
+    out: &mut Option<ActEnds>,
+    ask: &RunAsk,
+    outcome: Outcome,
+    body: &Value,
+    reason: Option<&str>,
+) {
+    let went = match outcome {
+        Outcome::Succeeded => Went::Did,
+        Outcome::Cancelled => Went::Cut,
+        Outcome::Failed => Went::Failed,
+    };
+    let why = (went != Went::Did)
+        .then(|| reason.or_else(|| body["state"].as_str()))
+        .flatten();
+    tell(out, ask, went, why);
 }
 
 /// Whether a confirm refused with `code` may have been committed all the same.
@@ -235,9 +269,7 @@ fn parse(op: &str, body: &Value) -> Result<Request, &'static str> {
     }
     // A Brain v3 ask's claim is the contract's `Claim`, checked as such.
     let claim = match &request {
-        Request::Prepare { claim, .. }
-        | Request::Confirm { claim, .. }
-        | Request::Skill { claim, .. } => claim.as_ref(),
+        Request::Prepare { claim, .. } | Request::Confirm { claim, .. } => claim.as_ref(),
         _ => None,
     };
     if claim.is_some_and(|claim| claim.check().is_err()) {
@@ -269,9 +301,13 @@ fn route(request: &Request, unit: Option<&str>) -> Result<Route, &'static str> {
         Some(u) if UPDATE_CALLER_UNITS.contains(&u) && update_read_may(request) => {
             Ok(Route::UpdateRead)
         }
+        Some(CONTROL) if PERSON_ASK.contains(&request.name()) => Ok(Route::Voice),
+        Some(ACT) if request.name() == PERSON_ANSWER => Ok(Route::Voice),
         Some(CONTROL) if CONTROL_READS.contains(&request.name()) => Ok(Route::Public),
         Some(MIND) if MIND_READS.contains(&request.name()) => Ok(Route::Public),
-        Some(MIND) if [MIND_TOLD, MIND_FORGETS].contains(&request.name()) => Ok(Route::Voice),
+        Some(MIND) if MIND_TELLS.contains(&request.name()) || request.name() == MIND_FORGETS => {
+            Ok(Route::Voice)
+        }
         _ => Err("untrusted"),
     }
 }
@@ -280,10 +316,13 @@ fn writers(op: &str) -> Vec<Writer> {
     if op == "answer" {
         return vec![Writer::new(SKILLS, "pai")];
     }
-    if SIGN_IN.contains(&op) {
+    if PERSON_ASK.contains(&op) {
+        return vec![Writer::new(CONTROL, "pai")];
+    }
+    if SIGN_IN.contains(&op) || op == PERSON_ANSWER {
         return vec![Writer::new(ACT, "pai")];
     }
-    if op == MIND_TOLD {
+    if MIND_TELLS.contains(&op) {
         return vec![Writer::new(MIND, "pai")];
     }
     let mut writers = if APP.contains(&op) {
@@ -333,13 +372,17 @@ fn guard_now(current: &Mutex<Report>, request_id: String) -> io::Result<Guard> {
 #[cfg(all(target_os = "linux", not(test)))]
 fn asks(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     let (kind, writers) = (TasksRequest::TYPE, TasksRequest::WRITERS);
-    bus.subscribe_from(TasksRequest::TOPIC, "tasks_starts", kind, writers)
+    bus.subscribe_from(TasksRequest::TOPIC, TasksRequest::READER, kind, writers)
 }
 
 /// Read typed off a lamp, as the verdicts are ([`yes::subscribe`]).
 #[cfg(not(all(target_os = "linux", not(test))))]
 fn asks(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    bus.subscribe_typed(TasksRequest::TOPIC, "tasks_starts", TasksRequest::TYPE)
+    bus.subscribe_typed(
+        TasksRequest::TOPIC,
+        TasksRequest::READER,
+        TasksRequest::TYPE,
+    )
 }
 
 /// `tasks/request` and what a start is weighed by, each from its own writers.
@@ -369,7 +412,9 @@ impl Bridge {
             .iter()
             .chain(VOICE_OPS)
             .chain(SIGN_IN)
-            .chain(&[MIND_TOLD])
+            .chain(MIND_TELLS)
+            .chain(PERSON_ASK)
+            .chain(&[PERSON_ANSWER])
             .chain(if app { APP } else { &[] })
             .chain(if port.is_some() { &["answer"][..] } else { &[] })
         {
@@ -384,9 +429,8 @@ impl Bridge {
         }
         let run =
             action::Server::bind_private(bus, "tasks/run", "pai_msgs/TasksRun", "tasks", &allowed)?;
-        let outcomes = bus
-            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "tasks")
-            .inspect_err(|error| eprintln!("pai-tasks: robot/outcome: {error}"))
+        let outcomes = ActEnds::on(bus, "tasks")
+            .inspect_err(|error| eprintln!("pai-tasks: act/progress: {error}"))
             .ok();
         Ok(Self {
             services,
@@ -397,11 +441,60 @@ impl Bridge {
             confirmations: vec![],
             active: BTreeMap::new(),
             answers: VecDeque::new(),
+            // A delivered request needs a durable receipt and one end, even
+            // when the owner refuses it before a task number exists.
+            starts: outcomes.as_ref().and_then(|_| starts(bus)),
             outcomes,
             asks: BTreeMap::new(),
             yeses: yes::Yeses::bind(bus),
-            starts: starts(bus),
+            scheduled: watch.then(|| scheduled::Starts::open(bus)).transpose()?,
         })
+    }
+
+    /// The asks `open` as the tasks part starts: each ends here as its work does, as if it had begun now.
+    /// Whoever held the goal lost it with the last run, so no goal is told, as of a skill's.
+    /// Of the asks the last run had (`left`), one with no work kept never became any: it ends here.
+    pub(super) fn take_up(
+        &mut self,
+        open: Vec<crate::engine::OpenAsk>,
+        left: Vec<pai_msgs::ActHeldAsk>,
+    ) {
+        for left in &left {
+            if open.iter().any(|one| one.ask == left.id) {
+                continue;
+            }
+            let ask = RunAsk {
+                id: left.id.clone(),
+                cause: left.cause.clone(),
+                began_us: left.at_us,
+                task: None,
+            };
+            let not_known = Some(pai_ipc::act_ends::NOT_KNOWN);
+            tell(&mut self.outcomes, &ask, Went::Failed, not_known);
+        }
+        for one in open {
+            let key = format!("{}/{}", TasksRequest::TOPIC, one.ask);
+            let task = Active::Task {
+                id: one.task,
+                begun: 0,
+                last: Value::Null,
+                stop: None,
+            };
+            self.active.insert(key.clone(), task);
+            // Receipt time survives a service restart. The person's line
+            // can be much older than the ask, for example after a lookup.
+            let began_us = left
+                .iter()
+                .find(|held| held.id == one.ask)
+                .map_or(one.line_us, |held| held.at_us);
+            let ask = RunAsk {
+                id: one.ask,
+                cause: one.cause,
+                began_us,
+                task: Some(one.task),
+            };
+            self.asks.insert(key, ask);
+        }
     }
 
     fn services(&mut self, owner: &SyncSender<Work>) {
@@ -474,12 +567,32 @@ impl Bridge {
         }
     }
 
+    /// `ask` is this part's from here on, until its end is told. False when it couldn't be written down.
+    fn keeps(&self, ask: &RunAsk) -> bool {
+        let Some(outcomes) = self.outcomes.as_ref().filter(|_| pai_msgs::is_id(&ask.id)) else {
+            return true;
+        };
+        let held = pai_msgs::ActHeldAsk {
+            id: ask.id.clone(),
+            cause: ask.cause.clone().filter(|cause| pai_msgs::is_id(cause)),
+            who: Actor::Tasks,
+            what: "run".to_owned(),
+            at_us: ask.began_us.max(1),
+        };
+        outcomes.holds().keeps(held)
+    }
+
     fn goal(&mut self, owner: &SyncSender<Work>, goal: action::Goal) -> io::Result<()> {
         let mut ask = RunAsk {
             id: goal.call_id.clone(),
-            cause: None,
+            cause: goal.body["cause"].as_str().map(str::to_owned),
             began_us: pai_bus::monotonic_us(),
+            task: None,
         };
+        if !self.keeps(&ask) || Instant::now() >= goal.deadline {
+            tell(&mut self.outcomes, &ask, Went::Dropped, Some("too_late"));
+            return self.run.refuse(goal, "too_late");
+        }
         if goal.caller.unit.as_deref() == Some(SKILLS) {
             let job = self
                 .port
@@ -523,16 +636,16 @@ impl Bridge {
             if !self.watch {
                 return Err("watch_disabled");
             }
-            let request = parse("confirm", &goal.body)?;
+            let mut request = parse("confirm", &goal.body)?;
             let route = route(&request, goal.caller.unit.as_deref())?;
-            let (id, cause) = match &request {
-                Request::Confirm { id, cause, .. } => (*id, cause.clone()),
+            let (id, cause) = match &mut request {
+                Request::Confirm { id, cause, ask, .. } => {
+                    // As on its outcome: a call id the contract takes as no ask's isn't told.
+                    *ask = Some(goal.call_id.clone()).filter(|id| pai_msgs::is_id(id));
+                    (*id, cause.clone())
+                }
                 _ => return Err("bad_request"),
             };
-            // The action layer's confirm starts work only for a person's line, named here.
-            if goal.caller.unit.as_deref() == Some(ACT) {
-                yes::asked(cause.as_deref())?;
-            }
             if self.confirmations.len() >= REQUEST_QUEUE
                 || self.confirmations.iter().any(|c| c.id == Some(id))
                 || self
@@ -550,9 +663,10 @@ impl Bridge {
         })();
         match result {
             Ok((id, cause, wait)) => {
-                ask.cause = cause;
+                (ask.cause, ask.task) = (cause, Some(id));
                 self.confirmations.push(Confirmation {
                     goal: Some(goal),
+                    accepted: None,
                     id: Some(id),
                     wait,
                     ask,
@@ -566,16 +680,41 @@ impl Bridge {
         Ok(())
     }
 
-    /// A skill asked for on `tasks/request`, now that it is known whose start it is. The ask itself
+    /// Work or a skill asked for on `tasks/request`, now that it is known whose start it is. The ask itself
     /// is the guard: its id is the request's, so the same ask twice is one run, and nothing the
     /// asker read before it matters.
-    fn start(&mut self, owner: &SyncSender<Work>, current: &Mutex<Report>, asked: Weighed) {
+    fn start(
+        &mut self,
+        owner: &SyncSender<Work>,
+        current: &Mutex<Report>,
+        asked: Weighed,
+        accepted: Option<scheduled::Acceptance>,
+    ) {
         let (asked, may) = asked;
         let ask = RunAsk {
             id: asked.id.clone(),
             cause: asked.cause.clone(),
             began_us: pai_bus::monotonic_us(),
+            task: None,
         };
+        // What was set for a time is the schedule's until it begins: refused, it stays due and is offered
+        // again under the same id, so before that it has no end here and stands on no list.
+        if accepted.is_none() {
+            // Asked again after its end: it has that one and no other, so nothing is begun under it.
+            if (self.outcomes.as_mut()).is_some_and(|ends| ends.tells_again(&ask.id)) {
+                return;
+            }
+            // A replay while the first request is being decided or followed
+            // belongs to that request. A second refusal could end it early.
+            if self.confirmations.iter().any(|c| c.ask.id == ask.id)
+                || self.asks.values().any(|active| active.id == ask.id)
+            {
+                return;
+            }
+            if !self.keeps(&ask) {
+                return tell(&mut self.outcomes, &ask, Went::Dropped, Some("busy"));
+            }
+        }
         let sent = may.and_then(|()| {
             if !self.watch {
                 return Err("watch_disabled");
@@ -583,26 +722,47 @@ impl Bridge {
             if self.confirmations.len() >= REQUEST_QUEUE {
                 return Err("busy");
             }
-            let request = Request::Skill {
+            let request = Request::Start {
+                occasion: Some(Box::new(crate::handover::Occasion::new(
+                    &asked,
+                    accepted.is_some(),
+                ))),
                 guard: guard_now(current, asked.id).map_err(|_| "unavailable")?,
                 skill: asked.skill,
+                on: asked.on,
                 words: asked.words,
                 cause: asked.cause,
-                claim: None,
                 line_us: asked.line_us,
                 person: asked.person,
+                tell: asked.tell,
             };
             let until = Instant::now() + request_bound(&request);
-            Waiting::submit(owner, request, Route::Voice, until)
+            Waiting::submit(
+                owner,
+                request,
+                if accepted.is_some() {
+                    Route::Scheduled
+                } else {
+                    Route::Voice
+                },
+                until,
+            )
         });
         match sent {
             Ok(wait) => self.confirmations.push(Confirmation {
                 goal: None,
+                accepted,
                 id: None,
                 wait,
                 ask,
             }),
-            Err(why) => tell(&mut self.outcomes, &ask, Went::Dropped, Some(why)),
+            // A scheduled request stays due until the owner can take it.
+            Err(why) => match accepted {
+                Some(back) => {
+                    let _ = back.try_send(Err(why.to_owned()));
+                }
+                None => tell(&mut self.outcomes, &ask, Went::Dropped, Some(why)),
+            },
         }
     }
 
@@ -640,41 +800,73 @@ impl Bridge {
         self.services(owner);
         let asked = (self.starts.as_mut()).map(|starts| starts.look(pai_bus::monotonic_us()));
         for asked in asked.into_iter().flatten() {
-            self.start(owner, current, asked);
+            self.start(owner, current, asked, None);
+        }
+        if let Some((ask, accepted)) = self.scheduled.as_mut().and_then(scheduled::Starts::take) {
+            self.start(owner, current, (ask, Ok(())), Some(accepted));
         }
         if let Ok(Some(goal)) = self.run.recv_goal(Duration::ZERO) {
             let _ = self.goal(owner, goal);
         }
         for i in (0..self.confirmations.len()).rev() {
             if let Some(answer) = self.confirmations[i].wait.take() {
-                let Confirmation { goal, id, ask, .. } = self.confirmations.swap_remove(i);
+                let Confirmation {
+                    goal,
+                    id,
+                    mut ask,
+                    accepted,
+                    ..
+                } = self.confirmations.swap_remove(i);
+                if let Some(accepted) = accepted {
+                    // No start, no acknowledgement. An already committed delivery
+                    // gets its missing acknowledgement but no second outcome.
+                    match &answer {
+                        Ok(v) if v["ok"] == true => {
+                            let _ = accepted.try_send(Ok(()));
+                            if v["already_started"] == true {
+                                continue;
+                            }
+                        }
+                        other => {
+                            let why = other.as_ref().err().map_or("not_confirmed", String::as_str);
+                            let _ = accepted.try_send(Err(why.to_owned()));
+                            continue;
+                        }
+                    }
+                    // It has begun, so it is this part's from here on. Could it not be written down, its
+                    // end is told all the same.
+                    let _ = self.keeps(&ask);
+                }
                 // The owner committed a confirm it answered `ok`: if the goal can't be
                 // taken then, the work may run anyway, so it is `failed`, `uncertain`.
                 let refused = match answer {
-                    // No goal is told how a skill goes: its key is no goal's.
-                    Ok(v) if v["ok"] == true => match goal.map_or_else(
-                        || Ok(format!("{}/{}", TasksRequest::TOPIC, ask.id)),
-                        |goal| self.run.accept(goal),
-                    ) {
-                        Ok(key) => {
-                            self.asks.insert(key.clone(), ask.clone());
-                            self.active.insert(
-                                key,
-                                Active::Task {
-                                    id: id.or(v["id"].as_u64()).unwrap_or_default(),
-                                    begun: v["revision"].as_u64().unwrap_or_default(),
-                                    last: Value::Null,
-                                    stop: None,
-                                },
-                            );
-                            None
+                    // No goal is told how it goes: its key is no goal's.
+                    Ok(v) if v["ok"] == true => {
+                        ask.task = ask.task.or(v["id"].as_u64());
+                        match goal.map_or_else(
+                            || Ok(format!("{}/{}", TasksRequest::TOPIC, ask.id)),
+                            |goal| self.run.accept(goal),
+                        ) {
+                            Ok(key) => {
+                                self.asks.insert(key.clone(), ask.clone());
+                                self.active.insert(
+                                    key,
+                                    Active::Task {
+                                        id: id.or(v["id"].as_u64()).unwrap_or_default(),
+                                        begun: v["revision"].as_u64().unwrap_or_default(),
+                                        last: Value::Null,
+                                        stop: None,
+                                    },
+                                );
+                                None
+                            }
+                            Err(_) => {
+                                let why = Some("uncertain");
+                                tell(&mut self.outcomes, &ask, Went::Failed, why);
+                                None
+                            }
                         }
-                        Err(_) => {
-                            let why = Some("uncertain");
-                            tell(&mut self.outcomes, &ask, Went::Failed, why);
-                            None
-                        }
-                    },
+                    }
                     Err(code) => {
                         let _ = goal.map(|goal| self.run.refuse(goal, &code));
                         // As `actions/done` tells it (runtime.rs): a storage error can follow
@@ -701,22 +893,14 @@ impl Bridge {
             let _ = self.cancel(&cancel.goal_id, owner, current);
         }
         self.active.retain(|key, active| {
-            let Some((outcome, body)) =
+            let Some((outcome, body, reason)) =
                 active.advance(key, &mut self.run, current, &mut self.answers)
             else {
                 return true;
             };
             let _ = self.run.finish(key, outcome, &body);
             if let Some(ask) = self.asks.remove(key) {
-                let went = match outcome {
-                    Outcome::Succeeded => Went::Did,
-                    Outcome::Cancelled => Went::Cut,
-                    Outcome::Failed => Went::Failed,
-                };
-                let why = (went != Went::Did)
-                    .then(|| body["state"].as_str())
-                    .flatten();
-                tell(&mut self.outcomes, &ask, went, why);
+                finish_ask(&mut self.outcomes, &ask, outcome, &body, reason.as_deref());
             }
             false
         });
@@ -730,7 +914,7 @@ impl Active {
         run: &mut action::Server,
         current: &Mutex<Report>,
         answers: &mut VecDeque<(String, Value)>,
-    ) -> Option<(Outcome, Value)> {
+    ) -> Option<(Outcome, Value, Option<String>)> {
         match self {
             Self::Skill {
                 job,
@@ -762,7 +946,7 @@ impl Active {
                     answers.pop_front();
                 }
                 answers.push_back((key.to_owned(), answer));
-                Some((outcome, json!({"answer":"tasks/answer"})))
+                Some((outcome, json!({"answer":"tasks/answer"}), None))
             }
             Self::Task {
                 id,
@@ -775,7 +959,7 @@ impl Active {
                     *stop = None;
                     if matches!(result,Ok(ref v) if matches!(v["stop"].as_str(),Some("stopped"|"not_started")))
                     {
-                        return Some((Outcome::Cancelled, json!({"state":"cancelled"})));
+                        return Some((Outcome::Cancelled, json!({"state":"cancelled"}), None));
                     }
                     let _ = run.refuse_cancel(key, "stop_unconfirmed");
                 }
@@ -786,8 +970,11 @@ impl Active {
                 {
                     return None;
                 }
-                let (state, observation) =
-                    report.actions.get(id).copied().unwrap_or(("missing", None));
+                let (state, observation, why) = report
+                    .actions
+                    .get(id)
+                    .cloned()
+                    .unwrap_or(("missing", None, None));
                 let progress = report
                     .status
                     .as_ref()
@@ -798,9 +985,9 @@ impl Active {
                 });
                 drop(report);
                 match state {
-                    "answered" => Some((Outcome::Succeeded, body)),
-                    "failed" | "missing" => Some((Outcome::Failed, body)),
-                    "cancelled" => Some((Outcome::Cancelled, body)),
+                    "answered" => Some((Outcome::Succeeded, body, None)),
+                    "failed" | "missing" => Some((Outcome::Failed, body, why)),
+                    "cancelled" => Some((Outcome::Cancelled, body, None)),
                     _ => {
                         if *last != body && run.feedback(key, &body).is_ok() {
                             *last = body;
@@ -818,17 +1005,24 @@ mod tests {
     use super::*;
 
     #[test]
-    /// The action layer asks `tasks/status`, `tasks/prepare` and `tasks/run`
-    /// beside the voice, on the voice's route, and nothing else. The mind asks
-    /// it, and not `pai-tasks`.
-    fn the_action_layer_may_prepare_confirm_and_stop_only() {
+    /// The action layer stops work and says where work goes, beside the voice, on the voice's route,
+    /// and nothing else: it starts none.
+    fn the_action_layer_may_stop_work_and_start_none() {
         let mind = Writer::new(MIND, "pai");
         let act = Writer::new(ACT, "pai");
         for op in ACT_OPS {
             assert_eq!(writers(op).contains(&mind), MIND_READS.contains(op), "{op}");
             assert!(writers(op).contains(&act), "{op}");
         }
-        for op in ["cancel", "forget_sessions", "session", "list", "answer"] {
+        for op in [
+            "prepare",
+            "confirm",
+            "cancel",
+            "forget_sessions",
+            "session",
+            "list",
+            "answer",
+        ] {
             assert_eq!(writers(op).contains(&mind), op == MIND_FORGETS, "{op}");
             assert!(!writers(op).contains(&act), "{op}");
         }
@@ -839,8 +1033,10 @@ mod tests {
                 "claim":{"source":"pai-act","priority":"person","clock_id":"b","until_us":1}}),
         )
         .unwrap();
-        assert!(route(&confirm, Some(MIND)).is_err());
-        assert_eq!(route(&confirm, Some(ACT)), Ok(Route::Voice));
+        for unit in [MIND, ACT] {
+            assert!(route(&confirm, Some(unit)).is_err(), "{unit}");
+        }
+        assert_eq!(route(&confirm, Some(VOICE)), Ok(Route::Voice));
         // The route admits it only for its own ops.
         assert!(route(&parse("forget_sessions", &json!({})).unwrap(), Some(ACT)).is_err());
         // A claim that is not the contract's `Claim` is refused.
@@ -861,10 +1057,10 @@ mod tests {
     /// The talker reads the computers for a person's question, and has the agents' conversations
     /// forgotten when they ask to be. It asks nothing else.
     #[test]
-    fn the_talker_reads_the_computers_and_has_the_sessions_forgotten() {
+    fn the_talker_reads_the_computers_and_what_work_said_and_has_the_sessions_forgotten() {
         let mind = Writer::new(MIND, "pai");
         for op in READS.iter().chain(VOICE_OPS).chain(APP).chain(&["answer"]) {
-            let may = ["targets", MIND_FORGETS].contains(op);
+            let may = MIND_READS.contains(op) || *op == MIND_FORGETS;
             assert_eq!(writers(op).contains(&mind), may, "{op}");
         }
         assert_eq!(
@@ -896,7 +1092,7 @@ mod tests {
             None,
             Some(SKILLS),
             Some(APP_CALLER_UNIT),
-            Some("pai-peek.service"),
+            Some("pai-play.service"),
         ] {
             assert!(route(&trusted, unit).is_err());
         }
@@ -919,14 +1115,61 @@ mod tests {
             }
             assert_eq!(writers(op), [Writer::new(ACT, "pai")]);
         }
+        // The whole of what work said last is read by who tells it, and by nobody beside the voice.
+        let whole = json!({"id": 1, "observation_id": 2});
+        let whole = parse("get_observation", &whole).unwrap();
+        assert_eq!(route(&whole, Some(MIND)), Ok(Route::Public));
+        for unit in [CONTROL, ACT, SKILLS, APP_CALLER_UNIT] {
+            assert!(route(&whole, Some(unit)).is_err(), "{unit}");
+        }
+        // An agent's question comes by its door, and the person's answer by the action layer.
+        for (op, body, from) in [
+            (
+                "ask_person",
+                json!({"id": 1, "question": "Shall I send it?"}),
+                CONTROL,
+            ),
+            ("asked", json!({"id": 1, "word": 2}), CONTROL),
+            (
+                "ask_person",
+                json!({"run":"run-1","skill":"desk","until_us":33,"question":"Send?","say":["Ben"]}),
+                CONTROL,
+            ),
+            (
+                "asked",
+                json!({"run":"run-1","id":1,"word":2,"finish":true}),
+                CONTROL,
+            ),
+            (
+                PERSON_ANSWER,
+                json!({"id": 1, "word": 2, "words": "Yes.", "yes": true, "line_us": 3}),
+                ACT,
+            ),
+        ] {
+            let request = parse(op, &body).unwrap();
+            for unit in [CONTROL, ACT, MIND, SKILLS, APP_CALLER_UNIT] {
+                assert_eq!(
+                    route(&request, Some(unit)).is_ok(),
+                    unit == from,
+                    "{op} {unit}"
+                );
+            }
+            assert_eq!(writers(op), [Writer::new(from, "pai")]);
+        }
         // That they were told what came of their work is the mind's word alone.
         let told = json!({"store_id": "s", "id": 1, "word": 2});
-        let told = parse(MIND_TOLD, &told).unwrap();
+        let told = parse("work_told", &told).unwrap();
         assert_eq!(route(&told, Some(MIND)), Ok(Route::Voice));
         for unit in [CONTROL, ACT, SKILLS, APP_CALLER_UNIT] {
             assert!(route(&told, Some(unit)).is_err(), "{unit}");
         }
-        assert_eq!(writers(MIND_TOLD), [Writer::new(MIND, "pai")]);
+        assert_eq!(writers("work_told"), [Writer::new(MIND, "pai")]);
+        // So are the whole words of work, which are whose it is.
+        let read = parse("read", &json!({"store_id": "s", "id": 1})).unwrap();
+        assert_eq!(route(&read, Some(MIND)), Ok(Route::Voice));
+        assert!(route(&read, Some(CONTROL)).is_err() && route(&read, Some(ACT)).is_err());
+        assert_eq!(writers("read"), [Writer::new(MIND, "pai")]);
+        assert_eq!(stem("read"), pai_msgs::TaskWords::TYPE);
         for op in READS.iter().chain(VOICE_OPS).chain(APP) {
             assert!(!op.contains("sign_in"));
             assert!(stem(op).strip_prefix("pai_msgs/").unwrap().len() <= 25);

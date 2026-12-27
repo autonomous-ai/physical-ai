@@ -1,5 +1,5 @@
 # Seam 3 of the product owner's order of work (24 Dec, #12464), Brain Loop's contract lines: every ask on `act/request` ends
-# with exactly one `robot/outcome` under its own id, and one not done says why. The stream asks one of each: a glance
+# with exactly one end on `act/progress` under its own id, and one not done says why. The stream asks one of each: a glance
 # inside the turn to who came in (it waits that turn out); a talk its talker leaves unsaid; a talk that is said;
 # a nod and a move the lamp doesn't have, by themselves (beside a talk they go inside it); a timer, then the same one again while it runs
 # (Reviewer 4's find: the second ended with nothing); and last a dance that "stop" cuts, as after a stop the gate holds every

@@ -6,11 +6,11 @@
 //   act/turns          what became of each asked act: given, waiting or passed over, its kind and who asked
 //   policy/decisions   the same turn as an impulse's verdict, until 10 January 2027; from an older lamp, the choice's own
 //   mind/decision      what the mind decided to do or keep quiet about, with its reason
-//   robot/outcome      how each act went (did, dropped, failed, cut)
+//   act/progress       how each act went (did, dropped, failed, cut), from its last word: that it waits or started isn't shown
 // No topic here carries a person's words or a name, so neither does this panel. Times on the bus are the
 // host's monotonic clock and mean nothing to a page, so every age here is counted from when this page heard it.
 
-export const BRAIN_TOPICS = ['world/state', 'skills/impulses', 'act/turns', 'policy/decisions', 'mind/decision', 'robot/outcome'] as const;
+export const BRAIN_TOPICS = ['world/state', 'skills/impulses', 'act/turns', 'policy/decisions', 'mind/decision', 'act/progress'] as const;
 
 /** How long a kept topic may stay quiet before the page stops showing it as current: the impulses are renewed
  *  each second while any is true (and not said at all when none is), the world view each second. */
@@ -86,6 +86,16 @@ type Row = Entry & { turned?: boolean; decided?: boolean };
 /** `act/turns`' turns in `policy/decisions`' words, as pai-act itself says them there. */
 const VERDICTS = new Map([['given', 'go'], ['follows', 'wait'], ['waits', 'wait'], ['passed', 'dropped']]);
 
+/** How an act went, by its last word on `act/progress`; none while it waits or goes on (`pai_msgs::ActProgress::end`). */
+const went = (body: Obj): string | undefined => {
+  if (body.status === 'done') return 'did';
+  if (body.status === 'failed') return 'failed';
+  return body.status === 'stopped' ? (body.began === false ? 'dropped' : 'cut') : undefined;
+};
+/** Who does each kind of act. */
+const DOERS = new Map([['speech', 'voice'], ['move', 'body'], ['light', 'light'], ['timer', 'schedule'], ['setting', 'actions'],
+  ['skill', 'skills'], ['work', 'tasks']]);
+
 /** The panel's memory: feed it the six topics, ask it for a view. `now` is the page's clock in ms. */
 export class BrainModel {
   private world?: { at: number; message: Obj };
@@ -106,7 +116,7 @@ export class BrainModel {
     else if (topic === 'act/turns') this.takeTurn(body, at);
     else if (topic === 'policy/decisions') this.takeDecision(body, at);
     else if (topic === 'mind/decision') this.takeMind(body, at);
-    else if (topic === 'robot/outcome') this.takeOutcome(body, at);
+    else if (topic === 'act/progress') this.takeEnd(body, at);
   }
 
   private takeImpulses(body: Obj, at: number) {
@@ -172,13 +182,13 @@ export class BrainModel {
       label: 'mind, for a ' + (text(body.cause) ?? 'cause') + (acts.length ? ': ' + acts.join('; ') : ''), why: quiet });
   }
 
-  private takeOutcome(body: Obj, at: number) {
-    const what = text(body.what), outcome = text(body.outcome);
+  private takeEnd(body: Obj, at: number) {
+    const what = text(body.what), outcome = went(body);
     if (!what || !outcome) return;
     const by = text(body.by);
     const took = num(body.took_ms);
-    const entry = { at, kind: 'outcome' as const, ref: text(body.ask), cause: text(body.cause), verdict: outcome,
-      label: (text(body.who) ?? 'actor') + ' ' + what + (took !== undefined ? ' · ' + Math.round(took) + ' ms' : ''),
+    const entry = { at, kind: 'outcome' as const, ref: text(body.id), cause: text(body.cause), verdict: outcome,
+      label: (DOERS.get(text(body.kind) ?? '') ?? 'actor') + ' ' + what + (took !== undefined ? ' · ' + Math.round(took) + ' ms' : ''),
       why: [text(body.why), by ? 'by ' + by : undefined].filter(Boolean).join(', ') || undefined };
     this.push(entry);
   }

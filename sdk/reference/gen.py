@@ -477,6 +477,10 @@ class Rust:
             for fname, rust, fdoc, fattrs in parse_fields(body, private=written):
                 if any("skip" in a and "serde" in a and "skip_serializing_if" not in a for a in fattrs if re.search(r"\bskip\b", a)):
                     continue
+                # Contract 0.430. leaving_the_lamp strips these from schedule/due
+                # before the bridge sends it. Keep them out of client types and examples.
+                if (name, fname) in {("ScheduleNotice", "words"), ("ScheduleDue", "told")}:
+                    continue
                 wire = serde_attr(fattrs, "rename") or field_renamed(fname, rule)
                 if any("flatten" in a for a in fattrs):
                     wire = f"(the fields of {rust})"
@@ -1543,6 +1547,15 @@ class Page:
 # values their own code checks (a light's level, a colour's name). Each is
 # read back as its type with the rest, so one gone wrong stops the run.
 EXAMPLES_OF_TYPES: dict[str, object] = {
+    # A quieter step stops at a level that can still be heard. Pace has three possible values.
+    "SpeakerVolume": {"at_floor": True, "volume": 10, "muted": False},
+    "SetupVoice": {"speed": "slow", "voice": "Brian"},
+    # A failed save and a completed change are two different outcomes.
+    "SkillsTurnReply": {
+        "skills": {"sip-of-water": "off"},
+        "effect": "changed",
+        "changes": [{"thing": "sip-of-water skill", "was": "on", "now": "off", "kept": True}],
+    },
     # What an act's asker drew, told apart by its frames alone (brain_thought.rs): here a light's.
     "Drawn": {"step_ms": 100, "frames": [[[0, 0, 255]], [[255, 0, 0]]]},
     "ActWhen": {"of": "line-7", "mark": "m1"},
@@ -1622,7 +1635,7 @@ def plainly(text: str) -> str:
 OFF_ON_PRODUCT: dict[str, tuple[str, str | None, str]] = {
     "ears/body": ("pai-ears.service", None, "reserved without a body sound publisher"),
     "stop/heard": ("pai-name.service", None, "reserved without a stop model publisher"),
-    "mic2/sleep_audio": ("pai-voice.service", None,
+    "mic2/sleep_audio": ("pai-sound.service", None,
                          "reserved for compatibility, with no sleep capture publisher"),
 }
 
@@ -1635,10 +1648,9 @@ RATE_NOTES: dict[str, str] = {
 # What a developer needs to know of a topic that its sources don't say, as
 # programs on a lamp found it (the Mac 3 laptop run, 3 Dec): put before the
 # topic's own meaning, in its row and on its page.
-# The one statement every unplug topic carries (the Reviewer-lead's check of #10010, 10 Dec; the product
-# gap, that the bridge accepts these publishes, is with the first builder, #9075).
-_UNPLUG_WARNING = ("Not a program's to publish: the bridge accepts it, but any message here can stop the unplug "
-                   "skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts.")
+# The one statement every unplug topic carries (the Reviewer-lead's check of #10010, 10 Dec).
+_UNPLUG_WARNING = ("Not a program's to publish: on a real lamp the bridge refuses it. On the virtual lamp it is taken, "
+                   "and stops the unplug skill and the body there until that lamp restarts.")
 # The first sentence is all a catalog, a docstring, the MCP list and the tables show, so the warning
 # leads, and what it covers follows in the second.
 _UNPLUG_WARNING_MORE = ("That is a request, a cancel or a first declaration of the topic; do not publish on it "
@@ -1671,9 +1683,7 @@ TOPIC_NOTES: dict[str, str] = {
 # only `body/unplug_state` was listed. Declared by their parts, in `crates/body/src/unplug.rs`,
 # `crates/expression/src/unplug.rs`, `crates/ring-loop/src/ring_unplug.rs` and `crates/skills/src/unplug.rs`,
 # not in `pai-msgs`' catalogues, so written here; each entry is read from those files. None is a
-# program's to publish (`_UNPLUG_WARNING`): the bridge lets a client publish or declare them, and the
-# readers take a message of any source (the body's `startup`, Expression, the skill's `begin`, the
-# ring), so a client's message is not harmless.
+# program's to publish (`_UNPLUG_WARNING`): the bridge takes them from a client on the virtual lamp alone.
 UNPLUG_TOPICS: dict[str, dict] = {
     "body/unplug_request": {
         "type": "pai_body/UnplugRequest", "kind": "latest",
@@ -1700,7 +1710,7 @@ UNPLUG_TOPICS: dict[str, dict] = {
         "rate": "while the ring shows it: each value lasts 500 ms",
         "meaning": "The ring's receipt that it drew the unplug picture, after its writer accepted the frame: "
                    "`{request, asleep: true}`.",
-        "who": ("the voice's ring writer", "the unplug skill")},
+        "who": ("`pai-light`, which draws the ring", "the unplug skill")},
 }
 
 # About how many topics a lamp lists (`pai topic ls`): 131 on the rc1 run, 3 Dec. It
@@ -1824,6 +1834,10 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
         "**Made by programs**, not by the lamp: `pai topic ls` on a lamp can also list topics a program made, such as "
         "the kit's tutorials and examples (`tutorial/hello/run_…`, `demo/…`) or a showcase app's (`focus/state`). "
         "They belong to that program and are not in this reference.",
+        "",
+        "**Offered by a list.** A new topic of the lamp's is offered to programs once it is on the list "
+        "(`sdk/bridge/src/offered.rs`). A program that listens to one that isn't gets a status that says so, and "
+        "no messages. So does one that listens to a topic nothing on the lamp says any more.",
         "",
         "## Index",
         "",
@@ -1989,17 +2003,17 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
 SERVICES = {
     "voice/say": {
         "socket": "say",
-        "does": "Say something. `text` is said exactly as written, straight to speech with no model, once nobody is talking with the lamp; the call answers when it is over. Common request forms are below; [the voice's say parser](../../os/crates/voice/src/say.rs) defines the other forms and their restrictions. The bridge waits for an outcome for the requested expiry (capped at one hour) plus five minutes, rather than the ordinary 30 s reply limit.",
+        "does": "Say something. `text` is said exactly as written, straight to speech with no model, once nobody is talking with the lamp; the call answers when it is over. Common request forms are below; [the voice's say parser](../../os/crates/voice/src/say.rs) defines the other forms and their restrictions. The bridge waits for an outcome for the requested expiry (capped at one hour) plus five minutes, rather than the ordinary 30 s reply limit. On a lamp whose old voice is gone the bridge asks `pai-act` to say them, for the program: always as written and only words, in the order of the lamp's own talk, and taken back when the caller leaves before they begin.",
         "request": [
             ("text", "string", "The words: nonblank, at most 900 UTF-8 bytes, with no control characters."),
-            ("exact", "boolean", "`true` unless given: the words as written. `false` gives them to the voice's model, which says them in its own voice after a quiet (15 s after the last turn at normal priority)."),
-            ("priority", "integer 0 to 9", "5 unless given; from 8 up a say needs only 1 s of quiet."),
+            ("exact", "boolean", "`true` unless given: the words as written. `false` gives them to the voice's model, which says them in its own voice after a quiet (15 s after the last turn at normal priority). Through `pai-act` they are said as written either way."),
+            ("priority", "integer 0 to 9", "5 unless given; from 8 up a say needs only 1 s of quiet. Through `pai-act` it changes nothing."),
             ("expires_in_ms", "integer", "How long the say may wait to begin: {say_expires_ms} unless given, from 1 to 3,600,000."),
-            ("quiet", "boolean", "With exact words: wait for the quiet a model's say waits for."),
+            ("quiet", "boolean", "With exact words: wait for the quiet a model's say waits for. Through `pai-act` it changes nothing."),
             ("skill", "string", "Who asks: `bridge` unless given."),
-            ("cue", "string", "In place of words: `hum`, the lamp's short hum."),
+            ("cue", "string", "In place of words: `hum`, the lamp's short hum. Through `pai-act` it is refused, with why."),
         ],
-        "response": "The voice's outcome: `{\"outcome\":\"spoken\"}` once played whole; `dropped` (with `why`) when begun and not finished; `expired`; `refused` (with `why`) when it cannot be said now (paused, muted); `unsaid` (with `why`).",
+        "response": "The voice's outcome: `{\"outcome\":\"spoken\"}` once played whole; `dropped` (with `why`) when begun and not finished; `expired`; `refused` (with `why`) when it cannot be said now (paused, muted, or held while the lamp says nothing by itself, as while it sleeps); `unsaid` (with `why`).",
         "example": ({"text": "Hello"}, {"outcome": "spoken"}),
         "also": ({"text": "Hello", "priority": 9}, {"outcome": "refused", "why": "the lamp is muted"}),
     },
@@ -2321,6 +2335,23 @@ def api_name(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
 
 
+def gone_names(catalog: dict) -> list[tuple[str, str]]:
+    """Each topic of the bridge's `GONE` that the libraries don't name already, with what they say of
+    it. A program written for it keeps running; the pages and catalogs don't show it."""
+    offered = (HERE.parent / "bridge/src/offered.rs").read_text()
+    listed = re.search(r"pub const GONE:[^=]*= \[(.*?)\n\];", offered, re.S)
+    need(listed is not None, "offered.rs: no GONE list")
+    found = re.findall(r'\(\s*"([^"]+)",\s*"[^"]+",\s*"((?:[^"\\]|\\.)*)",\s*\)', listed.group(1))
+    need(bool(found), "offered.rs: GONE names nothing")
+    named = {api_name(n) for n in catalog["topics"]} | {api_name(OLD_NAMES[n]) for n in catalog["topics"] if n in OLD_NAMES}
+    said = [(name, f"No longer sent: {instead.replace(chr(34), chr(39))}.") for name, instead in found]
+    # Not gone: the bridge makes it, and no page lists it.
+    said.append(("mood/state", "The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it."))
+    # Not gone either: what stays on the robot by its own rule, never a program's.
+    said.append(("humans/seems", "Stays on the robot: no program gets it."))
+    return [(name, text) for name, text in sorted(said) if api_name(name) not in named]
+
+
 def render_api(catalog: dict) -> str:
     lines = [
         '"""Every topic and service by name, for an editor to complete: `pai.api`.',
@@ -2344,6 +2375,8 @@ def render_api(catalog: dict) -> str:
             lines += [f"    {api_name(name)} = {made}({json.dumps(name)})", f'    """{said}"""']
             if name in OLD_NAMES:
                 lines.append(f"    {api_name(OLD_NAMES[name])} = {api_name(name)}")
+        for name, said in gone_names(catalog) if kind == "topics" else []:
+            lines += [f"    {api_name(name)} = Topic({json.dumps(name)})", f'    """{said}"""']
     return "\n".join(lines) + "\n"
 
 
@@ -2374,6 +2407,8 @@ def render_api_js(catalog: dict) -> str:
         for name in names:
             if name in OLD_NAMES:
                 lines.append(f"  get {api_name(OLD_NAMES[name])}() {{ return this.{api_name(name)}; }},")
+        for name, said in gone_names(catalog) if kind == "topics" else []:
+            lines += [js_doc(said), f"  {api_name(name)}: new Topic({json.dumps(name)}),"]
         lines.append("});")
     return "\n".join(lines) + "\n"
 
@@ -2495,6 +2530,8 @@ class TsTypes:
                       f"  readonly {api_name(name)}: Topic<{json.dumps(name)}, {self.topics.get(name, 'unknown')}>;"]
             if name in OLD_NAMES:
                 lines.append(lines[-1].replace(api_name(name), api_name(OLD_NAMES[name]), 1))
+        for name, said in gone_names(catalog):
+            lines += [js_doc(said), f"  readonly {api_name(name)}: Topic<{json.dumps(name)}, unknown>;"]
         lines += ["};", "", "export declare const services: {"]
         for name in sorted(catalog["services"]):
             spec = catalog["services"][name]
@@ -2610,10 +2647,26 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
     ])
 
 
+# The pages list what a program really gets: a type's fields that the bridge doesn't send are left out here.
+LEFT_OUT: dict[str, list[str]] = {
+    "LightShow": ["chosen"],
+}
+
+
+def leave_out(rust: Rust) -> None:
+    """Takes `LEFT_OUT`'s fields out of what the pages are made from."""
+    for name, fields in LEFT_OUT.items():
+        struct = rust.find(name)
+        need(isinstance(struct, Struct), f"{name} is no struct any more: look at gen.py's LEFT_OUT")
+        need({f.name for f in struct.fields} >= set(fields), f"{name} has lost a field of gen.py's LEFT_OUT")
+        struct.fields = [f for f in struct.fields if f.name not in fields]
+
+
 def generate() -> dict[str, str]:
     rust = Rust()
     found = declarations(rust)
     lamp_only(rust, found)
+    leave_out(rust)
     examples = json.loads(EXAMPLES.read_text()) if EXAMPLES.exists() else {}
     kept = sorted(
         topic for topic, seen in examples.get("topics", {}).items()

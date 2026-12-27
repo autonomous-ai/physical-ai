@@ -675,21 +675,28 @@ fn whose_a_face_is_comes_from_the_eyes_by_memorys_id_and_never_a_name() {
         serde_json::json!({"faces": [face("f1", 0.1, 0.5), face("f2", 0.6, 0.3)]}),
     )
     .unwrap();
-    let mut until = |whose: [Option<&str>; 2]| {
+    let whose = |message: &pai_bus::Message| -> Vec<Option<String>> {
+        let said: serde_json::Value = message.json().unwrap();
+        assert!(!said.to_string().contains("Generated"), "{said}");
+        let people = said["people"].as_array().cloned().unwrap_or_default();
+        let id = |one: &serde_json::Value| one["person"].as_str().map(str::to_owned);
+        people.iter().map(id).collect()
+    };
+    let told = std::cell::RefCell::new(Vec::new());
+    let mut until = |known: [Option<&str>; 2]| {
+        let known = known.map(|id| id.map(str::to_owned));
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
             eyes.publish_json(pai_bus::monotonic_us(), &faces).unwrap();
             while let Some(message) = moments.recv(Duration::from_millis(50)).unwrap() {
-                let said: serde_json::Value = message.json().unwrap();
-                assert!(!said.to_string().contains("Generated"), "{said}");
-                let people = said["people"].as_array().cloned().unwrap_or_default();
-                let now: Vec<_> = people.iter().map(|one| one["person"].as_str()).collect();
-                if now == whose {
+                let now = whose(&message);
+                told.borrow_mut().push(now.clone());
+                if now == known {
                     return;
                 }
             }
             if Instant::now() >= deadline {
-                panic!("never {whose:?}: {}", world.stderr());
+                panic!("never {known:?}: {}", world.stderr());
             }
         }
     };
@@ -708,7 +715,18 @@ fn whose_a_face_is_comes_from_the_eyes_by_memorys_id_and_never_a_name() {
     both["faces"][0]["id"] = "Generated Other".into();
     *knows.lock().unwrap() = (Some(both), 5);
     until([Some(person), None]);
+    // The eyes are late with one answer: who is there stays known meanwhile.
+    let answer = knows.lock().unwrap().0.take();
+    let late = Instant::now() + pai_msgs::known::WAIT_WITHIN + Duration::from_millis(700);
+    told.borrow_mut().clear();
+    while Instant::now() < late {
+        until([Some(person), None]);
+    }
+    let known = [Some(person.to_owned()), None];
+    assert!(told.borrow().iter().all(|now| *now == known), "{told:?}");
+    *knows.lock().unwrap() = (answer, 6);
+    until([Some(person), None]);
     // The eyes stop answering: nobody is known.
-    *knows.lock().unwrap() = (None, 6);
+    *knows.lock().unwrap() = (None, 7);
     until([None, None]);
 }

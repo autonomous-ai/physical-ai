@@ -18,8 +18,8 @@ use serde_json::{Map, Value};
 pub struct Record {
     pub answers: Answers,
     pub actions: Vec<Action>,
-    /// Actions left out, each as the model wrote it and why: no move of the body's, or a timer with
-    /// no whole seconds. The rest of the record stands, and the model is told of these.
+    /// Actions left out, each as the model wrote it and why: no move of the body's, or a light
+    /// or a time that is none. The rest of the record stands, and the model is told of these.
     pub dropped: Vec<(String, &'static str)>,
     /// The places in `actions` of those the model marked as asked for by a person ([`ASKED`]).
     /// Which line asked is the stream's to say, as it knows what the step was told.
@@ -156,6 +156,10 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
     };
     let label = label.trim();
     let kind = kind(label).ok_or(Refused("an action of a kind not on the list"))?;
+    // `act: none` asks for what `none` does. Taken by its name, it was an act that isn't there.
+    if says_none(rest) {
+        return Ok(None);
+    }
     let (what, mut args): (&str, std::collections::BTreeMap<String, Value>) = match rest.find('{') {
         Some(open) => {
             let args = serde_json::from_str::<Map<String, Value>>(rest[open..].trim())
@@ -187,30 +191,16 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
     if what.is_empty() {
         return Err(Refused("an action with nothing to do"));
     }
-    // A body action is one of the opening's moves, and where it aims goes in `at`, so the
-    // writer of `thought/step` carries the move's own name (the PM's 08:05 on #12464).
     let what = match kind {
         Kind::Body if label == "look" => look(&what).ok_or(Refused(NOT_A_MOVE))?.to_owned(),
         Kind::Light => light(&what, &mut args)?,
-        Kind::Body => {
-            let (step, at) = body_move(&what).ok_or(Refused(NOT_A_MOVE))?;
-            if !at.is_empty() && BodyMoveRequest::is_own(step) {
-                args.entry("at".to_owned())
-                    .or_insert_with(|| Value::from(at));
-            }
-            step.to_owned()
-        }
         _ => what,
     };
-    // An act by its name in the library, which `pai-act` knows; how it stands and where it looks
-    // are the body's, and no file's (contract 0.197). Whichever of the two kinds it was written as.
+    // How it stands and where it looks are the body's, and no file's (contract 0.197), and where it
+    // aims goes in `at`. Anything else is an act by its name in the library, which `pai-act` knows.
+    // Whichever of the two kinds it was written as.
     let (kind, what) = match kind {
-        Kind::Body if !BodyMoveRequest::is_own(&what) => {
-            // Its file takes no aim and no level.
-            args.retain(|name, _| ["size", "speed"].contains(&name.as_str()));
-            (Kind::Act, what)
-        }
-        Kind::Act => match body_move(&what).filter(|(step, _)| BodyMoveRequest::is_own(step)) {
+        Kind::Act | Kind::Body => match body_move(&what) {
             Some((step, at)) => {
                 if !at.is_empty() {
                     args.entry("at".to_owned())
@@ -218,7 +208,13 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
                 }
                 (Kind::Body, step.to_owned())
             }
-            None => (Kind::Act, act_name(&what)),
+            None => {
+                if kind == Kind::Body {
+                    // Its file takes no aim and no level.
+                    args.retain(|name, _| ["size", "speed"].contains(&name.as_str()));
+                }
+                (Kind::Act, act_name(&what))
+            }
         },
         _ => (kind, what),
     };
@@ -228,30 +224,39 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
         args,
         answers: None,
     };
-    action.check().map_err(|_| match kind {
-        Kind::Timer => Refused(NOT_A_TIMER),
-        _ => Refused("an action the contract refuses"),
-    })?;
+    // A timer goes nowhere from here: it is the talk's, whatever it says (`stream::its_own`).
+    if kind != Kind::Timer {
+        action
+            .check()
+            .map_err(|_| Refused("an action the contract refuses"))?;
+    }
     Ok(Some(action))
 }
 
-/// The words a move may begin with, whatever follows it. How the lamp stands (contract 0.119) and
-/// sits (0.148) and where it looks are the body's (`BodyMoveRequest::is_own`); the others are asked
-/// for as the library's acts of these names (`perk up` as `perk_up`).
-pub const MOVES: [&str; 12] = [
-    pai_msgs::BodyMoveRequest::STAND,
-    pai_msgs::BodyMoveRequest::FOLD,
-    pai_msgs::BodyMoveRequest::SHIFT,
-    "nod",
+/// The words a move of the body's own may begin with, whatever follows it: how the lamp stands
+/// (contract 0.119) and sits (0.148), and where it looks.
+pub const MOVES: [&str; 6] = [
+    BodyMoveRequest::STAND,
+    BodyMoveRequest::FOLD,
+    BodyMoveRequest::SHIFT,
     "glance",
-    "lean",
     "look",
     "turn away",
-    "peek",
-    "tilt",
-    "perk up",
-    "bob",
 ];
+
+/// `opening` with the examples' acts that there are (`act/library`): an example that did one that was
+/// taken out would teach it to ask for what isn't there. The rest of such an example stays.
+pub fn taught(opening: &str, acts: &pai_msgs::ActLibrary) -> String {
+    let is_there = |line: &&str| {
+        let Some(name) = line.strip_prefix("- act: ") else {
+            return true;
+        };
+        // The form's own line says what may stand there.
+        name.contains([' ', '.']) || acts.acts.iter().any(|act| act.name == name)
+    };
+    let lines: Vec<&str> = opening.lines().filter(is_there).collect();
+    lines.join("\n")
+}
 
 /// An act's name as its file has it: `Happy wiggle.` is `happy_wiggle`.
 fn act_name(what: &str) -> String {
@@ -268,9 +273,9 @@ const SIDES: [(&str, &str); 4] = [
     ("look down", "look_down"),
 ];
 
-/// Why a body action is left out: it names no move of the body's. Only that action goes; the
-/// record stands, so a step's talk or light isn't lost for one loose move.
-const NOT_A_MOVE: &str = "a body move not one of the opening's";
+/// Why a look is left out: the body turns to no such place. Only that action goes; the record stands,
+/// so a step's talk or light isn't lost for one loose look.
+const NOT_A_MOVE: &str = "a look at no place of the tool's";
 
 /// Why a light is left out: none of the `light` tool's words, or a time that is no whole seconds.
 const NOT_A_LIGHT: &str = "a light the tool doesn't take";
@@ -311,7 +316,7 @@ fn light(
         _ => word,
     };
     // Its time is all the tool takes beside the word: anything else the model put there goes.
-    args.retain(|name, _| name == SECONDS || name == "pattern");
+    args.retain(|name, _| [SECONDS, "pattern", UNTIL].contains(&name.as_str()));
     RobotTool::check("light", &light_call(&to, args), ToolCaller::Thinking)
         .map_err(|_| Refused(NOT_A_LIGHT))?;
     Ok(to)
@@ -320,6 +325,9 @@ fn light(
 /// For how long, in the `light` tool's inputs and a light action's `args`.
 pub const SECONDS: &str = "seconds";
 
+/// Who has to come, or go, for it to end sooner, in the same place.
+const UNTIL: &str = "until";
+
 /// A light action with its time as the `light` tool's inputs.
 pub fn light_call(to: &str, args: &std::collections::BTreeMap<String, Value>) -> Value {
     let mut call: Map<String, Value> = args.clone().into_iter().collect();
@@ -327,19 +335,15 @@ pub fn light_call(to: &str, args: &std::collections::BTreeMap<String, Value>) ->
     Value::Object(call)
 }
 
-/// Why a timer is left out: it has no whole `seconds` the contract takes. Only that action goes,
-/// as a loose move does; the record stands.
-const NOT_A_TIMER: &str = "a timer without its seconds";
-
-/// The move `text` names, and where it aims. One of the body's own names exactly
+/// The body's own move `text` names, and where it aims. One of the body's own names exactly
 /// (`pai_msgs::BodyMoveRequest::NAMED`, "look down" written for `look_down`) is taken as it is.
 /// Otherwise one of [`MOVES`] at the start, in any case, and the rest after it: `glance at the
 /// door` gives `("glance", "at the door")`. A look that names its side keeps it, and the rest after
 /// it: `look left at the plant` gives `("look_left", "at the plant")` ([`SIDES`]). `look` alone
 /// turns the head to the face in view, so it takes no aim but "at …": "look away" would turn the
 /// head the opposite way, and is no move (#12524).
-/// `None` when it names no move, or runs one into a word (`nodding`). `turn_away` and `turn-away`
-/// are taken as `turn away`; `perk up`, `perk-up` and `perk_up` are all the body's `perk_up`.
+/// `None` when it names none, as an act of the library does, or runs one into a word (`looking`).
+/// `turn_away` and `turn-away` are taken as `turn away`.
 fn body_move(text: &str) -> Option<(&'static str, &str)> {
     let trimmed = text
         .trim()
@@ -354,9 +358,7 @@ fn body_move(text: &str) -> Option<(&'static str, &str)> {
     let lower = text.to_ascii_lowercase();
     let lower = lower
         .replacen("turn_away", "turn away", 1)
-        .replacen("turn-away", "turn away", 1)
-        .replacen("perk_up", "perk up", 1)
-        .replacen("perk-up", "perk up", 1);
+        .replacen("turn-away", "turn away", 1);
     let sided = lower.replacen("look_", "look ", 1);
     if let Some((name, at)) = SIDES.iter().find_map(|(words, name)| {
         let rest = sided.strip_prefix(words)?;
@@ -395,7 +397,7 @@ fn body_move(text: &str) -> Option<(&'static str, &str)> {
         if step == "look" && !at.is_empty() && !aimed_at {
             return None;
         }
-        Some((if step == "perk up" { "perk_up" } else { step }, at))
+        Some((step, at))
     })
 }
 
@@ -430,7 +432,7 @@ fn push(record: &mut Record, action: Action, asked: bool, line: usize) -> Result
 
 /// Whether only the action goes for `why`, and the record stands.
 fn left_out(why: &str) -> bool {
-    [NOT_A_MOVE, NOT_A_LIGHT, NO_TIME, NOT_A_TIMER, OLD_PROFILE].contains(&why)
+    [NOT_A_MOVE, NOT_A_LIGHT, NO_TIME, OLD_PROFILE].contains(&why)
 }
 
 /// An action the record goes on without, with the code its ask ends with.
@@ -450,6 +452,11 @@ fn leave_out(record: &mut Record, line: &str, why: &str) {
 pub fn empty(text: &str) -> bool {
     let text = text.trim().trim_end_matches('.');
     text.is_empty() || text.eq_ignore_ascii_case("none") || text.eq_ignore_ascii_case("nothing")
+}
+
+/// Whether an action's words are the word for no action, and not missing.
+fn says_none(what: &str) -> bool {
+    !what.trim().is_empty() && empty(what)
 }
 
 /// Whether `act` is work the person is asked about first. A skill is started at once, by its name.
@@ -617,7 +624,8 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
                 Err(Refused(why)) if left_out(why) => leave_out(&mut record, act, why),
                 Err(why) => return Err(why),
                 Ok(Some(action)) => push(&mut record, action, asked, n)?,
-                Ok(None) if empty(line) => {}
+                Ok(None)
+                    if empty(line) || labelled(act).is_some_and(|(_, what)| says_none(what)) => {}
                 Ok(None) => return Err(Refused("a line under actions that is no action")),
             }
             continue;
@@ -653,6 +661,7 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
                         }
                         Err(why) => return Err(why),
                         Ok(Some(action)) => push(&mut record, action, asked, n)?,
+                        Ok(None) if labelled(act).is_some_and(|(_, what)| says_none(what)) => {}
                         Ok(None) => return Err(Refused("a line under actions that is no action")),
                     }
                 }

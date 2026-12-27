@@ -23,7 +23,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 - It does not hear the name or a stop itself: `pai-name` and `pai-stop` hear them in the sound. It does not stop anything either: `pai-gate` asks a stop on `act/request`, and `pai-voice` cuts the speech.
 - It does not think about a line with no name in it. That is `pai-thought`; the judge only takes its yes.
 - It does not decide when the lamp speaks up by itself. That is `pai-thought`, and `pai-act` gives the turn.
-- It does not do the acts. It asks `pai-body`, `pai-skills`, `pai-actions`, `pai-tasks` and `pai-memory`, and tells the model how each went.
+- It does not do the acts. It asks `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-tasks` and `pai-memory`, and tells the model how each went.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
 
@@ -33,6 +33,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 |---|---|---|
 | `act/library` | – | `pai-act` |
 | `act/now` | – | `pai-act` |
+| `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-thought` |
 | `apps/called` | – | `pai-control` |
 | `apps/help` | – | `pai-control` |
@@ -40,40 +41,44 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `apps/tools` | – | `pai-control` |
 | `apps/triggers` | – | `pai-control` |
 | `body/lease` | kept | `pai-body` |
-| `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
-| `call/verdict` | kept | – |
+| `call/verdict` | kept | `pai-hear` |
 | `consent/state` | – | `pai-setup` |
+| `control/skills_waiting` | kept | `pai-control` |
 | `controls/touch` | – | `pai-controls` |
-| `gate/senses` | kept | `pai-gate` |
-| `hearing/line` | event | `pai-voice` |
+| `gate/hold` | kept | `pai-gate` |
+| `gate/may_say` | kept | `pai-gate` |
+| `gate/senses` | kept | `pai-gate`, `pai-hear` |
+| `hearing/heard` | kept | `pai-hear` |
+| `hearing/line` | event | `pai-hear`, `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
+| `hearing/word` | event | `pai-hear` |
 | `memory/ahead` | kept | `pai-memory` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
+| `memory/pages` | kept | `pai-memory` |
 | `memory/today` | kept | `pai-memory` |
 | `memory/week` | kept | `pai-memory` |
 | `mind/moment` | – | by the design, not seen in the code: `pai-skills` |
 | `name/heard` | – | `pai-name` |
-| `name/near` | – | `pai-name` |
-| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `relay/near` | kept | `pai-cloud` |
 | `robot/pause` | – | – |
 | `schedule/due` | – | `pai-schedule` |
 | `skills/changed` | kept | `pai-skills` |
 | `skills/events` | – | `pai-skills` |
-| `skills/impulses` | kept | `pai-skills` |
-| `stop/heard` | event | `pai-stop` |
+| `skills/impulses` | kept | by the design, not seen in the code: `pai-skills` |
+| `speaker/played` | – | `pai-hear`, `pai-sound` |
+| `stop/heard` | event | `pai-hear`, `pai-stop` |
+| `talk/state` | kept | – |
 | `tasks/progress` | kept | `pai-tasks` |
 | `thought/step` (the design's; not seen in the code) | event | `pai-thought` |
 | `voice/care` | – | `pai-voice` |
-| `voice/line` | – | `pai-voice` |
-| `voice/link` | – | `pai-voice` |
-| `voice/now` | – | `pai-voice` |
-| `voice/playout` | – | `pai-voice` |
-| `voice/say` | – | by the design, not seen in the code: `pai-gate` |
-| `voice/sentence` | event | `pai-voice` |
-| `voice/state` | – | `pai-voice` |
-| `voice/turn` | – | `pai-voice` |
+| `voice/line` | – | `pai-speak`, `pai-voice` |
+| `voice/now` | – | `pai-speak`, `pai-voice` |
+| `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
+| `voice/saying` | event | `pai-speak` |
+| `voice/sentence` (the design's; not seen in the code) | event | `pai-voice` |
+| `voice/state` | – | `pai-speak`, `pai-voice` |
 | `world/doing` | kept | `pai-world` |
 | `world/state` | kept | `pai-world` |
 
@@ -81,15 +86,16 @@ The lamp's words, what it does because a person asked, and whether each line was
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-skills`, `pai-thought`, `pai-voice` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-voice`, `pai-world` |
 | `apps/call` | – | `pai-control` |
 | `apps/trigger` | – | `pai-control` |
-| `call/pause` | event | `pai-voice` |
-| `call/verdict` | kept | `pai-act`, `pai-body`, `pai-cloud`, `pai-eyes`, `pai-gate`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
-| `hearing/line` | event | `pai-body`, `pai-eyes`, `pai-memory`, `pai-skills`, `pai-thought`, `pai-world` |
-| `mind/decision` | event | `pai-act`, `pai-skills`, `pai-thought`, `pai-world` |
+| `call/open` | kept | `pai-world` |
+| `call/pause` | event | `pai-hear`, `pai-speak`, `pai-voice` |
+| `call/verdict` | kept | `pai-act`, `pai-body`, `pai-cloud`, `pai-gate`, `pai-hear`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
+| `hearing/line` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-hear`, `pai-memory`, `pai-skills`, `pai-thought`, `pai-world` |
+| `mind/decision` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-speak`, `pai-thought`, `pai-world`; by the design, not seen in the code: `pai-skills` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
-| `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-world` |
+| `stop/settled` | kept | `pai-gate` |
 | `talk/state` | kept | `pai-world` |
 | `tasks/request` | event | `pai-tasks` |
 
@@ -97,16 +103,17 @@ The lamp's words, what it does because a person asked, and whether each line was
 
 | It answers | Asked by |
 |---|---|
-| `mind/hear` | `pai-voice` |
+| `mind/hear` | `pai-cloud`, `pai-voice` |
 | `mind/moment` | `pai-act` |
 
 | It asks | Answered by |
 |---|---|
 | `act/ask` | `pai-act` |
-| `actions/call` | `pai-actions` |
 | `camera/glimpse` | `pai-eyes` |
-| `eyes/who` (not yet) | `pai-eyes` |
+| `control/skill_yes` | `pai-control` |
+| `eyes/who` | `pai-eyes` |
 | `gate/ask_stop` | `pai-gate` |
+| `gate/mute` | `pai-gate` |
 | `memory/forget` | `pai-memory` |
 | `memory/recall` | `pai-memory` |
 | `memory/remember` | `pai-memory` |
@@ -115,12 +122,12 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `services/linked` | `pai-services` |
 | `skills/brief` | `pai-skills` |
 | `tasks/forget_sessions` | `pai-tasks` |
-| `tasks/prepare` (not yet) | `pai-tasks` |
-| `tasks/run` (not yet) | `pai-tasks` |
-| `tasks/status` (not yet) | `pai-tasks` |
+| `tasks/get_observation` | `pai-tasks` |
+| `tasks/read` | `pai-tasks` |
 | `tasks/targets` | `pai-tasks` |
 | `tasks/work_told` | `pai-tasks` |
-| `voice/say` | `pai-voice` |
+| `thought/found` | `pai-thought` |
+| `voice/say` (the design's; not seen in the code) | `pai-voice` |
 
 ## Its code and tests
 
@@ -128,7 +135,13 @@ The lamp's words, what it does because a person asked, and whether each line was
 - **On a lamp:** `os/deploy/product/pai-mind.service`
 - **Tests:** beside the code and in `os/crates/mind/tests/call.rs`, `os/crates/mind/tests/full_log.rs`, `os/crates/mind/tests/own_model_health.rs`, `os/crates/mind/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-mind`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `asked-while-writing`, `company-answered`, `company-unanswered`, `cut-by-sound`, `cut-then-go-on`, `first-faced`, `first-hold-silent`, `first-joke`, `first-pause`, `first-stop`, `first-stop-word`, `first-two-talking`, `first-unnamed`, `idle-shift`, `living-heard`, `reminder-asked`, `seam-answer-waits`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-judge`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `skill-dance-mind-gone`, `split-room`, `task`, `task-fails`, `task-stop`, `task-two`, `thought-busy`, `thought-feeling-acts`, `thought-hello-waits`, `thought-hey`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-reply`, `thought-skill-twice`, `thought-tools`, `thought-welcome`, `words-of-harm`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `asked-while-writing`, `asleep-called-off`, `company-answered`, `company-unanswered`, `cut-then-go-on`, `first-faced`, `first-hold-silent`, `first-joke`, `first-pause`, `first-stop`, `first-stop-word`, `first-two-talking`, `first-unnamed`, `go-on-after-wait`, `idle-shift`, `light-at-its-lowest`, `living-heard`, `reminder-asked`, `seam-answer-waits`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-judge`, `seam-record`, `seam-same-ask`, `seam-tap-stop`, `seam-wish-left`, `skill-dance-mind-gone`, `split-room`, `task`, `task-fails`, `task-long-talk`, `task-stop`, `task-two`, `thought-busy`, `thought-feeling-acts`, `thought-hello-waits`, `thought-hey`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-reply`, `thought-skill-twice`, `thought-tools`, `thought-waited`, `thought-welcome`, `words-of-harm`
+
+## Judgments in the register
+
+| Rule | Why it is one |
+|---|---|
+| `mind/lately.rs this time you don't keep the talk going by asking.` | ruled c8097982828: the rule that stands in marks.rs MOMENTS (after a question of its own the next thing asks nothing), told where it matters; it is about small talk alone |
 
 <!-- /facts -->
 

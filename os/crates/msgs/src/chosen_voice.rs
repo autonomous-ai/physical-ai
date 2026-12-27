@@ -4,8 +4,8 @@
 //! helper (`pai-setup change`), which writes the files, and by the voice,
 //! which speaks in the voice and tells the model the character.
 
-/// The switch, on `pai-cloud` and `pai-voice`: `on` takes the app's
-/// `voice.set` and `character.set` and uses what they kept.
+/// The switch, on `pai-cloud`: `on` takes the app's `voice.set` and
+/// `character.set`.
 pub const ENVIRONMENT: &str = "PAI_CHOSEN_VOICE";
 
 /// The chosen voice's name, one line, root's, 0644; wiped by the reset.
@@ -151,7 +151,7 @@ pub fn fit_voice(voice: &str) -> Result<Option<String>, &'static str> {
 }
 
 /// The voice of [`ELEVENLABS_VOICES`] a language is spoken in until one is chosen, by setup's code;
-/// English's for any other. Why each: `pai-voice`'s `language::Language::voice`.
+/// English's for any other.
 pub fn of_language(code: &str) -> &'static str {
     match code {
         "vi" => "Ngan",

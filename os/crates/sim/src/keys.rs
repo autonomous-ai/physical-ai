@@ -21,8 +21,8 @@
 //! 0600 or it is refused with the line that fixes it; an environment variable
 //! overrides the file; an empty value is no key; pai-sim never writes or logs a
 //! key, and a [`Key`] cannot be printed, only its name, where it came from and its
-//! length. The file rule is pai-voice's own for its credential files
-//! (`crates/voice/src/config.rs` `read_private`): a regular file, no symbolic link,
+//! length. The file rule is the lamp's programs' for a credential file:
+//! a regular file, no symbolic link,
 //! owned by the user, no group or other bits.
 use std::{
     ffi::OsString,
@@ -77,7 +77,7 @@ const FILE_UNDER_CONFIG: &str = "lampos/voice-keys.toml";
 pub const FILE_ENVIRONMENT: &str = "LAMPOS_VOICE_KEYS_FILE";
 /// The file may not be larger than this (it holds four short lines).
 pub(crate) const MOST_FILE_BYTES: u64 = 16 * 1024;
-/// A key may not be longer than this; pai-voice reads at most 4098 bytes with its newline.
+/// A key may not be longer than this.
 pub(crate) const MOST_KEY_BYTES: usize = 4096;
 
 /// Every key: its table and name in the file, and the variable that overrides it.
@@ -405,7 +405,7 @@ fn parse(bytes: &[u8], path: &Path) -> Result<Vec<Option<String>>, Refusal> {
     Ok(found)
 }
 
-/// One value as a key's text: the trailing line end taken off (pai-voice does
+/// One value as a key's text: the trailing line end taken off (the lamp's programs do
 /// the same to a credential file), empty is none, a control character inside or
 /// too long is refused by the key's name.
 pub(crate) fn text_of(name: &str, from: &str, raw: &str) -> Result<Option<String>, Refusal> {

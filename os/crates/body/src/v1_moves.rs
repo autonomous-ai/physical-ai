@@ -97,7 +97,7 @@ pub fn is_recording(clip: &Clip) -> bool {
 }
 
 /// v1's move `name` at `level` (none: [`AS_RECORDED`]), under v1's name, so
-/// its `robot/outcome` names the move as it was asked (`move.fear`, not the
+/// its `act/progress` names the move as it was asked (`move.fear`, not the
 /// clip's `move.scared`). None for any other name. Each made once and kept.
 pub fn played(name: &str, level: Option<u8>) -> Option<&'static Clip> {
     let index = NAMES.iter().position(|(v1, _)| *v1 == name)?;
@@ -266,11 +266,13 @@ mod tests {
         assert!(played("happy", None).is_none() && played("dance_rock", None).is_none());
     }
 
-    /// The names are v1's own files' (core-loop-m2's opening lists them so).
+    /// A skill's gesture and a feeling are asked as these acts, so each has its file but the body's own shift.
     #[test]
-    fn the_names_are_v1s_and_the_contracts() {
+    fn each_name_has_its_act() {
+        let acts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/acts");
         for (v1, _) in NAMES {
-            assert!(pai_msgs::BodyMoveRequest::NAMED.contains(&v1), "{v1}");
+            let there = acts.join(format!("{v1}.py")).is_file();
+            assert_eq!(there, v1 != "idle", "{v1}");
         }
     }
 

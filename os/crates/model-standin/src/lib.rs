@@ -31,9 +31,13 @@
 //! - `holds`: and holds each of these too (any case).
 //! - `ends`: and whose last message's text ends with these (any case, any
 //!   space at its end left out).
+//! - `first`: and whose first message, what the model is told before anything, holds these words (any
+//!   case), so a program that asks its model two kinds of question gets each its own answer.
 //! - `role`: and whose last message is from this role (`user`, `tool`, ...).
 //! - `again`: the turn fits every time. Otherwise it is used once, so a
 //!   script reads as the conversation in order.
+//! - `whole`: used once only by a caller that stayed for all of it. A program that lets a question go
+//!   as its moment passes and asks it anew is then answered the same, as a model would.
 //! - `first_ms`: how long until its first words or call (300 by default);
 //!   `every_ms`: then between one word and the next (30 by default).
 //! - `each`: more to say, a piece for each of these the request holds: `[{"when": "tea", "say":
@@ -66,6 +70,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+/// How the message begins that shows the talk's model, behind its words, what it has done (`pai-mind`'s
+/// `undone.rs`). No script knows of it, so the stand-in answers it by itself and keeps no word of it.
+const UNDONE: &str = "What you have done with this so far";
 /// The most a request head and body may be: a mind's prompt with the world
 /// view and its tools is tens of kilobytes.
 const MOST_HEAD_BYTES: usize = 16 * 1024;
@@ -96,10 +103,15 @@ pub struct Turn {
     pub holds: Vec<String>,
     #[serde(default)]
     pub ends: Option<String>,
+    /// Words the request's first message holds: which question it is, when one model is asked several.
+    #[serde(default)]
+    pub first: Option<String>,
     #[serde(default)]
     pub role: Option<String>,
     #[serde(default)]
     pub again: bool,
+    #[serde(default)]
+    pub whole: bool,
     #[serde(default = "Turn::default_first_ms")]
     pub first_ms: u64,
     #[serde(default = "Turn::default_every_ms")]
@@ -198,6 +210,10 @@ impl Turn {
         self.role.as_deref().is_none_or(|role| role == last.role)
             && self.when.as_deref().is_none_or(|words| last.holds(words))
             && self.holds.iter().all(|words| last.holds(words))
+            && self.first.as_deref().is_none_or(|words| {
+                let first = last.first.to_lowercase();
+                first.contains(&words.to_lowercase())
+            })
             && self.ends.as_deref().is_none_or(|words| {
                 let text = last.text.trim_end().to_lowercase();
                 text.ends_with(&words.to_lowercase())
@@ -240,10 +256,12 @@ pub struct Asked {
     pub body: Value,
 }
 
-/// The last message of a request: who said it, and its text.
+/// The last message of a request: who said it, and its text; and the text of its first.
 struct Last {
     role: String,
     text: String,
+    /// The request's first message.
+    first: String,
 }
 
 impl Last {
@@ -253,14 +271,22 @@ impl Last {
     }
 
     fn of(body: &Value) -> Self {
-        let last = body["messages"].as_array().and_then(|all| all.last());
+        let messages = body["messages"].as_array();
+        let last = messages.and_then(|all| all.last());
         let role = last
             .and_then(|message| message["role"].as_str())
             .unwrap_or("")
             .to_owned();
-        let content = last.map_or(&Value::Null, |message| &message["content"]);
-        // A string, or parts of which the text ones count.
-        let text = match content {
+        Self {
+            role,
+            text: Self::text(last),
+            first: Self::text(messages.and_then(|all| all.first())),
+        }
+    }
+
+    /// A message's text: a string, or parts of which the text ones count.
+    fn text(message: Option<&Value>) -> String {
+        match message.map_or(&Value::Null, |message| &message["content"]) {
             Value::String(text) => text.clone(),
             Value::Array(parts) => parts
                 .iter()
@@ -268,8 +294,7 @@ impl Last {
                 .collect::<Vec<_>>()
                 .join(" "),
             _ => String::new(),
-        };
-        Self { role, text }
+        }
     }
 }
 
@@ -303,7 +328,15 @@ impl Shared {
             .map_or(path.ends_with("/chat/completions"), |at| path == at)
     }
 
-    /// The turn that answers `last`, marked used unless it fits again.
+    /// Whether a turn names what the talk is shown after its words ([`UNDONE`]).
+    fn waits_for_undone(&self) -> bool {
+        let used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
+        (self.script.turns.iter().enumerate()).any(|(i, turn)| {
+            (turn.again || !used[i]) && turn.when.as_deref().is_some_and(|w| w.starts_with(UNDONE))
+        })
+    }
+
+    /// The turn that answers `last`, marked used unless it fits again, or until it is [`Turn::whole`].
     fn take(&self, last: &Last) -> Option<usize> {
         let mut used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
         let at = self
@@ -312,10 +345,14 @@ impl Shared {
             .iter()
             .enumerate()
             .position(|(i, turn)| (turn.again || !used[i]) && turn.fits(last))?;
-        if !self.script.turns[at].again {
-            used[at] = true;
-        }
+        used[at] = !self.script.turns[at].again && !self.script.turns[at].whole;
         Some(at)
+    }
+
+    /// The turn `at` was answered to its end, and its caller heard it all.
+    fn heard_whole(&self, at: usize) {
+        let mut used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
+        used[at] = !self.script.turns[at].again;
     }
 
     fn clock(&self) -> Option<PathBuf> {
@@ -604,6 +641,14 @@ fn one(stream: &mut TcpStream, shared: &Shared) -> io::Result<()> {
                 Err(error) => return answer(stream, 400, &format!("not JSON: {error}")),
             };
             let last = Last::of(&body);
+            // Whether the talk's words left anything undone: nothing, unless a turn is for that.
+            if last.text.starts_with(UNDONE) && !shared.waits_for_undone() {
+                let nothing = Turn {
+                    say: "nothing".to_owned(),
+                    ..Turn::default()
+                };
+                return reply(stream, shared, 0, &nothing, body["stream"] == true);
+            }
             let Some(at) = shared.take(&last) else {
                 let text: String = last.text.chars().take(120).collect();
                 shared.keep(None, body);
@@ -616,10 +661,23 @@ fn one(stream: &mut TcpStream, shared: &Shared) -> io::Result<()> {
             let streamed = body["stream"] == true;
             shared.keep(Some(at), body);
             let turn = shared.script.turns[at].answering(&last);
-            reply(stream, shared, at, &turn, streamed)
+            reply(stream, shared, at, &turn, streamed)?;
+            shared.heard_whole(at);
+            Ok(())
         }
         ("GET" | "POST", _) => answer(stream, 404, "only /chat/completions and /models"),
         _ => answer(stream, 405, "GET or POST"),
+    }
+}
+
+/// Whether the caller hung up. It sends nothing after its request.
+fn gone(stream: &TcpStream) -> io::Result<bool> {
+    stream.set_nonblocking(true)?;
+    let there = stream.peek(&mut [0u8; 1]);
+    stream.set_nonblocking(false)?;
+    match there {
+        Ok(read) => Ok(read == 0),
+        Err(error) => Ok(error.kind() != io::ErrorKind::WouldBlock),
     }
 }
 
@@ -714,6 +772,9 @@ fn reply(
         }
         at += wait;
         shared.until(&since, at);
+        if turn.whole && gone(stream)? {
+            return Err(io::ErrorKind::BrokenPipe.into());
+        }
         let event = format!("data: {data}\n\n");
         write!(stream, "{:x}\r\n{event}\r\n", event.len())?;
         stream.flush()?;

@@ -142,14 +142,12 @@ makes them. An answer already begun keeps its voice to its end. The fixed
 lines are rendered in the new voice as soon as setup says it on the bus
 (`setup/voice`).
 
-**The character's words are read at start,** so after a change that altered
-their file the helper restarts `pai-voice` once it rests between turns (5 s,
-at most 45 s), under lamp-update's lock: the next answer has the words. The
-same words again restart nothing. New words sent while the ones before them
-still hold the lock (until their voice has restarted) wait up to 8 s for it
-and then apply, so the app hears `success`; past that it is
-refused, "the lamp is still applying a change; try again in a moment", and
-nothing is written.
+**The character's words reach the new minds at once.** `pai-setup` says them on the bus,
+kept (`setup/character`, contract [0.375](contract/0.375.md)). `pai-mind` has them with the next line,
+and `pai-thought` with its next step, both in one sentence right after who the lamp is
+(`pai_msgs::SetupCharacter::told`).
+
+Nothing restarts, and nothing waits for an update at work, so the app hears `success` at once.
 
 The chosen voice wins over the language's voice (`second_config.rs`): a
 Vietnamese lamp told "Rachel" speaks Vietnamese in Rachel's voice, with the
@@ -185,10 +183,9 @@ V1's `tts.preview` over the same data path, and the same switch on
 |---|---|---|
 | `tts.preview` | `{"text", "provider"?, "voice"?, "language"?, "speed"?}`. `text` is required: one line, at most 200 characters. `voice` is one of the lamp's names, as `voice.set` takes; absent, `null` or `""` is the voice in use. `provider` absent or `"elevenlabs"`. `speed` is checked as V1 does (0.25 to 4.0) and the line is said at the voice's own; `language` is taken and left alone | none |
 
-`pai-cloud` answers `starting` at once and asks the line as a goal on the
-voice's say action on the bus (`voice/say`, private, which takes
-`pai-cloud.service` as `pai`), as an exact `text` with `voice`, skill
-`voice-preview`. The voice renders that line alone in that voice,
+`pai-cloud` answers `starting` at once and asks the line of `pai-act`, as
+every line of a part's is (`from: part`, `part:app`, with `args.voice`,
+contract 0.325). The voice renders that line alone in that voice,
 through the speech service it speaks with, never kept in the speech cache,
 and plays it as any exact line: it waits while someone is talking with the
 lamp and is refused while the lamp is muted or paused. The voice in use,
@@ -199,10 +196,10 @@ The result is `success` once the line has played whole. Otherwise it is
 - `the lamp is busy; try again in a moment`, when it couldn't begin within
   15 s, when the voice's queue is full, or when a second preview comes
   while one plays;
-- `not played: …`, with why, when the action refuses the goal before
-  taking it;
+- `the lamp is muted`, when it is, or its slide is closed, before the line is heard;
+- `not played: …`, with why, when it isn't taken;
 - `not played` or `not played whole`, when the voice took it and then
-  refused it (muted or paused, say) or cut it short. The action's result
+  could not say it, or cut it short. The action's result
   holds a fixed outcome name only, never the voice's reason, as its topics
   are public;
 - `the lamp's voice is not running`, with no bus or no say action.
@@ -218,7 +215,6 @@ A preset list (`character.list`) is not in this piece (the lead's scope,
 
 Not run yet. With the switch on in both units: `voice.set {"voice": "Adam"}`
 from the app, then a spoken question is answered in Adam's voice (the
-journal's `the chosen voice is now Adam`, then `pai-voice.service
-restarted`, then `pai-voice: the voice speaks as Adam`); `character.set
+journal's `the chosen voice is now Adam`); `character.set
 {"text": "very short and dry, like a tired butler"}`, then the next answer reads that way; a 5 s reset, then the
 default voice and no words.

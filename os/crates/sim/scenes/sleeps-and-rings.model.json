@@ -1,0 +1,42 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "go to sleep",
+      "calls": [
+        {
+          "name": "go_to_sleep",
+          "arguments": {}
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "say": "Good night. Tap my head when you want me back."
+    },
+    {
+      "when": "Heard of the lamp's words",
+      "again": true,
+      "say": "yes"
+    },
+    {
+      "when": "Wake me up",
+      "again": true,
+      "say": "Good morning, time to wake up."
+    },
+    {
+      "when": "Water the plant",
+      "again": true,
+      "say": "Water the plant."
+    },
+    {
+      "when": "Time for the call",
+      "again": true,
+      "say": "Time for the call."
+    },
+    {
+      "again": true,
+      "say": "Okay."
+    }
+  ]
+}

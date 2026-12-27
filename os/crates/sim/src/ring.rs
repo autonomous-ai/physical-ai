@@ -16,7 +16,7 @@ pub const PIXELS: usize = 32;
 /// The ring's own name on the bus.
 const SOURCE: &str = "ring";
 
-/// What the lamp shows when nothing asks: on, warm, at its lowest, as a new lamp's ring starts (pai-voice `ring_light::first`,
+/// What the lamp shows when nothing asks: on, warm, at its lowest, as a new lamp's ring starts (pai-light,
 /// the app's "default") and as `pai robot start`'s rests. Off is something a person asks for (`light/command`).
 fn rest() -> Light {
     Light {
@@ -26,7 +26,7 @@ fn rest() -> Light {
     }
 }
 
-/// A request's light shown this long running is said shown, on `light/reached` (pai-voice `ring_light::REACHED_AFTER_US`).
+/// A request's light shown this long running is said shown, on `light/reached` (as pai-light says it).
 const REACHED_AFTER_US: u64 = 350_000;
 
 /// The request being shown, until and after its light is said shown.
@@ -57,7 +57,7 @@ fn given_way(held: &Held, person_at_us: Option<u64>) -> bool {
         && (held.before_person || person_at_us.is_some_and(|at| held.began_us < at))
 }
 
-/// The pattern's light as last shown: its cycles count from `since_us`, and a renewal keeps that (`pai-voice`'s ring does the same,
+/// The pattern's light as last shown: its cycles count from `since_us`, and a renewal keeps that (`pai-light`'s ring does the same,
 /// ring_light.rs); another asker, light or pattern starts afresh.
 struct Moving {
     source: String,
@@ -70,7 +70,7 @@ pub struct Ring {
     requests: Subscriber,
     /// The person's own light (`light/command`, the executive's: "make the light blue"): lasting, the ring rests in it when no claim holds.
     commands: Subscriber,
-    /// What the real pai-light settled, and when it was read: drawn while it is not stale, as pai-voice's ring does.
+    /// What the real pai-light settled, and when it was read: drawn while it is not stale, as the lamp's ring does.
     show: Subscriber,
     showed: Option<(LightShow, u64)>,
     person: Option<Light>,
@@ -113,6 +113,8 @@ pub struct Given {
     pub pixels: Option<Vec<[u8; 3]>>,
     /// Whether it is what the lamp feels (`RingLight::feeling`).
     pub feeling: bool,
+    /// The level the lamp chose for it, while what it feels breathes in it.
+    pub chosen: Option<u8>,
 }
 
 impl Default for Given {
@@ -123,6 +125,7 @@ impl Default for Given {
             fade_ms: None,
             pixels: None,
             feeling: false,
+            chosen: None,
         }
     }
 }
@@ -311,12 +314,19 @@ impl Ring {
                 })
             });
         self.pattern = moving.as_ref().map(|moving| moving.pattern);
+        let chosen = (shown.zip(settled))
+            .and_then(|(_, (show, _))| show.chosen.as_ref())
+            .map(|light| light.level);
         self.given = Given {
             light: light.clone(),
             pattern: moving.as_ref().map(|m| (m.pattern, m.since_us)),
             fade_ms: shown.and_then(|request| request.fade_ms),
             pixels: shown.and_then(|request| request.pixels.clone()),
-            feeling: shown.is_some_and(|request| request.claim.source == LightRequest::FEELING),
+            // The feeling's own light, or one the lamp chose with that breathing in it, as `RingLight::feeling`.
+            feeling: shown.is_some_and(|request| {
+                chosen.is_some() || request.claim.source == LightRequest::FEELING
+            }),
+            chosen,
         };
         self.pixels = match (&moving, shown.and_then(|request| request.pixels.as_ref())) {
             (Some(m), _) => self::moving(&light, m.pattern, now.saturating_sub(m.since_us)),
@@ -434,7 +444,7 @@ const CANDLE_DIP: f32 = 0.2;
 const PULSE_RISE: f32 = 1.35;
 
 /// The 32 pixels of a light moving in `pattern`, `age_us` after it was first
-/// drawn. The shapes, periods and bounds are pai-voice's own:
+/// drawn. The shapes, periods and bounds are pai-light's own:
 /// `crates/ring-loop/src/ring_face.rs` `moving` (the sine of a breath from `low`
 /// to the level, a candle's two waves of two and three lobes up to a fifth
 /// under the level, a pulse's arc a sixth of the ring wide, up to 1.35 times
@@ -1010,6 +1020,7 @@ mod tests {
                 person_at_ms: None,
                 request: Some(claim_of("skill:b", "blue", 20_000, &clock)),
                 taken_at_us: Some(1),
+                chosen: None,
             },
         )
         .unwrap();

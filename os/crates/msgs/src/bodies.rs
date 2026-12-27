@@ -43,6 +43,25 @@ pub struct Keypoint {
     pub score: f32,
 }
 
+impl Body {
+    /// How sure both shoulders have to be, and how far apart, as a share of the frame.
+    const SHOULDER_SURE: f32 = 0.3;
+    const SHOULDERS_APART: f32 = 0.15;
+
+    /// Whether it is sure enough to hold somebody at the lamp with no face in view: for the eyes'
+    /// `room/presence`, and for somebody `pai-world` knows by their voice. On recorded looks with no
+    /// face (the presence kit's `offline/body-rules.txt`, in #11135's pre-release asset
+    /// `lampos-rows-11135`), none of 2,022 with nobody there was (lamp-6baf's desk 832, AMI's seats
+    /// 1,190); 36 of 64 with someone at lamp-6baf were.
+    pub fn shows_somebody(&self) -> bool {
+        let [_, _, _, _, _, left, right, ..] = self.keypoints.as_slice() else {
+            return false;
+        };
+        let sure = |point: &Keypoint| point.score >= Self::SHOULDER_SURE;
+        sure(left) && sure(right) && (left.x - right.x).abs() >= Self::SHOULDERS_APART
+    }
+}
+
 impl Bodies {
     pub const TYPE: &str = "pai_msgs/Bodies";
     pub const VERSION: u32 = 1;

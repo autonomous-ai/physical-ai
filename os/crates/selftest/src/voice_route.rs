@@ -1,10 +1,7 @@
-//! Whether the voice can start on the second route (#1712, the first
-//! builder at 21:08): with `PAI_VOICE_ROUTE=second` in the voice's unit,
-//! the files it needs are there. That's the second route's configuration
-//! (`PAI_VOICE_SECOND_CONFIG`), every key file it names, and every
-//! credential the unit loads (`LoadCredential=`). Without one, or without the
-//! route itself, the voice does not start, so this part names what is
-//! missing: a lamp that cannot start its voice says why.
+//! Whether the lamp can hear and speak as it starts: `pai-hear` and `pai-speak` are handed their files by systemd
+//! (`LoadCredential=`), and one that is missing keeps the program from starting. That's the settings (`second`), every
+//! key file they name, and every other file the unit loads. So this part names what is missing: a lamp whose voice
+//! cannot start says why. One the unit has a fallback for (`SetCredential=`) keeps nothing from starting.
 //!
 //! A key is never read: a key file is only looked at, as there, a regular
 //! file and not empty. The configuration is read for its key paths when it
@@ -14,7 +11,7 @@
 //!
 //! A file that cannot be looked at at all, as on a lamp whose
 //! `/etc/pai/voice` is root's alone (lamp-06c1, 21 Oct), is not seen,
-//! not missing: the voice runs as root and may well have it. With nothing
+//! not missing: systemd reads it as root and may well have it. With nothing
 //! else wrong the part is not checked, never failed, so the lamp's health
 //! is not made `error` (and "Not feeling well" does not droop) for what
 //! this user cannot see.
@@ -28,27 +25,29 @@ use std::{
 
 /// The part's name in the report.
 pub const PART: &str = "voice_route";
-/// The voice's unit as install writes it, and its drop-ins.
-pub const UNIT: &str = "/etc/systemd/system/pai-voice.service";
-pub const DROP_INS: &str = "/etc/systemd/system/pai-voice.service.d";
+/// The units as install writes them, each with its drop-ins beside it.
+pub const UNITS: [&str; 2] = [
+    "/etc/systemd/system/pai-hear.service",
+    "/etc/systemd/system/pai-speak.service",
+];
 /// The key the product's configuration names for every service: the relay
 /// key `provider.json` names too (`lamp-update`'s `CREDENTIAL_PATH`).
 pub const RELAY_KEY: &str = "/etc/pai/voice/credential";
-/// The most of a configuration read: the voice's own bound
-/// (`second_config::load_from_path`).
+/// The most of the settings read: more than any has.
 const MOST_CONFIG_BYTES: u64 = 16_384;
 
-/// What the voice's unit and its drop-ins say, in systemd's order: the
-/// route, the second configuration's path and the credentials it loads.
+/// What a unit and its drop-ins say, in systemd's order: the credentials
+/// it loads.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Unit {
-    pub route: Option<String>,
-    pub second: Option<String>,
     /// `(id, path)` of each `LoadCredential=`.
     pub credentials: Vec<(String, String)>,
+    /// The id of each `SetCredential=`: what systemd hands the program when the file of that id can't be
+    /// loaded, so that file keeps nothing from starting.
+    pub fallbacks: Vec<String>,
     /// Each `ConfigurationDirectory=`, under `/etc`: systemd makes it before
     /// it loads credentials, so a credential's folder named here need not
-    /// be there yet (the own keys', `own-keys-voice.conf`).
+    /// be there yet (the own keys').
     pub configuration_directories: Vec<String>,
 }
 
@@ -60,15 +59,7 @@ impl Unit {
         let mut unit = Self::default();
         for text in texts {
             for line in text.lines().map(str::trim) {
-                if let Some(assignments) = line.strip_prefix("Environment=") {
-                    for (name, value) in environment(assignments) {
-                        match name.as_str() {
-                            "PAI_VOICE_ROUTE" => unit.route = Some(value),
-                            "PAI_VOICE_SECOND_CONFIG" => unit.second = Some(value),
-                            _ => {}
-                        }
-                    }
-                } else if let Some(folders) = line.strip_prefix("ConfigurationDirectory=") {
+                if let Some(folders) = line.strip_prefix("ConfigurationDirectory=") {
                     if folders.is_empty() {
                         unit.configuration_directories.clear();
                     }
@@ -78,6 +69,12 @@ impl Unit {
                     match credential.split_once(':') {
                         Some((id, path)) => unit.credentials.push((id.into(), path.into())),
                         None if credential.is_empty() => unit.credentials.clear(),
+                        None => {}
+                    }
+                } else if let Some(credential) = line.strip_prefix("SetCredential=") {
+                    match credential.split_once(':') {
+                        Some((id, _)) => unit.fallbacks.push(id.into()),
+                        None if credential.is_empty() => unit.fallbacks.clear(),
                         None => {}
                     }
                 }
@@ -97,40 +94,11 @@ impl Unit {
         })
     }
 
-    /// Whether the voice is the second route, as `pai-voice` takes it:
-    /// exactly `second`.
-    pub fn second_route(&self) -> bool {
-        self.route.as_deref() == Some("second")
+    /// Where its settings lie.
+    pub fn settings(&self) -> Option<&str> {
+        let handed = self.credentials.iter().rev().find(|(id, _)| id == "second");
+        handed.map(|(_, path)| path.as_str())
     }
-}
-
-/// An `Environment=` line's assignments: `NAME=value`, separated by spaces,
-/// each perhaps in double quotes, as the units here write them.
-fn environment(assignments: &str) -> Vec<(String, String)> {
-    let mut words = Vec::new();
-    let mut word = String::new();
-    let mut quoted = false;
-    for c in assignments.chars() {
-        match c {
-            '"' => quoted = !quoted,
-            ' ' if !quoted => {
-                if !word.is_empty() {
-                    words.push(std::mem::take(&mut word));
-                }
-            }
-            _ => word.push(c),
-        }
-    }
-    if !word.is_empty() {
-        words.push(word);
-    }
-    words
-        .into_iter()
-        .filter_map(|word| {
-            word.split_once('=')
-                .map(|(name, value)| (name.to_owned(), value.to_owned()))
-        })
-        .collect()
 }
 
 /// How a file looked, never its contents.
@@ -140,7 +108,7 @@ pub enum Looked {
     Missing,
     Empty,
     /// A folder: never a key, but a unit's credential may be one, which
-    /// systemd loads file by file (`own-keys-voice.conf`, #2094).
+    /// systemd loads file by file (the own keys, #2094).
     Folder,
     /// Not a regular file nor a folder.
     NotAFile,
@@ -199,33 +167,22 @@ fn fault(path: &str, what: &str, looked: Looked) -> Option<String> {
     Some(format!("{what} {path} {wrong}"))
 }
 
-/// The part's verdict for `unit`, looking at files with `look` and reading
-/// the configuration with `read` (both given, for the tests).
+/// The part's verdict for the unit at `at`, looking at files with `look` and
+/// reading the settings with `read` (both given, for the tests).
 pub fn judge(
+    at: &Path,
     unit: Option<&Unit>,
     look: impl Fn(&Path) -> Looked,
     read: impl Fn(&Path) -> Result<String, bool>,
 ) -> PartResult {
+    let name = at.file_stem().unwrap_or_default().to_string_lossy();
     let Some(unit) = unit else {
-        return PartResult::new(
-            PART,
-            Verdict::NotChecked,
-            &format!("the voice's unit cannot be read at {UNIT}"),
-        );
+        let why = format!("{name}'s unit cannot be read at {}", at.display());
+        return PartResult::new(PART, Verdict::NotChecked, &why);
     };
-    if !unit.second_route() {
-        return PartResult::new(
-            PART,
-            Verdict::Fail,
-            "PAI_VOICE_ROUTE is not second: the voice does not start",
-        );
-    }
-    let Some(config) = unit.second.as_deref().filter(|path| !path.is_empty()) else {
-        return PartResult::new(
-            PART,
-            Verdict::Fail,
-            "PAI_VOICE_ROUTE=second without PAI_VOICE_SECOND_CONFIG: the voice does not start",
-        );
+    let Some(config) = unit.settings() else {
+        let why = format!("{name}'s unit is handed no settings: it does not start");
+        return PartResult::new(PART, Verdict::Fail, &why);
     };
     let config_path = Path::new(config);
     let mut wrong: Vec<String> = Vec::new();
@@ -234,7 +191,7 @@ pub fn judge(
     let mut keys: Vec<(String, String)> = Vec::new();
     let mut note = String::new();
     let config_looked = look(config_path);
-    let config_fault = fault(config, "the second route's configuration", config_looked);
+    let config_fault = fault(config, "its settings", config_looked);
     let config_there = config_fault.is_none();
     if config_looked == Looked::Closed {
         unseen.extend(config_fault);
@@ -248,23 +205,21 @@ pub fn judge(
         match read(config_path) {
             Ok(text) => match named_keys(&text) {
                 Some(named) => keys.extend(named.into_iter().map(|path| (path, "its key".into()))),
-                None => wrong.push(format!(
-                    "the second route's configuration {config} is not one the voice reads"
-                )),
+                None => wrong.push(format!("its settings {config} are none it can read")),
             },
             Err(true) => {
                 note = format!(
-                    " (the configuration is root's: its key taken as the relay key, {RELAY_KEY})"
+                    " (the settings are root's: their key taken as the relay key, {RELAY_KEY})"
                 );
                 keys.push((RELAY_KEY.into(), "its key".into()));
             }
-            Err(false) => wrong.push(format!(
-                "the second route's configuration {config} cannot be read"
-            )),
+            Err(false) => wrong.push(format!("its settings {config} cannot be read")),
         }
     }
     let named = keys.len();
-    for (id, path) in &unit.credentials {
+    // The settings are looked at already, and one with a fallback may be missing.
+    let needed = |(id, path): &&(String, String)| path != config && !unit.fallbacks.contains(id);
+    for (id, path) in unit.credentials.iter().filter(needed) {
         keys.push((path.clone(), format!("the unit's credential {id}")));
     }
     let checked = keys.len();
@@ -291,7 +246,7 @@ pub fn judge(
             PART,
             Verdict::NotChecked,
             &format!(
-                "{}: not checked as this user (the voice, root, may have them){note}",
+                "{name}: {}: not checked as this user (systemd may have them){note}",
                 unseen.join("; ")
             ),
         )
@@ -300,7 +255,7 @@ pub fn judge(
             PART,
             Verdict::Pass,
             &format!(
-                "the second route's configuration and its {checked} key file{} are there{note}",
+                "{name}: its settings and {checked} key file{} are there{note}",
                 if checked == 1 { "" } else { "s" }
             ),
         )
@@ -309,7 +264,7 @@ pub fn judge(
             PART,
             Verdict::Fail,
             &format!(
-                "{}: the voice does not start on the second route{note}",
+                "{name} does not start: {}{note}",
                 wrong
                     .iter()
                     .chain(&unseen)
@@ -321,32 +276,29 @@ pub fn judge(
     }
 }
 
-/// The check, reading the voice's unit at `unit` and its drop-ins in
-/// `drop_ins`.
-pub struct VoiceRoute {
-    pub unit: PathBuf,
-    pub drop_ins: PathBuf,
+/// The unit at `at`, with the drop-ins in `at.d`.
+fn unit_at(at: &Path) -> Option<Unit> {
+    let mut texts = vec![fs::read_to_string(at).ok()?];
+    let mut drop_ins: Vec<PathBuf> = fs::read_dir(at.with_extension("service.d"))
+        .map(|entries| {
+            entries
+                .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+                .filter(|path| path.extension().is_some_and(|ext| ext == "conf"))
+                .collect()
+        })
+        .unwrap_or_default();
+    drop_ins.sort();
+    texts.extend(
+        drop_ins
+            .iter()
+            .filter_map(|path| fs::read_to_string(path).ok()),
+    );
+    Some(Unit::read(&texts))
 }
 
-impl VoiceRoute {
-    fn unit(&self) -> Option<Unit> {
-        let mut texts = vec![fs::read_to_string(&self.unit).ok()?];
-        let mut drop_ins: Vec<PathBuf> = fs::read_dir(&self.drop_ins)
-            .map(|entries| {
-                entries
-                    .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-                    .filter(|path| path.extension().is_some_and(|ext| ext == "conf"))
-                    .collect()
-            })
-            .unwrap_or_default();
-        drop_ins.sort();
-        texts.extend(
-            drop_ins
-                .iter()
-                .filter_map(|path| fs::read_to_string(path).ok()),
-        );
-        Some(Unit::read(&texts))
-    }
+/// The check, of each unit in `units`: the first that is not well, else the last.
+pub struct VoiceRoute {
+    pub units: Vec<PathBuf>,
 }
 
 impl Check for VoiceRoute {
@@ -355,7 +307,14 @@ impl Check for VoiceRoute {
     }
 
     fn run(&mut self, _deadline: Instant) -> PartResult {
-        judge(self.unit().as_ref(), look, read_config)
+        let mut last = PartResult::new(PART, Verdict::NotChecked, "no unit is looked at");
+        for at in &self.units {
+            last = judge(at, unit_at(at).as_ref(), look, read_config);
+            if last.verdict != Verdict::Pass {
+                break;
+            }
+        }
+        last
     }
 }
 
@@ -368,7 +327,9 @@ mod tests {
         Unit::read(&[text.to_owned()])
     }
 
-    const PRODUCT: &str = "Environment=PAI_BUS=on\nEnvironment=PAI_VOICE_ROUTE=second\nEnvironment=PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json\n";
+    const PRODUCT: &str = include_str!("../../../deploy/product/pai-speak.service");
+    const SETTINGS: &str = "/etc/pai/voice/second.json";
+    const AT: &str = "/etc/systemd/system/pai-speak.service";
 
     /// Files as `look` and `read` see them: the configuration's text, or
     /// closed, and the rest by how they look.
@@ -378,6 +339,7 @@ mod tests {
             .map(|(path, looked)| ((*path).into(), *looked))
             .collect();
         judge(
+            Path::new(AT),
             Some(unit),
             |path| {
                 *files
@@ -389,16 +351,19 @@ mod tests {
     }
 
     #[test]
-    fn the_units_route_configuration_and_credentials_are_read_in_systemds_order() {
+    fn a_units_files_are_read_in_systemds_order() {
+        let product = unit(PRODUCT);
+        assert_eq!(product.settings(), Some(SETTINGS));
+        assert!(product.made_at_start("/etc/pai/voice/own"));
         let read = Unit::read(&[
-            format!("{PRODUCT}LoadCredential=deepseek.key:/etc/pai/voice/deepseek.key\n"),
-            "[Service]\nEnvironment=\"PAI_SECOND_KEY_TERMS=Hanoi,Da Nang\" PAI_VOICE_ROUTE=gemini\nLoadCredential=\nLoadCredential=gemini.key:/k\n".into(),
+            PRODUCT.into(),
+            "[Service]\nLoadCredential=\nLoadCredential=second:/k\n".into(),
         ]);
-        assert_eq!(read.route.as_deref(), Some("gemini"));
-        assert_eq!(read.second.as_deref(), Some("/etc/pai/voice/second.json"));
-        assert_eq!(read.credentials, [("gemini.key".into(), "/k".into())]);
-        assert!(!read.second_route());
-        assert!(unit(PRODUCT).second_route());
+        assert_eq!(read.credentials, [("second".into(), "/k".into())]);
+        assert_eq!(read.settings(), Some("/k"));
+        // Both programs that are handed keys.
+        let hears = include_str!("../../../deploy/product/pai-hear.service");
+        assert_eq!(unit(hears).settings(), Some(SETTINGS));
     }
 
     #[test]
@@ -415,8 +380,9 @@ mod tests {
         let none = judged(&product, &[(RELAY_KEY, Looked::Ok)], Ok(config));
         assert_eq!(none.verdict, Verdict::Fail);
         assert!(
-            none.reason
-                .contains("the second route's configuration /etc/pai/voice/second.json is missing"),
+            none.reason.contains(
+                "pai-speak does not start: its settings /etc/pai/voice/second.json is missing"
+            ),
             "{none:?}"
         );
         // No key: named.
@@ -436,18 +402,11 @@ mod tests {
         );
     }
 
-    /// #2094: the own keys' drop-in loads a folder, which passes, empty or
+    /// #2094: the own keys are a folder, which passes, empty or
     /// not; a key a configuration names that is a folder still fails.
     #[test]
     fn a_credentials_folder_passes_and_a_key_that_is_a_folder_does_not() {
-        let with = Unit::read(&[
-            PRODUCT.to_owned(),
-            include_str!("../../../deploy/product/own-keys-voice.conf").to_owned(),
-        ]);
-        assert_eq!(
-            with.credentials,
-            [("own".into(), "/etc/pai/voice/own".into())]
-        );
+        let with = unit(PRODUCT);
         let config = r#"{"llm_base_url":"https://relay.example.invalid/v1","llm_model":"m","llm_credential_file":"/etc/pai/voice/credential"}"#;
         let files = [
             ("/etc/pai/voice/second.json", Looked::Ok),
@@ -487,7 +446,7 @@ mod tests {
                 "the unit's credential deepseek.key /etc/pai/voice/deepseek.key is missing"
             )
         );
-        assert!(result.reason.contains("the configuration is root's"));
+        assert!(result.reason.contains("the settings are root's"));
     }
 
     /// lamp-06c1, 21 Oct: `/etc/pai/voice` root's alone (0700), so run
@@ -496,10 +455,7 @@ mod tests {
     /// a fail. A key the self-test can look at that is wrong still fails.
     #[test]
     fn a_closed_voice_folder_is_not_checked_and_a_missing_key_outside_it_still_fails() {
-        let with = Unit::read(&[
-            PRODUCT.to_owned(),
-            include_str!("../../../deploy/product/own-keys-voice.conf").to_owned(),
-        ]);
+        let with = unit(PRODUCT);
         let closed = [
             ("/etc/pai/voice/second.json", Looked::Closed),
             (RELAY_KEY, Looked::Closed),
@@ -531,73 +487,43 @@ mod tests {
     }
 
     #[test]
-    fn no_route_live_or_a_second_route_without_its_configuration_fails() {
-        for silent in [
-            "Environment=PAI_BUS=on\n",
-            "Environment=PAI_VOICE_ROUTE=gemini\n",
-        ] {
-            let judged = judged(&unit(silent), &[], Ok("{}"));
-            assert_eq!(judged.verdict, Verdict::Fail, "{silent}");
-            assert!(judged.reason.contains("is not second"), "{judged:?}");
-        }
-        let bare = judged(&unit("Environment=PAI_VOICE_ROUTE=second\n"), &[], Ok("{}"));
+    fn a_unit_handed_no_settings_or_other_ones_fails() {
+        let bare = judged(&unit("LoadCredential=key:/k\n"), &[], Ok("{}"));
         assert_eq!(bare.verdict, Verdict::Fail);
-        assert!(bare.reason.contains("without PAI_VOICE_SECOND_CONFIG"));
-        let unread = judge(None, |_| Looked::Ok, |_| Ok(String::new()));
+        assert!(bare.reason.contains("is handed no settings"), "{bare:?}");
+        let unread = judge(Path::new(AT), None, |_| Looked::Ok, |_| Ok(String::new()));
         assert_eq!(unread.verdict, Verdict::NotChecked);
-        // Not the voice's configuration.
-        let odd = judged(
-            &unit(PRODUCT),
-            &[("/etc/pai/voice/second.json", Looked::Ok)],
-            Ok("[1, 2]"),
-        );
-        assert!(odd.reason.contains("is not one the voice reads"), "{odd:?}");
+        let odd = judged(&unit(PRODUCT), &[(SETTINGS, Looked::Ok)], Ok("[1, 2]"));
+        assert!(odd.reason.contains("are none it can read"), "{odd:?}");
     }
 
-    /// A voice unit at `root`: the product's, its second configuration and
-    /// relay key there (each a regular file, never a real key), and the own
-    /// keys' drop-in as `own-keys-voice.conf` writes it, pointed at `own`.
+    /// The product's unit in `root`, its settings and the relay's key there too (each a regular file, never a real key),
+    /// and the own keys at `own`.
     fn lamp(root: &Path, own: &Path) -> VoiceRoute {
         let _ = fs::remove_dir_all(root);
-        let drop_ins = root.join("pai-voice.service.d");
-        fs::create_dir_all(&drop_ins).unwrap();
-        let config = root.join("second.json");
-        let key = root.join("credential");
-        fs::write(
-            &config,
-            format!(
-                r#"{{"llm_model":"m","llm_credential_file":"{}"}}"#,
-                key.display()
-            ),
-        )
-        .unwrap();
+        let at = root.join("pai-speak.service");
+        fs::create_dir_all(at.with_extension("service.d")).unwrap();
+        let (config, key) = (root.join("second.json"), root.join("credential"));
+        let settings = format!(
+            r#"{{"llm_model":"m","llm_credential_file":"{}"}}"#,
+            key.display()
+        );
+        fs::write(&config, settings).unwrap();
         fs::write(&key, "x").unwrap();
-        fs::write(
-            root.join("pai-voice.service"),
-            format!(
-                "[Service]\nEnvironment=PAI_VOICE_ROUTE=second\nEnvironment=PAI_VOICE_SECOND_CONFIG={}\n",
-                config.display()
-            ),
-        )
-        .unwrap();
-        let shipped = include_str!("../../../deploy/product/own-keys-voice.conf");
-        fs::write(
-            drop_ins.join("own-keys.conf"),
-            shipped.replace("/etc/pai/voice/own", own.to_str().unwrap()),
-        )
-        .unwrap();
-        VoiceRoute {
-            unit: root.join("pai-voice.service"),
-            drop_ins,
-        }
+        let text = PRODUCT
+            .replace(SETTINGS, config.to_str().unwrap())
+            .replace(RELAY_KEY, key.to_str().unwrap())
+            .replace("/etc/pai/voice/own", own.to_str().unwrap());
+        fs::write(&at, text).unwrap();
+        VoiceRoute { units: vec![at] }
     }
 
     fn scratch(name: &str) -> PathBuf {
         std::env::temp_dir().join(format!("lamp-selftest-route-{name}-{}", std::process::id()))
     }
 
-    /// lamp-06c1, 21 Oct, its voice folder opened to 0755: the own keys'
-    /// drop-in loads the folder `own`, empty (no person's keys, the relay's
+    /// lamp-06c1, 21 Oct, its voice folder opened to 0755: the unit
+    /// loads the folder `own`, empty (no person's keys, the relay's
     /// used). systemd takes a folder for `LoadCredential=`, so it passes.
     #[test]
     fn the_own_keys_empty_folder_passes_as_on_lamp_06c1() {
@@ -623,16 +549,17 @@ mod tests {
         fs::remove_dir_all(&root).unwrap();
     }
 
-    /// The own keys are optional, and the drop-in's
+    /// The own keys are optional, and the unit's
     /// `ConfigurationDirectory=` has systemd make the folder before it
     /// loads it: not there yet is no fault.
     #[test]
     fn the_own_keys_folder_not_made_yet_passes() {
         let root = scratch("own-unmade");
         let mut check = lamp(&root, Path::new("/etc/pai/voice/own"));
-        let unit = check.unit().unwrap();
+        let unit = unit_at(&check.units[0]).unwrap();
         assert_eq!(unit.configuration_directories, ["pai/voice/own"]);
         let result = judge(
+            &check.units[0],
             Some(&unit),
             |path| match path.to_str().unwrap() {
                 "/etc/pai/voice/own" => Looked::Missing,
@@ -653,13 +580,16 @@ mod tests {
         let root = scratch("own-cleared");
         let check = lamp(&root, Path::new("/etc/pai/voice/own"));
         fs::write(
-            check.drop_ins.join("zz-clear.conf"),
+            check.units[0]
+                .with_extension("service.d")
+                .join("zz-clear.conf"),
             "[Service]\nConfigurationDirectory=\n",
         )
         .unwrap();
-        let unit = check.unit().unwrap();
+        let unit = unit_at(&check.units[0]).unwrap();
         assert!(unit.configuration_directories.is_empty(), "{unit:?}");
         let result = judge(
+            &check.units[0],
             Some(&unit),
             |path| match path.to_str().unwrap() {
                 "/etc/pai/voice/own" => Looked::Missing,
@@ -685,7 +615,9 @@ mod tests {
         fs::create_dir_all(&own).unwrap();
         let gone = root.join("deepseek.key");
         fs::write(
-            check.drop_ins.join("deepseek.conf"),
+            check.units[0]
+                .with_extension("service.d")
+                .join("deepseek.conf"),
             format!(
                 "[Service]\nLoadCredential=deepseek.key:{}\n",
                 gone.display()
@@ -702,6 +634,29 @@ mod tests {
             "{result:?}"
         );
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// The product's unit has a fallback for the region and the lines of who to call: missing, or closed to this
+    /// user, they keep `pai-speak` from nothing. The same file with no fallback, or one a drop-in cleared, does.
+    #[test]
+    fn a_file_the_unit_has_a_fallback_for_may_be_missing() {
+        const REGION: &str = "/var/lib/pai-cloud/region";
+        let product = unit(PRODUCT);
+        for id in ["region", "care-lines"] {
+            assert!(product.fallbacks.contains(&id.to_owned()), "{id}");
+        }
+        let config = Ok(r#"{"llm_credential_file":"/etc/pai/voice/credential"}"#);
+        for looked in [Looked::Missing, Looked::Closed, Looked::Empty] {
+            let files = [
+                (SETTINGS, Looked::Ok),
+                (RELAY_KEY, Looked::Ok),
+                (REGION, looked),
+            ];
+            let judged = |unit: &Unit| judged(unit, &files, config).verdict;
+            assert_eq!(judged(&product), Verdict::Pass, "{looked:?}");
+            let needed = format!("{PRODUCT}\nSetCredential=\n");
+            assert_ne!(judged(&unit(&needed)), Verdict::Pass, "{looked:?}");
+        }
     }
 
     /// A key is only looked at, never read: the real look on files.

@@ -371,6 +371,9 @@ pub const TOUCH_EVENT_TTL_US: u64 = 500_000;
 pub const TOUCH_STATE_TTL_US: u64 = 300_000;
 pub const TOUCH_INPUT_TTL_US: u64 = 100_000;
 pub const TOUCH_MAX_LATEST: usize = 6;
+/// A hand kept on the head this long puts the lamp to sleep (`pai-controls`), and the breath it falls
+/// asleep with is out by then (`pai-expression`).
+pub const HEAD_SLEEP_US: u64 = 3_000_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

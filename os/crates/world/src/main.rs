@@ -2,13 +2,13 @@
 //! and says it on `world/state`, at once on a change and once a second
 //! (`docs/world.md`, #9154). It runs until SIGTERM or SIGINT, and then says
 //! that it stops on purpose.
-use pai_bus::{Bus, kernel_boot_id, monotonic_us};
+use pai_bus::{Bus, monotonic_us};
 use pai_local_time::{LocalTime, quiet_hours};
 use pai_msgs::{Diagnostic, Level, WorldDoing, WorldState};
 use pai_world::contract::WorldEvent;
 use pai_world::known::Eyes;
 use pai_world::read::{Counts, Input, look_on, unix_ms};
-use pai_world::{DoingCadence, OUTCOMES, PUBLISHER, SUBSCRIBER, ViewCadence, World, wire};
+use pai_world::{DoingCadence, PUBLISHER, SUBSCRIBER, ViewCadence, World, wire};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -74,11 +74,8 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     // clock"). Every stamp, every judging of one and the quiet hours follow
     // them.
     let on_desk = clock.is_some();
-    let (now, boot): (Now, Option<String>) = match clock {
-        None => (
-            Arc::new(|| (monotonic_us(), unix_ms())),
-            kernel_boot_id().map(str::to_owned),
-        ),
+    let now: Now = match clock {
+        None => Arc::new(|| (monotonic_us(), unix_ms())),
         Some((file, boot)) => {
             let Some(first) = FileClock::read(&file) else {
                 return Err(std::io::Error::new(
@@ -97,7 +94,7 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
             bus = bus
                 .clocks(move || wall.now().1, move || monotonic.now().0)
                 .boot_id(Some(&boot));
-            (Arc::new(move || reading.now()), Some(boot))
+            Arc::new(move || reading.now())
         }
     };
     let zone = LocalTime::zone(zone)?;
@@ -120,7 +117,6 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         .collect::<std::io::Result<Vec<_>>>()?;
     let mut out =
         bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), PUBLISHER)?;
-    let mut outcomes = pai_ipc::act_ends::ActEnds::on(&bus, OUTCOMES)?;
     // What the person at the desk is doing, for pai-mind alone (contract
     // 0.5): it stays on the lamp and no skill reads it.
     let mut doing_out =
@@ -138,7 +134,6 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         for publisher in [&mut out, &mut doing_out, &mut events, &mut diagnostics] {
             publisher.stamp_monotonic_clock();
         }
-        outcomes.stamp_monotonic_clock();
     }
     let mut world = World::new();
     // What happened is told from this start on: a forget may have come since an earlier one. Its
@@ -152,15 +147,8 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     let mut said_at: Option<u64> = None;
     // Reads that went wrong, as of the report before.
     let mut trouble_said = 0;
-    // The clock a slide reading's lease runs on, as the voice's reader
-    // checks it. Without it no reading is taken, and the slide stays
-    // unknown.
-    let boot = boot.as_deref();
-    if boot.is_none() {
-        eprintln!("pai-world: this boot's id cannot be read: the slide is never told");
-    }
     eprintln!(
-        "pai-world: started, {} topics read, world/state said on change and once a second; world/events and robot/outcome as they come",
+        "pai-world: started, {} topics read, world/state said on change and once a second; world/events as they come",
         ears.len()
     );
     // Whose a face is, by memory's id: asked of the eyes, never on a topic.
@@ -173,25 +161,15 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         if ready.is_none() || all_at.elapsed() >= bus.looks_every() {
             (ready, all_at) = (None, Instant::now());
         }
-        look_on(
-            &mut world,
-            &mut ears,
-            ready.as_ref(),
-            boot,
-            &mut counts,
-            &*now,
-        );
+        look_on(&mut world, &mut ears, ready.as_ref(), &mut counts, &*now);
         eyes.tell(&mut world);
         let (now, wall) = now();
         let quiet = quiet_hours(zone.minute_of_day(wall));
         let into_today_s = u64::from(zone.minute_of_day(wall)) * 60 + wall / 1_000 % 60;
         world.today(now.saturating_sub(into_today_s * 1_000_000));
-        // How each act went, then the moment, then the news in it: a
+        // The moment, then the news in it: a
         // reader the news wakes (the stream steps at once) finds it in the
         // state already kept.
-        for outcome in world.take_outcomes() {
-            let _ = outcomes.tell(now, &outcome);
-        }
         let view = world.view(now, quiet);
         if let Some(doing) = doing_cadence.take(world.doing_view(now), now)
             && doing.check().is_ok()

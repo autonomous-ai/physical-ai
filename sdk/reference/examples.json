@@ -551,18 +551,6 @@
    "seconds": 4.0,
    "type": "pai_msgs/NameHeard"
   },
-  "name/near": {
-   "count": 0,
-   "lamp_kind": "event",
-   "seconds": 4.0,
-   "type": "pai_msgs/NameHeard"
-  },
-  "name/rising": {
-   "count": 0,
-   "lamp_kind": "event",
-   "seconds": 4.0,
-   "type": "pai_msgs/NameHeard"
-  },
   "output/caps": {
    "count": 5,
    "lamp_kind": "latest",
@@ -688,12 +676,6 @@
    "lamp_kind": "latest",
    "seconds": 4.0,
    "type": "pai_msgs/TaskStatus"
-  },
-  "tasks/step": {
-   "count": 0,
-   "lamp_kind": "unknown",
-   "seconds": 4.0,
-   "type": "json"
   },
   "think/slow/events": {
    "count": 0,

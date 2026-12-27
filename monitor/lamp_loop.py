@@ -576,21 +576,18 @@ def pick(rules, body):
     return out
 
 
-OUTCOME = {"ask": _id, "cause": _id, "who": _enum(*ACTORS), "what": _name,
-           "outcome": _enum("did", "dropped", "failed", "cut"), "why": _code, "by": _name, "at_us": _us,
-           "took_ms": _number(0, 10 ** 9, True)}
 # Topic -> {field: check}. Only these fields of these topics leave the lamp; everything else of a message is
 # dropped here. Brain v3's are the contract's (docs/brain-v3-contract.md: "no topic carries a person's words
 # or a name, except the private mind/thread"), taken as pai_msgs checks them: ids, codes, names, numbers.
 # Left out on purpose: hearing/line's `who` (a person's slot), world/state's people's tracks, world/events'
-# `ref` (a face's track, for most kinds; an outcome's ask is in robot/outcome already) and the
+# `ref` (a face's track, for most kinds; an act's id is in act/progress already) and the
 # feeling it carries (`self.mood.felt` stays on the lamp, pai_msgs::FIELDS_STAY_ON_THE_LAMP).
 FIELDS = {
     "voice/state": {"state": _enum(*VOICE)},
     "voice/timing": {"state": _enum(*VOICE), "event": _enum("state", "scheduled", "interrupted", "cancelled", "finished"),
                      "request": _number(0, 10 ** 12, True), "first_audio_us": _number(0, 10 ** 12, True)},
     "voice/turn": {"request": _number(0, 10 ** 12, True), "verdict": _enum("answered", "held_back")},
-    "name/heard": {"score": _number(0, 1)},
+    "name/heard": {"score": _number(0, 1), "rising": _boolean},
     "policy/decisions": {"about": _ident, "choice": _ident, "probability": _number(0, 1), "by": _ident,
                          "took_ms": _number(0, 600000, True),
                          "impulse": _id, "verdict": _enum("go", "wait", "dropped"), "why": _code,
@@ -605,7 +602,7 @@ FIELDS = {
                     "muted": _boolean, "quiet_hours": _boolean, "room": _enum("unknown", "quiet", "busy"),
                     # Brain v3's world view (contract: "No words")
                     "here": _obj({"someone": _boolean, "since_us": _us}),
-                    "turn": _obj({"state": _enum("speaking", "pausing", "ended", "resumed"), "since_us": _us}),
+                    "turn": _obj({"state": _enum("speaking", "pausing", "ended", "resumed", "goes_on"), "since_us": _us}),
                     "people": _list(4, _obj({"known": _boolean, "near": _boolean, "facing": _boolean,
                                              "speaking": _boolean, "here_s": _number(0, 10 ** 7, True)})),
                     "self": _obj({"posture": _obj({"stand": _enum("folded", "rising", "standing", "folding"),
@@ -624,13 +621,12 @@ FIELDS = {
                      "start_us": _us},
     "mind/decision": {"id": _id, "cause": _enum("line", "moment", "repair"), "cause_id": _id,
                       "acts": _list(8, _obj({"actor": _enum(*ACTORS), "verb": _name, "setting": _code})),
-                      "said": _boolean, "quiet": _code},
-    "robot/outcome": OUTCOME,
+                      "said": _boolean, "quiet": _code, "over": _enum("whole", "cut")},
     # What the lamp feels is not listed: it stays on the lamp (pai_msgs::FIELDS_STAY_ON_THE_LAMP).
     "world/events": {"kind": _enum(*WORLD_EVENTS), "at_us": _us},
     # How each act goes: that it waits, its start, and its end once (contract: act/progress). `what` is never words.
     "act/progress": {"id": _id, "status": _enum("waits", "started", "done", "failed", "stopped"),
-                     "kind": _enum("speech", "move", "light", "timer", "setting"), "what": _name,
+                     "kind": _enum("speech", "move", "light", "timer", "setting", "skill", "work"), "what": _name,
                      "cause": _id, "asked_by": _id, "task": _number(0, 10 ** 12, True),
                      "heard": _number(0, 10 ** 6, True), "why": _code, "by": _name, "by_ask": _id,
                      "began": _boolean, "at_us": _us, "took_ms": _number(0, 10 ** 10, True)},
@@ -1279,7 +1275,7 @@ class Status:
                     fixed({"stand": _enum("folded", "rising", "standing", "folding"), "share": _number(0, 100, True),
                            "moving": _boolean}))
         self.closed("turn", "hearing/turn", "pai_msgs/HearingTurn", keys.get("hearing/turn"),
-                    fixed({"line": _id, "state": _enum("speaking", "pausing", "ended", "resumed"), "since_us": _us}))
+                    fixed({"line": _id, "state": _enum("speaking", "pausing", "ended", "resumed", "goes_on"), "since_us": _us}))
         self.closed("ahead", "memory/ahead", "pai_msgs/MemoryAhead", keys.get("memory/ahead"),
                     fixed({"line": _id, "known": _boolean, "state": _enum("recalling", "ready", "none"),
                            "entries": _number(0, 10 ** 6, True), "took_ms": _number(0, 10 ** 7, True)}))

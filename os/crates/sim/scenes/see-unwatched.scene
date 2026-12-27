@@ -1,0 +1,11 @@
+# They don't want to be watched, and then ask what only a picture tells: the asking is their yes to that one picture, and the
+# lamp goes on not watching (contract 0.402). Behind the closed slide it neither sees nor hears, whoever asks. Run it with
+# `run-scene.py see-unwatched`.
+0:05 arrive
+0:08 sit
+0:10 camera open
+0:15 say Hey Lamp, stop watching my desk.
+0:30 say Hey Lamp, is my mouse black or white?
+0:48 camera shut
+0:50 say Hey Lamp, what colour is my cup?
+1:10 end

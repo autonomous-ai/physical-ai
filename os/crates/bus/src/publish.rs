@@ -508,6 +508,12 @@ impl Publisher {
         self.header.clock.is_some()
     }
 
+    /// Whether the topic couldn't be used at the last look at it. [`Self::publish_json`] says so as an
+    /// error only the first time, so whoever must know of each message asks here.
+    pub fn failing(&self) -> bool {
+        self.failing
+    }
+
     /// Show that this publisher is alive though it has nothing to publish.
     /// Publishing does the same, so only a publisher of a topic that can be
     /// silent for longer than the lease needs it: without it, its
@@ -899,6 +905,16 @@ impl Publisher {
             }
             Some(_) => Ok(outcome),
         }
+    }
+
+    /// Whether anybody listens now, looked at as before a message: whoever came before this moment is found.
+    /// One that was killed counts until the next message finds nobody there.
+    pub(crate) fn listened_to(&mut self) -> bool {
+        let now = (self.cadence_now)();
+        if self.looks(now) {
+            self.scan(now);
+        }
+        !self.links.is_empty()
     }
 
     /// Whether to look at `subs/` before this message: when somebody has come or gone since the last

@@ -1,8 +1,8 @@
-# The waking face (#1681, lampOS/docs/ring-choreography.md, "The waking face"): from power-on until the
-# voice asks for the ring, the asleep face's warm glow opening up the ring like an eye; pale and slow if no
-# voice has asked within 5 minutes. On in the product (#2848), after cold power-ons 3 of 3 on lamp-06c1 (#2847).
+# The waking face (#1681, lampOS/docs/ring-choreography.md, "The waking face"): from power-on until
+# pai-light asks for the ring, the asleep face's warm glow opening up the ring like an eye; pale and slow if it
+# hasn't asked within 5 minutes. On in the product (#2848), after cold power-ons 3 of 3 on lamp-06c1 (#2847).
 [Unit]
-Description=lampOS: the waking face, the ring's light until the voice takes it
+Description=lampOS: the waking face, the ring's light until pai-light takes it
 # A lamp updated before its first robot file still has every part.
 ConditionPathExists=|!/etc/pai/robot.toml
 ConditionPathExists=|/etc/pai/parts/light
@@ -15,11 +15,13 @@ Before=shutdown.target
 ConditionPathExists=/var/lib/pai-setup/done
 
 [Service]
-Type=simple
-# Root: the ring's device, as the voice opens it.
+# exec: it has started once its folder is there. pai-light starts right after it and is shown that folder only as it
+# starts: without it, it could not ask for the ring, and the ring would stay with this face.
+Type=exec
+# Root: the ring's device is root's.
 User=root
 ExecStart=/opt/pai/setup/current/pai-setup wake
-# The release socket the voice asks on, /run/pai-waking/release.sock; gone when it ends.
+# The release socket pai-light asks on, /run/pai-waking/release.sock; gone when it ends.
 RuntimeDirectory=pai-waking
 RuntimeDirectoryMode=0700
 # Its sandbox (#3710): it writes only that socket and the ring's device, /dev/spidev3.0. So the whole file

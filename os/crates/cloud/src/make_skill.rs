@@ -19,22 +19,20 @@ pub const WAIT: Duration = Duration::from_secs(2);
 /// nothing was asked.
 pub const UNREACHED: &str = "making a skill can't be reached on the lamp now";
 
-/// The longest words, in characters: the voice's own bound for a skill's
-/// request (`pai_voice::made_skill::MOST_REQUEST_CHARS`, held equal by a
-/// test). 480 bytes from 6 Nov (180 before); 2,000 bytes since 18 Nov,
+/// The longest words, in characters: within what the agent that makes it takes
+/// (`pai_tasks::skill_make::MOST_RULES_BYTES`, held by a test). 480 bytes from 6 Nov (180 before); 2,000 bytes since 18 Nov,
 /// when a Vietnamese request, 2 or 3 bytes a letter, was still cut at 160
 /// to 240 letters; 2,000 characters from 19 Nov (#7245), so Vietnamese is
 /// as long as English; 7,500 since 25 Nov (#8630): the lamp's one large
 /// safety bound, sized to the agent's 48 KiB make rules with the request
-/// at four bytes a letter (the arithmetic is at the voice's constant),
+/// at four bytes a letter (30,000 bytes),
 /// not a number a person meets in normal use. `system.info` tells the app
 /// this bound ([`MOST_CHARS_FIELD`]), and the app follows it with no
 /// counter and no cap of its own. Past it the app is told
 /// [`past_most_words`].
 pub const MOST_WORDS_CHARS: usize = 7_500;
 
-/// [`MOST_WORDS_CHARS`] in bytes at most, four a letter
-/// (`pai_voice::made_skill::MOST_REQUEST_BYTES`): no check of its own,
+/// [`MOST_WORDS_CHARS`] in bytes at most, four a letter: no check of its own,
 /// the characters bound it. Said as [`MOST_WORDS_FIELD`] for an app that
 /// still counts bytes (one from before #7245 holds its box to at most
 /// 2,000 of them whatever a lamp says, so it is never refused for its
@@ -434,11 +432,10 @@ mod tests {
     /// `system.info`; past it the app is told plainly, with no number, so
     /// the person meets no visible limit.
     #[test]
-    fn the_words_bound_is_lamp_voices_one_safety_bound() {
+    fn the_words_bound_is_one_the_maker_takes() {
         assert_eq!(MOST_WORDS_CHARS, 7_500);
-        assert_eq!(MOST_WORDS_CHARS, pai_voice::made_skill::MOST_REQUEST_CHARS);
         assert_eq!(MOST_WORDS_BYTES, 30_000);
-        assert_eq!(MOST_WORDS_BYTES, pai_voice::made_skill::MOST_REQUEST_BYTES);
+        const { assert!(MOST_WORDS_BYTES <= pai_tasks::skill_make::MOST_RULES_BYTES) };
         assert_eq!(
             past_most_words(),
             "what the skill should do is too long for the lamp to make as one skill: shorten it"
@@ -496,55 +493,6 @@ mod tests {
             json!({"make": {"words": words, "request_id": "r2"}})
         );
         let _ = std::fs::remove_dir_all(socket.parent().unwrap());
-    }
-
-    /// From `skills.make` through the task agent's own app-make socket
-    /// (`pai_voice::app_make::serve`, not a stand-in): 5,000 letters of
-    /// Vietnamese, about 6,900 bytes (#8630), pass pai-cloud's bound and
-    /// the task agent's, are taken and reach its maker, here with no model to
-    /// ask, so not kept, and why (the task agent's own tests make one into a
-    /// kept skill through the same socket with a scripted model). One
-    /// letter past the bound is refused here.
-    #[test]
-    fn five_thousand_letters_reach_lamp_voices_own_maker() {
-        let dir = PathBuf::from(format!("/tmp/mkv-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        // Its own directory: pai-tasks makes it, the voice's alone.
-        let socket = PathBuf::from(format!("/tmp/mkvs-{}/make.sock", std::process::id()));
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
-        let keeping = pai_voice::made_skill::Keeping {
-            directory: dir.join("made"),
-            program: dir.join("no-pack"),
-            manage: dir.join("manage.sock"),
-            installed: dir.join("skills"),
-        };
-        fn no_model() -> Result<pai_voice::second_provider::net::Chat, String> {
-            Err("no model here".into())
-        }
-        pai_voice::app_make::serve(&socket, None, keeping, None, no_model, |_| true).unwrap();
-        assert_eq!(
-            make(
-                &socket,
-                &json!({"words": format!("{}a", vietnamese(MOST_WORDS_CHARS)), "request_id": "r0"})
-            ),
-            Err(past_most_words())
-        );
-        let words = vietnamese(5_000);
-        assert_eq!(
-            make(&socket, &json!({"words": words, "request_id": "r1"})),
-            Ok(Some(json!({"making": true, "request_id": "r1"})))
-        );
-        let asked = json!({"request_id": "r1"});
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
-        let mut told = made(&socket, &asked).unwrap().unwrap();
-        while told["state"] == "making" && std::time::Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(50));
-            told = made(&socket, &asked).unwrap().unwrap();
-        }
-        assert_eq!(told["state"], "not_kept", "{told}");
-        assert_eq!(told["why"], "the lamp's model didn't answer");
-        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The state read back, its `uses` as the page's `may_use` rows.

@@ -3,7 +3,7 @@
 //! says it in, read as the line is asked. The model answers "what time is it?" from it, with no
 //! round for a tool. The zone is the lamp's own (`pai_local_time`, the system's, followed as it
 //! changes); a clock the kernel says is not set gives no time, and the model is told so.
-use pai_local_time::{LocalTime, civil};
+use pai_local_time::{LocalTime, civil, day_of};
 use serde_json::{Value, json};
 
 /// What the model is told when the lamp's clock has not been set: the voice's own words.
@@ -55,13 +55,18 @@ pub fn tool() -> Value {
             "type": "string",
             "description": "The time zone of the place asked about, as its IANA name: \
     Europe/London, America/New_York, Asia/Tokyo."
+        }, "at": {
+            "type": "string",
+            "description": "A time there, to hear when that is here: YYYY-MM-DDTHH:MM as the clock in that \
+    place shows it. Left out, you hear what time it is there now."
         }}, "required": ["place"]}
     }})
 }
 
 /// What a call of [`THERE`] is told by the lamp's own zone and clock ([`zone_now`]): the time in its
 /// place and how far that is from here, or why there is none. Never the lamp's own time as another
-/// place's.
+/// place's. A time of that place (`at`) is told as it is there and here: a match at 2:00 in Jakarta, whose clock is
+/// the lamp's own, was told as "Monday evening your time" (the test lamp, 27 Dec).
 pub fn there(args: &Value, here: Option<&(LocalTime, u64)>) -> Value {
     let place = args["place"].as_str().map(str::trim).unwrap_or_default();
     let Some((home, now_ms)) = here else {
@@ -69,11 +74,94 @@ pub fn there(args: &Value, here: Option<&(LocalTime, u64)>) -> Value {
     };
     match LocalTime::zone(place) {
         Ok(zone @ LocalTime::Zone(_)) => {
-            let far = zone.offset_minutes_at(*now_ms) - home.offset_minutes_at(*now_ms);
+            let far = |at| from_here(zone.offset_minutes_at(at) - home.offset_minutes_at(at));
+            if let Some(at) = args["at"]
+                .as_str()
+                .map(str::trim)
+                .filter(|at| !at.is_empty())
+            {
+                return match unix_ms_of(&zone, at) {
+                    Some(at) => {
+                        json!({"ok": true, "place": place, "there": format!("{}.", said(&zone, at)),
+                        "here": format!("{}.", said(home, at)), "from_here": far(at)})
+                    }
+                    None => json!({"ok": false, "why": "no_such_time"}),
+                };
+            }
             json!({"ok": true, "place": place, "now": format!("It is {}.", said(&zone, *now_ms)),
-                "from_here": from_here(far)})
+                "from_here": far(*now_ms)})
         }
         _ => json!({"ok": false, "why": "no_such_time_zone"}),
+    }
+}
+
+/// A day of the calendar: which day of the week it is and how far from today. A read, as [`THERE`] is.
+/// With nothing to ask, our Qwen counted for itself and was wrong ("Zero. It's Christmas!" on 27
+/// December), or sent "days until New Year's Eve" to the web (core-loop-m2's count, 27 Dec, #12992).
+pub const CALENDAR: &str = "the_calendar";
+
+/// [`CALENDAR`] as the model is given it.
+pub fn calendar_tool() -> Value {
+    json!({"type": "function", "function": {
+        "name": CALENDAR,
+        "description": "Your own calendar, read at once: which day of the week a date is, how far it \
+    is from today, and how many of each weekday lie between. For \"how many days until Easter\", \
+    \"what day is the third of May\", \"how many Sundays are left this month\". A sum of days done in \
+    your head comes out wrong.",
+        "parameters": {"type": "object", "properties": {"date": {
+            "type": "string",
+            "description": "The date asked about, as YYYY-MM-DD: the last day of the month or the \
+    year when they ask what is left of it."
+        }}, "required": ["date"]}
+    }})
+}
+
+/// What a call of [`CALENDAR`] is told, counted from today in the lamp's own zone ([`zone_now`]).
+pub fn day(args: &Value, here: Option<&(LocalTime, u64)>) -> Value {
+    let Some((home, now_ms)) = here else {
+        return json!({"ok": false, "why": "clock_not_set"});
+    };
+    let asked = args["date"].as_str().map(str::trim).unwrap_or_default();
+    let Some(then) = day_of(asked) else {
+        return json!({"ok": false, "why": "no_such_date"});
+    };
+    let today = home.day(*now_ms);
+    let (year, month, date) = civil(then);
+    let next_month = (28..=31).find(|more| civil(then - date + more + 1).1 != month);
+    let (first, last) = (today.min(then), today.max(then));
+    // How many of the weekday that `of` days after 1970-01-01 was lie from the first to the last.
+    let count = |of: i64| (last - of).div_euclid(7) - (first - 1 - of).div_euclid(7);
+    let days: serde_json::Map<String, Value> = (DAYS.iter().zip(0..))
+        .map(|(name, of)| ((*name).to_owned(), json!(count(of))))
+        .collect();
+    let working: i64 = [0, 1, 4, 5, 6].into_iter().map(count).sum();
+    json!({"ok": true,
+        "date": format!("{} {date} {} {year}", DAYS[then.rem_euclid(7) as usize], MONTHS[month - 1]),
+        "from_today": from_today(then - today),
+        "days_in_its_month": next_month,
+        "from_today_to_then_both_counted": {"each": days, "monday_to_friday": working}})
+}
+
+/// How far a day is from today, in days and as weeks.
+fn from_today(days: i64) -> String {
+    let some = |count: i64, one: &str| match count {
+        1 => format!("1 {one}"),
+        more => format!("{more} {one}s"),
+    };
+    let far = days.abs();
+    let weeks = match (far / 7, far % 7) {
+        (0, _) => String::new(),
+        (weeks, 0) => format!(", which is {}", some(weeks, "week")),
+        (weeks, rest) => format!(
+            ", which is {} and {}",
+            some(weeks, "week"),
+            some(rest, "day")
+        ),
+    };
+    match days {
+        0 => "today".to_owned(),
+        1.. => format!("in {}{weeks}", some(far, "day")),
+        _ => format!("{} ago{weeks}", some(far, "day")),
     }
 }
 
@@ -100,7 +188,7 @@ fn from_here(minutes: i32) -> String {
 /// The time paragraph for a line asked at `unix_ms` in `zone`.
 pub fn told(zone: &LocalTime, unix_ms: u64) -> String {
     format!(
-        "\n\nThe time\nIt is {}. Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it.",
+        "\n\nThe time\nIt is {}. Your clock read this as you were asked: when someone asks the time here or the date, or how long until something, answer from it.",
         said(zone, unix_ms)
     )
 }
@@ -111,19 +199,128 @@ fn said(zone: &LocalTime, unix_ms: u64) -> String {
     let days = zone.day(unix_ms);
     let (year, month, day) = civil(days);
     let (hour, minute) = (minute_of_day / 60, minute_of_day % 60);
-    let part = match hour {
-        5..=11 => "in the morning",
-        12..=16 => "in the afternoon",
-        17..=20 => "in the evening",
-        _ => "at night",
-    };
+    let part = part_of_day(hour);
     let weekday = DAYS[days.rem_euclid(7) as usize];
     let month = MONTHS[month - 1];
-    let hour = if hour % 12 == 0 { 12 } else { hour % 12 };
+    let hour = by_twelve(hour);
     format!(
         "{hour}:{minute:02} {part}, {weekday} {day} {month} {year}. Said aloud: {} {part}",
         aloud(hour, minute)
     )
+}
+
+fn part_of_day(hour: i64) -> &'static str {
+    match hour {
+        5..=11 => "in the morning",
+        12..=16 => "in the afternoon",
+        17..=20 => "in the evening",
+        _ => "at night",
+    }
+}
+
+fn by_twelve(hour: i64) -> i64 {
+    if hour % 12 == 0 { 12 } else { hour % 12 }
+}
+
+/// Whether `hour` is one after midnight that is still called night: it belongs to the evening before.
+fn after_midnight(hour: i64) -> bool {
+    hour < 12 && part_of_day(hour) == part_of_day(0)
+}
+
+/// When something is due, as it is said aloud: "tomorrow, Thursday 24 December, twelve o'clock in the afternoon". The hours after
+/// midnight are told as the night they are in, "tonight, in the night from Wednesday to Thursday 24 December, midnight": whoever hears
+/// "tomorrow at twelve at night" thinks of the night after (Reviewer 1, #12964, 26 Dec).
+fn due_in_words(zone: &LocalTime, now_ms: u64, due_ms: u64) -> String {
+    let at = |ms: u64| {
+        let minute_of_day = i64::from(zone.minute_of_day(ms));
+        (zone.day(ms), minute_of_day / 60, minute_of_day % 60)
+    };
+    let ((today, hour_now, _), (days, hour, minute)) = (at(now_ms), at(due_ms));
+    let ((this_year, ..), (year, month, day)) = (civil(today), civil(days));
+    let weekday = |days: i64| DAYS[days.rem_euclid(7) as usize];
+    let year = if year == this_year {
+        String::new()
+    } else {
+        format!(" {year}")
+    };
+    let date = format!("{} {day} {}{year}", weekday(days), MONTHS[month - 1]);
+    let clock = aloud(by_twelve(hour), minute);
+    // Told the right hour alone, the talk did the sum itself and said another, 4 of 4 (Bench M2's count, #12964, 26 Dec).
+    // Of one whose time is past there is nothing to add up.
+    let ahead = due_ms.max(now_ms);
+    let changed = match zone.offset_minutes_at(ahead) - zone.offset_minutes_at(now_ms) {
+        0 => "",
+        ..0 => ", as the clocks go back before that",
+        1.. => ", as the clocks go forward before that",
+    };
+    if after_midnight(hour) {
+        // By the evening each night begins with.
+        let this_night = if after_midnight(hour_now) {
+            today - 1
+        } else {
+            today
+        };
+        let near = if days - 1 == this_night {
+            "tonight, "
+        } else {
+            ""
+        };
+        let clock = if (hour, minute) == (0, 0) {
+            "midnight"
+        } else {
+            clock.as_str()
+        };
+        return format!(
+            "{near}in the night from {} to {date}, {clock}{changed}",
+            weekday(days - 1)
+        );
+    }
+    let near = match days - today {
+        0 => "today, ",
+        1 => "tomorrow, ",
+        _ => "",
+    };
+    // Of one weeks ahead nobody does a sum.
+    let changed = if near.is_empty() { "" } else { changed };
+    format!("{near}{date}, {clock} {}{changed}", part_of_day(hour))
+}
+
+/// Beside [`when_in_words`].
+const SAY_WHEN: &str = "`when` is when it is due (first), as you say it aloud.";
+
+/// What `pai-schedule` answered, with each time something is due in words (`when`) in place of its digits. By `"clock":
+/// "14:35"` the talk said a wrong time for 7 of 12 short timers and none by the words, and only by its day did it see that
+/// "next Wednesday" was set for tomorrow (Bench M2's count, #12964, 26 Dec). One asked for by its length has that (`runs_for`,
+/// and `again_in` once it is snoozed) and no time beside it.
+pub fn when_in_words(answer: &mut Value, zone: &LocalTime, now_ms: u64) {
+    match answer {
+        Value::Array(all) => {
+            for one in all {
+                when_in_words(one, zone, now_ms);
+            }
+        }
+        Value::Object(fields) => {
+            let due_ms = fields.get("due_unix_ms").and_then(Value::as_u64);
+            if let Some(due_ms) = due_ms.filter(|_| fields.contains_key("clock")) {
+                for digits in ["due_unix_ms", "local", "clock"] {
+                    fields.remove(digits);
+                }
+                if !["runs_for", "again_in"]
+                    .iter()
+                    .any(|length| fields.contains_key(*length))
+                {
+                    fields.insert("when".into(), json!(due_in_words(zone, now_ms, due_ms)));
+                }
+                if let Some(say) = fields.get_mut("say") {
+                    *say = json!(SAY_WHEN);
+                }
+            }
+            for one in fields.values_mut() {
+                when_in_words(one, zone, now_ms);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// What a line's call adds to the time paragraph while `list_reminders` is offered: a person's own
@@ -131,14 +328,20 @@ fn said(zone: &LocalTime, unix_ms: u64) -> String {
 /// tools, so it never carries this (Pipeline's P2 on #11984).
 pub const REMINDERS_FIRST: &str = " For their own timers or reminders, call list_reminders first and count from when it says each is due.";
 
-/// The time paragraph for a line's call: [`REMINDERS_FIRST`] added when the call offers
-/// `list_reminders` and the paragraph tells a time.
+/// What a line's call adds, as [`THERE`] is always offered with it: of which place the time above is. Told as "the time"
+/// alone it was the time in Tokyo too, once a talk was of Tokyo: "What time is it there right now?" got the time here, 10 of
+/// 10, and whether it was a good time to ring them was never looked up, 0 of 30. With this and an example in
+/// [`crate::PERSONA`] 150 of 150 asked [`THERE`], and 0 of 30 that were about the time here (27 Dec, #12992).
+pub const ELSEWHERE: &str = " What time it is in another place it doesn't tell you: the_time does.";
+
+/// The time paragraph for a line's call: [`ELSEWHERE`], and [`REMINDERS_FIRST`] when the call offers
+/// `list_reminders`, added when the paragraph tells a time.
 pub fn for_a_line(told: String, reminders: bool) -> String {
-    if reminders && told != TOLD_UNSET {
-        told + REMINDERS_FIRST
-    } else {
-        told
+    if told == TOLD_UNSET {
+        return told;
     }
+    let reminders = if reminders { REMINDERS_FIRST } else { "" };
+    told + ELSEWHERE + reminders
 }
 
 /// The moment `local` names in `zone`: `YYYY-MM-DDTHH:MM`, as a model writes a day and time.
@@ -150,6 +353,17 @@ pub fn unix_ms_of(zone: &LocalTime, local: &str) -> Option<u64> {
     let there = u64::try_from(as_utc - ahead).ok()? * 1000;
     let ahead = i64::from(zone.offset_minutes_at(there)) * 60;
     u64::try_from(as_utc - ahead).ok().map(|s| s * 1000)
+}
+
+/// `unix_ms` as [`unix_ms_of`] reads it, in `zone`.
+pub fn local_of(zone: &LocalTime, unix_ms: u64) -> String {
+    let (year, month, day) = civil(zone.day(unix_ms));
+    let minute = zone.minute_of_day(unix_ms);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}",
+        minute / 60,
+        minute % 60
+    )
 }
 
 /// The time paragraph now: the system's zone, and this process's wall clock
@@ -184,6 +398,13 @@ pub fn at(zone: &LocalTime, unix_ms: u64) -> String {
     format!("{:02}:{:02} on {day}", minute / 60, minute % 60)
 }
 
+/// The same with its date: "09:32 on Tuesday 22 December 2026".
+pub fn dated(zone: &LocalTime, unix_ms: u64) -> String {
+    let (year, month, date) = civil(zone.day(unix_ms));
+    let month = MONTHS[month - 1];
+    format!("{} {date} {month} {year}", at(zone, unix_ms))
+}
+
 /// The lamp's zone and wall clock now, as [`told_now`] reads them: `None` when the kernel says
 /// the host's clock is not set and the mind runs on it, or the zone can't be read. Blocking: it
 /// reads the zone's files.
@@ -192,6 +413,16 @@ pub fn zone_now() -> Option<(LocalTime, u64)> {
         return None;
     }
     Some((LocalTime::zone("system").ok()?, crate::clock::wall_ms()?))
+}
+
+/// A local calendar day, counted from 1970-01-01, without inventing a time of day.
+pub fn named_day(day: i64) -> String {
+    let (year, month, date) = civil(day);
+    format!(
+        "{} {date} {} {year}",
+        DAYS[day.rem_euclid(7) as usize],
+        MONTHS[month - 1]
+    )
 }
 
 /// The day a line was said at `at_ms`, the day before it and the day after it, by date
@@ -203,23 +434,15 @@ pub fn zone_now() -> Option<(LocalTime, u64)> {
 pub fn said_day(zone: &LocalTime, now_ms: u64, at_ms: u64) -> String {
     let today = zone.day(now_ms);
     let day = zone.day(at_ms).min(today);
-    let named = |day: i64| {
-        let (year, month, date) = civil(day);
-        format!(
-            "{} {date} {} {year}",
-            DAYS[day.rem_euclid(7) as usize],
-            MONTHS[month - 1]
-        )
-    };
     let after = if day < today {
-        format!("; the day after was {}", named(day + 1))
+        format!("; the day after was {}", named_day(day + 1))
     } else {
         String::new()
     };
     format!(
         "{} (the day before was {}{after})",
-        named(day),
-        named(day - 1)
+        named_day(day),
+        named_day(day - 1)
     )
 }
 
@@ -229,7 +452,8 @@ fn aloud(hour: i64, minute: i64) -> String {
     let hour_word = NUMBERS[hour as usize];
     match minute {
         0 => format!("{hour_word} o'clock"),
-        5 | 10 | 15 | 20 | 25 | 30 => format!("{} past {hour_word}", minute_words(minute)),
+        30 => format!("half past {hour_word}"),
+        5 | 10 | 15 | 20 | 25 => format!("{} past {hour_word}", minute_words(minute)),
         35 | 40 | 45 | 50 | 55 => format!(
             "{} to {}",
             minute_words(60 - minute),
@@ -267,6 +491,202 @@ fn minute_words(minute: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Sunday 27 December 2026, 14:20 in Vietnam.
+    #[test]
+    fn a_day_is_told_with_its_weekday_and_how_far_it_is() {
+        let here = (
+            LocalTime::zone("Asia/Ho_Chi_Minh").unwrap(),
+            1_798_356_000_000,
+        );
+        let asked = |date: &str| day(&json!({"date": date}), Some(&here));
+        for (date, told, far, month) in [
+            ("2026-12-27", "Sunday 27 December 2026", "today", 31),
+            (
+                "2027-03-28",
+                "Sunday 28 March 2027",
+                "in 91 days, which is 13 weeks",
+                31,
+            ),
+            (
+                "2027-02-06",
+                "Saturday 6 February 2027",
+                "in 41 days, which is 5 weeks and 6 days",
+                28,
+            ),
+            ("2026-12-26", "Saturday 26 December 2026", "1 day ago", 31),
+            (
+                "2026-01-01",
+                "Thursday 1 January 2026",
+                "360 days ago, which is 51 weeks and 3 days",
+                31,
+            ),
+            (
+                "2028-02-29",
+                "Tuesday 29 February 2028",
+                "in 429 days, which is 61 weeks and 2 days",
+                29,
+            ),
+        ] {
+            let answer = asked(date);
+            assert_eq!(answer["date"], told);
+            assert_eq!(answer["from_today"], far);
+            assert_eq!(answer["days_in_its_month"], month, "{answer}");
+        }
+        // Until the month's end: no Friday, four days of work, and today is one of the Sundays.
+        let left = &asked("2026-12-31")["from_today_to_then_both_counted"];
+        assert_eq!(left["monday_to_friday"], 4);
+        let each = |name: &str| left["each"][name].as_i64().unwrap();
+        assert_eq!(
+            (each("Friday"), each("Sunday"), each("Thursday")),
+            (0, 1, 1)
+        );
+        assert_eq!(DAYS.map(each).iter().sum::<i64>(), 5);
+        // The other way round it is counted the same.
+        let since = &asked("2026-12-05")["from_today_to_then_both_counted"];
+        assert_eq!(since["each"]["Sunday"], 4);
+        assert_eq!(since["monday_to_friday"], 15);
+        for none in ["2027-02-29", "Easter", ""] {
+            assert_eq!(asked(none)["why"], "no_such_date", "{none}");
+        }
+        let unset = day(&json!({"date": "2026-12-31"}), None);
+        assert_eq!(unset["why"], "clock_not_set");
+    }
+
+    /// In the nights the clocks change, why two hours from half past one is half past two.
+    #[test]
+    fn a_clock_that_changes_in_between_is_told_with_the_hour() {
+        let zone = LocalTime::zone("Europe/Berlin").unwrap();
+        let hour = 3_600_000;
+        // Sunday 25 October 2026 and Sunday 28 March 2027, both at 01:30.
+        for (now, hours, said) in [
+            (
+                1_792_884_600_000,
+                2,
+                "tonight, in the night from Saturday to Sunday 25 October, half past two, as the clocks go back before that",
+            ),
+            (
+                1_806_193_800_000,
+                1,
+                "tonight, in the night from Saturday to Sunday 28 March, half past three, as the clocks go forward before that",
+            ),
+        ] {
+            assert_eq!(due_in_words(&zone, now, now + hours * hour), said);
+        }
+        // Due before the clocks went back, and read after that.
+        let past = due_in_words(&zone, 1_792_884_600_000 + 2 * hour, 1_792_884_600_000);
+        assert!(!past.contains("clocks"), "{past}");
+        // Half a year ahead it is the date that counts.
+        let april = due_in_words(
+            &zone,
+            1_798_032_600_000,
+            1_798_032_600_000 + 100 * 24 * hour,
+        );
+        assert_eq!(
+            april,
+            "Friday 2 April 2027, half past three in the afternoon"
+        );
+    }
+
+    /// The hours after midnight are told as the night they are in, by whoever sets them the evening before, in the day or in that
+    /// very night: never as "tomorrow".
+    #[test]
+    fn the_hours_after_midnight_belong_to_the_evening_before() {
+        let zone = LocalTime::zone("Europe/Berlin").unwrap();
+        // Thursday 24 December 2026, 00:00.
+        let midnight = 1_798_066_800_000;
+        let (minute, hour) = (60_000, 3_600_000);
+        let night = "in the night from Wednesday to Thursday 24 December";
+        // Set on Wednesday at 20:00, at 08:00, and at ten past midnight.
+        for now in [
+            midnight - 4 * hour,
+            midnight - 16 * hour,
+            midnight + 10 * minute,
+        ] {
+            let half_past_one = due_in_words(&zone, now, midnight + 90 * minute);
+            assert_eq!(half_past_one, format!("tonight, {night}, half past one"));
+        }
+        let evening = midnight - 4 * hour;
+        assert_eq!(
+            due_in_words(&zone, evening, midnight),
+            format!("tonight, {night}, midnight")
+        );
+        // The night after, from the evening and from after midnight.
+        for now in [evening, midnight + 10 * minute] {
+            assert_eq!(
+                due_in_words(&zone, now, midnight + 24 * hour),
+                "in the night from Thursday to Friday 25 December, midnight"
+            );
+        }
+        assert_eq!(
+            due_in_words(&zone, midnight + 10 * minute, midnight + 5 * hour),
+            "today, Thursday 24 December, five o'clock in the morning"
+        );
+        assert_eq!(
+            due_in_words(&zone, evening, midnight - hour),
+            "today, Wednesday 23 December, eleven o'clock at night"
+        );
+    }
+
+    /// What `pai-schedule` answers has its times in words, by the lamp's own zone and day, and nothing else of it changes.
+    #[test]
+    fn a_time_something_is_due_is_told_in_words_and_not_in_digits() {
+        let zone = LocalTime::zone("Europe/Berlin").unwrap();
+        // Wednesday 23 December 2026, 14:30.
+        let now_ms = 1_798_032_600_000;
+        let hour = 3_600_000;
+        for (ms, said) in [
+            (
+                300_000,
+                "today, Wednesday 23 December, twenty-five to three in the afternoon",
+            ),
+            (
+                hour * 21 + hour / 2,
+                "tomorrow, Thursday 24 December, twelve o'clock in the afternoon",
+            ),
+            (
+                hour * 24 * 7 - 9_000_000,
+                "Wednesday 30 December, twelve o'clock in the afternoon",
+            ),
+            (
+                hour * 24 * 9 - 16_200_000,
+                "Friday 1 January 2027, ten o'clock in the morning",
+            ),
+        ] {
+            let mut answer = json!({"ok": true, "result": {"status": "committed", "id": 3, "due_unix_ms": now_ms + ms,
+                "local": "x", "clock": "00:00", "message": "It is saved.", "say": "Say `clock`."}});
+            when_in_words(&mut answer, &zone, now_ms);
+            assert_eq!(
+                answer,
+                json!({"ok": true, "result": {"status": "committed", "id": 3, "when": said, "message": "It is saved.",
+                    "say": SAY_WHEN}})
+            );
+        }
+        // A list too, and what has no such time stays.
+        let mut listed = json!({"result": {"items": [{"id": 1, "text": "tea", "due_unix_ms": now_ms, "local": "x",
+            "clock": "14:30"}], "said_recently": [{"due_clock": "14:00"}]}});
+        when_in_words(&mut listed, &zone, now_ms);
+        assert_eq!(
+            listed["result"],
+            json!({"items": [{"id": 1, "text": "tea", "when": "today, Wednesday 23 December, half past two in the afternoon"}],
+                "said_recently": [{"due_clock": "14:00"}]})
+        );
+        // By its length, as it was asked for, and no time.
+        let mut timer = json!({"ok": true, "result": {"id": 4, "due_unix_ms": now_ms + 20_000, "local": "x", "clock": "14:30",
+            "message": "It is saved.", "runs_for": "20 seconds"}});
+        when_in_words(&mut timer, &zone, now_ms);
+        assert_eq!(
+            timer["result"],
+            json!({"id": 4, "message": "It is saved.", "runs_for": "20 seconds"})
+        );
+        let mut snoozed = json!({"id": 4, "due_unix_ms": now_ms + 600_000, "local": "x", "clock": "14:40", "again_in": "10 minutes"});
+        when_in_words(&mut snoozed, &zone, now_ms);
+        assert_eq!(snoozed, json!({"id": 4, "again_in": "10 minutes"}));
+        let refused = json!({"ok": false, "code": "bad_time"});
+        let mut same = refused.clone();
+        when_in_words(&mut same, &zone, now_ms);
+        assert_eq!(same, refused);
+    }
 
     #[test]
     fn the_time_is_told_exactly_with_the_date_and_how_it_is_said() {
@@ -310,6 +730,22 @@ mod tests {
         assert_eq!(far("Asia/Kolkata"), "1 hour and 30 minutes behind here");
         assert_eq!(far("Asia/Yangon"), "30 minutes behind here");
         assert_eq!(far("Asia/Bangkok"), "the same time as here");
+        // A time of a place, as it is here: by that day's own offset, and over midnight.
+        let at = |place: &str, at: &str| there(&json!({"place": place, "at": at}), here);
+        let jakarta = at("Asia/Jakarta", "2026-12-28T02:00");
+        assert_eq!(jakarta["here"], jakarta["there"]);
+        assert_eq!(jakarta["from_here"], "the same time as here");
+        let london = at("Europe/London", "2026-12-28T20:00")["here"].to_string();
+        assert!(
+            london.contains("3:00 at night, Tuesday 29 December 2026"),
+            "{london}"
+        );
+        let summer = at("Europe/London", "2026-07-01T20:00")["here"].to_string();
+        assert!(
+            summer.contains("2:00 at night, Thursday 2 July 2026"),
+            "{summer}"
+        );
+        assert_eq!(at("Asia/Jakarta", "two o'clock")["why"], "no_such_time");
         // Never the lamp's own as another's, nor one of a clock that isn't set.
         for none in [
             json!({}),
@@ -367,15 +803,17 @@ mod tests {
     }
 
     #[test]
-    fn a_lines_call_counts_reminders_only_when_it_can_list_them() {
+    fn a_lines_call_is_told_where_another_places_time_and_its_reminders_are_asked() {
         let zone = LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
         let plain = told(&zone, 1_797_769_920_000);
         assert!(!plain.contains("list_reminders"));
         assert!(plain.ends_with("answer from it."));
-        assert_eq!(for_a_line(plain.clone(), false), plain);
+        assert!(plain.contains("the time here") && !plain.contains(THERE));
+        assert!(ELSEWHERE.contains(THERE));
+        assert_eq!(for_a_line(plain.clone(), false), plain.clone() + ELSEWHERE);
         assert_eq!(
             for_a_line(plain.clone(), true),
-            plain.clone() + REMINDERS_FIRST
+            plain + ELSEWHERE + REMINDERS_FIRST
         );
         assert_eq!(for_a_line(TOLD_UNSET.to_owned(), true), TOLD_UNSET);
     }

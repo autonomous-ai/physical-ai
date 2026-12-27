@@ -23,7 +23,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `hearing/line` | event | `pai-mind`, `pai-voice` |
+| `hearing/line` | event | `pai-hear`, `pai-mind`, `pai-voice` |
 | `mind/thread` (not yet) | kept | not yet: `pai-mind` |
 | `world/state` | kept | `pai-world` |
 
@@ -34,7 +34,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 | `memory/ahead` | kept | `pai-mind`, `pai-thought` |
 | `memory/forgot` | – | `pai-mind`, `pai-seen`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
 | `memory/forgot_one` | – | `pai-mind`, `pai-tasks`, `pai-thought`, `pai-world` |
-| `memory/pages` | kept | `pai-thought` |
+| `memory/pages` | kept | `pai-mind`, `pai-thought` |
 | `memory/today` | kept | `pai-mind` |
 | `memory/week` | kept | `pai-mind`, `pai-thought` |
 
@@ -42,12 +42,12 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 
 | It answers | Asked by |
 |---|---|
-| `memory/forget` | `pai-cloud`, `pai-control`, `pai-mind` |
+| `memory/forget` | `pai-cloud`, `pai-control`, `pai-mind`, `pai-thought` |
 | `memory/night` | `pai-learn` |
 | `memory/note` | `pai-act` |
 | `memory/page` | `pai-thought` |
 | `memory/person` | `pai-skills` |
-| `memory/recall` | `pai-learn`, `pai-mind`, `pai-thought`, `pai-voice` |
+| `memory/recall` | `pai-control`, `pai-learn`, `pai-mind`, `pai-thought`; by the design, not seen in the code: `pai-voice` |
 | `memory/remember` | `pai-learn`, `pai-mind` |
 | `memory/routines` | `pai-tasks` |
 
@@ -61,7 +61,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 - **On a lamp:** `os/deploy/product/pai-memory.service`
 - **Tests:** beside the code and in `os/crates/memory/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-memory`
-- **Scenes that check a topic it writes:** `asked-from-then-on`, `forget-everything`, `seam-forget`
+- **Scenes that check a topic it writes:** `asked-from-then-on`, `come-back-told`, `forget-everything`, `seam-forget`
 
 <!-- /facts -->
 
@@ -72,7 +72,6 @@ The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026
 | Rule | What replaces it |
 |---|---|
 | Lines that end in "?" are sorted last (`TOLD_FIRST`) | Ranking by meaning, with the same question asked twice folded into one |
-| A promise or an open thread is offered from 6 h to 14 days, once a day, 3 times at most (`FOLLOW_UP_AFTER_MS`, `FOLLOW_UP_WITHIN_MS`, `FOLLOW_UP_EVERY_MS`, `FOLLOW_UP_OFFERS`) | The stream sees it with its age and when it last asked, and decides |
 | What no read has used for 30 days is deleted (`UNUSED_DAYS`) | It is kept with its age and ranked by meaning |
 | A list of common words is taken out of a search (`TALK_WORDS`), and a search of only common words finds nothing | Ranking by meaning |
 | A search covers 14 days at most (`SPAN_DAYS`) | Any span. The answer's size is the only bound |
@@ -92,7 +91,7 @@ pai-bus --root BUS pub hearing/line event '{"line":"try-1","final":false,"called
 
 `memory/ahead` then names line `try-1`, with `known` false: the line is placed on nobody, so nothing is recalled. Its services answer only the programs they name, so `pai-bus call` from your shell is refused.
 
-The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-scene.py thought-note`. Memory runs beside the lamp. A note of the day must land on today's page, a note about the person on theirs, and yesterday's page must reach the stream. It needs no key: the models are scripted.
+The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-scene.py thought-note`. Memory runs beside the lamp. Yesterday's page must reach the stream. Of the two notes the script asks for together, only the day's event may reach the bus and today's page. The old personal note must reach no page. `pai-learn` writes the personal lists. It needs no key: the models are scripted.
 
 ## Start reading here
 

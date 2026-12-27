@@ -6,14 +6,14 @@
 # installed off until their lamp checks. A skill speaks only through the voice's say service
 # (PAI_SAY=on in pai-voice.service, its socket in the group lampos); the voice has no hello of its own (#2825), so only
 # Welcome back greets, and its reminders and task news wait for their skills' asks (=skill).
-# What a skill starts by itself is raised as an impulse on skills/impulses, and the choice (pai-choice)
-# lets it through at a good moment, or not (docs/skills.md, "The ask"); nothing is done unweighed.
+# A skill's trigger starts nothing by itself but a warning: the thinking (pai-thought) asks for a skill on
+# skills/run when its moment has come (docs/skills.md, "The ask").
 [Unit]
 Description=lampOS skills (pai-skills)
 PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
-After=local-fs.target pai-voice.service pai-body.service pai-actions.service
+After=local-fs.target pai-speak.service pai-body.service
 StartLimitIntervalSec=600
 StartLimitBurst=5
 
@@ -83,8 +83,6 @@ Environment=PAI_SKILLS_DEV_DIR=/var/lib/pai/skills-dev
 # The same line in pai-voice; played on lamp-4ace on 6963 (#2793). Installing
 # the skill (relaxing-music, a Store skill) is separate: with none installed nothing plays.
 Environment=PAI_REQUESTED_AUDIO=on
-# PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694).
-Environment=PAI_DESK_TIME=on
 # PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-seen,
 # pai-eyes, pai-ears, pai-skills, pai-cloud, pai-setup, lamp-setup-change@ and pai-voice.
 Environment=PAI_NOTICING_BY_DEFAULT=on
@@ -96,7 +94,7 @@ InaccessiblePaths=-/var/lib/pai/consent
 InaccessiblePaths=-/var/lib/pai-cloud
 # PAI_WATCH_HOLDS: its why and rules are its row in docs/switches.md (#10046).
 Environment=PAI_WATCH_HOLDS=on
-ExecStart=/opt/pai/skills/current/pai-skills --dir /var/lib/pai/skills --bus-root /run/pai-bus --actions-socket /run/pai-actions/call.sock --say-socket /run/pai-say/say.sock --tools-dir /run/pai-skills --state-dir /var/lib/pai-skills-state --zone system
+ExecStart=/opt/pai/skills/current/pai-skills --dir /var/lib/pai/skills --bus-root /run/pai-bus --say-socket /run/pai-say/say.sock --tools-dir /run/pai-skills --state-dir /var/lib/pai-skills-state --zone system
 Restart=on-failure
 RestartSec=5s
 StandardInput=null

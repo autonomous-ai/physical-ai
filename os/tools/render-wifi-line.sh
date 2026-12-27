@@ -2,7 +2,7 @@
 # The Wi-Fi helper's no-Wi-Fi line, or the recovery hotspot's line (#3743), rendered once in the lamp's own voice (#1959, os/docs/setup.md,
 # "The no-Wi-Fi line is a recording"): the voice's own route, model and voice, the line as one written
 # turn, kept as 24 kHz mono WAV, and the failure-notice manifest that names it with its SHA-256
-# (os/docs/failure-notices.md). The folder it writes goes into the notices release, which install places in /opt/pai/voice/notices (#1844).
+# (os/docs/failure-notices.md). The folder it writes goes into the notices release, which install places in /opt/pai/speak/notices (#1844).
 #
 #   tools/render-wifi-line.sh /absolute/private/second.json NEW_FOLDER [production|test] [lost|recovering]
 #

@@ -1,0 +1,12 @@
+# A skill from the store, photo-booth, which may use the camera only once its owner says yes (contract 0.385). Lan, whose name was typed
+# as the lamp was set up, is remembered from a photo and asks for it. Nothing starts: she is told what it would do, and asked. She
+# says yes, and it starts by itself; asked for again, it starts at once. Run it with
+# `pai-sim run DIR --kit --full --brain --eyes-by-scene --mind-script skill-yes.model.json --thought-script photo-question.thought.json`,
+# with `skills/photo-booth` in DIR/skills and `Lan` in DIR/owner.
+0:03 photo Lan
+0:03 arrive
+0:18 speak 0:20 Hey Lamp, yes, please remember me.
+0:34 speak 0:36 Hey Lamp, start the photo booth.
+0:50 speak 0:52 Hey Lamp, yes, that is fine.
+1:10 speak 1:12 Hey Lamp, one more photo please.
+1:24 end

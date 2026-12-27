@@ -1282,6 +1282,7 @@ mod tests {
             stalls: [0; 5],
             stands: true,
             stand: 1.0,
+            stand_motion: None,
             sits: false,
             // Shoulder, elbow.
             arm_goals: [2_657, 2_602],
@@ -2265,7 +2266,7 @@ mod tests {
         // A round in which the host held the publishing thread a second or
         // more is begun again, three rounds at most: its step's hand was
         // rightly not said (`BusOut::hands_aged`), which says nothing of the
-        // hand (#9674: ARM64 run 48379396448, a pai-voice push on 10 Dec,
+        // hand (#9674: ARM64 run 48379396448, a lamp-voice push on 10 Dec,
         // "a hand"). A hand missing with none aged fails at once.
         for round in 1..=3 {
             let root =

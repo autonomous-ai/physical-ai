@@ -235,8 +235,10 @@ impl Lamp {
         self.send(Input::Name {
             stamp,
             value: NameHeard {
+                hearing: 0,
                 score: 0.97,
                 ago_ms: 400,
+                rising: false,
             },
         });
     }
@@ -247,8 +249,10 @@ impl Lamp {
         Input::Name {
             stamp,
             value: NameHeard {
+                hearing: 0,
                 score: 0.97,
                 ago_ms,
+                rising: false,
             },
         }
     }
@@ -312,6 +316,7 @@ impl Lamp {
     fn due(&mut self, id: u64) {
         let stamp = self.stamp();
         let value = ScheduleDue {
+            told: Vec::new(),
             stamp: stamp.clone(),
             store_id: "0123456789abcdef0123456789abcdef".into(),
             revision: id,
@@ -319,7 +324,11 @@ impl Lamp {
             ready: true,
             pending: 1,
             waiting_for_clock: 0,
+            skill: None,
+            yours: Vec::new(),
+            missed_skill: false,
             oldest: Some(ScheduleNotice {
+                words: None,
                 id,
                 delivery: 1,
                 due_unix_ms: 1_760_000_000_000,

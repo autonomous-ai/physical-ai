@@ -35,9 +35,8 @@ ProtectSystem=strict
 # restart and shutdown (#3697), which then run systemctl and systemd-run; the owner's face expressions
 # and room sounds yeses from the app (#5500, root:lampos 0640 in the 0750 folder pai.conf makes),
 # which pai-setup-settings.service says on consent/state; the privacy light's look
-# from the app (#8696, root's 0600 in the 0700 light folder pai.conf makes), only from pai-cloud; the
-# dev monitor's kept turns (#9211, pai-peek's StateDirectory), removed at the owner's Off once pai-peek stopped.
-ReadWritePaths=/etc /run/pai-bus -/var/lib/lampos-update -/var/lib/pai/consent -/var/lib/pai/light -/var/lib/pai-peek
+# from the app (#8696, root's 0600 in the 0700 light folder pai.conf makes), only from pai-cloud.
+ReadWritePaths=/etc /run/pai-bus -/var/lib/lampos-update -/var/lib/pai/consent -/var/lib/pai/light
 ProtectHome=yes
 PrivateTmp=yes
 PrivateNetwork=yes

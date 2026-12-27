@@ -6,7 +6,8 @@
 //! is private: only the server subscribes, and the reply goes to that caller
 //! alone, as `memory/person`'s does.
 //!
-//! The ask is `{"page": "yesterday" | "today" | "place" | "self" | "learned" | "moments" | "asked"}`, or
+//! The ask is `{"page": "yesterday" | "today" | "place" | "self" | "learned" | "moments" | "asked" |
+//! "asked_by_all"}`, or
 //! `{"page": "person" | "learned", "who": SLOT}`. The answer is `{"page", "day", "text"}`:
 //! `day` is the page's local day (`YYYY-MM-DD`) for a day's page, else null,
 //! and `text` is the page as written, its newest lines when it is longer than
@@ -18,8 +19,14 @@
 //!
 //! `asked` is what the person the lamp lives with, and somebody nobody could name, asked of it from
 //! then on (contract 0.263, [`crate::memory_asked`]), one `- what they asked` a line, until it is taken
-//! back. Answered from the store. Each one asked for a time stands in `timed` as well ([`Timed`]), with
-//! when it was said and when it ends: it leaves the page then, which is asked for again.
+//! back. Answered from the store. Each of them stands in `each` as well ([`One`]), with when it was said
+//! and, for one asked for a time, when it ends: it leaves the page then, which is asked for again.
+//!
+//! `asked_by_all` is the same of everybody, each line with whose it is, by name where the lamp has one:
+//! for a moment with nobody there, when what one of them asked must hold too. `pai-thought.service`
+//! alone may ask for it, and gives it whole only to a question whose answer is a skill's name, so nothing
+//! on it is said aloud. In `each` a line has memory's id for whose it is: somebody's own go into a step's
+//! moment while they are the one there, as the talk has them.
 //!
 //! `learned` is `pai-learn`'s list of what it has learned about the people
 //! the lamp talks with (contract 0.100), one `- sentence` a line: with `who`, one person's, and
@@ -56,6 +63,8 @@ pub enum Page {
     Moments,
     /// What was asked of the lamp from then on (contract 0.263).
     Asked,
+    /// What everybody asked of it, for a moment with nobody there (contract 0.263).
+    AskedByAll,
     /// One person's page, by memory's id for them (`owner` for the owner).
     Person(String),
 }
@@ -73,6 +82,7 @@ impl Page {
             ("learned", 1) => Some(Self::Learned),
             ("moments", 1) => Some(Self::Moments),
             ("asked", 1) => Some(Self::Asked),
+            ("asked_by_all", 1) => Some(Self::AskedByAll),
             ("person" | "learned", 2) => {
                 let who = ask.get("who")?.as_str()?;
                 let of = if page == "person" {
@@ -96,6 +106,7 @@ impl Page {
             Self::Learned | Self::LearnedOf(_) => "learned",
             Self::Moments => "moments",
             Self::Asked => "asked",
+            Self::AskedByAll => "asked_by_all",
             Self::Person(_) => "person",
         }
     }
@@ -130,27 +141,51 @@ pub struct Answer {
     pub day: Option<String>,
     /// The page, or its newest lines; empty when there is none.
     pub text: String,
-    /// Of [`Page::Asked`], the ones on it that were asked for a time.
+    /// Of [`Page::Asked`] and [`Page::AskedByAll`], the lines on it, each with its times.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub timed: Vec<Timed>,
+    pub each: Vec<One>,
 }
 
-/// One thing asked of the lamp for a time, as a line of the page has it.
+/// One thing asked of the lamp, as a line of the page has it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Timed {
+pub struct One {
     /// Whose it is, in the page's words: "the person you live with".
     pub by: String,
+    /// Memory's id for them: for a moment when they are the one there. None for somebody it couldn't tell,
+    /// and on [`Page::AskedByAll`] for the person the lamp lives with, whose own are on [`Page::Asked`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
     pub text: String,
     /// When they asked it.
     pub at_unix_ms: u64,
-    /// When it ends.
-    pub until_unix_ms: u64,
+    /// When it ends; none for one that holds until it is taken back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until_unix_ms: Option<u64>,
+    /// Whether it stays between the lamp and them: `text` is for a moment with them alone, and the page's line
+    /// has it without its words.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub secret: bool,
+    /// What has to happen first, for one that is to be done once, then ([`crate::memory_asked::Keep::when`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
+    /// Memory's number for such a one, which the talk that does it names; none for any other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<u64>,
 }
 
-impl Timed {
+impl One {
     /// Its line on the page, with the line's end.
     pub fn line(&self) -> String {
-        format!("- {}: {}\n", self.by, self.text)
+        format!("- {}: {}\n", self.by, self.for_others())
+    }
+
+    /// Its words as anybody may be told them.
+    pub fn for_others(&self) -> &str {
+        if self.secret {
+            crate::memory_asked::TO_ITSELF
+        } else {
+            &self.text
+        }
     }
 }
 
@@ -161,12 +196,8 @@ impl Answer {
             return crate::invalid(format!("a page's answer is at most {MOST_BYTES} bytes"));
         }
         // Each of them is a line of the page, so together they are no longer than it is.
-        if self
-            .timed
-            .iter()
-            .any(|one| !self.text.contains(&one.line()))
-        {
-            return crate::invalid("one asked for a time is a line of its page".to_owned());
+        if self.each.iter().any(|one| !self.text.contains(&one.line())) {
+            return crate::invalid("each thing asked is a line of its page".to_owned());
         }
         Ok(())
     }
@@ -267,7 +298,7 @@ mod tests {
             page: "today".into(),
             day: Some("2026-12-22".into()),
             text: cut,
-            timed: Vec::new(),
+            each: Vec::new(),
         };
         assert!(answer.check().is_ok());
         let over = Answer {
@@ -275,18 +306,26 @@ mod tests {
             ..Answer::default()
         };
         assert!(over.check().is_err());
-        let timed = Timed {
+        let one = One {
             by: "somebody here".into(),
+            person: None,
             text: "Hum.".into(),
             at_unix_ms: 1,
-            until_unix_ms: 2,
+            until_unix_ms: Some(2),
+            secret: false,
+            when: None,
+            id: None,
         };
         let mut asked = Answer {
-            text: timed.line(),
-            timed: vec![timed],
+            text: one.line(),
+            each: vec![one],
             ..Answer::default()
         };
         assert!(asked.check().is_ok());
+        asked.each[0].secret = true;
+        assert!(asked.check().is_err(), "its words are on no page");
+        asked.text = asked.each[0].line();
+        assert!(asked.check().is_ok() && !asked.text.contains("Hum."));
         asked.text.clear();
         assert!(asked.check().is_err());
     }

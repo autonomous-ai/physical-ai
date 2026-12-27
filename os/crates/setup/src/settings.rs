@@ -6,7 +6,7 @@
 //! - answers `voice/set` (`pai_msgs::VoiceSetRequest`, contract 0.167), by
 //!   which `pai-act` has a setting changed that a person asked for:
 //!   `watching_desk`, the lamp's yes to look at the people here, and the
-//!   `language` and the `voice` it speaks in, by the change helper's own
+//!   pace, `language` and `voice` it speaks in, by the change helper's own
 //!   steps ([`crate::change`]), said on the bus as the helper says them.
 //!
 //! An answer goes out once the setting is kept.
@@ -133,14 +133,40 @@ fn watch(folder: &Path, by_default: bool, on: bool) -> Kept {
     })?;
     Ok(VoiceSetReply {
         value: if on { "on" } else { "off" }.to_owned(),
+        was: Some(
+            match was {
+                [true, true] => "on",
+                [false, false] => "off",
+                [true, false] => "on for what they do, off for their faces",
+                [false, true] => "on for their faces, off for what they do",
+            }
+            .to_owned(),
+        ),
         changed: if on {
             was != [true; 2]
         } else {
             was != [false; 2]
         },
-        // pai-seen says what it will look for, and only then: a stop's one
-        // answer is the lamp's own (`said_back.rs`).
-        note: (on && !was[0]).then(|| "what you look for is being said in your voice".to_owned()),
+        // Keep the facts available for questions about pictures, even on a repeat.
+        // The eyes still give their own disclosure before the camera opens.
+        note: Some(VoiceSetReply::desk_note(on).to_owned()),
+    })
+}
+
+/// The same atomic, readable line as the chosen voice. Only a checked voice/set value gets here.
+fn pace(language: &Path, own: Option<&str>, value: &str) -> Kept {
+    if own.is_some_and(|name| name != crate::keys::Service::ElevenLabs.name()) {
+        return Err("this_voice_cannot_change_speed");
+    }
+    let path = language.with_file_name(pai_msgs::SPEECH_SPEED_FILE);
+    let was = crate::voice_topic::speed(language);
+    change::keep_line(&path, Some(value)).map_err(|_| "not_kept")?;
+    let changed = was != value;
+    Ok(VoiceSetReply {
+        changed,
+        was: Some(was.to_owned()),
+        value: value.to_owned(),
+        note: changed.then(|| "you speak at this pace from the next line on".to_owned()),
     })
 }
 
@@ -149,6 +175,11 @@ fn watch(folder: &Path, by_default: bool, on: bool) -> Kept {
 fn speak(bus: &Bus, config: &Config, name: &str, value: &str) -> Kept {
     let keys = Path::new(crate::keys::FOLDER);
     let voice = crate::voice_topic::read(&config.language, keys);
+    if name == pai_msgs::SPEECH_SPEED {
+        let reply = pace(&config.language, voice.own.as_deref(), value)?;
+        crate::voice_topic::publish(bus, &config.language, keys).map_err(|_| "not_confirmed")?;
+        return Ok(reply);
+    }
     let now = if name == pai_msgs::VOICE {
         // One of the lamp's own voices would be kept and never heard.
         if voice.own.is_some() {
@@ -161,6 +192,7 @@ fn speak(bus: &Bus, config: &Config, name: &str, value: &str) -> Kept {
     };
     let kept = |changed: bool| VoiceSetReply {
         value: value.to_owned(),
+        was: now.clone(),
         changed,
         note: changed.then(|| "you speak with it from your next line on".to_owned()),
     };

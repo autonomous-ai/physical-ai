@@ -11,6 +11,7 @@
 //! A search is a read, as a recall is: it changes nothing on the lamp, so it is not an act of the
 //! decision and has no outcome. The model is told at most [`RESULTS`] results, each cut to
 //! [`TEXT_CHARS`], or why there are none. The query is never logged.
+use crate::model::Call;
 use pai_bus::service::Writer;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -22,12 +23,12 @@ pub const SERVICE: &str = "search/ask";
 pub const TYPE: &str = "pai_msgs/SearchAsk";
 /// The server a reply is taken from: `pai-search`'s unit.
 pub const SERVER: Writer = Writer::new("pai-search.service", "pai");
-/// Longer than `pai-cloud`'s proxy ever takes, which asks two engines one after the other (a second
-/// for its turn and 6 s for the answer, each): only a `pai-search` that is stuck is let go by it.
+/// Longer than `pai-cloud`'s proxy ever takes, which ends a person's search after 6 s: only a `pai-search` that is
+/// stuck is let go by it.
 pub const WITHIN: Duration = Duration::from_secs(15);
-/// Results told to the model, and how much of each, as the voice's.
-pub const RESULTS: usize = 3;
-pub const TEXT_CHARS: usize = 500;
+/// Results told to the model, and how much of each: all that `pai-search` passes on.
+pub const RESULTS: usize = 5;
+pub const TEXT_CHARS: usize = 1_000;
 /// The longest query asked, as `pai-cloud`'s search's own bound (`MOST_QUERY_CHARS`).
 pub const MOST_QUERY_CHARS: usize = 256;
 
@@ -56,9 +57,9 @@ weather, today's news, a score, opening hours, a price, who holds an office. One
 the place when it matters. The search doesn't know what day it is: \"now\" and \"today\" mean \
 nothing to it, so for how things stand now the query needs the day, the month and the year. It \
 doesn't know where you are either: for what differs from country to country, like a price, the \
-query names the country. Search at once when asked; never offer to search or ask first. \
-What it finds comes a little later, and you tell it then. Never search a place you guessed: if you \
-aren't sure which place they mean, ask first.";
+query names the country. Asked for such a thing you search at once, and don't offer to. The one \
+thing you ask first is which place they mean, when you can't tell: never search a place you guessed. \
+What it finds comes about a second later, and you tell it then.";
 
 /// What is added to [`DESCRIPTION`] while an area is set (`setup/place`). The area's name isn't told:
 /// it goes to the model with a search that is about here, and with no other line.
@@ -66,25 +67,44 @@ pub const HERE: &str = " A person has set in the app which area you stand in, so
 you. With `here` the search looks there: for the weather, what is near, or anything else about here \
 with no other place named.";
 
+/// What is added to [`DESCRIPTION`] where the call says itself what they hear meanwhile ([`say_of`]).
+/// The words and the call were two things of the model's: of 20 look-ups by voice it said 12 times that it
+/// looks, and in 5 of those it had called nothing (the test lamp, 26 Dec).
+pub const SAYS: &str = " The few words that go with this call are its `say`, which they hear while it \
+looks, so you write none beside it: words that you are looking, with no call, look nothing up.";
+
 /// How the model is to tell what was found.
 pub const TELLING: &str = "Say what you found in a sentence or two. A price you find may be out of \
 date: say so. For Autonomous's own products, give only the price autonomous.ai's own product page \
 shows; if someone looking at the page sees another, believe them and never argue.";
 
-/// The function as the model is given it. `placed`: an area is set, so it may ask about here.
-pub fn tool(placed: bool) -> Value {
+/// The function as the model is given it. `placed`: the app has supplied an area. `says`:
+/// it is offered on a person's line, and the call has the words they hear meanwhile.
+pub fn tool(placed: bool, says: bool) -> Value {
     let mut properties = json!({"query": {"type": "string",
         "description": "What to search for, in a few words."}});
     let mut description = DESCRIPTION.to_owned();
-    if placed {
+    // What the person means is independent of whether the app knows the area.
+    let here = if placed {
         description.push_str(HERE);
-        properties["here"] = json!({"type": "boolean",
-            "description": "True when it is about where you stand: the area is added to the query."});
+        "True when it is about where you stand: the area is added to the query."
+    } else {
+        "True when they mean the area where you stand and haven't named a place."
+    };
+    properties["here"] = json!({"type": "boolean", "description": here});
+    let mut required = vec!["query", "here"];
+    if says {
+        description.push_str(SAYS);
+        properties["say"] = json!({"type": "string",
+            "description": "What they hear meanwhile: two to four words of yours. More than that is \
+                still being said when you have the answer, and holds it up. Nothing is found yet, so no \
+                answer and no guess."});
+        required.push("say");
     }
     json!({"type": "function", "function": {
         "name": NAME,
         "description": description,
-        "parameters": {"type": "object", "properties": properties, "required": ["query"]},
+        "parameters": {"type": "object", "properties": properties, "required": required},
     }})
 }
 
@@ -109,6 +129,14 @@ impl Query {
     }
 }
 
+/// What the person hears while the first look among `calls` goes on, by that call itself: one on the
+/// web, or one with its own eyes ([`crate::see`]).
+pub fn say_of(calls: &[Call]) -> Option<&str> {
+    let looks = |call: &&Call| [NAME, crate::see::NAME].contains(&call.name.as_str());
+    let say = calls.iter().find(looks)?.args["say"].as_str()?.trim();
+    (!say.is_empty()).then_some(say)
+}
+
 /// The call's query, trimmed and cut to [`MOST_QUERY_CHARS`]; none if empty.
 pub fn query_of(args: &Value) -> Option<Query> {
     let words = args["query"].as_str()?.trim();
@@ -118,9 +146,13 @@ pub fn query_of(args: &Value) -> Option<Query> {
     })
 }
 
+/// Told as the date of a page that has none. Left out, nobody said that its age isn't known, and the
+/// price on such a page was told as today's (the test lamp, 27 Dec).
+pub const NO_DATE: &str = "not known";
+
 /// What the model is told of `pai-search`'s answer: at most [`RESULTS`] results, each its title,
-/// address, text (`text`, or SearXNG's `content`) cut to [`TEXT_CHARS`], and the page's date when it
-/// has one; its own why when it gives one; else that nothing was found.
+/// address, text (`text`, or SearXNG's `content`) cut to [`TEXT_CHARS`], and the page's date, or that it
+/// isn't known ([`NO_DATE`]); its own why when it gives one; else that nothing was found.
 pub fn told(answer: &Value) -> Value {
     let cut = |text: &str, most: usize| text.trim().chars().take(most).collect::<String>();
     let results: Vec<Value> = answer["results"]
@@ -130,7 +162,7 @@ pub fn told(answer: &Value) -> Value {
         .iter()
         .filter_map(|result| {
             let url = result["url"].as_str()?;
-            let mut told = json!({
+            Some(json!({
                 "title": cut(result["title"].as_str().unwrap_or(url), TEXT_CHARS),
                 "url": url,
                 "text": cut(
@@ -140,11 +172,8 @@ pub fn told(answer: &Value) -> Value {
                         .unwrap_or_default(),
                     TEXT_CHARS,
                 ),
-            });
-            if let Some(date) = result["date"].as_str() {
-                told["date"] = json!(cut(date, TEXT_CHARS));
-            }
-            Some(told)
+                "date": cut(result["date"].as_str().unwrap_or(NO_DATE), TEXT_CHARS),
+            }))
         })
         .take(RESULTS)
         .collect();

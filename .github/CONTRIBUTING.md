@@ -2,7 +2,7 @@
 
 | What you want to do | What you write | Where to start |
 | --- | --- | --- |
-| Teach a skill | A `skill.toml`, a `SKILL.md` and test cases under `skills/` | [Head pat](../skills/head-pat/) |
+| Teach a skill | A `skill.toml`, a `SKILL.md` and test cases under `skills/` | [Sip of water](../skills/sip-of-water/) |
 | Add a robot | A `robot.toml` for the OS and a `ROBOT.md` for the agent | [Template](../robots/_template/) · [Porting guide](../os/docs/porting.md) |
 | Add an agent | A task adapter, its installer and recorded-output tests | [Agents](../agents/README.md) · [Task engine](../os/crates/tasks/src/engine.rs) |
 | Extend the developer kit | A command or library change with a runnable example | [Kit](../sdk/README.md) |

@@ -1,0 +1,11 @@
+# A closed slide between them. Their agent finishes a job behind it: that is told once, after it opens. And it closes between
+# "Hey Lamp" and the end of the question: what was begun is not answered, then or later. Run it with `run-scene.py slide-job`.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, ask the agent to tidy my notes.
+0:22 slide closed
+0:45 slide open
+1:05 speak 1:08 Hey Lamp, what's the time?
+1:06.4 slide closed
+1:20 slide open
+1:35 end

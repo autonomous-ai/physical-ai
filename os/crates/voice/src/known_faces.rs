@@ -2644,6 +2644,7 @@ mod tests {
                 state,
                 score: 0.05,
                 from: None,
+                lips: None,
             });
             faces
         };

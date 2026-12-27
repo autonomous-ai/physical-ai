@@ -26,6 +26,8 @@ Speech, music and laughter are scored on ears/classes with the
 pinned YAMNet at PAI_EARS_CLASSES_MODEL (yamnet.onnx, yamnet.data beside it),
 with PAI_PRIVACY_CONTROLS=on (a lamp with a slide), or with no-slide while the
 person's room sounds yes holds on consent/state; else no classifier runs.
+It answers ears/somebody, for pai-hear alone, with the same model: how sure it is that
+somebody speaks in the sound that came with the call.
 Ears remains the only microphone reader; an explicit bus recorder may retain PCM.
 
 pai-ears check FILE... runs the same listening over files of sound (16 kHz, one channel,

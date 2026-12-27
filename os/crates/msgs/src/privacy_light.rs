@@ -7,7 +7,7 @@
 //! Kept in one small file, [`PATH`], under the light folder (0700 root),
 //! which the reset's plan already wipes, so a reset gives red again. Root's
 //! change helper (`pai-setup change`) is its one writer, for `pai-cloud`'s
-//! `led.privacy.set` alone; the voice's privacy ring worker (root) reads it.
+//! `led.privacy.set` alone; `pai-light` reads it.
 //! Every reader takes it with [`read`], which fails safe to red: a missing
 //! file, one that is not a plain file, a link, one too long, not the shape
 //! below, or a look it does not know, is red.
@@ -17,7 +17,7 @@ use serde_json::Value;
 use std::io::Read;
 use std::path::Path;
 
-/// The switch: `on` exactly, in `pai-voice` (the worker paints by the look)
+/// The switch: `on` exactly, in `pai-light` (it paints by the look)
 /// and `pai-cloud` (the app's two kinds). Off, the ring shows red as before
 /// and the app is not offered the choice.
 pub const ENVIRONMENT: &str = "PAI_PRIVACY_LIGHT";

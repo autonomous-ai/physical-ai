@@ -15,8 +15,8 @@
 //! eyes' visits file for their unit at start.
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    Diagnostic, DoingSeen, ExpressionState, Faces, HumanDoing, HumanDoingMore, HumanPosture, Level,
-    MemoryForgot, MicrophonePrivacy, RoomActivity, RoomPresence, StoodUp,
+    Diagnostic, DoingSeen, ExpressionState, Faces, GateSenses, HumanDoing, HumanDoingMore,
+    HumanPosture, Level, MemoryForgot, RoomActivity, RoomPresence, StoodUp,
 };
 use pai_seen::{
     BUS_NAME, HEALTH_NAME,
@@ -30,7 +30,7 @@ use pai_seen::{
     opt_in_topic::OptInOut,
     outlet::Outlet,
     pose::{self, Pose},
-    said_back::{self, BusSay, SaidBack},
+    said_back::{self, ActSays, SaidBack},
     sitting::BREAK_IS_STANDING,
     switched_on,
     watch::Readings,
@@ -45,7 +45,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-const USAGE: &str = "usage: pai-seen serve [--bus-root ABSOLUTE_PATH] [--state-folder ABSOLUTE_PATH] [--say-socket ABSOLUTE_PATH] [--camera-image ABSOLUTE_PATH] [--account ABSOLUTE_PATH --key ABSOLUTE_PATH [--public-key-file ABSOLUTE_PATH]] [--run-for-ms N]\n\nIt reads the bus\n(voice/privacy, room/presence, humans/faces/tracked, expression/state,\nmemory/forgot, room/activity, room/stood_up) and the owner's opt-in (consent/state's seen_activity,\ntaken only from pai-voice.service run as root, each message good for 3 s: none, run out or a no is off;\nthe consent folder is never read, and --opt-in-folder, which units from before pass, is taken and ignored),\nsays on diagnostics whether a frame may be asked for, and says the sitting's timers on humans/doing every 30 s\nwhile someone sits at the desk (no stranger check). With --camera-image (the eyes' folder for\ncamera/image's file, /run/pai-eyes-image in the product) a frame is the file the newest good\ncamera/image message names, read there and kept only if it is still that file and the message\nstill good once read (#10152), and\na frame is asked for only while the gate is open (the slide open and capture not muted, the opt-in, someone there). With --account (setup's\nbackend.json) and --key (the account key) too, one burst of 8 frames a minute goes to the\nperception service's activity socket, encrypted, on a socket closed after each burst, and\nwhat was seen goes on humans/doing and humans/doing_seen (#6543 phase 2); without them each\ncopy is dropped at once. No frame is asked for before the on line for the kept yes has\nbegun. The opt-in is said back once each way, on and off (a forget included; an on line not\nbegun is withdrawn), on the voice's voice/say\nbus action (--say-socket, which units from before pass, is taken and ignored), and what was said back is\nkept in --state-folder (default /var/lib/pai-seen). memory/forgot turns the opt-in off\nuntil the voice removes the kept yes or a later yes is given. With PAI_SEEN_POSTURE=on and the account too, one frame every 30 s goes, encrypted,\nto the pose model on a socket closed after it, and humans/posture is said every 30 s while\nsomeone sits (#6543 phase 3).\nWhether the opt-in stands (the kept yes, not undone by a forget since) is said on seen/opt_in\nonce a second and at once when it changes, and no as it stops: the eyes count visits\n(humans/familiar) only while it says yes.";
+const USAGE: &str = "usage: pai-seen serve [--bus-root ABSOLUTE_PATH] [--state-folder ABSOLUTE_PATH] [--say-socket ABSOLUTE_PATH] [--camera-image ABSOLUTE_PATH] [--account ABSOLUTE_PATH --key ABSOLUTE_PATH [--public-key-file ABSOLUTE_PATH]] [--run-for-ms N]\n\nIt reads the bus\n(gate/senses, room/presence, humans/faces/tracked, expression/state,\nmemory/forgot, room/activity, room/stood_up) and the owner's opt-in (consent/state's seen_activity,\ntaken only from pai-setup-settings.service, each message good for 3 s: none, run out or a no is off;\nthe consent folder is never read, and --opt-in-folder, which units from before pass, is taken and ignored),\nsays on diagnostics whether a frame may be asked for, and says the sitting's timers on humans/doing every 30 s\nwhile someone sits at the desk (no stranger check). With --camera-image (the eyes' folder for\ncamera/image's file, /run/pai-eyes-image in the product) a frame is the file the newest good\ncamera/image message names, read there and kept only if it is still that file and the message\nstill good once read (#10152), and\na frame is asked for only while the gate is open (the slide open and capture not muted, the opt-in, someone there). With --account (setup's\nbackend.json) and --key (the account key) too, one burst of 8 frames a minute goes to the\nperception service's activity socket, encrypted, on a socket closed after each burst, and\nwhat was seen goes on humans/doing and humans/doing_seen (#6543 phase 2); without them each\ncopy is dropped at once. No frame is asked for before the on line for the kept yes has\nbegun. The opt-in is said back once each way, on and off (a forget included; an on line not\nbegun is withdrawn), on the voice's voice/say\nbus action (--say-socket, which units from before pass, is taken and ignored), and what was said back is\nkept in --state-folder (default /var/lib/pai-seen). memory/forgot turns the opt-in off\nuntil the voice removes the kept yes or a later yes is given. With PAI_SEEN_POSTURE=on and the account too, one frame every 30 s goes, encrypted,\nto the pose model on a socket closed after it, and humans/posture is said every 30 s while\nsomeone sits (#6543 phase 3).\nWhether the opt-in stands (the kept yes, not undone by a forget since) is said on seen/opt_in\nonce a second and at once when it changes, and no as it stops: the eyes count visits\n(humans/familiar) only while it says yes.";
 
 /// One step of the loop.
 const TICK: Duration = Duration::from_millis(100);
@@ -61,8 +61,7 @@ struct Config {
     opt_in_folder_given: bool,
     state_folder: PathBuf,
     /// `--say-socket`, which units from before pass:
-    /// taken and ignored, said once. The line said back goes on the voice's
-    /// `voice/say` action.
+    /// taken and ignored, said once. The line said back goes to `pai-act`.
     say_socket_given: bool,
     /// The eyes' folder for `camera/image`'s file: the frames (#10152).
     camera_image: Option<PathBuf>,
@@ -196,7 +195,28 @@ fn forgot(subscriber: &mut Subscriber) -> bool {
     any
 }
 
+/// `gate/senses`, from the gate alone, checked by the kernel on a lamp: nobody else opens a sense.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_senses(bus: &Bus) -> io::Result<Subscriber> {
+    bus.subscribe_from(
+        GateSenses::TOPIC,
+        BUS_NAME,
+        GateSenses::TYPE,
+        GateSenses::WRITERS,
+    )
+}
+
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-gate.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_senses(bus: &Bus) -> io::Result<Subscriber> {
+    bus.subscribe_typed(GateSenses::TOPIC, BUS_NAME, GateSenses::TYPE)
+}
+
+#[cfg(all(target_os = "linux", not(test)))]
+const TALKER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-speak.service", "pai")];
+
 struct Inputs {
+    answering: Subscriber,
     privacy: Subscriber,
     presence: Subscriber,
     faces: Subscriber,
@@ -219,7 +239,16 @@ impl Inputs {
     fn subscribe(bus: &Bus) -> io::Result<Self> {
         let typed = |topic, type_name| bus.subscribe_typed(topic, BUS_NAME, type_name);
         Ok(Self {
-            privacy: typed(MicrophonePrivacy::TOPIC, MicrophonePrivacy::TYPE)?,
+            #[cfg(all(target_os = "linux", not(test)))]
+            answering: bus.subscribe_from(
+                pai_msgs::VoiceNow::TOPIC,
+                BUS_NAME,
+                pai_msgs::VoiceNow::TYPE,
+                TALKER,
+            )?,
+            #[cfg(not(all(target_os = "linux", not(test))))]
+            answering: typed(pai_msgs::VoiceNow::TOPIC, pai_msgs::VoiceNow::TYPE)?,
+            privacy: subscribe_senses(bus)?,
             presence: typed(RoomPresence::TOPIC, RoomPresence::TYPE)?,
             faces: typed(Faces::TOPIC, Faces::TYPE)?,
             expression: typed(ExpressionState::TOPIC, ExpressionState::TYPE)?,
@@ -245,8 +274,8 @@ impl Inputs {
     /// Read what came into `readings`.
     fn read(&mut self, readings: &mut Readings) -> Came {
         let now = monotonic_us();
-        if let Some(lease) = newest::<MicrophonePrivacy>(&mut self.privacy) {
-            readings.privacy(&lease, now);
+        if let Some(senses) = newest::<GateSenses>(&mut self.privacy) {
+            readings.privacy(&senses, now);
         }
         if let Some((presence, said_us)) = newest_said::<RoomPresence>(&mut self.presence) {
             readings.presence(&presence, said_us, now);
@@ -417,11 +446,10 @@ fn serve_following(
     let mut readings = Readings::default();
     if config.say_socket_given {
         eprintln!(
-            "pai-seen: --say-socket is no longer used: the opt-in is said back on the voice's {} action",
-            said_back::SAY_ACTION
+            "pai-seen: --say-socket is no longer used: the opt-in is said back through pai-act"
         );
     }
-    let mut mouth = BusSay::new(bus.clone());
+    let mut mouth = ActSays::new(bus.clone());
     // Activity's bursts, given the account, and posture's samples with its
     // switch too; else the copies are dropped.
     let mut outlet = Outlet::default();
@@ -545,6 +573,9 @@ fn serve_following(
         // At once on a change, else once a second: the eyes count visits
         // only while it says yes, and it is this fail-closed gate.
         opt_in_out.say(opted_in, monotonic_us());
+        if let Some(now) = newest::<pai_msgs::VoiceNow>(&mut inputs.answering) {
+            said_back.answering(now);
+        }
         let step = match owed {
             Some(on) => said_back.step(on, &kept, &record, &mut mouth, monotonic_us()),
             None => said_back::Step::Idle,

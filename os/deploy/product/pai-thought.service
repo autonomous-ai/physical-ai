@@ -20,6 +20,8 @@ User=root
 Slice=pai-parts.slice
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
+# The private room (the owner's call, 6 Nov), as in pai-voice.service: each reminder is told with its words.
+Environment=PAI_PRIVATE_ROOM=on
 ExecStart=/opt/pai/thought/current/pai-thought --bus-root /run/pai-bus --second-config /etc/pai/voice/second.json --seen-dir /var/lib/pai-thought
 Restart=on-failure
 RestartSec=5s

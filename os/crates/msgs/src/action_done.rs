@@ -23,7 +23,7 @@ pub enum ActionServer {
 
 impl ActionServer {
     /// The part that serves the setting `name`, as `pai-act` asks it and as its
-    /// end is told on `robot/outcome`. None for a name no part serves.
+    /// end is told on `act/progress`. None for a name no part serves.
     pub fn of_setting(name: &str) -> Option<Self> {
         [Self::Light, Self::Actions]
             .into_iter()
@@ -57,13 +57,6 @@ impl ActionServer {
                 "volume_to",
                 "volume_step",
                 "volume_muted",
-                "light_on",
-                "light_off",
-                "light_brighter",
-                "light_dimmer",
-                "light_warmer",
-                "light_cooler",
-                "light_colour",
                 "set_timer",
                 "set_reminder",
                 "repeat_reminder",
@@ -71,6 +64,8 @@ impl ActionServer {
                 "cancel_reminder",
                 "snooze_reminder",
                 "move_reminder",
+                "change_timer",
+                "skip_reminder",
                 "schedule_forget",
                 "caps_get",
                 "caps_put",
@@ -91,7 +86,7 @@ impl ActionServer {
                 "work_list",
                 "prepare",
                 "confirm",
-                "skill",
+                "start",
                 "session",
                 "forget_sessions",
                 "cancel",
@@ -101,6 +96,10 @@ impl ActionServer {
                 "ack_speech",
                 "told",
                 "work_told",
+                "ask_person",
+                "asked",
+                "answer_ask",
+                "read",
                 "sign_in_start",
                 "sign_in_state",
                 "sign_in_take_code",

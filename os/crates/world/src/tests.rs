@@ -4,7 +4,7 @@
 use super::*;
 use crate::read::{Clock, Counts, Input, feed, look};
 use pai_bus::{Bus, Header, Kind, Message, Subscriber, monotonic_us};
-use pai_msgs::{ClockStamp, Face, FamiliarLevel, HearingTurn, Room, TalkState};
+use pai_msgs::{Face, FamiliarLevel, GateSenses, HearingTurn, Room, TalkState};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -13,8 +13,6 @@ const S: u64 = 1_000_000;
 const T0: u64 = 1_000 * S;
 /// The wall clock then, in ms.
 const UNIX: u64 = 1_900_000_000_000;
-/// This boot's id, as the replayed slide readings are stamped.
-const BOOT: &str = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
 
 fn face(id: &str, facing: bool) -> Face {
     Face {
@@ -35,15 +33,6 @@ fn face(id: &str, facing: bool) -> Face {
 
 fn faces(list: Vec<Face>) -> Faces {
     Faces { faces: list }
-}
-
-fn speech(text: &str, finished: bool, request: u64) -> Speech {
-    Speech {
-        text: text.into(),
-        finished,
-        locale: None,
-        request: Some(request),
-    }
 }
 
 /// A line somebody said aloud, over or still being said.
@@ -99,27 +88,16 @@ fn fixed(text: &str) -> SaidLine {
     }
 }
 
-/// A sound reading of the slide as the voice sends it, stamped `at` on
-/// [`BOOT`]: read 1 ms before, good for 40 ms. Not known: no switch read.
-fn reading(at: u64, physical_muted: Option<bool>) -> MicrophonePrivacy {
-    MicrophonePrivacy {
-        stamp: ClockStamp {
-            clock_id: BOOT.into(),
-            at_us: at,
-            sequence: 7,
-        },
-        session_id: "0123456789abcdef".into(),
-        controller_boot: "0123456789abcdef0123456789abcdef".into(),
-        microphone_generation: 1,
-        observed_us: if physical_muted.is_some() {
-            at - 1_000
-        } else {
-            0
-        },
-        expires_at_us: at + 40_000,
-        permitted: physical_muted == Some(false),
-        physical_muted,
-        no_slide: false,
+/// The gate's word with the slide open or closed, or read with a fault.
+fn senses(closed: Option<bool>) -> GateSenses {
+    let why = match closed {
+        Some(false) => None,
+        Some(true) => Some("slide"),
+        None => Some("slide_fault"),
+    };
+    GateSenses {
+        open: why.is_none(),
+        why: why.map(Into::into),
     }
 }
 
@@ -146,19 +124,12 @@ fn message(topic: &str, type_name: &str, at: u64, value: serde_json::Value) -> M
     }
 }
 
-/// `privacy` as the voice publishes it on `voice/privacy`, sent at
-/// `unix_ms`: its header agrees with the lease.
-fn sent(privacy: &MicrophonePrivacy, unix_ms: u64) -> Message {
-    let mut sent = message(
-        MicrophonePrivacy::TOPIC,
-        MicrophonePrivacy::TYPE,
-        privacy.stamp.at_us,
-        serde_json::to_value(privacy).unwrap(),
-    );
-    sent.header.boot = privacy.session_id.clone();
-    sent.header.seq = privacy.stamp.sequence;
+/// `senses` as the gate publishes it, sent at `unix_ms`.
+fn sent(senses: &GateSenses, at: u64, unix_ms: u64) -> Message {
+    let value = serde_json::to_value(senses).unwrap();
+    let mut sent = message(GateSenses::TOPIC, GateSenses::TYPE, at, value);
     sent.header.at_unix_ms = unix_ms;
-    sent.header.expires_ms = Some(50);
+    sent.header.expires_ms = Some(GateSenses::LASTS.as_millis() as u64);
     sent
 }
 
@@ -171,10 +142,9 @@ fn state_message(voice: Voice, at: u64) -> Message {
     )
 }
 
-/// The clocks at `at`, on [`BOOT`].
-fn clock_at(at: u64) -> Clock<'static> {
+/// The clocks at `at`.
+fn clock_at(at: u64) -> Clock {
     Clock {
-        boot: Some(BOOT),
         now_us: at,
         now_unix_ms: UNIX + (at - T0) / 1_000,
     }
@@ -209,7 +179,7 @@ fn until(
     let mut counts = Counts::default();
     loop {
         meanwhile();
-        look(world, ears, None, &mut counts);
+        look(world, ears, &mut counts);
         let now = world.snapshot(monotonic_us(), false);
         if done(&now) {
             assert_eq!(counts.unreadable + counts.failing, 0, "{counts:?}");
@@ -220,24 +190,11 @@ fn until(
     }
 }
 
-fn due(pending: u32) -> ScheduleDue {
-    serde_json::from_value(serde_json::json!({
-        "stamp": {"clock_id": "boot", "at_us": 1, "sequence": 1},
-        "store_id": "store",
-        "revision": 1,
-        "enabled": true,
-        "ready": true,
-        "pending": pending,
-        "waiting_for_clock": 0,
-    }))
-    .expect("a ScheduleDue")
-}
-
 #[test]
 fn a_call_and_an_answer_then_a_follow_up_in_the_window() {
     let mut world = World::new();
     world.faces(&faces(vec![face("f1", true)]), T0);
-    world.name_heard(T0);
+    world.name_heard("l-1", T0);
     world.voice_state(&state(Voice::Listening), T0);
     world.heard(&heard("what time is it", true, 7), T0 + 2 * S);
     world.voice_state(&state(Voice::Thinking), T0 + 2 * S);
@@ -274,6 +231,100 @@ fn a_call_and_an_answer_then_a_follow_up_in_the_window() {
     assert!(!shut.conversation_open, "{shut:?}");
 }
 
+fn samples(ask: &str, at_us: u64) -> SpeakerPlayed {
+    let value: SpeakerPlayed = serde_json::from_value(serde_json::json!({
+        "of": ask, "from": 480, "to": 960, "start_us": at_us - 20_000,
+        "end_us": at_us, "level": 0.4,
+    }))
+    .unwrap();
+    value.check().unwrap();
+    value
+}
+
+#[test]
+fn sound_without_a_line_neither_opens_nor_extends_the_window() {
+    let mut world = World::new();
+    world.voice_state(&state(Voice::Resting), T0);
+    world.played(&samples("a-1", T0), T0);
+    let quiet = world.snapshot(T0 + S, false);
+    assert_eq!(
+        (quiet.lamp_last_spoke_ms_ago, quiet.window_left_ms),
+        (None, 0)
+    );
+    world.line(&reply("Of course.", 1), T0 + S);
+    world.played(&samples("a-2", T0 + 18 * S), T0 + 18 * S);
+    let later = world.snapshot(T0 + 22 * S, false);
+    assert_eq!(later.lamp_last_spoke_ms_ago, Some(21_000));
+    assert_eq!(later.window_left_ms, 0);
+    assert!(!later.conversation_open);
+}
+
+#[test]
+fn a_spoken_ask_counts_in_either_order_and_only_its_own_samples() {
+    for words_first in [false, true] {
+        let mut world = World::new();
+        world.voice_state(&state(Voice::Resting), T0);
+        let line = SaidLine {
+            ask: Some("a-1".into()),
+            ..fixed("Dinner is ready.")
+        };
+        if words_first {
+            world.line(&line, T0);
+        }
+        world.played(&samples("a-1", T0 + S), T0 + S);
+        world.played(&samples("a-2", T0 + 2 * S), T0 + 2 * S);
+        if !words_first {
+            world.line(&line, T0);
+        }
+        let mut end = samples("a-1", T0 + 3 * S);
+        end.from = end.to;
+        end.start_us = end.end_us;
+        end.ended = Some(pai_msgs::PlayedEnd::Dropped);
+        end.check().unwrap();
+        world.played(&end, T0 + 3 * S);
+        let after = world.snapshot(T0 + 4 * S, false);
+        assert_eq!(after.lamp_last_spoke_ms_ago, Some(3_000));
+        assert_eq!(after.window_left_ms, 17_000);
+        world.voice_gone(T0 + 5 * S);
+        world.played(&samples("a-1", T0 + 6 * S), T0 + 6 * S);
+        assert_eq!(world.snapshot(T0 + 7 * S, false).window_left_ms, 0);
+    }
+}
+
+/// "Hey Lam" becomes "Hey Lan" once the line is whole, said to somebody else: the mind called the lamp by
+/// its first words and says no in the end, and no talk with the lamp is open by it. The no to another line
+/// takes nothing from a call.
+#[test]
+fn a_call_ends_with_its_own_lines_no_and_with_no_other() {
+    let turn = |id: u64, state: &str, at: u64| -> HearingTurn {
+        let turn = serde_json::json!({"line": format!("l-{id}"), "state": state, "since_us": at});
+        serde_json::from_value(turn).unwrap()
+    };
+    let early: CallVerdict = serde_json::from_value(serde_json::json!({
+        "line": "l-7", "called": {"open": true, "why": "name"}, "waited_ms": 0, "at_us": T0 + S,
+        "settled": false, "kind": "start"
+    }))
+    .unwrap();
+    for (no_to, open) in [(7, false), (6, true)] {
+        let mut world = World::new();
+        world.hearing_turn(&turn(6, "speaking", T0 - 2 * S), T0 - 2 * S);
+        world.hearing_turn(&turn(6, "ended", T0 - S), T0 - S);
+        world.heard(&heard("and now the news", true, 6), T0 - S);
+        world.hearing_turn(&turn(7, "speaking", T0), T0);
+        world.verdict(&early, T0 + S);
+        assert!(world.snapshot(T0 + S, false).conversation_open);
+        world.hearing_turn(&turn(7, "ended", T0 + 2 * S), T0 + 2 * S);
+        world.heard(&heard("can you pass me that", true, 7), T0 + 2 * S);
+        world.verdict(&judged(no_to, false), T0 + 3 * S);
+        let told = world.snapshot(T0 + 4 * S, false).conversation_open;
+        assert_eq!(told, open, "a no to line {no_to}");
+        // The mind tells its first word of that line again: no new call.
+        world.verdict(&early, T0 + 5 * S);
+        let told = world.snapshot(T0 + 5 * S, false).conversation_open;
+        assert_eq!(told, open, "a no to line {no_to}, told again");
+    }
+}
+
 /// A head turned roughly this way isn't yet a look at the lamp: their eyes say it where they were
 /// read, in both places the moment tells it.
 #[test]
@@ -301,12 +352,42 @@ fn who_looks_at_the_lamp_goes_by_their_eyes_else_by_their_head() {
 }
 
 #[test]
+fn the_words_after_a_reminder_are_not_a_reminder() {
+    let mut world = World::new();
+    let mut line = SaidLine {
+        source: LineSource::Reply,
+        own: Some(pai_msgs::OwnLine::Reminder),
+        ..fixed("Time to drink some water.")
+    };
+    world.line(&line, T0);
+    assert_eq!(
+        world.snapshot(T0, false).lamp_last_spoke_kind,
+        Some(SpokeKind::Reminder)
+    );
+    line.own = None;
+    world.line(&line, T0 + 1);
+    assert_eq!(
+        world.snapshot(T0 + 1, false).lamp_last_spoke_kind,
+        Some(SpokeKind::Other)
+    );
+    line.answers = Some("l-1".into());
+    world.line(&line, T0 + 2);
+    assert_eq!(
+        world.snapshot(T0 + 2, false).lamp_last_spoke_kind,
+        Some(SpokeKind::Answer)
+    );
+}
+
+#[test]
 fn a_reminder_said_opens_the_window_for_a_reply() {
     let mut world = World::new();
     world.faces(&faces(vec![face("f1", true)]), T0);
-    world.due(&due(1), T0);
     world.voice_state(&state(Voice::Speaking), T0 + S);
-    world.line(&fixed("Time to drink some water."), T0 + S);
+    let reminder = SaidLine {
+        own: Some(pai_msgs::OwnLine::Reminder),
+        ..fixed("Time to drink some water.")
+    };
+    world.line(&reminder, T0 + S);
     world.voice_state(&state(Voice::Resting), T0 + 3 * S);
 
     let after = world.snapshot(T0 + 5 * S, false);
@@ -413,101 +494,64 @@ fn two_people_talking_with_each_other() {
 #[test]
 fn the_slide_closed_and_then_not_read_is_never_open() {
     let mut world = World::new();
-    world.privacy(&reading(T0, Some(false)), T0);
+    world.senses(&senses(Some(false)), T0);
     assert_eq!(world.snapshot(T0, false).privacy, SlideState::Open);
-    world.privacy(&reading(T0 + S, Some(true)), T0 + S);
+    world.senses(&senses(Some(true)), T0 + S);
     assert_eq!(world.snapshot(T0 + S, false).privacy, SlideState::Closed);
     // An older reading, come late, does not undo a newer one.
-    world.privacy(&reading(T0, Some(false)), T0);
+    world.senses(&senses(Some(false)), T0);
     assert_eq!(world.snapshot(T0 + S, false).privacy, SlideState::Closed);
-    world.privacy(&reading(T0 + 2 * S, None), T0 + 2 * S);
+    world.senses(&senses(None), T0 + 2 * S);
     assert_eq!(
         world.snapshot(T0 + 2 * S, false).privacy,
         SlideState::Unknown
     );
     // An open reading that is no longer fresh is unknown, never open.
-    world.privacy(&reading(T0 + 3 * S, Some(false)), T0 + 3 * S);
+    world.senses(&senses(Some(false)), T0 + 3 * S);
     assert_eq!(
         world.snapshot(T0 + 3 * S + SLIDE_US + 1, false).privacy,
         SlideState::Unknown
     );
 }
 
-/// The slide is told only from a reading the voice's own reader would take
-/// (#9161, Reviewer-three): `MicrophonePrivacy::from_message` on this boot,
-/// now. A lease that ends as it begins, one of another boot, or a header
-/// that is not the lease's, is refused, not received, and the slide stays
-/// unknown. A sound one read after its lease ran out is late, and the same.
+/// The slide is told only from a word of the gate's that still lasts. A mute alone leaves it open, and
+/// shut senses that say no reason are refused.
 #[test]
-fn a_slide_reading_the_voice_would_refuse_is_never_open() {
-    let at = T0;
-    let take = |message: &Message, clock: Clock<'_>| {
+fn only_a_fresh_word_of_the_gates_tells_the_slide() {
+    let take = |senses: &GateSenses, unix_ms: u64| {
         let mut world = World::new();
         let mut counts = Counts::default();
-        feed(&mut world, Input::Privacy, message, clock, &mut counts);
-        (world.snapshot(clock.now_us, false).privacy, counts)
-    };
-    let taken = |received, refused, late| Counts {
-        received,
-        refused,
-        late,
-        ..Counts::default()
-    };
-    for physical in [Some(false), Some(true), None] {
-        assert!(reading(at, physical).check().is_ok(), "{physical:?}");
-    }
-
-    // Sound, of this boot, read 5 ms after it was sent: open.
-    let sound = reading(at, Some(false));
-    assert_eq!(
-        take(&sent(&sound, UNIX), clock_at(at + 5_000)),
-        (SlideState::Open, taken(1, 0, 0))
-    );
-
-    let ends_as_it_begins = MicrophonePrivacy {
-        expires_at_us: at,
-        ..reading(at, Some(false))
-    };
-    let another_boot = MicrophonePrivacy {
-        stamp: ClockStamp {
-            clock_id: "another-boot".into(),
-            ..sound.stamp.clone()
-        },
-        ..reading(at, Some(false))
-    };
-    let mut not_the_lease = sent(&sound, UNIX);
-    not_the_lease.header.seq += 1;
-    for (what, message) in [
-        (
-            "a lease ending as it begins",
-            sent(&ends_as_it_begins, UNIX),
-        ),
-        ("another boot's", sent(&another_boot, UNIX)),
-        ("a header not the lease's", not_the_lease),
-    ] {
-        assert_eq!(
-            take(&message, clock_at(at + 5_000)),
-            (SlideState::Unknown, taken(0, 1, 0)),
-            "{what}"
+        let message = sent(senses, T0, unix_ms);
+        feed(
+            &mut world,
+            Input::Senses,
+            &message,
+            clock_at(T0),
+            &mut counts,
         );
+        let slide = world.snapshot(T0, false).privacy;
+        (slide, (counts.received, counts.refused, counts.late))
+    };
+    let shut = |why: &str| GateSenses {
+        open: false,
+        why: Some(why.into()),
+    };
+    let no_reason = GateSenses {
+        open: false,
+        why: None,
+    };
+    let old = UNIX - 10_000;
+    for (said, unix_ms, slide, counted) in [
+        (senses(Some(false)), UNIX, SlideState::Open, (1, 0, 0)),
+        (senses(Some(true)), UNIX, SlideState::Closed, (1, 0, 0)),
+        (senses(None), UNIX, SlideState::Unknown, (1, 0, 0)),
+        (shut("muted"), UNIX, SlideState::Open, (1, 0, 0)),
+        (shut("controls_gone"), UNIX, SlideState::Unknown, (1, 0, 0)),
+        (no_reason, UNIX, SlideState::Unknown, (0, 1, 0)),
+        (senses(Some(false)), old, SlideState::Unknown, (0, 0, 1)),
+    ] {
+        assert_eq!(take(&said, unix_ms), (slide, counted), "{said:?}");
     }
-
-    // Sound, and read 45 ms on, after its 40 ms: late, not open.
-    assert_eq!(
-        take(&sent(&sound, UNIX), clock_at(at + 45_000)),
-        (SlideState::Unknown, taken(0, 0, 1))
-    );
-    // With no boot id to check it by, nothing is taken.
-    assert_eq!(
-        take(
-            &sent(&sound, UNIX),
-            Clock {
-                boot: None,
-                ..clock_at(at + 5_000)
-            }
-        ),
-        (SlideState::Unknown, taken(0, 1, 0))
-    );
 }
 
 /// A recognition counts only among the faces in view now (#9161,
@@ -561,6 +605,28 @@ fn a_voice_that_stops_while_speaking_does_not_keep_the_window() {
     assert!(!minute.conversation_open, "{minute:?}");
     assert_eq!(minute.window_left_ms, 0);
     assert_eq!(minute.lamp_last_spoke_ms_ago, Some(60_000));
+}
+
+/// A remark that stands still, as people beside the lamp begin to speak, is no talk with it. An answer that does is one.
+/// The 20 s run from the last of its sound either way.
+#[test]
+fn what_it_holds_back_is_a_talk_only_with_somebody() {
+    for remark in [true, false] {
+        let mut world = World::new();
+        world.voice_state(&state(Voice::Speaking), T0);
+        let holds = VoiceState {
+            state: Voice::Listening,
+            remark,
+            holds: true,
+        };
+        world.voice_state(&holds, T0 + S);
+        let soon = world.snapshot(T0 + 3 * S, false);
+        assert_eq!(soon.lamp_last_spoke_ms_ago, Some(2_000));
+        assert_eq!(soon.window_left_ms, 18_000);
+        world.voice_state(&holds, T0 + 30 * S);
+        let late = world.snapshot(T0 + 30 * S, false);
+        assert_eq!(late.conversation_open, !remark, "{late:?}");
+    }
 }
 
 #[test]
@@ -779,10 +845,10 @@ fn a_talk_is_over_when_the_program_that_owes_its_last_line_begins_again() {
         while counts.received == 0 || started.elapsed() < Duration::from_millis(50) {
             assert!(started.elapsed() < Duration::from_secs(2), "no mind heard");
             thinks.alive().unwrap();
-            look(&mut world, &mut ears, None, &mut counts);
+            look(&mut world, &mut ears, &mut counts);
         }
         let (now, line) = (monotonic_us(), format!("l-{hears_again}"));
-        world.name_heard(now - 16 * S);
+        world.name_heard("l-1", now - 16 * S);
         let turn = |state: &str, at: u64| -> HearingTurn {
             serde_json::from_value(
                 serde_json::json!({"line": line, "state": state, "since_us": at}),
@@ -790,14 +856,18 @@ fn a_talk_is_over_when_the_program_that_owes_its_last_line_begins_again() {
             .unwrap()
         };
         world.hearing_turn(&turn("speaking", now - 10 * S), now - 10 * S);
-        hears.publish_json(now, &turn("ended", now)).unwrap();
+        // Said until it is heard: a publisher finds a new subscriber only after a moment.
+        let mut ends = || {
+            hears.publish_json(now, &turn("ended", now)).unwrap();
+            thinks.alive().unwrap();
+        };
+        until(&mut world, &mut ears, &mut ends, |now| {
+            now.conversation_open
+        });
         let mut both = || {
             hears.alive().unwrap();
             thinks.alive().unwrap();
         };
-        until(&mut world, &mut ears, &mut both, |now| {
-            now.conversation_open
-        });
         if hears_again {
             drop(hears);
             let mut again = hearing();
@@ -808,8 +878,11 @@ fn a_talk_is_over_when_the_program_that_owes_its_last_line_begins_again() {
         // Its words are there, and wait for the mind: another hearing is nothing to them.
         let words = serde_json::json!({"line": line, "final": true, "called": {"open": false},
             "start_us": 1, "words": "and then"});
-        lines.publish_json(now, &words).unwrap();
-        until(&mut world, &mut ears, &mut both, |now| {
+        let mut says = || {
+            lines.publish_json(now, &words).unwrap();
+            both();
+        };
+        until(&mut world, &mut ears, &mut says, |now| {
             now.voices_recent == 1
         });
         drop(hears);
@@ -837,7 +910,6 @@ fn no_words_of_any_line_reach_the_snapshot() {
     let mut world = World::new();
     world.heard(&heard(CANARY, false, 1), T0);
     world.heard(&heard(CANARY, true, 1), T0 + S);
-    world.said(&speech(CANARY, true, 1), T0 + 2 * S);
     world.line(&reply(CANARY, 1), T0 + 3 * S);
     world.line(&fixed(CANARY), T0 + 4 * S);
     world.faces(&faces(vec![face(CANARY, true)]), T0 + 4 * S);
@@ -857,10 +929,16 @@ fn a_turn_away_is_no_leaving_for_the_call_it_answered() {
         someone,
         someone_now: Some(someone),
         nobody_s,
+        seen_empty: false,
         by: someone.then_some(pai_msgs::SeenBy::Face),
     };
     let mut world = World::new();
-    world.heard(&heard("hello", true, 1), T0);
+    // Seen saying it: whoever isn't stays by their voice.
+    let seen = HearingLine {
+        face: Some("f1".into()),
+        ..heard("hello", true, 1)
+    };
+    world.heard(&seen, T0);
     world.judged(&judged(1, true), T0);
     world.presence(&presence(true, 0), T0);
     world.presence(&presence(true, 0), T0 + S);

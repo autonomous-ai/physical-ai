@@ -1265,10 +1265,12 @@ fn the_volume_as_a_setting_is_told_as_it_is_now() {
     let running = Running::start(true, 40);
     let set =
         |name: &str, value: &str| running.ask("set_setting", json!({"name": name, "value": value}));
-    let now = |value: u8, was: u8| json!({"name": "volume", "value": value, "was": was});
+    let now = |value: u8, was: u8| json!({"name": "volume", "value": value, "thing": "your volume", "was": was, "now": value});
     assert_eq!(set("volume", "40")["result"]["value"], 40);
     let again = set("volume", "40");
-    assert_eq!(again["result"]["already"], true, "{again}");
+    let mut same = now(40, 40);
+    same["already"] = json!(true);
+    assert_eq!(again["result"], same);
     assert_eq!(set("volume", "mute")["result"], now(0, 40));
     assert_eq!(set("volume", "unmute")["result"], now(40, 0));
     assert_eq!(set("volume", "71")["result"], now(71, 40));
@@ -1277,4 +1279,33 @@ fn the_volume_as_a_setting_is_told_as_it_is_now() {
         assert_eq!(set(name, value)["ok"], false, "{name} {value}");
     }
     assert_eq!(set("volume", "40")["result"]["already"], true);
+}
+
+/// The bedtime skill asks once. A mixer that rises again must come back under
+/// the ceiling without the person having to ask for a change.
+#[test]
+fn the_night_ceiling_holds_without_another_volume_call() {
+    for observe in [false, true] {
+        let (running, _) = Running::outputs(observe, true, false, 80, false);
+        let reply = running.private(json!({
+            "op":"caps_put","cap":restriction("one", WALL, Some(35), Some(24))
+        }));
+        assert_eq!(reply["volume"]["confirmed"], true);
+        let level = || running.control.level.load(Ordering::Acquire);
+        assert_eq!(level(), 35);
+        running.control.level.store(80, Ordering::Release);
+        for second in 1..=3 {
+            running.clock.store(second * 1_000_000, Ordering::Release);
+            // A skill reconciles with caps_get. It doesn't ask for the level or put its cap again.
+            for _ in 0..2 {
+                let reply = running.private(json!({"op":"caps_get"}));
+                assert_eq!(reply["snapshot"]["effective"]["volume_raw_max"], 35);
+            }
+        }
+        assert_eq!(level(), if observe { 35 } else { 80 });
+        assert_eq!(
+            running.control.writes.load(Ordering::Acquire),
+            if observe { 2 } else { 1 }
+        );
+    }
 }

@@ -4,12 +4,12 @@ use crate::{
     body::Glimpse,
     bus_out::ToldNews,
     clips::{self, Clip},
-    moves::{self, Instead, Loaded, MoveTag, Priority, Sent, Source},
+    moves::{self, Instead, MoveTag, Priority, Sent, Source},
 };
 use pai_bus::{Bus, Writer, monotonic_us, service::Server};
 use pai_msgs::{
-    ActProgress, Actor, BodyMoveEnd, BodyMoveReply, BodyMoveRequest, BodyNow, Claim, DrawnMove,
-    GestureState, RobotOutcome, Went,
+    ActProgress, Actor, ArmJoint, ArmSeat, BodyMoveEnd, BodyMoveReply, BodyMoveRequest, BodyNow,
+    Claim, DrawnMove, GestureState, RobotOutcome, SeatReason, StandMotion, Went,
 };
 use serde_json::json;
 use std::{
@@ -17,7 +17,7 @@ use std::{
     io,
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering},
         mpsc,
     },
     thread,
@@ -102,8 +102,58 @@ struct Playing {
     since: AtomicU64,
     /// Since when it sits at rest the way it sits, or 0 while it doesn't.
     sits: AtomicU64,
+    /// The motor loop has begun to take moves.
+    begun: AtomicBool,
+    stand_motion: AtomicU8,
+    /// Joint and reason in one atomic read. The motor loop never waits for the bus.
+    arm_seat: AtomicU8,
 }
 impl Playing {
+    const SEATS: [(&str, &str, bool, ArmJoint, SeatReason); 6] = [
+        (
+            "base_pitch",
+            "hot",
+            true,
+            ArmJoint::Shoulder,
+            SeatReason::HotUntilCool,
+        ),
+        (
+            "base_pitch",
+            "hot",
+            false,
+            ArmJoint::Shoulder,
+            SeatReason::HotUntilHold,
+        ),
+        (
+            "base_pitch",
+            "strained",
+            false,
+            ArmJoint::Shoulder,
+            SeatReason::StrainedUntilHold,
+        ),
+        (
+            "elbow_pitch",
+            "hot",
+            true,
+            ArmJoint::Elbow,
+            SeatReason::HotUntilCool,
+        ),
+        (
+            "elbow_pitch",
+            "hot",
+            false,
+            ArmJoint::Elbow,
+            SeatReason::HotUntilHold,
+        ),
+        (
+            "elbow_pitch",
+            "strained",
+            false,
+            ArmJoint::Elbow,
+            SeatReason::StrainedUntilHold,
+        ),
+    ];
+
     /// No ticket: one is a small count.
     const CALLED: u64 = u64::MAX;
     /// A move that came another way than `body/move`.
@@ -114,11 +164,25 @@ impl Playing {
             key: AtomicU64::new(0),
             since: AtomicU64::new(monotonic_us()),
             sits: AtomicU64::new(0),
+            begun: AtomicBool::new(false),
+            stand_motion: AtomicU8::new(u8::MAX),
+            arm_seat: AtomicU8::new(u8::MAX),
         }
     }
 
     /// From the motor loop alone.
     fn see(&self, glimpse: &Glimpse) {
+        self.stand_motion.store(
+            glimpse.stand_motion.map_or(u8::MAX, |m| m as u8),
+            Ordering::Release,
+        );
+        let seat = glimpse.seated.and_then(|(joint, why)| {
+            Self::SEATS.iter().position(|&(name, kind, rests, ..)| {
+                (joint, why, glimpse.seat_rests) == (name, kind, rests)
+            })
+        });
+        self.arm_seat
+            .store(seat.map_or(u8::MAX, |i| i as u8), Ordering::Release);
         let sits = glimpse.sits && !glimpse.limp;
         if sits != (self.sits.load(Ordering::Acquire) != 0) {
             let since = if sits { monotonic_us() } else { 0 };
@@ -142,6 +206,31 @@ impl Playing {
     fn read(&self) -> (u64, u64) {
         let key = self.key.load(Ordering::Acquire);
         (key, self.since.load(Ordering::Acquire))
+    }
+
+    fn stand_motion(&self) -> Option<StandMotion> {
+        let code = self.stand_motion.load(Ordering::Acquire);
+        [
+            StandMotion::Still,
+            StandMotion::Rising,
+            StandMotion::Folding,
+        ]
+        .into_iter()
+        .find(|&motion| motion as u8 == code)
+    }
+
+    fn arm_seat(&self, previous: Option<ArmSeat>, at: u64) -> Option<ArmSeat> {
+        let &(_, _, _, joint, reason) =
+            Self::SEATS.get(usize::from(self.arm_seat.load(Ordering::Acquire)))?;
+        let since_us = previous
+            .filter(|s| s.joint == joint && s.reason == reason)
+            .map_or(at, |s| s.since_us);
+        Some(ArmSeat {
+            head_hold_us: crate::unseat_in::HOLD_US,
+            joint,
+            reason,
+            since_us,
+        })
     }
 
     fn sits(&self) -> Option<u64> {
@@ -322,12 +411,13 @@ pub type Move = (&'static Clip, Priority, Source);
 const EXPIRED: &str = "expired";
 /// Why an ask is refused, as its reply says it.
 const REFUSED: &str = "refused";
+/// The motor loop hasn't begun: the lamp still folds as it starts, say, and no move would be looked at.
+const NOT_READY: &str = "not_ready";
 /// A drawn move this body can't play; the journal says what is wrong with it.
 const UNPLAYABLE: &str = "unplayable";
 
 fn admitted(
     ask: &BodyMoveRequest,
-    moves: &Loaded,
     sent: &mut Sent,
     ticket: u64,
     now: u64,
@@ -362,14 +452,8 @@ fn admitted(
         None => clips::posture(&ask.r#move)
             .or_else(|| clips::look(&ask.r#move, ask.level))
             .or_else(|| (ask.r#move == "look_at_face").then_some(&clips::FACE_LOOK))
-            .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
             .or_else(|| (ask.r#move == clips::SHIFT.name).then_some(&clips::SHIFT))
-            .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
-            .or_else(|| crate::felt_moves::played(&ask.r#move))
-            .or_else(|| crate::v1_moves::played(&ask.r#move, ask.level))
             .or_else(|| crate::aim_run::marker(&ask.r#move))
-            .or_else(|| clips::named(&ask.r#move))
-            .or_else(|| moves.named(&ask.r#move))
             .ok_or(REFUSED)?,
     };
     if crate::idle::is_move(clip) || clip.name == clips::CALLED.name {
@@ -487,7 +571,7 @@ fn holder(why: &str, by: Option<Source>) -> Option<&'static str> {
     }
 }
 
-/// Why a clip ended and by whom, as `robot/outcome` tells it, from what `body/gesture` says of it:
+/// Why a clip ended and by whom, as `act/progress` tells it, from what `body/gesture` says of it:
 /// for the part whose clip it was, so its own outcome gives the same codes.
 pub fn told_end(why: Option<&str>, by: Option<&str>) -> (&'static str, Option<&'static str>) {
     let why = why.unwrap_or("dropped");
@@ -606,17 +690,13 @@ impl Ledger {
             self.began = glimpse.step;
             self.said = false;
         }
-        // A lean asked through `body/move` is done once it is in: said then,
-        // so the step's next move (`pai-act`) follows over its way back
-        // rather than after it. A whole-arm look likewise, once it is there:
-        // the first picture after that is the one it was asked for. Its own
-        // end is not said again: the ask's slot takes one end (`Slot::finish`).
+        // A whole-arm look is done once it is there, and said then: the first
+        // picture after that is the one it was asked for. Its own end is not
+        // said again: the ask's slot takes one end (`Slot::finish`).
         if let Some(motion) = self.playing
             && motion.ticket.is_some()
             && !self.said
-            && (glimpse.gesture_there
-                || (motion.name == clips::LEAN.name
-                    && glimpse.step.saturating_sub(self.began) >= clips::LEAN_IN_STEPS))
+            && glimpse.gesture_there
         {
             self.said = true;
             emit(End {
@@ -730,7 +810,7 @@ fn peer(exe: &std::path::Path, body: &std::path::Path) -> Option<&'static str> {
 
 /// The virtual lamp's scene clock (`pai-sim scene-clock`): a file the scene
 /// player moves, `MONOTONIC_US WALL_MS`, read at each use, and its boot id.
-/// On a scene only the body's `robot/outcome` follows it (the contract's
+/// On a scene only the body's `act/progress` follows it (the contract's
 /// "On a scene's clock": topics only), so the scene's checks see one clock.
 /// Its door and its claims stay the host's, and so do its pose and joints:
 /// `pai-posture` takes a scene's joints from the scene, not from the real
@@ -795,7 +875,7 @@ impl SceneClock {
     }
 
     /// `bus` on this clock and boot id: what the body publishes on a scene
-    /// (`robot/outcome`), and the clock its topic readers also judge by.
+    /// (`act/progress`), and the clock its topic readers also judge by.
     pub fn bus(&self, bus: Bus) -> Bus {
         let (wall, monotonic) = (Arc::clone(&self.reading), Arc::clone(&self.reading));
         bus.clocks(move || wall.now().1, move || monotonic.now().0)
@@ -803,7 +883,7 @@ impl SceneClock {
     }
 }
 
-/// Where the body's outcomes go: `act/progress` and `robot/outcome`, stamped on the host's
+/// Where the body's outcomes go: `act/progress`, stamped on the host's
 /// clock, or on a scene's ([`SceneClock`]).
 pub struct Outcomes {
     ends: pai_ipc::act_ends::ActEnds,
@@ -851,14 +931,33 @@ impl Outcomes {
         self.ends.tell(value.at_us, value)
     }
 
+    /// `ask` is the body's from here on, until its end is told: before it plays and before the yes.
+    /// Whether its asker still waits for one.
+    fn takes(
+        &self,
+        ask: &BodyMoveRequest,
+        name: &str,
+        now: u64,
+        deadline: std::time::Instant,
+    ) -> bool {
+        let held = pai_msgs::ActHeldAsk {
+            id: ask.id.clone(),
+            cause: ask.cause.clone(),
+            who: Actor::Body,
+            what: named(name),
+            at_us: self.scene.as_ref().map_or(now, |scene| scene.now().0),
+        };
+        self.ends.holds().takes(held, deadline)
+    }
+
     /// The move of `active`, which began to play at `since`: told once for each ask.
     fn started(&mut self, active: &Active, since: u64) {
         let ask = (active.ask.id.as_str(), active.ask.cause.as_deref());
         let at = self.scene.as_ref().map_or(since, |scene| scene.now().0);
         let took_ms = since.saturating_sub(active.start) / 1000;
         let what = named(active.name);
-        let act = ActProgress::started(ask, Actor::Body, what, at, took_ms);
-        if !act.is_some_and(|act| act.check().is_ok() && self.ends.goes_on(&act).is_ok()) {
+        let act = ActProgress::started(ask, pai_msgs::ActSort::Move, what, at, took_ms);
+        if act.check().is_err() || self.ends.goes_on(&act).is_err() {
             eprintln!("pai-body: a move's start can't be said");
         }
     }
@@ -866,10 +965,13 @@ impl Outcomes {
     /// `body/now` at `now` on the host's clock: said on a change, and again each [`BodyNow::EVERY`].
     /// A change keeps the time it was seen at. On a scene, played faster than the host's clock, both
     /// are the scene's: who reads it counts there how long it is good for.
-    fn say_now(&mut self, ask: Option<&str>, key: u64, since: u64, sits: Option<u64>, now: u64) {
+    fn say_now(&mut self, ask: Option<&str>, key: u64, since: u64, plays: &Playing, now: u64) {
         let reflex = (key == Playing::CALLED).then_some(BodyNow::CALLED);
         let other = key == Playing::OTHER;
         let at = self.scene.as_ref().map_or(now, |scene| scene.now().0);
+        let sits = plays.sits();
+        let stand_motion = plays.stand_motion();
+        let arm_seat = plays.arm_seat(self.said.as_ref().and_then(|(said, _)| said.arm_seat), at);
         let sat = self.said.as_ref().and_then(|(said, _)| said.sits_since_us);
         let sits_since_us = match &self.scene {
             Some(_) => sits.map(|_| sat.unwrap_or(at)),
@@ -882,12 +984,16 @@ impl Outcomes {
                     && said.other == other =>
             {
                 if sits_since_us == sat
+                    && arm_seat == said.arm_seat
+                    && stand_motion == said.stand_motion
                     && at.saturating_sub(*told) < BodyNow::EVERY.as_micros() as u64
                 {
                     return;
                 }
                 BodyNow {
                     sits_since_us,
+                    stand_motion,
+                    arm_seat,
                     ..said.clone()
                 }
             }
@@ -897,6 +1003,8 @@ impl Outcomes {
                 other,
                 since_us: self.scene.as_ref().map_or(since, |_| at),
                 sits_since_us,
+                stand_motion,
+                arm_seat,
             },
         };
         if self.now.publish_json(at, &value).is_err() {
@@ -909,12 +1017,7 @@ impl Outcomes {
 impl Door {
     /// `sent` keeps the moves sent whole here, with this lamp's reach: its
     /// own, beside the mood socket's.
-    pub fn open(
-        moves: &Loaded,
-        sent: Sent,
-        simulated: bool,
-        scene: Option<&SceneClock>,
-    ) -> io::Result<Self> {
+    pub fn open(sent: Sent, simulated: bool, scene: Option<&SceneClock>) -> io::Result<Self> {
         let bus = Bus::from_environment()?;
         let outcomes = match scene {
             Some(scene) => Outcomes::on_scene(Bus::from_environment()?, scene)?,
@@ -928,33 +1031,26 @@ impl Door {
             "body",
             if simulated { &callers } else { CALLERS },
         )?;
-        Self::start_with(
-            server,
-            Loaded {
-                moves: moves.moves.clone(),
-                refused: vec![],
-            },
-            sent,
-            simulated,
-            outcomes,
-        )
+        Self::start_with(server, sent, simulated, outcomes)
+    }
+
+    /// As the lamp starts, before its motor loop has begun.
+    #[cfg(test)]
+    pub(crate) fn starting(bus: &Bus, server: Server) -> io::Result<Self> {
+        Self::start_with(server, Sent::within(250), false, Outcomes::on(bus)?)
     }
 
     /// With the product's reach of the base (`--reach 150,15,1,250`).
     #[cfg(test)]
-    pub(crate) fn start(
-        bus: &Bus,
-        server: Server,
-        moves: Loaded,
-        simulated: bool,
-    ) -> io::Result<Self> {
-        let sent = Sent::within_besides(250, &moves);
-        Self::start_with(server, moves, sent, simulated, Outcomes::on(bus)?)
+    pub(crate) fn start(bus: &Bus, server: Server, simulated: bool) -> io::Result<Self> {
+        let sent = Sent::within(250);
+        let door = Self::start_with(server, sent, simulated, Outcomes::on(bus)?)?;
+        door.playing.begun.store(true, Ordering::Release);
+        Ok(door)
     }
 
     pub(crate) fn start_with(
         mut server: Server,
-        moves: Loaded,
         mut sent: Sent,
         simulated: bool,
         outcomes: Outcomes,
@@ -995,6 +1091,8 @@ impl Door {
                             who: Actor::Body,
                             what: named(end.motion.name),
                             outcome: end.outcome,
+                            effect: None,
+                            changes: Vec::new(),
                             why: end.why.map(str::to_owned),
                             by: end.by.map(|s| s.as_str().to_owned()),
                             by_ask,
@@ -1018,6 +1116,8 @@ impl Door {
                         who: Actor::Body,
                         what: named(&ask.r#move),
                         outcome: Went::Dropped,
+                        effect: None,
+                        changes: Vec::new(),
                         why: Some(why.to_owned()),
                         by: None,
                         by_ask: None,
@@ -1112,9 +1212,7 @@ impl Door {
                     // Its end came in before the motor loop's next look: it's over as of now.
                     let over = key != 0 && ask.is_none() && key < Playing::OTHER;
                     let since = if over { now } else { since };
-                    outcomes
-                        .borrow_mut()
-                        .say_now(ask, key, since, plays.sits(), now);
+                    outcomes.borrow_mut().say_now(ask, key, since, &plays, now);
                     let request = match server.recv(Duration::from_millis(4)) {
                         Ok(Some(r)) => r,
                         Ok(None) => continue,
@@ -1173,6 +1271,9 @@ impl Door {
                             {
                                 return Err(REFUSED);
                             }
+                            if !plays.begun.load(Ordering::Acquire) {
+                                return Err(NOT_READY);
+                            }
                             // Known from here on: the same id again is no new ask. A renewal is part
                             // of its first ask, and has no end of its own.
                             if ask.renews.is_none() {
@@ -1196,7 +1297,7 @@ impl Door {
                             if !open {
                                 return Err(REFUSED);
                             }
-                            let mut motion = admitted(&ask, &moves, &mut sent, ticket, now, unit)?;
+                            let mut motion = admitted(&ask, &mut sent, ticket, now, unit)?;
                             if let Some(first) = &ask.renews {
                                 let Some((&key, act)) =
                                     accepted.iter_mut().find(|(_, a)| a.ask.id == *first)
@@ -1231,7 +1332,13 @@ impl Door {
                                     .until
                                     .store(ask.claim.until_us, Ordering::Release);
                                 deadlines[index].owner.store(key, Ordering::Release);
-                                if send.try_send(motion).is_err() {
+                                let in_time = outcomes.borrow().takes(
+                                    &ask,
+                                    motion.0.name,
+                                    now,
+                                    request.deadline,
+                                );
+                                if !in_time || send.try_send(motion).is_err() {
                                     deadlines[index].finish(key);
                                     return Err(REFUSED);
                                 }
@@ -1310,7 +1417,9 @@ impl Door {
     pub fn deadlines(&self) -> Deadlines {
         Deadlines::read(&self.slots)
     }
+    /// The next move, for the motor loop, which asks in each of its steps: from the first on the door is open.
     pub fn take(&self) -> Option<Move> {
+        self.playing.begun.store(true, Ordering::Release);
         for motion in self.asks.try_iter().take(LIMIT) {
             let key = motion.2.claim?.ticket;
             if self.slots[slot(key)].owner.load(Ordering::Acquire) == key {
@@ -1381,15 +1490,15 @@ mod simulated_tests {
         let scene = SceneClock::new(&file, "pai-sim-scene").unwrap();
         let mut outcomes = Outcomes::on_scene(Bus::new(root.join("b")).unwrap(), &scene).unwrap();
         let reader = scene.bus(Bus::new(root.join("b")).unwrap());
-        let mut told = reader
-            .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
-            .unwrap();
+        let mut told = pai_ipc::act_ends::ends(&reader, "t").unwrap();
         let mut value = RobotOutcome {
             ask: "body-1-1".into(),
             cause: None,
             who: Actor::Body,
             what: "move.company-lean".into(),
             outcome: pai_msgs::Went::Did,
+            effect: None,
+            changes: Vec::new(),
             why: None,
             by: None,
             by_ask: None,
@@ -1430,8 +1539,9 @@ mod simulated_tests {
             .subscribe_typed(BodyNow::TOPIC, "t", BodyNow::TYPE)
             .unwrap();
         // The host's clock goes on a tenth of a second between two looks.
+        let plays = Playing::new();
         let mut said = |now: u64| {
-            outcomes.say_now(Some("a"), 1, 1, None, now);
+            outcomes.say_now(Some("a"), 1, 1, &plays, now);
             let message = heard.recv(Duration::from_millis(100)).unwrap();
             message.map(|message| message.header.at_us)
         };
@@ -1439,7 +1549,65 @@ mod simulated_tests {
         assert_eq!(said(200_000), None, "the scene stands still");
         at(6_000_000);
         assert_eq!(said(300_000), Some(6_000_000));
+        // A rise reported before the next heartbeat leaves the act's age alone.
+        at(6_100_000);
+        plays.see(&Glimpse {
+            stand_motion: Some(StandMotion::Rising),
+            ..Glimpse::default()
+        });
+        outcomes.say_now(Some("a"), 1, 1, &plays, 400_000);
+        let message = heard.recv(Duration::from_secs(3)).unwrap().unwrap();
+        let now = message.parse::<BodyNow>().unwrap();
+        assert_eq!(now.ask.as_deref(), Some("a"));
+        assert_eq!(now.since_us, 5_000_000);
+        assert_eq!(now.stand_motion, Some(StandMotion::Rising));
+
+        // A seat goes out at once, keeps its start across a heartbeat and
+        // a different movement, and disappears as soon as the guard lifts.
+        for (time, key, seated) in [
+            (6_200_000, 1, true),
+            (7_200_000, 1, true),
+            (7_300_000, 0, true),
+            (7_400_000, 0, false),
+        ] {
+            at(time);
+            plays.see(&Glimpse {
+                seated: seated.then_some(("base_pitch", "hot")),
+                seat_rests: seated,
+                ..Glimpse::default()
+            });
+            outcomes.say_now((key == 1).then_some("a"), key, 1, &plays, time);
+            let message = heard.recv(Duration::from_secs(3)).unwrap().unwrap();
+            let body = message.parse::<BodyNow>().unwrap();
+            assert_eq!(
+                body.arm_seat,
+                seated.then_some(ArmSeat {
+                    since_us: 6_200_000,
+                    head_hold_us: crate::unseat_in::HOLD_US,
+                    joint: ArmJoint::Shoulder,
+                    reason: SeatReason::HotUntilCool
+                })
+            );
+        }
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_stand_can_change_while_the_same_thing_plays() {
+        let plays = Playing::new();
+        assert_eq!(plays.stand_motion(), None);
+        for stand_motion in [
+            Some(StandMotion::Rising),
+            Some(StandMotion::Still),
+            Some(StandMotion::Folding),
+            None,
+        ] {
+            plays.see(&Glimpse {
+                stand_motion,
+                ..Glimpse::default()
+            });
+            assert_eq!(plays.stand_motion(), stand_motion);
+        }
     }
 
     /// A scene's clock goes with pai-sim's PTY, on Linux (`/dev/pts/N`) and on
@@ -1565,7 +1733,7 @@ mod person_tests {
                 until_us: 2_000_000,
             },
             renews: None,
-            r#move: "nod".into(),
+            r#move: "look_up".into(),
             drawn: None,
             asked_at_us: None,
             said_us: None,
@@ -1574,17 +1742,17 @@ mod person_tests {
             from: None,
         };
         let taken = |unit: &str, ask: &BodyMoveRequest| {
-            let (moves, mut sent) = (Loaded::default(), Sent::default());
-            admitted(ask, &moves, &mut sent, 1, 1_000_000, Some(unit))
+            let mut sent = Sent::default();
+            admitted(ask, &mut sent, 1, 1_000_000, Some(unit))
                 .map(|(clip, priority, _)| (clip.name, priority))
         };
         let person = ask(Priority::Person, Some("line-7"));
         let unit = "pai-act.service";
-        assert_eq!(taken(unit, &person), Ok(("nod", Priority::Person)));
+        assert_eq!(taken(unit, &person), Ok(("look_up", Priority::Person)));
         assert_eq!(taken(unit, &ask(Priority::Person, None)), Err(REFUSED));
         assert_eq!(
             taken(unit, &ask(Priority::Skill, Some("s1"))),
-            Ok(("nod", Priority::Skill))
+            Ok(("look_up", Priority::Skill))
         );
         assert_eq!(taken("pai-mind.service", &person), Err(REFUSED));
         for own in [&person, &ask(Priority::Skill, Some("s1"))] {

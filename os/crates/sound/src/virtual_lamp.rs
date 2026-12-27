@@ -196,6 +196,7 @@ mod tests {
                     asked = true;
                     for from in (0..words.len()).step_by(2_400) {
                         let header = SpeakerPlay {
+                            before: None,
                             of: Some("a".into()),
                             from: from as u64,
                             last: from + 2_400 == words.len(),

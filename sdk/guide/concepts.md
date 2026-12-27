@@ -253,7 +253,8 @@ It can't tell you about real sensing, motion or timing: try those on a lamp. Mor
 [what is in it](../../os/crates/sim/README.md#without-a-build-or-docker).
 
 For a local test, use `pai robot new lamp my-lamp` and select your virtual lamp
-with `pai robot use my-lamp`. Check the target before publishing simulated inputs.
+with `pai robot use my-lamp`. A real lamp refuses these simulated inputs: there only the lamp
+itself says what it hears and sees, and a program publishes under names of its own, as `my/event`.
 
 ```sh
 pai topic pub room/presence '{"someone": false, "nobody_s": 90}'

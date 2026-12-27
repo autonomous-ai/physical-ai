@@ -275,6 +275,7 @@ mod tests {
                     for from in [at, at + 480, at + 960] {
                         if from < words.len() {
                             let play = SpeakerPlay {
+                                before: None,
                                 of: Some("a".into()),
                                 from: from as u64,
                                 last: from + 480 == words.len(),
