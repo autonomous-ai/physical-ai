@@ -32,10 +32,14 @@ Hai loại tải là của chính thân đèn, không bao giờ là tay người
   `body/hand` nói vậy, và đèn đứng yên hai giây rồi mới êm về chỗ. Gặp vật gì trên đường về, nó lại chờ; gặp lại
   đúng chỗ cũ mà không ai dịch nó đi thì đó là một đồ vật, không phải bàn tay, và đèn ngồi xuống, tránh xa nó. Tải của một bàn tay mất đi khi đèn thôi đẩy. Nếu sáu bước sau
   tải vẫn còn dù không đẩy vào gì, đó là trọng lượng của chính nó, và nó ngồi xuống như trước.
-- **Tay đèn bị giữ khi đang hạ xuống.** Dù gập vì lý do gì, đích của tay đèn chờ tay đèn khi đã đi trước quá `Standing::TRACKING`
-  (160 bước đếm, 14 độ; nửa giây sau một động tác là `GESTURE_ARM_TRACKING`, 260, như khi xét "lệch"). Trước đây đích cứ đi theo đồng hồ của nó, vượt tới 47 độ, và khi được thả tay đèn nhảy 35 độ trong nửa
-  giây. Phần còn chậm (nhiều nhất 14 độ) nó vẫn đi bù ngay. Nó chờ theo đích đã muốn, không theo đích ghi lần cuối, và trong
-  lúc đó quy tắc chống kẹt không chen vào. Hai giây sau mà vẫn bị giữ thì lượt chạy kết thúc.
+- **Tay đèn bị giữ khi đang hạ xuống.** Dù gập vì lý do gì, với `--give-way` tay đèn nhường khi có gì giữ nó (`HeldOnItsWay`). Bị giữ là:
+  quá giới hạn tải sáu bước liền; hoặc chậm sáu độ (72 bước đếm) mà không xoay trong một phần mười giây dù đích vẫn đi tiếp; hoặc chậm quá
+  `Standing::TRACKING` (160 bước đếm, 14 độ; 260 trong nửa giây sau một động tác). Khi đó cả hai khớp dừng ngay tại chỗ, tự đỡ trọng lượng của mình,
+  và đi theo nếu bàn tay dịch nó. Cứ hai giây tay đèn dò đường đi tiếp, mỗi bước một đơn vị đếm, lúc đầu chỉ đi trước mình một độ, mỗi lần thử thêm một
+  độ, nhiều nhất là 14 độ: nhờ vậy khớp cứng cũng hạ xuống được. Khi bàn tay đã rời đi, nó trở lại đường cũ và gập như thường. Lượt chạy vẫn tiếp tục:
+  trước đây nó kết thúc sau hai giây và thả tay đèn đang giơ ngay trong bàn tay đó. Khớp có số đọc bị nhảy thì không phải do bàn tay
+  (`arm_came`). Tải vẫn còn khi nó không đẩy vào gì là trọng lượng của chính nó, và đèn ngồi xuống như dưới đây. Khi chương trình đang bị dừng
+  (`leaving`), tay đèn bị giữ vẫn kết thúc lượt chạy sau hai giây.
 - **Tải do đế và trục nghiêng (roll) tự xoay, và do nâng đầu đèn.** Động cơ chạy càng nhanh thì càng tốn lực, nên mỗi đơn vị (count) một giây mà
   khớp thật sự xoay về phía đích được trừ 0,25 trước khi xét tải (`left_over`, `TURNING_COST`). Với trục gật (pitch) chỉ trừ khi
   đi lên, ngược với trọng lượng của đầu đèn. Tính theo tốc độ thật, không theo tốc độ

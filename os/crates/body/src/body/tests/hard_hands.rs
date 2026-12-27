@@ -1136,7 +1136,7 @@ fn held_as_it_folds(
     (load, below, slow): (u16, bool, u8),
 ) -> (f32, f32, Stop, f32) {
     let ms = Duration::from_millis;
-    let (mut lamp, mut clock) = folded(Duration::from_secs(24));
+    let (mut lamp, mut clock) = folded(Duration::from_secs(30));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
     let up = Standing::new(
@@ -1186,7 +1186,7 @@ fn held_as_it_folds(
             if now >= held && now < held + ms(long) {
                 ahead = ahead.max((goal - is).abs());
             }
-            if now >= held + ms(long) && now < ms(23_500) {
+            if now >= held + ms(long) && now < ms(29_500) {
                 let_go.push(is);
                 let before = let_go[let_go.len().saturating_sub(25)];
                 ran = ran.max((before - is).abs());
@@ -1194,7 +1194,134 @@ fn held_as_it_folds(
             }
         },
     );
+    assert!(
+        report.retreats.is_empty(),
+        "{arm} {long}: {:?}",
+        report.retreats
+    );
     (ahead, ran, report.stop, ends)
+}
+
+/// What holds the arm on its way down, for the rule alone: a hand that is there or not, and moves it or not.
+#[test]
+fn a_held_arm_goes_along_with_the_hand_and_never_ahead_of_it() {
+    let wanted = [2_000, 2_000];
+    let mut held = HeldOnItsWay::new([2_600, 2_500]);
+    let mut is = [2_600u16, 2_500u16];
+    let mut goals = [2_600u16, 2_500u16];
+    for step in 0..6_000u32 {
+        // Up and down with the hand for a minute; then it is gone, and the arm goes where its goal is, a little behind.
+        match step {
+            0..3_000 => is[0] = (2_600.0 + 120.0 * (step as f32 / 90.0).sin()) as u16,
+            _ => is = std::array::from_fn(|index| goals[index].saturating_add(4)),
+        }
+        let there;
+        let was = goals;
+        (goals, there) = held.step(wanted, is);
+        for index in 0..2 {
+            let ahead = is[index].abs_diff(goals[index]);
+            assert!(
+                ahead <= HeldOnItsWay::BEHIND + HAND_MOVED,
+                "{step}: {ahead}"
+            );
+            // By itself it goes a count at a time, down alone.
+            let own = was[index].saturating_sub(goals[index]);
+            assert!(step < 3_000 || own <= 1 + 4, "{step}: {own}");
+        }
+        if there {
+            assert!(step > 3_000, "there with a hand on it");
+            return;
+        }
+    }
+    panic!("never there: {goals:?}");
+}
+
+/// A joint so stiff that it turns only once its goal is far off is no hand: it comes down all the same. And a hand that stays
+/// is never pushed by more than before.
+#[test]
+fn a_stiff_arm_still_comes_down() {
+    for stiff in [20u16, 60, 120] {
+        let (mut goals, mut is) = ([2_600u16; 2], [2_600u16; 2]);
+        let mut held = HeldOnItsWay::new(is);
+        let took = (0..6_000).find(|_| {
+            let there;
+            (goals, there) = held.step([2_400; 2], is);
+            if is[0] - goals[0].min(is[0]) >= stiff {
+                is[0] = goals[0] + stiff - 10;
+            }
+            is[1] = goals[1];
+            there
+        });
+        assert!(took.is_some(), "{stiff}: stays up at {is:?}");
+    }
+    let mut held = HeldOnItsWay::new([2_600; 2]);
+    for _ in 0..30_000 {
+        let (goals, _) = held.step([2_000; 2], [2_600; 2]);
+        assert!(2_600 - goals[0] <= Standing::TRACKING);
+    }
+}
+
+/// Somebody calls it while a hand holds it: it doesn't push up at the hand's place either, and stands once that is gone.
+#[test]
+fn a_lamp_called_while_it_is_held_stands_up_once_the_hand_is_gone() {
+    for arm in 0..2 {
+        for long in [1_500, 3_500] {
+            let went = held_then_called(arm, long);
+            assert!(went.0 <= 8.0, "stands {went:?}");
+            assert_eq!(went.1, Stop::Cancelled, "{arm} {long}");
+        }
+    }
+}
+
+/// Held at 12.5 s on its way down for `long`, called half a second later: how far from its pose at the end, and how it ended.
+fn held_then_called(arm: usize, long: u64) -> (f32, Stop) {
+    let ms = Duration::from_millis;
+    let (mut lamp, mut clock) = folded(Duration::from_secs(30));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let up = Standing::new(
+        [2_050, 2_047],
+        [1_900, 2_044, 2_015, 2_650, 2_600],
+        100,
+        4,
+        60,
+        [560; 2],
+    )
+    .unwrap();
+    let pose = f32::from(up.pose[3 + arm]);
+    let held = ms(12_500);
+    lamp.floor = Some((1 + arm, pose - 60.0, 600));
+    (lamp.floor_from, lamp.floor_until) = (held, Some(held + ms(long)));
+    lamp.over = Some((1 + arm, pose - 52.0, 600, held, held + ms(long)));
+    let (time, now) = (clock.time.clone(), clock.time.clone());
+    let mut off = f32::MAX;
+    let report = run_arbitrated(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            give_way: Some(GiveWay::Return),
+            force: Some(600),
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(up),
+        None,
+        || Some((Mood::Listening, 0)),
+        move || {
+            let at = time.get();
+            let asked = Asked {
+                asleep: at >= ms(11_500) && at < held + ms(500),
+                ..Asked::default()
+            };
+            (asked, Priority::Person)
+        },
+        |glimpse| {
+            if now.get() < ms(29_500) {
+                off = (f32::from(glimpse.arm_positions[arm]) - pose).abs();
+            }
+        },
+    );
+    (off, report.stop)
 }
 
 /// A firm one from both sides, one from below alone, one too soft to be over the arm's load bound, and each on a slower way.
@@ -1220,29 +1347,24 @@ fn how_an_arm_held_as_it_folds_went() {
     }
 }
 
-/// Held from both sides on its way down, its goal waits for it as soon as the arm isn't where it should be. It ran up to 47
-/// degrees ahead, and let go, the arm jumped 35 of them in half a second (the laptop team's hand, #13006). It still has what it
-/// may be behind to make up, 14 degrees. One that is held for good ends the run, as before.
+/// Held on its way down, it stops pushing where it is and carries itself, for as long as the hand is there, and then goes on
+/// down hardly faster than anywhere on its way. Its goal ran up to 47 degrees ahead, and let go, the arm jumped 35 of them in half
+/// a second; and held for good, the run ended and let the arm go in that hand (the laptop team's holds, #13006).
 #[test]
-fn an_arm_held_as_it_folds_is_not_left_behind_by_its_goal() {
+fn an_arm_held_as_it_folds_gives_way_and_is_never_let_go() {
     for hand in HANDS_ON_ITS_WAY {
         for arm in 0..2 {
             // Hardly held at all, it goes as fast as anywhere on its way.
             let (_, own_pace, ..) = held_as_it_folds(arm, 40, hand);
-            let behind = f32::from(Standing::TRACKING) + 6.0;
-            for long in [1_000, 1_800] {
+            for long in [1_000, 1_800, 3_000, 5_000] {
                 let went = held_as_it_folds(arm, long, hand);
                 let (ahead, ran, stop, ends) = &went;
                 let went = format!("{hand:?} {arm} {long}, by itself {own_pace}: {went:?}");
-                assert!(*ahead <= behind, "{went}");
-                assert!(*ran <= own_pace + behind, "{went}");
+                assert!(*ahead <= f32::from(HeldOnItsWay::BEHIND) + 6.0, "{went}");
+                // What it is behind by then it makes up: seven degrees at most, however soft the hand.
+                assert!(*ran <= own_pace + ahead.min(80.0), "{went}");
                 assert_eq!((stop, *ends), (&Stop::Cancelled, 0.0), "{went}");
             }
-            let went = held_as_it_folds(arm, 5_000, hand);
-            assert!(
-                matches!(went.2, Stop::Tracking { .. } | Stop::Load { .. }),
-                "{hand:?} {arm}: {went:?}"
-            );
         }
     }
 }

@@ -1284,12 +1284,16 @@ A hand's load goes with the push. What still loads the joint six steps later, wh
 and then it sits down as below (`an_arm_that_meets_a_hand_stops_and_does_not_sit_down`,
 `an_arm_that_strains_in_a_move_still_sits_down`).
 
-On its way down, whatever it folds for, the arm's goal waits for the arm once it is more than `Standing::TRACKING` ahead of
-it (160 counts, 14 degrees; `GESTURE_ARM_TRACKING`, 260, for half a second after a move, as for "astray"). It went on by its own clock, 47 degrees ahead of an arm that was held, which jumped 35 of them in
-half a second as it was let go. What a held arm may still be behind it makes up at once. It waits by what was wanted of it, not by
-the goal last written, and the rule against stalling stays out meanwhile: that one writes an arm that pushes at something where it
-is, and the way went on under it. An arm still held two seconds later ends the run
-(`an_arm_held_as_it_folds_is_not_left_behind_by_its_goal`).
+On its way down, whatever it folds for, an arm that something holds gives way under `--give-way` (`HeldOnItsWay`). Held is
+one over its load bound for six steps; one six degrees behind (72 counts) that hasn't turned for a tenth of a second while its
+goal went on; and any that is more than `Standing::TRACKING` behind (160 counts, 14 degrees; 260 for half a second after a move).
+Both joints then stop where they are and carry themselves, and go along if the hand moves them. Every two seconds the arm
+feels its way on, a count a step and at first one degree ahead of itself, a degree more at each try, up to those 14: so a
+stiff joint comes down too. Once the hand is gone it is back on its way and folds as before. The run goes on: it ended
+after two seconds and let the arm go, up, in that hand. A joint whose reading jumped is in no hand (`arm_came`). What loads
+it still while it pushes at nothing is its own weight, and it sits down as below. As it is stopped (`leaving`) a held arm
+still ends the run after two seconds (`an_arm_held_as_it_folds_gives_way_and_is_never_let_go`,
+`a_stiff_arm_still_comes_down`).
 
 A shoulder or an elbow that reads over its load bound (`--arm-load`, 950
 and 950 without it) for six steps, is more than 160 counts from its goal for
