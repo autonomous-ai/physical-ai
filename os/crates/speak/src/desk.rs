@@ -369,8 +369,8 @@ impl Desk {
         self.called.clear();
     }
 
-    /// Something the mind said of a line was lost on the way: it may have been that a call was for nobody here, and it says
-    /// that once. What isn't settled by then and still counts comes with its own verdict.
+    /// Something the mind said of a line was lost on the way, or it is another mind than before: it may have been that a call
+    /// was for nobody here, and that is said once. What isn't settled by then and still counts comes with its own verdict.
     pub fn missed_a_verdict(&mut self) {
         self.called.clear();
     }

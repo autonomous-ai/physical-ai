@@ -1294,3 +1294,74 @@ fn a_verdict_lost_on_the_bus_holds_only_up_to_the_next() {
     );
     assert_eq!(*lamp.heard.lock().unwrap(), [2, 4]);
 }
+
+/// The mind begins again so quickly that nobody misses it, between a call and its last word on it. The new one doesn't know
+/// that call. With its first word on another line the lamp goes on (the laptop team on #13006, 27 Dec).
+#[test]
+fn a_call_that_another_mind_knows_nothing_of_holds_only_up_to_its_first_word() {
+    let verdict = |line: &str, open: bool, settled: bool| -> CallVerdict {
+        serde_json::from_value(json!({"line": line,
+            "called": {"open": open, "why": open.then_some("name")}, "waited_ms": 0, "at_us": 1, "settled": settled}))
+        .unwrap()
+    };
+    let mut lamp = Lamp::new();
+    let bus = lamp.bus.clone();
+    let mind = || {
+        let verdicts =
+            bus.publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "mind");
+        let mut decisions = bus
+            .publisher_declared(MindDecision::TOPIC, &MindDecision::declaration(), "mind")
+            .unwrap();
+        decisions.alive().unwrap();
+        (verdicts.unwrap(), decisions)
+    };
+    let mut turns =
+        (bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear")).unwrap();
+    let mut first = mind();
+    // Until the voice has seen the mind.
+    thread::sleep(Duration::from_millis(1_200));
+    lamp.goal(
+        "c-1",
+        talk(1, "One two three. Four five.", json!({"ended": "whole"})),
+    )
+    .unwrap();
+    lamp.soon(|heard| heard.contains(&2));
+    let mut says = |line: &str, state, words| {
+        let turn = HearingTurn {
+            line: line.to_owned(),
+            state,
+            since_us: 1,
+            request: None,
+            words,
+        };
+        turns.publish_json(monotonic_us(), &turn).unwrap();
+        thread::sleep(Duration::from_millis(60));
+    };
+    says("l-2", TurnState::Speaking, None);
+    (first.0)
+        .publish_json(monotonic_us(), &verdict("l-2", true, false))
+        .unwrap();
+    says("l-2", TurnState::Ended, Some(true));
+    drop(first);
+    let mut other = mind();
+    says("l-3", TurnState::Speaking, None);
+    says("l-3", TurnState::Ended, Some(true));
+    let waits = lamp.outcomes.recv(Duration::from_millis(300)).unwrap();
+    assert!(
+        waits.is_none(),
+        "it doesn't talk over a call nobody has judged"
+    );
+    (other.0)
+        .publish_json(monotonic_us(), &verdict("l-3", false, true))
+        .unwrap();
+    // Both stay there, and so nobody lets go of the call because the mind or the hearing is missed.
+    let (mut end, began) = (None, Instant::now());
+    while end.is_none() && began.elapsed() < Duration::from_secs(8) {
+        other.1.alive().unwrap();
+        says("l-3", TurnState::Ended, Some(true));
+        end = lamp.outcomes.recv(Duration::from_millis(40)).unwrap();
+    }
+    let end: RobotOutcome = end.expect("it goes on").parse().unwrap();
+    assert_eq!(end.outcome, pai_msgs::Went::Did);
+    assert_eq!(*lamp.heard.lock().unwrap(), [2, 4]);
+}
