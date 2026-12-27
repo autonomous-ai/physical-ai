@@ -13519,6 +13519,82 @@ async fn the_question_of_the_rest_is_waited_for_and_may_fail() {
     assert_eq!(came.concat().trim(), "Then a ship came.");
 }
 
+/// Two answers were cut. Both rests are asked of at once, however long the newer one's answer takes: a line waits no longer
+/// for two than for one. The older is said once the newer is known not to be wanted.
+#[tokio::test]
+async fn every_rest_is_asked_of_at_once_and_the_newest_that_is_wanted_is_said() {
+    for (newer, said) in [
+        (["no", "no"], "Then a ship came."),
+        (["yes", "no"], "And it's sunny."),
+    ] {
+        let (mind, _, _, _) = acting(
+            vec![
+                Turn::says(&["Once upon a time. ", "Then a ship came."]),
+                Turn::says(&["It's ten. ", "And it's sunny."]),
+                Turn::says(&["Yes!"]).ending(End::Hang),
+                Turn::says(&["Yes!"]).ending(End::Hang),
+            ],
+            Stage::default(),
+        );
+        let late = |word: &str| Turn::says(&["", word]).every(Duration::from_millis(150));
+        let thinks = Scripted::new(vec![
+            Turn::says(&["no"]),
+            Turn::says(&["no"]),
+            late(newer[0]),
+            late(newer[1]),
+            Turn::says(&["yes"]),
+            Turn::says(&["no"]),
+        ]);
+        mind.thinks_first_with(thinks.clone());
+        let over = |id: &str, words: &str, of: &str, heard: u32| Line {
+            cut: Some(CutHeard {
+                line: of.into(),
+                heard,
+                unheard: false,
+            }),
+            ..line(id, words)
+        };
+        hear(&mind, line("l-1", "tell me a story")).await;
+        hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
+        assert_eq!(thinks.asked().len(), 2);
+        let next = || over("l-3", "go on", "l-2", 9);
+        mind.begin(next(), &tokio::runtime::Handle::current());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(thinks.asked().len(), 6, "with none of the newer answered");
+        let (_, came) = hear(&mind, next()).await;
+        assert_eq!(came.concat().trim(), said, "{newer:?}");
+        assert_eq!(thinks.asked().len(), 6, "{newer:?}");
+    }
+}
+
+/// A sign-in's code that was cut in the middle isn't asked of, nor said again by itself: the talk has a tool for it.
+#[tokio::test]
+async fn the_rest_of_a_code_is_never_asked_of() {
+    let (mind, _, _, _) = acting(
+        vec![
+            Turn::says(&["Type 1 2 3 4, ", "then 5 6 7 8."]),
+            Turn::says(&["Here it is again."]),
+        ],
+        Stage::default(),
+    );
+    let thinks = Scripted::new(vec![Turn::says(&["yes"]), Turn::says(&["no"])]);
+    mind.thinks_first_with(thinks.clone());
+    let (decision, _) = hear(&mind, line("l-1", "sign me in")).await;
+    mind.keep_untold(crate::sign_in::Secret::Code, [decision.id]);
+    let over = Line {
+        cut: Some(CutHeard {
+            line: "l-1".into(),
+            heard: 13,
+            unheard: false,
+        }),
+        ..line("l-2", "go on")
+    };
+    let (_, came) = hear(&mind, over).await;
+    assert_eq!(came.concat().trim(), "Here it is again.");
+    assert_eq!(thinks.asked().len(), 0);
+    assert!(mind.held.rests().is_empty());
+}
+
 /// It goes out at a pause in the line, beside the talk begun there, and once: the settled line has the same words over the
 /// same rest. With other words it is asked again.
 #[tokio::test]

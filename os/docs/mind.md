@@ -134,8 +134,8 @@ no stop: the person may want the rest.
   follows, and the mind says it behind that answer. So the rest has one teller: the talk, given its words, told them as well in 14 of 39
   lines. "No", no answer, or a
   question of the lamp's own that waits for their yes: the rest stays for the next line. Only the line right after the cut is given
-  the words; each one after it is told that a rest is still kept. Two rests are asked of one after the other, the newer first, and a
-  newer line ends the question. The rest of a sign-in's code is for the next line only: after it the tool gives the code again.
+  the words; each one after it is told that a rest is still kept. All that are kept are asked of at once and the newest with a yes is said, so a line waits no longer for seven than for one. A
+  newer line ends the question. The rest of a sign-in's code is never asked of nor said: its tool gives the code again.
 - **The rest waits while somebody is there who came in since,** as nobody can tell which words are private: it isn't asked of, and
   the talk is told that it waits, without its words. It is looked at once more right before the rest is said. Where everybody may
   hear everything (`PAI_PRIVATE_ROOM`) it doesn't wait.

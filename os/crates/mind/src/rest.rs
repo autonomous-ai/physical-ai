@@ -16,8 +16,10 @@
 //! - **Nothing of the talk is said or done before they are answered.** They go out at a pause in the line, as the talk does.
 //!   In 19 of 40 the talk was whole first; taken for a "no", that left them without what they wanted. They end as every
 //!   question does: answered, or failed as its service goes silent, and then the talk's answer is said.
-//! - **One rest at a time.** Of two the newer one is asked of first, and the older only after its "no". It ends with its
-//!   answer: a newer line, or a stop, leaves nothing running that nobody reads.
+//! - **All that are kept are asked of at once,** and the newest with a yes is said: somebody who asks one thing after
+//!   another over its answers waits as long at the seventh as at the first. It ends with its answer: a newer line, or a
+//!   stop, leaves nothing running that nobody reads.
+//! - **Not of words that no line after them is told,** a sign-in's code: the talk gives it again by its own tool.
 //! - **Not before somebody who came in since:** nobody can tell which words are private. It is looked at as they are
 //!   asked, and once more right before the rest is said.
 //! - **Not behind a question of the lamp's own** that waits for their yes, or a story would stand between the two.
@@ -31,7 +33,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
-use tokio::task::JoinHandle;
+use tokio::task::{JoinHandle, JoinSet};
 
 /// Whether they want the rest.
 const WANTED: &str = include_str!("rest.md");
@@ -219,6 +221,30 @@ async fn wanted_of(model: &dyn Model, rest: &Rest, words: &str) -> Option<Wants>
     }
 }
 
+/// The newest of `rests` that `words` want, which come newest first and are asked of side by side: known once each newer
+/// one is answered. Dropped, none is asked any more.
+async fn newest_wanted(
+    model: Arc<dyn Model>,
+    mut rests: Vec<Rest>,
+    words: String,
+) -> Option<(Rest, Wants)> {
+    let mut asked = JoinSet::new();
+    for (at, rest) in rests.iter().cloned().enumerate() {
+        let (model, words) = (Arc::clone(&model), words.clone());
+        asked.spawn(async move { (at, wanted_of(model.as_ref(), &rest, &words).await) });
+    }
+    let mut answers = vec![None; rests.len()];
+    while let Some(Ok((at, wants))) = asked.join_next().await {
+        answers[at] = Some(wants);
+        let refused = answers.iter().take_while(|one| **one == Some(None));
+        let newest = refused.count();
+        if let Some(Some(Some(wants))) = answers.get(newest) {
+            return Some((rests.swap_remove(newest), *wants));
+        }
+    }
+    None
+}
+
 impl Mind {
     /// Asks whether `line` leaves them wanting one of `rests`; none where nothing is kept for them, for a program's note
     /// and for a care turn. It goes out at a pause in the line already, beside the talk that is begun there.
@@ -228,15 +254,15 @@ impl Mind {
         }
         let model = Arc::clone(self.thinks_first.get()?);
         let words = line.said().theirs().words();
-        let (of, said) = (rests.clone(), words.clone());
-        let task = tokio::spawn(async move {
-            for rest in of.into_iter().rev() {
-                if let Some(wants) = wanted_of(model.as_ref(), &rest, &said).await {
-                    return Some((rest, wants));
-                }
-            }
-            None
-        });
+        let of = rests.iter().rev();
+        let of: Vec<Rest> = of
+            .filter(|rest| self.untold([&rest.decision]).is_none())
+            .cloned()
+            .collect();
+        if of.is_empty() {
+            return None;
+        }
+        let task = tokio::spawn(newest_wanted(model, of, words.clone()));
         Some(Asking { rests, words, task })
     }
 
