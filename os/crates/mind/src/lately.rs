@@ -1322,6 +1322,17 @@ mod tests {
                 None,
                 "not done (away)",
             ),
+            // Nobody answered for it, and the list of work has it by now: how it stands there is so.
+            (
+                json!({"ok": false, "state": "failed", "why": "no_answer"}),
+                Some("under way"),
+                "under way",
+            ),
+            (
+                json!({"ok": false, "state": "failed", "why": "no_answer"}),
+                None,
+                "not done (no_answer)",
+            ),
             (json!({}), None, "not done"),
         ] {
             let job = deed(crate::tasks::START_TASK, json!({}), answer);
