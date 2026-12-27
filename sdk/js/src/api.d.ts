@@ -15,7 +15,7 @@ export declare const topics: {
   readonly act_now: Topic<"act/now", ActNow>;
   /** How one of the lamp's own acts goes, by the part that does it: `id`, `status` (`waits` from `pai-act` alone, `started`, `done`, `failed`, `stopped`), `kind` (`speech`, `move`, `light`, `timer`, `se`… */
   readonly act_progress: Topic<"act/progress", ActProgress>;
-  /** What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a… */
+  /** What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `asked_by` (who asked for it, where a person did), `from`, `kind`, `turn` (… */
   readonly act_turns: Topic<"act/turns", ActTurn>;
   /** Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail. */
   readonly actions_coverage: Topic<"actions/coverage", ActionCoverage>;
@@ -520,7 +520,7 @@ export type ActSort = "speech" | "move" | "light" | "timer" | "setting" | "skill
 export type ActStatus = "waits" | "started" | "done" | "failed" | "stopped";
 
 /** What became of one asked act (`act/turns`), for the Stream screen and the live watch: ids and codes, never words. */
-export type ActTurn = { id: string; cause?: string | null; from: ActFrom; kind: ActionKind; turn: string; why?: string | null; at_us: number };
+export type ActTurn = { id: string; cause?: string | null; asked_by?: string | null; of?: string | null; from: ActFrom; kind: ActionKind; turn: string; why?: string | null; at_us: number };
 
 /** A known part or authenticated caller class. */
 export type ActionCaller = "voice" | "skills" | "control" | "tasks" | "expression" | "eyes" | "cloud" | "actions" | "addons" | "policy" | "setup" | "body" | "root_helper" | "skill" | "computer" | "unknown";
