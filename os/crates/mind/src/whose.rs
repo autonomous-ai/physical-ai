@@ -177,6 +177,11 @@ impl Several {
         !self.lines.is_empty()
     }
 
+    /// Whether every line that waits is `person`'s. One line alone is whoever's asked.
+    pub(crate) fn all_by(&self, person: &str) -> bool {
+        (self.lines.iter()).all(|one| one.by.person.as_deref() == Some(person))
+    }
+
     fn needs_line(&self, name: &str) -> bool {
         // A job also belongs to an unnamed face, found later by its line.
         self.joined()

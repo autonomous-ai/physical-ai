@@ -570,6 +570,18 @@ fn of_line(line: &str, state: TurnState, words: Option<bool>) -> Option<HearingT
     })
 }
 
+fn so_far(line: &str, to_others: Option<bool>) -> CallPause {
+    CallPause {
+        line: line.to_owned(),
+        until_us: S,
+        finished: Finished::NotKnown,
+        theirs: None,
+        to_others,
+        others_follow: false,
+        at_us: S,
+    }
+}
+
 fn verdict(line: &str, open: bool) -> CallVerdict {
     CallVerdict {
         line: line.to_owned(),
@@ -726,6 +738,134 @@ fn the_second_half_of_a_remark_ends_with_the_first() {
             assert_eq!(ends[1], "d-1-s2: Dropped user_interrupted person 0");
             assert_eq!(told.len(), 3, "{told:?}");
         }
+    }
+}
+
+/// A remark may come in two asks, its first clause and the rest. Talked into, the rest isn't said either, whether it waits
+/// already, comes only afterwards, or the first part was just over. The next remark is another one. After a noise it is said.
+#[test]
+fn the_rest_of_a_remark_is_over_with_it() {
+    let part = |id: &str, cause: &str| Ask {
+        own: true,
+        cause: Some(cause.to_owned()),
+        ..minds(id)
+    };
+    let speaks = |room: &mut Room, words| {
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.steps(10);
+        room.desk
+            .talks(of_line("l-2", TurnState::Pausing, Some(words)));
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(words)));
+        room.desk.judged(&verdict("l-2", false));
+    };
+    for (waits_already, first_is_over, words) in [
+        (true, false, true),
+        (false, false, true),
+        (true, true, true),
+        (false, true, true),
+        (true, false, false),
+    ] {
+        let mut room = Room::new();
+        room.desk.ask(part("s1", "d-7"), line("t-1")).unwrap();
+        let rest = Ask {
+            waits: true,
+            by_us: 600 * S,
+            ..part("s2", "d-7")
+        };
+        room.steps(if first_is_over { 200 } else { 4 });
+        if waits_already {
+            // Asked while the first part sounds, or as it has just ended.
+            room.desk.ask(rest.clone(), line("t-2")).unwrap();
+        }
+        speaks(&mut room, words);
+        if !waits_already {
+            assert_eq!(room.desk.ask(rest, line("t-2")), Err("cut"));
+        }
+        let told = room.steps(300).to_vec();
+        let what = format!("{waits_already} {first_is_over} {words}: {told:?}");
+        assert_eq!(told.contains(&"s2: begun".to_owned()), !words, "{what}");
+        room.desk.ask(part("n1", "d-8"), line("t-3")).unwrap();
+        let next = room.steps(300).to_vec();
+        assert!(next.contains(&"n1: Did - - 8".to_owned()), "{next:?}");
+    }
+}
+
+/// The settled word on a call never comes here: it was lost on the way, and it was nobody's call. What somebody is owed goes
+/// on with the next line at the latest, begun or not (the laptop team on #13006, 27 Dec).
+#[test]
+fn a_call_whose_settled_word_is_lost_holds_up_to_the_next_line() {
+    for (timer, begun) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut room = Room::new();
+        let ask = Ask {
+            answers_nobody: timer,
+            between: timer,
+            by_us: 600 * S,
+            ..for_somebody("owed")
+        };
+        if begun {
+            room.desk.ask(ask.clone(), line("t-1")).unwrap();
+            room.steps(4);
+        }
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.steps(5);
+        room.desk.judged(&CallVerdict {
+            settled: false,
+            ..verdict("l-2", true)
+        });
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(true)));
+        room.steps(5);
+        if !begun {
+            room.desk.ask(ask, line("t-1")).unwrap();
+        }
+        room.desk.talks(of_line("l-3", TurnState::Speaking, None));
+        room.steps(5);
+        room.desk
+            .talks(of_line("l-3", TurnState::Ended, Some(true)));
+        room.desk.judged(&verdict("l-3", false));
+        let told = room.steps(600).join(", ");
+        assert!(told.contains("owed: Did"), "{timer} {begun}: {told}");
+    }
+}
+
+/// A timer that comes due within a remark ends it after the sentence, and its second half goes with it, though that waits
+/// already. A warning goes on after the timer, both halves of it.
+#[test]
+fn a_timer_ends_both_halves_of_a_remark() {
+    for warns in [false, true] {
+        let mut room = Room::new();
+        let half = |id: &str| Ask {
+            own: true,
+            warns,
+            cause: Some("d-7".to_owned()),
+            waits: true,
+            by_us: 600 * S,
+            ..minds(id)
+        };
+        let words = "It rains now. The window is open.";
+        let first = piece("t-1", 1, words, Some(AnswerEnd::Whole));
+        room.desk.ask(half("s1"), first).unwrap();
+        room.steps(4);
+        room.desk.ask(half("s2"), line("t-2")).unwrap();
+        let timer = Ask {
+            answers_nobody: true,
+            rings: true,
+            between: true,
+            cause: None,
+            by_us: 600 * S,
+            ..for_somebody("timer")
+        };
+        room.desk.ask(timer, line("t-3")).unwrap();
+        let call = room.desk.words("timer").unwrap();
+        let (n, _) = call.to_ask().unwrap();
+        call.sound(n, &[9; 2_401]);
+        call.sounded(n);
+        let told = room.steps(600).join(", ");
+        let begun = |id: &str| told.contains(&format!("{id}: begun"));
+        assert!(begun("timer") && told.contains("timer: Did"), "{told}");
+        assert_eq!(told.contains("s1: Cut outranked"), !warns, "{told}");
+        assert_eq!(begun("s2"), warns, "{told}");
     }
 }
 
@@ -996,15 +1136,6 @@ fn beside_that_voice_it_counts_whose_the_words_are_and_not_what_they_are() {
 /// that those words aren't for it, and goes on then. For words of the same line that are, it stops again.
 #[test]
 fn an_answer_goes_on_once_the_words_beside_it_are_known_to_be_for_others() {
-    let so_far = |line: &str, others| CallPause {
-        line: line.to_owned(),
-        until_us: S,
-        finished: Finished::NotKnown,
-        theirs: None,
-        to_others: others,
-        others_follow: false,
-        at_us: S,
-    };
     let mut room = Room::new();
     // Long enough that some of it is still to be said at the end.
     let long = "The first train leaves at seven, and the next one an hour later.";
@@ -1872,5 +2003,90 @@ fn a_wake_up_call_says_its_words_once_somebody_speaks() {
             room.told.last().unwrap().starts_with("set: Did"),
             "{case:?}"
         );
+    }
+}
+
+/// Two people talk with each other, and pause for a moment. The lamp's own remark, asked as the mind asks it, doesn't begin
+/// into that, and is over if they go on; a warning begins, and so does what somebody set.
+#[test]
+fn a_remark_never_begins_into_a_talk_between_others() {
+    for (own, warns, rings, begins) in [
+        (true, false, false, false),
+        (true, true, false, true),
+        (false, false, true, true),
+    ] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        room.desk.so_far(&so_far("l-1", Some(true)));
+        room.desk
+            .talks(of_line("l-1", TurnState::Pausing, Some(true)));
+        let ask = Ask {
+            own,
+            warns,
+            rings,
+            whose: if rings { ActFor::Person } else { ActFor::Owed },
+            ..waits("r")
+        };
+        room.desk.ask(ask, line("t-r")).unwrap();
+        let told = room.steps(400);
+        let first = if begins {
+            "r: begun"
+        } else {
+            "r: Dropped others_are_talking - 0"
+        };
+        assert_eq!(told[0], first, "{own} {warns} {rings}");
+    }
+}
+
+/// Somebody talks on for 25 s: a warning isn't said over them, and is once they are done.
+#[test]
+fn a_warning_waits_for_whoever_is_talking() {
+    let mut room = Room::new();
+    room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+    let warning = Ask {
+        warns: true,
+        whose: ActFor::Owed,
+        by_us: 31 * S,
+        ..waits("smoke")
+    };
+    room.desk.ask(warning, line("t-smoke")).unwrap();
+    assert_eq!(room.steps(1_250), [""; 0], "over them");
+    room.desk
+        .talks(of_line("l-1", TurnState::Ended, Some(true)));
+    room.desk.judged(&verdict("l-1", false));
+    assert_eq!(room.steps(400)[0], "smoke: begun");
+}
+
+/// A radio that was on already, or a noise with no word, keeps back no hello, and stops none that has begun.
+#[test]
+fn a_remark_waits_for_no_radio_and_no_noise() {
+    for radio in [true, false] {
+        for begun in [true, false] {
+            let mut room = Room::new();
+            let noise = |room: &mut Room| {
+                let state = if radio {
+                    TurnState::GoesOn
+                } else {
+                    TurnState::Speaking
+                };
+                room.desk
+                    .talks(of_line("l-9", state, (!radio).then_some(false)));
+            };
+            if !begun {
+                noise(&mut room);
+            }
+            let hello = Ask {
+                own: true,
+                whose: ActFor::Owed,
+                ..waits("r")
+            };
+            room.desk.ask(hello, line("t-r")).unwrap();
+            room.steps(4);
+            if begun {
+                noise(&mut room);
+            }
+            let told = room.steps(400);
+            assert_eq!(told, ["r: begun", "r: Did - - 8"], "{radio} {begun}");
+        }
     }
 }
