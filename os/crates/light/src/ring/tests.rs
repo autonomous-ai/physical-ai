@@ -530,7 +530,6 @@ fn what_the_ring_shows_is_told_with_its_reason() {
             fade_ms: None,
             pixels: None,
             drawn: None,
-            gone: None,
             id: Some("ask-1".into()),
             cause: Some("called".into()),
         });
