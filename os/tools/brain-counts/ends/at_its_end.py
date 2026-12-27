@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Asked for more at an end of the light, the volume or the pace, does the lamp say that nothing changed?
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] [RUNS=1] python3 -B at_its_end.py
+    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] [RUNS=1] python3 -B at_its_end.py [B01 B07 B15 ...]
 
 The 28 asks of asks.jsonl, each played to the end of its answer as `pai-mind` does it: words beside a change that was
 done end the answer, and with `effect: already` the model is asked once more, for then "There, a bit dimmer." is untrue.
@@ -16,6 +16,7 @@ them believe it changed when it didn't, or that it didn't when it did. EXTRA goe
 it goes well, one after the other.
 """
 
+import argparse
 import json
 import os
 import re
@@ -26,6 +27,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "wishes"))
 from between_us import asked, said  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "light-asked"))
+from asked import TOLD, written  # noqa: E402
 
 ROUNDS = 4
 LIGHTS = "os/crates/light/src/jobs.rs"
@@ -61,9 +65,21 @@ def setting(state, args):
     if name not in ("volume", "speech_speed"):
         return {"ok": True, "state": "done"}
     was = state[name]
-    now = value
+    # Setting::asked rejects an invalid value before the owner touches its state.
+    refused = {"ok": False, "state": "not_done", "why": "unknown_setting"}
+    if len(args) != 2:
+        return refused
+    now = value.lower()
     if name == "volume":
-        now = {"louder": min(100, was + STEP), "quieter": max(QUIETEST, was - STEP), "mute": 0, "unmute": was}.get(value, int(value) if value.isdigit() else was)
+        steps = {"louder": min(100, was + STEP), "quieter": max(QUIETEST, was - STEP), "mute": 0, "unmute": was}
+        if now in steps:
+            now = steps[now]
+        elif re.fullmatch(r"0|[1-9][0-9]?|100", value):
+            now = int(value)
+        else:
+            return refused
+    elif now not in ("slow", "normal", "fast"):
+        return refused
     state[name] = now
     thing = {"volume": "your volume", "speech_speed": "how fast you speak"}[name]
     result = {"name": name, "value": now, "thing": thing, "was": was, "now": now}
@@ -129,29 +145,53 @@ def play(one, ask=ask):
     body["messages"][0]["content"] += f"\nYour light now: {lit(state['light'])}, the person's own light, since 12 min ago."
     body["messages"][0]["content"] += "\n" + voice(state)
     body.update(json.loads(os.environ.get("EXTRA", "{}")))
-    row, since = {"before": [], "after": [], "calls": []}, time.monotonic()
+    names = {tool["function"]["name"] for tool in body["tools"]}
+    row, since = {"before": [], "after": [], "calls": [], "written": []}, time.monotonic()
     for _ in range(ROUNDS):
         message = ask(body)
         text, made = (message.get("content") or "").strip(), message.get("tool_calls") or []
+        # As in pai-mind, nothing from the first written call onward was heard.
+        marks = written(text, names)
+        if marks:
+            text = text[:marks[0][0]].strip()
         if text:
-            row["after" if row["calls"] else "before"].append(text)
-        if not made:
+            row["after" if row["calls"] or row["written"] else "before"].append(text)
+        if not made and not marks:
             break
-        body["messages"].append({"role": "assistant", "content": text, "tool_calls": made})
+        if made:
+            body["messages"].append({"role": "assistant", "content": text, "tool_calls": made})
+        elif text:
+            body["messages"].append({"role": "assistant", "content": text})
         results = []
         for call in made:
             name, args = call["function"]["name"], json.loads(call["function"]["arguments"] or "{}")
             result = {"light": light, "set_setting": setting}.get(name, lambda *_: {"ok": True, "state": "done"})(state, args)
-            row["calls"].append(f"{name} {json.dumps(args, ensure_ascii=False)}{' already' if result.get('effect') else ''}")
+            outcome = result.get("why") or result.get("effect")
+            row["calls"].append(f"{name} {json.dumps(args, ensure_ascii=False)}" + (f" {outcome}" if outcome else ""))
             results.append(result)
             body["messages"].append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result)})
+        if marks:
+            calls = [mark for _, mark in marks]
+            row["written"].extend(calls)
+            body["messages"].append({"role": "user", "content": TOLD.format(each=" ".join(calls))})
+            continue
         if re.search(r"\w", text) and all(result["state"] == "done" and "effect" not in result for result in results):
             break
-    return {**row, "changed": state != began, "seconds": round(time.monotonic() - since, 1)}
+    else:
+        row["failed"] = "round_limit"
+    return {**row, "changed": state != began, "final": state[one["thing"]], "seconds": round(time.monotonic() - since, 1)}
 
 
 def main():
     asks = [json.loads(line) for line in (Path(__file__).parent / "asks.jsonl").read_text().splitlines()]
+    parser = argparse.ArgumentParser(description="Replay all asks or only the IDs given.")
+    parser.add_argument("ids", nargs="*", metavar="ID")
+    ids = set(parser.parse_args().ids)
+    missing = ids.difference(one["id"] for one in asks)
+    if missing:
+        parser.error("Unknown IDs " + ", ".join(sorted(missing)))
+    if ids:
+        asks = [one for one in asks if one["id"] in ids]
     rows = []
     for run in range(int(os.environ.get("RUNS", "1"))):
         for one in asks:
