@@ -648,7 +648,7 @@ def note_pages(folder, day_lines=("- 10:00 " + check.DAY_NOTE,)):
 
 
 def note_test():
-    opening = ask(5.6, "your page for yesterday, 2026-12-22:\n# 2026-12-22\n\n" + check.YESTERDAY_LINE)
+    opening = ask(5.6, "Your most recent earlier page, Tuesday 22 December 2026, 1 day ago:\n# 2026-12-22\n\n" + check.YESTERDAY_LINE)
     plain = ask(5.6, "no day's parts here")
 
     def run(scene, pages=None, asked=(opening,)):
@@ -689,7 +689,7 @@ def note_test():
         expect("thought-note: an opening without yesterday's page fails", run(note_scene(), note_pages(folder),
                                                                                asked=(plain,)), 1,
                "FAIL opening-yesterday")
-    late = lambda s: ask(5.6 + s, "your page for yesterday, 2026-12-22:\n# 2026-12-22\n\n" + check.YESTERDAY_LINE)
+    late = lambda s: ask(5.6 + s, "Your most recent earlier page, Tuesday 22 December 2026, 1 day ago:\n# 2026-12-22\n\n" + check.YESTERDAY_LINE)
     with tempfile.TemporaryDirectory() as folder:
         expect("thought-note: memory up a moment late, the page 7 s after the first request, passes",
                run(note_scene(), note_pages(folder), asked=(plain, late(7))), 0, "PASS opening-yesterday")
