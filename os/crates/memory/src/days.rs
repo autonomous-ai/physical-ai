@@ -561,8 +561,8 @@ impl Days {
                                 person: person.as_str().into(),
                                 kind: "exchange".into(),
                                 at_unix_ms: e.at_unix_ms,
-                                heard: store::tidy(&e.heard, store::HEARD_BYTES),
-                                said: store::tidy(&e.said, store::SAID_BYTES),
+                                heard: store::whole(&e.heard),
+                                said: store::whole(&e.said),
                                 text: String::new(),
                                 category: None,
                                 source_ids: vec![],
@@ -796,8 +796,8 @@ impl Days {
     ) -> Result<u64> {
         let speaker = speaker_of(person, speaker)?;
         let keeper = keeper_of(person, keeper)?;
-        let heard = store::tidy(heard, store::HEARD_BYTES);
-        let said = store::tidy(said, store::SAID_BYTES);
+        let heard = store::whole(heard);
+        let said = store::whole(said);
         if heard.is_empty() && said.is_empty() {
             return Err(Error::new("empty", "there is no exchange to remember"));
         }
@@ -815,7 +815,8 @@ impl Days {
                 agent_task: agent_task.map(|asks| {
                     asks.iter()
                         .map(|ask| AgentAsk {
-                            asked: store::tidy(&ask.asked, store::HEARD_BYTES),
+                            // The separate agent task label keeps its own contract.
+                            asked: store::tidy(&ask.asked, 600),
                             ..ask.clone()
                         })
                         .collect()

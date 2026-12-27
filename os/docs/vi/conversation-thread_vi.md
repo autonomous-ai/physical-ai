@@ -6,9 +6,8 @@ Cập nhật ngày 18 tháng 12 năm 2026. Mã nguồn: `crates/voice/src/thread
 
 Bản trích lưu trong tệp và bản tóm tắt vẫn giữ giới hạn 300 byte cho
 người nói, 400 byte cho câu trả lời. Nhật ký của bộ nhớ (`Thread::finished`)
-nhận mỗi bên tới giới hạn của chính bộ nhớ, không phải bản trích kể cho phiên
-mới: lời người nói tới 600 byte (`heard`, `pai_memory::store::HEARD_BYTES`),
-câu trả lời của đèn tới 800 byte (`said`, `SAID_BYTES`). Các bản này chỉ nằm
+nhận trọn lời người nói (`heard`) và lời đèn đã phát (`said`) trong phạm vi
+một yêu cầu gửi bộ nhớ. Chỉ phiên trò chuyện dùng bản trích ngắn. Các bản này chỉ nằm
 trong RAM cạnh bản trích, không ghi vào tệp, và không bao giờ là bản 4.096
 byte của chat. Câu trả lời bị cắt chỉ chuyển phần đã phát; câu trả lời bị bỏ
 dở trả nguyên lời người nói lại cho câu trả lời sau; lệnh quên xóa chúng cùng

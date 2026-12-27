@@ -1931,8 +1931,11 @@ test is in [switches.md](switches.md) (`PAI_MEMORY_TIERS`).
 ## Limits, and what happens at each
 
 - A request line over 64 KiB: `too_long`; the next line is read as usual.
-- `heard` 600 bytes, `said` 800, `text` 300: cut at a character, never refused.
-  Whitespace and control characters become single spaces first; an entry with
+- An accepted journal exchange keeps both sides in full (`heard` and `said`),
+  including later words spoken from a lookup (`found` in the Days store).
+  A reader's byte budget applies to that read alone. It never shortens a stored turn.
+  A separate kept fact (`text`) still has its own 300-byte limit.
+  Whitespace and control characters become single spaces. An entry with
   nothing left is refused (`empty`).
 - 200 kept things for a person: the oldest is dropped as the next arrives.
   With `--memory-days` there is no such number: nothing is dropped and no

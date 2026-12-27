@@ -2397,6 +2397,46 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_next_morning_a_question_finds_the_end_of_the_whole_exchange() {
+        let (dir, mut store) = Scratch::new("whole-exchange");
+        let evening = NOW - 16 * 3_600_000;
+        let morning = NOW - 4 * 3_600_000;
+        let heard = format!(
+            "{}Where did I put my turquoise scarf?",
+            "I checked upstairs. ".repeat(50)
+        );
+        let said = format!("{}The bottom drawer.", "à ".repeat(991));
+        assert_eq!(said.chars().count(), 2000);
+        let send = |store: &mut Days, request: Value, at| -> Value {
+            let response = answer(store, request.to_string().as_bytes(), at);
+            let told: Value = serde_json::from_str(&response.line).unwrap();
+            assert_eq!(told["ok"], true, "{told}");
+            told
+        };
+        send(
+            &mut store,
+            json!({"op":"append","at_unix_ms":evening,"heard":heard,"said":said}),
+            evening,
+        );
+        drop(store);
+        let mut store = dir.open();
+        let ask = |word: &str, bytes| {
+            json!({"op":"recall","query":word,"max_bytes":bytes,
+            "with_room":true,"limit":200,"fused":true,"words_first":true,"recall_v2":true,"stem":true})
+        };
+        // The budget of one question leaves the stored exchange untouched.
+        let small = send(&mut store, ask("checked", 512), morning);
+        assert_eq!(small["entries"], json!([]));
+        for word in ["turquoise", "drawer"] {
+            let found = send(&mut store, ask(word, 32768), morning);
+            let entries = found["entries"].as_array().unwrap();
+            assert_eq!(entries.len(), 1, "{word}");
+            assert_eq!(entries[0]["heard"], heard);
+            assert_eq!(entries[0]["said"], said);
+        }
+    }
+
     /// A word in most of what the room has takes nothing; one in a few takes those (0.105).
     #[test]
     fn a_rooms_forget_by_a_word_in_most_of_it_takes_nothing() {
