@@ -1,0 +1,9 @@
+thinks: low
+| | right |
+|---|---:|
+| asked | 19 of 20 |
+| nobody asked | 17 of 20 |
+wrong, asked: Once a day is enough for that. (no)
+wrong, nobody asked: And can you make it darker at night? (yes) · Everybody calls me Kate. (nothing) · Then let's whisper, you and me. (nothing)
+Took 0.93 s in the middle, nine in ten 3.55 s.
+Used: 40 calls, 11321 tokens in, 10048 out.
