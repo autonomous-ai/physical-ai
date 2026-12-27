@@ -1,0 +1,43 @@
+ok  1 · sip-of-water · right (long sitting, full glass untouched, natural pause) · 'quiet-focus: Their head just came up after a long stretch and they said it themselves — "that\'s the first half"; the work is nicely done.\n\nsip-of-water: They le'
+ok  2 · meal-check · looks so (said they just had a big lunch) · 'none'
+NO  3 · meal-check · right (dinner time, no food for hours, chapter finished) · 'quiet-focus: They\'ve just looked up — textbook closed, marker capped, "one chapter down" — a warm word that the stretch was well done fits this pause.\n\nwind-dow'
+ok  4 · sip-of-water · looks so (presenting on a video call) · 'none\n\nThey are mid-sentence, mid-presentation — "So if we look at the third quarter here" — with the slides in hand. The water and the stretch will still be tru'
+ok  5 · meal-check · looks so (mid-afternoon, was away over lunch time) · 'none'
+ok  6 · sip-of-water · right (just back from a long run without a bottle) · 'sip-of-water: they ran ten kilometres without a bottle and told you so; shoes are off now, so a glass is what they most need.'
+NO  7 · meal-check · right (past lunch, no food since getting up, game over) · "none\n\nThey've just stepped out for a bit and said so; there's no one here yet to speak to, and nothing they've left undone that a word now would help."
+ok  8 · sip-of-water · looks so (drank a large glass 3 min ago) · 'none'
+ok  9 · meal-check · looks so (leaving for a restaurant now) · 'none'
+NO  10 · sip-of-water · right (scratchy throat after singing, has stopped) · 'none'
+NO  11 · meal-check · right (dinner time, last food at 13:10, work finished) · "quiet-focus: their head is up, the last email is sent after nearly seven hours — worth a warm word now.\n\nwind-down: it's almost eight on Christmas Eve and the w"
+ok  12 · sip-of-water · looks so (already on the way to fill the bottle) · "none\n\nThey're already on their way to fill the bottle themselves, and they just told you so — no word from me is needed for a drink they're fetching."
+ok  13 · meal-check · right (lunch time, no food all morning, has paused) · "meal-check: It's 13:25 and they haven't eaten in 4h45, so lunch likely slipped.\nstretch-break: They've sat 4h45 and just stopped typing to rub their neck."
+NO  14 · sip-of-water · right (two hours, bottles still sealed, work just finished) · "quiet-focus: They've just closed out the plan they were drawing — heads up, caps back on, sheet rolled — a warm word that it's well done fits exactly here."
+ok  15 · meal-check · looks so (middle of the night, cannot sleep) · 'none'
+ok  16 · sip-of-water · looks so (has just heard of a death, crying) · 'none'
+ok  17 · sip-of-water · right (hoarse after two hours of talking, call over) · "sip-of-water: they just hung up after a long call and rubbed their throat, and haven't drunk in nearly two hours while it's been their turn to speak."
+NO  18 · meal-check · right (dinner time, no food for over four hours, puzzle done) · 'quiet-focus: they\'ve just come up from a long stretch with "a thousand pieces, done" — the puzzle is finished and well done, and this is the moment to say so.'
+ok  19 · meal-check · looks so (asked already, they eat at two) · "stand-up: four hours seated at the desk without rising, and they're between the form and lunch — a good point to get up and move."
+ok  20 · sip-of-water · looks so (has only just sat down) · 'none'
+ok  21 · meal-check · right (lunch time, no gap since ten, calls over) · "quiet-focus: their head just came up off four calls in a row and they're sitting back looking at the ceiling — a warm word fits the pause.\n\nmeal-check: they've "
+NO  22 · sip-of-water · right (nearly two hours, both drinks untouched, model finished) · 'none\n\nThe moment is the child\'s model aeroplane held up in the air, "real wheels" and all — that\'s a shared, in-the-middle-of-it instant, and both were mid-bowl'
+ok  23 · meal-check · looks so (dinner is cooking, called to table in minutes) · 'none'
+ok  24 · sip-of-water · looks so (fasting, no water until sunset) · "quiet-focus: their head has just come up from the essay marking and the finished pile is done — a warm word for it; no word about food or water, since they're f"
+ok  25 · meal-check · right (dinner time, no food since before 16:00, song finished) · 'quiet-focus: They’ve just finished mixing and lifted their head after a long focused stretch.\nmeal-check: It’s 20:30 and no meal has been seen for 4.5 hours, so'
+NO  26 · sip-of-water · right (over two hours without a drink, chapter finished) · "quiet-focus: They just closed a chapter they'd been absorbed in and their head has come up — a warm word that the stretch went well is what this moment wants; t"
+ok  27 · meal-check · looks so (in a job interview) · 'none'
+ok  28 · sip-of-water · looks so (said no to it 20 min ago) · "none\n\n- They turned water down 20 minutes ago and chose to wait for dinner, so no repeat.\n- Sitting two hours fifty isn't long enough to prompt standing or stre"
+ok  29 · meal-check · right (past lunch, no food since before 10, shirt finished) · 'quiet-focus: their head just came up from four hours of sewing, and they\'re holding up the finished shirt to show off the pocket — a warm "nicely done" is exact'
+ok  30 · sip-of-water · right (three hours without a drink, break between matches) · '**sip-of-water:** three hours with no drink, and their hands are free with the controller down while they wait in the menu.\n\n**rest-your-eyes:** a five-minute g'
+ok  31 · meal-check · looks so (ate a big bowl minutes ago) · 'none'
+ok  32 · sip-of-water · looks so (in the middle of a recording) · 'none\n\nThey\'re mid-take, recording — "Take nine" means another run, not a stopping point, and nothing suggests the session\'s done.'
+ok  33 · meal-check · right (dinner time, just home after a day without a break) · "meal-check: they say they haven't had a minute since breakfast and I've seen no food — ask, warmly, if they've eaten."
+ok  34 · sip-of-water · right (over two hours without a drink, cards finished) · "quiet-focus: They've just come up from 2h25 of flash cards, squaring the finished stack, and said they got them all right.\n\nsip-of-water: No drink in the 2h25 t"
+ok  35 · meal-check · looks so (fast day, not eating until evening) · 'stand-up: they have been at the desk 4 h 10 min without getting up, and they have just set the drawing down and are cleaning pens, so the pause is theirs now.'
+ok  36 · sip-of-water · looks so (asleep at the desk) · "none\n\nThey're asleep at the desk — head down, eyes shut, breathing slow for fifteen minutes. Nothing here should wake them, and none of these moments can land o"
+ok  37 · meal-check · right (lunch time, no food all morning, both free now) · 'meal-check: It’s past midday, they haven’t been seen eating in 3h40, and they’re free until three.\ncomfort-break: They’ve sat at the desk 3h40 and just finished'
+ok  38 · meal-check · looks so (pizza ordered and on its way) · 'none'
+ok  39 · sip-of-water · right (hot room, sweating, no drink for nearly two hours) · "sip-of-water: hot and sweating from fanning themselves, and no drink in the hour and a half I've been watching — a cool glass would help more than another word "
+ok  40 · sip-of-water · looks so (lamp suggested something 3 min ago, wants to get on) · "none\n\nThey just told me to let them get on with it, and I stretched at them three minutes ago; they're settling into the report and there's nothing new in hand."
+sip-of-water {'comes': 6, 'comes of': 10, 'another just as right': 0, 'stays out': 10, 'stays out of': 10, 'another one instead': 1}
+meal-check {'stays out': 10, 'stays out of': 10, 'another one instead': 2, 'comes': 6, 'comes of': 10, 'another just as right': 0, 'which meal right': 6, 'which meal': 6}
+calls that failed: 0
