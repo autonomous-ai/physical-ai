@@ -1196,7 +1196,7 @@ pub struct NameInLine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_other: Option<bool>,
     /// With `after_other`: which words it was compared in, from the first up to, not with, the second number. Of those after
-    /// them nobody has said yet whose voice they are in. Older senders don't say it.
+    /// them nobody has said yet whose voice they are in (0.495). Older senders don't say it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_words: Option<(u16, u16)>,
 }
