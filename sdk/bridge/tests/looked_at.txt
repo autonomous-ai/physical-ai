@@ -30,7 +30,7 @@ voice/progress: stamp session_id turn request state accepting_input event first_
 voice/said: text finished locale request
 voice/sentence: request at characters from_ms to_ms
 voice/sound: stamp session_id turn request start_us end_us level audio_generation
-voice/state: state remark
+voice/state: state remark holds
 voice/stt: model open why request from_us took_ms used
 voice/timing: stamp session_id turn request state accepting_input event first_audio_us
 voice/tone: request arousal sure valence
