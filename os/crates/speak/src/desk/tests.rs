@@ -2002,8 +2002,42 @@ fn a_remark_never_begins_into_a_talk_between_others() {
         let first = if begins {
             "r: begun"
         } else {
-            "r: Dropped expired - 0"
+            "r: Dropped others_are_talking - 0"
         };
         assert_eq!(told[0], first, "{own} {warns} {rings}");
+    }
+}
+
+/// A radio that was on already, or a noise with no word, keeps back no hello, and stops none that has begun.
+#[test]
+fn a_remark_waits_for_no_radio_and_no_noise() {
+    for radio in [true, false] {
+        for begun in [true, false] {
+            let mut room = Room::new();
+            let noise = |room: &mut Room| {
+                let state = if radio {
+                    TurnState::GoesOn
+                } else {
+                    TurnState::Speaking
+                };
+                room.desk
+                    .talks(of_line("l-9", state, (!radio).then_some(false)));
+            };
+            if !begun {
+                noise(&mut room);
+            }
+            let hello = Ask {
+                own: true,
+                whose: ActFor::Owed,
+                ..waits("r")
+            };
+            room.desk.ask(hello, line("t-r")).unwrap();
+            room.steps(4);
+            if begun {
+                noise(&mut room);
+            }
+            let told = room.steps(400);
+            assert_eq!(told, ["r: begun", "r: Did - - 8"], "{radio} {begun}");
+        }
     }
 }

@@ -170,6 +170,8 @@ pub fn of_a_talk(line: &SaidLine) -> bool {
 const GATE: &str = "pai-gate";
 /// A person, as an outcome names them.
 const PERSON: &str = "person";
+/// Why a remark had no moment, as `pai-act` and the mind say it of one they kept back themselves.
+const OTHERS_TALK: &str = "others_are_talking";
 
 /// Why words end that a person stopped so.
 fn why_stopped(by: StopBy) -> &'static str {
@@ -592,12 +594,13 @@ impl Desk {
             return true;
         }
         // What a person asked for, or is owed, waits for no voice that was there already, nor for people who talk to each
-        // other, nor for a noise. What the lamp says of its own accord does, a talk that it begins itself too.
-        let ask = &saying.ask;
-        let own = ask.whose == ActFor::Own || ask.own && !ask.warns && !ask.rings;
+        // other, nor for a noise. What the lamp says of its own accord does, a talk that it begins itself too. A remark of the
+        // mind's waits for people who talk to each other, and for no radio or noise: a hello is one too.
+        let own = saying.ask.whose == ActFor::Own;
+        let remark = saying.ask.remark().is_some();
         let there_already = |line: &String| {
-            let beside = [&self.goes_on, &self.to_others, &self.wordless];
-            !own && beside.into_iter().flatten().any(|one| one == line)
+            let is = |one: &Option<String>| one.as_ref() == Some(line);
+            !own && (is(&self.goes_on) || is(&self.wordless) || !remark && is(&self.to_others))
         };
         // It may begin in a pause of the very line it answers.
         let talks = self.talks.as_ref().is_some_and(|turn| {
@@ -762,9 +765,13 @@ impl Desk {
 
     /// What there is to tell at `now_us`, in its order. An ask nobody has heard by its time is over.
     pub fn tell(&mut self, now_us: u64) -> Vec<Tell> {
-        for saying in &mut self.asks {
+        for at in 0..self.asks.len() {
+            let saying = &self.asks[at];
             if saying.begun.is_none() && now_us > saying.ask.by_us {
-                saying.end("expired", None);
+                // Whoever wished to say it can tell this from a voice that couldn't: they haven't heard it, and may yet.
+                let others = saying.ask.remark().is_some() && self.quiet(saying);
+                let why = if others { OTHERS_TALK } else { "expired" };
+                self.asks[at].end(why, None);
             }
         }
         for saying in &mut self.asks {
