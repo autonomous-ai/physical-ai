@@ -157,6 +157,22 @@ impl WithRadio {
         newest.parse().unwrap()
     }
 
+    /// The newest state of `line`. An older one's end is told again once its words are read, and may come after it.
+    fn turn_of(&mut self, line: &str) -> HearingTurn {
+        let mut newest = None;
+        for _ in 0..100 {
+            while let Some(next) = self.room.turns.recv(Duration::ZERO).unwrap() {
+                let next: HearingTurn = next.parse().unwrap();
+                newest = Some(next).filter(|next| next.line == line).or(newest);
+            }
+            if let Some(newest) = newest {
+                return newest;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        panic!("nobody told of {line}");
+    }
+
     /// The final words and Ended arrive on separate topics. Wait for the radio's own line.
     fn radio_after(&mut self, ended: &[&HearingLine]) -> HearingTurn {
         let mut radio = self.turn();
@@ -534,9 +550,7 @@ fn a_second_call_can_finish_before_the_first_is_cut_out() {
     assert_eq!(count(&one), "call 6");
     let mut next = with.asked();
     // Not told as the radio: somebody waits there for an answer.
-    let turn = with.turn();
-    assert_eq!(turn.line, next.line);
-    assert_ne!(turn.state, TurnState::GoesOn);
+    assert_ne!(with.turn_of(&next.line).state, TurnState::GoesOn);
     loop {
         assert!(next.start_us > old && next.start_us < new);
         let n = usize::from(next.name_in_line.unwrap().word);
