@@ -257,12 +257,18 @@ muted keep their own faces.
 | Glad (energy 0.40) | 1.06 | 4.9 s | a little sooner |
 | Lively (energy 0.70) | 1.25 | 4.2 s | sooner |
 
-**The feeling colours its words** (the PM's 23:49 on #12464, 23 Dec: joy
-couldn't be seen while it answered). The speaking face takes the colour of
-what it feels, `self.mood.felt` (`ring_face::speaking`), eased in over about a second even in the middle
-of an answer: from a cool white to an amber with the feeling's warmth. It follows
-the voice as before. Joy keeps more light between the words, sorrow less, and
-the loudest word reaches the colour's full glow with any feeling.
+**The ring moves with the feeling while the lamp speaks.** The voice sets the
+brightness of each syllable. When the lamp holds a feeling in `self.mood.felt`,
+its dials shape the light under that voice. A curious glow travels around the
+rim. A warm retreat folds down and blushes. A cold recoil trembles low on the
+ring. A sudden intake at neutral warmth opens wide. These last two motions
+also differ at rest on a light whose colour the person chose.
+
+The speaking face uses the lamp's breath phase, even before a resting light
+request arrives. Motion can only reduce the voice's peak. Speaking frames
+with a feeling and resting frames share the same flash limit. Without a
+feeling the voice keeps its ordinary slow two-lobed turn. A light request
+cannot choose the feeling or extend it.
 
 **A light the lamp turned down dims its words** (the PM's 04:46 on #12464, 24 Dec: it said it would dim, and the light
 stayed full). While a light `pai-act` asked for holds and is off, at level 1 or under the person's own level, the
