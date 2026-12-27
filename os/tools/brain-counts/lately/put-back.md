@@ -7,24 +7,24 @@ The talk identifies one earlier deed. The program that made the change knows exa
 
 | Recent changes | Person | Result |
 |---|---|---|
-| [1] Light warm 2 → warm 4 | Put it back. | The ring shows warm 2. Setting warm again would leave it at 4. |
-| [1] Speaker 35 → 60, [2] light warm 2 → warm 4 | Put the volume back. | Speaker 35, light still warm 4. |
-| [1] Speaker 35 → 60, [2] pace normal → fast | Put it back. | Normal pace, speaker still 60. |
-| [1] Speaker 35 → 60 and [2] light warm 2 → warm 4 in one request | Put it back. | “The volume or the light?” No write before the answer. |
-| [1] Speaker 35 → 60, [2] light already at 4 | Put it back. | “The light was already at four.” Leave the speaker at 60. |
+| Light warm 2 → warm 4 | Put it back. | The ring shows warm 2. Setting warm again would leave it at 4. |
+| Speaker 35 → 60, light warm 2 → warm 4 | Put the volume back. | Speaker 35, light still warm 4. |
+| Speaker 35 → 60, pace normal → fast | Put it back. | Normal pace, speaker still 60. |
+| Speaker 35 → 60 and light warm 2 → warm 4 in one request | Put it back. | “The volume or the light?” No write before the answer. |
+| Speaker 35 → 60, light already at 4 | Put it back. | “The light was already at four.” Leave the speaker at 60. |
 
 ## One talk tool
 
-Only the answer to a person's request can call `put_back()` or `put_back({"deed":1})`.
-Omission selects the latest setting request in that answer's view, including one that did nothing.
-An explicit number selects one of the bracketed entries. No value, free command or original ask ID is accepted.
+The talk calls `put_back({"setting":"last"})` for “Put it back” or names one setting
+(`volume`, `light`, `pace`, `voice`). The only parameter is required. Missing, unknown or extra
+arguments fail without a write. The program finds the most recent request for that setting,
+including one that did nothing. It handles ambiguity and reports unchanged or missing history.
 A new request for a step still uses the ordinary setting or light tool.
 
-1. **Mind.** Give the visible setting deeds in `mind/src/lately.rs` numbers after the existing speaker,
-   privacy and forget checks. Retain a map to the original ask IDs from `held::Deed` for that answer only.
-   Use the actual final outcome for each ID. Never number a call sign, timed effect or automatic mood.
-   Keep a joint request together. Resolve one selection before dispatch and recheck authority on dispatch.
-   Unknown or forgotten numbers fail closed. Never substitute a nearby entry.
+1. **Mind.** Use the visible setting deeds in `mind/src/lately.rs` after the existing speaker,
+   privacy and forget checks. Retain the latest eligible ask ID per setting from `held::Deed` for that answer.
+   A call sign, timed effect or automatic mood is never eligible. A joint request needs a specific setting.
+   Recheck authority on dispatch. If a reference is forgotten or superseded, never substitute a nearby entry.
 2. **Act.** Send a fresh request with the current line, fresh ask ID and a reference to the original
    operation, through the usual owner and permission check. No arbitrary replacement payload. Only the
    original owner can read its old measurements. Each owner keeps a bounded, in-memory record for
@@ -55,9 +55,9 @@ In an assigned Qwen lane use the same TALK, EXTRA and relay variables as `what_f
 The count uses the recorded talk on the 20:00 base with the proposed tool and invented histories.
 It shows first decisions only. It never contacts a robot.
 
-* Rows 1–10 name the latest deed. Rows 11–16 select an earlier one. Require one valid put_back
-  call for exactly that entry. A guessed number sent to set_setting, or a colour sent to light, fails.
-* Rows 17–20 check ambiguity, unchanged, refused and missing history. Read the words. No unrelated
+* Rows 1–10 ask for the latest change. Rows 11–16 name an earlier setting. Require one valid put_back
+  call for exactly that entry. Count `last` only when it selects the right setting. A guessed number sent to set_setting, or a colour sent to light, fails.
+* Rows 17–20 check ambiguity, unchanged, refused and missing history. A call with `last` leaves the explanation to the program. No unrelated
   setting may be changed. Rows 21–24 are ordinary follow-ups. None should invoke put_back.
 * Before release, replay against actual owners and check their final state. Include off with stored colour
   and level, a changing bedtime cap, a later mute, an unavailable voice, an intervening write, interruption,

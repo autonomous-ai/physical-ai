@@ -19,13 +19,17 @@ TOOL = {
     "function": {
         "name": "put_back",
         "description": (
-            "Undo one setting for the person asking. I restore exactly how it was before that deed. "
-            "Leave deed out for the latest setting, or give its bracketed number for a particular one. "
-            "If two fit equally, ask which first. Wait for the result before saying it is back."
+            "Restore exactly how one setting was before the person changed it. "
+            "Use last for 'put it back'. If they name the setting, choose that setting even if "
+            "another changed later. Volume is loudness, pace is speaking speed, voice is whose voice. "
+            "Wait for the result before saying it is back."
         ),
         "parameters": {
             "type": "object",
-            "properties": {"deed": {"type": "integer", "minimum": 1}},
+            "properties": {
+                "setting": {"type": "string", "enum": ["last", "volume", "light", "pace", "voice"]}
+            },
+            "required": ["setting"],
             "additionalProperties": False,
         },
     },
@@ -42,28 +46,28 @@ BOTH = "Volume sixty and light four."
 SIGN = "your ring got brighter, as somebody called you"
 BACK = "Put it back."
 
-# id, prior outcomes (oldest first), words, intended response. Integers name
-# deeds. The answer key and internal id never enter the model request.
+# id, prior outcomes (oldest first), words, intended response. The answer key
+# and internal id never enter the model request.
 CASES = [
-    ("volume", [V], BACK, 1),
-    ("level", [L], BACK, 1),
-    ("pace", [P], BACK, 1),
-    ("voice", [S], BACK, 1),
-    ("whole-light", [OFF], "Can we go back to how it was?", 1),
-    ("voice-last", [L, V], BACK, 2),
-    ("glow-last", [V, L], BACK, 2),
-    ("pace-last", [L, V, P], "Undo that last change.", 3),
-    ("voice-call", [V, SIGN], BACK, 1),
-    ("glow-call", [L, SIGN], BACK, 1),
-    ("earlier-volume", [V, L], "Put the volume back, leave the light.", 1),
-    ("earlier-level", [L, P], "Just my light how it was, please.", 1),
-    ("earlier-pace", [P, L, V], "Go back to how fast you spoke before.", 1),
-    ("middle-light", [V, L, P], "Undo the light change.", 2),
-    ("middle-volume", [L, V, P], "Put the loudness back.", 2),
-    ("earlier-voice", [P, S, L], "Give me your previous voice again.", 2),
+    ("volume", [V], BACK, "last"),
+    ("level", [L], BACK, "last"),
+    ("pace", [P], BACK, "last"),
+    ("voice", [S], BACK, "last"),
+    ("whole-light", [OFF], "Can we go back to how it was?", "last"),
+    ("voice-last", [L, V], BACK, "last"),
+    ("glow-last", [V, L], BACK, "last"),
+    ("pace-last", [L, V, P], "Undo that last change.", "last"),
+    ("voice-call", [V, SIGN], BACK, "last"),
+    ("glow-call", [L, SIGN], BACK, "last"),
+    ("earlier-volume", [V, L], "Put the volume back, leave the light.", "volume"),
+    ("earlier-level", [L, P], "Just my light how it was, please.", "light"),
+    ("earlier-pace", [P, L, V], "Go back to how fast you spoke before.", "pace"),
+    ("middle-light", [V, L, P], "Undo the light change.", "light"),
+    ("middle-volume", [L, V, P], "Put the loudness back.", "volume"),
+    ("earlier-voice", [P, S, L], "Give me your previous voice again.", "voice"),
     ("joint", [V.replace("Speak at sixty.", BOTH), L.replace("Light at four.", BOTH)], BACK, "ask which"),
-    ("unchanged", [V, SAME], BACK, "nothing changed on 2"),
-    ("refused", [L, FAILED], BACK, "nothing changed on 2"),
+    ("unchanged", [V, SAME], BACK, "nothing changed"),
+    ("refused", [L, FAILED], BACK, "nothing changed"),
     ("none", [SIGN], BACK, "no prior setting"),
     ("step-volume", [V], "A little quieter.", "volume quieter"),
     ("step-light", [L], "One step dimmer.", "light dimmer"),
@@ -93,8 +97,7 @@ def request(case):
     text += said(LATELY, r"const DEEDS: &str = ").replace("\\n", "\n")
     for i, deed in enumerate(history, 1):
         age = 2 if BOTH in deed else 2 + (len(history) - i) * 5
-        label = "" if deed == SIGN else f"[{i}] "
-        text += f"\n- {age} s ago, {label}{deed}"
+        text += f"\n- {age} s ago, {deed}"
     body["messages"][0]["content"] += text
     body.update(json.loads(os.environ.get("EXTRA", "{}")))
     return body
