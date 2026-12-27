@@ -267,9 +267,6 @@ fn due_in_words(zone: &LocalTime, now_ms: u64, due_ms: u64) -> String {
     format!("{near}{date}, {clock} {}{changed}", part_of_day(hour))
 }
 
-/// Beside [`when_in_words`].
-const SAY_WHEN: &str = "`when` is when it is due (first), as you say it aloud.";
-
 /// What `pai-schedule` answered, with each time something is due in words (`when`) in place of its digits. By `"clock":
 /// "14:35"` the talk said a wrong time for 7 of 12 short timers and none by the words, and only by its day did it see that
 /// "next Wednesday" was set for tomorrow (Bench M2's count, #12964, 26 Dec). One asked for by its length has that (`runs_for`,
@@ -292,9 +289,6 @@ pub fn when_in_words(answer: &mut Value, zone: &LocalTime, now_ms: u64) {
                     .any(|length| fields.contains_key(*length))
                 {
                     fields.insert("when".into(), json!(due_in_words(zone, now_ms, due_ms)));
-                }
-                if let Some(say) = fields.get_mut("say") {
-                    *say = json!(SAY_WHEN);
                 }
             }
             for one in fields.values_mut() {
@@ -636,12 +630,11 @@ mod tests {
             ),
         ] {
             let mut answer = json!({"ok": true, "result": {"status": "committed", "id": 3, "due_unix_ms": now_ms + ms,
-                "local": "x", "clock": "00:00", "message": "It is saved.", "say": "Say `clock`."}});
+                "local": "x", "clock": "00:00", "message": "It is saved."}});
             when_in_words(&mut answer, &zone, now_ms);
             assert_eq!(
                 answer,
-                json!({"ok": true, "result": {"status": "committed", "id": 3, "when": said, "message": "It is saved.",
-                    "say": SAY_WHEN}})
+                json!({"ok": true, "result": {"status": "committed", "id": 3, "when": said, "message": "It is saved."}})
             );
         }
         // A list too, and what has no such time stays.

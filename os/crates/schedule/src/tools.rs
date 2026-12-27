@@ -159,12 +159,6 @@ pub const SNOOZE_DEFAULT_SECONDS: u64 = 300;
 /// cancelled since (C68): nothing changed.
 pub const SAID_TOO_LONG_AGO: &str = "That reminder was already said, and it can no longer be snoozed or cancelled: nothing was snoozed or cancelled now. Say so plainly, never that it is snoozed; if they still want it, offer to set it again.";
 
-/// Beside the time one is due, where a time was asked for. `pai-mind` puts the time in words for the talk, and says so in its
-/// place. One asked for by its length says that instead ([`runs_for`]): with this beside "twenty seconds" the lamp said "it'll
-/// ring at four twenty-eight and fifty-one" (27 Dec).
-pub const SAY_CLOCK: &str =
-    "Say its time as `clock`, the local HH:MM it is due, never read from `local`.";
-
 /// How long a timer runs from now, in the terms it was asked for: "20 seconds", "1 hour 30 minutes".
 pub fn runs_for(seconds: u64) -> String {
     let units = [
@@ -234,7 +228,7 @@ pub fn asking_how_long(mut catalog: Vec<Function>, on: bool) -> Vec<Function> {
 /// for, its words are fixed and name the timer, so the voice's reply lends
 /// the asked line's length (`reminders::asked_gave_when` in pai-voice; the
 /// Reviewer-lead's P2 on #8274).
-const SET_TIMER_ASKS: &str = "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. If the person's words give no length, never choose one: set nothing and ask only, in a few words, 'For how long?', then set it from their answer. If you ask what it is for, ask only 'What's the timer for?'. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again.";
+const SET_TIMER_ASKS: &str = "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. If the person's words give no length, never choose one: set nothing and ask only, in a few words, 'For how long?', then set it from their answer. If you ask what it is for, ask only 'What's the timer for?'. A successful answer means the countdown runs for the length it returns. If the outcome is unknown, list current reminders before asking again.";
 
 /// `set_reminder`'s with the switch on: off's, and to ask for a time the
 /// words did not give, and what it is for in fixed words, as `set_timer`'s.
@@ -263,7 +257,7 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
     vec![
         function(
             NAMES[0],
-            "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again.",
+            "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. A successful answer means the countdown runs for the length it returns. If the outcome is unknown, list current reminders before asking again.",
             json!({"text":text,"wake":wake,"seconds":theirs}),
             json!(["text"]),
         ),
@@ -556,10 +550,8 @@ impl<'a> Tools<'a> {
             // An agent's own work keeps its existing ownership prefix.
             guard.request_id = set_request(store_id, line, caller, text, when, *wake);
             if let Some(mut set) = self.set_already(&before, &guard.request_id, asker.as_ref())? {
-                match when {
-                    When::After { seconds } => set["runs_for"] = json!(runs_for(*seconds)),
-                    _ if set["clock"].is_string() => set["say"] = json!(SAY_CLOCK),
-                    _ => {}
+                if let When::After { seconds } = when {
+                    set["runs_for"] = json!(runs_for(*seconds));
                 }
                 return Ok(set);
             }
@@ -667,7 +659,7 @@ impl<'a> Tools<'a> {
         };
         let mut done = committed(&request, &response)?;
         if before["wall_trusted"] == false && done["clock"].is_string() {
-            for guess in ["due_unix_ms", "local", "clock", "say"] {
+            for guess in ["due_unix_ms", "local", "clock"] {
                 done[guess].take();
             }
             done["message"] = json!(NO_CLOCK);
@@ -849,10 +841,6 @@ impl Tools<'_> {
         let mut moved = self.in_its_place(&one, when, "moved", caller)?;
         moved["repeat"] = json!(repeat);
         moved["weekday"] = one["repeat"]["weekday"].clone();
-        if moved["moved"] == true {
-            moved["message"] =
-                json!("Moved. Say it once: its words, the new time, and how it repeats.");
-        }
         Ok(moved)
     }
 
@@ -902,16 +890,12 @@ impl Tools<'_> {
         self::seconds(seconds)?;
         let when = When::After { seconds };
         let mut changed = self.in_its_place(one, when, "changed", caller)?;
-        if changed["changed"] == true {
+        if let Left::More(more) = left
+            && changed["changed"] == true
+        {
             // In the terms they asked in: "five more minutes" was told as "6 minutes 43 seconds".
-            changed["message"] = json!(match left {
-                Left::Now(_) => "Changed. Say once how long it runs now.".to_owned(),
-                Left::More(more) => format!(
-                    "Changed: {} {} than it was. Say that.",
-                    runs_for(more.unsigned_abs()),
-                    if *more < 0 { "shorter" } else { "longer" }
-                ),
-            });
+            let by = if *more < 0 { "shorter_by" } else { "longer_by" };
+            changed[by] = json!(runs_for(more.unsigned_abs()));
         }
         Ok(changed)
     }
@@ -939,15 +923,13 @@ impl Tools<'_> {
         )?;
         let new = set["id"].as_u64().ok_or(Failure::Uncertain)?;
         let mut told = json!({"status": "committed", "id": new, "old_id": old, "text": text, "due_unix_ms": set["due_unix_ms"], "local": set["local"], "clock": set["clock"]});
-        for how in ["say", "runs_for"] {
-            if set[how].is_string() {
-                told[how] = set[how].clone();
-            }
+        if set["runs_for"].is_string() {
+            told["runs_for"] = set["runs_for"].clone();
         }
         told[done] = json!(true);
-        // Set while the time of day isn't known: how to say that.
+        // Set while the time of day isn't known.
         if set["message"] == NO_CLOCK {
-            told["say"] = json!(NO_CLOCK);
+            told["message"] = json!(NO_CLOCK);
         }
         if let Err(why) = self.perform(Call::Cancel { id: old }, caller) {
             // The new one is set and the old one may still be: never told
@@ -1408,11 +1390,11 @@ fn failure(why: Failure) -> Value {
         ),
         Failure::Uncertain => (
             "uncertain",
-            "I could not confirm that change. It may have happened. Please list the current reminders before asking me to make the change again.",
+            "That may have been done, or not: no answer came. list_reminders shows what is set now.",
         ),
         Failure::Conflict => (
             "conflict",
-            "The reminders changed while I was checking. Please list the current reminders before choosing that change again.",
+            "That was not done: what is set changed in between. list_reminders shows what is set now.",
         ),
         Failure::NotFound => ("not_found", "That reminder or timer is no longer active."),
         Failure::NotYours => (
@@ -1959,9 +1941,8 @@ fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
         Request::Set { when, .. } if delivery == 1 => {
             let (due, local) = resolved(reply)?;
             let mut result = json!({"status":"committed","id":id,"delivery":delivery,"due_unix_ms":due,"local":local,"clock":clock_of(local),"message":"The timer or reminder is saved."});
-            match when {
-                When::After { seconds } => result["runs_for"] = json!(runs_for(*seconds)),
-                _ => result["say"] = json!(SAY_CLOCK),
+            if let When::After { seconds } = when {
+                result["runs_for"] = json!(runs_for(*seconds));
             }
             Ok(result)
         }
@@ -2007,7 +1988,7 @@ fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
             Ok(result)
         }
         Request::Cancel { id: asked, .. } if *asked == id && reply["cancelled"] == true => Ok(
-            json!({"status":"committed","id":id,"cancelled":true,"message":"The selected timer or whole reminder series is cancelled."}),
+            json!({"status":"committed","id":id,"cancelled":true,"message":"It is cancelled, with all its times."}),
         ),
         Request::Snooze {
             id: asked,
@@ -2017,7 +1998,7 @@ fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
         } if *asked == id && old.checked_add(1) == Some(delivery) && reply["snoozed"] == true => {
             let (due, local) = resolved(reply)?;
             Ok(
-                json!({"status":"committed","id":id,"delivery":delivery,"snoozed":true,"due_unix_ms":due,"local":local,"clock":clock_of(local),"message":"The current occurrence is postponed; its repeating schedule is unchanged.","again_in":runs_for(*seconds)}),
+                json!({"status":"committed","id":id,"delivery":delivery,"snoozed":true,"due_unix_ms":due,"local":local,"clock":clock_of(local),"message":"It is put off this once. One that repeats keeps its times.","again_in":runs_for(*seconds)}),
             )
         }
         _ => Err(Failure::Uncertain),
