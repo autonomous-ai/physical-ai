@@ -446,9 +446,10 @@ It runs while it can think (`stream::awake`): **online, and with a fresh `world/
 **A mute doesn't stop its thinking, but it stops its pictures.** The gate shuts the senses for the slide, for a
 person's mute and for a lamp put to sleep (`gate/senses`, `Gate::senses`). While they are shut, and while
 the person has said to stop looking at the desk (`eyes_shut` in `world/state`), no picture is taken for a
-step, and one already under way with a picture in it is let go (`eyes_closed`). No words go either, as
-nothing is heard. The steps go on with what is left, and the stream can still nod and light. With the senses open, a step carries pictures without being asked for them: the newest, or
-up to ten when something moves or somebody speaks (`PICTURES_SHOWN`). A gap is no new day:
+step, and one already under way with a picture in it is let go (`eyes_closed`). Nothing new
+is heard either. The steps go on, with the conversation so far, and the stream can still nod and light.
+With the senses open, a step carries pictures without being asked for them: the newest, or up to ten when
+something moves or somebody speaks (`PICTURES_SHOWN`). A gap is no new day:
 offline, or `pai-world` restarting, pauses the steps but keeps the conversation (Mood's HOLD on #12525). The
 world's events of the last 2 s before it can think again (`WAKE_KEEPS`; never a line or a frame) are told in
 the first step and start it.
