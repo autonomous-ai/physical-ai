@@ -1156,12 +1156,29 @@ fn a_persons_ask_starts_the_work_of_a_skill_made_here() {
             ),
         )
         .unwrap();
+        // Put on by the manage helper: a script made here loads only with its record, not the Store's.
+        let installed = pai_skills::package::Installed {
+            sha256: "ef".repeat(32),
+            manifest: pai_skills::package::Manifest {
+                format: 1,
+                name: name.into(),
+                version: "1.0.0".into(),
+                files: Vec::new(),
+            },
+            from_store: false,
+        };
+        fs::write(
+            skill.join(pai_skills::package::INSTALLED_FROM),
+            serde_json::to_vec(&installed).unwrap(),
+        )
+        .unwrap();
     }
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command
         .env("LAMPOS_CONTAINER", "1")
         .env("PAI_MADE_SKILL_ASKS", "on")
+        .env("PAI_MADE_SCRIPTS", "on")
         .args([
             "--boot-id".as_ref(),
             "impulses-test".as_ref(),
