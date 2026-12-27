@@ -2260,7 +2260,6 @@ impl Stream {
         });
         self.past = past;
         self.notes.retain(|(_, text)| !change.matches(text));
-        self.before_waking.retain(|(_, text)| !change.matches(text));
         let newest = self
             .past
             .iter()
@@ -2400,7 +2399,6 @@ impl Stream {
     pub fn forget_said(&mut self) {
         // What people said most of all, its acts, what the world said, and what people did after.
         self.past.clear();
-        self.before_waking.clear();
         self.spoke_us = None;
         self.asked.clear();
         self.asked_skill.clear();
