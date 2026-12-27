@@ -143,8 +143,8 @@ const PERSON: &str = "person";
 /// Why words end that a person stopped so.
 fn why_stopped(by: StopBy) -> &'static str {
     match by {
-        StopBy::Said => "stopped",
-        StopBy::Touch => "touched",
+        StopBy::Said => RobotOutcome::STOPPED,
+        StopBy::Touch => RobotOutcome::TOUCHED,
         // They may want the rest: `pai-mind` keeps it.
         StopBy::Wait => "user_interrupted",
     }
