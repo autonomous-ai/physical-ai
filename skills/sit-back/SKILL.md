@@ -1,7 +1,7 @@
 ---
 name: sit-back
 description: Gently remind someone to sit back when they have leaned in toward the desk for about a minute.
-when: Says in one short, kind line to sit back, for somebody who has been leaned in close to the desk for a while.
+when: Says in one short, kind line to sit back, for somebody whose face has been very near the desk or the screen for a while.
 ---
 
 # Sit back

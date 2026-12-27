@@ -1,7 +1,7 @@
 ---
 name: comfort-break
 description: After someone has sat at the desk for a long while, the lamp turns to them and says in one short, light line that it's a good moment for a short break.
-when: One short, light line that it's a good moment for a break, for somebody who has sat for a long while.
+when: One short, light line that it's a good moment for a break, for somebody whose work has gone on for a good while without any pause.
 ---
 
 # A comfort break

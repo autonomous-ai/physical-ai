@@ -486,13 +486,13 @@ fn every_skill_folder_says_its_kind_and_version() {
     for skill in &skills {
         let version = match skill.name.as_str() {
             "meal-check" => "1.3.0",
-            "quiet-focus" | "stretch-break" | "wind-down" => "1.2.0",
+            "comfort-break" | "posture" | "quiet-focus" | "sit-back" | "stand-up"
+            | "stretch-break" | "wind-down" => "1.2.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
-            "comfort-break" | "dusty-air" | "light-out" | "morning-agenda" | "morning-mail"
-            | "not-feeling-well" | "posture" | "rest-your-eyes" | "room-humidity"
-            | "room-temperature" | "sip-of-water" | "sit-back" | "stand-up" | "stuffy-air"
-            | "tomorrows-plan" => "1.1.0",
+            "dusty-air" | "light-out" | "morning-agenda" | "morning-mail" | "not-feeling-well"
+            | "rest-your-eyes" | "room-humidity" | "room-temperature" | "sip-of-water"
+            | "stuffy-air" | "tomorrows-plan" => "1.1.0",
             _ => "1.0.0",
         };
         assert_eq!(skill.version.as_deref(), Some(version), "{}", skill.name);
