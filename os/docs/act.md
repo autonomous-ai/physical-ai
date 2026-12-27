@@ -429,7 +429,10 @@ before that.
   - What `pai-skills` and `pai-body` take or refuse, they tell:
     a move refused at the body's door ends as `dropped`, with the reply's why.
 - **When `pai-act` itself is gone** (it died, or hangs), its `act/now` runs out after 3 s. `pai-body` then ends
-  the move under way and `pai-voice` what it is saying, each by itself (contract 0.151).
+  the move under way. `pai-speak` says what has come of a talk to its end, and then the talk is over: `stopped`, why
+  `act_gone`, with how much was heard. The rest comes by `pai-act`, so nobody could bring it, and the lamp would think on
+  without an end. A talk whose last words have come ends as always, and a person's stop ends any, as `pai-gate` asks it of
+  the voice itself. Half a sentence isn't said.
 - **What holds its loop** for 50 ms or more is a line in `/run/pai-acts/stalls-act.log`, with what the lamp did
   then (`pai_ipc::stalls`). A line of its own log never does: the journal takes it or it is dropped and counted
   (`pai_ipc::log_relay`).

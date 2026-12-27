@@ -2024,7 +2024,7 @@ lamp's scene `pai-gate` runs on the scene's clock, so the body reads its stop an
 ### `pai-act` gone (contract 0.151)
 
 What `pai-act` began, nobody else can end once it has died or hangs. So as `act/now` runs out (3 s,
-`act_in.rs`, `ActIn::left`), what plays ends as on a stop, and what waits goes: `act/progress` `cut` or
+`pai_ipc::act_in`, `ActIn::left`), what plays ends as on a stop, and what waits goes: `act/progress` `cut` or
 `dropped`, why `act_gone`, by nobody (`body::ACT_GONE`). Safety's plays on. It happens once each time
 `pai-act` goes, never while it isn't there yet. The lamp stays alive, and stands or folds by its own clocks.
 
@@ -5330,7 +5330,7 @@ the head's turn like any other move, and is over once the lamp is there: `did`, 
   kept for later. An arm joint at the warm mark (55 degrees) ends the staying up too: the lamp then folds
   `--awake-seconds` later, calmly, before the strain guard would sit it down.
 - **A person's stop,** or a claim that lapses, ends one on its way as `cut`; the arm goes on up and stays, or on down.
-- **`act/now` never said, or older than its 3 s** (`act_in.rs`: `pai-act` is gone): the body's own clocks.
+- **`act/now` never said, or older than its 3 s** (`pai_ipc::act_in`: `pai-act` is gone): the body's own clocks.
 
 The mood socket and `body/request` know neither name.
 

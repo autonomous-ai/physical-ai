@@ -14,7 +14,7 @@ use pai_bus::{
     action::{Goal, Outcome as Result_, Server},
     monotonic_us, ready_or,
 };
-use pai_ipc::{act_ends::ActEnds, near::Near};
+use pai_ipc::{act_ends::ActEnds, act_in::ActIn, near::Near};
 use pai_msgs::{
     ActHeldAsk, ActProgress, ActRequest, ActSort, Actor, Audio, CallPause, CallVerdict, Diagnostic,
     GateHold, GateMaySay, GateStop, HearingTurn, Level, MindDecision, PhrasesEnd, RobotOutcome,
@@ -204,6 +204,8 @@ pub struct Serve {
     turn_until: Option<u64>,
     /// The line somebody is saying, or said last.
     line: Option<String>,
+    /// Whether `pai-act` is there, which brings the pieces of a talk.
+    act: ActIn,
     /// The voice that couldn't say the last answer, though it was to be its first.
     passed: Option<(Provider, Fault)>,
 }
@@ -276,6 +278,7 @@ impl Serve {
             hold_until: None,
             turn_until: None,
             line: None,
+            act: ActIn::on(bus.clone(), None),
             passed: None,
             recordings: Vec::new(),
             kept: None,
@@ -367,6 +370,13 @@ impl Serve {
         )?;
         self.is_told();
         self.asked()?;
+        if self.act.left() {
+            eprintln!(
+                "pai-speak: pai-act is gone ({}): no more of a talk comes",
+                self.act.why()
+            );
+            self.desk.act_gone();
+        }
         for News { ask, nth, made } in self.news.1.try_iter() {
             let Some(talk) = self.desk.words(&ask) else {
                 continue;
