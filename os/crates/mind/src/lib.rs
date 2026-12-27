@@ -1230,6 +1230,19 @@ pub struct Mind {
     /// When the newest line with words was said to the lamp by somebody ([`Self::person_said`]); 0
     /// for none.
     person_line_us: AtomicU64,
+    /// The id of the line that BEGAN the need still open now, and when (its own `line_us`): set
+    /// only as a new need starts, left alone by every care turn after it, so work asked for in that
+    /// first line, or any later one while the need stays open, is since it began
+    /// ([`care::Mind::since_need`], 26 Dec). [`pai_msgs::TalkState::in_need_us`] keeps moving with
+    /// each care turn instead, for the half hour's own count ([`pai_care::Place::holds`]). A
+    /// restart mid-need has no line id to give [`Self::in_need_line`] back, so that one stays
+    /// unknown; but [`looked::Mind::take_up`] gives [`Self::in_need_since_us`] the last such words
+    /// it still knows of, the latest `in_need_us` it restores: a fact the lamp has, so work asked
+    /// for from there on is since it by that alone. Only what was asked between the need's true
+    /// first line and that last one, both before the restart, still waits: it got worse here before
+    /// this, not after.
+    in_need_line: std::sync::Mutex<Option<String>>,
+    in_need_since_us: AtomicU64,
     /// How each of those lines came out ([`moment::LineEnd`]), and told of on each change.
     line_ends: std::sync::Mutex<std::collections::VecDeque<(String, moment::LineEnd)>>,
     /// The lines that came to nothing and were answered after all, each with the say that did it.
@@ -1827,6 +1840,8 @@ impl Mind {
             doing: std::sync::Mutex::default(),
             looked: looked::LookedUp::default(),
             person_line_us: AtomicU64::new(0),
+            in_need_line: std::sync::Mutex::default(),
+            in_need_since_us: AtomicU64::new(0),
         })
     }
 
@@ -2232,7 +2247,7 @@ impl Mind {
             stopped: None,
             text: String::new(),
             back_at: None,
-            marks: marks::Marks::of(self.senses.acts()),
+            marks: marks::Marks::of(self.senses.acts(), line.care),
             waiting: Vec::new(),
             goes_on: false,
             feeling: None,
@@ -2506,7 +2521,8 @@ impl Mind {
         answer.held = holds(first.world.as_ref());
         answer.telling.leave_out(first.unwritten);
         self.talk_knows(&line.line, answer.telling.known());
-        let (settings, skills, apps) = (first.settings, first.skills, first.apps);
+        let (settings, skills, apps, paged) =
+            (first.settings, first.skills, first.apps, first.paged);
         answer.person = first.person.map(|person| (person, first.forgot_us));
         answer.several = first.several;
         answer.kept = first.kept;
@@ -2626,7 +2642,13 @@ impl Mind {
             self.whole_so_far(answer, told).await;
             let before = answer.acts.len();
             let results = self
-                .act(turn, line, (&settings, &apps), (&calls, &asked), answer)
+                .act(
+                    turn,
+                    line,
+                    (&settings, &apps, &paged),
+                    (&calls, &asked),
+                    answer,
+                )
                 .await;
             if answer.forgot {
                 self.withhold_reply(answer, Withheld::Forgot);
@@ -3254,7 +3276,7 @@ impl Mind {
         &self,
         turn: u64,
         line: &Line,
-        (settings, apps): (&[Value], &[app_tools::Offered]),
+        (settings, apps, paged): (&[Value], &[app_tools::Offered], &[tasks::Paged]),
         (calls, asked): (&[Call], &[Call]),
         answer: &mut Answer,
     ) -> Vec<Value> {
@@ -3339,6 +3361,13 @@ impl Mind {
             let persons = acts::is_a_persons(&call.name);
             let of_a_program = call.name == app_phrases::START_APP
                 || apps.iter().any(|app| app.function == call.name);
+            // In a care turn start_skill is let through only for the lamp's own mail, by name and
+            // as one that came with the lamp: a made skill of the same name is never it (0.339).
+            let a_message_home = call.name == tasks::START_SKILL
+                && call.args["skill"] == tasks::MAIL_SKILL
+                && paged
+                    .iter()
+                    .any(|page| page.built_in && page.skill == tasks::MAIL_SKILL);
             let not_asked = if line.is_note() && persons {
                 Some("not_asked")
             } else if !promised && answer.out.is_closed() {
@@ -3351,9 +3380,15 @@ impl Mind {
                         || [acts::FORGET, acts::FORGET_ME].contains(&call.name.as_str()))
             {
                 Some(tasks::ASK_FIRST)
-            } else if of_a_program && (line.care || self.in_care.load(Ordering::SeqCst) > turn) {
-                // The program would speak in the lamp's place, whether these are the words of harm or
-                // they came after the words that promised it.
+            } else if (line.care || self.in_care.load(Ordering::SeqCst) > turn)
+                && !acts::kept_in_care(&call.name, settings)
+                && !a_message_home
+            {
+                // What stays in a care turn is [acts::kept_in_care]'s own word, and a message to
+                // somebody the person names (the lamp's own mail, read out and sent on their yes)
+                // beside it: anything else would answer in the lamp's own place, whether these are
+                // the words of harm or they came after the words that promised it. The same door,
+                // read once with the offer ([begun::first]).
                 Some(app_phrases::ANSWER_THEM)
             } else {
                 None

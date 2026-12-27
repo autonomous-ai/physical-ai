@@ -25,7 +25,7 @@ pub struct SetupMeeting {
     /// Somebody called it by its name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub called_ms: Option<u64>,
-    /// The first update after setup is still owed: the lamp starts again when it is in.
+    /// The first update after setup is still owed: the round may end without installing anything.
     #[serde(default)]
     pub updating: bool,
 }
