@@ -1,5 +1,5 @@
 //! What `mic2/audio`'s `own` would say of a recorded pair, 20 ms to a line: `yes`, `no` or `unknown`, and how loud the
-//! cleaned sound is, in dBFS.
+//! cleaned sound is, in dBFS, and the same `own` of `mic2/over_voice`.
 //!
 //! ```text
 //! own MIC.pcm RENDER.pcm [CLEAN.pcm]
@@ -20,7 +20,7 @@ fn main() {
     let mut canceller =
         EchoProcessor::with_reference(false, pai_audio::Reference::Steady).with_over_voice();
     let mut cleaned: Vec<u8> = Vec::new();
-    let mut half: Option<(Option<bool>, f64)> = None;
+    let mut half: Option<(Option<bool>, f64, Option<bool>)> = None;
     let heard = microphone.chunks_exact(CAPTURE_SAMPLES);
     for (heard, played) in heard.zip(render.chunks_exact(RENDER_SAMPLES)) {
         let played = played.try_into().expect("a block");
@@ -33,17 +33,24 @@ fn main() {
             .map(|&s| (f64::from(s) / 32_768.0).powi(2))
             .sum();
         let now = canceller.whose();
-        let Some((before, first)) = half.take() else {
-            half = Some((now, power));
+        let now_kept = canceller.whose_kept();
+        let Some((before, first, before_kept)) = half.take() else {
+            half = Some((now, power, now_kept));
             continue;
         };
-        let says = match before.filter(|_| before == now) {
+        let said = |own: Option<bool>| match own {
             Some(true) => "yes",
             Some(false) => "no",
             None => "unknown",
         };
+        let says = said(before.filter(|_| before == now));
+        let kept = if [before_kept, now_kept].contains(&Some(false)) {
+            Some(false)
+        } else {
+            before_kept.and(now_kept)
+        };
         let level = 10.0 * ((first + power) / 320.0 + 1e-12).log10();
-        println!("{says}\t{level:.1}");
+        println!("{says}\t{level:.1}\t{}", said(kept));
     }
     if let Some(file) = files.get(2) {
         std::fs::write(file, cleaned).expect("the cleaned sound");

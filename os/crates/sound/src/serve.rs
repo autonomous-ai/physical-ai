@@ -82,8 +82,19 @@ impl Microphone {
                 .flat_map(|sample| sample.to_le_bytes())
                 .collect()
         };
-        // The same moment of the room, so it is the same one's. It goes first: whoever goes by the other finds it there.
-        let kept = header.block(&bytes(&first.over_voice, &block.over_voice))?;
+        // It goes first: whoever goes by the other finds it there. What is left in it is somebody's if it is so in
+        // either half.
+        let halves = [first.own_kept, block.own_kept];
+        let own_kept = if halves.contains(&Some(false)) {
+            Some(false)
+        } else {
+            first.own_kept.and(block.own_kept)
+        };
+        let of_kept = MicrophoneSound {
+            own: own_kept,
+            ..header.clone()
+        };
+        let kept = of_kept.block(&bytes(&first.over_voice, &block.over_voice))?;
         self.over_voice
             .publish_bytes(block.at_us, Audio::ENCODING, &kept)?;
         let sound = header.block(&bytes(&first.sound, &block.sound))?;

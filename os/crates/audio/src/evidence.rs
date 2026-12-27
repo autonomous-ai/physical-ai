@@ -249,13 +249,19 @@ impl Reducer {
         self.previous = mean;
         reduced as i16
     }
+    fn block(&mut self, block: &CaptureBlock) -> [i16; BLOCK] {
+        let mut groups = block.chunks_exact(CAPTURE_SAMPLES / BLOCK);
+        std::array::from_fn(|_| groups.next().map_or(0, |group| self.push(group)))
+    }
 }
 
 pub struct EchoObserver {
     render: History,
     raw: Window,
     clean: Window,
-    reducers: [Reducer; 3],
+    /// The same block as it is told with a person kept in it ([`Self::kept`]).
+    kept: Window,
+    reducers: [Reducer; 4],
     /// Analysis samples of capture ever observed.
     captured: u64,
     blocks: u32,
@@ -355,6 +361,9 @@ impl EchoObserver {
             clean: Window {
                 samples: [0; WINDOW],
             },
+            kept: Window {
+                samples: [0; WINDOW],
+            },
             reducers: Default::default(),
             captured: 0,
             blocks: 0,
@@ -384,6 +393,22 @@ impl EchoObserver {
     /// the microphone hears isn't the speaker's. A quiet speaker is so, or one far away.
     pub fn unheard(&self) -> bool {
         self.unheard
+    }
+
+    /// The microphone block last observed, cleaned so that a person is kept in it.
+    pub fn kept(&mut self, block: &CaptureBlock) {
+        let reduced = self.reducers[3].block(block);
+        self.kept.push(reduced);
+    }
+
+    /// How much is left where a person is kept, of as much as the lamp's own sound is in the microphone at that moment, by
+    /// energy over the last 120 ms. The render at its place says how much that is, with a person in it as well. None: no
+    /// such place is known.
+    pub fn left_of_echo(&self) -> Option<f64> {
+        let echo = self.latest?.echo?;
+        let share = echo.capture_explained.max(self.explains_the_newest());
+        let echo = self.raw.energy() * f64::from(share) / 100.0;
+        (echo > 0.0).then(|| self.kept.energy() / echo)
     }
 
     /// Percent of the newest 60 ms of the microphone, before cancellation, that the render explains at the delay where
@@ -453,18 +478,8 @@ impl EchoObserver {
 
     /// One microphone block before and after cancellation.
     pub fn capture(&mut self, raw: &CaptureBlock, clean: &CaptureBlock) -> EchoEvidence {
-        let reduce = |reducer: &mut Reducer, block: &CaptureBlock| -> [i16; BLOCK] {
-            let mut reduced = [0; BLOCK];
-            for (target, group) in reduced
-                .iter_mut()
-                .zip(block.chunks_exact(CAPTURE_SAMPLES / BLOCK))
-            {
-                *target = reducer.push(group);
-            }
-            reduced
-        };
-        self.raw.push(reduce(&mut self.reducers[1], raw));
-        self.clean.push(reduce(&mut self.reducers[2], clean));
+        self.raw.push(self.reducers[1].block(raw));
+        self.clean.push(self.reducers[2].block(clean));
         self.captured += BLOCK as u64;
         self.blocks = self.blocks.saturating_add(1);
         let (raw_energy, clean_energy) = (self.raw.energy(), self.clean.energy());

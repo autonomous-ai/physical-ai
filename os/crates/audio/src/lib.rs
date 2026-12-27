@@ -258,7 +258,9 @@ impl EchoProcessor {
                 .is_ok()
             && self.capture_output.iter().all(|sample| sample.is_finite())
         {
-            self.over_voice_block = Some(self.capture_output.map(float_to_pcm));
+            let kept = self.capture_output.map(float_to_pcm);
+            self.observer.kept(&kept);
+            self.over_voice_block = Some(kept);
         }
         Ok(clean)
     }
@@ -307,6 +309,17 @@ impl EchoProcessor {
             && duplex::sounding(&evidence)
             && duplex::explained(self.observer.explains_the_newest());
         if moved { Some(true) } else { own }
+    }
+
+    /// The same of the block [`Self::over_voice`] gives, asked of what is left in that one. [`Self::whose`] asks what most of
+    /// the microphone is, and under a louder voice of the lamp's that is the lamp's with a person there as well. Here a
+    /// person is kept: as long as next to nothing is left of the echo, nobody spoke ([`duplex::taken_out`]). Where the
+    /// echo's place isn't known, as [`Self::whose`] says.
+    pub fn whose_kept(&self) -> Option<bool> {
+        match self.observer.left_of_echo() {
+            Some(left) => Some(duplex::taken_out(left)),
+            None => self.whose(),
+        }
     }
 
     /// Cached AEC render-buffer alignment, in milliseconds. Reading it does not
