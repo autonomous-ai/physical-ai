@@ -1264,7 +1264,8 @@ impl Conversation {
         messages.push(json!({"role": "user", "content": moment}));
         Ask {
             messages,
-            tools: Vec::new(),
+            what: "a step",
+            ..Ask::default()
         }
     }
 
@@ -1333,7 +1334,8 @@ impl Conversation {
                 json!({"role": "system", "content": SUMMARY_SYSTEM}),
                 json!({"role": "user", "content": text}),
             ],
-            tools: Vec::new(),
+            what: "the day so far",
+            ..Ask::default()
         }
     }
 

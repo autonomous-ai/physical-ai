@@ -646,3 +646,132 @@ fn what_stands_behind_the_last_thing_said() {
     ask.tools.clear();
     assert_eq!(content(&ask, 3), json!([picture]));
 }
+
+/// A door over HTTP/2 whose answer begins with `first` and then has `again` in it without end, but for an ask with
+/// [`WORDS`], answered whole after a while: its port, how many connections came, and told as an ask is let go of.
+async fn door_that_never_ends(
+    first: &'static str,
+    again: &'static str,
+) -> (u16, Arc<AtomicUsize>, Arc<tokio::sync::Notify>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let came = Arc::new(AtomicUsize::new(0));
+    let let_go = Arc::new(tokio::sync::Notify::new());
+    let (count, tells) = (came.clone(), let_go.clone());
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            count.fetch_add(1, Ordering::SeqCst);
+            let tells = tells.clone();
+            tokio::spawn(async move {
+                let mut asks = h2::server::handshake(stream).await.unwrap();
+                while let Some(Ok((asked, mut answer))) = asks.accept().await {
+                    let tells = tells.clone();
+                    tokio::spawn(async move {
+                        let mut body = asked.into_body();
+                        let mut said = Vec::new();
+                        while let Some(Ok(more)) = body.data().await {
+                            said.extend_from_slice(&more);
+                        }
+                        let whole = String::from_utf8(said).unwrap().contains(WORDS);
+                        let head = http::Response::new(());
+                        let mut out = answer.send_response(head, false).unwrap();
+                        if whole {
+                            tokio::time::sleep(Duration::from_millis(600)).await;
+                            let words = "data: {\"choices\":[{\"delta\":{\"content\":\"Yes.\"}}]}\n\ndata: [DONE]\n\n";
+                            let _ = out.send_data(words.into(), true);
+                            return;
+                        }
+                        let _ = out.send_data(first.into(), false);
+                        loop {
+                            tokio::select! {
+                                biased;
+                                _ = std::future::poll_fn(|cx| out.poll_reset(cx)) => break,
+                                () = tokio::time::sleep(Duration::from_millis(5)) => {
+                                    let _ = out.send_data(again.into(), false);
+                                }
+                            }
+                        }
+                        tells.notify_one();
+                    });
+                }
+            });
+        }
+    });
+    (port, came, let_go)
+}
+
+const THINKS: &str = "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"hm\"}}]}\n\n";
+const SAYS: &str = "data: {\"choices\":[{\"delta\":{\"content\":\"Yes.\"}}]}\n\n";
+
+/// It thought for as long as the model wrote, up to 42 minutes, with nobody waiting (27 Dec).
+#[tokio::test]
+async fn an_answer_that_only_thinks_ends_as_nobody_waits_for_it_and_takes_no_other_along() {
+    let (port, came, let_go) = door_that_never_ends(THINKS, THINKS).await;
+    let model = over_http2(port);
+    let thinks = ask(&model, HALF);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let other = ask(&model, WORDS);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    drop(thinks);
+    let ended = tokio::time::timeout(Duration::from_millis(100), let_go.notified()).await;
+    assert!(ended.is_ok(), "read on with nobody there");
+    assert_eq!(all(other).await, whole());
+    assert_eq!(came.load(Ordering::SeqCst), 1);
+}
+
+/// Whoever wants one word lets go at the first: the rest is read for as long as an end takes, and no longer.
+#[tokio::test]
+async fn an_answer_that_thinks_on_after_its_word_ends_too() {
+    let (port, _, let_go) = door_that_never_ends(SAYS, THINKS).await;
+    let mut pieces = ask(&over_http2(port), HALF);
+    assert_eq!(pieces.recv().await, Some(Piece::Text("Yes.".into())));
+    drop(pieces);
+    let within = BODY_END_WITHIN + Duration::from_secs(1);
+    let ended = tokio::time::timeout(within, let_go.notified()).await;
+    assert!(ended.is_ok(), "read on with nobody there");
+}
+
+/// Some questions nobody gives up: they end at what their answer can be at most.
+#[tokio::test]
+async fn an_answer_longer_than_it_can_be_is_none_and_ends() {
+    for (first, had) in [(THINKS, vec![]), (SAYS, vec![Piece::Text("Yes.".into())])] {
+        let (port, _, let_go) = door_that_never_ends(first, THINKS).await;
+        let asked = Ask {
+            most: Some(20),
+            ..Ask::line("s", HALF, Vec::new())
+        };
+        let pieces = all(over_http2(port).ask(asked)).await;
+        let_go.notified().await;
+        let too_long = Piece::Failed(TOO_LONG.into());
+        assert_eq!(pieces, [had, vec![too_long]].concat());
+    }
+}
+
+/// Cut by the service at its length, a call's arguments are half there: it isn't given on with none.
+#[tokio::test]
+async fn a_call_cut_at_the_answers_length_is_not_given_on() {
+    const CUT: &str = concat!(
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c\",\"function\":",
+        "{\"name\":\"light\",\"arguments\":\"{\\\"to\"}}]}}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}\n\n",
+        "data: [DONE]\n\n"
+    );
+    let (port, _, _) = door_that_never_ends(CUT, THINKS).await;
+    let pieces = all(ask(&over_http2(port), HALF)).await;
+    assert_eq!(pieces, [Piece::Failed(TOO_LONG.into())]);
+}
+
+/// The lamp's own service is told the most; a person's own is held to it here alone, as services differ in the name.
+#[test]
+fn only_the_lamps_own_service_is_told_how_long_an_answer_can_be() {
+    let model = over_http2(1);
+    let asked = Ask::line("s", WORDS, Vec::new()).of("a test", A_WORD);
+    assert_eq!(model.body(&asked).get("max_tokens"), None);
+    let model = model.telling_the_most();
+    assert_eq!(
+        model.body(&asked)["max_tokens"],
+        json!(THOUGHT_ABOUT + A_WORD)
+    );
+    let unsaid = Ask::line("s", WORDS, Vec::new());
+    assert_eq!(model.body(&unsaid).get("max_tokens"), None);
+}

@@ -381,7 +381,8 @@ fn asked(opening: &str, moment: &str) -> Ask {
             json!({"role": "system", "content": opening}),
             json!({"role": "user", "content": moment}),
         ],
-        tools: Vec::new(),
+        what: "whether a skill fits",
+        ..Ask::default()
     }
 }
 

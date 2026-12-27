@@ -9,7 +9,7 @@
 //!
 //! It only says what the model answered. No answer is told as no answer, never as a yes or a no:
 //! what then happens to the line is the caller's.
-use crate::model::{Ask, Model, Piece, Taken};
+use crate::model::{A_WORD, Ask, Model, Piece, Taken};
 use pai_msgs::{CallKind, FACED_BEFORE_US, HearingLine, WorldEventKind, WorldView};
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -596,7 +596,7 @@ pub fn ask_of(heard: &Heard) -> Ask {
 fn asked_in(question: &str, heard: &Heard) -> Ask {
     let (question, text) = (question.trim_end(), told(heard));
     let Some(nobody) = noise_likelier(heard.person_sure) else {
-        return Ask::line(question, &text, Vec::new());
+        return Ask::line(question, &text, Vec::new()).of("who a line is for", A_WORD);
     };
     let question = OR_NOBODY
         .iter()
@@ -606,7 +606,7 @@ fn asked_in(question: &str, heard: &Heard) -> Ask {
     let sound = format!(
         "By the sound alone you are {nobody} of 100 sure that nobody spoke just now, and that it was a noise, as your own motors make."
     );
-    Ask::line(&question, &format!("{text}\n{sound}"), Vec::new())
+    Ask::line(&question, &format!("{text}\n{sound}"), Vec::new()).of("who a line is for", A_WORD)
 }
 
 /// The first word of `text`, once it is whole: something follows it, or the answer is `over`.
@@ -651,9 +651,12 @@ pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> bool {
         quoted(&heard.words),
         quoted(&heard.words[range])
     );
-    one_word(model, Ask::line(question, &words, Vec::new()))
-        .await
-        .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
+    one_word(
+        model,
+        Ask::line(question, &words, Vec::new()).of("whether a word is the stop", A_WORD),
+    )
+    .await
+    .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
 }
 
 /// How somebody who has paused stands ([`finished`]).
@@ -681,7 +684,8 @@ pub async fn finished(
     let told = told_at_a_pause(heard, waited, quiet);
     let first = waited.is_empty();
     let question = if first { at_first } else { AT_A_LONGER_PAUSE };
-    let ask = Ask::line(question.trim_end(), &told, Vec::new());
+    let ask =
+        Ask::line(question.trim_end(), &told, Vec::new()).of("whether they have finished", A_WORD);
     let word = first_word_of(model.ask_telling(ask, taken)).await?;
     match word.to_ascii_lowercase().as_str() {
         "done" => Ok(AtPause::Finished),
@@ -721,7 +725,8 @@ pub async fn caller_words(
         voice(position.after_other),
         quoted(&words.join(" "))
     );
-    let ask = Ask::line(CALLER_WORDS.trim_end(), &heard, Vec::new());
+    let ask =
+        Ask::line(CALLER_WORDS.trim_end(), &heard, Vec::new()).of("whose words they are", 500);
     let mut pieces = model.ask(ask);
     let mut text = String::new();
     loop {

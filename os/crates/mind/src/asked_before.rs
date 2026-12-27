@@ -27,7 +27,7 @@
 //! - **Only the repeat stays unsaid,** and the thinking is told why. Where somebody may be hurt it is asked as
 //!   often as the lamp likes.
 use crate::for_me::quoted;
-use crate::model::{Ask, Piece};
+use crate::model::{A_WORD, Ask, Piece};
 use crate::{Mind, Own, Sayer, ago};
 use pai_msgs::{Happened, WorldHappened};
 use serde::Deserialize;
@@ -419,7 +419,8 @@ impl Mind {
 
     /// The model's answer to a small question, or none by `until`.
     async fn small_answer(&self, question: &str, asked: String, until: Instant) -> Option<String> {
-        let ask = Ask::line(question.trim_end(), &asked, Vec::new());
+        let ask = Ask::line(question.trim_end(), &asked, Vec::new())
+            .of("whether it was asked before", A_WORD);
         let mut pieces = self.model.ask(ask);
         let whole = async {
             let mut text = String::new();
