@@ -11741,6 +11741,15 @@ fn when_they_last_drank_and_that_they_sit_down_first_today_are_told_as_far_as_it
         sat(json!({"first_today": false, "sat_until_us": min(60)})),
         format!("{sitting}; before that nobody sat there for 5 min.\n")
     );
+    // The slide was shut for a while, or it slept: nobody knows that the chair was empty.
+    let slept = json!({"first_today": true, "sat_until_us": min(55 + 14 * 60), "unwatched": true});
+    assert_eq!(
+        sat(slept),
+        format!(
+            "{sitting}, for the first time today that you saw; you last saw somebody there 14 h before that, and you \
+             weren't looking for a part of the time between.\n"
+        )
+    );
     assert_eq!(
         sat(json!({"last_seen": {"since_us": min(12)}})),
         format!("{sitting}.\nYou have not seen them drink or eat in the last 12 min.\n")

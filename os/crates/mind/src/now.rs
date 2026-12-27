@@ -616,10 +616,19 @@ fn at_the_desk(desk: &pai_msgs::AtDesk, since: u64, now_us: u64) -> String {
     let mut text = String::new();
     if desk.first_today == Some(true) {
         text.push_str(", for the first time today");
+        if desk.unwatched {
+            text.push_str(" that you saw");
+        }
     }
     if let Some(until) = desk.sat_until_us {
         let empty = for_how_long(since.saturating_sub(until));
-        text.push_str(&format!("; before that nobody sat there for {empty}"));
+        // Whoever shut the slide and stayed in the chair was told that nobody had sat there.
+        text.push_str(&match desk.unwatched {
+            true => format!(
+                "; you last saw somebody there {empty} before that, and you weren't looking for a part of the time between"
+            ),
+            false => format!("; before that nobody sat there for {empty}"),
+        });
     }
     text.push_str(".\n");
     let ago = |at: u64| for_how_long(now_us.saturating_sub(at));

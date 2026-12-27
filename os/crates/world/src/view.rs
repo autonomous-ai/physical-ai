@@ -242,6 +242,8 @@ pub(crate) struct Grown {
     here: Option<WorldHere>,
     /// While `here` says someone: since when nothing has shown them.
     unseen_since: Option<u64>,
+    /// Since when the eyes have told whom they see, without a stop.
+    looks_since: Option<u64>,
     /// While `here` says nobody, after somebody left: the last sign of anyone.
     left_us: Option<u64>,
     /// When the stay before this one ended: a face from before it is no lost one.
@@ -497,6 +499,12 @@ impl Grown {
     /// The eyes had stopped looking: somebody may have been here since the last one left.
     pub(crate) fn not_looked(&mut self) {
         self.left_us = None;
+        self.looks_since = None;
+    }
+
+    /// They look at `at_us`.
+    pub(crate) fn looks(&mut self, at_us: u64) {
+        self.looks_since.get_or_insert(at_us);
     }
 
     /// Whether someone is at the lamp, as presence says it now: a change
@@ -2072,7 +2080,10 @@ impl World {
             heard,
             seen,
             news: None,
-            watching_s: Some(now_us.saturating_sub(begun_at) / 1_000_000),
+            // Not from when this program began: with the slide shut nobody watched.
+            watching_s: Some(
+                now_us.saturating_sub(self.grown.looks_since.unwrap_or(begun_at)) / 1_000_000,
+            ),
             zone: self.grown.zone.clone(),
             signals: Some(self.signals_at(now_us, begun_at)),
             happened: None,

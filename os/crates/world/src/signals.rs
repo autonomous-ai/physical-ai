@@ -44,6 +44,11 @@ pub struct Signals {
     down: Option<(u64, u64)>,
     /// When whoever sat there before that was last seen.
     sat_before_us: Option<u64>,
+    /// When the eyes last began to tell of the desk again, after they had said nothing for longer than the look
+    /// away that ends no sitting.
+    desk_again_us: Option<u64>,
+    /// The same as this sitting began: a gap in the middle of it says nothing of the time before.
+    gap_before_us: Option<u64>,
     /// What the one at the desk was last seen doing, and when that was said.
     last_seen: Option<(u64, LastSeen)>,
     seen_more: Option<(u64, SeenMore)>,
@@ -308,6 +313,10 @@ impl Signals {
     pub fn desk(&mut self, seen: &RoomActivity, at_us: u64) {
         let still = at_us.saturating_sub(self.desk_at) <= us(RoomActivity::LASTS);
         let was = self.now.desk.filter(|_| still);
+        let gap_us = u64::from(RoomActivity::SITTING_GAP_S) * 1_000_000;
+        if self.desk_at > 0 && at_us.saturating_sub(self.desk_at) > gap_us {
+            self.desk_again_us = Some(at_us);
+        }
         self.desk_at = at_us;
         // The eyes count in whole seconds: the first count stands, so that one state is no change.
         let began = |count_s: u32| at_us.saturating_sub(u64::from(count_s) * 1_000_000);
@@ -324,6 +333,7 @@ impl Signals {
             // yet: the eyes forgive a short look away.
             if self.sat.is_none_or(|(_, until)| since > until) {
                 self.sat_before_us = self.sat.map(|(_, until)| until);
+                self.gap_before_us = self.desk_again_us;
                 self.doing_gone();
             }
             self.sat = Some((since, at_us));
@@ -351,6 +361,7 @@ impl Signals {
                 false => self.sat.map(|(_, until)| until),
             },
             left_by: seen.left_by.filter(|_| !sits),
+            unwatched: false,
             first_today: None,
             last_seen: None,
             seen_more: None,
@@ -562,6 +573,9 @@ impl Signals {
                 None if begun_us >= today => None,
                 _ => Some(before < today && since >= today),
             });
+            // Of a chair nobody was seen in, it is today that is told.
+            let of = desk.sat_until_us.or(self.today_us).unwrap_or(begun_us);
+            desk.unwatched = self.gap_before_us.is_some_and(|again| again > of);
             desk.last_seen = (self.last_seen)
                 .filter(|(at, _)| holds(*at, us(HumanDoing::LASTS)))
                 .map(|(_, seen)| seen);

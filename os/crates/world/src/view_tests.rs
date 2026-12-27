@@ -5880,6 +5880,11 @@ fn whether_somebody_sits_down_for_the_first_time_today_is_told_as_far_as_the_lam
         sat(&mut run, first, today, "at_desk", 0),
         (Some(true), None)
     );
+    let unwatched = |run: &mut Replay, at| {
+        let desk = run.world.view(at, false).signals.unwrap().desk;
+        desk.unwrap().unwatched
+    };
+    assert!(!unwatched(&mut run, first), "it has looked since it began");
     // It stays the first through the sitting, a short look away in it too.
     let on = first + 60 * S;
     assert_eq!(sat(&mut run, on, today, "at_desk", 60), (Some(true), None));
@@ -7657,4 +7662,59 @@ fn said_to_stays_beside_the_verdict_in_either_order() {
         assert_eq!(entry.judged.is_some(), order == "after");
         assert!(list.check().is_ok());
     }
+}
+
+/// Whoever shut the slide for two hours and stayed in the chair is not told that nobody sat there: the eyes say
+/// that they didn't look. An empty chair they watched is one, also through a stall of some seconds, and a gap in
+/// the middle of a sitting says nothing of the time before it.
+#[test]
+fn a_chair_nobody_looked_at_was_not_empty() {
+    // Of the 7,800 s between two sittings the eyes tell nothing from the first to the second of these.
+    for (gap, unwatched) in [
+        (None, false),
+        (Some((700, 760)), false),
+        (Some((700, 1_000)), true),
+        (Some((600, 8_400)), true),
+    ] {
+        let mut run = Replay::new();
+        let mut desk = |s: u64| {
+            let (state, sitting_s) = match s {
+                0..=600 => ("at_desk", s),
+                601..8_400 => ("away", 0),
+                _ => ("at_desk", s - 8_400),
+            };
+            let seen = json!({"state": state, "for_s": sitting_s, "sitting_s": sitting_s, "baseline": true});
+            run.feed(Input::Desk, "eyes", T0 + s * S, seen);
+            run.world
+                .view(T0 + s * S, false)
+                .signals
+                .unwrap()
+                .desk
+                .unwrap()
+        };
+        let looks = |s: &u64| gap.is_none_or(|(from, to)| *s <= from || to <= *s);
+        let last = (0..=8_460).filter(looks).map(&mut desk).last().unwrap();
+        assert_eq!(last.sat_until_us, Some(T0 + 600 * S), "{gap:?}");
+        assert_eq!(last.unwatched, unwatched, "{gap:?}");
+        // The camera is shut for three minutes, and the eyes have kept the sitting.
+        let seen = json!({"state": "at_desk", "for_s": 300, "sitting_s": 300, "baseline": true});
+        let later = T0 + 8_700 * S;
+        run.feed(Input::Desk, "eyes", later, seen);
+        let last = run.world.view(later, false).signals.unwrap().desk.unwrap();
+        assert_eq!(last.sitting_since_us, Some(T0 + 8_400 * S));
+        assert_eq!(last.unwatched, unwatched, "as when they sat down, {gap:?}");
+    }
+}
+
+/// How long it has watched is how long the eyes have told whom they see: an hour behind the shut slide isn't it.
+#[test]
+fn it_has_watched_since_the_eyes_last_began_to_look() {
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let mut watching = |s: u64| {
+        run.presence(T0 + s * S, false, u32::try_from(s).unwrap());
+        run.world.view(T0 + s * S, false).watching_s
+    };
+    assert_eq!((60..=90).map(&mut watching).last(), Some(Some(30)));
+    assert_eq!((3_700..=3_710).map(&mut watching).last(), Some(Some(10)));
 }

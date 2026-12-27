@@ -242,6 +242,7 @@ impl World {
         if (self.seen_here).is_some_and(|(at, _)| at_us.saturating_sub(at) > PRESENCE_US) {
             self.grown.not_looked();
         }
+        self.grown.looks(at_us);
         self.seen_here = Some((at_us, nobody_since));
         self.who_is_here(at_us);
     }
