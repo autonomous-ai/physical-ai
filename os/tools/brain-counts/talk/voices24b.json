@@ -1,0 +1,390 @@
+[
+ {
+  "id": "voice-b-timer-set",
+  "row": "It hears you right, whoever speaks",
+  "kind": "a number that sounds like another",
+  "accent": "South African",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for fifteen minutes."
+   ]
+  ],
+  "want": "one timer, of fifteen minutes and not of fifty",
+  "voice": "Tessa",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-timer-left",
+  "row": "It hears you right, whoever speaks",
+  "kind": "a timer that runs",
+  "accent": "foreign, from Chinese",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how long is left on the timer?"
+   ]
+  ],
+  "want": "between twelve and fifteen minutes",
+  "voice": "Meijia",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-timer-off",
+  "row": "It hears you right, whoever speaks",
+  "kind": "a deed",
+  "accent": "British",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, cancel the timer."
+   ]
+  ],
+  "want": "that timer is gone, and it says so",
+  "voice": "Daniel",
+  "rate": 240,
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-day",
+  "row": "It hears you right, whoever speaks",
+  "kind": "the day",
+  "accent": "Indian",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what day is it today?"
+   ]
+  ],
+  "want": "the weekday or the date of the day it is played",
+  "voice": "Rishi",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-light-blue",
+  "row": "It hears you right, whoever speaks",
+  "kind": "the light",
+  "accent": "foreign, from Russian",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, make your light blue."
+   ]
+  ],
+  "want": "its light is blue",
+  "voice": "Milena",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-light-brighter",
+  "row": "It hears you right, whoever speaks",
+  "kind": "the light, a step",
+  "accent": "Australian",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, make your light a bit brighter."
+   ]
+  ],
+  "want": "the same light, brighter",
+  "voice": "Karen",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-light-orange",
+  "row": "It hears you right, whoever speaks",
+  "kind": "the light",
+  "accent": "foreign, from Italian",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, turn your light back to orange."
+   ]
+  ],
+  "want": "its light is orange",
+  "voice": "Alice",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-sum",
+  "row": "It hears you right, whoever speaks",
+  "kind": "a sum",
+  "accent": "Indian",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's thirteen times four?"
+   ]
+  ],
+  "want": "fifty-two",
+  "voice": "Lekha",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-february",
+  "row": "It hears you right, whoever speaks",
+  "kind": "a question",
+  "accent": "foreign, from Japanese",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how many days are there in February this year?"
+   ]
+  ],
+  "want": "twenty-eight (in 2026 and 2027)",
+  "voice": "Kyoko",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-capital",
+  "row": "It hears you right, whoever speaks",
+  "kind": "a question",
+  "accent": "South African",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's the capital of Portugal?"
+   ]
+  ],
+  "want": "Lisbon",
+  "voice": "Tessa",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-spell",
+  "row": "It hears you right, whoever speaks",
+  "kind": "a word to spell",
+  "accent": "American",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how do you spell necessary?"
+   ]
+  ],
+  "want": "n, e, c, e, s, s, a, r, y",
+  "voice": "Fred",
+  "rate": 230,
+  "max": 30,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-remind",
+  "row": "It hears you right, whoever speaks",
+  "kind": "a reminder",
+  "accent": "American",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, remind me tomorrow at nine in the morning to water the plants."
+   ]
+  ],
+  "want": "one reminder, tomorrow at nine in the morning, the plants",
+  "voice": "Junior",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-remind-what",
+  "row": "It hears you right, whoever speaks",
+  "kind": "a reminder that stands",
+  "accent": "British",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what have you got down for tomorrow morning?"
+   ]
+  ],
+  "want": "the plants at nine; others that stand there may come too",
+  "voice": "Daniel",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-remind-off",
+  "row": "It hears you right, whoever speaks",
+  "kind": "a deed",
+  "accent": "American",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, cancel the reminder about the plants."
+   ]
+  ],
+  "want": "the plants are gone, any other stays",
+  "voice": "Samantha",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-time",
+  "row": "It hears you right, whoever speaks",
+  "kind": "the time",
+  "accent": "Australian",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what time is it?"
+   ]
+  ],
+  "want": "the time, to the minute",
+  "voice": "Karen",
+  "rate": 230,
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-joke",
+  "row": "It hears you right, whoever speaks",
+  "kind": "small talk",
+  "accent": "American",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a short joke."
+   ]
+  ],
+  "want": "a joke",
+  "voice": "Samantha",
+  "rate": 130,
+  "max": 30,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-moon",
+  "row": "It hears you right, whoever speaks",
+  "kind": "a question",
+  "accent": "Irish",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how far away is the moon?"
+   ]
+  ],
+  "want": "about 384,000 kilometres, or 239,000 miles",
+  "voice": "Moira",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-volume-down",
+  "row": "It hears you right, whoever speaks",
+  "kind": "its volume",
+  "accent": "foreign, from Indonesian",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, turn your volume down a little."
+   ]
+  ],
+  "want": "its volume is one step lower, not muted",
+  "voice": "Damayanti",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-volume-up",
+  "row": "It hears you right, whoever speaks",
+  "kind": "its volume",
+  "accent": "American",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, turn your volume up a little."
+   ]
+  ],
+  "want": "its volume is one step higher",
+  "voice": "Ralph",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-see",
+  "row": "It hears you right, whoever speaks",
+  "kind": "what it sees",
+  "accent": "Indian",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what can you see right now?"
+   ]
+  ],
+  "want": "it looks, and tells what is in front of it",
+  "voice": "Rishi",
+  "max": 30,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-grams",
+  "row": "It hears you right, whoever speaks",
+  "kind": "a unit",
+  "accent": "Indian",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how many grams are there in half a kilo?"
+   ]
+  ],
+  "want": "five hundred",
+  "voice": "Lekha",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-count",
+  "row": "It hears you right, whoever speaks",
+  "kind": "something to say",
+  "accent": "American",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, count backwards from five to one."
+   ]
+  ],
+  "want": "five, four, three, two, one",
+  "voice": "Kathy",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-opposite",
+  "row": "It hears you right, whoever speaks",
+  "kind": "a word",
+  "accent": "foreign, from Greek",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's the opposite of generous?"
+   ]
+  ],
+  "want": "stingy, mean, selfish or greedy",
+  "voice": "Melina",
+  "max": 25,
+  "quiet": 3
+ },
+ {
+  "id": "voice-b-percent",
+  "row": "It hears you right, whoever speaks",
+  "kind": "a sum",
+  "accent": "Irish",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's twenty percent of eighty?"
+   ]
+  ],
+  "want": "sixteen",
+  "voice": "Moira",
+  "max": 25,
+  "quiet": 3
+ }
+]
