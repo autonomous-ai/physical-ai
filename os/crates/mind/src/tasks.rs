@@ -721,6 +721,12 @@ async fn choice(mut pieces: tokio::sync::mpsc::Receiver<crate::model::Piece>) ->
     }
 }
 
+/// Whether what came of a call is a job being prepared: the lamp has taken it, and hands it over by itself. Its start, or why
+/// there is none, is told as any job's is. Told at once, "it hasn't been sent yet" stood behind "I'll have that written".
+pub(crate) fn is_preparing(name: &str, result: &Value) -> bool {
+    name == START_TASK && result["state"] == "preparing"
+}
+
 /// Jobs that need context are visible to the next turn before the first
 /// question goes out. Never expose the source line or unselected facts here.
 #[derive(Default)]

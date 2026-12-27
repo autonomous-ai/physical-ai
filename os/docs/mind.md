@@ -638,7 +638,7 @@ and then the person went on: a new one is begun with all their words, and the jo
 a person said more meanwhile; the oldest of the last lines falling out, by number or by age, is no news) or `the_care_line` (who
 says the line with a place to turn has changed), what the model was told of the room and is no longer so (`the_light`,
 `a_timer`, `the_work`, `a_sign_in`, `a_setting`, `who_is_in_view`, `how_it_stands` (up or folded),
-`what_was_asked_of_it` (a dance a person asked for ended), `a_hand`, `its_privacy`: held against as the world keeps it,
+`what_was_asked_of_it` (a dance a person asked for ended), `a_hand`, `its_privacy`, `a_job` (one handed over that the room doesn't show yet), `a_skill` (off or paused): held against as the world keeps it,
 so time alone changes nothing, nor the lamp's own small moves or where they look), or what of the line itself the model would be told otherwise:
 `other_words` (its better reading asks something else: see below), `called_otherwise` (its name was heard, and isn't in its words: how it was called makes no other answer
 where the model is told the same), `an_older_line` (one waits with it now, or no longer), `the_last_answer` (cut meanwhile),
