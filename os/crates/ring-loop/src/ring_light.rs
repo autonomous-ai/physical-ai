@@ -746,6 +746,14 @@ impl RingLight {
         moving.since_us = Some(since_us);
     }
 
+    /// The light that a person asked for over their own, while it holds: a hand's little light. None for what the lamp
+    /// itself, a skill or an agent wants, and under a self-test.
+    pub fn lent(&self) -> Option<&Light> {
+        let (ask, _) = self.asking.as_ref()?;
+        let theirs = ask.claim.priority == Priority::Person && self.testing.is_none();
+        self.requested.as_ref().filter(|_| theirs)
+    }
+
     /// The light a request holds on the face now, as the face's light: none
     /// under a self-test, for the person's own light, or without requests.
     pub fn held(&self) -> Option<Lit> {
@@ -2435,6 +2443,32 @@ mod tests {
             out.publish_json(1, &show).unwrap();
             ring.tick(STEP_US);
             assert_eq!((ring.feeling(), ring.dims_words()), (feels, dims));
+        }
+    }
+
+    /// Lent is a light that a person asked for over their own, for as long as it holds. What a skill or the lamp itself
+    /// wants is none.
+    #[test]
+    fn only_a_light_that_a_person_asked_for_is_lent() {
+        for (priority, lent) in [
+            (pai_msgs::Priority::Person, true),
+            (pai_msgs::Priority::Conversation, false),
+            (pai_msgs::Priority::Skill, false),
+        ] {
+            let root = Root::new(&format!("light-lent-{priority:?}"));
+            let mut out = Bus::new(&root.0)
+                .unwrap()
+                .publisher_declared(LightShow::TOPIC, &LightShow::declaration(), "light")
+                .unwrap();
+            let (mut ring, _) = super::rig::ring(&root.0, None).unwrap();
+            ring.take_requests(&root.0, "boot-test").unwrap();
+            let asked = request("hand", priority, 2 * STEP_US, "warm");
+            out.publish_json(1, &blue_with(Some(asked.clone())))
+                .unwrap();
+            ring.tick(STEP_US);
+            assert_eq!(ring.lent(), lent.then_some(&asked.light), "{priority:?}");
+            ring.tick(3 * STEP_US);
+            assert_eq!(ring.lent(), None, "its time is over");
         }
     }
 

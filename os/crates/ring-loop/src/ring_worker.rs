@@ -371,7 +371,7 @@ pub fn run_continuous(
 
 /// The host's boot, the clock a light request's claim is on.
 #[cfg(target_os = "linux")]
-fn boot_clock() -> io::Result<String> {
+pub fn boot_clock() -> io::Result<String> {
     Ok(std::fs::read_to_string("/proc/sys/kernel/random/boot_id")?
         .trim()
         .to_owned())

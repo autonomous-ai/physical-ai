@@ -14,9 +14,12 @@
 use pai_bus::{Bus, Message, Subscriber};
 use pai_ipc::monotonic_us;
 use pai_msgs::{
-    GateSenses, HearingTurn, Online, SpeakerPlayed, Voice, VoiceNow, VoicePlayout, VoiceState,
+    GateSenses, HearingTurn, Light, Online, SpeakerPlayed, Voice, VoiceNow, VoicePlayout,
+    VoiceState,
 };
 use pai_ring::{FrameSink, GuardedRing, PrivacyLook, PrivacyObservation};
+use pai_ring_loop::ring_face::Lit;
+use pai_ring_loop::ring_light;
 use pai_ring_loop::ring_wire::{RingControl, RingEvent, RingFrame, RingPhase};
 use pai_ring_loop::ring_worker::RingLink;
 use pai_turn_owner::{
@@ -427,10 +430,42 @@ impl Shut {
     }
 }
 
+/// What the ring shows while the lamp may not hear and the slide is open.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+enum Dim {
+    /// Their light is off, or the lamp is muted and not asleep: dark on a lamp with a slide.
+    Dark,
+    /// The faint glow of a lamp asleep.
+    Glow,
+    /// A light, and the share of it that it comes up to first.
+    Lit(Lit, f32),
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+impl Dim {
+    /// `asleep`: somebody put it to sleep, and only then is any light drawn. `glows`: with no light it shows that it
+    /// sleeps. `lent`: the light a person asked for over their own. `theirs`: whether their own is off, and else the one
+    /// that is on, if they ever set any.
+    fn of(asleep: bool, glows: bool, lent: Option<&Light>, theirs: (bool, Option<Lit>)) -> Self {
+        let (off, own) = theirs;
+        match (lent.filter(|_| asleep), own.filter(|_| asleep)) {
+            (Some(lent), _) if !lent.on => Self::Dark,
+            // It was asked for just now: all of it, at once.
+            (Some(lent), _) => ring_light::lit(lent).map_or(Self::Glow, |lit| Self::Lit(lit, 1.0)),
+            _ if off => Self::Dark,
+            // It was on, and settles for the night.
+            (None, Some(own)) => Self::Lit(own, own.step_down_share()),
+            _ if glows => Self::Glow,
+            _ => Self::Dark,
+        }
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod on_the_lamp {
     use super::*;
-    use pai_ring_loop::{ring_asleep, ring_caps, ring_light, ring_sight, ring_worker};
+    use pai_ring_loop::{ring_asleep, ring_caps, ring_sight, ring_worker};
     use std::path::Path;
     use std::thread::sleep;
 
@@ -551,7 +586,7 @@ mod on_the_lamp {
     }
 
     /// The person's light as they set it: off, or the one that is on, if they ever set any.
-    fn persons(bus: &Bus) -> (bool, Option<pai_ring_loop::ring_face::Lit>) {
+    fn persons(bus: &Bus) -> (bool, Option<Lit>) {
         let kept = Path::new(ring_light::KEEP_PATH);
         (
             ring_asleep::persons_light_off(Some(bus), kept),
@@ -568,36 +603,63 @@ mod on_the_lamp {
         Box::new(move |now_us| caps.tick(now_us))
     }
 
-    /// Asleep: the person's light if one is on, else the asleep face. Muted another way: dark on a lamp with a slide,
-    /// the asleep face on one without. It ends once that changes, or their light does.
+    /// What the ring shows while the lamp may not hear and the slide is open ([`Dim`]), for as long as that is so.
     fn muted(bus: &Bus, told: &mut Told, hears: Hears, ceiling: u16, stop: &AtomicBool) {
         // Their light says itself each second, and at once when it changes: from the app, or by a computer.
-        let said = bus.subscribe_typed(pai_msgs::Light::TOPICS[1], NAME, pai_msgs::Light::TYPE);
+        let said = bus.subscribe_typed(Light::TOPICS[1], NAME, Light::TYPE);
         let mut said = said.ok();
-        let theirs = persons(bus);
-        let (off, lit) = theirs;
+        let mut theirs = persons(bus);
         let slide = pai_env::var("PAI_PRIVACY_CONTROLS").is_ok_and(|route| route == "on");
-        let face = match hears {
-            _ if off => None,
-            Hears::Asleep => ring_asleep::Asleep::sleeping_within(ceiling, limit(bus), lit),
-            _ if !slide && ring_asleep::enabled_from_environment() => {
-                ring_asleep::Asleep::start(ceiling)
-            }
-            _ => None,
-        };
+        let glows = hears == Hears::Asleep || (!slide && ring_asleep::enabled_from_environment());
         let mut light = taken(bus);
+        if let Some(light) = &mut light
+            && let Err(error) =
+                ring_worker::boot_clock().and_then(|clock| light.take_requests(bus.root(), &clock))
+        {
+            eprintln!("pai-light: no light is lent while the lamp sleeps: {error}");
+        }
+        let mut shows = None;
+        let mut face: Option<ring_asleep::Asleep> = None;
         while !stop.load(Ordering::Relaxed) && told.hears(monotonic_us()) == hears {
+            let now_us = monotonic_us();
             if let Some(light) = &mut light {
-                light.tick(monotonic_us());
+                light.tick(now_us);
             }
             let news = said.as_mut().map(|said| said.recv(Duration::ZERO));
-            if matches!(news, Some(Ok(Some(_)))) && persons(bus) != theirs {
-                break;
+            if matches!(news, Some(Ok(Some(_)))) {
+                theirs = persons(bus);
+            }
+            let asleep = hears == Hears::Asleep;
+            let lent = light.as_ref().and_then(ring_light::RingLight::lent);
+            let wants = Dim::of(asleep, glows, lent, theirs);
+            if shows != Some(wants) {
+                // Black, and the ring let go, before another picture takes it.
+                if let Some(face) = face.take() {
+                    face.stop();
+                }
+                face = match wants {
+                    Dim::Dark => None,
+                    Dim::Glow => ring_asleep::Asleep::start(ceiling),
+                    Dim::Lit(lit, lower) => ring_asleep::Asleep::sleeping_within(
+                        ceiling,
+                        limit(bus),
+                        Some((lit, lower)),
+                    ),
+                };
+                shows = Some(wants);
+            }
+            // Whoever asked for it is told that it is there, as awake.
+            let there =
+                wants == Dim::Dark || face.as_ref().is_some_and(ring_asleep::Asleep::is_lit);
+            if let Some(light) = light
+                .as_mut()
+                .filter(|light| light.lent().is_some() && there)
+            {
+                light.drew(now_us, true);
             }
             sleep(LOOK);
             told.look();
         }
-        // Black, and the ring let go, before another face takes it.
         if let Some(face) = face {
             face.stop();
         }

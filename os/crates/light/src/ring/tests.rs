@@ -388,6 +388,37 @@ fn the_gates_word_says_which_face_shows() {
     assert_eq!(told.hears(later), Hears::No, "the gate fell silent");
 }
 
+/// What a lamp that may not hear shows: a light somebody asks for goes over their own and comes at once, "off" is dark,
+/// their own settles for the night, and nothing but the glow is drawn on a lamp that is only muted.
+#[test]
+fn a_sleeping_lamp_shows_the_light_that_is_asked_of_it() {
+    let warm = Light::new(true, "warm", 1).unwrap();
+    let off = Light {
+        on: false,
+        ..warm.clone()
+    };
+    let lent = Lit::of(true, "warm", 1).unwrap();
+    let own = Lit::of(true, "white", 4).unwrap();
+    let settles = Dim::Lit(own, own.step_down_share());
+    for (asleep, glows, asked, theirs, shows) in [
+        (true, true, None, (false, None), Dim::Glow),
+        (true, true, None, (false, Some(own)), settles),
+        (true, true, None, (true, None), Dim::Dark),
+        (true, true, Some(&warm), (false, None), Dim::Lit(lent, 1.0)),
+        (true, true, Some(&warm), (true, None), Dim::Lit(lent, 1.0)),
+        (true, true, Some(&off), (false, Some(own)), Dim::Dark),
+        (false, false, Some(&warm), (false, Some(own)), Dim::Dark),
+        (false, true, None, (false, Some(own)), Dim::Glow),
+        (false, true, None, (true, None), Dim::Dark),
+    ] {
+        assert_eq!(
+            Dim::of(asleep, glows, asked, theirs),
+            shows,
+            "{asleep} {glows} {asked:?} {theirs:?}"
+        );
+    }
+}
+
 /// The button as Controls has it: a finger on it for so long, or none.
 fn button(at_us: u64, held_us: Option<u64>) -> pai_msgs::TouchSourceState {
     pai_msgs::TouchSourceState {

@@ -105,6 +105,8 @@ pub struct Asleep {
     /// With the person's light ([`Self::light_with`]): set before stopping,
     /// the painter leaves its last frame on the ring ([`Self::release`]).
     leave: Option<Arc<AtomicBool>>,
+    /// With a light: it is on the ring ([`Self::is_lit`]).
+    lit: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
     done: Option<std::sync::mpsc::Receiver<()>>,
     /// How long stopping waits for the painter: [`STOP_DEADLINE`].
@@ -158,21 +160,23 @@ impl Asleep {
     /// `ceiling` ([`Self::sleeping_with`]).
     #[cfg(target_os = "linux")]
     pub fn sleeping(ceiling: u16, light: Option<crate::ring_face::Lit>) -> Option<Self> {
+        let light = light.map(|lit| (lit, lit.step_down_share()));
         Self::sleeping_within(ceiling, unlimited(), light)
     }
 
-    /// [`Self::sleeping`], with the person's light no brighter than `limit` says at each frame. The asleep face is under
+    /// [`Self::sleeping`], with the light no brighter than `limit` says at each frame, by the share it
+    /// comes up to first ([`Self::light_within`]). The asleep face is under
     /// the lowest limit there is ([`PEAK`]).
     #[cfg(target_os = "linux")]
     pub fn sleeping_within(
         ceiling: u16,
         limit: Limit,
-        light: Option<crate::ring_face::Lit>,
+        light: Option<(crate::ring_face::Lit, f32)>,
     ) -> Option<Self> {
         let ceiling = ChannelCeiling::new(ceiling).ok()?;
         let open = pai_ring::linux::open_asleep;
         Some(match light {
-            Some(lit) => Self::light_within(open, ceiling, limit, lit),
+            Some((lit, lower)) => Self::light_within(open, ceiling, limit, lit, lower),
             None => Self::start_with(open, ceiling),
         })
     }
@@ -201,15 +205,17 @@ impl Asleep {
         S: FrameSink + 'static,
         F: FnOnce() -> io::Result<AsleepRing<S>> + Send + 'static,
     {
-        Self::light_within(open, ceiling, unlimited(), lit)
+        Self::light_within(open, ceiling, unlimited(), lit, lit.step_down_share())
     }
 
-    /// [`Self::light_with`], no brighter than `limit` says at each frame.
+    /// [`Self::light_with`], no brighter than `limit` says at each frame. It comes up to `lower` of itself first and then
+    /// slowly to all of it ([`dip_share`]); with 1 it is there at once.
     pub fn light_within<S, F>(
         open: F,
         ceiling: ChannelCeiling,
         limit: Limit,
         lit: crate::ring_face::Lit,
+        lower: f32,
     ) -> Self
     where
         S: FrameSink + 'static,
@@ -217,10 +223,19 @@ impl Asleep {
     {
         let leave = Arc::new(AtomicBool::new(false));
         let leaving = leave.clone();
+        let shows = Arc::new(AtomicBool::new(false));
+        let showing = shows.clone();
         let mut asleep = Self::spawn(STOP_DEADLINE, move |stop| {
-            paint_light(open, ceiling, limit, lit, (stop, &leaving))
+            paint_light(
+                open,
+                ceiling,
+                limit,
+                (lit, lower),
+                (stop, &leaving, &showing),
+            )
         });
         asleep.leave = Some(leave);
+        asleep.lit = shows;
         asleep
     }
 
@@ -272,10 +287,16 @@ impl Asleep {
         Self {
             stop,
             leave: None,
+            lit: Arc::default(),
             thread,
             done: Some(done),
             stop_deadline,
         }
+    }
+
+    /// Whether the light it was given is on the ring.
+    pub fn is_lit(&self) -> bool {
+        self.lit.load(Ordering::SeqCst)
     }
 
     /// Whether its painting is over: a tap's ends by itself.
@@ -403,16 +424,13 @@ pub fn dip_share(since: Duration, lower: f32) -> f32 {
     }
 }
 
-/// The person's light `since` its painter began, at `now_us`: their ring's
-/// resting frame under `ceiling`, by [`dip_share`].
+/// `share` of the light `face` has, at `now_us`: its ring's resting frame under `ceiling`.
 pub fn light_pixels(
     face: &mut crate::ring_face::Face,
-    lit: crate::ring_face::Lit,
-    since: Duration,
+    share: f32,
     now_us: u64,
     ceiling: ChannelCeiling,
 ) -> [pai_ring::Rgb; pai_ring::PIXEL_COUNT] {
-    let share = dip_share(since, lit.step_down_share());
     face.render(crate::ring_face::Mood::Resting, 0, now_us, ceiling.get())
         .map(|pixel| {
             let scale = |channel: u8| (f32::from(channel) * share).round() as u8;
@@ -473,8 +491,8 @@ fn paint_light<S: FrameSink>(
     open: impl FnOnce() -> io::Result<AsleepRing<S>>,
     ceiling: ChannelCeiling,
     mut limit: Limit,
-    lit: crate::ring_face::Lit,
-    (stop, leave): (&AtomicBool, &AtomicBool),
+    (lit, lower): (crate::ring_face::Lit, f32),
+    (stop, leave, shows): (&AtomicBool, &AtomicBool, &AtomicBool),
 ) -> io::Result<()> {
     let mut ring = open()?;
     let mut face = crate::ring_face::Face::new();
@@ -486,11 +504,16 @@ fn paint_light<S: FrameSink>(
         cap.toward(limit(now_us), now_us);
         let under = u16::from(ceiling.get()).min(cap.now(now_us));
         let ceiling = ChannelCeiling::new(under).map_err(io::Error::other)?;
-        let pixels = light_pixels(&mut face, lit, began.elapsed(), now_us, ceiling);
+        let share = dip_share(began.elapsed(), lower);
+        let pixels = light_pixels(&mut face, share, now_us, ceiling);
         if let Err(error) = ring.show_light(&pixels, ceiling) {
             let _ = ring.shutdown();
             return Err(error);
         }
+        shows.store(
+            pixels.iter().any(|pixel| pixel.peak() > 0),
+            Ordering::SeqCst,
+        );
         wait(FRAME, stop);
     }
     if leave.load(Ordering::SeqCst) {
@@ -956,7 +979,8 @@ mod tests {
         for step in 0..120 {
             now += 50_000;
             let since = Duration::from_millis(50 * (step + 1));
-            let pixels = light_pixels(&mut drawn, lit, since, now, ceiling);
+            let share = dip_share(since, lit.step_down_share());
+            let pixels = light_pixels(&mut drawn, share, now, ceiling);
             let rest = theirs.render(Mood::Resting, 0, now, ceiling.get());
             if since == Duration::from_millis(1_500) {
                 let share = lit.step_down_share();
@@ -992,6 +1016,7 @@ mod tests {
             ceiling(48),
             Box::new(move |_| now.load(Ordering::SeqCst)),
             lit,
+            lit.step_down_share(),
         );
         // Its dip is over, or a new limit eased in, some frames after `from`.
         let peaks = |from: usize| -> Vec<u8> {
