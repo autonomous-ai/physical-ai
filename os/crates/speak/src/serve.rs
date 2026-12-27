@@ -771,6 +771,10 @@ impl Serve {
             }
         }
         for message in waiting(&mut self.doors.verdicts) {
+            // Another mind than before counts anew: what the last one had still to say nobody says.
+            if message.gap > 0 || message.publisher_restarted {
+                self.desk.missed_a_verdict();
+            }
             let verdict = message.parse::<CallVerdict>().ok();
             if let Some(verdict) = verdict.filter(|verdict| verdict.check().is_ok()) {
                 self.desk.judged(&verdict);

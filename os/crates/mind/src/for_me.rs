@@ -752,12 +752,20 @@ pub async fn caller_words(
         Some(false) => "same",
         None => "unknown",
     };
+    // Whose voice it is takes a moment to say, and they speak on meanwhile.
+    let compared = match position.after_words {
+        Some((from, to)) if usize::from(to) < words.len() => format!(
+            "the voice in words {} to {to} is {}. Whose voice the words after those are in isn't known yet",
+            from + 1,
+            voice(position.after_other)
+        ),
+        _ => format!("the latest voice is {}", voice(position.after_other)),
+    };
     let heard = format!(
-        "Your name sounded near word {} (counting from one), {}.\nCompared with the caller, the first voice is {} and the latest voice is {}.\nHeard: {}",
+        "Your name sounded near word {} (counting from one), {}.\nCompared with the caller, the first voice is {} and {compared}.\nHeard: {}",
         at + 1,
         quoted(word),
         voice(position.before_other),
-        voice(position.after_other),
         quoted(&words.join(" "))
     );
     let ask =
@@ -933,6 +941,7 @@ mod tests {
             word: 2,
             before_other: None,
             after_other: Some(true),
+            after_words: None,
         };
         for (copied, theirs) in [
             ("Hey Lamp, who wrote Hamlet?", Ok(Some((1, 7)))),
@@ -987,6 +996,7 @@ mod tests {
                     word: 5,
                     before_other,
                     after_other,
+                    after_words: None,
                 };
                 let answer =
                     serde_json::json!({"theirs":"What's the weather, hey Lamp?", "finished":true});
@@ -1004,12 +1014,43 @@ mod tests {
         }
     }
 
+    /// A guest speaks right behind the call: the comparison is still of the caller's own words, and is told as just that.
+    #[tokio::test]
+    async fn a_comparison_is_told_of_the_words_it_was_made_in() {
+        let words = [
+            "Hey", "Lamp,", "what's", "the", "time?", "I", "like", "tea.",
+        ];
+        for (of, told) in [
+            (
+                Some((2, 5)),
+                "the voice in words 3 to 5 is same. Whose voice the words after those are in isn't known yet.",
+            ),
+            (Some((5, 8)), "the latest voice is same."),
+            (None, "the latest voice is same."),
+        ] {
+            let name = pai_msgs::NameInLine {
+                word: 1,
+                before_other: None,
+                after_other: Some(false),
+                after_words: of,
+            };
+            let model = Scripted::new(vec![Turn::says(&[r#"{"theirs":"","finished":false}"#])]);
+            assert_eq!(caller_words(&*model, &words, name).await, Ok(None));
+            assert!(
+                model.asked()[0].words.contains(told),
+                "{}",
+                model.asked()[0].words
+            );
+        }
+    }
+
     #[tokio::test]
     async fn a_mention_or_a_request_still_in_progress_does_not_cut_the_line() {
         let name = pai_msgs::NameInLine {
             word: 2,
             before_other: None,
             after_other: None,
+            after_words: None,
         };
         for (text, copy, finished, result) in [
             ("Bought a lamp yesterday.", "", false, Ok(None)),
