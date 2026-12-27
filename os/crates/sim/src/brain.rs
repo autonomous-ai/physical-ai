@@ -58,6 +58,8 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-act",
     // What a new lamp has met (`--new`), whose times are the scene's.
     "pai-setup",
+    // The lamp's own voice (`--lamp-speaks`): what it says and when; its asks' times stay the host's.
+    "pai-speak",
 ];
 /// `pai-skills` on a scene's clock: its own pair of flags, since its `--boot-id` names the boot a light's claim is on, which
 /// stays the host's (`docs/skills.md`, "On a scene's clock").
@@ -1830,6 +1832,7 @@ mod tests {
             ),
             ("pai-act", include_str!("../../act/src/main.rs")),
             ("pai-setup", include_str!("../../setup/src/main.rs")),
+            ("pai-speak", include_str!("../../speak/src/main.rs")),
         ];
         // In any order: each part's change adds its own line to both.
         let mut checked = sources.map(|(name, _)| name);

@@ -216,7 +216,10 @@ class Table(unittest.TestCase):
         self.assertIn("--kit=1111", args)
         self.assertEqual(args[args.index("--listen") + 1], "127.0.0.1:2222")
         self.assertNotIn("--kit", args)
+        speaks = runner.run_command("line", "/d", 1111, 2222, lamp_speaks=True)
+        self.assertIn("--lamp-speaks", speaks)
         line = runner.run_command("line", "/d", 1111, 2222)
+        self.assertNotIn("--lamp-speaks", line)
         self.assertEqual(line.count("--brain"), 1)
         self.assertFalse([part for part in line if part.startswith("--kit")])
 

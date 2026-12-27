@@ -61,6 +61,9 @@ if os.path.isfile(os.path.join(OS, "crates", "thought", "Cargo.toml")):
 # The shared action layer (the Curious Lamp): built once its crate is on the branch.
 if os.path.isfile(os.path.join(OS, "crates", "act", "Cargo.toml")):
     PACKAGES += ("pai-act",)
+# The lamp's own voice, for `--lamp-speaks`: built once its crate is on the branch.
+if os.path.isfile(os.path.join(OS, "crates", "speak", "Cargo.toml")):
+    PACKAGES += ("pai-speak",)
 MOST_SPEED = 10
 LOOP = ("--kit", "--full", "--brain")
 STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
@@ -583,12 +586,12 @@ def free_ports(count, host="127.0.0.1"):
             sock.close()
 
 
-def run_command(scene, folder, kit_port, listen_port):
+def run_command(scene, folder, kit_port, listen_port, lamp_speaks=False):
     """`pai-sim run`'s arguments for this scene, on the ports found."""
     args = ["run", folder]
     for part in SCENES[scene]["run"]:
         args.append(f"--kit={kit_port}" if part == "--kit" else part)
-    return args + ["--listen", f"127.0.0.1:{listen_port}"]
+    return args + ["--lamp-speaks"] * lamp_speaks + ["--listen", f"127.0.0.1:{listen_port}"]
 
 
 def child_environment(release_dir):
@@ -769,7 +772,7 @@ def seed_yesterday(folder):
 def run(arguments):
     scene = arguments.scene
     spec = SCENES[scene]
-    speed = arguments.speed if arguments.speed is not None else spec["speed"]
+    speed = arguments.speed if arguments.speed is not None else 1 if arguments.lamp_speaks else spec["speed"]
     if not 0 < speed <= MOST_SPEED:
         raise Failed(f"--speed {speed}: a scene plays at ten times real time at most "
                      "(messages run out before the programs read them)")
@@ -824,9 +827,9 @@ def run(arguments):
             raise Failed("the scene's clock was not made: " + (made.stderr or made.stdout).strip())
         kit_port, listen_port = free_ports(2)
         if spec.get("before"):
-            play_and_cut(arguments, spec["before"], [sim] + run_command(scene, folder, kit_port, listen_port), pids, environment, folder)
+            play_and_cut(arguments, spec["before"], [sim] + run_command(scene, folder, kit_port, listen_port, arguments.lamp_speaks), pids, environment, folder)
             kit_port, listen_port = free_ports(2)
-        lamp = start(pids, "lamp", [sim] + run_command(scene, folder, kit_port, listen_port) + script
+        lamp = start(pids, "lamp", [sim] + run_command(scene, folder, kit_port, listen_port, arguments.lamp_speaks) + script
                      + (["--ring-film"] if arguments.film else []), "sim.log",
                      environment, folder)
         wait_alive(lamp, arguments.settle, "the lamp (pai-sim run)", folder, "sim.log")
@@ -1016,6 +1019,8 @@ def main(argv):
     parser.add_argument("--bin", help="the built programs (default: the workspace's target/release)")
     parser.add_argument("--no-build", action="store_true", help="take the programs already built there")
     parser.add_argument("--seed", default="1", help="which one of a made scene (made-scene.py)")
+    parser.add_argument("--lamp-speaks", action="store_true",
+                        help="pai-speak itself says the lamp's lines, not the stand-in voice (crates/sim/src/lamp_speaks.rs); at real time")
     parser.add_argument("--film", action="store_true",
                         help="keep the ring as the lamp draws it (ring-film.jsonl), for os/tools/lamp-film")
     parser.add_argument("--speed", type=float, help="times real time (default: the scene's own, ten at most)")

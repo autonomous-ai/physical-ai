@@ -3858,6 +3858,7 @@ dependencies = [
  "pai-msgs",
  "pai-ring",
  "pai-ring-loop",
+ "pai-sound",
  "pai-tasks",
  "pai-volume",
  "rustix",

@@ -713,6 +713,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // the stand-in voice's hand-over and the scripted model run on the scene's time (brain.rs `scene_clock`, `SCENE_CLOCK_PARTS`).
     let brain = brain && mind.is_some();
     let scene_clock = brain.then(|| pai_sim::brain::scene_clock(dir)).flatten();
+    let lamp_speaks = pai_sim::lamp_speaks::wanted(args);
+    if lamp_speaks {
+        pai_sim::lamp_speaks::check(&bin, scene_clock.is_some()).map_err(std::io::Error::other)?;
+    }
     if let Some(clock) = &scene_clock {
         eprintln!(
             "pai-sim: Brain v3 on the scene's clock {}: {} take it",
@@ -841,11 +845,20 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         };
         threads.extend(stand_in_voice(
             real_voice.is_some(),
+            lamp_speaks,
             own_expression,
             &say,
             &voice_bus,
             scene.clone(),
         ));
+        if lamp_speaks {
+            let bus = voice_bus.clone();
+            threads.push(spawn_named("scene speaker", move || {
+                if let Err(error) = pai_sim::lamp_speaks::speaker(&bus) {
+                    eprintln!("pai-sim: the scene's speaker ended: {error}");
+                }
+            }));
+        }
         // On a scene's clock pai-sim says `controls/state` itself: the real pai-controls keeps the host's (controls.rs).
         if let Some(clock) = scene {
             let bus = voice_bus.clone();
@@ -1590,6 +1603,20 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             }
         }
     }
+    // The lamp's own voice on a scene, with a service on this computer that hums (`--lamp-speaks`, lamp_speaks.rs).
+    if lamp_speaks {
+        use pai_sim::lamp_speaks::{PROGRAM, args, service};
+        let (token, file) = new_token(dir, "lamp-speaks.token")?;
+        let mut args = args(&bus_root, dir, &service(dir, token, &file)?);
+        pai_sim::brain::on_scene_clock(PROGRAM, &mut args, scene_clock.as_deref());
+        let log = std::fs::File::create(dir.join("pai-speak.log"))?;
+        let child = watched_group(bin.join(PROGRAM))
+            .args(args)
+            .stdout(log.try_clone()?)
+            .stderr(log)
+            .spawn_part()?;
+        extras.push((PROGRAM, child));
+    }
     // With no real voice the stand-in says each heard line, in a process the readers of a person's words take as pai-hear. The
     // judge above reads it without `--brain` too, so a line with the name, a stop and a computer's phrase work with no model.
     if real_voice.is_none() {
@@ -2096,6 +2123,7 @@ fn stop_said(stop: &serde_json::Value) -> Option<String> {
 /// which says all of it itself: never two publishers, never a made-up privacy reading beside a real one.
 fn stand_in_voice(
     real_voice: bool,
+    lamp_speaks: bool,
     for_expression: bool,
     say: &Path,
     bus: &pai_bus::Bus,
@@ -2108,7 +2136,7 @@ fn stand_in_voice(
     pai_sim::units::stands_for_the_voice();
     let (say, bus) = (say.to_owned(), bus.clone());
     Some(spawn_named("say socket", move || {
-        if let Err(error) = voice::serve_say_in(&say, &bus, for_expression, scene) {
+        if let Err(error) = voice::serve_say_in(&say, &bus, for_expression, scene, lamp_speaks) {
             eprintln!("pai-sim: the say socket ended: {error}");
         }
     }))
