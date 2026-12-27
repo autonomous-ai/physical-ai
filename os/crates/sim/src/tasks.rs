@@ -163,6 +163,7 @@ struct Work {
     ask: Option<String>,
     /// They asked to be told as it ends.
     tell: bool,
+    then: Option<pai_msgs::TaskAnswer>,
     lasts: Duration,
     fails: bool,
     /// What its agent answers as it ends, whole.
@@ -185,10 +186,12 @@ impl Work {
         self.stands.load(Ordering::Acquire) == GOING
     }
 
-    /// Whether it ended, somebody's line had asked for it, and they haven't been told.
+    /// An explicit delivery overrides whether a person's line began the work.
     fn owed(&self) -> bool {
         [ENDED, FAILED].contains(&self.stands.load(Ordering::Acquire))
-            && self.cause.is_some()
+            && self.then.map_or(self.cause.is_some(), |mode| {
+                mode != pai_msgs::TaskAnswer::Silent
+            })
             && !self.heard.load(Ordering::Acquire)
     }
 
@@ -222,6 +225,7 @@ impl Work {
             untold: self.owed().then_some(LAST_WORD),
             asks: None,
             tell: self.tell,
+            then: self.then,
         }
     }
 
@@ -538,6 +542,7 @@ fn reply(
                         on: named("on"),
                         ask: named("ask"),
                         tell: request["tell"] == true,
+                        then: serde_json::from_value(request["then"].clone()).ok(),
                         lasts: store.lasts,
                         fails: store.fails,
                         answer: store.answer.clone(),
@@ -815,6 +820,15 @@ mod tests {
         store.tell_work();
         let now: Vec<_> = newest().iter().map(|work| work.status).collect();
         assert_eq!(now, [WorkStatus::Stopped, WorkStatus::Started]);
+        let mut chosen = store.started[&own.id].clone();
+        chosen.stands = Arc::new(AtomicU8::new(ENDED));
+        chosen.then = Some(pai_msgs::TaskAnswer::Verbatim);
+        let result = chosen.told(own.id);
+        assert_eq!(result.untold, Some(LAST_WORD));
+        assert_eq!(result.then, chosen.then);
+        chosen.cause = Some("l-3".into());
+        chosen.then = Some(pai_msgs::TaskAnswer::Silent);
+        assert_eq!(chosen.told(own.id).untold, None);
         // Nothing changed: nothing said again.
         store.tell_work();
         assert!(read.recv(Duration::from_millis(100)).unwrap().is_none());
@@ -857,6 +871,7 @@ mod tests {
             on: None,
             ask: None,
             tell: false,
+            then: None,
             lasts: LASTS,
             fails: false,
             answer: None,

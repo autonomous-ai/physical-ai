@@ -298,11 +298,17 @@ pub struct Tools<'a> {
     /// The agent's work that asks (`agent:7`), when one does. What it sets keeps that in the id of its
     /// ask (`agent:7.` and the rest), which is stored with each item, and it changes no other.
     work: Option<&'a str>,
+    /// The line behind the act. A new act id can still answer the same line.
+    line: Option<&'a str>,
 }
 
 impl<'a> Tools<'a> {
     pub fn new(ask: &'a dyn Fn(&Request) -> Value) -> Self {
-        Self { ask, work: None }
+        Self {
+            ask,
+            work: None,
+            line: None,
+        }
     }
 
     /// `{"ok":true,"result":{…}}`, or `{"ok":false,"code","error"}`. Successful result objects fit
@@ -501,8 +507,8 @@ impl<'a> Tools<'a> {
             },
             _ => self.ask(&Request::Status {})?,
         };
-        // The same timer asked for again in a moment (29e7's ids 8 and 9):
-        // the one already set, and nothing new.
+        let (store_id, revision) = identity(&before)?;
+        let mut guard = guard(store_id, revision, self.work)?;
         if let (
             Call::Set {
                 text,
@@ -510,18 +516,22 @@ impl<'a> Tools<'a> {
                 wake,
                 changed: false,
             },
-            Some(_),
-        ) = (&call, &asker)
-            && let Some(set) = same_timer(&before, text, *seconds, *wake)
+            Some(line),
+            Some(caller),
+            None,
+        ) = (&call, self.line, caller, self.work)
         {
-            return Ok(set);
+            // Keep a stable id for this line's particular timer. An agent's
+            // own work keeps its existing ownership prefix.
+            guard.request_id = timer_request(store_id, line, caller, text, *seconds, *wake);
+            if let Some(set) = self.same_timer(&before, &guard.request_id, asker.as_ref())? {
+                return Ok(set);
+            }
         }
         let same = match &call {
             Call::Set { text, .. } => same_words_set(&before, text),
             _ => Vec::new(),
         };
-        let (store_id, revision) = identity(&before)?;
-        let guard = guard(store_id, revision, self.work)?;
         let request = match call {
             Call::Set {
                 text, when, wake, ..
@@ -1093,6 +1103,7 @@ impl Ask {
     pub fn answer(&self, ask: &dyn Fn(&Request) -> Value) -> Value {
         let tools = Tools {
             ask,
+            line: self.cause.as_deref(),
             work: self.work.as_deref(),
         };
         match &self.what {
@@ -1164,48 +1175,89 @@ pub fn changes(name: &str) -> bool {
     name != LIST
 }
 
-/// A line asking for the same timer again within this long of setting it,
-/// for the same length, gets the one already set (29e7, 2 Nov: two water
-/// timers 29 s apart).
-pub const SAME_SET_WITHIN_MS: i64 = 2 * 60_000;
+/// The store already keeps the setting request id with the timer. Fit even
+/// a full-length line id there, without copying private words or person ids
+/// into the public view. Separate two timers asked for in the same breath.
+fn timer_request(
+    store: &str,
+    line: &str,
+    caller: &Caller,
+    text: &str,
+    seconds: u64,
+    wake: bool,
+) -> String {
+    use sha2::{Digest, Sha256};
+    let key = json!([
+        "timer",
+        store,
+        line,
+        caller.setter,
+        words(text),
+        seconds,
+        wake
+    ]);
+    format!("{:x}", Sha256::digest(key.to_string()))
+}
 
-/// The timer in a `list_set` page (`page`) that is `text` for `seconds`,
-/// set within [`SAME_SET_WITHIN_MS`] before the page was read
-/// (`now_unix_ms`, Schedule's clock) and not yet due, snoozed or said, as a
-/// set's result: `already_set`. None in a reply without set times (an
-/// older Schedule).
-fn same_timer(page: &Value, text: &str, seconds: u64, wake: bool) -> Option<Value> {
-    let now_ms = page["now_unix_ms"].as_i64()?;
-    let length = i64::try_from(seconds.checked_mul(1_000)?).ok()?;
-    let item = page["items"].as_array()?.iter().find(|item| {
-        let (Some(set), Some(due)) = (item["set_unix_ms"].as_i64(), item["due_unix_ms"].as_i64())
-        else {
-            return false;
-        };
-        item["kind"] == "timer"
-            && item["state"] == "scheduled"
-            && item["snoozed"] == false
-            && (item["wake"] == true) == wake
-            && item["delivery"] == 1
-            && (0..=SAME_SET_WITHIN_MS).contains(&now_ms.saturating_sub(set))
-            && due.saturating_sub(set) == length
-            && item["text"].as_str().is_some_and(|t| same_words(t, text))
-    })?;
-    let id = item["id"].as_u64().filter(|id| *id > 0)?;
-    let (due, local) = resolved(item).ok()?;
-    Some(
-        json!({"status":"already_set","id":id,"delivery":1,"due_unix_ms":due,"local":local,"clock":clock_of(local),"message":"This exact timer was set a moment ago, so nothing new was set: there is one, not two.","say":SAY_CLOCK}),
-    )
+impl Tools<'_> {
+    /// Look through every visible page. A timer on a later page is still the
+    /// same timer after another request has been committed or the store reopened.
+    fn same_timer(
+        &self,
+        first: &Value,
+        request: &str,
+        asker: Option<&Asker>,
+    ) -> Result<Option<Value>, Failure> {
+        let mut page = first;
+        let mut following;
+        let mut after = 0;
+        loop {
+            if let Some(item) = page["items"].as_array().and_then(|items| {
+                items
+                    .iter()
+                    .find(|item| item["kind"] == "timer" && item["request_id"] == request)
+            }) {
+                let id = item["id"].as_u64().ok_or(Failure::Uncertain)?;
+                let delivery = item["delivery"].as_u64().ok_or(Failure::Uncertain)?;
+                let mut result = json!({"status":"already_set","id":id,"delivery":delivery,
+                    "message":"This request already set that timer. No new timer was added."});
+                if page["wall_trusted"] != false {
+                    let (due, local) = resolved(item)?;
+                    result["due_unix_ms"] = json!(due);
+                    result["local"] = json!(local);
+                    result["clock"] = json!(clock_of(local));
+                    result["say"] = json!(SAY_CLOCK);
+                }
+                return Ok(Some(result));
+            }
+            let Some(next) = page["next_after_id"].as_u64() else {
+                return Ok(None);
+            };
+            if next <= after {
+                return Err(Failure::Unavailable);
+            }
+            after = next;
+            following = self.ask(&Request::ListSet {
+                after_id: after,
+                limit: 8,
+                pending_only: false,
+                asker: asker.cloned(),
+            })?;
+            if identity(&following)? != identity(first)? {
+                return Err(Failure::Conflict);
+            }
+            page = &following;
+        }
+    }
 }
 
 /// The same words, as a person hears them: case and spacing aside.
 fn same_words(a: &str, b: &str) -> bool {
-    let words = |text: &str| {
-        text.split_whitespace()
-            .map(str::to_lowercase)
-            .collect::<Vec<_>>()
-    };
     words(a) == words(b)
+}
+
+fn words(text: &str) -> Vec<String> {
+    text.split_whitespace().map(str::to_lowercase).collect()
 }
 
 /// Told beside a set when the line already has another timer or reminder
@@ -1374,7 +1426,7 @@ enum Call {
         wake: bool,
         text: String,
         when: When,
-        /// In place of one that is changed: never taken for that one asked for again ([`same_timer`]).
+        /// In place of one that is changed: never taken for that one asked for again ([`Tools::same_timer`]).
         changed: bool,
     },
     List {

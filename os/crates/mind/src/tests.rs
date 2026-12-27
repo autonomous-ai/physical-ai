@@ -8855,6 +8855,19 @@ fn handing(work: &str) -> [Turn; 2] {
     ]
 }
 
+#[tokio::test]
+async fn handover_leaves_private_words_before_the_request_on_the_same_line_at_home() {
+    let handed = Handed::answering(Ok(()));
+    let job = "Look up trains to my sister's.";
+    let (mind, _, _) = tasked(handing(job).to_vec(), &handed);
+    let words = "My test results came, I'm frightened. Can you look up trains to my sister's?";
+    hear(&mind, said_by("l-20", words, Some(1))).await;
+    let asks = handed.asks();
+    assert_eq!(asks.len(), 1);
+    assert_eq!(asks[0].2, job);
+    assert_eq!(asks[0].1.handover, Default::default());
+}
+
 fn turns(lines: Vec<Vec<Turn>>) -> Vec<Turn> {
     lines.into_iter().flatten().collect()
 }
@@ -9476,6 +9489,7 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
     let kept = Arc::new(crate::outcomes::Kept::default());
     let act = tasks::ActTasks::new(bus.clone(), Arc::clone(&kept));
     let ask = |id: &str, on: Option<&str>| tasks::TaskAsk {
+        handover: Default::default(),
         id: id.to_owned(),
         cause: Some("l-1".to_owned()),
         line_us: Some(7),
@@ -9683,6 +9697,7 @@ fn a_queued_failure_has_one_teller_in_either_order() {
         let kept = Arc::new(crate::outcomes::Kept::default());
         let act = Arc::new(tasks::ActTasks::new(bus.clone(), kept.clone()));
         let ask = TaskAsk {
+            handover: Default::default(),
             id: "d-1-a1".into(),
             cause: Some("l-1".into()),
             line_us: Some(7),
@@ -20043,6 +20058,8 @@ struct Remembers {
     nobodys: std::sync::atomic::AtomicBool,
     /// When what the person asked of it ends.
     ends: Mutex<Option<u64>>,
+    /// After so many reads what the person asked is gone from the list.
+    gone_after: Mutex<Option<usize>>,
     /// The work there is, as `tasks/progress` and the view tell it.
     works: Mutex<Option<pai_msgs::TasksProgress>>,
 }
@@ -20097,6 +20114,11 @@ impl Senses for Remembers {
             }]
         };
         self.of.lock().unwrap().push(person.map(str::to_owned));
+        let (after, reads) = (
+            *self.gone_after.lock().unwrap(),
+            self.of.lock().unwrap().len(),
+        );
+        let gone = after.is_some_and(|after| reads > after);
         crate::remembered::Remembered {
             person: person.map(|_| pai_msgs::memory_told::MemoryOfPerson {
                 name: Some("Ana".into()),
@@ -20104,6 +20126,7 @@ impl Senses for Remembers {
                 may_have_set_up: self.nobodys.load(Ordering::SeqCst),
                 asked: asked("Speak only when asked.")
                     .into_iter()
+                    .filter(|_| !gone)
                     .map(|one| pai_msgs::memory_asked::Asked {
                         until_unix_ms: *self.ends.lock().unwrap(),
                         ..one
@@ -20867,6 +20890,34 @@ async fn what_a_line_lets_the_lamp_off_is_taken_back() {
         // The next line is told what came of it, as of any call.
         assert_eq!(mind.held.did_for(&["l-1".to_owned()]).len(), back.len());
     }
+}
+
+/// It is asked of the list the line was told, and its numbers are that list's: told a newer one within the answer,
+/// where another wish has the number, the first one is meant still.
+#[tokio::test]
+async fn what_a_line_lets_the_lamp_off_goes_by_the_list_it_was_told() {
+    use pai_msgs::memory_asked::{CHANGED_SINCE, TakeBack};
+    let (mind, model, senses, stage) = remembering(
+        vec![
+            Turn::says(&[]).calling(acts::FROM_NOW_ON, json!({"text": "Talk.", "number": 1})),
+            Turn::says(&["Sure!"]),
+        ],
+        Stage::default()
+            .answering(acts::MEMORY_REMEMBER, Err(CHANGED_SINCE.to_owned()))
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1}))),
+    );
+    *senses.gone_after.lock().unwrap() = Some(1);
+    mind.thinks_first_with(Scripted::new(vec![Turn::says(&["1 over"])]));
+    hear(&mind, from("7", "You can talk to me again.")).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let told = model.asked()[1].messages.last().unwrap()["content"].to_string();
+    assert!(
+        !told.contains("Ana asked"),
+        "the list is a newer one: {told}"
+    );
+    let back = stage.asked().into_iter().map(|asked| asked.2);
+    let back: Vec<Value> = back.filter(|asked| asked.get("text").is_none()).collect();
+    assert_eq!(back, [json!(TakeBack::of(Some(ANA), 1))]);
 }
 
 /// What somebody goes on to say before the question is answered is asked with it, and only that answer counts.

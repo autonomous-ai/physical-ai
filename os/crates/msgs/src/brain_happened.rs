@@ -198,6 +198,11 @@ pub struct HappenedAct {
     pub by_ask: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
+    /// The line, touch or app's ask in which a person asked for it, as `act/turns` says, or its request where it is
+    /// work (contract 0.429). Absent: nobody is known to have. What it answers alone, as a nod in a reply does, is
+    /// `cause`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<String>,
     /// Of a talk: how many of its characters were played, spaces left out (contract 0.234).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard: Option<u32>,
@@ -217,6 +222,11 @@ impl From<&RobotOutcome> for HappenedAct {
             by: outcome.by.clone(),
             by_ask: outcome.by_ask.clone(),
             cause: outcome.cause.clone(),
+            // Work's request names a line only where a person asked for it there (`TasksRequest::cause`).
+            asked_by: outcome
+                .cause
+                .clone()
+                .filter(|_| outcome.who == Actor::Tasks),
             heard: outcome.heard,
             undone: outcome.undone.clone(),
         }

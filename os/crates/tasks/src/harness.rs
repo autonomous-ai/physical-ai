@@ -37,6 +37,11 @@ use std::{
 /// A task's text, at most (`engine::MAX_PROMPT_BYTES`): #7245, 18 Nov:
 /// 3,000, the user's call, room for the make's reading list (2,000 before).
 pub const MAX_PROMPT_BYTES: usize = 3000;
+
+/// The engine has already checked the person's words before adding a skill
+/// page, the occasion and the pane header. They travel together in one argv
+/// entry. Linux MAX_ARG_STRLEN is 32 pages including the terminating NUL.
+pub(crate) const HANDOVER_BYTES: usize = 32 * 4096 - 1;
 /// The most a task takes in a request line once JSON-escaped (P3 on #3239):
 /// a control character escapes to 6 bytes, so 3,000 of them would overflow
 /// the 8,192-byte line. Twice the raw bound, so that quotes, backslashes,
@@ -1091,6 +1096,10 @@ impl Target {
 
 impl Launch {
     pub fn validate(&self) -> Result<(), String> {
+        self.validate_with_limit(MAX_PROMPT_BYTES)
+    }
+
+    pub(crate) fn validate_with_limit(&self, limit: usize) -> Result<(), String> {
         self.target.validate()?;
         if !token(&self.name, 80) || !self.name.as_bytes()[0].is_ascii_alphanumeric() {
             return Err("invalid_name".into());
@@ -1098,7 +1107,7 @@ impl Launch {
         // The pinned --task parser refuses a value beginning with --. Do not
         // rewrite the task or silently select another CLI permission mode.
         if self.prompt.trim().is_empty()
-            || self.prompt.len() > MAX_PROMPT_BYTES
+            || self.prompt.len() > limit
             || self.prompt.starts_with("--")
             || self.prompt.contains('\0')
         {
@@ -1526,9 +1535,17 @@ impl Cli {
     /// the launch can close it (a skill's run, #7171). `None` for any other
     /// outcome, or a reply naming no agent of that name.
     pub fn launch_naming(&self, launch: &Launch) -> (LaunchOutcome, Option<String>) {
+        self.launch_with_limit(launch, MAX_PROMPT_BYTES)
+    }
+
+    pub(crate) fn launch_prepared(&self, launch: &Launch) -> LaunchOutcome {
+        self.launch_with_limit(launch, HANDOVER_BYTES).0
+    }
+
+    fn launch_with_limit(&self, launch: &Launch, limit: usize) -> (LaunchOutcome, Option<String>) {
         let began = Instant::now();
         let mut seen = Seen::default();
-        let outcome = self.launch_seen(launch, &mut seen);
+        let outcome = self.launch_seen(launch, &mut seen, limit);
         self.index_launched(launch, &outcome);
         let line = dispatch_line(launch, &outcome, &seen, began.elapsed());
         eprintln!("{line}");
@@ -1542,9 +1559,9 @@ impl Cli {
         (outcome, named)
     }
 
-    fn launch_seen(&self, launch: &Launch, seen: &mut Seen) -> LaunchOutcome {
+    fn launch_seen(&self, launch: &Launch, seen: &mut Seen, limit: usize) -> LaunchOutcome {
         let not_sent = |code: &str| LaunchOutcome::NotSent { code: code.into() };
-        if let Err(code) = launch.validate() {
+        if let Err(code) = launch.validate_with_limit(limit) {
             return not_sent(&code);
         }
         // A session named with the switch off: never a new one in its place.
@@ -2188,7 +2205,7 @@ impl Cli {
             return Typed::NotSent("invalid_agent".into());
         }
         if words.trim().is_empty()
-            || words.len() > MAX_PROMPT_BYTES
+            || words.len() > HANDOVER_BYTES
             || words.starts_with("--")
             || words.contains('\0')
         {
@@ -2328,7 +2345,7 @@ impl Cli {
             return Took::NotSent("invalid_name".into());
         }
         if words.trim().is_empty()
-            || words.len() > MAX_PROMPT_BYTES
+            || words.len() > HANDOVER_BYTES
             || words.starts_with("--")
             || words.contains('\0')
         {

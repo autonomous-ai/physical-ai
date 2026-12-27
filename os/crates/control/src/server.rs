@@ -1223,6 +1223,16 @@ impl Shared {
             .map(str::to_owned)
     }
 
+    /// Skip asking memory when nobody could receive a reply. Delivery still
+    /// checks the subscription and grant for each individual connection.
+    pub(crate) fn wants_replies(&self) -> bool {
+        self.open.lock().expect("open").values().any(|open| {
+            open.client.is_some()
+                && open.grants.contains(&Grant::Speech)
+                && open.events.contains(&EventKind::LampSaid)
+        })
+    }
+
     /// What the bus said, handed on: each event to every connection that
     /// subscribed to it and holds its grant; words heard only as the
     /// phrases each connection listens for, never the words; the lamp's own
@@ -3256,12 +3266,13 @@ pub(crate) fn wall_ms() -> u64 {
 
 /// The bus topics the door reads, each subscribed on its own thread, every
 /// message handed to `watch` and what it means delivered.
-pub const TOPICS: [&str; 24] = [
+pub const TOPICS: [&str; 25] = [
     "humans/faces/tracked",
     "humans/hands/tracked",
     "room/stood_up",
     "name/heard",
-    "voice/heard",
+    "hearing/line",
+    "call/verdict",
     "voice/line",
     "ears/classes",
     "controls/gesture",
@@ -3300,6 +3311,8 @@ fn watched(
     let (type_name, writers) = match topic {
         "gate/muted" => (pai_msgs::VoiceMute::TYPE, pai_msgs::VoiceMute::GATE_WRITERS),
         "gate/senses" => (pai_msgs::GateSenses::TYPE, pai_msgs::GateSenses::WRITERS),
+        "hearing/line" => (pai_msgs::HearingLine::TYPE, pai_msgs::HearingWord::WRITERS),
+        "call/verdict" => (pai_msgs::CallVerdict::TYPE, pai_msgs::CallVerdict::WRITERS),
         _ => return bus.subscribe(topic, "control"),
     };
     if simulator {
@@ -3322,6 +3335,8 @@ pub fn gates_mute(bus: &pai_bus::Bus, simulator: bool) -> std::io::Result<pai_bu
 fn heard_from(topic: &str, simulator: bool, source: &str) -> bool {
     let writer = match topic {
         "gate/muted" | "gate/senses" => "gate",
+        "hearing/line" if simulator => return matches!(source, "hear" | "voice"),
+        "call/verdict" => "call",
         _ => return true,
     };
     !simulator || source == writer
@@ -3336,6 +3351,10 @@ pub fn watch_bus(
     shared: Arc<Shared>,
     simulator: bool,
 ) -> std::io::Result<()> {
+    // Only product services can prove their identity to the kernel.
+    if !simulator && cfg!(target_os = "linux") {
+        crate::replies::start(bus, shared.clone())?;
+    }
     let (sent, mut taken) = mpsc::unbounded_channel::<(String, Value, u64)>();
     for topic in TOPICS {
         let mut subscriber = watched(bus, topic, simulator, |bus, topic, type_name, writers| {

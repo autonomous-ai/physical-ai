@@ -71,8 +71,11 @@ pub(crate) struct Request {
 fn state(work: &pai_msgs::TaskWork) -> &'static str {
     use pai_msgs::WorkStatus::*;
     match work.status {
-        Started if work.waits_for == Some(pai_msgs::WaitsFor::Turn) => "waiting to start",
-        Started => "running",
+        Started => match work.waits_for {
+            Some(pai_msgs::WaitsFor::Turn) => "waiting to start",
+            Some(pai_msgs::WaitsFor::Person) => "waiting for an answer",
+            None => "running",
+        },
         Done => "completed",
         Failed if work.why.is_some() => "could not start",
         Failed => "failed",
@@ -115,7 +118,7 @@ impl Request {
         };
         use pai_msgs::WorkStatus::*;
         match work.status {
-            Started if work.waits_for != Some(pai_msgs::WaitsFor::Turn) => {
+            Started if work.waits_for.is_none() => {
                 self.running_us.get_or_insert(now_us);
             }
             Done | Failed | Stopped => {

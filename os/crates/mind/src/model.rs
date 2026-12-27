@@ -997,6 +997,17 @@ pub fn stops(data: &str) -> bool {
         .is_ok_and(|chunk| chunk["choices"][0]["finish_reason"].is_string())
 }
 
+/// What a call was given, as an object: `{}` where the model sent nothing. None when it sent what is no object.
+fn given(arguments: &str) -> Option<Value> {
+    if arguments.trim().is_empty() {
+        return Some(json!({}));
+    }
+    match serde_json::from_str(arguments).ok()? {
+        Value::Null => Some(json!({})),
+        given => Some(given).filter(Value::is_object),
+    }
+}
+
 /// Tool calls as a stream gives them: in fragments keyed by `index`, handed out whole at the end.
 #[derive(Default)]
 pub struct Calls {
@@ -1048,11 +1059,12 @@ impl Calls {
                 } else {
                     id
                 },
+                args: given(&arguments).unwrap_or_else(|| {
+                    // Its name alone: what stood there may be somebody's words.
+                    eprintln!("pai-mind: {name} was called with arguments that can't be read, taken as none");
+                    json!({})
+                }),
                 name,
-                args: serde_json::from_str::<Value>(&arguments)
-                    .ok()
-                    .filter(Value::is_object)
-                    .unwrap_or_else(|| json!({})),
             })
             .collect();
         (!calls.is_empty()).then_some(Piece::Calls(calls))

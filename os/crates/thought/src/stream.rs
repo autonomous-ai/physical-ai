@@ -1098,6 +1098,7 @@ impl Fit {
     /// The work that does it, asked of `pai-tasks`, for one an agent does by its page.
     pub fn skill_request(&self) -> Option<pai_msgs::TasksRequest> {
         self.skill.page.then(|| pai_msgs::TasksRequest {
+            handover: Default::default(),
             id: self.ask(),
             at_us: self.asked_us,
             from: pai_msgs::ActFrom::Thought,
@@ -1554,6 +1555,8 @@ pub struct Stream {
     last_aware: Option<pai_msgs::MindNotice>,
     /// How the people in the last picture it was shown seemed to it: a step's `people` answer.
     last_people: Option<pai_msgs::MindNotice>,
+    /// Why its newest steps that asked for an act did, oldest first (`mind/state`'s `chose`).
+    chose: std::collections::VecDeque<pai_msgs::MindReason>,
     /// The newest step that was told of words the record may not have.
     last_withheld: Option<pai_msgs::MindWithheld>,
     /// The feeling its steps name, and when the first of them began: told in every moment and said
@@ -1718,6 +1721,7 @@ impl Stream {
             last_seeing: None,
             last_aware: None,
             last_people: None,
+            chose: Default::default(),
             last_withheld: None,
             felt: None,
             forgot_us: 0,
@@ -1949,6 +1953,7 @@ impl Stream {
         self.last_seeing = None;
         self.last_aware = None;
         self.last_people = None;
+        self.chose.clear();
         // Nor does it go on saying what it named before (Reviewer 1).
         self.felt = None;
         self.forgot_us = self.polled_us;
@@ -1975,6 +1980,7 @@ impl Stream {
             aware: self.last_aware.clone(),
             saw: self.last_seeing.clone(),
             people: self.last_people.clone(),
+            chose: self.chose.iter().cloned().collect(),
             withheld: self.last_withheld,
         }
     }
@@ -3644,6 +3650,15 @@ impl Stream {
                             if !aware.is_empty() {
                                 self.last_aware = Some(notice(step.at_us, aware));
                             }
+                            if let Some(why) = why_it_chose(&step) {
+                                if self.chose.len() == pai_msgs::WorldSelf::LAST_MOST {
+                                    self.chose.pop_front();
+                                }
+                                self.chose.push_back(pai_msgs::MindReason {
+                                    step: step.id.clone(),
+                                    notice: notice(step.at_us, &why),
+                                });
+                            }
                             if let Some(why) = step.withheld {
                                 let at_us = step.at_us;
                                 self.last_withheld = Some(pai_msgs::MindWithheld { at_us, why });
@@ -3847,6 +3862,22 @@ pub fn kept_nowhere(step: &ThoughtStep, action: &record::Action) -> bool {
     action.kind == ActionKind::Note && step.withheld == Some(Withheld::Care)
 }
 
+/// Why `step` asked for what it asks for, in its own words: what it thought, and why it chose that. None of a step
+/// that asks for nothing, says neither, or was told of words the record may not have.
+fn why_it_chose(step: &ThoughtStep) -> Option<String> {
+    if step.withheld.is_some() || act_requests(step, step.at_us).is_empty() {
+        return None;
+    }
+    let said = [&step.answers.thought, &step.answers.selection].map(|said| said.trim());
+    let mut why = said
+        .into_iter()
+        .filter(|said| !said.is_empty())
+        .collect::<Vec<_>>()
+        .join("; ");
+    why.truncate(why.floor_char_boundary(ThoughtStep::TEXT_MOST));
+    (!why.is_empty()).then_some(why)
+}
+
 /// The acts a published step asks of `pai-act` (`act/request`): what it feels, when its mood answer
 /// names it (`<step>-feel`), then one per action, in the record's order, each `<step>-<n>` (`n` its
 /// place), all with the step as their cause. A rest asks nothing more, an `intention` stays in the
@@ -3960,6 +3991,7 @@ pub fn skill_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::TasksRequ
     let asked = named.filter_map(|(n, action)| Some((n, action, skill_of(action)?)));
     asked
         .map(|(n, action, skill)| pai_msgs::TasksRequest {
+            handover: Default::default(),
             id: format!("{}-{n}", step.id),
             at_us,
             from: pai_msgs::ActFrom::Thought,

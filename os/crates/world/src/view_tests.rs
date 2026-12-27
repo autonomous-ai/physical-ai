@@ -528,11 +528,13 @@ fn the_talk_is_told_while_the_voice_answers_and_what_was_noticed_until_a_forget(
     let aware = |at: u64, what: &str| {
         json!({"at_us": at, "thinking": true, "since_us": T0, "aware": {"at_us": at, "what": what},
                "people": {"at_us": at, "what": "him, close to tears"},
+               "chose": [{"step": "r1-4", "at_us": at, "what": "He is low; I lean in"}],
                "withheld": {"at_us": at, "why": "care"}})
     };
     let mind = |run: &mut Replay, at: u64| {
         let mind = run.world.view(at, false).signals.unwrap().mind.unwrap();
         assert_eq!(mind.people.is_some(), mind.aware.is_some());
+        assert_eq!(mind.chose.is_empty(), mind.aware.is_none());
         (mind.aware.map(|aware| aware.what), mind.withheld.is_some())
     };
     let sad = aware(T0 + 3 * s, "He is low.");
@@ -557,6 +559,7 @@ fn the_talk_is_told_while_the_voice_answers_and_what_was_noticed_until_a_forget(
         on["aware"] =
             json!({"at_us": T0 + 4 * s + 5 * MS, "what": "He is low.", "forgot_us": knows});
         on["people"] = on["aware"].clone();
+        on["chose"][0]["forgot_us"] = json!(knows);
         run.feed(Input::Mind, "thought", T0 + 4 * s + 20 * MS, on);
         assert_eq!(mind(&mut run, T0 + 4 * s + 20 * MS).0.as_deref(), kept);
     }
@@ -791,6 +794,40 @@ fn a_parts_end_is_taken_and_words_where_a_code_goes_are_not() {
     let view = run.world.view(T0, false);
     assert_eq!(view.lamp.clone().unwrap().last.len(), 1);
     assert_eq!(view.lamp.clone().unwrap().last[0].act, "sip_of_water");
+}
+
+/// Every nod in an answer was told as one a person had asked for, for both have the line as their cause (Mirror replay
+/// on #12992, 27 Dec 2026). `pai-act` says which is asked, on a topic of its own: before the act's end or behind it.
+#[test]
+fn an_act_is_kept_with_the_line_that_asked_for_it() {
+    let mut run = Replay::new();
+    let turn = |id: &str, asked_by: Option<&str>| json!({"id": id, "cause": "l-1", "asked_by": asked_by, "from": "talk", "kind": "body", "turn": "given", "at_us": T0});
+    let ends = |run: &mut Replay, id: &str, who: &str| {
+        run.ended(
+            who,
+            T0 + S,
+            told(who, id, Some("l-1"), "move.nod", "did", T0 + S),
+        );
+    };
+    run.feed(Input::Turns, "act", T0, turn("d-1-0", Some("l-1")));
+    ends(&mut run, "d-1-0", "body");
+    ends(&mut run, "d-1-1", "body");
+    // The nod marked in the answer.
+    run.feed(Input::Turns, "act", T0, turn("d-1-2", None));
+    ends(&mut run, "d-1-2", "body");
+    // Work's own request says it.
+    ends(&mut run, "d-1-3", "tasks");
+    let asked = |run: &mut Replay| -> Vec<Option<String>> {
+        let list = run.world.view(T0 + S, false).happened.unwrap().entries;
+        let went = list.into_iter().filter_map(|one| one.went);
+        went.map(|went| went.asked_by).collect()
+    };
+    let line = Some("l-1".to_owned());
+    assert_eq!(asked(&mut run), [line.clone(), None, None, line.clone()]);
+    // Told already, and `pai-act`'s word of it read only now.
+    run.feed(Input::Turns, "act", T0, turn("d-1-1", Some("l-1")));
+    assert_eq!(asked(&mut run), [line.clone(), line.clone(), None, line]);
+    assert_eq!(run.counts.unreadable, 0);
 }
 
 /// An act of the library's is one thing the lamp did: `tada`, a rise, a light and two sweeps, was
@@ -3416,7 +3453,7 @@ fn the_light_says_whose_it_is_since_when_and_whether_it_is_drawn() {
     // Each asker by its name, in this one place.
     for (source, whose) in [
         ("pai-act", LightOwner::Lamp),
-        ("expression-notice", LightOwner::Mood),
+        ("expression-feeling", LightOwner::Mood),
         ("control:c_1", LightOwner::Computer),
         ("cloud", LightOwner::App),
         ("someone", LightOwner::Part),
@@ -3432,7 +3469,7 @@ fn the_light_says_whose_it_is_since_when_and_whether_it_is_drawn() {
     );
 }
 
-/// The light's answer to a call, and that it thinks, lie over a light and are nobody's: asked "what
+/// The light's answer to a call, that it thinks, and that it notices someone, lie over a light and are nobody's: asked "what
 /// colour is your light?", the talk is told the one under them, at each ask and however long the
 /// sign is up. A light set while it is up is told at once.
 #[test]
@@ -3447,7 +3484,10 @@ fn a_sign_over_the_light_is_not_told_as_the_light() {
         }
         show
     };
-    let sign = Some(("expression-called", "white"));
+    let signs = [
+        Some(("expression-called", "white")),
+        Some(("expression-notice", "white")),
+    ];
     let (first, then) = (1_899_999_940_000_u64, 1_899_999_990_000_u64);
     let skill = Some(("skill:calm", "green"));
     for (under, whose, colour) in [
@@ -3469,9 +3509,10 @@ fn a_sign_over_the_light_is_not_told_as_the_light() {
         };
         let before = told(under, ("blue", first));
         assert_eq!((before.0, before.1.as_str()), (whose, colour));
-        for _ in 0..6 {
+        for sign in signs.repeat(3) {
             assert_eq!(told(sign, ("blue", first)), before);
         }
+        let sign = signs[0];
         let set = told(sign, ("red", then));
         assert_eq!((set.0, set.1.as_str()), (LightOwner::Person, "red"));
         assert_eq!(told(sign, ("red", then)), set);

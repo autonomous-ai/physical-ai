@@ -345,6 +345,9 @@ before that.
     (`args.line`) is the one the act was asked in, or ended before it (0.205).
     Somebody who calls from out of view is found once their dance has begun, and
     the turn would cut it. A look for a newer call waits behind what the person asked for.
+    A look on hearing the line (`heard`) or recognizing the call (`called`) also
+    waits behind a library act the talker marks in its reply. Such an act has
+    no `asked_by`. A nod on the body can still give way to the look.
     Only the newest look waits. A stop or wait still ends the act itself and clears a pending
     look, so the end of the act names the interruption that actually stopped it.
   - Through the turn, a move of the thinking's waits, and any other own idea is
@@ -582,7 +585,7 @@ never one for a heard line.
 
 ## `act/turns`
 
-`{id, cause, from, kind, turn, why, at_us}`, one per request: `given`,
+`{id, cause, asked_by, from, kind, turn, why, at_us}`, one per request: `given`,
 `follows`, `waits`, or `passed` with its code (`busy`, `before_ended`,
 `not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `unknown_move`, `empty`, `seen`, `already_set`,
 `not_ours`, `not_carried`, `speech_over`, `phrase_passed`, `no_speech`,
@@ -592,7 +595,8 @@ it goes no further: `before_ended` when the move before it ended `cut`,
 own code. Ids and codes only, never words, so it may leave the lamp. A
 line not for the lamp is said `held` there, and the journal keeps the exact
 reason (`ActTurn::check`). The Stream screen and the live
-watch read it, and `pai-world`, to tell an act and not its pieces.
+watch read it, and `pai-world`, to tell an act and not its pieces, and who asked for it
+(`asked_by`, contract 0.429).
 
 ## With no mind
 

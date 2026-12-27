@@ -1863,7 +1863,8 @@ impl Mind {
             telling.knows(world["happened"]["forgot_us"].as_u64().unwrap_or(0));
             // What the thinking noticed says it for itself: it may have heard of it later still.
             if let Some(mind) = mind_in(world) {
-                for notice in mind.aware.iter().chain(&mind.saw) {
+                let chose = mind.chose.iter().map(|why| &why.notice);
+                for notice in mind.aware.iter().chain(&mind.saw).chain(chose) {
                     telling.knows(notice.forgot_us.unwrap_or(0));
                 }
             }
@@ -2246,8 +2247,8 @@ impl Mind {
         } else {
             self.answer(turn, &line, &mut answer).await
         };
-        if let Some(asking) = answer.let_off.take() {
-            self.take_back_let_off(turn, &line, asking, answer.wishes.clone());
+        if let Some((asking, wishes)) = answer.let_off.take() {
+            self.take_back_let_off(turn, &line, asking, wishes);
         }
         // Marked after its last word, or with no words at all. A cut answer's go with its words.
         if ended == ended::WHOLE && answer.stopped.is_none() {
@@ -2488,7 +2489,9 @@ impl Mind {
         answer.several = first.several;
         answer.kept = first.kept;
         answer.wishes = first.wishes;
-        answer.let_off = self.ask_let_off(turn, line, &answer.wishes);
+        // With the list it is asked of: the answer may be told a newer one, whose numbers are others.
+        answer.let_off = (self.ask_let_off(turn, line, &answer.wishes))
+            .map(|asking| (asking, answer.wishes.clone()));
         answer.work_read = first.work_read;
         let mut ask = first.ask;
         // Something a round brought in that the person hasn't been told.
@@ -3970,6 +3973,7 @@ impl Mind {
     fn own_ask(&self, id: &str, cause: &str) -> TaskAsk {
         let (now, clock_id) = self.actors.clock();
         TaskAsk {
+            handover: Default::default(),
             id: format!("{id}-a1"),
             cause: Some(cause.to_owned()),
             line_us: None,
@@ -3994,6 +3998,7 @@ impl Mind {
     fn task_ask(&self, id: String, line: &Line, person: Option<String>) -> TaskAsk {
         let (now, clock_id) = self.actors.clock();
         TaskAsk {
+            handover: Default::default(),
             id,
             cause: Some(line.line.clone()),
             line_us: line.was.as_ref().and_then(|was| was.ended_us),
@@ -4822,7 +4827,7 @@ struct Answer {
     /// Each wish it was told, in its order ([`acts::NOT_ANY_MORE`]).
     wishes: Vec<remembered::Wish>,
     /// Which of them its line lets the lamp off, asked beside it ([`let_off`]).
-    let_off: Option<let_off::Asking>,
+    let_off: Option<(let_off::Asking, Vec<remembered::Wish>)>,
     /// The numbered work this answer was offered, including its store.
     work_read: Option<Arc<pai_msgs::TasksProgress>>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
