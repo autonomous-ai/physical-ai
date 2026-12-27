@@ -1,0 +1,52 @@
+{
+ "new": [
+  {
+   "content": "OPENING",
+   "role": "system"
+  },
+  {
+   "content": "At 10:00 on Sunday 27 December 2026, 21 moments alike, the last at 10:19 on Sunday 27 December 2026: nothing new, and you did nothing.\nYour notes from your last step: \"they have been writing for a while; the coffee is still there\"",
+   "role": "user"
+  },
+  {
+   "content": [
+    {
+     "text": "A new moment (clock).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":1200,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":false}\nIn view (scene0): somebody; who it is isn't known just now, for 20 min.\nSomeone has been here with you for 20 min.\nSomeone has been sitting at the desk for 20 min.\nYour body: standing, 70% up, for 20 min.\nYour eyes: on the notebook for 20 min now.\nYour camera's newest picture is attached (0 s ago).\nWhat you saw before, 1 min ago: \"they are still writing in the notebook, pen moving on the page\"\nNothing heard or happened since your last step (0 s ago); only the picture is new.\nNothing has been said for 20 min.\n",
+     "type": "text"
+    },
+    {
+     "image_url": {
+      "url": "data:image/jpeg;base64,QUZURVI="
+     },
+     "type": "image_url"
+    }
+   ],
+   "role": "user"
+  }
+ ],
+ "later": [
+  {
+   "content": "OPENING",
+   "role": "system"
+  },
+  {
+   "content": "At 10:00 on Sunday 27 December 2026, 27 moments alike, the last at 10:20 on Sunday 27 December 2026: nothing new, and you did nothing.\nYour notes from your last step: \"they have been writing for a while; the coffee is still there\"",
+   "role": "user"
+  },
+  {
+   "content": [
+    {
+     "text": "A new moment (clock).\nIt is 10:20 on Sunday 27 December 2026.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":1224,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"scene0\"}],\"people_in_view\":1,\"someone_talking\":false}\nIn view (scene0): somebody; who it is isn't known just now, for 20 min.\nSomeone has been here with you for 20 min.\nSomeone has been sitting at the desk for 20 min.\nYour body: standing, 70% up, for 21 min.\nYour eyes: on the notebook for 20 min now.\nYour camera's newest picture is attached (0 s ago).\nWhat you saw before, 4 s ago: \"they are still writing in the notebook, pen moving on the page\"\nNothing heard or happened since your last step (0 s ago); only the picture is new.\nNothing has been said for 20 min.\n",
+     "type": "text"
+    },
+    {
+     "image_url": {
+      "url": "data:image/jpeg;base64,QUZURVI="
+     },
+     "type": "image_url"
+    }
+   ],
+   "role": "user"
+  }
+ ]
+}
