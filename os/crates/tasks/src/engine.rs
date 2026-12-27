@@ -4555,10 +4555,11 @@ impl<P: Persistence> Engine<P> {
         let asked = task.asked.as_ref()?;
         let before = started.boot_id != now.boot_id;
         let current = task.observations.last();
-        let again = task.taken_up && following(task, now);
+        // A watch ending is no evidence that resumed work finished. Only
+        // a new observation or a confirmed stop can clear taken_up.
         let end = current
             .map(|seen| &seen.data)
-            .filter(|seen| settled(seen) && !again);
+            .filter(|seen| settled(seen) && !task.taken_up);
         let mut waits_for = None;
         let status = match (&task.dispatch.state, end.map(|seen| seen.state.as_str())) {
             // The owner has taken it. Only the agent can confirm its start.
@@ -13264,6 +13265,15 @@ mod tests {
                 .ended_boot_ms
                 .is_none()
         );
+        // The watch may stop looking. That is no new observation of an end.
+        for when in [answered + WATCH_AT_MOST_MS, answered + WATCH_AT_MOST_MS + 1] {
+            let report = engine.progress(&clock(when), &BTreeSet::new(), None);
+            report.check().unwrap();
+            let work = &report.tasks[0];
+            assert_eq!(work.ended_boot_ms, None, "at {when}");
+            assert_eq!(work.status, Started, "at {when}");
+            assert_eq!((work.untold, work.note.as_deref()), (None, None));
+        }
         // Looked at past the wait after an answer, and under way during each look too.
         while at < answered + WATCH_FOLLOW_MS + WATCH_LATER_MS {
             at += WATCH_LATER_MS;
@@ -13274,6 +13284,8 @@ mod tests {
         assert_eq!(look(&mut engine, at, data("Two.")), (Started, Started));
         at += WATCH_CONFIRM_MS;
         assert_eq!(look(&mut engine, at, data("Two.")), (Started, Done));
+        let report = engine.progress(&clock(at), &BTreeSet::new(), None);
+        assert_eq!(report.tasks[0].ended_boot_ms, Some(at));
         at += WATCH_LATER_MS;
         assert_eq!(look(&mut engine, at, at_work), (Done, Started));
         at += WATCH_LATER_MS;
