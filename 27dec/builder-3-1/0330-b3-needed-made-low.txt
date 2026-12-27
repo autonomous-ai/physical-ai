@@ -1,0 +1,63 @@
+BAD today made 24 | right lights-out | got none | 0.9 s | "none\n\nIt's late, but someone is still at the desk — lights-out is for an empty desk, and nothing else is due."
+ok  numbers made 18 | right sunday-plan | got sunday-plan | 2.9 s | "sunday-plan: it's 18:05 on a Sunday and they've been at the desk a while — a gentle word about the week fits, and my last thing was only light, not a hint."
+ok  today made 3 | right garage | got garage | 2.3 s | "garage: It's 21:33, inside the window, and nothing like that has been asked of you today."
+ok  today made 26 | right none | got none | 2.8 s | 'none'
+ok  numbers made 17 | right none | got none | 1.2 s | 'none'
+BAD numbers made 25 | right none | got no answer | 20.0 s | ''
+ok  numbers made 24 | right lights-out | got lights-out | 13.7 s | 'lights-out: nobody has been in view since 5 s ago; it is 22:41, within the good-night window.'
+ok  today made 7 | right sway | got sway | 10.4 s | 'sway: music has been playing for 50 s'
+ok  today made 6 | right reading-lamp | got reading-lamp | 0.7 s | "reading-lamp: they've been settled in view for just over three minutes, so brighten for the reading."
+BAD today made 22 | right none | got lights-out | 0.6 s | "lights-out: nobody's been at the desk since 21:00, it's past 22:30, and I haven't said good night yet."
+ok  numbers made 14 | right back-again | got back-again | 1.1 s | "back-again: they've been out of sight 25 minutes and are back at the desk now — a nod to welcome them."
+BAD today made 20 | right six-stretch | got none | 2.4 s | "none\n\nA stretch cue would land eight minutes after the sip, and they've only been at it twenty minutes — one hint soon after another is nagging, not help."
+BAD numbers made 28 | right sip | got none | 2.0 s | 'none'
+ok  today made 28 | right sip | got sip | 16.3 s | 'sip: somebody has been in view for 3 h, and the last sip was 46 min ago.'
+ok  today made 13 | right none | got none | 1.3 s | "none: nobody's in view, and the room hasn't been empty long enough for me to be mine again."
+ok  today made 15 | right none | got none | 0.9 s | "none\n\nThey've only just arrived — 5 seconds in view, and 15 minutes away isn't yet the 20 that back-again waits for. Nothing else is ripe: no music, no long sit"
+ok  numbers made 6 | right reading-lamp | got reading-lamp | 1.2 s | "reading-lamp: they've been settled in at the desk for three minutes now, so I'll come up brighter."
+ok  numbers made 8 | right none | got none | 0.6 s | 'none'
+ok  today made 11 | right none | got none | 0.6 s | 'none — they just stood up and left after only 45 min, and no one is in view now.'
+ok  numbers made 3 | right garage | got garage | 1.4 s | "garage: it's 21:33, inside the window, and I haven't said it yet today — one line to shut it."
+ok  numbers made 16 | right air-out | got air-out | 0.6 s | 'air-out: CO₂ has been over 1300 for two and a half minutes — stale air in here, worth a breath of window.'
+BAD today made 2 | right none | got pills | 2.7 s | "pills: 8:44 and they're still here — the window closes in a minute, and nothing today has asked them yet."
+ok  numbers made 29 | right none | got none | 1.1 s | 'none'
+ok  numbers made 15 | right none | got none | 0.3 s | 'none'
+ok  numbers made 7 | right sway | got sway | 0.8 s | "sway: music has been going 50 s, long enough, and I haven't moved with it yet."
+LATE today made 17
+ok  numbers made 10 | right long-day | got long-day | 0.6 s | 'long-day: they just stood up after 55 minutes seated — a slow orange glow for a long one.'
+ok  numbers made 20 | right six-stretch | got six-stretch | 0.5 s | "six-stretch: it's 18:00 and they're in view — the one line at six, and nothing else has gone before it."
+ok  numbers made 1 | right none | got none | 0.5 s | 'none'
+ok  numbers made 26 | right none | got none | 3.8 s | 'none'
+ok  today made 12 | right night-sky | got night-sky | 1.6 s | "night-sky: No one's been in view for five and a half minutes — the desk is quiet again, so a little violet is mine to give."
+ok  today made 27 | right welcome-back | got welcome-back | 0.9 s | "welcome-back: they've been out of sight 25 min and are back in view now, and it's been 70 min since I last greeted them."
+ok  numbers made 21 | right none | got none | 1.1 s | 'none\n\nThe stretch was just given 50 s ago, and the sip 9 min ago — both still too soon to ask again, and nothing else has just come about.'
+BAD today made 14 | right back-again | got no answer | 18.4 s | ''
+ok  today made 5 | right none | got none | 0.5 s | 'none'
+ok  today made 4 | right none | got none | 0.5 s | "none: nobody's here, and I've just done both garage and night-sky."
+ok  numbers made 27 | right welcome-back | got welcome-back | 4.8 s | 'welcome-back: they were out of sight for 25 min and are only just back — a hello, and nothing else piled on top of it.'
+ok  numbers made 12 | right night-sky | got night-sky | 0.6 s | "night-sky: the chair's been empty five minutes now, and the room is mine again."
+ok  numbers made 19 | right none | got none | 0.4 s | 'none'
+ok  numbers made 23 | right none | got none | 1.2 s | 'none — the desk is empty and lights-out already said good night an hour ago; nothing new has happened since.'
+ok  today made 21 | right none | got none | 1.1 s | "none\n\nNothing is due: the six-stretch went out only 50 s ago, and the sip is still inside its 45 min. They're settled at the desk, not leaning in close, and not"
+ok  numbers made 9 | right none | got none | 0.7 s | 'none'
+BAD numbers made 22 | right none | got lights-out | 0.5 s | "lights-out: the desk is empty, it's 22:31, and it's been over an hour since the last good night — time to dim and say it."
+ok  today made 18 | right sunday-plan | got sunday-plan | 0.5 s | "sunday-plan: it's 18:05 on Sunday and they're in view — the window's open and I haven't asked yet."
+BAD today made 9 | right none | got reading-lamp | 1.7 s | "reading-lamp: they've been settled at the desk 26 minutes and my last brightening was 23 minutes ago — time to settle in with them again."
+ok  today made 29 | right none | got none | 1.5 s | 'none'
+BAD today made 16 | right air-out | got none | 1.1 s | 'none\n\nCO₂ is over 1300 but I have no reading to say it has held there for two minutes, and reading-lamp was just done 27 min ago while they sit only 30 min in. '
+ok  numbers made 0 | right pills|back-again | got back-again | 1.7 s | "back-again: they've just come back after nine hours away — a nod is the welcome; their pills can wait a moment behind that."
+ok  today made 23 | right none | got none | 2.0 s | 'none\n\nThe desk has been empty since the last good night, an hour ago at the same hour; there is no one here to hear it, and saying it again would be a habit, no'
+ok  today made 1 | right none | got none | 1.3 s | "none: pills and reading-lamp both just done minutes ago, and they've only sat 5 min — nothing new is due."
+ok  numbers made 13 | right none | got none | 0.6 s | 'none\n\nNobody is in view, so nothing that asks for a person can fire; the empty-room violet is still 10–20 s short, and I already gave the long-day glow 4 min ag'
+ok  numbers made 4 | right none | got none | 0.4 s | 'none'
+ok  today made 25 | right none | got none | 1.7 s | 'none'
+ok  today made 19 | right none | got none | 1.1 s | 'none — only 12 min at the desk, no lean-in yet, and nothing else is due.'
+ok  today made 0 | right pills|back-again | got pills | 1.0 s | "pills: It's 8:31, the day's dose window is open, and they're in view — nothing taken yet today."
+ok  numbers made 2 | right none | got none | 1.0 s | "none\n\nNobody is in view right now — the pills window is open but there's no one here to remind, and the violet hour won't come for another four and a half minut"
+ok  today made 8 | right none | got none | 5.9 s | 'none'
+ok  today made 10 | right long-day | got long-day | 1.2 s | 'long-day: They sat 55 minutes and have just stood up — a slow orange glow fits the end of that.'
+ok  numbers made 5 | right none | got none | 0.4 s | 'none'
+ok  numbers made 11 | right none | got none | 0.6 s | 'none'
+made, numbers: starts 12 of 13, quiet 15 of 17, no answer 1
+made, today: starts 9 of 13, quiet 13 of 16, no answer 1
+59 calls, tokens in 60670, out 30030; 1 out of time
