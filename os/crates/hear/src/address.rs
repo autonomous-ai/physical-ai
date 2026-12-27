@@ -1,7 +1,7 @@
 //! A sure opening call belongs to the sound, whichever reader writes the line.
 //! Keep its position with this recording across the live and whole readings.
 use crate::words::Word;
-use pai_msgs::address::{GREETINGS, address};
+use pai_msgs::address::{GREETINGS, SOUNDS, address};
 use std::sync::{Arc, OnceLock};
 
 #[derive(Default, Clone)]
@@ -18,7 +18,7 @@ impl Address {
     /// Even an interim reading can place speech before the call. For an
     /// untimed reader the end of that result is an upper bound.
     pub fn words(&self, heard: &crate::words::Heard) {
-        if !heard.words.is_empty() && heard.to > 0.0 {
+        if heard.words.split_whitespace().any(tells_more) && heard.to > 0.0 {
             let _ = self.0.first_words.set(heard.to);
         }
         self.timed(&heard.each);
@@ -26,7 +26,8 @@ impl Address {
 
     /// A later reading can still date a word in the earlier sound.
     pub fn timed(&self, words: &[Word]) {
-        if let Some(first) = words.first().filter(|word| word.to > 0.0) {
+        let first = words.iter().find(|word| tells_more(&word.word));
+        if let Some(first) = first.filter(|word| word.to > 0.0) {
             let _ = self.0.timed.set(first.to);
         }
     }
@@ -106,6 +107,12 @@ impl Address {
     }
 }
 
+/// Whether `word` says more than a call opens with. A slow "Hey" is part of the call, not speech before it.
+fn tells_more(word: &str) -> bool {
+    let word = plain(word).to_lowercase();
+    !word.is_empty() && !GREETINGS.contains(&word.as_str()) && !SOUNDS.contains(&word.as_str())
+}
+
 fn plain(word: &str) -> &str {
     word.trim_matches(|c: char| !c.is_alphanumeric())
 }
@@ -142,6 +149,44 @@ mod tests {
         address.timed(&each);
         assert!(address.words_before_name());
         assert_eq!(address.write(words, &each), words);
+    }
+
+    #[test]
+    fn a_slow_greeting_is_no_speech_before_the_name() {
+        let word = |word: &str, from, to| Word {
+            word: word.into(),
+            from,
+            to,
+        };
+        let result = |words: &str, to, each| crate::words::Heard {
+            words: words.into(),
+            each,
+            r#final: false,
+            asked_for: false,
+            from: 0.0,
+            to,
+        };
+        // Two calls of 27 Dec: the name began 0.64 and 0.6 s into the line, and "Hey" was over by then.
+        let text = "Hey, ma'am. Make your light green.";
+        let each = [
+            word("Hey,", 0.0, 0.1),
+            word("ma'am.", 0.5, 0.9),
+            word("Make", 1.1, 1.3),
+        ];
+        let slow = Address::default();
+        slow.heard(642_000);
+        slow.words(&result("Hey", 0.1, vec![]));
+        slow.words(&result(text, 1.9, each.to_vec()));
+        assert!(!slow.words_before_name());
+        assert_eq!(slow.write(text, &each), "Hey, Lamp. Make your light green.");
+        // With a word more it is somebody's speech, with times or without.
+        let before = [word("Hey,", 0.0, 0.1), word("Lee.", 0.1, 0.4)];
+        for each in [before.to_vec(), vec![]] {
+            let earlier = Address::default();
+            earlier.heard(1_800_000);
+            earlier.words(&result("Hey, Lee.", 0.4, each));
+            assert!(earlier.words_before_name());
+        }
     }
 
     #[test]
