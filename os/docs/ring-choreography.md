@@ -278,15 +278,29 @@ At level 1 there is no room under it: there excited shows in the ring by its
 pace alone. Sad keeps the plain pace, since the pace leaves the lamp and
 `felt` doesn't. A light that is off keeps its ember, with no breath.
 
-**Its own light has the feeling's colour and shape** (`Face::feeling`): while the ring holds the light that shows what
-the lamp feels (its source is `LightRequest::FEELING`), a cold feeling makes white cool, and the breath has the
-feeling's shape (`Shape`, from its dials). Away, the breath draws in to the foot of the ring; else the whole ring moves
-as one. One that comes `around` has a wide bright side going round once a breath. A feeling livelier than at rest beats
-in place of its breath: wholly from an energy of 0.8 on, about once a second, and quicker from 0.9 on, up to twice,
-so always under three flashes a second. One that comes `in_bursts` has its beats in half a breath, beginning with them, and
-rests for the other half: a laugh. A light that moves has its shape from its first moment, and fades in over the ring as
-it was; the fade doesn't slow its own motion. Later changes ease in over about a second. A colour somebody chose stays,
-and nobody else's light is changed.
+**Seven drawings on the resting ring** (#13006). When the lamp has its own feeling light
+(`LightRequest::FEELING`) over a low, neutral light, the 32 pixels draw one figure per breath.
+The expression still sets the period and the highest level. The drawings share the existing
+fade and flash limit. Listening, thinking, speaking and a tap keep their own faces.
+
+| What comes through | What you see |
+|---|---|
+| Curious | A mint point looks across, overshoots, comes back and leans closer. |
+| Sleepy | Two lids lower until only a small ember is left at six o'clock. |
+| Excited | Gold rises on both sides and holds three peaks high. |
+| Shy | Two rose cheeks hide and peek out again. |
+| Sad | Two blue drops fall a little apart and gather at the bottom. |
+| Happy | A yellow smile bounces, with two rays running up the sides. |
+| Scared | Two violet eyes recoil down the ring and tremble before coming up. |
+
+The ring mixes shapes by warmth, direction, energy and how the feeling comes
+(`ring_face/drawing.rs`). The high figure called “proud” in the films is the tallest forward
+lift here. The ring receives no new feeling name.
+
+A light the lamp chose earlier and a colour somebody chose keep the earlier breath
+(`Shape`). Pulling away draws it to the foot. Looking around sends a bright side around
+the ring. A lively feeling beats up to twice a second. A laugh comes in bursts over
+the first half of a breath and rests for the second half. A skill keeps its own drawing.
 
 The breath begins where the plain one is and moves on at the pace, so a
 change of pace never makes it jump. With no fresh `world/state` the ring goes back to the

@@ -3,12 +3,13 @@
 //! no I/O, no clock of its own and no authority. The ring worker decides
 //! whether a frame may be written at all; this only says what it would show.
 //!
-//! Every pattern here but the eye's is symmetric around the ring or moves
-//! around it, so none depends on which pixel is at the top of the head. The
-//! eye's look does: on lamp-4ace on 2026-10-14 pixel 0 was at the top and
+//! The eye and the drawings of a feeling depend on which pixel is at
+//! the top of the head. On lamp-4ace on 2026-10-14 pixel 0 was there and
 //! they counted clockwise as a person facing the lamp sees them (pixels 8,
 //! 16 and 24 at three, six and nine o'clock), and every angle here is
 //! counted that way.
+mod drawing;
+
 use pai_msgs::{Comes, Dials, LightPattern, PatternKind};
 use pai_ring::{PIXEL_COUNT, Rgb};
 use std::f32::consts::{PI, TAU};
@@ -164,16 +165,19 @@ impl Lit {
     /// This light with a feeling's warmth, from -1 to 1: white goes toward a cool white as it is cold. A warm one is
     /// asked in amber already (`pai_expression::glow`), and a colour somebody chose stays.
     fn felt(self, warmth: f32) -> Self {
-        let white = Self::TINTS
-            .iter()
-            .any(|(name, tint)| *name == "white" && *tint == self.tint);
-        if !white || warmth >= 0.0 {
+        if !self.white() || warmth >= 0.0 {
             return self;
         }
         let tint = std::array::from_fn(|channel| {
             self.tint[channel] - (SPEAKING_COOL[channel] - self.tint[channel]) * warmth
         });
         Self { tint, ..self }
+    }
+
+    fn white(self) -> bool {
+        Self::TINTS
+            .iter()
+            .any(|(name, tint)| *name == "white" && *tint == self.tint)
     }
 
     /// The colours there are, in the order of [`Self::TINTS`].
@@ -961,6 +965,21 @@ impl Face {
         } else {
             ease
         };
+        // Only a feeling's own neutral breath may draw in colour. A chosen
+        // light keeps its pattern and level, even when it too is warm or white.
+        let drawing = motion.and_then(|(kind, cycles, _)| {
+            (mood == Mood::Resting
+                && kind == PatternKind::Breathe
+                && felt.is_some()
+                && self.chosen.is_none()
+                && self.lit.on
+                && (self.lit.tint == AMBER || self.lit.white()))
+            .then(|| {
+                shape
+                    .drawing
+                    .draw(cycles, LEVEL_GLOW[usize::from(lit.level - 1)].0)
+            })
+        });
         let under = self.chosen.map_or(1.0, |level| lit.breathes_under(level));
         let mut frame = [Rgb::BLACK; PIXEL_COUNT];
         for (pixel, (shown, out)) in self.shown.iter_mut().zip(&mut frame).enumerate() {
@@ -974,7 +993,11 @@ impl Face {
             };
             let wanted = match motion.filter(moves) {
                 Some(motion) => {
-                    let moves = moving(lit, motion, shape, pixel).map(|channel| channel * under);
+                    let base = moving(lit, motion, shape, pixel);
+                    let moves = drawing
+                        .as_ref()
+                        .map_or(base, |ink| ink.over(pixel, base))
+                        .map(|channel| channel * under);
                     faded.map_or(moves, |(share, from)| {
                         let mut mixed = moves;
                         for (mixed, from) in mixed.iter_mut().zip(from[pixel]) {
@@ -1202,6 +1225,7 @@ fn moving(
 struct Shape {
     /// It pulls away: the breath draws in to the foot of the ring.
     away: f32,
+    drawing: drawing::Mix,
     /// It goes around: a wide bright side goes round, once a breath.
     around: f32,
     /// It beats in the breath's place, the more the livelier it is, and wholly from [`LIVELY`] on.
@@ -1216,6 +1240,7 @@ impl Shape {
     /// A plain breath of the whole ring.
     const BREATH: Self = Self {
         away: 0.0,
+        drawing: drawing::Mix::PLAIN,
         around: 0.0,
         beats: 0.0,
         bursts: 0.0,
@@ -1227,6 +1252,7 @@ impl Shape {
         let bursts = share(felt.comes == Comes::InBursts);
         let quicker = ((felt.energy - QUICKER) / (1.0 - QUICKER)).max(0.0);
         Self {
+            drawing: drawing::Mix::of(felt),
             away: (-felt.direction).max(0.0),
             around: share(felt.comes == Comes::Around),
             beats: ((felt.energy - 0.5) / (LIVELY - 0.5)).clamp(bursts, 1.0),
@@ -1239,6 +1265,7 @@ impl Shape {
     /// `step` of the way to another. The beats' number is a count, and changes at once.
     fn toward(&mut self, to: Self, step: f32) {
         let ease = |shown: &mut f32, wanted: f32| *shown += (wanted - *shown) * step;
+        self.drawing.toward(to.drawing, step);
         ease(&mut self.away, to.away);
         ease(&mut self.around, to.around);
         ease(&mut self.beats, to.beats);
@@ -3122,7 +3149,9 @@ mod tests {
     }
 
     /// One breath of a light shown as what the lamp feels, or as anybody's: each frame's pixels, settled.
-    fn breath_of(colour: &str, kind: FeltKind, feeling: bool) -> Vec<[Rgb; PIXEL_COUNT]> {
+    // A light the lamp chose earlier still has its old breath and beat,
+    // including white. The seven drawings belong only to an unchosen light.
+    fn chosen_breath_of(colour: &str, kind: FeltKind, feeling: bool) -> Vec<[Rgb; PIXEL_COUNT]> {
         let mut face = Face::new();
         face.light(Lit::of(true, colour, 2).unwrap());
         let pattern = LightPattern {
@@ -3133,6 +3162,7 @@ mod tests {
         face.pattern(Some((pattern, 1_000_000)));
         face.feels(Some(kind.dials()));
         face.feeling(feeling);
+        face.chosen(feeling.then_some(2));
         (0..520_u64)
             .map(|frame| face.render(Mood::Resting, 0, 1_000_000 + frame * 20_000, 120))
             .skip(260)
@@ -3178,7 +3208,7 @@ mod tests {
             (FeltKind::Sad, 1),
             (FeltKind::Shy, 1),
         ] {
-            let film = breath_of("white", kind, true);
+            let film = chosen_breath_of("white", kind, true);
             let seen = beats(&film).len();
             assert!(
                 seen.abs_diff(many) <= usize::from(many > 1),
@@ -3301,7 +3331,7 @@ mod tests {
             (FeltKind::Excited, false),
             (FeltKind::Amused, false),
         ] {
-            let film = breath_of("white", kind, true);
+            let film = chosen_breath_of("white", kind, true);
             let uneven = |frame: &[Rgb; PIXEL_COUNT]| {
                 let all = frame.iter().map(|pixel| pixel.green);
                 all.clone().max().unwrap() - all.min().unwrap() > 4
@@ -3339,8 +3369,8 @@ mod tests {
             blue / red
         };
         let [curious, scared, confused] = [FeltKind::Curious, FeltKind::Scared, FeltKind::Confused]
-            .map(|kind| breath_of("white", kind, true));
-        let plain = breath_of("white", FeltKind::Scared, false);
+            .map(|kind| chosen_breath_of("white", kind, true));
+        let plain = chosen_breath_of("white", FeltKind::Scared, false);
         assert!(foot(&scared).0 > 0.58, "drawn in: {:?}", foot(&scared));
         let (mean, most) = foot(&curious);
         assert!(
@@ -3351,11 +3381,11 @@ mod tests {
         assert!(blue_to_red(&scared) > 1.3 && blue_to_red(&confused) < 0.9);
         assert_eq!(
             plain,
-            breath_of("white", FeltKind::Confused, false),
+            chosen_breath_of("white", FeltKind::Confused, false),
             "a skill's light"
         );
         assert_eq!(
-            glow(&breath_of("red", FeltKind::Scared, true).concat())[1..],
+            glow(&chosen_breath_of("red", FeltKind::Scared, true).concat())[1..],
             [0.0; 2]
         );
     }
