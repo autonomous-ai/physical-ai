@@ -3048,7 +3048,7 @@ impl Stream {
     /// What goes before a moment's own pictures: the one it described last, if it isn't one of them. Also where something
     /// moves in them: a hand that puts a thing down is all that the ten tell, and the thing would be in the next one described.
     fn beside_the_newest(&self, shown: usize) -> Option<&Described> {
-        let first = self.recent.iter().rev().take(shown).last()?;
+        let first = self.recent.iter().rev().take(shown).next_back()?;
         let described = self.described.as_ref();
         described.filter(|described| described.at_us < first.at_us)
     }
