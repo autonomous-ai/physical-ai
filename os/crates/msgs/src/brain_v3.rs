@@ -1092,9 +1092,9 @@ pub struct HeardSound {
     pub voice: Option<u64>,
 }
 
-/// What `voices/whose` answers (contract 0.332): `pai-hear` attaches the start of a line's own sound from the cleaned
-/// microphone (16 kHz, one channel, S16LE), and is told whose voice it is among those heard lately. The sound is kept
-/// nowhere, the print of the voice in that program's memory alone.
+/// What `voices/whose` answers (contract 0.332): `pai-hear` attaches the first speech in a line, from the cleaned microphone
+/// (16 kHz, one channel, S16LE), and is told whose voice it is among those heard lately. The sound is kept nowhere, the
+/// print of the voice in that program's memory alone.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WhoseVoice {
     /// As [`HeardSound::voice`]: a passing number, never who somebody is. Absent when no print could be made of it, as of a
@@ -1109,10 +1109,10 @@ impl WhoseVoice {
     pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-hear.service", "pai")];
     /// `pai-same-voice`: the only server whose answers are taken.
     pub const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-same-voice.service", "pai")];
-    /// The least of a line that is judged, in samples: 1.5 s.
+    /// The least speech in a line that is judged, in samples: 1.5 s.
     pub const LEAST_SAMPLES: usize = 24_000;
-    /// What is judged of a longer one: its first 1.8 s, the 0.3 s before its first speech with them. They told the voices
-    /// apart no worse than 3 s, and are there before the line is over (`docs/same-voice.md`).
+    /// What is judged of a longer one: the first 1.8 s of speech in it. They told the voices apart no worse than 3 s, and
+    /// are there before the line is over (`docs/same-voice.md`).
     pub const ASKED_SAMPLES: usize = 28_800;
 }
 

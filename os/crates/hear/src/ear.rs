@@ -464,8 +464,11 @@ impl Ear {
     /// Whose voice the open line is said in, asked once, when so much of it has been spoken. Not of one the lamp sounded in: what
     /// it left is in the sound, too.
     fn asks_whose(&mut self, least: usize) {
-        let sound = self.turn.spoken();
-        if self.whose_asked || sound.len() < least {
+        if self.whose_asked {
+            return;
+        }
+        let sound = self.turn.spoken(WhoseVoice::ASKED_SAMPLES);
+        if sound.len() < least {
             return;
         }
         if let Some(line) = self.lines.open() {
@@ -475,7 +478,7 @@ impl Ear {
                     line: line.to_owned(),
                     of: Of::Line,
                     since_us: 0,
-                    sound: sound[..sound.len().min(WhoseVoice::ASKED_SAMPLES)].to_vec(),
+                    sound,
                 });
             }
         }

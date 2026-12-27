@@ -180,10 +180,15 @@ impl Turn {
         }
     }
 
-    /// The open line's sound up to its last speech.
-    pub fn spoken(&self) -> &[i16] {
-        let sound = self.sound();
-        &sound[..self.spoke.min(sound.len())]
+    /// What is speech of the open line's sound, `most` samples of it at most. A line that a noise began, or that stays open
+    /// while somebody thinks, holds seconds in which nobody speaks: those are the room's, and of nobody's voice.
+    pub fn spoken(&self, most: usize) -> Vec<i16> {
+        let Some(open) = &self.open else {
+            return Vec::new();
+        };
+        let blocks = open.sound.chunks_exact(BLOCK).zip(&open.speaks);
+        let speech = blocks.filter_map(|(block, speaks)| speaks.then_some(block));
+        speech.take(most.div_ceil(BLOCK)).flatten().copied().collect()
     }
 
     /// The open line's sound so far.
@@ -536,7 +541,7 @@ mod tests {
         assert!((another.spoke - 4.0).abs() < 1e-9, "{}", another.spoke);
         assert_eq!(another.sound.len(), 100 * BLOCK);
         assert_eq!(heard.turn.sound(), another.sound);
-        assert_eq!(heard.turn.spoken().len(), 100 * BLOCK);
+        assert_eq!(heard.turn.spoken(usize::MAX).len(), 100 * BLOCK);
         let steps = heard.hears(60, 0.0);
         let since_us = 510 * BLOCK_US;
         assert_eq!(
@@ -547,6 +552,22 @@ mod tests {
             ]
         );
         assert_eq!(heard.turn.another(500 * BLOCK_US), None, "no line is open");
+    }
+
+    /// A knock begins the line, the mind holds it open, and the voice comes three seconds later.
+    #[test]
+    fn what_was_spoken_is_speech_alone() {
+        let mut heard = Heard::new(None);
+        heard.hears(100, 0.0);
+        heard.hears(10, 0.9);
+        heard.hears(20, 0.0);
+        heard.turn.judged(110 * BLOCK_US, Finished::No);
+        heard.hears(280, 0.0);
+        assert_eq!(heard.turn.spoken(usize::MAX).len(), 10 * BLOCK);
+        heard.hears(50, 0.9);
+        assert_eq!(heard.turn.spoken(usize::MAX).len(), 60 * BLOCK);
+        assert_eq!(heard.turn.spoken(20 * BLOCK).len(), 20 * BLOCK);
+        assert!(heard.turn.sound().len() > 360 * BLOCK);
     }
 
     /// Heard late, in the pause after it. With nobody before it or after it, there are no two lines.
