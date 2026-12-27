@@ -542,6 +542,39 @@ fn its_light_waits_for_a_lamp_that_is_ready() {
     }
 }
 
+/// The name's ear doesn't come up, so the lamp is never ready. The light it kept from before the start waits. One that
+/// somebody asks for now takes the ring, also for a program that begins after they asked.
+#[test]
+fn a_light_somebody_asks_for_waits_for_no_part_of_the_lamp() {
+    let root = tempfile::tempdir().unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut told = told(&bus);
+    let mut gate = bus
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "test")
+        .unwrap();
+    let open = GateSenses {
+        open: true,
+        why: None,
+    };
+    gate.publish_json(monotonic_us(), &open).unwrap();
+    let light = |topic, source: &str, colour: &str| {
+        let light = Light::new(true, colour, 3).unwrap();
+        bus.publisher_declared(topic, &Light::declaration(), source)
+            .unwrap()
+            .publish_json(monotonic_us(), &light)
+            .unwrap();
+    };
+    light(Light::TOPICS[1], ring_light::SOURCE, "warm");
+    told.look();
+    assert!(told.theirs.is_some(), "the kept one is known");
+    assert!(told.wakes(monotonic_us()), "and waits");
+    light(Light::TOPICS[0], "cloud", "blue");
+    told.look();
+    assert_eq!(told.hears(monotonic_us()), Hears::Yes);
+    assert!(!told.ready && !told.wakes(monotonic_us()), "theirs shows");
+    assert!(!Told::on(&bus).unwrap().wakes(monotonic_us()));
+}
+
 /// The button as Controls has it: a finger on it for so long, or none.
 fn button(at_us: u64, held_us: Option<u64>) -> pai_msgs::TouchSourceState {
     pai_msgs::TouchSourceState {

@@ -42,7 +42,7 @@ What it draws (`crates/light/src/ring.rs`):
 | speaks | the speaking face, as loud as its voice sounds; not while its answer stands still because somebody speaks | `voice/state`, `voice/now`, `speaker/played` |
 | has its privacy slide closed | the red breath, or the look the person chose | `gate/senses`, `why: "slide"` |
 | was put to sleep | the person's light, else the asleep face. Their light keeps to the night's limit there too, also to one that begins or ends while it sleeps, and what they set it to meanwhile shows at once: "off" is dark | `gate/senses`, `why: "put_to_sleep"`; `output/caps`; `light/state` |
-| has started and isn't ready: it doesn't hear, understand or speak yet | the waking face, which `pai-light` leaves on the ring until it has had the ring once; a closed slide, a mute and sleep show at once, dark too: the waking face is asked to go | `world/state`'s `self.ready`, `gate/senses` |
+| has started and isn't ready: it doesn't hear, understand or speak yet | the waking face, which `pai-light` leaves on the ring until it has had the ring once; a light that somebody asks for since the start (`light/command`) takes the ring all the same; a closed slide, a mute and sleep show at once, dark too: the waking face is asked to go | `world/state`'s `self.ready`, `gate/senses` |
 | is muted another way, or the gate says nothing | dark; on a lamp without a slide the asleep face | `gate/senses` |
 
 - **The gate's word lasts as long as it says** (`GateSenses::LASTS`). Without a

@@ -11,10 +11,12 @@
 //! | that somebody speaks and it can't reach the internet | `hearing/turn`, `robot/online` |
 //! | the person's light, for a lamp asleep | `light/state`, by the ring's own word |
 //! | whether it hears, its name too, understands and speaks yet, after a start | `world/state`'s `self.ready` |
+//! | that somebody asked for their light since the start | `light/command`; the one it kept from before is never said there |
 //!
 //! **Until it is ready, the ring is the waking face's** (`pai_ring::waking`): this takes it for the lamp's own light only
-//! then, so that light never says "talk to me" to somebody who isn't heard yet. Once this has had the ring it keeps it. A
-//! closed slide, a mute and a lamp put to sleep are shown at once.
+//! then, so that light never says "talk to me" to somebody who isn't heard yet. A light somebody asks for meanwhile is
+//! theirs, and takes the ring: a lamp that can't hear is still a lamp. Once this has had the ring it keeps it. A closed
+//! slide, a mute and a lamp put to sleep are shown at once.
 //!
 //! The rest (the lights asked for, the feelings, the night, the caps, a hand on the head) the loop reads itself.
 use pai_bus::{Bus, Message, Subscriber};
@@ -57,6 +59,7 @@ pub struct Told {
     line: Subscriber,
     online: Subscriber,
     light: Subscriber,
+    asked: Subscriber,
     world: Subscriber,
     speaks_until_us: u64,
     /// Until when it holds that its answer stands still, as somebody speaks; 0 while it sounds.
@@ -70,6 +73,8 @@ pub struct Told {
     may_hear: Option<(GateSenses, u64)>,
     /// The world's last word on whether it hears, understands and speaks.
     ready: bool,
+    /// Somebody has asked for their light since the lamp started.
+    asked_for: bool,
     /// The person's light, as the ring last said it.
     theirs: Option<Theirs>,
 }
@@ -106,6 +111,7 @@ impl Told {
             line: bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?,
             online: bus.subscribe_typed(Online::TOPIC, NAME, Online::TYPE)?,
             light: bus.subscribe_typed(Light::TOPICS[1], NAME, Light::TYPE)?,
+            asked: bus.subscribe_typed(Light::TOPICS[0], NAME, Light::TYPE)?,
             world: bus.subscribe_typed(WorldState::TOPIC, NAME, WorldState::TYPE)?,
             speaks_until_us: 0,
             silent_until_us: 0,
@@ -114,10 +120,14 @@ impl Told {
             loud: (0.0, 0),
             may_hear: None,
             ready: false,
+            asked_for: false,
             theirs: None,
         };
         // Said before it began. The gate says its own again each second.
         if let Some(message) = told.voice.latest()?.filter(|message| !message.expired) {
+            told.take(&message, monotonic_us());
+        }
+        if let Some(message) = told.asked.latest()? {
             told.take(&message, monotonic_us());
         }
         Ok(told)
@@ -140,6 +150,7 @@ impl Told {
             &mut self.line,
             &mut self.online,
             &mut self.light,
+            &mut self.asked,
             &mut self.world,
         ];
         all.into_iter()
@@ -195,6 +206,9 @@ impl Told {
                 self.may_hear = senses
                     .filter(|senses| senses.check().is_ok())
                     .map(|senses| (senses, lasts(GateSenses::LASTS)));
+            }
+            topic if topic == Light::TOPICS[0] => {
+                self.asked_for |= message.parse::<Light>().is_ok();
             }
             WorldState::TOPIC if message.header.source == WorldState::SOURCE => {
                 let lamp = message
@@ -261,8 +275,11 @@ impl Told {
     }
 
     /// Whether the ring stays the waking face's, for a program that hasn't had it yet: nothing keeps the lamp from hearing
-    /// but that it isn't ready.
+    /// but that it isn't ready, and nobody has asked for their light.
     pub fn wakes(&self, now_us: u64) -> bool {
+        if self.asked_for {
+            return false;
+        }
         let muted = self.may_hear.as_ref().is_some_and(|(senses, until_us)| {
             now_us < *until_us && senses.why.as_deref() == Some("muted")
         });

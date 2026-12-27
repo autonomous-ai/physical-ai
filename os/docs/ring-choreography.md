@@ -774,7 +774,10 @@ never came up. No spinner and no blink.
 `pai-light` asks for the ring once the lamp is ready: it hears, understands and
 speaks (`world/state`'s `self.ready`). So the opening eye means "not yet" and
 the lamp's own light "talk to me", and a lamp whose hearing never comes turns
-pale too. A closed slide, a mute and a lamp put to sleep don't wait for that.
+pale too. A closed slide, a mute and a lamp put to sleep don't wait for that,
+and neither does a light that somebody asks for since the start
+(`light/command`): a lamp that can't hear is still a lamp. The one it kept from
+before the start waits.
 
 It comes with every start of `pai-light`, not only at power-on (#2848):
 `pai-light.service` wants it and starts after it, so the app's Restart, an
