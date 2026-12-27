@@ -894,8 +894,9 @@ that takes the light (`crates/ring-loop/src/ring_light.rs`). Started with
   computer's light (`control:<client>`, the SDK) stands over every light
   the lamp asks for itself below `safety`, and the person's preview from
   the app (`cloud`) over the SDK's ([light.md](light.md), "Which light
-  wins"). An
-  asker gives the light back early by asking with a time already passed.
+  wins"). To give the light back early, the asker sends a time already
+  past with the current request ID or no ID. An expired request with a
+  different ID leaves the current light in place.
   A claim holds 30 s at most, so a skill renews what it keeps. A
   `light/command` read gives way every request below `person` whose claim
   began before it, and it stays given way while its asker renews it
