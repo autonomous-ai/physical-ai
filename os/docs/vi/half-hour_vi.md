@@ -1,0 +1,33 @@
+# Nửa giờ với một người bên đèn
+
+Có mười điều chỉ người thật trước một chiếc đèn thật mới cho thấy được. Trang này mất ba mươi phút. Bạn không cần biết gì về đèn, và không cần ai giúp.
+
+**Ba người.** **Bạn** ngồi trước đèn. **Người bạn** là người đèn chưa từng thấy. **Người điều khiển** ngồi ở máy tính, bắt đầu và kết thúc mọi thứ, và là người duy nhất chạm vào phích cắm.
+
+**Đồng ý trước đã.** Tiếng và hình của hai bạn được ghi lại, chỉ trên đèn và trên máy của người điều khiển. Nếu một trong hai người không muốn, hãy dừng ở đây.
+
+## Quy tắc để bạn và đèn đều an toàn
+
+- **Không bao giờ đẩy, xoay hay giữ đèn, và không bẻ tay đèn.** Chỉ chạm lên đỉnh đầu đèn, bằng bàn tay mở, như chạm vào một con mèo.
+- **Từ bước 14 tay đèn chuyển động. Không ai để tay, mặt, cốc hay dây trong vòng một mét,** kể cả khi trông nó đứng yên.
+- **Nếu đèn chùng xuống hoặc đổ, cứ để nó.** Không đỡ. Lùi lại.
+- **Nói "Stop" là kết thúc bất cứ lúc nào,** và người điều khiển kết thúc buổi thử.
+
+## Trước khi bắt đầu (người điều khiển, 10 phút)
+
+1. Đèn đứng trên bàn, ánh sáng ban ngày, quanh đèn trống một mét, đèn gập lại. Nắp trượt mở. Một máy quay thứ hai thấy cả đèn và ghế.
+2. Thân đèn tắt. Chỉ bật ở bước 14, theo trang thử tay đèn chậm (`arm-trial.md`, một bản nháp riêng), và chỉ khi trang đó đã được duyệt. Nếu chưa, dừng sau bước 13: hai mươi phút đó tự nó đã có giá trị.
+3. Bắt đầu ghi. **Lệnh: còn để ngỏ, đã hỏi Pipeline.**
+4. Bên cạnh đó, chạy các bước: `python3 -B -I os/tools/half-hour/half-hour.py steps.json`. Nó hiện từng bước một. **Nhấn Enter khi bước bắt đầu.** Đó là tất cả những gì phải ghi lại.
+
+## Các bước
+
+Bảng các bước chỉ có trong [trang tiếng Anh](../half-hour.md), vì công cụ đọc từ đó, và các câu nói với đèn là tiếng Anh. Nếu đèn làm sai, đừng lặp lại và đừng giúp nó, cứ đi tiếp. Một câu trả lời sai có giá trị với chúng tôi như một câu đúng.
+
+Dùng tên Sam, không dùng tên thật, để không có gì của bạn ở lại trên đèn. Nếu đèn đã biết bạn, hãy đổi chỗ với người bạn.
+
+## Sau đó (người điều khiển, 2 phút)
+
+1. Kết thúc ghi, chép về máy tính.
+2. `python3 -B -I os/tools/half-hour/half-hour.py steps.json --count recording.jsonl` in một dòng cho mỗi hàng: chỉ số, không bao giờ có lời đã nói.
+3. Đưa các dòng đó lên issue nơi mọi người nói về đèn. Bản ghi ở nguyên chỗ của nó.
