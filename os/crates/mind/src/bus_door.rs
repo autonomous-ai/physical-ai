@@ -1003,10 +1003,10 @@ impl BusSenses {
         let who = tightest.source.strip_prefix("skill-")?;
         let until = crate::time::zone_now().map_or_else(String::new, |(zone, _)| {
             let at = crate::time::local_of(&zone, tightest.valid_until_unix_ms);
-            format!("until {} ", &at[at.len() - 5..])
+            format!(" until {}", &at[at.len() - 5..])
         });
         Some(format!(
-            " Your skill {who} keeps it low {until}unless somebody asks for louder."
+            " Your voice is quiet now because your skill {who} keeps it so{until}, unless somebody asks for louder."
         ))
     }
 

@@ -3434,7 +3434,7 @@ fn a_volume_the_night_keeps_low_says_so_and_until_when() {
     let (zone, _) = time::zone_now().unwrap();
     let until = time::local_of(&zone, now_ms + 3_600_000);
     let low = format!(
-        " Your skill bedtime-morning keeps it low until {} unless somebody asks for louder.",
+        " Your voice is quiet now because your skill bedtime-morning keeps it so until {}, unless somebody asks for louder.",
         &until[11..]
     );
     let hush = cap("a-hush", 60_000, None, Some(60));
