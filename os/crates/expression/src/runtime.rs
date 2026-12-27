@@ -937,7 +937,7 @@ impl Service {
             .map(|(_, view)| view);
         let held = view.map(GateHeld::of).unwrap_or_default();
         let presence = self.notice.presence(view);
-        let said = view.map(crate::notice::Said::of);
+        let mut said = view.map(crate::notice::Said::of);
         let hands = view.and_then(crate::reflexes::Told::of);
         let mood = self.mood.as_ref().map(|(_, held)| held.mood());
         let felt = (mood.as_ref()).and_then(|mood| mood.felt_at(at_us).cloned());
@@ -1027,6 +1027,11 @@ impl Service {
                 answer: asking,
                 lift: asking && !self.held.own_light,
             };
+            if let Some(said) = &mut said
+                && said.light.is_none()
+            {
+                said.light = self.engine.person_light().cloned();
+            }
             let thinks = self.engine.thinks(at_us);
             if let Some((begins, ask)) =
                 (self.notice).thinks(at_us, &self.clock, thinks, said.as_ref(), may)
