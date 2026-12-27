@@ -5776,6 +5776,24 @@ fn remaining(deadline: Instant) -> io::Result<Duration> {
         .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "Tasks client deadline"))
 }
 
+/// Which of `listeners` has somebody calling, waited for at most `most`. Could the wait itself not be done,
+/// each is asked, as if somebody had called.
+fn wait_called(listeners: [Option<&UnixListener>; 3], most: Duration) -> [bool; 3] {
+    let there: Vec<&UnixListener> = listeners.iter().copied().flatten().collect();
+    let mut asked: Vec<_> = (there.iter())
+        .map(|listener| PollFd::new(*listener, PollFlags::IN))
+        .collect();
+    let waited = Timespec::try_from(most)
+        .map_err(io::Error::other)
+        .and_then(|most| poll(&mut asked, Some(&most)).map_err(io::Error::from));
+    if waited.is_err() {
+        thread::sleep(most);
+        return listeners.map(|listener| listener.is_some());
+    }
+    let mut called = asked.iter().map(|asked| !asked.revents().is_empty());
+    listeners.map(|listener| listener.is_some() && called.next().unwrap_or(true))
+}
+
 fn wait_ready(stream: &UnixStream, events: PollFlags, deadline: Instant) -> io::Result<()> {
     loop {
         let timeout = Timespec::try_from(remaining(deadline)?).map_err(io::Error::other)?;
@@ -7161,14 +7179,14 @@ fn serve_with_port<C: Clock, A: Adapter>(
             thread::Builder::new()
                 .name(format!("tasks-client-{number}"))
                 .spawn(move || {
+                    // One waits for the next client, the others for their turn to wait: nobody asks again and
+                    // again. The listening loop lets its end go as it ends, and with that they end too.
                     while !stopped.load(Ordering::Acquire) {
-                        if let Some((client, accepted, route, call)) =
-                            incoming.lock().ok().and_then(|r| r.try_recv().ok())
-                        {
-                            serve_client(client, accepted, route, &writer, call);
-                        } else {
-                            thread::sleep(Duration::from_millis(5));
-                        }
+                        let next = incoming.lock().ok().and_then(|r| r.recv().ok());
+                        let Some((client, accepted, route, call)) = next else {
+                            break;
+                        };
+                        serve_client(client, accepted, route, &writer, call);
                     }
                 })?,
         );
@@ -7194,6 +7212,8 @@ fn serve_with_port<C: Clock, A: Adapter>(
                 Ok(())
             })?
     };
+    // Which listener has somebody calling; each is asked once as this begins.
+    let mut called = [true; 3];
     let mut last_publish: Option<Instant> = None;
     let mut last_ready = None;
     let mut errors = 0u64;
@@ -7206,7 +7226,8 @@ fn serve_with_port<C: Clock, A: Adapter>(
             Some((&trusted, Route::Voice)),
             app.as_ref().map(|(listener, _)| (listener, Route::App)),
         ];
-        for (listener, route) in listeners.into_iter().flatten() {
+        let asked = listeners.into_iter().zip(called);
+        for (listener, route) in asked.filter_map(|(l, called)| l.filter(|_| called)) {
             for _ in 0..WORKERS + CLIENT_QUEUE {
                 match listener.accept() {
                     Ok((stream, _)) => {
@@ -7253,19 +7274,26 @@ fn serve_with_port<C: Clock, A: Adapter>(
             }
         }
         if let Ok(locked) = current.try_lock() {
-            let report = locked.clone();
+            let ready = locked.updated.elapsed() <= STALE_AFTER
+                && !owner.is_finished()
+                && !cli.is_finished();
+            let due = last_publish.is_none_or(|last| last.elapsed() >= config.report_every)
+                || last_ready != Some(ready);
+            // Only what is told now is copied: in most rounds nothing is.
+            let status = locked.status.clone();
+            let sign_in = (sign_in_out.is_some() && sign_in_said.as_ref() != Some(&locked.sign_in))
+                .then(|| locked.sign_in.clone());
+            let whole = due.then(|| locked.clone());
             drop(locked);
-            if let (Some(out), Some((number, status))) = (status_out.as_mut(), &report.status)
+            if let (Some(out), Some((number, status))) = (status_out.as_mut(), &status)
                 && *number > status_published
             {
                 publish(out, status.as_ref(), &mut errors);
                 status_published = *number;
             }
-            if let Some(out) = sign_in_out.as_mut()
-                && sign_in_said.as_ref() != Some(&report.sign_in)
-            {
-                publish(out, &report.sign_in, &mut errors);
-                sign_in_said = Some(report.sign_in.clone());
+            if let (Some(out), Some(sign_in)) = (sign_in_out.as_mut(), sign_in) {
+                publish(out, &sign_in, &mut errors);
+                sign_in_said = Some(sign_in);
             }
             if let Some(out) = engines_out.as_mut()
                 && engines_looked.is_none_or(|at| at.elapsed() >= ENGINES_LOOK_EVERY)
@@ -7281,12 +7309,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
                     }
                 }
             }
-            let ready = report.updated.elapsed() <= STALE_AFTER
-                && !owner.is_finished()
-                && !cli.is_finished();
-            if last_publish.is_none_or(|last| last.elapsed() >= config.report_every)
-                || last_ready != Some(ready)
-            {
+            if let Some(report) = whole {
                 // The newest hand-over did not reach Harness: with no
                 // internet, every one fails while the store is well (#830).
                 let handover_failed = report.summary["last_handover"] == "failed";
@@ -7433,7 +7456,12 @@ fn serve_with_port<C: Clock, A: Adapter>(
         if failure.is_some() {
             break;
         }
-        thread::sleep(Duration::from_millis(5));
+        // Until somebody calls, or the next round is due. Asking each listener in every round had the
+        // kernel make a socket and throw it away each time nobody had called (#13006).
+        called = wait_called(
+            [Some(&public), Some(&trusted), app.as_ref().map(|(l, _)| l)],
+            Duration::from_millis(5),
+        );
     }
     stop.store(true, Ordering::Release);
     drop(clients_tx);
@@ -8520,6 +8548,29 @@ mod tests {
             write_targets(&path, &value);
             assert!(read_targets(&path).is_err());
         }
+    }
+
+    /// The one who called is known, and nobody else is asked; with nobody, all of the wait is waited.
+    #[test]
+    fn a_listener_is_asked_only_when_somebody_called() {
+        let dir = tempfile::tempdir().unwrap();
+        let bind = |name: &str| UnixListener::bind(dir.path().join(name)).unwrap();
+        let (one, two) = (bind("one"), bind("two"));
+        let all = [Some(&one), None, Some(&two)];
+        let most = Duration::from_millis(40);
+        let began = Instant::now();
+        assert_eq!(wait_called(all, most), [false; 3]);
+        assert!(began.elapsed() >= most);
+        let _call = UnixStream::connect(dir.path().join("two")).unwrap();
+        let began = Instant::now();
+        assert_eq!(
+            wait_called(all, Duration::from_secs(5)),
+            [false, false, true]
+        );
+        assert!(began.elapsed() < Duration::from_secs(5), "at once");
+        // Taken: nobody calls any more.
+        let _taken = two.accept().unwrap();
+        assert_eq!(wait_called(all, most), [false; 3]);
     }
 
     #[test]
