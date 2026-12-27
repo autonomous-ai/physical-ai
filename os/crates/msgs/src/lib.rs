@@ -438,6 +438,7 @@ pub mod memory_record;
 /// A person's routines in their page's one form (the Dec 22 build, "Routines").
 pub mod routines;
 /// `thought/found`: the pages of the thinking's own look-up, for the voice that tells them.
+pub mod thought_forget;
 pub mod thought_found;
 
 /// Strict local required-face IPC and verification proof; no bus topic.
@@ -2042,10 +2043,13 @@ impl MemoryForgot {
 
 /// Memory was asked to forget one thing (`forget_about`, contract 0.105) and is done
 /// (`memory/forgot_one`, contract 0.108), whether or not it held any of it, so a part that keeps
-/// what it saw lets that go too: memory can't tell what such a part holds. Never what it was
-/// about.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MemoryForgotOne {}
+/// what it saw checks it too. Never what it was about.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryForgotOne {
+    /// Opaque revision from memory/pages when the thinking acknowledged the change (0.493).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forgot: Option<String>,
+}
 
 impl MemoryForgotOne {
     pub const TYPE: &str = "pai_msgs/MemoryForgotOne";
@@ -5102,7 +5106,13 @@ mod tests {
             "{\"person\":\"p-0123456789abcdef\"}",
         );
         round_trip(&MemoryForgot { person: None }, "{}");
-        round_trip(&MemoryForgotOne {}, "{}");
+        round_trip(&MemoryForgotOne::default(), "{}");
+        round_trip(
+            &MemoryForgotOne {
+                forgot: Some("b".into()),
+            },
+            r#"{"forgot":"b"}"#,
+        );
         assert_eq!(
             declaration_of(MemoryForgotOne::TOPIC),
             Some(MemoryForgotOne::declaration())
