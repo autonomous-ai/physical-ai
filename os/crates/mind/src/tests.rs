@@ -23217,6 +23217,9 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
         let mut turns = vec![Turn::says(&["[nod] What kind of soup is it?"])];
         let [conversation, urgency] = asked;
         turns.extend([conversation, urgency, word("no")]);
+        if quiet == ongoing {
+            turns.push(word("no"));
+        }
         let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         *room.world.lock().unwrap() = Some(json!({"happened": {"n": 100, "entries": [
             heard(6, "h-1.2-3", "What shall we eat tonight?", open),
@@ -23260,7 +23263,10 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
         assert!(told.iter().all(|told| *told == warns), "{what}: {told:?}");
         let asks = model.asked();
         if what.starts_with("a talk") {
-            assert_eq!(asks.len(), 4, "{what}");
+            assert_eq!(asks.len(), 4 + usize::from(quiet == ongoing), "{what}");
+            if quiet == ongoing {
+                assert!(asks[4].words.ends_with(&format!("\"{remark}\"")));
+            }
             assert_eq!(asks[3].system, include_str!("may_be_hurt.md").trim_end());
             for told in [&asks[1].words, &asks[2].words] {
                 // Of the first one nobody said yet whom it was to, where it isn't settled.
@@ -23360,6 +23366,31 @@ async fn a_warning_is_said_into_their_talk_even_as_the_first_remark() {
     }
 }
 
+/// "Mention the pan" gives away no danger. The words about to be spoken do.
+#[tokio::test]
+async fn a_warning_may_first_appear_in_the_draft() {
+    let turns = ["The pan is on fire!", "yes", "no", "no", "yes"].map(|word| Turn::says(&[word]));
+    let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns.into());
+    let at = crate::clock::now_us();
+    *room.world.lock().unwrap() = Some(json!({"happened": {"n": 7, "entries": [{
+        "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3",
+        "heard": {"words": "Dinner?", "faced": false, "called": {"open": false}}
+    }]}}));
+    let talk = serde_json::from_value(json!({"id":"s-7-1","what":"mention the pan"})).unwrap();
+    let by = std::time::Instant::now() + Duration::from_secs(1);
+    let decision = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
+    let asks = model.asked();
+    assert!(asks[2].words.contains("mention the pan"));
+    assert_eq!(asks[4].system, include_str!("guest-wait.md").trim_end());
+    assert!(
+        asks[4]
+            .words
+            .ends_with(r#"The lamp means to say: "The pan is on fire!""#)
+    );
+    assert!(decision.said);
+    assert_eq!(*stage.said_warns.lock().unwrap(), [true]);
+}
+
 /// A second line can have the very same words. The verdict on the first cannot clear the second.
 #[tokio::test]
 async fn a_new_line_invalidates_the_early_answer_about_their_talk() {
@@ -23372,13 +23403,14 @@ async fn a_new_line_invalidates_the_early_answer_about_their_talk() {
         }]}})
     };
     let now = crate::clock::now_us();
-    let checking = mind.check_talk(Some(&heard(now - 1)), Some("Here is an idea."));
+    let checking = mind.check_talk(Some(&heard(now - 1)), Some("suggest something"));
     assert_eq!(model.asked().len(), 2);
     *room.world.lock().unwrap() = Some(heard(now));
     let until = std::time::Instant::now() + Duration::from_secs(1);
     let why = mind.guest_quiet("Here is an idea.", until, checking).await;
     assert_eq!(why, Some(moment::quiet::OTHERS_TALK));
     assert_eq!(model.asked().len(), 4);
+    assert!(model.asked()[3].words.contains("Here is an idea."));
 }
 
 /// Beside somebody in need (contract 0.339) its own words are said when they are of a danger and tell nothing of

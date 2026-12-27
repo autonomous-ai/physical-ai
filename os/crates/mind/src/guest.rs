@@ -49,15 +49,9 @@ impl Talk {
     fn question(&self, now_us: u64) -> String {
         self.0
             .iter()
-            .enumerate()
-            .map(|(i, (at, whom, words))| {
+            .map(|(at, whom, words)| {
                 let since = Duration::from_micros(now_us.saturating_sub(*at));
-                let last = if i + 1 == self.0.len() {
-                    "Last line, "
-                } else {
-                    ""
-                };
-                format!("- {last}{}, {whom}: {}", ago(since), quoted(words))
+                format!("- {}, {whom}: {}", ago(since), quoted(words))
             })
             .collect::<Vec<_>>()
             .join("\n")
@@ -71,6 +65,8 @@ pub(crate) struct Guest {
     pub(crate) quiet: Option<&'static str>,
     /// They can't wait, by the model's clear word: a warning, and no remark.
     pub(crate) cant_wait: bool,
+    /// What the question about the wish heard, if the draft can still change its answer.
+    recheck: Option<String>,
 }
 
 /// Both answers belong to the same conversation. With no wish yet, ask about urgency when the words are ready.
@@ -192,7 +188,7 @@ impl Mind {
             let quiet = checking.map(|_| quiet::MODEL);
             return Guest {
                 quiet,
-                cant_wait: false,
+                ..Guest::default()
             };
         };
         let Some(talk) = self.their_talk(&world) else {
@@ -206,6 +202,7 @@ impl Mind {
             Some(check) if check.talk == talk => (check.goes_on, check.urgent),
             _ => (self.guest_ask(GOES_ON, format!("Said:\n{told}")), None),
         };
+        let asked_of_wish = urgent.is_some();
         let urgent = urgent.unwrap_or_else(|| self.urgency(&told, words));
         let (goes_on, cant_wait) = tokio::join!(
             Self::guest_word(answer, until),
@@ -218,18 +215,50 @@ impl Mind {
             (Some("yes"), Some("no")) => Some(quiet::OTHERS_TALK),
             _ => Some(quiet::MODEL),
         };
+        let recheck =
+            (asked_of_wish && why.is_some() && cant_wait.as_deref() == Some("no")).then_some(told);
         let told = |word: &Option<String>| word.clone().unwrap_or_else(|| "not known".into());
         eprintln!(
             "pai-mind: others talked near it: their talk goes on: {}, its own words can't wait: {}: they are {} (asked, {} ms)",
             told(&goes_on),
             told(&cant_wait),
-            if why.is_none() { "said" } else { "left unsaid" },
+            if why.is_none() {
+                "allowed"
+            } else if recheck.is_some() {
+                "held for the draft"
+            } else {
+                "left unsaid"
+            },
             began.elapsed().as_millis()
         );
         Guest {
             quiet: why,
             cant_wait: cant_wait.as_deref() == Some("yes"),
+            recheck,
         }
+    }
+
+    /// Only a remark held for their conversation can gain anything here.
+    /// The draft may name a danger that the wish left out.
+    pub(crate) async fn check_draft(&self, mut guest: Guest, words: &str, until: Instant) -> Guest {
+        if let Some(said) = guest.recheck.take()
+            && Instant::now() < until
+        {
+            let answer = Self::guest_word(self.urgency(&said, words), until).await;
+            match answer.as_deref() {
+                Some("yes") => {
+                    guest.cant_wait = true;
+                    guest.quiet = None;
+                }
+                Some("no") => {}
+                _ => guest.quiet = Some(quiet::MODEL),
+            }
+            eprintln!(
+                "pai-mind: the finished words can't wait: {}",
+                answer.as_deref().unwrap_or("not known")
+            );
+        }
+        guest
     }
 
     /// Whether the lamp's own `words`, all of them, may be said beside somebody in need: they are of a danger, and
@@ -326,7 +355,7 @@ mod tests {
             told,
             "- 20 s ago, on the phone: \"Say 'when'.\"\n\
              - 10 s ago, to another person: \"Is the window open?\"\n\
-             - Last line, 4 s ago, nobody knows to whom: \"I think so.\""
+             - 4 s ago, nobody knows to whom: \"I think so.\""
         );
         // What was before a forget is told to nobody.
         let left = of(talk(), 90).expect("one is newer");

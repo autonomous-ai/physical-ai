@@ -1162,7 +1162,7 @@ impl Mind {
             } else {
                 None
             };
-            // The first of a visit, with nobody talking, may still be a warning. Nobody waits for that answer. Beside
+            // The first of a visit, with nobody talking, may still be a warning. It waits at most WHOLE_WITHIN. Beside
             // somebody in need its words are asked about whole ([`Mind::fits_beside_somebody_in_need`]).
             let waits = before.is_some() || self.others_talked(world.as_ref());
             if !known || !waits && self.somebody_in_need() {
@@ -1712,7 +1712,7 @@ impl Mind {
         } else {
             // A known warning goes out even if the question about the room
             // is still unanswered. A missing answer is never a warning.
-            let guest = self.guest(wish.unwrap_or(&own_words), deadline, checking);
+            let guest = self.guest(&own_words, deadline, checking);
             match tokio::try_join!(left_open, async { Ok(guest.await) }) {
                 Err(Warning) => {
                     danger = true;
@@ -1720,6 +1720,11 @@ impl Mind {
                 }
                 // Let into their talk because it can't wait, it is a warning to the voice too.
                 Ok((repeat, guest)) => {
+                    let guest = if repeat.is_none() && wish != Some(own_words.as_str()) {
+                        self.check_draft(guest, &own_words, deadline).await
+                    } else {
+                        guest
+                    };
                     danger = guest.cant_wait;
                     guest.quiet.or(repeat)
                 }
