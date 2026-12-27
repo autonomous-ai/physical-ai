@@ -91,6 +91,20 @@ def test_other_account_failures_keep_the_services_reason(why):
     args = {"_task": 7, "service": "google_calendar", "what": "events", "with": {"day": "today"}}
     [answer] = ask(lambda *_: {"ok": False, "why": why}, ("tools/call", {"name": "account", "arguments": args}))
     assert json.loads(answer["result"]["content"][0]["text"]) == f"account wasn't done: {why}"
+def test_an_unconfirmed_change_is_not_reported_as_a_refusal():
+    reply = {"ok": False, "why": "No answer came.", "unsure": True, "result": {"they_said": "Yes.", "yes": True}}
+    with control(lambda ws, frame: say(ws, frame, answer=reply)) as (path, heard):
+        tools = AgentTools(lambda: ControlDoor(socket=path))
+        try:
+            answer = tools.result("account_change", {"_task": 7, "service": "gmail", "what": "send_mail"})
+        finally:
+            tools.close()
+    assert [frame["op"] for frame in heard] == ["hello", "tool.call"]
+    assert not answer["isError"]
+    words = json.loads(answer["content"][0]["text"])
+    assert "wasn't done" not in words
+    assert "may have gone through" in words and "Check before trying again" in words
+    assert "No answer came." in words and '"yes": true' in words
 
 
 def test_an_answer_without_ok_is_no_success():

@@ -79,7 +79,8 @@ pub(crate) fn ask(waits: &[Once], moment: &str) -> Ask {
     Ask {
         messages: vec![json!({"role": "user",
             "content": format!("{}\n\n{moment}", PROMPT.trim().replacen("WAITS", &each, 1))})],
-        tools: Vec::new(),
+        what: "whether what it waits for has come",
+        ..Ask::default()
     }
 }
 

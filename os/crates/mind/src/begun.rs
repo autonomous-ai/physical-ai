@@ -1025,7 +1025,6 @@ impl Mind {
                 system.push('\n');
                 system.push_str(&read.speech);
             }
-            }
         }
         let open = world.and_then(sign_in::of);
         if let Some(told) = open.and_then(|open| sign_in::told(&open, clock::now_us())) {

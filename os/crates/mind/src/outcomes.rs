@@ -483,6 +483,16 @@ pub fn told(
     if let Some(outcome) = outcome.filter(|outcome| !outcome.undone.is_empty()) {
         taken["undone"] = serde_json::json!(outcome.undone);
     }
+    let replied = [&taken, &taken["result"]].map(Change::of_reply);
+    // The act can have taken effect and still be lost on restart. Even if the
+    // lamp spoke as it asked, that part of the answer is still owed.
+    if taken["next"].is_null()
+        && (taken["result"]["until_restart"] == true
+            || replied.iter().flatten().any(|one| one.kept == Some(false))
+            || outcome.is_some_and(|end| end.changes.iter().any(|one| one.kept == Some(false))))
+    {
+        taken["next"] = "The unsaved changes are in effect now but won't survive a restart.".into();
+    }
     if let Some(end) = outcome {
         measurements(&mut taken, &end.changes);
         // Completion and change are different facts. An actor can tell us
