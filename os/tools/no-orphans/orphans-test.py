@@ -530,6 +530,24 @@ class NeverKept(unittest.TestCase):
             self.assertEqual([f["name"] for f in report["orphans"]], ["name/near"])
             self.assertEqual(report["unresolved"], [])
 
+    def test_a_struct_it_is_handed_is_read_by_its_field(self):
+        hear = """
+            use pai_msgs::{NameHeard, Room};
+            pub struct Topics { pub line: &'static str, pub of: &'static str }
+            pub const FOR_THE_LAMP: Topics = Topics { line: Room::TOPIC, of: "name/heard" };
+            pub fn serve(bus: &Bus, topics: Topics) {
+                let says = bus.publisher_declared(topics.line, &Room::declaration(), "hear");
+                let names = bus.subscribe(NameHeard::TOPIC, "hear");
+                let near = bus.subscribe("name/near", "hear");
+            }
+        """
+        with tempfile.TemporaryDirectory() as name:
+            _, report = self.run_on(Path(name), hear)
+            # Not every name its function names: only what the field can be.
+            self.assertEqual(sorted(report["names"]["room/state"]["publish"]), ["pai-voice"])
+            self.assertNotIn("publish", report["names"].get("name/near", {}))
+            self.assertEqual(report["unresolved"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

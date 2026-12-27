@@ -30,7 +30,7 @@
 | `body/unplug_cancel` | – | `pai-skills` |
 | `body/unplug_request` | – | `pai-skills` |
 | `body/unplug_state` | – | – |
-| `call/verdict` | kept | `pai-hear`, `pai-mind` |
+| `call/verdict` | kept | `pai-mind` |
 | `character/energy` | – | `pai-cloud` |
 | `controls/touch_state` | – | `pai-controls` |
 | `expression/body` | – | `pai-expression`, `pai-selftest` |

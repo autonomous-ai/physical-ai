@@ -41,8 +41,8 @@
 | `attachments/arrived` | – | `pai-cloud` |
 | `body/limits` | – | `pai-body` |
 | `body/unplug_state` | – | `pai-body` |
-| `call/pause` | event | `pai-hear`, `pai-mind` |
-| `call/verdict` | kept | `pai-hear`, `pai-mind` |
+| `call/pause` | event | `pai-mind` |
+| `call/verdict` | kept | `pai-mind` |
 | `chat/in` | – | `pai-cloud` |
 | `controls/gesture` | – | `pai-controls` |
 | `controls/state` | – | `pai-controls` |
@@ -53,8 +53,8 @@
 | `expression/state` | kept | `pai-expression` |
 | `eyes/near` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
-| `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `hearing/turn` | kept | – |
+| `gate/senses` | kept | `pai-gate` |
+| `hearing/turn` | kept | `pai-hear` |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |
 | `light/show` | kept | `pai-light` |
@@ -74,7 +74,7 @@
 | `skills/holds` | – | `pai-skills` |
 | `skills/tools` | – | `pai-skills` |
 | `speaker/audio` | – | `pai-control` |
-| `stop/heard` | event | `pai-hear`, `pai-stop` |
+| `stop/heard` | event | `pai-stop` |
 | `tasks/status` | – | `pai-control`, `pai-tasks` |
 | `update/status` | – | – |
 | `voice/activity` | – | – |
@@ -93,12 +93,12 @@ From the hardware: microphone 2.
 | `apps/said` | – | no program |
 | `chat/out` | – | `pai-cloud` |
 | `devices/ask` | – | `pai-cloud` |
-| `hearing/line` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-hear`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `hearing/line` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 | `hearing/turn` | kept | `pai-light`, `pai-mind`, `pai-speak`, `pai-world` |
 | `light/reached` | – | `pai-light`, `pai-skills` |
 | `memory/rules` (the design's; not seen in the code) | – | no program |
 | `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-name`, `pai-sound` |
-| `mic2/audio` | – | `pai-eyes`, `pai-name`, `pai-selftest` |
+| `mic2/audio` | – | `pai-eyes`, `pai-hear`, `pai-name`, `pai-selftest` |
 | `mic2/over_voice` | – | `pai-hear`, `pai-name`, `pai-stop` |
 | `room/state` | – | no program |
 | `selftest/speaker` | – | `pai-selftest` |

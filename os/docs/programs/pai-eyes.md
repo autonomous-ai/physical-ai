@@ -33,7 +33,7 @@ one picture for one ask, is.
 | Topic | Kind | Written by |
 |---|---|---|
 | `body/joint_states` | – | `pai-body` |
-| `gate/senses` | kept | `pai-gate`, `pai-hear` |
+| `gate/senses` | kept | `pai-gate` |
 | `humans/bodies/tracked` | – | – |
 | `humans/hands/wanted` | – | `pai-control` |
 | `mic2/audio` | – | `pai-sound`, `pai-voice` |

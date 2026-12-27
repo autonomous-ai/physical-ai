@@ -22,6 +22,9 @@ To run one program alone on the virtual lamp: `os/tools/program-pages/alone.sh p
 |---|---|
 | [`pai-body`](pai-body.md) | owns the servos: moves them and reads them |
 | [`pai-voice`](pai-voice.md) | hears and speaks: the microphone, the turn, the words, speech, the speaker |
+| [`pai-sound`](pai-sound.md) | the sound card: both microphones in, the loudspeaker out, and its own voice taken out of what it hears |
+| [`pai-hear`](pai-hear.md) | hears: when somebody speaks, and the words |
+| [`pai-speak`](pai-speak.md) | speaks: words made to sound, one after the other, and silent while somebody talks |
 | [`pai-name`](pai-name.md) | hears its name |
 | [`pai-stop`](pai-stop.md) | hears "stop", "wait" and "hold on" in the sound ([stop-word.md](../stop-word.md)) |
 | [`pai-mind`](pai-mind.md) | words, and acts on purpose |

@@ -42,16 +42,16 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `apps/triggers` | – | `pai-control` |
 | `body/lease` | kept | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
-| `call/verdict` | kept | `pai-hear` |
+| `call/verdict` | kept | – |
 | `consent/state` | – | `pai-setup` |
 | `control/skills_waiting` | kept | `pai-control` |
 | `controls/touch` | – | `pai-controls` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/may_say` | kept | `pai-gate` |
-| `gate/senses` | kept | `pai-gate`, `pai-hear` |
+| `gate/senses` | kept | `pai-gate` |
 | `hearing/heard` | kept | `pai-hear` |
 | `hearing/line` | event | `pai-hear`, `pai-voice` |
-| `hearing/turn` | kept | `pai-voice` |
+| `hearing/turn` | kept | `pai-hear`, `pai-voice` |
 | `hearing/word` | event | `pai-hear` |
 | `memory/ahead` | kept | `pai-memory` |
 | `memory/forgot` | – | `pai-memory` |
@@ -67,8 +67,8 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `skills/changed` | kept | `pai-skills` |
 | `skills/events` | – | `pai-skills` |
 | `skills/impulses` | kept | by the design, not seen in the code: `pai-skills` |
-| `speaker/played` | – | `pai-hear`, `pai-sound` |
-| `stop/heard` | event | `pai-hear`, `pai-stop` |
+| `speaker/played` | – | `pai-sound` |
+| `stop/heard` | event | `pai-stop` |
 | `talk/state` | kept | – |
 | `tasks/progress` | kept | `pai-tasks` |
 | `thought/step` (the design's; not seen in the code) | event | `pai-thought` |
@@ -92,7 +92,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `call/open` | kept | `pai-world` |
 | `call/pause` | event | `pai-hear`, `pai-speak`, `pai-voice` |
 | `call/verdict` | kept | `pai-act`, `pai-body`, `pai-cloud`, `pai-gate`, `pai-hear`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
-| `hearing/line` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-hear`, `pai-memory`, `pai-skills`, `pai-thought`, `pai-world` |
+| `hearing/line` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-memory`, `pai-skills`, `pai-thought`, `pai-world` |
 | `mind/decision` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-speak`, `pai-thought`, `pai-world`; by the design, not seen in the code: `pai-skills` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
 | `stop/settled` | kept | `pai-gate` |

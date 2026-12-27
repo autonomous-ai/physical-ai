@@ -712,6 +712,25 @@ def table_rows(expr: str, body: str, crate: str, ctx: Context, texts: list[tuple
     return out
 
 
+def struct_rows(expr: str, text: str, body_start: int, crate: str, ctx: Context, texts: list[tuple[Path, str]]) -> list[str]:
+    """The names a call takes from a struct it is handed: for `topics.turn` in a function with `topics: Topics`, the `turn:` of
+    each `const NAME: Topics = Topics { ... }` of the crate."""
+    of = re.fullmatch(r"&?(\w+)\.(\w+)", expr.strip())
+    if not of:
+        return []
+    head = text[max(0, body_start - 1500):body_start]
+    head = head[head.rfind("fn "):]
+    kind = re.search(rf"\b{of[1]}\s*:\s*&?(?:\w+::)*([A-Z]\w*)", head)
+    if not kind:
+        return []
+    out = []
+    for path, other in texts:
+        for m in re.finditer(rf"\bconst\s+\w+\s*:\s*{kind[1]}\s*=\s*{kind[1]}\s*\{{", other):
+            row = re.search(rf"\b{of[2]}:\s*([^,}}]+)", other[m.end():matching(other, m.end() - 1)])
+            out += (resolve(row[1], crate, ctx, other, m.start(), str(path)) or []) if row else []
+    return out
+
+
 def scan(files: dict[Path, tuple[str, str]], consts: Constants, root: Path):
     uses: list[Use] = []
     unresolved: list[Unresolved] = []
@@ -739,6 +758,7 @@ def scan(files: dict[Path, tuple[str, str]], consts: Constants, root: Path):
             names = resolve(expr, crate, ctx, text, m.start(), str(path))
             if names is None and (around := enclosing_fn(text, m.start())):
                 names = table_rows(expr, text[around[2]:around[3]], crate, ctx, by_crate[crate]) or None
+                names = names or struct_rows(expr, text, around[2], crate, ctx, by_crate[crate]) or None
             if names is None:
                 if kind in ("serve", "call") and not re.search(r"name|service|topic|op|SERVICE|NAME", expr):
                     continue

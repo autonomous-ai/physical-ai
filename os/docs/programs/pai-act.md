@@ -29,7 +29,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
 | `body/stand_asked` | – | – |
-| `call/verdict` | kept | `pai-hear`, `pai-mind` |
+| `call/verdict` | kept | `pai-mind` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/may_say` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-hear`, `pai-mind`, `pai-voice` |
@@ -78,6 +78,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `schedule/call` | `pai-schedule` |
 | `skills/run` | `pai-skills` |
 | `skills/turn` | `pai-skills` |
+| `speak/say` (the design's; not seen in the code) | `pai-speak` |
 | `tasks/stop` | `pai-tasks` |
 | `voice/set` | `pai-setup` |
 | `volume/call` | – |
