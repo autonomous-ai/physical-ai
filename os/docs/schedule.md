@@ -1751,9 +1751,9 @@ and `a_forget_lets_them_go` (`service_records/reminder_rows.rs`).
 `schedule/call` (`get`) and asks `pai-act` for a turn to talk, as for any
 remark; a person asked for it, so it ranks as theirs. The mind words it and
 the voice says it, as any talk. When the model has no words for it, or keeps quiet, the next
-ask is said in plain ones ("You have a reminder." or "Your timer is done.",
-and the person's text), from a clip the voice rendered while its speech
-service answered ([offline.md](offline.md#timers-and-reminders-with-no-link)).
+ask uses the same words as the cached clip. A countdown and “remind me in one minute to stretch”
+both use the timer clock. With a label, the lamp says “You have a reminder.” and reads the label.
+A bare timer says “Your timer is done.” The voice prepares the clip while its speech service answers ([offline.md](offline.md#timers-and-reminders-with-no-link)).
 
 `schedule/due` names the oldest spoken item alone, so with more than one due the mind reads the others from
 `schedule/call` (`list`, `pending_only`) and has them all told in one telling. Each is still let go by

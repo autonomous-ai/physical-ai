@@ -523,10 +523,9 @@ pub const SLEEP_LINE: &str = "Going to sleep. Tap my head to wake me.";
 /// keyed by these exact words.
 pub const BACK_LINE: &str = "I'm back and listening.";
 
-/// What `pai-mind` has said for a timer that is due, before the timer's own text, when no model
-/// words it (contract 0.177).
+/// The plain line for an unnamed timer (contract 0.177).
 pub const RING_TIMER_DONE: &str = "Your timer is done.";
-/// [`RING_TIMER_DONE`] for a reminder.
+/// The beginning for a reminder or a named timer.
 pub const RING_REMINDER_DUE: &str = "You have a reminder.";
 
 /// The failed turn's line (`turn_lost`, #4883), also what `pai-mind` asks the voice to say when no

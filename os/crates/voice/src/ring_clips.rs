@@ -8,7 +8,7 @@
 //! ([`TtsCache::key`]). One whose item is gone (said, cancelled, forgotten), or that another voice
 //! said, goes at the next change. A render that fails is tried again as the speech cache's own
 //! lines are ([`WarmAgain`]).
-use crate::language::ring_words;
+use crate::language::ring_said;
 use crate::say::tts_cache::{Keep, MOST_FRAMES, TtsCache, WarmAgain};
 use pai_msgs::ScheduleDue;
 use pai_schedule::{client, protocol::Request};
@@ -176,12 +176,9 @@ fn every_items_words(
         })
         .filter(|page| page["ok"] == true)?;
         for item in page["items"].as_array()? {
-            let ring = ring_words(cache.owners(), item["kind"] == "timer");
             let kind = item["kind"].as_str().unwrap_or_default();
-            words.push(match pai_msgs::ring_label(kind, item["text"].as_str()?) {
-                Some(label) => format!("{ring} {label}"),
-                None => ring.to_owned(),
-            });
+            let line = pai_msgs::ring_line(kind, item["text"].as_str()?);
+            words.push(ring_said(cache.owners(), &line).into_owned());
         }
         match page["next_after_id"].as_u64() {
             Some(next) if next > after_id => after_id = next,
@@ -371,7 +368,7 @@ mod tests {
         let words = every_items_words(&one.cache, list).unwrap();
         assert_eq!(
             words,
-            ["You have a reminder. call Ana", "Your timer is done. tea"]
+            ["You have a reminder. call Ana", "You have a reminder. tea"]
         );
         down.store(true, Ordering::SeqCst);
         assert!(one.pass(&words).is_some(), "tried again later");

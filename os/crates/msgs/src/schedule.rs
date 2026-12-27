@@ -76,6 +76,16 @@ pub fn ring_label<'a>(kind: &str, text: &'a str) -> Option<&'a str> {
     (!label.is_empty() && !label.eq_ignore_ascii_case(kind)).then_some(label)
 }
 
+/// The same exact line for the talk and its cached clip. A countdown
+/// and "remind me in a minute" both use the elapsed clock.
+pub fn ring_line(kind: &str, text: &str) -> String {
+    match ring_label(kind, text) {
+        Some(label) => format!("{} {label}", crate::RING_REMINDER_DUE),
+        None if kind == "timer" => crate::RING_TIMER_DONE.to_owned(),
+        None => crate::RING_REMINDER_DUE.to_owned(),
+    }
+}
+
 /// The words of a spoken occurrence. Only on the lamp, with the audience of schedule/next.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduleWords {
