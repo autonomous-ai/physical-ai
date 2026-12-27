@@ -1,3 +1,3 @@
 owner: hw-member1
-runs: lamp-os build 3309 (4a39f0412) by lamp-update install with a TEST update key, drop-ins no-gaze-yet (body) and camera-port (eyes); V1 hal/os-server/led-boot disabled
-since: 2026-10-19 18:46 +07, from CI run 39233942787 (robots/lamp/hardware/test/procedures/v1-to-v2-bench.md)
+runs: Brain v3's trial, build a3a77b0dc8, put on by hand for this boot over the installed build 27837 (each build is named on #13006); lent to the PM for it. Masked while it stands, in `/run/systemd/system.control`, so a restart of the lamp takes it off: `pai-body` (arm folded, no motor power) and `lamp-update.service`, `lamp-update-back.service`, `lamp-update-back.timer` (on 27 Dec it put builds on in the middle of the lists). At the trial's end remove these four links, `systemctl daemon-reload`, start `lamp-update` and its timer again; `pai-body` only on the PM's word
+since: 2026-12-27 15:54 +07
