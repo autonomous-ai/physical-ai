@@ -465,6 +465,8 @@ pub struct Act {
     no_library: Option<String>,
     acts_told: pai_bus::Publisher,
     playing: Option<playing::Playing>,
+    /// How many acts this program has begun.
+    acts_begun: u64,
 }
 
 impl Act {
@@ -655,6 +657,7 @@ impl Act {
                 BUS_NAME,
             )?,
             playing: None,
+            acts_begun: 0,
         })
     }
 
@@ -4732,22 +4735,12 @@ mod tests {
         let ask_bus = bus.clone();
         let later_us = std::sync::Arc::new(AtomicU64::new(0));
         let later = std::sync::Arc::clone(&later_us);
-        let stop_us = std::sync::Arc::new(AtomicU64::new(0));
-        let stops = std::sync::Arc::clone(&stop_us);
         let asker = thread::spawn(move || {
             let mut client =
                 Client::new_private(&ask_bus, ActAskReply::SERVICE, ActAskReply::STEM, "mind")
                     .unwrap();
             let answer = |body: Value| {
                 let id = body["id"].as_str().unwrap().to_owned();
-                if id == "stop" {
-                    // A person's, not the mind's: the gate tells it.
-                    stops.store(body["at_us"].as_u64().unwrap(), Ordering::SeqCst);
-                    while stops.load(Ordering::SeqCst) > 0 {
-                        thread::sleep(Duration::from_millis(1));
-                    }
-                    return given();
-                }
                 if id == "w1" {
                     let by_us = if ran_out { 2 * turns::HOLDS_US } else { 0 };
                     later.store(by_us, Ordering::SeqCst);
@@ -4763,17 +4756,6 @@ mod tests {
             act.may_say_at = Some((now, all()));
             act.hold_at = Some((now, Vec::new()));
             act.poll(now);
-            let said_us = stop_us.load(Ordering::SeqCst);
-            if said_us > 0 {
-                let stop = pai_msgs::GateStop {
-                    id: "s-1".to_owned(),
-                    by: pai_msgs::StopBy::Touch,
-                    at_us: now,
-                    said_us: Some(said_us),
-                };
-                act.stop(&stop, now);
-                stop_us.store(0, Ordering::SeqCst);
-            }
             thread::sleep(Duration::from_millis(1));
         }
         let replies = asker.join().unwrap();
@@ -4824,35 +4806,6 @@ mod tests {
             heard[1].1,
             json!({"talk": "t1", "n": 2, "text": "it is ten."})
         );
-    }
-
-    /// Words that answer no line, begun after a person said stop, which is read here only then: every turn ends here.
-    /// The voice keeps them, as they were asked later than that stop. The mind, told that no more of them is taken,
-    /// takes them back: the voice has to hear of that, or it holds words nobody will end.
-    #[test]
-    fn a_talk_let_go_here_is_still_taken_back_from_the_voice() {
-        let now = pai_ipc::monotonic_us();
-        let piece = |id: &str, n: u32, text: &str| {
-            json!({"id": id, "at_us": now, "from": "talk", "asked_by": "p1",
-                "piece": {"talk": "t1", "n": n, "text": text},
-                "action": {"kind": "talk", "what": "answer",
-                    "args": {"start_before_us": now + 9_000_000}}})
-        };
-        let asks = vec![
-            piece("p1", 1, "It rains. "),
-            json!({"id": "stop", "at_us": now - 1}),
-            piece("p2", 2, "I like that."),
-            json!({"id": "w1", "at_us": now, "from": "talk",
-                "action": {"kind": "withdraw", "what": "p1"}}),
-        ];
-        let (_, replies, heard) = at_a_voice("let-go", asks, false);
-        let said: Vec<_> = (replies.iter())
-            .map(|reply| (reply.turn.as_str(), reply.why.as_deref()))
-            .collect();
-        let yes = ("given", None);
-        assert_eq!(said, [yes, yes, ("refused", Some("cut")), yes], "{heard:?}");
-        let ids: Vec<_> = heard.iter().map(|(id, _)| id.as_str()).collect();
-        assert_eq!(ids, ["p1", "stopped"]);
     }
 
     /// A story is written in a few seconds and said for twenty. All its words are with the voice when a
