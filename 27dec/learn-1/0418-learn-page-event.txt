@@ -1,0 +1,13 @@
+1 same event "none"
+1 again event "- act: happy_wiggle"
+2 same event "- note: today: vase broke on the floor, pieces everywhere\n- look: down"
+2 again event "- look: up\n- note: today: a second vase fell off the shelf"
+3 same event "- act: stand\n- light: brighter {\"seconds\": 300}\n- note: today: power went out at 9 AM, I turned my light on"
+3 again event "none"
+4 same event "- act: lean\n- look: left"
+4 again event "- look: right\n- note: today: a second parcel arrived too"
+5 same event "- look: left"
+5 again event "- note: today: cat knocked a second cup over\n- act: happy_wiggle"
+6 same event "- act: lean\n- note: today: 9:01, the chick is in the nest, still and small"
+6 again event "- act: lean\n- light: brighter {\"seconds\": 30}\n- note: today: the second egg hatched, one minute after the first"
+unread 0 of 12
