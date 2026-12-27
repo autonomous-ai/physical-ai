@@ -2332,7 +2332,7 @@ def gone_names(catalog: dict) -> list[tuple[str, str]]:
     """Each topic of the bridge's `GONE` that the libraries don't name already, with what they say of
     it. A program written for it keeps running; the pages and catalogs don't show it."""
     offered = (HERE.parent / "bridge/src/offered.rs").read_text()
-    listed = re.search(r"pub const GONE:[^=]*= \[(.*?)\n\];", offered, re.S)
+    listed = re.search(r"pub const GONE:[^=]*= &\[(.*?)\n\];", offered, re.S)
     need(listed is not None, "offered.rs: no GONE list")
     found = re.findall(r'\(\s*"([^"]+)",\s*"[^"]+",\s*"((?:[^"\\]|\\.)*)",\s*\)', listed.group(1))
     need(bool(found), "offered.rs: GONE names nothing")

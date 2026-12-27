@@ -5,7 +5,7 @@
 use crate::channels::{CLIENT_TYPE, UNDECLARED, never_offered};
 
 /// The lamp's topics that programs are offered, in order.
-pub const OFFERED: [&str; 169] = [
+pub const OFFERED: &[&str] = &[
     "account/state",
     "act/now",
     "act/progress",
@@ -179,7 +179,7 @@ pub const OFFERED: [&str; 169] = [
 
 /// The lamp's services, by name: a program is offered what the bus tells of each, its `/request`,
 /// `/reply` and `/done`. Of a private one that is a receipt alone, with no words and no ids.
-pub const SERVICES: [&str; 72] = [
+pub const SERVICES: &[&str] = &[
     "act/ask",
     "actions/call",
     "body/move",
@@ -255,11 +255,11 @@ pub const SERVICES: [&str; 72] = [
 ];
 
 /// The lamp's actions, by name, offered as the services are: what the bus tells of each.
-pub const ACTIONS: [&str; 2] = ["tasks/run", "voice/say"];
+pub const ACTIONS: &[&str] = &["tasks/run", "voice/say"];
 
 /// The lamp's topics that somebody has looked at and that programs aren't offered, beside those that
 /// stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`).
-pub const NOT_OFFERED: [&str; 15] = [
+pub const NOT_OFFERED: &[&str] = &[
     // An agent's step names no ask, so whose line it came of can't be told.
     "agent/step",
     // What an installed skill's owner is asked by the lamp, and their yes or no.
@@ -288,7 +288,7 @@ pub const NOT_OFFERED: [&str; 15] = [
 /// what to read instead. While the bus has none, the bridge lists it still, so that a program that
 /// asks for it goes on without it and is told in one sentence. sdk/reference/gen.py reads this list
 /// to keep the names in the libraries.
-pub const GONE: [(&str, &str, &str); 26] = [
+pub const GONE: &[(&str, &str, &str)] = &[
     (
         "addon/ask",
         "pai_msgs/AddonAsk",
@@ -620,7 +620,7 @@ mod tests {
             let (part, last) = name.split_once('/').unwrap();
             is_a_service(name) && says(last, part)
         };
-        let gone: Vec<_> = (OFFERED.iter().chain(&SERVICES).chain(&ACTIONS))
+        let gone: Vec<_> = (OFFERED.iter().chain(SERVICES).chain(ACTIONS))
             .filter(|name| !says(name, "") && !in_its_part(name))
             .collect();
         assert!(
@@ -670,7 +670,7 @@ mod tests {
         assert!(SERVICES.is_sorted() && ACTIONS.is_sorted());
         for topic in OFFERED {
             assert!(
-                !NOT_OFFERED.contains(&topic) && !never_offered(topic) && !of_a_service(topic),
+                !NOT_OFFERED.contains(topic) && !never_offered(topic) && !of_a_service(topic),
                 "{topic}"
             );
             assert_eq!(why_not(topic, "pai_msgs/Any", false), None, "{topic}");
