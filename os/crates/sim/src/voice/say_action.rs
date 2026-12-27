@@ -512,16 +512,20 @@ fn someone_talks(bus: &Bus) -> bool {
 /// line of a scene has its words only at its end.
 fn speaks_to_others(bus: &Bus) -> bool {
     let turn = (bus.latest(HearingTurn::TOPIC).ok().flatten())
-        .filter(|told| !told.expired)
-        .and_then(|told| told.parse::<HearingTurn>().ok());
-    let Some(turn) = turn else {
+        .and_then(|told| Some((told.expired, told.parse::<HearingTurn>().ok()?)));
+    let Some((lapsed, turn)) = turn else {
         return false;
     };
     match turn.state {
-        TurnState::GoesOn => true,
-        TurnState::Ended => (bus.latest(CallVerdict::TOPIC).ok().flatten())
-            .and_then(|told| told.parse::<CallVerdict>().ok())
-            .is_some_and(|said| said.line == turn.line && said.settled && !said.called.open),
+        TurnState::GoesOn => !lapsed,
+        // The end is told once and lapses. The world still says for a while that somebody talks; a scene's `talk`, which
+        // is no line, shows by the face.
+        TurnState::Ended => {
+            let judged = (bus.latest(CallVerdict::TOPIC).ok().flatten())
+                .and_then(|told| told.parse::<CallVerdict>().ok());
+            judged.is_some_and(|said| said.line == turn.line && said.to_the_lamp() == Some(false))
+                && !a_face_speaks(bus)
+        }
         _ => false,
     }
 }

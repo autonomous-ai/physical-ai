@@ -320,8 +320,9 @@ fn the_minds_own_line_waits_while_someone_talks() {
     let at_us = pai_bus::monotonic_us();
     let over = json!({"line": "tv-1", "state": "ended", "since_us": at_us, "words": true});
     turns.publish_json(at_us, &over).unwrap();
+    // The two that were said.
+    while heard.recv(Duration::ZERO).unwrap().is_some() {}
     ask("d-1-s4", 20_000_000, None);
-    assert!(heard.recv(Duration::from_millis(300)).unwrap().is_some());
     assert!(heard.recv(Duration::from_millis(500)).unwrap().is_none());
     let others = json!({"line": "tv-1", "called": {"open": false}, "said_to": "person", "settled": true,
         "waited_ms": 9, "ended_us": at_us, "at_us": at_us});
