@@ -98,11 +98,6 @@ pub fn starts(skill: &Skill) -> Vec<SkillStart> {
     let mut starts: Vec<SkillStart> = Vec::new();
     for trigger in &skill.triggers {
         let mut needs = Vec::new();
-        if let Some(window) = trigger.during {
-            let (from, to) = window.minutes();
-            let days = trigger.days.map(|days| days.each()).unwrap_or_default();
-            needs.push(Some(SkillNeed::Clock { from, to, days }));
-        }
         let level = trigger.when != When::Changes && trigger.rise.is_none();
         let mut once = level && (trigger.when == When::Appears || trigger.rearm);
         if !level {
@@ -113,12 +108,20 @@ pub fn starts(skill: &Skill) -> Vec<SkillStart> {
             // What no number says has no beginning to tell.
             once &= own.is_some();
             needs.push(own);
+        } else {
+            once &= trigger.during.is_some();
+        }
+        if let Some(window) = trigger.during {
+            let (from, to) = window.minutes();
+            let days = trigger.days.map(|days| days.each()).unwrap_or_default();
+            needs.push(Some(SkillNeed::Clock { from, to, days }));
         }
         needs.extend(only.iter().cloned());
         let start = SkillStart {
             in_words: needs.contains(&None),
             needs: needs.into_iter().flatten().collect(),
             once,
+            wait_s: (once && trigger.wait_us > 0).then(|| whole_s(trigger.wait_us)),
             between_s: (trigger.cooldown_us > 0).then(|| whole_s(trigger.cooldown_us)),
             once_a_day: trigger.once_per_day,
         };
@@ -442,6 +445,7 @@ mod tests {
             needs: vec![here],
             in_words: false,
             once: true,
+            wait_s: None,
             between_s: Some(1_800),
             once_a_day: false,
         };
@@ -452,9 +456,10 @@ mod tests {
             days: Vec::new(),
         };
         let left = SkillStart {
-            needs: vec![night, SkillNeed::Gone { for_s: 0 }],
+            needs: vec![SkillNeed::Gone { for_s: 0 }, night],
             in_words: false,
             once: true,
+            wait_s: None,
             between_s: Some(3_600),
             once_a_day: false,
         };

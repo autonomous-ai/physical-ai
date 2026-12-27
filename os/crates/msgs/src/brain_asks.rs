@@ -925,15 +925,18 @@ pub struct SkillListed {
 /// One way a skill starts, as far as its file says it in numbers (contract 0.481).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillStart {
-    /// All of these at once.
+    /// All of these at once, what sets it off first.
     pub needs: Vec<SkillNeed>,
     /// It asks for something more that no number says, a pat or the lamp's name: that stands in `when` alone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub in_words: bool,
-    /// It starts as the first of `needs` that is no `clock` comes to be so, with the others so already, and
-    /// not again while that goes on. With a `clock` alone, as that opens.
+    /// It starts as the first of `needs` comes to be so, with the others so already, and not again while that
+    /// goes on.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub once: bool,
+    /// With `once`, for how long it may still start when something else it asks for held it back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_s: Option<u32>,
     /// At most once in this many seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub between_s: Option<u32>,

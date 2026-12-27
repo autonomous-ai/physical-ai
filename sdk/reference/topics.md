@@ -10300,9 +10300,10 @@ One way a skill starts, as far as its file says it in numbers (contract 0.481).
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `needs` | list of object, see [`SkillNeed`](#type-skillneed) | — | All of these at once. |
+| `needs` | list of object, see [`SkillNeed`](#type-skillneed) | — | All of these at once, what sets it off first. |
 | `in_words` | boolean (may be absent) | — | It asks for something more that no number says, a pat or the lamp's name: that stands in `when` alone. |
-| `once` | boolean (may be absent) | — | It starts as the first of `needs` that is no `clock` comes to be so, with the others so already, and not again while that goes on. With a `clock` alone, as that opens. |
+| `once` | boolean (may be absent) | — | It starts as the first of `needs` comes to be so, with the others so already, and not again while that goes on. |
+| `wait_s` | integer (may be absent) | s | With `once`, for how long it may still start when something else it asks for held it back. |
 | `between_s` | integer (may be absent) | s | At most once in this many seconds. |
 | `once_a_day` | boolean (may be absent) | — | — |
 
