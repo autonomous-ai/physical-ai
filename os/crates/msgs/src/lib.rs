@@ -207,6 +207,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
 pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (SaidLine::TOPIC, "private_read"),
     (ScheduleDue::TOPIC, "oldest.words"),
+    (ScheduleDue::TOPIC, "oldest.rang"),
     (ScheduleDue::TOPIC, "skill.words"),
     (ScheduleDue::TOPIC, "yours.words"),
     (ScheduleDue::TOPIC, "told"),
@@ -4200,6 +4201,7 @@ mod tests {
             super::FIELDS_STAY_ON_THE_LAMP,
             [
                 ("schedule/due", "oldest.words"),
+                ("schedule/due", "oldest.rang"),
                 ("schedule/due", "skill.words"),
                 ("schedule/due", "yours.words"),
                 ("schedule/due", "told"),

@@ -635,6 +635,8 @@ for again with the schedule's next word.
   mind asked before it went, and a mind that comes back finds this one, or its end, and doesn't tell it again.
 - **How the plain words begin** is kept as sound. If the voice couldn't make the rest without the internet, they aren't
   begun again before it is back.
+- **Not** a reminder that sounded during a call, whose words wait for the talk (`rang` on `schedule/due`, contract
+  [0.511](contract/0.511.md)). It stays due until a mind is back. A timer is over with its sound.
 - **Not** what only a mind can do: what the lamp was to do itself at that time (`yours`), and a skill's news. They wait.
 - **Not** before `pai-act` has seen a mind, as at the lamp's start: nobody is gone then. A mind that never comes up at all
   isn't covered yet, nor one that was gone already as `pai-act` began.

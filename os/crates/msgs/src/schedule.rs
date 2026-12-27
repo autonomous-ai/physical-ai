@@ -168,6 +168,9 @@ pub struct ScheduleNotice {
     /// On the lamp only, for the oldest spoken notice. Absent on older publishers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<ScheduleWords>,
+    /// On the lamp only: it sounded during a call, and its words wait for the talk (contract 0.511).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rang: bool,
 }
 
 impl ScheduleNotice {
