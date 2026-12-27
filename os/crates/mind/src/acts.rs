@@ -683,39 +683,40 @@ pub(crate) fn paused(states: &[SkillState], now_us: u64) -> Vec<SkillState> {
         .collect()
 }
 
-/// How each skill in `turnable` stands: what is off or paused by name, and that all the others are on. With nothing
-/// said of those, "why don't you remind me to drink any more?" got "I never had a standing one", with the skill for
-/// it on (twenty questions about itself, 27 Dec).
+/// What the lamp does by itself and how that stands, and which of its other skills aren't simply on. With only the
+/// switches told, "Do you remind me to drink water?" got "No, there's no water reminder set", and "Why do you ask me
+/// whether I've eaten?" "Did I ask you that?", with both skills on (the real lamp, 27 Dec).
 pub(crate) fn skill_note(
     states: &[SkillState],
-    turnable: &[(String, String)],
+    by_itself: &[(String, String)],
     now_us: u64,
     here: Option<&PauseClock>,
 ) -> String {
-    let mut text = String::new();
-    for state in states {
-        let Some(status) = state.status(now_us, here) else {
-            continue;
-        };
-        if text.is_empty() {
-            text.push_str("\n\nSkills for automatic suggestions (separate from scheduled reminders). After a pause the skill can suggest again, with no fixed time to speak.");
-        }
-        text.push_str(&format!("\n- {}: {status}", state.name));
-    }
-    let stands_off = |name: &String| {
-        (states.iter()).any(|state| state.name == *name && state.status(now_us, None).is_some())
+    let status = |name: &str| {
+        (states.iter().find(|state| state.name == name))
+            .and_then(|state| state.status(now_us, here))
     };
-    if turnable.iter().any(|(name, _)| !stands_off(name)) {
-        let which = if text.is_empty() {
-            "\n\nEvery skill"
-        } else {
-            "\nEvery other skill"
-        };
-        text.push_str(which);
+    let mut text = String::new();
+    if !by_itself.is_empty() {
         text.push_str(
-            " of yours that can be turned off is on. One that does something by itself does it when its moment \
-             comes, and nobody has to have asked you for it.",
+            "\n\nWhat you do by yourself when its moment comes: nobody has to have asked you for it, and none of it \
+             stands in their list of reminders. Each is on unless it says otherwise, and theirs to turn off and on \
+             again (turn_skills). After a pause you do it again, with no fixed time.",
         );
+        for (name, when) in by_itself {
+            text.push_str(&format!("\n- {name}: {when}"));
+            if let Some(status) = status(name) {
+                text.push_str(&format!(" Now: {status}."));
+            }
+        }
+    }
+    let listed = |name: &str| by_itself.iter().any(|(its, _)| its == name);
+    let others: String = (states.iter().filter(|state| !listed(&state.name)))
+        .filter_map(|state| Some(format!("\n- {}: {}", state.name, status(&state.name)?)))
+        .collect();
+    if !others.is_empty() {
+        text.push_str("\n\nHow others of your skills stand:");
+        text.push_str(&others);
     }
     text
 }
@@ -727,6 +728,8 @@ pub struct Listed {
     pub paged: Vec<crate::tasks::Paged>,
     /// Those a person can turn off or on, each with what it does: never one that is part of the robot itself.
     pub turnable: Vec<(String, String)>,
+    /// Those of them that the lamp does by itself when their moment comes, each with what it is and for whom.
+    pub by_itself: Vec<(String, String)>,
     pub(crate) states: Vec<SkillState>,
 }
 
@@ -793,6 +796,10 @@ impl Listed {
                         camera_waits: row.camera_waits,
                     })
                 })
+                .collect(),
+            by_itself: (listed.iter())
+                .filter(|row| row.turned.is_some())
+                .filter_map(|row| Some((row.skill.clone(), row.when.clone()?)))
                 .collect(),
             turnable: (listed.into_iter().filter(|listed| listed.turned.is_some()))
                 .map(|listed| (listed.skill, listed.does))

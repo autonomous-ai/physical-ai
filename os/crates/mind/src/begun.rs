@@ -41,6 +41,8 @@ struct Read {
     paged: Vec<tasks::Paged>,
     places: Vec<String>,
     turnable: Vec<(String, String)>,
+    /// What the lamp does by itself, each with its sentence.
+    by_itself: Vec<(String, String)>,
     skill_states: Vec<acts::SkillState>,
     pause_clock: Option<acts::PauseClock>,
     search: Value,
@@ -753,6 +755,7 @@ impl Mind {
             paged: listed.paged,
             places,
             turnable: listed.turnable,
+            by_itself: listed.by_itself,
             skill_states: listed.states,
             pause_clock,
             search,
@@ -1148,7 +1151,7 @@ impl Mind {
             let here = read.pause_clock.as_ref().filter(|_| clock_set);
             system.push_str(&acts::skill_note(
                 &read.skill_states,
-                &read.turnable,
+                &read.by_itself,
                 now_us,
                 here,
             ));

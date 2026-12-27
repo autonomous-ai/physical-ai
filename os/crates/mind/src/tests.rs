@@ -30325,7 +30325,7 @@ async fn a_reply_over_a_question_is_judged_with_only_what_played() {
 fn a_cached_pause_counts_down_and_never_promises_a_reminder() {
     let minute = 60_000_000;
     let listed = acts::Listed::of(&json!({"skills":[
-        {"skill":"sip-of-water","does":"Offers a sip.","turned":"off_until_tomorrow",
+        {"skill":"sip-of-water","does":"Offers a sip.","when":"Offers a sip, for the thirsty.","turned":"off_until_tomorrow",
          "rest":{"until_us":30*minute,"reason":{"done":"just_drank"}}},
         {"skill":"sit-back","does":"Offers a rest.","turned":"off_until_tomorrow"},
         {"skill":"stretch","does":"Offers a stretch.","turned":"off"},
@@ -30339,54 +30339,46 @@ fn a_cached_pause_counts_down_and_never_promises_a_reminder() {
     };
     let first = acts::skill_note(
         &listed.states,
-        &listed.turnable,
+        &listed.by_itself,
         5 * minute + 250_000,
         Some(&now),
     );
+    // What it does by itself stands there, each with its own sentence, on or not.
     assert!(
-        first.contains("just drank") && first.contains("14:55 today, about 25 min left"),
+        first
+            .trim()
+            .starts_with("What you do by yourself when its moment comes")
+    );
+    assert!(first.contains("\n- tea: After lunch.\n"), "{first}");
+    assert!(
+        first.contains("- sip-of-water: Offers a sip, for the thirsty. Now: paused because somebody said they already did it (just drank), until 14:55 today, about 25 min left."),
         "{first}"
     );
-    assert!(first.contains("sit-back: paused, exact end unknown"));
-    assert!(first.contains("stretch: off until turned back on"));
-    assert!(!first.contains("tea:"));
-    // Switched on, and it can't start: that is none of those that do it when their moment comes (Reviewer 5, 27 Dec).
-    assert!(first.contains("sit-up: on, but it can't start yet") && first.contains("in your app"));
-    let waits = acts::skill_note(&listed.states[3..], &listed.turnable[4..], 0, None);
+    // The others only where they aren't simply on.
+    let others = first
+        .split("How others of your skills stand:")
+        .nth(1)
+        .unwrap();
+    assert!(others.contains("sit-back: paused, exact end unknown"));
+    assert!(others.contains("stretch: off until turned back on"));
     assert!(
-        waits.contains("sit-up") && !waits.contains("is on."),
-        "{waits}"
+        others.contains("sit-up: on, but it can't start yet") && others.contains("in your app")
     );
-    assert!(first.contains("somebody said they already did it"));
-    let active = acts::Listed::of(&json!({"skills":[
-        {"skill":"tea","does":"Offers tea.","turned":"on","when":"After lunch."}
-    ]}));
-    // All on is told too: with nothing said, it said that it never had one. A list that wasn't read says nothing.
-    let on = acts::skill_note(&active.states, &active.turnable, 0, None);
-    assert!(
-        on.trim()
-            .starts_with("Every skill of yours that can be turned off is on."),
-        "{on}"
-    );
+    assert!(!others.contains("tea") && !others.contains("sip-of-water"));
+    // A list that wasn't read says nothing, and nothing is told of a skill that is on and waits to be asked.
     assert!(acts::skill_note(&[], &[], 0, None).is_empty());
-    assert!(first.contains("\nEvery other skill of yours that can be turned off is on."));
-    let off = acts::skill_note(&listed.states[2..], &listed.turnable[2..3], 0, None);
-    assert!(
-        off.contains("stretch: off") && !off.contains("is on."),
-        "{off}"
-    );
-    let later = acts::skill_note(&listed.states, &listed.turnable, 23 * minute, None);
+    let asked = acts::Listed::of(&json!({"skills":[
+        {"skill":"pose","does":"Gets lower when asked.","turned":"on","asked":true}
+    ]}));
+    assert!(acts::skill_note(&asked.states, &asked.by_itself, 0, None).is_empty());
+    let later = acts::skill_note(&listed.states, &listed.by_itself, 23 * minute, None);
     assert!(later.contains("7 min left") && !later.contains("14:55"));
-    let end = acts::skill_note(&listed.states, &listed.turnable, 30 * minute, None);
-    assert!(!end.contains("sip-of-water") && !end.contains("just drank"));
-    // Its pause over, it is one of those that are on.
-    let over = acts::skill_note(
-        &listed.states[..1],
-        &listed.turnable[..1],
-        30 * minute,
-        None,
+    // Its pause over, it is simply on.
+    let end = acts::skill_note(&listed.states, &listed.by_itself, 30 * minute, None);
+    assert!(
+        end.contains("for the thirsty.\n") && !end.contains("just drank"),
+        "{end}"
     );
-    assert!(over.trim().starts_with("Every skill of yours"), "{over}");
     let mut switches =
         json!({"sip-of-water":"off_until_tomorrow","missing":"off_until_tomorrow","stretch":"off"});
     listed.explain_switches(&mut switches, 30 * minute, None);
