@@ -1300,8 +1300,9 @@ impl Turns {
         });
     }
 
-    pub(super) fn offered(&mut self, library: &pai_msgs::ActLibrary) {
-        if let Some(parts) = library.available {
+    pub(super) fn for_dispatch(&mut self, library: &pai_msgs::ActLibrary, held: bool) {
+        if let Some(mut parts) = library.available {
+            parts.body &= !held;
             self.unavailable = library
                 .acts
                 .iter()
@@ -4771,14 +4772,19 @@ mod tests {
             "available":{"body":true,"light":false,"voice":true}
         })).unwrap();
         turns.knows(list.moves().map(str::to_owned));
-        turns.offered(&list);
+        turns.for_dispatch(&list, false);
         let ask = |id| req(id, "asks", "talk", "act", "sway");
         assert_eq!(
             turns.request(&ask("a1"), &open(), &unjudged, 300),
             Taken::Passed("held")
         );
         list.available.as_mut().unwrap().light = true;
-        turns.offered(&list);
+        turns.for_dispatch(&list, true);
+        assert_eq!(
+            turns.request(&ask("held"), &open(), &unjudged, 350),
+            Taken::Passed("held")
+        );
+        turns.for_dispatch(&list, false);
         assert!(turns.poll(&open(), &unjudged, 400).is_empty());
         assert!(matches!(
             turns.request(&ask("a2"), &open(), &unjudged, 500),

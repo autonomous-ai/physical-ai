@@ -24,8 +24,9 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
     default to body plus any voice, except for a voice direction alone.
     `act/library` keeps all installed names and their `needs`. Its `available` field says which of
     body, light and voice can play now. Both minds offer an act only when all its parts are there.
-    A folded arm that can rise still counts. While a hand holds it, the guard has seated it, or
-    body reports are missing, words and independent lights still work. A choice lost before it
+    A folded arm that can rise still counts. While the arm needs help, is seated by its guard or
+    has stopped reporting, words and independent lights still work. A passing grip or lease
+    is checked at dispatch so it leaves the list unchanged. A choice lost before it
     starts ends there. When a part returns it takes a new request.
   - **Where:** the build's (`os/acts`) are carried in `pai-act`, which lays them out in `/run/pai-acts` as it
     starts. An act added on the lamp goes in `/var/lib/pai-acts/acts`: no build, no restart. One of the same name

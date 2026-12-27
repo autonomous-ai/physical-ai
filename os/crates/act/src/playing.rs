@@ -161,13 +161,13 @@ impl Act {
             }
             self.no_library = error;
         }
-        let leased = self
-            .lease_at
-            .is_some_and(|(at, held)| held && now_us.saturating_sub(at) <= super::STALE_US);
+        // A hand or a lease can be over before the words are out. Keep the offer stable.
+        // The dispatch check sees the hand, and the ordinary head gate handles the lease.
+        let held = self.reports.held;
         let waits = self
             .waits_for_hand
             .is_some_and(|at| now_us.saturating_sub(at) <= super::STALE_US);
-        let available = self.reports.available(now_us, leased, waits);
+        let available = self.reports.available(now_us, waits);
         let changed = self.library.list.available != Some(available);
         self.library.list.available = Some(available);
         let mut told = changed;
@@ -189,8 +189,9 @@ impl Act {
             }
             Err(why) => (self.note)(format!("act/library: the list isn't read: {why}")),
         }
-        if told {
-            self.turns.offered(&self.library.list);
+        if told || held != self.reports.held {
+            self.turns
+                .for_dispatch(&self.library.list, self.reports.held);
         }
         // Said again as it stands: a mind that begins to listen later has it too.
         if (due || told)
@@ -840,6 +841,26 @@ mod tests {
                 .unwrap()
         };
         let installed = told();
+        let at = pai_ipc::monotonic_us();
+        lamp.act.lease_at = Some((at, true));
+        lamp.act.poll(at);
+        assert_eq!(lamp.act.library.list, installed);
+        lamp.act.lease_at = None;
+        let mut hand = bus
+            .publisher_declared(
+                pai_msgs::Hand::TOPIC,
+                &pai_msgs::Hand::declaration(),
+                "body",
+            )
+            .unwrap();
+        for pushed in [true, false] {
+            let at = pai_ipc::monotonic_us();
+            hand.publish_json(at, &json!({"pushed":pushed,"since_us":at}))
+                .unwrap();
+            lamp.act.poll(at);
+            assert_eq!(lamp.act.reports.held, pushed);
+            assert_eq!(lamp.act.library.list, installed);
+        }
         assert!(installed.available.unwrap().body);
         let later = pai_ipc::monotonic_us() + BodyNow::LASTS.as_micros() as u64 + 1;
         lamp.act.poll(later);

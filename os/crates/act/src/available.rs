@@ -8,7 +8,8 @@ use std::time::Duration;
 pub(super) struct Reports {
     hand: Subscriber,
     voice: Subscriber,
-    held: bool,
+    /// A brief grip matters at dispatch only. It does not change either prompt.
+    pub(super) held: bool,
     body: Option<u64>,
     light: Option<u64>,
     speaking: Option<u64>,
@@ -34,7 +35,7 @@ impl Reports {
         self.light = Some(at);
     }
 
-    pub(super) fn available(&mut self, now: u64, leased: bool, waits: bool) -> ActParts {
+    pub(super) fn available(&mut self, now: u64, waits: bool) -> ActParts {
         while let Ok(Some(message)) = self.hand.recv(Duration::ZERO) {
             if let Ok(hand) = message.parse::<Hand>() {
                 self.held = hand.wanted || hand.pushed;
@@ -47,10 +48,7 @@ impl Reports {
         }
         let fresh = |at: Option<u64>, lasts| at.is_some_and(|at| now.saturating_sub(at) <= lasts);
         ActParts {
-            body: !self.held
-                && !leased
-                && !waits
-                && fresh(self.body, BodyNow::LASTS.as_micros() as u64),
+            body: !waits && fresh(self.body, BodyNow::LASTS.as_micros() as u64),
             light: fresh(self.light, STALE_US),
             voice: fresh(self.speaking, VoiceState::LASTS.as_micros() as u64),
         }
@@ -74,7 +72,7 @@ mod tests {
             .publisher_declared(Hand::TOPIC, &Hand::declaration(), "body")
             .unwrap();
         let now = pai_ipc::monotonic_us();
-        let available = |reports: &mut Reports| reports.available(now, false, false);
+        let available = |reports: &mut Reports| reports.available(now, false);
         assert_eq!(available(&mut reports), ActParts::default());
         let say = VoiceState::of(pai_msgs::Voice::Resting);
         voice.publish_json(now, &say).unwrap();
@@ -89,8 +87,7 @@ mod tests {
         let ready = serde_json::from_value(json!({"since_us":now,"stand_motion":"still"})).unwrap();
         reports.body(now, &ready);
         assert!(available(&mut reports).body);
-        assert!(!reports.available(now, true, false).body);
-        assert!(!reports.available(now, false, true).body);
+        assert!(!reports.available(now, true).body);
         for (pushed, wanted) in [(true, false), (false, true), (false, false)] {
             hand.publish_json(
                 now,
@@ -101,7 +98,8 @@ mod tests {
                 },
             )
             .unwrap();
-            assert_eq!(available(&mut reports).body, !pushed && !wanted);
+            assert!(available(&mut reports).body);
+            assert_eq!(reports.held, pushed || wanted);
         }
         let down = serde_json::from_value(json!({"since_us":now,"arm_seat":{"since_us":now,"joint":"elbow","reason":"strained_until_hold","head_hold_us":1}})).unwrap();
         reports.body(now, &down);
@@ -109,10 +107,10 @@ mod tests {
         reports.body(now, &ready);
         assert!(available(&mut reports).body);
         let later = now + BodyNow::LASTS.as_micros() as u64 + 1;
-        assert_eq!(reports.available(later, false, false), ActParts::default());
+        assert_eq!(reports.available(later, false), ActParts::default());
         reports.body(later, &ready);
         assert_eq!(
-            reports.available(later, false, false),
+            reports.available(later, false),
             ActParts {
                 body: true,
                 ..ActParts::default()

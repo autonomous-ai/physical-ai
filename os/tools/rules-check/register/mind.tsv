@@ -37,6 +37,7 @@ mind/lib.rs the model never stopped calling	plumbing	the journal's line for that
 mind/looked.rs They asked already, so you don't ask whether to.	plumbing	tells the model what it can't see at this turn: the person asked for the look-up and still waits, so no leave is missing (asked for in 11 of 100 where the answer was still missing, 26 Dec); whether it looks again is the model's own
 mind/marks.rs STORY	plumbing	not new: the example that was in the talk's text, as lines. A line is told only while the lamp has the acts it marks, so no example names an act that has no file
 mind/marks.rs The names are never heard.	plumbing	not new: the same sentence, after the one on lights was put in before it. A fact: a mark is taken out of the words
+mind/marks.rs The names are never heard.{lights}\n{list}	plumbing	the same fact about marks in the shorter prompt when a part is missing. The voice reads the words alone
 mind/marks.rs most replies never turn.	signal	Wording: tells the model how often a reply changes its feeling, so that it doesn't look for one; the model decides (the PM's words, counted, #12964).
 mind/model.rs A_TALK	plumbing	how long one answer of the talk can be, its functions' arguments included; it ends only an answer that has no end
 mind/model.rs A_WORD	plumbing	how long the answer to a small question can be; it ends only an answer that has no end
