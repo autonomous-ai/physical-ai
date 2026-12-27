@@ -976,6 +976,14 @@ pub struct PoseAsked<'a> {
 }
 
 impl ActRequest {
+    /// The names in `arg`, [`Self::TELLS`] or [`Self::MAY_TELL`].
+    pub fn names(&self, arg: &str) -> Vec<&str> {
+        let names = (self.action.args).get(arg).and_then(|told| told.as_array());
+        (names.into_iter().flatten())
+            .filter_map(|name| name.as_str())
+            .collect()
+    }
+
     /// A local skill at the time its owner enabled. Only the private
     /// schedule reader can attest that its time has come.
     pub fn scheduled_skill(id: String, cause: String, skill: String, at_us: u64) -> Self {
@@ -1059,6 +1067,12 @@ impl ActRequest {
     /// On an ask of the voice: words of the lamp's own that are a warning and no remark. They aren't over when somebody
     /// talks into them (contract 0.476).
     pub const WARNS: &str = "warns";
+    /// A talk's arg: the names of what it is asked for to tell: a timer's delivery, a job's word, a look-up
+    /// (`due-…`, `work-…`, `found-…`). Whoever owes the thing says it, no model. `pai-act` alone reads it, to see
+    /// one thing told by two (`docs/one-telling.md`).
+    pub const TELLS: &str = "tells";
+    /// A talk's arg: the names of what stood in what its model was told, as due. It may have told them or not.
+    pub const MAY_TELL: &str = "may_tell";
     /// An act's arg: whose it is among the ring's and the body's askers, `skill:<name>`,
     /// `control:<client>`, or for a program on the developer's bridge any name that isn't the lamp's
     /// ([`Self::source`]). Its program says it, never a model.

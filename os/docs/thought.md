@@ -741,6 +741,13 @@ step's own `listening` answer (`stream::listened`) serves the step alone:
 #12464 c7991606740). It takes no step only with no fresh `world/state`, or offline. A person
 can still put it to sleep, which is the gate's and the voice's.
 
+**Sent to sleep, it doesn't think on by the clock** (`Stream::rests`, the PM's on #13006, 27 Dec). With its eyes and ears shut
+because somebody told it to sleep (`gate/senses`, `why: "put_to_sleep"`), nothing in the room is new to it, and each step
+asked the model the same thing: 33 times a minute on the virtual lamp. A step still begins with whatever happens, and what
+happened is told until a step has taken it. And beside a wake-up call that rang and that nobody has answered it thinks on as it does
+awake, since there the silence is the news and the second call is its to decide. The slide and a mute are no sleep: they change
+nothing here.
+
 **The feeling** is the one a step's `mood` answer names, the whole answer, with how strong it is after a
 comma (`small`, `medium` or `big`; none is `small`): `curious`, `excited`,
 `happy`, `amused`, `playful`, `surprised`, `scared`, `shy`, `sad`, `sleepy` or `confused`

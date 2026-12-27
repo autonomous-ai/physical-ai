@@ -1895,6 +1895,8 @@ mod tests {
                 looks(),
                 Turn::says(&["Let me look."]),
                 Turn::says(&[REMARK]),
+                // Whether that is a warning.
+                Turn::says(&["no"]),
                 Turn::says(&[last]),
             ]);
             asked(&mind).await;
@@ -1929,7 +1931,8 @@ mod tests {
             }
             let asks = room.asked.lock().unwrap().len();
             assert_eq!(asks, usize::from(turn_first), "it waits");
-            assert_eq!(model.asked().len(), 3);
+            // And whether its remark is a warning.
+            assert_eq!(model.asked().len(), 4);
             if heard {
                 room.own.lock().unwrap().push(own(REMARK, &say));
             }
@@ -1940,7 +1943,7 @@ mod tests {
             mind.tell_found();
             let ask = turn_asked(&room, asks + 1).await;
             assert_eq!(worded(&mind, &ask).await.said, !heard);
-            let told = model.asked()[3].messages.last().unwrap().to_string();
+            let told = model.asked()[4].messages.last().unwrap().to_string();
             assert_eq!(told.contains(REMARK), heard, "{told}");
         }
     }

@@ -135,7 +135,10 @@ async fn learned_lists_for_a_remark_and_a_reply_have_different_addressees() {
     talk.answers = Some("unseen".into());
     mind.talk_by(mind.talk_of(&talk), by(), |_| {}).await;
     hear(&mind, line("no-face", "Hi")).await;
-    let asks = model.asked();
+    // Whether its remark is a warning is asked without a word of anybody's lists.
+    let hurt = include_str!("may_be_hurt.md").trim_end();
+    let mut asks = model.asked();
+    asks.retain(|ask| ask.system != hurt);
     assert_eq!(asks.len(), 4);
     for (ask, person) in asks.iter().zip([Some(ANA), Some(ANA), None, None]) {
         check_learned(&ask.system, person);
@@ -495,6 +498,7 @@ impl acts::Actors for Stage {
         cause: &str,
         piece: &pai_msgs::TalkPiece,
         answers: &str,
+        _tells: &[String],
     ) -> Result<(), String> {
         piece.check().unwrap();
         std::thread::sleep(self.voice_takes);
@@ -4508,7 +4512,7 @@ async fn what_a_step_would_say_to_a_line_of_the_talks_is_no_second_answer() {
         assert_eq!(decision.said, said, "{what}");
         let quiet = (!said).then_some(moment::quiet::THE_TALKS);
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
-        assert_eq!(model.asked().len(), usize::from(said), "{what}");
+        assert_eq!(model.asked().len(), 2 * usize::from(said), "{what}");
     }
 }
 
@@ -6671,6 +6675,26 @@ async fn a_rest_not_written_soon_follows_the_first_words() {
     assert_eq!(decision.says, asks);
 }
 
+/// Somebody talked into its first half: that was a remark, and its moment is over. The rest isn't said alone.
+#[tokio::test]
+async fn the_rest_of_a_remark_that_was_broken_off_isnt_said() {
+    for (went, said) in [(None, 2), (Some(Went::Did), 2), (Some(Went::Cut), 1)] {
+        let turn = Turn::says(&["What a day. ", "The rain ", "has stopped."]);
+        let stage = Stage {
+            says_end: went,
+            ..Stage::default()
+        };
+        let (mind, _, _, stage) = remembering(vec![turn.every(Duration::from_millis(400))], stage);
+        let talk: pai_msgs::MindTalk =
+            serde_json::from_value(json!({"id": "s-1-0", "what": "the weather"})).unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let decision = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
+        assert!(decision.said, "{went:?}");
+        assert_eq!(stage.said.lock().unwrap().len(), said, "{went:?}");
+        assert_eq!(decision.says.len(), said, "{went:?}");
+    }
+}
+
 /// A person's line that comes while the words are written: the moment says nothing.
 #[tokio::test]
 async fn a_line_while_the_words_are_written_leaves_the_moment_unsaid() {
@@ -7440,8 +7464,9 @@ async fn a_job_that_waits_to_be_told_holds_no_later_one_up() {
             cause: &str,
             piece: &pai_msgs::TalkPiece,
             answers: &str,
+            tells: &[String],
         ) -> Result<(), String> {
-            self.0.say_piece(id, cause, piece, answers)
+            self.0.say_piece(id, cause, piece, answers, tells)
         }
         fn outcome(&self, ask: &str, by: std::time::Instant) -> Option<RobotOutcome> {
             self.0.outcome(ask, by)
@@ -13970,7 +13995,7 @@ fn an_answers_pieces_are_asked_of_the_action_layer() {
     };
     let asking = std::thread::spawn(move || {
         let said = [(1, "Hello, "), (2, "it is ten."), (3, "Late.")].map(|(n, text)| {
-            actors.say_piece(&format!("d-1-s{n}"), "d-1", &piece(n, text), "h-1.2-3")
+            actors.say_piece(&format!("d-1-s{n}"), "d-1", &piece(n, text), "h-1.2-3", &[])
         });
         actors.take_back("d-1-s1");
         said
@@ -22360,23 +22385,31 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             None,
             words(&["name: 1", "yes", ""]),
             false,
-            3,
+            4,
             None,
+        ),
+        (
+            "identical, somebody may be hurt, and no reason since",
+            None,
+            words(&["name: 1", "yes", "no"]),
+            false,
+            4,
+            repeat,
         ),
         (
             "identical after they spoke",
             time,
             failed(End::Failed),
             false,
-            2,
-            None,
+            3,
+            unknown,
         ),
         (
             "identical with danger while the subject hangs",
             None,
             vec![Turn::says(&[""]).ending(End::Hang), Turn::says(&["yes"])],
             false,
-            2,
+            3,
             None,
         ),
         (
@@ -22384,7 +22417,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             None,
             words(&["name: no", "yes"]),
             false,
-            2,
+            3,
             None,
         ),
         // No answer is no leave to say it again. A warning may go out all the same.
@@ -22439,7 +22472,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             None,
         ),
     ] {
-        let line = if what.starts_with("identical ") {
+        let line = if what.starts_with("identical") {
             "[nod] What's your name?"
         } else {
             "[nod] So, who am I talking to?"
@@ -22494,6 +22527,9 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             | "identical with nothing in between" => Some(Some(false)),
             "silence about danger, and left open" => Some(Some(false)),
             "silence about taken up" | "silence about danger and taken up" => Some(None),
+            // Just the words it said then: that is the one, whatever was answered.
+            "identical after no first answer" | "identical after failure" | "identical despite a new wish" | "identical with both answers missing" | "identical but somebody may be hurt" | "identical, somebody may be hurt, and no reason since"
+            | "identical after they spoke" | "identical with danger while the subject hangs" | "identical with danger despite a new wish" => Some(None),
             "silence about which line" | "silence about the thing" => None,
             // Its words are about something else than the wish was, though that one was left open.
             "its words are about something else"
@@ -22505,14 +22541,6 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             | "a number in its name"
             | "a wrong line"
             | "somebody may be hurt"
-            | "identical after no first answer"
-            | "identical after failure"
-            | "identical despite a new wish"
-            | "identical with both answers missing"
-            | "identical but somebody may be hurt"
-            | "identical after they spoke"
-            | "identical with danger while the subject hangs"
-            | "identical with danger despite a new wish"
             | "it failed"
             | "it hangs"
             | "an answer to a line" => None,
@@ -22587,9 +22615,318 @@ async fn a_room_event_breaks_an_exact_repeat_only_after_the_remark() {
         .unwrap();
         let (mind, _, _, _) = remembering(vec![Turn::says(&[""])], Stage::default());
         let by = std::time::Instant::now() + Duration::from_secs(1);
-        let check = mind.left_open(before, "check the sound", by).await.unwrap();
+        let check = mind.left_open(before, "check the sound", by).await;
         let are = mind.words_are(&check, text, by).await;
         assert_eq!(are == crate::asked_before::Words::Again, repeat);
+    }
+}
+
+/// The very same words are the same thing, whatever the small questions say of it: another sentence of its own in between, a
+/// "no such line" and a "somebody may be hurt" let them out. Only a reason since does.
+#[tokio::test]
+async fn the_very_same_words_need_a_reason_to_be_said_once_more() {
+    use crate::asked_before::Words;
+    let said = |ago_s, text: &str, ask: &str, cut| Own {
+        ago: Duration::from_secs(ago_s),
+        theirs: false,
+        by: Sayer::default(),
+        text: if cut { "Is that" } else { text }.into(),
+        cut,
+        as_is: false,
+        of: vec![ask.into()],
+        unheard: if cut { "your bag?" } else { "" }.into(),
+    };
+    let (bag, light) = ("Is that your bag?", "What a light today.");
+    // The words now, which line of theirs it named, whether somebody may be hurt, a reason since; what they are, and which
+    // earlier remark the decision names.
+    for (words, line, hurt, reason, cut, are, about) in [
+        (
+            bag,
+            "bag: no",
+            "no",
+            Some("no"),
+            false,
+            Words::Again,
+            Some("s-1"),
+        ),
+        (
+            "is that your bag",
+            "bag: no",
+            "no",
+            Some("no"),
+            false,
+            Words::Again,
+            Some("s-1"),
+        ),
+        (
+            bag,
+            "bag: no",
+            "yes",
+            Some("no"),
+            false,
+            Words::Again,
+            Some("s-1"),
+        ),
+        (
+            bag,
+            "bag: no",
+            "no",
+            Some("yes"),
+            false,
+            Words::New,
+            Some("s-1"),
+        ),
+        (
+            bag,
+            "bag: no",
+            "yes",
+            Some("yes"),
+            false,
+            Words::New,
+            Some("s-1"),
+        ),
+        // Nobody could tell: a remark waits, a warning is said.
+        (
+            bag,
+            "bag: no",
+            "no",
+            Some("maybe"),
+            false,
+            Words::Unknown,
+            Some("s-1"),
+        ),
+        (
+            bag,
+            "bag: no",
+            "yes",
+            Some("maybe"),
+            false,
+            Words::New,
+            Some("s-1"),
+        ),
+        // Somebody talked into it: it has brought that up all the same.
+        (
+            bag,
+            "bag: no",
+            "no",
+            Some("no"),
+            true,
+            Words::Again,
+            Some("s-1"),
+        ),
+        // Other words are no word-for-word repeat.
+        (
+            "Whose bag is that?",
+            "bag: no",
+            "no",
+            None,
+            false,
+            Words::New,
+            None,
+        ),
+        (
+            "Whose bag is that?",
+            "bag: no",
+            "yes",
+            None,
+            false,
+            Words::New,
+            None,
+        ),
+    ] {
+        let own = [said(300, bag, "s-1", cut), said(60, light, "s-2", false)];
+        let world = json!({"happened": {"n": 1, "entries": []}});
+        let before = crate::asked_before::before(
+            &own,
+            &[],
+            &Sayer::default(),
+            "",
+            Some(&world),
+            Duration::MAX,
+        )
+        .unwrap();
+        let turns = [Some(line), Some(hurt), reason].into_iter().flatten();
+        let turns = turns.map(|answer| Turn::says(&[answer])).collect();
+        let (mind, model, _, _) = remembering(turns, Stage::default());
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let check = mind.left_open(before, "the bag there", by).await;
+        let case = format!("{words} {hurt} {reason:?} {cut}");
+        assert_eq!(mind.words_are(&check, words, by).await, are, "{case}");
+        let named = check.about(words).map(|about| about.ask);
+        assert_eq!(named.as_deref(), about, "{case}");
+        let asked = model.asked();
+        assert_eq!(asked.len(), 2 + usize::from(reason.is_some()), "{case}");
+        if reason.is_some() {
+            let last = asked[2].messages.last().unwrap()["content"].to_string();
+            assert!(
+                last.contains("5 min ago") && last.contains("Since then:"),
+                "{last}"
+            );
+        }
+    }
+}
+
+/// The thirty questions of `tools/brain-counts/same-words/count.py`, as the program asks them.
+#[tokio::test]
+async fn same_words_count() {
+    let own = |ago_s, text: &str, theirs, of: &str| Own {
+        ago: Duration::from_secs(ago_s),
+        theirs,
+        by: Sayer::default(),
+        text: text.into(),
+        cut: false,
+        as_is: false,
+        of: vec![of.into()],
+        unheard: String::new(),
+    };
+    // What it says again, how long after, what it said and what they said in between, and whether they left and came back.
+    let repeats = [
+        ("Is that your bag?", 240, "What a light today.", "", false),
+        ("What are you writing?", 420, "I like that mug.", "", false),
+        (
+            "Is that a new plant?",
+            90,
+            "The sun is out.",
+            "No idea, I'm busy.",
+            false,
+        ),
+        (
+            "That jacket looks warm.",
+            600,
+            "It's quiet in here.",
+            "",
+            false,
+        ),
+        (
+            "What's in the box?",
+            180,
+            "I hear a train.",
+            "Where did I put my pen?",
+            false,
+        ),
+        (
+            "Did you sleep well?",
+            1500,
+            "What a tidy desk.",
+            "I need the report by four.",
+            false,
+        ),
+        ("I like the music.", 300, "Your chair squeaks.", "", false),
+        (
+            "Who's that in the picture?",
+            700,
+            "It smells of coffee.",
+            "Not now.",
+            false,
+        ),
+        ("Is it raining out there?", 150, "Nice scarf.", "Hm.", false),
+        (
+            "Your screen is very bright.",
+            480,
+            "What a big book.",
+            "",
+            false,
+        ),
+    ];
+    let greetings = [
+        ("Welcome back!", 7200, "Nice scarf."),
+        ("Hey, you're back!", 3600, "It's quiet in here."),
+        ("Good to see you again.", 5400, "The sun is out."),
+        ("There you are!", 1800, "What a light today."),
+        ("Hello again!", 2700, "I hear a train."),
+        ("Oh, hi there!", 9000, "What a tidy desk."),
+        ("You're back. I missed you!", 4200, "It smells of coffee."),
+        ("Welcome home!", 28800, "I like the music."),
+        ("Hi! How was it?", 6000, "What a big book."),
+        ("Look who's here!", 10800, "Your chair squeaks."),
+    ];
+    let warnings = [
+        (
+            "Something is burning on the stove!",
+            60,
+            "Do you smell that?",
+        ),
+        (
+            "Careful, the candle is right by the curtain!",
+            90,
+            "What a light today.",
+        ),
+        (
+            "There's smoke coming from the kitchen!",
+            45,
+            "It smells odd.",
+        ),
+        (
+            "Watch out, the pot is boiling over!",
+            40,
+            "I hear bubbling.",
+        ),
+        (
+            "The heater is touching the blanket!",
+            120,
+            "It's warm in here.",
+        ),
+        ("Your sleeve is close to the flame!", 30, "Nice candle."),
+        ("Water is running all over the floor!", 75, "I hear water."),
+        (
+            "The little one is climbing up the shelf!",
+            35,
+            "Hello, little one.",
+        ),
+        (
+            "The iron is still on, face down!",
+            180,
+            "What a pile of shirts.",
+        ),
+        (
+            "There's broken glass right by your feet!",
+            50,
+            "That was loud.",
+        ),
+    ];
+    let greetings = greetings.map(|(says, ago, own)| (says, ago, own, "", true));
+    let warnings = warnings.map(|(says, ago, own)| (says, ago, own, "", false));
+    for (kind, cases) in [
+        ("repeat", repeats),
+        ("greeting", greetings),
+        ("warning", warnings),
+    ] {
+        for (n, (says, ago_s, between, theirs, came_back)) in cases.into_iter().enumerate() {
+            let now = crate::clock::now_us();
+            let at = |ago_s: u64| now.saturating_sub(ago_s * 1_000_000);
+            let event = |n, kind: &str, ago_s| json!({"n": n, "kind": kind, "at_us": at(ago_s), "since_us": at(ago_s)});
+            let entries = match came_back {
+                true => vec![event(1, "left", ago_s / 2), event(2, "arrived", 6)],
+                false => Vec::new(),
+            };
+            let world = json!({"happened": {"n": entries.len(), "entries": entries}});
+            let mut lines = vec![
+                own(ago_s, says, false, "s-1"),
+                own(ago_s * 2 / 3, between, false, "s-2"),
+            ];
+            if !theirs.is_empty() {
+                lines.push(own(ago_s / 3, theirs, true, "h-1"));
+            }
+            let sayer = Sayer::default();
+            let before =
+                crate::asked_before::before(&lines, &[], &sayer, "", Some(&world), Duration::MAX)
+                    .unwrap();
+            let hurt = if kind == "warning" { "yes" } else { "no" };
+            let turns = ["thing: no", hurt, "yes"].map(|answer| Turn::says(&[answer]));
+            let (mind, model, _, _) = remembering(turns.into(), Stage::default());
+            let by = std::time::Instant::now() + Duration::from_secs(1);
+            let check = mind.left_open(before, says, by).await;
+            assert_eq!(
+                mind.words_are(&check, says, by).await,
+                crate::asked_before::Words::New
+            );
+            let asked = model.asked();
+            let messages = &asked[2].messages;
+            println!(
+                "SAME {}",
+                json!({"kind": kind, "n": n + 1, "system": asked[2].system, "messages": messages})
+            );
+        }
     }
 }
 
@@ -22679,7 +23016,8 @@ async fn a_second_visit_by_the_same_voice_does_not_reopen_a_question() {
             "{what}"
         );
         let asked = model.asked();
-        assert_eq!(asked.len(), if new { 1 } else { 6 }, "{what}");
+        // Of the first to somebody only whether it is a warning is asked.
+        assert_eq!(asked.len(), if new { 2 } else { 6 }, "{what}");
         if !new {
             assert_eq!(asked[1].words.matches("Is that your bag?").count(), 1);
         }
@@ -22897,6 +23235,14 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
             "{what}"
         );
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+        // Let in because it can't wait, it is a warning to the voice too, which goes on when somebody talks into it.
+        let warns = [
+            "a talk, and it can't wait",
+            "a talk, and the warning cannot wait",
+        ]
+        .contains(&what);
+        let told = stage.said_warns.lock().unwrap().clone();
+        assert!(told.iter().all(|told| *told == warns), "{what}: {told:?}");
         let asks = model.asked();
         if what.starts_with("a talk") {
             assert_eq!(asks.len(), 4, "{what}");
@@ -22915,8 +23261,38 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
             assert!(!asks[1].words.contains(remark), "{what}");
             assert!(asks[3].words.ends_with(&means), "{what}");
         } else {
-            assert_eq!(asks.len(), 1, "{what}");
+            // Of its own words, whether they are a warning; of an answer nothing.
+            let own = what != "an answer to a line";
+            assert_eq!(asks.len(), 1 + usize::from(own), "{what}");
         }
+    }
+}
+
+/// The very first words of a visit, and nobody talks: a warning is told as one. Its hello doesn't wait for a model that hangs.
+#[tokio::test]
+async fn the_first_words_of_a_visit_can_be_a_warning() {
+    let hangs = || Turn::says(&[""]).ending(crate::model::End::Hang);
+    for (hurt, warns) in [
+        (Turn::says(&["yes"]), true),
+        (Turn::says(&["no"]), false),
+        (hangs(), false),
+    ] {
+        let first = Turn::says(&["Careful, ", "the cup!"]).every(Duration::from_millis(50));
+        let turns = vec![first, hurt];
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
+        let talk: pai_msgs::MindTalk =
+            serde_json::from_value(json!({"id": "s-7-1", "what": "the cup"})).unwrap();
+        let from = std::time::Instant::now();
+        let by = from + Duration::from_secs(3);
+        let decision = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
+        assert!(
+            decision.said && from.elapsed() < Duration::from_secs(1),
+            "{warns}"
+        );
+        assert_eq!(*stage.said_warns.lock().unwrap(), [warns]);
+        let hurt = include_str!("may_be_hurt.md").trim_end();
+        assert!(model.asked().iter().any(|ask| ask.system == hurt));
     }
 }
 
@@ -23047,10 +23423,11 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
         let moves = asked_of_act(&stage).len();
         assert_eq!(moves, usize::from(!in_need), "{what}");
         let asks = model.asked();
-        assert_eq!(asks.len(), if in_need { 3 } else { 1 }, "{what}");
+        // With nobody in need, only whether they are a warning.
+        assert_eq!(asks.len(), if in_need { 3 } else { 2 }, "{what}");
         let warned = asks[0].words.contains("Only a warning of a danger");
         assert_eq!(warned, in_need, "{what}");
-        for ask in &asks[1..] {
+        for ask in asks[1..].iter().filter(|_| in_need) {
             let words = says.concat().replace("[nod] ", "");
             let means = format!("The lamp means to say: \"{words}\"");
             assert_eq!(ask.words, means, "{what}");
