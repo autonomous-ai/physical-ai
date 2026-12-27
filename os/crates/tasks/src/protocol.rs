@@ -221,6 +221,15 @@ pub enum Request {
         id: u64,
         word: u64,
     },
+    /// Whether the last word `word` of work `id`, whose agent ended its turn
+    /// ([`pai_msgs::TaskWork::asks`]), asks whoever gave the work something it needs an answer to: the
+    /// talk read it, before it tells it (contract 0.485). It needs no guard, as [`Self::WorkTold`].
+    WorkAsks {
+        store_id: String,
+        id: u64,
+        word: u64,
+        asks: bool,
+    },
     /// The agent of work `id` asks whoever gave it that work, by `pai-control`
     /// ([`crate::person_asks`], contract 0.312).
     AskPerson {
@@ -396,6 +405,7 @@ impl Request {
                 | Self::AckSpeech { .. }
                 | Self::Told { .. }
                 | Self::WorkTold { .. }
+                | Self::WorkAsks { .. }
                 | Self::AskPerson { .. }
                 | Self::Asked { .. }
                 | Self::AnswerAsk { .. }
@@ -462,6 +472,7 @@ impl Request {
             Self::AckSpeech { .. } => "ack_speech",
             Self::Told { .. } => "told",
             Self::WorkTold { .. } => "work_told",
+            Self::WorkAsks { .. } => "work_asks",
             Self::AskPerson { .. } => "ask_person",
             Self::Asked { .. } => "asked",
             Self::AnswerAsk { .. } => "answer_ask",

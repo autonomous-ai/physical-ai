@@ -398,9 +398,11 @@ pub struct TaskWork {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub untold: Option<u64>,
     /// The number of the question its agent waits with (`ask_person`, contract
-    /// 0.312), told or not: an answer names it. Of work that is done, the number of its last word for as
-    /// long as an answer to that still reaches its agent on a computer: it may have ended its turn with
-    /// a question. Absent when nothing can be answered.
+    /// 0.312), told or not: an answer names it. An agent on a computer that ended its turn may have
+    /// ended it with a question. The work is `done` then, with the number of its last word here, until
+    /// the talk has read whether that asks something (`tasks/work_asks`, contract 0.485): if it does, the
+    /// work is `started` and waits for the person until it is answered or stopped, and if not this goes.
+    /// Absent when nothing can be answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asks: Option<u64>,
     /// They asked to be told as it ends ([`TasksRequest::tell`]): its news is then an
@@ -455,6 +457,15 @@ impl TaskWork {
     /// as any and may be answered all the same.
     pub fn waits_with(&self) -> Option<u64> {
         self.asks.filter(|_| self.may_act())
+    }
+
+    /// It waits for the person at the computer it is done on, with something no answer given to the lamp
+    /// reaches: a prompt of that computer's own, which has no number here ([`Self::asks`]).
+    pub fn asks_there(&self) -> bool {
+        self.may_act()
+            && self.waits_for == Some(WaitsFor::Person)
+            && self.asks.is_none()
+            && self.on.as_deref().is_some_and(|on| on != crate::ROBOT)
     }
 
     /// Whether `note` was cut, and `tasks/read` has more of it.

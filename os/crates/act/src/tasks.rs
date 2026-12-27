@@ -464,6 +464,27 @@ mod tests {
         assert_eq!((seen[0].0.as_str(), &seen[0].1["id"]), ("s-1", &json!(7)));
     }
 
+    /// One that waits with a question is going: the only one, it is stopped, and beside another at work
+    /// the person says which. It was passed over for the other one as if it were done.
+    #[test]
+    fn work_that_waits_with_a_question_can_be_stopped() {
+        let agent = Agent::new("asks", |what, id| {
+            works(what, id, ["needs_input", "idle", "idle"])
+        });
+        let said = Work::new(agent.bus.clone()).stop(&ask("s-1", "l-1"), Which::Only);
+        assert_eq!(said.unwrap()["stop"], "stopped");
+        assert_eq!(agent.seen()[0].1["id"], 7);
+        let both = Agent::new("both", |what, id| {
+            works(what, id, ["needs_input", "idle", "working"])
+        });
+        let work = Work::new(both.bus.clone());
+        let not = work.stop(&ask("s-2", "l-2"), Which::Only).unwrap_err();
+        assert_eq!((not.why.as_str(), not.sent), ("which", false));
+        assert!(both.seen().is_empty());
+        let said = work.stop(&ask("s-3", "l-3"), Which::Task(7)).unwrap();
+        assert_eq!(said["stop"], "stopped");
+    }
+
     /// With several going and none named, or one that isn't going, nothing is stopped and the asker
     /// is given them; named, that one is asked, and an answer that stopped nothing is told as it is.
     #[test]

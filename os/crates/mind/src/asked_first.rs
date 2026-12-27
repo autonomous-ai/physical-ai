@@ -425,7 +425,8 @@ pub struct Judging {
     pub missing: Vec<String>,
     /// What will be done with a yes, and what they were told of it.
     pub will: Option<(String, String)>,
-    /// Of the last word of work that ended: whether it asks them anything ([`to_ask`]).
+    /// Of the last word of work that ended, while nobody has read whether it asks them anything
+    /// ([`crate::last_word`]): that question ([`to_ask`]).
     pub asks: Option<mpsc::Receiver<Piece>>,
 }
 
@@ -445,10 +446,14 @@ pub fn to_ask(word: &str) -> Ask {
     .of("whether the agent asks them", A_WORD)
 }
 
-/// Whether it does, by the pieces of [`to_ask`]. With no answer to that nothing is brought to it.
-pub async fn asks_them(pieces: mpsc::Receiver<Piece>) -> bool {
-    let word = crate::for_me::first_word_of(pieces).await;
-    word.is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
+/// Whether it does, by the pieces of [`to_ask`]. None when the model gave no answer to that.
+pub async fn asks_them(pieces: mpsc::Receiver<Piece>) -> Option<bool> {
+    let word = crate::for_me::first_word_of(pieces).await.ok()?;
+    match word.to_ascii_lowercase().as_str() {
+        "yes" => Some(true),
+        "no" => Some(false),
+        _ => None,
+    }
 }
 
 /// What somebody's next line is to the question that waits for them. A question of its own, with nothing

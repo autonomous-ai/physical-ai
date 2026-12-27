@@ -961,8 +961,9 @@ impl Mind {
                     voice: line.voice.filter(|_| line.face.is_none()),
                 };
                 let whose = crate::owed::answerer(&work, by, world, private)?;
-                // The last word of work that ended has a number of its own.
-                let since_us = work.waits_with().unwrap_or(work.line_us);
+                // A question asked at work has the time it was asked for its number. The last word of a
+                // turn that ended is counted from one, and they were asked it after they gave the work.
+                let since_us = work.waits_with().unwrap_or(0).max(work.line_us);
                 Some(Asked::of_work(work.id, word, whose).from_us(since_us))
             })
         });
@@ -979,7 +980,8 @@ impl Mind {
             let mut read_back = None;
             if let For::Work { id, word } = asked.of {
                 let (question, say, ended) = crate::owed::question(mind.actors.as_ref(), id, word)?;
-                last = ended.then(|| crate::asked_first::to_ask(&question));
+                last = (ended && !mind.known_to_ask(id, word))
+                    .then(|| crate::asked_first::to_ask(&question));
                 asked.whether = format!("\"{}\"", question.replace('"', "'"));
                 if !ended || !say.is_empty() {
                     read_back = Some(mind.readbacks.lock().ok()?.heard(&asked, &own, now_us, say));

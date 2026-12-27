@@ -30,6 +30,7 @@ pub mod forget_me;
 mod guest;
 pub mod held;
 pub mod http;
+mod last_word;
 pub mod lately;
 mod let_off;
 pub mod library;
@@ -1336,6 +1337,8 @@ pub struct Mind {
     readbacks: std::sync::Mutex<asked_first::Readbacks>,
     /// The work there is, as `tasks/progress` said it last ([`work`]).
     works: std::sync::Mutex<Option<pai_msgs::TasksProgress>>,
+    /// The last words of ended work that are being read ([`last_word`]).
+    last_words: std::sync::Mutex<last_word::LastWords>,
     /// When this mind began, on its own wall clock.
     began_ms: Option<u64>,
     /// What is due and the lamp does itself ([`yours`]).
@@ -1895,6 +1898,7 @@ impl Mind {
             having: tokio::sync::Mutex::default(),
             readbacks: std::sync::Mutex::default(),
             works: std::sync::Mutex::default(),
+            last_words: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
             began_ms: clock::wall_ms(),
             doing: std::sync::Mutex::default(),
@@ -4207,7 +4211,7 @@ impl Mind {
         // A word that asked nothing has no answer: theirs is said to the lamp.
         if tasks::answered(reply).is_some()
             && let Some(asks) = judging.asks
-            && !asked_first::asks_them(asks).await
+            && asked_first::asks_them(asks).await != Some(true)
         {
             return None;
         }

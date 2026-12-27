@@ -8222,6 +8222,19 @@ used only to say it.
   all other runs while this one waits. The robot's Hermes entry leaves that
   decision to the session owner, who knows which job asked the person.
   What of it they have to hear as it stands comes in `say` ([0.328](contract/0.328.md)).
+- **What an agent on a computer asks by ending its turn** ("May I delete the
+  two?", contract [0.485](contract/0.485.md)). The turn's end alone doesn't
+  say whether its last word asks anything. `pai-mind` reads that and says it
+  (`tasks/work_asks`, kept with that word). If it asks, the work waits for
+  the person as above until they answer or stop it, and its agent is kept
+  open for that. If not, it is done.
+  The job's words tell such an agent of this way (`handover.rs`): if it
+  can't go on without the person, it ends its turn with the question.
+- **What the computer itself asks** (a prompt of its own on the screen, for
+  a permission or a choice) has no number in `asks`: no answer given to the
+  lamp reaches it. The talk and the thinking say that the work waits for the
+  person at that computer (`TaskWork::asks_there`), and never ask it as a
+  question to answer here.
 - **Work typed in the app** is answered there. A thread of the voice
   (`crates/voice/src/task_news.rs`) reads `list`, `get_task` and
   `get_observation` every 10 s while such work is open, and gives what came of
@@ -10472,7 +10485,10 @@ now, and every one whose newest answer is settled (`idle` with an answer,
 settled in an earlier boot cannot be dated, and is left out. A settled task
 leaves 30 minutes after its news was told (`now::TOLD_KEPT_MS`), and 2
 hours after it settled if it was never told (`now::SETTLED_KEPT_MS`),
-whichever comes first. Told means its telling played (`ack_speech`), or
+whichever comes first. One that waits for the person (`needs-input`, or a
+turn that ended with a question, [0.485](contract/0.485.md), which is given
+as `needs_input` too) isn't over and stays while it waits, told or not, so
+that "stop that job" finds it. Told means its telling played (`ack_speech`), or
 the voice said it in its own words (`told`), or its harness was closed
 after the telling (#1390). Told is read from the store (the observation's
 played speech or `told`, or the close record), so it holds across a restart
