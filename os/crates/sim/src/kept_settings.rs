@@ -72,7 +72,7 @@ impl Kept {
             self.by_voice |= !on || !was;
             (
                 if was { "on" } else { "off" },
-                on.then(|| VoiceSetReply::DESK_NOTE.to_owned()),
+                Some(VoiceSetReply::desk_note(on).to_owned()),
             )
         } else {
             let speech = self.speech.as_mut().ok_or("not_kept")?;
@@ -255,7 +255,8 @@ mod tests {
         assert!(kept.consents().seen_activity.allowed && kept.sends().share);
         let off = ask(pai_msgs::WATCHING_DESK, "off");
         for (was, changed) in [("on", true), ("off", false)] {
-            let told = json!({"value": "off", "was": was, "changed": changed});
+            let note = VoiceSetReply::DESK_OFF_NOTE;
+            let told = json!({"value": "off", "was": was, "changed": changed, "note": note});
             assert_eq!(kept.set(&off), Ok(told));
         }
         let consents = kept.consents();
