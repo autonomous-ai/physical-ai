@@ -178,6 +178,7 @@ impl Room {
             light: light.map(|light| pai_msgs::WorldLight {
                 since_us: None,
                 ask: None,
+                asked_by: None,
                 drawn: true,
                 ..light
             }),
