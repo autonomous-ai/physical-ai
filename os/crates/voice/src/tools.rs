@@ -1067,7 +1067,7 @@ fn is_volume_tool(name: &str) -> bool {
 
 /// The timers' and reminders' functions, from Schedule's own catalog.
 fn schedule_tools() -> Vec<Tool> {
-    pai_schedule::tools::catalog()
+    pai_schedule::tools::voice_catalog()
         .into_iter()
         .map(|function| Tool {
             name: function.name.to_owned(),

@@ -923,6 +923,10 @@ fn malformed_arguments_and_unknown_fields_never_reach_the_store() {
     let script = Script::new(vec![]);
     let actions = script.actions();
     let cases = [
+        (
+            "set_timer",
+            json!({"text":"x","seconds":180,"length_from":"recipe"}),
+        ),
         ("set_timer", json!({"text":"x","seconds":0})),
         ("set_timer", json!({"text":"x","seconds":31_536_001})),
         ("set_timer", json!({"text":"x","seconds":1.5})),
@@ -1841,6 +1845,50 @@ fn a_reminder_said_late_is_listed_as_said_to_its_own_line_only() {
     assert_eq!(forgot["ok"], true, "{forgot}");
     let list = actions.call_as("list_reminders", json!({}), ann);
     assert_eq!(list["result"]["said_recently"], json!([]), "{list}");
+}
+
+#[test]
+fn the_same_length_can_be_the_persons_or_the_lamps() {
+    let timer = |tools: Vec<tools::Function>| {
+        tools
+            .into_iter()
+            .find(|tool| tool.name == "set_timer")
+            .unwrap()
+            .parameters
+            .unwrap()
+    };
+    assert_eq!(timer(catalog())["required"], json!(["text", "length_from"]));
+    assert_eq!(timer(tools::voice_catalog())["required"], json!(["text"]));
+    let schedule = Schedule::new();
+    let actions = schedule.actions();
+    for source in ["person", "lamp"] {
+        let call = |id: &str| {
+            actions.raw(json!({
+                "op":"call","name":"set_timer","id":format!("a-{source}-{id}"),
+                "cause":format!("line-{source}"),"caller":caller(Some(ANN),false),
+                "args":{"text":"Tea","seconds":180,"length_from":source}
+            }))
+        };
+        for status in ["committed", "already_set"] {
+            let response = call(status);
+            let result = &response["result"];
+            assert_eq!(result["status"], status, "{response}");
+            assert_eq!(result["seconds"], 180);
+            assert_eq!(result["length_from"], source);
+            assert_eq!(result["due_unix_ms"], WALL + 180_000);
+            if source == "lamp" {
+                assert_eq!(
+                    result["duration"],
+                    "They gave no duration. You chose 3 min for this timer."
+                );
+            } else {
+                assert!(result.get("duration").is_none());
+            }
+        }
+    }
+    let list = actions.call_as("list_reminders", json!({}), caller(Some(ANN), false));
+    assert_eq!(texts(&list).len(), 2);
+    assert!(!list.to_string().contains("length_from"));
 }
 
 #[test]

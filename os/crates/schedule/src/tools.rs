@@ -193,6 +193,30 @@ pub fn asks_how_long_from_environment() -> bool {
 /// The existing provider's small Schema vocabulary. Runtime validation below
 /// is stricter than a model schema; byte limits and unknown fields are checked.
 pub fn catalog() -> Vec<Function> {
+    let mut functions = with_move(catalog_with(true));
+    for function in &mut functions {
+        match function.name {
+            "set_reminder" => function.description = SET_REMINDER_ASKS,
+            "set_timer" => {
+                if let Some(schema) = &mut function.parameters {
+                    schema["properties"]["length_from"] = json!({
+                        "type":"string", "enum":["person","lamp"],
+                        "description":"Who gave the duration? person if they specified it, lamp if you chose it. A name by itself gives no duration."
+                    });
+                    schema["properties"]["seconds"]["description"] = json!(
+                        "The duration in whole seconds. With no duration the timer stays unset."
+                    );
+                    schema["required"] = json!(["text", "length_from"]);
+                }
+            }
+            _ => {}
+        }
+    }
+    functions
+}
+
+/// The older voice still matches its own questions about a missing length or time.
+pub fn voice_catalog() -> Vec<Function> {
     with_move(asking_how_long(catalog_with(true), true))
 }
 
@@ -358,7 +382,33 @@ impl<'a> Tools<'a> {
     }
 
     fn call_with(&self, name: &str, args: &Value, caller: Option<&Caller>) -> Value {
-        match parse(name, args).and_then(|call| self.perform(call, caller)) {
+        let answer = parse(name, args).and_then(|call| {
+            let duration = match &call {
+                Call::Set {
+                    length_from: Some(from),
+                    when: When::After { seconds },
+                    ..
+                } => Some((*from, *seconds)),
+                _ => None,
+            };
+            let mut result = self.perform(call, caller)?;
+            if let Some((from, seconds)) = duration {
+                result["length_from"] = json!(from);
+                result["seconds"] = json!(seconds);
+                if matches!(from, LengthFrom::Lamp) {
+                    let length = if seconds.is_multiple_of(60) {
+                        format!("{} min", seconds / 60)
+                    } else {
+                        format!("{seconds} s")
+                    };
+                    result["duration"] = json!(format!(
+                        "They gave no duration. You chose {length} for this timer."
+                    ));
+                }
+            }
+            Ok(result)
+        });
+        match answer {
             Ok(result) if result.to_string().len() <= MAX_RESULT_BYTES => {
                 json!({"ok":true,"result":result})
             }
@@ -515,6 +565,7 @@ impl<'a> Tools<'a> {
                 when: When::After { seconds },
                 wake,
                 changed: false,
+                ..
             },
             Some(line),
             Some(caller),
@@ -887,6 +938,7 @@ impl Tools<'_> {
                 text: text.clone(),
                 when,
                 wake: one["wake"] == true,
+                length_from: None,
                 changed: true,
             },
             room.as_ref().or(caller),
@@ -1423,6 +1475,7 @@ struct Skip {
 enum Call {
     Skip(Skip),
     Set {
+        length_from: Option<LengthFrom>,
         wake: bool,
         text: String,
         when: When,
@@ -1483,9 +1536,18 @@ struct ChangedTimer {
     more_seconds: Option<i64>,
     left_seconds: Option<u64>,
 }
+/// The caller's account, not inferred from the label or saved as part of the timer.
+#[derive(Clone, Copy, Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+enum LengthFrom {
+    Person,
+    Lamp,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Timer {
+    length_from: Option<LengthFrom>,
     #[serde(default)]
     wake: bool,
     text: String,
@@ -1655,6 +1717,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
                 wake: a.wake,
                 text: a.text,
                 when: When::After { seconds: length },
+                length_from: a.length_from,
                 changed: false,
             }
         }
@@ -1668,6 +1731,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
             Call::Set {
                 wake: a.wake,
                 text: a.text,
+                length_from: None,
                 when: When::At {
                     time,
                     day: a.day,
@@ -1736,6 +1800,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
                 wake: a.wake,
                 text: a.text,
                 when,
+                length_from: None,
                 changed: false,
             }
         }

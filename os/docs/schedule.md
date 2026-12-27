@@ -1156,7 +1156,7 @@ build that saves the store drops the skips.
 
 | Tool | Required arguments | Optional arguments | Schedule operation |
 |---|---|---|---|
-| `set_timer` | `text` | `seconds`: the length they said. Without it nothing is set, the code is `no_length`, and the words say to ask them for how long: a length the call had to have was made up | `Set` with `After` |
+| `set_timer` | `text`, `length_from` | `seconds` gives the duration. Without it the call returns `no_length` and sets nothing. | `Set` with `After` |
 | `set_reminder` | `text` | `time`, as they said it (without it nothing is set and the code is `no_time`, as with a timer's length), `day`, `zone`, `fold` | `Set` with `At` |
 | `repeat_reminder` | `text`, `time`, `every` | `weekday` (required for weekly), `zone` | `Set` with `Daily` or `Weekly` |
 | `list_reminders` | none (empty object allowed) | `pending_only` (default false), `after_id` (default 0) | `ListSet` with the line's `asker`, at most eight source items per page, only the line's own, and the room's (set by no one) |
@@ -1489,9 +1489,17 @@ obtains current guards and the current pending delivery for snooze. Neither
 guards, delivery acknowledgements, wall-clock trust, nor boot-clock arithmetic
 belong in the model's arguments.
 
+Talk gives `length_from` as `person` when the person specified the duration
+and `lamp` when Talk chose it. For example, if someone asks for a tea timer
+and Talk chooses three minutes, the call includes `"seconds":180,"length_from":"lamp"`.
+On success, Talk gets the length and who chose it. In this case it also
+learns that the person gave no duration and the lamp chose three minutes.
+This describes the call only. Schedule keeps the same timer and retry
+identity. Older callers can omit the field and get their original reply.
+
 Relative requests use `set_timer` even when phrased as a reminder:
 "remind me in two minutes to stretch my legs" becomes
-`set_timer {"text":"Stretch my legs","seconds":120}`. "In ten minutes" uses
+`set_timer {"text":"Stretch my legs","seconds":120,"length_from":"person"}`. "In ten minutes" uses
 600 seconds and "in an hour" uses 3600 seconds, with the requested label.
 Both tool descriptions distinguish these elapsed durations from clock times;
 they must not be rounded into `set_reminder`'s minute-only `HH:MM` argument.
@@ -1499,7 +1507,7 @@ Only a requested clock time, such as "at nine tomorrow morning", uses
 `set_reminder`. This is model guidance, not a deterministic natural-language
 parser: the actual selected tool still needs lamp qualification.
 
-Other example model arguments are `set_timer {"text":"Check the pasta","seconds":480}`,
+Other example model arguments are `set_timer {"text":"Check the pasta","seconds":480,"length_from":"person"}`,
 `set_reminder {"text":"Water the plant","time":"09:00","day":"tomorrow"}`,
 and `repeat_reminder {"text":"Take the bins out","time":"19:00","every":"weekly","weekday":"thursday"}`.
 “Snooze that for ten minutes” can become
