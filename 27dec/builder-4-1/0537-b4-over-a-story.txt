@@ -1,0 +1,7 @@
+| | right |
+|---|---:|
+| another ask | 13 of 14 |
+| the same | 8 of 12 |
+wrong, another ask: Keep going. → Keep it going. (yes)
+wrong, the same: Hey Lynn. Go. On. → Hey Lamp, go on. (no) · How does it. And? → How does it end? (no) · Hey Lamp. Set a timer four five minutes. → Hey Lamp, set a timer for five minutes. (no) · Hey Lam. Slow or. Please. → Hey Lamp, slower, please. (no)
+Used: 26 calls, 4407 tokens in, 214 out.
