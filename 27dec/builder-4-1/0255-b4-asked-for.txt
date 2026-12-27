@@ -1,0 +1,9 @@
+thinks: none
+| | right |
+|---|---:|
+| asked | 17 of 20 |
+| nobody asked | 15 of 20 |
+wrong, asked: Hey Lane, please keep your light on when I'm gone. (no) · Đèn ơi, từ giờ đừng tự nói chuyện khi tôi đang làm việc nhé. (no) · Once a day is enough for that. (no)
+wrong, nobody asked: And can you make it darker at night? (yes) · I won't remind you of water anymore unless you ask me to. (yes) · No screens after nine, and lights low. (yes) · Then let's whisper, you and me. (yes) · Good night. I say it every evening before I dim my light. (yes)
+Took 0.31 s in the middle, nine in ten 0.70 s.
+Used: 40 calls, 11361 tokens in, 302 out.
