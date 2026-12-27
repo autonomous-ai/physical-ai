@@ -14,7 +14,7 @@ use crate::model::{A_TALK, A_WORD, Ask, By, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::whose::Several;
 use crate::{
-    Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, all_said, app_tools, aware_note,
+    Answer, LINES_KEPT, Line, Mind, Own, READS, SIGHT_UNTOLD, all_said, app_tools, aware_note,
     care, clock, early_note, over_note, person_of, prompt_remembering, repair, rules, set_note,
     sign_in, status, tasks, timed, timers, who_note, work,
 };
@@ -1066,7 +1066,7 @@ impl Mind {
             true => self.as_talk(&own, &now, world),
             false => Vec::new(),
         };
-        system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
+        system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SIGHT_UNTOLD)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         system.push_str(&hard);
         let told = (left.held.as_ref()).is_some_and(|cut| cut.tells_the_sound(line.was.as_ref()));

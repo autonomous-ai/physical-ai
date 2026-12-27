@@ -3960,8 +3960,8 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
         // With no step it is told that it sees nothing yet, or it makes up what it is asked about.
         let told = format!(
             "from your own stream of thought (yours, not the person's):\n{}{}",
-            aware.map_or(SEES_NOTHING.to_owned(), |aware| format!(
-                "0 s ago: {aware}\n{SEES_NOTHING}"
+            aware.map_or(SIGHT_UNTOLD.to_owned(), |aware| format!(
+                "0 s ago: {aware}\n{SIGHT_UNTOLD}"
             )),
             who_note("l-26", None, None, None)
         );
@@ -4830,7 +4830,7 @@ fn what_the_thinking_noticed_is_told_by_its_age_until_a_forget() {
     assert_eq!(
         told(json!({"aware": back}), 0).as_deref(),
         Some(
-            "39 s ago: Sam is back.\nWhat you have noticed with your eyes by yourself in the last minute: nothing."
+            "39 s ago: Sam is back.\nWhat your eyes saw by themselves lately you haven't been told."
         )
     );
     // What it saw goes with it, or alone, by when its picture was taken: the talker's only eyes.
