@@ -921,6 +921,9 @@ fn as_they_sit(view: &View, now_us: u64) -> String {
     if let Some(s) = view.world["heard"]["music_playing_s"].as_u64() {
         let long = pai_mind::now::for_how_long(s.saturating_mul(1_000_000));
         text.push_str(&format!("Music has been playing here for {long}.\n"));
+    } else if let Some(ms) = view.world["heard"]["music_stopped_ms_ago"].as_u64() {
+        let ago = ago(ms.saturating_mul(1_000));
+        text.push_str(&format!("Music was playing here, and stopped {ago}.\n"));
     }
     text
 }
@@ -3277,8 +3280,11 @@ impl Stream {
         let doing = view.now.desk.and_then(|desk| desk.seen_more);
         let doing = doing.and_then(|more| more.work).map(|work| work.what);
         let ids: Vec<_> = of.iter().map(|one| &one.back).collect();
+        // "When the music stops": that it plays or has stopped is a change here, though none for a skill.
+        let heard = &view.world["heard"];
+        let music = ["music_playing_s", "music_stopped_ms_ago"].map(|of| heard[of].is_u64());
         let facts = format!(
-            "{}{}{ids:?}{doing:?}{:?}",
+            "{}{}{ids:?}{doing:?}{music:?}{:?}",
             self.changed(view, now_us),
             self.each_news(),
             // What its eyes show may be what they wait for, with nothing else changed.
