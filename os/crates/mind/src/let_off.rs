@@ -65,10 +65,10 @@ pub(crate) struct Asking {
 }
 
 impl Asking {
-    pub(crate) fn new(answer: impl Future<Output = Vec<usize>> + Send + 'static) -> Self {
+    pub(crate) fn new(answer: impl Future<Output = Option<Vec<usize>>> + Send + 'static) -> Self {
         let (send, receive) = watch::channel(None);
         let producer = tokio::spawn(async move {
-            let _ = send.send(Some(answer.await));
+            let _ = send.send(answer.await);
         });
         Self {
             answer: receive,
@@ -181,8 +181,9 @@ impl Mind {
         let (ask, most) = (ask(wishes, &words.join("\n")), wishes.len());
         let asking = Asking::new(async move {
             let answer = tokio::time::timeout(WITHIN, answered(model.as_ref(), ask));
-            let answer = answer.await.ok().flatten().unwrap_or_default();
-            over(&answer, most)
+            // Losing the model stream is no more an answer than cancelling it.
+            let answer = answer.await.ok().flatten()?;
+            (!answer.trim().is_empty()).then(|| over(&answer, most))
         });
         open.push(Open {
             turn,

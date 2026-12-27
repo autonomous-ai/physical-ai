@@ -3474,6 +3474,40 @@ async fn a_number_measured_anew_never_asks_whether_a_skill_fits() {
     assert!(told.contains("Before your eyes it has been dark"), "{told}");
 }
 
+/// While somebody speaks, and while the lamp's own glow lies over their light, nothing has changed for a skill.
+/// Their light is a change once they set it.
+#[tokio::test]
+async fn a_line_under_way_and_the_lamps_glow_never_ask_whether_a_skill_fits() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], &[water]);
+    let theirs = |level: u8| json!({"on": true, "colour": "warm", "level": level, "whose": "person", "drawn": true});
+    let glow = json!({"on": true, "colour": "blue", "level": 2, "whose": "mood", "drawn": true});
+    let view = |state: &str, light: serde_json::Value| {
+        let world =
+            json!({"turn": {"state": state, "since_us": 119_000_000}, "self": {"light": light}});
+        let now = pai_mind::now::Now::of(&world);
+        assert!(now.light.is_some() && now.turn.is_some());
+        View {
+            now,
+            world,
+            ..awake()
+        }
+    };
+    let steps = [
+        (view("ended", theirs(3)), 1),
+        (view("speaking", theirs(3)), 1),
+        (view("pausing", glow.clone()), 1),
+        (view("resumed", glow), 1),
+        (view("ended", theirs(3)), 1),
+        (view("ended", theirs(1)), 2),
+    ];
+    for (n, (view, asks)) in steps.into_iter().enumerate() {
+        let at_us = 120_000_000 + n as u64 * 1_000_000;
+        picked(&mut stream, at_us, &view, Fresh::default()).await;
+        assert_eq!(model.asked().len(), asks, "step {n}: {:?}", model.asked());
+    }
+}
+
 /// With nobody there each minute counts while its light burns, so that it can let it go out. Out by a
 /// skill, time alone asks nothing more, until somebody is there.
 #[tokio::test]
@@ -4031,6 +4065,13 @@ async fn what_happens_in_the_room_ends_the_question_asked_before_it() {
         ..Fresh::default()
     };
     let _ = stream.poll(60_000_000, &awake(), pat);
+    // The question goes out in a task of its own, so it may not have reached the model yet.
+    for _ in 0..200 {
+        if !model.asked().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
     let asked = model.asked();
     assert!(
         asked.len() == 1 && !asked[0].contains("petted"),
@@ -8444,4 +8485,121 @@ async fn said_to_keeps_the_newest_judgments_across_repeated_looks_at_a_full_worl
             "after {looks} looks: {told}"
         );
     }
+}
+
+/// A skill is asked for as somebody pauses, and picked as they speak on: "no music tonight" isn't whole yet.
+#[tokio::test]
+async fn no_skill_begins_in_the_middle_of_what_somebody_says() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&["sip-of-water"], &[water]);
+    let view = |state: &str| {
+        let world = json!({"turn": {"state": state, "since_us": 119_000_000}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        }
+    };
+    let out = stream.poll(120_000_000, &view("pausing"), Fresh::default());
+    assert!(!out.iter().any(|out| matches!(out, Out::Fits(_))));
+    // The question is out, and no answer of it was read yet.
+    for _ in 0..50 {
+        if !model.asked().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    assert_eq!(model.asked().len(), 1, "asked as they paused");
+    let mid = picked(&mut stream, 120_500_000, &view("resumed"), Fresh::default()).await;
+    assert!(mid.is_empty(), "begun while they speak");
+    let after = picked(&mut stream, 121_000_000, &view("ended"), Fresh::default()).await;
+    assert_eq!(after.len(), 1, "it isn't lost");
+    assert_eq!(model.asked().len(), 1, "nor asked anew");
+}
+
+/// The same, asked and answered while one line goes on.
+#[tokio::test]
+async fn no_skill_begins_when_asked_for_in_the_middle_of_a_line() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (_, mut stream) = Picks::stream(&["sip-of-water"], &[water]);
+    let world = json!({"turn": {"state": "speaking", "since_us": 119_000_000}});
+    let view = View {
+        now: pai_mind::now::Now::of(&world),
+        world,
+        ..awake()
+    };
+    let mid = picked(&mut stream, 120_000_000, &view, Fresh::default()).await;
+    assert!(mid.is_empty(), "begun while they speak");
+}
+
+/// `pai-hear` tells the end of a line first, and what was said only once it is read. A skill that was ready
+/// while they spoke waits for that too: their words may say no to it. A line with none leaves it standing.
+#[tokio::test]
+async fn no_skill_begins_between_the_end_of_a_line_and_its_words() {
+    for (asked_in, words) in [("pausing", true), ("speaking", true), ("pausing", false)] {
+        let water = skill("sip-of-water", "A hint to drink.", &[], false);
+        let (_, mut stream) = Picks::stream(&["sip-of-water", "none"], &[water]);
+        // As `pai-world` tells it: `turn` is gone once the line is over, and `signals.turn` stays.
+        let view = |state: &str, words: Option<bool>| {
+            let mut turn = json!({"line": "line-3", "state": state, "since_us": 119_000_000});
+            if let Some(words) = words {
+                turn["words"] = json!(words);
+            }
+            let mut world = json!({"signals": {"turn": turn}});
+            if state != "ended" {
+                world["turn"] = json!({"state": state, "since_us": 119_000_000});
+            }
+            View {
+                now: pai_mind::now::Now::of(&world),
+                world,
+                ..awake()
+            }
+        };
+        let quiet = Fresh::default;
+        for (at_us, view, what) in [
+            (120_000_000, view(asked_in, None), "as it is asked for"),
+            (120_500_000, view("resumed", None), "as they go on"),
+            (121_000_000, view("ended", None), "over, and not read yet"),
+        ] {
+            let begun = picked(&mut stream, at_us, &view, quiet()).await;
+            assert!(begun.is_empty(), "{what} ({asked_in})");
+        }
+        let read = view("ended", Some(words));
+        if words {
+            let line = Fresh {
+                heard: vec![crate::stream::Heard {
+                    at_us: 120_900_000,
+                    line: "line-3".to_owned(),
+                    text: "No, not now.".to_owned(),
+                    read: "No, not now.".to_owned(),
+                    to_lamp: Some(true),
+                }],
+                ..heard("No, not now.")
+            };
+            let begun = picked(&mut stream, 121_300_000, &read, line).await;
+            assert!(begun.is_empty(), "they said no ({asked_in})");
+        } else {
+            let begun = picked(&mut stream, 121_300_000, &read, quiet()).await;
+            assert_eq!(begun.len(), 1, "nothing was said, so it stands");
+        }
+    }
+}
+
+/// Which skill, then which of its steps: only the pick waits for the end of the line, not the next question.
+#[tokio::test]
+async fn while_somebody_speaks_the_question_goes_on_and_its_skill_waits() {
+    let stretch = skill("stretch", "For a stiff back.", &["neck", "back"], false);
+    let (model, mut stream) = Picks::stream(&["stretch", "back"], &[stretch]);
+    let view = |turn: serde_json::Value| View {
+        world: json!({"signals": {"turn": turn}}),
+        ..awake()
+    };
+    let speaks = view(json!({"line": "line-3", "state": "speaking", "since_us": 119_000_000}));
+    let begun = picked(&mut stream, 120_000_000, &speaks, Fresh::default()).await;
+    assert!(begun.is_empty());
+    assert_eq!(model.asked().len(), 2, "both were asked meanwhile");
+    let over = json!({"line": "line-3", "state": "ended", "since_us": 121_000_000, "words": false});
+    let begun = picked(&mut stream, 121_000_000, &view(over), Fresh::default()).await;
+    assert_eq!(begun[0].step.as_deref(), Some("back"));
+    assert_eq!(model.asked().len(), 2);
 }
