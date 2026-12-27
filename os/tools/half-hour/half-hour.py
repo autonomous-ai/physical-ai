@@ -156,8 +156,10 @@ def count(rows, began):
     if 15 in of:
         row(15, "you call it, and it turns to you", None, f"{len(of[15].moves('done'))} moves done, see the film")
     if 17 in of:
-        ends = [b.get("why") for _, b in of[17].on("act/progress") if b.get("kind") == "move" and b.get("status") == "stopped"]
-        folds = [b.get("stand") for _, b in of[17].on("body/posture")].count("folding")
+        # An act and the drawing it plays each tell the same end. A dance dips the arm (`folding`) and doesn't sit down.
+        ends = [b.get("why") for _, b in of[17].on("act/progress")
+                if b.get("kind") == "move" and b.get("status") == "stopped" and b.get("what") != "move.drawn"]
+        folds = [b.get("stand") for _, b in of[17].on("body/posture")].count("folded")
         row(17, "a hand in its way: stops, and doesn't sit down", ends.count("hand") >= 6 and not folds,
             f"{ends.count('hand')} of 6 ended by a hand, {len(ends) - ends.count('hand')} otherwise, {'it folded' if folds else 'it never folded'}")
     return out
