@@ -386,12 +386,19 @@ impl<M: Mixer> Speaker<M> {
         let Some((name, args)) = crate::setting_asked(args) else {
             return json!({"ok": false, "code": "bad_request", "error": "I can't do that."});
         };
+        // Absolute settings already take a baseline. Steps and mute read their own.
+        let baseline = if name == "volume_to" {
+            self.sound.as_mut().and_then(|volume| volume.level().ok())
+        } else {
+            None
+        };
         let reply = self.named(name, &args, now);
         let before = self
             .sound
             .as_ref()
             .and_then(Volume::measured)
-            .map(|(was, _)| was);
+            .map(|(was, _)| was)
+            .or_else(|| baseline.map(|level| level.volume));
         crate::as_setting(reply, before)
     }
 

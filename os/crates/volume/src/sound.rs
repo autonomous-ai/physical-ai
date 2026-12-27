@@ -166,7 +166,7 @@ impl<M: Mixer> Volume<M> {
             .enabled()
             .then(|| self.evidence.begin(ActionEffectKind::Volume, origin));
         let mut raw = RawEffect::default();
-        if absolute {
+        if absolute && ticket.is_some() {
             let before = self.mixer.diagnostic_get().ok().filter(|raw| *raw <= 100);
             self.evidence.source_known(before.is_some());
             raw.read(before);

@@ -246,6 +246,19 @@ mod tests {
             },
             100,
         ));
+        // An absolute write can say "already" only with a fresh baseline.
+        let dir = tempfile::Builder::new()
+            .prefix("vol")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = pai_bus::Bus::new(dir.path()).unwrap();
+        let reporter = pai_ipc::action_evidence::Reporter::new(
+            &bus,
+            pai_msgs::ActionServer::Actions,
+            &[pai_msgs::ActionCapability::Volume],
+        )
+        .unwrap();
+        sound = sound.map(|volume| volume.reporting(reporter));
         let mut ask = |name: &str, args: Value| call(&mut sound, name, &args);
         assert_eq!(ask("volume_up", json!({}))["result"]["say"], "Louder.");
         let level = |answer: Value| answer["result"]["level"]["volume"].clone();
