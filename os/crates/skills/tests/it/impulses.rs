@@ -1123,6 +1123,87 @@ fn a_persons_ask_starts_a_skills_work_and_the_lamps_own_never_does() {
     assert!(note.contains("think it over"), "{note}");
 }
 
+/// A skill made here has no function of its own: a person starts it by its name or its words, and its
+/// work goes on that ask as well, by an agent or by its script alone. The lamp's own ask never does it.
+#[test]
+fn a_persons_ask_starts_the_work_of_a_skill_made_here() {
+    let dir = tempfile::Builder::new()
+        .prefix("m")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = dir.path();
+    for (name, step) in [
+        (
+            "count-it",
+            "task = { task = \"Count it.\", run = \"scripts/main.py\" }",
+        ),
+        ("say-it", "run = \"scripts/main.py\""),
+    ] {
+        let skill = root.join("skills").join(name);
+        fs::create_dir_all(skill.join("scripts")).unwrap();
+        fs::write(skill.join("scripts/main.py"), "print('3')\n").unwrap();
+        fs::write(
+            skill.join("SKILL.md"),
+            format!("---\nname: {name}\ndescription: Made here.\nmade: here\n---\n"),
+        )
+        .unwrap();
+        fs::write(
+            skill.join("skill.toml"),
+            format!(
+                "asks = [\"please {}\"]\nkind = \"installable\"\nversion = \"1.0.0\"\n\
+                 grants = [\"speak\"]\n[[do]]\n{step}\n",
+                name.replace('-', " ")
+            ),
+        )
+        .unwrap();
+    }
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    command
+        .env("LAMPOS_CONTAINER", "1")
+        .env("PAI_MADE_SKILL_ASKS", "on")
+        .args([
+            "--boot-id".as_ref(),
+            "impulses-test".as_ref(),
+            "--dir".as_ref(),
+            root.join("skills").as_os_str(),
+            "--state-dir".as_ref(),
+            root.as_os_str(),
+            "--bus-root".as_ref(),
+            root.join("bus").as_os_str(),
+            "--actions-socket".as_ref(),
+            root.join("actions.sock").as_os_str(),
+            "--say-socket".as_ref(),
+            root.join("say.sock").as_os_str(),
+        ]);
+    let _running = Running(command.spawn().unwrap());
+    wait_until_started(&bus);
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let ask = |id: &str, priority: &str, skill: &str| loop {
+        let body = json!({"id": id, "cause": "l-1", "skill": skill, "impulse": null,
+            "claim": {"source": "mind", "priority": priority,
+                      "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+                      "until_us": pai_bus::monotonic_us() + 10_000_000},
+            "args": {}});
+        let answer: Result<Value, _> =
+            pai_bus::service::Client::new_private(&bus, "skills/run", "pai_msgs/SkillsRun", "test")
+                .and_then(|mut client| client.call(id, &body, Duration::from_secs(3)));
+        match answer {
+            Ok(answer) if answer["why"] != "busy" => break answer,
+            other => assert!(Instant::now() < deadline, "{other:?}"),
+        }
+        thread::sleep(Duration::from_millis(100));
+    };
+    for (n, skill) in ["count-it", "say-it"].into_iter().enumerate() {
+        let own = ask(&format!("d-{n}-own"), "skill", skill);
+        assert_eq!(own["why"], "needs_owner", "{own}");
+        let persons = ask(&format!("d-{n}-theirs"), "person", skill);
+        assert_eq!(persons["accepted"], true, "{persons}");
+        let next = persons["next"].as_str().expect("what to say");
+        assert!(next.starts_with("You've started this."), "{next}");
+    }
+}
+
 /// The lamp may read its owner the day's calendar at a moment it picks itself (contract 0.326); the
 /// check that they are there, alone, is the read's own. A person's ask for one isn't answered here. One
 /// with its own time (contract 0.358) runs at it, and one without can't be run as if it had.

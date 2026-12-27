@@ -2535,7 +2535,12 @@ impl ImpulseSide {
         // person's ask the mind gave the skill's function (the PM's ruling, 23 Dec: the model
         // decides, by no words of the person's), and on nobody else's. Its hand-over still
         // holds the owner's yes for the folder and its grants, and the day's bounds.
-        let persons = (by_function || at_its_time) && act == ActFor::Person;
+        // One made here has no function: its own name, asked for by a person, is theirs all the same.
+        let by_its_name = !by_function
+            && act == ActFor::Person
+            && (engine.skills().iter())
+                .any(|loaded| loaded.name == skill && loaded.made_here && loaded.tool.is_none());
+        let persons = (by_function || by_its_name || at_its_time) && act == ActFor::Person;
         if run.calls.iter().any(|call| match call {
             Call::ServiceWrite(_) => true,
             Call::ServiceRead(_) => act == ActFor::Person && !at_its_time,
@@ -2567,7 +2572,7 @@ impl ImpulseSide {
             return refuse(why);
         }
         let mut calls = run.calls.clone();
-        bind_task_caller(body, by_function, &mut calls);
+        bind_task_caller(body, by_function || by_its_name, &mut calls);
         leave_out_the_say(body, &mut calls);
         let mut note = None;
         if by_function && act == ActFor::Person {
@@ -2580,6 +2585,8 @@ impl ImpulseSide {
                 })
                 // What is started is always said, so a person can stop it.
                 .or_else(|| (!tasks.is_empty()).then(|| WORK_STARTED.to_owned()));
+        } else if by_its_name && !tasks.is_empty() {
+            note = Some(WORK_STARTED.to_owned());
         }
         if pai_skills::gate::keeps(act, skill, &calls) {
             return refuse(pai_skills::gate::HELD);

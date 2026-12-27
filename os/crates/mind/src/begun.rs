@@ -691,7 +691,9 @@ impl Mind {
         let (offered, catalog, running, (phrases, helps), (listed, pause_clock), search, places) =
             offered.0;
         let settings = rules::settings(&offered);
-        let owner = remembered.person.as_ref().is_some_and(|who| who.owner);
+        // In a private room whoever speaks is taken as the owner, as for reminders and work.
+        let owner =
+            self.senses.private_room() || remembered.person.as_ref().is_some_and(|who| who.owner);
         Read {
             speech: self.senses.speech_settings(),
             aware: self.aware(world.0.as_ref()),
