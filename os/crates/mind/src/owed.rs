@@ -164,6 +164,8 @@ pub(crate) struct Owed {
     /// Its listener addressed the lamp after this reminder rang. A program
     /// can have a line too, and hearing its words says nothing about them.
     spoke_since_ring: bool,
+    /// When it rang, or was first known here as one that had. The ask is made anew each time its words are dropped.
+    rang_us: u64,
     /// All that answer was made knowing, `pai-schedule`'s items.
     told_with: Vec<Value>,
     /// Its words as last given to the voice, and when the ask they were written for began.
@@ -881,6 +883,7 @@ impl Owed {
             had: false,
             told_in: None,
             spoke_since_ring: false,
+            rang_us: clock::now_us(),
             told_with: Vec::new(),
             sent: String::new(),
             sent_whole: true,
@@ -1124,7 +1127,7 @@ impl Owed {
             && here["unwatched"] != true
             && here["nobody_since_us"]
                 .as_u64()
-                .is_some_and(|left| left >= self.request.at_us)
+                .is_some_and(|left| left >= self.rang_us)
             && self.item["person"].as_str().is_none_or(|id| {
                 world["people"]
                     .as_array()
@@ -2042,6 +2045,7 @@ impl Mind {
             && one.item["kind"] == "reminder"
         {
             one.item["rang"] = json!(true);
+            one.rang_us = clock::now_us();
             one.said = false;
             one.anew();
         }
@@ -4991,6 +4995,36 @@ mod tests {
             mind.due(&one(1));
             assert_eq!(acks(&room), 1);
         }
+    }
+
+    /// They came back, and the voice dropped the words once: they are still owed, and offered again.
+    #[tokio::test]
+    async fn words_dropped_after_the_listeners_return_are_offered_again() {
+        let (room, mind, _) = lamp(vec![Turn::says(&["Time to call Ana."])]);
+        room.no_call.store(false, Ordering::SeqCst);
+        room.named_reminders.store(true, Ordering::SeqCst);
+        mind.due(&one(1));
+        let first = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &first).await.said);
+        *room.end.lock().unwrap() = Some((Went::Did, None));
+        *room.heard.lock().unwrap() = Some(0);
+        mind.due(&one(1));
+        *room.end.lock().unwrap() = None;
+        room.unseen.store(true, Ordering::SeqCst);
+        let left = clock::now_us();
+        *room.world.lock().unwrap() = json!({"people":[{"person":ANA}],
+            "here":{"someone":true,"nobody_since_us":left,"since_us":left+1,"unwatched":false}});
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        mind.due(&one(1));
+        let offered = room.asked.lock().unwrap().last().unwrap().clone();
+        assert_ne!(first.id, offered.id);
+        assert!(worded(&mind, &offered).await.said);
+        *room.end.lock().unwrap() = Some((Went::Dropped, Some("outranked")));
+        *room.heard.lock().unwrap() = None;
+        mind.due(&one(1));
+        *room.end.lock().unwrap() = None;
+        mind.due(&one(1));
+        assert_ne!(offered.id, room.asked.lock().unwrap().last().unwrap().id);
     }
 
     #[tokio::test]
