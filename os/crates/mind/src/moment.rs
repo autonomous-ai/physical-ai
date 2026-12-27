@@ -1153,7 +1153,7 @@ impl Mind {
             let mut judged = Box::pin(async move {
                 let until = by.checked_sub(MARGIN).unwrap_or(by);
                 let verdict = match before {
-                    Some(before) => self.left_open(before, &wish, until).await.map(Some),
+                    Some(before) => Ok(Some(self.left_open(before, &wish, until).await)),
                     None => self
                         .may_be_hurt(first.as_deref().unwrap_or_default(), &wish, until)
                         .await
@@ -1623,15 +1623,17 @@ impl Mind {
             let are = self.words_are(&open, &own_words, deadline).await;
             // Judged of the wish: words about something else aren't about that earlier one.
             if are != Words::Another
-                && let Some(earlier) = open.about
+                && let Some(earlier) = open.about(&own_words)
             {
                 let _ = about.set(earlier);
             }
-            Ok(match are {
-                Words::Again => Some(quiet::ASKED_BEFORE),
-                Words::Unknown => Some(quiet::MODEL),
-                Words::New | Words::Another => None,
-            })
+            match are {
+                Words::Again => Ok(Some(quiet::ASKED_BEFORE)),
+                Words::Unknown => Ok(Some(quiet::MODEL)),
+                // It isn't what it said already: a warning waits for no other question.
+                Words::New | Words::Another if open.danger => Err(Warning),
+                Words::New | Words::Another => Ok(None),
+            }
         };
         let unfit = if to != SaidFor::Own {
             None
