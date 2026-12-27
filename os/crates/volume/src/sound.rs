@@ -408,7 +408,7 @@ impl<M: Mixer> Volume<M> {
     }
 
     /// After a start while a ceiling stands: the level it was left at in that time, and not the day's that
-    /// [`Volume::restore_kept`] may have set back already. Muted, it is what an unmute gives.
+    /// [`Volume::restore_kept`] may have set back already, louder or quieter. Muted, it is what an unmute gives.
     pub(crate) fn back_to_the_night(&mut self) -> Result<Level, String> {
         self.observing(ActionOrigin::Automatic, false, |owner| {
             let mut now = owner.read().map_err(|_| UNREAD.to_owned())?;
@@ -417,7 +417,7 @@ impl<M: Mixer> Volume<M> {
                 owner.chosen = owner.waived || night.saturating_add(1) < owner.ceiling();
                 if now == 0 {
                     owner.before_mute = Some(night.max(1));
-                } else if now > night {
+                } else if now != night {
                     now = owner.write(night)?;
                 }
             }

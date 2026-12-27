@@ -1065,6 +1065,32 @@ mod tests {
         assert_eq!(bench.mixer.reads.load(Ordering::SeqCst), reads);
     }
 
+    /// A day of `day`, a night that allows 40, and somebody who asks for `night` in it (Customize's five on #13006, 27 Dec):
+    /// the program begins again, sets back what they left by day, and the night is as loud as they asked, up or down.
+    #[test]
+    fn a_restart_in_the_night_keeps_what_they_asked_for_that_night() {
+        for (day, night) in [(10, 30), (80, 90), (30, 50), (80, 60), (80, 20), (40, 60)] {
+            let mut bench = Bench::new(false);
+            let set_back = |bench: &mut Bench| {
+                let sound = bench.sound.as_mut().unwrap();
+                sound.restore_kept(Kept::Level(day)).unwrap();
+                bench.service.tick(&mut bench.sound).unwrap();
+            };
+            set_back(&mut bench);
+            bench.ask(json!({"op":"caps_put","cap":request("one", WALL)}));
+            (bench.sound.as_mut().unwrap().to_share(night)).unwrap();
+            bench.service.went_over(&mut bench.sound);
+            bench.advance(EVERY_US);
+            bench.service.tick(&mut bench.sound).unwrap();
+            let mut bench = restarted(bench);
+            set_back(&mut bench);
+            let now = |bench: &Bench| bench.mixer.raw.load(Ordering::SeqCst);
+            assert_eq!(now(&bench), night, "day {day}");
+            release(&mut bench);
+            assert_eq!(now(&bench), day, "night {night}");
+        }
+    }
+
     #[test]
     fn explicit_release_with_unknown_time_gives_back_the_day() {
         let mut bench = Bench::new(true);
