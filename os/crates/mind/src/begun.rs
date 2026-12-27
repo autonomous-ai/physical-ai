@@ -15,8 +15,8 @@ use crate::remembered::{Found, Remembered};
 use crate::whose::Several;
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, all_said, app_tools, aware_note,
-    care, clock, early_note, over_note, person_of, prompt_remembering, repair, rules, set_note,
-    sign_in, status, tasks, timed, timers, who_note, work,
+    care, clock, early_note, over_note, person_of, prompt_remembering, remembered, repair, rules,
+    set_note, sign_in, status, tasks, timed, timers, who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -328,12 +328,45 @@ struct Begun {
     judging: Option<Judging>,
 }
 
+/// What memory was asked for a line's words before its talk was begun.
+pub(crate) struct Early {
+    asked: remembered::Asked,
+    /// The newest forget then, and how many calls the answers had made: what memory has is another's after either.
+    forgot_us: u64,
+    calls: u64,
+    /// None once somebody has it.
+    finding: Option<remembered::Finding>,
+}
+
+/// `line` as its talk is begun for it. None while the word behind the greeting may be a real person's name, which goes
+/// only to the judge: whether it is the lamp's, written down wrong, is asked beside this.
+fn to_begin(mut line: Line) -> Option<Line> {
+    use pai_msgs::CalledWhy::{ForMe, Name};
+    if crate::call::address(&line.words).is_some() {
+        match line.why {
+            // Its name was heard: begun with it in that word's place, which is what a yes would send. After a no the
+            // line opens otherwise, and this one isn't taken up ([`Mind::first_of`]).
+            Some(Name) => line.words = crate::call::addressed(&line.words, true).into_owned(),
+            Some(ForMe) => return None,
+            _ => {}
+        }
+    }
+    Some(line)
+}
+
 /// One on its way, or waiting for its line's verdict. Dropped, its call of the model ends.
 pub(crate) struct Beginning {
     line: Line,
     at: Instant,
     around: Around,
     task: JoinHandle<Begun>,
+}
+
+impl Early {
+    /// Whether it is what `asked` would find now.
+    fn is(&self, asked: &remembered::Asked, forgot_us: u64, calls: u64) -> bool {
+        self.asked == *asked && (self.forgot_us, self.calls) == (forgot_us, calls)
+    }
 }
 
 impl Beginning {
@@ -362,22 +395,12 @@ impl Drop for Beginning {
 impl Mind {
     /// Begins the talk for `line` on `runtime`, while somebody is asked whether it was said to the
     /// lamp. Its settled verdict takes it up ([`Self::first_of`]) or lets it go ([`Self::drop_begun`]).
-    pub fn begin(self: &Arc<Self>, mut line: Line, runtime: &tokio::runtime::Handle) {
-        use pai_msgs::CalledWhy::{ForMe, Name};
-        // Whether the word behind the greeting is its name written down wrong is asked beside this. It may be a real
-        // person's, and that goes only to the judge.
-        if crate::call::address(&line.words).is_some() {
-            match line.why {
-                // Its name was heard: begun with it in that word's place, which is what a yes would send. After a no the
-                // line opens otherwise, and this one isn't taken up ([`Self::first_of`]).
-                Some(Name) => line.words = crate::call::addressed(&line.words, true).into_owned(),
-                Some(ForMe) => {
-                    self.drop_begun(&line.line, "awaiting_address");
-                    return;
-                }
-                _ => {}
-            }
-        }
+    pub fn begin(self: &Arc<Self>, line: Line, runtime: &tokio::runtime::Handle) {
+        let id = line.line.clone();
+        let Some(line) = to_begin(line) else {
+            self.drop_begun(&id, "awaiting_address");
+            return;
+        };
         let now = self.senses.speech_settings();
         // Which skills are paused may have to be asked for, and nobody waits here: it is held against once the answer is
         // taken up.
@@ -405,6 +428,45 @@ impl Mind {
                 begun.pop_front();
             }
         }
+    }
+
+    /// Asks memory for `line`, whose words have come and may go on. They stand 0.45 s and more before the pause at
+    /// which its talk is begun, in 27 of 33 drafts, and memory takes 0.31 s (the lamp, 27 Dec). A talk that then asks
+    /// the very same has what was found ([`Self::found_early`]); one that asks anything else asks for itself.
+    pub fn asks_memory_early(&self, line: Line, runtime: &tokio::runtime::Handle) {
+        let Some(line) = to_begin(line).filter(Line::worded) else {
+            return;
+        };
+        let line = line.for_talk(self);
+        let asked = remembered::Asked {
+            words: line.all_words(),
+            person: person_of(&line, self.senses.world().as_ref()),
+            line: line.line,
+            of_a_line: true,
+            days: None,
+        };
+        let (forgot_us, calls) = (self.senses.knows_us(), self.held.calls());
+        if let Ok(mut early) = self.early.lock()
+            && !(early.as_ref()).is_some_and(|early| early.is(&asked, forgot_us, calls))
+        {
+            *early = Some(Early {
+                finding: Some(self.finds(asked.clone(), runtime)),
+                asked,
+                forgot_us,
+                calls,
+            });
+        }
+    }
+
+    /// What memory finds for `asked`, where it was asked for the same as the words came. Once: whoever reads again later
+    /// asks again.
+    pub(crate) fn found_early(&self, asked: &remembered::Asked) -> Option<remembered::Finding> {
+        let (forgot_us, calls) = (self.senses.knows_us(), self.held.calls());
+        let mut early = self.early.lock().ok()?;
+        let early = early.as_mut()?;
+        early
+            .is(asked, forgot_us, calls)
+            .then(|| early.finding.take())?
     }
 
     /// What is around `line` now, as `world` tells it.

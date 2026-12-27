@@ -1213,6 +1213,8 @@ pub struct Mind {
     waiting: std::sync::Mutex<Vec<aloud::Waiting>>,
     /// The talks begun beside the question whether their line was said to the lamp ([`begun`]).
     begun: std::sync::Mutex<std::collections::VecDeque<begun::Beginning>>,
+    /// What memory was asked last for a line's words as they came ([`Mind::asks_memory_early`]).
+    early: std::sync::Mutex<Option<begun::Early>>,
     /// The answer the voice has, until it is over ([`Mind::stands`]).
     on_its_way: std::sync::Mutex<Option<aloud::OnItsWay>>,
     /// Lines kept until their second reading is over.
@@ -1831,6 +1833,7 @@ impl Mind {
             aloud_turn: tokio::sync::Mutex::default(),
             waiting: std::sync::Mutex::default(),
             begun: std::sync::Mutex::default(),
+            early: std::sync::Mutex::default(),
             on_its_way: std::sync::Mutex::default(),
             readings: std::sync::Mutex::default(),
             answering: AtomicU64::new(0),
@@ -5222,7 +5225,6 @@ impl Mind {
         person: Option<String>,
         of_a_line: bool,
     ) -> remembered::Found {
-        let senses = self.senses.clone();
         let asked = remembered::Asked {
             line: line.to_owned(),
             words: words.to_owned(),
@@ -5230,20 +5232,23 @@ impl Mind {
             of_a_line,
             days: None,
         };
-        let so_far = Arc::new(std::sync::Mutex::new(remembered::Found::default()));
-        let came = Arc::clone(&so_far);
-        let asked = tokio::task::spawn_blocking(move || {
-            senses.find(&asked, &|found| {
-                if let Ok(mut so_far) = came.lock() {
-                    *so_far = found;
-                }
-            })
+        let finding = (self.found_early(&asked))
+            .unwrap_or_else(|| self.finds(asked, &tokio::runtime::Handle::current()));
+        finding.within(RECALL_WITHIN).await
+    }
+
+    /// Asks memory, on a thread of `runtime`'s: whoever wants what it finds waits for it.
+    fn finds(
+        &self,
+        asked: remembered::Asked,
+        runtime: &tokio::runtime::Handle,
+    ) -> remembered::Finding {
+        let (senses, (finding, had)) = (self.senses.clone(), remembered::Finding::new());
+        runtime.spawn_blocking(move || {
+            let whole = senses.find(&asked, &|found| had.so_far(found));
+            had.whole(whole);
         });
-        match tokio::time::timeout(RECALL_WITHIN, asked).await {
-            Ok(Ok(found)) => found,
-            // Memory is still at the line's meaning: what its words found has been there a while.
-            _ => so_far.lock().map(|found| found.clone()).unwrap_or_default(),
-        }
+        finding
     }
 }
 

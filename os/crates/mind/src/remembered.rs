@@ -17,6 +17,9 @@ use pai_local_time::{LocalTime, day_of};
 use pai_msgs::memory_asked::{TOLD, TakeBack};
 use pai_msgs::memory_told::{MemoryOfPerson, MemoryToday, MemoryWeek};
 use serde_json::{Value, json};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::sync::watch;
 
 /// The function that thinks back.
 pub const RECALL: &str = "recall";
@@ -244,6 +247,53 @@ pub struct Found {
     pub kept: Vec<(u64, String)>,
     /// How many exchanges the days asked for have besides: more than one answer tells.
     pub not_told: u64,
+}
+
+/// What memory is asked for and hasn't told whole yet.
+pub(crate) struct Finding {
+    so_far: Arc<Mutex<Found>>,
+    whole: watch::Receiver<bool>,
+}
+
+/// Where what it finds goes.
+pub(crate) struct Finds {
+    so_far: Arc<Mutex<Found>>,
+    whole: watch::Sender<bool>,
+}
+
+impl Finding {
+    pub(crate) fn new() -> (Self, Finds) {
+        let so_far = Arc::<Mutex<Found>>::default();
+        let (tell, whole) = watch::channel(false);
+        let finds = Finds {
+            so_far: Arc::clone(&so_far),
+            whole: tell,
+        };
+        (Self { so_far, whole }, finds)
+    }
+
+    /// All of it, waited for no longer than `within`. With memory still at the line's meaning then: what its words
+    /// found, which has been there a while.
+    pub(crate) async fn within(mut self, within: Duration) -> Found {
+        let whole = async { self.whole.wait_for(|whole| *whole).await.is_ok() };
+        let _ = tokio::time::timeout(within, whole).await;
+        (self.so_far.lock())
+            .map(|found| found.clone())
+            .unwrap_or_default()
+    }
+}
+
+impl Finds {
+    pub(crate) fn so_far(&self, found: Found) {
+        if let Ok(mut so_far) = self.so_far.lock() {
+            *so_far = found;
+        }
+    }
+
+    pub(crate) fn whole(self, found: Found) {
+        self.so_far(found);
+        self.whole.send_replace(true);
+    }
 }
 
 /// Why nothing came of a [`RECALL`], as the model is told it.

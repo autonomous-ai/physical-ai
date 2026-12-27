@@ -475,7 +475,7 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
 
 | What | Time |
 |---|---|
-| Memory's recall on the answer's path | at most 400 ms (the bus call 350 ms), then answered without it |
+| Memory's recall on the answer's path | none where it was asked as the words came and is done; else at most 400 ms (the bus call 350 ms), then answered without it |
 | The model's first piece | at most 8 s, the request included (a ceiling: the target is a first word at about 2 s, decision 7) |
 | Each later piece | at most 10 s |
 | An actor's answer to an ask | at most 1.5 s |
@@ -502,6 +502,12 @@ each that ended so by its question, without anybody's words.
 A second journal line, `reads for <the line's id>`, says how long each read before the first ask took:
 the world view, the time, memory's recall, the settings, the lamp's own lines and what was learned about whoever speaks. They run at once,
 so the slowest one is the wait. It holds times only, never what was read.
+
+**Memory is asked as the words come, not at the pause** (`Mind::asks_memory_early`). Its search takes 0.31 s, and the talk is
+begun once somebody has been quiet for 0.45 s, by when the same words have mostly stood that long (27 of 33 drafts, the lamp,
+27 Dec). So each new wording of an open line that may be for the lamp is asked for at once, and the talk begun with the very
+same question (line, words, person) has what was found, once. After a forget, after a deed of the lamp's, or with one word
+more it asks anew, as it does for a line whose words all come at its end.
 
 `memory for <the line's id>` parts memory's own: when what the line's words find was there, and when
 the second answer was, which has what its meaning finds too, or that it wasn't in time and the talk went on

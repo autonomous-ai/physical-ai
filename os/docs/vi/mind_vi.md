@@ -336,7 +336,7 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
 
 | Cái gì | Thời gian |
 |---|---|
-| Gợi lại của bộ nhớ trên đường trả lời | tối đa 400 ms (lời gọi bus 350 ms), quá thì trả lời không có nó |
+| Gợi lại của bộ nhớ trên đường trả lời | không phải chờ khi bộ nhớ đã được hỏi ngay lúc lời đến và đã tìm xong; nếu không thì tối đa 400 ms (lời gọi bus 350 ms), quá thì trả lời không có nó |
 | Mảnh đầu tiên của mô hình | tối đa 8 s, kể cả yêu cầu (mức trần: mục tiêu là lời đầu khoảng 2 s, quyết định 7) |
 | Mỗi mảnh sau | tối đa 10 s |
 | Bên hành động trả lời một yêu cầu | tối đa 1,5 s |
@@ -347,6 +347,12 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
 | Câu trả lời của dòng suy nghĩ cho lời một người bắt đầu | trong 8 s, ở một quãng ngắt khi trong phòng có người nói. Câu mà giọng nói chưa có lúc nào để nói thì được xin lại, đúng nguyên văn, cho đến khi có người nghe: nó thôi khi có lời mới hơn nói với đèn, khi có người bảo dừng, tắt tiếng hoặc bảo quên, khi không còn ai ở đó, hoặc khi có mặt người mà lúc viết câu ấy chưa ở đó (trong phòng riêng thì vẫn giữ). Trong lúc ấy đèn vẫn được xin nói điều khác |
 | Kết nối mô hình | một kết nối HTTP/2, dùng chung cho cuộc nói chuyện và các câu hỏi bên cạnh nó (HTTP/1.1 khi dịch vụ không có loại khác); bỏ đi để mở cái mới khi một lần hỏi trên đó thất bại hoặc không có trả lời; khi đang chờ câu trả lời mà 1 s không có gì đến, ping của HTTP/2 hỏi xem nó còn đó không, và nếu 2 s không có đáp lại thì coi như đã mất: lần hỏi chưa được trả lời được gửi lại một lần trên kết nối mới; đọc đến hết sau `[DONE]` (tối đa 2 s) để được giữ lại; mở lại trước một câu khi góc nhìn thế giới cho thấy có người vừa đến, một cuộc nói chuyện đang mở hoặc một câu đang được nói (từ lời đầu tiên, như giọng nói làm), sau 20 s nhàn rỗi |
 | Một yêu cầu ở cửa chat | trọn vẹn trong 5 s, phần đầu tối đa 16 KiB, thân tối đa 256 KiB |
+
+**Bộ nhớ được hỏi ngay khi lời đến, không đợi đến chỗ ngừng** (`Mind::asks_memory_early`). Một lần tìm mất 0,31 s, còn câu trả lời
+được bắt đầu khi người nói đã im 0,45 s, mà đến lúc đó chính những lời ấy thường đã có từ chừng ấy lâu (27 trên 33 lần, trên đèn,
+27/12). Vì vậy mỗi cách viết mới của một câu còn mở và có thể dành cho đèn được hỏi ngay, và câu trả lời bắt đầu với đúng câu hỏi ấy
+(câu, lời, người) nhận điều đã tìm được, một lần. Sau một lần quên, sau một việc đèn đã làm, hoặc thêm một từ thì nó hỏi lại,
+cũng như với câu mà mọi lời chỉ đến ở cuối.
 
 Dòng nhật ký của mỗi câu cho biết nó kết thúc thế nào, lời đầu đi lúc nào và kết thúc lúc nào, tính
 bằng ms.

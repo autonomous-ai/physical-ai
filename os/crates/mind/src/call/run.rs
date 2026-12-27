@@ -1014,6 +1014,16 @@ pub fn serve(
                         heard.sounds = sounds;
                         Some(heard.room(&world))
                     });
+                    // Memory is asked for the words as they come: the talk begun at the pause has what it found.
+                    if !line.r#final
+                        && !line.since_name
+                        && let Some((asking, mind)) =
+                            asking.and_then(|asking| Some((asking, asking.talk.as_ref()?)))
+                        && let Some(yes) = call.if_for_me(&line.line, now_us)
+                        && let Some(talk) = aloud::line_of(as_seen(bus, line.clone()), &yes)
+                    {
+                        mind.asks_memory_early(talk, &asking.runtime);
+                    }
                     // Why a near hearing called or didn't: how its words open, by
                     // kind, never which words (hear-m2, #12464, 24 Dec: 0.899 and
                     // 0.843 didn't, and nothing told why).

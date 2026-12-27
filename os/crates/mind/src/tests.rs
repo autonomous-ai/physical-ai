@@ -23954,6 +23954,66 @@ async fn a_talk_begun_beside_the_question_waits_for_the_yes_and_is_the_answer() 
     assert_eq!(stage.said.lock().unwrap()[0].1, "On the shelf. ");
 }
 
+/// Memory asked for the words as they came: what it was asked, and whether it has forgotten something since.
+struct AsTheyCome(Mutex<Vec<String>>, AtomicU64);
+
+impl Senses for AsTheyCome {
+    fn world(&self) -> Option<Value> {
+        Some(standing())
+    }
+    fn recall(&self, _: &str, words: &str) -> Vec<String> {
+        let mut asked = self.0.lock().unwrap();
+        asked.push(words.to_owned());
+        vec![format!("kept: found {} for \"{words}\"", asked.len())]
+    }
+    fn forgot_us(&self) -> u64 {
+        self.1.load(Ordering::SeqCst)
+    }
+}
+
+/// Memory is asked for the words as they come, and the talk begun at the pause has what it found: asked once, however
+/// often the same words come. With other words, once something was forgotten, or read a second time, it is asked anew.
+#[tokio::test]
+async fn the_talk_begun_at_the_pause_has_what_memory_found_as_the_words_came() {
+    const KEYS: &str = "where are my keys?";
+    for (came, forgets, asked) in [
+        (vec![], false, vec![KEYS]),
+        (vec![KEYS, KEYS], false, vec![KEYS]),
+        (vec!["where are", KEYS], false, vec!["where are", KEYS]),
+        (vec!["where are"], false, vec!["where are", KEYS]),
+        (vec![KEYS], true, vec![KEYS, KEYS]),
+        // No word of it yet.
+        (vec![" "], false, vec![KEYS]),
+    ] {
+        let senses = Arc::new(AsTheyCome(Mutex::default(), AtomicU64::new(0)));
+        let model = Scripted::new(vec![Turn::says(&["On the shelf."])]);
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), senses.clone(), kept, Stage::none());
+        let here = tokio::runtime::Handle::current();
+        let line = said_ago("h-1.2-3", KEYS, 1);
+        for words in &came {
+            let so_far = Line {
+                words: (*words).to_owned(),
+                ..line.clone()
+            };
+            mind.asks_memory_early(so_far, &here);
+            // Each ask is a thread's own: one after the other here, to tell them apart.
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        senses.1.store(u64::from(forgets), Ordering::SeqCst);
+        mind.begin(line, &here);
+        asked_times(&model, 1).await;
+        assert_eq!(*senses.0.lock().unwrap(), asked, "{came:?}");
+        let found = format!("kept: found {} for \"{KEYS}\"", asked.len());
+        let told = &model.asked()[0].system;
+        assert!(told.contains(&found), "{came:?}: {told}");
+        // Whoever reads again asks again.
+        let again = mind.recall("h-1.2-3", KEYS, None, true).await;
+        assert_eq!(senses.0.lock().unwrap().len(), asked.len() + 1);
+        assert!(again.lines[0].contains(&format!("found {} ", asked.len() + 1)));
+    }
+}
+
 /// The second reading writes the same words another way: the talk begun by the first is the answer.
 /// Of other words, or the same as a question, the model is asked whether they ask the same, and beside
 /// it the line is asked anew.
