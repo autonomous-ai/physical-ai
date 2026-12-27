@@ -6,6 +6,7 @@
 //! for its talk, and nothing else differs.
 
 use crate::moment::LineEnd;
+use crate::more_said::Does;
 use crate::{
     BEGINS_WITHIN, Decision, Heard, Line, Mind, SPOKEN_CHARS, WordMarks, clock, new_id, quiet,
 };
@@ -605,9 +606,10 @@ impl Mind {
     }
 
     /// Answers `line` as [`Self::hear`] does, its words said as they are written. One begun after
-    /// the line answered now ends that answer, and is told of what then still has none; an older one
+    /// the line answered now ends that answer, if it changes what that one is for ([`crate::more_said`]), and is told
+    /// of what then still has none; else it is answered after it, or needs no answer. An older one
     /// waits until the newer has been answered, and never cuts it. None when the line has its answer
-    /// already, went beside a newer one, or was ended by a stop.
+    /// already, went beside a newer one, needs none, or was ended by a stop.
     pub async fn hear_aloud(&self, line: Line) -> Option<Heard> {
         if self.has_begun(&line.line) {
             eprintln!("pai-mind: line {}: answered already", line.line);
@@ -622,13 +624,21 @@ impl Mind {
             self.care_turn(&line);
         }
         self.line_is(&id, LineEnd::Answering);
+        // A program's note is nobody's word: it waits for the end of what is being said.
+        let newer = || !note && start_us > self.newest_start_us();
+        let beside = newer().then(|| self.beside_the_answer(&line)).flatten();
         self.wait_for_an_answer([Waiting {
             line,
             at_us: clock::now_us(),
             decided: false,
         }]);
-        // A program's note is nobody's word: it waits for the end of what is being said.
-        if !note && start_us > self.newest_start_us() {
+        let does = match beside {
+            Some(ask) => self.what_it_does(&id, ask).await,
+            None => Does::Changes,
+        };
+        if does != Does::Changes {
+            self.lets_it_go_on(&id);
+        } else if newer() {
             self.newest.fetch_add(1, Ordering::SeqCst);
             self.turned.notify_waiters();
         }
@@ -636,6 +646,14 @@ impl Mind {
             let turn = self.aloud_turn.lock().await;
             self.let_go_of_the_waiting(&[]).await;
             if !self.waits(&id) {
+                return None;
+            }
+            // What was asked before it has its answer, heard to its end, and it asked for none.
+            if does == Does::Nothing && !self.was_cut() {
+                self.answered(std::slice::from_ref(&id));
+                self.line_is(&id, LineEnd::Answered);
+                self.nothing_to_say(&id).await;
+                self.decides_nothing(&id, quiet::WENT_ON);
                 return None;
             }
             // The voice's turn for a note is over as a newer line begins: who asked for it is told
@@ -965,6 +983,7 @@ impl Mind {
     async fn answer_as(&self, line: Line, lines: &[String], oldest: &Line) -> (Heard, bool) {
         let _speaking = Counted::begin(&self.aloud);
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
+        self.is_under_way(turn, &line);
         let id = new_id("d");
         let answers = line.line.clone();
         let said_us = line.said_us();
@@ -989,6 +1008,7 @@ impl Mind {
             care: line.care,
             to_them: care,
             lines,
+            start_us,
             marks: marks.clone(),
         };
         let (heard, ()) = tokio::join!(
@@ -1030,6 +1050,7 @@ impl Mind {
                 self.sleep_after(&answers, whole, newest).await;
             }
         );
+        self.no_longer_under_way(turn);
         if care {
             self.still_here(&answers, start_us);
         }
@@ -1425,9 +1446,10 @@ impl Mind {
         };
         // The voice found no moment for it: somebody else's line was open all the time. Nothing has made it wrong,
         // so it is said once they are done. Lost without a word, it was 12 of 171 answers (26 Dec, #12992).
+        // So is one let go for a newer line, once that is known to leave it as it was.
         if matches!(went, Some((Went::Dropped, _)))
             && on()
-            && self.ran_out(&first).await
+            && (self.ran_out(&first).await || self.goes_on_after_all(talk, on).await)
             && self.still_good(left.made.as_ref()).await
         {
             self.no_moment.store(true, Ordering::SeqCst);
@@ -1460,6 +1482,17 @@ impl Mind {
             Some((_, heard)) => Said::Cut(heard),
             None => Said::Cut(None),
         })
+    }
+
+    /// Whether the newer line that had the voice let go of `talk`, before any of it was heard, leaves it as it was: waited
+    /// for while that isn't known, as its acts are ([`crate::NEWER_LINE_WAIT_MOST`]).
+    async fn goes_on_after_all(&self, talk: &Talk<'_>, on: &impl Fn() -> bool) -> bool {
+        let by = Instant::now() + crate::NEWER_LINE_WAIT_MOST;
+        while on() && Instant::now() < by && self.newer_line_to_come(talk.answers, talk.start_us) {
+            let _ = tokio::time::timeout(LOOK_EVERY, self.turned.notified()).await;
+        }
+        let newest = self.senses.voice_line();
+        on() && newest.is_some_and(|(turn, _)| self.has_let_it_go_on(&turn.line))
     }
 
     /// Whether the voice had the words asked as `ask` and no moment to begin them.
@@ -1582,6 +1615,7 @@ impl Mind {
             care: false,
             to_them: false,
             lines,
+            start_us: 0,
             marks: None,
         };
         let piece = TalkPiece {
@@ -1684,6 +1718,7 @@ impl Mind {
             care: false,
             to_them: false,
             lines: &[],
+            start_us: 0,
             marks: None,
         };
         let piece = TalkPiece {
@@ -1820,8 +1855,9 @@ struct Talk<'a> {
     care: bool,
     /// It answers somebody's words of need, and is no note.
     to_them: bool,
-    /// Every line it answers.
+    /// Every line it answers, and when the newest of them began.
     lines: &'a [String],
+    start_us: u64,
     marks: Option<WordMarks>,
 }
 

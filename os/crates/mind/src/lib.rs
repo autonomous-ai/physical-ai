@@ -37,6 +37,7 @@ pub mod looked;
 pub mod marks;
 pub mod model;
 pub mod moment;
+mod more_said;
 pub mod now;
 pub mod old_monitor;
 pub mod outcomes;
@@ -697,6 +698,8 @@ pub mod quiet {
     pub const SHUT: &str = "shut";
     /// So did a forget.
     pub const FORGOTTEN: &str = "forgotten";
+    /// It asked nothing, and the answer under way went on ([`crate::more_said`]).
+    pub const WENT_ON: &str = "went_on";
 }
 
 /// One line said lately, by the lamp or to it, as the talker is told it.
@@ -1249,6 +1252,11 @@ pub struct Mind {
     record: std::sync::OnceLock<pai_ipc::day_record::DayRecord>,
     /// The model for a question that may think first ([`Self::thinks_first_with`]).
     thinks_first: std::sync::OnceLock<Arc<dyn Model>>,
+    /// The model asked what a newer line does to the answer under way ([`more_said`]), that answer, and the newest
+    /// lines that let it go on.
+    more_said: std::sync::OnceLock<Arc<dyn Model>>,
+    under_way: std::sync::Mutex<Option<more_said::UnderWay>>,
+    let_go_on: std::sync::Mutex<std::collections::VecDeque<String>>,
     /// When words the record may not have were last said here, or words told from them, on the
     /// mind's clock, and why it may not ([`Self::withheld`]).
     withheld_us: std::sync::Mutex<Option<(u64, Withheld)>>,
@@ -1812,6 +1820,9 @@ impl Mind {
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
             thinks_first: std::sync::OnceLock::new(),
+            more_said: std::sync::OnceLock::new(),
+            under_way: std::sync::Mutex::default(),
+            let_go_on: std::sync::Mutex::default(),
             withheld_us: std::sync::Mutex::default(),
             untold: std::sync::Mutex::default(),
             which: std::sync::Mutex::default(),
@@ -3147,24 +3158,22 @@ impl Mind {
         });
     }
 
+    /// Whether the voice has a line newer than `line`, handed over at `heard_us`, that may yet have words for the lamp
+    /// ([`newer_line_pending`]): not one that is known to leave the answer as it was.
+    fn newer_line_to_come(&self, line: &str, heard_us: u64) -> bool {
+        let newer = self.senses.voice_line();
+        let newer = newer.filter(|(turn, _)| !self.has_let_it_go_on(&turn.line));
+        let to = (newer.as_ref()).and_then(|(turn, _)| self.said_to_by_now(&turn.line));
+        newer_line_pending(newer.as_ref(), to, line, heard_us, clock::now_us())
+    }
+
     /// Waits while the voice has a line newer than `line` that may yet have words for the lamp
     /// ([`newer_line_pending`]), and not once a newer line reached the mind or the voice let this
     /// answer go, nor past [`NEWER_LINE_WAIT_MOST`].
     async fn wait_on_newer_lines(&self, turn: u64, line: &Line, answer: &Answer) {
         let began = std::time::Instant::now();
         let mut said = false;
-        let pending = || {
-            let newer = self.senses.voice_line();
-            let said_to =
-                |(turn, _): &(pai_msgs::HearingTurn, bool)| self.said_to_by_now(&turn.line);
-            newer_line_pending(
-                newer.as_ref(),
-                newer.as_ref().and_then(said_to),
-                &line.line,
-                line.start_us,
-                clock::now_us(),
-            )
-        };
+        let pending = || self.newer_line_to_come(&line.line, line.start_us);
         while self.newest.load(Ordering::SeqCst) == turn
             && !answer.out.is_closed()
             && began.elapsed() < NEWER_LINE_WAIT_MOST
