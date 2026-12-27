@@ -25654,6 +25654,7 @@ async fn an_occasion_one_of_two_asked_for_is_theirs() {
                     open: true,
                     why: Some(pai_msgs::CalledWhy::Name),
                 },
+                ended_us: None,
                 start_us: clock::now_us(),
                 ended_us: None,
                 early: false,
@@ -27171,7 +27172,6 @@ async fn a_yes_to_a_skill_that_waited_starts_nothing() {
         let mut asked = crate::skill_yes::asked("photo-booth", &of, ANA, "t-9");
         asked.question = "The skill photo-booth uses the camera. May it?".into();
         mind.asked_first.lock().unwrap().push(asked);
-        mind.skill_files("photo-booth", Some(files.clone()));
         hear(&mind, from("7", "Fine by me.")).await;
         let asked = stage.asked();
         let said: Vec<_> = (asked.iter().map(|(_, _, body)| body))
@@ -27215,7 +27215,6 @@ async fn a_skill_put_off_or_given_a_condition_gets_neither_a_grant_nor_a_refusal
         let mut asked = crate::skill_yes::asked("photo-booth", &of, ANA, "t-9");
         asked.question = "The skill photo-booth uses the camera. May it?".into();
         mind.asked_first.lock().unwrap().push(asked);
-        mind.skill_files("photo-booth", Some(files.clone()));
         hear(&mind, from("7", words)).await;
         assert!(mind.asked_first.lock().unwrap().is_empty(), "{words}");
         hear(&mind, from("8", "Yes.")).await;
@@ -27841,6 +27840,7 @@ async fn a_yes_is_to_the_question_they_were_asked_last() {
             while_last: false,
             line: "l-0".into(),
             at_us: ago(30),
+            skill_files: None,
             first_us: ago(30),
             said: true,
             partial: false,
@@ -28380,4 +28380,73 @@ async fn a_skills_line_is_weighed_as_the_lamps_own_remark_is() {
         assert!(stage.said.lock().unwrap().is_empty(), "{what}");
         assert_eq!(model.asked().len(), if talk { 2 } else { 0 }, "{what}");
     }
+}
+
+#[test]
+fn a_second_question_on_the_same_tick_cannot_read_the_first_jobs_words() {
+    use crate::owed::{question, work_call};
+    for op in ["word", "told"] {
+        let first = work_call(op, 7, 5, 101);
+        assert_ne!(first, work_call(op, 8, 5, 101));
+        assert_ne!(first, work_call(op, 7, 6, 101));
+    }
+    let first = json!({"id":7,"data":{"ask":"Mail Ben?","say":["ben@example.test"]}});
+    let stage = Stage::default().answering(acts::WORK_WORD, Ok(first));
+    assert!(question(&stage, 8, 5).is_none());
+}
+
+/// Asked about a skill twice, first by the lamp itself and then as they asked for it, their one yes
+/// answers both. A later "No, stop it" is no answer to the first.
+#[tokio::test]
+async fn one_yes_answers_both_questions_about_a_skill() {
+    const BOOTH: &str = "photo_booth";
+    let files = "ab".repeat(32);
+    let needs = json!({"stands": "waiting", "sha256": files, "may": ["uses the camera"]});
+    let turns = vec![
+        Turn::says(&[]).calling(BOOTH, json!({})),
+        Turn::says(&["other"]),
+        Turn::says(&["It uses the camera. May it? "]),
+        Turn::says(&["Okay."]),
+        Turn::says(&["yes"]),
+        Turn::says(&["no"]),
+        Turn::says(&["Smile!"]),
+    ];
+    let stage = Stage {
+        skills: json!({"tools": [{"name": BOOTH, "description": "Takes a photo."}],
+            "skills": {BOOTH: "photo-booth"}}),
+        ..Stage::default()
+    };
+    let stage = stage
+        .answering(acts::SKILL_YES, Ok(needs.clone()))
+        .answering(acts::CHECK_OWNER, Ok(json!({"owner": true})))
+        .answering(SKILLS_RUN, Ok(json!({"accepted": true})))
+        .ending(SKILLS_RUN, Duration::from_millis(5), Went::Did, None);
+    let (mind, _, _, stage) = remembering(turns, stage);
+    let of: pai_msgs::SkillNeeds = serde_json::from_value(needs).unwrap();
+    let mut asked = crate::skill_yes::asked("photo-booth", &of, ANA, "t-9");
+    asked.question = "The skill photo-booth uses the camera. May it?".into();
+    mind.asked_first.lock().unwrap().push(asked);
+    for (n, words) in ["Take a photo of us.", "Yes, that's fine."]
+        .iter()
+        .enumerate()
+    {
+        hear(
+            &mind,
+            Line {
+                line: format!("l-{n}"),
+                ..from("7", words)
+            },
+        )
+        .await;
+    }
+    let runs = stage
+        .asked()
+        .iter()
+        .filter(|(s, ..)| *s == SKILLS_RUN.name)
+        .count();
+    assert_eq!(runs, 1, "it started with their yes");
+    assert!(
+        mind.asked_first.lock().unwrap().is_empty(),
+        "answered, and still open"
+    );
 }
