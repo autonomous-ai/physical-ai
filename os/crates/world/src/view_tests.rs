@@ -7930,6 +7930,45 @@ fn the_face_that_asked_stays_with_the_job_until_forgotten() {
     );
 }
 
+/// A line that comes later can tell better whose voice an earlier one was (contract 0.512): its entry says so, and so does the
+/// work it gave. The line read again, with the number it had as it was said, changes that no more.
+#[test]
+fn whose_voice_a_line_was_is_told_better_by_a_later_one() {
+    let mut run = Replay::new();
+    let said = |id: &str, s: u64, voice: Option<u64>| {
+        let mut line = over(id, Some("Write a mail to Tom."), T0 + s * S);
+        line["sound"] = json!({"for_ms": 1700, "voice": voice});
+        line
+    };
+    let first = said("l-1", 1, Some(7));
+    run.feed(Input::HearingLine, "hear", T0 + S, first);
+    let work = json!({"store_id":"a".repeat(32), "tasks":[
+        {"id":1,"status":"started","line_us": T0 + S,"cause":"l-1","goal":"Write to Tom"}]});
+    run.feed(Input::Work, "tasks", T0 + S, work);
+    let told = |run: &mut Replay, at: u64| {
+        let happened = run.world.view(at, false).happened.unwrap();
+        let heard = happened.entries.iter().find_map(|told| {
+            let its = told.r#ref.as_deref() == Some("l-1");
+            told.heard.as_ref().filter(|_| its)
+        });
+        let voice = heard.unwrap().sound.unwrap().voice;
+        (voice, happened.task_voices.get("l-1").copied())
+    };
+    assert_eq!(told(&mut run, T0 + S), (Some(7), Some(7)));
+    let mut later = said("l-2", 2, Some(9));
+    later["voices"] = json!([{"of": "l-1", "voice": 9}, {"of": "l-0", "voice": 9}]);
+    run.feed(Input::HearingLine, "hear", T0 + 2 * S, later);
+    assert_eq!(told(&mut run, T0 + 2 * S), (Some(9), Some(9)));
+    let mut again = said("l-1", 1, Some(7));
+    again["again"] = json!("better");
+    run.feed(Input::HearingLine, "hear", T0 + 3 * S, again);
+    assert_eq!(told(&mut run, T0 + 3 * S), (Some(9), Some(9)));
+    let mut later = said("l-3", 4, None);
+    later["voices"] = json!([{"of": "l-1"}]);
+    run.feed(Input::HearingLine, "hear", T0 + 4 * S, later);
+    assert_eq!(told(&mut run, T0 + 4 * S), (None, None), "like nobody's");
+}
+
 /// Nobody was in view as they gave the work: whose voice it was stays with it, also once the line itself is long gone.
 #[test]
 fn the_voice_that_asked_stays_with_the_job_until_forgotten() {

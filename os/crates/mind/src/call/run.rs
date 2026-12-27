@@ -380,6 +380,7 @@ fn as_said(word: &HearingWord) -> HearingLine {
         words_before_name: false,
         since_name: false,
         another_voice: false,
+        voices: Vec::new(),
         person_sure: None,
         sound: None,
         opened: None,

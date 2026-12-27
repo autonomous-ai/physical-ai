@@ -1971,6 +1971,9 @@ impl World {
             let list = &mut self.grown.happened;
             list.heard(line, unseen, face_n, person, at_us);
         }
+        for known in &line.voices {
+            self.grown.happened.voice_is(&known.of, known.voice);
+        }
     }
 
     /// The numbers of the faces that were in view while `line` was said and didn't say it, where it is known that nobody there

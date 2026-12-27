@@ -211,7 +211,7 @@ impl List {
         at_us: u64,
     ) {
         let known = self.line(&line.line);
-        known.voice = known.voice.or(line.sound.and_then(|sound| sound.voice));
+        let voice = known.voice;
         if known.heard_us.is_some() {
             // Coming is a repeat of the first words and NotRead found no replacement.
             if matches!(line.again, Some(ReadAgain::Better | ReadAgain::None)) {
@@ -224,6 +224,10 @@ impl List {
                         heard.words.clone_from(&line.words);
                         heard.words_unknown = line.words_unknown;
                         heard.sound = line.sound.or(heard.sound);
+                        // It is read again, and whose voice it is may be known better since the first time (`voices`).
+                        if let Some(sound) = &mut heard.sound {
+                            sound.voice = voice;
+                        }
                         heard.care |= line.care;
                     }
                     if line.care
@@ -237,6 +241,7 @@ impl List {
             return;
         }
         known.heard_us = Some(at_us);
+        known.voice = line.sound.and_then(|sound| sound.voice);
         known.care = line.care;
         let said_to = known.said_to;
         let heard = HappenedLine {
@@ -265,6 +270,26 @@ impl List {
                 Some(line.line.clone()),
             )
         });
+    }
+
+    /// Whose voice `line` is, by all that has been heard since it was said (contract 0.512): its entry says so from now on, and
+    /// so does the work it gave.
+    pub(crate) fn voice_is(&mut self, line: &str, voice: Option<u64>) {
+        if let Some(known) = self.lines.iter_mut().find(|known| known.id == line) {
+            known.voice = voice;
+        }
+        for told in self.entries.iter_mut().chain(&mut self.new) {
+            if told.r#ref.as_deref() == Some(line)
+                && let Some(sound) = told.heard.as_mut().and_then(|heard| heard.sound.as_mut())
+            {
+                sound.voice = voice;
+            }
+        }
+        if self.task_voices.remove(line).is_some()
+            && let Some(voice) = voice
+        {
+            self.task_voices.insert(line.to_owned(), voice);
+        }
     }
 
     /// The number of the voice that said `line`.
