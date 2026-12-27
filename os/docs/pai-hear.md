@@ -68,7 +68,7 @@ acts on those; only the comparison reads them.
    message, of which Parakeet kept 0.12 s: "Hey Lamp" was lost, and no answer ever reached the end.
    If nobody speaks after that, these are the line's words, and nothing is asked for a second time.
 4. **It ends** when the mind says the person has finished. When it says they haven't, no quiet ends the line, however
-   long. While it says that it is asking (`asked`, [contract 0.377](contract/0.377.md)), the line waits for the
+   long (but for words that the line won't have, below). While it says that it is asking (`asked`, [contract 0.377](contract/0.377.md)), the line waits for the
    answer: a model that takes a moment cuts nobody off. While it has said nothing at all, the line stays open for as long
    as it does at most by its sound (1.5 s). With no words, no mind, or a mind that can't say, how it sounded decides: Smart Turn, or the quiet alone.
    Whether there is a mind to ask, `pai-hear` sees by who reads its lines. Beside the old voice nobody does.
@@ -106,6 +106,19 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
    placed words before the call. The call's own greeting is none of them, however slowly it is said, and the name counts from its first sign (`hearing`), not from where the ear was sure. A later transcript can establish that fact too.
 4. **What goes on** is told as `goes_on` until it ends. An answer doesn't wait for it. Quiet of that voice
    counts only from the lamp's own last sound on: the canceller takes a softer one out with the lamp's.
+
+**A "middle" about words that the line won't have.** The lines of a talk are heard twice at the same time: in pieces, asked at each
+pause, for whoever needs words there, and in one piece, asked once at the end, whose words are the line's if they went on after a
+pause. A noise can have a word in the pieces and none in one piece. Then the judge may say "in the middle" again and again of
+words that will be gone (13 times in 7 s on the lamp, 27 Dec, and an answer stood still for it). So after its "no" the line is
+held no longer once the reading in one piece has listened up to their last speech and never had a word, not even one that went
+again: how it sounded decides, as where there are no words. A reader that isn't there yet says nothing of it, and the line is held
+as before. So is a line that is called, also if the call is known only after that: its words are the whole reading's. A room's lines are heard once, so there it is as it was.
+
+**Whose voice it is takes a moment to say,** and they speak on meanwhile. So a comparison goes to the mind with the words it was
+made in (`name_in_line.after_words`, [contract 0.495](contract/0.495.md)), and the mind tells its model that nobody knows yet whose voice the words after those
+are in. Said of "the latest voice", it made a radio's or a guest's first word behind the caller's the caller's own. An answer about
+a call before this one counts for nothing.
 
 **A voice that begins only after the call** is not there to be known as the name is heard. The words show it: at each pause
 the mind says whether they have finished, and also when somebody else has spoken on after them (`others_follow`, contract

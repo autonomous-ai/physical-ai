@@ -144,10 +144,11 @@ impl Client {
         })
     }
 
-    pub fn replace(&self, skills: &[Skill]) -> Result<(), String> {
+    /// The limits of `skills`, but of none that somebody turned off, for good or until tomorrow, as `stopped` says of its name.
+    pub fn replace(&self, skills: &[Skill], stopped: impl Fn(&str) -> bool) -> Result<(), String> {
         let definitions = skills
             .iter()
-            .filter(|skill| skill.enabled)
+            .filter(|skill| skill.enabled && !stopped(&skill.name))
             .filter_map(|skill| {
                 skill.limits.as_ref().map(|limits| {
                     if let Some(why) = skill.permissions.refuses_output_limits() {
@@ -387,7 +388,7 @@ mod tests {
     fn rejected_batches_preserve_the_accepted_definitions_and_generation() {
         let client = Client(Arc::default());
         let mut skill = capped_skill();
-        client.replace(&[skill.clone()]).unwrap();
+        client.replace(&[skill.clone()], |_| false).unwrap();
         let accepted = client.0.lock().unwrap().pending.clone();
         let generation = Arc::clone(&client.0.lock().unwrap().generation);
         assert_eq!(accepted, Some(vec![definition("skill-routine")]));
@@ -396,7 +397,7 @@ mod tests {
         refused.permissions.output_limits = false;
         assert!(
             client
-                .replace(&[skill.clone(), refused])
+                .replace(&[skill.clone(), refused], |_| false)
                 .unwrap_err()
                 .contains("output_limits = true")
         );
@@ -407,7 +408,12 @@ mod tests {
                 skill
             })
             .collect::<Vec<_>>();
-        assert!(client.replace(&too_many).unwrap_err().contains("eight"));
+        assert!(
+            client
+                .replace(&too_many, |_| false)
+                .unwrap_err()
+                .contains("eight")
+        );
         {
             let latest = client.0.lock().unwrap();
             assert_eq!(latest.pending, accepted);
@@ -419,7 +425,7 @@ mod tests {
         // old grant has been revoked; the worker can clean up its token.
         skill.enabled = false;
         skill.permissions.output_limits = false;
-        client.replace(&[skill]).unwrap();
+        client.replace(&[skill], |_| false).unwrap();
         assert_eq!(client.0.lock().unwrap().pending, Some(vec![]));
         assert_eq!(
             batch.fence.acquire().err().unwrap().kind(),
@@ -607,7 +613,7 @@ mod tests {
                 answer(body)
             });
             let client = Client(Arc::default());
-            client.replace(&before).unwrap();
+            client.replace(&before, |_| false).unwrap();
             let batch = client.take().unwrap();
             let (at, now) = (root.path().to_path_buf(), cap.issued_unix_ms);
             let worker =
@@ -618,7 +624,7 @@ mod tests {
             let (send, receive) = mpsc::sync_channel(1);
             let reload = client.clone();
             let reloader = std::thread::spawn(move || {
-                send.send(reload.replace(&after)).unwrap();
+                send.send(reload.replace(&after, |_| false)).unwrap();
             });
             receive
                 .recv_timeout(Duration::from_secs(1))
@@ -642,9 +648,9 @@ mod tests {
         let root = bus();
         let served = volume(root.path(), 1, answering(vec![]));
         let client = Client(Arc::default());
-        client.replace(&[capped_skill()]).unwrap();
+        client.replace(&[capped_skill()], |_| false).unwrap();
         let batch = client.take().unwrap();
-        client.replace(&[]).unwrap();
+        client.replace(&[], |_| false).unwrap();
         let deadline = Instant::now() + TIMEOUT;
         let put = json!({"op":"caps_put","cap":restored()});
         let error = mutate(root.path(), &put, deadline, &batch.fence).unwrap_err();
@@ -652,5 +658,24 @@ mod tests {
         // The service's one call is the next one asked, never the put.
         exchange(root.path(), &json!({"op":"caps_get"}), deadline).unwrap();
         assert_eq!(served.join().unwrap(), [json!({"op":"caps_get"})]);
+    }
+
+    /// Turned off by somebody, the night's limit goes too, though it is still night; turned on again, it is back.
+    #[test]
+    fn a_skill_somebody_turned_off_limits_nothing() {
+        let cap = restored();
+        let now = cap.issued_unix_ms;
+        let client = Client(Arc::default());
+        for (off, active, asked) in [
+            (true, vec![cap.clone()], "caps_remove"),
+            (false, vec![], "caps_put"),
+        ] {
+            let root = bus();
+            let served = volume(root.path(), 2, answering(active));
+            (client.replace(&[capped_skill()], |name| off && name == capped_skill().name)).unwrap();
+            let batch = client.take().unwrap();
+            reconcile(root.path(), &batch, &LocalTime::Offset(0), now).unwrap();
+            assert_eq!(served.join().unwrap()[1]["op"], asked);
+        }
     }
 }

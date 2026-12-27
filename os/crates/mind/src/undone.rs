@@ -16,7 +16,7 @@
 //! "Let me look". Of 20 let-offs that the look does it loses 4 (Qwen, Bench M2 (b), 27 Dec). It takes 0.7 s, 1.6 s nine
 //! times in ten, and nobody waits for it: the words are out.
 
-use crate::model::Ask;
+use crate::model::{Ask, Call};
 use serde_json::{Value, json};
 
 /// Whether they count on what the answer said, filled with their words and its own.
@@ -133,10 +133,11 @@ fn tells(name: &str) -> bool {
 
 /// Whether what came of such a call leaves nothing to tell: it was taken and changed something, and nothing is to be
 /// asked or worded.
-pub(crate) fn is_done(name: &str, result: &Value) -> bool {
+pub(crate) fn is_done(call: &Call, result: &Value) -> bool {
     // A handoff can be waiting for its start, including behind an open question.
-    crate::tasks::is_preparing(name, result)
-        || !tells(name)
+    crate::tasks::is_preparing(&call.name, result)
+        || !tells(&call.name)
+            && !crate::acts::only_asks(call)
             && result["ok"] == true
             && result["state"] != "asked"
             && result["next"].is_null()
@@ -147,6 +148,14 @@ pub(crate) fn is_done(name: &str, result: &Value) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn call(name: &str, args: Value) -> Call {
+        Call {
+            id: String::new(),
+            name: name.into(),
+            args,
+        }
+    }
 
     #[test]
     fn whatever_its_words_promised_may_follow_them_but_a_stop_and_a_gesture() {
@@ -166,8 +175,20 @@ mod tests {
         for name in ["see", "recall", "list_reminders", "status", "the_time"] {
             let brought = json!({"ok": true});
             assert!(may_follow(name) && !lasts(name), "{name}");
-            assert!(!is_done(name, &brought) && is_done("light", &brought));
+            assert!(!is_done(&call(name, json!({})), &brought));
         }
+        assert!(is_done(&call("light", json!({})), &json!({"ok": true})));
+        // The same function asks and changes: only what it changed is done.
+        for (args, changes) in [
+            (json!({"skills": ["tea"]}), false),
+            (json!({"skills": ["tea"], "to": "off"}), true),
+        ] {
+            let call = call(crate::acts::TURN_SKILLS, args);
+            assert_eq!(is_done(&call, &json!({"ok": true})), changes, "{call:?}");
+        }
+        // One that only asked is kept like one that turned something: by it the next line knows its end in the world's list
+        // for no act ([`crate::lately`]).
+        assert!(lasts(crate::acts::TURN_SKILLS));
         assert!(!may_follow("stop") && !may_follow("act"));
     }
 
@@ -194,8 +215,14 @@ mod tests {
 
     #[test]
     fn what_nobody_knows_the_end_of_is_not_done() {
-        assert!(is_done("light", &json!({"ok": true, "state": "done"})));
+        assert!(is_done(
+            &call("light", json!({})),
+            &json!({"ok": true, "state": "done"})
+        ));
         let taken = json!({"ok": true, "state": "started"});
-        assert!(!is_done("light", &crate::outcomes::not_known(taken)));
+        assert!(!is_done(
+            &call("light", json!({})),
+            &crate::outcomes::not_known(taken)
+        ));
     }
 }

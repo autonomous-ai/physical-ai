@@ -257,6 +257,8 @@ struct Paused {
     at_us: u64,
     /// The line answered now was told of it, so its answer may go on with it.
     offered: bool,
+    /// It is what the line answered now cut, or came right after: nothing else was said since.
+    just_cut: bool,
     /// The line whose answer has said it, as it was written, until the voice tells how that ended ([`Held::said`]).
     by: Option<String>,
 }
@@ -277,6 +279,7 @@ impl Paused {
             at,
             at_us,
             offered: true,
+            just_cut: true,
             by: None,
         })
     }
@@ -413,7 +416,12 @@ impl Called {
 
     /// Whether it does something that would be done twice if it were asked again.
     fn is_a_deed(&self) -> bool {
-        !crate::acts::is_harmless_twice(self.name())
+        let args = self.act.split_once(' ').map_or("", |(_, args)| args);
+        !crate::acts::is_harmless_twice(&Call {
+            id: self.id.clone(),
+            name: self.name().to_owned(),
+            args: serde_json::from_str(args).unwrap_or_default(),
+        })
     }
 }
 
@@ -448,6 +456,9 @@ const ASKED_KEPT: usize = 4;
 /// The lines answered from a picture that are kept: as many as `world/state` keeps of what was said.
 const PICTURED_KEPT: usize = 128;
 
+/// Before a skill's name, as `pai-skills` writes whose a line is, and as it stands among what a line was said for.
+pub(crate) const A_SKILLS: &str = "skill:";
+
 /// One thing an answer set, changed or ended.
 #[derive(Clone, Debug)]
 pub(crate) struct Deed {
@@ -473,6 +484,8 @@ pub(crate) struct Deed {
 pub struct Held {
     /// The lines whose answers took a picture, each with when it was said.
     pictured: Mutex<VecDeque<(String, u64)>>,
+    /// The talks and the decisions on them that are a skill's line, whose, and since when.
+    skills: Mutex<VecDeque<(String, String, u64)>>,
     /// What the last answers set, changed or ended, the newest last: as many as lines are told ([`crate::OWN_MOST`]).
     did: Mutex<VecDeque<Deed>>,
     /// How many calls the answers made that are kept so ([`Self::did`]), of all lines.
@@ -748,6 +761,42 @@ impl Held {
         }
     }
 
+    /// The talk `id` is what `skill` has the lamp say.
+    pub(crate) fn is_a_skills(&self, id: &str, skill: &str, now_us: u64) {
+        if let Ok(mut skills) = self.skills.lock() {
+            skills.push_back((id.to_owned(), skill.to_owned(), now_us));
+            while skills.len() > crate::LINES_KEPT {
+                skills.pop_front();
+            }
+        }
+    }
+
+    /// The decision `id` words the talk `talk`: its lines are the skill's whose that is.
+    pub(crate) fn words_for(&self, id: &str, talk: &str) {
+        let of = self.skills.lock().ok().and_then(|skills| {
+            let (_, skill, at_us) = skills.iter().rfind(|(of, ..)| of == talk)?;
+            Some((skill.clone(), *at_us))
+        });
+        if let Some((skill, at_us)) = of {
+            self.is_a_skills(id, &skill, at_us);
+        }
+    }
+
+    /// The skill that had the lamp say the line `of` these: worded here, or in its own fixed words
+    /// ([`crate::bus_door`] keeps whose beside the line).
+    pub(crate) fn skill_of(&self, of: &[String]) -> Option<String> {
+        if let Some(skill) = of.iter().find_map(|one| one.strip_prefix(A_SKILLS)) {
+            return Some(skill.to_owned());
+        }
+        let skills = self.skills.lock().ok()?;
+        let said_for = |id: &str| {
+            let mut asks = of.iter().filter_map(|ask| ask.strip_prefix(id));
+            asks.any(|rest| rest.starts_with("-s"))
+        };
+        let (_, skill, _) = skills.iter().rfind(|(id, ..)| said_for(id))?;
+        Some(skill.clone())
+    }
+
     /// Whether words of the lamp's for one of the lines `of` were said from a picture.
     pub fn from_a_picture(&self, of: &[String]) -> bool {
         self.pictured
@@ -861,6 +910,9 @@ impl Held {
         }
         if let Ok(mut pictured) = self.pictured.lock() {
             pictured.retain(|(_, said_us)| *said_us > forgot_us);
+        }
+        if let Ok(mut skills) = self.skills.lock() {
+            skills.retain(|(.., at_us)| *at_us > forgot_us);
         }
         if let Ok(mut asked) = self.asked.lock() {
             asked.retain(|asked| asked.at_us > forgot_us);
@@ -1359,6 +1411,7 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
         });
         let mut paused = self.paused.lock().ok()?.clone();
         paused.retain_mut(|paused| {
+            paused.just_cut = false;
             // Cut in the middle of what an answer before had left, it has the rest of that.
             if let Some(newer) = newer.as_mut().filter(|newer| newer.told.says(paused)) {
                 newer.told.about.clone_from(&paused.told.about);
@@ -1462,6 +1515,8 @@ fn offered(paused: &[Paused]) -> Vec<Rest> {
         let (heard, unheard) = split(&paused.told.words, paused.told.heard?);
         Some(Rest {
             decision: paused.told.decision.clone(),
+            line: paused.told.line.clone(),
+            just_cut: paused.just_cut,
             about: paused.told.about.clone(),
             heard: heard.to_owned(),
             unheard: unheard.to_owned(),

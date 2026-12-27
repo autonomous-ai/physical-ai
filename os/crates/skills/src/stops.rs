@@ -109,6 +109,11 @@ impl Stops {
         Self::counted(&TAKEN, crate::gate::warning(skill)).asked_at(said_us)
     }
 
+    /// Any stop from now on, also where it ends nothing: somebody said it.
+    pub fn said_since() -> Self {
+        Self::counted(&TAKEN, false)
+    }
+
     /// The same, for a run asked at `said_us`.
     pub fn asked_at(self, said_us: Option<u64>) -> Self {
         Self { said_us, ..self }

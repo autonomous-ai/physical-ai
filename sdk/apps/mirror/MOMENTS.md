@@ -31,7 +31,7 @@ a terminal (`pai service call sim/play '{"moment":"build-light"}'`) opens here t
 
 ## Writing a moment for the player
 
-Mirror reads everything from the scene file through `sim/scene`, and the
+The viewer reads everything from the scene file through `sim/scene`, and the
 live results from `sim/stage`:
 
 | Field | Where | What the player does with it |
@@ -41,14 +41,14 @@ live results from `sim/stage`:
 | `example` | moment | Shows **Watch the example** when the simulator has a bundled example for it |
 | `caption` | step | The story caption while playing. Give every `event`, `screen` and `sound` step one |
 | `group` | goal | The plain checklist line. Goals sharing a group tick as one; three groups at most |
-| `hint` | goal | Shown on the result card when this goal misses. Without one, Mirror names the goal's topic and window |
+| `hint` | goal | Shown on the result card when this goal misses. Without one, the viewer names the goal's topic and window |
 
 ## Clip
 
 **🎬 Clip** dispatches a cancelable `mirror:clip` event on `window` with
 `{ moment, title, score, since, until }` (`performance.now()` times of the
 run). The replay module claims it to open its clip panel on that run. If
-nothing claims it, Mirror presses the page's `#clip` or `#download` button.
+nothing claims it, the viewer presses the page's `#clip` or `#download` button.
 
 ## Try your own program
 
@@ -60,7 +60,7 @@ nothing claims it, Mirror presses the page's `#clip` or `#download` button.
    The result card shows 3 of 3 at 45 seconds. Stop it with Ctrl+C.
 
 The live browser test runs this same program in a separate process.
-After building Mirror and setting up the test bridge, run
+After building the viewer and setting up the test bridge, run
 `npm run test:e2e -- tests/moments`. When testing before #11335 lands,
 point `MIRROR_SIM_SRC` at its `sdk/python/src` with the morning scripts
 installed in its `sdk/scenes`.

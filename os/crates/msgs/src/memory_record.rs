@@ -59,6 +59,8 @@ pub enum Withheld {
     SignIn,
     /// The answer is about a wish made in confidence, or a change to one.
     BetweenUs,
+    /// A skill read aloud from a private account (0.500).
+    PrivateRead,
 }
 
 /// A long text that seldom changes, kept once where rows name it: a row has `{"part": is}` in its

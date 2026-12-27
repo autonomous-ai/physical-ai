@@ -87,6 +87,8 @@ pub enum Whose {
     Person(String),
     /// The number of their face ([`crate::Sayer::face_n`]): somebody the lamp doesn't know yet.
     Face(u64),
+    /// The number the ears gave their voice, where no face was seen ([`crate::Line::voice`]).
+    Voice(u64),
 }
 
 impl Whose {
@@ -108,7 +110,13 @@ impl Whose {
             Self::Person(id) => by.person.as_ref() == Some(id),
             Self::Face(n) if by.face.is_none() => alone() && world_has(world, *n),
             Self::Face(n) => by.face_n == Some(*n),
+            Self::Voice(_) => false,
         };
+        // Of the lines answered beside it nobody says here whose voice they were.
+        if let Self::Voice(n) = self {
+            let theirs = line.face.is_none() && line.voice == Some(*n);
+            return theirs.then(|| line.words.clone());
+        }
         let said: Vec<String> = crate::by_speaker(line, world)
             .into_iter()
             .filter(|(by, _)| theirs(by))
@@ -561,7 +569,7 @@ pub fn note(asked: &Asked, now_us: u64) -> String {
     // A yes of somebody it can't tell is none to it, and may well be meant as one (Reviewer 6 on #12964).
     let or_whose = match asked.whose {
         Whose::Anybody => "",
-        Whose::Person(_) | Whose::Face(_) => {
+        Whose::Person(_) | Whose::Face(_) | Whose::Voice(_) => {
             ", or you can't tell that it came from the one you asked, whose yes alone counts"
         }
     };
@@ -891,7 +899,7 @@ async fn waits_after(
 }
 
 /// All that `pieces` write, on one line; none of an answer that failed.
-async fn whole_of(mut pieces: mpsc::Receiver<Piece>) -> Option<String> {
+pub(crate) async fn whole_of(mut pieces: mpsc::Receiver<Piece>) -> Option<String> {
     let mut text = String::new();
     while let Some(piece) = pieces.recv().await {
         match piece {
@@ -1234,6 +1242,21 @@ mod tests {
         let alone = json!({"people": [one("f4", LAN)]});
         let both = json!({"people": [one("f4", LAN), one("f5", 5)]});
         let other = json!({"people": [one("f5", 5)]});
+        // Asked by their voice, out of view: that voice answers, and no other, nor one without a number or with a face.
+        for (voice, face, theirs) in [
+            (Some(7), None, true),
+            (Some(8), None, false),
+            (None, None, false),
+            (Some(7), Some("f4"), false),
+        ] {
+            let line = crate::Line {
+                voice,
+                face: face.map(str::to_owned),
+                ..crate::tests::line("l-1", "tom@example.test")
+            };
+            let said = Whose::Voice(7).words(&line, None, None);
+            assert_eq!(said.as_deref(), theirs.then_some("tom@example.test"));
+        }
         let of = |line: &crate::Line, world| Whose::Face(LAN).words(line, None, Some(world));
         let before = crate::EarlierLine {
             line: "l-0".into(),

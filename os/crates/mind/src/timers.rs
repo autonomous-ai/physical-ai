@@ -24,7 +24,7 @@ pub enum To<'a> {
 }
 
 impl To<'_> {
-    fn hears(self, setter: Option<&str>) -> bool {
+    pub(crate) fn hears(self, setter: Option<&str>) -> bool {
         match self {
             To::Room => true,
             To::One(person) => setter.is_none() || setter == person,
@@ -71,6 +71,18 @@ pub fn announced(
     now_us: u64,
     forgot_us: u64,
 ) -> Vec<(Duration, String)> {
+    deliveries(world, to, wall_ms, now_us, forgot_us, false)
+}
+
+/// Only a direct answer may name a timer that rang without words.
+pub(crate) fn deliveries(
+    world: &Value,
+    to: To<'_>,
+    wall_ms: u64,
+    now_us: u64,
+    forgot_us: u64,
+    answering: bool,
+) -> Vec<(Duration, String)> {
     // World and the listener can hear about the same forget in either order.
     let forgot_us = forgot_us.max(world["happened"]["forgot_us"].as_u64().unwrap_or_default());
     let since_forget = Duration::from_micros(now_us.saturating_sub(forgot_us));
@@ -82,11 +94,18 @@ pub fn announced(
     }
     list.iter()
         .filter_map(|one| {
+            if one.ring_only && !answering {
+                return None;
+            }
             let since = Duration::from_millis(wall_ms.checked_sub(one.said_unix_ms as u64)?);
             (since < crate::OWN_KEEPS && (forgot_us == 0 || since < since_forget)).then(|| {
                 (
                     since,
-                    format!("you already announced the {}", named(&one.words, to)),
+                    if one.ring_only {
+                        format!("the {} rang without words", named(&one.words, to))
+                    } else {
+                        format!("you already announced the {}", named(&one.words, to))
+                    },
                 )
             })
         })
@@ -287,6 +306,17 @@ mod tests {
             {"id": 13, "kind": "reminder", "text": "say \"done\"", "set_unix_ms": 0,
              "due_unix_ms": 18_000_000, "due_local": "2026-12-25T15:00", "again": true},
         ], "more": 0}}})
+    }
+
+    #[test]
+    fn a_timer_that_only_rang_can_be_named_in_an_answer_alone() {
+        let w = json!({"signals":{"told":[{"id":1,"delivery":1,"said_unix_ms":1000,
+            "words":{"kind":"timer","text":"rice","person":ANA},"ring_only":true}]}});
+        assert!(announced(&w, To::Room, 2000, 0, 0).is_empty());
+        let heard = |to| deliveries(&w, to, 2000, 0, 0, true)[0].1.clone();
+        assert!(heard(To::Room).contains("rang without words"));
+        assert!(heard(To::One(Some(ANA))).contains("rice"));
+        assert!(!heard(To::One(None)).contains("rice"));
     }
 
     #[test]

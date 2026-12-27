@@ -31,6 +31,8 @@ pub struct Ask {
     pub answers_nobody: bool,
     /// What `voice/line` tells of it; nothing of a recording. A talk's words come as it ends.
     pub line: Option<SaidLine>,
+    /// Local echo rejection needs the words. The call judge must not quote them.
+    pub private_read: bool,
     /// Another of the lamp's voices than the one it speaks in, by name: heard before it is chosen.
     pub voice: Option<String>,
     /// Its asker says that it is a sound beside something else, an act's own: any words end it.
@@ -39,7 +41,7 @@ pub struct Ask {
     pub rings: bool,
     /// The ring before its words, as its asker named it.
     pub ring: Option<Ring>,
-    /// The lamp's own words, and a warning: they aren't over when somebody talks into them, as a remark is.
+    /// A warning: somebody may be hurt. It waits for nobody, neither for people who talk nor for the lamp's own words.
     pub warns: bool,
     /// Granted a turn between sentences by the actor or owed to somebody by the mind.
     pub between: bool,
@@ -92,6 +94,8 @@ pub enum Tell {
 #[derive(Debug)]
 struct Saying {
     ask: Ask,
+    /// How long after it was asked it was to begin at the latest ([`Ask::by_us`]).
+    within_us: u64,
     /// The name its later pieces come under.
     talk: String,
     words: Talk,
@@ -155,6 +159,9 @@ pub struct Desk {
     owed: Option<Owed>,
     /// The last remark of its own that was heard.
     remark: Option<Remark>,
+    /// The lines in which somebody called the lamp, as it stands, and of which it isn't settled yet. More than one, where a
+    /// line was parted: `owed` keeps the newest alone.
+    called: Vec<String>,
     tell: Vec<Tell>,
 }
 
@@ -229,6 +236,9 @@ impl Desk {
         if self.holds(ask.whose) {
             return Err("held");
         }
+        if ask.warns {
+            return Ok(());
+        }
         // It came just after the verdict that would have ended it here ([`Desk::settled`]). Kept to wait, it
         // would have the voice's turn, for which that answer waits.
         if ask.answers_nobody && self.owed.as_ref().is_some_and(|owed| owed.settled) {
@@ -252,6 +262,7 @@ impl Desk {
         let at = at.unwrap_or(self.asks.len());
         let source = ask.source.clone();
         let mut saying = Saying {
+            within_us: ask.by_us.saturating_sub(ask.asked_us),
             ask,
             talk,
             words,
@@ -347,6 +358,7 @@ impl Desk {
 
     fn no_longer_owed(&mut self, answered: impl Fn(&str) -> bool) {
         self.owed.take_if(|owed| answered(&owed.line));
+        self.called.retain(|line| !answered(line));
     }
 
     /// What the mind made of a line: one it says nothing to gets no answer, and none is owed once its
@@ -362,6 +374,13 @@ impl Desk {
     /// The mind that owed an answer is gone, and the answer with it.
     pub fn mind_gone(&mut self) {
         self.owed = None;
+        self.called.clear();
+    }
+
+    /// Something the mind said of a line was lost on the way, or it is another mind than before: it may have been that a call
+    /// was for nobody here, and that is said once. What isn't settled by then and still counts comes with its own verdict.
+    pub fn missed_a_verdict(&mut self) {
+        self.called.clear();
     }
 
     /// Whether what it says answers nobody: a remark of the lamp's own, or a line somebody else had it say. One that
@@ -422,6 +441,7 @@ impl Desk {
             self.unsettled.clear();
             // Nobody will say of a line only half heard whom it was for.
             self.owed.take_if(|owed| !owed.settled);
+            self.called.clear();
             return;
         };
         let new = turn.state != TurnState::Ended && self.newest.as_ref() != Some(&turn.line);
@@ -496,6 +516,9 @@ impl Desk {
             let quiet = matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause));
             if verdict.called.open && !quiet && !verdict.line.is_empty() {
                 self.owes(verdict);
+                if !verdict.settled && !self.called.contains(&verdict.line) {
+                    self.called.push(verdict.line.clone());
+                }
             } else {
                 self.no_longer_owed(|line| line == verdict.line);
             }
@@ -504,6 +527,7 @@ impl Desk {
         if !verdict.settled {
             return;
         }
+        self.called.retain(|line| *line != verdict.line);
         self.settled(&verdict.line, verdict.called.open);
     }
 
@@ -575,8 +599,13 @@ impl Desk {
 
     /// Whether the lamp lets somebody talk, or finds out whether they do.
     fn quiet(&self, saying: &Saying) -> bool {
-        if saying.ended_by.is_some() || saying.ask.gives_way {
+        if saying.ended_by.is_some() || saying.ask.gives_way || saying.ask.warns {
             return false;
+        }
+        // Somebody called in a line, and it isn't known yet whether it was for the lamp. That may be an older line than the
+        // newest, or one in a voice that was there already: a long line is parted where they called (contract 0.331).
+        if self.called.iter().any(|line| !saying.answers(line)) {
+            return true;
         }
         // What a person asked for, or is owed, waits for no voice that was there already, nor for people who talk to each
         // other, nor for a noise. What the lamp says of its own accord does, a talk that it begins itself too. A remark of the
@@ -637,21 +666,8 @@ impl Desk {
             return;
         };
         story.words.way.through = None;
-        if story.begun.is_none()
-            || story.ended_by.is_some()
-            || story.ask.rings
-            || story.words.unbroken
-            || story.words.way.ended().is_some()
-        {
-            return;
-        }
-        let answers = story.ask.answers() && !story.ask.answers_nobody;
         let Some(at) = rest.iter().position(|call| {
-            // An answer lets in all that somebody is owed, anything else what they set to sound at its time.
-            call.ask.between
-                && (answers || call.ask.rings)
-                && call.ended_by.is_none()
-                && call.words.way.due().is_some_and(|b| !b.header.drop)
+            story.lets_in(call) && call.words.way.due().is_some_and(|b| !b.header.drop)
         }) else {
             return;
         };
@@ -671,8 +687,43 @@ impl Desk {
         self.asks[..=at + 1].rotate_right(1);
     }
 
+    /// A warning whose sound is there goes before all else, in the middle of a word too: what sounds is heard to the end of
+    /// what the speaker has of it, no more is handed over, and it begins that sentence once more afterwards. A remark of
+    /// the lamp's own ends there. Whether the warning still waits for that end.
+    fn warning_first(&mut self) -> bool {
+        let ready = |saying: &Saying| {
+            let begins = || saying.words.way.due().is_some_and(|b| !b.header.drop);
+            saying.ask.warns && saying.ended_by.is_none() && begins()
+        };
+        let Some(at) = self.asks.iter().position(ready) else {
+            return false;
+        };
+        let first = &self.asks[0];
+        if at == 0 || first.ask.warns || first.ended_by.is_some() {
+            return false;
+        }
+        if first.words.way.sounds() {
+            return true;
+        }
+        if first.ask.remark().is_some() && first.words.way.under_way() {
+            let source = self.asks[at].ask.source.clone();
+            self.remark_over("outranked", source);
+            return false;
+        }
+        let story = &mut self.asks[0];
+        let before = story.words.way.under_way().then(|| story.ask.id.clone());
+        story.spoken_over = before.is_some();
+        story.words.way.through = None;
+        self.asks[at].words.way.before = before;
+        self.asks[..=at].rotate_right(1);
+        false
+    }
+
     /// The talk that sounds, for the service and the speaker.
     pub fn sounding(&mut self) -> Option<&mut Talk> {
+        if self.warning_first() {
+            return None;
+        }
         self.between_sentences();
         let quiet = self.quiet(self.asks.first()?);
         let first = self.asks.first_mut()?;
@@ -748,8 +799,16 @@ impl Desk {
         }
     }
 
-    /// What there is to tell at `now_us`, in its order. An ask nobody has heard by its time is over.
+    /// What there is to tell at `now_us`, in its order. An ask nobody has heard by its time is over. The time of one that
+    /// has the next break counts from that break: people who talk into a story make its sentence long, and what somebody
+    /// set to sound is as true behind it.
     pub fn tell(&mut self, now_us: u64) -> Vec<Tell> {
+        if let Some((story, rest)) = self.asks.split_first_mut() {
+            for call in rest.iter_mut().filter(|call| story.lets_in(call)) {
+                let by_us = now_us.saturating_add(call.within_us);
+                call.ask.by_us = call.ask.by_us.max(by_us);
+            }
+        }
         for at in 0..self.asks.len() {
             let saying = &self.asks[at];
             if saying.begun.is_none() && now_us > saying.ask.by_us {
@@ -760,8 +819,10 @@ impl Desk {
             }
         }
         for saying in &mut self.asks {
-            let told = saying.words.saying(&saying.ask.id);
-            self.tell.extend(told.into_iter().map(Tell::Saying));
+            for mut piece in saying.words.saying(&saying.ask.id) {
+                piece.private_read = saying.ask.private_read;
+                self.tell.push(Tell::Saying(piece));
+            }
         }
         while let Some(at) = self.asks.iter().position(|one| one.words.ended().is_some()) {
             let over = self.asks.remove(at);
@@ -812,6 +873,18 @@ impl Saying {
 
     /// Ends it if the gate doesn't let it begin, or a person asked for less since it was asked. For as long as a person wants
     /// quiet it is theirs, also of an answer that was on its way here as they asked for it. In a fault it is the gate's.
+    /// Whether `call` comes at the next break of this one, which sounds.
+    fn lets_in(&self, call: &Self) -> bool {
+        let sounds = self.begun.is_some()
+            && self.ended_by.is_none()
+            && !self.ask.rings
+            && !self.words.unbroken
+            && self.words.way.ended().is_none();
+        // An answer lets in all that somebody is owed, anything else what they set to sound at its time.
+        let answers = self.ask.answers() && !self.ask.answers_nobody;
+        sounds && call.ask.between && (answers || call.ask.rings) && call.ended_by.is_none()
+    }
+
     fn goes_by(&mut self, may: &GateMaySay) {
         let unheard = self.begun.is_none() && !may.lets(self.ask.rings);
         if unheard || may.ends(self.ask.asked_us) {
