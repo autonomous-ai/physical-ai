@@ -916,9 +916,7 @@ impl Engine {
         self.set_own_held_by(held, held);
     }
 
-    /// Whether the ring may show the feeling, as the last tick that asked the
-    /// body planned the head (`glow.rs`): of a tick that asked it nothing it
-    /// says nothing.
+    /// Whether this tick may begin or renew the feeling in the ring.
     pub fn may_glow(&self) -> crate::glow::May {
         self.may_glow
     }
@@ -1563,6 +1561,8 @@ impl Engine {
     /// One requested frame. Catch-up ticks are never generated internally;
     /// skipping time skips obsolete gestures rather than playing them late.
     pub fn tick(&mut self, now_us: u64) -> Output {
+        // A fault, cancellation or stale voice can end this tick before planning.
+        self.may_glow = crate::glow::May::default();
         let _ = self.advance(now_us);
         self.sequence = match self.sequence.checked_add(1) {
             Some(value) => value,
@@ -1933,31 +1933,31 @@ impl Engine {
         // behaviour of the catalogue shown this tick and never adds to one.
         // The feeling is an own move of the head: a hold on the lamp's own
         // moves (`GateHold::holds(Own, Move)`) gives the head back.
-        let may_feel = matches!(mode, Voice::Resting | Voice::Listening)
-            && !asleep
+        let free = !asleep
             && !held
             && !concentrating
-            && joints_fresh
             && self.interruption.is_none()
             && !self.own_moves_held;
-        // While it speaks a feeling comes in and none goes (`feeling.rs`).
-        let speaking_free = mode == Voice::Speaking
-            && !asleep
-            && !held
-            && !concentrating
-            && joints_fresh
-            && self.interruption.is_none()
-            && !self.own_moves_held;
+        let may_feel = free && matches!(mode, Voice::Resting | Voice::Listening);
+        let speaking_free = free && mode == Voice::Speaking;
         let behaviour = state.behaviours.len() > before_clips;
-        let (feeling, felt) = self
-            .feeling
-            .step(now_us, may_feel, behaviour, speaking_free);
+        // Measured joints are needed to move the head. While speaking a
+        // feeling comes in and none goes (`feeling.rs`).
+        let (feeling, felt) = self.feeling.step(
+            now_us,
+            may_feel && joints_fresh,
+            behaviour,
+            speaking_free && joints_fresh,
+        );
         offsets = add(offsets, feeling, 1.0);
-        // The ring shows it only with the head (`glow.rs`): it begins at
-        // rest as the head does, and goes on while the head may.
+        // At rest, start with the head if it can move. A missing joint
+        // report leaves the ring free to show the same feeling on its own.
         let go_on = self.enabled && (may_feel || speaking_free) && !self.own_light_held;
         self.may_glow = crate::glow::May {
-            begin: go_on && mode == Voice::Resting && !behaviour && self.feeling.shows(now_us),
+            begin: go_on
+                && mode == Voice::Resting
+                && !behaviour
+                && (!joints_fresh || self.feeling.shows(now_us)),
             go_on,
         };
         if let Some(felt) = felt {

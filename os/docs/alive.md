@@ -159,9 +159,8 @@ independent touch, reminder, morning-face and Thinking/Speaking wake paths.
 
 ## The feeling in the head and the ring
 
-What the lamp feels ([mood.md](mood.md))
-shows in both at once, from one planner (Brain v3's amygdala,
-[brain-v3.md](brain-v3.md); `feeling.rs` for the head, `glow.rs` for the ring).
+One planner shows [what the lamp feels](mood.md) through the head
+(`feeling.rs`) and the ring (`glow.rs`).
 
 Both read the feeling's dials ([mood.md](mood.md)) and never its name, as the
 body's breath does, so they rise and brighten, or sink and dim, together (the
@@ -191,12 +190,12 @@ colour of its words, so the bus says no more about a feeling than before.
 Calm is the lamp with nothing added. The sizes are in
 [expression.md](expression.md#the-feeling-in-the-head-brain-v3) and `glow::over`.
 
-- **The ring is never alone.** It is first asked in the tick the head first
-  shows the feeling, and only at rest. Nothing is asked while the head may not
-  show it: in a hand, asleep, still for work, cut in, thinking, its joints
-  stale, paused, or the gate holding the lamp's own moves or its own light. If
-  that begins midway, the ring is asked no more and what it was asked runs out
-  within 2 s, the time the head takes to go back.
+- **The glow begins at rest.** With fresh joint readings it starts as the head
+  shows the feeling. Without them the head stays still and the ring can
+  show the feeling alone. The head joins the same glow when readings return.
+- **Both yield** when the lamp is held, asleep, still for work, interrupted,
+  thinking, paused or being put down to unplug. A gate hold on the lamp's own
+  moves or light also stops the glow. Its last request expires within 2 s.
 - **Nothing over a light they put out.** A colour they chose, any but white and
   warm, stays: there the brightness and, over a low light, the breath say it.
 - **Theirs comes first.** It asks on `act/request`, and `pai-act` gives it
