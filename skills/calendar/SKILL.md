@@ -1,6 +1,6 @@
 ---
 name: calendar
-description: Someone asks what is in their calendar, or when something of theirs is, such as the dentist, a flight or a meeting, today, tomorrow or on a date, or wants something put in it, moved or cancelled.
+description: Read events for a day or find an appointment, flight or meeting on the person's linked Google Calendar. The lamp keeps reminders and scheduled work separately. This skill can also add, move or cancel events.
 ---
 
 # Calendar
@@ -15,8 +15,8 @@ Their calendar is Google's, service `google_calendar`.
 - One thing they name, on whatever day it is: `{"query": "dentist"}`. It finds it from yesterday to 90 days ahead.
 
 One read is mostly enough. Then tell them what they asked, as a friend who has just looked: the time and the name of
-each, in order, in a sentence or two. A day with nothing in it is a free day, so say that. If there is more than anyone
-can keep in mind, say how many there are and tell the first ones.
+each, in order, in a sentence or two. If the day has no events on Google Calendar, say so. The lamp may still have
+reminders or scheduled work for that day. If there are many events, say how many and give the first few.
 
 ## Changing it
 

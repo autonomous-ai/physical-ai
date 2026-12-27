@@ -86,7 +86,7 @@ pub const CALENDAR: &str = "the_calendar";
 pub fn calendar_tool() -> Value {
     json!({"type": "function", "function": {
         "name": CALENDAR,
-        "description": "Your own calendar, read at once: which day of the week a date is, how far it \
+        "description": "Date calculations only. Find the weekday of a date, how far it \
     is from today, and how many of each weekday lie between. For \"how many days until Easter\", \
     \"what day is the third of May\", \"how many Sundays are left this month\". A sum of days done in \
     your head comes out wrong.",
