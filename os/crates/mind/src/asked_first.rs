@@ -113,7 +113,11 @@ impl Whose {
             .collect();
         match self {
             // Out of view by now, they were known as the line came.
-            Self::Person(id) if said.is_empty() && person == Some(id) => Some(line.words.clone()),
+            Self::Person(id) if said.is_empty() && person == Some(id) => Some(match line.face {
+                Some(_) => line.said().theirs().words(),
+                // Whose the others are that no face was seen saying, nobody can tell.
+                None => line.words.clone(),
+            }),
             _ => (!said.is_empty()).then(|| said.join("\n")),
         }
     }

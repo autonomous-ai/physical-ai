@@ -49,6 +49,7 @@ pub mod remembered;
 pub mod repair;
 pub mod route;
 pub mod rules;
+mod said;
 pub mod search;
 pub mod see;
 pub mod set_up;
@@ -272,11 +273,7 @@ impl Line {
 
     /// Every word said to the lamp and answered here, oldest first.
     fn all_words(&self) -> String {
-        let earlier = self.earlier.iter().map(|line| line.words.as_str());
-        earlier
-            .chain([self.words.as_str()])
-            .collect::<Vec<_>>()
-            .join("\n")
+        self.said().words()
     }
 }
 
@@ -514,10 +511,10 @@ impl Sayer {
 /// two people's lines. Lines one after another are one entry when one face said them, or when no
 /// face was seen saying either: nobody can tell those apart.
 fn by_speaker(line: &Line, world: Option<&Value>) -> Vec<(Sayer, String)> {
-    let earlier = line.earlier.iter().map(|one| (&one.face, &one.words));
     let mut said: Vec<(Sayer, String)> = Vec::new();
-    for (face, words) in earlier.chain([(&line.face, &line.words)]) {
-        let (by, words) = (Sayer::seen(face.as_deref(), world), words.trim());
+    for piece in line.said().pieces {
+        let by = Sayer::seen(piece.face.as_deref(), world);
+        let words = piece.words.trim();
         if words.is_empty() {
             continue;
         }
@@ -2105,9 +2102,7 @@ impl Mind {
 
     /// Keeps when somebody last said words to the lamp: a program's note is nobody's.
     fn person_said(&self, line: &Line) {
-        let worded = |words: &str| !words.trim().is_empty();
-        let earlier = line.earlier.iter().any(|line| worded(&line.words));
-        if !line.is_note() && (earlier || worded(&line.words)) {
+        if !line.is_note() && !line.all_words().trim().is_empty() {
             let now_us = clock::now_us();
             self.person_line_us.fetch_max(now_us, Ordering::SeqCst);
         }
