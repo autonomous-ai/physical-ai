@@ -3,11 +3,15 @@
 
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3 -B count.py --half 1     142 calls, some 130,000 tokens in
     … --half 2                                                                                    112 calls, some 108,000
+    … --met                                                                                        60 calls, some 55,000: only those that can be
     python3 -B count.py --check                                                                   what is asked; no model
 
 `ready.json` holds each question whole, made by the tool that made the first count; everything in it is invented. `made`: skills somebody made by
 talking, at 30 moments (13 to start one, 17 for none); `hints`: the lamp's own, at the moments of its day.
 `today` is told as Brain v3 tells it, `numbers` has what is so now and what it asks for behind each, `one more` a sentence on them as well.
+
+`--met`: the same 30 moments twice, and a skill whose own numbers aren't met is not offered at all. Whoever made it said when, so nobody need
+judge that. Bar, fixed before any call: at least 24 of 26 started, at most 2 of 34 unasked.
 
 Bars, fixed before the first count: over both halves `one more` starts at least 24 of 26 and at most 4 of 34 unasked, and is right more often than
 today; of the hints at most one fewer started than today, and at most one more unasked. If that falls, the sentence goes.
@@ -32,6 +36,13 @@ def asked(row):
     return [{"role": "system", "content": text.replace("SKILLS", KEPT["once"][row["list"]])}, {"role": "user", "content": KEPT["once"][row["now"]]}]
 
 
+def met(row):
+    """The same question without the skills whose own numbers aren't met."""
+    lines = [line for line in KEPT["once"][row["list"]].split("\n") if "(not met)" not in line]
+    KEPT["once"].append("\n".join(lines))
+    return {**row, "side": "only met", "list": len(KEPT["once"]) - 1}
+
+
 def call(messages, within, most=5000, effort="low"):
     body = {"model": os.environ["TALK"], "messages": messages, "max_tokens": most, "reasoning_effort": effort, "temperature": 0.3}
     heads = {"Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"], "Content-Type": "application/json", "User-Agent": "brain-counts/1.0"}
@@ -43,11 +54,14 @@ def call(messages, within, most=5000, effort="low"):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--half", type=int, choices=(1, 2))
+    parser.add_argument("--met", action="store_true")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     rows = [row for row in KEPT["rows"] if args.half in (None, row["half"])]
-    if args.check or not args.half:
-        print("\n\n".join(one["content"] for one in asked(next(row for row in rows if row["side"] == "one more"))))
+    if args.met:
+        rows = [met(row) for row in rows if row["side"] == "numbers"]
+    if args.check or not (args.half or args.met):
+        print("\n\n".join(one["content"] for one in asked(next(row for row in rows if row["side"] == ("only met" if args.met else "one more")))))
         print(collections.Counter((row["half"], row["side"], row["kind"]) for row in rows))
         return
     sums, spent, late, in_a_row = collections.defaultdict(collections.Counter), collections.Counter(), 0, 0
