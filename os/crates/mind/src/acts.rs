@@ -1254,6 +1254,13 @@ pub fn not_taken(why: &str) -> Value {
     json!({"ok": false, "state": "not_done", "why": why})
 }
 
+/// "Go to sleep", asked in writing: only of an answer said aloud is it known when it is over, so it sleeps after none other.
+pub(crate) fn not_aloud() -> Value {
+    let mut told = not_taken("asked_in_writing");
+    told["next"] = "Tell them that you go to sleep when somebody says it to you aloud, and that you are still awake.".into();
+    told
+}
+
 /// What the model is told of a call whose arguments nobody can read. Taken as none, "ten minutes" was whatever the
 /// function does by itself.
 pub(crate) fn unreadable() -> Value {

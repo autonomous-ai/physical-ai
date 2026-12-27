@@ -3612,7 +3612,7 @@ impl Mind {
             if call.name == acts::GO_TO_SLEEP {
                 // Only an answer said here is known to be over.
                 if !self.speaking_aloud() {
-                    results.push(acts::not_taken("not_there"));
+                    results.push(acts::not_aloud());
                     continue;
                 }
                 if let Ok(mut to_sleep) = self.to_sleep.lock() {

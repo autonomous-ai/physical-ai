@@ -12600,8 +12600,17 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
     works(lost.at_us + 1, begun(&lost.id, "office"));
     refuse(&lost.id);
     assert_eq!((unanswered(), late(0).len()), (0, 0));
+    // Sent and taken, and gone by the time it is sent again: it may have begun, so it isn't "nobody was there" (Mirror PM).
+    let twice = std::thread::scope(|scope| {
+        let sent = scope.spawn(|| start("d-10-a1", Some("office")));
+        let once = asks.recv(Duration::from_secs(3)).unwrap().unwrap();
+        let once = once.parse::<TasksRequest>().unwrap();
+        drop(asks);
+        works(once.at_us + 1, json!([]));
+        sent.join().unwrap()
+    });
+    assert_eq!(twice, Err("no_answer".to_owned()));
     // The same publisher must notice when the worker goes away again.
-    drop(asks);
     assert_eq!(start("d-7-a1", Some("office")), Err("not_there".to_owned()));
     assert_eq!(unanswered(), 0);
 }
@@ -16824,6 +16833,29 @@ async fn a_line_the_stream_took_is_answered_by_the_talker_once() {
     assert!(!mind.speaking_aloud());
     assert!(mind.hear_aloud(asked()).await.is_none());
     assert_eq!(stage.said.lock().unwrap().len(), 1);
+}
+
+/// "Go to sleep", in writing: nobody can tell when such an answer is over, so it stays awake, and hears why.
+#[tokio::test]
+async fn asked_in_writing_it_does_not_go_to_sleep_and_says_why() {
+    let turns = vec![
+        Turn::says(&[]).calling("go_to_sleep", json!({})),
+        Turn::says(&["Say it to me, and I will."]),
+    ];
+    let (mind, model, _, stage) = acting(turns, Stage::default());
+    hear(&mind, line("l-31", "go to sleep")).await;
+    let told = told_of_acts(&model)[0].clone();
+    assert_eq!(
+        (&told["ok"], &told["why"]),
+        (&json!(false), &json!("asked_in_writing"))
+    );
+    assert!(told["next"].as_str().unwrap().contains("aloud"), "{told}");
+    assert!(
+        stage
+            .asked()
+            .iter()
+            .all(|(service, ..)| *service != acts::GATE_MUTE.name)
+    );
 }
 
 /// Senses with the voice's line with a place to turn, which it says after its next answer.
