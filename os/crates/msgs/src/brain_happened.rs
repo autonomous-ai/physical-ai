@@ -63,6 +63,10 @@ pub struct Happened {
     /// (contract 0.284).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<HappenedFace>,
+    /// The numbers of those who were here before and whom that face is plainly not, by the eyes' prints of both (contract
+    /// 0.499). A number that isn't here says nothing: the eyes couldn't tell. It may come after the entry was told.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unlike: Vec<u64>,
     /// Beside `face`, of what is told of one in view: whose face it was then, by memory's id (contract 0.478). Absent
     /// when the eyes didn't know them, and once memory forgot. A line heard has its own (`heard.person`).
     #[serde(default, skip_serializing_if = "Option::is_none")]

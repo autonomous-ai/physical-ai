@@ -136,8 +136,10 @@ pub fn follows_on(known_hold: bool, refound: bool) -> bool {
 struct Here {
     /// Their newest id.
     id: u32,
-    /// The sum of one print from each time they came.
+    /// The sum of the prints read of them, each time they came.
     print: Vec<f32>,
+    /// How many those are.
+    times: usize,
     /// Those of [`Ids::prints`] who were in one look with them, by their newest ids: other people,
     /// however alike.
     beside: Vec<u32>,
@@ -296,21 +298,43 @@ impl Ids {
             self.read.pop_front();
         }
         self.read.push_back((id, self.looked_us, print.to_vec()));
-        if self.prints.iter().any(|here| here.id == id) {
-            return;
-        }
+        let mut here = match self.prints.iter().position(|here| here.id == id) {
+            None => Here {
+                id,
+                print: one_long(print),
+                times: 1,
+                beside: Vec::new(),
+            },
+            Some(at) => {
+                let here = &mut self.prints[at];
+                // An id goes on by the place: what is plainly another's print says nothing of whoever it is of. With one
+                // print alone nobody can say which of the two is the poor one.
+                let theirs = who::likeness(&one_long(&here.print), print) >= who::HOLD_LIKENESS;
+                if here.times > 1 && !theirs {
+                    return;
+                }
+                for (all, one) in here.print.iter_mut().zip(one_long(print)) {
+                    *all += one;
+                }
+                here.times += 1;
+                // Who they are is told once.
+                if self.again.iter().any(|(new, _)| *new == id) {
+                    return;
+                }
+                let Some(here) = self.prints.remove(at) else {
+                    return;
+                };
+                here
+            }
+        };
+        let print = one_long(&here.print);
         // Whoever it is alike to and who isn't in view, the most alike first.
         let mut alike: Vec<(f32, u32)> = (self.prints.iter())
             .filter(|kept| !self.last.contains(&kept.id))
-            .map(|kept| (who::likeness(&one_long(&kept.print), print), kept.id))
+            .map(|kept| (who::likeness(&one_long(&kept.print), &print), kept.id))
             .filter(|(how, _)| *how >= who::SAME_PERSON)
             .collect();
         alike.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let mut here = Here {
-            id,
-            print: one_long(print),
-            beside: Vec::new(),
-        };
         // One print a person, of all the times they came: one poor look
         // (turned, or cut by the picture's side) doesn't make a stranger of
         // them, nor two people, unless the two were ever seen together.
@@ -329,6 +353,7 @@ impl Ids {
             for (all, one) in here.print.iter_mut().zip(kept.print) {
                 *all += one;
             }
+            here.times += kept.times;
             here.beside.extend(kept.beside);
             for other in &mut self.prints {
                 for beside in &mut other.beside {
@@ -419,6 +444,23 @@ impl Ids {
         (self.again.iter())
             .find(|(id, _)| *id == new)
             .map(|(_, was)| *was)
+    }
+
+    /// Those who were here before and are plainly somebody else than the face `id`: under
+    /// [`who::HOLD_LIKENESS`], by all the prints read of each. One print often fails, so each has been read
+    /// more than once: on people in films, one print against one said it of the same person in 11 to 21 of
+    /// 100, and a few against a few in 0 to 2.
+    pub fn unlike(&self, id: u32) -> Vec<u32> {
+        let mut read = self.prints.iter().filter(|here| here.times > 1);
+        let Some(this) = read.clone().find(|here| here.id == id) else {
+            return Vec::new();
+        };
+        let this = one_long(&this.print);
+        read.by_ref()
+            .filter(|here| !self.last.contains(&here.id))
+            .filter(|here| who::likeness(&one_long(&here.print), &this) < who::HOLD_LIKENESS)
+            .map(|here| here.id)
+            .collect()
     }
 
     /// The camera closed, or somebody asked to be forgotten: nobody who was
@@ -1095,10 +1137,17 @@ impl BusOut {
             .filter(|id| self.ids.matched(**id))
             .filter_map(|id| Some((format!("f{id}"), format!("f{}", self.ids.was(*id)?))))
             .collect();
+        let unlike = (self.ids.last.iter())
+            .filter(|id| self.ids.matched(**id))
+            .map(|id| (format!("f{id}"), self.ids.unlike(*id)))
+            .filter(|(_, others)| !others.is_empty())
+            .map(|(id, others)| (id, others.iter().map(|other| format!("f{other}")).collect()))
+            .collect();
         let seen = FacesAged {
             faces: seen,
             age_ms,
             again,
+            unlike,
         };
         let _ = self.faces.publish_json(now_us, &seen);
         if let Some(presence) = self.presence.as_mut() {
@@ -1630,6 +1679,63 @@ mod tests {
         assert_eq!(ids.of(&[at(0.3), at(0.7)], 66_250_000), [5, 6]);
         ids.printed(6, &print_of(1));
         assert_eq!(ids.was(6), None);
+    }
+
+    /// One print often fails, so somebody else is one whom two and more of each say so of: neither is told before that,
+    /// a poor first print costs nobody who they are, and in one look nothing needs telling.
+    #[test]
+    fn somebody_else_is_told_once_both_were_read_more_than_once() {
+        let at = |x: f32| [x, 0.2, x + 0.1, 0.4];
+        // Two of these have nothing of one another.
+        let plainly = |axis: usize| {
+            let mut print = vec![0.0; who::PRINT];
+            print[axis] = 1.0;
+            print
+        };
+        let mut ids = Ids::default();
+        let mut second = 0;
+        let mut look = |ids: &mut Ids, boxes: &[[f32; 4]]| {
+            second += 1;
+            ids.of(boxes, second * 1_000_000)
+        };
+        let gone = |ids: &mut Ids, look: &mut dyn FnMut(&mut Ids, &[[f32; 4]]) -> Vec<u32>| {
+            for _ in 0..3 {
+                assert_eq!(look(ids, &[]), Vec::<u32>::new());
+            }
+        };
+        assert_eq!(look(&mut ids, &[at(0.1)]), [1]);
+        ids.printed(1, &plainly(1));
+        gone(&mut ids, &mut look);
+        // Read once each, and the first of them for good: nobody can tell.
+        assert_eq!(look(&mut ids, &[at(0.1)]), [2]);
+        ids.printed(2, &plainly(2));
+        ids.printed(2, &plainly(2));
+        assert_eq!((ids.was(2), ids.unlike(2)), (None, vec![]));
+        gone(&mut ids, &mut look);
+        // The next is read against the second, who was read twice.
+        assert_eq!(look(&mut ids, &[at(0.1)]), [3]);
+        ids.printed(3, &plainly(3));
+        assert_eq!(ids.unlike(3), Vec::<u32>::new());
+        ids.printed(3, &plainly(3));
+        assert_eq!(ids.unlike(3), [2]);
+        gone(&mut ids, &mut look);
+        // The second is back, and their first print fails.
+        assert_eq!(look(&mut ids, &[at(0.1)]), [4]);
+        ids.printed(4, &plainly(9));
+        assert_eq!((ids.was(4), ids.unlike(4)), (None, vec![]));
+        for _ in 0..3 {
+            ids.printed(4, &plainly(2));
+        }
+        assert_eq!(ids.unlike(4), [3]);
+        // Both in one look are two, and that needs no telling.
+        assert_eq!(look(&mut ids, &[at(0.1), at(0.6)]), [4, 5]);
+        ids.printed(5, &plainly(3));
+        ids.printed(5, &plainly(3));
+        assert_eq!(ids.was(5), Some(3));
+        assert_eq!((ids.unlike(4), ids.unlike(5)), (vec![], vec![]));
+        ids.forget_prints();
+        assert_eq!(look(&mut ids, &[at(0.6)]), [5]);
+        assert_eq!(ids.unlike(5), Vec::<u32>::new());
     }
 
     /// Whose yes it was goes by a print read as they said it. Whoever sat there before, and whoever comes
