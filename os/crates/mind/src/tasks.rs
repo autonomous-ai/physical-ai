@@ -869,7 +869,7 @@ impl crate::Mind {
             return None;
         }
         Some(Context {
-            words: line.words.clone(),
+            words: line.said().theirs().words(),
             before: answer.before.clone(),
             wishes,
             let_off: answer

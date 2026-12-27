@@ -9771,7 +9771,12 @@ async fn handover_includes_only_the_same_speakers_offer_and_selected_public_wish
             handed.clone(),
         );
         mind.thinks_first_with(Arc::new(JobChoices(choices.clone())));
-        hear(&mind, said_by("l-20", "Yes, please.", Some(who))).await;
+        let mut line = said_by("l-20", "Yes, please.", Some(who));
+        line.earlier = vec![
+            crate::EarlierLine::of(&said_by("l-19a", "For the children.", Some(who))),
+            crate::EarlierLine::of(&said_by("l-19b", "Other speaker.", Some(3))),
+        ];
+        hear(&mind, line).await;
         sent_after_selection(&mind).await;
         let asked = choices.asked();
         assert_eq!(asked.len(), if who == 1 { 3 } else { 2 });
@@ -9780,7 +9785,9 @@ async fn handover_includes_only_the_same_speakers_offer_and_selected_public_wish
             assert!(select.tools.is_empty());
             let text = &select.words;
             assert!(!text.contains("A private wish."));
-            assert!(text.contains("Yes, please.") && text.contains("Compare the books"));
+            assert!(text.contains(r"For the children.\nYes, please."));
+            assert!(text.contains("Compare the books"));
+            assert!(!text.contains("Other speaker."));
             let facts = ["Something on bees.", "Large print only.", "Hardcovers."];
             assert_eq!(facts.iter().filter(|s| text.contains(**s)).count(), 1);
         }
