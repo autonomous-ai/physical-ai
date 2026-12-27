@@ -3488,6 +3488,31 @@ fn a_wait_the_gate_knows_of_is_told_while_the_gate_says_it() {
     assert_eq!(told(&mut run, T0 + 7 * S), None);
 }
 
+/// A touch opened its ear (`call/open`, contract 0.434): told while the mind says so, and no longer than it holds.
+#[test]
+fn an_ear_a_touch_opened_is_told_until_it_shuts() {
+    let mut run = Replay::new();
+    let told = |run: &mut Replay, at_us| {
+        let signals = run.world.view(at_us, false).signals.unwrap();
+        signals.open.map(|ear| ear.since_us)
+    };
+    let open =
+        |until_us: u64| json!({"open": {"why": "touch", "since_us": T0, "until_us": until_us}});
+    run.feed(Input::CallOpen, "call", T0, open(T0 + 2 * S));
+    assert_eq!(told(&mut run, T0 + S), Some(T0));
+    assert_eq!(
+        told(&mut run, T0 + 2 * S),
+        None,
+        "over, though nobody has said so yet"
+    );
+    run.feed(Input::CallOpen, "call", T0 + 2 * S, open(T0 + 9 * S));
+    assert_eq!(told(&mut run, T0 + 4 * S), Some(T0));
+    assert_eq!(told(&mut run, T0 + 6 * S), None, "not renewed for 3 s");
+    run.feed(Input::CallOpen, "call", T0 + 7 * S, open(T0 + 9 * S));
+    run.feed(Input::CallOpen, "call", T0 + 8 * S, json!({}));
+    assert_eq!(told(&mut run, T0 + 8 * S), None);
+}
+
 #[test]
 fn each_scope_the_gate_holds_is_a_hold_while_it_is_renewed() {
     let mut run = Replay::new();

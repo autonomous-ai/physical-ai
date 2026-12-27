@@ -54,6 +54,9 @@ pub struct WorldSignals {
     /// `pai-mind`'s newest word on a line, an early one too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verdict: Option<CallVerdict>,
+    /// A line begun now is for the lamp without its name (`call/open`, contract 0.434). Absent while it isn't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<crate::EarOpen>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop: Option<StopAsked>,
     /// The lamp was told to wait, and nobody has spoken to it or touched it since (`gate/hold`,

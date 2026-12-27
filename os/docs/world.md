@@ -12,7 +12,7 @@ Its paired room and task check on lamp-dbda is scheduled for 14 December
  humans/familiar ──────┤
  room/presence ────────┤
  name/heard ───────────┤
- hearing/line, call/verdict, voice/state, voice/line, voice/playout, speaker/played
+ hearing/line, call/verdict, call/open, voice/state, voice/line, voice/playout, speaker/played
  gate/muted, gate/senses ───► pai-world ──► world/state  (on change, and once a second)
  tasks/status ─────────┤                         │
  schedule/due ─────────┤                         ├─► the Policy (step 3, its own switch)
@@ -145,6 +145,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `line` | the line being said, with its words so far, so that the mind can begin on it (contract 0.158). With `who` and `face` once one face's lips in view fit it (contracts 0.324 and 0.354). Gone once its final words are there: those are in `happened`, and only they count | `hearing/line`, not final; `humans/faces/tracked` |
 | `name` | `{hearing, began_us, at_us, sure_percent, rising}`: something like the lamp's name, from its first sign, and how sure `pai-name` is of it so far, 0 to 100 (contract 0.342). Whether it is a call is `verdict`'s to say | `name/heard` |
 | `verdict` | the newest word on a line, an early one too | `call/verdict`, from `pai-mind` alone |
+| `open` | `{why, since_us, until_us}`: somebody touched the lamp, and a line begun until then needs no name (contract 0.434); absent otherwise | `call/open`, from `pai-mind` alone |
 | `stop` | `{id, by, said_us, at_us}`: the newest stop a person asked for, as `pai-gate` asks it: `said`, or `touch` for the button and for a hand on the head while the lamp speaks. It ends what was asked before `said_us`, and nothing asked after | `act/request`, from `pai-gate` alone |
 | `stop_heard` | `{at_us, score, ago_ms, word}`: the stop model's newest hearing | `stop/heard`, from `pai-stop` alone |
 | `slide` | `open`, `closed`, `fault` (wired, and can't be read) or `not_wired`; absent when the controls say nothing of it | `controls/state` |

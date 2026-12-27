@@ -8,12 +8,12 @@ use crate::contract::{
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     AccountState, ActProgress, ActRequest, ActTurn, AirState, Bodies, BodyGesture, BodyMotors,
-    BodyNow, CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState, EyesLight,
-    Faces, FacesAged, GateSenses, GateStop, Hand, HeadPet, Health, HearingLine, HumanDoing,
-    HumanDoingMore, HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, Light, LightShow,
-    MemoryForgot, MemoryForgotOne, MindState, NameHeard, RoomActivity, RoomPresence, SaidLine,
-    ScheduleDue, ScheduleNext, SetupMeeting, SetupZone, SoundClasses, SpeakerPlayed, StoodUp,
-    StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus, TasksProgress, TouchEvent,
+    BodyNow, CallOpen, CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState,
+    EyesLight, Faces, FacesAged, GateSenses, GateStop, Hand, HeadPet, Health, HearingLine,
+    HumanDoing, HumanDoingMore, HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, Light,
+    LightShow, MemoryForgot, MemoryForgotOne, MindState, NameHeard, RoomActivity, RoomPresence,
+    SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone, SoundClasses, SpeakerPlayed,
+    StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus, TasksProgress, TouchEvent,
     TouchState, VoiceMute, VoiceNow, VoicePlayout, VoiceState,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -82,6 +82,8 @@ pub enum Input {
     HearingLine,
     /// Brain v3: `call/verdict`, whether a line was for the lamp.
     Verdict,
+    /// Brain v3: `call/open`, whether a line begun now needs no name.
+    CallOpen,
     /// `memory/forgot` and `memory/forgot_one`: what was said before goes.
     Forgot,
     ForgotOne,
@@ -155,7 +157,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 64] = [
+    pub const ALL: [Input; 65] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -187,6 +189,7 @@ impl Input {
         Input::HearingTurn,
         Input::HearingLine,
         Input::Verdict,
+        Input::CallOpen,
         Input::Forgot,
         Input::ForgotOne,
         // An act's turn before its pieces' ends: with both waiting, a look reads one after the other.
@@ -234,6 +237,7 @@ impl Input {
             Input::LightShow if cfg!(target_os = "linux") => Some(LIGHT_SHOWN_BY),
             // One that says stop stops every motor: `pai-gate` takes it from here.
             Input::Verdict if cfg!(target_os = "linux") => Some(CallVerdict::WRITERS),
+            Input::CallOpen if cfg!(target_os = "linux") => Some(CallOpen::WRITERS),
             Input::BodyNow if cfg!(target_os = "linux") => Some(BodyNow::WRITERS),
             Input::Turns if cfg!(target_os = "linux") => Some(ActTurn::WRITERS),
             Input::Progress if cfg!(target_os = "linux") => Some(ActProgress::WRITERS),
@@ -269,6 +273,7 @@ impl Input {
             Input::GateHold => return (GateHold::TOPIC, None),
             Input::Stop => (ActRequest::TOPIC, ActRequest::TYPE),
             Input::Verdict => (CallVerdict::TOPIC, CallVerdict::TYPE),
+            Input::CallOpen => (CallOpen::TOPIC, CallOpen::TYPE),
             Input::Forgot => (MemoryForgot::TOPIC, MemoryForgot::TYPE),
             Input::ForgotOne => (MemoryForgotOne::TOPIC, MemoryForgotOne::TYPE),
             Input::Mood => (ExpressionState::TOPIC, ExpressionState::TYPE),
@@ -551,6 +556,11 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::Verdict => message.parse::<CallVerdict>().map(|v| {
             if v.check().is_ok() {
                 world.verdict(&v, at);
+            }
+        }),
+        Input::CallOpen => message.parse::<CallOpen>().map(|said| {
+            if said.check().is_ok() {
+                world.signals.opens(&said, at);
             }
         }),
         // By the clock here, whatever memory's own is: what was read by now is from before it.

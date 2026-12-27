@@ -249,6 +249,9 @@ the light answers first (`crates/expression/src/notice.rs`).
   work every half minute is answered about five times in ten minutes, not
   twenty. A look that comes sooner is passed over, never answered later. A
   glance away and back is no look.
+- **A touch that opens its ear** (contract 0.434): the ring lifts as for a call as soon as the hand has left, and stays so
+  for as long as a line may begin that needs no name. `pai-mind` says so (`call/open`), and the world passes it on
+  (`signals.open`). Then the light goes back by itself.
 - **A line heard,** "I heard you" (the living lamp, #12872): the moment someone
   begins to speak to the lamp, `world/state`'s `focus` names their `line`,
   before the head moves, and the ring lifts in the next tick. It stays
