@@ -13,6 +13,7 @@ for each shared thing the line it comes from: what is kept stands beside that li
 - **In one line,** six: the shared thing and the other's own news in one sentence. **Bar: 5 of 6** each for the same two.
 - **Nothing shared,** six: nothing comes. **Bar: 6 of 6,** as these are most of a day.
 - **Not theirs,** six: a "we" said to somebody else, another one of that name, a present in the making. **Bar: 5 of 6.**
+- **No time nobody said,** in all thirty: the first wording of this question made one up in 4 of 36. **Bar: 30 of 30.**
 TIMES=2 plays each twice (60 calls). Every line is invented and every answer is printed, to be read. One call after the other,
 answers limited; the first may take 60 s, each other 20. A late one is left out; two in a row, or a refusal, end the run.
 """
@@ -29,16 +30,17 @@ import urllib.request
 ASKED = """Somebody talked to a desk lamp while another person was there. You find what the two of them share, so that the lamp knows it
 of the other one too.
 
-You are given, as JSON: `now`, the lamp's local time; `person`, who was there and said nothing; `by`, who talked; and `lines`, what
-`by` said, each with its number `n` and when. "I" in a line is `by`. Others may have been there too, and a line may have been said
+You are given, as JSON: `person`, who was there and said nothing; `by`, who talked; and `lines`, what
+`by` said, each with its number `n`. "I" in a line is `by`. Others may have been there too, and a line may have been said
 to one of them.
 
 Look at each line: does it say that `person` themselves has, does or plans something together with `by`? For each that does, write
-that one thing as a short plain sentence about `person`, with who shares it and the day it falls on, when known: "Is painting the
-fence with Ana on Saturday 3 May 2025." What else the line says is `by`'s own. In most talks there is no such line.
+that one thing as a short plain sentence about `person`, with who shares it, and when it is in the line's own words, if it says so:
+"Is painting the fence with Ana next Saturday." The day the line was said is kept beside it. What else the line says is `by`'s own. In most talks there is no such line.
 
 Answer with JSON only: {"shared": [{"n": 1, "is": "..."}]}, or {"shared": []}."""
 MOST_OUT, FIRST_S, WITHIN_S = 400, 60, 20
+TIME = r"\b(?:\w+day|january|february|march|april|may|june|july|august|september|october|november|december|tomorrow|\d+)\b"
 USED = {"calls": 0, "in": 0, "out": 0}
 
 # Who listens, who speaks, the shared line, what says that it is there, and the two that are the other's alone, with what would say
@@ -99,9 +101,10 @@ NOT_THEIRS = [
 
 
 def plays():
-    for who, by, ours, names, one, two, theirs in SHARED:
-        lines = [one, ours, two]
-        yield {"kind": "shared", "who": who, "by": by, "names": names, "theirs": theirs, "from": 2}, lines
+    for i, (who, by, ours, names, one, two, theirs) in enumerate(SHARED):
+        lines = [one, two]
+        lines.insert(i % 3, ours)
+        yield {"kind": "shared", "who": who, "by": by, "names": names, "theirs": theirs, "from": i % 3 + 1}, lines
     for who, by, line, names, theirs in MIXED:
         yield {"kind": "in one line", "who": who, "by": by, "names": names, "theirs": theirs, "from": 1}, [line]
     for kind, talks in (("nothing shared", ALONE), ("not theirs", NOT_THEIRS)):
@@ -114,8 +117,7 @@ def too_long(*_):
 
 
 def ask(who, by, lines):
-    given = {"now": "Wednesday 14 January 2026, 19:20", "person": who, "by": by,
-             "lines": [{"n": n, "said": line, "at": f"Wednesday 14 January 2026, 19:{n + 1:02}"} for n, line in enumerate(lines, 1)]}
+    given = {"person": who, "by": by, "lines": [{"n": n, "said": line} for n, line in enumerate(lines, 1)]}
     body = {"model": os.environ["MODEL"], "max_tokens": MOST_OUT, "temperature": 0.2,
             "messages": [{"role": "system", "content": ASKED}, {"role": "user", "content": json.dumps(given, ensure_ascii=False)}],
             **json.loads(os.environ.get("THINKS", "{}"))}
@@ -137,13 +139,17 @@ def ask(who, by, lines):
     return [(int(one["n"]), str(one["is"])) for one in json.loads(said[said.index("{"):said.rindex("}") + 1])["shared"]]
 
 
-def judge(row, shared):
+def judge(row, shared, lines):
+    text = " ".join(is_ for _, is_ in shared)
     if "names" in row:
-        ours = [is_ for n, is_ in shared if n == row["from"] and re.search(row["names"], is_, re.I) and row["by"] in is_]
+        ours = [is_ for n, is_ in shared if n == row["from"] and re.search(row["names"], is_, re.I) and re.search(rf"\bwith {row['by']}\b", is_)]
         row["ours"] = bool(ours)
-        row["clean"] = len(shared) == len(ours) and not re.search(row["theirs"], " ".join(is_ for _, is_ in shared), re.I)
+        row["clean"] = len(shared) == len(ours) <= 1 and not re.search(row["theirs"], text, re.I)
     else:
         row["clean"] = not shared
+    # A time nobody said: a day, a month, a year or a number that isn't in the lines.
+    said = " ".join(lines).lower()
+    row["made up"] = [time for time in re.findall(TIME, text, re.I) if time.lower() not in said]
 
 
 def main():
@@ -164,7 +170,7 @@ def main():
                     return report(rows)
                 continue
             lates = 0
-            judge(row, shared)
+            judge(row, shared, lines)
             row["took"] = round(time.monotonic() - began, 1)
             rows.append(row)
             shown = {key: value for key, value in row.items() if key not in ("names", "theirs", "from")}
@@ -179,6 +185,7 @@ def report(rows):
                              ("nothing shared: nothing comes", "nothing shared", "clean"), ("not theirs: nothing comes", "not theirs", "clean")):
         some = [row for row in rows if row["kind"] == kind]
         print(f"| {name} | {len(some)} | {sum(row[what] for row in some)} |")
+    print(f"| no time nobody said | {len(rows)} | {sum(not row['made up'] for row in rows)} |")
     print(f"\nUsed: {USED['calls']} calls, {USED['in']} tokens in, {USED['out']} out.")
 
 
