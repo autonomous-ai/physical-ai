@@ -53,6 +53,15 @@ impl Voices {
         }
     }
 
+    /// Whose the piece since `since_us` is, as it is known by now.
+    pub(super) fn known_better(&mut self, since_us: u64, voice: Option<u64>) {
+        if self.asked_us == Some(since_us) {
+            self.caller = voice;
+        } else if (self.now).is_some_and(|(now_us, _)| now_us == since_us) {
+            self.now = voice.map(|voice| (since_us, voice));
+        }
+    }
+
     fn other(&self, voice: Option<u64>) -> Option<bool> {
         self.caller
             .zip(voice)

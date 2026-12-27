@@ -84,10 +84,16 @@ room.
 
 **With `pai-hear` in the old voice's place** the number comes from `pai-same-voice` as a program of its own, `pai-same-voice
 whose MODEL`: `pai-hear` asks it over the bus (`voices/whose`, [contract 0.332](contract/0.332.md); `same-voice/src/whose.rs`),
-and a line is held against all lines of a voice, on average, and not against the likest one, so a long talk makes the next
-person no more alike (`lately.rs`). There are two bars: under `DIFFERENT_BELOW` (0.30) it is another voice, from `SAME_FROM`
-(0.45) on the same, and between them no number is said. It lets every voice go when the gate says that the senses are shut,
-or says nothing any more.
+and all prints it holds are put in groups anew with each line (`lately.rs`, [contract 0.512](contract/0.512.md)). It lets every
+voice go when the gate says that the senses are shut, or says nothing any more.
+
+**How they are grouped.** Each print begins alone, and the two groups go together that gain most by it, as long as they fit one
+voice better than two. What that is measured by: how far one voice's lines lie round it (0.000758 a number of the print), how far
+voices lie apart (0.00119), how many numbers there really are, as they go together (78 of the 512), and that a talk of twenty lines
+has about two voices (0.25). The first three came out alike from any five of the six voices. No number says from where on two
+lines are alike. Before, there were two such bars, 0.30 and 0.45, and a line kept the number it got at first.
+
+*What follows, up to the next bold line, was counted with those bars.*
 
 Counted on 26 December 2026 on a lamp's `mic2` (the PM's lines of 05:30 to 05:50, 34 of them quiet around, 11 computer voices
 whose names are known, the first 1.8 s of each): one voice's lines are 0.58 alike in the middle, 0.37 or more in 90 of 100
@@ -100,11 +106,33 @@ pairs; two voices' 0.20 in the middle, 0.44 or less in 95 of 100. 600 made-up ta
 | all lines, 0.40 | 10% | 4%, 0 | 27% |
 | **all lines, 0.30 and 0.45** | **5%** | **4%, 13%** | **7%** |
 
-Why a line got its number, or none, stands in the program's journal, once for each ask and with the line's id: how many voices were
-held, and how like the likest of them it was, in hundredths; or that there was no print of it. No voice's number is in it. It isn't
+**The print is made of speech alone** (28 December 2026). It was made of the line's first 1.8 s, and a line can begin with a
+noise, or stay open while somebody thinks: in 138 of 3,290 lines whose voice was known the first word came later than that. The
+lamp took 76 of them for somebody it had never heard. The least is as it was: 1.5 s of sound held 0.3 s of quiet before the first
+word, so it is 1.2 s of speech.
+
+Counted on the lamp's own `mic2`, 3,078 lines of six computer voices in talks of 45 minutes at most: of each line and the ten
+before it, whether they are one person's. Who speaks was told by loudness there, not by `pai-hear`'s own detector.
+
+| | Told wrongly: one alone | Two people | Three | Not known: one alone | Two people | Three |
+|---|---:|---:|---:|---:|---:|---:|
+| the line's first 1.8 s | 8.8% | 8.0% | 7.4% | 5.6% | 10.8% | 15.6% |
+| its speech alone | 1.0% | 4.5% | 5.4% | 15.3% | 19.4% | 22.7% |
+| **and grouped anew with each line, the correction told** | **0.2%** | **1.7%** | **2.4%** | 14.8% | 15.4% | 15.8% |
+
+The price: 6 lines in 100 have too little speech and get no number any more, and the first line of a voice has none until its
+second. Two people were taken for one in 3.1 pairs of 100. One earlier line is told anew in about ten. The spreads were taken from
+the voices that weren't in the talk; with the built-in ones, from all six, it is 0.2, 1.6 and 2.3%.
+
+**Whoever counts with this model in onnxruntime:** the model's file has `count_include_pad` at 1 in its 52 averages, and
+onnxruntime then divides an incomplete last piece of 100 frames by 100. A voice's print changes with the length of the sound that
+way (1.5 s and 1.8 s of one voice: 0.43 alike). tract, which the lamp uses, divides by what the piece holds (0.97). Set it to 0.
+
+Whether a line got a number, or why none, stands in the program's journal, once for each ask and with the line's id: how many voices
+were held, and how many earlier lines were told anew; or that there was no print of it. No voice's number is in it. It isn't
 in the `diagnostics`, which an installed program may be given: how many people were heard is nothing for it.
 
-**Not measured:** people's own voices, another lamp, and lines the bars weren't chosen on.
+**Not measured:** people's own voices, and another lamp.
 
 ## Measured (fourth builder's Intel Mac, 2026-10-15)
 

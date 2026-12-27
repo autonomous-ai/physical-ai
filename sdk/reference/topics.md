@@ -7625,6 +7625,7 @@ Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 | `since_name` | boolean (may be absent) | — | With `until_us`, but at no pause: whose words are they beside other speech? |
 | `another_voice` | boolean (may be absent) | — | With `since_name`: by its sound the voice that speaks there is another than the one that called the lamp (`voices/whose`). |
 | `sound` | object, see [`HeardSound`](#type-heardsound) (may be absent) | — | How it sounded: with the final line, and at a pause (`until_us`), so far (contract 0.332). |
+| `voices` | list of object, see [`VoiceOf`](#type-voiceof) (may be absent) | — | Of lines said before this one, whose voice they are by all that has been heard since, where their own `sound.voice` said otherwise (contract 0.512). |
 | `person_sure` | integer (may be absent) | — | How sure the ears are that a person speaks in it, in hundredths, by its sound alone (contract 0.306): the lamp's motors sound like speech to who hears a line begin, and not to them. |
 | `opened` | one of `person`, `touch`, `computer`, `typed` (may be absent) | — | Who opened the line: a fact, not a judgment (contract 0.114). |
 | `care` | boolean (may be absent) | — | It belongs to a care turn (contract 0.121): its words say a person might harm themselves, or ask who they can call soon after such words. |
@@ -7672,6 +7673,12 @@ Example values (made up from the type, not from a lamp):
     "early": true,
     "voice": 1
   },
+  "voices": [
+    {
+      "of": "example",
+      "voice": 1
+    }
+  ],
   "person_sure": 1,
   "opened": "person",
   "care": true,
@@ -9161,7 +9168,7 @@ How a line sounded, as numbers: never the sound.
 | `over_room_db` | integer (may be absent) | dB | The loudest 100 ms of it over the room's own quiet, in whole dB (`ears/level`); absent when the ears said no level through it. |
 | `heard_by` | one of `nova`, `parakeet` (may be absent) | — | Under the speech split (`stt_model: "split"`), which model heard the line from its start; absent otherwise. |
 | `early` | boolean (may be absent) | — | Its words are those speech to text had while the line was being said: its reading of the whole line came back empty, so some may be wrong or missing (contract 0.133). |
-| `voice` | integer (may be absent) | µs | Whose voice it was, among those heard lately (contract 0.215): the number of the likest of them, or a new one for a voice plainly another than all. |
+| `voice` | integer (may be absent) | µs | Whose voice it was, among those heard lately (contract 0.215): the same number for each line of one voice. |
 
 <a id="type-impulse"></a>
 
@@ -10114,6 +10121,17 @@ Which lamp-update is running: its `level`, the one a release's `min_updater` is 
 |---|---|---|---|
 | `level` | integer | — | — |
 | `sha12` | string (may be absent) | — | — |
+
+<a id="type-voiceof"></a>
+
+### `VoiceOf`
+
+Whose voice something heard before is, as it is known now (contract 0.512).
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `of` | string | — | A line's id. |
+| `voice` | integer (may be absent) | — | As `HeardSound::voice`. |
 
 <a id="type-voiceplayout"></a>
 
