@@ -92,7 +92,10 @@ fn a_setting_asked_for_is_kept_and_said_with_no_voice_there() {
     };
     looks(true);
     let off = ask(&bus, "watching_desk", "off").unwrap();
-    assert_eq!(off, json!({"value": "off", "was": "on", "changed": true}));
+    assert_eq!(
+        off,
+        json!({"value": "off", "was": "on", "changed": true, "note": pai_msgs::VoiceSetReply::DESK_OFF_NOTE})
+    );
     let took = looks(false);
     eprintln!("a no said {took:?} after its answer");
     assert!(took < Duration::from_millis(500), "{took:?}");
@@ -126,7 +129,10 @@ fn a_setting_asked_for_is_kept_and_said_with_no_voice_there() {
     let (_program, _) = start(&root);
     std::thread::sleep(Duration::from_millis(300));
     let off = ask(&bus, "watching_desk", "off").unwrap();
-    assert_eq!(off, json!({"value": "off", "was": "off", "changed": false}));
+    assert_eq!(
+        off,
+        json!({"value": "off", "was": "off", "changed": false, "note": pai_msgs::VoiceSetReply::DESK_OFF_NOTE})
+    );
     let again = ask(&bus, "watching_desk", "on").unwrap();
     assert_eq!(again["was"], "off");
     assert_eq!(again["note"], pai_msgs::VoiceSetReply::DESK_NOTE);

@@ -121,8 +121,10 @@ pub const SETTINGS: [Setting; 8] = [
         words: &["on", "off"],
         in_app: &[],
         level: false,
-        about: "whether you look at the people here: \"off\" for \"stop looking at me\" or \"stop \
-                watching\", and you see no more pictures of the room until someone asks for \"on\". \
+        about: "whether you look at the people here by yourself: \"off\" for \"stop looking at me\" \
+                or \"stop watching\", and you take no pictures of your own until someone asks for \
+                \"on\". One that a person asks for, as with \"what is this?\", you still take. None \
+                at all are taken while the slide over your camera is shut or you are muted. \
                 Your head may still turn to a voice. Turning your head away is a move",
     },
     Setting {
@@ -331,6 +333,20 @@ impl VoiceSetReply {
     pub const DESK_NOTE: &str = "You glance over now and then to notice meals, drinks, \
         how they sit and their expression. With extra noticing on you can also notice \
         breaks, yawns, stretches, celebrations and what they work on. You keep none of the pictures.";
+
+    /// What "off" leaves: whoever asks to be looked at no more is told what is still taken, and what shuts the eyes.
+    pub const DESK_OFF_NOTE: &str = "You take no pictures by yourself now. When a person asks \
+        about something to be seen, you still take that one. None at all are taken while the slide \
+        over your camera is shut or you are muted.";
+
+    /// What it does with pictures once its watching is `on`, or off.
+    pub fn desk_note(on: bool) -> &'static str {
+        if on {
+            Self::DESK_NOTE
+        } else {
+            Self::DESK_OFF_NOTE
+        }
+    }
 
     pub const TYPE: &str = "pai_msgs/VoiceSetReply";
     pub const VERSION: u32 = 1;
