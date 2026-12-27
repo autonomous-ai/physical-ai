@@ -3334,6 +3334,27 @@ def restarts_test():
         if again_s:
             r.add(again_s, "light/show", {}, source=gone.removeprefix("pai-"))
         return r.world(100.0 if rings is not None else 70.0).run("made-one-gone", "--cases", "{dir}/cases.json")
+    def world_gap(gap_s=40, forgets=False, gap_told=True, talk_knows=True):
+        r, line = Recording(), "Hey Lamp, it is Ana's birthday on Friday."
+        r.world(30.0)
+        r.add(16.0, "voice/heard", {"text": line, "finished": True}).add(100.0, "voice/heard", {"text": "Hey Lamp, what did I tell you about Friday?", "finished": True})
+        for at in range(46 + gap_s if gap_s else 31, 120):
+            told = [{"n": 1, "kind": "said", "at_us": int(101.0 * S), "ref": "d-1-s1", "said": {"text": "That it is Ana's birthday.", "by": "lamp"}}] if at > 101 else []
+            r.add(float(at), "world/state", {"signals": {}, "happened": {"n": len(told), "entries": told}}, source="lamp_world")
+        r.add(101.0, "voice/line", {"ask": "d-1-s1", "by": "lamp", "text": "That it is Ana's birthday."})
+        def ask(at, words):
+            return json.dumps({"scene_us": int(at * S), "body": {"messages": [{"role": "user", "content": words}]}})
+        gap = "for 40 s you couldn't tell who or what was around you\n" if gap_told and gap_s else ""
+        r.files = {"cases.json": json.dumps({"cases": [{"told": "ana's birthday on friday", "asks": "what did i tell you about friday",
+                                                         "answer": "that it is ana's birthday", "gap_s": gap_s}]}),
+                   "thought.jsonl": "\n".join([ask(20.0, line), ask(90.0, gap + ("a quiet desk" if forgets else line))]) + "\n",
+                   "model.jsonl": ask(100.5, (line + " " if talk_knows else "") + "What did I tell you about Friday?") + "\n"}
+        return r.run("made-world-gap", "--cases", "{dir}/cases.json", "--thought-asked", "{dir}/thought.jsonl", "--asked", "{dir}/model.jsonl")
+    expect("made-world-gap: kept through it, and told as a gap, passes", world_gap(), 0, "PASS gap-told")
+    expect("made-world-gap: with no gap passes", world_gap(gap_s=0), 0, "PASS kept")
+    expect("made-world-gap: what they said is forgotten fails", world_gap(forgets=True), 1, "FAIL kept")
+    expect("made-world-gap: the gap isn't told fails", world_gap(gap_told=False), 1, "FAIL gap-told")
+    expect("made-world-gap: the talk doesn't know it fails", world_gap(talk_knows=False), 1, "FAIL talk-knows")
     expect("made-one-gone: all there and each need met passes", one_gone(""), 0, "NEED all there | light | met")
     expect("made-one-gone: all there and a need lost fails", one_gone("", lima=False), 1, "FAIL question: never said")
     expect("made-one-gone: with one gone a loss is told", one_gone(blue=False), 0, "WARN lost-light: without pai-light")
@@ -3384,12 +3405,16 @@ def restarts_test():
 def made_timers_test():
     cases = [{"timer": "tea", "seconds": 20, "set_s": 14, "off": False}, {"timer": "soup", "seconds": 60, "set_s": 22, "off": True}]
 
-    def run(tells=(35.0,), length=20, soup_until=40, soup_told=False, given=cases):
+    def run(tells=(35.0,), length=20, soup_until=40, soup_told=False, given=cases, cut_heard=None):
         r = Recording().world(4.0)
         for n in range(14, 100):
             items = [{"text": "tea", "set_unix_ms": 0, "due_unix_ms": length * 1000}] if n < 34 else []
             items += [{"text": "soup", "set_unix_ms": 0, "due_unix_ms": 60000}] if 22 <= n < soup_until else []
             r.add(float(n), "schedule/next", {"items": items, "more": 0})
+        if cut_heard is not None:
+            r.add(34.9, "voice/line", {"text": "Your tea timer is done.", "by": "lamp", "cut": True, "ask": "d-1-s1"})
+            r.add(34.9, "act/progress", {"id": "d-1-s1", "status": "stopped", "kind": "speech", "what": "say", "heard": cut_heard, "why": "user_interrupted",
+                                         "by": "person", "at_us": int(34.9 * S), "took_ms": 900}, source="voice")
         for at in tells:
             r.add(at, "voice/line", {"text": "Your tea timer is done.", "by": "lamp"})
         if soup_told:
@@ -3399,6 +3424,8 @@ def made_timers_test():
     expect("made-timers: told once at its time, and the one called off never, passes", run(), 0, "CASE ok tea: told once, 1.0 s after its time")
     expect("made-timers: the one called off is counted too", run(), 0, "CASE ok soup: called off: gone, and never told")
     expect("made-timers: told twice is bad", run(tells=(35.0, 41.0)), 1, "CASE bad tea: told 2 time(s)")
+    expect("made-timers: spoken over before a letter was heard and told again is told once", run(tells=(39.0,), cut_heard=0), 0, "CASE ok tea: told once")
+    expect("made-timers: half heard and told again is told twice", run(tells=(39.0,), cut_heard=9), 1, "CASE bad tea: told 2 time(s)")
     expect("made-timers: never told is bad", run(tells=()), 1, "CASE bad tea: told 0 time(s)")
     expect("made-timers: told early is bad", run(tells=(26.0,)), 1, "CASE bad tea: told 8.0 s early")
     expect("made-timers: told late is bad", run(tells=(50.0,)), 1, "CASE bad tea: told 16.0 s after its time")

@@ -68,7 +68,7 @@ SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("due-no-model", "made-unnamed")
-SCENES += ("made-one-gone",)
+SCENES += ("made-one-gone", "made-world-gap")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -6131,6 +6131,34 @@ def scene_made_one_gone(messages, report, args, requests):
                      else f"{gone} said {len(after)} more, it was never gone" if after else f"{gone} says nothing more ({len(its)} messages before)")
 
 
+def scene_made_world_gap(messages, report, args, requests):
+    """What they said stays with the thinking and with the talk while `pai-world` is gone, and the first step after it is told the gap as a gap."""
+    case, thinks = the_cases(report, args)[0], sorted(args.thought_requests or [], key=request_us)
+    lines = heard_lines(messages)
+    told = next((m for m in lines if case["told"] in m.payload["text"].lower()), None)
+    asks = next((m for m in lines if case["asks"] in m.payload["text"].lower()), None)
+    if not (report.check(told is not None, "case-told", "they say it") and report.check(asks is not None, "case-asks", "they ask about it later")):
+        return
+    has = lambda r: case["told"] in request_text(r).lower()
+    worlds = [m.at_us for m in on(messages, "world/state") if told.at_us < m.at_us < asks.at_us]
+    gap = max(((b - a, a, b) for a, b in zip(worlds, worlds[1:])), default=(0, 0, 0))
+    if case["gap_s"]:
+        report.check(gap[0] >= (case["gap_s"] - 1) * 1_000_000, "gone", f"the world said nothing for {gap[0] / 1e6:.0f} s of the {case['gap_s']} s")
+    away_us, back_us = gap[1:] if case["gap_s"] else (told.at_us + 15_000_000,) * 2
+    before = [r for r in thinks if told.at_us < request_us(r) <= away_us]
+    after = [r for r in thinks if back_us <= request_us(r) < asks.at_us]
+    report.check(any(has(r) for r in before), "known-before", f"what they said is in {sum(map(has, before))} of {len(before)} requests before")
+    report.check(bool(after) and all(has(r) for r in after), "kept", f"what they said is in {sum(map(has, after))} of {len(after)} requests after")
+    tells = [i for i, r in enumerate(after) if "you couldn't tell who or what was around you" in request_text(r)]
+    if case["gap_s"]:
+        report.check(tells[:1] == [0], "gap-told", f"the first request after it tells the gap: {tells[:1] == [0]}; {len(tells)} of {len(after)} have it")
+    else:
+        report.check(not tells, "gap-told", f"no gap, and {len(tells)} request(s) tell of one")
+    talk = [r for r in requests or [] if case["asks"] in " ".join(texts(r, newest=True)).lower()]
+    report.check(bool(talk) and has(talk[0]), "talk-knows", "the talk has what they said as it answers" if talk else "the talk was never asked")
+    report.check(any(case["answer"] in m.payload["text"].lower() for m in lines_of_its_own(messages) if m.at_us > asks.at_us), "answered", "the question is answered")
+
+
 def scene_made_timers(messages, report, args, requests):
     """Each timer asked for is kept with its own length, and told once by its name: not early, and within ten seconds of its time or of the
     pause after it. One that was called off is gone, and is never told."""
@@ -6139,7 +6167,8 @@ def scene_made_timers(messages, report, args, requests):
     for case in the_cases(report, args):
         name, wrong = case["timer"], never_begun_again(messages, case)
         kept = [(m, item) for m in nexts for item in m.payload.get("items") or [] if item.get("text") == name]
-        told = [m for m in lines if f"your {name} timer is done" in m.payload["text"].lower()]
+        # One that somebody spoke over before a letter of it was heard told nobody anything: it is owed still.
+        told = [m for m in lines if f"your {name} timer is done" in m.payload["text"].lower() and really_said(messages, m)]
         if not kept:
             one_case(report, name, [f"never set; told {len(told)} time(s)"], "")
             continue
