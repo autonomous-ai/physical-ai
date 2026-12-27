@@ -1142,7 +1142,7 @@ fn every_call_is_one_turn_also_while_they_talk() {
 #[test]
 fn a_call_that_is_over_isnt_called_again_by_the_lamps_own_words() {
     let mut attention = Attention::new();
-    let mut looks = |attention: &mut Attention, at| {
+    let looks = |attention: &mut Attention, at| {
         look(attention, at, vec![face("f1", 0.3, 0.3)]);
         let asked = attention.ask(at, "0f3c-boot")?;
         Some(asked.action.args["why"].clone())

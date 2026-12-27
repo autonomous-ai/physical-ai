@@ -622,6 +622,25 @@ new one comes to that line all the same, its answer is refused (`answered`), so 
 
 A mind that runs and hangs is still there by this, and then nobody answers: not covered yet.
 
+**A timer or a reminder that is due** is told all the same (`rung.rs`): it is a promise, and its plain words need no
+model. `pai-act` reads `schedule/due` too. While the bus names no program that writes
+`mind/decision`, and one did since `pai-act` began, the mind is gone (`mind/state` doesn't tell: it is the thinking's,
+which goes on). Then it says what `pai-mind` says without a model (`pai_msgs::ring_words`: "Your timer is done. rice"), in
+the lamp's language and by the same turn and the same gate as the mind's own ask, so on a sleeping lamp too (`rings`).
+The sound before the words (contract [0.468](contract/0.468.md)) is the mind's alone, so there is none. Heard to its
+end, or stopped by a person, it acknowledges it to `pai-schedule`, which then names the next. Otherwise it is asked
+for again with the schedule's next word.
+
+- **Told once:** its asks begin as the mind's for the same delivery do (`ScheduleDue::asks_begin`). So it waits for one the
+  mind asked before it went, and a mind that comes back finds this one, or its end, and doesn't tell it again.
+- **How the plain words begin** is kept as sound. If the voice couldn't make the rest without the internet, they aren't
+  begun again before it is back.
+- **Not** a reminder that sounded during a call, whose words wait for the talk (`rang` on `schedule/due`, contract
+  [0.511](contract/0.511.md)). It stays due until a mind is back. A timer is over with its sound.
+- **Not** what only a mind can do: what the lamp was to do itself at that time (`yours`), and a skill's news. They wait.
+- **Not** before `pai-act` has seen a mind, as at the lamp's start: nobody is gone then. A mind that never comes up at all
+  isn't covered yet, nor one that was gone already as `pai-act` began.
+
 ## A lamp nobody can think for
 
 The stream chooses when the lamp stands and folds (`stand`, `fold`, contract 0.119). While it
