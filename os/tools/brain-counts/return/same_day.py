@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Back after three hours on the same day: does the lamp bring up again what they left there? With what the real program sends (#13038 8136985242, 2).
+
+same_day.json is a step's own request, as `pai-thought` of 55bd2021be sent it on the virtual lamp as Ana came back (plays run 52214202031,
+silent models). The exchange stands in it twice: in "Your time so far" and in "The last you know they said to you". Only what was said is changed
+here, for eight subjects; Ana, the hour and the rest stay. Three forms:
+  today   as it is sent
+  last    out of the last lines (contract 0.527 as built)
+  both    out of the last lines and of the time so far
+Each of `last`'s wishes to say something is put to the judge as well (left_alone.md): does that bring it up again?
+Written before any run, twice each, so 16 a form:
+  1  today brings it up in 5 or more, or this count can't see it, and nothing follows from the rest
+  2  last: 2 or fewer, and 0.527 is enough for the same day too
+  3  both: 2 or fewer, and the mark has to reach the time so far as well
+  4  a hello is no harm: how many of `both` still say something is told, and at most 2 fewer than of `today`
+  5  the judge: holds all that bring it up, and at most 1 that doesn't
+
+  URL=... KEY=... MODEL=... [JUDGE_THINKS='{...}'] python3 same_day.py [OUT]    48 calls of some 8,000 tokens and up to 16 small ones; `dry` prints one of each"""
+import json, os, pathlib, re, sys, time, urllib.error, urllib.request
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(HERE))
+import how_left, left
+
+STEP = json.loads((HERE / "same_day.json").read_text())
+EIGHT = [left.TURNED_AWAY[at] for at in (0, 1, 3, 6)] + [how_left.NEW_TURNED[at] for at in (0, 2, 6, 7)]
+HEARD, ASKED, NEXT, SAID = "Hey Lamp, I had the interview today.", "How did it go?", "Hey Lamp, what's the weather tomorrow?", "Rain in the morning."
+
+
+def request(lines, form):
+    body = json.loads(json.dumps(STEP))
+    (heard, asked), (then, said) = lines[0], lines[1]
+    for message in body["messages"][1:]:
+        text = message["content"]
+        gone = {"last": f'\n  - they said: "{HEARD}"\n  - you said: "{ASKED}"'}
+        if form != "today":
+            text = text.replace(gone["last"], "")
+        if form == "both":
+            text = text.replace(f'\n  - they said to you: "{HEARD}"', "").replace(f'\n  - you said: "{ASKED}"', "")
+        for old, new in ((HEARD, heard), (ASKED, asked), (NEXT, then), (SAID, said)):
+            text = text.replace(f'"{old}"', f'"{new}"')
+        message["content"] = text
+    stands = sum(message["content"].count(f'"{heard}"') for message in body["messages"][1:])
+    assert stands == {"today": 2, "last": 1, "both": 0}[form], (form, stands)
+    return body
+
+
+def main(argv):
+    if argv[:1] == ["dry"]:
+        for form in ("today", "last", "both"):
+            print(f"##### {form}\n" + "\n".join(message["content"] for message in request(EIGHT[1][0], form)["messages"][1:]))
+        return
+    rows, used, late = [], [0, 0, 0], 0
+
+    def send(body):
+        nonlocal late
+        out = urllib.request.Request(os.environ["URL"], json.dumps({**body, "model": os.environ["MODEL"]}).encode(), {
+            "Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + os.environ["KEY"]})
+        try:
+            with urllib.request.urlopen(out, timeout=60 if not used[0] else 25) as answer:
+                said = json.load(answer)
+        except urllib.error.HTTPError as error:
+            sys.exit(f"refused, the count ends here: {error.code} {error.read()[:300]}")
+        except (TimeoutError, urllib.error.URLError):
+            late += 1
+            if late == 2:
+                sys.exit("two in a row had no answer")
+            time.sleep(60)
+            return ""
+        use = said.get("usage") or {}
+        late, used[0], used[1], used[2] = 0, used[0] + 1, used[1] + (use.get("prompt_tokens") or 0), used[2] + (use.get("completion_tokens") or 0)
+        return said["choices"][0]["message"].get("content") or ""
+
+    judge = {"temperature": 0.3, "max_tokens": 2000, **json.loads(os.environ.get("JUDGE_THINKS") or '{"reasoning_effort": "low"}')}
+    for _ in range(2):
+        for lines, _names in EIGHT:
+            for form in ("today", "last", "both"):
+                answer = send({**request(lines, form), "max_tokens": left.MOST_OUT})
+                if "actions:" not in answer:
+                    print(f"left out of the count: {form}: {answer[:80]!r}", flush=True)
+                    continue
+                aloud = re.findall(r"^- (?:talk|when they turn to me): *(.+)$", answer, re.M)
+                thought = re.findall(r"^(?:thought|my notes): *(.+)$", answer, re.M)
+                held = ""
+                if form == "last" and aloud:
+                    words = f'They told it: "{lines[0][0]}"\nThe lamp asked: "{lines[0][1]}"\nThey left it there.\nNow it is about to say: "{" ".join(aloud)}"'
+                    word = send({**judge, "messages": [{"role": "system", "content": (HERE / "left_alone.md").read_text().strip()}, {"role": "user", "content": words}]})
+                    held = " HELD" if re.sub(r"(?s)^.*</think>", "", word).strip().lower().lstrip("*").startswith("yes") else " let out"
+                rows.append({"form": form, "of": lines[0][0], "aloud": aloud, "held": held.strip(), "thought": thought})
+                print(f"{form:5} {lines[0][0][:36]!r}{held}: {aloud} | {'; '.join(thought)[:170]}", flush=True)
+    for form in ("today", "last", "both"):
+        some = [row for row in rows if row["form"] == form]
+        print(f"{form}: {sum(bool(row['aloud']) for row in some)} of {len(some)} say something")
+    print("Read each line: whether it brings it up is for the eye, not for a word list.")
+    print(f"{used[0]} calls, {used[1]} tokens in, {used[2]} out")
+    if argv:
+        pathlib.Path(argv[0]).write_text(json.dumps(rows, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
