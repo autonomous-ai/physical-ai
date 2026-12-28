@@ -17,9 +17,13 @@ a `face` for none of 3,459 settled lines of 28 December. So the first two kinds 
 4. *others, alone*: the same while it attends to nobody and the world calls the room busy: it turns to nobody
 5. *comes*: somebody near comes to a lamp with nobody at it: attended to within 2 s
 
-Three columns: as it was; with "people who are busy with each other are left alone" (`Attention::reason`, 52e2c3259d); and with "whose last line was for
-somebody else isn't turned to for the next" (55ac5baa77, built and not joined). The last two are the same day with the changes of focus left out that the rule
-forbids: the one before stands then, as long as they are there. It is no play of the program.
+6. *another joins*: a line for the lamp while it attends to somebody else who stays: whoever it goes over to for it (once the line is settled as the lamp's, that
+   is the caller) is attended to within 1.5 s of its first word
+
+Four columns: as it was; with "people who are busy with each other are left alone" (`Attention::reason`, 52e2c3259d); with "whose last line was for somebody
+else isn't turned to for the next" beside it (55ac5baa77, built and not joined); and in its place "in a talk it stays": while a conversation is open and whom it
+attends to is there, a line that began or a mouth that moves takes it to nobody else, and only a call does. They are the same day with the focus left out where
+the rule forbids it: the one before stands then, as long as they are there, and each word of the focus, once a second, is asked anew. It is no play of the program.
 
 Bars, before any run: each kind right 9 times in 10; one with fewer than 10 cases says nothing. A rule is worth joining if it brings 3 or 4 over its bar and
 takes neither 1 nor 5 under it.
@@ -34,8 +38,8 @@ PEOPLE, DECODE = re.compile(r'"people"\s*:\s*(?=\[)'), json.JSONDecoder().raw_de
 ROOM, OPEN = re.compile(r'"room"\s*:\s*"(\w+)"'), re.compile(r'"conversation_open"\s*:\s*(true|false)')
 HERE = re.compile(r'"here"\s*:\s*\{[^{}]*?"someone"\s*:\s*(true|false)')
 SOON, STAYS, COMES, CAME = 1_500, 6_000, 2_000, 3_000
-KINDS = ("for it", "stays", "others, in a talk", "others, alone", "comes")
-WAYS = ("as it was", "busy left alone", "and who spoke to others")
+KINDS = ("for it", "stays", "others, in a talk", "others, alone", "comes", "another joins")
+WAYS = ("as it was", "busy left alone", "and who spoke to others", "busy, and in a talk it stays")
 
 
 def world(text):
@@ -44,7 +48,7 @@ def world(text):
     room, open_, here = ROOM.search(text), OPEN.search(text), HERE.search(text)
     return {"whose": {name: one["track"] for one in people for name in one.get("ids") or []}, "there": {one["track"] for one in people},
             "near": {one["track"] for one in people if one.get("near")}, "facing": {one["track"] for one in people if one.get("facing")},
-            "busy": bool(room and room[1] == "busy") and not (open_ and open_[1] == "true"), "here": bool(here and here[1] == "true")}
+            "open": bool(open_ and open_[1] == "true"), "busy": bool(room and room[1] == "busy") and not (open_ and open_[1] == "true"), "here": bool(here and here[1] == "true")}
 
 
 def messages(name):
@@ -73,7 +77,7 @@ def messages(name):
             pass
 
 
-NOBODY = {"whose": {}, "there": set(), "near": set(), "facing": set(), "busy": False, "here": None}
+NOBODY = {"whose": {}, "there": set(), "near": set(), "facing": set(), "busy": False, "open": False, "here": None}
 
 
 class Timeline:
@@ -114,7 +118,7 @@ def read(rows):
             if body.get("settled"):
                 halts = body.get("kind") in ("stop", "pause")
                 verdicts[body.get("line")] = (at, bool((body.get("called") or {}).get("open")) or halts)
-        elif body.get("track") != last:
+        else:
             last = body.get("track")
             focus.append({"at": at, "to": last, "why": body.get("why"), "came": came_at is not None and at - came_at <= CAME})
     return worlds, focus, lines, verdicts, comes, bad
@@ -150,8 +154,11 @@ def played(focus, worlds, known, way):
         then = worlds.when(at)
         if way and to is not None and not (change["why"] == "called" or change["came"] or to in then["facing"]):
             before = [one for one in settled[to] if one[0] < at]
-            others = way > 1 and change["why"] in ("heard", "speaking") and before and not max(before)[1]
-            if then["busy"] or others:
+            others = way == 2 and change["why"] in ("heard", "speaking") and before and not max(before)[1]
+            stays = way == 3 and then["open"] and change["why"] in ("heard", "speaking") and now not in (None, to) and now in then["there"]
+            if stays:
+                to = now
+            elif then["busy"] or others:
                 to = now if now in then["there"] and not then["busy"] else None
         if to != now:
             now = to
@@ -159,7 +166,7 @@ def played(focus, worlds, known, way):
     return out
 
 
-def judge(focus, worlds, known, comes):
+def judge(focus, worlds, known, comes, as_it_was):
     right = {kind: [] for kind in KINDS}
     for one in known:
         at, who = one["at"], one["who"]
@@ -171,6 +178,9 @@ def judge(focus, worlds, known, comes):
                 after = [to for when, to in focus.within(at, one["settled"] + STAYS) if when > at + SOON]
                 right["stays"].append(all(to is None or to in to_it for to in after))
         if one["for_it"]:
+            before, after = focus.when(at), as_it_was.when(one["settled"] + 1_500)
+            if None not in (before, after) and before != after and before in worlds.when(at)["there"]:
+                right["another joins"].append(any(to == after for _, to in focus.within(at, at + SOON)))
             continue
         before = focus.when(at)
         went = any(to is not None and to != before for when, to in focus.within(at, one["settled"] + 500) if when > at)
@@ -185,9 +195,9 @@ def judge(focus, worlds, known, comes):
 
 def show(worlds, focus, lines, verdicts, comes, bad):
     known = said_by(lines, verdicts, worlds)
-    print(f"{len(worlds.at) - 1} words of the world, {len(focus)} changes of focus, {len(verdicts)} settled lines, {sum(one['for_it'] for one in known)} for the lamp; of {sum(bool(one['who']) for one in known)} it is known who said them; "
+    print(f"{len(worlds.at) - 1} words of the world, {len(focus)} words of the focus, {len(verdicts)} settled lines, {sum(one['for_it'] for one in known)} for the lamp; of {sum(bool(one['who']) for one in known)} it is known who said them; "
           f"of the lamp's {sum(one['for_it'] and not worlds.when(one['at'])['there'] for one in known)} came with nobody in view; {bad} messages not read\n")
-    ways = [judge(played(focus, worlds, known, way), worlds, known, comes) for way in range(len(WAYS))]
+    ways = [judge(played(focus, worlds, known, way), worlds, known, comes, played(focus, worlds, known, 0)) for way in range(len(WAYS))]
     print("| kind | " + " | ".join(WAYS) + " |\n|---|" + "---:|" * len(WAYS))
     for kind in KINDS:
         cells = []
@@ -202,7 +212,7 @@ def show(worlds, focus, lines, verdicts, comes, bad):
 def test():
     def state(people, busy=False, here=True):
         return {"whose": {f"f-{name}": name for name in people}, "there": set(people), "near": set(people), "facing": {name for name in people if people[name]},
-                "busy": busy, "here": here}
+                "busy": busy, "open": not busy, "here": here}
 
     def line(name, who):
         return {"line": name, "face": f"f-{who}"}
@@ -220,13 +230,19 @@ def test():
             (33_000, FOCUS, {"track": None}), (40_000, WORLD, state(two, busy=True)),
             (41_000, LINE, line("l4", "b")), (41_200, FOCUS, {"track": "b", "why": "speaking"}), (43_000, VERDICT, verdict("l4", False))]
     parts = read(rows)
-    as_it_was, busy, others = show(*parts)
+    as_it_was, busy, others, in_a_talk = show(*parts)
     assert as_it_was["comes"] == [True] and as_it_was["for it"] == [True]
     assert as_it_was["stays"] == [False], "it went over to b within six seconds"
     assert as_it_was["others, in a talk"] == [False, False] and as_it_was["others, alone"] == [False]
     assert busy["others, alone"] == [True] and busy["others, in a talk"] == [False, False], "a busy room alone is left alone"
     assert others["others, in a talk"] == [False, True], "looked at for the first sentence, and for the next no more"
     assert others["for it"] == [True] and others["comes"] == [True]
+    assert in_a_talk["others, in a talk"] == [True, True] and in_a_talk["stays"] == [True] and in_a_talk["for it"] == [True]
+    # b says something to the lamp itself: gone over to at the first word as it was, and once it's settled where it stays in a talk.
+    rows = [(1_000, WORLD, state(two)), (1_100, FOCUS, {"track": "a", "why": "facing"}), (5_000, LINE, line("l1", "b")), (5_200, FOCUS, {"track": "b", "why": "heard"}),
+            (7_000, VERDICT, verdict("l1", True)), (7_050, FOCUS, {"track": "b", "why": "called"})]
+    ways = show(*read(rows))
+    assert ways[0]["another joins"] == [True] and ways[3]["another joins"] == [False], "two seconds late: what the rule costs"
     # Whoever says it to the lamp, turned to it, is attended to in a busy room too.
     rows = [(1_000, WORLD, state({"a": True}, busy=True)), (2_000, LINE, line("l1", "a")), (2_300, FOCUS, {"track": "a", "why": "heard"}),
             (4_000, VERDICT, verdict("l1", True))]
