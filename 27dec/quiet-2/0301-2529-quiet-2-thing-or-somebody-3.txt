@@ -1,0 +1,128 @@
+15 recordings, 114 calls
+1 · moved · was · right · new: - · who: - · they: -
+1 · moved · now · right · new: - · who: - · they: somebody's mouth is open now, showing teeth, where it was closed before
+1 · came · was · WRONG · new: a red and white graphic appeared in the bottom left corner, and somebody's mouth is open wider. · who: - · they: -
+1 · came · now · WRONG · new: a red and white logo appeared in the bottom left corner · who: nobody · they: their mouth is slightly more open
+1 · gone · was · WRONG · new: the red and white logo in the bottom left corner is gone, the somebody's mouth is closed · who: - · they: -
+1 · gone · now · right · new: the red cube logo in the bottom left corner is gone · who: - · they: they are looking more directly forward, their mouth is slightly more open, their expression is a bit more intense
+1 · lit · was · WRONG · new: the dark rectangle in the bottom left corner has changed to a blue rectangle with white lines inside it · who: - · they: -
+1 · lit · now · right · new: the small screen in the lower left corner now shows white horizontal lines on a blue background · who: nobody came or went · they: they look more directly at the camera, their mouth is slightly more open, and their expression is a bit more animated
+1 · same · was · right · new: - · who: - · they: -
+1 · same · now · right · new: - · who: - · they: -
+2 · moved · was · right · new: - · who: - · they: -
+2 · moved · now · WRONG · new: the white paper is held lower in their hands · who: - · they: they hold the paper slightly lower and their mouth is closed
+2 · came · was · right · new: a red box with a white ribbon appeared on the bottom left; the person raised the paper slightly higher · who: - · they: -
+2 · came · now · right · new: a red box with a yellow ribbon appeared on the left side · who: - · they: they hold the paper slightly differently, head tilted a bit more down
+2 · gone · was · right · new: the red box on the left is gone · who: - · they: -
+2 · gone · now · right · new: the red box is gone from the left side · who: - · they: they hold the paper slightly lower and their mouth is open as if speaking
+2 · lit · was · right · new: the small screen at the bottom left turned on and shows blue lines · who: - · they: -
+2 · lit · now · right · new: the small screen on the left is now lit up with blue lines · who: - · they: they look down at the paper, mouth slightly open as if speaking
+2 · same · was · right · new: - · who: - · they: -
+2 · same · now · right · new: - · who: - · they: -
+3 · moved · was · WRONG · new: the somebody lowered their head and looked down, eyes no longer looking forward · who: - · they: -
+3 · moved · now · right · new: - · who: - · they: they look down and slightly to the side instead of straight ahead, their mouth is open as if speaking
+3 · came · was · right · new: a red and white striped gift box appeared on the left, the person looked down and their mouth opened · who: - · they: -
+3 · came · now · right · new: a red and white striped gift box appeared on the bottom left corner · who: - · they: they look down and to the side now, their mouth is slightly open, and their expression seems more thoughtful
+3 · gone · was · right · new: the red gift box with white ribbon is gone, they are looking straight forward with mouth open · who: - · they: -
+3 · gone · now · right · new: the red gift box is gone · who: - · they: they look straight ahead now, their mouth is open, their eyes are wide
+3 · lit · was · right · new: the small screen on the desk changed from a black screen to a screen with blue lines; the person looked down and their mouth is open. · who: - · they: -
+3 · lit · now · right · new: the small screen in the lower left corner shows a blue window with lines instead of a black screen · who: - · they: they look down and to the side, mouth is open as if speaking
+3 · same · was · right · new: - · who: - · they: -
+3 · same · now · right · new: - · who: - · they: -
+4 · moved · was · WRONG · new: the somebody's mouth is open wider, showing teeth, and their head is tilted slightly differently. · who: - · they: -
+4 · moved · now · WRONG · new: nothing else is different · who: nobody came or went · they: they lean slightly back, mouth is open as if speaking, gaze shifts slightly
+4 · came · was · right · new: a red and white striped box appeared on the left side, the person's mouth is open wider · who: - · they: -
+4 · came · now · right · new: a red and white striped gift box appears in the bottom left corner · who: - · they: the somebody's mouth is open wider, eyes are slightly wider, head is tilted slightly differently
+4 · gone · was · right · new: the red and white striped box that was on the desk is gone now. · who: - · they: -
+4 · gone · now · right · new: the red gift box on the lower left is gone · who: - · they: they lean forward slightly, mouth is open as if speaking, gaze is directed more forward
+4 · lit · was · right · new: the dark monitor shape on the lower left is now a blue rectangle with white lines · who: - · they: -
+4 · lit · now · WRONG · new: a blue graphic with white lines appeared in the bottom left corner · who: nobody came or left · they: they look slightly different, mouth is open as if speaking
+4 · same · was · right · new: - · who: - · they: -
+4 · same · now · right · new: - · who: - · they: -
+5 · moved · was · right · new: - · who: - · they: -
+5 · moved · now · right · new: - · who: - · they: -
+5 · came · was · right · new: a red and white gift box appeared on the floor to the left · who: - · they: -
+5 · came · now · right · new: a red gift box with a white ribbon appeared on the floor to the left of the person · who: nobody came or went · they: they sit still, holding the open book with both hands, looking forward with a calm expression
+5 · gone · was · WRONG · new: - · who: - · they: -
+5 · gone · now · WRONG · new: a green bottle and a white bottle appeared on the shelf to the left · who: - · they: they sit in the same spot, holding the same open papers, but their mouth is slightly open now
+5 · lit · was · WRONG · new: a blue rectangle with white lines appeared in the bottom left corner. · who: - · they: -
+5 · lit · now · WRONG · new: a blue box with lines appeared in the bottom left corner · who: - · they: they sit still, holding the paper, looking forward
+5 · same · was · right · new: - · who: - · they: -
+5 · same · now · right · new: - · who: - · they: -
+6 · moved · was · WRONG · new: the somebody's mouth is now open wide as if speaking or singing, whereas before it was closed. · who: - · they: -
+6 · moved · now · right · new: - · who: - · they: somebody tilts their head slightly back and to the side, opens their mouth wide as if speaking, and looks upward
+6 · came · was · right · new: a red box with a yellow ribbon appeared on the left side of the desk. · who: - · they: -
+6 · came · now · right · new: a red and white striped gift box appears on the lower left side of the frame · who: - · they: they tilt their head slightly back and to the side, their mouth is open as if speaking, and their gaze shifts upward
+6 · gone · was · right · new: the red box on the left is gone, the person's mouth is closed now · who: - · they: -
+6 · gone · now · right · new: the red box with the ribbon on the left is gone · who: - · they: somebody's mouth is now shaped differently, lips pursed
+6 · lit · was · WRONG · new: somebody's mouth is open now, somebody is speaking · who: - · they: -
+6 · lit · now · WRONG · new: a blue graphic with white horizontal lines appears in the bottom left corner · who: - · they: they tilt their head slightly back, mouth opens wider as if speaking, eyes look more directly forward
+6 · same · was · right · new: - · who: - · they: -
+6 · same · now · right · new: - · who: - · they: -
+7 · moved · was · WRONG · new: the somebody's mouth is open wider now, showing teeth, and their eyes are looking more to the side · who: - · they: -
+7 · moved · now · right · new: - · who: - · they: they have turned their head slightly more to the left, their mouth is open wider, their eyes are looking further up and to the left
+7 · came · was · right · new: a red and white striped box appeared on the left side of the desk · who: - · they: -
+7 · came · now · right · new: a small red and white striped box appeared on the desk to the left · who: - · they: their mouth is slightly more open, eyes still looking to the side
+7 · gone · was · right · new: the red box on the left is gone · who: - · they: -
+7 · gone · now · right · new: the small red and white striped object on the left is gone · who: - · they: they have turned their head further to the right and their mouth is slightly more open
+7 · lit · was · right · new: the small screen on the desk turned from dark to showing blue and white lines · who: - · they: -
+7 · lit · now · right · new: the small screen in the lower left corner is now lit and shows lines of text · who: - · they: they look more to the side, mouth is open wider
+7 · same · was · right · new: - · who: - · they: -
+7 · same · now · right · new: - · who: - · they: -
+8 · moved · was · WRONG · new: the somebody lifted their head to look forward, opened their eyes, and opened their mouth. · who: - · they: -
+8 · moved · now · right · new: - · who: - · they: they lift their head to look forward, eyes open, mouth open in a smile
+8 · came · was · right · new: a red and white box appeared on the left side, the person's mouth is open wider · who: - · they: -
+8 · came · now · WRONG · new: a red blocky shape appears on the left side · who: - · they: they look forward with eyes open and a smile, mouth slightly open
+8 · gone · was · WRONG · new: the person's eyes are now closed and their mouth is open in a different shape · who: - · they: -
+8 · gone · now · WRONG · new: the red graphic in the bottom left corner is gone · who: - · they: eyes are now closed, mouth is open in a different shape
+8 · lit · was · right · new: the small black screen in the bottom left corner now shows white lines of text. · who: - · they: -
+8 · lit · now · right · new: the small screen on the left now shows blue horizontal lines instead of a black screen · who: - · they: they look forward now instead of down, their mouth is open as if speaking
+8 · same · was · right · new: - · who: - · they: -
+8 · same · now · right · new: - · who: - · they: -
+9 · moved · was · WRONG · new: the somebody's head tilts slightly down and to the right, eyes lower than before · who: - · they: -
+9 · moved · now · right · new: - · who: - · they: they tilt their head slightly to the side, their mouth is a little more closed, their gaze shifts slightly downward
+9 · came · was · right · new: a red box with a white ribbon appeared on the left side of the desk. · who: - · they: -
+9 · came · now · right · new: a red and white striped box appeared on the left · who: nobody came or went · they: they look straight ahead now instead of up, their mouth is closed
+9 · gone · was · WRONG · new: the person moved their head slightly to the left and looked upward with mouth slightly open · who: - · they: -
+9 · gone · now · WRONG · new: - · who: - · they: they look upward now instead of forward, mouth slightly open
+9 · lit · was · right · new: the small screen on the left turned on, showing blue lines; somebody's hand came in from the bottom left and touched the screen · who: - · they: -
+9 · lit · now · right · new: the small screen on the left is now lit with blue horizontal lines · who: - · they: they sit in the same spot, looking forward with mouth slightly open, wearing the same dark shirt
+9 · same · was · right · new: - · who: - · they: -
+9 · same · now · right · new: - · who: - · they: -
+10 · somebody came · was · right · new: somebody came, they are sitting at the desk, they are holding something · who: - · they: -
+10 · somebody came · now · WRONG · new: a man with glasses and a pink shirt is now visible sitting at the desk · who: a man came into the picture · they: -
+10 · somebody went · was · right · new: the person left, the desk is empty now · who: - · they: -
+10 · somebody went · now · WRONG · new: the person is gone, only the wall and ledge remain · who: the person with glasses and a beard is gone · they: -
+11 · somebody came · was · right · new: somebody came, they are now in front of the lamp, smiling · who: - · they: -
+11 · somebody came · now · WRONG · new: a man in an orange shirt and patterned cap is now visible, smiling · who: a man came into view · they: -
+11 · somebody went · was · right · new: the person in the orange shirt and cap has left, only the wall and desk surface remain · who: - · they: -
+11 · somebody went · now · WRONG · new: the person is gone, only the wall and a blurry orange shape at the bottom remain · who: the person left the picture · they: -
+12 · somebody came · was · right · new: somebody came, they are sitting here now · who: - · they: -
+12 · somebody came · now · WRONG · new: somebody in a dark cap and blue and white patterned top is now visible in the lower half of the frame · who: somebody came into view · they: -
+12 · somebody went · was · right · new: the person left, the desk surface is now visible · who: - · they: -
+12 · somebody went · now · WRONG · new: the person is gone, the desk surface is visible · who: the person is gone · they: -
+13 · somebody came · was · right · new: somebody came and sat in front of me · who: - · they: -
+13 · somebody came · now · WRONG · new: somebody in a checkered shirt is now sitting in front of the wall · who: somebody came into view · they: -
+13 · somebody went · was · right · new: the person in the checkered shirt left, the desk surface at the bottom is now visible · who: - · they: -
+13 · somebody went · now · WRONG · new: the person is no longer in front of the camera, only the wall and desk are visible · who: the person in the checkered shirt is gone · they: -
+14 · somebody came · was · right · new: somebody came into view, standing in front of me · who: - · they: -
+14 · somebody came · now · WRONG · new: somebody is now in front of the camera, face visible, looking towards the lamp · who: somebody came into the picture · they: -
+14 · somebody went · was · right · new: the person left, the patterned fabric left, the light-colored wall left · who: - · they: -
+14 · somebody went · now · WRONG · new: the person is gone, only the wall and dark surface remain · who: the person is gone · they: -
+15 · somebody came · was · right · new: somebody small in a yellow shirt came in front, somebody behind is smiling · who: - · they: -
+15 · somebody came · now · WRONG · new: the child is standing in the foreground, partially blocking the view of the person · who: a small child has entered the picture · they: they are now holding a small child in front of their body, looking down at the child
+15 · somebody went · was · right · new: the small child in the yellow shirt is gone, the woman is now sitting still with hands in lap · who: - · they: -
+15 · somebody went · now · WRONG · new: the small child in the yellow shirt is gone · who: the small child is gone · they: they sit still now, hands folded in their lap, face calm and looking to the side
+
+| case | was: right | now: right |
+|---|---:|---:|
+| moved | 3 of 9 | 7 of 9 |
+| came | 8 of 9 | 7 of 9 |
+| gone | 5 of 9 | 6 of 9 |
+| lit | 6 of 9 | 6 of 9 |
+| somebody came | 6 of 6 | 0 of 6 |
+| somebody went | 6 of 6 | 0 of 6 |
+| same | 9 of 9 | 9 of 9 |
+| with its line `seen` | 57 of 57 | 57 of 57 |
+
+Of the 6 moved in which `was` told something, `now` tells it as about somebody in 6.
