@@ -49,6 +49,9 @@ const OVER_ITS_VOICE: u8 = 3;
 /// A chair, twice: in pieces speech to text makes a word of each time, and in one piece none.
 const A_CHAIR: u8 = 7;
 
+/// Asked at a pause it is "words", as everything; left alone, speech to text settles it in the quiet as "ice cream".
+const ICE_CREAM: u8 = 9;
+
 /// The word a loud block of this byte is part of, for voices that are told apart by their words: one each half second.
 fn word_of(byte: u8) -> Option<&'static str> {
     match byte {
@@ -119,6 +122,7 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
             let (mut samples, mut from) = (0_u32, 0.0);
             let mut speech = Vec::new();
             let mut all = Vec::new();
+            let mut quiet = 0;
             while let Some(Ok(frame)) = socket.next().await {
                 match frame {
                     Frame::Binary(sound) => {
@@ -133,6 +137,21 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
                             let _ = socket.send(Frame::text(said)).await;
                         }
                         speech.extend(kept.iter().copied().filter(|byte| *byte != 0));
+                        let before = quiet;
+                        quiet = if kept.iter().all(|byte| *byte == 0) {
+                            quiet + kept.len()
+                        } else {
+                            0
+                        };
+                        // 0.7 s after the last of it.
+                        if before < 22_400 && quiet >= 22_400 && all.contains(&ICE_CREAM) {
+                            let settled = serde_json::json!({
+                                "type": "Results", "is_final": true, "start": 0.0,
+                                "duration": f64::from(samples) / 16_000.0,
+                                "channel": {"alternatives": [{"transcript": "ice cream"}]},
+                            });
+                            let _ = socket.send(Frame::text(settled.to_string())).await;
+                        }
                         if all.len() / 16_000 > words && all.contains(&A_CHAIR) {
                             let nothing = serde_json::json!({
                                 "type": "Results", "is_final": false, "start": 0.0,
@@ -561,6 +580,50 @@ fn a_line_without_a_word_in_one_piece_is_not_held_by_the_judge() {
         );
         if let Some(line) = last {
             assert!(line.r#final && line.words.is_none(), "{line:?}");
+        }
+    }
+}
+
+/// In one piece the line has other words than its pieces. They will be its words, so whoever judges the pause has them
+/// while it lasts, though nobody called the line (contract 0.516).
+#[test]
+fn the_words_the_line_will_have_are_told_at_its_pause() {
+    let mut room = Room::new("one-piece");
+    let bus = Bus::new(&room.root).unwrap();
+    let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+    room.senses(true);
+    room.voice = ICE_CREAM;
+    let declared = WorldState::declaration();
+    let mut world = (bus.publisher_declared(WorldState::TOPIC, &declared, "world")).unwrap();
+    let talk = serde_json::json!({
+        "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
+        "talking_to": "unknown", "voices_recent": 0, "conversation_open": true,
+        "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
+        "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1, "people": [],
+    });
+    world.publish_json(monotonic_us(), &talk).unwrap();
+    thread::sleep(Duration::from_millis(300));
+    let at_a_pause = |room: &mut Room, again: Option<ReadAgain>| loop {
+        let line = room.line().expect("the words at the pause");
+        assert!(!line.r#final, "{line:?}");
+        if line.until_us.is_some() && line.again == again {
+            break line;
+        }
+    };
+    for pause in 0..2 {
+        room.hears(1_000, true);
+        room.hears(1_000, false);
+        let line = at_a_pause(&mut room, None);
+        let answer = serde_json::json!({"line": line.line, "until_us": line.until_us,
+            "finished": "no", "at_us": monotonic_us()});
+        room.pauses.publish_json(monotonic_us(), &answer).unwrap();
+        thread::sleep(Duration::from_millis(50));
+        if pause == 1 {
+            let better = at_a_pause(&mut room, Some(ReadAgain::Better));
+            assert_eq!(better.until_us, line.until_us);
+            assert_ne!(better.words, line.words);
+            assert_eq!(better.words.as_deref(), Some("ice cream ice cream"));
+            assert!(!better.called.open);
         }
     }
 }
@@ -1345,6 +1408,66 @@ fn whose_voice_it_is_goes_with_the_line() {
     room.hears(1_000, true);
     let sent = asked.recv_timeout(Duration::from_secs(5));
     assert_eq!(sent, Ok(WhoseVoice::ASKED_SAMPLES), "the lamp was silent");
+}
+
+/// Like nobody's at first, a line is known by the next one of the same voice: that is told with the next one.
+#[test]
+fn whose_voice_an_earlier_line_is_goes_with_the_next_one() {
+    let mut room = Room::new("known-since");
+    let bus = Bus::new(&room.root).unwrap();
+    let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+    let caller = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some("pai-hear.service".into()),
+    };
+    let allowed = &[Writer::new("pai-hear.service", "root")];
+    let (service, of) = (WhoseVoice::SERVICE, WhoseVoice::TYPE);
+    let knows = Server::bind_private_for_test(&bus, service, of, "test", allowed, caller);
+    let mut knows = knows.unwrap();
+    let (asks, asked) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        let mut before: Option<String> = None;
+        while let Ok(request) = knows.recv(Duration::from_millis(20)) {
+            let Some(request) = request else { continue };
+            let of = request.body["of"].as_str().unwrap().to_owned();
+            let answer = match &before {
+                None => serde_json::json!({}),
+                Some(first) => {
+                    let changed = serde_json::json!([{"of": first, "voice": 5}]);
+                    serde_json::json!({"voice": 5, "changed": changed})
+                }
+            };
+            knows.reply(request, Ok(answer)).unwrap();
+            before = Some(of.clone());
+            if asks.send(of).is_err() {
+                return;
+            }
+        }
+    });
+    room.clock = Some(monotonic_us());
+    room.senses(true);
+    let mut says = || {
+        room.hears(2_000, true);
+        let of = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+        thread::sleep(Duration::from_millis(200));
+        room.hears(2_000, false);
+        let mut known = Vec::new();
+        loop {
+            let line = room.line().expect("a line that is over");
+            known.extend(line.voices);
+            if line.r#final {
+                assert_eq!(line.line, of, "it is called by its line's id");
+                return (line.line, line.sound.unwrap().voice, known);
+            }
+        }
+    };
+    let (first, voice, known) = says();
+    assert_eq!((voice, known), (None, Vec::new()));
+    let (_, voice, known) = says();
+    assert_eq!(voice, Some(5));
+    let voice = Some(5);
+    assert_eq!(known, [VoiceOf { of: first, voice }]);
 }
 
 /// Up to where it has listened: whoever heard a word in the same sound knows by it whether a line has that word, or

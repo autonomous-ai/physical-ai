@@ -21,7 +21,7 @@ use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
     Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy, HearingHeard,
     HearingLine, HearingTurn, HearingWord, Level, MicrophoneSound, NameHeard, OpenLine, OpenedBy,
-    RoomSound, SetupLanguage, SpeakerPlayed, StopHeard, WhoseVoice, WorldState,
+    RoomSound, SetupLanguage, SpeakerPlayed, StopHeard, VoiceOf, WhoseVoice, WorldState,
 };
 use std::{
     collections::VecDeque,
@@ -98,7 +98,7 @@ enum Heard {
     /// How sure the ears are that a person speaks in it, up to its pause since then.
     Sure(u64, u8),
     /// Whose voice it is.
-    Voice(Of, u64, Option<u64>),
+    Voice(Of, u64, WhoseVoice),
     /// What stands in the sound a stop word was heard in, and why it couldn't be read.
     Word(HearingWord, Option<String>),
 }
@@ -154,6 +154,8 @@ struct Ear {
     /// Who asks whose voice it is, and of which line that has been asked.
     whose: Asker,
     whose_asked: bool,
+    /// Of lines told already, whose voice they are as it is known since: goes with the next line that is said.
+    known_since: Vec<VoiceOf>,
     /// The calls in the open line whose words haven't been cut out, oldest first.
     calls: Vec<called_beside::Called>,
     /// The pause of the open line at which it was known that no word is in it, and the one of which the judge said last that
@@ -248,9 +250,25 @@ impl Ear {
         {
             line.words_before_name = address.words_before_name_in(words);
         }
+        line.voices = std::mem::take(&mut self.known_since);
         self.care.mark(&mut line);
         if let Err(error) = self.says.publish_json(monotonic_us(), &line) {
             log(&format!("{}: {error}", self.topics.line));
+        }
+    }
+
+    /// Whose voice a line, or a piece of one, is by all that has been heard: told with it, or if it has been told, with the
+    /// next one.
+    fn known_better(&mut self, known: VoiceOf) {
+        if let Some((line, since_us)) = known.of.rsplit_once('/') {
+            if self.lines.open() == Some(line)
+                && let Ok(since_us) = since_us.parse()
+            {
+                self.voices.known_better(since_us, known.voice);
+            }
+        } else if !self.lines.voice(&known.of, known.voice) {
+            self.known_since.retain(|before| before.of != known.of);
+            self.known_since.push(known);
         }
     }
 
@@ -464,8 +482,11 @@ impl Ear {
     /// Whose voice the open line is said in, asked once, when so much of it has been spoken. Not of one the lamp sounded in: what
     /// it left is in the sound, too.
     fn asks_whose(&mut self, least: usize) {
-        let sound = self.turn.spoken();
-        if self.whose_asked || sound.len() < least {
+        if self.whose_asked {
+            return;
+        }
+        let sound = self.turn.spoken(WhoseVoice::ASKED_SAMPLES);
+        if sound.len() < least {
             return;
         }
         if let Some(line) = self.lines.open() {
@@ -475,7 +496,7 @@ impl Ear {
                     line: line.to_owned(),
                     of: Of::Line,
                     since_us: 0,
-                    sound: sound[..sound.len().min(WhoseVoice::ASKED_SAMPLES)].to_vec(),
+                    sound,
                 });
             }
         }
@@ -591,6 +612,13 @@ impl Ear {
                         self.holds_by_its_words();
                     }
                 }
+                Heard::First(Told::InOne(until_us, words)) => {
+                    if self.lines.open() == Some(line.as_str())
+                        && let Some(line) = self.lines.better(until_us, &words)
+                    {
+                        self.say_line(&line);
+                    }
+                }
                 Heard::First(Told::Better(until_us, words)) => {
                     // Begun for a sound like the name, it is told to nobody unless something calls the line.
                     self.held = Some((line, until_us, words));
@@ -619,13 +647,17 @@ impl Ear {
                     }
                 }
                 Heard::Sure(since_us, sure) => self.lines.sure(&line, since_us, sure),
-                Heard::Voice(Of::Line, _, voice) => {
-                    if let Some(voice) = voice {
-                        self.lines.voice(&line, voice);
+                Heard::Voice(of, since_us, whose) => {
+                    for known in whose.changed {
+                        self.known_better(known);
                     }
-                }
-                Heard::Voice(of, since_us, voice) => {
-                    if self.lines.open() == Some(line.as_str()) {
+                    let voice = whose.voice;
+                    if of == Of::Line {
+                        // Like nobody's, it is told as before.
+                        if voice.is_some() {
+                            self.known_better(VoiceOf { of: line, voice });
+                        }
+                    } else if self.lines.open() == Some(line.as_str()) {
                         self.voices.told(of, since_us, voice);
                     }
                 }
@@ -878,8 +910,8 @@ pub fn serve(
     };
     let whose = {
         let tells = tells.clone();
-        Asker::of_whose(bus, LAST_WORDS, move |line, of, since_us, voice| {
-            let _ = tells.send((line, Heard::Voice(of, since_us, voice)));
+        Asker::of_whose(bus, LAST_WORDS, move |line, of, since_us, whose| {
+            let _ = tells.send((line, Heard::Voice(of, since_us, whose)));
         })?
     };
     let says_word =
@@ -916,6 +948,7 @@ pub fn serve(
         somebody,
         whose,
         whose_asked: false,
+        known_since: Vec::new(),
         calls: Vec::new(),
         no_word_us: None,
         middle_us: None,

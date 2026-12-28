@@ -273,8 +273,10 @@ positions blend the drawings. The familiar poses look like this.
 | Sleepy | A warm eyelid closes from above. |
 | Confused | Unequal violet arcs rock from side to side. |
 
-Each syllable lifts the drawing. Its peak follows the person's light level,
-even if a call or a skill temporarily covers that light. The gesture settles
+Each syllable lifts the drawing. It is as bright as the words it opens, which
+no level of the light changes; a light the lamp turned down dims both, and the
+night's limit holds for both. A feeling mostly arrives after the first word: it
+comes over the plain voice with the ease of a light that wakes (170 ms). The gesture settles
 from 2.25 to 3.25 seconds into motion on the lamp's breath. The breath carries
 a cold recoil low and opens a sudden intake wide, including at rest on a
 feeling light. Repeated readings of the same dials leave the gesture running.
@@ -793,6 +795,14 @@ rest of the way in over 1.5 s. If `pai-light` hasn't asked for the ring within
 5 minutes, it turns pale and grey over the whole ring over 3 s and
 breathes every 10 s, and stays so, still ready to be asked: a lamp that
 never came up. No spinner and no blink.
+
+`pai-light` asks for the ring once the lamp is ready: it hears, understands and
+speaks (`world/state`'s `self.ready`). So the opening eye means "not yet" and
+the lamp's own light "talk to me", and a lamp whose hearing never comes turns
+pale too. A closed slide, a mute and a lamp put to sleep don't wait for that,
+and neither does a light that somebody asks for since the start
+(`light/command`): a lamp that can't hear is still a lamp. The one it kept from
+before the start waits.
 
 It comes with every start of `pai-light`, not only at power-on (#2848):
 `pai-light.service` wants it and starts after it, so the app's Restart, an

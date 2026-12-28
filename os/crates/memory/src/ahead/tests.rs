@@ -20,6 +20,7 @@ fn heard(line: &str, who: Option<PersonSlot>) -> HearingLine {
         faced: false,
         start_us: 1,
         until_us: None,
+        voices: Vec::new(),
         person_sure: None,
         words: None,
         sound: None,
