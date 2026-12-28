@@ -56,7 +56,8 @@ const ICE_CREAM: u8 = 9;
 fn word_of(byte: u8) -> Option<&'static str> {
     match byte {
         called_beside::RADIO => Some("news"),
-        called_beside::CALLER => Some("call"),
+        called_beside::CALLER | called_beside::BOTH => Some("call"),
+        called_beside::NOT_SAID => Some("news"),
         called_beside::HURT => Some("suicide"),
         _ => None,
     }
@@ -226,7 +227,7 @@ struct Room {
     stop: Arc<AtomicBool>,
     ear: Option<thread::JoinHandle<()>>,
     /// The gate's word, open or shut, and who says it; none: the gate is gone.
-    senses: Arc<Mutex<(Publisher, Option<bool>)>>,
+    senses: Arc<Mutex<(Publisher, Option<bool>, bool)>>,
     sound: Publisher,
     /// Who speaks: what a loud block is made of.
     voice: u8,
@@ -246,11 +247,20 @@ struct Room {
 }
 
 /// The gate says its word, if it is there.
-fn gate(senses: &Mutex<(Publisher, Option<bool>)>) {
-    let (says, open) = &mut *senses.lock().unwrap();
+fn gate(senses: &Mutex<(Publisher, Option<bool>, bool)>) {
+    let (says, open, asleep) = &mut *senses.lock().unwrap();
     if let Some(open) = *open {
-        let why = (!open).then(|| "muted".to_owned());
-        let word = GateSenses { open, why };
+        let name = *asleep && !open;
+        let why = if name {
+            GateSenses::PUT_TO_SLEEP
+        } else {
+            "muted"
+        };
+        let word = GateSenses {
+            open,
+            why: (!open).then(|| why.to_owned()),
+            name,
+        };
         says.publish_json(monotonic_us(), &word).unwrap();
     }
 }
@@ -320,7 +330,7 @@ impl Room {
             bus.publisher_declared(topic, &declared, "test").unwrap()
         };
         let senses = says(GateSenses::TOPIC, GateSenses::declaration());
-        let senses = Arc::new(Mutex::new((senses, None)));
+        let senses = Arc::new(Mutex::new((senses, None, false)));
         // It says its word again and again, as the real one does: it lapses.
         let (word, over) = (senses.clone(), stop.clone());
         thread::spawn(move || {
@@ -1633,4 +1643,52 @@ fn the_sound_around_a_stop_word_is_read_for_that_word_alone() {
     thread::sleep(Duration::from_millis(100));
     stop(gone_us + 1_000, true);
     assert!(word(300).is_none(), "its senses are shut");
+}
+
+/// Put to sleep it hears its name and no more, so a sentence that goes on as it wakes is no line: not a word of its rest
+/// is told or read. What they say after a pause is one, and so is what is said at once after a mute.
+#[test]
+fn what_was_being_said_as_it_woke_is_no_line_and_the_next_is() {
+    for asleep in [true, false] {
+        let mut room = Room::new(if asleep { "woke" } else { "lifted" });
+        room.senses(true);
+        room.senses.lock().unwrap().2 = asleep;
+        room.senses(false);
+        thread::sleep(Duration::from_millis(100));
+        if asleep {
+            let bus = Bus::new(&room.root).unwrap();
+            let names = bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name");
+            let name = serde_json::json!({"score": 0.95, "ago_ms": 0});
+            // A second into its sleep.
+            let at_us = monotonic_us() + 1_000_000;
+            names.unwrap().publish_json(at_us, &name).unwrap();
+            thread::sleep(Duration::from_millis(50));
+        }
+        room.senses(true);
+        // "... what time is it?"
+        room.hears(100, false);
+        room.hears(900, true);
+        room.hears(100, false);
+        room.hears(500, true);
+        if asleep {
+            room.hears(1_000, false);
+            assert!(
+                room.lines
+                    .recv(Duration::from_millis(300))
+                    .unwrap()
+                    .is_none()
+            );
+            while let Some(message) = room.turns.recv(Duration::from_millis(20)).unwrap() {
+                let turn: HearingTurn = message.parse().unwrap();
+                assert!(
+                    turn.line.is_empty() || turn.state != TurnState::Speaking,
+                    "{turn:?}"
+                );
+            }
+            room.hears(900, true);
+        }
+        let line = room.over_in_quiet();
+        let told = serde_json::to_string(&line).unwrap();
+        assert!(told.contains("words"), "{told}");
+    }
 }

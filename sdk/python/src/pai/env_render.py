@@ -12,6 +12,7 @@ from pathlib import Path
 import secrets
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from urllib.parse import urlsplit
@@ -41,6 +42,16 @@ def _chrome():
                 if candidate.is_file():
                     return str(candidate)
     return None
+
+
+class NoBrowser(ValueError):
+    """Nothing here can draw a room: there is nothing wrong with the room itself."""
+
+
+def _no_browser():
+    # On Linux _chrome knows no Edge.
+    known = "Chrome or Chromium" if sys.platform.startswith("linux") else "Chrome, Chromium or Edge"
+    return f"{known} was not found. Install one of them"
 
 
 class _RenderBridge(testing.FakeBridge):
@@ -440,6 +451,9 @@ def ensure_opening(folder, scene, moment, facts):
         return
     try:
         check(folder, [(scene, moment, facts, {})], required=True, opening=True)
+    except NoBrowser:
+        raise ValueError(f"Cannot open {folder.name} yet: the SDK draws the room once before it opens, and "
+                         f"{_no_browser()}, then run the same command again.") from None
     except ValueError as exc:
         raise ValueError(f"Cannot open {folder.name}. {exc} Fix the source and run "
                          f'pai env check "{folder}" --require-render, then retry open.') from exc
@@ -450,9 +464,9 @@ def ensure_opening(folder, scene, moment, facts):
 def check(folder, cases, *, required, exporting=False, picture=False, opening=False):
     binary = _chrome()
     if not binary:
-        message = "Room not drawn: Chrome or Chromium was not found. Install Chrome and run pai env check again."
+        message = f"Room not drawn: {_no_browser()} and run pai env check again."
         if required:
-            raise ValueError(message)
+            raise NoBrowser(message)
         return dict(drawn=False, message=message)
     from . import environments, env_preview
     stamp = None

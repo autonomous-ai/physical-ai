@@ -34,6 +34,19 @@ def test_browser_missing(candidate, monkeypatch, capsys):
     assert "Room not drawn" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("platform, browsers", [
+    ("linux", "Chrome or Chromium was"), ("darwin", "Chrome, Chromium or Edge was"), ("win32", "Chrome, Chromium or Edge was")])
+def test_opening_without_a_browser_says_what_to_install(candidate, monkeypatch, platform, browsers):
+    monkeypatch.setattr(env_render, "_chrome", lambda: None)
+    monkeypatch.setattr(env_render, "_stamp", lambda folder, kind: (candidate / "no-stamp", "x"))
+    monkeypatch.setattr(env_render.sys, "platform", platform)
+    with pytest.raises(ValueError) as exc:
+        env_render.ensure_opening(candidate, {}, {}, {})
+    said = str(exc.value)
+    assert browsers in said and "Install one of them, then run the same command again." in said
+    assert "Fix the source" not in said and "pai env check" not in said
+
+
 def test_missing_guest(monkeypatch):
     state = dict(place="lobby", drawn="lobby", people=["ana"])
     monkeypatch.setattr(env_render, "_call", lambda *a, **k: {"result": {"value": state}})

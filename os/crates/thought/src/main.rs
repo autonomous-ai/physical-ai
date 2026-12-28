@@ -384,8 +384,15 @@ fn named(value: &impl serde::Serialize) -> String {
     }
 }
 
-fn event_told(event: &WorldEvent) -> String {
+/// Beside a sudden sound, that somebody asked it not to start at one.
+const NO_START: &str = "they asked you not to start at noises, and it holds";
+
+/// `event` as the thinking is told it. `no_start`: a wish holds that the lamp isn't to start at a noise.
+fn event_told(event: &WorldEvent, no_start: bool) -> String {
     let kind = named(&event.kind);
+    if no_start {
+        return format!("{kind} ({NO_START})");
+    }
     // Told a minute and more after it (contract 0.115), and read as just now.
     if event.kind == WorldEventKind::Left
         && let Some(since_us) = event.since_us
@@ -1143,6 +1150,8 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(event) = message.parse::<WorldEvent>()
                     && event.check().is_ok()
                 {
+                    let no_start = event.kind == WorldEventKind::SuddenSound
+                        && pai_msgs::Rules::no_start_on(&asks);
                     // Only eleven kinds start a step (contract 0.47, 0.101, 0.106, 0.245): the rest is told in the next
                     // one. Not the lamp's own doing (a step's nod ends in an outcome, which would
                     // otherwise start the next step at once), and not the `talking`, `paused`
@@ -1156,15 +1165,15 @@ fn run(args: Args) -> Result<(), String> {
                         fresh.is_over(event.at_us, "they muted you");
                     }
                     if event.kind.is_of_a_line() {
-                        fresh.once.push(event_told(&event));
+                        fresh.once.push(event_told(&event, no_start));
                     }
                     if !event.kind.starts_a_step() {
-                        fresh.own.push(event_told(&event));
+                        fresh.own.push(event_told(&event, no_start));
                     } else {
                         if let Some(reference) = &event.r#ref {
                             fresh.cause_id = Some(reference.clone());
                         }
-                        fresh.events.push(event_told(&event));
+                        fresh.events.push(event_told(&event, no_start));
                     }
                 }
             }
@@ -1864,6 +1873,23 @@ mod tests {
         assert_eq!(last.as_deref(), Some("23"));
     }
 
+    /// Whoever decides what to do at a bang is told there that they don't want it to start, whoever of them it was.
+    #[test]
+    fn a_bang_says_that_they_asked_it_not_to_start() {
+        let bang = |kind| WorldEvent {
+            kind,
+            at_us: 5,
+            r#ref: None,
+            since_us: None,
+        };
+        let sudden = bang(WorldEventKind::SuddenSound);
+        assert_eq!(event_told(&sudden, false), "sudden_sound");
+        assert_eq!(
+            event_told(&sudden, true),
+            "sudden_sound (they asked you not to start at noises, and it holds)"
+        );
+    }
+
     /// That they left is told late, and says so: read as just now, the lamp looked after somebody long gone.
     #[test]
     fn a_leaving_says_how_long_before_it_was() {
@@ -1874,12 +1900,15 @@ mod tests {
             since_us,
         };
         assert_eq!(
-            event_told(&event(WorldEventKind::Left, Some(100_000_000))),
+            event_told(&event(WorldEventKind::Left, Some(100_000_000)), false),
             "left: the last sign of anybody was 1 min before that"
         );
-        assert_eq!(event_told(&event(WorldEventKind::Left, None)), "left");
         assert_eq!(
-            event_told(&event(WorldEventKind::Arrived, Some(100_000_000))),
+            event_told(&event(WorldEventKind::Left, None), false),
+            "left"
+        );
+        assert_eq!(
+            event_told(&event(WorldEventKind::Arrived, Some(100_000_000)), false),
             "arrived"
         );
     }

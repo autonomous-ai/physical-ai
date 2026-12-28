@@ -202,7 +202,7 @@ fn unix_us(now: SystemTime) -> u64 {
 pub fn permit(message: &pai_bus::Message) -> bool {
     message
         .parse::<GateSenses>()
-        .is_ok_and(|senses| senses.check().is_ok() && senses.open)
+        .is_ok_and(|senses| senses.check().is_ok() && senses.may_see())
 }
 
 /// Whether the gate lets the camera be open now, as the real eyes take it: an open within the last 1.5 s.
@@ -478,6 +478,8 @@ mod tests {
         };
         assert!(permit(&message(br#"{"open":true}"#)));
         assert!(!permit(&message(br#"{"open":false,"why":"slide"}"#)));
+        // A hand has opened the ears of a sleeping lamp, and its eyes stay shut (contract 0.470).
+        assert!(!permit(&message(br#"{"open":true,"why":"touched"}"#)));
         assert!(
             !permit(&message(br#"{"allowed":true}"#)),
             "a word that isn't the gate's is no yes"
@@ -705,7 +707,14 @@ mod tests {
         let mut say = |open: bool| {
             let why = (!open).then(|| "slide".to_owned());
             client
-                .publish_json(pai_bus::monotonic_us(), &GateSenses { open, why })
+                .publish_json(
+                    pai_bus::monotonic_us(),
+                    &GateSenses {
+                        open,
+                        why,
+                        name: false,
+                    },
+                )
                 .unwrap();
         };
         say(true);

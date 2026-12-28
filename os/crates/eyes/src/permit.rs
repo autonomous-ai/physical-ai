@@ -125,7 +125,7 @@ impl Permit {
                     // The gate's word that doesn't read as one is no yes: shut.
                     let open = message
                         .parse::<GateSenses>()
-                        .is_ok_and(|senses| senses.check().is_ok() && senses.open);
+                        .is_ok_and(|senses| senses.check().is_ok() && senses.may_see());
                     reader.apply(open, &message.header, &subscriber.now(), arrived);
                 }
             })?;
@@ -280,6 +280,7 @@ mod tests {
         GateSenses {
             open,
             why: (!open).then(|| "slide".to_owned()),
+            name: false,
         }
     }
 

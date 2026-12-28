@@ -19,6 +19,43 @@ pub const READ_TOPICS: [&str; 6] = [
     RING_TOPIC,
     CANCEL_TOPIC,
 ];
+
+/// Bind the body's built-in operation to the existing tool runner. No folder
+/// supplies permissions, steps or spoken words. The same grant, latch, proof
+/// and shutdown path apply to old bus clients and to the talk.
+pub fn body_fold() -> crate::Skill {
+    use pai_body::unplug::{FOLD, PREPARE_DESCRIPTION, PREPARE_TOOL, PREPARE_WHEN};
+    let file = serde_json::from_value(serde_json::json!({
+        "kind": "core", "version": "1.0.0", "tool": PREPARE_TOOL,
+        "still": "I am still preparing. Please wait; it is not confirmed safe to unplug.",
+        "permissions": {"body": true, "speak": true, "core": ["prepare_unplug"], "topics": READ_TOPICS},
+        "do": [{"body": {"prepare_unplug": true}}]
+    })).expect("the built-in fold is a single body operation");
+    let mut fold = crate::manifest(
+        std::path::Path::new(FOLD),
+        FOLD.into(),
+        PREPARE_DESCRIPTION.into(),
+        ("", ""),
+        file,
+        Some(PREPARE_WHEN.into()),
+    )
+    .expect("the built-in fold has the body grant");
+    fold.unplug = Some(crate::UnplugLines::built_in());
+    fold
+}
+
+/// Ignore the old installed grant and reserve both entry points for the body.
+/// Keep the warning available even when a parts report says the body is absent.
+pub fn bind_body(skills: &mut Vec<crate::Skill>, enabled: bool) {
+    use pai_body::unplug::{FOLD, PREPARE_TOOL};
+    skills.retain(|s| {
+        !s.prepares_unplug() && s.name != FOLD && s.tool.as_deref() != Some(PREPARE_TOOL)
+    });
+    if enabled {
+        skills.push(body_fold());
+    }
+}
+
 /// The second reserved tool of `prepare-unplug`: "never mind". It is
 /// declared whenever the skill is loaded and refused with no latch in force.
 pub const STAY_TOOL: &str = "stay_plugged_in";

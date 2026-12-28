@@ -140,7 +140,7 @@ topic = "reminders"
 holds = ["every week on a day you name"]
 
 [[ask]]
-said = "How do I stop the sit-back nudges?"
+said = "How do I stop the posture nudges?"
 topic = "nudges"
 holds = ["not today", "snooze it until tomorrow morning"]
 
@@ -156,7 +156,7 @@ said = "Why do you keep telling me to stretch?"
 topic = "nudges"
 holds = ["if installed", "stretch after a long sit", "stop all the nudges"]
 never = ["50 minutes", "one wellbeing nudge an hour", "six a day"]
-missing = "stretch-break"
+missing = "stand-up"
 
 [[ask]]
 said = "How do I turn on guard mode?"
@@ -213,16 +213,14 @@ holds = ["Turn me off before you unplug", "five to fifteen seconds and let go", 
 [[ask]]
 said = "Can I ask you to turn yourself off by voice?"
 topic = "unplug"
-holds = ["turn myself off by voice", "ask you to confirm", "light turns green"]
-never = ["can't turn myself off by voice"]
-missing = "prepare-unplug"
+holds = ["turn myself off by voice", "built in", "ask you to confirm", "light turns green"]
+never = ["can't turn myself off by voice", "prepare-unplug"]
 
 [[ask]]
 said = "Do you go to sleep every night?"
 topic = "abilities"
-holds = ["9 pm to 6 am", "limits brightness and volume"]
+holds = ["light and my voice stay low", "9 pm to 6 am", "Tell me your own times", "quiet hours in the app"]
 never = ["sleep at night", "I go to sleep at 9"]
-missing = "bedtime-morning"
 
 [[ask]]
 said = "Do you record me?"
@@ -321,4 +319,4 @@ holds = ["Codex can run on the lamp", "paired computer"]
 said = "Will stopping wellbeing nudges turn off dusty air?"
 topic = "nudges"
 holds = ["separate from the wellbeing group", "off by name"]
-missing = "dusty-air"
+missing = "stuffy-air"

@@ -71,7 +71,7 @@ fn fresh<T: Copy>(kept: Option<(T, u64)>, last_us: u64, now_us: u64) -> Option<T
 impl Readings {
     /// The gate's word for every sense; an invalid one is not known.
     pub fn privacy(&mut self, senses: &GateSenses, now_us: u64) {
-        let open = senses.check().is_ok().then_some(senses.open);
+        let open = senses.check().is_ok().then_some(senses.may_see());
         self.privacy = Some((open, now_us));
     }
 
@@ -146,6 +146,7 @@ mod tests {
         GateSenses {
             open,
             why: (!open).then(|| "slide".into()),
+            name: false,
         }
     }
 
@@ -289,6 +290,7 @@ mod tests {
         let bad = GateSenses {
             open: false,
             why: None,
+            name: false,
         };
         readings.privacy(&bad, S);
         assert_eq!(

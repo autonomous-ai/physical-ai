@@ -100,6 +100,7 @@ fn senses(closed: Option<bool>) -> GateSenses {
     GateSenses {
         open: why.is_none(),
         why: why.map(Into::into),
+        name: false,
     }
 }
 
@@ -537,10 +538,12 @@ fn only_a_fresh_word_of_the_gates_tells_the_slide() {
     let shut = |why: &str| GateSenses {
         open: false,
         why: Some(why.into()),
+        name: false,
     };
     let no_reason = GateSenses {
         open: false,
         why: None,
+        name: false,
     };
     let old = UNIX - 10_000;
     for (said, unix_ms, slide, counted) in [
@@ -641,6 +644,7 @@ fn a_voice_gone_or_begun_again_takes_its_line_with_it() {
             since_us: T0,
             request: None,
             words: None,
+            began_after: false,
         };
         world.signals.turn(&turn, T0);
         assert_eq!(world.signals.at(T0, T0).turn, Some(turn));

@@ -1243,6 +1243,10 @@ pub struct GateSenses {
     /// Why, as a short code; always given when shut.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// Shut, but its own name may be listened for: a lamp put to sleep, by a word or a hand. The sound for it goes to
+    /// `pai-name` alone ([`crate::Audio::SLEEP_TOPIC`]). Absent is no, and it lasts no longer than the rest of the word.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub name: bool,
 }
 
 impl GateSenses {
@@ -1257,6 +1261,9 @@ impl GateSenses {
     pub const LASTS: Duration = Duration::from_millis(1_500);
     /// Said again this often while nothing changes, and at once on a change.
     pub const EVERY: Duration = Duration::from_millis(500);
+    /// `why` while the ears are open on a lamp that somebody sent to sleep, as a hand has just touched it. The sleep still
+    /// stands (`gate/muted`), so the eyes stay shut ([`Self::may_see`]).
+    pub const TOUCHED: &str = "touched";
     /// `why` as the gate is stopped on purpose: nobody reads the slide or a
     /// person's mute from then on.
     pub const STOPPING: &str = "gate_stopping";
@@ -1274,7 +1281,24 @@ impl GateSenses {
             .lasting(Self::LASTS)
     }
 
+    /// Whether the camera may look: a hand on a sleeping lamp opens its ears alone.
+    pub fn may_see(&self) -> bool {
+        self.open && self.why.as_deref() != Some(Self::TOUCHED)
+    }
+
+    /// Whether it sleeps because somebody sent it to sleep, also while a hand has opened its ears.
+    pub fn asleep(&self) -> bool {
+        matches!(
+            self.why.as_deref(),
+            Some(Self::PUT_TO_SLEEP | Self::TOUCHED)
+        )
+    }
+
     pub fn check(&self) -> Result<(), Invalid> {
+        // Never of a mute or a closed slide: then nothing is listened for.
+        if self.name && (self.open || self.why.as_deref() != Some(Self::PUT_TO_SLEEP)) {
+            return invalid("only a lamp put to sleep hears its name alone".into());
+        }
         match &self.why {
             Some(why) => check_code("why", why),
             None if self.open => Ok(()),

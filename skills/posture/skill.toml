@@ -1,9 +1,9 @@
-# Posture: one short, kind line about how somebody has sat, a step for each region. Of
-# `humans/posture` it reads no picture and names no condition. When, is its `when` in SKILL.md:
-# the lamp picks it (docs/skills.md).
+# Posture: one short, kind line about how somebody sits, a step for each region, and one for
+# leaning in close to the desk, which needs no picture. Of `humans/posture` it reads no picture and
+# names no condition. When, is its `when` in SKILL.md: the lamp picks it (docs/skills.md).
 needs = ["eyes", "body", "voice"]
 kind = "core"
-version = "1.1.0"
+version = "2.0.0"
 
 # What it may read and use, and nothing more.
 [permissions]
@@ -18,6 +18,36 @@ group = "wellbeing"
 kind = "posture"
 about = "Snooze an installed wellbeing nudge until tomorrow morning, turn it off, or turn it back on. Use all = true for the whole group. Leave both out for 'that one', the last. Use cancel_reminder for reminders the person set."
 when = "When asked to snooze a wellbeing nudge (a break for now or today), turn it off (for good) or on again, or told they already did what it suggested. Use cancel_reminder for their own reminders."
+
+# Each kind's switch, by the name it had as a skill of its own: whoever turned one of them off keeps it off.
+[was]
+leaning_in = "sit-back"
+neck = "posture"
+trunk = "posture"
+upper_arm = "posture"
+lower_arm = "posture"
+general = "posture"
+
+# Said only while the reading of how they sit names it. Without pictures there is none, and leaning in is what's left.
+[seen]
+neck = "signals.desk.posture.region"
+trunk = "signals.desk.posture.region"
+upper_arm = "signals.desk.posture.region"
+lower_arm = "signals.desk.posture.region"
+general = "signals.desk.posture.region"
+
+[does]
+leaning_in = "Says to sit back when they have leaned in close."
+neck = "Says to lift a bent head."
+trunk = "Says to let the chair hold a bent back."
+upper_arm = "Says to let raised shoulders drop."
+lower_arm = "Says to rest the forearms."
+general = "Says to sit up tall."
+
+[[do]]
+on = "leaning_in"
+body = { look_at = "face" }
+say = "In one short, kind line, the way a friend would, say it might be a good moment to sit back for a bit. Say nothing about their body, back, neck or looks, and nothing about health."
 
 [[do]]
 on = "neck"

@@ -1,4 +1,6 @@
 ---
+group: Your day
+position: 1
 name: calendar
 description: Someone asks what is in their calendar, or when something of theirs is, such as the dentist, a flight or a meeting, today, tomorrow or on a date, or wants something put in it, moved or cancelled.
 ---

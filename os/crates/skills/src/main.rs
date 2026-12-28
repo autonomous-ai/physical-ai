@@ -1554,7 +1554,7 @@ fn serve(
             "skills",
             &pai_skills::kept::callers(),
         )
-        .and_then(|server| pai_skills::kept::serve(server, state.clone()));
+        .and_then(|server| pai_skills::kept::serve(server, state.clone(), dir.to_path_buf()));
         if let Err(error) = served {
             eprintln!(
                 "pai-skills: {} not served: {error}",
@@ -1862,7 +1862,6 @@ fn serve(
                     picture_yes: &picture_yes,
                 });
                 let (mut skills, errors) = load_all_with(dir, pushed);
-                skills.retain(|skill| !skill.prepares_unplug() || pai_body::unplug::enabled());
                 // A partner's add-on stays installed but never runs: their
                 // judge, pai-addons, is gone (Brain v3, 20 Dec), and no lamp
                 // ever turned add-ons on.
@@ -1881,6 +1880,7 @@ fn serve(
                         eprintln!("pai-skills: {line}");
                     }
                 }
+                pai_skills::unplug::bind_body(&mut skills, pai_body::unplug::enabled());
                 seen = Some(snapshot);
                 for error in errors {
                     eprintln!("pai-skills: not loaded: {error}");
@@ -2985,9 +2985,10 @@ fn limits_off_now(engine: &Engine, now_us: u64) -> std::collections::BTreeSet<St
         .skills()
         .iter()
         .filter(|skill| skill.limits.is_some());
-    (limiting.map(|skill| &skill.name))
+    (limiting.map(|skill| skill.name.as_str()))
+        .chain([pai_skills::limits::ITS_SKILL])
         .filter(|name| engine.stopped(name, now_us))
-        .cloned()
+        .map(str::to_owned)
         .collect()
 }
 
@@ -3069,7 +3070,13 @@ impl SkillsTold {
 fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
     let mut list = Vec::new();
     let now_us = clock::now_us();
-    for skill in engine.skills().iter().filter(|skill| skill.enabled) {
+    // The body exposes its fold directly as a function. It is never an
+    // installed skill for the thinking to pick or the owner to switch.
+    for skill in engine
+        .skills()
+        .iter()
+        .filter(|skill| skill.enabled && !skill.prepares_unplug())
+    {
         let does =
             one_line(&skill.description).or_else(|| engine.brief(&skill.name).and_then(one_line));
         let Some(does) = does else { continue };
@@ -3096,10 +3103,27 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
         // One trigger, one run: there is nothing to choose.
         let on = match skill.triggers.len() {
             1 => Vec::new(),
-            _ => skill.step_names().into_iter().map(str::to_owned).collect(),
+            _ => (engine.kinds_on(skill, now_us).into_iter())
+                .map(str::to_owned)
+                .collect(),
         };
+        let kinds = (skill.was.iter())
+            .filter(|(_, old)| !engine.taken(skill, old))
+            .map(|(on, old)| {
+                let alone = format!("{old}{}", pai_msgs::SkillKindListed::ALONE);
+                let its = if *old == skill.name { &alone } else { old };
+                pai_msgs::SkillKindListed {
+                    kind: on.clone(),
+                    skill: its.clone(),
+                    turned: engine.turned(its, now_us),
+                    seen: skill.seen.get(on).cloned(),
+                    does: skill.does.get(on).cloned(),
+                }
+            })
+            .collect();
         let listed = pai_msgs::SkillListed {
             skill: skill.name.clone(),
+            section: skill.section.clone(),
             does,
             when,
             by_itself,
@@ -3118,6 +3142,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
                 .is_none()
                 .then(|| engine.turned(&skill.name, now_us)),
             on,
+            kinds,
             // Its words are a manifest's, whose line breaks the contract refuses: on one line, so a
             // skill isn't left out for them.
             takes: skill
@@ -3136,6 +3161,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             list.push(listed);
         }
     }
+    // The thinking reads this order. Only the catalog and the app sort by section.
     list
 }
 
@@ -9935,10 +9961,10 @@ mod tests {
     fn the_nights_limits_are_off_with_their_skill() {
         use pai_msgs::{SkillTurn, SkillsTurnRequest};
         const NAME: &str = "bedtime-morning";
-        let shipped = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../skills");
+        let before = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
         let dir = tempfile::tempdir().unwrap();
         let mut engine = Engine::new(vec![
-            pai_skills::load(&Path::new(shipped).join(NAME)).unwrap(),
+            pai_skills::load(&Path::new(before).join(NAME)).unwrap(),
         ]);
         engine.keep_off_in(dir.path()).unwrap();
         assert!(listed(&engine)[0].turned.is_some());
@@ -10144,6 +10170,7 @@ mod tests {
         GateSenses {
             open,
             why: why.map(Into::into),
+            name: false,
         }
     }
 
@@ -11269,21 +11296,12 @@ mod tests {
         }
     }
 
-    /// The prepare-unplug skill's own words, as a lamp loads them.
     fn unplug_lines() -> pai_skills::UnplugLines {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/prepare-unplug");
-        pai_skills::load(&dir)
-            .expect("the prepare-unplug skill loads")
-            .unplug
-            .expect("it says its [unplug] words")
+        pai_skills::unplug::body_fold().unplug.unwrap()
     }
 
-    /// The first move of "Everything is a skill" (#940) is a move, not a
-    /// change: the skill's words are the five pai-skills said before,
-    /// byte for byte, and so are the built-in ones a file from before
-    /// `[unplug]` says for one release.
     #[test]
-    fn the_unplug_words_are_the_skills_and_what_the_lamp_said_before() {
+    fn the_unplug_words_are_built_in() {
         assert_eq!(unplug_lines(), pai_skills::UnplugLines::built_in());
         assert_eq!(
             unplug_lines(),
@@ -12642,6 +12660,7 @@ mod tests {
                         period_ms: 1_000,
                         low: 40,
                         beat_ms: None,
+                        high_us: None,
                     }),
                 },
             ];
@@ -15223,35 +15242,67 @@ mod tests {
         assert!(made_for(&mut engine, "pose", Some("i-1"), &json!({"pose": "sit"}), 1).is_err());
     }
 
+    #[test]
+    fn the_lamp_and_the_page_have_the_same_sections_without_changing_the_running_order() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let catalog = pai_skills::catalog::entries(&root, None).unwrap();
+        let (mut skills, _) = pai_skills::load_all(&root);
+        skills.reverse();
+        let engine = Engine::new(skills);
+        let before: Vec<_> = engine.skills().iter().map(|s| &s.name).collect();
+        let brief = listed(&engine);
+        let rows: std::collections::BTreeMap<_, _> = brief
+            .iter()
+            .filter_map(|s| Some((&s.skill, s.section.as_ref()?)))
+            .collect();
+        let cards: Vec<_> = catalog
+            .iter()
+            .filter_map(|s| Some((&s.name, s.section.as_ref()?)))
+            .collect();
+        assert_eq!(rows.len(), 21);
+        assert_eq!(cards.len(), rows.len());
+        assert_eq!(rows, cards.iter().copied().collect());
+        let in_brief = brief
+            .iter()
+            .filter(|s| s.section.is_some())
+            .map(|s| &s.skill);
+        assert!(
+            in_brief.eq(before
+                .iter()
+                .copied()
+                .filter(|name| rows.contains_key(name)))
+        );
+        let mut group = "";
+        let mut index = String::new();
+        for (i, (name, section)) in cards.into_iter().enumerate() {
+            assert_eq!(usize::from(section.order.get()), i + 1);
+            if group != section.group {
+                group = &section.group;
+                index.push_str(&format!("\n## {group}\n\n"));
+            }
+            index.push_str(&format!("- [{name}]({name}/SKILL.md)\n"));
+        }
+        let page = std::fs::read_to_string(root.join("GROUPS.md")).unwrap();
+        assert!(
+            page.ends_with(&index),
+            "Update skills/GROUPS.md with {index}"
+        );
+        assert!(engine.skills().iter().map(|s| &s.name).eq(before));
+    }
+
     /// The voice receives the full tool description. The shorter brief
     /// must keep the same warning, even when the examples no longer fit.
     #[test]
-    fn the_unplug_warning_survives_the_brief_limit() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
-        let unplug = pai_skills::load_with(&root.join("prepare-unplug"), true).unwrap();
-        let engine = Engine::new(vec![unplug]);
-        let list = listed(&engine);
-        let row = list
-            .iter()
-            .find(|row| row.skill == "prepare-unplug")
-            .unwrap();
-        assert!(row.asked);
-        assert!(row.when.is_none());
-        assert!(row.does.len() <= pai_msgs::SkillsBriefReply::BRIEF_MOST);
-        assert!(
-            row.does
-                .contains("the initial answer is not permission to unplug"),
-            "{}",
-            row.does
-        );
-        assert!(row.does.contains("Only the skill can confirm readiness."));
-        assert!(row.does.contains("Cutting power can drop your arm."));
-        assert!(
-            row.does
-                .contains("ask whether they can disconnect your power")
-        );
+    fn the_body_fold_is_a_function_and_not_a_switchable_skill() {
+        let mut skills = Vec::new();
+        pai_skills::unplug::bind_body(&mut skills, true);
+        let engine = Engine::new(skills);
+        assert!(listed(&engine).is_empty());
         let tools = pai_skills::tools_file(engine.skills());
         let full = tools["tools"][0]["description"].as_str().unwrap();
+        assert!(full.contains("Only the body can confirm readiness."));
+        assert!(full.contains("Cutting power can drop your arm."));
+        assert!(full.contains("ask whether they can disconnect your power"));
         assert!(full.contains("the initial answer is not permission to unplug"));
         assert!(full.contains("quoted/example unplug sentence"));
     }
@@ -15403,14 +15454,8 @@ mod tests {
     fn the_list_says_what_each_skill_does_by_itself() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
-        let own = [
-            "light-out",
-            "bedtime-morning",
-            "startle",
-            "smoky-air",
-            "wind-down",
-        ];
-        let asked = ["pose", "mail", "look-for-things", "faq", "prepare-unplug"];
+        let own = ["light-out", "startle", "smoky-air", "wind-down"];
+        let asked = ["pose", "mail", "look-for-things", "faq"];
         // One made on the lamp that its own words start, with neither a trigger nor a time (Reviewer 4's case), and the
         // same one with a moment beside them.
         let made = |name: &str, when: Option<&str>| {
@@ -15496,7 +15541,11 @@ mod tests {
     fn a_run_for_skills_run_is_refused_what_a_function_call_is() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
-        let (looks, unplug, pose) = (load("desk-tutor"), load("prepare-unplug"), load("pose"));
+        let (looks, unplug, pose) = (
+            load("desk-tutor"),
+            pai_skills::unplug::body_fold(),
+            load("pose"),
+        );
         let granted = May {
             skill: unplug.name.clone(),
             permissions: unplug.permissions.clone(),

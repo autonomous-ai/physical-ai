@@ -3907,7 +3907,7 @@ impl Stream {
         let can_be = |skill: &crate::fits::Skill| facts.can_be(&skill.starts, did_s(skill));
         let offered: Vec<crate::fits::Skill> = (self.skills.0.iter())
             .filter(|&skill| can_be(skill) && !self.had.1.contains(&skill.name))
-            .cloned()
+            .filter_map(|skill| skill.as_it_is(&view.world))
             .map(|mut skill| {
                 // What `pai-skills` tells of the parts is of the run before this one.
                 if own.contains_key(&skill.name) {
@@ -4057,7 +4057,10 @@ impl Stream {
     fn fit_found(&mut self, now_us: u64, view: &View) -> Option<Out> {
         let asking = self.fitting.as_mut()?;
         if asking.picked.is_none() {
-            let (picked, said) = match asking.fitting.taken(&self.picks, &self.skills.0) {
+            let skills: Vec<_> = (self.skills.0.iter())
+                .filter_map(|skill| skill.as_it_is(&view.world))
+                .collect();
+            let (picked, said) = match asking.fitting.taken(&self.picks, &skills) {
                 crate::fits::Fits::Waits => return None,
                 crate::fits::Fits::Asks(ask) => {
                     if let Some(about) = &asking.about {

@@ -27,6 +27,8 @@ const SURE: f32 = 0.80;
 
 /// Quiet blocks after which Smart Turn is asked.
 const ASKED_AT: u16 = 20;
+/// The same: quiet for so long is a pause.
+pub(crate) const PAUSE_US: u64 = ASKED_AT as u64 * BLOCK_US;
 /// Speech blocks a line needs for it to be asked at all, and for its yes to end the line early.
 const ASKED_OF: u16 = 20;
 const EARLY_OF: u16 = 50;
@@ -195,6 +197,19 @@ impl Turn {
             .collect()
     }
 
+    /// Whether anybody spoke in the open line before `at_us`.
+    pub fn spoke_before(&self, at_us: u64) -> bool {
+        self.open.as_ref().is_some_and(|open| {
+            let before = (at_us.saturating_sub(open.from_us) / BLOCK_US) as usize;
+            open.speaks.iter().take(before).any(|speaks| *speaks)
+        })
+    }
+
+    /// Since when the open line's sound is kept.
+    pub fn from_us(&self) -> Option<u64> {
+        self.open.as_ref().map(|open| open.from_us)
+    }
+
     /// The open line's sound so far.
     pub fn sound(&self) -> &[i16] {
         self.open.as_ref().map_or(&[], |open| &open.sound)
@@ -245,6 +260,13 @@ impl Turn {
                 // It has said something of this pause already.
                 (Finished::Asked, said) => said,
             };
+        }
+    }
+
+    /// The open line is for nobody who judges it: how it sounds ends it.
+    pub fn asks_nobody(&mut self) {
+        if let Some(open) = &mut self.open {
+            open.asked = Asked::Nobody;
         }
     }
 

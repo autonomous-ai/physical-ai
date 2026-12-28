@@ -2380,6 +2380,7 @@ impl Mind {
             heeded: false,
             chose_quiet: false,
             lookup_started: false,
+            says_it_looks: None,
             handed_on: false,
             names_it: false,
             pictures: Default::default(),
@@ -2442,6 +2443,12 @@ impl Mind {
             && let Ok(mut which) = self.which.lock()
         {
             *which = Some(asked);
+        }
+        if ended == ended::WHOLE
+            && answer.acts.is_empty()
+            && answer.says_it_looks == Some(answer.text.trim_end().len())
+        {
+            self.said_only_that_it_looks(&line.line);
         }
         // Said by the mind's own asks, it is said only once the voice has: words nobody heard are no
         // answer, and memory doesn't keep them as one.
@@ -2801,9 +2808,11 @@ impl Mind {
             {
                 let mut bits = answer.marks.push(say);
                 bits.extend(answer.marks.finish());
+                let first = answer.text.trim().is_empty();
                 if !self.send_bits(answer, bits).await {
                     return quiet::CUT;
                 }
+                answer.says_it_looks = first.then(|| answer.text.trim_end().len());
             }
             self.whole_so_far(answer, told).await;
             let before = answer.acts.len();
@@ -3487,6 +3496,14 @@ impl Mind {
                 let to = self.said_to_by_now(&turn.line);
                 to.filter(|to| !words_to_come || *to != held::SaidTo::Others)
             };
+            // Another's voice that began behind the yes may be saying no to it.
+            let mut newer = newer;
+            if words_to_come
+                && let Some((turn, _)) = &mut newer
+                && turn.began_after
+            {
+                (turn.state, turn.began_after) = (pai_msgs::TurnState::Speaking, false);
+            }
             newer_line_pending(
                 newer.as_ref(),
                 newer.as_ref().and_then(said_to),
@@ -3681,8 +3698,8 @@ impl Mind {
                 }
                 let mut sleeps = serde_json::json!({
                     "ok": true,
-                    "state": "you sleep once your answer is said, and then hear and see nothing",
-                    "woken_by": "a tap on your head, or your button",
+                    "state": "you sleep once your answer is said, and then see nothing, and hear nothing but your name",
+                    "woken_by": "your name, a tap on your head, or your button",
                 });
                 // Said only where there is one: told so every time, it could promise an alarm nobody set.
                 let world = self.world().await;
@@ -3862,7 +3879,10 @@ impl Mind {
                 )
             {
                 let ask = answer.ask_id(at);
-                let (act, result) = self.task_call(tasks, call, ask, line, answer, turn).await;
+                let (act, mut result) = self.task_call(tasks, call, ask, line, answer, turn).await;
+                if call.name == tasks::STOP_TASK {
+                    result["next"] = tasks::after_stop(&result).into();
+                }
                 answer.acts.extend(act);
                 results.push(result);
                 continue;
@@ -4198,6 +4218,10 @@ impl Mind {
             // What takes a secret's place is that secret still: they open it by taking it back.
             if takes.is_some_and(|wish| wish.secret) {
                 call.args[acts::BETWEEN_US] = true.into();
+            }
+            // And one that has the body not start at noises, unless this says otherwise.
+            if takes.is_some_and(|wish| wish.no_start) && call.args[acts::NO_START].is_null() {
+                call.args[acts::NO_START] = true.into();
             }
         } else {
             call.args[acts::SPEAKER] = serde_json::json!(by);
@@ -5825,6 +5849,8 @@ struct Answer {
     places: Vec<String>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
     text: String,
+    /// Where in `text` a look's own "let me look" ends ([`search::say_of`]), with which this answer began.
+    says_it_looks: Option<usize>,
     /// Visible words reached the door: the person heard what the answer was doing.
     heard: bool,
     /// Superseded once its words were heard: it reads the model's round to its end and asks the

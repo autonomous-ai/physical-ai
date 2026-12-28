@@ -22,7 +22,7 @@ For anything bigger than a day's work, open an issue first and describe the prob
 
 | | What you make | A good one to read first | Check it with |
 |---|---|---|---|
-| **A skill** | `skill.toml` and `SKILL.md` | [Stretch break](skills/stretch-break/) | `pai skill check skills/my-skill` |
+| **A skill** | `skill.toml` and `SKILL.md` | [Sip of water](skills/sip-of-water/) | `pai skill check skills/my-skill` |
 | **An example** | A short Python program and its page | [Hello nod](sdk/examples/hello-nod/README.md) | Run it on a virtual lamp |
 | **An environment** | A room, its people and what counts as doing well | [FILAMENT](environments/dj-club/) | `pai env check environments/my-room --require-score` (leave out `--require-score` if an AI judge scores the room) |
 | **A page** | A guide someone can follow | [Key concepts](sdk/guide/concepts.md) | Run every command on it |

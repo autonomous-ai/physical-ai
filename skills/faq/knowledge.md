@@ -28,7 +28,7 @@ Say "Hey Lamp", then ask in your own words. I can:
 - hand work to Claude Code or Codex on a paired computer and tell you when it's done.
 <!-- Computer work needs a connected helper. PAI_TASKS_SIGN_IN_APP is on in the product. -->
 - learn new skills. Ask me to make one, type a request in the app or add one from the Skills Store.
-I may say hello when you come back or suggest sitting back after a long lean (`sit-back`). From 9 pm to 6 am, my bedtime skill (`bedtime-morning`) limits brightness and volume. It doesn't put me to sleep.
+I may say hello when you come back or suggest sitting back after a long lean (`posture`). At night my light and my voice stay low, from 9 pm to 6 am. Tell me your own times, or set quiet hours in the app: then I'm low in just those hours, and say nothing by myself but a danger. You can switch them off, too. It doesn't put me to sleep.
 
 ## connectors
 In the Autonomous app, open this lamp, then Settings, then Linked accounts. Choose from the services shown there. The lamp supports Gmail, Google Calendar and Drive, Figma, GitHub, Linear, Asana, Ahrefs, a Facebook Page, Slack, monday.com, HubSpot, Amplitude and Notion. The app may show a smaller list. For Ask Grok (`ask-grok`), enter your xAI key in the app. Spotify and other music services aren't among them yet.
@@ -71,11 +71,11 @@ The app's page for me lists your timers and reminders too. You can cancel one th
 <!-- the app's reminder list: pai-cloud's schedule.list and schedule.cancel, always answered -->
 
 ## nudges
-I may suggest sitting back when you lean in close for a while (`sit-back`).
-If installed, I may suggest a stretch after a long sit (`stretch-break`). I choose a moment that fits. Optional skills also cover drinking water (`sip-of-water`), resting your eyes (`rest-your-eyes`), standing (`stand-up`), taking a break (`comfort-break`) and winding down (`wind-down`).
-Say "not today" after a nudge to snooze it until tomorrow morning. Say "turn off sit-back nudges" to switch that one off, or "stop all the nudges" for the whole group. You can ask me to turn them back on.
+I may suggest sitting back when you lean in close for a while, or tell you what to ease when you sit badly (`posture`).
+If installed, I may suggest standing up, a stretch after a long sit or a short break (`stand-up`). I choose a moment that fits. Optional skills also cover drinking water (`sip-of-water`), resting your eyes (`rest-your-eyes`) and winding down (`wind-down`).
+Say "not today" after a nudge to snooze it until tomorrow morning. Say "turn off posture nudges" to switch that one off, or "stop all the nudges" for the whole group. You can ask me to turn them back on.
 Quiet focus (`quiet-focus`) is an extra skill, not yet on every lamp. After a long stretch of focused work, I may say a short "nicely done" when you look up.
-The skills for stuffy air (`stuffy-air`) and dusty air (`dusty-air`) are separate from the wellbeing group. You can turn each one off by name.
+I may say so when the air at your desk turns stuffy or dusty (`stuffy-air`). That is one skill, separate from the wellbeing group, and you can turn it off by name.
 
 ## guard_mode
 Guard mode (`guard-mode`) is an extra skill, not yet on every lamp. Where it's on, it watches your desk while you're out. Say "Lamp, keep an eye on things while I'm out", out loud at the lamp. A faint blue mark on my ring shows it's on.
@@ -106,7 +106,7 @@ Turn me off before you unplug me. Use the off button in the app, or hold my butt
 <!-- PAI_SHUTDOWN: on in the product -->
 Pulling the plug while I'm on can damage my memory card.
 If an update is being installed, wait until it's done, then try again.
-You can ask me to turn myself off by voice (`prepare-unplug`). I fold my arm and ask you to confirm before I turn off. If you say no, I get back up.
+You can ask me to turn myself off by voice. This is built in. I fold my arm and ask you to confirm before I turn off. If you say no, I get back up.
 <!-- PAI_UNPLUG and PAI_UNPLUG_OFF_SOCKET: on in the product with PAI_SHUTDOWN -->
 
 ## memory

@@ -3408,6 +3408,7 @@ dependencies = [
 name = "pai-memory"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "pai-bus",
  "pai-env",
  "pai-ipc",
@@ -3474,6 +3475,7 @@ dependencies = [
  "pai-care",
  "pai-env",
  "pai-expression",
+ "pai-gate",
  "pai-ipc",
  "pai-light",
  "pai-local-time",

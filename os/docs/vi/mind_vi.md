@@ -208,7 +208,7 @@ Khi kết luận một câu không dành cho đèn, bộ xét gửi người ngh
    gì thêm và không hỏi vòng thứ hai. Nếu câu mới hơn rút lại câu trả lời thì các hành động đó
    không được nhờ: bất kỳ từ không nào, hoặc "not", "wait", "actually", "instead" hay "hold"
    (`repair::takes_back`, lỏng hơn lời không của một việc, nên "No, not that." cũng tính).
-   Lời đồng ý cho một việc đang chờ (một lá thư sắp gửi) chỉ được chuyển đi khi không còn ai đang nói, và khi sau nó không có
+   Lời đồng ý cho một việc đang chờ (một lá thư sắp gửi) chỉ được chuyển đi khi không còn ai đang nói (kể cả giọng của người khác bắt đầu sau lời đồng ý, [0.531](../contract/0.531.md)), và khi sau nó không có
    lời rút lại nào, dù ai nói và nói với ai: "No, don't!" giữ lá thư lại, câu hỏi vẫn còn mở và đèn hỏi lại (`Whose::no_behind`).
    Lời của một người chắc chắn là người khác chỉ giữ lại được một lần. Đèn chờ người đang nói tối đa 15 s.
 2. Góc nhìn thế giới, điều bộ nhớ gợi lại và các cài đặt đang có được đọc cùng lúc.
@@ -275,6 +275,11 @@ là thêm một lần nữa ("[bob] And again!"). Lời mà một hành động 
 **Lời của chính đèn bên cạnh cuộc trò chuyện của người khác** (`guest.rs`). Một câu được nói với ai thì một giây sau mới biết, khi dòng suy nghĩ có thể đã chọn một lời nhận xét. Trong lúc soạn lời, đèn hỏi song song xem cuộc trò chuyện còn tiếp diễn không và điều định nói có cần nói ngay không. Cả hai câu hỏi đều kèm những lời nghe được từ lần cuối có người nói với đèn (`world/state`, `happened`), người nghe và thời gian đã trôi qua kể từ mỗi câu. Khi soạn xong, đèn kiểm tra lại. Nếu lời nói, thời điểm hoặc người nghe thay đổi, đèn hỏi lại cả hai câu, lần này dùng lời đã soạn. Nếu chưa biết trước ý định, đèn cũng dùng lời đã soạn cho câu hỏi thứ hai. Nếu ý định ban đầu có thể chờ và đèn định im lặng vì người khác còn trò chuyện, đèn kiểm tra lời đã soạn thêm một lần trong thời hạn cũ. Chẳng hạn, ý định “nhắc đến cái chảo” có thể thành “Chảo đang bốc cháy!” Đèn bỏ qua bước này nếu đã loại câu bị lặp hoặc đã có thể nói ngay. Không có cuộc trò chuyện thì bỏ qua cả hai câu. Đèn có thể nói khi cuộc trò chuyện đã kết thúc hoặc có việc cần nói ngay. Nếu phải chờ, đèn giữ cả lời lẫn cử chỉ (`quiet: others_are_talking` khi họ còn nói chuyện, `quiet: model_failed` khi thiếu câu trả lời rõ ràng). Đèn hỏi riêng về nguy hiểm ngay từ lời nhận xét đầu tiên. Đèn có thể cảnh báo dù người khác đang nói chuyện, vẫn kiểm tra việc lặp lại nguyên văn và giữ kín chuyện của người cần giúp đỡ. Câu trả lời và lời nhắc theo yêu cầu bỏ qua hai câu hỏi về cuộc trò chuyện. **Một câu của skill mà không ai yêu cầu** cũng qua đúng câu hỏi đó (hợp đồng [0.394](../contract/0.394.md)): `pai-act` hỏi qua `mind/moment` khi đến lượt câu ấy, và lời vẫn là của skill.
 
 **Kỹ năng cài thêm cần chủ đèn đồng ý** (`skill_yes.rs`, hợp đồng [0.385](../contract/0.385.md)). Trước khi một kỹ năng ai đó nhờ bắt đầu, bộ óc hỏi `pai-control` xem còn vướng gì (`control/skill_yes`). Nếu cần một lời đồng ý thì chưa có gì bắt đầu, và mô hình nói chuyện được biết kỹ năng ấy sẽ làm gì, bằng lời của `pai-control`. Lời đồng ý của chính chủ đèn, cho tất cả những điều đó, được xét như mọi lời đồng ý khác (`asked_first.rs`), được giữ cho đúng các tệp mà kỹ năng có lúc đó, rồi nó mới bắt đầu. Lời đồng ý của người khác không tính; khi chưa ai biết chủ đèn là ai thì hỏi điều đó trước. Một kỹ năng tự muốn bắt đầu được hỏi một lần, khi chủ đèn có mặt (`control/skills_waiting`, `owed.rs`), và lời đồng ý khi ấy không làm gì bắt đầu cả. Câu hỏi và lời xác nhận đã nghe dùng mã ngắn, ổn định, tạo từ toàn bộ tên kỹ năng và mã băm của các tệp. Tên dài 64 ký tự vẫn dùng được và đèn nhận ra cùng một câu hỏi sau khi khởi động lại. Control vẫn kiểm tra toàn bộ tên và mã băm của các tệp.
+
+**Kết quả của một lần dừng** (`tasks::after_stop`). Mã mà `pai-tasks` trả lời đến với cuộc nói chuyện kèm ý nghĩa bằng lời,
+trong `next`: việc đã dừng, chưa hề bắt đầu, đã xong từ trước, vẫn chạy ở nơi đèn không dừng được, hoặc chưa ai biết. Mã
+chưa có câu riêng được kể là chưa biết đã dừng hay chưa. Việc mà đèn không rõ của ai (`asked_by: somebody`) được nói là
+của ai đó, không bao giờ nói là của họ.
 
 **Câu hỏi về khuôn mặt từ một tấm ảnh** (hợp đồng 0.300, `src/photo.rs`). Khi `world/state` nói bên cạnh một người đang ở trước đèn rằng khuôn mặt họ đến từ một tấm ảnh và họ chưa được hỏi (`people[].photo`: `to_ask`), câu hỏi đến lượt phải hỏi, như một lời nhắc đến giờ (`src/owed.rs`). Bộ óc hỏi mắt cái tên lúc thêm (`eyes/who`, `photo_here`), rồi nhờ mô hình nói chỉ riêng việc này: kể về tấm ảnh và cái tên, và hỏi. Nó chờ một câu đang nói, một cuộc gọi, hay một câu hỏi khác đang đợi trả lời. Khi họ đã **nghe** xong, mắt được báo (`photo_asked`); bị cắt hoặc họ đi trước đó thì câu hỏi vẫn còn phải hỏi. **Câu trả lời** được xét như mọi việc cần lời đồng ý (`src/asked_first.rs`, hợp đồng 0.320), và chỉ xét lời của đúng người có khuôn mặt đó. Nếu họ đồng ý, bộ óc cho giữ khuôn mặt (`keep_photo_face`); nếu không, nó cho bỏ đi: mô hình nói chuyện không phải gọi gì. Khi mô hình tự gọi hàm đó, nó được bảo phải hỏi trước.
 
@@ -458,6 +463,16 @@ thì không có ai để hỏi, và `pai-mind` ghi điều đó vào nhật ký 
 song song (`mind/src/begun.rs`): chưa nói, chưa làm, chưa giữ gì cho đến khi có câu trả lời là có; nếu không thì bỏ đi. Nhật ký ghi lý do mỗi lần bỏ: `not_called`, `ended`, `answered`, `no_words`, `said_on` (bắt đầu ở một chỗ ngừng, rồi người ấy nói tiếp: một câu trả lời mới được bắt đầu với đủ lời), `asked_again` (lúc ngừng không ai nói được câu ấy có dành cho đèn không, nên hỏi lại với đúng các lời ấy), `a_forget`, `who_said_it`, `something_said`, `the_care_line`, điều về căn phòng đã kể cho mô hình mà nay không còn đúng (`the_light`, `a_timer`, `the_work`, `a_sign_in`, `a_setting`, `who_is_in_view`, `how_it_stands` (đứng hay gập), `what_was_asked_of_it` (điệu múa có người nhờ đã xong), `a_hand`, `its_privacy`: so theo cách thế giới giữ nó, nên riêng thời gian trôi, các cử động nhỏ của chính đèn hay hướng nhìn của họ không làm nó đổi), hoặc điều của chính câu ấy mà mô hình sẽ được kể khác đi: `other_words`, `called_otherwise` (nghe được tên đèn mà tên không có trong lời; nếu mô hình được kể y như cũ thì câu trả lời đã bắt đầu vẫn dùng), `an_older_line`, `the_last_answer`, `said_over`, `a_face`, `words_as_first_heard`, `care`, `another_line`. Khi chỉ riêng lời khác đi (lần nghe kỹ hơn viết khác, mà cả hai lần đều có tên đèn hoặc đều không), câu ấy được hỏi lại ngay, và song song mô hình được hỏi một câu nhỏ: hai lời có cùng một yêu cầu không (`SAME_ASK`). Một tiếng có rõ ràng thì câu trả lời đã bắt đầu được dùng (còn câu hỏi họ có muốn nghe phần còn lại không thì được hỏi lại cho lời mới, song song với câu hỏi này chứ không đợi sau nó); mọi trường hợp khác, kể cả tiếng có đến sau những lời đầu của câu trả lời mới, thì câu trả lời mới được nói. Thiếu một trong hai thì câu hỏi không có câu trả lời, và chỉ tên đèn hoặc một cái chạm mới gọi được đèn.
 Câu nói về tự làm hại mình cũng được hỏi như mọi câu khác: dòng suy nghĩ đã nghe nó từ cùng mô hình đó rồi, và không gì của nó được giữ lại.
 
+**Lời phán xét thuộc về đúng những lời của nó.** Một câu có hai bản đọc, bản tốt hơn đến sau bản đầu (`again` trên `hearing/line`):
+
+- **Khi lời đọc tốt hơn còn đang đến, câu trả lời của mô hình chưa chốt câu nói.** Mô hình được hỏi ngay về bản đầu. Nếu lời giống nhau thì
+  điều nó nói vẫn đứng; nếu khác thì nó được hỏi về lời mới, và câu trả lời trước không tính. Bộ phán xét chờ một tin, không chờ một khoảng thời gian.
+- **Nếu lời tốt hơn đã có ở chỗ ngừng cuối,** không ai được hỏi về bản đầu nữa.
+- **Tên của đèn trong bản nào cũng là gọi đèn.** Bản tốt hơn không lấy lại cái tên nào, cũng không lấy lại điều mà một cái chạm hay tiếng dừng đã chốt.
+- **Câu chỉ do mô hình coi là gọi đèn được đọc lại chính vì thế,** nên lời tốt hơn đến sau lời phán xét. Nếu lời khác đi, mô hình được hỏi về
+  chúng, song song với câu trả lời được bắt đầu lại, và chưa nói gì trước đó. Nếu là nói với người khác, câu ấy được bỏ như một câu không có lời; lời của người đang cần giúp thì vẫn được trả lời, dù nói với ai.
+  Lời phán xét đã chốt không được nói lần thứ hai.
+
 ## Chưa có
 
 - `memory/ahead` trong lời gọi (chờ bộ nhớ xác nhận người của câu lúc trao) và `world/doing` (chờ #11858; chỉ trên đèn).
@@ -480,6 +495,10 @@ bắt đầu việc tra, và mang theo câu người đó nghe trong lúc chờ 
 `pai-mind` xin `pai-act` một lượt nói, như với lời nhắc đến giờ (`asked_by`, id `found-…`). Không tìm thấy gì cũng được nói ra, và cả lý do khi
 không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc việc tra bị lỗi.
 
+- **Ngay sau "để mình xem":** khi câu ấy của lời gọi là tất cả những gì câu trả lời nói, điều tìm được không chờ câu ấy
+  nói xong. Lượt nói được xin ngay khi lời đã viết xong, `pai-act` cho nó chỗ ngắt kế tiếp, và giọng nói tạo âm thanh cho
+  nó trong lúc câu kia còn đang vang. Câu trả lời có lời riêng của mô hình thì được nghe hết trước, vì đó có thể là câu
+  trả lời. Trước đây giữa hai câu có một giây im lặng (đèn thật, 27/12, 11 trên 11).
 - **Được hỏi lại trong lúc đang tra**, bởi cùng một người và với cùng truy vấn, thì vẫn là một lần tra: không tìm lần
   thứ hai, và điều tìm được chỉ kể một lần, như câu trả lời cho câu mới hơn của họ. Câu hỏi của người khác, truy vấn
   khác, câu hỏi sau khi bảo dừng, và câu hỏi trong lúc hoặc sau khi nghe câu trả lời đều là một lần tra riêng.
@@ -499,7 +518,8 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
 - **Ngày nằm trong câu tra:** công cụ tìm kiếm không biết hôm nay là ngày nào, và mô hình được cho biết
   điều đó. Khi hỏi "bây giờ" mà không có ngày, nó trả về các trang của tháng 10 và tháng 11.
 - **Chờ người đã hỏi:** khi người quen đã hỏi đang ở ngoài tầm nhìn và có người khác ở đó, hoặc không có ai: người đi
-  lấy cà phê được kể khi họ trở lại trong tầm nhìn, bằng lời được viết lúc đó.
+  lấy cà phê được kể khi họ trở lại trong tầm nhìn, bằng lời được viết lúc đó. Nếu họ đi giữa hai câu của lời
+  kể, phần còn lại được kể khi họ trở lại, và không ai khác nghe thấy.
   Trong phòng riêng thì kể cho người đang có mặt. Người vừa đứng dậy còn được tính là có mặt trong 20 giây (`here.someone`):
   trong lúc đó điều tìm được vẫn được kể. Các câu khác được cho biết có điều đang chờ một người đã rời đi, không cho biết là điều gì.
 - **Có người nói trong lúc đó:** câu ấy được trả lời trước, và được cho biết lamp đang tra gì. Lời của câu

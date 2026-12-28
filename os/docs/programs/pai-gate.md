@@ -22,12 +22,15 @@ The hard stops: what the lamp must not do now, whatever any model wants. It can 
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `call/open` | kept | `pai-mind` |
 | `call/verdict` | kept | `pai-mind` |
 | `controls/state` | – | `pai-controls` |
 | `controls/touch` | – | `pai-controls` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/may_say` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
+| `hearing/turn` | kept | `pai-hear` |
+| `name/heard` | – | `pai-name` |
 | `stop/heard` | event | `pai-stop` |
 | `stop/settled` | kept | `pai-mind` |
 | `voice/state` | – | `pai-speak` |

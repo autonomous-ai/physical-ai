@@ -3528,6 +3528,8 @@ async fn a_setting_is_asked_for_by_its_name_and_a_value_it_takes() {
         ("speech_speed", "fast"),
         ("speech_speed", "normal"),
         ("language", "es"),
+        ("quiet_at_night", "off"),
+        ("quiet_at_night", "22:00-07:00"),
     ] {
         let (mind, _, _, stage) = acting(turns(name, value), lamp());
         let (decision, _) = hear(&mind, line("l-1", "stop that")).await;
@@ -3710,29 +3712,34 @@ fn a_volume_the_night_keeps_low_says_so_and_until_when() {
         (bus.publisher_declared(SpeakerVolume::TOPIC, &volume, SpeakerVolume::SOURCE)).unwrap();
     let mut held = (bus.publisher_declared(OutputCaps::TOPIC, &caps, OutputCaps::SOURCE)).unwrap();
     let now_ms = clock::wall_ms().unwrap();
-    let cap = |skill: &str, for_ms: i64, light, volume| OutputCap {
-        source: format!("skill-{skill}"),
+    let cap = |source: &str, for_ms: i64, light, volume| OutputCap {
+        source: source.into(),
         token: "window-1".into(),
         issued_unix_ms: now_ms - 3_600_000,
         valid_until_unix_ms: now_ms.checked_add_signed(for_ms).unwrap(),
         light_channel_max: light,
         volume_raw_max: volume,
     };
-    let night = |for_ms, volume| cap("bedtime-morning", for_ms, Some(24), volume);
+    let night = |for_ms, volume| cap(OutputCap::NIGHT, for_ms, Some(24), volume);
     let (zone, _) = time::zone_now().unwrap();
     let until = time::local_of(&zone, now_ms + 3_600_000);
-    let low = format!(
-        " Your voice is quiet now because your skill bedtime-morning keeps it so until {}, unless somebody asks for louder.",
-        &until[11..]
-    );
-    let hush = cap("a-hush", 60_000, None, Some(60));
-    let low = low.as_str();
+    let because = |why| {
+        let until = &until[11..];
+        format!(
+            " Your voice is quiet now because {why} so until {until}, unless somebody asks for louder."
+        )
+    };
+    let low = because("it is your quiet night, and stays");
+    let skills = because("your skill hush keeps it");
+    let hush = |volume| cap("skill-hush", 3_600_000, None, Some(volume));
+    let (low, skills) = (low.as_str(), skills.as_str());
     for (level, entries, more) in [
         (35, vec![night(3_600_000, Some(35))], low),
         (15, vec![night(3_600_000, Some(35))], low),
         // The tightest of them is the one that counts.
-        (35, vec![hush, night(3_600_000, Some(35))], low),
-        // Muted by somebody, it isn't the skill that did it.
+        (35, vec![hush(60), night(3_600_000, Some(35))], low),
+        (20, vec![hush(20), night(3_600_000, Some(35))], skills),
+        // Muted by somebody, it isn't the night that did it.
         (0, vec![night(3_600_000, Some(35))], ""),
         // Somebody asked for more, or the night is over, or nothing holds.
         (55, vec![night(3_600_000, None)], ""),
@@ -6362,6 +6369,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         heeded: false,
         chose_quiet: false,
         lookup_started: false,
+        says_it_looks: None,
         handed_on: false,
         before: Vec::new(),
         context_forgot_us: 0,
@@ -8400,6 +8408,65 @@ async fn the_reminder_list_has_the_same_listener_as_the_upcoming_timers() {
     }
 }
 
+/// Each kind of a skill has a switch of its own (contract 0.520), and the talk is told so where it is told what the lamp does by
+/// itself: each on a line of its own, with what it does and how it stands, and that the skill's name is all of them.
+#[test]
+fn a_kind_of_a_skill_is_turned_by_itself_and_told_beside_it() {
+    let listed = acts::Listed::of(&json!({"skills": [
+        {"skill": "posture", "does": "Says how to sit easier.", "turned": "on", "by_itself": "Says how to sit easier.",
+         "on": ["neck", "upper_arm"], "kinds": [
+            {"kind": "leaning_in", "skill": "sit-back", "turned": "off", "does": "Says to sit back."},
+            {"kind": "neck", "skill": "posture-alone", "turned": "on", "does": "Says to lift a bent head."},
+            {"kind": "upper_arm", "skill": "posture-alone", "turned": "on"}]}]}));
+    let names: Vec<_> = (listed.turnable.iter())
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(names, ["posture", "sit-back", "posture-alone"]);
+    let function = &acts::turn_skills(&listed.turnable, &listed.by_itself).unwrap()["function"];
+    assert_eq!(
+        function["parameters"]["properties"]["skills"]["items"]["enum"],
+        json!(names)
+    );
+    // Said once: not in the function too.
+    let told = function["description"].as_str().unwrap();
+    assert!(!told.contains("sit-back"), "{told}");
+    let note = acts::skill_note(&listed.states, &listed.by_itself, 1, None);
+    let lines = "\n- posture (on): Says how to sit easier. This name is all of it. Its parts can each be off or on by \
+         themselves: sit-back, posture-alone.\
+         \n- sit-back (off until turned back on): A part of posture. Says to sit back.\
+         \n- posture-alone (on): A part of posture. Says to lift a bent head. Its upper arm.";
+    assert!(note.ends_with(lines), "{note}");
+}
+
+/// A part that only a reading tells of is on and can't come without it, and the talk knows: also of several under one switch.
+#[test]
+fn a_part_without_its_reading_is_told_so() {
+    let kind = |kind: &str, skill: &str, seen: Option<&str>| {
+        let mut kind = json!({"kind": kind, "skill": skill, "turned": "on", "does": "Says so."});
+        if let Some(seen) = seen {
+            kind["seen"] = json!(seen);
+        }
+        kind
+    };
+    let region = Some("signals.desk.posture.region");
+    let listed = acts::Listed::of(&json!({"skills": [
+        {"skill": "posture", "does": "Says how to sit.", "turned": "on", "by_itself": "Says how to sit.", "kinds": [
+            kind("leaning_in", "sit-back", None), kind("neck", "posture-alone", region), kind("trunk", "posture-alone", region)]}]}));
+    let blind = |world: Option<Value>| -> Vec<String> {
+        let told = listed.by_itself_now(world.as_ref()).into_iter();
+        told.filter(|(_, does)| does.contains("no reading"))
+            .map(|(name, _)| name)
+            .collect()
+    };
+    assert_eq!(blind(None), ["posture-alone"]);
+    assert_eq!(
+        blind(Some(json!({"signals": {"desk": {}}}))),
+        ["posture-alone"]
+    );
+    let read = json!({"signals": {"desk": {"posture": {"region": "neck"}}}});
+    assert!(blind(Some(read)).is_empty());
+}
+
 /// "Do you remind me to drink?" reads the list of reminders, which is empty: its answer says what the lamp does by itself,
 /// so that the talk isn't told of nothing (the real lamp, 28 Dec).
 #[tokio::test]
@@ -9499,7 +9566,9 @@ fn a_rows_world_leaves_out_the_words_no_record_may_have() {
         {"n": 3, "kind": "heard", "heard": {"words": "What time is it?"}},
         {"n": 4, "kind": "said", "said": {"text": "Three."}}]}});
     told.facts(Some(&world), &[]);
+    // Each of them is a part of its own, a text in the row's text.
     let kept = json!(rows.try_iter().collect::<Vec<_>>()).to_string();
+    let kept = kept.replace("\\\"", "\"");
     for words in ["What time is it?", "Three.", "\"withheld\":\"sign_in\""] {
         assert!(kept.contains(words), "{words}: {kept}");
     }
@@ -10897,6 +10966,7 @@ impl Senses for Offered {
             id,
             text: text.into(),
             secret,
+            no_start: false,
             until_unix_ms: None,
             when: None,
         };
@@ -13250,6 +13320,74 @@ async fn how_an_agent_was_last_found_reaches_the_talk() {
     }
 }
 
+/// What a stop came to is told in words beside its code: work that goes on is never told as stopped,
+/// nor as theirs when nobody can tell.
+#[tokio::test]
+async fn a_stop_is_told_with_what_its_answer_means() {
+    struct Answers(Arc<Handed>, Result<Value, NotStopped>);
+    impl Tasks for Answers {
+        fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String> {
+            self.0.start(ask, skill, task)
+        }
+        fn stop(&self, _: &TaskAsk, _: Option<u64>) -> Result<Value, NotStopped> {
+            self.1.clone()
+        }
+        fn sign_in(&self, _: &TaskAsk, _: Value) -> Result<Value, String> {
+            unreachable!()
+        }
+        fn answer(&self, _: &TaskAsk, _: Value, _: &str) -> Result<(), String> {
+            unreachable!()
+        }
+    }
+    let done = |code: &str, by: &str| Ok(json!({"stop": code, "asked_by": by}));
+    let not = |code: &str, going: Option<Value>| {
+        Err(NotStopped {
+            why: code.into(),
+            going,
+        })
+    };
+    let two = json!([{"task": 7, "asked_by": "them"}, {"task": 9, "asked_by": "somebody"}]);
+    let (goes_on, unsure, whose) = ("goes on", "know", "something for somebody");
+    for (answer, says, theirs) in [
+        (done("stopped", "them"), "has stopped", true),
+        (done("stopped", "somebody"), "has stopped", false),
+        (done("not_started", "them"), "hadn't begun", true),
+        (not("remote", None), goes_on, true),
+        (not("cannot_stop", None), goes_on, true),
+        (not("unconfirmed", None), unsure, true),
+        (not("stop_requested", None), unsure, true),
+        (not("unresolved", None), unsure, true),
+        (not("not_running", None), "over already", true),
+        (not("nothing_running", None), "no work is going", true),
+        (not("which", Some(two)), "Ask which", false),
+        (not("a_new_code", None), "may still be going", true),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(STOP_TASK, json!({"task": 7})),
+            Turn::says(&["Okay."]),
+        ]);
+        let senses = Given {
+            world: Some(standing()),
+            recalled: vec![],
+            recall_wait: Duration::ZERO,
+        };
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            Arc::new(Answers(Handed::answering(Ok(())), answer.clone())),
+        );
+        hear(&mind, said_by("l-1", "Stop that.", Some(1))).await;
+        let asked = model.asked();
+        let content = &asked[1].messages.last().unwrap()["content"];
+        let told: Value = serde_json::from_str(content.as_str().unwrap()).unwrap();
+        let next = told["next"].as_str().unwrap();
+        assert!(next.contains(says), "{told}");
+        assert_eq!(!next.contains(whose), theirs, "{told}");
+    }
+}
+
 /// A slow stop is no reason to tell the next line that its replacement already runs.
 #[tokio::test]
 async fn a_stop_without_confirmation_leaves_the_next_line_free_to_start_other_work() {
@@ -15501,6 +15639,7 @@ impl Hearing {
                 since_us: clock::now_us(),
                 request: None,
                 words: None,
+                began_after: false,
             },
             false,
         ));
@@ -15780,6 +15919,7 @@ fn a_newer_line_is_one_still_open_or_just_ended_after_this_one() {
         since_us,
         request: None,
         words: None,
+        began_after: false,
     };
     let within = NEWER_LINE_WORDS_WITHIN.as_micros() as u64;
     let (heard, now) = (10_000_000, 12_000_000);
@@ -16780,7 +16920,8 @@ fn what_is_set_up_is_read_from_the_bus() {
     assert_eq!(
         settings,
         json!({"ok": true, "volume": 40, "language": "vi", "voice": "Ngan", "speech_speed":"fast", "camera": "shut",
-            "may_notice_what_people_do": true, "may_read_faces": false})
+            "may_notice_what_people_do": true, "may_read_faces": false,
+            "quiet_at_night": "not set. Your light and voice are low from 21:00 to 06:00 unless somebody turned that off before, and you may still speak first"})
     );
     assert_eq!(
         senses.status(status::REPORTS),
@@ -16793,6 +16934,7 @@ fn what_is_set_up_is_read_from_the_bus() {
     let open = GateSenses {
         open: true,
         why: None,
+        name: false,
     };
     gate.publish_json(pai_bus::monotonic_us(), &open).unwrap();
     assert_eq!(senses.status(status::SETTINGS)["camera"], "open");
@@ -18646,6 +18788,7 @@ async fn a_mail_about_to_go_stays_when_somebody_says_no_dont() {
                 since_us: clock::now_us(),
                 request: None,
                 words,
+                began_after: false,
             })
         };
         let somebody = async {
@@ -21934,6 +22077,21 @@ async fn the_voice_says_the_line_with_a_place_to_turn_while_it_runs() {
     assert!(again("I want to die", false).care);
     assert!(again("Who can I call?", false).care);
     assert!(!again("What time is it?", false).care);
+    // The model called the line by its first words, and takes the better ones for somebody else's: those in need are
+    // answered all the same, and only those.
+    let for_others = |words: &str| {
+        let read = json!({"line": "l-1", "words": words, "none_heard": true});
+        let first = Line {
+            why: Some(pai_msgs::CalledWhy::ForMe),
+            ..line("l-1", "the sue side")
+        };
+        aloud::read_better(&lamp.mind, first, serde_json::from_value(read).unwrap())
+    };
+    for words in ["I want to die", "Who can I call?"] {
+        let told = for_others(words).expect("a line");
+        assert!(told.care && told.words == words);
+    }
+    assert!(for_others("What time is it?").is_none() && for_others("").is_none());
     drop(out);
     let by = std::time::Instant::now() + Duration::from_secs(20);
     while lamp.mind.senses.care().is_some() {
@@ -25826,6 +25984,71 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
     }
 }
 
+/// In the quiet night its owner set, the lamp keeps what it would say by itself, a hello too, unless it warns of a danger. With no
+/// answer to that it is asked once more, and with none again the words are said. By day nobody asks. An answer is no such word.
+#[tokio::test]
+async fn in_their_quiet_night_only_a_danger_is_said_unasked() {
+    let word = |word: &str| Turn::says(&[word]);
+    let hangs = || word("").ending(crate::model::End::Hang);
+    for (what, night, says, asked, said) in [
+        (
+            "a hello",
+            true,
+            "Oh, hello!",
+            [word("no"), word("no")],
+            false,
+        ),
+        (
+            "a danger",
+            true,
+            "The pan is on fire!",
+            [word("yes"), word("no")],
+            true,
+        ),
+        (
+            "a danger, known late",
+            true,
+            "The pan is on fire!",
+            [hangs(), word("yes")],
+            true,
+        ),
+        (
+            "a hello, known late",
+            true,
+            "Oh, hello!",
+            [hangs(), word("no")],
+            false,
+        ),
+        (
+            "a danger, never known",
+            true,
+            "The pan is on fire!",
+            [hangs(), hangs()],
+            true,
+        ),
+        (
+            "by day",
+            false,
+            "Oh, hello!",
+            [word("no"), word("no")],
+            true,
+        ),
+    ] {
+        let mut turns = vec![Turn::says(&[says])];
+        turns.extend(asked);
+        let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        *room.world.lock().unwrap() = Some(json!({"quiet_hours": night}));
+        let talk = json!({"id": "s-7-1", "what": "say it"});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(2);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(decision.said, said, "{what}");
+        assert_eq!(!stage.said.lock().unwrap().is_empty(), said, "{what}");
+        let quiet = (!said).then_some(moment::quiet::HELD);
+        assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+    }
+}
+
 /// A failed reading leaves the first words as certain or uncertain as they
 /// were. A successful one can confirm them, replace them or find no words.
 #[tokio::test]
@@ -27977,6 +28200,9 @@ const ANA: &str = "p-0123456789abcdef";
 /// A lamp that remembers: its pages, what it finds, and what it was asked to find.
 #[derive(Default)]
 struct Remembers {
+    /// The newest line of the voice's, and what the ears heard.
+    newer: Mutex<Option<pai_msgs::HearingTurn>>,
+    heard: Mutex<Vec<pai_msgs::HearingLine>>,
     owner: bool,
     private: bool,
     /// Whom its pages were read for.
@@ -27996,6 +28222,8 @@ struct Remembers {
     remarks: Mutex<Vec<Own>>,
     /// Nobody is known to have set the lamp up.
     nobodys: std::sync::atomic::AtomicBool,
+    /// What they asked is that it doesn't start at noises.
+    still: std::sync::atomic::AtomicBool,
     /// When what the person asked of it ends.
     ends: Mutex<Option<u64>>,
     /// After so many reads what the person asked is gone from the list.
@@ -28007,6 +28235,18 @@ struct Remembers {
 }
 
 impl Senses for Remembers {
+    fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
+        Some((self.newer.lock().unwrap().clone()?, false))
+    }
+    fn heard_line(&self, line: &str) -> Option<pai_msgs::HearingLine> {
+        let heard = self.heard.lock().unwrap();
+        heard.iter().find(|one| one.line == line).cloned()
+    }
+    fn heard_since(&self, since_us: u64) -> Vec<pai_msgs::HearingLine> {
+        let mut heard = self.heard.lock().unwrap().clone();
+        heard.retain(|one| one.start_us > since_us);
+        heard
+    }
     fn private_room(&self) -> bool {
         self.private
     }
@@ -28058,6 +28298,7 @@ impl Senses for Remembers {
                 text: text.into(),
                 until_unix_ms: None,
                 secret: text == pai_msgs::memory_asked::TO_ITSELF,
+                no_start: self.still.load(Ordering::SeqCst),
                 when: None,
             }]
         };
@@ -28697,6 +28938,7 @@ async fn two_wishes_of_one_answer_are_two() {
                     text: text.into(),
                     until_unix_ms: None,
                     secret: false,
+                    no_start: false,
                     when: None,
                 }],
                 ..Default::default()
@@ -28915,6 +29157,59 @@ async fn a_secret_is_kept_as_one() {
             serde_json::from_value(stage.asked()[0].2.clone()).unwrap();
         assert_eq!(keep.check(), Ok(()));
         assert_eq!(keep.secret, kept);
+    }
+}
+
+/// That the body isn't to start at noises is kept as the talk says it, with its end.
+#[tokio::test]
+async fn not_to_start_at_noises_is_kept_as_that() {
+    for (no_start, kept) in [
+        (json!(true), true),
+        (json!(false), false),
+        (json!(null), false),
+    ] {
+        let args = json!({"text": "I don't start at noises.", "no_start_at_noises": no_start});
+        let (mind, _, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(acts::FROM_NOW_ON, args),
+                Turn::says(&["Okay."]),
+            ],
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9}))),
+        );
+        hear(&mind, from("7", "don't jump when something bangs")).await;
+        let keep: pai_msgs::memory_asked::Keep =
+            serde_json::from_value(stage.asked()[0].2.clone()).unwrap();
+        assert_eq!(keep.check(), Ok(()));
+        assert_eq!(keep.no_start, kept);
+    }
+}
+
+/// "Not only today, for good": what takes the place of one that has the body not start at noises is one still, by
+/// either function, unless the talk says that it isn't.
+#[tokio::test]
+async fn not_to_start_at_noises_stays_so_when_it_is_changed() {
+    use crate::remembered::CORRECT;
+    let text = "I never start at noises.";
+    for (name, args, kept) in [
+        (acts::FROM_NOW_ON, json!({"text": text, "number": 1}), true),
+        (CORRECT, json!({"text": text, "asked_number": 1}), true),
+        (
+            acts::FROM_NOW_ON,
+            json!({"text": "I only hum.", "number": 1, "no_start_at_noises": false}),
+            false,
+        ),
+        (acts::FROM_NOW_ON, json!({"text": "I only hum."}), false),
+    ] {
+        let (mind, _, senses, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(name, args.clone()),
+                Turn::says(&["Okay."]),
+            ],
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9}))),
+        );
+        senses.still.store(true, Ordering::SeqCst);
+        hear(&mind, from("7", "not only today, for good")).await;
+        assert_eq!(stage.asked()[0].2["no_start"] == true, kept, "{args}");
     }
 }
 
@@ -29361,6 +29656,7 @@ async fn words_forgotten_from_elsewhere_go_to_no_question() {
         back: pai_msgs::memory_asked::TakeBack::of(Some(ANA), 1),
         until_unix_ms: None,
         secret: false,
+        no_start: false,
         once: false,
     };
     let second = from("7", "When Ben's gone.");
@@ -29481,6 +29777,7 @@ async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
             back: pai_msgs::memory_asked::TakeBack::of(Some(ANA), 1),
             until_unix_ms: None,
             secret,
+            no_start: false,
             once: false,
         };
         let line = Line {
@@ -29685,6 +29982,7 @@ impl Senses for AskedOnce {
             text: "When I'm back: call the bank".into(),
             until_unix_ms: None,
             secret: self.secret,
+            no_start: false,
             when: Some("When I'm back".into()),
         };
         crate::remembered::Remembered {
@@ -30685,6 +30983,54 @@ async fn a_word_said_right_after_the_yes_keeps_everything() {
         }
         answered.await.unwrap();
         assert_eq!(stage.asked().is_empty(), newer, "{:?}", stage.asked());
+    }
+}
+
+/// "Yes." and, behind it, somebody else: "No, don't do that, …". By their voice they are another, so their line goes on beside the
+/// yes. They are heard to the end all the same, and nothing goes. A radio that was there before the yes is waited for no more.
+#[tokio::test]
+async fn anothers_long_no_behind_the_yes_is_heard_to_its_end() {
+    for (began_after, words, goes) in [
+        (true, "No, don't do that, I still need all of it.", false),
+        (true, "The kettle is on, by the way.", true),
+        (false, "", true),
+    ] {
+        let stage = Stage::default()
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})))
+            .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})));
+        let (mind, _, senses, stage) = remembering(yes_to_it().1, stage);
+        hear(&mind, from("7", "Forget everything about me")).await;
+        let turn = |state, began_after| pai_msgs::HearingTurn {
+            line: "world-line-3".into(),
+            state,
+            since_us: clock::now_us(),
+            request: None,
+            words: Some(true),
+            began_after,
+        };
+        *senses.newer.lock().unwrap() = Some(turn(pai_msgs::TurnState::GoesOn, began_after));
+        let yes = Line {
+            line: "l-2".into(),
+            ..from("7", "Yes.")
+        };
+        let start_us = yes.start_us + 1;
+        let answered = tokio::spawn({
+            let mind = mind.clone();
+            async move { hear(&mind, yes).await }
+        });
+        if began_after {
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            assert!(stage.asked().is_empty(), "they are still saying it");
+            let heard: pai_msgs::HearingLine = serde_json::from_value(json!({
+                "line": "world-line-3", "words": words, "final": true, "called": {"open": false},
+                "start_us": start_us,
+            }))
+            .unwrap();
+            senses.heard.lock().unwrap().push(heard);
+            *senses.newer.lock().unwrap() = None;
+        }
+        answered.await.unwrap();
+        assert_eq!(!stage.asked().is_empty(), goes, "{words}");
     }
 }
 

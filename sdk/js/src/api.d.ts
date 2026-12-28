@@ -219,7 +219,7 @@ export declare const topics: {
   readonly mic2_audio: Topic<"mic2/audio", { audio: Audio; pcm_b64: string }>;
   /** Microphone 2 at the same moment as `mic2/audio`, block for block, cleaned so that a person who speaks while the lamp does is kept. */
   readonly mic2_over_voice: Topic<"mic2/over_voice", { audio: Audio; pcm_b64: string }>;
-  /** Legacy audio topic. */
+  /** Microphone 2 of a lamp put to sleep, from `pai-sound` to `pai-name` alone, for its name (0.521). */
   readonly mic2_sleep_audio: Topic<"mic2/sleep_audio", { audio: Audio; pcm_b64: string }>;
   /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`… */
   readonly mind_decision: Topic<"mind/decision", MindDecision>;
@@ -500,8 +500,8 @@ export type AccountState = { signed_out: boolean; for_s?: number };
 /** What `act/ask` answers at once (stage 1, seam 1). */
 export type ActAskReply = { turn: string; behind?: string | null; why?: string | null; next?: string | null; result?: unknown | null };
 
-/** The beat of a move (`crate::DrawnMove::beat_ms`), so that what goes with it can go in time. */
-export type ActBeat = { every_ms: number; since_us: number };
+/** The beat of a move (`crate::DrawnMove::beat`), so that what goes with it can go in time. */
+export type ActBeat = { every_ms: number; since_us: number; high_us?: number | null };
 
 /** Who asks for an act on `ActRequest`: the lamp's own minds, which `pai-act` ranks (the design's row 19, the PM's 09:39 and 10:05 on #12464). */
 export type ActFrom = "thought" | "attention" | "expression" | "talk" | "app" | "computer" | "skill" | "gate" | "agent" | "part" | "program";
@@ -884,7 +884,7 @@ export type GateMuteReply = { muted: boolean; kept: boolean };
 export type GateMuteRequest = { muted: boolean; reason?: MuteReason | null; muted_by?: MutedBy | null; by: GateMuteBy };
 
 /** Whether the senses may take anything in (`gate/senses`). */
-export type GateSenses = { open: boolean; why?: string | null };
+export type GateSenses = { open: boolean; why?: string | null; name?: boolean };
 
 export type Gesture = "tap" | "double_tap" | "multi_tap" | "long_press" | "pet";
 
@@ -927,7 +927,7 @@ export type HealthItem = { name: string; level: Level; message: string; age_ms: 
 export type HeardBy = "nova" | "parakeet";
 
 /** The turn (`hearing/turn`): where the line a person is saying is, so the body can nod at a pause and stop at a cut-in. */
-export type HearingTurn = { line: string; state: TurnState; since_us: number; request?: number | null; words?: boolean | null };
+export type HearingTurn = { line: string; state: TurnState; since_us: number; request?: number | null; words?: boolean | null; began_after?: boolean };
 
 /** How hot the board is, as pai-health works it out with hysteresis. */
 export type HeatLevel = "ok" | "warm" | "hot";
@@ -998,7 +998,7 @@ export type Light = { on: boolean; colour: string; level: number };
 export type LightOutranked = { source: string; by: string };
 
 /** A light's movement: its kind, its time (a breath's, a candle's wander, the pulse's way around), and for a breath the level it goes down to, under the light's own, which is the top. */
-export type LightPattern = { kind: PatternKind; period_ms: number; low: number; beat_ms?: number | null };
+export type LightPattern = { kind: PatternKind; period_ms: number; low: number; beat_ms?: number | null; high_us?: number | null };
 
 /** A light asked for on `light/request` that the ring has shown at rest long enough to have eased in (`light/reached`): said then, and again after each renewal while it is shown, so its asker can wait… */
 export type LightReached = { source: string; light: Light };
@@ -1222,7 +1222,7 @@ export type SaidLine = { private_read?: boolean; text: string; by: LineBy; sourc
 export type ScheduleDue = { stamp: ClockStamp; store_id: string; revision: number; enabled: boolean; ready: boolean; pending: number; waiting_for_clock: number; oldest?: ScheduleNotice | null; skill?: ScheduleNotice | null; yours?: Array<ScheduleNotice>; missed_skill?: boolean };
 
 /** One pending occurrence, without the person's reminder text. */
-export type ScheduleNotice = { id: number; delivery: number; due_unix_ms: number; late_by_ms?: number | null; late: boolean };
+export type ScheduleNotice = { id: number; delivery: number; due_unix_ms: number; late_by_ms?: number | null; late: boolean; wake?: boolean };
 
 /** The guard reports the way back up along with the cause. */
 export type SeatReason = "hot_until_cool" | "hot_until_hold" | "strained_until_hold";

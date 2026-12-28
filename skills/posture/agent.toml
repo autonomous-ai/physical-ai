@@ -2,6 +2,15 @@
 grants = []
 
 [[do]]
+on = "leaning_in"
+task = { task = "One short, kind line, the way a friend would, that it might be a good moment to sit back for a bit; nothing about their body, back, neck or looks, and nothing about health.", run = "scripts/agent.py" }
+
+[[do]]
+on = "leaning_in"
+body = { look_at = "face" }
+say = "In one short, kind line, the way a friend would, say it might be a good moment to sit back for a bit. Say nothing about their body, back, neck or looks, and nothing about health."
+
+[[do]]
 on = "neck"
 task = { task = "One short, kind line, the way a friend would, saying a head bent down a while, as at a phone or the desk, is hard on the neck, and suggesting they lift what they're looking at toward eye level, or lift the head; say only a while, never a number, name no condition or illness, and never mention a camera.", run = "scripts/agent.py" }
 

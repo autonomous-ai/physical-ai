@@ -350,13 +350,11 @@ fn knowledge_is_refused_out_of_its_place() {
 }
 
 #[test]
-fn nudge_help_keeps_sit_back_and_omits_the_withdrawn_reactions() {
-    let answer = told_of(json!({ "topic": "nudges" }), &["sit-back"], &[]);
+fn nudge_help_keeps_posture_and_omits_the_withdrawn_reactions() {
+    let answer = told_of(json!({ "topic": "nudges" }), &["posture"], &[]);
     let text = answer["next"].as_str().unwrap();
-    assert!(text.contains("sit-back is on"));
-    for name in ["seen-", "posture"] {
-        assert!(!text.contains(name), "{name}");
-    }
+    assert!(text.contains("posture is on"));
+    assert!(!text.contains("seen-"));
 }
 
 /// The FAQ must describe what the product installs and flag missing extras.
@@ -645,7 +643,7 @@ fn the_agent_answer_names_no_linked_accounts_and_says_where_this_lamps_is_read()
 #[test]
 fn a_stale_manual_call_obeys_the_switch_but_unplug_stays_protected() {
     use pai_msgs::{SkillTurn, SkillsTurnRequest};
-    let unplug = load(&root().join("../skills/prepare-unplug")).unwrap();
+    let unplug = pai_skills::unplug::body_fold();
     let mut engine = Engine::new(vec![faq(), unplug]);
     let change = |skill: &str, to| SkillsTurnRequest {
         skills: vec![skill.into()],

@@ -99,7 +99,10 @@ fn run(
         serve.step()?;
         if reported.is_none_or(|at| at.elapsed() >= REPORT) {
             reported = Some(Instant::now());
-            health.publish_json(bus.now().monotonic_us, &serve.is())?;
+            // Nobody learns from it for now how it is; it goes on all the same.
+            if let Err(error) = health.publish_json(bus.now().monotonic_us, &serve.is()) {
+                eprintln!("pai-speak: how it is isn't told: {error}");
+            }
         }
     }
     health.publish_json(bus.now().monotonic_us, &Diagnostic::stopping(NAME))?;

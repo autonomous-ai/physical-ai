@@ -1,4 +1,6 @@
 ---
+group: Help at your desk
+position: 6
 name: desk-tutor
 description: Call when someone working on paper at the desk asks the lamp to check their work, says they are stuck, or asks if what they wrote is right. The lamp lights the page, takes one look at it, and tutors - pointing to the line and giving a hint or a question - never doing the work for them.
 ---
