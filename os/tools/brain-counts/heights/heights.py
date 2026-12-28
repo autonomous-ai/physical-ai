@@ -58,6 +58,11 @@ def request(new):
     kept = json.loads((TOP / "os/tools/brain-counts/two-skills/asks.json").read_text())
     page = "\n".join(kept["once"][kept["asks"][0]["system"]])
     tools = copy.deepcopy(kept["once"][kept["asks"][0]["tools"]])
+    # Its light and its voice, as the talk has them: without them "the light a bit lower" has nothing right to call.
+    catalog = {tool["name"]: tool for tool in json.loads((TOP / "sdk/python/src/pai/catalog.json").read_text())["tools"]}
+    for name in ("light", "set_setting"):
+        its = catalog[name]
+        tools.append({"type": "function", "function": {"name": name, "description": its["lines"]["talk"], "parameters": its["inputs"]["talk"]}})
     acts = {name: line for name, line in lines().items() if new or name not in HEIGHT}
     if new and not HEIGHT <= set(acts):
         raise SystemExit("os/acts/acts has no sit, crouch and stand_tall here: run it in a checkout of the head that was asked for")
