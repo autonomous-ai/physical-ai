@@ -27,6 +27,8 @@ Bars, before any run:
 - by the world's number at most half as many begin anew as today
 - of those that go on by the number alone, at most 1 in 20 is one the eyes had in view beside the one it was, in the same look: that is somebody else
 - of the same, at most 1 in 20 has the number taken back while they sit there: the world had guessed by the time alone (World's row, 28 Dec, 21:15)
+- somebody in view all the time while the first one leaves (Bench's row): worth a mend if they are gone for good 8 times in the day or more; and waiting for
+  them, as after a closing, may leave at most 1 in 10 of the minutes with somebody in view unsaid
 Tomorrow, with World's `cadb948327` and Look-up's `0bfddd9bec` on the lamp: at most 1 in 10 openings begins anew.
 """
 import argparse, base64, collections, datetime, gzip, json, re  # noqa: E401
@@ -153,7 +155,35 @@ class ByNumber:
         self.whose, self.ids, self.beside, self.face, self.by_number = whose, set(), set(), face, False
 
 
-def replay(rows):
+class HandedOn:
+    """While somebody is in view all the time nothing closes: the first one leaves beside a second, and what was the first one's goes on for the second
+    (Bench M2 (b), 28 Dec, 21:42). How often that is so, and what waiting for the first one would cost: nothing said, for up to 120 s."""
+    def __init__(self):
+        self.whose, self.gone, self.before, self.did, self.waits, self.seen = None, None, None, collections.Counter(), 0, 0
+
+    def step(self, now, faces, closed, whose):
+        gone_by, self.before = min(now - self.before, STALE) if self.before else 0, now
+        if closed:                      # the other rule's
+            self.whose = self.gone = None
+            return
+        self.seen += gone_by
+        numbers = [whose.get(face["id"]) for face in faces]
+        if self.whose in numbers:
+            if self.gone and self.whose:
+                self.did["the first one is back within 120 s"] += 1
+            self.gone = None
+        elif self.whose and all(numbers):
+            self.gone = self.gone or now
+            self.waits += gone_by
+            if now - self.gone < KEEP:
+                return
+            self.did["the first one is gone for good"] += 1
+            self.whose = self.gone = None
+        if self.whose is None and len(numbers) == 1:
+            self.whose = numbers[0]
+
+
+def replay(rows, handed=None):
     ways, bad, hours = {"by the eyes' passing id (today)": ById(), "by the world's number": ByNumber()}, 0, 0.0
     faces, looked, someone, held, whose, first, last = [], 0, False, False, {}, None, 0
     for at, topic, body in rows:
@@ -170,6 +200,8 @@ def replay(rows):
         fresh = faces if at - looked <= STALE else []
         for way in ways.values():
             way.step(at, fresh, not fresh or not someone, whose)
+        if handed:
+            handed.step(at, fresh, not fresh or not someone, whose)
     if first:
         hours = (last - first) / 3_600_000
     return ways, bad, hours
@@ -200,6 +232,15 @@ def show(ways, bad, hours):
     print(f"- a number taken back at another time, and all begun anew: {others}")
     print(f"- anew by the number, those taken back with it: {anew(new) + guessed + others} · bar at most half as many as today: {word((anew(new) + guessed + others) * 2 <= anew(old))}")
     print(f"- tomorrow's bar, 1 in 10 anew: {word(anew(new) * 10 <= second)}")
+
+
+def show_handed(handed):
+    back, good = handed.did["the first one is back within 120 s"], handed.did["the first one is gone for good"]
+    word = lambda ok: "held" if ok else "**missed**"  # noqa: E731
+    print("\n**The first one leaves beside a second, and somebody is in view all the time**")
+    print(f"- goes on for the second today: {back + good} times; the first one is back within 120 s {back} times, gone for good {good}")
+    print(f"- worth a mend, once an hour or more gone for good: {word(good >= 8)}")
+    print(f"- waiting for them would leave {handed.waits / 60_000:.0f} of {handed.seen / 60_000:.0f} minutes with somebody in view unsaid · bar at most 1 in 10: {word(handed.waits * 10 <= handed.seen)}")
 
 
 def test():
@@ -238,6 +279,21 @@ def test():
     beside = ([face("f1"), face("f3", 0.8)], {"f1": "a", "f3": "b"})
     taken = ([face("f3", 0.8)], {"f3": "a"})
     assert play([a, beside, away, taken])[2] == 1, "the one beside them, under their number"
+    def handed_on(looks):
+        rows = []
+        for n, (seen, whose) in enumerate(looks):
+            at = 1_000_000 + n * 1000
+            rows += [(at, PRESENCE, {"someone": bool(seen), "nobody_s": 0}), (at + 1, FACES, {"faces": seen}), (at + 2, WORLD, whose)]
+        handed = HandedOn()
+        replay(rows, handed)
+        return dict(handed.did), round(handed.waits / 1000)
+    only_b = ([face("f3", 0.8)], {"f3": "b"})
+    # A look comes a moment before the world's word for it, so a second more or less.
+    assert handed_on([a, beside] + [only_b] * 130 + [only_b])[0] == {"the first one is gone for good": 1}
+    did, waited = handed_on([a, beside] + [only_b] * 10 + [beside, beside])
+    assert did == {"the first one is back within 120 s": 1} and 8 <= waited <= 11, (did, waited)
+    assert handed_on([a, beside, away, away, away, only_b])[0] == {}, "it closed in between"
+    show_handed(HandedOn())
     show(*replay([(1_000_000, FACES, {"faces": [face("f1")]})]))
     print("test: green")
 
@@ -257,7 +313,9 @@ def main():
     rows = [row for name in args.files for row in messages(name)]
     rows = [row for row in rows if row[1] is None or (ends[0] is None or row[0] >= ends[0]) and (ends[1] is None or row[0] <= ends[1])]
     rows.sort(key=lambda row: row[0])
-    show(*replay(rows))
+    handed = HandedOn()
+    show(*replay(rows, handed))
+    show_handed(handed)
 
 
 if __name__ == "__main__":
