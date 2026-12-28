@@ -4071,10 +4071,16 @@ impl Stream {
             && held.step == asked.step
         {
             (held.at, held.seen_at_us) = (Some(place), Some(asked.seen_at_us));
-            if self.first_found.is_none() {
-                self.first_found = asked
-                    .then
-                    .map(|then| crate::find::First { then, at: place });
+            let lately = (asked.then.as_ref().and_then(|then| then.pose), place);
+            match &mut self.first_found {
+                Some(first) => first.lately = lately,
+                None => {
+                    self.first_found = asked.then.map(|then| crate::find::First {
+                        then,
+                        at: place,
+                        lately,
+                    });
+                }
             }
         }
     }

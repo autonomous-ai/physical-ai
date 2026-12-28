@@ -31,6 +31,8 @@ pub(crate) struct Then {
 pub(crate) struct First {
     pub then: Then,
     pub at: Place,
+    /// Where it was found last, and how the lamp stood then: somebody may have carried it along.
+    pub lately: (Option<Pose>, Place),
 }
 
 impl First {
@@ -38,11 +40,11 @@ impl First {
     /// model named the other white thing in it 9 times in 10. Where nobody knows how the lamp stood, or stands, it is asked.
     pub fn is_out_of(&self, now: Option<Pose>) -> bool {
         let aim = |pose: Pose| [pose.base_yaw, pose.head_pitch + pose.shoulder - pose.elbow];
-        let Some((was, now)) = self.then.pose.zip(now) else {
+        let Some((was, now)) = self.lately.0.zip(now) else {
             return false;
         };
         let [across, down] = picture_moved(aim(was), aim(now));
-        [self.at.x + across, self.at.y + down]
+        [self.lately.1.x + across, self.lately.1.y + down]
             .iter()
             .any(|at| !(0.0..=1.0).contains(at))
     }
@@ -169,6 +171,7 @@ mod tests {
                 who: Who::default(),
             },
             at: Place { x: 0.2, y: 0.5 },
+            lately: (pose, Place { x: 0.2, y: 0.5 }),
         };
         // From one edge to the other the head turns by some 2.3 rad across and 1.7 down.
         for (now, out) in [

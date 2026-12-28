@@ -3504,6 +3504,64 @@ async fn a_thing_is_asked_for_only_where_it_may_be_seen() {
     }
 }
 
+/// Somebody carries the thing along and the head goes with it: it goes by where the thing was found last, not by where it was first.
+#[tokio::test]
+async fn a_thing_carried_along_goes_on_being_asked_for() {
+    let still = RECORD.replace("actions:", "attending: thing, the mug\nactions:");
+    let model = std::sync::Arc::new(Finds {
+        records: Mutex::new((0..18).map(|_| still.clone()).collect()),
+        places: Mutex::new(
+            [
+                200, 200, 200, 900, 900, 900, 500, 500, 500, 900, 900, 900, 500, 500, 500,
+            ]
+            .iter()
+            .map(|x| -> &'static str {
+                Box::leak(format!("{{\"x\": {x}, \"y\": 500}}").into_boxed_str())
+            })
+            .collect(),
+        ),
+        where_is: Mutex::default(),
+    });
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    // Found at the left, carried to the right, the head goes there: it is in the middle. And once more.
+    for (n, base_yaw) in [(0u64, 0.0), (1, 0.0), (2, 0.9), (3, 0.9), (4, 1.8)] {
+        let now_us = (n + 1) * 10_000_000;
+        let view = View {
+            world: json!({"people": [{"face": {"n": 4}}]}),
+            ..beside()
+        };
+        let mut fresh = Fresh {
+            frames: vec![Frame {
+                at_us: now_us - 100_000,
+                jpeg: format!("small {n}").into_bytes(),
+                changed_pct: None,
+                large: Some(format!("large {n}").into_bytes()),
+                pose: Some(pai_msgs::head_settle::Pose {
+                    base_yaw,
+                    shoulder: 0.0,
+                    elbow: 0.0,
+                    head_roll: 0.0,
+                    head_pitch: 0.0,
+                }),
+            }],
+            ..Fresh::default()
+        };
+        for later in [0, 300_000, 600_000] {
+            stream.poll(now_us + later, &view, std::mem::take(&mut fresh));
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+    let asked = model.where_is.lock().unwrap();
+    let on: Vec<bool> = (0..5)
+        .map(|n| {
+            asked
+                .iter()
+                .any(|one| one.contains(&base64(format!("large {n}").as_bytes())))
+        })
+        .collect();
+    assert_eq!(on, [true; 5]);
+}
+
 /// The camera closing lets the question of where a thing is go, as it carries a picture.
 #[tokio::test]
 async fn where_a_thing_is_is_let_go_as_the_eyes_close() {
