@@ -13107,8 +13107,9 @@ fn a_history_is_told_to_the_call_from_room_presence_and_held_to_its_rules() {
     };
     assert_eq!(
         note(&mut engine),
-        "Say who was here.\n\nThe lamp's record of the room over the last 1 h, times only, from \
+        "Say who was here.\n\nThe lamp's record of the room over the last 10 min, times only, from \
          its eyes and ears: it never knows who anyone was, and keeps no picture.\
+         \n- before 10 min ago it knows nothing, as its record begins there: asked about an earlier time, say you can't tell\
          \n- someone was at the lamp for 1 min, 9 min ago\
          \n- someone has been at the lamp for under a minute, since under a minute ago, and still is"
     );

@@ -596,6 +596,9 @@
             "nobody_else": {
               "type": "string"
             },
+            "begins": {
+              "type": "string"
+            },
             "ago": {
               "type": "string"
             },

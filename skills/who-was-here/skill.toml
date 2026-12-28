@@ -49,6 +49,7 @@ still_heard_many = "- {who} have been heard near the lamp, not seen, for {long},
 unseen = "- it could not see or hear the room for {long}, {when}"
 not_seeing = "- it has not been able to see the room since {when}"
 nobody_else = "- nobody else was at the lamp in that time"
+begins = "- before {when} it knows nothing, as its record begins there: asked about an earlier time, say you can't tell"
 ago = "{long} ago"
 at = "at {time}, {ago}"
 under_a_minute = "under a minute"
