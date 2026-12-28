@@ -384,6 +384,19 @@ fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
         "kind = \"core\"\n[permissions]\ncore = [\"sleep\"]\n",
     )
     .unwrap();
+    // Two that are gone from the repository, as an earlier build left them.
+    for name in ["company-lean", "company-look"] {
+        copy(&skills_root().join("sit-back"), &root.path().join(name));
+        for file in ["skill.toml", "SKILL.md"] {
+            let path = root.path().join(name).join(file);
+            let text = fs::read_to_string(&path).unwrap();
+            fs::write(
+                path,
+                text.replace("name: sit-back", &format!("name: {name}")),
+            )
+            .unwrap();
+        }
+    }
     let (live, errors) = pai_skills::load_all(root.path());
     assert!(errors.is_empty(), "{errors:?}");
     assert_eq!(
@@ -438,8 +451,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "act-it-out",
             "bedtime-morning",
             "calendar",
-            "company-lean",
-            "company-look",
             "faq",
             "light-out",
             "light-scenes",
@@ -3144,42 +3155,6 @@ fn a_look_at_a_face_subscribes_to_the_faces_whatever_the_trigger() {
     assert_eq!(looks.topics(), ["air/state", Faces::TOPIC]);
     let dims = Engine::new(vec![skill("dims", "light = { dim = 1 }")]);
     assert_eq!(dims.topics(), ["air/state"]);
-}
-
-/// The lamp's own lean and look for company (Brain v3; run
-/// by these names on `skills/run`): nothing starts them
-/// here, each does its one move when run, and a look with no face in view
-/// is nothing to do.
-#[test]
-fn the_lean_and_the_look_for_company_run_only_when_asked_by_name() {
-    let root = skills_root();
-    let skills = ["company-lean", "company-look"]
-        .map(|name| load(&root.join(name)).unwrap())
-        .to_vec();
-    for skill in &skills {
-        assert!(skill.triggers.is_empty() && skill.tool.is_none());
-        assert_eq!(skill.kind, SkillKind::Core);
-    }
-    let mut engine = Engine::new(skills);
-    assert_eq!(engine.topics(), [Faces::TOPIC]);
-    assert!(engine.run_now("company-look", 1_000_000).is_err());
-    assert!(
-        engine
-            .observe(Faces::TOPIC, 2_000_000, FACE.as_bytes(), None)
-            .is_empty()
-    );
-    let look = engine.run_now("company-look", 2_100_000).unwrap();
-    assert_eq!(
-        look.calls,
-        [Call::Gaze {
-            face: Some((0.0, -0.25, 0.25)),
-        }]
-    );
-    let lean = engine.run_now("company-lean", 2_200_000).unwrap();
-    let [Call::Move(lean)] = lean.calls.as_slice() else {
-        panic!("{:?}", lean.calls);
-    };
-    assert_eq!(lean.name, "company-lean");
 }
 
 /// `core = ["own_move"]` is the choice's to start and only moves.

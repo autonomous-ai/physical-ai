@@ -15372,7 +15372,7 @@ mod tests {
             mail.clone(),
             back,
             load("skills/posture"),
-            load("skills/company-lean"),
+            load("skills/light-scenes"),
         ]));
         let of = |name: &str| listed.iter().find(|one| one.skill == name).unwrap();
         assert_eq!(of("morning-mail").when, when);
@@ -15389,15 +15389,13 @@ mod tests {
         // One of the lamp's own that says when it is for is picked by it, and one that doesn't is the
         // thinking's own small act.
         assert!(of("posture").when.is_some());
-        assert_eq!(of("company-lean").when, None);
-        // What each does by itself is said in the words of `does`, or with its triggers for a file that says its
-        // moment nowhere else.
+        assert_eq!(of("light-scenes").when, None);
+        // What each does by itself is said in the words of `does`, or as its moment.
         assert_eq!(
             of("morning-mail").by_itself.as_ref(),
             Some(&of("morning-mail").does)
         );
         assert_eq!(of("back-at-desk").by_itself, of("back-at-desk").when);
-        assert!(of("company-lean").by_itself.is_some());
     }
 
     /// Whatever the lamp does unasked says so, whoever starts it; what waits for a person's word doesn't.
