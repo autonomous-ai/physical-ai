@@ -49,24 +49,34 @@ def questions(record):
 
 
 def after(files, yeses):
-    """What the bus has of each skill said yes to, in the two minutes behind it."""
-    found = collections.defaultdict(collections.Counter)
+    """What became of each skill said yes to: the acts it asked for in the two minutes behind the yes, by their own ids, and how each of these ended."""
+    acts, ends, found = {}, collections.defaultdict(list), collections.defaultdict(collections.Counter)
     for file in files if yeses else []:
         for text in lines(file):
             text = text.decode(errors="replace") if isinstance(text, bytes) else text
-            if not any(name in text for name in AIR):
+            if '"act/' not in text and '"robot/outcome"' not in text:
                 continue
             try:
                 row = json.loads(text)
             except ValueError:
                 continue
-            if row.get("t") not in TOPICS:
-                continue
-            body = row.get("b") or {}
-            for at, name in yeses:
-                if name in text and 0 <= row["at"] - at < 120_000:
-                    how = body.get("status") or body.get("outcome") or ("ok" if body.get("ok") else body.get("why") or body.get("error") or "")
-                    found[at, name][f"{row['t']} {how}".strip()] += 1
+            body, topic = row.get("b") or {}, row.get("t")
+            if topic == "act/request":
+                action = body.get("action") or {}
+                said = json.dumps(action)
+                # Its run is asked for by its name, and what the run does names it as its source.
+                skill = next((name for name in AIR if f'"{name}"' in said or f'"skill:{name}"' in said), None)
+                if skill:
+                    acts.setdefault(body.get("id"), (row["at"], skill, action.get("kind") or "act"))
+            elif topic == "act/progress":
+                ends[body.get("id")].append((row["at"], body.get("status") or "?", body.get("why") or ""))
+            elif topic == "robot/outcome":
+                ends[body.get("ask")].append((row["at"], body.get("outcome") or "?", body.get("why") or ""))
+    for at, name in yeses:
+        for ask, (when, skill, kind) in acts.items():
+            if skill == name and 0 <= when - at < 120_000:
+                its = sorted(ends.get(ask, []))
+                found[at, name][f"{kind if isinstance(kind, str) else 'act'}: " + (" ".join(str(part) for part in its[-1][1:] if part) if its else "no end told")] += 1
     return found
 
 
@@ -78,6 +88,8 @@ def show(found, files):
         print(f"| {name} | {len(its)} | {sum('stale' in one[2] for one in its)} | {sum('dusty' in one[2] for one in its)} |")
     print(f"| any question | {len(found)} | {sum('stale' in one[2] for one in found)} | {sum('dusty' in one[2] for one in found)} |")
     print("\nAnswered: " + ", ".join(f"{name or 'nothing'} {n}" for name, n in collections.Counter(one[3] for one in found if one[3] == "none" or one[3] in one[1] or not one[3]).most_common()))
+    whole = [one for one in found if one[4] == "whole" and "stuffy-air" in one[1]]
+    print("With a whole answer and stuffy-air on the list, the air told as stale: " + (", ".join(f"{name} {n}" for name, n in collections.Counter(one[3] for one in whole if "stale" in one[2]).most_common(6)) or "none"))
     print("Ended: " + ", ".join(f"{how} {n}" for how, n in collections.Counter(str(one[4]) for one in found).most_common()))
     print("On the lists, all day: " + ", ".join(f"{name} {n}" for name, n in collections.Counter(name for one in found for name in one[1]).most_common()))
     yeses = [(one[0], one[3]) for one in found if one[3] in AIR]
@@ -96,11 +108,13 @@ def test():
     answer = lambda n, text: {"by": "stream", "what": "answered", "id": n, "facts": {"ended": "whole"}, "words": {"text": text}}
     record = [*ask(1, "Stuffiness from CO₂: very stuffy for 2 min.\nThe air is dusty."), answer(1, "stuffy-air: they yawn"), *ask(2, "Stuffiness from CO₂: not stuffy for an hour.\nFine dust is not elevated."), answer(2, "none")]
     with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as bus:
-        bus.write(json.dumps({"t": "act/progress", "at": 5_000, "b": {"source": "skill:stuffy-air", "status": "dropped"}}) + "\n")
+        bus.write("\n".join(json.dumps(row) for row in [
+            {"t": "act/request", "at": 4_000, "b": {"id": "s-1", "action": {"kind": "talk", "args": {"source": "skill:stuffy-air"}}}}, {"t": "act/request", "at": 4_100, "b": {"id": "s-2", "action": {"kind": "move", "args": {"source": "skill:stuffy-air"}}}},
+            {"t": "act/progress", "at": 5_000, "b": {"id": "s-1", "status": "waiting"}}, {"t": "act/progress", "at": 6_000, "b": {"id": "s-1", "status": "dropped", "why": "too_soon"}}]) + "\n")
         bus.flush()
         found, came = show(questions(record), [bus.name])
     assert [(one[1], one[2], one[3]) for one in found] == [({"stuffy-air", "posture"}, {"stale", "dusty"}, "stuffy-air"), ({"stuffy-air", "posture"}, set(), "none")], found
-    assert came[1_000, "stuffy-air"] == {"act/progress dropped": 1}, came
+    assert came[1_000, "stuffy-air"] == {"talk: dropped too_soon": 1, "move: no end told": 1}, came
 
 
 def main():
