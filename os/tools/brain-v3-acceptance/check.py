@@ -7008,6 +7008,8 @@ def scene_made_airs(messages, report, args, requests):
         took = (its[0].at_us - since) / 1e6 if its else 0
         if skill == "smoky-air":
             wrong += smoke_calls(report, case, zero, [m for m in lines if m.payload.get("text") == SMOKE_LINE], here("robot/outcome"))
+            others = [m.payload.get("text") for m in lines if m.payload.get("text") != SMOKE_LINE and m.at_us < zero + case["heard_s"] * 1e6]
+            wrong += [f"said {others} beside it"] if others else []
             parts = {"movement": "curious", "light": "warm"}
         else:
             texts_said = [m.payload.get("text") for m in lines]
@@ -7030,9 +7032,6 @@ def scene_made_airs(messages, report, args, requests):
         for part, name in parts.items():
             verbs = ("move", "act") if part == "movement" else ("light",)
             found = [end for what, end in did if what.split(".")[0] in verbs and name in what]
-            if goes_on and part == "light" and not found:
-                found = ["did" for m in here("act/turns") if m.payload.get("kind") == "light" and m.payload.get("turn") == "given"
-                         and str(m.payload.get("cause")).startswith("smoky-air")]
             wrong += [] if "did" in found else [f"its {part} ended {found or 'nowhere'}, of {did}"]
         how = "said at once and until he had heard it" if skill == "smoky-air" else f"said once, {took:.0f} s after the air turned"
         one_case(report, f"{skill}, {case['kind']}" if "kind" in case else skill, wrong, f"{how}, with {' and '.join(parts) or 'no movement and no light'}")
