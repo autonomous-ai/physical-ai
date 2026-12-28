@@ -1,0 +1,102 @@
+9 recordings, 90 calls
+1 · moved · was · WRONG · new: the somebody moved their head slightly to the right and opened their mouth · they: -
+1 · moved · now · WRONG · new: the person's mouth is open · they: they are speaking with their mouth open
+1 · came · was · right · new: a small red box with a white ribbon appeared on the bottom left. · they: -
+1 · came · now · right · new: a red box with a white ribbon appeared on the bottom left · they: somebody is still standing in the same place, but their mouth is now open
+1 · gone · was · right · new: the red box on the left is gone, the person's mouth is closed now · they: -
+1 · gone · now · right · new: the red box on the left is gone · they: they stand in the same place, their mouth is now closed instead of open
+1 · came, and they sit still · was · right · new: a red box with a white ribbon appeared on the bottom left. · they: -
+1 · came, and they sit still · now · right · new: a small red box with a white ribbon lies on the bottom left. · they: they are still standing in the same place, wearing glasses and a striped shirt, looking forward.
+1 · same · was · right · new: - · they: -
+1 · same · now · right · new: - · they: -
+2 · moved · was · WRONG · new: the person lifted their head and looked up, mouth slightly open. · they: -
+2 · moved · now · WRONG · new: the papers on the desk have moved slightly · they: they have lifted their head and are looking upwards, their mouth is slightly open
+2 · came · was · right · new: a small red box with a white ribbon appeared on the left side of the table, and the person is looking up with their mouth open. · they: -
+2 · came · now · right · new: a small red and white striped box appeared on the left side of the table. · they: they lifted their head to look up and opened their mouth.
+2 · gone · was · WRONG · new: the white papers on the right side of the desk are now visible; the person's eyes are closed and head is tilted down. · they: -
+2 · gone · now · WRONG · new: papers lie on the desk in front of somebody · they: somebody looks down at the papers instead of up, mouth is closed
+2 · came, and they sit still · was · right · new: a small red box with a white ribbon appeared on the desk to the left. · they: -
+2 · came, and they sit still · now · right · new: a red box with a white ribbon appeared on the left side of the desk · they: somebody is sitting at the desk with hands clasped, wearing a dark blazer over a blue shirt with yellow text, has short blond hair and a watch on the left wrist, and appears to be looking slightly downward with a neutral expression
+2 · same · was · right · new: - · they: -
+2 · same · now · right · new: - · they: -
+3 · moved · was · WRONG · new: they raised their right hand and opened their fingers, while their left hand moved down to the table · they: -
+3 · moved · now · WRONG · new: somebody raised their right hand · they: somebody raised their right hand, fingers slightly curled, while their left hand remains on the table
+3 · came · was · right · new: somebody picked up a red box from the desk with their right hand; somebody's right hand is now raised holding the box. · they: -
+3 · came · now · right · new: a red box with a white ribbon appeared on the left side of the desk · they: somebody is sitting at the desk, wearing glasses and a plaid shirt, raising their right hand with fingers slightly curled while their left hand rests on the desk
+3 · gone · was · right · new: the red box on the left is gone, the somebody moved their hands from one raised position to both hands resting on the table · they: -
+3 · gone · now · right · new: the red box on the left is gone. · they: they have lowered their right hand and are holding both hands up in front of them.
+3 · came, and they sit still · was · right · new: a red box with a white ribbon appeared on the left side of the desk · they: -
+3 · came, and they sit still · now · right · new: a red box with a white ribbon appeared on the left side of the desk · they: they are still sitting at the desk, but now their hands are raised near their chest with fingers spread
+3 · same · was · right · new: - · they: -
+3 · same · now · right · new: - · they: -
+4 · moved · was · WRONG · new: the somebody's mouth is now open, they seem to be speaking · they: -
+4 · moved · now · right · new: - · they: they opened their mouth
+4 · came · was · right · new: somebody put a red box with a white ribbon on the desk · they: -
+4 · came · now · right · new: a red and white striped box appeared on the left side of the desk. · they: the person's mouth is slightly more open in the new picture.
+4 · gone · was · right · new: the red and white box that was in the bottom left corner is gone now. · they: -
+4 · gone · now · right · new: the red box on the left is gone · they: they are smiling now
+4 · came, and they sit still · was · right · new: a red box with white ribbon appeared on the left side · they: -
+4 · came, and they sit still · now · right · new: a small red box with a white ribbon lies on the desk in the lower left corner · they: somebody is still sitting in the same place, their mouth is open and their expression is unchanged
+4 · same · was · right · new: - · they: -
+4 · same · now · right · new: - · they: -
+5 · moved · was · WRONG · new: the person's eyes are now closed instead of open · they: -
+5 · moved · now · right · new: - · they: -
+5 · came · was · right · new: a small red and white striped box appeared on the left side of the sofa. · they: -
+5 · came · now · right · new: a small red and white striped box is on the sofa to the left. · they: they have closed their eyes and seem to be resting.
+5 · gone · was · right · new: the red and white box on the left is gone now · they: -
+5 · gone · now · WRONG · new: - · they: -
+5 · came, and they sit still · was · right · new: A small red and white striped box appeared on the left side. · they: -
+5 · came, and they sit still · now · right · new: a red and white striped box appeared on the left side · they: they are sitting still, mouth slightly open, looking forward
+5 · same · was · right · new: - · they: -
+5 · same · now · right · new: - · they: -
+6 · moved · was · WRONG · new: the somebody's mouth is now open wider and the eyes are more closed · they: -
+6 · moved · now · right · new: - · they: they are still there, their eyes are now more closed and their mouth is slightly more open
+6 · came · was · right · new: a small red and white striped block appeared on the bottom left. · they: -
+6 · came · now · right · new: a small red box with a white ribbon appeared on the left. · they: the person is still in the same position, looking down.
+6 · gone · was · WRONG · new: the red and white striped object on the left is gone · they: -
+6 · gone · now · right · new: the red and white striped block on the bottom left is gone. · they: the person is still there, looking down, but the block is no longer near them.
+6 · came, and they sit still · was · right · new: a red box with a white ribbon appeared in the bottom left corner · they: -
+6 · came, and they sit still · now · right · new: a small red box with a white ribbon appeared on the bottom left · they: the person is still sitting in the same spot, looking down with eyes closed
+6 · same · was · right · new: - · they: -
+6 · same · now · right · new: - · they: -
+7 · moved · was · WRONG · new: the person's mouth is now closed instead of open. · they: -
+7 · moved · now · right · new: - · they: they now look straight ahead with a calm face instead of smiling
+7 · came · was · right · new: a small red box with a gold ribbon appeared on the left side of the frame. · they: -
+7 · came · now · right · new: a small red and white box lies on the lower left side. · they: they sit in the same place, mouth is now closed instead of open.
+7 · gone · was · right · new: the red box on the left is gone, the somebody's expression changed from neutral to a smile · they: -
+7 · gone · now · right · new: the red box on the lower left is gone · they: they are still sitting on the couch, but their mouth is now open as if speaking
+7 · came, and they sit still · was · right · new: a red and white striped box appeared on the left side. · they: -
+7 · came, and they sit still · now · right · new: a red box with a yellow ribbon appeared in the lower left corner · they: they are still sitting in the same place, wearing the same clothes, looking at the camera with the same expression
+7 · same · was · right · new: - · they: -
+7 · same · now · right · new: - · they: -
+8 · moved · was · WRONG · new: the person lowered their right hand and raised both hands in front of their chest · they: -
+8 · moved · now · WRONG · new: the person's hands moved from a raised position to a clasped position in front of their chest · they: they lowered their right hand and clasped both hands together in front of their chest
+8 · came · was · right · new: somebody put a red and white striped box on the desk, and somebody moved their hands from near their face to in front of their chest · they: -
+8 · came · now · right · new: a small red and white striped box appeared on the left side of the desk. · they: they lowered their left hand and raised their right hand, gesturing with both hands in front of their chest.
+8 · gone · was · WRONG · new: the red and white object on the left is gone, the somebody raised their right hand near their head · they: -
+8 · gone · now · right · new: the red and white striped box is gone from the left side of the desk. · they: they raised their right hand near their face, holding a small thin object, and look to the side.
+8 · came, and they sit still · was · right · new: a small red and white striped block appeared on the left side of the table · they: -
+8 · came, and they sit still · now · right · new: a small red and white striped box is on the desk in the lower left corner · they: they are sitting still, wearing a blue button-down shirt, with their right hand raised near their ear
+8 · same · was · right · new: - · they: -
+8 · same · now · right · new: - · they: -
+9 · moved · was · right · new: - · they: -
+9 · moved · now · right · new: - · they: -
+9 · came · was · right · new: a red box with a white ribbon appeared on the bottom left shelf · they: -
+9 · came · now · right · new: a red box with a white ribbon appeared on the bottom left shelf · they: they are still sitting in the same place, looking at the camera, wearing the same clothes and headphones
+9 · gone · was · right · new: the red box on the bottom left shelf is gone. · they: -
+9 · gone · now · right · new: the red box on the bottom left is gone. · they: they are still sitting in the same place, looking at the camera, mouth slightly open.
+9 · came, and they sit still · was · right · new: a red box with a white ribbon appeared on the bottom left shelf · they: -
+9 · came, and they sit still · now · right · new: a red box with a white ribbon lies on the desk at the left · they: they are still here, sitting and looking at me, wearing white earphones and a grey and white patterned sweater, their mouth slightly open as if speaking
+9 · same · was · right · new: - · they: -
+9 · same · now · right · new: - · they: -
+
+| case | was: right | now: right |
+|---|---:|---:|
+| moved | 1 of 9 | 5 of 9 |
+| came | 9 of 9 | 9 of 9 |
+| gone | 6 of 9 | 7 of 9 |
+| came, and they sit still | 9 of 9 | 9 of 9 |
+| same | 9 of 9 | 9 of 9 |
+| with its line `seen` | 44 of 45 | 45 of 45 |
+
+Of the 8 moved in which `was` told something, `now` tells it as about somebody in 7.
