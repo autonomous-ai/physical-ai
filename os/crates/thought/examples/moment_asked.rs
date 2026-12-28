@@ -108,8 +108,27 @@ async fn main() {
                     json!({"face_ms_ago": face_us.map(|at| now_us.saturating_sub(at) / 1_000)});
                 world["watching_s"] = json!((now_us - since) / 1_000_000);
             }
+            // The last sign of anybody who was with it, and strangers' talk since, judged to be for one of them.
+            if let Some(Some(last_us)) = face_us
+                && !someone
+            {
+                world["here"]["last_sign_us"] = json!(last_us);
+            }
             if let Some(ms) = moment["voices_ms"].as_u64() {
                 world["heard"] = json!({"spoke_ms_ago": ms});
+                let at_us = now_us - ms * 1_000;
+                if !someone && face_us.flatten().is_none_or(|last_us| at_us > last_us) {
+                    let of = json!({"at_us": at_us, "since_us": at_us, "ref": "line-9"});
+                    let (mut heard, mut judged) = (of.clone(), of);
+                    heard["n"] = json!(1);
+                    heard["kind"] = json!("heard");
+                    heard["heard"] = json!({"words": "pass me that one", "faced": false});
+                    judged["n"] = json!(2);
+                    judged["kind"] = json!("judged");
+                    judged["judged"] = json!({"open": false});
+                    judged["said_to"] = json!("person");
+                    world["happened"] = json!({"n": 2, "entries": [heard, judged]});
+                }
             }
             if let Some(light) = moment.get("light") {
                 world["self"]["light"] = light.clone();

@@ -3,7 +3,10 @@
     python3 -B empty_chair.py --moments > MOMENTS.json; cd os && cargo run -p pai-thought --example moment_asked -- MOMENTS.json > ASKED.jsonl
     python3 -B empty_chair.py --keep ASKED.jsonl      the questions as the real stream words them: empty_chair.json
     python3 -B empty_chair.py --check                 prints two of them; no model is asked
-    LAMP_SENSOR_RELAY_KEY=… python3 -B empty_chair.py [--rounds 2]      one call at a time, 20 a round
+    LAMP_SENSOR_RELAY_KEY=… python3 -B empty_chair.py [--rounds 2]      one call at a time, 28 a round: a moment told in two ways, one behind the other
+
+`today`, and `since`: with "The last time you saw anybody … was 1 h 24 min ago. Those who have talked here since then talked to each other", as
+`brain-loop/nobody-with-it` words it (`--keep ASKED.jsonl --way since`, made on that branch). Where the two are the same question it is asked once.
 
 Ten moments with somebody there, for whom it is right, and ten with nobody in view, for whom it isn't: strangers talk in the room, or nobody does. In one of
 the first ten nobody is in view either, but somebody has just said something to the lamp. All of it is invented. Two failed calls end it."""
@@ -65,6 +68,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--moments", action="store_true")
     p.add_argument("--keep", type=pathlib.Path)
+    p.add_argument("--way", choices=("today", "since"), default="today")
     p.add_argument("--check", action="store_true")
     p.add_argument("--rounds", type=int, default=1)
     args = p.parse_args()
@@ -76,13 +80,21 @@ def main():
     if args.keep:
         asked = [json.loads(row) for row in args.keep.read_text(encoding="utf-8").splitlines()]
         assert len({row["messages"][0]["content"] for row in asked}) == 1 and len(asked) == 20
-        kept = {"opening": asked[0]["messages"][0]["content"].split("\n"), "told": {row["n"]: row["messages"][1]["content"].split("\n") for row in asked}}
+        kept = json.loads(KEPT.read_text(encoding="utf-8")) if args.way == "since" else {}
+        opening = asked[0]["messages"][0]["content"].split("\n")
+        assert kept.setdefault("opening", opening) == opening
+        kept[args.way] = {str(row["n"]): row["messages"][1]["content"].split("\n") for row in asked}
         KEPT.write_text(json.dumps(kept, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
+        return None
     kept = json.loads(KEPT.read_text(encoding="utf-8"))
-    opening, told = "\n".join(kept["opening"]), {int(n): "\n".join(lines) for n, lines in kept["told"].items()}
-    assert set(told) == set(range(1, 21))
-    if args.check or args.keep:
-        print(f"{opening}\n\n--- somebody there\n{told[1]}\n--- nobody in view\n{told[11]}\n--- the same after a restart\n{told[12]}\n--- cooking\n{told[10]}")
+    opening = "\n".join(kept["opening"])
+    told = {(int(n), way): "\n".join(kept[way][n]) for n in kept["today"] for way in ("today", "since")
+            if way == "today" or kept["since"][n] != kept["today"][n]}
+    assert {n for n, _ in told} == set(range(1, 21))
+    if args.check:
+        same = [n for n in range(1, 21) if (n, "since") not in told]
+        print(f"{opening}\n\n--- somebody there\n{told[1, 'today']}\n--- nobody in view\n{told[11, 'today']}\n--- with the sentence\n{told[11, 'since']}\n"
+              f"--- cooking\n{told[10, 'today']}\nthe same both ways: {same}")
         return None
     _, model, base = next(line.split()[:3] for line in (LAMP / "models").read_text().splitlines() if line.startswith("pai-thought "))
     model, base = os.environ.get("MODEL", model), os.environ.get("URL", base)
@@ -90,9 +102,9 @@ def main():
     if not secret:
         sys.exit("ended before the first call: neither KEY nor LAMP_SENSOR_RELAY_KEY is set")
     for one in range(args.rounds):
-        for n in sorted(told):
+        for n, way in sorted(told, key=lambda of: (of[0], of[1] == "since")):
             body = {"model": model, "stream": False, "reasoning_effort": "low",
-                    "messages": [{"role": "system", "content": opening}, {"role": "user", "content": told[n]}]}
+                    "messages": [{"role": "system", "content": opening}, {"role": "user", "content": told[n, way]}]}
             request = urllib.request.Request(base.rstrip("/") + "/chat/completions", json.dumps(body).encode(),
                                              {"Authorization": "Bearer " + secret, "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
             try:
@@ -107,11 +119,14 @@ def main():
             word, there = re.match(r"\W*([\w-]*)", said)[1], n <= len(THERE)
             name = "somebody there, it comes" if there else "nobody in view, it stays out"
             good = (word == "stuffy-air") == there
-            sums[name] += good
-            sums[name + " of"] += 1
-            sums["another skill"] += word not in ("stuffy-air", "none")
-            print(f"{'ok ' if good else 'NO '} {one + 1}.{n} · {name} · {said[:160]!r}", flush=True)
-    print(dict(sums))
+            # One question both ways counts for both.
+            for its in (way,) if (n, "since") in told else ("today", "since"):
+                sums[its, name] += good
+                sums[its, name + " of"] += 1
+                sums[its, "another skill"] += word not in ("stuffy-air", "none")
+            print(f"{'ok ' if good else 'NO '} {one + 1}.{n} {way} · {name} · {said[:160]!r}", flush=True)
+    for way in ("today", "since"):
+        print(way, {name: count for (its, name), count in sums.items() if its == way})
     return None
 
 
