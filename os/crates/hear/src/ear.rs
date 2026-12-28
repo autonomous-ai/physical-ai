@@ -124,14 +124,15 @@ enum Woke {
 }
 
 impl Woke {
-    /// The next step, at `at_us`; whether it is of a sentence that began in its sleep.
-    fn hears(&mut self, at_us: u64, step: &Step) -> bool {
+    /// The next step, at `at_us`; whether it is of a sentence that began in its sleep. Half a sentence is what goes on behind its
+    /// name: a hand woke it `by_name` false, and nobody was speaking to it before.
+    fn hears(&mut self, at_us: u64, step: &Step, by_name: bool) -> bool {
         if *self == Self::Now {
             *self = Self::Since(at_us);
         }
         match (*self, step) {
             (Self::Since(since_us), Step::Began { spoke_us, .. }) => {
-                let on = *spoke_us < since_us + PAUSE_US;
+                let on = by_name && *spoke_us < since_us + PAUSE_US;
                 *self = if on {
                     Self::MidSentence(since_us)
                 } else {
@@ -215,6 +216,9 @@ struct Ear {
     turn_said: Instant,
     /// Until when it has heard the microphone.
     heard_us: u64,
+    /// Put to sleep since when, by the gate, and since when its name was surely heard last.
+    slept_us: Option<u64>,
+    named_us: Option<u64>,
     /// The lamp slept and has just woken: what is being said already began while it did.
     woke: Woke,
     /// Who says up to where it has listened; none beside the old voice, which hears for the lamp.
@@ -415,7 +419,7 @@ impl Ear {
         }
         let step = self.turn.hear(at_us, block, own);
         let read = self.is_read(at_us, block);
-        if self.woke.hears(at_us, &step) {
+        if self.woke.hears(at_us, &step, self.name_woke_it()) {
             return;
         }
         if self.sound.is_some() && step != Step::Resumed {
@@ -451,6 +455,11 @@ impl Ear {
                 }
             }
         }
+    }
+
+    /// Whether its name woke it: surely heard, and begun since it was put to sleep. Else a hand did.
+    fn name_woke_it(&self) -> bool {
+        (self.named_us.zip(self.slept_us)).is_some_and(|(named_us, slept_us)| named_us >= slept_us)
     }
 
     /// They pause since `since_us`.
@@ -965,6 +974,8 @@ pub fn serve(
         .then(|| bus.publisher_declared(HearingHeard::TOPIC, &HearingHeard::declaration(), NAME))
         .transpose()?;
     let mut ear = Ear {
+        slept_us: None,
+        named_us: None,
         woke: Woke::No,
         runtime: runtime.clone(),
         language: services.live.language.clone(),
@@ -1032,6 +1043,9 @@ pub fn serve(
                 let until = Instant::now() + GateSenses::LASTS;
                 open_until = (says.open && !message.expired).then_some(until);
                 if !says.open {
+                    if says.name && !slept {
+                        ear.slept_us = Some(message.header.at_us);
+                    }
                     slept = says.name;
                 }
             }
@@ -1160,6 +1174,7 @@ pub fn serve(
             {
                 ear.begins_better();
                 if heard.score >= NameHeard::ITS_NAME {
+                    ear.named_us = Some(heard.first_us(message.header.at_us));
                     ear.named(heard, message.header.at_us);
                 }
             }
