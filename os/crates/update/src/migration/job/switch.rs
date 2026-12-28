@@ -221,12 +221,31 @@ pub(super) fn retry_allowed(
     let Some(seen) = reversal(records) else {
         return false;
     };
-    let waited = now
-        .duration_since(modified)
-        .is_ok_and(|waited| waited >= RETRY_AFTER);
+    let waited = waited(modified, now);
     let again = seen.phase.before_fence()
         || (seen.body_only && !seen.after_body_only && !seen.chosen_return && body_live());
     waited && again
+}
+
+fn waited(modified: std::time::SystemTime, now: std::time::SystemTime) -> bool {
+    now.duration_since(modified)
+        .is_ok_and(|waited| waited >= RETRY_AFTER)
+}
+
+/// The release a move was put back from, when `migration-reversed.json` says
+/// nothing of why: no failure and none of its marks, so neither Body's rule
+/// nor the person's own return is in it. After [`RETRY_AFTER`], automatic
+/// migration may try such a move once more for a newer build
+/// (`automatic::retry_floor`).
+pub(super) fn untold_release(records: &Records, now: std::time::SystemTime) -> Option<String> {
+    let path = record(records, "migration-reversed.json");
+    let modified = fs::symlink_metadata(path).and_then(|m| m.modified()).ok()?;
+    let seen = reversal(records)?;
+    let told =
+        seen.failure.is_some() || seen.body_only || seen.after_body_only || seen.chosen_return;
+    (!told && waited(modified, now))
+        .then_some(seen.release)
+        .flatten()
 }
 
 /// What automatic migration reads of `migration-reversed.json`.
@@ -241,6 +260,8 @@ struct Reversal {
     chosen_return: bool,
     #[serde(default)]
     failure: Option<String>,
+    #[serde(default)]
+    release: Option<String>,
 }
 
 /// Why the last move was put back, by its fixed name ([`crate::refusal`]),

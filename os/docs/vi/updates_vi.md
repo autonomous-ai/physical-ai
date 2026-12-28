@@ -245,7 +245,7 @@ lần thử bị hoãn mang thêm các thông tin đó sau tên bước, dạng 
 | `before` | vì sao lần chuyển trước bị trả về, dùng cùng các tên như `detail`: chỉ khi `migration-reversed.json` có ghi lỗi và không phải do người dùng tự trả về. Lần chuyển thất bại trước khi OS mới khởi động sẽ ghi lý do vào bản ghi của tác vụ trước, rồi mới trả về, nên bản ghi trả về vẫn giữ lý do đó; lần trả về mà chính việc trả về cũng thất bại cũng vậy. Lần trả về do trình cập nhật trước thay đổi này thực hiện, hoặc từ bản ghi không ghi được lý do, thì không có: khi đó trường này bị bỏ qua và `journal` có thể cho biết lý do thay thế |
 | `before_at` | dòng đã viết ra lỗi mà `before` gọi tên, tìm theo cách giống `at`, trong mã nguồn của bản dựng này: bản ghi do trình cập nhật cũ hơn để lại có thể chỉ tới một dòng đã dời chỗ |
 | `record` | khi `detail=migration_blocked`, bản ghi đang chặn: bản đầu tiên có mặt trong `kept` (`migration-kept.json`), `self` (`self.json`, đang chờ chuyển trình cập nhật) và `reversed` (`migration-reversed.json`), theo thứ tự lần thử đọc chúng, sau đó là `held` (`migration-held.json`) |
-| `phase` | khi `record=reversed`, bước của tác vụ lúc bị trả về: `programs`, `parking` (cả hai trước hàng rào: thử lại sau 6 giờ), `stopping`, `graph`, `settings`, `switch`, `started`, hoặc `unknown` nếu không đọc được bản ghi |
+| `phase` | khi `record=reversed`, bước của tác vụ lúc bị trả về: `programs`, `parking` (cả hai trước hàng rào: thử lại sau 6 giờ), `stopping`, `graph`, `settings`, `switch`, `started`, hoặc `unknown` nếu không đọc được bản ghi. Từ `stopping` trở đi, bản ghi không có lỗi và không có dấu nào được thử lại sau 6 giờ, một lần cho mỗi bản build mới hơn và tổng cộng không quá 3 lần |
 | `flags` | khi `record=reversed`, các dấu mà bản ghi giữ, nối bằng `+`: `body_only` (trả về với Body đang chờ: thử lại khi Body chạy), `after_body_only` (lần thử thứ hai sau lần trả về như vậy: không thử lại nữa), `chosen_return` (người dùng tự trả về: không thử lại nữa) |
 | `journal` | khi `record=reversed` không ghi lỗi và không phải do người dùng tự trả về: vì sao tác vụ trả về lần chuyển, theo dòng cuối của chính nó `migration failed (…), old product restored` trong nhật ký của `lamp-product-migration.service` kể từ khi bản ghi được ghi, dùng cùng các tên như `detail`; `unknown` khi không có dòng đó hoặc không đọc được nhật ký. Đọc một lần cho mỗi bản ghi, bằng `journalctl -o json -n 50`, trong 5 giây và tối đa 1 MiB; không bao giờ báo nội dung dòng |
 | `guard` | `held`: lamp-update này đã giữ khóa bảo vệ chuyển đổi khi khởi động, lúc một tác vụ đang chạy, và giữ đến khi khởi động lại, nên trong lúc đó không thử. Mỗi lượt bị từ chối báo điều này như một lần thử dừng ở `checking` do `migration_blocked`, kèm các bản ghi như một lần thử sẽ thấy. Chỉ báo, khi bản ghi của tác vụ đó đã không còn: bản thân khóa không thay đổi |
@@ -301,7 +301,8 @@ máy chủ, nơi hai bảng giống nhau (#12192).
 
 Lần chuyển đã giữ (`migration-kept.json`), trình cập nhật đang chờ
 (`self.json`) hoặc lần hoàn tác sau rào chắn (`migration-reversed.json` ở
-Stopping, Graph, Settings hay Switch) dừng hẳn việc chuyển đổi tự động.
+Stopping, Graph, Settings hay Switch) dừng việc chuyển đổi tự động, trừ hai
+trường hợp bên dưới.
 Lần hoàn tác trước rào chắn (Programs hoặc Parking) chưa làm thay đổi gì:
 chưa dừng dịch vụ nào, chưa đổi tên kho nào. Nguyên nhân thường chỉ thoáng
 qua: lỗi khi lấy quyền, hoặc một
@@ -322,6 +323,23 @@ phẩm cũ chạy và đã qua 6 giờ. Lần chuyển tiếp đó được đá
 quay về từ lần chuyển đã giữ (`chosen_return`), dừng hẳn việc chuyển đổi tự
 động, để một bản dựng làm hỏng Body không thể lặp mãi. Mọi lỗi khác sau rào
 chắn vẫn như trước.
+
+Lần hoàn tác không ghi lại lý do cũng được thử lại, một lần cho mỗi bản build
+mới hơn và tổng cộng không quá 3 lần trên mỗi đèn. `migration-reversed.json` của nó không có `failure` và không có dấu
+nào trong `body_only`, `after_body_only`, `chosen_return`. Bản ghi như vậy do
+trình cập nhật từ trước khi có việc ghi lý do để lại, hoặc do lần quay về mà
+bản ghi không ghi được lý do, hoặc do lần chuyển bị cắt ngang vì sự cố, mất
+điện hay dịch vụ bị dừng. Sau 6 giờ, lần thử chỉ đi tiếp với bản build mới
+hơn bản mà lần chuyển đã bị trả về, và mới hơn bản gần nhất đã thử theo cách
+này. Số của bản build đó và số lần đã thử được giữ trong
+`migration-retried.json` ngay trước khi tác vụ khởi động, nên bản build đó
+không có lần thử thứ hai và lần thử được tính, kể cả khi tác vụ dừng trước
+khi chuyển bất cứ thứ gì. Lần thử dừng sớm hơn, ví dụ ở bước cấp quyền triển
+khai, không tính là đã dùng. Chính lần thử đó cũng có thể bị cắt ngang và lại
+không để lại lý do, vì vậy số lần được giới hạn: sau lần thứ ba, không bản
+build nào được thử theo cách này nữa. Bản build cũ hơn hoặc trùng vẫn bị từ
+chối với `migration_blocked`. Lần trả về có ghi lý do theo các quy tắc ở
+trên, còn `migration-kept.json` và `self.json` chặn mọi lần thử.
 
 Khi lần quay về đã xác minh các tệp trở lại (kho dữ liệu, thiết lập và văn
 bản) và đã khởi động các dịch vụ của sản phẩm cũ, việc sản phẩm cũ khởi động
