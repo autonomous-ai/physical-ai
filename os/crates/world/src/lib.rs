@@ -472,11 +472,14 @@ impl World {
             by,
             Some(speaker::SaidBy::Unseen(_) | speaker::SaidBy::NotLooked)
         );
-        // Nor were they at the lamp until now, if they were across the room: who has turned away since is one it heard.
-        if to_it && (unseen || !self.came_to_it && self.unseen_since.is_some()) {
+        if to_it && unseen {
             self.somebody_heard(at_us);
         } else if to_it && !self.came_to_it {
+            // Nor were they at the lamp until now, if they were across the room. Who has turned away since is there, and was seen.
             self.came_to_it = true;
+            if self.unseen_since.is_some() {
+                self.unseen_here = Some(here::Unseen::sign(self.unseen_here, at_us));
+            }
             self.who_is_here(at_us);
         }
         self.verdict = Some((at_us, to_it));

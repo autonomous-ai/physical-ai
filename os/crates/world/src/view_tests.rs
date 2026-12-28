@@ -1379,6 +1379,7 @@ fn one_across_the_room_who_talks_to_it_is_with_it() {
         ("yes", true, false),
         ("unknown", true, false),
         ("yes", true, true),
+        ("unknown", true, true),
         ("yes", false, false),
     ] {
         let mut run = Replay::new();
@@ -1410,6 +1411,9 @@ fn one_across_the_room_who_talks_to_it_is_with_it() {
             to_it,
             "{mouth} {to_it} {turns_away}"
         );
+        // They were seen, so theirs is no voice from out of its view.
+        let here = run.world.view(over, false).here.unwrap();
+        assert_eq!(here.heard_us, None, "{mouth} {to_it} {turns_away}");
         for s in 6..=20 {
             run.presence(
                 T0 + s * S,
