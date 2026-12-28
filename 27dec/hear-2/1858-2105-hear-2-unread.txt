@@ -1,0 +1,26 @@
+3410 lines were over; 2761 of them have words.
+
+| what | by the ears | lines | speech in it, s: middle | longest | how sure of a person: middle | for whom |
+|---|---|---:|---:|---:|---:|---|
+| taken back | a person | 2 | 10.3 | 12.4 | 99.5 | name 1, not for it 1 |
+| taken back | a noise | 2 | 0.9 | 1.3 | 1.5 | name 2 |
+| taken back | not said | 2 | 95.1 | 119.9 | - | not for it 2 |
+| no word | a person | 143 | 1.1 | 17.4 | 98 | not for it 143 |
+| no word | a noise | 475 | 0.2 | 2.4 | 0 | not for it 475 |
+| no word | not said | 18 | 3.3 | 49.4 | - | not for it 18 |
+| the reader failed | a person | 7 | 10.2 | 20.8 | 100 | not for it 7 |
+
+A person by the ears, against the middle line with words (1.4 s, 7 dB over the room):
+
+| | lines | as long | as loud | both | neither |
+|---|---:|---:|---:|---:|---:|
+| with words | 1613 | 50% | 54% | 38% | 34% |
+| without | 134 | 47% | 57% | 40% | 37% |
+
+Read without a word by: nova 134, parakeet 11
+
+Each that a person spoke in by the ears, and that was for the lamp:
+
+| line | what | speech in it, s | sure | why |
+|---|---|---:|---:|---|
+| …ne-353 | taken back | 8.2 | 99 | name |
