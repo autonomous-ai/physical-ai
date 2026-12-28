@@ -1781,7 +1781,9 @@ the voice says it, as any talk.
 **It is worded before its time and told at it.** Up to ten seconds before (as long as a model may take to begin, and its few
 words), the mind has the model write what it will say, asked as it would be asked then and told the time it is for. Nothing is said and no turn is asked for
 until `schedule/due` names it: then the words are there, and the model isn't asked again. They are for that item, that time and
-who is in the room. Called off or changed, it takes its words with it. When somebody else has come in, they are written anew.
+who is in the room. Called off or changed, it takes its words with it. When somebody else has come in, they are written anew, and
+those from before are kept for the company they were written for: a face that is lost from view for a second costs no second
+question. Where another is told first, no hello goes into the words: by then the lamp has spoken to them.
 So they are when it only rang, as they were on the phone, or when its turn comes later than they were early: then the model
 is told how long ago it was.
 Muted, on the phone or with no voice service none are asked for. On the virtual lamp the words of a quick model began 0.66 s
