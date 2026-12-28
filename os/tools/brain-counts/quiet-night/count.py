@@ -21,8 +21,8 @@ called at once. "Tell me when it should start and end" asks for the times withou
 Third run (28 Dec, 14:49, with the look back): 16 of 20, and 20 of 20. It made good 4 of 6 answers that had called nothing and should have.
 "Half past ten to half past six" was 22:30-18:30 both times, 4 of 6 in all.
 Fourth run (28 Dec, 15:09, the setting saying what its two times are): 14 of 20, and 20 of 20; times in other lines (`TIMES`) 8 of 12, the bar was
-11. Those words didn't show that they help, and are out again. All eight answers that called nothing and should have were known for a promise
-(`counted_on`), but one that asked back, and called nothing in the second step either. `second.py` counts that step alone.
+11. Those words didn't show that they help, and are out again. Eight answers had promised it and called nothing. The first step
+knew all eight (`counted_on`), and the second made good two of them. `second.py` counts that step alone.
 Every answer is printed for a reader, who has the last word. EXTRA: Qwen wants {"chat_template_kwargs": {"enable_thinking": false}}.
 """
 
