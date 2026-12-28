@@ -1181,6 +1181,13 @@ impl WorldEventKind {
         )
     }
 
+    /// Whether the stream starts a step at once on it while the lamp is alone: anything that happens, a line with nobody
+    /// turned to it, a hand on its arm, the air, its slide. In an empty room there is no rhythm of talk to keep
+    /// ([`Self::starts_a_step`]), and whatever happens there is news. Only its own doing is none.
+    pub fn starts_a_step_alone(self) -> bool {
+        !self.is_the_lamps_own() && !self.is_of_the_list_alone()
+    }
+
     /// Whether it says only that somebody is talking, which the lines heard (`hearing/line`) say
     /// themselves, with the words: the stream tells it as it comes, and not again among what has
     /// happened.
