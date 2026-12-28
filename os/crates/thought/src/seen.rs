@@ -144,7 +144,9 @@ impl SeenDay {
             return Ok(false);
         }
         if self.last_written().is_some_and(|last| last.text == text) {
-            return self.still(at_ms).map(|()| false);
+            return self
+                .still(self.written.unwrap_or(at_ms), at_ms)
+                .map(|()| false);
         }
         let seen = Seen {
             at_ms,
@@ -167,9 +169,12 @@ impl SeenDay {
         self.day.iter_mut().rev().find(|seen| seen.at_ms == at_ms)
     }
 
-    /// The picture taken at `at_ms` shows nothing else than the description last written.
-    pub fn still(&mut self, at_ms: u64) -> io::Result<()> {
-        let Some(last) = self.last_written().filter(|last| last.until_ms < at_ms) else {
+    /// The picture taken at `at_ms` shows nothing else than the one taken at `of_ms`, whose description
+    /// this is: written for it, or still so when it was taken.
+    pub fn still(&mut self, of_ms: u64, at_ms: u64) -> io::Result<()> {
+        let of = |seen: &&mut Seen| (seen.at_ms..=seen.until_ms).contains(&of_ms);
+        let Some(last) = (self.day.iter_mut().rev().find(of)).filter(|last| last.until_ms < at_ms)
+        else {
             return Ok(());
         };
         last.until_ms = at_ms;
@@ -406,8 +411,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut day = SeenDay::open(dir.path(), NOON).unwrap();
         day.add(NOON, Some(Felt::Calm), "an empty desk").unwrap();
-        day.still(NOON + MINUTE).unwrap();
-        day.still(NOON + 2 * MINUTE).unwrap();
+        day.still(NOON, NOON + MINUTE).unwrap();
+        day.still(NOON, NOON + 2 * MINUTE).unwrap();
         let path = dir.path().join(FILE);
         let on_disk = fs::read_to_string(&path).unwrap();
         assert_eq!(on_disk.matches("an empty desk").count(), 1);
@@ -501,8 +506,13 @@ mod tests {
         assert_eq!(texts(recent), ["he sits down", "he waves"]);
         // A desk that has looked the same for an hour is as recent as its newest picture.
         day.add(NOON + 20 * MINUTE, None, "the desk again").unwrap();
-        day.still(NOON + 80 * MINUTE).unwrap();
+        day.still(NOON + 20 * MINUTE, NOON + 80 * MINUTE).unwrap();
         let recent = day.recent(NOON + 81 * MINUTE, 5 * MINUTE);
+        assert_eq!(texts(recent), ["the desk again"]);
+        // Of two places, the one it looked at is still so, not the one last written.
+        day.add(NOON + 90 * MINUTE, None, "the door").unwrap();
+        day.still(NOON + 20 * MINUTE, NOON + 99 * MINUTE).unwrap();
+        let recent = day.recent(NOON + 100 * MINUTE, 5 * MINUTE);
         assert_eq!(texts(recent), ["the desk again"]);
     }
 

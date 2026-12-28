@@ -245,6 +245,14 @@ pub const JOINT_HISTORY_MS: u64 = 1_000;
 /// on each loop pass (about every 5 ms, 47 to 70% of a core on lamp-52e6).
 pub const JOINT_READ_EVERY_US: u64 = 40_000;
 
+/// What [`JointHistory`] keeps of one reading.
+#[derive(Clone, Copy, Debug)]
+struct Reading {
+    moved: bool,
+    aim: Option<[f64; 2]>,
+    pose: Option<pai_msgs::head_settle::Pose>,
+}
+
 /// The body's recent `body/joint_states` readings, each its bus stamp,
 /// whether the head moved ([`head_moved`]) and where the camera pointed
 /// ([`crate::full_look::aim`]), filled at most every
@@ -253,7 +261,7 @@ pub const JOINT_READ_EVERY_US: u64 = 40_000;
 /// only the newest one (#4558).
 #[derive(Debug, Default)]
 pub struct JointHistory {
-    readings: VecDeque<(u64, bool, Option<[f64; 2]>)>,
+    readings: VecDeque<(u64, Reading)>,
     read_at_us: Option<u64>,
 }
 
@@ -284,8 +292,11 @@ impl JointHistory {
         }
         self.readings.push_back((
             at_unix_ms,
-            head_moved(joints),
-            crate::full_look::aim(joints),
+            Reading {
+                moved: head_moved(joints),
+                aim: crate::full_look::aim(joints),
+                pose: pai_msgs::head_settle::Pose::of(joints),
+            },
         ));
         while self
             .readings
@@ -301,19 +312,24 @@ impl JointHistory {
     /// [`crate::full_look::FRESH_MS`] of the capture says nothing of that
     /// frame: `None`, the head's motion unknown.
     pub fn head_moved_at(&self, frame_unix_ms: u64) -> Option<bool> {
-        self.nearest(frame_unix_ms).map(|(moved, _)| moved)
+        self.nearest(frame_unix_ms).map(|reading| reading.moved)
     }
 
     /// Where the camera pointed at a frame captured at `frame_unix_ms`, from
     /// the same reading; `None` when it isn't known.
     pub fn aim_at(&self, frame_unix_ms: u64) -> Option<[f64; 2]> {
-        self.nearest(frame_unix_ms).and_then(|(_, aim)| aim)
+        self.nearest(frame_unix_ms).and_then(|reading| reading.aim)
     }
 
-    fn nearest(&self, frame_unix_ms: u64) -> Option<(bool, Option<[f64; 2]>)> {
+    /// How the lamp stood at a frame captured at `frame_unix_ms`, from the same reading.
+    pub fn pose_at(&self, frame_unix_ms: u64) -> Option<pai_msgs::head_settle::Pose> {
+        self.nearest(frame_unix_ms).and_then(|reading| reading.pose)
+    }
+
+    fn nearest(&self, frame_unix_ms: u64) -> Option<Reading> {
         self.readings
             .iter()
-            .map(|(at, moved, aim)| (at.abs_diff(frame_unix_ms), (*moved, *aim)))
+            .map(|(at, reading)| (at.abs_diff(frame_unix_ms), *reading))
             .filter(|(off, _)| *off <= crate::full_look::FRESH_MS)
             .min_by_key(|(off, _)| *off)
             .map(|(_, reading)| reading)

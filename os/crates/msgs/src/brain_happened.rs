@@ -92,6 +92,11 @@ pub struct Happened {
     /// Beside heard.called or its later judged entry, from the same verdict (0.425).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said_to: Option<crate::SaidTo>,
+    /// Whether the line was for the lamp, beside heard.called or its later judged entry, from the same verdict
+    /// (`CallVerdict::to_the_lamp`). `called.open` alone doesn't say it: a stop is for the lamp and opens nothing.
+    /// A reader asks [`WorldHappened::to_the_lamp`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_the_lamp: Option<bool>,
     /// Given exactly with `said`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<HappenedSaid>,
@@ -297,6 +302,21 @@ impl WorldHappened {
     /// The most bytes of words kept, the newest entry's always.
     pub const WORDS_MOST: usize = 32 * 1024;
 
+    /// Whether the line of `entry` was for the lamp, by the last word on it, which may stand in an entry of its own.
+    /// None while nobody has said. A line that opened nothing, from a `pai-world` that didn't say more, may have been a
+    /// stop, and is none too, unless it says whom else it was for.
+    pub fn to_the_lamp(&self, entry: &Happened) -> Option<bool> {
+        let later = (self.entries.iter().rev())
+            .find(|one| one.judged.is_some() && one.r#ref.is_some() && one.r#ref == entry.r#ref);
+        let (called, by) = match later {
+            Some(later) => (later.judged?, later),
+            None => (entry.heard.as_ref()?.called?, entry),
+        };
+        (by.to_the_lamp)
+            .or(called.open.then_some(true))
+            .or(by.said_to.map(|_| false))
+    }
+
     pub fn check(&self) -> Result<(), Invalid> {
         if self.entries.len() > Self::ENTRIES_MOST {
             return invalid(format!("at most {} entries", Self::ENTRIES_MOST));
@@ -436,6 +456,14 @@ impl Happened {
                 .is_none_or(|called| called.open)
         {
             return invalid("said_to needs the judgment that the line was not for the lamp".into());
+        }
+        if let Some(for_it) = self.to_the_lamp {
+            let called = (self.judged).or_else(|| self.heard.as_ref()?.called);
+            if called.is_none_or(|called| called.open && !for_it)
+                || for_it && self.said_to.is_some()
+            {
+                return invalid("to_the_lamp goes with a judgment, and says what it says".into());
+            }
         }
         if let Some(called) = &self.judged {
             called.check()?;

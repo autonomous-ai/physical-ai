@@ -1293,8 +1293,11 @@ impl Owed {
     /// Memory forgot at `forgot_us`: the model wrote its words with what memory recalled, so those
     /// from before it go. The person's own words stay `pai-schedule`'s.
     fn forget(&mut self, forgot_us: u64) {
-        let judged = self.heard.iter().take(self.judged);
-        self.judged = judged.filter(|of| of.written_us > forgot_us).count();
+        let kept = |first: usize| {
+            let heard = self.heard.iter().take(first);
+            heard.filter(|of| of.written_us > forgot_us).count()
+        };
+        (self.judged, self.asked_at_end) = (kept(self.judged), kept(self.asked_at_end));
         self.heard.retain(|of| of.written_us > forgot_us);
         self.draft.take_if(|draft| draft.began_us <= forgot_us);
         if self.sent_us <= forgot_us {
@@ -5749,6 +5752,18 @@ mod tests {
             let word = json!({"store_id": "0a1b2c3d".repeat(4), "id": 12, "word": 3});
             assert_eq!(told, if had { vec![word] } else { vec![] });
             assert_eq!(room.said.lock().unwrap().len(), 1);
+            // Nothing forgotten: it isn't asked again as the work is told once more. What was said is forgotten: both go.
+            mind.had_them().await;
+            assert_eq!(model.asked().len(), 2, "asked once, also after that");
+            for one in mind.owed.lock().unwrap().iter_mut() {
+                let asked = one.asked_at_end;
+                // Asked, and the model gave no clear word.
+                one.judged = 0;
+                one.forget(0);
+                assert_eq!(one.asked_at_end, asked);
+                one.forget(u64::MAX);
+                assert_eq!((one.judged, one.asked_at_end), (0, 0));
+            }
         }
     }
 

@@ -66,7 +66,7 @@ The virtual lamp runs it with `--learn FILE`, and `os/tools/night-pages/night_pa
 pai-learn list --second-config FILE < new.json
 ```
 
-`FILE` is the voice's model settings, with their key. What goes in and comes out is in [learn.md](../learn.md), "The list".
+`FILE` is the voice's model settings, which name the file with their key. What goes in and comes out is in [learn.md](../learn.md), "The list".
 
 ## Start reading here
 
