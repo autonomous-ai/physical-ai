@@ -433,6 +433,14 @@ impl Systemd for FakeSystemd {
         }
         assert_eq!(parts.len(), 8);
         assert!(parts.values().all(|p| p.is_dir()));
+        // A build whose question fails at a later step, by its number.
+        if fs::read_to_string(self.root.join("fails-later"))
+            .is_ok_and(|build| build == sequence.to_string())
+        {
+            return Err(format!(
+                "private voice question: build {sequence} attempt 1 failed at hearing"
+            ));
+        }
         if self.root.join("question-fixture").is_file() {
             Ok(())
         } else {

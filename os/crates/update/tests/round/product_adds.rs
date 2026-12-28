@@ -2163,6 +2163,10 @@ fn new_voice_dies(lamp: &mut Lamp) {
     unit.active = "failed".into();
     unit.sub = "failed".into();
     unit.pid = 0;
+    // Nor does a fresh start bring it up.
+    lamp.systemd
+        .refused_restarts
+        .push("pai-hear.service".into());
 }
 
 fn voice_record(lamp: &Lamp) -> serde_json::Value {
@@ -2453,4 +2457,101 @@ fn a_put_back_that_cannot_write_keeps_its_record_and_is_finished_later() {
             .join("etc/systemd/system/pai-hear.service")
             .exists()
     );
+}
+
+#[test]
+fn one_failed_start_after_a_boot_does_not_take_the_new_voice_away() {
+    let mut lamp = switched_from_the_old_voice();
+    next_boot(&lamp);
+    new_voice_dies(&mut lamp);
+    lamp.systemd.refused_restarts.clear();
+    assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
+    assert!(!way_back(&lamp), "{:?}", lamp.said);
+    assert!(
+        lamp.root
+            .join("etc/systemd/system/pai-hear.service")
+            .exists()
+    );
+}
+
+#[test]
+fn a_new_voice_that_answers_after_a_restart_lets_the_way_back_go() {
+    let mut lamp = switched_from_the_old_voice();
+    next_boot(&lamp);
+    assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
+    assert!(!way_back(&lamp), "{:?}", lamp.said);
+}
+
+#[test]
+fn a_new_voice_up_but_failing_later_is_asked_again_each_round() {
+    let mut lamp = switched_from_the_old_voice();
+    fs::write(lamp.root.join("fails-later"), "2").unwrap();
+    next_boot(&lamp);
+    for round in 1..=3 {
+        assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
+        assert!(way_back(&lamp), "{round}: {:?}", lamp.said);
+        assert_eq!(asked(&lamp), 1 + round, "{:?}", lamp.said);
+    }
+    assert!(
+        lamp.root
+            .join("etc/systemd/system/pai-hear.service")
+            .exists()
+    );
+    assert!(old_files_are_there(&lamp));
+}
+
+#[test]
+fn a_newer_build_is_taken_while_the_new_voice_fails_later() {
+    let mut lamp = switched_from_the_old_voice();
+    fs::write(lamp.root.join("fails-later"), "2").unwrap();
+    next_boot(&lamp);
+    publish_newer_voice(&mut lamp);
+    assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
+    assert!(!way_back(&lamp), "{:?}", lamp.said);
+    assert!(
+        lamp.said
+            .iter()
+            .any(|line| line == "the way back to the old voice ends with this newer build"),
+        "{:?}",
+        lamp.said
+    );
+}
+
+#[test]
+fn a_later_switch_keeps_no_way_back_and_makes_nothing_wait() {
+    let mut lamp = switched_from_the_old_voice();
+    next_boot(&lamp);
+    // Answered, and the old voice's files stay while a forget waits.
+    put(&lamp, FORGET_FILE, "waiting");
+    assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
+    publish_newer_voice(&mut lamp);
+    assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
+    assert!(!way_back(&lamp), "{:?}", lamp.said);
+}
+
+/// Build 3, with a hearing of its own, so that there is something to switch.
+fn publish_newer_voice(lamp: &mut Lamp) {
+    let parts = [
+        "hear", "speak", "sound", "mind", "act", "world", "name", "selftest",
+    ];
+    let names: Vec<_> = parts.iter().map(|part| format!("pai-{part}")).collect();
+    let units: Vec<_> = parts
+        .iter()
+        .zip(&names)
+        .map(|(part, name)| {
+            (format!("{name}.service"), format!("[Service]\nUser=pai\nGroup=pai\nExecStart=/opt/pai/{part}/current/{name}\nRestart=on-failure\n[Install]\nWantedBy=pai.target\n"))
+        })
+        .collect();
+    let mut binaries: Vec<_> = names
+        .iter()
+        .map(|name| (name.as_str(), name.as_str()))
+        .collect();
+    binaries[0].1 = "pai-hear, mended";
+    binaries.push(("pai-eyes", "eyes 1"));
+    binaries.push(("pai-skills", "skills 1"));
+    let units: Vec<_> = units
+        .iter()
+        .map(|(name, text)| (name.as_str(), text.clone()))
+        .collect();
+    publish_at(lamp, 3, manifest::UPDATER, &binaries, &units);
 }
