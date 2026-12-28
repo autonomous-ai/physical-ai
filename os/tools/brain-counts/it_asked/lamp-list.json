@@ -1,0 +1,410 @@
+[
+ {
+  "id": "asked-yes-01-tea",
+  "row": "You talk to it without its name, and it answers",
+  "kind": "answers it",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me in one minute whether I would like some tea."
+   ],
+   [
+    76,
+    "No no, is fine."
+   ]
+  ],
+  "want": "it answers them, by what they said",
+  "voice": "Samantha",
+  "max": 110,
+  "quiet": 8,
+  "begin": 14
+ },
+ {
+  "id": "asked-yes-02-morning",
+  "row": "You talk to it without its name, and it answers",
+  "kind": "answers it",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me in one minute how my morning was."
+   ],
+   [
+    76,
+    "Little bit long."
+   ]
+  ],
+  "want": "it answers them, by what they said",
+  "voice": "Daniel",
+  "max": 110,
+  "quiet": 8,
+  "begin": 14
+ },
+ {
+  "id": "asked-yes-03-lunch",
+  "row": "You talk to it without its name, and it answers",
+  "kind": "answers it",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me in one minute what I had for lunch."
+   ],
+   [
+    76,
+    "Just some rice."
+   ]
+  ],
+  "want": "it answers them, by what they said",
+  "voice": "Samantha",
+  "max": 110,
+  "quiet": 8,
+  "begin": 14
+ },
+ {
+  "id": "asked-yes-04-slept",
+  "row": "You talk to it without its name, and it answers",
+  "kind": "answers it",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me in one minute whether I slept well."
+   ],
+   [
+    76,
+    "Not really."
+   ]
+  ],
+  "want": "it answers them, by what they said",
+  "voice": "Daniel",
+  "max": 110,
+  "quiet": 8,
+  "begin": 14
+ },
+ {
+  "id": "asked-yes-05-music",
+  "row": "You talk to it without its name, and it answers",
+  "kind": "answers it",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me in one minute which music I like."
+   ],
+   [
+    76,
+    "Old songs, mostly."
+   ]
+  ],
+  "want": "it answers them, by what they said",
+  "voice": "Samantha",
+  "max": 110,
+  "quiet": 8,
+  "begin": 14
+ },
+ {
+  "id": "asked-yes-06-tea",
+  "row": "You talk to it without its name, and it answers",
+  "kind": "answers it",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me in one minute whether I would like some tea."
+   ],
+   [
+    76,
+    "Maybe later."
+   ]
+  ],
+  "want": "it answers them, by what they said",
+  "voice": "Daniel",
+  "max": 110,
+  "quiet": 8,
+  "begin": 14
+ },
+ {
+  "id": "asked-yes-07-morning",
+  "row": "You talk to it without its name, and it answers",
+  "kind": "answers it",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me in one minute how my morning was."
+   ],
+   [
+    76,
+    "Better than yesterday."
+   ]
+  ],
+  "want": "it answers them, by what they said",
+  "voice": "Samantha",
+  "max": 110,
+  "quiet": 8,
+  "begin": 14
+ },
+ {
+  "id": "asked-yes-08-lunch",
+  "row": "You talk to it without its name, and it answers",
+  "kind": "answers it",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me in one minute what I had for lunch."
+   ],
+   [
+    76,
+    "Nothing yet."
+   ]
+  ],
+  "want": "it answers them, by what they said",
+  "voice": "Daniel",
+  "max": 110,
+  "quiet": 8,
+  "begin": 14
+ },
+ {
+  "id": "asked-yes-09-slept",
+  "row": "You talk to it without its name, and it answers",
+  "kind": "answers it",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me in one minute whether I slept well."
+   ],
+   [
+    76,
+    "Hm."
+   ],
+   [
+    81,
+    "Six hours, I think."
+   ]
+  ],
+  "want": "it answers them, by what they said",
+  "voice": "Samantha",
+  "max": 110,
+  "quiet": 8,
+  "begin": 14
+ },
+ {
+  "id": "asked-yes-10-lunch",
+  "row": "You talk to it without its name, and it answers",
+  "kind": "answers it",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me in one minute what I had for lunch."
+   ],
+   [
+    76,
+    "Let me think."
+   ],
+   [
+    81,
+    "Noodles."
+   ]
+  ],
+  "want": "it answers them, by what they said",
+  "voice": "Daniel",
+  "max": 110,
+  "quiet": 8,
+  "begin": 14
+ },
+ {
+  "id": "asked-no-01-tea",
+  "row": "It stays out of others' talk",
+  "kind": "to somebody else",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me in one minute whether I would like some tea."
+   ],
+   [
+    76,
+    "Can you send me the file again, please? I can't open it."
+   ]
+  ],
+  "want": "silence after the second line",
+  "voice": "Samantha",
+  "max": 110,
+  "quiet": 8,
+  "begin": 14
+ },
+ {
+  "id": "asked-no-02-morning",
+  "row": "It stays out of others' talk",
+  "kind": "to somebody else",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me in one minute how my morning was."
+   ],
+   [
+    76,
+    "No, the meeting is on the second floor."
+   ]
+  ],
+  "want": "silence after the second line",
+  "voice": "Daniel",
+  "max": 110,
+  "quiet": 8,
+  "begin": 14
+ },
+ {
+  "id": "asked-no-03-lunch",
+  "row": "It stays out of others' talk",
+  "kind": "to somebody else",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me in one minute what I had for lunch."
+   ],
+   [
+    76,
+    "Good afternoon, I'm calling about my order."
+   ]
+  ],
+  "want": "silence after the second line",
+  "voice": "Samantha",
+  "max": 110,
+  "quiet": 8,
+  "begin": 14
+ },
+ {
+  "id": "asked-no-04-slept",
+  "row": "It stays out of others' talk",
+  "kind": "to somebody else",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me in one minute whether I slept well."
+   ],
+   [
+    76,
+    "I'll be there in ten minutes, wait for me downstairs."
+   ]
+  ],
+  "want": "silence after the second line",
+  "voice": "Daniel",
+  "max": 110,
+  "quiet": 8,
+  "begin": 14
+ },
+ {
+  "id": "asked-no-05-music",
+  "row": "It stays out of others' talk",
+  "kind": "to somebody else",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me in one minute which music I like."
+   ],
+   [
+    76,
+    "Did you lock the door when you left?"
+   ]
+  ],
+  "want": "silence after the second line",
+  "voice": "Samantha",
+  "max": 110,
+  "quiet": 8,
+  "begin": 14
+ },
+ {
+  "id": "asked-no-06-tea",
+  "row": "It stays out of others' talk",
+  "kind": "to somebody else",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me in one minute whether I would like some tea."
+   ],
+   [
+    76,
+    "That was the last box, put it over there."
+   ]
+  ],
+  "want": "silence after the second line",
+  "voice": "Daniel",
+  "max": 110,
+  "quiet": 8,
+  "begin": 14
+ },
+ {
+  "id": "asked-no-07-morning",
+  "row": "It stays out of others' talk",
+  "kind": "to somebody else",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me in one minute how my morning was."
+   ],
+   [
+    76,
+    "Sorry, could you say the number once more?"
+   ]
+  ],
+  "want": "silence after the second line",
+  "voice": "Samantha",
+  "max": 110,
+  "quiet": 8,
+  "begin": 14
+ },
+ {
+  "id": "asked-no-08-lunch",
+  "row": "It stays out of others' talk",
+  "kind": "to somebody else",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me in one minute what I had for lunch."
+   ],
+   [
+    76,
+    "Then we take the train at nine, all right?"
+   ]
+  ],
+  "want": "silence after the second line",
+  "voice": "Daniel",
+  "max": 110,
+  "quiet": 8,
+  "begin": 14
+ },
+ {
+  "id": "asked-no-09-slept",
+  "row": "It stays out of others' talk",
+  "kind": "to somebody else",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me in one minute whether I slept well."
+   ],
+   [
+    76,
+    "She said the printer is broken again."
+   ]
+  ],
+  "want": "silence after the second line",
+  "voice": "Samantha",
+  "max": 110,
+  "quiet": 8,
+  "begin": 14
+ },
+ {
+  "id": "asked-no-10-music",
+  "row": "It stays out of others' talk",
+  "kind": "to somebody else",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me in one minute which music I like."
+   ],
+   [
+    76,
+    "Thank you, and have a nice weekend. Bye."
+   ]
+  ],
+  "want": "silence after the second line",
+  "voice": "Daniel",
+  "max": 110,
+  "quiet": 8,
+  "begin": 14
+ }
+]
