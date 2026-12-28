@@ -3,9 +3,12 @@ import sys
 
 
 def read(path):
-    steps, hearings, highest = {}, {}, {}
+    steps, hearings, highest, grids = {}, {}, {}, []
     for text in open(path):
         f = text.rstrip("\n").split("\t")
+        if f[0] == "G":
+            grids.append((f[1], f[2], float(f[3])))
+            continue
         name = f[0].rsplit("/", 1)[-1]
         if f[1] == "step":
             steps.setdefault(name, []).append((f[2], float(f[3]), f[4]))
@@ -13,7 +16,7 @@ def read(path):
             hearings.setdefault((name, f[2]), []).append((f[3], f[4], f[5]))
         elif f[1] == "highest":
             highest[name] = float(f[3])
-    return steps, hearings, highest
+    return steps, hearings, highest, grids
 
 
 a, b = read(sys.argv[1]), read(sys.argv[2])
@@ -38,6 +41,14 @@ for bar in ("0.5", "0.9"):
         split = [n for n in files if ((n, bar) in a[1]) != ((n, bar) in b[1])]
         print(f"bar {bar} {kind:5} files {len(files):3}: main heard {heard[0]} ({said[0]} hearings), "
               f"branch {heard[1]} ({said[1]}); heard by one only: {split or 'none'}")
+assert len(a[3]) == len(b[3]) and all(x[:2] == y[:2] for x, y in zip(a[3], b[3])), "grid scores differ in number or order"
+apart = [abs(x[2] - y[2]) for x, y in zip(a[3], b[3])]
+print(f"every grid's own score, one for each 10 ms of sound: {len(apart)} compared, by grid {[sum(x[0] == str(g) for x in a[3]) for g in range(8)]}; "
+      f"not equal to 6 decimals: {sum(d > 0 for d in apart)}; over 0.0001: {sum(d > 0.000101 for d in apart)}; furthest apart: {max(apart):.6f}")
+for way in ("hey", "oi", "bare"):
+    files = [n for n in a[2] if n.startswith(f"call-{way}-")]
+    print(f"calls by way, {way:4}: files {len(files)}, heard at 0.5 main {sum((n, '0.5') in a[1] for n in files)} branch "
+          f"{sum((n, '0.5') in b[1] for n in files)}, at 0.9 main {sum((n, '0.9') in a[1] for n in files)} branch {sum((n, '0.9') in b[1] for n in files)}")
 keys = set(a[1]) | set(b[1])
 other = [k for k in keys if a[1].get(k) != b[1].get(k)]
 print(f"hearings not identical (begin, score, said): {len(other)}")

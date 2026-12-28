@@ -52,19 +52,32 @@ jobs:
           done
           sha256sum "$RUNNER_TEMP"/main/* "$RUNNER_TEMP"/branch/*
           ! cmp -s "$RUNNER_TEMP/main/pai-name" "$RUNNER_TEMP/branch/pai-name"
+      - name: Each grid's score, printed
+        run: |
+          # A second name_replay for each side that also prints every grid's own score. The timed pai-name above is untouched.
+          for side in main branch; do
+            dir=$GITHUB_WORKSPACE; [ $side = main ] && dir=$RUNNER_TEMP/tree-main
+            f=$dir/os/crates/name/src/hear.rs
+            sed -i 's/self\.grids\.later(grid + 1, number as u64, score);/println!("G\\t{}\\t{number}\\t{:.6}", grid + 1, score.name); &/; s/\.map(|(_, score)| {$/.map(|(number, score)| { println!("G\\t0\\t{number}\\t{:.6}", score.name);/' "$f"
+            [ "$(grep -c 'println!("G' "$f")" = 2 ]
+            (cd "$dir/os" && CARGO_TARGET_DIR="$RUNNER_TEMP/target-$side" cargo +1.96.0 build --release --locked -p pai-name --example name_replay)
+            cp "$RUNNER_TEMP/target-$side/release/examples/name_replay" "$RUNNER_TEMP/$side/name_replay_grids"
+            git -C "$dir" checkout -q -- os/crates/name/src/hear.rs
+          done
+
       - name: Every score of every step
         run: |
           cd "$RUNNER_TEMP/sounds"
           mkdir -p "$RUNNER_TEMP/out"
           for side in main branch; do
-            "$RUNNER_TEMP/$side/name_replay" "$RUNNER_TEMP/models" --bars 0.5,0.9 --least 0.9 --step-ms 10 --scores *.wav > "$RUNNER_TEMP/out/$side.tsv"
+            "$RUNNER_TEMP/$side/name_replay_grids" "$RUNNER_TEMP/models" --bars 0.5,0.9 --least 0.9 --step-ms 10 --scores *.wav > "$RUNNER_TEMP/out/$side.tsv"
           done
           ls | wc -l
           python3 "$GITHUB_WORKSPACE/.github/bench/compare.py" "$RUNNER_TEMP/out/main.tsv" "$RUNNER_TEMP/out/branch.tsv" | tee "$RUNNER_TEMP/out/compare.txt"
       - name: Time per step, by turns
         run: |
           cd "$RUNNER_TEMP/sounds"
-          nproc; lscpu | grep 'Model name'
+          nproc; lscpu | grep -E 'Model name|Vendor|CPU max' || true
           for round in 1 2 3 4 5; do
             for set in long calls; do
               files=long.wav; [ $set = calls ] && files=$(echo call-*.wav near-*.wav)
