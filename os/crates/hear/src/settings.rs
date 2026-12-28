@@ -14,8 +14,6 @@ struct File {
     stt_credential_file: Option<String>,
     stt_language: Option<String>,
     stt_model: Option<String>,
-    /// "stream": a called line of the room is read a second time as it is said, and not whole at its pauses.
-    stt_second: Option<String>,
 }
 
 /// Deepgram's own address, live and for a whole line. A person's own key goes nowhere else.
@@ -29,11 +27,9 @@ pub struct Settings {
     /// Live, by the model the room's lines go to.
     pub live: Service,
     pub by: HeardBy,
-    /// Live, by the better one, for a talk's lines and for what follows the lamp's name while somebody else talks: where the
-    /// room's go to another (the product owner's split).
+    /// Live, by the better one, for a talk's lines, for a called line of the room as it is said, and for what follows the lamp's
+    /// name while somebody else talks: where the room's go to another (the product owner's split).
     pub talk: Option<Service>,
-    /// The same for a called line's second reading, where it is read as it is said. None: whole, at its pauses.
-    pub second: Option<Service>,
     /// For a whole line.
     pub whole: Service,
 }
@@ -86,8 +82,6 @@ pub fn read(file: &Path, key_file: Option<&Path>, own: Option<&Path>) -> io::Res
         live: service(&socket(&base), live),
         by,
         talk: (by == HeardBy::Parakeet).then(|| service(&socket(&base), nova)),
-        second: (by == HeardBy::Parakeet && set.stt_second.as_deref() == Some("stream"))
-            .then(|| service(&socket(&base), nova)),
         whole: service(&base, "audio/transcriptions"),
     };
     Ok(match own.and_then(theirs) {
@@ -124,7 +118,6 @@ impl Settings {
             live,
             by,
             talk,
-            second,
             whole,
         } = self;
         let near = named();
@@ -136,7 +129,6 @@ impl Settings {
             live: at(live),
             by,
             talk: talk.map(at),
-            second: second.map(at),
             whole: at(whole),
         }
     }
@@ -154,7 +146,6 @@ impl Settings {
             live: at(LIVE, self.live),
             by: HeardBy::Nova,
             talk: None,
-            second: None,
             whole: at(WHOLE, self.whole),
         }
     }
@@ -190,18 +181,6 @@ mod tests {
         near
     }
 
-    /// A called line's second reading as it is said goes where a talk's lines go; with one reader for all there is no second.
-    #[test]
-    fn a_second_reading_as_it_is_said_goes_to_the_better_reader() {
-        for (model, there) in [("split", true), ("nova", false)] {
-            let more = format!(r#","stt_model":"{model}","stt_second":"stream""#);
-            let set = set(&format!("second-{model}"), &more).unwrap();
-            let at = set.second.map(|second| second.address);
-            assert_eq!(at, set.talk.map(|talk| talk.address), "{model}");
-            assert_eq!(at.is_some(), there, "{model}");
-        }
-    }
-
     #[test]
     fn the_model_set_is_the_one_asked_and_the_key_is_read_from_its_file() {
         for (name, more, by, live) in [
@@ -229,7 +208,6 @@ mod tests {
                 .nearer(|| panic!("{name}: not the relay's own"));
             assert_eq!((set.by, set.live.address.as_str()), (by, live));
             assert_eq!(set.live.key, "the-key");
-            assert!(set.second.is_none(), "{name}: read whole unless it is set");
             let talk = set.talk.map(|talk| (talk.address, talk.language));
             let split = (
                 "wss://example.com/ai/ws/audio/transcriptions".to_owned(),

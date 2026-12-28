@@ -87,7 +87,6 @@ fn run(args: &Args) -> io::Result<()> {
         live: set.live,
         by: set.by,
         talk: set.talk,
-        second: set.second,
         whole: set.whole,
         door: Door::bind(&bus)?,
     };
