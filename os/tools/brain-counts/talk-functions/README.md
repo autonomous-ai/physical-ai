@@ -19,3 +19,5 @@ one line for an answer that is wrong and one for the total; the first argument i
 | `slot.py`, `after.py`, `which.py` | words a function answers with; "softer"; the CV on the computer |
 
 `read_out.py OUT`: eight answers of functions, in their text of today and as `bench-m2/told-not-read-out` has them; how often one is read out in its own words, and whether what matters is said. 48 calls.
+
+`light_lines.py OUT`: the shorter ones with `light` in today's text, on the lines about light and "softer". 78 calls.
