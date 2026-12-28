@@ -749,6 +749,15 @@ impl Ear {
                         self.since_name(words);
                     }
                 }
+                Heard::First(Told::NotFollowed) => {
+                    log(&format!(
+                        "line {line}: what followed the lamp's name isn't heard"
+                    ));
+                    // Asked for once more, it is read anew: the next time others are known to follow.
+                    if self.lines.open() == Some(line.as_str()) {
+                        (self.called, self.asked_whose) = (false, None);
+                    }
+                }
                 Heard::First(Told::Word) => {
                     if self.lines.open() == Some(line.as_str())
                         && let Some(turn) = self.lines.worded()
