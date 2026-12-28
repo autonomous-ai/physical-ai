@@ -60,9 +60,9 @@ WITH_IT = '- 14 s ago, somebody said: "Hey Lamp, are you awake?"\n- 11 s ago, yo
 OTHERS = '- 21 s ago, voice 1 said: "Did you get the tickets?"\n- 17 s ago, voice 2 said: "Two of them, for eight o\'clock."'
 
 
-def ask(question, words, before, first):
+def ask(question, words, before, first, closes=True):
     body = {"model": os.environ["TALK"], "reasoning_effort": "none", "temperature": 0, "max_tokens": 20, "messages": [
-        {"role": "system", "content": question}, {"role": "user", "content": f'In view: one person.\nSaid before, oldest first:\n{before}\nJust now, somebody said: "{words}"'}]}
+        {"role": "system", "content": question}, {"role": "user", "content": f'In view: one person.\nSaid before, oldest first:\n{before}\nJust now, somebody said: "{words}' + '"' * closes}]}
     request = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(), {
         "Content-Type": "application/json", "User-Agent": "whole-or-half-count", "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
     with urllib.request.urlopen(request, timeout=60 if first else 20) as reply:
