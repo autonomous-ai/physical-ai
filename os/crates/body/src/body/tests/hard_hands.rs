@@ -1355,7 +1355,105 @@ fn a_stiff_arm_still_comes_down() {
     let mut held = HeldOnItsWay::new([2_600; 2], [2_540; 2]);
     for _ in 0..30_000 {
         let (goals, _) = held.step([2_000; 2], [2_600; 2], [false; 2]);
-        assert!(2_600 - goals[0] <= Standing::TRACKING);
+        assert!(2_600 - goals[0] <= Standing::TRACKING + HeldOnItsWay::PACE);
+    }
+}
+
+/// Somebody holds it for the whole two minutes in which it is told to stop: for how long its goal is more than a degree past the
+/// hand, at its full force and at the little it has once it knows of the hand, the farthest, and what its motors may push with
+/// at the end.
+fn pushes_at_a_hand(
+    hand: (u16, bool, u8),
+    arm: usize,
+    from: u64,
+) -> ([f32; 2], f32, [u16; 2], f32) {
+    let ms = Duration::from_millis;
+    let (load, below, slow) = hand;
+    let (mut lamp, mut clock) = folded(ms(13_000));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let up = Standing::new(
+        [2_050, 2_047],
+        [1_900, 2_044, 2_015, 2_650, 2_600],
+        100,
+        slow,
+        60,
+        [560; 2],
+    )
+    .unwrap();
+    lamp.grips = true;
+    lamp.floor = Some((1 + arm, 0.0, load));
+    lamp.floor_from = ms(from);
+    lamp.over = (!below).then_some((1 + arm, 0.0, load, ms(from), ms(900_000)));
+    let time = clock.time.clone();
+    let mut pushes = [0.0f32; 2];
+    let mut most = 0.0f32;
+    // How far past the arm its goal is, and what its motors may push with.
+    let mut goals: Vec<(f32, f32)> = Vec::new();
+    let report = run_arbitrated(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            give_way: Some(GiveWay::Return),
+            force: Some(600),
+            let_go_at_stop: true,
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(up),
+        None,
+        || Some((Mood::Listening, 0)),
+        move || {
+            let asked = Asked {
+                asleep: time.get() >= ms(11_500),
+                ..Asked::default()
+            };
+            (asked, Priority::Person)
+        },
+        |glimpse| {
+            let past = f32::from(glimpse.arm_positions[arm]) - f32::from(glimpse.arm_goals[arm]);
+            goals.push((past, f32::from(glimpse.arm_force[arm])));
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{hand:?} {arm} {from}");
+    for (past, force) in &goals[goals.len().saturating_sub(6_000)..] {
+        most = most.max(*past);
+        if *past > 12.0 {
+            pushes[usize::from(*force < 600.0)] += 0.02;
+        }
+    }
+    let torques = ARM.map(|joint| lamp.servos[joint.index()].torque);
+    assert_eq!(torques, [1; 2], "{hand:?} {arm} {from}");
+    let last = goals.last().unwrap().0;
+    assert!(
+        last.abs() <= f32::from(HAND_MOVED),
+        "{hand:?} {arm} {from}: {last}"
+    );
+    let high = lamp.servos[1 + arm].position - f32::from(up.folded[arm]);
+    let forces = ARM.map(|joint| lamp.servos[joint.index()].force);
+    (pushes, most, forces, high)
+}
+
+/// A hand that stays is not pushed at for two minutes (the laptop team's 74 s, #13038): a few seconds until it is known, and
+/// softly now and then.
+#[test]
+fn a_hand_that_stays_is_hardly_pushed_at() {
+    for hand in HANDS_ON_ITS_WAY {
+        for arm in 0..2 {
+            for from in [12_300, 13_500, 14_600] {
+                let went = pushes_at_a_hand(hand, arm, from);
+                println!("PUSH {hand:?} {arm} {from}: {went:?}");
+                let ([full, soft], ..) = went;
+                assert!(
+                    full <= 12.0 && soft <= 20.0,
+                    "{hand:?} {arm} {from}: {went:?}"
+                );
+                assert!(
+                    went.3 < 170.0 || went.2 == [GIVE_WAY_FORCE; 2],
+                    "{hand:?} {arm} {from}: {went:?}"
+                );
+            }
+        }
     }
 }
 
@@ -1600,7 +1698,7 @@ fn mix(seed: u64) -> (Option<String>, Option<f32>) {
         Some("let go with the arm up")
     } else if high && (called.is_none() || stop_at < 90_000) {
         Some("still up")
-    } else if ended > ms(stop_at.max(until) + 40_000) {
+    } else if ended > ms(stop_at.max(until) + 90_000) {
         Some("took too long to end")
     } else {
         None

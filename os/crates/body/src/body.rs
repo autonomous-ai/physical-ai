@@ -2181,6 +2181,8 @@ pub struct Glimpse {
     pub unplug_gap: bool,
     /// Somebody holds the arm on its way: it gave way, felt its way on and was still held.
     pub arm_held: bool,
+    /// What the arm's motors may push with now, of 1,000: little in a hand. 0 where no limit is set.
+    pub arm_force: [u16; 2],
     pub arm_goals: [u16; 2],
     /// What the arm's lead added to the shoulder's and the elbow's goals on this step, signed as written (counts; `crate::lead`).
     #[serde(skip)]
@@ -6540,6 +6542,10 @@ struct HeldOnItsWay {
     lag: u16,
     /// It has felt its way on, and was held still.
     still: bool,
+    /// As far ahead as a stiff joint could need it was held still: it is in a hand. It pushes with little from then on
+    /// ([`GIVE_WAY_FORCE`]), goes along, and feels softly now and then whether the hand is gone.
+    in_a_hand: bool,
+    tries: u16,
     /// How far ahead of itself it feels: twice as far as it was behind, and twice that at each further try. A stiff joint turns
     /// once its goal is far enough off (13 degrees on the trial lamp, 28 Dec), and is a hand for no longer than that takes.
     lead: u16,
@@ -6548,6 +6554,14 @@ struct HeldOnItsWay {
 impl HeldOnItsWay {
     /// Six degrees. Farther behind and not turning while its goal goes on, something holds it.
     const BEHIND: u16 = 6 * KeptStop::LEAD;
+    /// How many counts a step it feels its way on: no quicker than the way down goes.
+    const PACE: u16 = 3;
+    /// In a hand, how long it only waits between two soft tries, and how much its force goes down a step.
+    const SOFT_WAIT: u16 = 150;
+    const SOFTER: u16 = 10;
+    /// After so many soft tries, about a minute, it tries as at first: an arm that carries itself on its gears doesn't come
+    /// down by so little, and would stay up with nobody there.
+    const SOFT_TRIES: u16 = 15;
 
     /// Of an arm at `at` of which `wanted` is wanted.
     fn new(at: [u16; 2], wanted: [u16; 2]) -> Self {
@@ -6558,6 +6572,8 @@ impl HeldOnItsWay {
             wait: EASE_STEPS,
             lag: 0,
             still: false,
+            in_a_hand: false,
+            tries: 0,
             lead: behind
                 .unwrap_or(0)
                 .max(KeptStop::LEAD)
@@ -6568,13 +6584,26 @@ impl HeldOnItsWay {
 
     /// Given way to again, at `is`.
     fn again(self, is: [u16; 2]) -> Self {
+        let tries = self.tries + 1;
+        let (in_a_hand, tries, lead) = match self.in_a_hand {
+            true if tries >= Self::SOFT_TRIES => (false, 0, Self::BEHIND),
+            true => (true, tries, self.lead),
+            false if self.lead >= Standing::TRACKING => (true, 0, self.lead),
+            false => (false, 0, self.lead),
+        };
         Self {
             at: is,
             was: is,
-            wait: EASE_STEPS,
+            wait: if in_a_hand {
+                Self::SOFT_WAIT
+            } else {
+                EASE_STEPS
+            },
             lag: 0,
             still: true,
-            lead: self.lead.saturating_mul(2).min(Standing::TRACKING),
+            in_a_hand,
+            tries,
+            lead: lead.saturating_mul(2).min(Standing::TRACKING),
         }
     }
 
@@ -6586,24 +6615,32 @@ impl HeldOnItsWay {
         let most = behind(0, self.at).max(behind(1, self.at));
         if self.wait > 0 {
             self.wait -= 1;
-            // The hand moves it: it goes along.
+            // The hand moves it: it goes along, half the way at a time. A goal put right where the joint was a step ago, and the
+            // joint, chase each other for ever.
             if most > HAND_MOVED {
-                (self.at, self.wait) = (is, EASE_STEPS);
+                self.at = [0, 1].map(|index| self.at[index].midpoint(is[index]));
+                self.wait = self.wait.max(EASE_STEPS);
             }
             return (self.at, TheWay::Waits);
         }
         for index in 0..2 {
             // Let go, it springs after its goal, quicker than that goes: the goal comes back to it.
-            if was[index].abs_diff(is[index]) > FOLLOW_NET
+            if was[index].abs_diff(is[index]) > Self::PACE + 1
                 && behind(index, self.at) < self.at[index].abs_diff(was[index])
             {
                 self.at[index] = is[index];
             }
         }
         let most = behind(0, self.at).max(behind(1, self.at));
-        if most >= self.lead {
+        // A hand is felt for softly, and not as far.
+        let (lead, patience) = if self.in_a_hand {
+            (Self::BEHIND, FOLLOW_STEPS as u16)
+        } else {
+            (self.lead, KeptStop::PATIENCE)
+        };
+        if most >= lead {
             self.lag += 1;
-            if self.lag >= KeptStop::PATIENCE || most > self.lead + HAND_MOVED {
+            if self.lag >= patience || most > lead + HAND_MOVED {
                 *self = self.again(is);
             }
             return (self.at, TheWay::Waits);
@@ -6611,8 +6648,8 @@ impl HeldOnItsWay {
         self.lag = 0;
         for (at, wanted) in self.at.iter_mut().zip(wanted) {
             *at = match (*at).cmp(&wanted) {
-                std::cmp::Ordering::Less => *at + 1,
-                std::cmp::Ordering::Greater => *at - 1,
+                std::cmp::Ordering::Less => wanted.min(*at + Self::PACE),
+                std::cmp::Ordering::Greater => wanted.max(at.saturating_sub(Self::PACE)),
                 std::cmp::Ordering::Equal => *at,
             };
         }
@@ -8922,6 +8959,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut arm_turns = [false; 2];
     // The way down goes on a count at a time, as the arm feels whether anything still holds it.
     let mut fold_feels = false;
+    // Told to stop, as far down as it comes: it ends there.
+    let mut leaves_short = false;
+    // What its motors may push with, while that is less than they have.
+    let mut arm_force: Option<[u16; 2]> = None;
     // Once held on this way, down or up again: how far ahead of itself it felt its way and found nothing. No hand is taken for
     // less from then on.
     let mut arm_felt: Option<u16> = None;
@@ -13017,6 +13058,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 true => last[ARM[index].index()].position,
                 false => held.at[index],
             });
+            // Called up meanwhile, it has its whole weight to lift.
+            held.in_a_hand &= going_to < smooth(stand);
             let (goals, way) = held.step(arm_wanted, is, arm_turns);
             arm_goals = goals;
             // Just given way: what it still reads is from before.
@@ -13025,10 +13068,56 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
             // At the end of the way there is nothing left to feel for: how an arm rests short of its fold is judged below.
             fold_feels = way == TheWay::Feels && (smooth(stand) - going_to).abs() > 0.001;
-            if way == TheWay::GoesOn || way == TheWay::Feels && !fold_feels {
+            let short = way == TheWay::Feels && !fold_feels;
+            if short && leaving.is_some() {
+                // Told to stop, it ends here, pushing at nothing: a hand or a stiff joint, nobody lets it drop from there.
+                *held = held.again(is);
+                arm_goals = held.at;
+                leaves_short = true;
+            } else if way == TheWay::GoesOn || short {
                 arm_felt = Some(held.lead);
                 held_on_its_way = None;
             }
+        }
+        // In a hand its motors push with little, less a little at a time so that the hand isn't given the weight at once. They
+        // have their force again before anything else is asked of them.
+        if let Some(force) = limits.force
+            && standing.is_some()
+            && !blind
+        {
+            let soft = held_on_its_way.is_some_and(|held| held.in_a_hand);
+            let now = arm_force.unwrap_or([force; 2]);
+            let least = GIVE_WAY_FORCE.min(force);
+            let next = match soft {
+                false => [force; 2],
+                // One joint a step.
+                true if now[0] > now[1] || now[0] == now[1] && now[0] > least => [
+                    now[0].saturating_sub(HeldOnItsWay::SOFTER).max(least),
+                    now[1],
+                ],
+                true => [
+                    now[0],
+                    now[1].saturating_sub(HeldOnItsWay::SOFTER).max(least),
+                ],
+            };
+            let mut has = now;
+            for index in 0..2 {
+                if next[index] != now[index]
+                    && bus
+                        .write_acknowledged(ARM[index], &force_write(ARM[index], next[index]), true)
+                        .is_ok()
+                {
+                    report.force_writes += 1;
+                    has[index] = next[index];
+                }
+            }
+            if soft && arm_force.is_none() {
+                eprintln!(
+                    "pai-body: step {}: the arm is in a hand: it goes along, its force down to {least}",
+                    report.steps
+                );
+            }
+            arm_force = (has != [force; 2]).then_some(has);
         }
         // The pose a move is laid over, before the arm's own bounds: what the
         // move did is told against it (`crate::travel`).
@@ -13703,6 +13792,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // ends on a push (a skill's search, the voice's) can be run
             // from it (#2904).
             arm_held: held_on_its_way.is_some_and(|held| held.still),
+            arm_force: arm_force.unwrap_or([limits.force.unwrap_or(0); 2]),
             hand: (0..3).any(|index| (held[index] && felt[index]) || stalled_hand[index] > 0)
                 || arm_in_hand != [0; 2]
                 || test_held,
@@ -15127,7 +15217,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             if let Some(held) = held_on_its_way {
                 leaving = Some(now);
                 let long = now.saturating_sub(told);
-                if long >= HELD_LEAVE && (held.wait > 0 || long >= HELD_LEAVE + 2 * LEAVE) {
+                if leaves_short
+                    || long >= HELD_LEAVE && (held.wait > 0 || long >= HELD_LEAVE + 2 * LEAVE)
+                {
                     break leave_for.take().unwrap_or(Stop::Cancelled);
                 }
             } else if settled || now.saturating_sub(since) >= allowed {

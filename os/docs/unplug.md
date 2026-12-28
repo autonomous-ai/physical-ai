@@ -63,7 +63,7 @@ below). An ordinary bedtime request belongs to the bedtime skill.
 4. Body alone proves physical settling. Its `body/unplug_state` says
    `folding`, `ready`, or `failed`, with the same request identifier and a
    reason on failure. It is refreshed every 50 ms and expires after 500 ms.
-   While it folds, `why` is `held` if somebody holds the arm: it gave way, felt
+   While it folds, `why` is `held` if somebody holds the arm ([0.528](contract/0.528.md)): it gave way, felt
    its way on once and was still held (body.md, "On its way down"). That time is
    none of the fold's 30 seconds, nor of the run's own 32, which begin anew as
    they let go. The run then says once, in the lamp's language,
