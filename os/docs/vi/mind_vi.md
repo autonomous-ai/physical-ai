@@ -206,7 +206,7 @@ Khi kết luận một câu không dành cho đèn, bộ xét gửi người ngh
    Câu trả lời mà lời của nó đã được nghe thì đọc nốt vòng của mô hình, tối đa 3 s
    (`PROMISED_WITHIN`), và nhờ các hành động mô hình đã gọi, vì lời của nó đã hứa. Việc đó diễn ra *song song* với câu trả lời
    mới: câu mới bắt đầu và được nói ngay khi giọng nói xong với câu cũ. Những gì câu mới gọi, kể cả cử động, chờ câu cũ làm xong
-   việc của nó, nên mong muốn mới hơn có tiếng nói cuối cùng: nếu trong lúc đó đã có gì được giữ, đặt hay đổi, mô hình được cho biết
+   việc của nó, nên mong muốn mới hơn có tiếng nói cuối cùng: nếu nó gọi đúng việc vừa được làm trong lúc đó, mô hình được cho biết
    và được hỏi lại một lần (`undone::came_note`), nên không việc nào bị làm hai lần. Lệnh dừng và cái nhìn không chờ gì. Nó không nói
    gì thêm và không hỏi vòng thứ hai. Nếu câu mới hơn rút lại câu trả lời thì các hành động đó
    không được nhờ: bất kỳ từ không nào, hoặc "not", "wait", "actually", "instead" hay "hold"

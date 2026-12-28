@@ -256,7 +256,7 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    also while its model gives nothing. One whose words were already heard reads the rest of its model's round, at most 3 s
    (`PROMISED_WITHIN`), and asks the acts it called, since its words promised them. It does so *beside* the new answer, which
    begins and is said as soon as the voice is done with the old one. What the new one calls, moves too, waits until the old one is through with
-   what it does, so the newer wish has the last word: was something kept, set or changed meanwhile, the model is told so and asked
+   what it does, so the newer wish has the last word: does it call the very same that was done meanwhile, the model is told so and asked
    once more (`undone::came_note`), so nothing is done twice. A stop and a look wait for nothing. It says
    nothing more and asks no second round. A newer line that takes it back leaves those acts unasked:
    any no word, or "not", "wait", "actually", "instead" or "hold" (`repair::takes_back`, looser

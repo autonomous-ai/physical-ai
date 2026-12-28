@@ -2802,16 +2802,18 @@ impl Mind {
                 && !calls.iter().any(|call| named(call) == acts::STOP)
             {
                 let did = (self.came_meanwhile(turn, &coming, asked_us, answer)).await;
+                let done = |call: &Call| {
+                    (did.iter()).any(|(had, _)| had.name == call.name && had.args == call.args)
+                };
                 if self.newest.load(Ordering::SeqCst) != turn {
                     // Talked into itself: nobody is asked any more, and what is done isn't done again.
-                    let done = |call: &Call| {
-                        (did.iter()).any(|(had, _)| had.name == call.name && had.args == call.args)
-                    };
                     calls.retain(|call| !done(call));
                     if calls.is_empty() {
                         return answer.stopped.unwrap_or(quiet::SUPERSEDED);
                     }
-                } else if !did.is_empty() {
+                } else if calls.iter().any(done) {
+                    // The very same once more: they may want it twice, or it didn't know. Anything else is a wish of its own,
+                    // and asked again it was lost: "You got it!", and no timer (counted, 28 Dec, #13038).
                     let said = answer.text[told..].trim();
                     if !said.is_empty() {
                         (ask.messages)
