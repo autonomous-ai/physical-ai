@@ -218,12 +218,6 @@ read.
 
 ## The second reading, and how the mind gets it
 
-**Both ways at once, and whoever has the words first.** From the moment that something calls a line of the room, the better reader hears it live
-too, from its first sound on, and goes on listening when they do. At each pause it is asked, and the line so far goes out whole in one
-request as well. Whose words come first are the better ones of that pause; the other's are let go. Live, it had more lines right than whole (94 and
-84 of 149) and writes the lamp's name by itself. But begun once they had called, it is behind for a while: made to wait for it, the lamp answered
-no sooner, and later where it broke off (hear-m2, 28 Dec). So nobody waits for it any more, and nothing hangs on it.
-
 Today the voice brings the better words on `mind/hear`, with `again` or `none_heard`, and the mind waits for them
 (0.153, 0.232). `pai-hear` says them on `hearing/line`, where the first ones were:
 
