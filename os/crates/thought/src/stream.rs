@@ -756,10 +756,10 @@ pub struct Fresh {
 }
 
 impl Fresh {
-    /// Takes what its second look found different. A thing that came, left or lies somewhere else may be a reason to do something. How
-    /// somebody sits now is told as well and is none: that they came or left, or what they were seen to do, comes from the world.
+    /// Takes what its second look found different. Who came into the picture or went, and a thing that came, left or is otherwise than
+    /// before, may be a reason to do something. How somebody sits now, who was there already, is told as well and is none.
     pub fn saw(&mut self, new: &crate::describe::New) {
-        self.new |= new.thing.is_some();
+        self.new |= new.new.is_some();
         self.looked.push((new.at_us, new.told()));
     }
 

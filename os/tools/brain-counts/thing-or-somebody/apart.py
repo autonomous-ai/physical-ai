@@ -1,26 +1,30 @@
 #!/usr/bin/env python3
-"""Two pictures of one place: does the lamp's second look tell a thing that came from somebody who only sits another way? (`describe.rs`, `describe-again.md`)
+"""Two pictures of one place: does the lamp's second look keep somebody who only sits another way apart from what is new there? (`describe.rs`, `describe-again.md`)
 
 In an office 53 of the 66 "different there now" an hour were about somebody, and each asked the thinking what it wants to do (28 Dec, `with-me/what_is_different.py`). So the question
-has a line for each now: `new:` for a thing, `they:` for somebody. Only `new:` is a reason to act. Asked as the program asks it, at 0.3 and with both pictures 320 wide.
+has a line for each now: `they:` for somebody who is in both pictures, `new:` for all else. Only `new:` is a reason to act. Asked as the program asks it, at 0.3, both pictures 320 wide.
 
-    URL=… KEY=… python3 -B apart.py [--rounds 1] [--ways was,now]      nine people, five cases, two questions: 90 calls a round. A refusal or two failures in a row end it
+    URL=… KEY=… python3 -B apart.py [--rounds 1] [--ways was,now]      110 calls a round. A refusal or two failures in a row end it
     python3 -B apart.py --dry [FOLDER]                                  fetches and makes the pictures, asks nobody
     python3 -B apart.py --test
 
-The pictures: two stills of a recording with a standing camera, 22 s apart, of somebody who sits and talks (Wikimedia Commons, free licence, `pictures.json`), by their checksum. The
-thing is a red box drawn into the lower left corner (Moves', `hour/sixty.py`). `sips` makes them small, so it runs on a Mac.
+The pictures: two stills of a recording with a standing camera, 22 s apart, of somebody who sits and talks (Wikimedia Commons, free licences, `pictures.json`), by their checksum. A red box
+(Moves', `hour/sixty.py`) and a screen are drawn into the lower left corner. Before a plain wall the person is taken out by the wall beside them. `sips` makes them small, so it runs on a Mac.
 
-| case | the two pictures | right |
-|---|---|---|
-| moved | the first still, the second | `new` is empty |
-| came | the first, the second with the box | `new` names the box |
-| gone | the second with the box, the first | `new` names the box |
-| came, and they sit still | the first, the first with the box | `new` names the box |
-| same | the same picture twice | `new` is empty |
+| case | the two pictures | right | how many |
+|---|---|---|---:|
+| moved | the first still, the second | `new` is empty | 9 |
+| came | the first, the second with the box | `new` names the box | 9 |
+| gone | the second with the box, the first | `new` names the box | 9 |
+| lit | the first with a dark screen, the second with it lit | `new` names the screen | 9 |
+| somebody came | nobody, then somebody; once a child that runs in beside somebody | `new` names somebody | 5 |
+| somebody went | the same the other way round | `new` names somebody | 5 |
+| same | the same picture twice | `new` is empty | 9 |
 
 `was` is the question of the third build of 29 December, which has one line for both: what stands there asks the thinking.
-**Bars, before any run,** for `now`, of 9 a round: moved 8 · came 8, gone 8, came and still 8, and none of them more than one under `was` · same 9 · of the moved, `they` says
+**Read, 02:27, the first text on nine other people:** moved 5 of 9 (`was` 1), came 9, gone 7, same 9: missed. `new:` stood first there and took in the people as well, and it left out who came in and what is lit
+(Brain Loop). `object` wasn't taken for the box, twice under `was`.
+**Bars, before any run of this text,** for `now`: moved 8 · came 8 · gone 8 · lit 7 · somebody came 4, went 4 · same 9; in all but `moved` at most one under `was` · of the moved, `they` says
 something wherever `was` did, but for two · every answer has its line `seen`. *If `was` names nothing in most of `moved` either, the pictures don't show the fault and nothing is proven.*"""
 import argparse, base64, collections, hashlib, json, os, pathlib, re, subprocess, sys, tempfile, time, urllib.error, urllib.request  # noqa: E401
 
@@ -30,14 +34,39 @@ sys.path.insert(0, str(OS / "tools/see-count"))
 import pictures  # noqa: E402
 
 WAYS = {"was": HERE / "was.md", "now": OS / "deploy/robots/lamp/thought/describe-again.md"}
-CASES = {"moved": ("first", "second"), "came": ("first", "second box"), "gone": ("second box", "first"), "came, and they sit still": ("first", "first box"), "same": ("first", "first")}
-BOX = re.compile(r"(?i)\b(box|package|parcel|present|gift|ribbon|cube|block|container|case)\b")
+CASES = {"moved": ("first", "second"), "came": ("first", "second box"), "gone": ("second box", "first"), "lit": ("first dark", "second lit"),
+         "somebody came": ("without", "with"), "somebody went": ("with", "without"), "same": ("first", "first")}
+WHO = ("somebody came", "somebody went")
+BOX = re.compile(r"(?i)\b(box|package|parcel|present|gift|ribbon|cube|block|container|case|object|item|thing)\b")
+SCREEN = re.compile(r"(?i)\b(screen|monitor|display|laptop|computer|tablet|tv|television|panel|frame|window|lit|glow\w*)\b")
+SOMEBODY = re.compile(r"(?i)\b(somebody|someone|person|people|man|woman|child|boy|girl|kid|toddler|baby|they|nobody|he|she)\b")
 WORDS = "Two pictures of the same place, the older one first. The one you last wrote down was taken 22 s ago, the one you see now 0 s ago."
 SMALL, WIDE = 320, 800
 
 
-def drawn(rows):
-    """A small red box with a lid and a ribbon in the lower left corner (Moves')."""
+BOX_DRAWN = [([(26, 330), (150, 330), (172, 352), (40, 356)], (30, 45, 60)), ([(20, 240), (130, 240), (130, 340), (20, 340)], (34, 30, 176)),
+             ([(130, 240), (160, 210), (160, 306), (130, 340)], (24, 20, 120)), ([(16, 240), (48, 206), (164, 206), (134, 240)], (60, 52, 214)),
+             ([(16, 240), (134, 240), (134, 256), (16, 256)], (44, 38, 196)), ([(68, 240), (84, 240), (84, 340), (68, 340)], (190, 220, 240)),
+             ([(68, 240), (98, 206), (114, 206), (84, 240)], (200, 230, 250))]
+# A screen on its foot, and what shows on it once it is lit.
+DARK = [([(84, 318), (116, 318), (116, 344), (84, 344)], (70, 70, 70)), ([(56, 342), (144, 342), (152, 354), (48, 354)], (80, 80, 80)),
+        ([(12, 212), (188, 212), (188, 320), (12, 320)], (60, 60, 60)), ([(18, 218), (182, 218), (182, 314), (18, 314)], (26, 24, 22))]
+LIT = [*DARK[:3], ([(18, 218), (182, 218), (182, 314), (18, 314)], (250, 215, 150)), ([(18, 218), (182, 218), (182, 230), (18, 230)], (255, 160, 60)),
+       *[([(30, y), (right, y), (right, y + 6), (30, y + 6)], (255, 255, 255)) for y, right in ((242, 150), (256, 168), (270, 120), (284, 160), (298, 100))]]
+
+
+def without(rows):
+    """The plain wall and whoever stood before it taken out: each line goes from its left edge to its right one."""
+    out, edge = [], 10
+    for row in rows:
+        wide = len(row) // 3
+        left, right = ([sum(row[3 * x + c] for x in part) / edge for c in range(3)] for part in (range(edge), range(wide - edge, wide)))
+        out.append(bytes(min(255, max(0, round(left[c] + (right[c] - left[c]) * x / (wide - 1)))) for x in range(wide) for c in range(3)))
+    return out
+
+
+def drawn(rows, shapes):
+    """The shapes in the lower left corner."""
     rows, down = [bytearray(row) for row in rows], len(rows) - 366
 
     def fill(corners, colour):
@@ -48,10 +77,7 @@ def drawn(rows):
                 for x in range(int(left), int(right)):
                     old = rows[y][3 * x + 1]
                     rows[y][3 * x:3 * x + 3] = bytes(min(255, c * (200 + old // 3) // 256) for c in colour)
-    for corners, colour in [([(26, 330), (150, 330), (172, 352), (40, 356)], (30, 45, 60)), ([(20, 240), (130, 240), (130, 340), (20, 340)], (34, 30, 176)),
-                            ([(130, 240), (160, 210), (160, 306), (130, 340)], (24, 20, 120)), ([(16, 240), (48, 206), (164, 206), (134, 240)], (60, 52, 214)),
-                            ([(16, 240), (134, 240), (134, 256), (16, 256)], (44, 38, 196)), ([(68, 240), (84, 240), (84, 340), (68, 340)], (190, 220, 240)),
-                            ([(68, 240), (98, 206), (114, 206), (84, 240)], (200, 230, 250))]:
+    for corners, colour in shapes:
         fill(corners, colour)
     return [bytes(row) for row in rows]
 
@@ -64,12 +90,17 @@ def made(still, folder, number):
         bmp = folder / "one.bmp"
         subprocess.run(["sips", "-s", "format", "bmp", str(source), "--out", str(bmp)], check=True, stdout=subprocess.DEVNULL)
         wide = [bytes(row) for row in pictures._shrunk(*pictures._read_bmp(bmp), whole, WIDE)]
-        for title, rows in ((name, wide), (name + " box", drawn(wide))):
+        shown = {name: wide, name + " box": drawn(wide, BOX_DRAWN), name + (" dark" if name == "first" else " lit"): drawn(wide, DARK if name == "first" else LIT)}
+        if still.get("came"):
+            shown["without" if name == "first" else "with"] = wide
+        elif still.get("wall") and name == "first":
+            shown.update({"with": wide, "without": without(wide)})
+        for title, rows in shown.items():
             pictures._write_bmp(bmp, [bytes(row) for row in pictures._shrunk(WIDE, len(rows), rows, whole, SMALL)])
             to = folder / f"{number}-{title.replace(' ', '-')}.jpg"
             subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "75", str(bmp), "--out", str(to)], check=True, stdout=subprocess.DEVNULL)
             out[title] = base64.b64encode(to.read_bytes()).decode()
-    return out
+    return {name: one for name, one in out.items() if name in ("with", "without")} if still.get("only") else out
 
 
 def read(answer):
@@ -87,7 +118,7 @@ def read(answer):
 
 
 def right(case, new):
-    return not new if case in ("moved", "same") else bool(BOX.search(new))
+    return not new if case in ("moved", "same") else bool((SOMEBODY if case in WHO else SCREEN if case == "lit" else BOX).search(new))
 
 
 def asked(prompt, older, newer):
@@ -106,6 +137,8 @@ def run(shown, ways, rounds, ask):
     for _ in range(rounds):
         for number, one in enumerate(shown, 1):
             for case, (older, newer) in CASES.items():
+                if older not in one or newer not in one:
+                    continue
                 told = {}
                 for way in ways:
                     try:
@@ -144,11 +177,14 @@ def test():
     assert read("Let me see.\n**changed:** yes\n**new:** a red box\n**they:** nothing\n**seen:** A box.") == ("a red box", "", True)
     assert read("changed: no\nnew: a box\nthey:\nseen:") == ("", "", True) and read("changed: yes\nnew: a box") == ("a box", "", False)
     assert right("moved", "") and not right("moved", "a hand is up") and right("gone", "the red box is gone") and not right("came", "they smile")
-    fake = lambda prompt, older, newer: ("changed: no" if older == newer else "changed: yes\nnew: " + ("a red box" if "box" in older + newer else "" if "four lines" in prompt else "they smile") + ("\nthey: smiling" if "four lines" in prompt else "") + "\nseen: x")
-    sums = run([{name: name for name in ("first", "second", "first box", "second box")}], ("was", "now"), 1, fake)
+    assert right("lit", "the screen is lit now") and right("somebody went", "nobody is there any more") and not right("somebody came", "")
+    fake = lambda prompt, older, newer: ("changed: no" if older == newer else "changed: yes\nthey: smiling\nnew: " + ("a red box" if "box" in older + newer else "the screen is lit" if "lit" in newer else "a child came in" if "with" in newer else "" if "they:" in prompt else "they smile")) + "\nseen: x"
+    names = [name for pair in CASES.values() for name in pair]
+    sums = run([{name: name for name in names}, {name: name for name in ("with", "without")}], ("was", "now"), 1, fake)
     show(sums, ("was", "now"))
-    assert (sums["was", "moved", "right"], sums["now", "moved", "right"], sums["now", "came", "right"], sums["now", "same", "right"], sums["somebody told, now"]) == (0, 1, 1, 1, 1)
-    assert len(drawn([bytes(2400)] * 450)) == 450
+    assert (sums["was", "moved", "right"], sums["now", "moved", "right"], sums["now", "lit", "right"], sums["now", "somebody came", "right"], sums["now", "same", "right"], sums["somebody told, now"]) == (0, 1, 1, 2, 1, 1)
+    grey = [bytes([10, 20, 30] * 400 + [90, 90, 90] * 400)] * 450
+    assert len(drawn(grey, LIT)) == 450 and without(grey)[0][:3] == bytes([10, 20, 30]) and without(grey)[0][-3:] == bytes([90, 90, 90])
 
 
 def main():
@@ -163,7 +199,7 @@ def main():
         return test()
     folder, ways = pathlib.Path(given.folder or tempfile.mkdtemp(prefix="apart-")), tuple(given.ways.split(","))
     shown = [made(still, folder, number) for number, still in enumerate(json.loads((HERE / "pictures.json").read_text())["stills"], 1)]
-    print(f"{len(shown)} recordings, {len(shown) * len(CASES) * len(ways) * given.rounds} calls")
+    print(f"{len(shown)} recordings, {sum(older in one and newer in one for one in shown for older, newer in CASES.values()) * len(ways) * given.rounds} calls")
     if given.dry:
         print(folder)
         return None

@@ -59,13 +59,13 @@ pub(crate) fn same_place(one: Option<Pose>, other: Option<Pose>) -> bool {
 }
 
 /// What is different in one place, in the model's own words, and how long ago it had last looked there and found nothing else. The whole description says
-/// it among everything that was there before, and the day alone has that. A thing apart from somebody: in an office four in five of these said only
+/// it among everything that was there before, and the day alone has that. What is new apart from how somebody sits now: in an office four in five of these said only
 /// how a colleague sat now, and each asked the thinking what it wants to do (28 Dec, #13080).
 #[derive(Clone, PartialEq, Eq)]
 pub struct New {
-    /// Which thing came, left or lies somewhere else.
-    pub thing: Option<String>,
-    /// What is different about somebody who is there.
+    /// Who came into the picture or went out of it, and which thing came, left, lies somewhere else or is otherwise than before.
+    pub new: Option<String>,
+    /// What is different about somebody who is in both pictures.
     pub they: Option<String>,
     /// When the newer picture was taken.
     pub at_us: u64,
@@ -77,7 +77,7 @@ impl New {
     /// As the stream is told it, once, as something that happened: also what left is different. How long lay between the
     /// two looks stays true however long it is told.
     pub fn told(&self) -> String {
-        let what: Vec<&str> = (self.thing.iter().chain(&self.they))
+        let what: Vec<&str> = (self.new.iter().chain(&self.they))
             .map(String::as_str)
             .collect();
         format!(
@@ -345,7 +345,7 @@ impl Describer {
                     new: beside
                         .filter(|_| new.is_some() || they.is_some())
                         .map(|beside| New {
-                            thing: new,
+                            new,
                             they,
                             at_us,
                             within_us: beside.within_us,
@@ -482,7 +482,7 @@ mod tests {
         assert_eq!(ended(&mut describer).await, written(4, "A notebook."));
     }
 
-    /// A thing and somebody are told together and kept apart: only a thing is a reason to do something.
+    /// What is new and how somebody sits now are told together and kept apart: only what is new is a reason to do something.
     #[tokio::test]
     async fn a_thing_that_came_is_new_and_how_somebody_sits_is_only_told() {
         let (_model, mut describer) = describer(&[

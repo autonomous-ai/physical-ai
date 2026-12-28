@@ -10694,10 +10694,10 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
         nobody_here: true,
         ..awake()
     };
-    let looked = |thing: Option<&str>, they: Option<&str>| {
+    let looked = |new: Option<&str>, they: Option<&str>| {
         let mut fresh = Fresh::default();
         fresh.saw(&crate::describe::New {
-            thing: thing.map(str::to_owned),
+            new: new.map(str::to_owned),
             they: they.map(str::to_owned),
             at_us: 1,
             within_us: 1,
