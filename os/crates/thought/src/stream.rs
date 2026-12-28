@@ -1139,10 +1139,13 @@ fn visit_of(one: &Value) -> &str {
 
 /// Whether anybody speaks just now, somebody in the room or the lamp itself. Somebody who has paused in the middle of a line isn't through.
 fn speaks(now: &pai_mind::now::Now) -> bool {
-    let line = now
-        .turn
-        .is_some_and(|(state, _)| state != pai_msgs::TurnState::Ended);
-    line || its_voice_speaks(now)
+    somebody_speaks(now) || its_voice_speaks(now)
+}
+
+/// Whether somebody in the room does.
+fn somebody_speaks(now: &pai_mind::now::Now) -> bool {
+    now.turn
+        .is_some_and(|(state, _)| state != pai_msgs::TurnState::Ended)
 }
 
 /// Whether the lamp itself speaks just now.
@@ -2023,6 +2026,11 @@ pub struct Stream {
     /// When words were last heard in the room or said by the lamp, or the stream began: a long
     /// quiet is told in words.
     words_us: Option<u64>,
+    /// When the stream began to listen: a quiet in which nobody was heard began then.
+    listens_us: Option<u64>,
+    /// When each line was heard or being said ([`crate::voices`]), and when each that had words was whole.
+    voices: crate::voices::Voices,
+    worded: crate::voices::Voices,
     /// When the lamp's own words were last said: known also once the page of the day has them.
     spoke_us: Option<u64>,
     /// When its voice was last out. A skill's line and a timer's are told as they begin, and may last for seven seconds more.
@@ -2268,6 +2276,9 @@ impl Stream {
             larger: None,
             look_failed_us: None,
             words_us: None,
+            listens_us: None,
+            voices: Default::default(),
+            worded: Default::default(),
             spoke_us: None,
             voice_us: None,
             spoke_own: false,
@@ -5181,27 +5192,38 @@ impl Stream {
             .extend(fresh.events.into_iter().map(|event| (now_us, event)));
         self.events
             .extend(fresh.own.into_iter().map(|event| (now_us, event)));
+        // A noise that was read as words is nobody speaking, once that is said: in an empty office a fan had made 774 lines in 37 min,
+        // and by each the quiet began anew, so what waits for a pause never found one (29 Dec, #13080).
+        let named = |n: usize| fresh.line_ids.get(n).map(String::as_str);
+        for n in 0..fresh.lines.len() {
+            self.voices.heard(named(n), now_us);
+        }
+        if fresh.worded {
+            for heard in &fresh.heard {
+                self.worded.heard(Some(&heard.line), now_us);
+            }
+            if fresh.heard.is_empty() {
+                self.worded.heard(None, now_us);
+            }
+        }
+        // A quiet begins when the last who spoke has stopped: counted from when a line began, or from the last one that was read,
+        // the page said "Someone is speaking, for 40 s" and right below "Nothing has been said for 10 s", 590 of 752 times in an
+        // afternoon among people (28 Dec).
+        if somebody_speaks(&view.now) {
+            let line = view.world["signals"]["turn"]["line"].as_str();
+            self.voices.heard(line, now_us);
+        }
+        self.voices.judged(&self.said_to);
+        self.worded.judged(&self.said_to);
+        self.heard_us = self.worded.last_us();
+        // Its own words count too.
+        let words = self.voices.last_us();
+        let began = *self.listens_us.get_or_insert(now_us);
+        self.words_us = words.max(self.spoke_us).max(self.voice_us).or(Some(began));
         for heard in fresh.heard {
             self.happens(now_us, heard.at_us, What::Heard(heard));
         }
         self.keep_to_room();
-        if !fresh.lines.is_empty() {
-            self.words_us = Some(now_us);
-        }
-        if fresh.worded {
-            self.heard_us = Some(now_us);
-        }
-        // Its own words count too.
-        if let Some(said) = self.spoke_us {
-            self.words_us = Some(self.words_us.map_or(said, |words| words.max(said)));
-        }
-        self.words_us.get_or_insert(now_us);
-        // A quiet begins when the last who spoke has stopped: counted from when a line began, or from the last one that was read,
-        // the page said "Someone is speaking, for 40 s" and right below "Nothing has been said for 10 s", 590 of 752 times in an
-        // afternoon among people (28 Dec).
-        if speaks(&view.now) {
-            self.words_us = Some(now_us);
-        }
         self.lines
             .extend(fresh.lines.into_iter().map(|line| (now_us, line)));
         self.line_ids.extend(fresh.line_ids);
