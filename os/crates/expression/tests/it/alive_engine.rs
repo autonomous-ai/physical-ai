@@ -329,6 +329,7 @@ impl Lamp {
             missed_skill: false,
             oldest: Some(ScheduleNotice {
                 words: None,
+                rang: false,
                 id,
                 delivery: 1,
                 due_unix_ms: 1_760_000_000_000,

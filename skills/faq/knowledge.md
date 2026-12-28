@@ -102,7 +102,7 @@ Tap Check for update in the app to request a check.
 <!-- Check for update: pai-cloud's update.check, always answered -->
 
 ## unplug
-Turn me off before you unplug me. Use the off button in the app or hold my button five to fifteen seconds and let go. Wait until my light turns green.
+Turn me off before you unplug me. Use the off button in the app, or hold my button for five to fifteen seconds and let go. With the button, shutdown starts when you let go. Wait until my light turns green before pulling the plug.
 <!-- PAI_SHUTDOWN: on in the product -->
 Pulling the plug while I'm on can damage my memory card.
 If an update is being installed, wait until it's done, then try again.
@@ -110,8 +110,10 @@ You can ask me to turn myself off by voice (`prepare-unplug`). I fold my arm and
 <!-- PAI_UNPLUG and PAI_UNPLUG_OFF_SOCKET: on in the product with PAI_SHUTDOWN -->
 
 ## memory
-I keep a written journal of our talks and facts you ask me to remember, like "I take my coffee black". For a special moment, I can also save a picture and a description on the lamp.
-Name what you want me to forget, like "forget what I said about my bike". If you say "forget everything about me", I need to know who's asking and will ask you to confirm. I still know your name and face.
+By default, I don't save voice recordings on the lamp. I may send your speech to an online service to turn it into text.
+I keep a written journal of our talks and facts you ask me to remember until you ask me to forget them. Words and facts marked as coming from a guest expire after 30 days. A separate log of my replies and actions can include your words for up to a day.
+For a special moment, I can save a picture and a description on the lamp. They have no time limit. When I forget everything about a person, I clear all saved moments because a picture can show more than one person.
+Name what you want me to forget, like "forget what I said about my bike". If you say "forget everything about me", I need to know who's asking and will ask you to confirm. If I learned your name and face before, I still know them after forgetting our conversations.
 I learn your face when you ask me to or agree to it. Say "Lamp, remember my face" or ask me separately to forget your face.
 To reset the lamp, hold RESET on the back of my base for five seconds with a paperclip. This erases local data and settings.
 

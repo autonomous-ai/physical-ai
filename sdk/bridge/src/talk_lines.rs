@@ -35,8 +35,8 @@ use crate::feeds::GateFrom;
 use pai_bus::{Bus, Kind, Message, Subscriber};
 use pai_msgs::{
     ActNow, ActRequest, ActTurn, AppCall, GateHold, HearingLine, HearingTurn, LightShow, LineBy,
-    LineSource, MindCause, MindDecision, OwnLine, ReadAgain, SaidLine, Speech, SpokeKind,
-    TalkingTo, VoiceNow, VoiceState, WorldEvent, WorldState,
+    LineSource, MindCause, MindDecision, MindMomentReply, OwnLine, ReadAgain, SaidLine, Speech,
+    SpokeKind, TalkingTo, VoiceNow, VoiceState, WorldEvent, WorldState,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -90,6 +90,9 @@ const NOT_TOLD: [(&str, &str); 16] = [
     // Which models the lamp asks is its own matter.
     (MindDecision::TOPIC, "models"),
 ];
+/// A remark the lamp kept back is told as any line that waited past its time (contract 0.394), and in the mind's own
+/// answer and decision as one that is held.
+const OTHERS_TALK: &str = "others_are_talking";
 /// `world/state`'s field for what the lamp's last words were, told as any other words.
 const SPOKE_KIND: &str = "lamp_last_spoke_kind";
 /// The topics said again and again, and at once on a change, with their beat.
@@ -275,6 +278,30 @@ fn remove(body: &mut Map<String, Value>, path: &str) -> bool {
     let took = remove(inner, rest);
     if took && inner.is_empty() {
         body.remove(head);
+    }
+    took
+}
+
+/// Tells each `why` in `value` that is [`OTHERS_TALK`] as `instead`; whether there was one.
+fn why_kept_back(value: &mut Value, instead: &str) -> bool {
+    let mut took = false;
+    match value {
+        Value::Object(body) => {
+            for (field, item) in body {
+                if field == "why" && item == OTHERS_TALK {
+                    *item = instead.into();
+                    took = true;
+                } else {
+                    took |= why_kept_back(item, instead);
+                }
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                took |= why_kept_back(item, instead);
+            }
+        }
+        _ => {}
     }
     took
 }
@@ -527,6 +554,11 @@ impl Marks {
         for (_, field) in NOT_TOLD.iter().filter(|(of, _)| *of == topic) {
             took |= (body.as_object_mut()).is_some_and(|body| remove(body, field));
         }
+        let instead = match topic == MindMomentReply::TOPIC {
+            true => "held",
+            false => "expired",
+        };
+        took |= why_kept_back(&mut body, instead);
         if topic == WorldState::TOPIC
             && let Some(kind) = body.get_mut(SPOKE_KIND)
         {
@@ -660,6 +692,9 @@ impl Marks {
         fields.remove("withheld");
         for (_, field) in NOT_TOLD.iter().filter(|(of, _)| *of == MindDecision::TOPIC) {
             remove(fields, field);
+        }
+        if fields.get("quiet").is_some_and(|why| why == OTHERS_TALK) {
+            fields.insert("quiet".to_owned(), "held".into());
         }
         message.payload = serde_json::to_vec(&body).ok()?;
         Some(message)
@@ -1338,6 +1373,68 @@ mod tests {
         for line in [marked(), silent] {
             assert!(of_the_old_voice(SAID, "on", line.clone()).is_empty());
             assert!(of_the_old_voice(SaidLine::TOPIC, "ol", line).is_empty());
+        }
+    }
+
+    /// As any line that waited past its time (contract 0.394), each as its part says it.
+    #[test]
+    fn a_remark_kept_back_is_told_as_any_other_that_waited() {
+        let root = std::env::temp_dir().join(format!("kb{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let marks = Marks::on(&bus, GateFrom::Simulator).unwrap();
+        let told = |topic: &str, message: Value| {
+            assert!(is_judged(topic), "{topic}");
+            let mut publisher = bus.publisher(topic, Kind::Event, "part").unwrap();
+            let mut heard = bus.subscribe(topic, "test").unwrap();
+            publisher.publish_json(1, &message).unwrap();
+            let message = heard.recv(Duration::from_secs(1)).unwrap().unwrap();
+            let message = marks.lock().unwrap().for_programs(message).unwrap();
+            message.json().unwrap()
+        };
+        let end = |why: &str| {
+            json!({"id": "d5-1-s1", "status": "stopped", "kind": "speech", "what": "say", "cause": "d5-1",
+                "heard": 0, "why": why, "began": false, "at_us": 9_000_000, "took_ms": 6_000})
+        };
+        let passed = |why: &str| json!({"self": {"passed": [{"ask": "d5-1-s1", "act": "say", "outcome": "dropped", "why": why}]}});
+        let moment = |why: &str| json!({"taken": [], "why": why});
+        let expired = [end("expired"), passed("expired"), moment("held")];
+        let topics = ["act/progress", WorldState::TOPIC, MindMomentReply::TOPIC];
+        for (at, sent) in [end(OTHERS_TALK), passed(OTHERS_TALK), moment(OTHERS_TALK)]
+            .into_iter()
+            .enumerate()
+        {
+            let (topic, other) = (topics[at], expired[at].clone());
+            assert_eq!(told(topic, sent), told(topic, other.clone()), "{topic}");
+            assert_eq!(told(topic, other.clone()), other, "{topic}");
+        }
+        let decision = |why: &str| json!({"id": "d5-1", "cause": "moment", "cause_id": "m5", "said": false, "quiet": why});
+        assert_eq!(
+            told(MindDecision::TOPIC, decision(OTHERS_TALK)),
+            decision("held")
+        );
+        // Any other reason goes on as it was said.
+        for (topic, other) in [
+            ("act/progress", end("user_interrupted")),
+            (MindDecision::TOPIC, decision("superseded")),
+        ] {
+            assert_eq!(told(topic, other.clone()), other, "{topic}");
+        }
+    }
+
+    /// The word is the lamp's own: renamed there, it has to be renamed here.
+    #[test]
+    fn the_parts_say_it_by_the_word_that_is_looked_for() {
+        let word = format!("const OTHERS_TALK: &str = \"{OTHERS_TALK}\";");
+        for part in [
+            "speak/src/desk.rs",
+            "act/src/turns.rs",
+            "mind/src/moment.rs",
+        ] {
+            let file = format!("{}/../../os/crates/{part}", env!("CARGO_MANIFEST_DIR"));
+            assert!(
+                std::fs::read_to_string(&file).unwrap().contains(&word),
+                "{part}"
+            );
         }
     }
 

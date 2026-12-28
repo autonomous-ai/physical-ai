@@ -1192,11 +1192,11 @@ pub struct Asked {
     /// goal following where it lies. Taken back, where it lies, as soon as
     /// this or `held` ends. Base yaw only: it cannot fall.
     pub limp: bool,
-    /// `pai-act` went this step (`crate::act_in::ActIn::left`), and nobody
+    /// `pai-act` went this step (`pai_ipc::act_in::ActIn::left`), and nobody
     /// else can end what it began: whatever plays ends as on a person's stop,
     /// said [`ACT_GONE`], and what waits goes, said [`ACT_GONE_DROPPED`].
     pub act_left: bool,
-    /// `act/now` has gone stale (`crate::act_in`): `pai-act` is gone, and
+    /// `act/now` has gone stale (`pai_ipc::act_in`): `pai-act` is gone, and
     /// nobody chooses how the lamp stands, so the body goes by its own clocks.
     pub act_gone: bool,
     /// Under `Limits::strain_guard` (#4501): a person held the head or a
@@ -10201,7 +10201,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 stand <= 0.0 && stand_velocity == 0.0
             }
         });
-        if there.is_some() {
+        if let Some((clip, _)) = there {
+            if std::ptr::eq(clip, &clips::STAND) {
+                rest.stood_as_asked();
+            }
             turning = None;
         }
         // A gesture may begin.

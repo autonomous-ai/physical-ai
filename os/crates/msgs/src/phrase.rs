@@ -142,9 +142,14 @@ impl VoiceSentence {
 /// `voice/saying`: a piece of what `pai-speak` says, most often a sentence, with its words and where
 /// they lie in the ask's sound (contract 0.292). Said as that piece's sound begins to come, before any
 /// of it is heard, and once more with its end as all of it has. Counted in the samples that
-/// `speaker/played` counts, so with it a listener knows when each of the lamp's own words sounds.
+/// `speaker/played` counts, so with it a listener knows when each of the lamp's own words sounds. A sentence begun
+/// once more, as somebody spoke in the middle of it, is said again with the same `at` and its new `from`: the newest
+/// holds (contract 0.476).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceSaying {
+    /// A private read. Local echo rejection needs these words, but they must not enter a model request.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private_read: bool,
     /// The ask, as `speaker/played` names it.
     pub of: String,
     /// How many characters of the ask's words come before it.

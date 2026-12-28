@@ -1673,6 +1673,8 @@ fn when_a_line_began_is_known_by_its_id() {
         called: not_called(),
         who: None,
         face: None,
+        seen_by: None,
+        not_by: Vec::new(),
         faced: false,
         start_us,
         words: None,

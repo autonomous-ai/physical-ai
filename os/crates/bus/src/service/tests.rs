@@ -485,6 +485,30 @@ fn legacy_private_service_stems_share_the_native_declarations() {
     }
 }
 
+/// A receipt is for who watches: with nobody there none is said, and whoever comes has the very next.
+#[test]
+fn receipts_are_said_only_while_somebody_watches() {
+    let root = Root::new();
+    let mut server = root.server(true);
+    let mut client = root.client(true);
+    let mut asked = |n: u32| {
+        thread::scope(|s| {
+            let task = s.spawn(|| client.call(&format!("ask-{n}"), &json!(n), WAIT));
+            let request = server.recv(WAIT).unwrap().unwrap();
+            server.reply(request, Ok(json!(n))).unwrap();
+            assert_eq!(task.join().unwrap().unwrap(), json!(n));
+        });
+        server.done.as_ref().unwrap().totals().published
+    };
+    assert_eq!((asked(1), asked(2)), (0, 0));
+    let mut watch = root.watch("done");
+    assert_eq!(asked(3), 1);
+    let receipt = watch.recv(WAIT).unwrap().expect("the very next one");
+    assert_eq!(receipt.header.seq, 1);
+    drop(watch);
+    assert_eq!(asked(4), 1);
+}
+
 fn frame(bytes: usize) -> Vec<u8> {
     (0..bytes).map(|i| (i % 251) as u8).collect()
 }

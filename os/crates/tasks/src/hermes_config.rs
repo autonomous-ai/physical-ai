@@ -19,14 +19,20 @@
 //!   lamp's: the skills are read-only here;
 //! - `memory.memory_enabled` and `memory.user_profile_enabled` = `false`:
 //!   the lamp has one memory of a person, `pai-memory`'s;
+//! - [`OWN_CLOCK`] in `agent.disabled_toolsets`: a time belongs to the lamp's
+//!   schedule. What Hermes set for later nobody else saw, and its answer has
+//!   no way back from there to whoever asked. What a person disabled is kept;
 //! - `logging.level` = `WARNING`: at `INFO` its `agent.log` holds how each
 //!   turn's words begin;
 //! - `auxiliary.title_generation` off: a session's name is one more ask of
 //!   the model, written late and made from the person's words;
-//! - `mcp_servers.robot` ([`robot_entry`]), the robot's own tools, and
-//!   `plugins.enabled` with [`PLUGIN`], written beside it: it tells them
-//!   which task a call is for; `tools.tool_search` off, so that the model
-//!   sees each of them at once;
+//! - `plugins.enabled` with [`PLUGIN`], written beside it: it gives the
+//!   robot's own tools, each call told which task it is for;
+//!   `tools.tool_search` off, so that the model sees each of them at once;
+//! - `timeouts.tools`' two limits on a tool call = `0`, none: at its own 420
+//!   seconds Hermes gave up a question whose person hadn't answered yet. Only
+//!   the run's owner can tell a tool stuck in silence from one that waits for
+//!   a person (0.312). A stop still ends the call;
 //! - `approvals.mode` = `manual`: Hermes asks before a dangerous command;
 //! - [`SKILLS_DIR`] in `skills.external_dirs`: Hermes reads the lamp's own
 //!   skills where they are, read-only, never copied into `HERMES_HOME`;
@@ -219,34 +225,25 @@ const MEMORY_OFF: &[(&str, &str)] = &[
 /// write brings a session already deleted back, named after the person's
 /// words.
 const NO_TITLES: &[(&str, &str)] = &[("title_generation", "{enabled: false}")];
-/// The robot's own tools in `mcp_servers`: Hermes names each
-/// `mcp__robot__<tool>`, as [`PLUGIN`] knows them.
-const ROBOT: &str = "robot";
-/// The lamp's plugin in Hermes (`plugins/<name>`): Hermes keeps one server
-/// of tools for all its sessions and tells it nothing of whose a call is,
-/// so its hook puts the task's number, from the session's id
-/// ([`pai_agent_gateway::hermes::WORK_SESSION`]), in each call of the
-/// robot's tools as `_task`, over whatever the model wrote there.
+/// Hermes's own scheduled jobs (v0.22.2 `toolsets.py`: `cronjob_manage` is its
+/// one tool). `hermes_cli/tools_config.py` takes `agent.disabled_toolsets` out
+/// last, for the gateway's `api_server` as for the command line.
+const OWN_CLOCK: &str = "cronjob";
+
+/// The lamp's plugin in Hermes (`plugins/<name>`): the robot's own tools,
+/// `mcp__robot__<tool>` to the model. Not a server in `mcp_servers`: Hermes
+/// answers one call at a time of each server (v0.22.2 `tools/mcp_tool.py`,
+/// `_rpc_lock`), so a job that waited for a person held every other job's
+/// call, and tells it nothing of whose a call is. The plugin reads the task's
+/// number off the session's id ([`pai_agent_gateway::hermes::WORK_SESSION`]).
 const PLUGIN: &str = "lamp-task";
 const PLUGIN_YAML: &str = "name: lamp-task
-version: 1.0.0
-description: Tells the robot's tools which task a call is for.
-provides_hooks:
-  - pre_tool_call
+version: 2.0.0
+description: The robot's own tools, each call told which task it is for.
 ";
-const PLUGIN_PY: &str = r#""""Tells the robot's tools which task a call is for. Written by pai-tasks."""
-import re
-
-
-def _tell(tool_name="", session_id="", **_):
-    if tool_name.startswith("mcp__robot__"):
-        work = re.fullmatch(r"work-(\d+)-\d+", session_id or "")
-        return {"action": "modify", "args": {"_task": int(work[1]) if work else None}}
-
-
-def register(ctx):
-    ctx.register_hook("pre_tool_call", _tell)
-"#;
+const PLUGIN_PY: &str = include_str!("hermes_plugin.py");
+/// The robot's tools as the server they were before.
+const OLD_ROBOT: &str = "robot";
 /// Hermes's `agent.log` writes how each turn's words begin, at `INFO`.
 const LOG_NO_WORDS: &[(&str, &str)] = &[("level", "WARNING")];
 
@@ -804,6 +801,9 @@ pub fn merge_config_for(
             eprintln!("[pai-tasks] Hermes's {top} settings not set (it may still {left}): {why}");
         }
     }
+    if let Err(Refused(why)) = add_to_list(&mut parts, "agent", "disabled_toolsets", OWN_CLOCK) {
+        eprintln!("[pai-tasks] Hermes keeps a clock of its own: {why}");
+    }
     // A `terminal:` it can't merge (flow style, an anchor) keeps the rest:
     // only the SDK's path for a skill's run is left out, and said.
     if let Err(Refused(why)) = add_shell_init(&mut parts) {
@@ -846,42 +846,26 @@ fn whole(parts: &[Part]) -> String {
 }
 
 /// `config.yaml`'s `text` with the robot's own tools for the agent
-/// ([`robot_entry`]) and [`PLUGIN`], which tells them whose a call is. The
-/// gateway's alone: a make's own Hermes ([`merge_config_for`]) has no work's
+/// ([`PLUGIN`]). The gateway's alone: a make's own Hermes ([`merge_config_for`]) has no work's
 /// number, so no tool would answer it.
 fn with_robot(text: &str) -> Result<String, Refused> {
     let mut parts = parts(text)?;
     add_to_list(&mut parts, "plugins", "enabled", PLUGIN)?;
-    set_child(&mut parts, "mcp_servers", ROBOT, Some(&robot_entry()))?;
+    without_server(&mut parts, OLD_ROBOT)?;
+    let unlimited = [
+        "tools:".to_owned(),
+        "  concurrent_batch: 0".to_owned(),
+        "  sequential_call: 0".to_owned(),
+    ];
+    set_child(&mut parts, "timeouts", "tools", Some(&unlimited))?;
     // Each tool is shown to the model as itself: left alone, Hermes keeps a
-    // server's tools back for the model to search for first.
+    // plugin's tools back for the model to search for first.
     let shown = [
         "tool_search:".to_owned(),
         format!("  enabled: {}", quoted("off")),
     ];
     set_child(&mut parts, "tools", "tool_search", Some(&shown))?;
     Ok(whole(&parts))
-}
-
-/// The server of the robot's tools (`pai.agent_tools`, in the SDK
-/// lamp-update puts on the lamp), which Hermes starts once for all its work.
-fn robot_entry() -> Vec<String> {
-    vec![
-        format!("{ROBOT}:"),
-        format!("  command: {}", quoted("/usr/bin/python3")),
-        "  args:".to_owned(),
-        format!("  - {}", quoted("-m")),
-        format!("  - {}", quoted("pai.agent_tools")),
-        "  env:".to_owned(),
-        format!(
-            "    PYTHONPATH: {}",
-            quoted(crate::skill_task::SDK_PYTHONPATH)
-        ),
-        // Hermes applies this to the entire robot server. Its MCP loop
-        // still accepts interrupts. Only the run owner can tell a tool
-        // stuck in silence from one waiting for a person (0.312).
-        "  timeout: .inf".to_owned(),
-    ]
 }
 
 /// What `mcp_servers` is in the file, for the lamp's entry.
@@ -937,18 +921,25 @@ fn merge_mcp_servers(parts: &mut Vec<Part>, agent_services: bool) -> Result<(), 
             let entry = mcp_entry();
             set_child(parts, "mcp_servers", MCP_NAME, Some(&entry[..]))
         }
-        (Servers::Block { holds_ours: true }, false) => {
-            set_child(parts, "mcp_servers", MCP_NAME, None)?;
-            parts.retain(|part| {
-                part.key.as_deref() != Some("mcp_servers")
-                    || part.lines[1..]
-                        .iter()
-                        .any(|line| !is_blank_or_comment(line))
-            });
-            Ok(())
-        }
+        (Servers::Block { holds_ours: true }, false) => without_server(parts, MCP_NAME),
         _ => Ok(()),
     }
+}
+
+/// A server of ours taken out of a block `mcp_servers`, and the key with it
+/// when nothing else is left there. Any other shape holds none of ours.
+fn without_server(parts: &mut Vec<Part>, name: &str) -> Result<(), Refused> {
+    if !matches!(servers(parts), Servers::Block { .. }) {
+        return Ok(());
+    }
+    set_child(parts, "mcp_servers", name, None)?;
+    parts.retain(|part| {
+        part.key.as_deref() != Some("mcp_servers")
+            || part.lines[1..]
+                .iter()
+                .any(|line| !is_blank_or_comment(line))
+    });
+    Ok(())
 }
 
 /// The old OS's own entry ([`OLD_MCP_NAME`] running [`OLD_MCP_COMMAND`])
@@ -988,14 +979,7 @@ fn without_old_entry(parts: &mut Vec<Part>) -> Result<(), Refused> {
     if !runs_old {
         return Ok(());
     }
-    set_child(parts, "mcp_servers", OLD_MCP_NAME, None)?;
-    parts.retain(|part| {
-        part.key.as_deref() != Some("mcp_servers")
-            || part.lines[1..]
-                .iter()
-                .any(|line| !is_blank_or_comment(line))
-    });
-    Ok(())
+    without_server(parts, OLD_MCP_NAME)
 }
 
 /// `.env`'s text with [`TOKEN_ENV`] set to `token`, the [`DROPPED_KEYS`]
@@ -1631,6 +1615,28 @@ custom_providers:
         assert!(!merged.contains("enabled: true"), "{merged}");
     }
 
+    /// It said "I'll check again at 17:41" and had set that in its own list, or nowhere: nobody came back.
+    #[test]
+    fn hermes_has_no_clock_of_its_own() {
+        let ours = "  disabled_toolsets:\n  - \"cronjob\"\n";
+        for text in ["", HARNESS, "agent:\n  max_turns: 60\n"] {
+            let merged = merge_config(text, 7741).unwrap();
+            assert!(merged.contains(ours), "{merged}");
+            assert_eq!(merge_config(&merged, 7741).unwrap(), merged);
+        }
+        let theirs = "agent:\n  max_turns: 60\n  disabled_toolsets: [browser]\n";
+        let merged = merge_config(theirs, 7741).unwrap();
+        assert!(
+            merged.starts_with(
+                "agent:\n  max_turns: 60\n  disabled_toolsets:\n  - browser\n  - \"cronjob\"\n"
+            ),
+            "{merged}"
+        );
+        // One that can't be merged keeps the rest of the settings.
+        let flow = merge_config("agent: {max_turns: 60}\n", 7741).unwrap();
+        assert!(flow.contains("agent: {max_turns: 60}\n") && flow.contains("custom:lamp"));
+    }
+
     #[test]
     fn the_lamps_plugin_is_written_whole_and_switched_on() {
         let home = tempfile::tempdir().unwrap();
@@ -1650,13 +1656,15 @@ custom_providers:
         for item in [
             "  - theirs\n",
             "  - \"lamp-task\"\n",
-            "\n  robot:\n    command: \"/usr/bin/python3\"\n",
+            "\ntimeouts:\n  tools:\n    concurrent_batch: 0\n    sequential_call: 0\n",
             "\ntools:\n  tool_search:\n    enabled: \"off\"\n",
         ] {
             assert!(config.contains(item), "{config}");
         }
+        assert!(!config.contains("robot:"), "{config}");
         assert!(PLUGIN_PY.contains(pai_agent_gateway::hermes::WORK_SESSION));
-        assert!(PLUGIN_PY.contains(&format!("mcp__{ROBOT}__")));
+        let sdk = format!("SDK = {}\n", quoted(crate::skill_task::SDK_PYTHONPATH));
+        assert!(PLUGIN_PY.contains(&sdk));
     }
 
     #[test]
@@ -2045,12 +2053,21 @@ skills:
         assert_eq!(on.replace(&WEB_RULES.concat(), ""), off);
     }
 
+    /// Their tools were a server of Hermes's, which answers one call at a
+    /// time: the entry a lamp has from before goes, a person's own stay.
     #[test]
-    fn the_robot_has_no_second_deadline_while_waiting_for_the_person() {
-        let config = with_robot("mcp_servers:\n  other:\n    timeout: 60\n").unwrap();
-        assert!(config.contains("  other:\n    timeout: 60\n"));
-        assert!(config.contains("    timeout: .inf\n"));
+    fn the_robots_tools_are_no_server_and_no_call_has_a_deadline() {
+        let before = "  robot:\n    command: \"/usr/bin/python3\"\n    timeout: .inf\n";
+        let kept = "mcp_servers:\n  other:\n    timeout: 60\n";
+        let config = with_robot(&format!("{kept}{before}timeouts:\n  llm: 9\n")).unwrap();
+        assert!(
+            config.starts_with(kept) && !config.contains("robot"),
+            "{config}"
+        );
+        assert!(config.contains("timeouts:\n  llm: 9\n  tools:\n    concurrent_batch: 0\n"));
         assert_eq!(with_robot(&config).unwrap(), config);
+        let config = with_robot(&format!("mcp_servers:\n{before}")).unwrap();
+        assert!(!config.contains("mcp_servers"), "{config}");
     }
 
     #[test]

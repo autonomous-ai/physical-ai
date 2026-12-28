@@ -1,4 +1,4 @@
-# `pai-eyes`: reads the camera: faces, who, doing
+# `pai-eyes`: tracks people and activity in the camera view
 
 ## What it owns
 
@@ -33,13 +33,13 @@ one picture for one ask, is.
 | Topic | Kind | Written by |
 |---|---|---|
 | `body/joint_states` | – | `pai-body` |
-| `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `humans/bodies/tracked` | – | – |
+| `gate/senses` | kept | `pai-gate` |
+| `humans/bodies/tracked` | – | `pai-eyes` |
 | `humans/hands/wanted` | – | `pai-control` |
-| `mic2/audio` | – | `pai-sound`, `pai-voice` |
+| `mic2/audio` | – | `pai-sound` |
 | `seen/opt_in` | – | `pai-seen` |
-| `update/status` | – | – |
-| `voice/state` | – | `pai-speak`, `pai-voice` |
+| `update/status` | – | `lamp-update` |
+| `voice/state` | – | `pai-speak` |
 | `world/state` | kept | `pai-world` |
 
 From the hardware: the camera.
@@ -48,34 +48,33 @@ From the hardware: the camera.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-thought` |
-| `camera/image` | – | `pai-control`, `pai-npu`, `pai-seen` |
+| `camera/image` | – | `pai-bridge`, `pai-control`, `pai-npu`, `pai-seen` |
+| `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `eyes/light` | – | `pai-world` |
-| `eyes/near` | – | `pai-voice` |
-| `humans/bodies/tracked` | – | `pai-world` |
+| `eyes/near` | – | – |
+| `humans/bodies/tracked` | – | `pai-eyes`, `pai-world` |
 | `humans/doing_now` | – | `pai-world` |
-| `humans/faces/tracked` | – | `pai-seen`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
-| `humans/familiar` | – | `pai-voice`, `pai-world` |
+| `humans/faces/tracked` | – | `pai-light`, `pai-seen`, `pai-selftest`, `pai-skills`, `pai-world` |
+| `humans/familiar` | – | `pai-world` |
 | `humans/gestures` | – | `pai-world` |
-| `humans/hands/tracked` | – | no program |
-| `room/activity` | – | `pai-seen`, `pai-voice`, `pai-world` |
+| `humans/hands/tracked` | – | – |
+| `room/activity` | – | `pai-seen`, `pai-world` |
 | `room/presence` | – | `pai-seen`, `pai-skills`, `pai-world` |
 | `room/stood_up` | – | `pai-seen`, `pai-world` |
 
-## Asks
+## Services and actions
 
 | It answers | Asked by |
 |---|---|
 | `camera/glimpse` | `pai-control`, `pai-mind`, `pai-thought` |
-| `camera/reauthorize` | no program |
-| `camera/ring` (the design's; not seen in the code) | by the design, not seen in the code: `pai-thought` |
-| `eyes/known` | no program |
-| `eyes/photo` | no program |
-| `eyes/who` | `pai-act`, `pai-mind`, `pai-skills`, `pai-voice`; by the design, not seen in the code: `pai-cloud`; not yet: `pai-memory` |
+| `camera/reauthorize` | `pai-eyes` |
+| `eyes/known` | `pai-skills`, `pai-world` |
+| `eyes/photo` | `pai-cloud` |
+| `eyes/who` | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-memory`, `pai-mind`, `pai-skills` |
 
 | It asks | Answered by |
 |---|---|
-| `camera/reauthorize` | – |
+| `camera/reauthorize` | `pai-eyes` |
 | `npu/activity` | `pai-npu` |
 | `npu/asd` | `pai-npu` |
 | `npu/body` | `pai-npu` |
@@ -83,10 +82,10 @@ From the hardware: the camera.
 
 ## Its code and tests
 
-- **Code:** `os/crates/eyes`
+- Start in [`os/crates/eyes/src/main.rs`](../../../os/crates/eyes/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-eyes.service`
 - **Tests:** beside the code and in `os/crates/eyes/tests`
-- **Run them,** from `os/`: `cargo test --locked -p pai-eyes`
+- From `os/` run `cargo test --locked -p pai-eyes`.
 - **Scenes that check a topic it writes:** `come-back`, `first-arrival-awake`, `mind-arrives`, `seam-nobody-told`
 
 <!-- /facts -->

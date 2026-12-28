@@ -2255,6 +2255,9 @@ fn sounds_limits() -> Value {
         "clip_max_ms": u64::from(crate::sounds::CLIP_MOST_FRAMES) * 1_000
             / u64::from(crate::sounds::CLIP_RATE),
         "clip_max_bytes": crate::sounds::CLIP_MOST_BYTES,
+        // So that a computer can turn a louder clip down itself. A lamp that doesn't say them takes -30 at most.
+        "loudest_dbfs": pai_skills::wav::SOUND_LOUDEST_DBFS,
+        "peak_dbfs": pai_skills::wav::SOUND_PEAK_DBFS,
         "part_max_chars": protocol::SKILL_PART_MAX_CHARS,
         "parts_max": protocol::SOUND_PARTS_MAX,
         "clips_max": crate::sounds::CLIPS_MOST,
@@ -3613,6 +3616,8 @@ mod tests {
                 "rate_hz": 24_000,
                 "clip_max_ms": 30_000,
                 "clip_max_bytes": 1_444_140,
+                "loudest_dbfs": pai_msgs::OwnSound::DBFS,
+                "peak_dbfs": -12.0,
                 "part_max_chars": 49_152,
                 "parts_max": 64,
                 "clips_max": 64,

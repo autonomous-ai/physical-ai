@@ -257,12 +257,37 @@ muted keep their own faces.
 | Glad (energy 0.40) | 1.06 | 4.9 s | a little sooner |
 | Lively (energy 0.70) | 1.25 | 4.2 s | sooner |
 
-**The feeling colours its words** (the PM's 23:49 on #12464, 23 Dec: joy
-couldn't be seen while it answered). The speaking face takes the colour of
-what it feels, `self.mood.felt` (`ring_face::speaking`), eased in over about a second even in the middle
-of an answer: from a cool white to an amber with the feeling's warmth. It follows
-the voice as before. Joy keeps more light between the words, sorrow less, and
-the loudest word reaches the colour's full glow with any feeling.
+**The ring moves with the feeling while the lamp speaks.** The first frame
+with both speech and a held feeling starts a gesture. It draws the energy,
+warmth and direction in `self.mood.felt` from `world/state`. Intermediate
+positions blend the drawings. The familiar poses look like this.
+
+| Feeling | First two seconds |
+|---|---|
+| Curious | A mint point looks up, pauses and looks back. |
+| Happy, excited, amused or playful | A golden smile lifts at the corners. |
+| Surprised | Two sides open out into a white O. |
+| Scared | A coral point recoils across the lower part of the ring. |
+| Shy | Two pink cheeks blush and tuck in. |
+| Sad | A blue arch sinks down behind a tear. |
+| Sleepy | A warm eyelid closes from above. |
+| Confused | Unequal violet arcs rock from side to side. |
+
+Each syllable lifts the drawing. It is as bright as the words it opens, which
+no level of the light changes; a light the lamp turned down dims both, and the
+night's limit holds for both. A feeling mostly arrives after the first word: it
+comes over the plain voice with the ease of a light that wakes (170 ms). The gesture settles
+from 2.25 to 3.25 seconds into motion on the lamp's breath. The breath carries
+a cold recoil low and opens a sudden intake wide, including at rest on a
+feeling light. Repeated readings of the same dials leave the gesture running.
+A change of dials or a new speaking turn starts it again. Without a held
+feeling the voice keeps its ordinary slow two-lobed turn.
+
+The gesture needs no light request. It cannot start, choose or extend a
+feeling. Speech with a feeling and resting frames share the flash bound.
+The worker still gives button warnings and the unplug picture priority.
+Privacy still goes through its own gate and writer. The recoil moves a small
+patch of mixed colour. The slide and reset use red alone across the ring.
 
 **A light the lamp turned down dims its words** (the PM's 04:46 on #12464, 24 Dec: it said it would dim, and the light
 stayed full). While a light `pai-act` asked for holds and is off, at level 1 or under the person's own level, the

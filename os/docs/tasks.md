@@ -12,6 +12,13 @@ restart. It starts no work without `--enable` and a fresh trusted confirmation.
 The lamp's existing Voice, Actions, deployment and account configuration are
 unchanged by this crate.
 
+## When the agent needs your reply
+
+An agent the lamp starts on your computer can ask a question through the lamp.
+If it asks which folder to use, tell the lamp. Your answer goes back to the same
+agent once. You can also stop the job. A prompt that needs a click or a key on
+the computer still waits there. See [the handover](contract/0.485.md).
+
 ## Instructions for an installed robot (#10751)
 
 Hermes and OpenClaw read the installed `/etc/pai/ROBOT.md` text in the
@@ -3489,7 +3496,10 @@ forwarded on the lamp").
   WARNING`: at `INFO` Hermes's `agent.log` holds how each turn's words
   begin. And `auxiliary.title_generation: {enabled: false}`: Hermes names
   each new session by one more ask of the model, and writes the name late,
-  which brings a session already deleted back. A `memory:`, `auxiliary:` or
+  which brings a session already deleted back. And `cronjob` in
+  `agent.disabled_toolsets`, what a person disabled kept: a time belongs to
+  `pai-schedule`. What an agent set for later in its own list nobody else
+  saw, and its answer had no way back to whoever asked. A `memory:`, `auxiliary:` or
   `logging:` that can't be merged is left as it is,
   and said in the journal.
 - `.env`: one `PAI_HERMES_TOKEN=<token>` line, the forwarder's local
@@ -3617,6 +3627,10 @@ them) (`crates/tasks/src/openclaw_config.rs`):
     copy, and the background review that learns skills is off too
     (`tools/self-learning.md`: denying `skill_workshop` opts the agent
     out). Skills it learned before stay where they are;
+  - `tools.deny`: `automations` added (`cron` is another name of it),
+    OpenClaw's own scheduled jobs: a time belongs to `pai-schedule`. Every
+    agent, also one on a person's computer, is told with the work that it
+    does it once and now, and that a later part is the lamp's;
   - `tools.deny`: `ask_user`, `secrets` and `suggest_task` added (#7906),
     a person's own entries kept, matched without regard to case as
     OpenClaw does. These are the tools that, when the model calls them,
@@ -10740,6 +10754,15 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
   is in `tasks/read` (`{store_id, id}`; `pai-mind` alone), by the same rules,
   with `cut` when the agent wrote more than the 16 KiB kept of an answer. The
   talk reads it before it tells a long result, and when somebody asks for all of it.
+- **A step in progress** stays with the tracker. When asked how far a job has got,
+  the talk uses the result's own permission check. It asks `tasks/read` with
+  `{store_id, id, step_for}`, naming the job's audience ([0.514](contract/0.514.md)). This returns the working agent's
+  last line (up to 160 characters) and when the tracker saw that line. A poll
+  with no line cannot make it newer. The talk quotes it as untrusted data.
+  The ordinary read, shared topics and unsolicited announcements carry no step.
+- **When it ended** comes from `tasks/status.settled` while the entry is present.
+  The store, task and outcome must match. This dates the observed end. The time
+  a person asked for a job cannot date its end.
 - **`why`** (contract 0.261) is the dispatch's `code` for work that failed
   before its agent had it, which has no `note`: `folder_missing`,
   `busy`. What is refused at `prepare` never becomes work: its code goes to whoever asked.

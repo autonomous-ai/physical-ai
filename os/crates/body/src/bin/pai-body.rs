@@ -2007,7 +2007,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // Whether `pai-act` is there to choose what the lamp does (`act/now`, contract 0.119).
     let mut act_in = pai_bus::Bus::from_environment().ok().map(|bus| {
         let on_scene = scene.as_ref().map(|scene| scene.bus(bus.clone()));
-        pai_body::act_in::ActIn::on(bus, on_scene)
+        pai_ipc::act_in::ActIn::on(bus, on_scene)
     });
     // Open again after that sleep, told once: it stands at once.
     let woken = std::cell::Cell::new(false);

@@ -1818,6 +1818,7 @@ impl Ticket {
             LineSource::Exact => (LineBy::Skill, Some(self.skill.clone())),
         };
         Some(SaidLine {
+            private_read: false,
             text,
             by,
             source,
@@ -8002,6 +8003,7 @@ mod tests {
                 LineSource::Exact
             ),
             Some(SaidLine {
+                private_read: false,
                 text: "Build passed.".into(),
                 by: LineBy::Computer,
                 source: LineSource::Exact,

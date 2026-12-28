@@ -185,6 +185,8 @@ pub fn permits(bus: &Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
 #[derive(Default)]
 pub struct Permit {
     until: Option<Instant>,
+    /// Somebody sent the lamp to sleep, by the gate's word, and until when that word holds.
+    sent_to_sleep: Option<Instant>,
 }
 
 impl Permit {
@@ -198,10 +200,21 @@ impl Permit {
             }
             _ => Duration::ZERO,
         };
-        let open = word
-            .parse::<pai_msgs::GateSenses>()
-            .is_ok_and(|senses| senses.check().is_ok() && senses.open);
-        self.until = open.then(|| now + pai_msgs::GateSenses::LASTS.saturating_sub(waited));
+        let senses = word.parse::<pai_msgs::GateSenses>().ok();
+        let senses = senses.filter(|senses| senses.check().is_ok());
+        let until = now + pai_msgs::GateSenses::LASTS.saturating_sub(waited);
+        self.until = (senses.as_ref())
+            .is_some_and(|senses| senses.open)
+            .then_some(until);
+        let asleep = |senses: &pai_msgs::GateSenses| {
+            !senses.open && senses.why.as_deref() == Some(pai_msgs::GateSenses::PUT_TO_SLEEP)
+        };
+        self.sent_to_sleep = senses.as_ref().is_some_and(asleep).then_some(until);
+    }
+
+    /// Whether it sleeps because somebody told it to: not for the slide or a mute.
+    pub fn sent_to_sleep(&self, now: Instant) -> bool {
+        self.sent_to_sleep.is_some_and(|until| now < until)
     }
 
     pub fn open(&self, now: Instant) -> bool {

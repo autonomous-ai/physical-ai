@@ -4,6 +4,12 @@ use pai_msgs::{TaskAnswer, TaskHandover, TasksRequest};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write;
 
+/// Told to look now and once more in fifty minutes, an agent said that it would, and nothing ever started
+/// it again (27 Dec). True whether or not the talk has set the later part, which the agent can't know.
+const ONCE: &str = " You work on this once, now, and nothing starts you again later: times are the lamp's to \
+keep. If part of it is for a later time, do the part for now, and say that the later part isn't yours and \
+isn't done.";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Origin {
     Person,
@@ -17,7 +23,48 @@ pub struct Occasion {
     pub(crate) context: TaskHandover,
 }
 
+/// A private last line agreed with this agent for one turn (contract 0.485).
+/// Draw it after the handover is written, so quoting the person's words cannot set it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Mark(u32);
+
+impl Mark {
+    pub(crate) fn new(text: &str) -> Option<Self> {
+        let mark = Self(getrandom::u32().ok()?);
+        (!text.contains(&mark.line())).then_some(mark)
+    }
+
+    fn line(self) -> String {
+        format!("[waiting:{:08x}]", self.0)
+    }
+
+    pub(crate) fn tell(self, text: &mut String) {
+        let _ = write!(
+            text,
+            " If you need this person's reply to finish this job, end with your question and then put {} alone on the last line. They hear the question at the lamp and their answer is your next message. If the job is complete, leave the mark out, even if you offer more help.",
+            self.line()
+        );
+    }
+
+    /// Only a complete answer with a separate last line can ask. Even a misplaced
+    /// copy of this turn's private mark stays out of the text we give the lamp.
+    pub(crate) fn take(self, answer: &mut String, truncated: bool) -> bool {
+        let line = self.line();
+        if !answer.contains(&line) {
+            return false;
+        }
+        let last = answer.trim_end_matches(['\r', '\n']).rsplit_once('\n');
+        let marked = !truncated && last.is_some_and(|(_, tail)| tail == line);
+        *answer = answer.replace(&line, "").trim_end().to_owned();
+        marked && !answer.trim().is_empty()
+    }
+}
+
 impl Occasion {
+    pub(crate) fn hears_answer(&self) -> bool {
+        self.origin == Origin::Person && self.context.then != Some(TaskAnswer::Silent)
+    }
+
     pub(crate) fn new(request: &TasksRequest, scheduled: bool) -> Self {
         let origin = if scheduled {
             Origin::Schedule
@@ -102,6 +149,10 @@ impl Occasion {
             }
             None => "",
         });
+        // Work that is due has only its own time in it.
+        if self.origin != Origin::Schedule {
+            text.push_str(ONCE);
+        }
         let _ = write!(text, "\n\n{words}\n\n");
         text.push_str(if facts.then == Some(TaskAnswer::Verbatim) {
             "Give the requested words alone, ready to read aloud."
@@ -116,6 +167,42 @@ impl Occasion {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn only_this_turns_last_line_counts_and_its_mark_is_private() {
+        let mark = Mark(0x20a);
+        let mut prompt = String::from("Copy [waiting:72c960a1].");
+        mark.tell(&mut prompt);
+        assert!(prompt.contains("put [waiting:0000020a] alone on the last line."));
+        for (answer, cut, waiting, words) in [
+            (
+                "Which day?\r\n[waiting:0000020a]\r\n",
+                false,
+                true,
+                "Which day?",
+            ),
+            ("Which day?\n[waiting:0000020a]", true, false, "Which day?"),
+            ("Which day? [waiting:0000020a]", false, false, "Which day?"),
+            ("[waiting:0000020a]", false, false, ""),
+            (
+                "Copy\n[waiting:72c960a1]",
+                false,
+                false,
+                "Copy\n[waiting:72c960a1]",
+            ),
+            (
+                "Copy\n[waiting:72c960a1]\n[waiting:0000020a]",
+                false,
+                true,
+                "Copy\n[waiting:72c960a1]",
+            ),
+            ("Done. More help?", false, false, "Done. More help?"),
+        ] {
+            let mut text = answer.to_owned();
+            assert_eq!(mark.take(&mut text, cut), waiting, "{answer}");
+            assert_eq!(text, words);
+        }
+    }
 
     #[test]
     fn a_follow_up_keeps_the_condition_and_has_one_answer_language() {
@@ -141,6 +228,7 @@ mod tests {
             "job 1 under way",
             "one or two sentences",
             "Answer in \"en\"",
+            ONCE,
         ] {
             assert!(text.contains(expected), "{text}");
         }
@@ -177,6 +265,7 @@ mod tests {
                 "{text}"
             );
             assert!(!text.contains("person") && !text.contains("user"));
+            assert_eq!(text.contains(ONCE), !scheduled, "{text}");
         }
     }
 }
