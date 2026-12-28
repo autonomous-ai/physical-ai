@@ -471,6 +471,11 @@ pub enum To {
 }
 
 impl To {
+    /// What the question may be answered with.
+    const WORDS: [&str; 10] = [
+        "lamp", "person", "phone", "self", "pet", "radio", "nobody", "stop", "wait", "own",
+    ];
+
     /// Keep the judge's answer beside the call, without changing what opens one.
     pub(crate) fn said_to(self) -> Option<pai_msgs::SaidTo> {
         use pai_msgs::SaidTo;
@@ -741,13 +746,17 @@ fn asked_in(question: &str, heard: &Heard) -> Ask {
     Ask::line(&question, &format!("{text}\n{sound}"), Vec::new()).of("who a line is for", A_WORD)
 }
 
-/// The first word of `text`, once it is whole: something follows it, or the answer is `over`.
-fn first_word(text: &str, over: bool) -> Option<&str> {
+/// The first word of `text`, once it is whole: something follows it, the answer is `over`, or it is one of those `asked` for,
+/// none of which begins another.
+fn first_word<'a>(text: &'a str, over: bool, asked: &[&str]) -> Option<&'a str> {
     let text = text.trim_start_matches(|c: char| !c.is_alphabetic());
     let end = text.find(|c: char| !c.is_alphabetic());
     match end {
         Some(end) => Some(&text[..end]),
-        None => (over && !text.is_empty()).then_some(text),
+        None => {
+            let whole = over || asked.iter().any(|word| word.eq_ignore_ascii_case(text));
+            (whole && !text.is_empty()).then_some(text)
+        }
     }
 }
 
@@ -758,7 +767,7 @@ pub async fn ask(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
 
 /// The same, in the words of `question`.
 pub async fn ask_in(question: &str, model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
-    let word = one_word(model, asked_in(question, heard)).await?;
+    let word = one_of(model.ask(asked_in(question, heard)), &To::WORDS).await?;
     To::of(&word)
         .filter(|to| match to {
             To::Own => heard.stop_while_speaking(),
@@ -783,7 +792,7 @@ pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> bool {
         quoted(&heard.words),
         quoted(&heard.words[range])
     );
-    one_word(
+    yes_or_no(
         model,
         Ask::line(question, &words, Vec::new()).of("whether a word is its name", A_WORD),
     )
@@ -808,7 +817,7 @@ pub async fn own_words(model: &dyn Model, heard: &Heard) -> bool {
         quoted(own),
         quoted(&heard.words)
     );
-    one_word(
+    yes_or_no(
         model,
         Ask::line(OWN_WORDS.trim_end(), &words, Vec::new()).of("whether words are its own", A_WORD),
     )
@@ -835,7 +844,7 @@ pub async fn answers_it(model: &dyn Model, heard: &Heard) -> bool {
         quoted(&waits.asked)
     );
     let ask = Ask::line(ANSWERS.trim_end(), &words, Vec::new());
-    one_word(model, ask.of("whether it was answered", A_WORD))
+    yes_or_no(model, ask.of("whether it was answered", A_WORD))
         .await
         .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
 }
@@ -900,6 +909,10 @@ pub enum AtPause {
     SaySomething,
 }
 
+/// What [`finished`] may be answered with, at first and once the model has said "middle".
+const AT_FIRST: [&str; 3] = ["done", "middle", "another"];
+const LATER: [&str; 3] = ["done", "wait", "ask"];
+
 /// Asks, of a line whose speaker has said no word for `quiet`, whether to answer it now: they have finished, or have
 /// been silent for so long in the middle of it that the lamp says something. Which of the two, the talk sees by the words.
 /// `at_first`: the question while the model hasn't said yet that they are in the middle of it. `waited`: how long it had
@@ -917,7 +930,8 @@ pub async fn finished(
     let question = if first { at_first } else { AT_A_LONGER_PAUSE };
     let ask =
         Ask::line(question.trim_end(), &told, Vec::new()).of("whether they have finished", A_WORD);
-    let word = first_word_of(model.ask_telling(ask, taken)).await?;
+    let words = if first { AT_FIRST } else { LATER };
+    let word = one_of(model.ask_telling(ask, taken), &words).await?;
     match word.to_ascii_lowercase().as_str() {
         "done" => Ok(AtPause::Finished),
         "middle" if first => Ok(AtPause::Middle),
@@ -1036,19 +1050,30 @@ pub(crate) async fn one_word(model: &dyn Model, ask: Ask) -> Result<String, NoAn
     first_word_of(model.ask(ask)).await
 }
 
+/// The same, of a question that is answered with yes or no.
+async fn yes_or_no(model: &dyn Model, ask: Ask) -> Result<String, NoAnswer> {
+    one_of(model.ask(ask), &["yes", "no"]).await
+}
+
 /// The same, of an ask already with the model.
-pub(crate) async fn first_word_of(mut pieces: mpsc::Receiver<Piece>) -> Result<String, NoAnswer> {
+pub(crate) async fn first_word_of(pieces: mpsc::Receiver<Piece>) -> Result<String, NoAnswer> {
+    one_of(pieces, &[]).await
+}
+
+/// The same, of a question that is answered with one of these `words`: said, it is the answer. The end of the stream
+/// brings nothing more, and somebody waits for the lamp meanwhile.
+async fn one_of(mut pieces: mpsc::Receiver<Piece>, words: &[&str]) -> Result<String, NoAnswer> {
     let mut text = String::new();
     while let Some(piece) = pieces.recv().await {
         match piece {
             Piece::Text(more) => {
                 text.push_str(&more);
-                if let Some(word) = first_word(&text, false) {
+                if let Some(word) = first_word(&text, false, words) {
                     return Ok(word.to_owned());
                 }
             }
             Piece::Done => {
-                return match first_word(&text, true) {
+                return match first_word(&text, true, words) {
                     Some(word) => Ok(word.to_owned()),
                     None => Err(NoAnswer(NoAnswer::NOTHING_WRITTEN.into())),
                 };
@@ -2011,6 +2036,24 @@ mod tests {
         // Said as soon as it is whole: an answer that never ends after it is not waited for.
         let hangs = Turn::says(&["lamp", "\n"]).ending(End::Hang);
         assert_eq!(answered(hangs).await, Ok(To::Lamp));
+        // One of the words it was asked for is whole by itself, before its stream is at its end.
+        let hangs = Turn::says(&["per", "son"]).ending(End::Hang);
+        assert_eq!(answered(hangs).await, Ok(To::Person));
+    }
+
+    /// Else the shorter one would be taken for the answer while the longer is still being written.
+    #[test]
+    fn no_answer_begins_another() {
+        for words in [&To::WORDS[..], &AT_FIRST, &LATER] {
+            for (at, word) in words.iter().enumerate() {
+                let others = words.iter().enumerate().filter(|(other, _)| *other != at);
+                assert!(
+                    !others.into_iter().any(|(_, other)| other.starts_with(word)),
+                    "{word}"
+                );
+            }
+        }
+        assert!(To::WORDS.iter().all(|word| To::of(word).is_some()));
     }
 
     /// Only a line that sounded like a stop can be one by the model's word.
@@ -2190,6 +2233,12 @@ mod tests {
             assert_eq!(asked.words, told(&logo()) + silence);
             assert!(asked.tools.is_empty());
         }
+        // Its word is the answer, though the end of its stream never comes.
+        let model = Scripted::new(vec![Turn::says(&["done"]).ending(End::Hang)]);
+        let taken: Taken = Arc::new(|_: &str| {});
+        let heard = logo();
+        let said = finished(&*model, AT_A_PAUSE, &heard, first, quiet(None), taken);
+        assert_eq!(said.await, Ok(AtPause::Finished));
     }
 
     #[tokio::test]

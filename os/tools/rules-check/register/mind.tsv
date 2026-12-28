@@ -20,7 +20,10 @@ mind/care.rs don't say it or any number.	safety	the safety read's own words for 
 mind/care.rs never end the conversation;	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809
 mind/care.rs never promise or mention secrecy;	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809
 mind/care.rs never say you are calling or telling anyone;	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809
+mind/for_me.rs AT_FIRST	plumbing	The answers at_a_pause.md asks the model for: one of them is taken as soon as it is written, not once the stream has ended. The model decides which.
+mind/for_me.rs LATER	plumbing	The same for at_a_longer_pause.md.
 mind/for_me.rs OR_NOBODY	plumbing	wording: two sentences of the judge's question, said otherwise once the ears have told how sure they are that a person spoke, so that "nobody" is an answer too; the model decides
+mind/for_me.rs To::WORDS	plumbing	The same for the judge's question; To::of reads each of them.
 mind/held.rs ASKED_KEPT	plumbing	how many answered lines are kept, to look one up by its id when the voice says nobody heard its answer
 mind/held.rs OFFERS_KEPT	plumbing	how many lines offered to an app, and lines one took, are kept, to look one up by its id
 mind/held.rs PICTURED_KEPT	plumbing	How many lines with a picture before their answer are remembered: as many lines as world/state keeps. The oldest goes first, and is then told as plain words.

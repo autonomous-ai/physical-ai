@@ -247,7 +247,8 @@ From the line's start to its verdict:
 - **A near hearing and the words**: with the line's words, which the voice
   waits for before it answers any line, so it costs an answer no time.
 - **`for_me`**: the words, then the model's one word, plus at most 10 ms. Each answer's time is
-  in the journal ("asked, 310 ms"). Not measured on a lamp yet.
+  in the journal ("asked, 310 ms"). A word its question allows is the answer as soon as it is written. Until 29 Dec the end
+  of the answer's stream was waited for too: 78 ms in the middle at a pause, of 450 lines for the lamp (28 Dec).
 - **A stop or a pause whose word is named**: as soon as `stop/heard` is read, plus at most 10 ms: 11
   to 24 ms from the hearing to the verdict on a Mac. By the words, as
   soon as the final `hearing/line` is.
