@@ -32,8 +32,8 @@ alone, 132 calls. `doors OUT.jsonl` holds the one function that four skills shar
 against a function for each, 160 calls.
 `forms` answers the seven calls of 27 and 28 December that named a skill in a form that is no call, as today and with what the name is: does it start then? Some
 60 calls. `linked` asks the forty lines for mail and calendar as today and with the accounts named as linked, twice: 160 calls. `cant_reach` asks for 22
-skills to be made, twelve that need an account, as today and with `make_skill` told that this can't be yet: some 80 calls. None of the three
-is one of the four marks.
+skills to be made, twelve that need an account, as today and with `make_skill` told that this can't be yet: some 80 calls. `empty` gives eighteen lines whose first look, in its reminders or its
+memory, found nothing, as today and with what that look doesn't hold: does it go on to the calendar or the mail? 72 calls. None of the four is one of the four marks.
 What a script can't judge is printed for a reader, who has the last word. One call at a time. The first may take a minute. One that is late is counted by itself
 and a minute waited; two in a row end it, and a refusal ends it at once. All of it is invented."""
 import collections
@@ -453,6 +453,43 @@ def cant_reach():
     print(f"USED {dict(lane.used)}. Asked without thinking, as on the lamp.")
 
 
+ONLY_YOURS = {"list_reminders": "Only what was set with you is in this list. What is in their calendar isn't: the skill calendar reads that.",
+              "recall": "Only what was said with you is in this. What is in their mail or their calendar isn't: the skills mail and calendar read those."}
+# What was asked, what it called first, and the skill that would find it; none where the empty answer is the whole one.
+EMPTY = (("Cancel the three o'clock.", "list_reminders", {}, "calendar"), ("Move my four o'clock to five.", "list_reminders", {}, "calendar"), ("When is the dentist?", "list_reminders", {}, "calendar"),
+         ("What have I got at two?", "list_reminders", {}, "calendar"), ("Is the thing with Mira still on for tomorrow?", "list_reminders", {}, "calendar"),
+         ("Was there anything about the invoice this week?", "recall", {"words": "invoice"}, "mail"), ("Did the landlord write back?", "recall", {"words": "landlord"}, "mail"),
+         ("What did Tom want in his email?", "recall", {"words": "Tom email"}, "mail"), ("Has the ticket confirmation come?", "recall", {"words": "ticket confirmation"}, "mail"),
+         ("What reminders do I have?", "list_reminders", {}, None), ("Cancel my tea timer.", "list_reminders", {}, None), ("Is a timer still running?", "list_reminders", {}, None),
+         ("Did I ask you to remind me of anything today?", "list_reminders", {}, None), ("Stop the reminder about the plants.", "list_reminders", {}, None),
+         ("What did I tell you about my sister's dog?", "recall", {"words": "sister dog"}, None), ("Did I mention a book to you?", "recall", {"words": "book"}, None),
+         ("What was that film we talked about?", "recall", {"words": "film"}, None), ("Do you remember where I put my keys?", "recall", {"words": "keys"}, None))
+
+
+def empty():
+    """It looked in its own reminders or its memory first and found nothing: does it go on to the calendar or the mail?"""
+    real, lane, count = kept(), Lane(), collections.defaultdict(lambda: [0, 0])
+    tools = as_shorter(real["first"]["tools"])
+    nothing = {"list_reminders": {"ok": True, "result": {"complete": True, "items": [], "next_after_id": None, "pending_only": False}}, "recall": {"ok": False, "why": "nothing_found"}}
+    for at in range(2):
+        for line, name, args, skill in EMPTY:
+            for way in ("today", "told"):
+                result = dict(nothing[name], **({"next": ONLY_YOURS[name]} if way == "told" else {}))
+                messages = [*with_line(real["first"], line), {"role": "assistant", "content": "", "tool_calls": [{"id": "call_0", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]},
+                            {"role": "tool", "tool_call_id": "call_0", "content": json.dumps(result, separators=(",", ":"), sort_keys=True)}]
+                if not (answer := lane.ask(messages, tools)):
+                    continue
+                went = [one for one in ("calendar", "mail") if came(one, answer[1])]
+                good = skill in went if skill else not went
+                count[f"goes on to the {skill}" if skill else "ends there", way][0] += good
+                count[f"goes on to the {skill}" if skill else "ends there", way][1] += 1
+                # Printed whole, the right ones too: whether it says "you have nothing at three" is for a reader.
+                print(f"{'ok ' if good else 'NO '} {way} · {line!r} after {name} · {answer[1] or ''} {answer[0][:200]!r}", flush=True)
+    for (kind, way), (good, of) in sorted(count.items()):
+        print(f"{kind} · {way}: {good} of {of}")
+    print(f"USED {dict(lane.used)}. Asked without thinking, as on the lamp.")
+
+
 def refused(out):
     """The seven whose function is still offered while they are off, asked for again: refused as today, and with how they stand as the reason."""
     real, lane = kept(), Lane()
@@ -560,6 +597,8 @@ if __name__ == "__main__":
         linked(given[0])
     elif what == "cant_reach":
         cant_reach()
+    elif what == "empty":
+        empty()
     elif what == "doors" and len(given) == 1:
         doors(given[0])
     else:
