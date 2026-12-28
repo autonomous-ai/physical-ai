@@ -57,14 +57,21 @@ pub fn list(
     Some(all.into_iter().map(|(_, one)| one).collect())
 }
 
-/// How many of the room's wishes hold (`memory/rules`), and when one of them next ends by the clock alone;
-/// none when the store couldn't read them. The rest of that topic is for released programs, and says nothing.
+/// How many of the room's wishes hold and whether anybody's keeps the body from starting at a noise
+/// (`memory/rules`), and when one of them next ends by the clock alone; none when the store couldn't read
+/// them. The rest of that topic is for released programs, and says nothing.
 pub(crate) fn rules(
     store: &mut (impl Memory + ?Sized),
     now_unix_ms: u64,
 ) -> Option<(pai_msgs::Rules, Option<u64>)> {
     let all = kept(store, None, now_unix_ms, Asked::for_others)?;
-    let ends = all.iter().filter_map(|(_, one)| one.until_unix_ms).min();
+    let mut still = Vec::new();
+    for scope in scopes(store, now_unix_ms)? {
+        let theirs = kept_in(store, &scope, now_unix_ms, Asked::for_others)?;
+        still.extend(theirs.into_iter().filter(|(_, one)| one.no_start));
+    }
+    let ends = all.iter().chain(&still);
+    let ends = ends.filter_map(|(_, one)| one.until_unix_ms).min();
     let rules = pai_msgs::Rules {
         person: Person::EVERYONE.to_owned(),
         quiet: false,
@@ -73,6 +80,7 @@ pub(crate) fn rules(
         hello: pai_msgs::Unprompted::default(),
         news: pai_msgs::Unprompted::default(),
         keep_light_on: false,
+        no_start: !still.is_empty(),
     };
     Some((rules, ends))
 }
@@ -147,6 +155,16 @@ fn name_of(owner: Option<&crate::told::Owner>) -> Option<&str> {
 /// Whose the owner's lines are, on every page.
 const OWNER: &str = "the person you live with";
 
+/// Everybody's lists there are, the room's among them.
+fn scopes(store: &mut (impl Memory + ?Sized), now_unix_ms: u64) -> Option<Vec<String>> {
+    let status = store.answer(br#"{"op":"status"}"#, now_unix_ms);
+    let status: Value = serde_json::from_str(&status.line).ok()?;
+    let people = status["people"].as_array()?.iter();
+    let scopes = people.filter_map(|one| one["person"].as_str());
+    let scopes = scopes.filter(|scope| Person::is_rules(scope));
+    Some(scopes.map(str::to_owned).collect())
+}
+
 /// The page of everybody's, for a moment with nobody there (contract 0.263): each line with whose it is,
 /// the owner's without their name as on [`page`], and the others' by the name the eyes have for them.
 /// What is between the lamp and one of them stands there without its words.
@@ -157,13 +175,10 @@ pub fn page_of_all(
     names: &crate::told::Names,
     now_unix_ms: u64,
 ) -> Option<Answer> {
-    let status = store.answer(br#"{"op":"status"}"#, now_unix_ms);
-    let status: Value = serde_json::from_str(&status.line).ok()?;
-    let people = status["people"].as_array()?.iter();
-    let scopes = people.filter_map(|one| one["person"].as_str());
+    let scopes = scopes(store, now_unix_ms)?;
     let own = owner.map(owners_ids).unwrap_or_default();
     let mut lines = Vec::new();
-    for rules in scopes.filter(|scope| Person::is_rules(scope)) {
+    for rules in &scopes {
         let id = rules.replacen("r-", "p-", 1);
         let whose: &str = match names.get(&id) {
             _ if own.contains(&id) => OWNER,

@@ -28469,6 +28469,30 @@ async fn a_secret_is_kept_as_one() {
     }
 }
 
+/// That the body isn't to start at noises is kept as the talk says it, with its end.
+#[tokio::test]
+async fn not_to_start_at_noises_is_kept_as_that() {
+    for (no_start, kept) in [
+        (json!(true), true),
+        (json!(false), false),
+        (json!(null), false),
+    ] {
+        let args = json!({"text": "I don't start at noises.", "no_start_at_noises": no_start});
+        let (mind, _, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(acts::FROM_NOW_ON, args),
+                Turn::says(&["Okay."]),
+            ],
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9}))),
+        );
+        hear(&mind, from("7", "don't jump when something bangs")).await;
+        let keep: pai_msgs::memory_asked::Keep =
+            serde_json::from_value(stage.asked()[0].2.clone()).unwrap();
+        assert_eq!(keep.check(), Ok(()));
+        assert_eq!(keep.no_start, kept);
+    }
+}
+
 /// What changes of a wish is that wish, in the old one's place, and a secret still: the talk says so of a
 /// correction by the number on their own list. Without that number it is kept as any fact, with no mark.
 #[tokio::test]

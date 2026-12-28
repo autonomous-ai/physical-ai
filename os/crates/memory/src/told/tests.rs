@@ -665,6 +665,22 @@ fn the_rooms_wish_is_on_the_thinkings_page_for_as_long_as_it_holds() {
     lamp.ask(crate::asked::take_back(&back).unwrap());
     assert_eq!(page(&mut lamp, NOW), "");
 
+    // Not to start at noises holds for the body whoever asked it, a guest too, and ends with the wish.
+    let still = |lamp: &mut Lamp, at| {
+        lamp.tell(at);
+        let said: Rules = serde_json::from_value(lamp.said(Rules::TOPIC).unwrap().1).unwrap();
+        said.no_start
+    };
+    assert!(!still(&mut lamp, NOW));
+    let quiet_end = NOW + 30_000;
+    let keep = Keep::of(Some(PERSON), NOW, "I don't start at noises.").unwrap();
+    let keep = keep.until(Some(quiet_end)).no_start(true);
+    let keep = serde_json::to_value(keep).unwrap();
+    lamp.ask(crate::asked::keep(&keep).unwrap());
+    assert!(still(&mut lamp, NOW));
+    assert!(lamp.told.to_tell(&lamp.pages, quiet_end));
+    assert!(!still(&mut lamp, quiet_end));
+
     // For a time: past its end memory looks again by itself.
     let end = NOW + 60_000;
     wish(&mut lamp, None, Some(end));
