@@ -26,41 +26,44 @@ jobs:
         run: cargo build --locked --release -p pai-services --example stand_in
       - name: the unit, the drop-in and the bus
         run: |
-          set -eux
+          set -eu
           sudo useradd --system --user-group --no-create-home pai
           sudo install -D -m 0755 os/target/release/examples/stand_in /usr/local/lib/pai-stand-in/stand_in
           sudo install -m 0644 os/deploy/product/pai-services.service /etc/systemd/system/
           sudo install -D -m 0644 os/deploy/product/pai.conf /etc/tmpfiles.d/pai.conf
           sudo systemd-tmpfiles --create /etc/tmpfiles.d/pai.conf || true
-          ls -ld /run/pai-bus /run/pai-bus/ || true
           sudo mkdir -p /var/lib/pai-setup /etc/pai/setup /etc/pai/voice /run/systemd/system/pai-services.service.d
           sudo touch /var/lib/pai-setup/done
-          echo '{}' | sudo tee /etc/pai/setup/backend.json /etc/pai/voice/credential
+          echo '{}' | sudo tee /etc/pai/setup/backend.json /etc/pai/voice/credential >/dev/null
           printf '[Service]\nExecStart=\nExecStart=/usr/local/lib/pai-stand-in/stand_in --store /run/pai-services/invented --run /run/pai-services\n' \
             | sudo tee /run/systemd/system/pai-services.service.d/invented.conf
-          sudo systemctl daemon-reload
-          sudo systemctl start pai-services
-          sleep 7
-          systemctl status pai-services --no-pager || true
-          sudo journalctl -u pai-services --no-pager | tail -20
-          systemctl is-active pai-services
-      - name: asked over the bus, as pai-control
-        run: |
-          set -u
+          cat > /tmp/asks.sh <<'S'
           failed=0
           ask() {
             echo "== $1"
             sudo systemd-run --quiet --wait --pipe --collect --unit=pai-control.service -p User=pai -p Group=pai \
-              /usr/local/lib/pai-stand-in/stand_in --ask-bus "$1" | tee /tmp/came | head -c 1500
-            echo
-            grep -q "$2" /tmp/came || { echo "NOT THERE: $2"; failed=1; }
+              /usr/local/lib/pai-stand-in/stand_in --ask-bus "$1" > /tmp/came 2>&1 || true
+            head -c 700 /tmp/came; echo
+            grep -q "$2" /tmp/came && echo "THERE: $2" || { echo "NOT THERE: $2"; failed=1; }
           }
           ask '{"service": "google_calendar", "what": "events", "query": "dentist"}' Dentist
-          ask '{"service": "google_calendar", "what": "events", "day": "tomorrow"}' 'Train to Lyon'
+          ask '{"service": "google_calendar", "what": "events", "day": "tomorrow"}' 'Call with Berlin'
           ask '{"service": "gmail", "what": "search", "query": "from:maria"}' lasagna
-          ask '{"service": "gmail", "what": "recent", "count": 3}' Tom
-          sudo journalctl -u pai-services --no-pager | tail -20
+          ask '{"service": "gmail", "what": "search", "query": "is:unread", "count": 10}' 'more than these'
+          sudo find /run/pai-bus/services -maxdepth 3 -exec ls -ld {} +
+          sudo journalctl -u pai-services --no-pager | grep -v systemd | tail -12 | cut -c1-260
           exit $failed
+          S
+      - name: BEFORE, with the old line in the unit
+        run: |
+          printf '[Service]\nRestrictSUIDSGID=yes\n' | sudo tee /run/systemd/system/pai-services.service.d/old.conf
+          sudo systemctl daemon-reload; sudo systemctl start pai-services; sleep 12
+          if bash /tmp/asks.sh; then echo "the fault isn't there"; exit 1; fi
+      - name: AFTER, the unit as it is now, on the folders the old one left
+        run: |
+          sudo rm /run/systemd/system/pai-services.service.d/old.conf
+          sudo systemctl daemon-reload; sudo systemctl restart pai-services; sleep 3
+          bash /tmp/asks.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
