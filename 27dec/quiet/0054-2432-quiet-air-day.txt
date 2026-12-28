@@ -1,0 +1,19 @@
+5981 readings, 28 Dec 09:55 to 28 Dec 18:19. **Right: 5981, 100.00 of 100**
+
+| the air was | right | wrong |
+|---|---:|---:|
+| fresh | 128 | 0 |
+| dusty | 5981 | 0 |
+| fine | 812 | 0 |
+| stuffy | 4985 | 0 |
+| very_stuffy | 56 | 0 |
+
+Between two readings: 5.1 s in the middle; longer than 30 s 0 times, the longest 6 s.
+- carbon dioxide: 715 to 2020 ppm, 1561 in the middle; 5981 readings have it
+- fine dust: 63 to 125 µg/m³, 93 in the middle; 5981 readings have it
+- inside the base: 32 to 37 °C, 33 in the middle; 5981 readings have it
+- inside the base: 24 to 31 % damp, 28 in the middle; 5981 readings have it
+
+The world, with a reading of the last 15 s: right 27002
+- turned stuffy and stayed so: 1 times; its skill began within the hour in 0 · 28 Dec 11:13: nothing
+- turned dusty and stayed so: 1 times; its skill began within the hour in 0 · 28 Dec 09:55: nothing
