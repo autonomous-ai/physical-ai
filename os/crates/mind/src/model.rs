@@ -1111,6 +1111,25 @@ fn only_counts(data: &str) -> bool {
         .is_ok_and(|chunk| chunk["choices"].as_array().is_some_and(Vec::is_empty))
 }
 
+/// Whether a chunk takes the answer further: something of it is in it, by whatever name (words, thinking, a call), or why it
+/// stopped. A service also sends one with nothing in it, to say that it is still there.
+fn goes_on(data: &str) -> bool {
+    let empty = |value: &Value| match value {
+        Value::Null => true,
+        Value::String(text) => text.is_empty(),
+        Value::Array(list) => list.is_empty(),
+        Value::Object(fields) => fields.is_empty(),
+        _ => false,
+    };
+    let Ok(chunk) = serde_json::from_str::<Value>(data) else {
+        return false;
+    };
+    let choice = &chunk["choices"][0];
+    choice["finish_reason"].is_string()
+        || (choice["delta"].as_object())
+            .is_some_and(|delta| delta.iter().any(|(name, of)| name != "role" && !empty(of)))
+}
+
 /// Whether a chunk says why the answer stopped (`finish_reason`).
 pub fn stops(data: &str) -> bool {
     serde_json::from_str::<Value>(data)
@@ -1361,6 +1380,8 @@ impl Model for ChatModel {
                     };
                     if !only_counts(data.trim_start()) {
                         pieces = pieces.saturating_add(1);
+                    }
+                    if goes_on(data.trim_start()) {
                         by = tokio::time::Instant::now() + NEXT_WITHIN;
                     }
                     if ran_out(data.trim_start()) || most.is_some_and(|most| pieces > most) {
