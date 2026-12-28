@@ -8348,6 +8348,101 @@ async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
     }
 }
 
+/// Its head comes to rest pointing elsewhere and no act turned it there: it looked, and is told so beside its acts. A breath, a turn still
+/// under way, and where an act leaves it are none.
+#[tokio::test]
+async fn a_look_elsewhere_is_told_beside_what_it_did() {
+    const S: u64 = 1_000_000;
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 40]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let still = View {
+        nobody_here: true,
+        ..awake()
+    };
+    let mut acts = still.clone();
+    acts.now.doing = vec![("body".into(), "act.lean".into(), S, true)];
+    let frames = |at_us: u64, yaws: &[f64], shoulder: f64| Fresh {
+        frames: (0..)
+            .zip(yaws)
+            .map(|(n, base_yaw)| Frame {
+                at_us: at_us + n * 300_000,
+                jpeg: vec![1],
+                changed_pct: None,
+                large: None,
+                pose: Some(pai_msgs::head_settle::Pose {
+                    base_yaw: *base_yaw,
+                    shoulder,
+                    elbow: 0.0,
+                    head_roll: 0.0,
+                    head_pitch: 0.0,
+                }),
+            })
+            .collect(),
+        ..Fresh::default()
+    };
+    let moved = Fresh {
+        moved: vec![60 * S],
+        ..frames(60 * S, &[0.5, 0.5], 0.0)
+    };
+    for (at_s, view, fresh, told) in [
+        (
+            10,
+            &still,
+            frames(9 * S, &[0.0, 0.0], 0.0),
+            "you haven't moved.",
+        ),
+        // It breathes, and its base trembles.
+        (
+            20,
+            &still,
+            frames(19 * S, &[0.0, 0.002, 0.0], 0.12),
+            "you haven't moved.",
+        ),
+        // On the way it hasn't looked yet; there it has, once.
+        (
+            30,
+            &still,
+            frames(29 * S, &[0.1, 0.25, 0.4], 0.0),
+            "you haven't moved.",
+        ),
+        (
+            32,
+            &still,
+            frames(31 * S, &[0.7, 0.7, 0.7], 0.0),
+            "you have only turned to look elsewhere, once, last 0 s ago.",
+        ),
+        (
+            40,
+            &still,
+            frames(35 * S, &[0.0, 0.0], 0.0),
+            "you have only turned to look elsewhere, 2 times, last 4 s ago.",
+        ),
+        // An act turns it, and leaves it elsewhere: that is the act.
+        (
+            50,
+            &acts,
+            frames(49 * S, &[0.0, 0.9, 0.9], 0.0),
+            "you have only turned to look elsewhere, 2 times, last 14 s ago.",
+        ),
+        (
+            62,
+            &still,
+            moved,
+            "you have moved once, last 2 s ago, and turned to look elsewhere 2 times, last 26 s ago.",
+        ),
+    ] {
+        stream.poll(at_s * S, view, fresh);
+        until_said(&mut stream, at_s * S, view).await;
+        until_said(&mut stream, at_s * S, view).await;
+        let words = model.asked().last().unwrap().words.clone();
+        let line = words.lines().find(|line| line.contains("time to yourself"));
+        assert!(
+            line.is_some_and(|line| line.ends_with(told)),
+            "{at_s}: {line:?}"
+        );
+    }
+}
+
 /// The body's posture in words, so the lamp knows it is sitting low (the PM's 18:08 on #12464,
 /// item 2): its stand, how far up, since when once `pai-body` says it (#12703), the share a person
 /// asked for, and a hand pushing it.
