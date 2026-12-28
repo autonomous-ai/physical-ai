@@ -9,7 +9,7 @@
       "whole": true,
       "first_ms": 300,
       "every_ms": 5,
-      "say": "seeing: the desk, nobody\nlistening: nothing\nthe people: no one here\nthe mood: curious\nawareness: the plant by the window\nthought: what is that there\nhabits: nothing\naction selection: look left\nlearning: nothing\nactions:\n- body: look left"
+      "say": "seeing: the desk, nobody\nlistening: nothing\nthe people: no one here\nthe mood: calm\nawareness: the plant by the window\nthought: what is that there\nhabits: nothing\naction selection: look left\nlearning: nothing\nactions:\n- body: look left"
     },
     {
       "when": "Something is new since you last chose",
@@ -19,7 +19,7 @@
       "whole": true,
       "first_ms": 300,
       "every_ms": 5,
-      "say": "seeing: the desk, nobody\nlistening: nothing\nthe people: no one here\nthe mood: curious\nawareness: the shelf\nthought: what is that there\nhabits: nothing\naction selection: look right\nlearning: nothing\nactions:\n- body: look right"
+      "say": "seeing: the desk, nobody\nlistening: nothing\nthe people: no one here\nthe mood: calm\nawareness: the shelf\nthought: what is that there\nhabits: nothing\naction selection: look right\nlearning: nothing\nactions:\n- body: look right"
     },
     {
       "when": "Something is new since you last chose",
@@ -29,7 +29,7 @@
       "whole": true,
       "first_ms": 300,
       "every_ms": 5,
-      "say": "seeing: the desk, nobody\nlistening: nothing\nthe people: no one here\nthe mood: curious\nawareness: the ceiling\nthought: what is that there\nhabits: nothing\naction selection: look up\nlearning: nothing\nactions:\n- body: look up"
+      "say": "seeing: the desk, nobody\nlistening: nothing\nthe people: no one here\nthe mood: calm\nawareness: the ceiling\nthought: what is that there\nhabits: nothing\naction selection: look up\nlearning: nothing\nactions:\n- body: look up"
     },
     {
       "when": "Something is new since you last chose",
@@ -39,7 +39,7 @@
       "whole": true,
       "first_ms": 300,
       "every_ms": 5,
-      "say": "seeing: the desk, nobody\nlistening: nothing\nthe people: no one here\nthe mood: curious\nawareness: the cable on the desk\nthought: what is that there\nhabits: nothing\naction selection: look down\nlearning: nothing\nactions:\n- body: look down"
+      "say": "seeing: the desk, nobody\nlistening: nothing\nthe people: no one here\nthe mood: calm\nawareness: the cable on the desk\nthought: what is that there\nhabits: nothing\naction selection: look down\nlearning: nothing\nactions:\n- body: look down"
     },
     {
       "again": true,
