@@ -1,0 +1,6 @@
+The daytime test of 24 December once more, 29 Dec 5:29: our Qwen, 16 of the 20 scenes of the lamp's own moves (the other four lack older frames), three rounds, 320 pixels, the same question
+ten pictures, a third of a second apart, as today: right 22 of 48 (bow 5/12, nod 0/12, left 4/6, right 1/6, still 12/12), 0.89 s
+ten, a second apart: right 15 of 48 (bow 1/12, nod 0/12, left 3/6, right 0/6, still 11/12), 0.86 s
+five, a second apart: right 19 of 48 (3/12, 0/12, 3/6, 1/6, 12/12), 0.83 s
+four a third apart behind six a second apart: right 16 of 48 (0/12, 0/12, 4/6, 1/6, 11/12), 0.93 s
+On 24 December, 20 scenes: ten a third apart 18 of 40, five 11 of 40, eight two thirds apart 8 of 20, five a second apart 9 of 20

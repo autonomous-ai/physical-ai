@@ -1,0 +1,30 @@
+## c456126940
+224 played lines with their end, 0 with none; over after the last word: the middle 0.58 s, nine in ten 0.99 s
+
+| | lines | sounds | middle | asked | silence |
+|---|---:|---:|---:|---:|---:|
+| all, mean s | 224 | 0.03 | 0.13 | 0.39 | 0.17 |
+| over after 2 s and more, mean s | 6 | 0.26 | 3.06 | 0.37 | 0.37 |
+| the largest part, of the late ones | 6 | 1 | 5 | 0 | 0 |
+
+| late | over after, s | pieces | sounds | middle | asked | silence |
+|---|---:|---:|---:|---:|---:|---:|
+| t1229a-pm-evening 21-japanese (1) | 7.3 | 1 | 0.6 | 5.4 | 0.3 | 1.0 |
+| t1229a-look48 look-prices-03 (1) | 5.0 | 1 | 0.1 | 4.9 | 0.0 | 0.0 |
+| t1229a-whom50 whom-goes-on-05 (2) | 4.9 | 1 | 0.0 | 4.8 | 0.0 | 0.0 |
+| t1229a-whom50 whom-called-among-others-01 (2) | 2.7 | 1 | 0.9 | 0.1 | 0.8 | 0.9 |
+| t1229a-whom50 whom-turns-to-a-person-05 (1) | 2.3 | 1 | 0.0 | 1.4 | 0.7 | 0.2 |
+| t1229a-pm-evening 29-dentist (1) | 2.2 | 1 | 0.0 | 1.8 | 0.4 | 0.0 |
+
+## 5a6dec2bbd
+54 played lines with their end, 2 with none; over after the last word: the middle 0.57 s, nine in ten 0.99 s
+
+| | lines | sounds | middle | asked | silence |
+|---|---:|---:|---:|---:|---:|
+| all, mean s | 54 | 0.04 | 0.10 | 0.33 | 0.20 |
+| over after 2 s and more, mean s | 1 | 0.00 | 3.31 | 0.08 | 0.03 |
+| the largest part, of the late ones | 1 | 0 | 1 | 0 | 0 |
+
+| late | over after, s | pieces | sounds | middle | asked | silence |
+|---|---:|---:|---:|---:|---:|---:|
+| t1229b-pm-evening 21-japanese (1) | 3.4 | 1 | 0.0 | 3.3 | 0.1 | 0.0 |
