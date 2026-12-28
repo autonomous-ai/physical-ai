@@ -28,6 +28,7 @@
 //! Without `apply` it stops after step 5 and says what it would do, having
 //! written nothing.
 pub(crate) mod question;
+mod retire;
 
 use crate::{
     added, apply, companion,
@@ -1162,6 +1163,7 @@ impl Run<'_, '_> {
                         .flatten()
                         .map(|model| (&model.path, &model.sha256)),
                 );
+                self.retire_old_voice(&mut state);
                 return Outcome::UpToDate(sequence);
             }
             Err(outcome) => return outcome,
@@ -4404,6 +4406,9 @@ impl Run<'_, '_> {
         }
         // A finished switch ends any count of cut-shorts (#6266).
         state.cut_short = None;
+        if let Some(kept) = self.seen.clone() {
+            self.old_voice_off(state, &kept);
+        }
         if !self.placings.is_empty() {
             let mut before = state.models.clone();
             for placing in &self.placings {

@@ -1877,3 +1877,113 @@ fn private_question_power_cut_during_first_start_restores_the_previous_voice() {
     assert!(!lamp.exists("/etc/systemd/system/pai-speak.service"));
     assert!(!lamp.exists("/var/lib/lampos-update/journal.json"));
 }
+
+const OLD: &str = "etc/systemd/system/pai-voice.service";
+const OLD_LINK: &str = "etc/systemd/system/pai.target.wants/pai-voice.service";
+const OLD_PROGRAM: &str = "opt/pai/voice";
+const BOOT: &str = "proc/sys/kernel/random/boot_id";
+
+/// A lamp with the old voice on it, switched to a kept build without it.
+fn switched_from_the_old_voice() -> Lamp {
+    let mut lamp = question_lamp();
+    for (path, text) in [
+        (
+            OLD,
+            "[Service]\nExecStart=/opt/pai/voice/current/pai-voice\n[Install]\nWantedBy=pai.target\n",
+        ),
+        (OLD_LINK, ""),
+        ("opt/pai/voice/current/pai-voice", "old"),
+        (BOOT, "first\n"),
+    ] {
+        let at = lamp.root.join(path);
+        fs::create_dir_all(at.parent().unwrap()).unwrap();
+        fs::write(at, text).unwrap();
+    }
+    let outcome = lamp.round();
+    assert_eq!(outcome, Outcome::Switched(2), "{:?}", lamp.said);
+    lamp
+}
+
+fn next_boot(lamp: &Lamp) {
+    fs::write(lamp.root.join(BOOT), "second\n").unwrap();
+}
+
+fn old_files_are_there(lamp: &Lamp) -> bool {
+    lamp.root.join(OLD).exists()
+        && lamp
+            .root
+            .join(OLD_PROGRAM)
+            .join("current/pai-voice")
+            .exists()
+}
+
+fn asked(lamp: &Lamp) -> usize {
+    lamp.calls
+        .borrow()
+        .iter()
+        .filter(|c| *c == "question 2")
+        .count()
+}
+
+#[test]
+fn the_old_voice_loses_its_links_at_the_switch_and_its_files_only_after_a_later_boot() {
+    let mut lamp = switched_from_the_old_voice();
+    assert!(!lamp.root.join(OLD_LINK).exists());
+    assert!(
+        lamp.root
+            .join("etc/systemd/system/lamp-update.service.d/91-old-voice.conf")
+            .is_file()
+    );
+    assert!(old_files_are_there(&lamp));
+    // The same boot: nothing is asked again and nothing goes.
+    assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
+    assert_eq!(asked(&lamp), 1);
+    assert!(old_files_are_there(&lamp));
+    next_boot(&lamp);
+    assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
+    assert_eq!(asked(&lamp), 2, "{:?}", lamp.said);
+    assert!(!lamp.root.join(OLD).exists(), "{:?}", lamp.said);
+    assert!(!lamp.root.join(OLD_PROGRAM).exists());
+    lamp.round();
+    assert_eq!(asked(&lamp), 2);
+}
+
+#[test]
+fn the_old_voices_files_stay_while_anything_is_missing() {
+    type Spoil = (&'static str, fn(&Lamp));
+    let spoil: [Spoil; 4] = [
+        ("no answer", |lamp| {
+            fs::remove_file(lamp.root.join("question-fixture")).unwrap()
+        }),
+        ("not ready", |lamp| {
+            fs::write(lamp.root.join("missing-ready"), "").unwrap()
+        }),
+        ("a replaced program", |lamp| {
+            fs::write(lamp.root.join("opt/pai/hear/current/pai-hear"), "other").unwrap()
+        }),
+        ("a delete not sent", |lamp| {
+            let at = lamp.root.join("var/lib/pai/voice/history-forget.json");
+            fs::create_dir_all(at.parent().unwrap()).unwrap();
+            fs::write(at, "{\"ids\":[\"a\"]}").unwrap();
+        }),
+    ];
+    for (name, spoil) in spoil {
+        let mut lamp = switched_from_the_old_voice();
+        next_boot(&lamp);
+        spoil(&lamp);
+        lamp.round();
+        assert!(old_files_are_there(&lamp), "{name}: {:?}", lamp.said);
+    }
+}
+
+/// Power lost part way, the program gone and the unit file not yet: the unit
+/// file goes last and the record stays, so a later round asks again and
+/// finishes.
+#[test]
+fn a_removal_cut_short_is_finished_at_a_later_round() {
+    let mut lamp = switched_from_the_old_voice();
+    next_boot(&lamp);
+    fs::remove_dir_all(lamp.root.join(OLD_PROGRAM)).unwrap();
+    lamp.round();
+    assert!(!lamp.root.join(OLD).exists(), "{:?}", lamp.said);
+}
