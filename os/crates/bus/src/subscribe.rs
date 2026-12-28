@@ -1467,6 +1467,7 @@ impl Subscriber {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::Ordering;
     use super::*;
     use crate::Kind;
 
@@ -2021,4 +2022,66 @@ mod tests {
         );
         assert_eq!(early.wrong_type(), 1);
     }
+
+    #[test]
+    #[ignore]
+    fn how_often_unforced() {
+        for busy in [0, 1, 2] {
+            let stop = std::sync::atomic::AtomicBool::new(false);
+            std::thread::scope(|scope| {
+                let cores = std::thread::available_parallelism().unwrap().get();
+                for _ in 0..busy * cores {
+                    scope.spawn(|| while !stop.load(Ordering::Relaxed) {});
+                }
+                let root = DeadlineRoot::new();
+                let bus = root.bus();
+                let other = DeadlineRoot::new();
+                let mut publisher = other.bus().publisher("t", Kind::Latest, "body").unwrap();
+                publisher.publish_json(1, &1).unwrap();
+                let bytes = fs::read(other.0.join("t/latest")).unwrap();
+                let (mut rounds, mut missed, mut looks) = (0_u64, 0_u64, 0_u64);
+                let until = Instant::now() + Duration::from_secs(180);
+                let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+                while Instant::now() < until {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 7;
+                    seed ^= seed << 17;
+                    let after = Duration::from_micros(1_000 + seed % 5_000);
+                    let mut reader = bus.subscribe("t", "slow").unwrap();
+                    let latest = root.0.join("t/latest");
+                    let _ = fs::remove_file(&latest);
+                    let done = std::sync::atomic::AtomicBool::new(false);
+                    let mut had = false;
+                    std::thread::scope(|round| {
+                        round.spawn(|| {
+                            let from = Instant::now();
+                            while from.elapsed() < after {}
+                            let beside = latest.with_extension("new");
+                            fs::write(&beside, &bytes).unwrap();
+                            fs::rename(&beside, &latest).unwrap();
+                            done.store(true, Ordering::Release);
+                        });
+                        while !had && !done.load(Ordering::Acquire) {
+                            reader.looked = None;
+                            had = reader.kept_news().is_some();
+                            looks += 1;
+                        }
+                    });
+                    if !had {
+                        std::thread::sleep(Duration::from_millis(10));
+                        reader.looked = None;
+                        had = reader.kept_news().is_some();
+                    }
+                    rounds += 1;
+                    missed += u64::from(!had);
+                }
+                stop.store(true, Ordering::Relaxed);
+                println!(
+                    "UNFORCED busy threads {} per core: {missed} missed of {rounds} values, {looks} looks",
+                    busy
+                );
+            });
+        }
+    }
+
 }

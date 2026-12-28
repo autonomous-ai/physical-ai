@@ -1,0 +1,18 @@
+# This branch only, never merged.
+name: eighth-bus-race3
+on:
+  push:
+    branches: ['eighth/bus-look-race3']
+permissions:
+  contents: read
+jobs:
+  unforced:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          rustup toolchain install 1.96.0 --profile minimal
+          uname -r; nproc
+          cd os
+          cargo +1.96.0 test --release --locked -p pai-bus --lib subscribe::tests::how_often_unforced -- --ignored --exact --nocapture
