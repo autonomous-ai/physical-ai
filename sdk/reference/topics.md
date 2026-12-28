@@ -5358,6 +5358,10 @@ Example values (made up from the type, not from a lamp):
   "skills": [
     {
       "skill": "example",
+      "section": {
+        "group": "Your day",
+        "order": 2
+      },
       "does": "example",
       "when": "example",
       "by_itself": "example",
@@ -9687,6 +9691,7 @@ One skill in the stream's list: its name, what it does, the steps a `skills/run`
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `skill` | string | — | — |
+| `section` | object, see [`SkillSection`](#type-skillsection) (may be absent) | — | — |
 | `does` | string | bytes | One line of at most `SkillsBriefReply::BRIEF_MOST` bytes. |
 | `when` | string (may be absent) | bytes | When it is for, for whoever picks its moment (contract 0.326): its author's own line, else what it does and then its triggers in words. |
 | `by_itself` | string (may be absent) | bytes | What it does unasked, in the words a person would use for it, whoever starts it: the thinking, the skill itself, its set time or another program (contract 0.513). |
@@ -10444,6 +10449,17 @@ A temporary pause of a skill's own initiative.
 |---|---|---|---|
 | `until_us` | integer | µs | End on the lamp's monotonic clock, in microseconds. |
 | `reason` | one of `snoozed`, `done`, `unnoticed` | — | — |
+
+<a id="type-skillsection"></a>
+
+### `SkillSection`
+
+Presentation only.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `group` | string | — | — |
+| `order` | `NonZeroU16` | — | — |
 
 <a id="type-skillstart"></a>
 
