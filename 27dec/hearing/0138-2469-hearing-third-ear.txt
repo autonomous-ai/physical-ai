@@ -1,0 +1,60 @@
+The third ear (bars .5 and .05) over sixteen recordings of 26 Dec 2026 that kept the head's microphone; recorded.py a01d5acee1 with lines_of d279bcf1345b, on an Intel Mac
+
+| | lines opened | under 200 ms | open, minutes | for the lamp then, found | others with words, found |
+|---|---:|---:|---:|---:|---:|
+| today's ear | 2397 | 483 | 89 | 1149 of 1190 | 459 of 557 |
+| both, at .5 | 1810 | 127 | 77 | 1108 of 1190 | 348 of 557 |
+| both, at .05 | 2174 | 401 | 82 | 1130 of 1190 | 393 of 557 |
+
+Each line that only today's ear finds, held against the lists' own times (2,001 clips played that day): was a clip playing, or had it ended less than 1.5 s before?
+| lost by | nothing was played | a clip was playing |
+|---|---:|---:|
+| .5 alone | 20 | 4 |
+| .5 and .05 | 19 | 1 |
+
+by | recording | line | clock | ms of speech | words | played | list and case | its speaker
+lost by at .5 | 3f617bdbc9-loud-1547 | 7-line-29 | 15:54:23 | 730 | 1 | nothing was played |  | silent for 5.9 s
+lost by at .5 and at .05 | 3f617bdbc9-loud-1547 | 7-line-34 | 15:55:26 | 190 | 1 | nothing was played |  | silent for 6.0 s
+lost by at .5 | 3f617bdbc9-loud-1547 | 7-line-42 | 15:57:39 | 670 | 3 | a clip was playing | r1-talks8/talk1-1 | silent for 4.7 s
+lost by at .5 and at .05 | 3f617bdbc9-loud-1547 | -line-104 | 16:17:51 | 320 | 1 | nothing was played |  | silent for 0.6 s
+lost by at .5 | 3f617bdbc9-loud-1628 | -line-193 | 16:46:30 | 280 | 2 | nothing was played |  | silent for 4.9 s
+lost by at .5 | 3f617bdbc9-loud-1628 | -line-195 | 16:46:54 | 310 | 2 | nothing was played |  | silent for 0.8 s
+lost by at .5 | 3f617bdbc9-loud-1628 | -line-208 | 16:50:08 | 2330 | 1 | nothing was played |  | sounds
+lost by at .5 | 3f617bdbc9-loud-1628 | -line-228 | 16:54:34 | 330 | 1 | nothing was played |  | sounds
+lost by at .5 | 3f617bdbc9-loud-1710 | -line-325 | 17:27:06 | 390 | 3 | a clip was playing | s3-settings/setting-09 | silent for 6.2 s
+lost by at .5 | 3f617bdbc9-loud-1710 | -line-329 | 17:28:03 | 100 | 4 | nothing was played |  | silent for 2.3 s
+lost by at .5 | 3f617bdbc9-loud-1751 | -line-383 | 17:52:27 | 520 | 1 | a clip was playing | s5-feels8/fright-04 | silent for 4.3 s
+lost by at .5 | 42d8364dea-loud-1834 | 7f-line-5 | 18:35:18 | 90 | 1 | nothing was played |  | sounds
+lost by at .5 | 42d8364dea-loud-1834 | f-line-68 | 18:52:24 | 70 | 1 | nothing was played |  | silent for 2.3 s
+lost by at .5 | 42d8364dea-loud-1834 | f-line-91 | 19:01:06 | 1480 | 1 | nothing was played |  | silent for 0.3 s
+lost by at .5 | 42d8364dea-loud-1909 | -line-125 | 19:11:49 | 410 | 1 | a clip was playing | u1-noname30b/ns-soft-04 | sounds
+lost by at .5 | 42d8364dea-loud-1909 | -line-175 | 19:21:02 | 90 | 1 | nothing was played |  | silent for 2.5 s
+lost by at .5 | 42d8364dea-loud-1909 | -line-205 | 19:25:04 | 140 | 2 | nothing was played |  | silent for 4.1 s
+lost by at .5 and at .05 | 42d8364dea-loud-1909 | -line-273 | 19:34:31 | 820 | 2 | nothing was played |  | silent for 6.5 s
+lost by at .5 and at .05 | 5f8db92b8c-loud-2015 | 8-line-27 | 20:20:35 | 220 | 1 | nothing was played |  | silent for 0.9 s
+lost by at .5 and at .05 | 6804940004-loud-2101 | -line-135 | 21:36:04 | 100 | 1 | nothing was played |  | sounds
+lost by at .5 | 9b5d050917-loud-2228 | 4-line-52 | 22:39:27 | 2860 | 1 | nothing was played |  | sounds
+lost by at .5 and at .05 | c8a7c0d60d-loud-1954 | 9-line-44 | 20:02:09 | 120 | 2 | nothing was played |  | sounds
+lost by at .5 | c8a7c0d60d-loud-1954 | 9-line-61 | 20:08:13 | 120 | 1 | nothing was played |  | sounds
+lost by at .5 | c8a7c0d60d-loud-1954 | 9-line-71 | 20:12:36 | 230 | 1 | nothing was played |  | silent for 10.0 s
+lost by at .5 and at .05 | c8a7c0d60d-loud-1954 | 9-line-75 | 20:13:19 | 90 | 1 | nothing was played |  | sounds
+lost by at .5 and at .05 | e8c26d8098-loud-1228 | 6-line-53 | 12:42:58 | 120 | 2 | a clip was playing | q1-asks30/fact-05 | silent for 1.9 s
+lost by at .5 and at .05 | e8c26d8098-loud-1254 | 6-line-84 | 12:56:44 | 1170 | 1 | nothing was played |  | silent for 5.9 s
+lost by at .5 and at .05 | e8c26d8098-loud-1254 | 6-line-92 | 13:00:28 | 60 | 1 | nothing was played |  | silent for 1.4 s
+lost by at .5 | e8c26d8098-loud-1254 | -line-114 | 13:08:23 | 270 | 1 | nothing was played |  | silent for 2.9 s
+lost by at .5 | e8c26d8098-loud-1254 | -line-147 | 13:17:49 | 160 | 2 | nothing was played |  | sounds
+lost by at .5 and at .05 | e8c26d8098-loud-1254 | -line-167 | 13:22:27 | 130 | 1 | nothing was played |  | sounds
+lost by at .5 and at .05 | e8c26d8098-loud-1254 | -line-238 | 13:33:48 | 300 | 1 | nothing was played |  | sounds
+lost by at .5 and at .05 | e8c26d8098-loud-1254 | -line-253 | 13:38:54 | 210 | 8 | nothing was played |  | silent for 13.1 s
+lost by at .5 | e8c26d8098-loud-1339 | -line-259 | 13:39:48 | 70 | 2 | nothing was played |  | silent for 5.0 s
+lost by at .5 | e8c26d8098-loud-1339 | -line-262 | 13:40:54 | 740 | 5 | nothing was played |  | silent for 5.5 s
+lost by at .5 and at .05 | e8c26d8098-loud-1339 | -line-304 | 13:57:24 | 70 | 1 | nothing was played |  | silent for 5.6 s
+lost by at .5 and at .05 | e8c26d8098-loud-1339 | -line-355 | 14:09:03 | 120 | 1 | nothing was played |  | sounds
+lost by at .5 and at .05 | e8c26d8098-loud-1421 | -line-382 | 14:22:26 | 80 | 1 | nothing was played |  | sounds
+lost by at .5 and at .05 | e8c26d8098-loud-1421 | -line-408 | 14:34:52 | 110 | 1 | nothing was played |  | sounds
+lost by at .5 and at .05 | e8c26d8098-loud-1421 | -line-412 | 14:38:23 | 100 | 1 | nothing was played |  | sounds
+lost by at .5 | e8c26d8098-loud-1421 | -line-457 | 14:52:55 | 220 | 1 | nothing was played |  | sounds
+lost by at .5 | e8c26d8098-loud-1502 | -line-537 | 15:14:04 | 1250 | 3 | nothing was played |  | silent for 3.3 s
+lost by at .5 and at .05 | e8c26d8098-loud-1502 | -line-540 | 15:14:55 | 90 | 2 | nothing was played |  | silent for 6.4 s
+lost by at .5 and at .05 | e8c26d8098-loud-1502 | -line-547 | 15:17:38 | 100 | 2 | nothing was played |  | sounds
+python3 -B wasplayed2.py ear3  273.80s user 8.57s system 99% cpu 4:44.22 total
