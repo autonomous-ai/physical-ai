@@ -1,0 +1,40 @@
+# A one-off measurement, on this branch only: "is somebody speaking" at every pause, the whole
+# line heard again beside only what is new, on one ARM64 machine, made sounds only. Never merged.
+name: nine-ears-bench
+on:
+  push:
+    branches: ['nine/ears-new-sound-bench']
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends clang libclang-dev libasound2-dev pkg-config espeak-ng
+          rustup toolchain install 1.96.0 --profile minimal
+          pip install -q 'numpy<2.6'
+      - name: Model and made sounds
+        run: |
+          mkdir -p "$RUNNER_TEMP/model" "$RUNNER_TEMP/out"
+          r=https://github.com/autonomous-ai/lampOS/releases/download/models-2026-11-11
+          curl -sSL --fail --retry 5 -o "$RUNNER_TEMP/model/yamnet.onnx" $r/yamnet.onnx
+          curl -sSL --fail --retry 5 -o "$RUNNER_TEMP/model/yamnet.data" $r/yamnet.data
+          python3 .github/bench/pauses.py "$RUNNER_TEMP/lines"
+      - name: Both ways at every pause
+        run: |
+          set -o pipefail
+          cd os
+          cargo +1.96.0 run --release --locked -q -p pai-ears --example somebody_pauses -- \
+            "$RUNNER_TEMP/model/yamnet.onnx" "$RUNNER_TEMP"/lines/*.raw | tee "$RUNNER_TEMP/out/pauses.tsv"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nine-ears-bench
+          path: ${{ runner.temp }}/out
