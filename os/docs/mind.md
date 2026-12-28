@@ -681,7 +681,9 @@ or a hold is all they want, and a line that wants more ("Wait, what did she say?
 may also answer `own`: the words were the lamp's own voice, back by its microphone. Of every other line heard over its voice
 that is asked by itself, beside the first question (`own_words.md`): what it was saying, whether that sentence is a
 question, also when the rest of it wasn't said yet, and what the microphone heard. Only a line taken for the lamp's waits
-for that answer, and a yes makes it `own`. When the ears find a noise likelier than speech
+for that answer, and a yes makes it `own`. A sound like "stop" over the lamp's
+own voice that stands in no line gets another question, `stop_word.md`: with what the lamp was saying there, did somebody tell it to stop
+or to wait? "It was said to the lamp" is true of "Lamp, stop." and ends nothing. When the ears find a noise likelier than speech
 (`person_sure`, [contract 0.306](contract/0.306.md)), the judge hears how likely a noise was and may answer `nobody`.
 The question about noise came from the lamp hearing its own motors as words (core-loop-m2, 26 Dec). When the ears
 favour speech, give both the same chance or have no result, the ordinary question stands. A late result only
