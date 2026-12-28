@@ -48,6 +48,10 @@ class Lasts(unittest.TestCase):
         one = lasts.read(text)[0]["units"]["pai-eyes.service"]
         self.assertEqual((one["mb"], one["threads"], one["began"]), (3.0, 5, T0 - 100))
 
+    def test_what_is_started_for_each_job_has_no_row(self):
+        text = f"== {T0} 5000\n 10 1024 2 100 pai-act.service\n 11 2048 1 8 pai-act-run@6872-3709578-996.service\n"
+        self.assertEqual(list(lasts.read(text)[0]["units"]), ["pai-act.service"])
+
     def test_the_words_say_when_the_room_is_gone_and_one_look_says_nothing(self):
         said = []
         a = look(0, {"pai-a": (1024, 1, 10)}, disk=4096_000)

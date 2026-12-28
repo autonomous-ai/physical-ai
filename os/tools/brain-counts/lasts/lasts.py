@@ -35,6 +35,9 @@ def read(text):
         look = looks[-1]
         if m := re.match(r"\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(pai-\S+)\s*$", line):
             _, rss, threads, age, unit = m.groups()
+            # One that is started for each job, an act's run for instance, isn't there for long: no row for it.
+            if "@" in unit:
+                continue
             # A unit of several processes counts as one, as old as its oldest.
             one = look["units"].setdefault(unit, {"mb": 0.0, "threads": 0, "began": look["at"]})
             one["mb"] += int(rss) / 1024
