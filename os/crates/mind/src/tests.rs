@@ -6362,6 +6362,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         heeded: false,
         chose_quiet: false,
         lookup_started: false,
+        says_it_looks: None,
         handed_on: false,
         before: Vec::new(),
         context_forgot_us: 0,
