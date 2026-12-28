@@ -2564,9 +2564,12 @@ impl Stream {
         let Some(of_us) = of_us else {
             return false;
         };
-        let since_us = self.larger.as_ref().map_or(now_us, |larger| larger.since_us);
-        let answered = (self.larger.as_ref())
-            .is_some_and(|larger| larger.of_us == of_us && larger.answered);
+        let since_us = self
+            .larger
+            .as_ref()
+            .map_or(now_us, |larger| larger.since_us);
+        let answered =
+            (self.larger.as_ref()).is_some_and(|larger| larger.of_us == of_us && larger.answered);
         self.larger = Some(Larger {
             of_us,
             since_us,
