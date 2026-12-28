@@ -606,7 +606,8 @@ a model that isn't asked what its words left undone. `mind/decision` names who a
 that the model that thinks first is asked whether they count on the answer (`counts_on.md`): on "Shall I keep that?" nobody does, on "Let me
 look." they do. Only a yes brings the look. Where that one fails or has said neither within 3 s, the talk's own model is asked the same. With
 no yes or no from both the look is left out, as with a newer line, and the next line is told what was done. The journal says of each
-answer whether they count on it, and how its look ended: what it called, by name, nothing left to do, a newer line, not in time (3 s).
+answer whether they count on it, and how its look ended: what it called, by our functions' names and with what was left out of it, nothing left
+to do, a newer line, not in time (3 s), or that there was none, and why.
 
 **A no to what it does by itself** (`a_no.rs`): "How about a sip of water?" "Not today, thanks." "Okay.", and an hour later it asked again. The look
 takes that for an answer to the offer and finds nothing to do. So where it did nothing, or nobody counts on the answer, one question more is
