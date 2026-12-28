@@ -4883,7 +4883,8 @@ def scene_act_sounds(messages, report, args, requests):
 
 
 def scene_act_sounds_talk(messages, report, args, requests):
-    """He talks, and not to the lamp: the act leaves out what it would say over him, and goes on. He calls it: the act and its sound end, and none is said over the answer."""
+    """He talks, and not to the lamp: the act leaves out what it would say over him, and goes on. He calls it: the sound under way
+    ends, and none is said over the answer. The act itself may go on: he asked for it, and what he asked for ends at a stop (`act.md`)."""
     sounds = act_sounds(messages, report)
     heard = heard_lines(messages)
     talks = [m for m in heard if "rain today" in m.payload["text"].lower()]
@@ -4900,11 +4901,15 @@ def scene_act_sounds_talk(messages, report, args, requests):
     answers = [m for m in on(messages, "voice/line") if m.payload.get("source") == "reply" and m.n > called.n]
     if not need(report, answers, "answered", "the answer to his call"):
         return
-    after = [m.payload["ask"] for m, line, _ in sounds if line and line.n > called.n]
-    report.check(not after, "none-over-the-answer", "no sound of the act was said after he called" if not after else f"said after he called: {', '.join(after)}")
-    ended = [m for m in ends if m.n > called.n]
-    report.check(len(ended) == 1 and ended[0].payload.get("outcome") == "cut", "act-ends-as-he-calls",
-                 f"the act under way ended {ended[0].payload.get('outcome')}, {ended[0].payload.get('why')}" if ended else "no act was under way as he called")
+    ended = [m for m in on(messages, "robot/outcome") if m.payload.get("ask") == answers[0].payload.get("ask")]
+    if not need(report, ended, "answer-ended", "the end of the answer"):
+        return
+    under_way = [m for m, line, _ in sounds if line and line.n < called.n < m.n]
+    report.check(all(m.payload.get("outcome") == "cut" for m in under_way), "sound-ends-as-he-calls",
+                 "the sound under way ended " + ", ".join(str(m.payload.get("outcome")) for m in under_way) if under_way else "no sound was under way as he called")
+    over = [m.payload["ask"] for m, line, _ in sounds if line and called.n < line.n < ended[0].n]
+    report.check(not over, "none-over-the-answer",
+                 "no sound of the act was said from his call to the end of the answer" if not over else f"said over the answer: {', '.join(over)}")
     sounds_begin(report, sounds, args)
 
 
