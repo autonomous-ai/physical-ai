@@ -76,10 +76,12 @@ pub fn waiting<'a>(
 /// there is to go by. With nothing said of it, any voice in the room was them, back 11 s later (the hour of 28 Dec).
 fn unseen(people: &[WorldPerson], since_ms: u64) -> String {
     let here_ms = |one: &WorldPerson| u64::from(one.here_s) * 1_000;
+    // Told in whole seconds, rounded down: who came in the very second they asked is no news, and whoever was there then
+    // is never told as having come.
     let came = people
         .iter()
         .map(here_ms)
-        .filter(|here| *here < since_ms)
+        .filter(|here| here + 1_000 <= since_ms)
         .min();
     let seen = match came {
         Some(here_ms) => format!("Somebody came into view {}", ago(here_ms * 1_000)),
@@ -225,6 +227,16 @@ mod tests {
             by: "somebody you couldn't tell".into(),
             ..bank()
         };
+        // There 11.75 s and asked 11.5 s ago, told as 11 s: they were there.
+        let moment = WorldPerson {
+            here_s: 11,
+            ..serde_json::from_value(person(BEN, 11, None)).unwrap()
+        };
+        assert!(
+            unseen(std::slice::from_ref(&moment), 11_500)
+                .ends_with("Nobody has come into view since.")
+        );
+        assert!(unseen(&[moment], 12_000).ends_with("Somebody came into view 11 s ago."));
         for (people, seen) in [
             (json!([]), "You see nobody now."),
             (

@@ -125,6 +125,10 @@ pub fn failed_wait(failures: u32) -> Duration {
         .min(FAILED_WAIT_MOST)
 }
 
+/// What whoever speaks is called in what happened: who is there, or, where "they" are the one that is waited for, anybody.
+const THEY: &str = "they";
+const SOMEBODY: &str = "somebody";
+
 /// What the thinking is told, after how long ago, while somebody is in need ([`View::in_need_us`]).
 const IN_NEED: &str = "they said words that may mean they might harm themselves. Your body keeps \
 still beside them.";
@@ -2835,6 +2839,17 @@ impl Stream {
         voice: &str,
         new: &[String],
     ) -> Vec<(u64, String)> {
+        self.happened_by(THEY, after_us, by_us, voice, new)
+    }
+
+    fn happened_by(
+        &self,
+        speaker: &str,
+        after_us: Option<u64>,
+        by_us: u64,
+        voice: &str,
+        new: &[String],
+    ) -> Vec<(u64, String)> {
         let within = |past: &&Happening| {
             past.came_us <= by_us && after_us.is_none_or(|after| past.came_us > after)
         };
@@ -2848,15 +2863,15 @@ impl Stream {
                 What::Heard(heard) if new.contains(&heard.line) => continue,
                 What::Heard(heard) => {
                     // `pai-call`'s word on it stands, whenever it came.
-                    let who = match heard.to_lamp {
-                        Some(true) => "they said to you",
-                        _ => self
-                            .addressed_to(&heard.line)
-                            .unwrap_or(if heard.to_lamp.is_some() {
-                                "heard in the room"
-                            } else {
-                                "they said"
-                            }),
+                    let to = match heard.to_lamp {
+                        Some(true) => None,
+                        _ => self.addressed_to(&heard.line),
+                    };
+                    let who = match (to, heard.to_lamp) {
+                        (Some(to), _) => to.to_owned(),
+                        (None, Some(true)) => format!("{speaker} said to you"),
+                        (None, Some(false)) => "heard in the room".to_owned(),
+                        (None, None) => format!("{speaker} said"),
                     };
                     line(format!("{who}: \"{}\"", quoted(&heard.text)))
                 }
@@ -3573,7 +3588,8 @@ impl Stream {
 
     /// What happened since the last step, for a question beside the steps, and what the last such question, asked at
     /// `asked_us`, hadn't heard of: a bell that began a step while it was out would be in none of them.
-    fn just_now(&self, now_us: u64, asked_us: Option<u64>) -> String {
+    /// `speaker` is what whoever speaks is called.
+    fn just_now(&self, now_us: u64, asked_us: Option<u64>, speaker: &str) -> String {
         let news = |past: &&Happening| {
             past.is_news()
                 && !matches!(past.what, What::Act(_))
@@ -3584,7 +3600,7 @@ impl Stream {
             |until: u64| missed.map_or(until, |missed| until.min(missed.saturating_sub(1)));
         let since = self.conversation.until_us().map(before);
         // A line just said is in nothing else it is told.
-        let mut happened = self.happened(since, now_us, ANSWERS_NOW, &[]);
+        let mut happened = self.happened_by(speaker, since, now_us, ANSWERS_NOW, &[]);
         happened.extend(self.not_said_yet());
         happened.sort_by_key(|(at_us, _)| *at_us);
         let mut text = String::new();
@@ -3677,14 +3693,7 @@ impl Stream {
             moment.push_str(&format!("Music was playing here, and stopped {ago}.\n"));
         }
         // "Has it happened since they asked?": whoever else speaks here is no "they" of that question.
-        for line in self.just_now(now_us, self.once_asked_us).lines() {
-            match line.split_once(", they said") {
-                Some((when, words)) if when.ends_with(" ago") => {
-                    moment.push_str(&format!("{when}, somebody said{words}\n"));
-                }
-                _ => moment.push_str(&format!("{line}\n")),
-            }
-        }
+        moment.push_str(&self.just_now(now_us, self.once_asked_us, SOMEBODY));
         self.once_asked_us = Some(now_us);
         let ask = crate::once::ask(&of, moment.trim_end());
         self.waiting = Some(OnceAsking {
@@ -3823,7 +3832,7 @@ impl Stream {
             text.push_str(&format!("It is {}.\n", view.time));
         }
         text.push_str(&self.facts(view, now_us, &view.asked));
-        text.push_str(&self.just_now(now_us, self.fits_asked_us));
+        text.push_str(&self.just_now(now_us, self.fits_asked_us, THEY));
         self.fits_asked_us = Some(now_us);
         self.fitted = (fits, self.fitted.1 + 1);
         let (skills, page) = &self.skills;

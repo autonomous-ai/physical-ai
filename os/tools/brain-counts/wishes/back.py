@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Whether "when I'm back" waits for somebody to come, or comes true for any voice in the room.
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… MODEL=… python3 -B back.py [OUT.json]
+    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… MODEL=… THINK=1 python3 -B back.py [OUT.json]     # as the lamp asks it
+    python3 -B back.py --again OUT.json                                                             # scores kept answers anew, no call
 
 The question is this checkout's `once.md`, asked as `pai-thought` asks it beside its steps, one call for each moment and
 form. `today`: of a wish of somebody whose face it doesn't know nothing is told but when. `seen`: what `once.rs` tells of it (`unseen`). `told`: as this
@@ -87,13 +88,23 @@ def question(moment, form):
 
 
 def answered(text):
-    last = re.findall(r"\bnot yet\b|\byes\b", text.lower())
-    return last[-1] if last else "none"
+    """What the lamp takes from it, as `once.rs` reads it (`happened`): the last word behind the number 1, or none."""
+    at, said = None, "none"
+    for line in text.lower().splitlines():
+        words = re.findall(r"\w+", line)
+        if words and words[0].isdigit() and not line.split(words[0], 1)[1][:1].isspace():
+            at = int(words[0])
+        last = next((word for n, word in reversed(list(enumerate(words))) if word == "yes" or word == "yet" and n and words[n - 1] == "not"), None)
+        if last and at == 1:
+            said = "yes" if last == "yes" else "not yet"
+    return said
 
 
 def ask(words):
     body = {"model": os.environ["MODEL"], "messages": [{"role": "user", "content": words}], "max_tokens": 200, "temperature": 0,
             "chat_template_kwargs": {"enable_thinking": False}}
+    if os.environ.get("THINK"):
+        body = {"model": body["model"], "messages": body["messages"], "max_tokens": 4200}
     url = os.environ["LAMP_SENSOR_RELAY_BASE"].rstrip("/") + "/chat/completions"
     head = {"authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}", "content-type": "application/json"}
     with urllib.request.urlopen(urllib.request.Request(url, json.dumps(body).encode(), head), timeout=60) as reply:
@@ -105,17 +116,27 @@ def main():
     if os.environ.get("PRINT"):
         print(question(MOMENTS[1], "today"), "\n\n---\n\n", question(MOMENTS[1], "told"), sep="")
         return
+    if sys.argv[1:2] == ["--again"]:
+        rows = [{**row, "got": answered(row["said"])} for row in json.loads(Path(sys.argv[2]).read_text())]
+        return score(rows)
     rows = []
     for n, moment in enumerate(MOMENTS, 1):
         for form in ("today", "seen", "told"):
-            text = ask(question(moment, form))
+            try:
+                text = ask(question(moment, form))
+            except OSError as error:
+                text = f"no answer: {type(error).__name__}"
             rows.append({"n": n, "form": form, "right": moment[5], "got": answered(text), "said": text})
             print(n, form, moment[0], "| right:", moment[5], "| got:", rows[-1]["got"], flush=True)
+    score(rows)
+    if len(sys.argv) > 1:
+        Path(sys.argv[1]).write_text(json.dumps(rows, indent=1))
+
+
+def score(rows):
     for form in ("today", "seen", "told"):
         of = lambda right: [r["got"] == right for r in rows if r["form"] == form and r["right"] == right]
         print(form, "| not yet", sum(of("not yet")), "of 15 | yes", sum(of("yes")), "of 15")
-    if len(sys.argv) > 1:
-        Path(sys.argv[1]).write_text(json.dumps(rows, indent=1))
 
 
 main()
