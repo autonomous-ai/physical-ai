@@ -166,7 +166,7 @@ nearly the same. Two at once are 5,304 pairs from the other meetings, one voice 
 where 0.43 and 0.68 with 0.21 stood, so it finds what was found before. Where two spoke at once, 54 of 100 were
 told as two at 20 dB and 66 as loud (before 42 and 60); of lines of one alone 13 and 50 wrongly (before 10 and 50).
 
-**How sure a number is** (`sure` in the answer, in hundredths). The odds of a line's voice against all others held and somebody new were worked out and thrown
+**How sure a number is** (`sure` in the answer, in hundredths, [contract 0.549](contract/0.549.md)). The odds of a line's voice against all others held and somebody new were worked out and thrown
 away. They mean what they say well enough at the top, and not below. The nine meetings, a line under another's number, in the moment:
 
 | How sure | 1.2 s and more: 20 dB | 10 dB | as loud | 0.5 to 1.2 s: 20 dB | 10 dB | as loud |
