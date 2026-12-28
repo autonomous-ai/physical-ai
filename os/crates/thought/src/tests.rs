@@ -3611,6 +3611,57 @@ async fn a_skill_isnt_picked_again_while_its_run_goes_on_or_has_just_ended() {
     }
 }
 
+/// Two skills due in one moment: the one that isn't picked is asked about right after, though nothing in the
+/// room changes any more. With none due beside it, or no wish for that one, the question rests.
+#[tokio::test]
+async fn a_second_skill_due_in_the_same_moment_has_its_turn() {
+    const S: u64 = 1_000_000;
+    let gone = |name: &str, for_s: u32| {
+        let mut skill = skill(name, "For the empty room.", &[], false);
+        skill.starts = vec![pai_msgs::SkillStart {
+            needs: vec![pai_msgs::SkillNeed::Gone { for_s }],
+            ..Default::default()
+        }];
+        skill
+    };
+    let words = || skill("tea-time", "A word when the tea is ready.", &[], false);
+    let world = json!({"here": {"someone": false, "since_us": 600 * S}, "air": {"feel": "fine"}});
+    let view = View {
+        now: pai_mind::now::Now::of(&world),
+        world,
+        ..awake()
+    };
+    let (both, one) = (
+        ["blue-light: they left", "watch: nobody is here"],
+        ["blue-light: they left", "none"],
+    );
+    for (answers, skills, picks, asked) in [
+        (both, vec![gone("blue-light", 90), gone("watch", 60)], 2, 2),
+        (one, vec![gone("blue-light", 90), gone("watch", 60)], 1, 2),
+        // Its time hasn't come yet, and one told in words alone is due by no number.
+        (both, vec![gone("blue-light", 90), gone("watch", 900)], 1, 1),
+        (both, vec![gone("blue-light", 90), words()], 1, 1),
+    ] {
+        let (model, mut stream) = Picks::stream(&answers, &skills);
+        let mut got = picked(&mut stream, 700 * S, &view, Fresh::default()).await;
+        got.extend(picked(&mut stream, 702 * S, &view, Fresh::default()).await);
+        let names: Vec<_> = got.iter().map(|fit| fit.skill.name.as_str()).collect();
+        let last = skills.last().unwrap();
+        assert_eq!(
+            (names.len(), model.asked().len()),
+            (picks, asked),
+            "{names:?}, beside {}: {:?}",
+            last.name,
+            model.asked()
+        );
+        if asked == 2 {
+            let second = model.asked().pop().unwrap();
+            assert!(!second.contains("- blue-light: For"), "{second}");
+            assert!(second.contains("- watch: For"), "{second}");
+        }
+    }
+}
+
 /// One without numbers stays among them while it runs, told as that, and not with the parts of the run before.
 #[tokio::test]
 async fn a_skill_under_way_is_told_as_that() {

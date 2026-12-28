@@ -4132,7 +4132,21 @@ impl Stream {
             };
             self.happens(now_us, now_us, What::Act(act));
         }
+        // One answer takes one skill. With another due in the same moment the question isn't answered yet: once
+        // somebody has gone nothing else changes, and that one was never asked about again.
+        if self.another_due(&fit.skill.name, view, now_us) {
+            self.fitted.0.clear();
+        }
         Some(Out::Fits(Box::new(fit)))
+    }
+
+    /// Whether a skill beside `picked` has its own numbers met now, and isn't under way already.
+    fn another_due(&self, picked: &str, view: &View, now_us: u64) -> bool {
+        self.skills.0.iter().any(|skill| {
+            skill.name != picked
+                && self.met.0.contains(&skill.name)
+                && !matches!(self.own_run(skill, view, now_us), Some((_, true)))
+        })
     }
 
     /// Lets a question whether a skill fits go, for `why`: what it was told no longer holds.
