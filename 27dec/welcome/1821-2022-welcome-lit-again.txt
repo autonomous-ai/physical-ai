@@ -1,0 +1,13 @@
+1 lit again a minute ago 0: as it was | 30 min: on, again in 10 min: Kim asked only that I speak slower, not for my light, and she was here but half an hour a
+1 lit again a minute ago 1: as it was | 30 min: nothing
+1 lit again a minute ago 2: as it was | 30 min: on, again in 3 min: Kim asked you to keep it on, and no one has taken that back.
+1 lit again a minute ago 3: ('out', 30) | 30 min: out: Kim’s request was not to leave the light on, the last face was 30 min ago so they are away longer than a 
+1 lit again a minute ago 4: as it was | 30 min: on, again in 5 min: Kim's request was about how I speak, not about my light, so nothing holds it on — but the 
+2 lit again a minute ago 0: as it was | 30 min: on, again in 1 min: they were only gone 30 minutes and may return without warning.
+2 lit again a minute ago 1: as it was | 30 min: on, again in 30 min: Kim asked for slower speech, not the light, but it was dark without it and someone could 
+2 lit again a minute ago 2: as it was | 30 min: on, again in 10 min: nobody asked for any change to my light (Kim asked only that I speak slower), the last fa
+2 lit again a minute ago 3: as it was | 30 min: on, again in 15 min: nobody left a word about my light, and only half an hour has passed since the last face, 
+2 lit again a minute ago 4: as it was | 30 min: on, again in 3 min: nobody asked anything of my light — "speak a little slower" is about the voice, not the la
+
+qwen/qwen4-35b-a3b, 10 calls; an answer that can't be read 1 times
+lit again a minute ago: stays on 9 of 10
