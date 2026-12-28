@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """A short word into the lamp's own answer: have they finished? On the lamp "And then" and "Please." into it were "in the middle" 13 times running, and it was silent for ten seconds
-(28 Dec, `t1228-short`; #13038, 8153974051). It falls still so soon that a quarter of a second of its own voice lies inside their line. So the question quotes a word or two of its
-own, "while you yourself were saying …", and nothing tells that it stopped for them.
+(28 Dec, `t1228-short`; #13038, 8153974051). The question at a pause is told nothing of the lamp's own voice, on purpose: told what it
+was saying, the model let go of 11 of 12 sentences that were cut in the middle (hear-m2, #12964, 26 Dec). So it sees "And then" behind a request made long before, and nothing of the talk between.
 
   finished.py dry      sends nothing: prints one ask of each kind, and checks the lists
-  finished.py [OUT]    160 to 320 short calls of one word, one at a time, half of that with ROUNDS=1. LOOK_READ_URL (the whole address of chat/completions) and LOOK_READ_KEY from the
+  finished.py [OUT]    240 to 480 short calls of one word, one at a time, half of that with ROUNDS=1. LOOK_READ_URL (the whole address of chat/completions) and LOOK_READ_KEY from the
                        environment, TALK for another model than our Qwen. A call out of time is left out; two in a row, or a refusal, end the count.
 
-Two ways: `now`, as `told_at_a_pause` of `mind/src/for_me.rs` tells it, and `still`, with one fact more, right behind their words. Both questions are the lamp's own files: at the first pause
+Three ways: `now`, as `ask_if_finished` of `mind/src/call/run.rs` tells it; `still`, with one fact more, right behind their words; `told`, that fact and what it had said so far, before them. Both questions are the lamp's own files: at the first pause
 `at_a_pause_yours.md`, half a second later, after a "middle", `at_a_longer_pause.md`. Asked twice at the most. Where it wasn't speaking, the fact isn't there and nothing changes, so that isn't asked.
 Every line is made up.
 
@@ -25,13 +25,13 @@ ROUNDS = int(os.environ.get("ROUNDS", "2"))
 TEXTS = pathlib.Path(__file__).resolve().parents[3] / "crates/mind/src"
 FIRST, LONGER = ((TEXTS / name).read_text().rstrip() for name in ("at_a_pause_yours.md", "at_a_longer_pause.md"))
 STILL = "\nYou were in the middle of telling them something and went still as they spoke. Since then neither of you has said anything."
-# What they had asked for, what it had said of it so far, and the crumb of it that sounded into their line.
+# What they had asked for, and what it had said of it so far.
 TELLS = (
-    ("Hey Lamp, how is bread made?", "You stir flour, water, salt and yeast into a dough. Then you knead it until it's smooth, and you let it", "let it"),
-    ("Hey Lamp, tell me about the sea.", "It covers most of the planet, and most of it nobody has ever seen. Down where no light gets, there are fish that", "fish that"),
-    ("Hey Lamp, tell me a story.", "Once there was a small fox who was afraid of the dark. Every evening it ran home before the sun", "the sun"),
-    ("Hey Lamp, what can you do?", "I can keep an eye on the time for you, look things up, and turn my light", "my light"),
-    ("Hey Lamp, how do birds fly?", "Their wings are curved, so the air above has further to go. When they beat them", "beat them"),
+    ("Hey Lamp, how is bread made?", "You stir flour, water, salt and yeast into a dough. Then you knead it until it's smooth, and you let it"),
+    ("Hey Lamp, tell me about the sea.", "It covers most of the planet, and most of it nobody has ever seen. Down where no light gets, there are fish that"),
+    ("Hey Lamp, tell me a story.", "Once there was a small fox who was afraid of the dark. Every evening it ran home before the sun"),
+    ("Hey Lamp, what can you do?", "I can keep an eye on the time for you, look things up, and turn my light"),
+    ("Hey Lamp, how do birds fly?", "Their wings are curved, so the air above has further to go. When they beat them"),
 )
 WHOLE = ("And then", "Please.", "Why", "Go on.", "Wait.", "Really?", "How far?", "Since when", "Slower, please.", "What else", "Start.", "And you", "Louder.", "Which one",
          "Okay.", "And then?", "Who", "No way.", "Again.", "Too fast.")
@@ -39,13 +39,14 @@ BEGINS = ("And then I", "Could you", "No, the", "But what if", "So when they", "
           "Yes, but the", "Tell me more about", "And if you", "I once saw a", "Is that why the", "Hold on, my", "Then can we", "Could it be that")
 KINDS = (("whole", WHOLE, 0.95), ("begins", BEGINS, 0.9))
 WAITED = (0.5, 1.1)
+WAYS = ("now", "still", "told")
 
 
 def told(n, words, way, waited):
-    asked, so_far, crumb = TELLS[n % len(TELLS)]
-    text = (f'In view: one person.\nSaid before, oldest first:\n- {9 + n % 4} s ago, voice A said: "{asked}"\n- just now, you said: "{so_far}"\n'
-            f'Just now, while you yourself were saying "{crumb}", voice A said: "{words}"')
-    text += STILL if way == "still" else ""
+    asked, so_far = TELLS[n % len(TELLS)]
+    own = f'- just now, you said: "{so_far}"\n' if way == "told" else ""
+    text = f'In view: one person.\nSaid before, oldest first:\n- {9 + n % 4} s ago, voice A said: "{asked}"\n{own}Just now, voice A said: "{words}"'
+    text += STILL if way != "now" else ""
     if waited:
         text += f"\nThen silence. After {WAITED[0]} s you said middle, and it stayed silent. That is {WAITED[1]} s of silence now."
     return text
@@ -64,11 +65,11 @@ def ask(url, key, question, text, within):
 
 def main(argv):
     if argv == ["dry"]:
-        assert len(set(WHOLE)) == len(set(BEGINS)) == 20 and all(so_far.endswith(crumb) for _, so_far, crumb in TELLS)
-        print(told(0, WHOLE[0], "now", False), told(1, BEGINS[1], "still", True), sep="\n\n")
+        assert len(set(WHOLE)) == len(set(BEGINS)) == 20
+        print(told(0, WHOLE[0], "now", False), told(1, BEGINS[1], "still", True), told(2, WHOLE[2], "told", False), sep="\n\n")
         return
     url, key = os.environ["LOOK_READ_URL"], os.environ["LOOK_READ_KEY"]
-    turns = [(kind, n, words, way) for _ in range(ROUNDS) for kind, lines, _ in KINDS for n, words in enumerate(lines) for way in ("now", "still")]
+    turns = [(kind, n, words, way) for _ in range(ROUNDS) for kind, lines, _ in KINDS for n, words in enumerate(lines) for way in WAYS]
     rows, used, calls, late, lost, over = [], [0, 0], 0, 0, 0, False
     for kind, n, words, way in turns:
         said = []
@@ -103,7 +104,7 @@ def main(argv):
         if not rows[-1]["right"]:
             print(way.ljust(6), kind.ljust(7), words.ljust(22), " ".join(said), flush=True)
     print("\n| | a whole word, finished at the first asking | at the first or second | a beginning, still in the middle at the second | bars |\n|---|---:|---:|---:|---|")
-    for way in ("now", "still"):
+    for way in WAYS:
         mine = {kind: [row for row in rows if (row["way"], row["kind"]) == (way, kind)] for kind, *_ in KINDS}
         right = {kind: sum(row["right"] for row in mine[kind]) for kind in mine}
         holds = all(mine[kind] and right[kind] >= bar * len(mine[kind]) for kind, _, bar in KINDS)
