@@ -6,7 +6,8 @@
 //! `sessions/.lamp-records-trash/`) and
 //! `first-output/first-output-<run>.jsonl`. No link is followed.
 //!
-//! Once no record is left, [`DONE`] is written and the unit is not run again.
+//! Once no record is left and the old voice's unit is gone, [`DONE`] is
+//! written and the unit is not run again.
 //! Nothing is sent anywhere, and the old voice's other files are not touched.
 use std::{
     fs, io,
@@ -20,6 +21,9 @@ pub const VOICE: &str = "/var/lib/pai/voice";
 /// be asked about, no record is removed. An empty file counts.
 pub const KEEP: &str = "/var/lib/pai/voice/keep-talks";
 pub const DONE: &str = "/var/lib/pai/voice/onboarding/old-talks-done";
+/// The old voice's unit. While a lamp has it, it may run again and write
+/// records, however it stands now, so the job is never done with that lamp.
+pub const OLD_VOICE: &str = "/etc/systemd/system/pai-voice.service";
 
 /// With one run a day, gone by 14 days of age.
 const MOST_AGE: Duration = Duration::from_secs(13 * 24 * 60 * 60);
@@ -88,7 +92,9 @@ pub fn run(root: &Path, now: SystemTime, clock_set: bool) -> io::Result<Ran> {
             Err(_) => ran.left += 1,
         }
     }
-    if ran.left == 0 {
+    let gone = fs::symlink_metadata(at(OLD_VOICE))
+        .is_err_and(|error| error.kind() == io::ErrorKind::NotFound);
+    if ran.left == 0 && gone {
         let done = at(DONE);
         if let Some(folder) = done.parent() {
             fs::create_dir_all(folder)?;

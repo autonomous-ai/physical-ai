@@ -254,3 +254,20 @@ fn until_the_clock_is_set_no_record_is_removed() {
     assert!(!lamp.done());
     assert_eq!(lamp.run().removed, 1);
 }
+
+#[test]
+fn it_is_not_done_while_the_lamp_still_has_the_old_voices_unit() {
+    let mut lamp = Lamp::new();
+    let unit = lamp.at(OLD_VOICE);
+    fs::create_dir_all(unit.parent().unwrap()).unwrap();
+    // Stopped, starting or fallen over: the unit is there all the same.
+    fs::write(&unit, "[Service]\n").unwrap();
+    lamp.run();
+    assert!(!lamp.done());
+    lamp.session(&format!("sessions/{OLD_RUN}"), 40);
+    assert_eq!(lamp.run().removed, 1);
+    assert!(!lamp.done());
+    fs::remove_file(&unit).unwrap();
+    lamp.run();
+    assert!(lamp.done());
+}
