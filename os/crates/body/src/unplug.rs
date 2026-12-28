@@ -419,6 +419,10 @@ impl Preparation {
     fn held(&mut self, now: u64, held: bool) {
         if let Some(before) = self.held_at.take() {
             self.began += now.saturating_sub(before);
+            // Nor of the wait for its stand, after a "never mind".
+            if let Some(at) = &mut self.cancelled_at {
+                *at += now.saturating_sub(before.max(*at));
+            }
         }
         self.held_at = held.then_some(now);
     }
@@ -637,6 +641,45 @@ mod tests {
             failed_at.is_some_and(|at| (89_900..=90_100).contains(&at)),
             "{failed_at:?}"
         );
+    }
+
+    /// "Never mind", said with the hand still on the arm: it stands up once they have let go, however long they hold it, and it
+    /// didn't fail meanwhile (Reviewer 6, #13038: then only a restart brought the arm up again).
+    #[test]
+    fn never_mind_with_a_hand_on_the_arm_still_stands_it_up() {
+        for (held_until, cancel_at) in [
+            (40_000, 10_000),
+            (90_000, 10_000),
+            (90_000, 40_000),
+            (200_000, 10_000),
+        ] {
+            let mut prepared = accepted();
+            let mut invalid = 0;
+            let stood = (50..=260_000u64).step_by(50).find(|&ms| {
+                let now = ms * 1_000;
+                prepared.held(now, (2_000..held_until).contains(&ms));
+                // Folded two seconds after they let go.
+                let safe = ms >= held_until + 2_000;
+                invalid += u64::from(!safe);
+                let evidence = (now << 1) | u64::from(safe);
+                let (state, stand) =
+                    prepared.step(now, evidence, invalid, 1, false, ms >= cancel_at);
+                assert_ne!(
+                    state.phase,
+                    Phase::Failed,
+                    "{held_until} {cancel_at}: at {ms}"
+                );
+                stand
+            });
+            assert!(
+                stood.is_some_and(|ms| ms < held_until + 6_000),
+                "{held_until} {cancel_at}: {stood:?}"
+            );
+        }
+        // Without a hand a fold that never comes still fails.
+        let mut prepared = accepted();
+        let (stand, phase) = drive(&mut prepared, (50, 100_000), Some(1_000), |_| false);
+        assert_eq!((stand, phase), (None, Phase::Failed));
     }
 
     #[test]
