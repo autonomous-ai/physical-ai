@@ -1095,6 +1095,31 @@ fn a_hand_kept_three_seconds_asks_for_sleep_and_its_letting_go_asks_nothing() {
     assert!(rig.run(3_560_000, 4_000_000, 0).is_empty());
 }
 
+/// A hand that has stopped the lamp has had its answer: kept, it is still there and still a stroke, and asks no sleep.
+/// Laid on again it does. A stop of another hand takes nothing from this one.
+#[test]
+fn a_hand_that_stopped_it_asks_no_sleep_until_it_is_laid_on_again() {
+    let mut rig = Rig::new(head());
+    rig.head_ready();
+    let touch = rig.run(550_000, 580_000, 3).remove(0);
+    assert_eq!(touch.intent(true, false), Some(TouchIntent::Stop));
+    rig.engine.head_stopped(touch.began_us);
+    let kept: Vec<_> = (rig.run(580_000, 6_000_000, 3).iter())
+        .map(|event| event.gesture)
+        .collect();
+    assert_eq!(kept, [TouchGesture::Stroke]);
+    let held = rig.engine.tick(5_990_000).state.sources[0].held_us;
+    assert_eq!(held, Some(5_990_000 - touch.began_us), "it is there");
+    assert!(rig.run(6_000_000, 6_400_000, 0).is_empty());
+    let again = rig.run(6_400_000, 6_430_000, 3).remove(0);
+    for others in [touch.began_us, again.began_us + 1] {
+        rig.engine.head_stopped(others);
+    }
+    let sleep = rig.run(6_430_000, 9_500_000, 3).pop().unwrap();
+    assert_eq!(sleep.gesture, TouchGesture::Hold);
+    assert_eq!(sleep.began_us, again.began_us);
+}
+
 /// A tap of a sleeping lamp wakes it at its letting go, once: its touch
 /// alone asks nothing asleep.
 #[test]

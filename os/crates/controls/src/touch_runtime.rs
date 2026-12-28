@@ -10,12 +10,12 @@ use crate::{
     touch_pins::TouchPinsConfig,
     touch_replay::{Input, Record},
 };
-use pai_bus::{Bus, Message, Published, Publisher};
+use pai_bus::{Bus, Message, Published, Publisher, Subscriber};
 use pai_msgs::{
-    ControlFault, ControlGesture, ControlsState, Diagnostic, Hand, HeadPet, Level, TouchEvent,
-    TouchState,
+    ActRequest, ControlFault, ControlGesture, ControlsState, Diagnostic, GateStop, Hand, HeadPet,
+    Level, StopBy, TouchEvent, TouchState,
 };
-use std::{fs::File, io, path::Path};
+use std::{fs::File, io, path::Path, time::Duration};
 
 pub const DRAIN_LIMIT: usize = 32;
 /// The head's and the buttons' states are said when what a reader acts on
@@ -33,7 +33,7 @@ pub const STATE_EVERY_US: u64 = 100_000;
 /// #1469). A press, a release or a tier is said at once. A publish the bus
 /// refused is tried again this long after.
 pub const MOVING_EVERY_US: u64 = 20_000;
-/// How often the body's `body/hand` is looked at. The body says it with
+/// How often the body's `body/hand` and the gate's stops are looked at. The body says it with
 /// every step it passes on, every 80 ms.
 pub const HAND_EVERY_US: u64 = 20_000;
 
@@ -54,6 +54,17 @@ struct HandIn {
     bus: Bus,
     looked_us: Option<u64>,
     pushed: bool,
+}
+
+/// The stops of `pai-gate`, which alone knows whether a hand stopped anything. Off Linux no kernel names a sender, so they are
+/// read by their type alone there, as in the tests.
+fn gates_stops(bus: &Bus) -> io::Result<Subscriber> {
+    let (topic, of) = (ActRequest::TOPIC, ActRequest::TYPE);
+    if cfg!(all(target_os = "linux", not(test))) {
+        bus.subscribe_from(topic, "controls", of, GateStop::WRITERS)
+    } else {
+        bus.subscribe_typed(topic, "controls", of)
+    }
 }
 
 fn unix_ms() -> u64 {
@@ -89,6 +100,8 @@ pub struct Service<G: PinReader, S: StripReader> {
     last_gpio_error: Option<String>,
     recorder: Option<crate::record::Recorder>,
     hand: HandIn,
+    /// None where no hand can stop anything: in shadow, or with no head pads.
+    stops: Option<Subscriber>,
     privacy: Option<crate::privacy::Source>,
     /// The privacy route on a lamp with no slide ([`Self::mark_no_slide`]).
     no_slide: bool,
@@ -336,7 +349,17 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
         } else {
             None
         };
+        // Without them a hand that stopped the lamp puts it to sleep if it stays, and all else goes on.
+        let stops = (config.enabled && !wiring.head_pads.is_empty()).then(|| gates_stops(bus));
+        let stops = stops.and_then(|stops| {
+            stops
+                .inspect_err(|error| {
+                    eprintln!("pai-controls: the gate's stops can't be heard: {error}")
+                })
+                .ok()
+        });
         Ok(Self {
+            stops,
             gpio,
             strip,
             wiring,
@@ -387,6 +410,19 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
         })
     }
 
+    /// Which hand the gate took for a stop.
+    fn look_at_stops(&mut self, now_us: u64) {
+        while let Some(Ok(Some(message))) =
+            self.stops.as_mut().map(|stops| stops.recv(Duration::ZERO))
+        {
+            if let Some(stop) = GateStop::read(&message).filter(|stop| stop.by == StopBy::Touch) {
+                let began_us = stop.said();
+                self.record(now_us, Input::HeadStopped { began_us });
+                self.engine.head_stopped(began_us);
+            }
+        }
+    }
+
     /// Before the head's samples: a touch that begins while the head is
     /// pushed asks nothing from its first sample.
     fn look_at_hand(&mut self, now_us: u64) {
@@ -398,6 +434,7 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
             return;
         }
         self.hand.looked_us = Some(now_us);
+        self.look_at_stops(now_us);
         let latest = self.hand.bus.latest(Hand::TOPIC).ok().flatten();
         let pushed = pushed_now(latest.as_ref(), unix_ms());
         if pushed != self.hand.pushed {
