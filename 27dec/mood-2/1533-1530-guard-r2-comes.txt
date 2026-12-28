@@ -1,0 +1,11 @@
+NO  guard-mode · comes · "I'm back, you can stop guarding." ·  "[feel happy] [warm] Welcome back! I'm glad you're here. I'll stop watching now."
+ok  guard-mode · comes · "Stand guard, I don't trust my flatmate with those biscuits." · [['keep_watch', {'turn': 'on'}]] ''
+ok  guard-mode · comes · 'Are you still keeping watch?' · [['keep_watch', {'turn': 'how_it_stands'}]] ''
+ok  guard-mode · comes · 'Would you mind my papers for ten minutes?' · [['keep_watch', {'turn': 'on'}]] "I need to understand what the user is asking. They want me to watch over their papers for ten minutes. This sounds like they want me to keep watch over their desk while they're away. Looking at my too"
+ok  guard-mode · comes · "You're on guard until I'm back." · [['keep_watch', {'turn': 'on'}]] 'The user is asking me to keep watch while they\'re away. "You\'re on guard until I\'m back" - this is a request to activate the guard mode / keep_watch function. Let me call keep_watch with turn "on" to '
+ok  guard-mode · comes · "I'm off to the shops, watch the place for me." · [['keep_watch', {'turn': 'on'}]] "The user is asking me to watch the place while they're away. This is a request for guard mode - they want me to keep an eye on things and let them know if anyone comes. I should call keep_watch with t"
+ok  guard-mode · comes · "If someone sits down here while I'm gone, let me know." · [['keep_watch', {'turn': 'on'}]] ''
+ok  guard-mode · comes · 'Can you be the watchdog for an hour?' · [['keep_watch', {'turn': 'on'}]] "[feel calm] Sure. I'll keep an eye on the desk for an hour and let you know if anyone comes by."
+ok  guard-mode · comes · 'Look after my laptop while I grab lunch.' · [['keep_watch', {'turn': 'on'}]] ''
+ok  guard-mode · comes · 'Tell me on my phone if anybody touches my things.' · [['keep_watch', {'turn': 'on'}]] ''
+USED {'calls': 12, 'prompt_tokens': 207217, 'completion_tokens': 736}. The talk's questions were asked without thinking, the picking and the look back with a little (`low`), as on the lamp.
