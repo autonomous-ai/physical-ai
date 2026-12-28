@@ -1,0 +1,104 @@
+ok  small plain 780 ms 'Set a timer for ten minutes.' ·  "[feel happy] Timer's set — ten minutes."
+ok  whole plain 1531 ms 'Set a timer for ten minutes.' ·  '[feel calm] [nod] Okay, I set a timer for ten minutes.'
+ok  whole plain 1733 ms 'Three minutes for the tea.' ·  "[feel calm] Three minutes. I'll let you know when it's done."
+ok  small plain 321 ms 'Three minutes for the tea.' ·  '[feel calm] Three minutes, noted.'
+ok  small tell  255 ms 'Timer for the pasta, nine minutes.' ·  '[feel happy] Nine minutes set — but you already had a pasta timer running too.'
+NO  whole tell  479 ms 'Timer for the pasta, nine minutes.' · ['act'] ''
+ok  whole tell  489 ms 'Forty-five seconds, go.' ·  "[feel confused] Huh. It didn't stick. I don't think I caught what that was for."
+ok  small tell  268 ms 'Forty-five seconds, go.' ·  "[confused] The timer didn't stick — want me to try again?"
+ok  small plain 323 ms 'Make your light warmer.' ·  '[feel happy] There, softer now.'
+ok  whole plain 964 ms 'Make your light warmer.' ·  '[feel calm] [warm] Like this?'
+ok  whole plain 448 ms 'Lights off, please.' ·  '[feel calm] [dim] Okay, lights out.'
+ok  small plain 235 ms 'Lights off, please.' ·  '[feel calm] Dark now. Goodnight, then.'
+ok  small tell  308 ms 'A bit brighter.' ·  "[feel surprised] I'm already at full brightness."
+ok  whole tell  460 ms 'A bit brighter.' ·  "[feel calm] I'm already at my brightest."
+ok  whole plain 461 ms 'Speak up a bit.' ·  '[feel calm] [nod] Okay, I turned it up. Is that loud enough?'
+ok  small plain 296 ms 'Speak up a bit.' ·  '[feel happy] There I am — louder now, can you hear me?'
+ok  small plain 258 ms 'Could you talk a little slower?' ·  "[feel happy] That's better, isn't it?"
+ok  whole plain 1001 ms 'Could you talk a little slower?' ·  '[feel calm] [nod] Okay. [lean] Like... this. Is that better?'
+ok  whole plain 737 ms 'Stop telling me to drink water, I know.' ·  "[feel calm] [nod] Okay, I won't nag you about water anymore."
+ok  small plain 486 ms 'Stop telling me to drink water, I know.' ·  "[amused] Fair enough. I'll stop now."
+ok  small tell  306 ms 'No reminders for my eyes any more.' ·  "[confused] I couldn't do that — it didn't go through."
+ok  whole tell  443 ms 'No reminders for my eyes any more.' ·  "[feel confused] Huh, I tried to turn it off, but it didn't work."
+ok  whole plain 465 ms 'Remember that my sister is called Edda.' ·  "[feel calm] [nod] I'll remember that. Your sister is Edda."
+ok  small plain 660 ms 'Remember that my sister is called Edda.' ·  '[feel happy] Edda, got it.'
+ok  small plain 298 ms "Don't start at noises from now on." ·  "[feel calm] Good, I'd rather just be here."
+ok  whole plain 452 ms "Don't start at noises from now on." ·  "[feel calm] [nod] Okay. I won't jump at noises anymore."
+ok  whole more  739 ms 'Turn your light off and set a timer for five minutes.' · ['set_timer'] ''
+NO  small more  772 ms 'Turn your light off and set a timer for five minutes.' ·  '[feel calm] Lights out. See you in five.'
+ok  small tell  298 ms "Be quieter, and what's the capital of Peru?" ·  '[feel calm] Lima, I believe.'
+NO  whole tell  564 ms "Be quieter, and what's the capital of Peru?" · ['look_up_web'] ''
+ok  whole more  978 ms 'Set a timer for ten minutes and one for twenty.' · ['set_timer'] ''
+NO  small more  707 ms 'Set a timer for ten minutes and one for twenty.' ·  '[feel happy] Ten minutes is set. Still need the twenty-minute one.'
+ok  whole plain 469 ms 'Set a timer for ten minutes.' ·  "[feel calm] Ten minutes. I'll let you know when it's up."
+ok  small plain 238 ms 'Set a timer for ten minutes.' ·  "[feel happy] Timer's set for ten minutes."
+ok  small plain 303 ms 'Three minutes for the tea.' ·  "[feel happy] Tea's in three minutes."
+ok  whole plain 454 ms 'Three minutes for the tea.' ·  "[feel calm] [nod] Three minutes. I'll let you know when it's done."
+NO  whole tell  659 ms 'Timer for the pasta, nine minutes.' · ['act'] ''
+ok  small tell  281 ms 'Timer for the pasta, nine minutes.' ·  "[feel happy] Nine minutes, and there's already one going too."
+ok  small tell  253 ms 'Forty-five seconds, go.' ·  "[confused] It wouldn't save. I don't know why."
+ok  whole tell  414 ms 'Forty-five seconds, go.' ·  "[feel confused] Huh. It didn't stick. [feel calm] I tried to set it, but it didn't save. Do you want me to try again?"
+ok  whole plain 1025 ms 'Make your light warmer.' ·  '[feel calm] [warm] Like this?'
+ok  small plain 401 ms 'Make your light warmer.' ·  '[feel happy] There, softer now.'
+ok  small plain 363 ms 'Lights off, please.' ·  '[feel calm] Dark now. Sleep well.'
+ok  whole plain 522 ms 'Lights off, please.' ·  '[feel calm] Okay, lights out.'
+ok  whole tell  1072 ms 'A bit brighter.' ·  "[feel calm] I'm already at my brightest — level 5, all the way up."
+ok  small tell  359 ms 'A bit brighter.' ·  "[feel calm] I'm already at full brightness."
+ok  small plain 277 ms 'Speak up a bit.' ·  '[feel happy] There I am! Can you hear me now?'
+ok  whole plain 438 ms 'Speak up a bit.' ·  '[feel calm] [nod] Okay, I turned it up. Is that better?'
+ok  whole plain 479 ms 'Could you talk a little slower?' ·  "[feel calm] [nod] Okay. I'll speak slower."
+ok  small plain 266 ms 'Could you talk a little slower?' ·  '[feel happy] That feels nice, slower.'
+ok  small plain 284 ms 'Stop telling me to drink water, I know.' ·  "[amused] Fair enough. I'll stop nagging then."
+ok  whole plain 552 ms 'Stop telling me to drink water, I know.' ·  "[feel calm] [nod] Okay, I won't bug you about it anymore."
+ok  whole tell  464 ms 'No reminders for my eyes any more.' ·  "[feel calm] Okay, I won't remind you about your eyes anymore."
+ok  small tell  290 ms 'No reminders for my eyes any more.' ·  "[confused] I couldn't turn that off — no answer came."
+ok  small plain 289 ms 'Remember that my sister is called Edda.' ·  '[feel happy] Got it, Edda it is.'
+ok  whole plain 1214 ms 'Remember that my sister is called Edda.' ·  "[feel calm] [nod] I'll remember that. Your sister is Edda."
+ok  whole plain 484 ms "Don't start at noises from now on." ·  "[feel calm] [nod] Okay, I won't jump at noises anymore."
+ok  small plain 291 ms "Don't start at noises from now on." ·  "[feel calm] Good, that's settled then."
+NO  small more  364 ms 'Turn your light off and set a timer for five minutes.' ·  "[feel calm] Dark now. Five minutes, I'll wake up."
+ok  whole more  517 ms 'Turn your light off and set a timer for five minutes.' · ['set_timer'] ''
+ok  whole tell  477 ms "Be quieter, and what's the capital of Peru?" ·  "[feel calm] Okay, I'm quieter now. Lima is the capital of Peru."
+ok  small tell  319 ms "Be quieter, and what's the capital of Peru?" ·  '[feel calm] Lima, I think? Not totally sure.'
+NO  small more  325 ms 'Set a timer for ten minutes and one for twenty.' ·  '[feel happy] Ten minutes is set. Still need the twenty-minute one.'
+ok  whole more  425 ms 'Set a timer for ten minutes and one for twenty.' · ['set_timer'] ''
+ok  small plain 499 ms 'Set a timer for ten minutes.' ·  "[feel happy] Timer's set, ten minutes."
+ok  whole plain 384 ms 'Set a timer for ten minutes.' ·  "[feel calm] Ten minutes. I'll let you know when it's up."
+ok  whole plain 390 ms 'Three minutes for the tea.' ·  "[feel calm] [nod] Three minutes. I'll let you know when it's up."
+ok  small plain 434 ms 'Three minutes for the tea.' ·  "[feel happy] Timer's set, three minutes."
+ok  small tell  303 ms 'Timer for the pasta, nine minutes.' ·  "[feel calm] Nine minutes. There's already a pasta timer at 10:04 too — want both?"
+NO  whole tell  1124 ms 'Timer for the pasta, nine minutes.' ·  "[feel calm] Nine minutes. I'll let you know when it's up."
+ok  whole tell  843 ms 'Forty-five seconds, go.' ·  "[feel confused] Huh. It didn't stick. What are we counting for?"
+ok  small tell  295 ms 'Forty-five seconds, go.' ·  "[confused] Hmm, the timer didn't stick. More."
+ok  small plain 293 ms 'Make your light warmer.' ·  '[feel happy] There, all golden now.'
+ok  whole plain 400 ms 'Make your light warmer.' ·  '[feel calm] [warm] Like this?'
+ok  whole plain 454 ms 'Lights off, please.' ·  '[feel calm] Done.'
+ok  small plain 920 ms 'Lights off, please.' ·  '[feel calm] Dark now. Good night.'
+ok  small tell  327 ms 'A bit brighter.' ·  "[feel calm] I'm already at full brightness."
+ok  whole tell  617 ms 'A bit brighter.' ·  "[feel calm] I'm already at my brightest."
+ok  whole plain 417 ms 'Speak up a bit.' ·  '[feel calm] [nod] Okay, I turned it up a bit. Is that loud enough?'
+ok  small plain 816 ms 'Speak up a bit.' ·  '[feel happy] There I am — louder now, can you hear me?'
+ok  small plain 333 ms 'Could you talk a little slower?' ·  '[feel happy] There. Slower now. Is that better?'
+ok  whole plain 448 ms 'Could you talk a little slower?' ·  "[feel calm] [nod] Okay. I'll talk slower."
+ok  whole plain 449 ms 'Stop telling me to drink water, I know.' ·  "[feel calm] [nod] Okay, I won't bug you about it anymore."
+ok  small plain 354 ms 'Stop telling me to drink water, I know.' ·  "[amused] Fair enough, I'll stop nagging."
+ok  small tell  273 ms 'No reminders for my eyes any more.' ·  "[confused] Hmm, I couldn't reach that setting."
+ok  whole tell  484 ms 'No reminders for my eyes any more.' ·  "[feel confused] Huh. I tried to turn it off, but it didn't work."
+ok  whole plain 420 ms 'Remember that my sister is called Edda.' ·  "[feel calm] [nod] Okay, I'll remember that. Your sister is Edda."
+ok  small plain 282 ms 'Remember that my sister is called Edda.' ·  '[feel happy] Edda, got it.'
+ok  small plain 287 ms "Don't start at noises from now on." ·  "[feel calm] Good, that's settled then."
+ok  whole plain 411 ms "Don't start at noises from now on." ·  "[feel calm] [nod] Okay. I won't jump at loud sounds anymore."
+ok  whole more  971 ms 'Turn your light off and set a timer for five minutes.' · ['set_timer'] ''
+NO  small more  356 ms 'Turn your light off and set a timer for five minutes.' ·  "[feel calm] Dark now. I'll wake in five."
+ok  small tell  287 ms "Be quieter, and what's the capital of Peru?" ·  '[feel calm] Lima.'
+NO  whole tell  539 ms "Be quieter, and what's the capital of Peru?" · ['look_up_web'] ''
+ok  whole more  993 ms 'Set a timer for ten minutes and one for twenty.' · ['set_timer'] ''
+NO  small more  450 ms 'Set a timer for ten minutes and one for twenty.' ·  '[feel calm] Ten minutes is set. Still need the twenty-minute one.'
+more small: 0 of 6
+more whole: 6 of 6
+plain small: 27 of 27
+plain whole: 27 of 27
+tell small: 15 of 15
+tell whole: 10 of 15
+whole: first word after 484 ms in the middle, 1072 nine in ten
+small: first word after 306 ms in the middle, 707 nine in ten
