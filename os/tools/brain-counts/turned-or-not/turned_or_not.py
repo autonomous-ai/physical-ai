@@ -9,13 +9,15 @@ real lines of a day with people, each asked twice: "is turned away from you" and
 Lines with somebody in view, evenly over the day: 40 the judge gave to somebody else, and up to 20 it took for its own with no name in them. Prints numbers alone: no word, name or time.
 **Bars, before any call** (Reviewer 5, #13038 8150456461): of the 40 that were for others, "was facing you" makes at most 2 the lamp's that "is turned away" doesn't. The other 20
 have no bar: they show whether the sentence helps at all. Left out of the question: what its name sounded like, a stop, noise."""
-import argparse, base64, collections, concurrent.futures, datetime, gzip, json, os, pathlib, re, sys, urllib.error, urllib.request  # noqa: E401
+import argparse, base64, bisect, collections, concurrent.futures, datetime, gzip, json, os, pathlib, re, sys, urllib.error, urllib.request  # noqa: E401
 
 OS = pathlib.Path(__file__).resolve().parents[3]
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 LINE, VERDICT, WORLD = "hearing/line", "call/verdict", "world/state"
 TOPIC = re.compile(r'"(?:t|topic)"\s*:\s*"([^"]+)"')
 AWAY, FACING = "The one who spoke is turned away from you.\n", "The one who spoke was facing you before they spoke too.\n"
+AT, BEFORE_MS = re.compile(r'"at(?:_unix_ms)?"\s*:\s*(\d{13})'), 10_000
+LEAST = 20
 MOST = {"others": 40, "its own": 20}
 IN_VIEW = {1: "In view: one person.\n", 2: "In view: two people.\n"}
 
@@ -67,29 +69,38 @@ def told(line, world, turned):
 
 
 def cases(names, since, until):
-    lines, world, got, faced = {}, None, {"others": [], "its own": []}, collections.Counter()
+    """The files may each hold other topics or another hour: lines and verdicts first, then for each line the last picture of the room before it was settled."""
+    lines, settled, got, faced = {}, {}, {"others": [], "its own": []}, collections.Counter()
     for name in names:
         for topic, text in messages(name):
             if topic == WORLD:
-                world = text
                 continue
             at, body = opened(text)
-            if not since <= at <= until:
-                continue
-            if topic == LINE:
-                if body.get("final") and body.get("words"):
-                    lines[body["line"]] = body
-                continue
-            line = lines.get(body["line"])
-            if not body.get("settled", True) or not line or line.get("care") or world is None:
-                continue
-            lines.pop(body["line"])
-            called = body.get("called") or {}
-            kind = "its own" if called.get("open") and called.get("why") == "for_me" else "others" if not called.get("open") and body.get("said_to") in ("person", "phone") else None
-            if not kind:
-                continue
-            now = opened(world)[1]
-            heard = next((one.get("heard") or {} for one in (now.get("happened") or {}).get("entries") or [] if one.get("ref") == body["line"]), {})
+            if since <= at <= until and topic == LINE and body.get("final") and body.get("words") and not body.get("care"):
+                lines.setdefault(body["line"], (at, body))
+            elif since <= at <= until and topic == VERDICT and body.get("settled", True):
+                settled[body["line"]] = (at, body)
+    wanted = []
+    for name, (at, verdict) in settled.items():
+        called = verdict.get("called") or {}
+        kind = "its own" if called.get("open") and called.get("why") == "for_me" else "others" if not called.get("open") and verdict.get("said_to") in ("person", "phone") else None
+        if kind and name in lines:
+            wanted.append((max(at, lines[name][0]), kind, lines[name][1]))
+    wanted.sort(key=lambda one: one[0])
+    times, rooms = [at for at, *_ in wanted], {}
+    for name in names:
+        for topic, text in messages(name) if times else ():
+            found = topic == WORLD and (AT.search(text[:400]) or AT.search(text[-200:]))
+            if found:
+                at = int(found[1])
+                for n in range(bisect.bisect_left(times, at), bisect.bisect_right(times, at + BEFORE_MS)):
+                    if n not in rooms or rooms[n][0] < at:
+                        rooms[n] = (at, text)
+    for n, (_, kind, line) in enumerate(wanted):
+        if n in rooms:
+            now = opened(rooms[n][1])[1]
+            entries = (now.get("happened") or {}).get("entries") or []
+            heard = next((one.get("heard") or {} for one in entries if one.get("ref") == line["line"]), {})
             face = heard.get("face") or line.get("face")
             faced[kind, bool(face)] += 1
             if now.get("people"):
@@ -128,6 +139,21 @@ def test():
     for words in (AWAY, FACING, IN_VIEW[1], IN_VIEW[2], "Said before, oldest first:\n", "- nothing\n"):
         assert json.dumps(words, ensure_ascii=False)[1:-1] in mind, words
     assert [evenly(list(range(9)), 3), evenly([1], 3)] == [[0, 3, 6], [1]]
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        # The room's file comes first and is packed, and the verdict stands before its line's words.
+        start = 1_800_000_000_000
+        room = {"people": [{"track": "f1", "ids": ["f1"]}], "happened": {"entries": [{"at_us": 1, "ref": "l-1", "heard": {"words": "hm", "face": "f1"}}]}}
+        rows = {"a": [(WORLD, start + 500, room), (WORLD, start + 900, {**room, "n": "the last before it"}), (WORLD, start + 5000, {**room, "n": "after"})],
+                "b": [(VERDICT, start + 800, {"line": "l-1", "settled": True, "called": {"open": False}, "said_to": "person"}),
+                      (LINE, start + 1000, {"line": "l-1", "final": True, "words": "hm", "start_us": 1}), (LINE, start + 1100, {"line": "l-2", "final": True, "words": "x", "start_us": 1})]}
+        files = []
+        for name, those in rows.items():
+            files.append(os.path.join(folder, name))
+            with (gzip.open if name == "a" else open)(files[-1], "wt") as out:
+                out.writelines(json.dumps({"t": topic, "at": at, "b": body}) + "\n" for topic, at, body in those)
+        got, faced = cases(files, start, start + 9000)
+        assert dict(faced) == {("others", True): 1} and [room["n"] for _, room in got["others"]] == ["the last before it"], (faced, got)
     print("ok")
 
 
@@ -164,7 +190,7 @@ def main():
             words = list(pool.map(lambda text: ask(base, secret, model, question, text), texts))
         pairs = [(away == "lamp", facing == "lamp") for away, facing in zip(words[::2], words[1::2]) if away is not None and facing is not None]
         made, lost = sum(b and not a for a, b in pairs), sum(a and not b for a, b in pairs)
-        bar = f" · bar at most 2: {'held' if made <= 2 else '**missed**'}" if kind == "others" else ""
+        bar = f" · bar at most 2: {'too few to say' if len(pairs) < LEAST else 'held' if made <= 2 else '**missed**'}" if kind == "others" else ""
         print(f"{kind}: {len(pairs)} of {len(those)} answered both times. The lamp's when turned away {sum(a for a, _ in pairs)}, when facing {sum(b for _, b in pairs)}; "
               f"made its own by facing {made}, lost by it {lost}{bar}", flush=True)
     return None
