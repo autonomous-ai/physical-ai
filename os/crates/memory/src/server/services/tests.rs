@@ -388,6 +388,15 @@ fn the_mind_recalls_keeps_journals_and_forgets_one_thing_alone() {
     ] {
         assert!(Operation::Remember.line(Some(MIND.unit), body).is_err());
     }
+    // What somebody left there is `pai-learn`'s to say (contract 0.527), and nothing else of the store's.
+    let left = json!({"op":"left_there","speaker":"p-0123456789abcdef","number":1,"at_unix_ms":1});
+    let says =
+        |unit: &str, body: &Value| Operation::Remember.line(Some(unit), body.clone()).is_ok();
+    assert!(says(LEARN.unit, &left) && !says(MIND.unit, &left) && !says(THOUGHT.unit, &left));
+    assert!(!says(
+        LEARN.unit,
+        &json!({"op":"append","heard":"h","said":"s"})
+    ));
     let about = json!({"op":"forget_about","about":[["tea"]]});
     assert!(
         Operation::Forget

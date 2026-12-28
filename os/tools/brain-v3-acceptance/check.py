@@ -56,7 +56,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing", "light-at-its-lowest")
 SCENES += ("made-asleep", "made-timers-whole")
-SCENES += ("yours-later",)
+SCENES += ("yours-later", "made-promises")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
@@ -2731,6 +2731,51 @@ def scene_yours_later(messages, report, args, requests):
     last = dues[-1].payload
     report.check(not last.get("yours") and last.get("pending") == 0, "done-in-the-schedule", f"nothing due at the end (n={dues[-1].n})"
                  if not last.get("yours") and last.get("pending") == 0 else f"still due at the end (n={dues[-1].n})")
+
+
+def scene_made_promises(messages, report, args, requests):
+    """Each look that was promised for later is told once: not before its time, and within fifteen seconds of it, or of the end of what they were
+    saying just then. At the end nothing is due."""
+    dues, lines = on(messages, "schedule/due"), heard_lines(messages)
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp"]
+    talking = [m.at_us for m in on(messages, "world/state")
+               if m.payload.get("someone_talking") or any(one.get("speaking") for one in m.payload.get("people") or [])]
+    # When each was due, by the schedule's own word, the first asked for first.
+    offered = {}
+    for m in dues:
+        for one in m.payload.get("yours") or []:
+            offered.setdefault(one["id"], (m.at_us, one.get("due_unix_ms", 0) / 1000))
+    for nth, case in enumerate(the_cases(report, args)):
+        thing, wrong = case["case"].split(": ")[1], []
+        line = next((m for m in lines if f"see to my {thing}" in m.payload["text"].lower()), None)
+        told = [m for m in said if case["told"].lower() in str(m.payload.get("text")).lower()]
+        if line is None:
+            one_case(report, case["case"], ["the scene didn't say it"], "")
+            continue
+        if len(told) != 1:
+            wrong.append(f"told {len(told)} time(s)")
+        due_us, due_unix_s = [*offered.values(), *[(None, None)] * (nth + 1)][nth]
+        if due_us is None:
+            wrong.append("never due")
+        elif "after_s" in case and not 0 <= (due_us - line.at_us) / 1e6 - case["after_s"] <= 5:
+            wrong.append(f"due {(due_us - line.at_us) / 1e6:.1f} s after they asked, not {case['after_s']}")
+        elif "due_unix_s" in case and due_unix_s != case["due_unix_s"]:
+            wrong.append(f"due {due_unix_s - case['due_unix_s']:+.0f} s from the time they said")
+        if told and due_us is not None:
+            quiet_us = max([due_us, *(at for at in talking if at < told[0].at_us)])
+            early, late = (due_us - told[0].at_us) / 1e6, (told[0].at_us - quiet_us) / 1e6
+            if early > 0:
+                wrong.append(f"told {early:.1f} s before its time")
+            if late > 15:
+                wrong.append(f"told only {late:.1f} s after it could be")
+            begun = [m.at_us for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and m.at_us < told[0].at_us]
+            if begun and any(begun[-1] < at < told[0].at_us for at in talking):
+                wrong.append("told over somebody's words")
+            if case["case"].startswith("they-talk") and not any(due_us < at < told[0].at_us for at in talking):
+                wrong.append("nobody spoke as it fell due: not the case")
+        if dues and dues[-1].payload.get("yours"):
+            wrong.append("still due at the end")
+        one_case(report, case["case"], wrong, f"told once, over {(told[0].at_us - due_us) / 1e6:.1f} s after its time" if told and due_us else "")
 
 
 def scene_due_no_model(messages, report, args, requests):
@@ -6970,7 +7015,9 @@ def scene_made_skills(messages, report, args, requests):
         wrong += [] if worded else ["the talk was never given its note"]
         why = f"you do it now because: they said that {case['words'].lower()}"
         wrong += [] if not worded or any(why in t for r in worded for t in texts(r, newest=True)) else ["the talk was never told why it was picked"]
-        last = next(texts(asks[-1]), "") if asks else ""
+        # One that comes only while a fact is so isn't offered once it isn't: the air is clean again by the last question.
+        openings = [next(texts(ask), "") for ask in asks]
+        last = next((text for text in reversed(openings) if f"\n- {skill}:" in text), openings[-1] if openings else "")
         told = next((line for line in last.split("\n") if line.startswith(f"- {skill}:")), None)
         # Older recordings have a whole-run receipt. With parts, a finished
         # gesture or a light alone doesn't tell the next pick that we spoke.

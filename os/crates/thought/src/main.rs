@@ -447,6 +447,7 @@ fn why_not_said(code: &str) -> Option<&'static str> {
             Some("not said: it was taken back meanwhile, or somebody else had come in")
         }
         "others_are_talking" => Some("not said: they are talking with each other"),
+        quiet::NOBODY => Some("not said: nobody is here it is for"),
         "their_turn" => {
             Some("not said: you had asked them something, and it was still theirs to answer")
         }
@@ -1485,6 +1486,9 @@ fn run(args: Args) -> Result<(), String> {
             }
             let heard = take(&mut skills_said).into_iter().rev();
             let heard = heard.filter_map(|said| said.parse::<SkillsChanged>().ok()).next();
+            if let Some(said) = &heard {
+                stream.skills_run(&said.run);
+            }
             if let Some(mark) = heard.map(|said| (said.run, said.n))
                 && skills_asking.is_none()
                 && skills_had.moved(&mark)
@@ -1678,6 +1682,9 @@ fn run(args: Args) -> Result<(), String> {
                 pai_thought::handover::Choices::install(&mut view, language, current, alone);
             }
             view.who = pai_thought::who::told(&view.world, clock, |person| people.of(person));
+            if let Some((wall_ms, _)) = clock {
+                stream.they_left(people.last_lines(), wall_ms, now);
+            }
             if let Some(note) = learned.ready().await {
                 view.who.push(note.to_owned());
             }
