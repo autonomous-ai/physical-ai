@@ -17,7 +17,7 @@ import argparse, collections, json, os, pathlib, re, sys, urllib.error, urllib.r
 HERE = pathlib.Path(__file__).resolve().parent
 LAMP, SKILLS = HERE.parents[2] / "deploy/robots/lamp", HERE.parents[3] / "skills"
 # They start only when somebody asks, so nobody picks their moment; the two of the room are off, as their sensor feels the lamp itself.
-NOT_PICKED = {"ask-grok", "faq", "move", "pose", "prepare-unplug", "room-humidity", "room-temperature"}
+NOT_PICKED = {"ask-grok", "faq", "prepare-unplug", "room-humidity", "room-temperature"}
 FELLOWS = {"stretch": {"stretch-break"}, "stand up": {"stand-up"}, "break for the eyes": {"rest-your-eyes"}, "comfort break": {"comfort-break"},
            "wind down": {"wind-down"}}
 OF = {"water": "sip-of-water", "meal": "meal-check"}

@@ -3279,7 +3279,6 @@ async fn a_setting_is_changed_by_its_owner_and_its_outcome_worded() {
         [
             "act",
             "run_skill",
-            "set_pose",
             "stop",
             "remember",
             "from_now_on",
@@ -3875,10 +3874,8 @@ async fn an_installed_skill_is_offered_by_what_it_is_for_and_run_by_its_name() {
     let stage = Stage {
         settings: vec![volume_down()],
         skills: json!({
-            "tools": [pep, tool("move_lamp", "a move"), tool("set_pose", "the stand"),
-                      tool("set_setting", "a copy"), tool("wellbeing_nudges", "snooze them")],
-            "skills": {"give_pep_talk": "pep-talk", "move_lamp": "move", "set_pose": "pose",
-                       "set_setting": "quiet-now"},
+            "tools": [pep, tool("set_setting", "a copy"), tool("wellbeing_nudges", "snooze them")],
+            "skills": {"give_pep_talk": "pep-talk", "set_setting": "quiet-now"},
         }),
         ..Stage::default()
     }
@@ -3905,12 +3902,8 @@ async fn an_installed_skill_is_offered_by_what_it_is_for_and_run_by_its_name() {
             .count(),
         1
     );
-    assert_eq!(
-        offered.iter().filter(|name| **name == "set_pose").count(),
-        1
-    );
     assert!(offered.contains(&"give_pep_talk"), "{offered:?}");
-    for left_out in ["move_lamp", "wellbeing_nudges", "run_skill"] {
+    for left_out in ["wellbeing_nudges", "run_skill"] {
         assert!(!offered.contains(&left_out), "{left_out} in {offered:?}");
     }
 }
@@ -5565,7 +5558,6 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
         [
             "act",
             "run_skill",
-            "set_pose",
             "stop",
             "remember",
             "from_now_on",
@@ -5587,7 +5579,6 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
         [
             "act",
             "run_skill",
-            "set_pose",
             "stop",
             "remember",
             "from_now_on",
@@ -6001,7 +5992,6 @@ async fn only_the_lamps_own_settings_reach_the_model() {
         [
             "act",
             "run_skill",
-            "set_pose",
             "stop",
             "remember",
             "from_now_on",
@@ -13358,42 +13348,34 @@ fn every_setting_fits_an_act() {
     }
 }
 
-/// The PM's item 2 (#11876, 05:39): a person's stand goes to the Pose skill by `skills/run`
-/// (contract 0.15), its height as the function's argument, and the decision names it as a run of
-/// `pose`.
+/// A person's height is an act of the library, asked of `pai-act` by its name as theirs, and no skill's run.
 #[tokio::test]
-async fn a_persons_stand_goes_to_the_pose_skill_at_the_height_asked() {
-    for (words, pose) in [
-        ("stand up tall", "normal"),
-        ("please stand up straight", "normal"),
-        ("go back to your normal height", "normal"),
-        ("back to normal", "normal"),
+async fn a_persons_height_is_an_act_asked_as_theirs() {
+    for (words, name) in [
+        ("stand up tall", "stand_tall"),
+        ("back to normal", "stand_tall"),
         ("get a bit lower", "lower"),
         ("sit down", "sit"),
     ] {
-        let stage = Stage::default().answering(SKILLS_RUN, Ok(json!({"accepted": true})));
         let (mind, model, _, stage) = acting(
             vec![
-                Turn::says(&[]).calling(acts::SET_POSE, json!({"pose": pose})),
+                Turn::says(&[]).calling(acts::ACT, json!({"name": name})),
                 Turn::says(&["Okay."]),
             ],
-            stage,
+            Stage::default(),
         );
-        let (decision, _) = hear(&mind, line("l-170", words)).await;
+        hear(&mind, line("l-170", words)).await;
         let asked = stage.asked();
         assert_eq!(asked.len(), 1, "{words}");
-        let (service, ask, body) = &asked[0];
-        assert_eq!(*service, "skills/run", "{words}");
-        assert_eq!(*ask, format!("{}-a1", decision.id));
-        assert_eq!(body["action"]["what"], "pose", "{words}");
-        assert_eq!(body["action"]["args"], json!({"pose": pose}), "{words}");
-        assert_eq!(body["cause"], "l-170");
-        assert_eq!(body["asked_by"], "l-170", "a person asked");
+        let (_, _, body) = &asked[0];
         assert_eq!(
-            decision.acts,
-            [Act::new("skills", "run", Some("pose".into()))]
+            (&body["action"]["kind"], &body["action"]["what"]),
+            (&json!("act"), &json!(name)),
+            "{words}"
         );
-        assert!(model.asked()[0].tools.iter().any(|n| n == acts::SET_POSE));
+        assert_eq!(body["asked_by"], "l-170", "a person asked");
+        let tools = &model.asked()[0].tools;
+        assert!(!tools.iter().any(|n| n == "set_pose"), "{tools:?}");
     }
 }
 
@@ -14045,55 +14027,6 @@ fn the_talk_is_told_where_it_was_touched() {
     assert_eq!(
         now_note(&alone),
         format!("\n{seen}\nA hand is on your head now, for 4 s.")
-    );
-}
-
-/// A height the Pose skill doesn't have is refused before any ask.
-#[tokio::test]
-async fn a_height_pose_does_not_have_asks_nothing() {
-    let (mind, model, _, stage) = acting(
-        vec![
-            Turn::says(&[]).calling(acts::SET_POSE, json!({"pose": "taller"})),
-            Turn::says(&["This is as tall as I stand."]),
-        ],
-        Stage::default(),
-    );
-    let (decision, _) = hear(&mind, line("l-171", "stand taller")).await;
-    assert!(stage.asked().is_empty());
-    assert!(decision.acts.is_empty());
-    assert_eq!(
-        told_of_acts(&model),
-        [json!({"ok": false, "state": "not_done", "why": "unknown_pose"})]
-    );
-}
-
-/// The mind's `set_pose` is the Pose skill's own function: its name and its heights, as
-/// `skills/pose/skill.toml` says them.
-#[test]
-fn set_pose_is_the_pose_skills_function() {
-    let manifest = include_str!("../../../../skills/pose/skill.toml");
-    assert!(manifest.contains(&format!("tool = \"{}\"", acts::SET_POSE)));
-    let heights = acts::POSES
-        .iter()
-        .map(|pose| format!("\"{pose}\""))
-        .collect::<Vec<_>>()
-        .join(", ");
-    assert!(
-        manifest.contains(&format!("one_of = [{heights}]")),
-        "{heights}"
-    );
-    let tools = acts::tools(
-        &library::todays(),
-        &[json!({"name": acts::SET_POSE, "description": "a copy"})],
-        &[],
-    );
-    assert_eq!(
-        tools
-            .iter()
-            .filter(|t| t["function"]["name"] == acts::SET_POSE)
-            .count(),
-        1,
-        "a setting of the same name is not offered twice"
     );
 }
 
@@ -19199,7 +19132,7 @@ async fn a_care_turn_still_offers_look_and_sleep() {
     )
     .await;
     let tools = &model.asked()[0].tools;
-    for there in [acts::LOOK, acts::GO_TO_SLEEP, acts::SET_POSE] {
+    for there in [acts::LOOK, acts::GO_TO_SLEEP] {
         assert!(tools.contains(&there.to_owned()), "{there}: {tools:?}");
     }
     assert!(!tools.contains(&acts::ACT.to_owned()), "{tools:?}");
@@ -19413,7 +19346,6 @@ async fn a_care_turn_keeps_its_table_and_tells_the_model_of_the_rest() {
         crate::time::THERE,
         crate::status::NAME,
         acts::GO_TO_SLEEP,
-        acts::SET_POSE,
         acts::STOP,
         crate::tasks::STOP_TASK,
         acts::NOT_ANY_MORE,

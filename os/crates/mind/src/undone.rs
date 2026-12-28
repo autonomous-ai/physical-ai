@@ -159,13 +159,7 @@ mod tests {
 
     #[test]
     fn whatever_its_words_promised_may_follow_them_but_a_stop_and_a_gesture() {
-        for name in [
-            "light",
-            "set_reminder",
-            "not_any_more",
-            "set_pose",
-            "web_search",
-        ] {
+        for name in ["light", "set_reminder", "not_any_more", "web_search"] {
             assert!(may_follow(name) && lasts(name), "{name}");
         }
         for name in ["look", "run_skill"] {

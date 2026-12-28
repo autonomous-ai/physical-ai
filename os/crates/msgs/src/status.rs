@@ -2,8 +2,8 @@
 //! agent's alike. The programs that hold each part are asked by whoever tells it; here is what is
 //! made of their answers. One that doesn't answer is told as not known, never guessed.
 use crate::{
-    ActLibrary, ConsentState, ReportsBy, ReportsState, ServicesLinkedReply, SetupLanguage,
-    SetupVoice, SpeakerVolume,
+    ActLibrary, BodyMoveRequest, ConsentState, ReportsBy, ReportsState, ServicesLinkedReply,
+    SetupLanguage, SetupVoice, SpeakerVolume,
 };
 use pai_bus::service::Writer;
 use serde_json::{Value, json};
@@ -18,11 +18,13 @@ pub const OF: [&str; 4] = [ACCOUNTS, COMPUTER, REPORTS, SETTINGS];
 /// And by an agent, which isn't told them by themselves: the acts of the library (contract 0.345).
 pub const MOVES: &str = "moves";
 
-/// The moves an agent can make: its height, and each act of `library`'s. By their names alone: what one shows can
+/// The moves an agent can make: to stand, and each act of `library`'s, its heights among them. By their names alone: what one shows can
 /// hold what a person said, and stays with the minds.
 pub fn moves(library: &ActLibrary) -> Value {
-    let height = ["stand", "lower", "sit"].into_iter();
-    let names: Vec<&str> = height.chain(library.moves()).collect();
+    let names: Vec<&str> = [BodyMoveRequest::STAND]
+        .into_iter()
+        .chain(library.moves())
+        .collect();
     json!({"ok": true, "moves": names})
 }
 

@@ -279,7 +279,7 @@ and none of the skills' own (`crate::use_skill`):
   At most 4,096 bytes (`SECTION_MOST_BYTES`). While every line fits they
   are told whole in the tools file's order, as before. Past it the lines
   keep that order, but the core skills' (the tools file's `core`:
-  `lamp_help`, `set_pose`, `move_lamp`, `wellbeing_nudges`, and
+  `lamp_help`, `wellbeing_nudges`, and
   `prepare_to_unplug` and `stay_plugged_in` with `PAI_UNPLUG=on`) are
   kept whole first; every other skill is given a short line, its name and
   its description's first sentence, at most 200 bytes of it
@@ -726,8 +726,7 @@ no scan, no move.
 
 A product lamp's chat request offers 34 of the lamp's own functions
 (`PRODUCT_FUNCTIONS`, `crates/update/tests/functions.rs`): the voice's own
-22, the volume's and the timers' 11 and `use_skill`, which reaches Pose's `set_pose`
-(#4135, #2826), Move's `move_lamp` (#10552), and Light scenes'
+22, the volume's and the timers' 11 and `use_skill`, which reaches Light scenes'
 `light_scene` and Point the light's `point_light` (#5744). At the bound a
 core skill's function is never the one cut (the owner's rule, on #2614;
 [install.md](install.md)), and on the chat route neither is any of the

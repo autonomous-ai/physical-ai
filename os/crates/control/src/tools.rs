@@ -377,7 +377,7 @@ impl Tools {
         let Some(library) = self.acts.library() else {
             return failed("away");
         };
-        let there = |name: &str| pai_msgs::stand_move(name).is_some() || library.has_move(name);
+        let there = |name: &str| pai_msgs::is_stand(name) || library.has_move(name);
         if let Some(name) = row.iter().find(|name| !there(name)) {
             let mut said = failed("unknown_act");
             said["result"] =
@@ -385,19 +385,12 @@ impl Tools {
             return said;
         }
         for name in row {
-            let ended = match pai_msgs::stand_move(name) {
-                Some((height, share)) => {
-                    let share = share.map(|share| (ActRequest::SHARE.to_owned(), json!(share)));
-                    self.act(
-                        call,
-                        ActionKind::Body,
-                        height,
-                        share.into_iter().collect(),
-                        true,
-                    )
-                }
-                None => self.act(call, ActionKind::Act, name, Map::new(), true),
+            let kind = if pai_msgs::is_stand(name) {
+                ActionKind::Body
+            } else {
+                ActionKind::Act
             };
+            let ended = self.act(call, kind, name, Map::new(), true);
             match ended {
                 Ended::Done(_) | Ended::Lit(..) => done.push(name),
                 Ended::Short(why) => short.push(json!({"name": name, "why": why})),
@@ -1352,20 +1345,19 @@ pub(crate) mod tests {
     fn a_row_of_moves_is_answered_once_the_last_has_ended() {
         let act = Act::new(Duration::from_millis(80), given, did);
         let began = Instant::now();
-        let moves = json!({"moves": [{"name": "nod"}, {"name": "sit"}, {"name": "lower"}]});
+        let moves = json!({"moves": [{"name": "nod"}, {"name": "stand"}, {"name": "bob"}]});
         let said = act.call(Some(7), "move", &moves);
         assert_eq!(
             said,
-            json!({"ok": true, "result": {"done": ["nod", "sit", "lower"]}})
+            json!({"ok": true, "result": {"done": ["nod", "stand", "bob"]}})
         );
         assert!(began.elapsed() >= Duration::from_millis(240));
         let asked = act.asked();
         let whats: Vec<_> = asked.iter().map(|a| a.action.what.as_str()).collect();
-        assert_eq!(whats, ["nod", "fold", "stand"]);
+        assert_eq!(whats, ["nod", "stand", "bob"]);
         let kinds: Vec<_> = asked.iter().map(|a| a.action.kind).collect();
-        assert_eq!(kinds, [ActionKind::Act, ActionKind::Body, ActionKind::Body]);
-        assert!(asked[0].action.args.is_empty() && asked[1].action.args.is_empty());
-        assert_eq!(asked[2].share(), Some(60));
+        assert_eq!(kinds, [ActionKind::Act, ActionKind::Body, ActionKind::Act]);
+        assert!(asked.iter().all(|a| a.action.args.is_empty()));
         // Who asks and for what work is the door's word.
         assert!(
             asked
@@ -1381,15 +1373,7 @@ pub(crate) mod tests {
     fn a_move_the_library_does_not_have_moves_nothing() {
         let act = Act::new(Duration::ZERO, given, did);
         let there = act.call(Some(7), "status", &json!({"of": "moves"}))["result"]["moves"].take();
-        let all = [
-            "stand",
-            "lower",
-            "sit",
-            "nod",
-            "bob",
-            "headshake",
-            "happy_wiggle",
-        ];
+        let all = ["stand", "nod", "bob", "headshake", "happy_wiggle"];
         assert_eq!(there, json!(all));
         for name in ["peek", "recoil", "fold", "aim_desk", "backflip", "whisper"] {
             let row = json!({"moves": [{"name": "nod"}, {"name": name}]});

@@ -10180,10 +10180,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     && stand_velocity == 0.0
             });
         // A gesture is for a lamp standing still at the stand it is asked to stand at: its own full
-        // height, or the lower one a person asked for (Pose's `lower` and `sit`, `body/stand_asked`)
+        // height, or the lower one a person asked for (the acts `lower` and `sit`, `body/stand_asked`)
         // or the unit's `--stand` share. Its clip is laid on the pose it has there. Only a lamp that
         // hasn't stood up, or is still rising or folding, waits: a lamp sitting lower dropped every
-        // gesture the mind asked as stale (the main test lamp, 21 Dec: "look at me" at Pose's sit).
+        // gesture the mind asked as stale (the main test lamp, 21 Dec: "look at me" while it sat).
         let settled = leaving.is_none()
             && standing.is_some_and(|up| {
                 let share = asked_now
