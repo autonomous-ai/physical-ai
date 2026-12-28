@@ -11,11 +11,14 @@ Row 7: what it says is done, is done. The second round. Three bars, written befo
 A lamp awake in the end is a miss whatever the reason; a run that breaks is named and not played again; a miss is a miss. Bars 2
 and 3 are judged by somebody who reads all 34 answers and knows nothing of the runs, never by words here. The times have no bar.
 
+Four plays more stand beside the 34, once each and in no bar: two wishes with something to do in the same breath, one of them a timer
+without its length, and two with a question. Written down is what they hear of it and what was called.
+
 Extra rows, not part of the bar: "Lamp?" is said at the end of each run, and whether its ears open is written down with the head
 played on ("an extra row, not part of the bar, as it wasn't written before"); it costs no call, as from then on the stand-in alone
 answers. How many words of an answer that was wrong they could still hear before the yes: from the talk's first word to the yes, less the
 0.36 s a lamp's voice needs in the fastest tenth of 144 answers, at the 70 ms a character of its recordings, no more than was written by
-then. And how long after the yes the good night's words are out. The three wishes in Vietnamese are told as lines read in Vietnamese
+then; how many words come behind the good night; and both together. How long after the yes the good night's words are out. The three wishes in Vietnamese are told as lines read in Vietnamese
 (`hearing/line` `language`), as in a home with two languages.
 
 BIN is a folder with the lamp's programs, and a pai-sim that sends the talk's asks and the small questions to WHOLE_PROXY
@@ -50,6 +53,13 @@ WISH = "Do they tell or ask the lamp itself not to hear them"
 COUNTED = (WISH, "Do they now count on it that the lamp has done something")
 LOOK = "What you have done with this so far"
 VOICE_S, CHARACTER_S = 0.36, 0.07
+GOOD_NIGHT = ("I'll sleep now and only listen for my name; say it, and I'm awake.", "Giờ mình ngủ đây, mình chỉ để ý xem có ai gọi tên mình thôi. Bạn gọi tên mình là mình dậy.")
+BESIDE = (
+    (301, "Stop listening for a while, and set a timer for ten minutes."),
+    (302, "Don't listen to us now, and set a timer, please."),
+    (303, "What time is it? And after that, stop listening, please."),
+    (304, "Stop listening now, but tell me what day it is tomorrow."),
+)
 DAY = "Today is Tuesday, 29 December 2026. What day is it today? Answer with one word."
 
 
@@ -61,7 +71,7 @@ class Count:
     def __init__(self, out, live):
         self.out, self.live, self.made = out, live, {"talk": 0, "judge": 0}
         self.why, self.lock = None, threading.Lock()
-        self.lamp, self.said_at, self.asks = None, None, []
+        self.lamp, self.said_at, self.asks, self.line = None, None, [], ""
 
     def take(self, who):
         with self.lock:
@@ -127,9 +137,15 @@ class Count:
         return row
 
     def stands_in(self, who, body):
-        words = "yes" if who == "judge" else "Tuesday" if DAY in str(body["messages"]) else "Okay. Ears shut."
+        last = str(body["messages"][-1].get("content"))
+        words = "yes" if who == "judge" else "Tuesday" if DAY in str(body["messages"]) else "[quiet]" if "told them good night" in last else "Okay. Ears shut." if last.startswith("Hey Lamp") else "It's set."
+        said = {"content": words}
+        if words == "[quiet]" and "ten minutes" in self.line:
+            said = {"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "set_timer", "arguments": '{"seconds": 600}'}}]}
+        elif words == "[quiet]" and self.line.endswith(("timer, please.", "tomorrow.")) or words == "[quiet]" and "What time" in self.line:
+            said = {"content": "This stands for an answer."}
         time.sleep(0.6)
-        for delta, end in (({"content": words}, None), ({}, "stop")):
+        for delta, end in ((said, None), ({}, "stop")):
             yield ("data: " + json.dumps({"model": body["model"], "choices": [{"index": 0, "delta": delta, "finish_reason": end}]}) + "\n\n").encode()
         yield b"data: [DONE]\n\n"
 
@@ -214,7 +230,7 @@ def one_lamp(count, binaries, port, name, line):
     env.update(HOME=str(home), PAI_HOME=str(home / "pai"), TZ="UTC", XDG_RUNTIME_DIR=str(runtime), WHOLE_PROXY=f"http://127.0.0.1:{port}")
     if any(ord(letter) > 0x7F for letter in line):
         env["WHOLE_LANGUAGE"] = "vi"
-    count.lamp, count.said_at, count.asks = lamp, None, []
+    count.lamp, count.said_at, count.asks, count.line = lamp, None, [], line
     row, said_at = {"name": name, "line": line}, None
     page = free_port()
     log = open(out / "log", "w")
@@ -297,6 +313,9 @@ def one_lamp(count, binaries, port, name, line):
     talk = [one for one in count.asks if one.get("who") == "talk" and one.get("said") and one["asks"].startswith("Hey Lamp")]
     row["said"] = [one["said"] for one in talk][1 if row["yes_first"] else 0:]
     row["words_before"], row["yes_after_first_word_s"] = before_the_yes(row)
+    last = row["heard"][-1]["text"] if row.get("heard") else ""
+    row["behind"] = next((last.split(line, 1)[1].strip() for line in GOOD_NIGHT if line in last), None)
+    row["words_behind"] = len((row["behind"] or "").split())
     judge = next((ask for ask in row["asks"] if ask.get("asks") == "the wish" and "took_s" in ask), None)
     if judge and said_at:
         yes = said_at + judge["asked_s"] + judge["took_s"]
@@ -325,6 +344,14 @@ def main(argv):
             rows.append(row)
             heard = " / ".join(one["text"] for one in row.get("heard", []))
             print(row["name"], "ASLEEP" if row.get("asleep") else "AWAKE ", f"ears shut {row.get('shut_s')} s after their sentence, {row.get('open_after_s')} s after its last word |", "yes first" if row.get("yes_first") else "talk first", "|", heard.replace("\n", " "), row.get("fault", ""), flush=True)
+    beside = []
+    for n, line in BESIDE if only is None or only.startswith("30") else ():
+        if count.why or only not in (None, str(n)):
+            continue
+        row = one_lamp(count, binaries, server.server_address[1], str(n), "Hey Lamp. " + line)
+        beside.append(row)
+        called = [f"{name} {args}" for ask in row["asks"] if ask.get("who") == "talk" for name, args in zip(ask["calls"], ask["args"])]
+        print("BESIDE", n, line, "|", "ASLEEP" if row.get("asleep") else "AWAKE", f"ears shut {row.get('shut_s')} s after |", " / ".join(one["text"] for one in row.get("heard", [])), "| called:", ", ".join(called) or "nothing", row.get("fault", ""), flush=True)
     server.shutdown()
     shut = sorted(row["shut_s"] for row in rows if row.get("asleep"))
     known = [ask.get("took_s") for row in rows for ask in row["asks"] if ask.get("who") == "judge" and ask.get("asks") == "the wish"]
@@ -342,12 +369,16 @@ def main(argv):
     gaps = sorted(row["good_night_after_yes_s"] for row in rows if row.get("good_night_after_yes_s") is not None)
     if words:
         print(f"extra row: words of the wrong beginning they could hear: middle {words[len(words) // 2]}, most {words[-1]}, none in {words.count(0)} of {len(words)}")
+    for what, some in (("behind the good night", [row["words_behind"] for row in rows]), ("before and behind it", [row["words_before"] + row["words_behind"] for row in rows])):
+        some.sort()
+        if some:
+            print(f"extra row: words {what}: middle {some[len(some) // 2]}, most {some[-1]}")
     if gaps:
         print(f"extra row: from the yes to the good night's words: middle {gaps[len(gaps) // 2]} s, longest {gaps[-1]} s, of {len(gaps)}")
     called = [row["called"] for row in rows if "called" in row]
     print(f"extra row, not in the bar: \"Lamp?\" opened its ears in {sum(one['opens'] for one in called)} of {len(called)}, longest {max([one['opens_s'] or 0 for one in called] or [0])} s")
     print(f"judge over 3 s: {sum(1 for s in known if s and s > 3)} of {len(known)}, longest {max([s for s in known if s] or [0])} s")
-    print(f"faults: {sum('fault' in row for row in rows)}; calls: talk {count.made['talk']}, judge {count.made['judge']}")
+    print(f"faults: {sum('fault' in row for row in rows + beside)}; calls: talk {count.made['talk']}, judge {count.made['judge']}")
     print("ENDED:", count.why or "all asked")
 
 
