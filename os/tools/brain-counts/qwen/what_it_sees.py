@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Does the thinking see people who have left, and does it think the same again? Counted in a day's record; no model is asked.
+
+    what_it_sees.py RECORD [--day YYYY-MM-DD]     # RECORD: the folder with `day.*.jsonl`, packed or plain
+    what_it_sees.py --test
+
+Prints numbers alone, never a word, and writes nothing.
+
+**Somebody who isn't there:** the thoughts asked while `world/state` had nobody in view and nobody here. Its own `the people:` line says whether it saw somebody all the same.
+By what could have told it so: how long ago a face was last in view, whether an older picture went with the moment, and whether the words it was given of what it saw before name somebody.
+The world can miss somebody who sits with their back to it, so the first rows are the ones to compare with each other, not to read alone.
+
+**How soon:** from the ask to the whole answer.
+
+**The same again:** a thought (`thought:`) most of whose words stood in one of the last ten minutes. By what began it, by whether anything was new, and by whether the note it was given says the same already."""
+import collections
+import pathlib
+import re
+import sys
+import tempfile
+import json
+import datetime
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "with-me"))
+import with_me  # noqa: E402
+
+PERSON = re.compile(r"\b(someone|somebody|person|people|they|them|their|man|woman|men|women|colleague|visitor|one|two|three|both|several|face|faces|hand|hands)\b", re.I)
+NOBODY = re.compile(r"\b(no one|nobody|no people|no person|none|nothing|empty|not here|gone|(?:has|have|had|just|they) left|alone)\b", re.I)
+SMALL = set("a an the and or but of to in on at is are was were be it its i my me you your that this there with for as so not no do does did will would could can if what who where why how still just now".split())
+TEN_MIN = 600_000
+
+
+def field(text, name):
+    found = re.search(rf"^{name}: *(.*)$", text, re.M)
+    return found[1].strip() if found else ""
+
+
+def somebody(words):
+    return bool(PERSON.search(words)) and not NOBODY.search(words)
+
+
+def bag(words):
+    return frozenset(re.findall(r"[a-z']+", words.lower())) - SMALL
+
+
+def alike(one, other):
+    return bool(one and other) and len(one & other) >= 0.6 * len(one | other)
+
+
+def thoughts(folder, day):
+    parts, facts, asked = {}, {}, {}
+    for row in with_me.rows(folder):
+        what, name = row.get("what"), row.get("id")
+        if what == "part":
+            parts[row["is"]] = row["text"]
+        elif row.get("by") != "stream":
+            continue
+        elif what == "facts":
+            facts[name] = with_me.of(row, "words", "world") or {}
+        elif what == "asked" and row["facts"].get("round") == 1:
+            said = [with_me.told(one.get("content"), parts) or "" for one in with_me.of(row, "words", "messages") or []]
+            asked[name] = (row["at_ms"], row["facts"].get("cause"), said[-1] if said else "", said[-2] if len(said) > 1 else "")
+        elif what == "answered" and name in asked:
+            at, cause, moment, before = asked.pop(name)
+            world, text = facts.pop(name, None), with_me.of(row, "words", "text") or ""
+            when = datetime.datetime.fromtimestamp(at / 1000, with_me.ZONE).strftime("%Y-%m-%d")
+            if world is not None and "actions:" in text and (day is None or when == day):
+                yield at, cause, moment, before, world, text, row["at_ms"] - at
+
+
+def since_face(world):
+    ms = with_me.of(world, "seen", "face_ms_ago")
+    if not isinstance(ms, (int, float)):
+        return "a minute or more ago, or never"
+    return "under 10 s ago" if ms < 10_000 else "10 to 60 s ago" if ms < 60_000 else "a minute or more ago, or never"
+
+
+def count(found):
+    left, again, late, took = collections.Counter(), collections.Counter(), collections.deque(), []
+    for at, cause, moment, before, world, text, ms in found:
+        took.append(ms)
+        there = (world.get("people_in_view") or 0) > 0 or with_me.of(world, "here", "someone") is not False
+        saw = somebody(field(text, "the people"))
+        left["somebody there" if there else "nobody there", "of"] += 1
+        left["somebody there" if there else "nobody there", "saw"] += saw
+        if not there:
+            told = re.search(r'^What you saw [^"\n]*: "([^"\n]*)"', moment, re.M)
+            pictures = "no picture" if "No picture from your camera" in moment else "an older picture too" if "the one of" in moment else "the newest alone"
+            for row in (f"a face was in view {since_face(world)}", f"with it went: {pictures}", f"its own words before: {'none' if not told else 'somebody' if somebody(told[1]) else 'nobody named'}",
+                        f"{pictures}, and its words before: {'none' if not told else 'somebody' if somebody(told[1]) else 'nobody named'}"):
+                left[row, "of"] += 1
+                left[row, "saw"] += saw
+        words = bag(field(text, "thought"))
+        while late and at - late[0][0] > TEN_MIN:
+            late.popleft()
+        if len(words) < 2:
+            continue
+        note = re.search(r'Your notes from your last step: "([^"]*)"', before + "\n" + moment)
+        same = [past for past in late if alike(words, past[1])]
+        quiet = "nothing else new" if "only the picture is new" in moment or "Nothing new since" in moment else "something new"
+        for row in ("all", f"begun by {'the clock' if cause == 'clock' else 'something that happened'}", quiet, f"its note says {'the same already' if note and len(words & bag(note[1])) >= 0.5 * len(words) else 'something else, or nothing'}"):
+            again[row, "of"] += 1
+            again[row, "same"] += bool(same)
+            again[row, "last"] += bool(late) and alike(words, late[-1][1])
+            again[row, "five"] += len(same) >= 5
+        late.append((at, words))
+    return left, again, sorted(took)
+
+
+def tell(left, again, took):
+    share = lambda n, of: f"{n} of {of} ({100 * n / max(of, 1):.0f} of 100)"
+    if took and took[-1]:
+        print(f"{len(took)} thoughts; from the ask to the whole answer {took[len(took) // 2]} ms in the middle, {took[len(took) * 9 // 10]} at nine in ten, within 2 s {share(sum(ms <= 2_000 for ms in took), len(took))}\n")
+    print("| the world has | it says somebody is there |\n|---|---:|")
+    names = [row for row, what in left if what == "of"]
+    for row in ["somebody there", "nobody there"] + sorted(name for name in names if name not in ("somebody there", "nobody there")):
+        print(f"| {row} | {share(left[row, 'saw'], left[row, 'of'])} |")
+    print("\n| its thoughts | the same as one in the last 10 min | as the one right before | as five or more |\n|---|---:|---:|---:|")
+    for row in [name for name, what in again if what == "of"]:
+        print(f"| {row} | " + " | ".join(share(again[row, what], again[row, "of"]) for what in ("same", "last", "five")) + " |")
+
+
+def test():
+    ask = {"by": "stream", "at_ms": 1_000}
+    rows, says = [], (("one, at the desk", "is that a red cup"), ("no one here", "the red cup, is that new"), ("one, sitting there", "what a grey sky outside"))
+    for n, (people, thought) in enumerate(says):
+        base = {**ask, "id": f"s-{n}", "at_ms": 1_000 + n * 3_000}
+        rows += [{**base, "what": "facts", "words": {"world": {"people_in_view": 0, "here": {"someone": False}, "seen": {"face_ms_ago": 5_000}}}},
+                 {**base, "what": "asked", "facts": {"round": 1, "cause": "clock"}, "words": {"messages": [{"role": "user", "content": 'At ten:\nYour notes from your last step: "a red cup"'},
+                  {"role": "user", "content": [{"type": "text", "text": 'Two pictures from your camera are attached: the one of 9 s ago, then the newest.\nWhat you saw in the first: "a person"\nNothing heard or happened since your last step; only the picture is new.'}]}]}},
+                 {**base, "what": "answered", "facts": {"ended": "whole"}, "words": {"text": f"seeing: x\nthe people: {people}\nthought: {thought}\nactions: none"}}]
+    with tempfile.TemporaryDirectory() as folder:
+        pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, rows)))
+        left, again, took = count(thoughts(folder, None))
+    assert (left["nobody there", "of"], left["nobody there", "saw"]) == (3, 2), left
+    assert left["an older picture too, and its words before: somebody", "saw"] == 2, left
+    assert (again["all", "of"], again["all", "same"]) == (3, 1), again
+    assert alike(bag("the cup is red and big"), bag("a big red cup")) and not alike(bag("a cup"), bag("a sky"))
+    assert again["its note says the same already", "of"] == 2, again
+    assert len(took) == 3, took
+    tell(left, again, [900, 1_000, 2_500])
+    print("ok")
+
+
+if __name__ == "__main__":
+    if "--test" in sys.argv:
+        test()
+    else:
+        tell(*count(thoughts(sys.argv[1], sys.argv[sys.argv.index("--day") + 1] if "--day" in sys.argv else None)))
