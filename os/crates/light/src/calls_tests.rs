@@ -435,6 +435,64 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
     }
 }
 
+/// "Brighter" at the brightest: by day there is no more. While the night holds the light down there is, and they are told so.
+/// Only a person's word counts, and only one for the most there is.
+#[test]
+fn brighter_than_the_brightest_ends_the_nights_limit() {
+    let night = |rig: &Rig| {
+        let caps = OutputCaps::declaration();
+        let mut caps = (rig.bus)
+            .publisher_declared(OutputCaps::TOPIC, &caps, OutputCaps::SOURCE)
+            .unwrap();
+        let now_ms = wall_ms();
+        let snapshot = json!({"stamp": {"clock_id": "b", "at_us": 1, "sequence": 1}, "session_id": "s", "revision": 1,
+            "entries": [{"source": "skill-bedtime-morning", "token": "window-1", "issued_unix_ms": now_ms - 1_000,
+                "valid_until_unix_ms": now_ms + 3_600_000, "light_channel_max": 12, "volume_raw_max": 35}]});
+        caps.publish_json(1, &snapshot).unwrap();
+    };
+    for (level, to, held, more, told) in [
+        (5, "brighter", true, true, jobs::NO_LIMIT_NOW),
+        (5, "5", true, true, jobs::NO_LIMIT_NOW),
+        (
+            5,
+            "brighter",
+            false,
+            true,
+            "My light is already at its brightest.",
+        ),
+        // "As bright as you can": one word is enough.
+        (3, "5", true, true, jobs::NO_LIMIT_NOW),
+        (3, "5", false, true, "at level 5 of 5"),
+        (5, "dimmer", true, false, "at level 4 of 5"),
+        (4, "brighter", true, false, "at level 5 of 5"),
+    ] {
+        let mut rig = Rig::new();
+        rig.ring.publish_json(1, &light("warm", level)).unwrap();
+        if held {
+            night(&rig);
+        }
+        let answer = rig.ask("ask-1", to);
+        let said = rig.until(|rig, asked| {
+            if asked {
+                let wanted = rig.wanted();
+                rig.ring.publish_json(2, &wanted).unwrap();
+            }
+            answer.try_recv().ok()
+        });
+        assert_eq!(said["ok"], true, "{said}");
+        assert!(said.to_string().contains(told), "{level} {to}: {said}");
+        assert_eq!(rig.calls.more_at_ms.is_some(), more, "{level} {to}");
+    }
+    // The lamp's own idea is no word of theirs.
+    let mut rig = Rig::new();
+    rig.ring.publish_json(1, &light("warm", 5)).unwrap();
+    let body = json!({"op": "call", "name": jobs::LIGHT, "args": {"to": "brighter"}, "id": "own-1",
+        "claim": {"source": "pai-act", "priority": "idle"}});
+    let answer = rig.send("own-1", body);
+    rig.until(|_, _| answer.try_recv().ok());
+    assert_eq!(rig.calls.more_at_ms, None);
+}
+
 /// Dimmed for the evening over their own, brighter light: a step, a level or a colour goes from the light they see,
 /// so "a bit dimmer" never makes it brighter. On is their own light again.
 #[test]

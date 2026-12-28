@@ -2225,6 +2225,7 @@ mod tests {
                 request: None,
                 taken_at_us: None,
                 chosen: None,
+                more_at_ms: None,
             };
             show.publish_json(1, &show_now).unwrap();
         };
@@ -2263,6 +2264,7 @@ mod tests {
             person_at_ms: Some(1_000),
             taken_at_us: request.as_ref().map(|_| 1),
             chosen: None,
+            more_at_ms: None,
             request,
         }
     }
@@ -2413,6 +2415,7 @@ mod tests {
                     request: None,
                     taken_at_us: None,
                     chosen: None,
+                    more_at_ms: None,
                 },
             )
             .unwrap();
@@ -2446,6 +2449,7 @@ mod tests {
                 request: Some(asked),
                 taken_at_us: Some(1),
                 chosen,
+                more_at_ms: None,
             };
             out.publish_json(1, &show).unwrap();
             ring.tick(STEP_US);
