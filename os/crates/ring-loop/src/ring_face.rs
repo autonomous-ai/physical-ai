@@ -421,6 +421,8 @@ pub struct Face {
     shape: Shape,
     /// The moving light shown now, as it came.
     came: Option<Came>,
+    /// Its light of the last frame.
+    drawn: Option<Drawn>,
     /// The speaking face's colour and least glow now, eased toward the
     /// feeling's ([`speaking`]).
     speaking: ([f32; 3], f32),
@@ -443,6 +445,17 @@ struct Came {
     what: (Lit, u64),
     at_us: u64,
     over: [[f32; 3]; PIXEL_COUNT],
+}
+
+/// The light as last drawn, and what is left of the light before in it as an act's beat begins or ends: the breath and the
+/// beat are at two heights then, and the light goes from one to the other in place of a jump.
+#[derive(Clone, Copy, Debug)]
+struct Drawn {
+    mood: Mood,
+    /// The act's beat, by its length and its beginning.
+    act: Option<(u32, u64)>,
+    light: [[f32; 3]; PIXEL_COUNT],
+    left: [[f32; 3]; PIXEL_COUNT],
 }
 
 impl Default for Face {
@@ -489,6 +502,7 @@ impl Face {
             warmth: 0.0,
             shape: Shape::BREATH,
             came: None,
+            drawn: None,
             speaking: (SPEAKING_TINT, SPEAKING_LEAST),
             dims: false,
             dimmed: 1.0,
@@ -825,6 +839,7 @@ impl Face {
             self.let_go_us = Some(now_us);
         }
         self.mood = Some(mood);
+        let last = self.drawn.take();
         if mood != Mood::Speaking {
             self.opening_us = None;
         }
@@ -1025,6 +1040,18 @@ impl Face {
         };
         let under = self.chosen.map_or(1.0, |level| lit.breathes_under(level));
         let mut frame = [Rgb::BLACK; PIXEL_COUNT];
+        let beat = self
+            .pattern
+            .and_then(|(pattern, since)| Some((pattern.beat_ms?, since)));
+        let before = last.filter(|drawn| drawn.mood == mood);
+        let turned = before.is_some_and(|drawn| drawn.act != beat);
+        let stays = 1.0 - follow(step_us, FEELS_EASE_US);
+        let mut drawn = Drawn {
+            mood,
+            act: beat,
+            light: [[0.0; 3]; PIXEL_COUNT],
+            left: [[0.0; 3]; PIXEL_COUNT],
+        };
         for (pixel, (shown, out)) in self.shown.iter_mut().zip(&mut frame).enumerate() {
             let angle = TAU * pixel as f32 / PIXEL_COUNT as f32;
             // A pulse that has gone around is the light as it rests, with
@@ -1050,6 +1077,18 @@ impl Face {
                 ),
             };
             let wanted = opening.map_or(wanted, |gesture| gesture.over(angle, wanted));
+            let wanted: [f32; 3] = std::array::from_fn(|channel| {
+                let left = before.map_or(0.0, |drawn| {
+                    if turned {
+                        drawn.light[pixel][channel] - wanted[channel]
+                    } else {
+                        drawn.left[pixel][channel]
+                    }
+                });
+                drawn.left[pixel][channel] = left * stays;
+                (wanted[channel] + left * stays).max(0.0)
+            });
+            drawn.light[pixel] = wanted;
             let wanted = turns.map_or(wanted, |tint| {
                 let most = wanted.into_iter().fold(0.0, f32::max);
                 let mut channels = wanted.into_iter().zip(tint);
@@ -1081,6 +1120,7 @@ impl Face {
             };
             *out = Rgb::new(step(shown[0], 0), step(shown[1], 11), step(shown[2], 21));
         }
+        self.drawn = Some(drawn);
         frame
     }
 }
@@ -2083,6 +2123,51 @@ mod tests {
                 .count()
         };
         assert!(turns(&film(FeltKind::Sad, Some(800))) <= turns(&film(FeltKind::Sad, None)) + 1);
+    }
+
+    /// As an act begins, and as it ends, the light goes over to the other time in no quicker steps than the beat has itself, at
+    /// whatever moment of the breath that is (Stage's find, 28 Dec: up to four times the beat's own).
+    #[test]
+    fn the_light_goes_over_to_the_beat_without_a_jump() {
+        for mood in [Mood::Speaking, Mood::Resting] {
+            for kind in [FeltKind::Happy, FeltKind::Surprised, FeltKind::Scared] {
+                let (mut in_the_beat, mut over) = (0, 0);
+                for moment in 0..40_u64 {
+                    let mut face = Face::new();
+                    face.light(Lit::of(true, "warm", 3).unwrap());
+                    face.feels(Some(kind.dials()));
+                    face.feeling(true);
+                    let pattern = |beat_ms| LightPattern {
+                        kind: PatternKind::Breathe,
+                        period_ms: 5_200,
+                        low: 1,
+                        beat_ms,
+                    };
+                    let begins = 200 + moment * 6;
+                    face.pattern(Some((pattern(None), 0)));
+                    let mut film = play(&mut face, mood, 128, 0, begins);
+                    let at = |frame: u64| frame * 20_000;
+                    face.pattern(Some((pattern(Some(1_300)), at(begins))));
+                    film.extend(play(&mut face, mood, 128, at(begins), 150));
+                    let ends = begins + 150;
+                    face.pattern(Some((pattern(None), at(ends))));
+                    film.extend(play(&mut face, mood, 128, at(ends), 50));
+                    let light: Vec<u32> = film.iter().map(brightness).collect();
+                    let most = |from: u64, to: u64| {
+                        let steps = light[from as usize - 1..to as usize].windows(2);
+                        steps.map(|two| two[0].abs_diff(two[1])).max().unwrap()
+                    };
+                    in_the_beat = in_the_beat.max(most(begins + 60, ends));
+                    over = over
+                        .max(most(begins, begins + 60))
+                        .max(most(ends, ends + 50));
+                }
+                assert!(
+                    over * 10 <= in_the_beat * 11,
+                    "{mood:?} {kind:?}: {over}, {in_the_beat}"
+                );
+            }
+        }
     }
 
     /// A feeling that only breathes does so with a head that goes to and fro as well: a sad light with "no", shaken, is no joy.
