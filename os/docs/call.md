@@ -109,6 +109,11 @@ A line is called, in this order:
    spoke calls nothing by itself. No rule of this program's weighs the answer. **So a line it takes
    wrongly as the lamp's is answered.** `pai-mind` starts its answer on the settled verdict.
 
+**Behind a greeting and another word** ("Hey, mom, what time is it?") a second question goes out beside that one: is this
+word the lamp's name, written down wrong? Its yes counts only where the line is for the lamp, and calls nothing by itself. A line
+for anybody else doesn't wait for it. Asked behind the first instead, it held a clear call for 1.5 s more on the test lamp on
+28 December, 1.2 s after its words the lamp already knew that it was meant.
+
 **What it says settles the line at once.** Until 28 December a line for somebody else waited 3.4 s, and was asked about once more if
 nobody had answered it. In the lists played since the evening of the 27th that won 1 of 11 lines meant for the lamp and spoilt 86 of 265
 others, all of them lines taken for a person's; those taken for a phone, a radio, a pet or each other's it never won (hear-m2, #13038).
