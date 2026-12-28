@@ -197,9 +197,13 @@ impl Turn {
             .collect()
     }
 
-    /// Since when the open line's sound is kept.
-    pub fn from_us(&self) -> Option<u64> {
-        self.open.as_ref().map(|open| open.from_us)
+    /// Since when the open line's sound is kept, if nobody had spoken in it before `at_us`. None as well if the ear hasn't come
+    /// as far as that: then nobody knows yet.
+    pub fn alone_from(&self, at_us: u64) -> Option<u64> {
+        let open = self.open.as_ref()?;
+        let first = (at_us.saturating_sub(open.from_us) / BLOCK_US) as usize;
+        let before = open.speaks.get(..first)?;
+        (!before.contains(&true)).then_some(open.from_us)
     }
 
     /// The open line's sound so far.

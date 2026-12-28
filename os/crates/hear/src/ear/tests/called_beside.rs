@@ -688,3 +688,30 @@ fn who_calls_it_again_as_it_wakes_is_heard() {
         with.radio_after(&[&theirs]);
     }
 }
+
+/// The name's ear is quicker than this one: the call is told before its sound was heard here. That is no "nobody spoke before
+/// them", and the television's sentence isn't theirs. Told once more as it is over, they are heard.
+#[test]
+fn a_call_told_before_its_sound_takes_no_television_along() {
+    let mut with = WithRadio::new("woke-behind");
+    with.room.senses.lock().unwrap().2 = true;
+    with.room.senses(false);
+    thread::sleep(Duration::from_millis(100));
+    with.room.senses(true);
+    with.speaks(RADIO, 4_000);
+    thread::sleep(Duration::from_millis(300));
+    let said_us = with.room.clock.unwrap() + 700_000;
+    let early = NameHeard {
+        hearing: said_us,
+        score: 0.95,
+        ago_ms: 0,
+        rising: true,
+    };
+    with.names.publish_json(said_us, &early).unwrap();
+    thread::sleep(Duration::from_millis(100));
+    with.speaks(CALLER, 1_500);
+    with.name(said_us, false);
+    with.speaks(CALLER, 1_500);
+    let asked = with.asked();
+    assert!(asked.start_us + 600_000 > said_us, "{}", count(&asked));
+}
