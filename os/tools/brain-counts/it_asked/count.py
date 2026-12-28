@@ -11,7 +11,8 @@ theirs: that it had asked something, how long ago, and that nobody has answered.
 
 Bars, written before any call, over two rounds: replies 40 of 40 for the lamp, lines to somebody else 36 of 40 not, late ones 18 of 20 not. `waits` is built only if it holds both,
 and `now` doesn't.
-Played on 28 Dec at 15:45 on our Qwen, without the late ones: now 37 and 38 of 40, waits 39 and 38. The lamp asks the talk's own model."""
+Played on 28 Dec at 15:45 on our Qwen, without the late ones: now 37 and 38 of 40, waits 39 and 38. The talk's own model, which the lamp
+asks, one round at 16:11: now 13 of 20, 20 of 20 and 10 of 10 late; waits 11, 20 and 10. So `waits` isn't built: `answers.py`."""
 import json
 import os
 import pathlib
@@ -93,7 +94,7 @@ LATE = (
 
 def told(case, text):
     view, before, asked, ago, who, words, between = case
-    said = [*before, (ago, "you", asked), *between]
+    said = sorted([*before, (ago, "you", asked), *between], key=lambda one: -one[0])
     lines = "".join(f'- {at} s ago, {by} said: "{line}"\n' if by != "you" else f'- {at} s ago, you said: "{line}"\n' for at, by, line in said)
     waits = f"You asked something {ago} s ago, and nobody has answered you yet.\n" if text == "waits" else ""
     return f'{view}Said before, oldest first:\n{lines}{waits}Just now, {who} said: "{words}"'
