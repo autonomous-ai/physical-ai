@@ -1,0 +1,71 @@
+Where a thought's time goes (Brain Loop's where_the_time_goes.py), and what the PM asked beside it, 29 Dec 4:20-4:31, from a Mac, our Qwen
+
+## the day of the 28th, 10:07 to 18:17
+10861 whole thoughts, 2385 ms in the middle; written 510 letters, sent 30118
+
+| | | thoughts | ms, the middle | within 2 s, of 100 |
+|---|---|---:|---:|---:|
+| letters written | 400 to 600 | 9304 | 2350 | 6 |
+| letters written | 600 and more | 1417 | 2620 | 1 |
+| letters written | under 400 | 140 | 2183 | 22 |
+| letters sent |  20 to 40 thousand | 10861 | 2385 | 5 |
+| other asks beside it | 0 | 3306 | 2225 | 11 |
+| other asks beside it | 1 | 3035 | 2332 | 5 |
+| other asks beside it | 2 | 2042 | 2420 | 2 |
+| other asks beside it | 3 and more | 2478 | 2692 | 1 |
+| the hour | 28 Dec, 10 | 1108 | 2892 | 2 |
+| the hour | 28 Dec, 11 | 1611 | 2140 | 13 |
+| the hour | 28 Dec, 12 | 1483 | 2222 | 11 |
+| the hour | 28 Dec, 13 | 1547 | 2253 | 8 |
+| the hour | 28 Dec, 14 | 1434 | 2318 | 4 |
+| the hour | 28 Dec, 15 | 1245 | 2682 | 1 |
+| the hour | 28 Dec, 16 | 1303 | 2605 | 0 |
+| the hour | 28 Dec, 17 | 1130 | 2802 | 0 |
+
+| by itself | ms each | in a thought of the middle sort, ms |
+|---|---:|---:|
+| 100 letters written | 104 | 540 |
+| 10,000 letters sent | 227 | 692 |
+| a picture | 62 | 541 |
+| another ask beside it | 72 | 121 |
+| what is left with none of them | | 633 |
+
+## the evening, 22:27 to 0:24
+1638 whole thoughts, 2337 ms in the middle; written 484 letters, sent 29621
+
+| | | thoughts | ms, the middle | within 2 s, of 100 |
+|---|---|---:|---:|---:|
+| letters written | 400 to 600 | 1483 | 2335 | 13 |
+| letters written | 600 and more | 88 | 2737 | 8 |
+| letters written | under 400 | 67 | 2096 | 36 |
+| letters sent |  20 to 40 thousand | 1638 | 2337 | 13 |
+| other asks beside it | 0 | 396 | 2132 | 31 |
+| other asks beside it | 1 | 380 | 2292 | 11 |
+| other asks beside it | 2 | 514 | 2374 | 7 |
+| other asks beside it | 3 and more | 348 | 2598 | 5 |
+| the hour | 28 Dec, 22 | 166 | 2484 | 16 |
+| the hour | 28 Dec, 23 | 957 | 2345 | 10 |
+| the hour | 29 Dec, 00 | 515 | 2284 | 18 |
+
+| by itself | ms each | in a thought of the middle sort, ms |
+|---|---:|---:|
+| 100 letters written | 111 | 543 |
+| 10,000 letters sent | 355 | 1055 |
+| a picture | 56 | 448 |
+| another ask beside it | 94 | 156 |
+| what is left with none of them | | 259 |
+
+## Does the server remember an unchanged beginning? (first word, 12 each, in turns)
+30,000 letters, what changes last 0.39 s | the same, what changes first 0.67 s | 3,000 letters 0.37 s
+
+## How much of a thought's words is, from the beginning, what the one before had? (build c456126940, 3,586 asks)
+26,188 of 30,569 letters, 87 of 100. The talk's opening: 15,238 of 40,461, 38 of 100; behind its clock stand its memory of this line, 10,700 letters, and what was said lately, both new each time
+
+## Sixteen of tonight's thoughts with nine pictures or more, asked again from a Mac without their pictures
+first word 0.64 s, whole 1.26 s; on the lamp, with them, 3.08 s in that stretch, 2.41 over the night
+
+## The same texts with free photos, 11 thoughts one after another, four ways in turns
+no picture: first word 0.47 s, whole 1.21
+the newest alone, small and large: 1.02, 1.46
+as today, nine old ones behind the text that changes, and the newest large: 1.04, 1.83
+the nine old ones before the text that changes, the newest behind it: 0.85, 1.39
