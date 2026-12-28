@@ -44,12 +44,16 @@ struct Told {
     /// The pause up to which that is known.
     none_us: Option<u64>,
     by: HeardBy,
+    /// The piece up to something like the lamp's name was read by itself, and calls it.
+    named: bool,
     /// It goes on beside whoever is owed an answer, and began behind them.
     began_after: bool,
     /// How sure the ears are that a person speaks in it, up to where they last spoke.
     person_sure: Option<u8>,
     /// Whose voice it is, by its passing number.
     voice: Option<u64>,
+    /// How sure that is.
+    sure: Option<u8>,
     /// The loudest 100 ms of it over the room's own quiet.
     over_room_db: Option<u8>,
     opened: OpenedBy,
@@ -149,6 +153,9 @@ impl Told {
             heard_by: Some(self.by),
             early: false,
             voice: self.voice,
+            finished: None,
+            named: self.named,
+            sure: self.sure,
         }
     }
 
@@ -237,8 +244,10 @@ impl Lines {
             none: None,
             none_us: None,
             by,
+            named: false,
             person_sure: None,
             voice: None,
+            sure: None,
             over_room_db: None,
             opened,
         };
@@ -486,6 +495,14 @@ impl Lines {
         self.open() == Some(line) || self.ended.iter().any(|told| told.line == line)
     }
 
+    /// `line` calls the lamp by its name, by the piece up to it read by itself.
+    pub fn named(&mut self, line: &str) {
+        let told = self.open.iter_mut().chain(&mut self.ended);
+        for told in told.filter(|told| told.line == line) {
+            told.named = true;
+        }
+    }
+
     /// The ears are so sure that a person speaks in `line`, up to its pause since `since_us`. It says nothing of a line
     /// that went on since: a person may have begun to speak over a motor.
     pub fn sure(&mut self, line: &str, since_us: u64, sure: u8) {
@@ -501,12 +518,12 @@ impl Lines {
     }
 
     /// `line` is said in this voice, or it is like nobody's. False for one that has been told already.
-    pub fn voice(&mut self, line: &str, voice: Option<u64>) -> bool {
+    pub fn voice(&mut self, line: &str, voice: Option<u64>, sure: Option<u8>) -> bool {
         let mut told = self.open.iter_mut().chain(&mut self.ended);
         let Some(told) = told.find(|told| told.line == line) else {
             return false;
         };
-        told.voice = voice;
+        (told.voice, told.sure) = (voice, sure);
         true
     }
 

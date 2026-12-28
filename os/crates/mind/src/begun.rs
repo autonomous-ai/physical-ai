@@ -43,7 +43,8 @@ struct Read {
     turnable: Vec<(String, String)>,
     /// What the lamp does by itself, each with its sentence.
     by_itself: Vec<(String, String)>,
-    skill_states: Vec<acts::SkillState>,
+    /// None where the list of skills didn't come in time.
+    skill_states: Option<Vec<acts::SkillState>>,
     pause_clock: Option<acts::PauseClock>,
     running: Vec<pai_msgs::AppsTools>,
     /// The running apps' own phrases, and the installed ones' help ([`crate::app_phrases`]).
@@ -279,8 +280,8 @@ struct Around {
     /// The jobs handed over that the room doesn't show yet: being prepared, or not answered by the task service. One that
     /// comes to nothing there leaves the room as it was.
     jobs: Vec<String>,
-    /// The skills that are off or paused.
-    paused: Vec<crate::acts::SkillState>,
+    /// The skills that are off or paused; none where nobody knows, as the list didn't come in time.
+    paused: Option<Vec<crate::acts::SkillState>>,
 }
 
 impl Around {
@@ -296,7 +297,10 @@ impl Around {
             Some("something_done")
         } else if self.jobs != now.jobs {
             Some("a_job")
-        } else if self.paused != now.paused {
+        } else if (now.paused.as_deref())
+            .is_some_and(|now| now != self.paused.as_deref().unwrap_or_default())
+        {
+            // Not known by now, it's no news: with any skill off, a good answer was thrown away as if somebody had turned it on.
             Some("a_skill")
         } else {
             self.room.told_otherwise(&now.room)
@@ -403,7 +407,7 @@ impl Mind {
         let now = self.senses.speech_settings();
         // Which skills are paused may have to be asked for, and nobody waits here: it is held against once the answer is
         // taken up.
-        let around = self.around(&line, self.senses.world().as_ref(), now, &[]);
+        let around = self.around(&line, self.senses.world().as_ref(), now, None);
         if let Ok(mut begun) = self.begun.lock() {
             if let Some(at) = begun.iter().position(|begun| begun.line.line == line.line) {
                 // More was said since it was begun at a pause: that one answers half a line.
@@ -435,7 +439,7 @@ impl Mind {
         line: &Line,
         world: Option<&Value>,
         speech: String,
-        skills: &[crate::acts::SkillState],
+        skills: Option<&[crate::acts::SkillState]>,
     ) -> Around {
         let shown = world.and_then(work::of).unwrap_or_default();
         let unanswered = self.tasks.iter().flat_map(|tasks| tasks.unanswered());
@@ -447,7 +451,7 @@ impl Mind {
         jobs.dedup();
         Around {
             jobs,
-            paused: crate::acts::paused(skills, clock::now_us()),
+            paused: skills.map(|skills| crate::acts::paused(skills, clock::now_us())),
             forgot_us: self.senses.forgot_us(),
             calls: self.held.calls(),
             whose: whose(line, world),
@@ -474,7 +478,7 @@ impl Mind {
                 &line,
                 read.world.as_ref(),
                 read.speech.clone(),
-                &read.skill_states,
+                read.skill_states.as_deref(),
             )
         };
         let left = self.look_at_left(&line, read.world.as_ref(), stands.as_ref());
@@ -570,7 +574,9 @@ impl Mind {
         };
         let begun = match self.take_begun(&line.line) {
             Some(mut begun) => {
+                let began = Instant::now();
                 let done = (&mut begun.task).await;
+                answer.waits.begun = began.elapsed();
                 done.ok()
             }
             None => None,
@@ -618,7 +624,7 @@ impl Mind {
                 line,
                 world.as_ref(),
                 self.senses.speech_settings(),
-                &skills.states,
+                skills.known.then_some(skills.states.as_slice()),
             );
             (begun.around).told_otherwise(&now)
         };
@@ -634,6 +640,7 @@ impl Mind {
         let mut anew_now = None;
         if !crate::aloud::same_words(&begun.line.words, &line.words) {
             // Asked anew at once, and beside it whether that is needed: nobody waits for the question.
+            let began = Instant::now();
             let same = self.same_ask(line, &begun.line.words);
             let anew = async {
                 let read = self.read_for(line).await;
@@ -653,11 +660,13 @@ impl Mind {
                     _ => (same.await, Some(came)),
                 },
             };
+            answer.waits.same = began.elapsed();
             if !same {
                 let (first, came, rest, by) = match anew_came {
                     Some(came) => came,
                     None => anew.await,
                 };
+                answer.waits.same = began.elapsed();
                 thrown_away(&line.line, "other_words");
                 anew_now = Some((first, after(came, rest), by));
             }
@@ -722,7 +731,7 @@ impl Mind {
         let world = timed(self.world()).await;
         let person = person_of(line, world.0.as_ref());
         let (time, names, (remembered, recalled), offered, own, learned) = tokio::join!(
-            timed(self.time()),
+            timed(self.time(None)),
             timed(self.names_of(world.0.as_ref(), person.as_deref())),
             self.remembered_and(
                 person.clone(),
@@ -771,7 +780,7 @@ impl Mind {
             places,
             turnable: listed.turnable,
             by_itself,
-            skill_states: listed.states,
+            skill_states: listed.known.then_some(listed.states),
             pause_clock,
             own: own.0,
             learned: learned.0,
@@ -987,7 +996,7 @@ impl Mind {
                 let by = crate::owed::Speaks {
                     person,
                     face,
-                    voice: line.voice.filter(|_| line.face.is_none()),
+                    voice: line.known_by_voice(),
                 };
                 let whose = crate::owed::answerer(&work, by, world, private)?;
                 // The last word of work that ended has a number of its own.
@@ -1140,7 +1149,7 @@ impl Mind {
                         crate::owed::Speaks {
                             person: person.as_deref(),
                             face,
-                            voice: line.voice.filter(|_| line.face.is_none()),
+                            voice: line.known_by_voice(),
                         },
                         world,
                         self.senses.private_room(),
@@ -1185,7 +1194,7 @@ impl Mind {
             system.push_str(&set_note(&self.senses.set_now()));
             let here = read.pause_clock.as_ref().filter(|_| clock_set);
             system.push_str(&acts::skill_note(
-                &read.skill_states,
+                read.skill_states.as_deref().unwrap_or_default(),
                 &read.by_itself,
                 now_us,
                 here,
@@ -1454,7 +1463,7 @@ mod begun_again {
             whose: (None, ""),
             room: Room::of(None, Vec::new(), String::new()),
             jobs: Vec::new(),
-            paused: Vec::new(),
+            paused: Some(Vec::new()),
         };
         for (now, then, why) in [
             ("where are my keys?", around(0, 0), None),

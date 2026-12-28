@@ -1530,9 +1530,10 @@ pub struct Job {
     /// [`Asd::clear`]'s generation when the frame was offered: a frame from
     /// before a clear is never decoded.
     pub generation: u64,
-    /// When the line the speaking read is on began, as the eyes know it when
-    /// the frame is offered (`PAI_EYES_SPEAKING_SPAN`'s span covering the
-    /// frame, `own_speech::Shared::span_at`); `None` with no line. A face's
+    /// When the line the frame is in began, as known when it is offered: the
+    /// speaking read's own (`PAI_EYES_SPEAKING_SPAN`'s span covering the
+    /// frame, `own_speech::Shared::heard_since`), else the ear's
+    /// ([`crate::ears_line`]); `None` with no line. A face's
     /// second is read only if a line began before its end and was heard
     /// within [`LINE_TAIL_US`] of it, and a frame is decoded only for such a
     /// second ([`Cropper::lazy`]); `Some(0)` reads every second.
@@ -2593,11 +2594,18 @@ impl Cropper {
     /// `None` with no line ([`Job::line`]). Each face's seconds that came due
     /// before it was known, and end after it began, are read now: their
     /// frames, waiting undecoded, are decoded first, in order, the same
-    /// crops as each decoded as it was cropped ([`Cropper::lazy`]). Nothing
-    /// unless lazy.
+    /// crops as each decoded as it was cropped ([`Cropper::lazy`]). One that
+    /// began within the line known before goes on with it. Nothing unless
+    /// lazy.
     pub fn line(&mut self, line: Option<u64>, seen_us: u64, sound: &Sound) -> Vec<Ask> {
         let Some(began) = line.filter(|_| self.lazy) else {
             return Vec::new();
+        };
+        // Two tell of one voice, the eyes' own ears and the ear ([`Job::line`]): where the second takes over within what was
+        // heard already, the voice began when the first said so, and a second due just then is still that line's.
+        let began = match self.line {
+            Some((before, seen)) if began <= seen => before.min(began),
+            _ => began,
         };
         self.line = Some((began, seen_us));
         let wanted = |end: u64| end > began && end <= seen_us + LINE_TAIL_US;

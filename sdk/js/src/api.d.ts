@@ -491,7 +491,7 @@ export declare const services: {
   /** Hand a job to the lamp's agent (OpenClaw or Hermes), through pai-tasks (`sdk/bridge/src/slow.rs`). */
   readonly think_slow: Service<"think/slow", { task?: string; say?: boolean }, { task_id?: string; store?: string; [key: string]: unknown }>;
   /** Say something. */
-  readonly voice_say: Service<"voice/say", { text?: string; exact?: boolean; priority?: unknown; expires_in_ms?: number; quiet?: boolean; skill?: string; cue?: string }, { outcome?: string; [key: string]: unknown }>;
+  readonly voice_say: Service<"voice/say", { text?: string; exact?: boolean; priority?: unknown; expires_in_ms?: number; quiet?: boolean; skill?: string; cue?: string; voice?: string }, { outcome?: string; [key: string]: unknown }>;
 };
 
 /** What `pai-cloud` knows of the lamp's login. */

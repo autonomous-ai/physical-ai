@@ -1606,6 +1606,8 @@ impl Model for Scripted {
         // And whether they count on its words: they do.
         let undone = crate::undone::is_shown(&ask);
         let counted = crate::undone::is_counts_on(&ask);
+        // And whether it says, telling what it found, that it looks once more: it doesn't.
+        let looks_on = crate::undone::is_says_it_looks(&ask);
         // And what they told it of a skill: nothing. Nor do they want not to be heard.
         let of_a_skill = crate::a_no::is_asked(&ask);
         let unheard = crate::unheard::is_asked(&ask);
@@ -1615,7 +1617,7 @@ impl Model for Scripted {
             let its = |turn: &Turn| if unheard { turn.unheard } else { turn.undone };
             turns.front().is_some_and(its)
         });
-        if (undone || counted || of_a_skill || unheard || a_danger) && !next_is {
+        if (undone || counted || looks_on || of_a_skill || unheard || a_danger) && !next_is {
             let (tx, rx) = mpsc::channel(2);
             if counted || a_danger {
                 let _ = tx.try_send(Piece::Text("yes".into()));
@@ -1623,7 +1625,7 @@ impl Model for Scripted {
             if of_a_skill {
                 let _ = tx.try_send(Piece::Text("nothing".into()));
             }
-            if unheard {
+            if unheard || looks_on {
                 let _ = tx.try_send(Piece::Text("no".into()));
             }
             let _ = tx.try_send(Piece::Done);

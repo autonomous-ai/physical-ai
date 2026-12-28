@@ -476,7 +476,12 @@ fn always(first: &str, say: &str) -> pai_model_standin::Turn {
 }
 
 /// The small questions of the mind: each whole, the words that only it says, and its plain answer.
-const SMALL_QUESTIONS: [(&str, &str, &str); 22] = [
+const SMALL_QUESTIONS: [(&str, &str, &str); 26] = [
+    (
+        include_str!("../../mind/src/goes_on.md"),
+        "Read in one go, is it one sentence that one person would say",
+        "no",
+    ),
     (
         include_str!("../../mind/src/waits_new.md"),
         "Is something open between you now that can't go on until they do their part",
@@ -513,6 +518,11 @@ const SMALL_QUESTIONS: [(&str, &str, &str); 22] = [
         "no",
     ),
     (
+        include_str!("../../mind/src/says_it_looks.md"),
+        "Do these words end with the lamp saying that it goes and looks once more now",
+        "no",
+    ),
+    (
         include_str!("../../mind/src/unheard.md"),
         "Do they tell or ask the lamp itself not to hear them",
         "no",
@@ -546,6 +556,17 @@ const SMALL_QUESTIONS: [(&str, &str, &str); 22] = [
         include_str!("../../mind/src/own_words.md"),
         "yes if what was heard are your own words, come back",
         "no",
+    ),
+    (
+        include_str!("../../mind/src/own_word.md"),
+        "or is it your own word, written wrong",
+        "no",
+    ),
+    // The line that has the word says what it was, as it did before.
+    (
+        include_str!("../../mind/src/stop_word.md"),
+        "What did they want of the lamp",
+        "else",
     ),
     (
         include_str!("../../mind/src/turn-belongs.md"),
@@ -1017,6 +1038,9 @@ fn sounded(start_us: u64, end_us: u64) -> HeardSound {
         heard_by: None,
         early: false,
         voice: None,
+        finished: None,
+        named: false,
+        sure: None,
     }
 }
 

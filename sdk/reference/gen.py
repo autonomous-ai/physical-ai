@@ -2023,6 +2023,7 @@ SERVICES = {
             ("quiet", "boolean", "With exact words: wait for the quiet a model's say waits for. Through `pai-act` it changes nothing."),
             ("skill", "string", "Who asks: `bridge` unless given."),
             ("cue", "string", "In place of words: `hum`, the lamp's short hum. Through `pai-act` it is refused, with why."),
+            ("voice", "string", "With exact words: one of the lamp's voices for this line alone, such as Rachel; the voice in use stays. Empty is the voice in use; the old voice refuses another name. Through `pai-act` the line is said in the usual voice, and the answer of a line said, whole or in part, has `voice`: `usual` and `asked`: what you asked."),
         ],
         "response": "The voice's outcome: `{\"outcome\":\"spoken\"}` once played whole; `dropped` (with `why`) when begun and not finished; `expired`; `refused` (with `why`) when it cannot be said now (paused, muted, or held while the lamp says nothing by itself, as while it sleeps); `unsaid` (with `why`).",
         "example": ({"text": "Hello"}, {"outcome": "spoken"}),

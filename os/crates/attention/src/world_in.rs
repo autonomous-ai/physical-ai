@@ -763,7 +763,9 @@ mod tests {
             at += S / 2;
             let ids = [far.as_str()];
             let (asked, track) = asks(true, &[stays, (ids[0], &ids, 0.9, at)], at);
-            assert_eq!((asked, track.as_deref()), (false, Some("f2")), "{far}");
+            // Whom it was with is gone once a second has passed without them (`GONE_US`).
+            let with = if far == "far0" { "f1" } else { "f2" };
+            assert_eq!((asked, track.as_deref()), (false, Some(with)), "{far}");
         }
         let third = ("f5", &["f5"][..], 0.5, at + S);
         let (asked, track) = asks(true, &[stays, third], at + S);
@@ -776,5 +778,34 @@ mod tests {
             at + 2 * S,
         );
         assert_eq!((asked, track.as_deref()), (false, Some("f5")));
+    }
+
+    /// Somebody near reads, and one look misses their face: they are there all the same, for the second in which nobody is gone. The
+    /// world tells of those in its newest look alone, and they were let go of and taken up again (#13080, 29 Dec).
+    #[test]
+    fn whom_one_look_missed_is_still_near() {
+        let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+        // Beside them, somebody across the room.
+        let mut told = |there: bool, now_us: u64| {
+            let who: &[(&str, f64, bool)] = &[("far", 0.8, false), ("f1", 0.3, true)];
+            let who = &who[..1 + usize::from(there)];
+            let faces: Vec<_> = (who.iter())
+                .map(|(id, x, _)| {
+                    json!({ "id": id, "xmin": x, "ymin": 0.3, "xmax": x + 0.1, "ymax": 0.5, "confidence": 0.9 })
+                })
+                .collect();
+            let people = who.iter().map(|(id, _, near)| {
+                json!({ "track": id, "ids": [id], "known": false, "near": near, "facing": false, "speaking": false, "here_s": 5 })
+            });
+            let mut view = picture(json!({ "faces": { "at_us": now_us, "faces": faces } }));
+            view.people = serde_json::from_value(people.collect()).unwrap();
+            world.feed(&mut attention, &view, now_us);
+            attention.focus(now_us).track
+        };
+        assert_eq!(told(true, T0).as_deref(), Some("f1"));
+        assert_eq!(told(false, T0 + S / 4).as_deref(), Some("f1"));
+        assert_eq!(told(true, T0 + S / 2).as_deref(), Some("f1"));
+        assert_eq!(told(false, T0 + S).as_deref(), Some("f1"));
+        assert_eq!(told(false, T0 + 2 * S), None, "gone");
     }
 }

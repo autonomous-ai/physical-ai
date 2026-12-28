@@ -44,8 +44,9 @@
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
 use pai_msgs::{
     CallKind, CallOpen, CallVerdict, CalledWhy, ControlIntent, ControlsState, GateAskStopRequest,
-    GateHold, GateMaySay, GateScope, GateSenses, GateStop, HearingTurn, MaySay, StopBy, StopHeard,
-    StopSettled, ToldToWait, TouchEvent, TouchGesture, TouchIntent, TouchSource, Voice, VoiceState,
+    GateHold, GateMaySay, GateScope, GateSenses, GateStop, HearingHeard, HearingTurn, MaySay,
+    NameHeard, StopBy, StopHeard, StopSettled, ToldToWait, TouchEvent, TouchGesture, TouchIntent,
+    TouchSource, TurnState, Voice, VoiceState,
 };
 
 pub mod mute;
@@ -120,18 +121,30 @@ pub struct Gate {
     wanted: Option<(MaySay, Option<u64>)>,
     /// Until when `pai-mind`'s word holds that a line may begin now, as somebody touched the lamp (`call/open`).
     ear_until_us: u64,
-    /// The hand that touched the lamp in its sleep, while it may be followed by a word.
+    /// What opened the ears of the sleeping lamp, while it may be followed by a word.
     ajar: Option<Ajar>,
-    /// Somebody spoke to the sleeping lamp after such a touch: it is to be woken.
+    /// Somebody spoke to the sleeping lamp then: it is to be woken.
     spoken_awake: bool,
+    /// When `pai-hear` last said how far it has listened (`hearing/heard`).
+    ear_us: Option<u64>,
 }
 
-/// A short touch on a lamp that somebody sent to sleep wakes it quietly: its ears open, and nothing else. The sleep still
-/// stands, and unless they speak to it, it sleeps on.
-#[derive(Clone, Debug, Default)]
+/// A short touch on a lamp that somebody sent to sleep, or a sound like its name, wakes it quietly: its ears open, and nothing
+/// else. The sleep still stands, and unless they speak to it, it sleeps on.
+#[derive(Clone, Debug)]
 struct Ajar {
+    by: OpenedAsleep,
     /// The line begun since, until whom it is for is known.
     line: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OpenedAsleep {
+    /// For as long as the mind says that a line may begin.
+    Hand,
+    /// Until the ear has listened past this moment, the hearing's end by `pai-name`'s stamp, and nobody spoke; then no longer
+    /// than their one line.
+    Name { over_us: u64 },
 }
 
 impl Gate {
@@ -217,7 +230,7 @@ impl Gate {
     /// Whether `verdict`, for good, says that somebody spoke to the lamp since it was told to wait, or
     /// that the "wait" was none.
     fn spoken_to(&mut self, verdict: &CallVerdict) {
-        // A line after a touch in its sleep: for the lamp, it wakes. A "stop" is for what sounds. By the settled word alone:
+        // A line heard in its sleep: for the lamp, it wakes. A "stop" is for what sounds. By the settled word alone:
         // the first is said as the line begins, before anybody knows whether it has words at all.
         if verdict.settled
             && let Some(ajar) = &mut self.ajar
@@ -226,6 +239,7 @@ impl Gate {
             let stops = matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause));
             self.spoken_awake |= verdict.called.open && !stops;
             ajar.line = None;
+            self.name_alone_shuts();
         }
         let waits = verdict.kind == Some(CallKind::Pause);
         self.told_to_wait.take_if(|told| {
@@ -247,7 +261,10 @@ impl Gate {
             && touch.enabled
             && (touch.source, touch.gesture) == (TouchSource::Head, TouchGesture::Tap)
         {
-            self.ajar.get_or_insert_default();
+            // A line begun since something like its name was heard goes on.
+            let line = self.ajar.take().and_then(|ajar| ajar.line);
+            let by = OpenedAsleep::Hand;
+            self.ajar = Some(Ajar { by, line });
         }
         let speaks = self.speaks(now_us);
         // Asleep it says only what they set: the hand that wakes it ends that too.
@@ -353,36 +370,92 @@ impl Gate {
         });
         let closes = std::mem::replace(&mut self.ear_until_us, until_us) > 0 && until_us == 0;
         if closes {
-            self.ajar.take_if(|ajar| ajar.line.is_none());
+            (self.ajar).take_if(|ajar| ajar.by == OpenedAsleep::Hand && ajar.line.is_none());
         }
     }
 
-    /// `hearing/turn` read: a line begun after that touch keeps the ears open until it is known whom it was for.
+    /// `hearing/turn` read: a line begun since the ears opened keeps them open until it is known whom it was for.
     pub fn turn(&mut self, turn: &HearingTurn, now_us: u64) {
         let Some(ajar) = &mut self.ajar else {
             return;
         };
-        if turn.may_ask() && self.ear_until_us > now_us {
+        let may_begin = match ajar.by {
+            OpenedAsleep::Hand => self.ear_until_us > now_us,
+            // One line: the next is no longer about that sound.
+            OpenedAsleep::Name { .. } => ajar.line.is_none(),
+        };
+        if turn.may_ask() && may_begin {
             ajar.line = Some(turn.line.clone());
-        } else if turn.words == Some(false) {
-            ajar.line.take_if(|line| *line == turn.line);
+        } else if turn.words == Some(false) && ajar.line.as_ref() == Some(&turn.line) {
+            let by_its_name = ajar.by != OpenedAsleep::Hand;
+            // "Lamp?" and no more: surely heard, and no reader made a word of it. They may go on; once it is over, it was a call.
+            if by_its_name && turn.state != TurnState::Ended {
+                return;
+            }
+            self.spoken_awake |= by_its_name;
+            ajar.line = None;
+            self.name_alone_shuts();
         }
     }
 
-    /// Whether somebody is in the middle of a line, or it isn't known yet whom it was for, after a touch in its sleep.
+    /// `hearing/heard` read at `now_us`: how far the ear has listened. Past a sound like its name with no line begun, nobody spoke.
+    pub fn listened(&mut self, said: &HearingHeard, now_us: u64) {
+        // An ear that was silent for long has begun again, and knows nothing of what was said before.
+        let new = !self.ear_there(now_us);
+        self.ear_us = Some(now_us);
+        let nobody = |ajar: &mut Ajar| {
+            let OpenedAsleep::Name { over_us } = ajar.by else {
+                return false;
+            };
+            let none_begun = ajar.line.is_none() && said.line.is_none();
+            new || none_begun && said.until_us > over_us
+        };
+        self.ajar.take_if(nobody);
+    }
+
+    /// Whether anybody listens where the senses are open, by the ear's own word.
+    fn ear_there(&self, now_us: u64) -> bool {
+        let lasts = HearingHeard::LASTS.as_micros() as u64;
+        (self.ear_us).is_some_and(|at_us| now_us.saturating_sub(at_us) < lasts)
+    }
+
+    /// Something the mind said was lost before `next`, or it is another mind than before: whom the awaited line was for may have been
+    /// that, and it is said once (Welcome, 28 Dec: the ears stayed open for hours, and no call woke it). The line that `next` is about
+    /// was said into the same open ears, so it is the one that is awaited now. None: `next` can't be read.
+    pub fn missed_a_verdict(&mut self, next: Option<&CallVerdict>) {
+        if let Some(ajar) = &mut self.ajar
+            && ajar.line.is_some()
+        {
+            ajar.line = next.map(|next| next.line.clone());
+            self.name_alone_shuts();
+        }
+    }
+
+    /// Ears that only a sound like its name opened: nothing is awaited any more, they shut.
+    fn name_alone_shuts(&mut self) {
+        (self.ajar).take_if(|ajar| ajar.by != OpenedAsleep::Hand && ajar.line.is_none());
+    }
+
+    /// Whether somebody is in the middle of a line, or it isn't known yet whom it was for, in its sleep.
     fn spoken_to_asleep(&self) -> bool {
         self.ajar.as_ref().is_some_and(|ajar| ajar.line.is_some())
     }
 
     /// Whether the ears of a lamp put to sleep are open at `now_us`.
     fn listens_asleep(&self, now_us: u64) -> bool {
-        let open = |ajar: &Ajar| ajar.line.is_some() || self.ear_until_us > now_us;
+        let open = |ajar: &Ajar| match ajar.by {
+            OpenedAsleep::Hand => ajar.line.is_some() || self.ear_until_us > now_us,
+            OpenedAsleep::Name { .. } => self.ear_there(now_us),
+        };
         self.ajar.as_ref().is_some_and(open)
     }
 
-    /// Nobody hears now: a line begun will not be told as over. One that hasn't begun may still begin.
+    /// Nobody tells of a line now: one begun after a touch will not be told as over. One that hasn't begun may still begin. Ears that a
+    /// sound like its name opened go by `hearing/heard`, which is said in the quiet too: a line is told of only while somebody speaks.
     pub fn deaf(&mut self) {
-        if let Some(ajar) = &mut self.ajar {
+        if let Some(ajar) = &mut self.ajar
+            && ajar.by == OpenedAsleep::Hand
+        {
             ajar.line = None;
         }
     }
@@ -438,7 +511,10 @@ impl Gate {
             Some(Mute::Muted) => shut("muted"),
             Some(Mute::PutToSleep) if self.listens_asleep(now_us) => GateSenses {
                 open: true,
-                why: Some(GateSenses::TOUCHED.to_owned()),
+                why: Some(match self.ajar.as_ref().map(|ajar| ajar.by) {
+                    Some(OpenedAsleep::Name { .. }) => GateSenses::LIKE_ITS_NAME.to_owned(),
+                    _ => GateSenses::TOUCHED.to_owned(),
+                }),
                 name: false,
             },
             Some(Mute::PutToSleep) => GateSenses {
@@ -450,13 +526,32 @@ impl Gate {
         }
     }
 
-    /// Whether `heard`, said at `sent_us`, wakes the lamp: put to sleep and with its slide open, it was called since, as
-    /// surely as a name has to be heard to call it awake.
-    pub fn woken_by(&self, heard: &pai_msgs::NameHeard, sent_us: u64, now_us: u64) -> bool {
+    /// Its name, `heard` at `sent_us` as surely as a call has to be: put to sleep and with its slide open, the lamp pricks up its ears.
+    /// Whether somebody called it is told by what they said, as awake. Not while it is still being said:
+    /// open ears are given another sound than sleeping ones, and `pai-name` would hear the name cut in two.
+    ///
+    /// Whether that wakes it: only where no ear is there to listen, and then as surely as a name has to be heard to call it.
+    pub fn woken_by(&mut self, heard: &NameHeard, sent_us: u64, now_us: u64) -> bool {
         let since = self.wanted.and_then(|(_, since)| since);
-        heard.score >= pai_msgs::NameHeard::ITS_NAME
-            && self.senses(now_us).name
-            && since.is_some_and(|since| heard.first_us(sent_us) >= since)
+        let called =
+            self.senses(now_us).name && since.is_some_and(|since| heard.first_us(sent_us) >= since);
+        if !called {
+            return false;
+        }
+        // Open ears send what they hear out to be read, to a server: a lamp that somebody sent to sleep does that for its name alone.
+        if heard.score < NameHeard::ITS_NAME {
+            return false;
+        }
+        if !self.ear_there(now_us) {
+            return true;
+        }
+        if !heard.rising {
+            self.ajar = Some(Ajar {
+                by: OpenedAsleep::Name { over_us: sent_us },
+                line: None,
+            });
+        }
+        false
     }
 
     /// What a person lets the lamp say, by their mute and the slide as last known. None: not known yet.
@@ -480,7 +575,7 @@ impl Gate {
             _ => Some(now_us.max(1)),
         };
         self.wanted = Some((wanted, since));
-        // Somebody is speaking to it after a touch in its sleep: it may answer them, however soon its answer is there. Waiting
+        // Somebody is speaking to it in its sleep, after a touch or its name: it may answer them, however soon its answer is there. Waiting
         // for the word that this wakes it, an answer that is quicker than that was passed over for good (Sounds, Pipeline: one
         // in twelve is there within 150 ms of the settled word, the first after 2). A cough takes it back, and the sleep is as
         // old as it was, so that nothing that rings meanwhile ends by it. With its ears shut by a fault it answers nobody.

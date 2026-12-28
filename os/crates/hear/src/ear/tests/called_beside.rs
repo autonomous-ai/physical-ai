@@ -179,6 +179,38 @@ impl WithRadio {
         self.told(|line| line.since_name)
     }
 
+    /// Everything they said is read, and the mind has said of all of it that they have finished: the line, and how many words it has,
+    /// more than `had`.
+    fn asked_of_all(&mut self, had: usize) -> (String, usize) {
+        let (mut asked, mut since) = ((String::new(), had), Instant::now());
+        let mut quiet = 30;
+        while asked.0.is_empty() || since.elapsed() < Duration::from_millis(400) {
+            assert!(since.elapsed() < CATCHES_UP, "not asked");
+            // The question about their last words comes with the reader's next message, half a second of sound later.
+            if quiet > 0 {
+                quiet -= 1;
+                self.room.hears(20, false);
+            }
+            if let Some(message) = self.room.lines.recv(Duration::from_millis(10)).unwrap() {
+                let line: HearingLine = message.parse().unwrap();
+                let said = count(&line);
+                assert!(!line.r#final || !said.contains("call"), "cut at {said}");
+                if line.until_us.is_some() && !line.since_name && !line.r#final {
+                    // A pause, and they may speak on.
+                    self.says(&line, Finished::No, None);
+                }
+                let words = line.words.as_deref().unwrap_or_default().split(' ');
+                let first = words.clone().position(|word| word == "call");
+                let many = words.count();
+                if let Some(first) = first.filter(|_| line.since_name && many > had) {
+                    self.says(&line, Finished::Yes, Some((first as u16, many as u16)));
+                    (asked, since) = ((line.line, many), Instant::now());
+                }
+            }
+        }
+        asked
+    }
+
     /// The mind has read them: those that say "call" are the caller's, and they have finished, by what it can read.
     pub fn reads(&mut self, asked: &HearingLine) -> Finished {
         let words = asked.words.as_deref().unwrap();
@@ -195,7 +227,7 @@ impl WithRadio {
         }
     }
 
-    fn says(&mut self, line: &HearingLine, finished: Finished, theirs: Option<(u16, u16)>) {
+    pub fn says(&mut self, line: &HearingLine, finished: Finished, theirs: Option<(u16, u16)>) {
         let answer = CallPause {
             line: line.line.clone(),
             until_us: line.until_us.unwrap(),
@@ -1034,7 +1066,7 @@ fn a_name_told_ahead_of_its_sound_does_not_give_the_televisions_words() {
 /// Asleep and awake again: `called` since it slept, before that, or not at all. Gives when it was put to sleep, or called since.
 fn wakes(name: &str, called: Option<bool>) -> (WithRadio, u64) {
     let mut with = WithRadio::new(name);
-    with.room.senses.lock().unwrap().2 = true;
+    with.room.senses.lock().unwrap().asleep = true;
     with.room.senses(false);
     thread::sleep(Duration::from_millis(100));
     // By the room's own clock, as the gate's word is, and a second into the sleep: the gate says it again and again, and an ear
@@ -1138,4 +1170,25 @@ fn one_sentence_of_another_ends_while_the_answer_sounds() {
     with.speaks(CALLER, 1_000);
     with.comes(TurnState::Speaking);
     assert_ne!(with.turn().line, other);
+}
+
+/// They had finished by those words, and speak on: "What's the weather?", and then "In Hanoi?". Nothing is cut there, and the mind is
+/// asked again with the new words.
+#[test]
+fn a_caller_who_speaks_on_after_a_finished_sentence_is_not_cut() {
+    let mut with = WithRadio::new("beside-more");
+    with.speaks(RADIO, 2_000);
+    with.calls(CALLER, 2_000);
+    let (line, had) = with.asked_of_all(0);
+    // A "hm" that no reader writes, shorter than a word, and a breath.
+    with.speaks(super::in_a_room::UNREAD, 300);
+    with.room.hears(300, false);
+    thread::sleep(Duration::from_millis(100));
+    // And they go on: the same line still, with more words.
+    let more = with.told_while(CALLER, |line| {
+        let said = count(line);
+        assert!(!line.r#final || !said.contains("call"), "cut at {said}");
+        line.since_name && line.words.as_deref().unwrap().split(' ').count() > had
+    });
+    assert_eq!(more.line, line);
 }

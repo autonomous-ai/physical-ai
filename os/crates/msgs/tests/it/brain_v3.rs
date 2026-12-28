@@ -633,6 +633,18 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
         .unwrap();
         assert_eq!(line.check(), Ok(()));
     }
+    // How they sounded as they stopped is of a pause, in hundredths (contract 0.546).
+    for (until_us, sure, right) in [
+        (Some(3), 12, true),
+        (Some(3), 101, false),
+        (None, 12, false),
+    ] {
+        let line: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
+            "called": {"open": false}, "start_us": 1, "words": "good", "until_us": until_us,
+            "sound": {"for_ms": 900, "finished": sure}}))
+        .unwrap();
+        assert_eq!(line.check().is_ok(), right, "{until_us:?} {sure}");
+    }
     // Its words so far, while it is still being said (contract 0.158).
     let so_far: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
         "called": {"open": false}, "start_us": 1, "words": "good"}))
@@ -837,12 +849,17 @@ fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
     assert_eq!(open(short).check(), Ok(()));
     let mut sure = line.clone();
     sure["person_sure"] = json!(4);
+    sure["sound"] = json!({"for_ms": 700, "voice": 7, "sure": 99});
     assert_eq!(open(sure).check(), Ok(()));
     for (key, value) in [
         ("person_sure", json!(101)),
         ("final", json!(true)),
         ("words", Value::Null),
         ("until_us", json!(0)),
+        // How sure a voice's number is: of a number, and no more than wholly.
+        ("sound", json!({"for_ms": 700, "voice": 7, "sure": 101})),
+        ("sound", json!({"for_ms": 700, "sure": 99})),
+        ("voices", json!([{"of": "l-6", "sure": 99}])),
     ] {
         let mut bad = line.clone();
         bad[key] = value;

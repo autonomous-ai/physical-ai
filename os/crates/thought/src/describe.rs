@@ -59,10 +59,15 @@ pub(crate) fn same_place(one: Option<Pose>, other: Option<Pose>) -> bool {
 }
 
 /// What is different in one place, in the model's own words, and how long ago it had last looked there and found nothing else. The whole description says
-/// it among everything that was there before, and the day alone has that.
+/// it among everything that was there before, and the day alone has that. Of what kind it is the model says beside it, with a yes or a no each: in an office
+/// four in five of these said only how a colleague sat now or who walked by, and each asked the thinking what it wants to do (28 Dec, #13080).
 #[derive(Clone, PartialEq, Eq)]
 pub struct New {
     pub what: String,
+    /// Whether a thing is different: it came, is gone, lies somewhere else, or is open, lit or done now. So it is where the answer doesn't say.
+    pub thing: bool,
+    /// Whether somebody came into the picture or went out of it.
+    pub who: bool,
     /// When the newer picture was taken.
     pub at_us: u64,
     /// Since it last looked there, also where that look found nothing new: longer ago it wasn't.
@@ -119,10 +124,12 @@ pub struct Said {
     /// Absent when it said neither yes nor no.
     pub changed: Option<bool>,
     pub new: Option<String>,
+    pub thing: Option<bool>,
+    pub who: Option<bool>,
     pub seen: Option<String>,
 }
 
-/// Reads the `changed:`, `new:` and `seen:` lines that end the answer, as the stream's own records are
+/// Reads the `changed:`, `new:`, `thing:`, `who:` and `seen:` lines that end the answer, as the stream's own records are
 /// read ([`labelled`]). What stands before them is the model's working, a `seen:` in it too; with
 /// anything after them the answer has no such end, and nothing of it is read.
 pub fn read(answer: &str) -> Said {
@@ -136,13 +143,17 @@ pub fn read(answer: &str) -> Said {
             Some((label, rest)) if label == "new" && said.new.is_none() => {
                 said.new = Some(rest.to_owned());
             }
+            Some((label, rest)) if label == "thing" && said.thing.is_none() => {
+                said.thing = yes_or_no(rest);
+            }
+            Some((label, rest)) if label == "who" && said.who.is_none() => {
+                said.who = yes_or_no(rest);
+            }
             Some((label, rest)) if label == "changed" && said.changed.is_none() => {
-                let word = rest.trim_matches(|c: char| !c.is_alphanumeric());
-                said.changed = match word {
-                    word if word.eq_ignore_ascii_case("yes") => Some(true),
-                    word if word.eq_ignore_ascii_case("no") => Some(false),
-                    _ => break,
-                };
+                said.changed = yes_or_no(rest);
+                if said.changed.is_none() {
+                    break;
+                }
             }
             _ => break,
         }
@@ -150,6 +161,18 @@ pub fn read(answer: &str) -> Said {
     said.seen = said.seen.filter(|seen| !seen.is_empty());
     said.new = said.new.filter(|new| !new.is_empty());
     said
+}
+
+/// The yes or the no an answer begins with, whatever stands behind it.
+fn yes_or_no(text: &str) -> Option<bool> {
+    let word = text
+        .split(|c: char| !c.is_alphanumeric())
+        .find(|word| !word.is_empty())?;
+    match word {
+        word if word.eq_ignore_ascii_case("yes") => Some(true),
+        word if word.eq_ignore_ascii_case("no") => Some(false),
+        _ => None,
+    }
 }
 
 struct Running {
@@ -308,6 +331,8 @@ impl Describer {
                 Ok(Said {
                     seen: Some(text),
                     new,
+                    thing,
+                    who: came,
                     ..
                 }),
                 _,
@@ -331,6 +356,8 @@ impl Describer {
                     text,
                     new: new.zip(beside).map(|(what, beside)| New {
                         what,
+                        thing: thing.unwrap_or(true),
+                        who: came.unwrap_or(false),
                         at_us,
                         within_us: beside.within_us,
                     }),
@@ -464,6 +491,47 @@ mod tests {
         );
         assert!(describer.show(&frame(25 * 60 * S, 4), 25 * 60 * S, 4));
         assert_eq!(ended(&mut describer).await, written(4, "A notebook."));
+    }
+
+    /// What is different is told whatever it is. A thing, who came or went, and how somebody sits now are kept apart by the model's own yes and no.
+    #[tokio::test]
+    async fn what_is_different_is_told_and_of_what_kind_it_is() {
+        let (_model, mut describer) = describer(&[
+            "seen: Somebody at a desk.",
+            "changed: yes\nnew: they lean back\nthing: no\nwho: no\nseen: Somebody.",
+            "changed: yes\nnew: somebody at the door\nthing: No.\nwho: yes, at the door\nseen: Two.",
+            "changed: yes\nnew: a cup by the keyboard\n**thing:** yes\n**who:** no\nseen: A cup.",
+            "changed: yes\nnew: a cup is gone\nseen: A desk.",
+            "changed: yes\nnew: somebody left, the desk is empty\nthing: yes\nwho: yes\nseen: A desk.",
+        ]);
+        let mut all = Vec::new();
+        for n in 0..6 {
+            let at_us = n * 60 * S;
+            assert!(describer.show(&frame(at_us, n as u8), at_us, n));
+            let Ended::Written { new, .. } = ended(&mut describer).await else {
+                panic!("not written");
+            };
+            let mut fresh = crate::stream::Fresh::default();
+            if let Some(new) = &new {
+                fresh.saw(new);
+            }
+            let told = fresh.looked.pop().map(|(_, told)| told);
+            assert_eq!(told.is_some(), n > 0);
+            all.push((fresh.new, fresh.passed, new.map(|new| new.what)));
+        }
+        let what = |what: &str| Some(what.to_owned());
+        assert_eq!(
+            all,
+            [
+                (false, false, None),
+                (false, false, what("they lean back")),
+                (false, true, what("somebody at the door")),
+                (true, false, what("a cup by the keyboard")),
+                // It doesn't say, so it may be one.
+                (true, false, what("a cup is gone")),
+                (false, true, what("somebody left, the desk is empty")),
+            ]
+        );
     }
 
     /// Since when it is there: since it last looked, also where that look found nothing new and wrote nothing down.
@@ -650,8 +718,8 @@ mod tests {
     fn only_the_labelled_lines_are_read() {
         let said = |changed, seen: Option<&str>| Said {
             changed,
-            new: None,
             seen: seen.map(str::to_owned),
+            ..Said::default()
         };
         for (answer, want) in [
             (

@@ -707,19 +707,32 @@ fn reply_deadline(accepted: Instant, request_deadline: Duration) -> Instant {
     accepted + request_deadline.max(CLIENT_DEADLINE)
 }
 
+/// What the times of an item were told as on the scene's clock, by its id and its own deadline.
+type OnScene = std::collections::BTreeMap<(u64, i64), [i64; 2]>;
+
 /// `ahead` with its times on the scene's wall clock, `wall_ms`, for the minds that run on it: to the
-/// whole second, so the same list stays the same. The host's own without one.
+/// whole second. The host's own without one. `host_ms`: the host's clock at that very moment. What was `told` of an item
+/// stands while it is the same second as before, so the same list stays the same: worked out anew each time, a deadline near
+/// the half second fell to one side and then to the other, and whoever goes by it took it for moved (#13080, 29 Dec 2026).
 fn on_the_topics_clock(
     mut ahead: ScheduleNext,
     wall_ms: Option<u64>,
     host_ms: i64,
+    told: &mut OnScene,
 ) -> ScheduleNext {
     if let Some(wall_ms) = wall_ms.and_then(|ms| i64::try_from(ms).ok()) {
+        let mut tells = OnScene::new();
         for item in &mut ahead.items {
             let was_ms = item.due_unix_ms;
-            for at in [&mut item.set_unix_ms, &mut item.due_unix_ms] {
-                *at = (*at - host_ms + wall_ms + 500).div_euclid(1_000) * 1_000;
-            }
+            let key = (item.id, was_ms);
+            let exact = [item.set_unix_ms, was_ms].map(|at| at - host_ms + wall_ms);
+            // Moved by hand, or the scene's clock has jumped: another time, and told as one.
+            let stands = told.get(&key).copied().filter(|told| {
+                (told.iter().zip(exact)).all(|(told, exact)| (told - exact).abs() < 1_000)
+            });
+            let now = stands.unwrap_or(exact.map(|at| (at + 500).div_euclid(1_000) * 1_000));
+            [item.set_unix_ms, item.due_unix_ms] = now;
+            tells.insert(key, now);
             // The time of day moves as far as the due time did.
             let moved = jiff::SignedDuration::from_millis(item.due_unix_ms - was_ms);
             if let Ok(local) = item.due_local.parse::<jiff::civil::DateTime>()
@@ -728,6 +741,7 @@ fn on_the_topics_clock(
                 item.due_local = local.strftime("%Y-%m-%dT%H:%M").to_string();
             }
         }
+        *told = tells;
     }
     ahead
 }
@@ -792,6 +806,7 @@ fn serve_bound<C: Clock>(
     // One store per publisher. Keep just the scene timestamps of deliveries
     // still in the bounded history, including across a temporary withdrawal.
     let mut said_on_scene = std::collections::BTreeMap::new();
+    let mut list_on_scene = OnScene::new();
     let server = bind_calls(&bus)?;
     let (owner_tx, owner_rx) = mpsc::sync_channel(REQUEST_QUEUE);
     let _stop_on_drop = StopOnDrop(stop.clone());
@@ -908,7 +923,12 @@ fn serve_bound<C: Clock>(
                 publish(&mut due, at_us, &state, &mut publish_errors);
                 // Said only while it is known: an old list would be told as today's.
                 if ready {
-                    let ahead = on_the_topics_clock(report.next, wall, report.sample.unix_ms);
+                    let since = i64::try_from(report.updated.elapsed().as_millis());
+                    let host_ms = report
+                        .sample
+                        .unix_ms
+                        .saturating_add(since.unwrap_or_default());
+                    let ahead = on_the_topics_clock(report.next, wall, host_ms, &mut list_on_scene);
                     publish(&mut next, at_us, &ahead, &mut publish_errors);
                 }
                 // A folder that can't be listed says nothing rather than
@@ -1468,6 +1488,53 @@ mod tests {
             }
         });
         assert!(result.is_ok(), "{result:?}");
+    }
+
+    /// In a scene a deadline is told as the same second each time, also one that lies near the half; what was moved, or lies on
+    /// a clock that has jumped, is told as another. With no scene nothing is touched.
+    #[test]
+    fn a_deadline_stands_still_on_the_scenes_clock() {
+        let list = |due_unix_ms| {
+            ScheduleNext {
+            items: vec![
+                serde_json::from_value(serde_json::json!({"id": 4, "kind": "timer", "text": "tea",
+                "set_unix_ms": 1_000_100, "due_unix_ms": due_unix_ms, "due_local": "2026-12-29T01:00"}))
+                .unwrap(),
+            ],
+            more: 0,
+        }
+        };
+        let mut told = OnScene::new();
+        // The host's clock and the scene's are read one behind the other, now a little sooner and now later.
+        let mut at = |due, scene_ms: u64, host_ms| {
+            let list = on_the_topics_clock(list(due), Some(scene_ms), host_ms, &mut told);
+            (list.items[0].set_unix_ms, list.items[0].due_unix_ms)
+        };
+        let first = at(1_060_500, 5_000_000, 1_010_000);
+        assert_eq!(first.1 % 1_000, 0);
+        for late_ms in [1, 30, 2, 400, 0, 450] {
+            for sooner in [0, 7_000] {
+                let now = at(
+                    1_060_500,
+                    5_000_000 + sooner,
+                    1_010_000 + sooner as i64 + late_ms,
+                );
+                assert_eq!(now, first, "{late_ms} {sooner}");
+            }
+        }
+        assert_eq!(
+            at(1_065_500, 5_007_000, 1_017_000).1,
+            first.1 + 5_000,
+            "moved"
+        );
+        let night = at(1_065_500, 8_607_000, 1_017_000);
+        assert_eq!(
+            night.1,
+            first.1 + 5_000 + 3_600_000,
+            "the scene's clock has jumped"
+        );
+        let plain = on_the_topics_clock(list(1_060_500), None, 1_010_000, &mut told);
+        assert_eq!(plain, list(1_060_500));
     }
 
     #[test]

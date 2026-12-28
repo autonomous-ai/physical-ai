@@ -6492,6 +6492,18 @@ struct Stall {
     /// its own weight; latched on the mood pose alone it stayed up for
     /// minutes, and the rest then took that pose as its own (#3691).
     with_move: bool,
+    /// The hold made at rest that one made in a move (`with_move`) came on
+    /// top of: the pose's again once that one ends.
+    beneath: Option<(u16, u16)>,
+    /// A hand stopped it in the move that plays: that move is not laid over
+    /// the hold, or it would push the hand; the next one is.
+    in_this_move: bool,
+    /// A move has been laid over the hold made at rest. The goal is then the
+    /// move's over the held place, not the held place alone: a hold made at
+    /// rest says how far the pose goes, not that the joint may not move. A
+    /// standing lamp on 28 December whose head was held so lost
+    /// the nods of some 15 acts in 25 minutes.
+    laid: bool,
     /// Where it last stopped. A joint that stops there again (a standing
     /// shoulder resting short of its goal under its own weight, each time a
     /// scene or the rest moves its goal a little) is held again quietly: on
@@ -6629,7 +6641,15 @@ impl Stall {
         });
         // Held here from now on: a hand carrying it on goes from here.
         self.stood_at = Some(is.position);
+        let at_rest = if self.with_move {
+            self.beneath
+        } else {
+            self.hold
+        };
         self.with_move = moving.is_some() && !self.carried;
+        self.beneath = at_rest.filter(|_| self.with_move);
+        self.in_this_move = moving.is_some() && self.carried;
+        self.laid = false;
         let wanted = moving.filter(|_| self.with_move).unwrap_or(wanted);
         self.hold = Some((wanted, is.position));
         self.held = 0;
@@ -6640,21 +6660,65 @@ impl Stall {
         true
     }
 
+    /// Whether a hold keyed on `was` still stands with `wanted` asked.
+    fn stands(was: u16, wanted: u16) -> bool {
+        f32::from(wanted.abs_diff(was)) < WAKE_COUNTS
+    }
+
     /// Where it is held, while what is wanted of it has not moved
     /// `WAKE_COUNTS` from what was wanted when it stalled. A hold made in a
-    /// move (`with_move`) is judged on `moving`, and ends with the move.
+    /// move (`with_move`) is judged on `moving`, and ends with the move, onto
+    /// the one made at rest before it, if any (`beneath`). Whether that place
+    /// is the goal itself is [`Self::pins`].
     fn holding(&mut self, wanted: u16, moving: Option<u16>) -> Option<u16> {
-        let wanted = if self.with_move { moving } else { Some(wanted) };
-        match (self.hold, wanted) {
-            (Some((was, at)), Some(wanted)) if f32::from(wanted.abs_diff(was)) < WAKE_COUNTS => {
+        self.in_this_move &= moving.is_some();
+        if self.with_move {
+            if let (Some((was, at)), Some(moving)) = (self.hold, moving)
+                && Self::stands(was, moving)
+            {
+                self.held = self.held.saturating_add(1);
+                return Some(at);
+            }
+            // The way eases back to the hold beneath: `laid`.
+            (self.hold, self.with_move) = (self.beneath.take(), false);
+            self.laid = true;
+        }
+        match self.hold {
+            Some((was, at)) if Self::stands(was, wanted) => {
+                self.laid |= moving.is_some() && !self.in_this_move;
                 self.held = self.held.saturating_add(1);
                 Some(at)
             }
             _ => {
-                self.hold = None;
+                self.let_go();
                 None
             }
         }
+    }
+
+    /// Where the pose's way goes in place of `wanted`: the place held at
+    /// rest, while a move is laid over it (`moving`) or has been.
+    fn way(&self, wanted: u16, moving: bool) -> Option<u16> {
+        let at_rest = if self.with_move {
+            self.beneath
+        } else {
+            self.hold
+        };
+        let laid = self.with_move || self.laid || (moving && !self.in_this_move);
+        at_rest
+            .filter(|(was, _)| laid && Self::stands(*was, wanted))
+            .map(|(_, at)| at)
+    }
+
+    /// Its goal is the held place itself, with nothing laid over it.
+    fn pins(&self) -> bool {
+        self.hold.is_some() && !self.laid
+    }
+
+    /// Held no longer.
+    fn let_go(&mut self) {
+        (self.hold, self.beneath) = (None, None);
+        (self.with_move, self.laid, self.in_this_move) = (false, false, false);
     }
 }
 
@@ -12465,7 +12529,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         let limping = in_a_hand && limits.limp;
         if leaving.is_some() {
             kept = [0.0; 3];
-            stalls.iter_mut().for_each(|stall| stall.hold = None);
+            stalls.iter_mut().for_each(Stall::let_go);
         }
         // A gesture is laid over the pose, outside what follows the mood,
         // and whole: its tilt too, whatever the head's own reach at this
@@ -12630,8 +12694,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else {
                 limits
             };
+            // Held at rest with a move laid over it, the pose's way stays at
+            // the held place, or eases back to it, and the move goes from there.
+            let held_way = stalls[index]
+                .way(wanted.round() as u16, gesturing)
+                .filter(|_| limits.give_way.is_some())
+                .map(f32::from);
+            let way = held_way.unwrap_or(wanted);
             velocity[index] = follow_step(
-                wanted - commanded[index],
+                way - commanded[index],
                 velocity[index],
                 &mut pulled[index],
                 // The head's roll at level 1's pace whatever the level
@@ -12643,9 +12714,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 },
                 step,
             );
+            // The held place is where the joint is, whatever the pose's bounds.
+            let within = held_way.unwrap_or(commanded[index]);
             let (floor, ceiling) = (
-                low_bound.min(commanded[index]),
-                high_bound.max(commanded[index]),
+                low_bound.min(commanded[index]).min(within),
+                high_bound.max(commanded[index]).max(within),
             );
             commanded[index] = (commanded[index] + velocity[index] * step).clamp(floor, ceiling);
             if newly_asked
@@ -12742,7 +12815,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 let target = if leads { GLANCE_LIFT_LEAD } else { 0.0 };
                 lift_lead += (target - lift_lead).clamp(-most, most);
             }
-            let led = if index == 0 && lift_lead > 0.0 {
+            // A head held where it stopped is not led past it.
+            let led = if index == 0 && lift_lead > 0.0 && held_way.is_none() {
                 (commanded[index] - lift_lead).max(low[index].min(commanded[index]))
             } else {
                 commanded[index]
@@ -12811,11 +12885,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         // A joint told to stop pushing is held where it was until something
-        // else is wanted of it.
+        // else is wanted of it. A move laid over a hold made at rest has its
+        // goal already, made above from the held place within every bound.
         if limits.give_way.is_some() && !blind {
             for index in 0..3 {
                 let moving = moving_of(&wanted_of, index);
-                if let Some(at) = stalls[index].holding(wanted_of[index].round() as u16, moving) {
+                if let Some(at) = stalls[index].holding(wanted_of[index].round() as u16, moving)
+                    && stalls[index].pins()
+                {
                     // A hand can press a joint a little past the end its servo keeps: held at
                     // that end, as a goal past it would be refused and end the run.
                     let (low, high) = bus.head_window(COMMANDED[index]);
@@ -13005,7 +13082,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             || leaving.is_some()
             || limp_base
             || stand_velocity != 0.0
-            || stalls.iter().any(|stall| stall.hold.is_some())
+            || stalls.iter().any(Stall::pins)
             || test_held;
         // Whether the map holds the pose on this step (a goal it put back).
         let mut reach_holds = false;
@@ -13089,7 +13166,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 written[0],
                 arm_written,
                 [
-                    !(held[0] || test_held || relaxed || stalls[0].hold.is_some()),
+                    !(held[0] || test_held || relaxed || stalls[0].pins()),
                     stalls[3].hold.is_none(),
                     stalls[4].hold.is_none(),
                 ],
@@ -13658,7 +13735,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             stand,
                             tried: true,
                         });
-                        stalls[index].hold = None;
+                        stalls[index].let_go();
                     }
                 }
             }

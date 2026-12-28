@@ -910,6 +910,10 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
         let hold = pai_controls::touch::HEAD_PET_HOLD;
         eprintln!("pai-controls: head pets on (controls/pet), a kept hand's sleep: {hold:?}");
         service.head_pet(&bus, hold)?;
+        match touch_runtime::gates_stops(&bus) {
+            Ok(stops) => service.hear_stops(stops),
+            Err(error) => eprintln!("pai-controls: the gate's stops can't be heard: {error}"),
+        }
     }
     if let Some(lines) = head_lines {
         eprintln!("pai-controls: head pads: {}", lines.said());

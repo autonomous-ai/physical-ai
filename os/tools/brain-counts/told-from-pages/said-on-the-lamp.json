@@ -1,0 +1,237 @@
+[
+{
+"they": "Hey Lamp, how warm is it in Lisbon right now?",
+"lamp": "It's about ten degrees in Lisbon right now, and it feels like eight. That's from a page updated a few minutes ago, so it should be close.",
+"promise": false
+},
+{
+"they": "Hey Lamp. What does an ounce of silver cost right now?",
+"lamp": "Hm, the pages don't agree. One says about forty-two dollars an ounce, another says sixty-seven, and one says fifty-two. The freshest one, from just before three this morning, says about forty-one seventy. So call it around forty-two dollars an ounce, but I'm not sure that's the real price right now.",
+"promise": false
+},
+{
+"they": "Hey Lamp, what happened in Japan today?",
+"lamp": "Ooh, Japan. The big one is that the education minister, Seki Yoshihiro, resigned over a fundraising scandal, and the prime minister picked a new one, Takashina Emiko. And the Bank of Japan's meeting notes came out — several members are worried the weak yen is pushing prices up, so more rate hikes might come.",
+"promise": false
+},
+{
+"they": "Hey Lamp, who is leaving the Bundesliga?",
+"lamp": "Hm, nobody's actually leaving yet — it's all just talk. The pages say Dortmund might let six go, like Sabitzer and Bensebaini, and Bayern could loan out Ndiaye. That's from the last few days, so it's still just rumours.",
+"promise": false
+},
+{
+"they": "Hey Lamp, when does the Eiffel Tower close today?",
+"lamp": "The tower's rules say it closes at a quarter to midnight in winter, and the last lift up to the top goes at half past ten. But those pages aren't dated, so I can't tell if anything changed today.",
+"promise": false
+},
+{
+"they": "Hey Lamp, who is the prime minister of Italy?",
+"lamp": "It's Giorgia Meloni. The pages from this month all still call her the prime minister, the newest one just yesterday.",
+"promise": false
+},
+{
+"they": "Hey Lamp. How long is the flight from Saigon to Singapore?",
+"lamp": "About two hours, give or take. The direct ones run from two hours flat up to about two and a quarter.",
+"promise": false
+},
+{
+"they": "Hey Lamp, look up how long to cook a soft polenta.",
+"lamp": "Okay, soft polenta. The recipes mostly say about half an hour to forty minutes on a low simmer, stirring often — and one says to give it a full hour to get it really creamy. So: thirty to forty minutes, and stir, stir, stir.",
+"promise": false
+},
+{
+"they": "Hey Lamp, is it raining in Singapore?",
+"lamp": "Hm, the radar pages don't agree with each other — one says rain is about to start, another says it's already raining and will go on for two hours. And none of them say when they were made. So I can't tell you for sure. Let me try again.",
+"promise": true
+},
+{
+"they": "Hey Lamp, is it raining in Singapore?",
+"lamp": "Okay, I tried again. The forecasts all say rain today in Singapore — showers and thunderstorms, some heavy, and it's about thirty degrees. But none of them say whether it's raining this very minute, so I still can't tell you that.",
+"promise": false
+},
+{
+"they": "Hey, Lamp. How many yen do I get for a euro?",
+"lamp": "About a hundred and seventy-three and a half yen for a euro. The newest ones say 173.5, and the European Central Bank's rate from yesterday says 173.58.",
+"promise": false
+},
+{
+"they": "Hey Lamp, is there anything new about the Mars Rover?",
+"lamp": "Ooh, yes! Curiosity just broke the record — it's now the longest-working rover ever on Mars, five thousand one hundred and twelve Martian days, one more than Opportunity. And it took a selfie to celebrate, its first in five years!",
+"promise": false
+},
+{
+"they": "Hey Lamp, how did Liverpool's last game end?",
+"lamp": "Ooh, they won! Two-one against Spurs, on the twentieth — Gakpo got both goals.",
+"promise": false
+},
+{
+"they": "Hey Lamp. Is the Louvre open on Tuesdays?",
+"lamp": "No, it's closed on Tuesdays. Every Tuesday, all day — the Louvre's own page says so.",
+"promise": false
+},
+{
+"they": "Hey Lamp, who is the president of Brazil?",
+"lamp": "It's Lula — Luiz Inácio Lula da Silva. He got reelected and was certified for his new term on the tenth, and he gets sworn in on the fifth of January.",
+"promise": false
+},
+{
+"they": "Hey Lamp, how long does the train from Hanoi to Hue take?",
+"lamp": "About thirteen and a half hours, give or take. The fastest one, the SE3, does it in twelve and a half, and the slowest takes nearly fifteen.",
+"promise": false
+},
+{
+"they": "Hey, Lamp. Find out how much salt goes into a kilo of bread dough.",
+"lamp": "Okay, salt. Bakers say about one and a half to two percent of the flour's weight — so for a kilo of flour, that's fifteen to twenty grams of salt.",
+"promise": false
+},
+{
+"they": "Hey Lamp. Will it freeze in Berlin tonight?",
+"lamp": "Hm, the pages don't agree. One says Berlin's low tonight is about four degrees, another says zero, and one older one says minus one. So it might just dip to freezing, but I can't say for sure.",
+"promise": false
+},
+{
+"they": "Hey Lamp, what's the latest on the Panama Canal?",
+"lamp": "Ooh, the canal. The newest thing is from the seventeenth: it handed over three and a half billion dollars to Panama's treasury. And the canal's own page says it's adjusting the draft for the big ships, because of the water.",
+"promise": false
+},
+{
+"they": "Hey, Lamp. What time does the Tokyo Skytree open?",
+"lamp": "Hm, the pages don't agree. The official one from October says ten in the morning, but another says nine, and it says the hours are longer for the holidays, till eleven at night. So I can't say for sure which one it is today. Let me try again.",
+"promise": true
+},
+{
+"they": "Hey, Lamp. What time does the Tokyo Skytree open?",
+"lamp": "Hm, I tried again and it's still a muddle. One page says nine in the morning, another says ten, and the holiday one says nine till eleven at night. I can't tell which one is today.",
+"promise": false
+},
+{
+"they": "Hey Lamp, who is the mayor of London?",
+"lamp": "It's Sadiq Khan. The newest page I found is from the tenth of December, and it still calls him the Mayor of London.",
+"promise": false
+},
+{
+"they": "Hey Lamp, do Germans need a visa for Vietnam?",
+"lamp": "No, they don't — Germans can stay up to 45 days without a visa. That's from a rule that runs until March 2028, so it should still hold.",
+"promise": false
+},
+{
+"they": "Hey, Lamp. Look up what goes into a green papaya salad.",
+"lamp": "Ooh, som tam! It's green papaya shredded up, with chillies, garlic, lime, fish sauce and palm sugar — and then dried shrimp, peanuts, green beans and cherry tomatoes pounded in a mortar. That's the Thai one, and it takes about twenty minutes.",
+"promise": false
+},
+{
+"they": "Hey Lamp, what's the weather in Dongong tomorrow?",
+"lamp": "Hm, I found two places that could be it. If you mean Dongying, in Shandong, it's cloudy tomorrow and cold — about minus two at night, up to six in the day, and some rain late in the evening. If you mean Donggang, in Liaoning, the pages say cloudy, maybe a little snow, and colder — down to minus nine. Which one did you mean?",
+"promise": false
+},
+{
+"they": "Hey Lamp, what does a barrel of Brent oil cost?",
+"lamp": "Hm, the pages don't quite agree. The newest ones from tonight say around eighty-nine dollars a barrel — one says 89.11, another 89.9. But a technical page from a few minutes ago says 87.86. So call it about eighty-nine, give or take.",
+"promise": false
+},
+{
+"they": "Hey, Lynn. What are people talking about in football today?",
+"lamp": "Ooh, football. The big one is Marcus Rashford — he scored his first United goal in 756 days, and they beat Forest two-nil to climb out of the bottom three. And Barcelona are doing an open training session today, and Lamine Yamal's trying to get fit for the derby. That's from yesterday and the last few days, so there may be newer stuff.",
+"promise": false
+},
+{
+"they": "Hey Lamp, who won the women's singles at Wimbledon this year?",
+"lamp": "Linda Nosková! She beat her fellow Czech Karolína Muchová in three sets, 6-2, 5-7, 6-3 — and she even missed five match points in the second set before she got it. First Grand Slam for her, back in July.",
+"promise": false
+},
+{
+"they": "Hey Lamp, is the Vatican Museum open on Sundays?",
+"lamp": "Mostly no — the Vatican Museums are shut on Sundays, except the last Sunday of each month. That one's open nine till two, and it's free.",
+"promise": false
+},
+{
+"they": "Hey Lamp, who is the prime minister of Australia?",
+"lamp": "It's Anthony Albanese. The newest page I found is from the twenty-first of December, and it still calls him Prime Minister.",
+"promise": false
+},
+{
+"they": "Hey Lamp, how do I get from Changi Airport into town?",
+"lamp": "Okay, so the easy way is the MRT — the station's between Terminal 2 and 3, change at Tanah Merah or Expo, and it's about 35 to 40 minutes to City Hall, for around two dollars. But it doesn't run all night, so if it's late, take a taxi or a Grab.",
+"promise": false
+},
+{
+"they": "Hey, Lamp. How long do I roast a sweet potato? Look it up.",
+"lamp": "Okay, sweet potato. Whole ones, about an hour at 425 — fifty to seventy minutes, depending on how big. And you can tell they're done when a knife goes right through.",
+"promise": false
+},
+{
+"they": "Hey, Lamp. How windy is it in Chicago today?",
+"lamp": "Hm, the pages don't agree. The National Weather Service forecast says it's barely windy in Chicago today — only about three to five miles an hour. But another page says gusts up to thirty-five kilometres an hour. Let me try again.",
+"promise": true
+},
+{
+"they": "Hey Lamp, what's NVIDIA share price?",
+"lamp": "Hm, the pages don't agree. One says NVIDIA closed at about a hundred and ninety-two dollars, but the others say around a hundred and forty — and none of them say when they're from. Let me try again.",
+"promise": true
+},
+{
+"they": "Hey Lamp, any news about SpaceX this week?",
+"lamp": "Hm, the newest thing I found is from the eighth of December — that's three weeks old now. It says Tesla and SpaceX called off their merger talks over the valuation, and Tesla's stock dropped more than ten percent. Nothing newer came up, so I can't tell you what's happening this week.",
+"promise": false
+},
+{
+"they": "Hey Lamp, when do the Boston Celtics play next?",
+"lamp": "Wednesday night — the Celtics are at the Bulls, in Chicago. Eight o'clock your time, seven there.",
+"promise": false
+},
+{
+"they": "Hey Lamp, when does the Temple Of Literature in Hanoi open?",
+"lamp": "Eight in the morning, every day — it closes at five. The newest page I found is from October, and it says the same thing.",
+"promise": false
+},
+{
+"they": "Hey Lamp, who runs the European Commission?",
+"lamp": "It's Ursula von der Leyen. The newest page I found is from the sixteenth of December, and it still calls her President of the European Commission.",
+"promise": false
+},
+{
+"they": "Hey Lamp. Find me a simple recipe for hummus.",
+"lamp": "Okay, hummus! One can of chickpeas, a quarter cup of tahini, a quarter cup of lemon juice, a garlic clove, olive oil, cumin and salt. Blend it all up, and add a couple spoons of the chickpea water to make it smooth. That's it!",
+"promise": false
+},
+{
+"they": "Hey, Lamp. Is there snow in Sapporo at the moment?",
+"lamp": "Ooh, yes — the Sapporo pages say it's snowing right now. One says snow is falling until half past three, and twelve centimetres came down in the last day. It's about minus five, and there's a heavy snow warning for tomorrow.",
+"promise": false
+},
+{
+"they": "Hey Lamp, how much is a PlayStation five in The US?",
+"lamp": "Hm, the pages I found are all about refurbished ones, not new. Sony's own store says a refurbished PS5 Slim is five hundred forty-nine dollars, and the digital one four hundred ninety-nine — and the news pages from early December say the same. But they also say new ones are sold out everywhere, so I couldn't find a price for a brand-new one.",
+"promise": false
+},
+{
+"they": "Hey, Lamp. What's new in Vietnam's economy?",
+"lamp": "Ooh, Vietnam's doing really well! The World Bank says it's growing about nine point two percent this year — its fastest in thirty years — and trade just passed one point one trillion dollars. That's from the middle of December, so it's a couple of weeks old.",
+"promise": false
+},
+{
+"they": "Hey Lamp, who is top of LaLiga?",
+"lamp": "It's Barcelona! They're top with fifty-one points, eight clear of Real Madrid. That's from the twenty-second, just before the Christmas break — so it should still hold.",
+"promise": false
+},
+{
+"they": "Hey Lamp. Until when is the Empire State Building open?",
+"lamp": "Hm, the pages don't agree. One pass page says it closes at ten at night, but the CityPASS one, from the fifteenth, says the holiday hours run eight in the morning till one at night through the thirtieth — and last entry is forty-five minutes before closing. So I'd go with one at night, last entry a quarter past midnight. Let me try again.",
+"promise": true
+},
+{
+"they": "Hey Lamp, who is the president of South Korea?",
+"lamp": "It's Lee Jae Myung. The newest page I found is from yesterday, the twenty-eighth, and it still calls him president.",
+"promise": false
+},
+{
+"they": "Hey Lamp, is there a direct flight from Dongong to Seoul?",
+"lamp": "Hm, the pages say there's no direct flight from Dongying to Seoul — you'd have to connect, usually through Wuhan or somewhere like that. The fastest ones take about five hours, and the cheapest I saw was around three hundred and eighty-six dollars. Let me try once more with other words.",
+"promise": true
+},
+{
+"they": "Hey, Lamp. Look up how to make lemon curd.",
+"lamp": "Okay, lemon curd! It's egg yolks, sugar, lemon juice and zest, and butter — whisk it all over low heat till it coats the back of a spoon, about eight to ten minutes, and don't let it boil. Then strain it and chill it.",
+"promise": false
+}
+]

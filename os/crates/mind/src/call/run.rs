@@ -322,7 +322,12 @@ enum Told {
         said: Result<Option<(u16, u16)>, NoAnswer>,
     },
     /// What a stop word was.
-    Word { word_us: u64, answer: Answer },
+    Word {
+        word_us: u64,
+        answer: Answer,
+        /// By the first reading of its sound.
+        first: bool,
+    },
     /// Whether they had finished at a pause.
     Finished {
         line: String,
@@ -466,6 +471,7 @@ fn never_read(id: String, start_us: u64) -> HearingLine {
         until_us: start_us,
         words: None,
         words_unknown: true,
+        first: false,
     };
     HearingLine {
         line: id,
@@ -516,6 +522,8 @@ struct Beside<'a> {
     asking: bool,
     /// All it has said of late, for what the room's list doesn't have yet.
     own: &'a Saying,
+    /// [`Call::read_and_ended_us`] of the line.
+    read_and_ended_us: (Option<u64>, Option<u64>),
     /// Its words are its better reading's.
     better: bool,
 }
@@ -538,8 +546,16 @@ impl Asking {
         let heard = Heard::of(line, now_us, &world)?;
         let better = beside.better;
         let so_far = (beside.own).so_far(world.happened.as_ref(), now_us, line.start_us);
+        let (from_us, spoke_us) = said_from(line, now_us);
+        let (read_us, ended_us) = beside.read_and_ended_us;
         let heard = Heard {
             sounds: beside.sounds,
+            until_its_end: (beside.own).until_its_end(
+                from_us,
+                spoke_us,
+                read_us,
+                ended_us.unwrap_or(now_us),
+            ),
             saying: beside.saying,
             asking: beside.asking,
             waits: for_me::waits(line, now_us, &world, so_far.as_deref()),
@@ -726,14 +742,15 @@ impl Asking {
         true
     }
 
-    /// Asks what a stop word was, by the words in the sound it was heard in, with what the lamp was `saying` in it: the same
-    /// question as of a line whose sound was like "stop" (hear-m2's count on #12964, 26 Dec). Only whether it asks to stop or
-    /// to wait counts. False when there is nothing to ask with.
+    /// Asks what a stop word was, by the words in the sound it was heard in. Over the lamp's own voice, with what it was `saying`
+    /// there and whether the ears had `noticed` somebody: what they wanted, and whether it was its own voice. Over a move alone it
+    /// is the question as of a line whose sound was like "stop" (hear-m2's count on #12964, 26 Dec). False when there is nothing
+    /// to ask with.
     fn ask_word(
         &self,
         bus: &Bus,
         word: &HearingWord,
-        saying: Option<String>,
+        (saying, noticed): (Option<String>, bool),
         now_us: u64,
         questions: &Questions,
     ) -> bool {
@@ -744,26 +761,29 @@ impl Asking {
             stop: true,
             ..Sounds::default()
         };
-        let heard = Heard {
-            sounds,
-            saying,
-            ..heard
-        };
+        let heard = Heard { sounds, ..heard };
         let (model, told) = (Arc::clone(&self.model), questions.told.clone());
-        let word_us = word.word_us;
+        let (word_us, first) = (word.word_us, word.first);
         self.runtime.spawn(async move {
             let began = Instant::now();
-            let said = for_me::ask(&*model, &heard).await;
+            let said = match &saying {
+                Some(saying) => for_me::told_to_stop(&*model, &heard.words, saying, noticed).await,
+                None => for_me::ask(&*model, &heard).await.map(for_me::To::asks),
+            };
             let took = began.elapsed().as_millis();
             let answer = match said {
-                Ok(to) => to.asks().map_or(Answer::NotForIt, Answer::Asks),
+                Ok(asks) => asks.map_or(Answer::NotForIt, Answer::Asks),
                 Err(why) => {
                     eprintln!("pai-call: a stop word: no answer ({})", why.0);
                     Answer::NobodyKnows
                 }
             };
             eprintln!("pai-call: a stop word was {answer:?} (asked, {took} ms)");
-            let _ = told.send(Told::Word { word_us, answer });
+            let _ = told.send(Told::Word {
+                word_us,
+                answer,
+                first,
+            });
         });
         true
     }
@@ -831,8 +851,11 @@ impl Asking {
                     Finished::NotKnown
                 }
             };
+            let sounded = heard.sounded_finished.map_or(String::new(), |sure| {
+                format!(", by the sound {sure} of 100")
+            });
             eprintln!(
-                "pai-call: line {line}, quiet for {} ms, finished: {finished:?} (asked, {took} ms)",
+                "pai-call: line {line}, quiet for {} ms, finished: {finished:?} (asked, {took} ms){sounded}",
                 silence.word.as_millis()
             );
             let _ = told.send(Told::Finished {
@@ -857,6 +880,19 @@ fn tell_pause(pauses: &mut Publisher, asking: Option<&Asking>, said: &CallPause,
         mind.words_are_for_others(&said.line, others);
     }
     let _ = pauses.publish_json(now_us, said);
+}
+
+/// Asks whether `line` is the rest of the one that is being answered ([`crate::behind`]).
+fn ask_if_it_is_the_rest(
+    asking: Option<&Asking>,
+    answering: Option<&Answering>,
+    line: &HearingLine,
+) {
+    if let Some((asking, (mind, _))) = asking.zip(answering) {
+        // Counted on the judge's own model, not on the talk's.
+        let asked = (Arc::clone(&asking.model), &asking.runtime);
+        aloud::ask_if_it_is_the_rest(mind, line.clone(), asked);
+    }
 }
 
 /// Tells the voice whose answer `line`, which is over, leaves alone, if one is under way ([`crate::behind`]).
@@ -916,6 +952,7 @@ pub fn serve(
     // Put to sleep since when, by the gate, and its name surely heard last: since when, and told when. By their own time: read late, a
     // name from before the sleep would be one that ended it.
     let (mut slept_us, mut ended_us, mut named_us) = (None, None, None);
+    let mut heard_asleep = false;
     let mut voice = bus.subscribe_typed(VoiceState::TOPIC, SUBSCRIBER, VoiceState::TYPE)?;
     let mut said_lines = bus.subscribe_typed(SaidLine::TOPIC, SUBSCRIBER, SaidLine::TYPE)?;
     let mut ends = pai_ipc::act_ends::subscribe(bus, SUBSCRIBER)?;
@@ -1076,6 +1113,9 @@ pub fn serve(
             match message.parse::<HearingTurn>() {
                 Ok(turn) if turn.check().is_ok() => {
                     call.turn(&turn.line, turn.state, turn.since_us);
+                    if turn.state == TurnState::Ended && turn.words == Some(false) {
+                        call.no_word(&turn.line);
+                    }
                     true
                 }
                 _ => false,
@@ -1087,7 +1127,9 @@ pub fn serve(
             let says = message.parse::<GateSenses>().ok();
             let says = says.filter(|says| says.check().is_ok());
             if let Some(says) = &says {
-                if says.name {
+                // Its ears open by its name, it sleeps on until that line was for the lamp (contract 0.543).
+                heard_asleep = says.why.as_deref() == Some(GateSenses::LIKE_ITS_NAME);
+                if says.name || heard_asleep {
                     slept_us.get_or_insert(message.header.at_us);
                 } else {
                     woke = says.open;
@@ -1097,6 +1139,9 @@ pub fn serve(
             }
             says.is_some()
         });
+        if heard_asleep {
+            call.heard_asleep();
+        }
         any |= take(&mut names, &mut counts, |message| {
             match message.parse::<NameHeard>() {
                 Ok(heard) if heard.check().is_ok() => {
@@ -1166,6 +1211,7 @@ pub fn serve(
                                 saying: own.between(from_us, until_us),
                                 asking: own.asks_between(from_us, until_us),
                                 own: &own,
+                                read_and_ended_us: call.read_and_ended_us(&line.line),
                                 better: true,
                             };
                             let talk = aloud::line_of(line.clone(), &yes);
@@ -1354,7 +1400,14 @@ pub fn serve(
                     let said = whose(line, until_us, said, now_us);
                     let _ = pauses.publish_json(now_us, &said);
                 }
-                Told::Word { word_us, answer } => call.word_judged(word_us, answer, clock_now()),
+                Told::Word {
+                    word_us,
+                    answer,
+                    first: true,
+                } => call.first_judged(word_us, answer, clock_now()),
+                Told::Word {
+                    word_us, answer, ..
+                } => call.word_judged(word_us, answer, clock_now()),
                 Told::Finished {
                     line,
                     until_us,
@@ -1385,12 +1438,18 @@ pub fn serve(
         any |= take(&mut read_words, &mut counts, |message| {
             match message.parse::<HearingWord>() {
                 Ok(word) if word.check().is_ok() => {
-                    if call.word_read(&word, now_us) {
+                    let asks = if word.first {
+                        call.first_read(&word)
+                    } else {
+                        call.word_read(&word, now_us)
+                    };
+                    if asks {
                         let saying = own.between(word.from_us, word.until_us);
+                        let noticed = call.noticed(word.from_us, word.until_us);
                         let asked = asking.is_some_and(|asking| {
-                            asking.ask_word(bus, &word, saying, now_us, &questions)
+                            asking.ask_word(bus, &word, (saying, noticed), now_us, &questions)
                         });
-                        if !asked {
+                        if !asked && !word.first {
                             call.word_judged(word.word_us, Answer::NobodyKnows, now_us);
                         }
                     }
@@ -1474,6 +1533,8 @@ pub fn serve(
         }
         for pause in call.pauses_to_ask() {
             let (line, until_us) = (&as_seen(bus, pause.line.clone()), pause.until_us);
+            // By its end it is known then, and nobody waits for it.
+            ask_if_it_is_the_rest(asking, answering, line);
             let sounds = call.sounds(&line.line);
             let (from_us, to_us) = said_from(line, now_us);
             let saying = own.between(from_us, to_us);
@@ -1489,6 +1550,7 @@ pub fn serve(
                         saying,
                         asking: own.asks_between(from_us, to_us),
                         own: &own,
+                        read_and_ended_us: call.read_and_ended_us(&line.line),
                         better: false,
                     };
                     let Some(room) =
@@ -1562,6 +1624,7 @@ pub fn serve(
                 .zip(call.if_for_me(&id, now_us))
                 .and_then(|(line, yes)| aloud::line_of(line.clone(), &yes));
             let (sounds, better) = (call.sounds(&id), call.goes_by_better(&id));
+            let read_and_ended_us = call.read_and_ended_us(&id);
             let asked = asking.zip(line).filter(|(asking, line)| {
                 let (from_us, until_us) = said_from(line, now_us);
                 let beside = Beside {
@@ -1569,6 +1632,7 @@ pub fn serve(
                     saying: own.between(from_us, until_us),
                     asking: own.asks_between(from_us, until_us),
                     own: &own,
+                    read_and_ended_us,
                     better,
                 };
                 asking
@@ -1591,6 +1655,7 @@ pub fn serve(
         }
         // Before anybody has judged whom it was for: an answer owed to somebody else waits for that no longer.
         for line in over.iter().filter(|line| line.r#final) {
+            ask_if_it_is_the_rest(asking, answering, line);
             tell_what_it_leaves(&mut pauses, answering, line, now_us);
         }
         settled.coming.retain(|(line, _)| call.knows(&line.line));

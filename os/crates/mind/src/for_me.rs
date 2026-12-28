@@ -44,8 +44,13 @@ const OR_NOBODY: [(&str, &str); 2] = [
 pub const CALLER_WORDS: &str = include_str!("caller_words.md");
 /// Whether what it heard over its own voice was that voice ([`own_words`]).
 const OWN_WORDS: &str = include_str!("own_words.md");
+/// Whether a sound like "stop" over its own voice was a stop or a "wait", and whether it was that voice ([`told_to_stop`]).
+const STOP_WORD: &str = include_str!("stop_word.md");
+const OWN_WORD: &str = include_str!("own_word.md");
 /// Whether they answer what the lamp asked ([`answers_it`]).
 pub const ANSWERS: &str = include_str!("answers.md");
+/// Whether a line goes on with the one before it ([`goes_on`]).
+const GOES_ON: &str = include_str!("goes_on.md");
 /// The question at a pause.
 pub const AT_A_PAUSE: &str = include_str!("at_a_pause.md");
 /// The same for the talk's model, in the order a listener goes by: are the words whole as they stand, and only if not,
@@ -134,10 +139,16 @@ pub struct Heard {
     pub sounds: Sounds,
     /// How sure the ears are that a person spoke in it, in hundredths (`hearing/line`'s `person_sure`).
     pub person_sure: Option<u8>,
+    /// How sure the ear is by their voice alone that they had finished, in hundredths (`hearing/line`'s `sound.finished`). Only
+    /// for the question whether they have.
+    pub sounded_finished: Option<u8>,
     /// Length of speech in the sound, if measured.
     pub speech_ms: Option<u32>,
     /// What the lamp itself was saying as the line was heard: its last words aren't among those before until it is over.
     pub saying: Option<String>,
+    /// What it said from the line's start to its end, also behind their last sound: all of that is in the sound its words were
+    /// read from. Only for the question whether they are its own ([`own_words`]).
+    pub until_its_end: Option<String>,
     /// Whether the sentence it was in then is a question.
     pub asking: bool,
     /// What the lamp has said that isn't among those before yet, up to where the line began: an answer is in the room's list
@@ -359,9 +370,11 @@ impl Heard {
             before: before.collect(),
             who,
             sounds: Sounds::default(),
+            sounded_finished: line.sound.as_ref().and_then(|sound| sound.finished),
             speech_ms: line.sound.map(|sound| sound.for_ms),
             person_sure: line.person_sure,
             saying: None,
+            until_its_end: None,
             asking: false,
             so_far: None,
             waits: None,
@@ -401,9 +414,11 @@ pub(crate) fn waits(
     };
     let before = || list.iter().rev().filter(|entry| entry.at_us <= over_us);
     let (asked_us, said) = before().find_map(|entry| Some((entry.at_us, entry.said.as_ref()?)))?;
-    // A line that had begun as the lamp was still asking says nothing to its question.
+    // A line that had begun as the lamp was still asking says nothing to its question. Nor does one begun after `line`: that is
+    // asked about once more when its better words are there, and somebody else has often spoken by then.
     let somebody_spoke = before().any(|entry| {
         entry.since_us >= asked_us
+            && entry.since_us < line.start_us
             && entry.r#ref.as_ref() != Some(&line.line)
             && (entry.heard.as_ref()).is_some_and(|heard| heard.words.is_some())
             && !nobodys(&entry.r#ref)
@@ -469,6 +484,11 @@ pub enum To {
 }
 
 impl To {
+    /// What the question may be answered with.
+    const WORDS: [&str; 10] = [
+        "lamp", "person", "phone", "self", "pet", "radio", "nobody", "stop", "wait", "own",
+    ];
+
     /// Keep the judge's answer beside the call, without changing what opens one.
     pub(crate) fn said_to(self) -> Option<pai_msgs::SaidTo> {
         use pai_msgs::SaidTo;
@@ -678,6 +698,14 @@ pub struct Quiet {
 pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Quiet) -> String {
     let mut text = told(heard);
     if waited.is_empty() {
+        // Words broken off can read like a whole sentence, and hardly ever sound like one: told both, the model let 9 of 80 go
+        // and not 19, and knew 78 of 80 whole ones where it had known 77 (#13080, 29 Dec).
+        if let Some(sure) = heard.sounded_finished {
+            let _ = write!(
+                text,
+                "\nHow they sounded as they stopped, by the melody of their voice alone and not by the words: {sure} of 100 that they had finished."
+            );
+        }
         return text;
     }
     if let Some(sound) = quiet.sound {
@@ -739,13 +767,17 @@ fn asked_in(question: &str, heard: &Heard) -> Ask {
     Ask::line(&question, &format!("{text}\n{sound}"), Vec::new()).of("who a line is for", A_WORD)
 }
 
-/// The first word of `text`, once it is whole: something follows it, or the answer is `over`.
-fn first_word(text: &str, over: bool) -> Option<&str> {
+/// The first word of `text`, once it is whole: something follows it, the answer is `over`, or it is one of those `asked` for,
+/// none of which begins another.
+fn first_word<'a>(text: &'a str, over: bool, asked: &[&str]) -> Option<&'a str> {
     let text = text.trim_start_matches(|c: char| !c.is_alphabetic());
     let end = text.find(|c: char| !c.is_alphabetic());
     match end {
         Some(end) => Some(&text[..end]),
-        None => (over && !text.is_empty()).then_some(text),
+        None => {
+            let whole = over || asked.iter().any(|word| word.eq_ignore_ascii_case(text));
+            (whole && !text.is_empty()).then_some(text)
+        }
     }
 }
 
@@ -756,7 +788,7 @@ pub async fn ask(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
 
 /// The same, in the words of `question`.
 pub async fn ask_in(question: &str, model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
-    let word = one_word(model, asked_in(question, heard)).await?;
+    let word = one_of(model.ask(asked_in(question, heard)), &To::WORDS).await?;
     To::of(&word)
         .filter(|to| match to {
             To::Own => heard.stop_while_speaking(),
@@ -781,7 +813,7 @@ pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> bool {
         quoted(&heard.words),
         quoted(&heard.words[range])
     );
-    one_word(
+    yes_or_no(
         model,
         Ask::line(question, &words, Vec::new()).of("whether a word is its name", A_WORD),
     )
@@ -791,9 +823,11 @@ pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> bool {
 
 /// Whether what the microphone heard over the lamp's own voice was that voice: asked by itself, and only where it was
 /// speaking. The question stands behind what was said and heard, and names somebody else as the other answer: in front, and
-/// without that, 19 of 20 short answers were taken for its own words (Bench M2 (b)'s counts on #13006, 27 Dec).
+/// without that, 19 of 20 short answers were taken for its own words (Bench M2 (b)'s counts on #13006, 27 Dec). A noise may open
+/// a line, and the lamp's voice begin before it ends: "One oh four" was read as "104." there, nobody asked, and the lamp broke
+/// off its own answer for it (the test lamp, 29 Dec).
 pub async fn own_words(model: &dyn Model, heard: &Heard) -> bool {
-    let Some(own) = &heard.saying else {
+    let Some(own) = heard.until_its_end.as_ref().or(heard.saying.as_ref()) else {
         return false;
     };
     let asking = if heard.asking {
@@ -806,12 +840,65 @@ pub async fn own_words(model: &dyn Model, heard: &Heard) -> bool {
         quoted(own),
         quoted(&heard.words)
     );
-    one_word(
+    yes_or_no(
         model,
         Ask::line(OWN_WORDS.trim_end(), &words, Vec::new()).of("whether words are its own", A_WORD),
     )
     .await
     .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
+}
+
+/// Whether somebody told the lamp to stop or to wait, by the `words` in a sound like that, heard as the lamp was `saying`
+/// something; `noticed`, whether the ears had noticed somebody speaking in it. Two small questions side by side, each with only
+/// what it needs: what they wanted, by their words alone, and whether what differs from the lamp's words is its own, written
+/// wrong. Whom the line was said to, asked in place of that, lost 32 of 64 real ones ("Lamp, stop." was said to the lamp, and that
+/// is no stop yet; #13080, 29 Dec).
+pub async fn told_to_stop(
+    model: &dyn Model,
+    words: &str,
+    saying: &str,
+    noticed: bool,
+) -> Result<Option<CallKind>, NoAnswer> {
+    // Nothing but its own words: nobody else said a thing.
+    let Some(remark) = crate::differs::remark(saying, words) else {
+        return Ok(None);
+    };
+    let small = |system: &str, what: &'static str, told: String| {
+        one_word(
+            model,
+            Ask::line(system.trim_end(), &told, Vec::new()).of(what, A_WORD),
+        )
+    };
+    let (want, own) = tokio::join!(
+        small(
+            STOP_WORD,
+            "what a stop word was",
+            format!(
+                "They said: {}\nWhat did they want of the lamp?",
+                quoted(&remark)
+            )
+        ),
+        small(
+            OWN_WORD,
+            "whether a stop word was its own",
+            format!(
+                "You were saying: {}\nYour microphone heard: {}\n{}\nYour ears noticed {} speaking just then.\nIs all of it your own voice?",
+                quoted(saying),
+                quoted(words),
+                crate::differs::told(saying, words),
+                if noticed { "somebody" } else { "nobody" }
+            )
+        ),
+    );
+    let want = match want?.to_ascii_lowercase().as_str() {
+        "stop" => CallKind::Stop,
+        "wait" => CallKind::Pause,
+        "else" => return Ok(None),
+        _ => return Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
+    };
+    // With no answer to that one a clear "stop" is still a stop.
+    let its_own = own.is_ok_and(|own| own.eq_ignore_ascii_case("yes"));
+    Ok((!its_own).then_some(want))
 }
 
 /// Whether the line answers what the lamp asked: asked by itself, and only while nobody has. Among six to choose from the talk's
@@ -833,9 +920,44 @@ pub async fn answers_it(model: &dyn Model, heard: &Heard) -> bool {
         quoted(&waits.asked)
     );
     let ask = Ask::line(ANSWERS.trim_end(), &words, Vec::new());
-    one_word(model, ask.of("whether it was answered", A_WORD))
+    yes_or_no(model, ask.of("whether it was answered", A_WORD))
         .await
         .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
+}
+
+/// Asks whether the words `then` are the rest of `first`, a line that was ended at a pause. Only a yes is one. Shown the two
+/// alone, 25 of 40 rests were known; with both in one go as well 40 of 40, and none of 80 lines of a neighbour's was taken for one
+/// (29 Dec, #13080).
+pub(crate) async fn goes_on(model: &dyn Model, first: &str, then: &str) -> bool {
+    let words = format!(
+        "First: {}\nRight behind it: {}\nIn one go: {}",
+        quoted(first),
+        quoted(then),
+        quoted(&in_one_go(first, then))
+    );
+    let ask = Ask::line(GOES_ON.trim_end(), &words, Vec::new());
+    yes_or_no(
+        model,
+        ask.of("whether it goes on with the line before", A_WORD),
+    )
+    .await
+    .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
+}
+
+/// Both without what speech to text puts at a pause: a full stop or a question mark, and a capital behind it.
+fn in_one_go(first: &str, then: &str) -> String {
+    let bare = |words: &str| -> String {
+        let ends = |c: char| c.is_whitespace() || ".?!".contains(c);
+        words.trim_start().trim_end_matches(ends).to_owned()
+    };
+    let (first, then) = (bare(first), bare(then));
+    let mut letters = then.chars();
+    let says_i = (then.split(|c: char| !c.is_alphanumeric()).next()) == Some("I");
+    let then = match letters.next() {
+        Some(capital) if !says_i => capital.to_lowercase().chain(letters).collect(),
+        _ => then,
+    };
+    format!("{first} {then}")
 }
 
 /// Both at once: to whom, and whether it `answers` what the lamp asked. Such an answer is the lamp's, whoever else it was taken
@@ -898,6 +1020,10 @@ pub enum AtPause {
     SaySomething,
 }
 
+/// What [`finished`] may be answered with, at first and once the model has said "middle".
+const AT_FIRST: [&str; 3] = ["done", "middle", "another"];
+const LATER: [&str; 3] = ["done", "wait", "ask"];
+
 /// Asks, of a line whose speaker has said no word for `quiet`, whether to answer it now: they have finished, or have
 /// been silent for so long in the middle of it that the lamp says something. Which of the two, the talk sees by the words.
 /// `at_first`: the question while the model hasn't said yet that they are in the middle of it. `waited`: how long it had
@@ -915,7 +1041,8 @@ pub async fn finished(
     let question = if first { at_first } else { AT_A_LONGER_PAUSE };
     let ask =
         Ask::line(question.trim_end(), &told, Vec::new()).of("whether they have finished", A_WORD);
-    let word = first_word_of(model.ask_telling(ask, taken)).await?;
+    let words = if first { AT_FIRST } else { LATER };
+    let word = one_of(model.ask_telling(ask, taken), &words).await?;
     match word.to_ascii_lowercase().as_str() {
         "done" => Ok(AtPause::Finished),
         "middle" if first => Ok(AtPause::Middle),
@@ -1034,19 +1161,30 @@ pub(crate) async fn one_word(model: &dyn Model, ask: Ask) -> Result<String, NoAn
     first_word_of(model.ask(ask)).await
 }
 
+/// The same, of a question that is answered with yes or no.
+async fn yes_or_no(model: &dyn Model, ask: Ask) -> Result<String, NoAnswer> {
+    one_of(model.ask(ask), &["yes", "no"]).await
+}
+
 /// The same, of an ask already with the model.
-pub(crate) async fn first_word_of(mut pieces: mpsc::Receiver<Piece>) -> Result<String, NoAnswer> {
+pub(crate) async fn first_word_of(pieces: mpsc::Receiver<Piece>) -> Result<String, NoAnswer> {
+    one_of(pieces, &[]).await
+}
+
+/// The same, of a question that is answered with one of these `words`: said, it is the answer. The end of the stream
+/// brings nothing more, and somebody waits for the lamp meanwhile.
+async fn one_of(mut pieces: mpsc::Receiver<Piece>, words: &[&str]) -> Result<String, NoAnswer> {
     let mut text = String::new();
     while let Some(piece) = pieces.recv().await {
         match piece {
             Piece::Text(more) => {
                 text.push_str(&more);
-                if let Some(word) = first_word(&text, false) {
+                if let Some(word) = first_word(&text, false, words) {
                     return Ok(word.to_owned());
                 }
             }
             Piece::Done => {
-                return match first_word(&text, true) {
+                return match first_word(&text, true, words) {
                     Some(word) => Ok(word.to_owned()),
                     None => Err(NoAnswer(NoAnswer::NOTHING_WRITTEN.into())),
                 };
@@ -1076,6 +1214,42 @@ mod tests {
             who,
             words: words.into(),
         }
+    }
+
+    /// As it was counted (`tools/brain-counts/goes_on`).
+    #[tokio::test]
+    async fn a_rest_is_shown_by_itself_and_in_one_go() {
+        for (first, then, whole) in [
+            (
+                "Who was the first person?",
+                "To walk on the moon.",
+                "Who was the first person to walk on the moon",
+            ),
+            (
+                "Remind me ",
+                "I'm late at six!",
+                "Remind me I'm late at six",
+            ),
+            (
+                "Ngày mai.",
+                "Ở Huế có mưa không?",
+                "Ngày mai ở Huế có mưa không",
+            ),
+            ("Hello?", "", "Hello "),
+        ] {
+            assert_eq!(in_one_go(first, then), whole);
+        }
+        let model = crate::model::Scripted::new(vec![
+            crate::model::Turn::says(&["Yes."]),
+            crate::model::Turn::says(&["Perhaps."]),
+        ]);
+        let (first, then) = ("What was the first film?", "That had sound in it.");
+        assert!(goes_on(&*model, first, then).await);
+        assert!(!goes_on(&*model, first, then).await);
+        assert_eq!(
+            model.asked()[0].words,
+            "First: \"What was the first film?\"\nRight behind it: \"That had sound in it.\"\nIn one go: \"What was the first film that had sound in it\""
+        );
     }
 
     /// In a home with two languages the judge sees what each reader had: the lamp's name can stand in the other one alone. An answer
@@ -1123,8 +1297,10 @@ mod tests {
             ],
             sounds: Sounds::default(),
             person_sure: None,
+            sounded_finished: None,
             speech_ms: None,
             saying: None,
+            until_its_end: None,
             asking: false,
             so_far: None,
             waits: None,
@@ -1385,6 +1561,7 @@ mod tests {
             line
         };
         let itself = heard(101, "l-9", open.clone());
+        let after_it = heard(102, "l-10", serde_json::json!({"open":false}));
         let answered = heard(95, "l-1", open);
         let spoke = asked("Here is one. Listen.", false);
         let cut = asked("Which tale would you like?", true);
@@ -1402,6 +1579,12 @@ mod tests {
                 Some(Some(12)),
             ),
             (serde_json::json!([question, itself]), None, Some(Some(12))),
+            (
+                serde_json::json!([question, after_it]),
+                None,
+                Some(Some(12)),
+            ),
+            (serde_json::json!([question, others, after_it]), None, None),
             (
                 serde_json::json!([question, its_own, itself]),
                 None,
@@ -1728,8 +1911,10 @@ mod tests {
             before: vec![before(4, Who::Lamp, "Shall I dim the light a little?")],
             sounds: Sounds::default(),
             person_sure: None,
+            sounded_finished: None,
             speech_ms: None,
             saying: None,
+            until_its_end: None,
             asking: false,
             so_far: None,
             waits: None,
@@ -1903,9 +2088,57 @@ mod tests {
             asked.contains("[reading from a private account]"),
             "{asked}"
         );
+        // Also where its voice began only behind the last sound of the line. To the judge it wasn't speaking over them.
+        let model = Scripted::new(vec![Turn::says(&["yes"])]);
+        let behind = Heard {
+            words: "104.".into(),
+            until_its_end: Some("One oh four at".into()),
+            ..logo()
+        };
+        assert!(own_words(&*model, &behind).await);
+        let asked = model.asked()[0].messages.last().unwrap()["content"].to_string();
+        assert!(asked.contains("One oh four at") && asked.contains("104."));
+        assert!(!told(&behind).contains("One oh four"));
         let quiet = Scripted::new(vec![]);
         assert!(!own_words(&*quiet, &logo()).await);
         assert!(quiet.asked().is_empty(), "it wasn't speaking");
+    }
+
+    /// A stop over its own voice is one that somebody else told it: what they wanted is asked by their words alone, and beside
+    /// that, whether it was its own voice.
+    #[tokio::test]
+    async fn a_stop_word_over_its_voice_is_what_somebody_else_wanted() {
+        let saying = "and then the little fox";
+        for (says, is) in [
+            (["Stop.", "no"], Ok(Some(CallKind::Stop))),
+            (["wait", "no"], Ok(Some(CallKind::Pause))),
+            (["else", "no"], Ok(None)),
+            (["stop", "yes"], Ok(None)),
+            (["lamp", "no"], Err(NoAnswer("another word".into()))),
+        ] {
+            let model = Scripted::new(says.map(|word| Turn::says(&[word])).to_vec());
+            let said = told_to_stop(&*model, "Then the little. Stop it.", saying, true).await;
+            assert_eq!(said, is, "{says:?}");
+            let asked = model.asked();
+            assert_eq!(
+                asked[0].words,
+                "They said: \"Stop it.\"\nWhat did they want of the lamp?"
+            );
+            assert_eq!(
+                asked[1].words,
+                "You were saying: \"and then the little fox\"\nYour microphone heard: \"Then the little. Stop it.\"\n\
+                 What differs: \"Stop it.\" where you said \"fox\".\nYour ears noticed somebody speaking just then.\n\
+                 Is all of it your own voice?"
+            );
+        }
+        // Whose voice it was isn't known: it is a stop all the same.
+        let model = Scripted::new(vec![Turn::says(&["stop"])]);
+        let said = told_to_stop(&*model, "Stop.", saying, true).await;
+        assert_eq!(said, Ok(Some(CallKind::Stop)));
+        // Its own words and no others: nobody is asked.
+        let model = Scripted::new(vec![]);
+        let said = told_to_stop(&*model, "Then the little fox", saying, false).await;
+        assert_eq!((said, model.asked().len()), (Ok(None), 0));
     }
 
     /// What was said to somebody else never waits for the second question, and what is taken for the lamp's does.
@@ -2002,6 +2235,24 @@ mod tests {
         // Said as soon as it is whole: an answer that never ends after it is not waited for.
         let hangs = Turn::says(&["lamp", "\n"]).ending(End::Hang);
         assert_eq!(answered(hangs).await, Ok(To::Lamp));
+        // One of the words it was asked for is whole by itself, before its stream is at its end.
+        let hangs = Turn::says(&["per", "son"]).ending(End::Hang);
+        assert_eq!(answered(hangs).await, Ok(To::Person));
+    }
+
+    /// Else the shorter one would be taken for the answer while the longer is still being written.
+    #[test]
+    fn no_answer_begins_another() {
+        for words in [&To::WORDS[..], &AT_FIRST, &LATER] {
+            for (at, word) in words.iter().enumerate() {
+                let others = words.iter().enumerate().filter(|(other, _)| *other != at);
+                assert!(
+                    !others.into_iter().any(|(_, other)| other.starts_with(word)),
+                    "{word}"
+                );
+            }
+        }
+        assert!(To::WORDS.iter().all(|word| To::of(word).is_some()));
     }
 
     /// Only a line that sounded like a stop can be one by the model's word.
@@ -2181,6 +2432,29 @@ mod tests {
             assert_eq!(asked.words, told(&logo()) + silence);
             assert!(asked.tools.is_empty());
         }
+        // How they sounded stands behind the line at the first look, word for word as it was counted (`and_its_sound.py`), and
+        // no more once the silence itself is told.
+        let sounded = Heard {
+            sounded_finished: Some(12),
+            ..logo()
+        };
+        assert_eq!(
+            told_at_a_pause(&sounded, first, quiet(None)),
+            told(&logo())
+                + "\nHow they sounded as they stopped, by the melody of their voice alone and not by the words: \
+                   12 of 100 that they had finished."
+        );
+        assert_eq!(told(&sounded), told(&logo()));
+        assert_eq!(
+            told_at_a_pause(&sounded, then, quiet(None)),
+            told(&logo()) + silence
+        );
+        // Its word is the answer, though the end of its stream never comes.
+        let model = Scripted::new(vec![Turn::says(&["done"]).ending(End::Hang)]);
+        let taken: Taken = Arc::new(|_: &str| {});
+        let heard = logo();
+        let said = finished(&*model, AT_A_PAUSE, &heard, first, quiet(None), taken);
+        assert_eq!(said.await, Ok(AtPause::Finished));
     }
 
     #[tokio::test]

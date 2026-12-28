@@ -1025,6 +1025,11 @@ pub struct HearingWord {
     /// It couldn't be read: what the word was isn't known.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub words_unknown: bool,
+    /// By the quicker reader, and the better one's follows: told only where it has words. From this one only a stop or a "wait" is
+    /// taken, so that whoever says "stop" isn't talked over for as long as the better reading takes. Whatever else it says, the one that
+    /// follows decides.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub first: bool,
 }
 
 impl HearingWord {
@@ -1044,6 +1049,9 @@ impl HearingWord {
         if self.words.is_some() && self.words_unknown {
             return invalid("words that are there are known".into());
         }
+        if self.first && self.words.is_none() {
+            return invalid("a first reading is told for its words".into());
+        }
         if (self.words.as_ref())
             .is_some_and(|words| words.trim().is_empty() || words.len() > HearingLine::WORDS_MOST)
         {
@@ -1051,6 +1059,26 @@ impl HearingWord {
         }
         Ok(())
     }
+}
+
+/// What a sleeping lamp heard before its ears opened at something like its name (private service `hearing/its_name`, contract 0.543):
+/// `pai-name` attaches it from [`crate::NameHeard::BEFORE_US`] before the name's first sign on (16 kHz, one channel, S16LE). Taken only
+/// while [`crate::GateSenses::LIKE_ITS_NAME`] stands, as the beginning of what the ears hear, which the room's own reader, a server, is given. Kept nowhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HearingItsName {
+    /// Which hearing, as [`crate::NameHeard::hearing`] names it.
+    pub hearing: u64,
+    /// When the last of it was heard, on the clock of `mic2/audio`'s own stamps.
+    pub until_us: u64,
+}
+
+impl HearingItsName {
+    pub const SERVICE: &str = "hearing/its_name";
+    pub const TYPE: &str = "pai_msgs/HearingItsName";
+    /// `pai-name` alone has a sleeping lamp's sound.
+    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-name.service", "pai")];
+    /// `pai-hear`: the only server it is given to.
+    pub const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-hear.service", "pai")];
 }
 
 /// Why a line was taken as said to the lamp.
@@ -1119,6 +1147,34 @@ pub struct HeardSound {
     /// like nobody's heard lately. It may be known better later ([`HearingLine::voices`], contract 0.512).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u64>,
+    /// How sure the ear is, by the melody of their voice alone and not by the words, that they had finished as they stopped,
+    /// in hundredths (contract 0.546). A fact for who judges whether they have, never a bar: a pause behind a whole sentence
+    /// sounds like an end. At a pause alone, absent when it couldn't say in time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished: Option<u8>,
+    /// The room's own reader, given the piece up to where something sounded a little like the lamp's name and no more, wrote a call by it
+    /// (contract 0.547). The reading of the whole line loses other names than that one, so a line can be a call whose words don't say so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub named: bool,
+    /// How sure `voice` is, as [`WhoseVoice::sure`] (contract 0.548). Whoever only tells the number needs none of it; whoever lets
+    /// somebody's yes go by it takes [`Self::surely`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sure: Option<u8>,
+}
+
+impl HeardSound {
+    /// From here on a number counts as known. Where it is less, 20 to 50 of 100 were another's at people's meetings, with it 1 to 7.
+    pub const SURE: u8 = 99;
+
+    /// The number of the voice where it is known, and no guess: what a yes may go by.
+    pub fn surely(voice: Option<u64>, sure: Option<u8>) -> Option<u64> {
+        voice.filter(|_| sure.is_some_and(|sure| sure >= Self::SURE))
+    }
+
+    /// Whether it is known that the number is a guess. That nobody can say how sure it is isn't that.
+    pub fn a_guess(sure: Option<u8>) -> bool {
+        sure.is_some_and(|sure| sure < Self::SURE)
+    }
 }
 
 /// What `voices/whose` answers (contract 0.332): `pai-hear` attaches the first speech in a line, from the cleaned microphone
@@ -1130,6 +1186,11 @@ pub struct WhoseVoice {
     /// line with less than 1.2 s of speech.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u64>,
+    /// How sure `voice` is, in hundredths, rounded down: against all others known by then and somebody new together. Absent where it was no
+    /// voice's yet that had a number before this line, and from an older server: then nobody knows (contract 0.549). At people's meetings 1 to 7 of 100
+    /// with 99 were another's, and 20 to 50 of 100 of the others (`docs/same-voice.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sure: Option<u8>,
     /// Of what was asked about before, by what the asker called it (`of` in the ask): whose voice that is by all that has been
     /// heard since, where another number was told of it, or none (contract 0.512).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1159,6 +1220,9 @@ pub struct VoiceOf {
     /// As [`HeardSound::voice`]. Absent when it is like nobody's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u64>,
+    /// As [`HeardSound::sure`]: of a number that came too late for its own line. Absent for one that lines since have put right.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sure: Option<u8>,
 }
 
 impl WhoseVoice {
@@ -1170,6 +1234,10 @@ impl WhoseVoice {
     /// The least speech in a line that is judged, in samples: 1.2 s. It was 1.5 s of sound, 0.3 s of them the quiet before
     /// the first word.
     pub const LEAST_SAMPLES: usize = 19_200;
+    /// A line with less than that but this much speech in it, 0.5 s, is only held against the voices known already: it gets the
+    /// number of one it is likelier of than of all others and of somebody new, and is kept for no later one. An older server
+    /// has none for it.
+    pub const LIKE_SAMPLES: usize = 8_000;
     /// What is judged of a longer one: the first 1.8 s of speech in it. They told the voices apart no worse than 3 s, and
     /// are there before the line is over (`docs/same-voice.md`).
     pub const ASKED_SAMPLES: usize = 28_800;
@@ -1493,6 +1561,9 @@ impl HearingLine {
         let known = known.filter(|known| known.is_object());
         if let Some((sound, known)) = self.sound.as_mut().zip(known) {
             sound.voice = known["voice"].as_u64();
+            sound.sure = known["sure"]
+                .as_u64()
+                .and_then(|sure| u8::try_from(sure).ok());
         }
         self
     }
@@ -1557,6 +1628,18 @@ impl HearingLine {
             .is_some_and(|sure| sure > 100 || !(self.r#final || self.until_us.is_some()))
         {
             return invalid("person_sure is 0 to 100, of a final line or a pause".into());
+        }
+        if (self.sound.as_ref().and_then(|sound| sound.finished))
+            .is_some_and(|sure| sure > 100 || self.until_us.is_none())
+        {
+            return invalid("sound.finished is 0 to 100, of a pause".into());
+        }
+        let sound = self.sound.map(|sound| (sound.voice, sound.sure));
+        let told = self.voices.iter().map(|known| (known.voice, known.sure));
+        if (sound.into_iter().chain(told))
+            .any(|(voice, sure)| sure.is_some_and(|sure| sure > 100 || voice.is_none()))
+        {
+            return invalid("how sure a voice's number is, 0 to 100, goes with a number".into());
         }
         if self.harm && !self.care {
             return invalid("words of harm belong to a care turn".into());
@@ -1664,7 +1747,7 @@ pub struct CallPause {
     pub finished: Finished,
     /// Of a line told with [`HearingLine::since_name`]: which of its `words` whoever called the lamp said, from the first of
     /// them up to, not with, the second number. Only with a `yes`: they have finished. Where that is up to the last word, `pai-hear` cuts
-    /// them out once somebody goes on in whose sound its reader found no word, and not when more words come.
+    /// them out once somebody goes on of whom its reader hears no word, and not when more words come.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theirs: Option<(u16, u16)>,
     /// Whether the line's words so far were said to somebody else, or by a radio (contract 0.389): said as that becomes

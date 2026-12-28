@@ -1910,6 +1910,46 @@ fn fake_stream(
     told
 }
 
+/// Through `pai-act` there is no other voice for one line: the line is said, in the usual voice, and the answer says
+/// so, so that no program takes it for the voice it asked for.
+#[tokio::test]
+async fn a_line_asked_in_another_voice_says_it_was_said_in_the_usual_one() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut ends = ["spoken", "spoken", "spoken", "refused:shut"].into_iter();
+    let asks = pai_ipc::speak::fake_act(&lamp.bus, "pai-bridge.service", move |_| {
+        ends.next().unwrap()
+    });
+    let mut client = Client::connect(&lamp).await;
+    let asked = || asks.recv_timeout(WAIT).unwrap();
+
+    let other = json!({"text": "Hello", "voice": "Rachel"});
+    assert_eq!(
+        client.call("voice/say", other.clone()).await,
+        Ok(json!({"outcome": "spoken", "voice": "usual", "asked": "Rachel"}))
+    );
+    assert_eq!(asked().piece.unwrap().text, "Hello", "the line is said");
+    // No voice asked: the answer is as released programs know it.
+    assert_eq!(
+        client
+            .call("voice/say", json!({"text": "Hello", "voice": ""}))
+            .await,
+        Ok(json!({"outcome": "spoken"}))
+    );
+    asked();
+    // The old voice's socket named by a program itself.
+    let line = json!({"path": Sockets::under(&lamp.run).say, "line": other});
+    assert_eq!(
+        client.call("robot/socket", line).await,
+        Ok(json!({"lines": [{"outcome": "spoken", "voice": "usual", "asked": "Rachel"}]}))
+    );
+    asked();
+    // A line not said was said in no voice.
+    assert_eq!(
+        client.call("voice/say", other).await,
+        Ok(json!({"outcome": "refused", "why": "the lamp is muted"}))
+    );
+}
+
 /// On a lamp without the old voice's socket a program's words are asked of `pai-act`, in the program's own name and
 /// as they are written; each end comes back in the words released programs know.
 #[tokio::test]
@@ -2072,6 +2112,15 @@ async fn the_services_reach_the_lamps_sockets() {
         line,
         json!({"skill": "bridge", "cue": "hum", "expires_in_ms": 30000})
     );
+    // Another voice is the old voice's to take: passed on as asked, its answer as it gives it.
+    assert_eq!(
+        client
+            .call("voice/say", json!({"text": "Hi", "voice": "Rachel"}))
+            .await,
+        Ok(json!({"outcome": "spoken"}))
+    );
+    let line: Value = serde_json::from_str(&said.recv_timeout(WAIT).unwrap()).unwrap();
+    assert_eq!(line["voice"], json!("Rachel"));
     // The voice's own refusal is its answer: a response, not a failure.
     assert_eq!(
         client.call("voice/say", json!({"text": "refuse me"})).await,

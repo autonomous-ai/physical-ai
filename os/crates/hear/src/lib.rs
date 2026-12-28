@@ -2,6 +2,7 @@
 //! drops or changes one.
 mod address;
 pub mod again;
+pub mod asleep;
 pub mod care;
 pub mod ear;
 pub mod line;
@@ -11,6 +12,7 @@ pub mod reading;
 pub mod settings;
 mod since_name;
 pub mod somebody;
+pub mod speech;
 pub mod stream;
 pub mod talk;
 pub mod turn;

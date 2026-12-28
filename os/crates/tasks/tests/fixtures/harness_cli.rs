@@ -224,6 +224,10 @@ pub fn main() -> io::Result<()> {
     if let Some(ms) = step["delay_ms"].as_u64() {
         thread::sleep(Duration::from_millis(ms.min(5000)));
     }
+    // An agent whose script is still being started isn't idle yet: the test takes this away once it has said so.
+    while operation == "wait" && home.join("launching").exists() {
+        thread::sleep(Duration::from_millis(1));
+    }
     // `{"lines": [{"text": "...", "delay_ms": N}, …]}`: each line written
     // and flushed on its own after its delay, as `harness watch --json`
     // prints one event at a time.
