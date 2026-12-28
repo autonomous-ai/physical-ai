@@ -5047,6 +5047,10 @@ impl Stream {
                 })
             }) {
                 self.said_to.retain(|(line, _)| line != id);
+                if to.is_none() {
+                    self.voices.is_somebodys(id);
+                    self.worded.is_somebodys(id);
+                }
             }
             if let Some(to) = to
                 && !self.said_to.iter().any(|(line, _)| line == id)

@@ -54,6 +54,13 @@ impl Voices {
         }
     }
 
+    /// `line` was for the lamp after all, by its better words: then somebody said it, and it is named among no others' any more.
+    pub fn is_somebodys(&mut self, line: &str) {
+        if let Some(known) = self.lines.iter_mut().find(|known| known.id == line) {
+            known.nobodys = false;
+        }
+    }
+
     pub fn last_us(&self) -> Option<u64> {
         let said = self.lines.iter().filter(|line| !line.nobodys);
         said.map(|line| line.at_us).max().max(self.before)
@@ -80,5 +87,11 @@ mod tests {
         let last = format!("n-{}", 3 * MOST_KEPT as u64 - 1);
         voices.judged(&[(last, SaidTo::Person)]);
         assert_eq!(voices.last_us(), Some(99 + 3 * MOST_KEPT as u64));
+        // And one that was for the lamp.
+        voices.is_somebodys(&format!("n-{}", 3 * MOST_KEPT as u64 - 2));
+        voices.heard(Some("a"), 900);
+        voices.judged(&[("a".into(), SaidTo::Nobody)]);
+        voices.is_somebodys("a");
+        assert_eq!(voices.last_us(), Some(900));
     }
 }

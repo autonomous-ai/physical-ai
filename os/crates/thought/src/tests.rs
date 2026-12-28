@@ -7792,6 +7792,93 @@ async fn a_noise_read_as_words_ends_no_quiet() {
     }
 }
 
+/// Judged as nobody's, and by its better words it was for the lamp: whoever said it spoke, and the quiet began with them.
+#[tokio::test]
+async fn a_noise_that_was_for_the_lamp_after_all_is_a_voice() {
+    use crate::stream::{Heard, Said};
+    use pai_msgs::SaidTo;
+    let model = Scripted::new((0..9).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut told = async |now_us: u64, line: Option<&str>, fresh: Fresh, corrected: bool| {
+        let turn = line.map(|line| json!({"line": line, "state": "speaking", "since_us": 1}));
+        let mut world = json!({"signals": {"turn": turn}});
+        if line.is_some() {
+            world["turn"] = json!({"state": "speaking", "since_us": 1});
+        }
+        if corrected {
+            world["happened"] = json!({"entries": [{"n": 2, "kind": "judged", "ref": "l-1",
+                "judged": {"open": true, "why": "for_me"}, "to_the_lamp": true}]});
+        }
+        let view = View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            people: 1,
+            ..awake()
+        };
+        stream.poll(now_us, &view, fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let words = model.asked().last().unwrap().words.clone();
+        let find = |what: &str| {
+            words
+                .lines()
+                .find(|line| line.contains(what))
+                .map(str::to_owned)
+        };
+        (
+            find("Nothing has been said for"),
+            find("nobody has answered yet"),
+        )
+    };
+    let said = Said {
+        answers: None,
+        at_us: 1_000_000,
+        text: "Is it nearly done?".into(),
+        cut: false,
+        heard: None,
+        ask: None,
+        own: true,
+        due: false,
+    };
+    let fresh = Fresh {
+        said: vec![said],
+        ..Fresh::default()
+    };
+    told(2_000_000, None, fresh, false).await;
+    let before = told(41_000_000, None, Fresh::default(), false).await;
+    assert_eq!(before.0.as_deref(), Some("Nothing has been said for 40 s."));
+    assert_eq!(
+        told(45_000_000, Some("l-1"), Fresh::default(), false)
+            .await
+            .0,
+        None
+    );
+    let line = Fresh {
+        heard: vec![Heard {
+            at_us: 46_000_000,
+            line: "l-1".into(),
+            text: "okay".into(),
+            read: "okay".into(),
+            to_lamp: None,
+        }],
+        worded: true,
+        lines: vec!["okay".into()],
+        line_ids: vec!["l-1".into()],
+        ..Fresh::default()
+    };
+    assert_eq!(told(46_000_000, None, line, false).await.0, None);
+    let judged = Fresh {
+        said_to: vec![("l-1".into(), SaidTo::Nobody)],
+        called: vec![(
+            "l-1".into(),
+            serde_json::from_value(json!({"open": false})).unwrap(),
+        )],
+        ..Fresh::default()
+    };
+    told(47_000_000, None, judged, false).await;
+    let after = told(61_000_000, None, Fresh::default(), true).await;
+    assert_eq!(after.0.as_deref(), Some("Nothing has been said for 15 s."));
+}
+
 /// It asked something, and the radio went on: words were heard, and nobody has answered. A line `pai-call` hasn't
 /// judged may be the answer, and one said to the lamp is.
 #[tokio::test]
