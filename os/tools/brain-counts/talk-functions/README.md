@@ -17,3 +17,5 @@ one line for an answer that is wrong and one for the total; the first argument i
 | `ringing.py` | "what's that ringing?" with a timer still running |
 | `morning*.py`, `nobody*.py`, `viet.py`, `tell3.py` | "what did we talk about?", then "yes, please" by the same person, somebody else, nobody known |
 | `slot.py`, `after.py`, `which.py` | words a function answers with; "softer"; the CV on the computer |
+
+`read_out.py OUT`: eight answers of functions, in their text of today and as `bench-m2/told-not-read-out` has them; how often one is read out in its own words, and whether what matters is said. 48 calls.
