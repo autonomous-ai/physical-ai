@@ -2,3 +2,4 @@ eyes/bus_out.rs WORLD_LASTS_US	plumbing	`world/state`'s own lifespan, so that a 
 eyes/gaze.rs HEAD_LEVEL_DEG	signal	how far down the mesh has a head that is straight to the camera: the middle of eight people who look into it
 eyes/gaze.rs IRIS_ACROSS	signal	an iris as a share of its eye, by anatomy
 eyes/gaze.rs SOFT_FROM	signal	from which softness on the irises are put anywhere: chosen on 14 people and held to the 15th, 0.4 to 0.6 come out alike (soft_looks.py)
+eyes/own_speech.rs FROM_BAR	signal	under this a window is no speech, by the model's makers (0.5 less 0.15, their neg_threshold); at 0.05 a voice began up to 3.4 s early after 20 s of music (when-speech-begins)
