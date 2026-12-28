@@ -15,6 +15,17 @@ For [#12992](https://github.com/autonomous-ai/physical-ai/issues/12992). The imp
 | Messages, SDK, bridge and expression | Keep the released SDK names until the coordinated SDK change after 10 January. The bridge lists missing streams in `GONE` with a message for older callers. A stale bus directory can still make a subscription appear live without a writer. Neither the missing publisher nor the old talk service is restored by keeping its name. Old wire types, playback decoders, identity checks for legacy senders and replay fixtures are not replacement writers. In particular a missing care message cannot count as a new permission. |
 | Factory and product | A factory test pauses the split listeners that are running and restarts those only. Hardware tools still recognize legacy images. The shared voice slice protects the new audio programs. Conflicts and hidden paths protect a mixed installation. Old comments in pinned unit bytes describe earlier builds. |
 
+## What nobody does on this build
+
+Four jobs of the old voice have no part of their own in Software V3. None is missed on a lamp today. Whoever wants one back has to build its answering end first.
+
+| Job | How it stands | Whom it concerns |
+|---|---|---|
+| Texts typed to the lamp in the app: `chat/in`, `chat/out` | Off: `PAI_MESSAGES` is set in no unit. Turned on, `pai-cloud` tells the app at once that nothing on this lamp answers texts, as nobody listens | Nobody, until the app's chat is to reach the talk. Then `pai-mind` has to answer `chat/in` |
+| The owner's desk and Hydrate bottles: `devices/ask`, `devices/answer` | Off: `PAI_DEVICES` is set in no unit. `pai-cloud` still has its half, and nobody asks it | Owners of such a desk or bottle, once it is to be asked for by voice |
+| `turns.finished`, the record of each finished turn (`voice/turn_record`), for an installed app that holds `turns` | Nobody writes it. `pai-control` refuses the subscription and says that it is no longer available | Writers of apps like Lamp Doctor. `voice/heard`, `voice/said` and `voice/state` carry the words and the state, and no timings |
+| How long an answer took, in our own reports | No longer sent | Us alone. `pai-cloud` is to get it by itself later |
+
 ## Existing lamps
 
 Stop and disable the hourly records timer before retiring its service. Neither is enabled on a fresh install. The migration and rollback format still expects the old settings file. The build ships it disabled. An existing local override can remain on disk. No worker uses it on this build. Leave existing `/var/lib/pai/voice/sessions` bytes intact. Before shipping to customers, decide how to request and honor explicit owner consent to delete those diagnostics. Silence keeps them.
