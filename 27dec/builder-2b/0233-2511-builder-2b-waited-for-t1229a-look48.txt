@@ -1,0 +1,63 @@
+49 answers, 694 questions to a model; went on 500 ms or more after they came: 11
+
+  02:02:02  went on at 704 ms, its talk was there   46c502e2f3da1-line-239
+      ended at -57 ms: whether they have finished (980 bytes, first word after 500 ms, 1 tokens)
+      ended at 707 ms: whether they want not to be heard (720 bytes, first word after 1220 ms, given up)
+      ended at 756 ms: whether they want not to be heard (720 bytes, first word after 1039 ms, 26 tokens)
+
+  02:03:45  went on at 727 ms, its talk was there   46c502e2f3da1-line-241
+
+  02:09:36  went on at 574 ms, its talk was there   46c502e2f3da1-line-253
+      ended at 344 ms: whether it is the same ask (558 bytes, first word after 213 ms, 1 tokens)
+
+  02:12:02  went on at 551 ms, its talk was there   46c502e2f3da1-line-259
+      ended at -66 ms: whether they have finished (980 bytes, first word after 271 ms, 1 tokens)
+      ended at 598 ms: whether they want not to be heard (728 bytes, first word after 915 ms, 39 tokens)
+
+  02:12:40  went on at 511 ms, its talk was there   46c502e2f3da1-line-260
+      ended at -81 ms: whether they have finished (980 bytes, first word after 246 ms, 1 tokens)
+
+  02:16:19  went on at 506 ms, its talk was there   46c502e2f3da1-line-264
+      ended at -61 ms: whether they have finished (980 bytes, first word after 387 ms, 1 tokens)
+      ended at 497 ms: whether they want not to be heard (734 bytes, first word after 900 ms, 39 tokens)
+
+  02:21:40  went on at 630 ms, its talk was there   46c502e2f3da1-line-273
+      ended at -66 ms: whether they have finished (980 bytes, first word after 262 ms, 1 tokens)
+
+  02:26:07  went on at 859 ms, its talk was there   46c502e2f3da1-line-281
+      ended at 7 ms: whether they want not to be heard (724 bytes, first word after 1425 ms, given up)
+      ended at 355 ms: whether it is the same ask (558 bytes, first word after 302 ms, 1 tokens)
+
+  02:27:16  went on at 578 ms, its talk was there   46c502e2f3da1-line-285
+      ended at -60 ms: whether they have finished (980 bytes, first word after 273 ms, 1 tokens)
+
+  02:31:28  went on at 753 ms, its talk was there   46c502e2f3da1-line-292
+      ended at 369 ms: whether it is the same ask (558 bytes, first word after 271 ms, 1 tokens)
+
+  02:32:21  went on at 514 ms, its talk was there   46c502e2f3da1-line-293
+      ended at -62 ms: whether they have finished (980 bytes, first word after 285 ms, 1 tokens)
+      ended at 504 ms: whether they want not to be heard (721 bytes, first word after 853 ms, 53 tokens)
+
+the talk was there and waited: 11 of 11
+
+| what it waited for | answers | the longest, ms |
+|---|---:|---:|
+| nothing that is told | 6 | 753 |
+| its own first word, or a wait that isn't told | 5 | 859 |
+
+| each question, to its first word, ms | asked | the middle | nine in ten | the longest |
+|---|---:|---:|---:|---:|
+| a small one before its own words | 124 | 331 | 481 | 831 |
+| the talk | 103 | 647 | 880 | 1011 |
+| a moment's words | 79 | 620 | 888 | 1061 |
+| whether they have finished | 71 | 351 | 595 | 824 |
+| whether they want not to be heard | 53 | 926 | 1709 | 2358 |
+| no name | 48 | 915 | 1835 | 2351 |
+| what it waits for | 48 | 284 | 441 | 712 |
+| whether what it waits for is over | 47 | 299 | 432 | 828 |
+| whether a guest may | 46 | 367 | 559 | 776 |
+| who a line is for | 26 | 669 | 1141 | 1310 |
+| whether it did it | 20 | 322 | 644 | 654 |
+| whether it is the same ask | 4 | 297 | 302 | 302 |
+| whether a word is its name | 3 | 820 | 938 | 938 |
+| whose words they are | 1 | 831 | 831 | 831 |
