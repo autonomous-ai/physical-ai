@@ -286,6 +286,8 @@ struct Stage {
     outcomes: Arc<outcomes::Kept>,
     /// Each line journalled in memory, as its body.
     journalled: Mutex<Vec<Value>>,
+    /// Every act takes this long before it is answered.
+    takes: Option<Duration>,
     /// The old monitor kept something, and whether it can be removed.
     monitored: Option<bool>,
     /// How each say ends on `act/progress`, as soon as it is taken: never by default.
@@ -397,6 +399,9 @@ impl acts::Actors for Stage {
                     heard: None,
                 });
             });
+        }
+        if let Some(takes) = self.takes {
+            std::thread::sleep(takes);
         }
         self.replies
             .lock()
@@ -18832,6 +18837,169 @@ async fn whoever_talks_into_a_story_does_not_wait_for_its_end() {
                 .any(|one| one.to_string().contains("is done by now: remember"))
         };
         assert_eq!(all.last().is_some_and(told), old && new, "{what}");
+    }
+}
+
+/// Somebody talks into an answer that has promised something, and wants something else. What was promised comes first, however soon
+/// the new answer begins: asked for the other way round, the older wish has the last word, and a light asked for red is blue.
+#[tokio::test]
+async fn what_an_answer_had_promised_comes_before_what_they_ask_next() {
+    let (story, newer) = ("h-1.2-3", "h-1.2-4");
+    let mut words = vec!["Once upon a time. "];
+    words.extend(["there "; 6]);
+    let turns = vec![
+        Turn::says(&words)
+            .every(Duration::from_millis(200))
+            .calling(acts::ACT, json!({"name": "nod"})),
+        Turn::says(&["Okay."]).calling(acts::ACT, json!({"name": "shake"})),
+        Turn::says(&[]),
+    ];
+    let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
+    let (stage, room) = (Arc::new(stage), Arc::new(Room::default()));
+    *room.world.lock().unwrap() = Some(json!({"here": {"someone": true}, "people": []}));
+    *room.answering.lock().unwrap() = Some(story.to_owned());
+    let mind = Mind::new(
+        Scripted::new(turns),
+        room.clone(),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let asked = || {
+        let asked = stage.asked.lock().unwrap();
+        let moves = asked
+            .iter()
+            .filter(|(service, ..)| *service == BODY_MOVE.name);
+        let what = moves.map(|(_, _, body)| body["action"]["what"].as_str().unwrap().to_owned());
+        what.collect::<Vec<_>>()
+    };
+    let talked_into = async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let stops = async {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            let ask = moment::say_id(&stage.pieces.lock().unwrap()[0].0.talk, 1);
+            let end = json!({"ask": ask, "who": "voice", "what": "say", "at_us": 1, "took_ms": 1, "outcome": "cut", "why": "user_interrupted", "heard": 12});
+            stage.outcomes.keep(serde_json::from_value(end).unwrap());
+            *room.answering.lock().unwrap() = Some(newer.to_owned());
+            for _ in 0..1_000 {
+                if asked().len() == 2 {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        tokio::select! {
+            _ = mind.hear_aloud(said_ago(newer, "Shake your head.", 0)) => {}
+            () = stops => {}
+        }
+    };
+    let first = mind.hear_aloud(said_ago(story, "Tell me a story, and nod.", 2));
+    tokio::join!(first, talked_into);
+    assert_eq!(asked(), ["nod", "shake"]);
+}
+
+/// Talked into while what it had called is being carried out (Reviewer 1), and talked into twice in a row (Builder 4): nothing of it
+/// is done a second time, and nothing comes after what they want now.
+#[tokio::test]
+async fn what_is_under_way_is_waited_for_however_often_they_talk_into_it() {
+    let tea = || json!({"text": "I like tea"});
+    for twice in [false, true] {
+        let story = |words: usize| {
+            let mut all = vec!["Once upon a time. "];
+            all.extend(vec!["there "; words]);
+            Turn::says(&all).every(Duration::from_millis(100))
+        };
+        // The first calls at once, and that takes a second; or it writes on. The second does as the first had promised.
+        let first = story(if twice { 12 } else { 1 }).calling("remember", tea());
+        let mut turns = vec![first];
+        if twice {
+            turns.push(story(3).calling("remember", tea()));
+        }
+        // Told what is done by now, it is asked once more, and still wants it.
+        for words in [&["Okay."][..], &[]] {
+            turns.push(Turn::says(words).calling(acts::ACT, json!({"name": "shake"})));
+        }
+        let stage = Stage {
+            takes: (!twice).then_some(Duration::from_secs(1)),
+            ..Stage::default()
+        };
+        let stage = (stage.answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 3}))))
+            .answering(BODY_MOVE, Ok(json!({"accepted": true})));
+        let (stage, room) = (Arc::new(stage), Arc::new(Room::default()));
+        *room.world.lock().unwrap() = Some(json!({"here": {"someone": true}, "people": []}));
+        *room.answering.lock().unwrap() = Some("h-1.2-1".to_owned());
+        let mind = Mind::new(
+            Scripted::new(turns),
+            room.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let asked = || {
+            let asked = stage.asked.lock().unwrap();
+            let done = asked.iter().map(|(service, ..)| *service);
+            (done.filter(|one| [acts::MEMORY_REMEMBER.name, BODY_MOVE.name].contains(one)))
+                .collect::<Vec<_>>()
+        };
+        // The voice stops at each new line, and has the next answer.
+        let stops = |n: usize, next: &'static str| {
+            let (stage, room) = (stage.clone(), room.clone());
+            async move {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                let ask = stage
+                    .pieces
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .map(|piece| piece.0.talk.clone())
+                    .fold(Vec::new(), |mut all: Vec<String>, talk| {
+                        if !all.contains(&talk) {
+                            all.push(talk);
+                        }
+                        all
+                    })[n]
+                    .clone();
+                let end = json!({"ask": moment::say_id(&ask, 1), "who": "voice", "what": "say", "at_us": 1, "took_ms": 1, "outcome": "cut", "why": "user_interrupted", "heard": 12});
+                stage.outcomes.keep(serde_json::from_value(end).unwrap());
+                *room.answering.lock().unwrap() = Some(next.to_owned());
+            }
+        };
+        let talked_into = async {
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            let last = said_ago("h-1.2-3", "Shake your head.", 0);
+            let over = async {
+                if twice {
+                    tokio::time::sleep(Duration::from_millis(300)).await;
+                }
+                stops(usize::from(twice), "h-1.2-3").await;
+                tokio::time::sleep(Duration::from_millis(2_500)).await;
+            };
+            let final_line = async {
+                if twice {
+                    tokio::time::sleep(Duration::from_millis(300)).await;
+                }
+                mind.hear_aloud(last).await;
+            };
+            let between = async {
+                if twice {
+                    tokio::join!(
+                        mind.hear_aloud(said_ago("h-1.2-2", "And that I like tea.", 1)),
+                        stops(0, "h-1.2-2")
+                    );
+                }
+                std::future::pending::<()>().await;
+            };
+            tokio::select! {
+                () = over => {}
+                () = async { tokio::join!(final_line, std::future::pending::<()>()); } => {}
+                () = between => {}
+            }
+        };
+        let first = mind.hear_aloud(said_ago("h-1.2-1", "I like tea. Tell me a story.", 3));
+        tokio::join!(first, talked_into);
+        assert_eq!(
+            asked(),
+            [acts::MEMORY_REMEMBER.name, BODY_MOVE.name],
+            "twice {twice}"
+        );
     }
 }
 
