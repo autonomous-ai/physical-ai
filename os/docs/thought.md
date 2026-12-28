@@ -265,6 +265,19 @@ before the ask is out, so without this it asked the same question in three steps
 record, #12831 c8066171459). Told so, it asked again in 0 of 24 steps, not 8 (core-loop-m2,
 c8066931281). While `act/now` isn't heard nothing is told of it. Its own words to say are left out of what waits, above, so they are told once.
 
+**It thinks all the time, and is asked what it wants to do when something is new** (`src/weigh.rs`, #13038, 28 December). It was asked
+with every thought, some 1,430 times an hour, and one time in ten it said yes: of 148 moves an hour in its own time, 146 came with a
+thought of the clock's. With the same before it, what it chose last still stands.
+- **In its own time only** (`View::with_it`). With somebody there it is asked every time, as before, and to wake somebody who hasn't stirred.
+- **New is** what somebody or something did: who came, left, turned, came near, touched it or spoke to it, a sudden sound, the air, the
+  slide, a mute, a part of it that fails, work that has ended, and of what people say to each other only that the room gets busy or
+  quiet. Beside that what its eyes tell as different where it looked before, what it looked up, a routine as it falls due, and in an
+  empty room anything that happens. **Never what it did itself**, nor a face that came or went by its number alone.
+- **It stays new until a step that was asked about it has answered.** One that failed has weighed nothing.
+- **Not asked,** the moment says `You have weighed all that came, and what you chose stands: …`, and what the step writes to do with its
+  body, light or skills isn't taken, nor kept in its history. A note, a look-up and what it feels are. **So is what it has to say:** its
+  voice weighs that, and a pan that smokes may be seen by nothing but its own picture. Its eyes stay on what they were on.
+
 **What it keeps to say until they turn to it** ([0.288](contract/0.288.md), `Stream::kept_until_turned`):
 `- when they turn to me: say hello` is a `talk` with `when: "turned"`. It isn't asked with the step. Each moment tells it
 (`You keep this to say when they turn to you: "say hello".`) until the world tells that somebody turned to the lamp: then
