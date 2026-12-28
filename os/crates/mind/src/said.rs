@@ -13,7 +13,8 @@ pub(crate) struct Said {
 }
 
 /// Whether two lines are taken for one person's, by their face and else by their voice. Of two nobody has seen or can
-/// tell apart by voice they are: "No, wait" is too short for a voice to be known by.
+/// tell apart by voice they are: "No, wait" is too short for a voice to be known by. The number of a short word is a guess, and
+/// 3 to 11 of 100 were another's (contract 0.548): a guess tells nobody apart ([`EarlierLine::told_apart_by`]).
 pub(crate) fn one_persons(
     one: (&Option<String>, Option<u64>),
     other: (&Option<String>, Option<u64>),
@@ -26,6 +27,12 @@ pub(crate) fn one_persons(
 }
 
 impl EarlierLine {
+    /// The number of the voice that said it, unless that is known to be a guess: what two people are told apart by.
+    pub(crate) fn told_apart_by(&self) -> Option<u64> {
+        self.voice
+            .filter(|_| !pai_msgs::HeardSound::a_guess(self.sure))
+    }
+
     /// The number of the voice that said it, where that is known.
     pub(crate) fn known_by_voice(&self) -> Option<u64> {
         pai_msgs::HeardSound::surely(self.voice, self.sure)
@@ -84,6 +91,11 @@ impl From<pai_msgs::HearingLine> for EarlierLine {
 }
 
 impl Line {
+    /// As [`EarlierLine::told_apart_by`].
+    pub(crate) fn told_apart_by(&self) -> Option<u64> {
+        EarlierLine::of(self).told_apart_by()
+    }
+
     /// The number of their voice, where no face was seen saying it and it is known: what a yes may go by (contract 0.548).
     pub(crate) fn known_by_voice(&self) -> Option<u64> {
         pai_msgs::HeardSound::surely(self.voice, self.sure).filter(|_| self.face.is_none())
@@ -106,9 +118,11 @@ impl Line {
 impl Said {
     /// Only those of whoever said the newest ([`one_persons`]): what somebody else said before it is no word of theirs.
     pub(crate) fn theirs(mut self) -> Self {
-        let newest = (self.pieces.last()).map(|newest| (newest.face.clone(), newest.voice));
+        let newest = self.pieces.last();
+        let newest = newest.map(|newest| (newest.face.clone(), newest.told_apart_by()));
         if let Some((face, voice)) = newest {
-            (self.pieces).retain(|piece| one_persons((&piece.face, piece.voice), (&face, voice)));
+            (self.pieces)
+                .retain(|piece| one_persons((&piece.face, piece.told_apart_by()), (&face, voice)));
         }
         self
     }

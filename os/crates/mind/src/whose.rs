@@ -23,8 +23,11 @@ impl Same {
         if let Some(same) = Sayer::seen(earlier.face.as_deref(), world).is(&now, world) {
             return Self::Seen(same);
         }
-        let earlier = known_voice(&earlier.line, earlier.voice, world);
-        match (earlier, known_voice(&line.line, line.voice, world)) {
+        let earlier = known_voice(&earlier.line, earlier.told_apart_by(), world);
+        match (
+            earlier,
+            known_voice(&line.line, line.told_apart_by(), world),
+        ) {
             (Some(one), Some(two)) => Self::Heard(one == two),
             _ => Self::Unknown,
         }
@@ -47,13 +50,18 @@ impl Same {
 }
 
 /// Whose voice said `line`, as it is known by now: that may be told better than with the line (`told`), once more of theirs
-/// was heard (contract 0.512).
+/// was heard (contract 0.512). Not where the number is known to be a guess: "No, five." was told as another voice's then.
 fn known_voice(line: &str, told: Option<u64>, world: Option<&Value>) -> Option<u64> {
     let entries = world.and_then(|world| world["happened"]["entries"].as_array());
     let heard = entries.into_iter().flatten().rev();
     let mut its = heard.filter(|entry| entry["ref"] == line && entry["heard"].is_object());
     match its.next().map(|entry| &entry["heard"]["sound"]) {
-        Some(sound) if sound.is_object() => sound["voice"].as_u64(),
+        Some(sound) if sound.is_object() => {
+            let sure = sound["sure"].as_u64();
+            let sure = sure.and_then(|sure| u8::try_from(sure).ok());
+            let voice = sound["voice"].as_u64();
+            voice.filter(|_| !pai_msgs::HeardSound::a_guess(sure))
+        }
         _ => told,
     }
 }
@@ -347,6 +355,51 @@ mod tests {
             assert_eq!(found, is, "{first:?} {then:?}");
             assert_eq!(now(&[found]) == "(now:) ", is != Same::Unknown);
         }
+    }
+
+    /// The number of a short word is a guess, and is another's now and then: it says neither that they are one nor that they are
+    /// two. Of a number that nobody can say it of, it counts as before.
+    #[test]
+    fn a_guess_tells_nobody_apart() {
+        for (sure, one, two) in [
+            (Some(98), Same::Unknown, Same::Unknown),
+            (Some(99), Same::Heard(true), Same::Heard(false)),
+            (None, Same::Heard(true), Same::Heard(false)),
+        ] {
+            for (voice, is) in [(5, one), (9, two)] {
+                let mut line = two_unseen(voice);
+                line.sure = sure;
+                assert_eq!(
+                    Same::of(&line.earlier[0], &line, None),
+                    is,
+                    "{sure:?} {voice}"
+                );
+                // The world has it with the line, as told since.
+                let entry = json!({"kind": "heard", "ref": "l-2", "heard": {"sound": {"voice": voice, "sure": sure}}});
+                let world = json!({"people": [], "happened": {"entries": [entry]}});
+                line.sure = None;
+                assert_eq!(
+                    Same::of(&line.earlier[0], &line, Some(&world)),
+                    is,
+                    "{sure:?} {voice}"
+                );
+                line.sure = sure;
+                let whole = line.said().theirs().words();
+                assert_eq!(
+                    whole == "For the children.\nMake a handout.",
+                    is != Same::Heard(false),
+                    "{whole}"
+                );
+            }
+        }
+    }
+
+    /// Two lines of nobody in view, the first by the voice 5.
+    fn two_unseen(voice: u64) -> Line {
+        two(
+            ("For the children.", None, Some(5)),
+            ("Make a handout.", None, Some(voice)),
+        )
     }
 
     /// A call says which line asks for it, and is for whoever said that one. One that doesn't, or that says

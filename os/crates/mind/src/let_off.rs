@@ -205,7 +205,7 @@ impl Mind {
         }
         let model = Arc::clone(self.thinks_first.get()?);
         // The list is of whoever said the newest line: what somebody else said before it lets nothing on it go.
-        let by = (&line.face, line.voice);
+        let by = (&line.face, line.told_apart_by());
         let theirs = line.said().theirs().pieces.into_iter();
         let now: Vec<_> = (theirs)
             .map(|piece| {
@@ -238,7 +238,7 @@ impl Mind {
         open.push(Open {
             turn,
             face: line.face.clone(),
-            voice: line.voice,
+            voice: line.told_apart_by(),
             said,
             forgot_us,
             asking: asking.clone(),
