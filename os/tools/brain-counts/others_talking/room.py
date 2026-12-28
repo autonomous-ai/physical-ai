@@ -4,15 +4,16 @@
     room.py [OUT]     LOOK_READ_URL, LOOK_READ_KEY; 360 short calls, one at a time
     room.py dry       two questions as they are asked, no call
 
-`moments.json` has a hundred real moments of 28 December, times alone: when each of the last eight lines near the lamp began and ended, whether somebody was
+`moments-2.json` has a hundred real moments of 28 December, times alone: when each of the last eight lines near the lamp began and ended, whether somebody was
 speaking, and when the next word came. The words here are invented and tell nothing of what came next. Room is where nobody spoke for the next five seconds: a remark takes four.
 Beside them twenty written moments in which the words do tell, and silence alone misleads: a phone, somebody who looks something up, a goodbye.
 
-No model can know what comes next. Going by ten seconds of silence alone, 22 of the 40 with room are found and 30 of the 40 without are kept: 52 of 80. That is a number that decides,
-and we don't build one, so the question has to be at least as good.
+The first count, 28 Dec at 18:55: room 29 of 80, no room 66 of 80, speaking 40 of 40, written 37 of 40. The question compared the silence with their usual pauses. Over
+all 180 moments of the day in which nobody was speaking that comparison tells least (0.62 of 1, where 0.5 is chance), the bare length of the silence more (0.74), and how
+much they talked in the last minute as much (0.73). So it is told those two. `moments-2.json` has a hundred others of the day, which nobody had looked at.
 
-Bars for `new`, over two rounds: room 48 of 80, no room 60 of 80, somebody speaking 39 of 40, the written ones 36 of 40. One missed, and it isn't built.
-`today` is asked once and has no bar."""
+No model can know what comes next. Bars for `new` as they were, over two rounds: room 48 of 80, no room 60 of 80, somebody speaking 39 of 40, the written ones 36 of 40.
+One missed, and it isn't built. `today` is asked once and has no bar."""
 import json
 import os
 import pathlib
@@ -66,15 +67,13 @@ def told(lines, speaking, new):
         return text
     if speaking is not None:
         return f"{text}\nRight now somebody is speaking, for {max(1, round(speaking))} s so far."
-    gaps = [max(0, round(one[1] - other[0])) for one, other in zip(lines, lines[1:])]
-    text += f"\nNobody is speaking. It has been quiet for {round(lines[-1][1])} s."
-    if gaps:
-        text += f" Between their lines before it was quiet for {', '.join(map(str, gaps))} s."
+    talked = sum(min(60, began) - min(60, ended) for began, ended, *_ in lines)
+    text += f"\nNobody is speaking, and nobody has said a word for {round(lines[-1][1])} s. In the last minute they talked for {round(talked)} s."
     return text
 
 
 def cases():
-    for at, one in enumerate(json.loads((HERE / "moments.json").read_text())):
+    for at, one in enumerate(json.loads((HERE / "moments-2.json").read_text())):
         said = TALKS[at % len(TALKS)]
         lines = tuple((began, ended, PERSON, words) for (began, ended), words in zip(one["before"], said[-len(one["before"]):]))
         yield one["kind"], lines, one["speaking_for"], one["kind"] == "room"
