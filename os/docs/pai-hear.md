@@ -26,7 +26,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | `stop/heard` | `pai-stop` | a "stop" or "wait" over something of the lamp's: its sound is read by itself ([contract 0.356](contract/0.356.md)) |
 | `mic2/over_voice` | `pai-sound` | what is said over the lamp's voice (below), and the sound such a word was heard in |
 | `relay/near` | `pai-cloud` | where the relay has a nearer server for speech to text (contract 0.309, below) |
-| `setup/language` | `pai-setup` | the language the owner chose: every line from the next on is heard in it, with no new start. None chosen, or English: what the settings file names (`stt_language`), or English |
+| `setup/language` | `pai-setup` | the language the owner chose: every line from the next on is heard in it, with no new start. None chosen, or English: what the settings file names (`stt_language`), or English. A second one spoken in the home stands in the settings file for now (`stt_also`): a line that is read whole is then read in both side by side, and the surer reading, by the mean over its own words, is the line; at a tie the first. The other goes along as `other_reading` for whoever judges it, and words of self-harm count in either. A line nobody calls is read once, as ever |
 
 ## What it says
 
@@ -105,6 +105,8 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
 2. **The mind is asked whose words they are** (`hearing/line` with `since_name`), one question at
    a time. It sees the words before and after the name, the name's approximate position and
    whatever is known of the first and latest voice compared to the caller's ([0.412](contract/0.412.md)).
+   **Where nobody can read the others,** no words follow the caller's. Then they are cut out once the mind says that they have finished
+   and Nova has settled a piece behind them, in which somebody spoke, without a word.
 3. **The mind gives both ends** (`call/pause` with `theirs`). Hearing cuts the same timed words
    there ([called_beside.rs](../crates/hear/src/ear/called_beside.rs)), even without a voice match.
    A whole ordinary reading, including at a pause, carries `words_before_name` when the reader

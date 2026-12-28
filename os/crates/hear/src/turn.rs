@@ -205,6 +205,17 @@ impl Turn {
         })
     }
 
+    /// Whether anybody spoke in the open line between the two.
+    pub fn spoke_between(&self, from_us: u64, to_us: u64) -> bool {
+        self.open.as_ref().is_some_and(|open| {
+            let block = |at_us: u64| (at_us.saturating_sub(open.from_us) / BLOCK_US) as usize;
+            let to = block(to_us).min(open.speaks.len());
+            open.speaks[block(from_us).min(to)..to]
+                .iter()
+                .any(|speaks| *speaks)
+        })
+    }
+
     /// Since when the open line's sound is kept.
     pub fn from_us(&self) -> Option<u64> {
         self.open.as_ref().map(|open| open.from_us)

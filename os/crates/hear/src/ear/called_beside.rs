@@ -7,6 +7,7 @@
 use super::{Ear, Woke, monotonic_us};
 use crate::{
     reading::Sound,
+    since_name::Followed,
     somebody::{self, Of},
     words::Word,
 };
@@ -87,6 +88,11 @@ pub(super) struct Asked {
     words: Vec<Word>,
     /// Which judges were there to read it.
     judges: Vec<String>,
+    /// What the reader is through with behind those words, and found no word in ([`Followed::unread`]).
+    unread: Option<(f64, f64)>,
+    /// Answered: from this word on all of them are the caller's, who has finished. Others may be heard after that and not be
+    /// understood.
+    all_from: Option<usize>,
 }
 
 fn said(words: &[Word]) -> String {
@@ -256,7 +262,7 @@ impl Ear {
     }
 
     /// The same timed words go to the judge and are used to cut its answer out.
-    pub(super) fn since_name(&mut self, words: Vec<Word>) {
+    pub(super) fn since_name(&mut self, Followed { words, unread }: Followed) {
         let from = self.voices.from as f64 / 16_000.0;
         let Some(first) = words.iter().position(|word| word.to > from) else {
             return;
@@ -267,6 +273,17 @@ impl Ear {
             return;
         }
         self.asks_who_speaks();
+        if let Some(asked) = &mut self.asked_whose {
+            if said(&asked.words) == said(&words) {
+                asked.unread = unread;
+                if self.others_unread() {
+                    return;
+                }
+            } else if asked.all_from.is_some() {
+                // There were more of them.
+                self.asked_whose = None;
+            }
+        }
         let judges = self.judges();
         let waits = (self.asked_whose.as_ref())
             .is_some_and(|asked| asked.judges.iter().any(|judge| judges.contains(judge)));
@@ -296,6 +313,8 @@ impl Ear {
                 until_us,
                 words,
                 judges,
+                unread,
+                all_from: None,
             });
         }
     }
@@ -309,8 +328,14 @@ impl Ear {
         if let Some((from, to)) = answer.theirs {
             let (from, to) = (usize::from(from), usize::from(to));
             // The judge saw both sides of the call, even when neither voice was known.
-            if from < to && to <= asked.words.len() {
+            if from < to && to < asked.words.len() {
                 self.cut(&asked.words, from, to);
+            } else if from < to && to == asked.words.len() {
+                self.asked_whose = Some(Asked {
+                    all_from: Some(from),
+                    ..asked
+                });
+                self.others_unread();
             }
         } else if answer.finished == Finished::No
             && let Some(next_us) = self.calls.get(1).map(|call| call.began_us)
@@ -321,6 +346,23 @@ impl Ear {
             self.asks_of(next_us);
         }
         true
+    }
+
+    /// They have finished, no word follows theirs, and somebody speaks on whom the reader can't make out, in another language say: theirs
+    /// are cut out as before words that it can. Whether that was so. Among such people a call stood open for as long as they talked (Echo's rooms on #13038, 28
+    /// Dec).
+    fn others_unread(&mut self) -> bool {
+        let speaks =
+            |(from, to): (f64, f64)| self.turn.spoke_between(self.at_us(from), self.at_us(to));
+        let there = self.asked_whose.as_ref();
+        if there.is_some_and(|asked| asked.all_from.is_some() && asked.unread.is_some_and(speaks))
+            && let Some(asked) = self.asked_whose.take()
+            && let Some(from) = asked.all_from
+        {
+            self.cut(&asked.words, from, asked.words.len());
+            return true;
+        }
+        false
     }
 
     /// The caller said `words` from the one at `from` up to the one at `to`. Until somebody has spoken after them, only what
