@@ -13,6 +13,8 @@ struct File {
     stt_base_url: Option<String>,
     stt_credential_file: Option<String>,
     stt_language: Option<String>,
+    /// A second language spoken in this home, beside the one chosen at setup.
+    stt_also: Option<String>,
     stt_model: Option<String>,
 }
 
@@ -32,6 +34,8 @@ pub struct Settings {
     pub talk: Option<Service>,
     /// For a whole line.
     pub whole: Service,
+    /// A second language in which what is said to the lamp is read too.
+    pub also: Option<String>,
 }
 
 /// Reads `file`; the key is in `key_file` (the unit's credential on a lamp), or where the settings say. With a key of
@@ -83,6 +87,7 @@ pub fn read(file: &Path, key_file: Option<&Path>, own: Option<&Path>) -> io::Res
         by,
         talk: (by == HeardBy::Parakeet).then(|| service(&socket(&base), nova)),
         whole: service(&base, "audio/transcriptions"),
+        also: (set.stt_also).filter(|also| pai_msgs::SetupLanguage::CODES.contains(&also.as_str())),
     };
     Ok(match own.and_then(theirs) {
         Some(key) => lamps.with(&key),
@@ -119,6 +124,7 @@ impl Settings {
             by,
             talk,
             whole,
+            also,
         } = self;
         let near = named();
         let at = |service: Service| Service {
@@ -130,6 +136,7 @@ impl Settings {
             by,
             talk: talk.map(at),
             whole: at(whole),
+            also,
         }
     }
 
@@ -147,6 +154,7 @@ impl Settings {
             by: HeardBy::Nova,
             talk: None,
             whole: at(WHOLE, self.whole),
+            also: self.also,
         }
     }
 }

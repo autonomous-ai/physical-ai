@@ -4,7 +4,7 @@ use crate::{
     line::Read,
     since_name::SinceName,
     stream::{Said, Service, Stream},
-    whole::Whole,
+    whole::{OfTwo, Whole},
     words::{Word, Words},
 };
 use std::time::Duration;
@@ -75,17 +75,20 @@ pub enum Told {
     InOne(u64, String),
     /// What a called line's second reading, begun at the pause since then, has of it, while they still pause. It goes with
     /// the line too, once that is over ([`Ahead`]).
-    Better(u64, String),
+    Better(u64, String, Option<OfTwo>),
     /// The line is over and this is how its reading went. The last.
     Read(Read),
     /// As [`Told::Read`], of a line that was read whole in one request.
-    Whole(Read),
+    Whole(Read, Option<OfTwo>),
     /// For the journal: why it wasn't read live to its end.
     Broke(String),
 }
 
 /// A second reading begun at a pause; empty when there is none. Let go of, it ends.
-pub type Ahead = JoinSet<(Read, Option<String>)>;
+pub type Ahead = JoinSet<ReadWhole>;
+
+/// How a whole reading went: what it has, in which of two languages, and why it couldn't.
+pub type ReadWhole = (Read, Option<OfTwo>, Option<String>);
 
 /// The words up to where they last spoke, asked of the live reading. How much of the quiet after it an answer takes in
 /// says nothing about them.
@@ -228,7 +231,7 @@ pub async fn read(
                         // As many samples as were said in that time.
                         sound.truncate((spoke * 16_000.0) as usize);
                         if let Some(theirs) = theirs {
-                            told(Told::Whole(Read::Words(theirs)));
+                            told(Told::Whole(Read::Words(theirs), None));
                             return Some((sound, Ahead::new()));
                         }
                         // What the live reading has is everybody's.
@@ -300,7 +303,7 @@ pub async fn read(
             Some(read) = ahead.join_next(), if ahead_of.is_some() => {
                 if let Ok(read) = read {
                     if let (Some(since_us), Read::Words(words)) = (ahead_of, &read.0) {
-                        told(Told::Better(since_us, words.clone()));
+                        told(Told::Better(since_us, words.clone(), read.1.clone()));
                     }
                     // Here for the line, should it be over in this pause.
                     ahead.spawn(std::future::ready(read));
@@ -387,14 +390,14 @@ pub async fn read(
         told(Told::Read(Read::Words(all)));
         return Some((sound, ahead));
     }
-    let (read, why) = whole_read(whole, &sound).await;
+    let (read, of_two, why) = whole_read(whole, &sound).await;
     if let Some(why) = why {
         told(Told::Broke(why));
     }
     // What it had before it broke off is more than nothing.
     told(match words.all().filter(|_| read == Read::Failed) {
         Some(early) => Told::Read(Read::Early(write(&early, &words, &after))),
-        None => Told::Whole(read),
+        None => Told::Whole(read, of_two),
     });
     Some((sound, ahead))
 }
@@ -408,11 +411,11 @@ fn broke(live: &mut Option<Stream>, why: String) -> Told {
 }
 
 /// Reads a whole line in one request, and says why when it couldn't.
-pub async fn whole_read(whole: &Whole, sound: &[i16]) -> (Read, Option<String>) {
+pub async fn whole_read(whole: &Whole, sound: &[i16]) -> ReadWhole {
     match whole.read(sound).await {
-        Ok(Some(words)) => (Read::Words(words), None),
-        Ok(None) => (Read::Nothing, None),
-        Err(error) => (Read::Failed, Some(error.to_string())),
+        Ok(Some((words, of_two))) => (Read::Words(words), of_two, None),
+        Ok(None) => (Read::Nothing, None, None),
+        Err(error) => (Read::Failed, None, Some(error.to_string())),
     }
 }
 
@@ -578,12 +581,22 @@ mod tests {
         let reader = whole.clone();
         let sound = vec![0; 16_000];
         assert_eq!(
-            reader.read(&sound).await.unwrap().as_deref(),
+            reader
+                .read(&sound)
+                .await
+                .unwrap()
+                .map(|(words, _)| words)
+                .as_deref(),
             Some("Hi Mom, ask Mom.")
         );
         assert!(whole.address.heard(500_000));
         assert_eq!(
-            reader.read(&sound).await.unwrap().as_deref(),
+            reader
+                .read(&sound)
+                .await
+                .unwrap()
+                .map(|(words, _)| words)
+                .as_deref(),
             Some("Hi Lamp, ask Mom.")
         );
     }
@@ -949,7 +962,7 @@ mod tests {
             });
             let speaks = async move {
                 let better = loop {
-                    if let Some(Told::Better(since_us, words)) = told.recv().await {
+                    if let Some(Told::Better(since_us, words, _)) = told.recv().await {
                         break (since_us, words);
                     }
                 };
@@ -983,7 +996,7 @@ mod tests {
             (
                 &["Lamp,…", "…", "play jazz.…", "…"],
                 None,
-                Told::Whole(Read::Words("All of it.".into())),
+                Told::Whole(Read::Words("All of it.".into()), None),
             ),
         ] {
             let began = Instant::now();
@@ -1019,11 +1032,11 @@ mod tests {
                 panic!("{told:?}")
             };
             assert!(broke.starts_with(why), "{broke}");
-            assert_eq!(last, &Told::Whole(Read::Words(all.into())));
+            assert_eq!(last, &Told::Whole(Read::Words(all.into()), None));
         }
         let told = line(None, &whole).await;
         assert!(
-            matches!(&told[..], [Told::Broke(_), Told::Paused(7, Read::Failed), Told::Whole(Read::Words(last))] if last == all)
+            matches!(&told[..], [Told::Broke(_), Told::Paused(7, Read::Failed), Told::Whole(Read::Words(last), None)] if last == all)
         );
     }
 
@@ -1031,7 +1044,7 @@ mod tests {
     async fn a_line_nobody_could_read_says_so() {
         let whole = whole("503 Busy", "").await;
         let told = line(None, &whole).await;
-        assert_eq!(told.last(), Some(&Told::Whole(Read::Failed)));
+        assert_eq!(told.last(), Some(&Told::Whole(Read::Failed, None)));
         assert_eq!(told.len(), 4);
     }
 
@@ -1084,7 +1097,7 @@ mod tests {
             service.near.told(listening, &now);
             let live = Stream::open(&service).await.unwrap();
             let told = line(Some(live), &whole).await;
-            assert!(matches!(told.last(), Some(Told::Read(_) | Told::Whole(_))));
+            assert!(matches!(told.last(), Some(Told::Read(_) | Told::Whole(..))));
             assert_eq!(service.nearer().is_none(), left);
         }
     }

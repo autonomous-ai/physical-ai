@@ -14,7 +14,7 @@ use crate::{
     stream::{Service, Stream},
     talk::Talk,
     turn::{BLOCK, BLOCK_US, LEAD, PAUSE_US, Step, Turn},
-    whole::Whole,
+    whole::{OfTwo, Whole},
     word::OverVoice,
 };
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
@@ -75,6 +75,8 @@ pub struct Services {
     /// when the room's are heard by it too.
     pub talk: Option<Service>,
     pub whole: Service,
+    /// A second language in which what is said to the lamp is read too.
+    pub also: Option<String>,
 }
 
 pub(crate) fn log(line: &str) {
@@ -95,7 +97,7 @@ enum Heard {
     First(Told),
     /// The line's sound, after its first words.
     Sound(Vec<i16>, Ahead),
-    Again(Read, Option<String>),
+    Again(Read, Option<OfTwo>, Option<String>),
     /// How sure the ears are that a person speaks in it, up to its pause since then.
     Sure(u64, u8),
     /// Whose voice it is.
@@ -191,7 +193,7 @@ struct Ear {
     /// A talk with the lamp is open.
     in_talk: bool,
     /// Better words that came while they paused in a line nobody had called yet: which, since when they paused, and the words.
-    held: Option<(String, u64, String)>,
+    held: Option<(String, u64, String, Option<OfTwo>)>,
     /// Where the open line's sound goes.
     sound: Option<mpsc::UnboundedSender<Sound>>,
     readings: Vec<Reading>,
@@ -412,7 +414,7 @@ impl Ear {
             talk.language.clone_from(language);
         }
         self.services.whole.language.clone_from(language);
-        self.whole = Whole::new(&self.services.whole)?;
+        self.whole = Whole::new(&self.services.whole)?.and_in(self.services.also.as_deref());
         // Those that are open already were told the language before.
         self.talk = Talk::default();
         if let Some(next) = self.next.take() {
@@ -456,11 +458,11 @@ impl Ear {
 
     /// Tells the better words at the pause they are in, if the line is called by now.
     fn tells_better(&mut self) {
-        let called = |(line, ..): &mut (String, u64, String)| {
+        let called = |(line, ..): &mut (String, u64, String, Option<OfTwo>)| {
             self.lines.open() == Some(line.as_str()) && self.again.comes(line)
         };
-        if let Some((_, until_us, words)) = self.held.take_if(called)
-            && let Some(line) = self.lines.better(until_us, &words)
+        if let Some((_, until_us, words, of_two)) = self.held.take_if(called)
+            && let Some(line) = self.lines.better(until_us, &words, of_two)
         {
             self.say_line(&line);
         }
@@ -588,7 +590,7 @@ impl Ear {
         let line = format!("word-{word_us}");
         let of = line.clone();
         let task = self.runtime.spawn(async move {
-            let (read, why) = reading::whole_read(&whole, &around.sound).await;
+            let (read, _, why) = reading::whole_read(&whole, &around.sound).await;
             let (words, words_unknown) = match read {
                 Read::Words(words) => (crate::line::kept(&words), false),
                 Read::Early(_) | Read::Nothing => (None, false),
@@ -778,21 +780,21 @@ impl Ear {
                 }
                 Heard::First(Told::InOne(until_us, words)) => {
                     if self.lines.open() == Some(line.as_str())
-                        && let Some(line) = self.lines.better(until_us, &words)
+                        && let Some(line) = self.lines.better(until_us, &words, None)
                     {
                         self.say_line(&line);
                     }
                 }
-                Heard::First(Told::Better(until_us, words)) => {
+                Heard::First(Told::Better(until_us, words, of_two)) => {
                     // Begun for a sound like the name, it is told to nobody unless something calls the line.
-                    self.held = Some((line, until_us, words));
+                    self.held = Some((line, until_us, words, of_two));
                     self.tells_better();
                 }
                 Heard::First(Told::Broke(why)) => log(&format!("line {line}: {why}")),
-                Heard::First(Told::Read(read)) => self.first(&line, read),
-                Heard::First(Told::Whole(read)) => {
+                Heard::First(Told::Read(read)) => self.first(&line, read, None),
+                Heard::First(Told::Whole(read, of_two)) => {
                     self.lines.read_by(&line, HeardBy::Nova);
-                    self.first(&line, read);
+                    self.first(&line, read, of_two);
                 }
                 Heard::Sound(sound, ahead) => {
                     self.readings.retain(|reading| reading.line != line);
@@ -836,12 +838,12 @@ impl Ear {
                     self.another_goes_on();
                 }
                 Heard::Word(word, why) => self.word_read(&line, &word, why),
-                Heard::Again(read, why) => {
+                Heard::Again(read, of_two, why) => {
                     self.readings.retain(|reading| reading.line != line);
                     if let Some(why) = why {
                         log(&format!("line {line}: not read again: {why}"));
                     }
-                    if let Some(line) = self.again.read(&line, read) {
+                    if let Some(line) = self.again.read(&line, read, of_two) {
                         self.say_line(&line);
                     }
                 }
@@ -942,9 +944,10 @@ impl Ear {
     }
 
     /// The first words of a line that is over are in. Its last message goes with its sound, which follows at once.
-    fn first(&mut self, line: &str, read: Read) {
+    fn first(&mut self, line: &str, read: Read, of_two: Option<OfTwo>) {
         self.counts.unread += u64::from(read == Read::Failed);
-        if let Some((line, turn)) = self.lines.read(line, read) {
+        if let Some((mut line, turn)) = self.lines.read(line, read) {
+            crate::line::read_in(&mut line, of_two);
             self.over.push(line);
             self.say_turn(&turn);
         }
@@ -977,11 +980,11 @@ impl Ear {
             whole.address = address.clone();
         }
         let task = self.runtime.spawn(async move {
-            let (read, why) = match ahead.join_next().await {
-                Some(Ok((read, why))) if read != Read::Failed => (read, why),
+            let (read, of_two, why) = match ahead.join_next().await {
+                Some(Ok(read)) if read.0 != Read::Failed => read,
                 _ => reading::whole_read(&whole, &sound).await,
             };
-            let _ = tells.send((id, Heard::Again(read, why)));
+            let _ = tells.send((id, Heard::Again(read, of_two, why)));
         });
         self.readings.push(Reading {
             line: line.line,
@@ -1079,7 +1082,7 @@ pub fn serve(
     let mut talk_until: Option<Instant> = None;
     // Kept, and said by programs that end once they have: nobody there to check.
     let mut language = bus.subscribe_typed(SetupLanguage::TOPIC, NAME, SetupLanguage::TYPE)?;
-    let whole = Whole::new(&services.whole)?;
+    let whole = Whole::new(&services.whole)?.and_in(services.also.as_deref());
     let (tells, told) = mpsc::unbounded_channel();
     let somebody = {
         let tells = tells.clone();

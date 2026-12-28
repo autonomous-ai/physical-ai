@@ -40,9 +40,17 @@ struct Said {
     punctuated_word: Option<String>,
     start: Option<f64>,
     end: Option<f64>,
+    confidence: Option<f64>,
 }
 
 impl Alternative {
+    /// How sure the reader is of its words, the mean over them. None from one that doesn't say, and with no words.
+    pub(crate) fn sure(&self) -> Option<f64> {
+        let sure: Option<Vec<f64>> = self.words.iter().map(|said| said.confidence).collect();
+        let sure = sure.filter(|sure| !sure.is_empty())?;
+        Some(sure.iter().sum::<f64>() / sure.len() as f64)
+    }
+
     pub(crate) fn line(self) -> (String, Vec<Word>) {
         let mut each = Vec::new();
         for said in self.words {
