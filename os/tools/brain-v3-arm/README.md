@@ -28,7 +28,9 @@ change, the updater resumes. If it stops after the switch begins, use `back` and
   the build's `models.json`. The first switch saves the lamp's settings and data on the lamp in
   `/var/backups/pai-brain-v3/before.tar`. This is private, may contain credentials and is never uploaded.
   Later trials keep this first copy. The archive includes user-created skills, sign-ins and agent state.
-  It skips reinstallable runtimes and program trees. This is a live file copy. A database and its log
+  It skips reinstallable runtimes and program trees. The agent (Hermes or
+  OpenClaw) rests while it is copied and is started again right after, also if the copy fails. Everything else
+  goes on writing: `on` names each folder that was written to meanwhile, and a database in it and its log
   may be from different moments. Before writing, the lamp budgets the backup, twice the transfer and
   2 GiB spare on each affected filesystem.
 - Let the lamp settle, then run `check` to see the branch, commit date, mute and arm service status.
