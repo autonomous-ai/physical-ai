@@ -256,7 +256,11 @@ impl Tools {
                     },
                 )
             });
-            *self.work.lock().expect("work") = work.collect();
+            let work: BTreeMap<u64, Work> = work.collect();
+            // A change kept for an agent whose reply was lost goes once its work is over or gone.
+            let goes_on = |id: &u64| work.get(id).is_some_and(|work| !work.over);
+            (self.made.lock().expect("made")).retain(|(id, ..)| goes_on(id));
+            *self.work.lock().expect("work") = work;
         }
     }
 
@@ -590,14 +594,12 @@ impl Tools {
             _ => return failed("away"),
         };
         // Made already on their yes, and the agent's tools ended before the reply came: it gets that reply.
-        let made = self
-            .made
-            .lock()
-            .expect("made")
-            .iter()
-            .find(|(id, it, _)| *id == task && *it == would)
-            .map(|(.., reply)| reply.clone());
-        if let Some(reply) = made {
+        let kept = |would: &WouldDo| {
+            let made = self.made.lock().expect("made");
+            let mut made = made.iter().filter(|(id, it, _)| *id == task && it == would);
+            made.next().map(|(.., reply)| reply.clone())
+        };
+        if let Some(reply) = kept(&would) {
             self.once_reached(task, would, reply.clone(), given);
             return reply;
         }
@@ -623,6 +625,11 @@ impl Tools {
         match self.has_it(&question) {
             Ok(()) => {}
             Err(why) if why == "answered_already" => {
+                // The other call has made it already: what came of it. Still under way: maybe.
+                if let Some(reply) = kept(&would) {
+                    self.once_reached(task, would, reply.clone(), given);
+                    return reply;
+                }
                 let mut not = failed("uncertain");
                 not["unsure"] = true.into();
                 return not;
@@ -659,8 +666,6 @@ impl Tools {
     /// reply is with the agent.
     fn once_reached(&self, task: u64, would: WouldDo, reply: Value, given: &Given) {
         let mut made = self.made.lock().expect("made");
-        // Of work that is over nobody asks again.
-        made.retain(|(id, ..)| !self.is_over(*id));
         if !made.iter().any(|(id, it, _)| *id == task && *it == would) {
             made.push((task, would.clone(), reply));
         }
