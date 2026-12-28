@@ -1,0 +1,11 @@
+| skill | began | when | asked for in the record |
+|---|---:|---|---|
+| light-out | 2 | 11:50 14:27 | stream: facts 1107, talker: facts 5 |
+| not-feeling-well | 1 | 10:48 | stream: facts 23 |
+| calendar | 0 |  | stream: facts 7 |
+| dusty-air | 0 |  | stream: answered 3 |
+| look-for-things | 0 |  | stream: facts 7 |
+| mail | 0 |  | stream: facts 7 |
+| clean-room | 0 |  | stream: answered 1 |
+
+7 skills named. `stuffy-air` began 0 times.
