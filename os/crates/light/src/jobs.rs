@@ -123,7 +123,7 @@ pub const MOST_SECONDS: u64 = 24 * 60 * 60;
 const PATTERNS: [&str; 3] = ["breathe", "candle", "pulse"];
 
 /// What `args` ask for: `to`, the one word it is to be, `seconds` or `until` for a light that ends by itself,
-/// and with either a `pattern`; or `light` alone, a light whole that stays ([`whole`]). None for anything
+/// and beside it a `pattern`, which with neither stays for as long as they do; or `light` alone, a light whole that stays ([`whole`]). None for anything
 /// else, or anything more.
 pub fn asked(args: &Value) -> Option<Asked> {
     let args = args.as_object()?;
@@ -150,14 +150,15 @@ pub fn asked(args: &Value) -> Option<Asked> {
             _ => return None,
         }),
     };
-    let asked = Asked {
+    // "Candlelight, please" names no time: it stays for as long as they do. Refused, nothing came (Light, 28 Dec).
+    let until = until.or((pattern.is_some() && seconds.is_none()).then_some(Until::Nobody));
+    Some(Asked {
         to: to(args)?,
         whole: None,
         seconds,
         pattern,
         until,
-    };
-    (asked.pattern.is_none() || asked.ends()).then_some(asked)
+    })
 }
 
 /// The argument for a light whole. The app's alone ([`crate::Calls`]), and no model is told of it.

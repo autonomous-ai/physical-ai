@@ -308,7 +308,6 @@ fn what_the_light_cannot_do_is_refused() {
         json!({"to": 6}),
         json!({"to": "blue", "seconds": 0}),
         json!({"to": "blue", "seconds": "ten"}),
-        json!({"to": "blue", "pattern": "breathe"}),
         json!({"to": "blue", "seconds": 5, "pattern": "blink"}),
         json!({"to": "off", "seconds": 5, "until": "morning"}),
         json!({"to": "off", "seconds": 5, "until": true}),
@@ -434,4 +433,15 @@ fn the_one_tool_tells_a_colour_a_step_and_the_voice_apart() {
     ] {
         assert!(tool.description.contains(fact), "{fact}");
     }
+}
+
+/// "Candlelight, please" names no time: it stays for as long as they do, and one with a time ends then.
+#[test]
+fn a_light_that_moves_stays_for_as_long_as_they_do() {
+    let until = |args| asked(&args).map(|asked| (asked.seconds, asked.until));
+    let candle = json!({"to": "warm", "pattern": "candle"});
+    assert_eq!(until(candle), Some((None, Some(Until::Nobody))));
+    let timed = json!({"to": "warm", "pattern": "candle", "seconds": 60});
+    assert_eq!(until(timed), Some((Some(60), None)));
+    assert_eq!(until(json!({"to": "warm"})), Some((None, None)));
 }
