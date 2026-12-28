@@ -7850,6 +7850,8 @@ pub struct Engine {
     snoozed: HashMap<String, u64>,
     /// The mornings of [`TOMORROW_FILE`], in Unix milliseconds, by skill.
     tomorrow: BTreeMap<String, u64>,
+    /// When "not today" was said of a skill since this start: which morning that is, only a clock that is right tells.
+    not_today: BTreeMap<String, u64>,
     /// Each skill whose snooze is a `[stop.done]`'s rest, and until when
     /// (the reviewer's P2 on #7753): while its snooze ends then, a chance
     /// that comes is kept, as in the quiet hours, not spent, so the rest is
@@ -8194,6 +8196,7 @@ impl Engine {
             nudges: HashMap::new(),
             snoozed: HashMap::new(),
             tomorrow: BTreeMap::new(),
+            not_today: BTreeMap::new(),
             done_until: HashMap::new(),
             off: BTreeSet::new(),
             saved_off: BTreeSet::new(),
@@ -8880,16 +8883,25 @@ impl Engine {
         let before = self.tomorrow.clone();
         for name in names {
             self.tomorrow.remove(name);
-            if let (Some(until), Some((_, at_us, at_ms))) = (self.snoozed.get(name), self.clock) {
-                let morning_ms = at_ms + until.saturating_sub(at_us) / 1_000;
-                self.tomorrow.insert(name.to_owned(), morning_ms);
+            self.not_today.remove(name);
+            if let Some(until) = self.snoozed.get(name) {
+                self.not_today.insert(name.to_owned(), now_us);
+                if let Some((_, at_us, at_ms)) = self.clock {
+                    let morning_ms = at_ms + until.saturating_sub(at_us) / 1_000;
+                    self.tomorrow.insert(name.to_owned(), morning_ms);
+                }
             }
         }
+        self.write_tomorrow(&before, now_us);
+    }
+
+    /// [`TOMORROW_FILE`] anew, where the mornings to come aren't as `before`.
+    fn write_tomorrow(&mut self, before: &BTreeMap<String, u64>, now_us: u64) {
         if let Some((_, at_us, at_ms)) = self.clock {
             let wall_ms = at_ms + now_us.saturating_sub(at_us) / 1_000;
             self.tomorrow.retain(|_, morning_ms| *morning_ms > wall_ms);
         }
-        let Some(off) = self.off_file.as_ref().filter(|_| before != self.tomorrow) else {
+        let Some(off) = self.off_file.as_ref().filter(|_| *before != self.tomorrow) else {
             return;
         };
         let lines = (self.tomorrow.iter()).map(|(name, at_ms)| format!("{name} {at_ms}"));
@@ -9413,14 +9425,21 @@ impl Engine {
         let as_before = self.clock.is_some_and(|(_, at_us, at_ms)| {
             (at_ms + now_us.saturating_sub(at_us) / 1_000).abs_diff(unix_ms) < 60_000
         });
+        self.clock = Some((utc_offset_minutes, now_us, unix_ms));
         if !as_before {
+            let before = self.tomorrow.clone();
+            for (skill, said_us) in &self.not_today {
+                let morning_us = next_morning_us(self.clock, *said_us);
+                let left_ms = morning_us.saturating_sub(now_us) / 1_000;
+                self.tomorrow.insert(skill.clone(), unix_ms + left_ms);
+            }
             for (skill, morning_ms) in &self.tomorrow {
                 let left_us = morning_ms.saturating_sub(unix_ms).saturating_mul(1_000);
                 self.snoozed
                     .insert(skill.clone(), now_us.saturating_add(left_us));
             }
+            self.write_tomorrow(&before, now_us);
         }
-        self.clock = Some((utc_offset_minutes, now_us, unix_ms));
         self.daily_clock_trusted = true;
     }
 
