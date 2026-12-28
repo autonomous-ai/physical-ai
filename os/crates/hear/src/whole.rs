@@ -1,7 +1,13 @@
 //! A line that is over, read whole in one request: for a line whose live reading broke, and for the second reading of
 //! one that was called. The live way takes sound hardly faster than it was spoken; this one took 0.91 s for a line of
 //! 12 s (hear-m2 on #12831, 25 Dec).
-use crate::{address::Address, ear::log, net, stream::Service, words::Alternative};
+use crate::{
+    address::Address,
+    ear::log,
+    net,
+    stream::Service,
+    words::{Alternative, Word},
+};
 use futures_util::stream;
 use reqwest::{Body, header::HeaderValue};
 use std::{
@@ -139,6 +145,13 @@ impl Whole {
     /// server, while there is one, has as long for them as a connection has to open; then the relay's
     /// own address is asked.
     pub async fn read(&self, sound: &[i16]) -> io::Result<Option<String>> {
+        let (words, each) = self.heard(sound).await?;
+        self.address.timed(&each);
+        Ok((!words.is_empty()).then(|| self.address.write(&words, &each)))
+    }
+
+    /// The same as they stand, and each with its time in `sound`; none from a service that says no times.
+    pub async fn heard(&self, sound: &[i16]) -> io::Result<(String, Vec<Word>)> {
         if let Some((there, nearer)) = self.service.nearer() {
             let why = match tokio::time::timeout(CONNECT, self.read_at(&there, sound)).await {
                 Ok(Ok(words)) => return Ok(words),
@@ -150,7 +163,7 @@ impl Whole {
         self.read_at(&self.service, sound).await
     }
 
-    async fn read_at(&self, service: &Service, sound: &[i16]) -> io::Result<Option<String>> {
+    async fn read_at(&self, service: &Service, sound: &[i16]) -> io::Result<(String, Vec<Word>)> {
         let mut attempt = Attempt {
             took: Arc::new(Took::new()),
             lasts: Duration::from_micros(sound.len() as u64 * 1_000 / 16),
@@ -169,7 +182,7 @@ impl Whole {
         service: &Service,
         sound: &[i16],
         took: &Arc<Took>,
-    ) -> io::Result<Option<String>> {
+    ) -> io::Result<(String, Vec<Word>)> {
         let failed = |why: &str| io::Error::other(format!("speech to text, a whole line: {why}"));
         let sound = wav(sound)?;
         let asked = (self.client.post(url(service)?))
@@ -200,9 +213,7 @@ impl Whole {
                 .take(),
         )
         .map_err(|_| failed("no answer it can read"))?;
-        let (words, each) = best.line();
-        self.address.timed(&each);
-        Ok((!words.is_empty()).then(|| self.address.write(&words, &each)))
+        Ok(best.line())
     }
 }
 

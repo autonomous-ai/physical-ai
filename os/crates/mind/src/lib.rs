@@ -33,6 +33,7 @@ pub mod forget_me;
 mod guest;
 pub mod held;
 pub mod http;
+mod is_for;
 pub mod last_seen;
 pub mod lately;
 mod let_off;
@@ -65,6 +66,7 @@ mod skill_yes;
 pub mod status;
 mod stays;
 mod still_on;
+mod taken_back;
 pub mod tasks;
 mod their_turn;
 pub mod time;
@@ -1499,7 +1501,7 @@ fn not_seen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 37] = [
+const NOT_TOLD: [&str; 38] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1532,6 +1534,7 @@ const NOT_TOLD: [&str; 37] = [
     "/here/felt_us",
     "/here/unseen_since_us",
     "/here/last_sign_us",
+    "/here/last_heard_us",
     "/here/seen_empty",
     "/turn",
     "/self/doing",
@@ -2837,7 +2840,7 @@ impl Mind {
             }
             self.whole_so_far(answer, told).await;
             let before = answer.acts.len();
-            let results = self
+            let mut results = self
                 .act(
                     turn,
                     line,
@@ -2846,6 +2849,15 @@ impl Mind {
                     answer,
                 )
                 .await;
+            for (call, result) in calls.iter().zip(&mut results) {
+                if call.name == acts::ACT
+                    && result["why"] == "unknown_act"
+                    && let Some(name) = call.args["name"].as_str()
+                    && let Some(is) = tasks::is_no_move(name, &ask.tools)
+                {
+                    result["next"] = is.into();
+                }
+            }
             if answer.forgot {
                 self.withhold_reply(answer, Withheld::Forgot);
             }
@@ -2855,6 +2867,14 @@ impl Mind {
             for (at, (call, result)) in calls.iter().zip(&results).enumerate() {
                 let ask = answer.ask_id(at);
                 answer.telling.result(&ask, &call.name, result);
+            }
+            // A stop came before they were done, and nobody has told them.
+            if answer.out.is_closed() && results.iter().any(|one| one["why"] == rules::why::CUT) {
+                let missed = (calls.iter().zip(asked.iter().zip(&results)).enumerate())
+                    .filter(|(_, (call, (_, came)))| taken_back::is_missed(call, came))
+                    .map(|(at, (_, (asked, _)))| (answer.ask_id(at), asked.clone()));
+                let missed = missed.collect();
+                self.was_it_taken_back(line, self.who_said_it(answer).await, missed);
             }
             // As the model asked them: so the next lines are told of them ([`Mind::deeds`]).
             let lasting = (calls.iter().zip(asked.iter().zip(&results)).enumerate())

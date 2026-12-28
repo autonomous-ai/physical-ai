@@ -628,6 +628,10 @@ pub struct WorldFocus {
 /// Whether someone is at the lamp, seen (`room/presence`), heard saying something to it or felt by
 /// their hand on it, held a minute past the last sign: out of the camera's view is not a leaving, and one stay
 /// keeps its `since_us` through it.
+///
+/// A face seen across the room alone is nobody at the lamp (contract 0.539): they have come once they are near it, say
+/// something to it or lay a hand on it, and stay so for as long as the eyes see them. Until then they stand in
+/// [`WorldView::people`] beside a `someone` that is false.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHere {
     pub someone: bool,
@@ -659,6 +663,11 @@ pub struct WorldHere {
     /// an empty desk goes by this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_sign_us: Option<u64>,
+    /// With nobody in view, once whoever spoke is no longer taken to be there (then it is `heard_us`): when somebody the eyes
+    /// didn't see last said something to the lamp (contract 0.537). It says for how
+    /// long nobody has spoken to it, never that somebody may still be there, as `heard_us` does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_heard_us: Option<u64>,
     /// The eyes have looked at the place since they last saw somebody and there is nobody in it
     /// (`RoomPresence::seen_empty`, contract 0.390). `someone` false alone doesn't say so: whoever sleeps
     /// there with their face down is no longer counted, and is there.
@@ -1169,6 +1178,19 @@ impl WorldEventKind {
                 | Self::FacedLine
                 | Self::HandRaised
                 | Self::SuddenSound
+        )
+    }
+
+    /// Whether it says only that a face came, went or turned: `ref` is its track.
+    pub fn is_of_a_face(self) -> bool {
+        matches!(
+            self,
+            Self::FaceCame
+                | Self::FaceGone
+                | Self::Facing
+                | Self::FacingAway
+                | Self::Near
+                | Self::MovedBack
         )
     }
 

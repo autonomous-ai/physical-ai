@@ -208,17 +208,24 @@ pub fn changes_the_view(name: &str) -> bool {
     turns_the_head(name) || name == LIGHT
 }
 
+/// Whether an actor gave something to be worded with its act: `next`, a skill's note or the answer the person asked for, or
+/// what the schedule has them told ([`pai_schedule::tools::TELL_THEM`]): "Ten minutes!" was said, and nobody heard that
+/// another timer with the same words was still set (28 Dec). A `next` inside a `result` is none: the light's says how to
+/// speak of a change that is done.
+pub(crate) fn has_more_to_tell(result: &Value) -> bool {
+    !result["next"].is_null() || !result["result"][pai_schedule::tools::TELL_THEM].is_null()
+}
+
 /// Whether the words the person already heard are the whole answer to a round's acts: each did
 /// what was asked ([`all_did`]), or it is under way: a motion ([`goes_on`]), or work the agent has begun, whose
 /// end is told as a line of its own. A second call could only say the same again ("Like this!", then "I'm
 /// wiggling!"; a job announced twice in one breath, 3 of the 3 with words before the call, 26 Dec). Never when the
-/// actor gave something to be worded (`next`: a skill's note, the answer the person asked for), nor when more may be
-/// meant ([`CLOSEST`]).
+/// actor gave something to be worded ([`has_more_to_tell`]), nor when more may be meant ([`CLOSEST`]).
 pub fn said_already(calls: &[Call], results: &[Value]) -> bool {
     !results.is_empty()
         && calls.len() == results.len()
         && calls.iter().zip(results).all(|(call, result)| {
-            result["next"].is_null()
+            !has_more_to_tell(result)
                 && result[CLOSEST].is_null()
                 && (all_did(std::slice::from_ref(result))
                     || crate::tasks::is_preparing(&call.name, result)
@@ -1233,7 +1240,9 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         ),
         function(
             FROM_NOW_ON,
-            "Keep how they want things from now on or until a time: who you are, what you call them, how you speak or behave, what you leave out or keep between you two. Playing along keeps nothing. Not for one answer.",
+            // Without the sentence on being quiet for an hour it said "I'll be quiet until noon" and kept nothing: right
+            // 0 of 6 times; the longer texts before it, which had the sentence, 5 of 6 (our Qwen, 28 Dec).
+            "Keep how they want things from now on or until a time: who you are, what you call them, how you speak or behave, what you leave out or keep between you two. Playing along keeps nothing. Asked to be quiet for an hour or until seven, saying nothing now is not enough: you would speak again at the next thing you notice. Not for one answer.",
             json!({"type": "object", "properties": {
                 "text": {"type": "string", "description": "one short sentence to yourself, with every condition"},
                 UNTIL: {"type": "string", "description": "if they said how long: YYYY-MM-DDTHH:MM"},

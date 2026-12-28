@@ -516,7 +516,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: point-light's look finds the thing and turns to it once (`look.md`), and its page says that it looks itself.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "d4785c1eacd1f6c98f3e46190d8b3b14ce8828a7d0238ba313734604ebdb0fcf",
+            "35c42df0a0ed635fe3ab0d68de73dc8590b52031360cfee95c15739bc90d07cf",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -554,11 +554,12 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.341 lets an agent page declare its own local [schedule], and 0.358 any skill on its chosen days.
         // Contract 0.383: each linked service by its one name.
         // Contract 0.328: a skill done by its page may have `"write"` in an account.
-        // #13038: `[was]`, `[seen]` and `[does]`, a skill's kinds with a switch, a fact and a line each.
+        // #13038: `[was]`, `[seen]` and `[does]`, a skill's kinds with a switch, a fact and a line each. Contract 0.523
+        // takes out `[startle]` and its grant: only that skill used them.
         // #13038: a watch asks for no words any more, only that somebody asked aloud, and says how it stands; a record of the room says where it begins.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "1402882685966626c91a94616ee58e02c36323b4b5d89f6271da1dd43347c00e",
+            "2ee4822dc82f39564c63e56673e3558b9a405a6021767f799c2d30b36d0ed48e",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
@@ -747,6 +748,12 @@ const EDITED: &[(&str, &str, &str)] = &[
         "ProtectSystem=strict\n\
          # The bus, for services/linked, services/read and services/change.\n\
          ReadWritePaths=-/run/pai-bus\n",
+    ),
+    (
+        "product/pai-services.service",
+        "RestrictSUIDSGID=yes\n",
+        "# No RestrictSUIDSGID here: every folder of the bus carries its group's bit on, so with it this program could open\n\
+         # none of its own there, and no account could be read or changed (docs/bus.md). It is root with no capability.\n",
     ),
     // `PAI_DESK_TIME` is out: the mind knows the sitting from `world/state` (contract 0.170, 0.326).
     (

@@ -911,6 +911,16 @@ impl Held {
         }
     }
 
+    /// Whether what `call` asks for was done since `since_us`, for whatever line: they said it again.
+    pub(crate) fn done_since(&self, call: &Call, since_us: u64) -> bool {
+        (self.did.lock()).is_ok_and(|did| {
+            let mut since = did
+                .iter()
+                .filter(|deed| deed.at_us > since_us && deed.result["ok"] == true);
+            since.any(|deed| crate::taken_back::is_the_same(&deed.call, call))
+        })
+    }
+
     /// The task reader and the voice may finish in either order. Keep the
     /// voice's evidence on the exact calls that could need a second telling.
     pub(crate) fn heard_refusal(&self, line: &str, heard: &(u64, String, bool)) {

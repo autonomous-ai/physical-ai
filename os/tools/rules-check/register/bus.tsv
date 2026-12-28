@@ -1,0 +1,1 @@
+bus/files.rs open_up::SET_GROUP_ID	plumbing	the shared-group bit of a folder in its mode, as POSIX has it; it was in make_folders before

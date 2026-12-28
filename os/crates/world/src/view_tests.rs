@@ -1215,6 +1215,7 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
             felt_us: None,
             unseen_since_us: (!someone).then_some(T0 - 300 * S),
             last_sign_us: (!someone).then_some(T0 - 300 * S),
+            last_heard_us: None,
             seen_empty: false,
         })
     };
@@ -1306,6 +1307,183 @@ fn nobody_in_view_and_somebody_heard_are_two_facts() {
             "{s}"
         );
     }
+}
+
+/// Whether somebody is at the lamp once `at` is over, and what of coming and leaving was told since the last time.
+fn at_it(run: &mut Replay, at: u64) -> (bool, Vec<WorldEventKind>) {
+    let here = run.world.view(at, false).here.unwrap().someone;
+    let mut news = run.kinds();
+    news.retain(|kind| matches!(kind, WorldEventKind::Arrived | WorldEventKind::Left));
+    (here, news)
+}
+
+/// From 10:07 to 14:30 on 28 December the lamp said 18 times that somebody it saw had come to it: 12 of them were a face for
+/// under two seconds across the room, and each time it held them for 80 s (#13038, contract 0.539).
+#[test]
+fn a_face_across_the_room_is_in_view_and_nobody_at_the_lamp() {
+    use WorldEventKind as Kind;
+    let mut run = Replay::new();
+    desk_second(&mut run, T0, 100, &[]);
+    for s in 1..=90 {
+        // Its face comes and goes under other passing ids, as one far off does: the same person all along.
+        let far = [face_json(&format!("f{}", s / 10), 0.06, true, None)];
+        let (faces, since) = if s % 10 < 6 {
+            (&far[..], 0)
+        } else {
+            (&[][..], s as u32 % 10 - 5)
+        };
+        let now = T0 + s * S;
+        run.presence(now, since < 3, if since < 3 { 0 } else { since });
+        run.feed(Input::Faces, "eyes", now, json!({ "faces": faces }));
+        assert_eq!(at_it(&mut run, now), (false, vec![]), "{s}");
+        let view = run.world.view(now, false);
+        assert_eq!(view.people.len(), faces.len(), "in view, and told so");
+        if s == 55 {
+            assert_eq!(view.people[0].here_s, 54, "one visit through it all");
+        }
+    }
+    // They walk up to it: that is the coming, at that very look.
+    let far = [face_json("f9", 0.06, true, None)];
+    let near = [face_json("f9", 0.11, true, None)];
+    let now = T0 + 91 * S;
+    run.presence(now, true, 0);
+    at_it(&mut run, now);
+    run.feed(
+        Input::Faces,
+        "eyes",
+        now + 200 * MS,
+        json!({ "faces": near }),
+    );
+    assert_eq!(at_it(&mut run, now + 200 * MS), (true, vec![Kind::Arrived]));
+    // And they step back, and are with it as before, for as long as it sees them.
+    for s in 92..=300 {
+        run.presence(T0 + s * S, true, 0);
+        run.feed(Input::Faces, "eyes", T0 + s * S, json!({ "faces": far }));
+        assert_eq!(at_it(&mut run, T0 + s * S), (true, vec![]), "{s}");
+    }
+    // Gone, they have to come to it again.
+    for s in 301..=400 {
+        desk_second(&mut run, T0 + s * S, s as u32 - 300, &[]);
+    }
+    for s in 401..=410 {
+        run.presence(T0 + s * S, true, 0);
+        run.feed(Input::Faces, "eyes", T0 + s * S, json!({ "faces": far }));
+        assert!(!at_it(&mut run, T0 + s * S).0, "{s}");
+    }
+}
+
+/// Whoever says something to it from across the room is with it, as seen saying it, as one of whom it can't be told, and as
+/// one who has turned away by the time it is settled. What two of them say to each other brings nobody.
+#[test]
+fn one_across_the_room_who_talks_to_it_is_with_it() {
+    for (mouth, to_it, turns_away) in [
+        ("yes", true, false),
+        ("unknown", true, false),
+        ("yes", true, true),
+        ("unknown", true, true),
+        ("yes", false, false),
+    ] {
+        let mut run = Replay::new();
+        desk_second(&mut run, T0, 100, &[]);
+        run.presence(T0 + S, true, 0);
+        let far = lips_json("f1", 0.06, true, mouth, T0 + S);
+        run.feed(Input::Faces, "eyes", T0 + S, json!({ "faces": [far] }));
+        assert!(!at_it(&mut run, T0 + S).0);
+        let (line, over) = (T0 + 2 * S, T0 + 5 * S);
+        hears_until(&mut run, "l-1", line, &[("f1", 0.06, true, mouth)]);
+        run.presence(over - 100 * MS, !turns_away, u32::from(turns_away));
+        if turns_away {
+            run.feed(
+                Input::Faces,
+                "eyes",
+                over - 100 * MS,
+                json!({ "faces": [] }),
+            );
+        }
+        assert!(!at_it(&mut run, over - 100 * MS).0, "not known yet");
+        run.feed(
+            Input::Verdict,
+            "mind",
+            over,
+            verdict("l-1", to_it, true, over),
+        );
+        assert_eq!(
+            at_it(&mut run, over).0,
+            to_it,
+            "{mouth} {to_it} {turns_away}"
+        );
+        // They were seen, so theirs is no voice from out of its view.
+        let here = run.world.view(over, false).here.unwrap();
+        assert_eq!(here.heard_us, None, "{mouth} {to_it} {turns_away}");
+        for s in 6..=20 {
+            run.presence(
+                T0 + s * S,
+                !turns_away,
+                if turns_away { s as u32 - 4 } else { 0 },
+            );
+            assert_eq!(at_it(&mut run, T0 + s * S).0, to_it, "{s}");
+        }
+    }
+}
+
+/// A hand on it while the only face is across the room: somebody is at the lamp.
+#[test]
+fn a_hand_on_it_beside_a_far_face_is_somebody_at_the_lamp() {
+    for touched_first in [false, true] {
+        let mut run = Replay::new();
+        desk_second(&mut run, T0, 100, &[]);
+        let far = [face_json("f1", 0.06, true, None)];
+        if touched_first {
+            run.world.somebody_felt(T0 + S);
+        }
+        run.presence(T0 + 2 * S, true, 0);
+        run.feed(Input::Faces, "eyes", T0 + 2 * S, json!({ "faces": far }));
+        assert_eq!(at_it(&mut run, T0 + 2 * S).0, touched_first);
+        if !touched_first {
+            run.world.somebody_felt(T0 + 3 * S);
+        }
+        // Past the time a hand alone would hold them.
+        for s in 3..=120 {
+            run.presence(T0 + s * S, true, 0);
+            assert!(at_it(&mut run, T0 + s * S).0, "{s}");
+        }
+    }
+}
+
+/// A near face that the eyes' own word takes for nobody brings nobody, then and later (Light on #13038). Told before that word,
+/// as well as after it, one near look is a coming.
+#[test]
+fn a_near_look_counts_by_the_eyes_next_word() {
+    let near = json!({"faces": [face_json("f1", 0.3, true, None)]});
+    for somebody in [false, true] {
+        let mut run = Replay::new();
+        desk_second(&mut run, T0, 100, &[]);
+        run.feed(Input::Faces, "eyes", T0 + S, near.clone());
+        run.presence(T0 + S + 10 * MS, somebody, if somebody { 0 } else { 101 });
+        assert_eq!(at_it(&mut run, T0 + S + 10 * MS).0, somebody);
+        if somebody {
+            continue;
+        }
+        for s in 2..=600 {
+            desk_second(&mut run, T0 + s * S, 100 + s as u32, &[]);
+        }
+        let far = json!({"faces": [face_json("f2", 0.05, true, None)]});
+        run.presence(T0 + 601 * S, true, 0);
+        run.feed(Input::Faces, "eyes", T0 + 601 * S, far);
+        run.presence(T0 + 602 * S, true, 0);
+        assert!(!at_it(&mut run, T0 + 602 * S).0, "ten minutes later");
+    }
+}
+
+/// Before the first look nobody knows how far they are: the eyes' word stands, and who sits there has not just come.
+#[test]
+fn who_was_there_as_it_began_is_taken_by_the_eyes_word() {
+    let mut run = Replay::new();
+    run.presence(T0, true, 0);
+    assert_eq!(at_it(&mut run, T0), (true, vec![]));
+    let near = [face_json("f1", 0.3, true, None)];
+    run.feed(Input::Faces, "eyes", T0 + S, json!({ "faces": near }));
+    assert_eq!(at_it(&mut run, T0 + S), (true, vec![]));
 }
 
 /// Somebody who comes back is told with since when nobody was there: the last sign of whoever left. The
@@ -2371,6 +2549,68 @@ fn who_was_only_taken_for_the_other_one_hands_no_number_on_by_a_print() {
     let both = [right("f6"), left("f5")];
     seen_again(&mut run, T0 + 131 * S, &both, again);
     assert_eq!(tracks(&mut run, T0 + 131 * S), ["f2", "f5"]);
+}
+
+/// A busy room (28 Dec: 57 times in fifty minutes). Somebody is lost and found and taken for themselves by the time, and lost again. They
+/// are back in the same look as somebody else is new, so the time says nothing, and the eyes' print says that they are the one from
+/// before: they go on, and so does whoever comes after them. It stays a guess, which the eyes can undo, and a minute later it is none.
+#[test]
+fn the_print_of_who_was_guessed_goes_on_within_the_stay() {
+    let at = |id: &str| face_json(id, 0.2, true, None);
+    let other = |id: &str| face_json(id, 0.3, true, None);
+    for (away_s, unlike, tracks) in [
+        (3, false, ["g1", "f1"]),
+        (3, true, ["g1", "f3"]),
+        (70, false, ["g1", "f3"]),
+    ] {
+        let mut run = Replay::new();
+        let mut now = T0;
+        let mut look = |run: &mut Replay, faces: &[Value], more: Value| {
+            now += S;
+            run.presence(now, true, 0);
+            let mut said = json!({ "faces": faces });
+            said.as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            run.feed(Input::Faces, "eyes", now, said);
+            let view = run.world.view(now, false);
+            view.check().unwrap();
+            let people = view.people.into_iter().map(|one| one.track);
+            people.collect::<Vec<_>>()
+        };
+        for _ in 0..10 {
+            look(&mut run, &[at("f1")], json!({}));
+        }
+        look(&mut run, &[], json!({}));
+        for _ in 0..5 {
+            assert_eq!(
+                look(&mut run, &[at("f2")], json!({})),
+                ["f1"],
+                "by the time"
+            );
+        }
+        for _ in 0..away_s {
+            look(&mut run, &[], json!({}));
+        }
+        let both = [other("g1"), at("f3")];
+        assert_eq!(look(&mut run, &both, json!({})), ["g1", "f3"]);
+        let mut said = json!({"again": {"f3": "f2"}});
+        if unlike {
+            said["unlike"] = json!({"f3": ["f1"]});
+        }
+        for _ in 0..3 {
+            assert_eq!(
+                look(&mut run, &both, said.clone()),
+                tracks,
+                "{away_s} {unlike}"
+            );
+        }
+        look(&mut run, &[other("g1")], json!({}));
+        let next = [other("g1"), at("f4"), at("f5")];
+        look(&mut run, &next, json!({}));
+        let next = look(&mut run, &next, json!({"again": {"f4": "f3"}}));
+        assert_eq!(next[..2], tracks, "and on");
+    }
 }
 
 /// The list of ids is full, and a face is taken for who left for one look, until its print says
@@ -6537,6 +6777,13 @@ fn who_says_something_to_the_lamp_from_out_of_sight_is_at_the_lamp() {
 /// A line of 2 s from `at` on, as `pai-hear` tells it: nothing of who said it. The eyes look on, each
 /// face in view with its height, whether it is turned to the lamp, and its mouth.
 fn hears(run: &mut Replay, id: &str, at: u64, view: &[(&str, f32, bool, &str)]) {
+    let over = hears_until(run, id, at, view);
+    run.feed(Input::Verdict, "mind", over, verdict(id, true, true, over));
+    assert_eq!(run.counts.unreadable, 0);
+}
+
+/// The same, until it is over and nobody has judged it. When that is.
+fn hears_until(run: &mut Replay, id: &str, at: u64, view: &[(&str, f32, bool, &str)]) -> u64 {
     let line = |whole: bool| {
         let mut line = json!({"line": id, "final": whole, "called": {"open": false},
             "start_us": at, "opened": "person"});
@@ -6560,8 +6807,66 @@ fn hears(run: &mut Replay, id: &str, at: u64, view: &[(&str, f32, bool, &str)]) 
     let over = at + 2_600 * MS;
     at_the_line(run, id, "ended", over, over);
     run.feed(Input::HearingLine, "hear", over, line(true));
-    run.feed(Input::Verdict, "mind", over, verdict(id, true, true, over));
-    assert_eq!(run.counts.unreadable, 0);
+    over
+}
+
+/// Two lines from out of view: who said the first is known only after the second. The newest time stays (Light on #13038).
+#[test]
+fn an_earlier_line_known_late_takes_no_time_back() {
+    let second = crate::here::Unseen::heard(None, T0 + 4 * S);
+    let first = crate::here::Unseen::heard(Some(second), T0 + S);
+    assert_eq!(first.heard_us(), Some(T0 + 4 * S));
+    assert!(first.here(T0 + 20 * S), "held from the newest");
+}
+
+/// "Hey Lamp" is over before a second of anybody's lips is read, and judged before it too. Once it is read that nobody in view said it,
+/// somebody the eyes don't see is there, as after a longer line. Not where they did say it, nor for a line that was for somebody else.
+#[test]
+fn a_short_call_from_out_of_view_is_somebody_heard_once_the_lips_are_read() {
+    for (mouth, to_it, heard) in [
+        ("no", true, true),
+        ("yes", true, false),
+        ("no", false, false),
+    ] {
+        let mut run = Replay::new();
+        let start = T0 + 5 * S;
+        let guest = |mouth: &str| json!({"faces": [lips_json("f1", 0.3, true, mouth, start + S)]});
+        for tenth in 0..=25 {
+            let now = start + tenth * 100 * MS;
+            let line = |whole: bool| {
+                let mut line = json!({"line": "l-1", "final": whole, "called": {"open": false},
+                    "start_us": start, "opened": "person"});
+                if whole {
+                    line["words"] = json!("hey lamp");
+                    line["sound"] = json!({"for_ms": 900});
+                }
+                line
+            };
+            match tenth {
+                0 => drop(run.feed(Input::HearingLine, "hear", now, line(false))),
+                1..9 => at_the_line(&mut run, "l-1", "speaking", start, now),
+                9 => {
+                    at_the_line(&mut run, "l-1", "ended", now, now);
+                    run.feed(Input::HearingLine, "hear", now, line(true));
+                }
+                12 => drop(run.feed(
+                    Input::Verdict,
+                    "mind",
+                    now,
+                    verdict("l-1", to_it, true, now),
+                )),
+                _ => {}
+            }
+            // The second that ends at 1.0 s is read at 1.7 s.
+            let read = if tenth < 17 { "unknown" } else { mouth };
+            run.presence(now, true, 0);
+            run.feed(Input::Faces, "eyes", now, guest(read));
+            let here = run.world.view(now, false).here.unwrap();
+            let is = (heard && tenth >= 17).then_some(start + 1_200 * MS);
+            assert_eq!(here.heard_us, is, "{mouth} {to_it} {tenth}");
+        }
+        assert_eq!(run.counts.unreadable, 0);
+    }
 }
 
 /// `pai-hear` can't know who says a line: whose lips fit it says it, as it is said and once it is over,
@@ -7196,6 +7501,46 @@ fn who_was_in_view_as_they_said_it_is_gone_as_they_leave() {
     assert!(silent.is_some());
     assert_eq!(gone_after(Some("yes")), silent);
     assert_eq!(gone_after(Some("unknown")), silent);
+}
+
+/// Said to the lamp without its name, by somebody it doesn't see, and then nobody: when that was stays told once they are no
+/// longer taken to be there, and a name heard in a line for somebody else is no such word.
+#[test]
+fn when_somebody_unseen_last_spoke_to_it_is_told_once_nobody_is_there() {
+    let mut run = Replay::new();
+    let see = |run: &mut Replay, second: u64| {
+        run.presence(T0 + second * S, false, 100 + second as u32);
+        run.world.view(T0 + second * S, false).here.unwrap()
+    };
+    let says = |run: &mut Replay, second: u64, id: &str, open: bool| {
+        let at = T0 + second * S;
+        let said = json!({"line": id, "final": true, "called": {"open": false}, "start_us": at, "words": "and a soft one"});
+        run.feed(Input::HearingLine, "voice", at, said);
+        run.feed(Input::Verdict, "mind", at, verdict(id, open, true, at));
+    };
+    assert_eq!(see(&mut run, 0).last_heard_us, None);
+    says(&mut run, 1, "l-1", true);
+    let here = see(&mut run, 2);
+    assert_eq!(
+        (here.someone, here.last_heard_us),
+        (true, None),
+        "they are there"
+    );
+    let gone: Vec<_> = (3..150).map(|second| see(&mut run, second)).collect();
+    // One of the two is told at every moment, and never both.
+    for (here, second) in gone.iter().zip(3..) {
+        let told = (here.heard_us.is_some(), here.last_heard_us.is_some());
+        assert_eq!(told, (second < 21, second >= 21), "{second} s: {here:?}");
+    }
+    let here = gone.last().unwrap();
+    assert_eq!((here.someone, here.heard_us), (false, None));
+    assert_eq!(here.last_heard_us, Some(T0 + S));
+    says(&mut run, 151, "l-2", false);
+    assert_eq!(
+        see(&mut run, 152).last_heard_us,
+        Some(T0 + S),
+        "for somebody else"
+    );
 }
 
 /// Ana asks from beside the lamp and goes, while Bo sits in view, face and body, all along: she is told
@@ -9215,6 +9560,426 @@ fn a_face_read_as_another_is_not_whoever_was_lost_last() {
     assert_eq!(day(false), (None, 294, vec![]));
 }
 
+/// One half second of a story at the desk: who is in view, by id, where across the picture, whether the eyes know them and as whom they
+/// surely don't; and where the shoulders of the body in view are, if one is.
+struct Half<'a> {
+    faces: &'a [(&'a str, f32, Option<&'a str>)],
+    unlike: Value,
+    body: Option<f32>,
+    moves: bool,
+    /// Where the lamp's own head points, if that is told.
+    yaw: Option<f64>,
+}
+
+type Story<'a> = Box<dyn Fn(u64) -> Half<'static> + 'a>;
+
+/// Plays `story` from `T0` on, half a second each. What was told of faces, each with its half second, whether the first of them was ever told as gone, and the last view.
+fn at_the_desk(
+    halves: u64,
+    story: impl Fn(u64) -> Half<'static>,
+) -> (Vec<(u64, WorldEventKind)>, bool, WorldView) {
+    use WorldEventKind as Kind;
+    let mut run = Replay::new();
+    let (mut told, mut last, mut still) = (Vec::new(), None, T0);
+    let mut first_gone = false;
+    for half in 0..halves {
+        let at = T0 + half * 500 * MS;
+        let now = story(half);
+        if now.moves {
+            still = at + 500 * MS;
+        }
+        let act = now.moves.then_some("act-1");
+        run.feed(
+            Input::BodyNow,
+            "body",
+            at,
+            json!({"ask": act, "reflex": null, "since_us": still.min(at)}),
+        );
+        if let Some(yaw) = now.yaw {
+            let stands = json!({"stand": "standing", "share": 100, "moving": now.moves, "at_us": at,
+                "aim": {"yaw_rad": yaw, "pitch_rad": 0.0}});
+            run.feed(Input::Posture, "posture", at, stands);
+        }
+        run.presence(at, true, 0);
+        let known = now.faces.iter().filter_map(|(id, _, who)| {
+            Some(crate::known::KnownFace {
+                face: (*id).into(),
+                person: (*who)?.into(),
+            })
+        });
+        run.world.known_faces(known.collect());
+        let faces: Vec<Value> = (now.faces.iter())
+            .map(|(id, x, _)| {
+                json!({"id": id, "xmin": x - 0.08, "ymin": 0.2, "xmax": x + 0.08, "ymax": 0.5,
+                    "confidence": 0.9, "facing": true})
+            })
+            .collect();
+        let look = json!({"faces": faces, "unlike": now.unlike});
+        run.feed(Input::Faces, "eyes", at, look);
+        if let Some(x) = now.body {
+            // The run is of the look just told, and comes behind it. Of a head seen from the side one eye and one ear are hidden.
+            let points = (0..17).map(|n| {
+                let (x, y, score) = match n {
+                    0 | 1 | 3 => (x + 0.02, 0.35, 0.6),
+                    2 | 4 => (0.0, 0.0, 0.02),
+                    5 => (x + 0.12, 0.6, 0.7),
+                    6 => (x - 0.12, 0.6, 0.7),
+                    _ => (x, 0.9, 0.3),
+                };
+                json!({"x": x, "y": y, "score": score})
+            });
+            let body = json!({"score": 0.6, "keypoints": points.collect::<Vec<_>>()});
+            let body = json!({"stamp": 1.0, "model": "m", "bodies": [body]});
+            run.feed(Input::Bodies, "eyes", at + 80 * MS, body);
+        }
+        assert_eq!(run.counts.unreadable, 0);
+        let view = run.world.view(at + 80 * MS, false);
+        view.check().unwrap();
+        let gone = view
+            .signals
+            .as_ref()
+            .map_or(&[][..], |signals| &signals.gone);
+        first_gone |= gone.iter().any(|one| one.n == T0);
+        last = Some(view);
+        told.extend(
+            run.kinds()
+                .into_iter()
+                .filter(|kind| matches!(kind, Kind::FaceCame | Kind::FaceGone | Kind::Known))
+                .map(|kind| (half, kind)),
+        );
+    }
+    (told, first_gone, last.unwrap())
+}
+
+const ANA: &str = "p-0123456789abcdef";
+const LEO: &str = "p-fedcba9876543210";
+
+/// The product owner sat at the lamp all the while, turned aside, and was greeted as back twelve times in an hour (#13038,
+/// contract 0.541). By a print from the side the eyes had called them somebody else.
+#[test]
+fn who_never_left_their_chair_has_not_come_back() {
+    use WorldEventKind as Kind;
+    let no = json!({});
+    // Ana for a minute, something else for two and a half, and Ana again under another id.
+    let play = |between: &dyn Fn(u64) -> Half<'static>| {
+        at_the_desk(480, |half| match half {
+            0..120 => Half {
+                faces: &[("f1", 0.5, Some(ANA))],
+                unlike: no.clone(),
+                body: Some(0.5),
+                moves: false,
+                yaw: Some(0.0),
+            },
+            120..420 => between(half),
+            _ => Half {
+                faces: &[("f9", 0.5, Some(ANA))],
+                unlike: no.clone(),
+                body: Some(0.5),
+                moves: false,
+                yaw: Some(0.0),
+            },
+        })
+    };
+    let aside = json!({"f2": ["f1"]});
+    let stories: [(&str, Story<'_>); 6] = [
+        (
+            "turned aside",
+            Box::new(|_| Half {
+                faces: &[("f2", 0.5, None)],
+                unlike: aside.clone(),
+                body: Some(0.5),
+                moves: false,
+                yaw: Some(0.0),
+            }),
+        ),
+        (
+            "beside a face that comes with it",
+            Box::new(|_| Half {
+                faces: &[("f2", 0.5, None), ("f3", 0.9, None)],
+                unlike: aside.clone(),
+                body: Some(0.5),
+                moves: false,
+                yaw: Some(0.0),
+            }),
+        ),
+        (
+            "beside a second face found on the same head",
+            Box::new(|_| Half {
+                faces: &[("f2", 0.5, None), ("f3", 0.53, None)],
+                unlike: aside.clone(),
+                body: Some(0.5),
+                moves: false,
+                yaw: Some(0.0),
+            }),
+        ),
+        (
+            "with their head down",
+            Box::new(|_| Half {
+                faces: &[],
+                unlike: json!({}),
+                body: Some(0.5),
+                moves: false,
+                yaw: Some(0.0),
+            }),
+        ),
+        (
+            "while the lamp glances about, and back at them",
+            Box::new(|half| match half % 40 {
+                0..4 => Half {
+                    faces: &[],
+                    unlike: json!({}),
+                    body: None,
+                    moves: true,
+                    yaw: Some(0.6),
+                },
+                _ => Half {
+                    faces: &[("f2", 0.5, None)],
+                    unlike: aside.clone(),
+                    body: Some(0.5),
+                    moves: false,
+                    // Told a moment after it stands still.
+                    yaw: (half % 40 > 4).then_some(0.02),
+                },
+            }),
+        ),
+        (
+            "lost to the body for one look",
+            Box::new(|half| Half {
+                faces: &[("f2", 0.5, None)],
+                unlike: aside.clone(),
+                body: (half % 7 > 0).then_some(0.5),
+                moves: false,
+                yaw: Some(0.0),
+            }),
+        ),
+    ];
+    for (what, between) in &stories {
+        let (told, gone, view) = play(between.as_ref());
+        let of_ana: Vec<_> = told.iter().filter(|(half, _)| *half > 5).collect();
+        let other = usize::from(what.starts_with("beside"));
+        let came = of_ana
+            .iter()
+            .filter(|(_, kind)| *kind == Kind::FaceCame)
+            .count();
+        let known = of_ana.iter().any(|(_, kind)| *kind == Kind::Known);
+        assert_eq!((came, known), (other, false), "{what}: {told:?}");
+        assert!(!gone, "{what}");
+        let ana = &view.people[0];
+        assert_eq!(
+            (ana.person.as_deref(), ana.away_s, ana.here_s),
+            (Some(ANA), None, 239),
+            "{what}"
+        );
+    }
+}
+
+/// And who is somebody else stays so: the body broke off between them, or another stands beside where it was, or both were seen
+/// together, or the eyes know them by another name.
+#[test]
+fn another_body_or_another_name_is_another_person() {
+    let unlike = json!({"f2": ["f1"]});
+    let no = json!({});
+    let ana = |x: f32| Half {
+        faces: if x < 0.4 {
+            &[("f1", 0.3, Some(ANA))]
+        } else {
+            &[("f1", 0.5, Some(ANA))]
+        },
+        unlike: no.clone(),
+        body: Some(x),
+        moves: false,
+        yaw: Some(0.0),
+    };
+    let stories: [(&str, Story<'_>); 10] = [
+        (
+            "nobody for two seconds",
+            Box::new(|half| match half {
+                0..120 => ana(0.5),
+                120..124 => Half {
+                    faces: &[],
+                    unlike: no.clone(),
+                    body: None,
+                    moves: false,
+                    yaw: Some(0.0),
+                },
+                _ => Half {
+                    faces: &[("f2", 0.5, None)],
+                    unlike: unlike.clone(),
+                    body: Some(0.5),
+                    moves: false,
+                    yaw: Some(0.0),
+                },
+            }),
+        ),
+        (
+            "another beside where it was",
+            Box::new(|half| match half {
+                0..120 => ana(0.3),
+                _ => Half {
+                    faces: &[("f2", 0.75, None)],
+                    unlike: unlike.clone(),
+                    body: Some(0.75),
+                    moves: false,
+                    yaw: Some(0.0),
+                },
+            }),
+        ),
+        (
+            "a guest, after the lamp has turned to them",
+            Box::new(|half| match half {
+                0..120 => ana(0.5),
+                120..124 => Half {
+                    faces: &[],
+                    unlike: no.clone(),
+                    body: None,
+                    moves: true,
+                    yaw: Some(0.3),
+                },
+                _ => Half {
+                    faces: &[("f2", 0.5, None)],
+                    unlike: unlike.clone(),
+                    body: Some(0.5),
+                    moves: false,
+                    yaw: Some(0.6),
+                },
+            }),
+        ),
+        (
+            "a guest, found while the lamp turns",
+            Box::new(|half| match half {
+                0..120 => ana(0.5),
+                120..124 => Half {
+                    faces: &[("f2", 0.5, None)],
+                    unlike: no.clone(),
+                    body: Some(0.5),
+                    moves: true,
+                    yaw: Some(0.3),
+                },
+                _ => Half {
+                    faces: &[("f2", 0.5, None)],
+                    unlike: unlike.clone(),
+                    body: Some(0.5),
+                    moves: false,
+                    yaw: Some(0.6),
+                },
+            }),
+        ),
+        (
+            "a guest, and nothing says where the head points",
+            Box::new(|half| match half {
+                0..120 => ana(0.5),
+                120..124 => Half {
+                    faces: &[],
+                    unlike: no.clone(),
+                    body: None,
+                    moves: true,
+                    yaw: None,
+                },
+                _ => Half {
+                    faces: &[("f2", 0.5, None)],
+                    unlike: unlike.clone(),
+                    body: Some(0.5),
+                    moves: false,
+                    yaw: None,
+                },
+            }),
+        ),
+        (
+            "a guest, and where the head points is told only since",
+            Box::new(|half| match half {
+                0..120 => Half {
+                    yaw: None,
+                    ..ana(0.5)
+                },
+                120..124 => Half {
+                    faces: &[],
+                    unlike: no.clone(),
+                    body: None,
+                    moves: true,
+                    yaw: None,
+                },
+                _ => Half {
+                    faces: &[("f2", 0.5, None)],
+                    unlike: unlike.clone(),
+                    body: Some(0.5),
+                    moves: false,
+                    yaw: Some(0.6),
+                },
+            }),
+        ),
+        (
+            "both together, and one stays",
+            Box::new(|half| match half {
+                0..100 => ana(0.5),
+                100..120 => Half {
+                    faces: &[("f1", 0.5, Some(ANA)), ("f2", 0.62, None)],
+                    unlike: no.clone(),
+                    body: Some(0.5),
+                    moves: false,
+                    yaw: Some(0.0),
+                },
+                // The one body told of slides over to who is left.
+                _ => Half {
+                    faces: &[("f2", 0.55, None)],
+                    unlike: unlike.clone(),
+                    body: Some(0.55),
+                    moves: false,
+                    yaw: Some(0.0),
+                },
+            }),
+        ),
+        (
+            "a face elsewhere while she has her head down",
+            Box::new(|half| match half {
+                0..120 => ana(0.5),
+                _ => Half {
+                    faces: &[("f2", 0.9, None)],
+                    unlike: unlike.clone(),
+                    body: Some(0.5),
+                    moves: false,
+                    yaw: Some(0.0),
+                },
+            }),
+        ),
+        (
+            "known by another name",
+            Box::new(|half| match half {
+                0..120 => ana(0.5),
+                _ => Half {
+                    faces: &[("f2", 0.5, Some(LEO))],
+                    unlike: no.clone(),
+                    body: Some(0.5),
+                    moves: false,
+                    yaw: Some(0.0),
+                },
+            }),
+        ),
+        (
+            "no body told of at all",
+            Box::new(|half| match half {
+                0..120 => Half {
+                    body: None,
+                    ..ana(0.5)
+                },
+                _ => Half {
+                    faces: &[("f2", 0.5, None)],
+                    unlike: unlike.clone(),
+                    body: None,
+                    moves: false,
+                    yaw: Some(0.0),
+                },
+            }),
+        ),
+    ];
+    for (what, story) in &stories {
+        let (_, gone, view) = at_the_desk(200, story);
+        let one = &view.people[0];
+        let sits = what.starts_with("a face elsewhere");
+        assert_eq!((one.track.as_str(), gone), ("f2", !sits), "{what}");
+        assert!(one.here_s < 51, "{what}: {}", one.here_s);
+    }
+}
+
 /// That it couldn't make out sounds is told, with since when and why; that it can, too; and that nobody says is neither
 /// (contract 0.497). A gap no longer than the ears' own silence is none; a longer one began with the last window it read.
 #[test]
@@ -9277,4 +10042,55 @@ fn whether_it_could_make_out_sounds_is_told_and_since_when() {
         None,
         "the ears are gone: nobody knows"
     );
+}
+
+/// A stranger sat down where somebody had just been, and is taken for them by the time. The one who had been there is back beside them,
+/// and the eyes' print says so: they are themselves again, and the stranger is somebody of their own. Also where the stranger was lost
+/// and found meanwhile, and the guess went on with them.
+#[test]
+fn who_is_back_by_their_print_has_their_number_and_not_who_was_taken_for_them() {
+    let at = |id: &str| face_json(id, 0.2, true, None);
+    let other = |id: &str| face_json(id, 0.3, true, None);
+    for lost in 0..3 {
+        let mut run = Replay::new();
+        let mut now = T0;
+        let mut look = |run: &mut Replay, faces: &[Value], again: Value| {
+            now += S;
+            run.presence(now, true, 0);
+            let said = json!({"faces": faces, "again": again});
+            run.feed(Input::Faces, "eyes", now, said);
+            let view = run.world.view(now, false);
+            view.check().unwrap();
+            let people = view.people.into_iter().map(|one| one.track);
+            people.collect::<Vec<_>>()
+        };
+        for _ in 0..10 {
+            look(&mut run, &[at("f1")], json!({}));
+        }
+        look(&mut run, &[], json!({}));
+        for _ in 0..5 {
+            assert_eq!(look(&mut run, &[at("s0")], json!({})), ["f1"], "a guess");
+        }
+        for n in 1..=lost {
+            for _ in 0..3 {
+                look(&mut run, &[], json!({}));
+            }
+            let both = [other(&format!("g{n}")), at(&format!("s{n}"))];
+            look(&mut run, &both, json!({}));
+            let again = json!({format!("s{n}"): format!("s{}", n - 1)});
+            for _ in 0..3 {
+                look(&mut run, &both, again.clone());
+            }
+        }
+        let stranger = format!("s{lost}");
+        look(&mut run, &[at(&stranger)], json!({}));
+        let both = [other("f9"), at(&stranger)];
+        look(&mut run, &both, json!({}));
+        for _ in 0..3 {
+            let told = look(&mut run, &both, json!({"f9": "f1"}));
+            // Whom the time may take the stranger for else is another matter.
+            assert_eq!(told[0], "f1", "lost {lost}");
+            assert_ne!(told[1], "f1", "lost {lost}");
+        }
+    }
 }
