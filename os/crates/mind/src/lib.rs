@@ -2732,6 +2732,19 @@ impl Mind {
                 let calls: Vec<Call> = (calls.into_iter())
                     .filter(|call| undone::may_follow(&acts::as_run(call.clone(), &skills).name))
                     .collect();
+                // What it found waits for whether the lamp goes to sleep, and a newer line for nothing.
+                if !calls.is_empty() {
+                    let turned = self.turned.notified();
+                    let sleeps = self.newest.load(Ordering::SeqCst) != turn
+                        || tokio::select! {
+                            () = turned => true,
+                            sleeps = self.will_sleep_by_itself(&line.line) => sleeps,
+                        };
+                    if sleeps {
+                        self.held.looked_back(&line.line);
+                        return ended::WHOLE;
+                    }
+                }
                 // Where nothing was left to do, a no to what a skill had it say can still have gone by.
                 let calls = match calls.is_empty() && !std::mem::replace(&mut asked_a_no, true) {
                     true => (self.told_of_a_skill(turn, line, &ask, answer).await)
@@ -2777,6 +2790,7 @@ impl Mind {
                     if looks
                         || looked
                         || !looks_back(line, &ask, answer)
+                        || self.sleeps_by_itself(&line.line)
                         || !self.model.looks_back(&by)
                     {
                         return ended::WHOLE;

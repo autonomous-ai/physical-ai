@@ -48,6 +48,11 @@ impl Asking {
         }
     }
 
+    /// The same question for somebody else who waits for it.
+    pub(crate) fn told(&self) -> watch::Receiver<Option<Option<bool>>> {
+        self.wants.clone()
+    }
+
     async fn wanted(&mut self) -> bool {
         let over = self.wants.wait_for(Option::is_some).await;
         over.is_ok_and(|wants| wants.flatten().unwrap_or(false))
@@ -82,11 +87,16 @@ async fn wants(model: Arc<dyn Model>, ask: Ask) -> Option<bool> {
     }
 }
 
+/// The id of the mind's own call for `line`.
+pub(crate) fn call_of(line: &str) -> String {
+    format!("{line}-unheard")
+}
+
 impl Mind {
     /// The mind's own call for `line`.
     fn unheard_call(line: &Line) -> Call {
         Call {
-            id: format!("{}-unheard", line.line),
+            id: call_of(&line.line),
             name: acts::GO_TO_SLEEP.to_owned(),
             args: json!({}),
         }

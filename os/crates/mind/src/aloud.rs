@@ -425,6 +425,8 @@ pub(crate) struct ToSleep {
     watched: bool,
     /// Whether they want it at all, while the question is still out ([`crate::unheard`]), with the mind's own call for a yes.
     wanted: Option<(crate::unheard::Asking, crate::model::Call, u64)>,
+    /// The mind's own call ([`crate::unheard`]), or one it makes with a yes.
+    own: bool,
 }
 
 impl ToSleep {
@@ -440,6 +442,7 @@ impl ToSleep {
             awake: false,
             watched: false,
             wanted: None,
+            own: call == crate::unheard::call_of(line),
         }
     }
 
@@ -1241,6 +1244,32 @@ impl Mind {
             .collect();
         sleep.still = self.ask_still_sleep(&words.join("\n"));
         sleep.awake = false;
+    }
+
+    /// Whether the mind itself puts the lamp to sleep for `line`, by what is known now. There is nothing to look back at then:
+    /// the look turned the voice off after "Mute your microphone now", twice of 34, for when it is awake again (28 Dec).
+    pub(crate) fn sleeps_by_itself(&self, line: &str) -> bool {
+        self.to_sleep.lock().is_ok_and(|sleep| {
+            let its = sleep
+                .as_ref()
+                .filter(|sleep| sleep.own && sleep.line == line);
+            its.is_some_and(|sleep| {
+                let wanted = sleep.wanted.as_ref();
+                wanted.is_none_or(|(asking, ..)| asking.over() == Some(true))
+            })
+        })
+    }
+
+    /// The same once the question is over, where it is still out: for what is done after the words, when nobody waits.
+    pub(crate) async fn will_sleep_by_itself(&self, line: &str) -> bool {
+        let told = self.to_sleep.lock().ok().and_then(|sleep| {
+            let its = (sleep.as_ref()).filter(|sleep| sleep.own && sleep.line == line)?;
+            Some((its.wanted.as_ref()?).0.told())
+        });
+        if let Some(mut told) = told {
+            let _ = told.wait_for(Option::is_some).await;
+        }
+        self.sleeps_by_itself(line)
     }
 
     /// With a yes to whether they want it ([`ToSleep::wanted`]) it is a call like any other: what the next lines are told of

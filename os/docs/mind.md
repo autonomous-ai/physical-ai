@@ -604,9 +604,11 @@ shut." and stayed awake. So a question of its own goes beside the talk's request
 thinks first alone): do they want the lamp not to hear them from now on? Nobody waits for
 it. With a yes before the talk's first word the mind itself calls `go_to_sleep`, lets the answer begun meanwhile go, and the talk answers from
 what the call gave back. With a later yes the lamp sleeps once that answer is over, whatever it said, and what they say until then counts as after
-any wish to sleep ("no, stay with us"). With no yes or no within 3 s nothing is done, and the talk may still say that it doesn't hear while it
+any wish to sleep ("no, stay with us"). Behind the mind's own call the answer isn't looked back at, and what a look already on its way finds waits
+for the question and is let go with a yes: after "Mute your microphone" it had muted the speaker, for when the lamp is awake again. With no yes or no within 3 s nothing is done, and the talk may still say that it doesn't hear while it
 does. The journal says what came and after how long. Not asked: a wish for later ("don't listen when my mother calls"), which nothing keeps for
-them yet.
+them yet; and a line that also answers what the lamp had asked ("Yes, send it, and then don't listen for a while."): that is done, and the rest
+is left to the talk.
 
 **A no to what it does by itself** (`a_no.rs`): "How about a sip of water?" "Not today, thanks." "Okay.", and an hour later it asked again. The look
 takes that for an answer to the offer and finds nothing to do. So where it did nothing, or nobody counts on the answer, one question more is

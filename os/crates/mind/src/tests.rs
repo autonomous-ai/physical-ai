@@ -20279,6 +20279,64 @@ async fn nobody_waits_for_whether_they_want_not_to_be_heard() {
     assert_eq!(stage.said.lock().unwrap().len(), 2);
 }
 
+/// Once the mind puts the lamp to sleep by itself, nothing is looked back at: after "Mute your microphone now" the look turned
+/// its voice off, for when it is awake again (twice of 34, 28 Dec). So with a yes before the first word, with one that is known
+/// as somebody is asked whether they count on the answer, and with one so late that the look has found something: that waits
+/// for it. Its voice isn't muted then, and its volume stays what it was. After any other line it looks back as ever, also where
+/// nobody can tell.
+#[tokio::test]
+async fn nothing_is_looked_back_at_once_the_mind_shuts_its_ears() {
+    let mute = || {
+        let asked = json!({"name": "volume", "value": "mute"});
+        (Turn::says(&["nothing"]).undone()).calling("set_setting", asked)
+    };
+    // How long the talk's first word takes, the judge's, and whether they count on it.
+    for (what, talk_ms, word, judge_ms, counts_ms, looks) in [
+        ("before the first word", 500, "yes", 0, 0, false),
+        ("while that is asked", 0, "yes", 300, 700, false),
+        ("after the look", 0, "yes", 1500, 0, false),
+        ("no such wish", 500, "no", 0, 0, true),
+        ("no such wish, known late", 0, "no", 1500, 0, true),
+        ("nobody can tell", 0, "perhaps", 300, 0, true),
+    ] {
+        let mut turns =
+            vec![Turn::says(&["Okay. Ears shut."]).every(Duration::from_millis(talk_ms))];
+        if word == "yes" && talk_ms > 0 {
+            turns.push(Turn::says(&["I'll only hear my name now."]));
+        }
+        turns.extend([mute(), Turn::says(&["nothing"]).undone()]);
+        let stage = Stage {
+            settings: vec![volume_down()],
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        }
+        .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 10}})))
+        .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None)
+        .answering(acts::GATE_MUTE, Ok(json!({})));
+        let (stage, room) = (Arc::new(stage), Arc::new(Room::default()));
+        let kept = Arc::new(Kept::default());
+        let model = Scripted::new(turns);
+        let mind = Mind::new(model.clone(), room, kept, stage.clone());
+        let wish = Turn::says(&[word]).every(Duration::from_millis(judge_ms));
+        let counts = Turn::says(&["yes"]).every(Duration::from_millis(counts_ms));
+        mind.thinks_first_with(Scripted::new(vec![wish.unheard(), counts.undone()]));
+        mind.hear_aloud(said_ago("h-1.2-3", "mute your microphone now", 1))
+            .await;
+        mind.sleep_seen_to().await;
+        // Every change the lamp was asked for: of its volume there is none, or the one of the look.
+        let asked = stage.asked().into_iter();
+        let changes = asked.filter(|(name, ..)| *name == ACT_CALL.name);
+        let changes: Vec<String> = changes.map(|(_, _, ask)| ask.to_string()).collect();
+        assert_eq!(changes.len(), usize::from(looks), "{what}: {changes:?}");
+        let mutes = |change: &String| change.contains("volume") && change.contains(r#""mute""#);
+        assert!(changes.iter().all(mutes), "{what}: {changes:?}");
+        // Known before its first word, the talk isn't even asked what is left to do: its two answers are all.
+        if talk_ms > 0 && !looks {
+            assert_eq!(model.asked().len(), 2, "{what}");
+        }
+    }
+}
+
 /// Where nobody can tell, the lamp stays awake, and no other model is asked what it was never counted on.
 #[tokio::test]
 async fn with_no_answer_whether_they_want_not_to_be_heard_nothing_is_done() {
