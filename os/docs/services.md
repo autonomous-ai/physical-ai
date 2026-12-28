@@ -173,7 +173,7 @@ switch, and the voice then declares no services' functions.
 
 | Part | Runs as | What it does here |
 |---|---|---|
-| `pai-services` (`crates/services`, package and binary `pai-services`) | root with no capability (`CapabilityBoundingSet=`), `Group=pai`, `pai-services.service`, network allowed, the system read-only but its two folders, the kernel, clock, hostname and control groups protected, no namespaces, realtime, set-id or write-and-execute memory, system calls held to `@system-service` less `@privileged` and `@resources` (`setrlimit` and `prlimit64` back, for the PDF reader's memory cap) | Keeps the tokens; makes every call to a service; holds a prepared write for its "send" |
+| `pai-services` (`crates/services`, package and binary `pai-services`) | root with no capability (`CapabilityBoundingSet=`), `Group=pai`, `pai-services.service`, network allowed, the system read-only but its two folders, the kernel, clock, hostname and control groups protected, no namespaces, realtime or write-and-execute memory, system calls held to `@system-service` less `@privileged` and `@resources` (`setrlimit` and `prlimit64` back, for the PDF reader's memory cap) | Keeps the tokens; makes every call to a service; holds a prepared write for its "send" |
 | `pai-cloud` (`crates/cloud/src/services.rs`) | `pai` | Takes the app's kinds, fetches a link's data from the backend and hands it on; wipes on sign-out |
 | `pai-voice` (`crates/voice/src/services.rs`) | root | Declares the three functions to the model and holds the send gate |
 
