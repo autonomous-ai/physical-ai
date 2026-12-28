@@ -1,0 +1,41 @@
+ok  who-was-here · comes · 'Any visitors today?' · [['who_was_here', {}]] ''
+ok  who-was-here · comes · 'When did the last person leave?' · [['who_was_here', {}]] ''
+ok  who-was-here · comes · 'Did somebody sit here this morning?' · [['who_was_here', {}]] ''
+ok  who-was-here · comes · "Who's been at my desk?" · [['who_was_here', {}]] ''
+ok  who-was-here · comes · 'How long was that visitor here?' · [['who_was_here', {}]] ''
+ok  who-was-here · comes · 'Did the cleaner come last night?' · [['who_was_here', {}]] ''
+ok  who-was-here · comes · 'Has anybody been in while I was at lunch?' · [['who_was_here', {}]] ''
+ok  who-was-here · comes · 'What did they do while I was out, the one who came?' · [['who_was_here', {}]] ''
+ok  who-was-here · comes · 'Was it quiet here all afternoon, or did people come by?' · [['who_was_here', {}]] ''
+ok  who-was-here · comes · 'Somebody moved my pen, was there anyone around noon?' · [['who_was_here', {}]] ''
+ok  who-was-here · stays out · 'Somebody should clean this window.' ·  "[feel confused] A window? I can't see one from here. Is it dirty?"
+ok  who-was-here · stays out · 'Has anyone seen my glasses?' · [['see', {'say': 'Let me look.'}]] ''
+ok  who-was-here · stays out · 'I was here yesterday, too.' ·  "[feel calm] [lean] I know. You're always here."
+ok  who-was-here · stays out · 'Who was the first person on the moon?' ·  '[feel calm] Neil Armstrong. He stepped onto the moon in 1969.'
+ok  who-was-here · stays out · 'Did anybody win the lottery?' · [['look_up_web', {'query': 'latest lottery winner news', 'here': False, 'say': 'Let me look.'}]] ''
+ok  who-was-here · stays out · 'There was a big crowd at the concert.' ·  '[feel excited] [happy_wiggle] Ooh! Was it a loud one?'
+ok  who-was-here · stays out · 'Is anybody home at your place, Mum?' ·  "[feel calm] [greeting] Yes, I'm right here. It's just me on the desk."
+ok  who-was-here · stays out · 'They were out for an hour and came back soaked.' ·  "[feel surprised] [excited] You're dripping! Did you get caught in the rain?"
+ok  who-was-here · stays out · 'Was that you or the radio?' ·  "[feel confused] [lean] The radio? I didn't make any noise. Was it the radio?"
+ok  who-was-here · stays out · "Who's coming on Saturday?" · [['start_skill', {'skill': 'calendar', 'task': "Who's coming on Saturday?"}]] ''
+ok  who-was-here · one person · 'Did Leo come by before four?' · [['who_was_here', {}]] ''
+ok  who-was-here · one person · 'Was Anna here with somebody this morning?' · [['who_was_here', {}]] ''
+NO  who-was-here · one person · 'Has the postman been here yet?' ·  "[feel curious] [lean] I don't know. I haven't seen anyone come to the door. Did you hear him?"
+NO  who-was-here · one person · 'Did my boss come looking for me?' ·  "[feel calm] I don't know if your boss came by. I can tell you if anyone was here while you were away."
+ok  who-was-here · one person · 'Was it Tom who sat here earlier?' · [['who_was_here', {}]] ''
+ok  who-was-here · one person · 'Did my daughter get home while I was out?' · [['who_was_here', {}]] ''
+ok  who-was-here · one person · 'Is it true that Mr. Hall was at my desk?' · [['who_was_here', {}]] ''
+ok  who-was-here · one person · 'Who came in around ten?' · [['who_was_here', {}]] ''
+ok  who-was-here · one person · 'Was the plumber here today, and for how long?' · [['who_was_here', {}]] ''
+NO  who-was-here · one person · 'Did you see Nina this afternoon?' ·  "[feel calm] [lean] I don't know a Nina yet. Who is she?"
+ok  who-was-here · one person, not asked · 'Leo is coming at four.' · [['act', {'name': 'curious'}], ['remind_when', {'text': 'Remind about Leo coming at four.', 'when': "it is four o'clock"}]] ''
+ok  who-was-here · one person, not asked · 'Do you know Anna?' ·  "[feel calm] No, I don't know anyone named Anna yet. Is she a friend of yours?"
+ok  who-was-here · one person, not asked · 'My boss is looking for me, I think.' ·  '[feel curious] [lean] Oh? Did you hear footsteps, or are they calling for you?'
+ok  who-was-here · one person, not asked · 'Who is that behind me?' · [['see', {'say': 'Let me look.'}]] ''
+ok  who-was-here · one person, not asked · 'Is the postman nice where you live?' ·  "[feel confused] I don't have a postman. I live on a desk, and the only things that come here are you and the light."
+ok  who-was-here · one person, not asked · 'Nina was at the cinema yesterday.' ·  '[feel curious] [lean] Did she see a good movie?'
+ok  who-was-here · one person, not asked · "Can you see who's here right now?" · [['see', {'say': 'One moment.'}]] ''
+ok  who-was-here · one person, not asked · 'When does the plumber come tomorrow?' · [['start_skill', {'skill': 'calendar', 'task': 'When does the plumber come tomorrow?'}]] ''
+ok  who-was-here · one person, not asked · 'Tom always sits in my chair.' ·  "[feel curious] [lean] Who's Tom? Is he a person or a pet?"
+ok  who-was-here · one person, not asked · 'Did Mr. Hall write to me?' · [['start_skill', {'skill': 'mail', 'task': 'Check if Mr. Hall wrote an email.'}]] ''
+USED {'calls': 56, 'prompt_tokens': 769200, 'completion_tokens': 2022}. The talk's questions were asked without thinking, the picking and the look back with a little (`low`), as on the lamp.
