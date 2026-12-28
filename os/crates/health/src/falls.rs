@@ -166,6 +166,7 @@ mod tests {
                 level,
                 message: message.into(),
                 age_ms: 0,
+                work: None,
             }],
             missing: Vec::new(),
             quiet_ms: 0,

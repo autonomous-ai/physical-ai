@@ -3557,18 +3557,21 @@ pub(crate) mod tests {
                             level: Level::Error,
                             message: secret.into(),
                             age_ms: 10,
+                            work: None,
                         },
                         HealthItem {
                             name: "voice".into(),
                             level: Level::Warn,
                             message: secret.into(),
                             age_ms: 210,
+                            work: None,
                         },
                         HealthItem {
                             name: "lamp-7f72".into(),
                             level: Level::Ok,
                             message: "Asia/Ho_Chi_Minh".into(),
                             age_ms: 5,
+                            work: None,
                         },
                     ],
                     missing: vec!["s3cret".into(), "eyes".into()],
@@ -4617,6 +4620,7 @@ pub(crate) mod tests {
                 level: Level::Ok,
                 message: String::new(),
                 age_ms: n as u64,
+                work: None,
             })
             .collect();
         reports.health(NOW, None, &seen).unwrap();

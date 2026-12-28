@@ -356,6 +356,7 @@ fn the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on() {
                     level: pai_msgs::Level::Ok,
                     message: "not fitted: no air sensor has answered since start".into(),
                     age_ms: 0,
+                    work: None,
                 }],
                 missing: Vec::new(),
                 quiet_ms: 0,

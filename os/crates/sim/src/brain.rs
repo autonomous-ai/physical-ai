@@ -585,6 +585,7 @@ fn its_name_is_heard() -> Health {
         level: Level::Ok,
         message: String::new(),
         age_ms: 0,
+        work: None,
     };
     Health {
         level: Level::Ok,

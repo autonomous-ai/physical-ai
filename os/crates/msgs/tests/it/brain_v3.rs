@@ -1950,6 +1950,7 @@ fn ids_and_lists_are_bounded() {
                     level: Level::Warn,
                     says: says.into(),
                     since_us: 1,
+                    stopped: false,
                 };
                 parts
             ],

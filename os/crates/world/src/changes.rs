@@ -8,7 +8,7 @@
 //! reading flickers, so a face's facts are told once they have held a
 //! moment ([`HELD_US`]).
 use crate::contract::{WorldEventKind, WorldView};
-use pai_msgs::{AirFeel, Room, SlideState};
+use pai_msgs::{AirFeel, Room, SlideState, WorldSelf};
 use std::collections::BTreeMap;
 
 /// A face's new reading is told once it has held this long: about one bad
@@ -144,7 +144,10 @@ impl Changes {
         let health = (Fact::Health, None);
         if now.contains_key(&health) {
             let first = !self.told.contains_key(&health);
-            for (key, _) in self.told.range((Fact::Down, None)..) {
+            // A list that is full says nothing of the parts that aren't on it.
+            let whole = view.lamp.as_ref();
+            let whole = whole.is_some_and(|lamp| lamp.unwell.len() < WorldSelf::LIST_MOST);
+            for (key, _) in self.told.range((Fact::Down, None)..).filter(|_| whole) {
                 now.entry(key.clone()).or_insert(Value::Is(false));
             }
             if first {
@@ -276,9 +279,9 @@ fn facts(view: &WorldView) -> BTreeMap<Key, Value> {
     }
     if let Some(health) = view.lamp.as_ref().and_then(|lamp| lamp.health.clone()) {
         facts.insert((Fact::Health, None), Value::Code(health));
-        // One with something off still works.
+        // One with something off still works, and one that stops on purpose hasn't failed.
         let parts = view.lamp.iter().flat_map(|lamp| &lamp.unwell);
-        for part in parts.filter(|part| part.level != pai_msgs::Level::Warn) {
+        for part in parts.filter(|part| part.level != pai_msgs::Level::Warn && !part.stopped) {
             facts.insert((Fact::Down, Some(part.part.clone())), Value::Is(true));
         }
     }

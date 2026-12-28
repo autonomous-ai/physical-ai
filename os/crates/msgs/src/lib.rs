@@ -2265,6 +2265,15 @@ impl Diagnostic {
                 .any(|value| value.key == Self::STATE && value.value == Self::STOPPING)
     }
 
+    /// The fact that says whether a part can do its work; `no` where it can't ([`Work::Cannot`]).
+    pub const WORKS: &str = "works";
+
+    /// The same of a part that runs and can't do its work, whatever its level.
+    #[must_use]
+    pub fn cannot_work(self) -> Self {
+        self.with(Self::WORKS, "no")
+    }
+
     /// The same with one more fact beside it.
     #[must_use]
     pub fn with(mut self, key: &str, value: impl ToString) -> Self {
@@ -2315,6 +2324,19 @@ pub struct HealthItem {
     pub message: String,
     /// How long ago it last reported, in milliseconds.
     pub age_ms: u64,
+    /// Whether it does its work, where its level doesn't say (contract 0.525).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<Work>,
+}
+
+/// Why a part doesn't do its work, beside its level: that says how bad it is for the lamp, and an update goes by it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Work {
+    /// It runs and can't: a camera that doesn't open ([`Diagnostic::cannot_work`]).
+    Cannot,
+    /// It said that it stops on purpose, and hasn't come back yet ([`Diagnostic::stopping`]).
+    Stopped,
 }
 
 /// How the whole lamp is (`robot/health`): every part's newest report put
@@ -5333,6 +5355,7 @@ mod tests {
             level,
             message: message.into(),
             age_ms,
+            work: None,
         };
         let health = Health {
             level: Level::Error,
@@ -5406,6 +5429,7 @@ mod tests {
                 level: Level::Stale,
                 message: "not heard from for 312 s".into(),
                 age_ms: 312_400,
+                work: None,
             }],
             missing: vec![],
             quiet_ms: 312_400,

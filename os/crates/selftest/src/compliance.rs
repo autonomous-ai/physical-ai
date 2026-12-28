@@ -157,6 +157,7 @@ mod tests {
                     level: Level::Ok,
                     age_ms: 0,
                     message: String::new(),
+                    work: None,
                 })
                 .collect(),
             missing: vec![],

@@ -670,6 +670,7 @@ mod tests {
                 level,
                 message: message.into(),
                 age_ms: 300,
+                work: None,
             })
             .into_iter()
             .collect();
@@ -712,6 +713,7 @@ mod tests {
                 level,
                 message: message.into(),
                 age_ms: 400,
+                work: None,
             }],
             missing: vec![],
             quiet_ms: 0,
@@ -887,6 +889,7 @@ mod tests {
                         level: report.level,
                         message: report.message.clone(),
                         age_ms: 0,
+                        work: None,
                     };
                     let health = Health {
                         level: report.level,

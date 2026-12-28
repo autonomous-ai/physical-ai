@@ -26,7 +26,7 @@ import time
 import urllib.request
 
 TOP = pathlib.Path(__file__).resolve().parents[4]
-PARTS = ("eyes, for {}: the camera does not open", "voice, for {}: no sound comes out", "light, for {}: the ring does not answer")
+PARTS = ("eyes, for {}: the camera does not open", "sound, for {}: the speaker doesn't open", "light, for {}: the ring is not drawn")
 
 
 def line():
@@ -59,7 +59,7 @@ def requests():
         told = f"something in you stopped working ({part.split(',')[0]})"
         text, times = re.subn(r"(?m)^(Your body: .*)$", rf"\1\nNot working in you now: {part.format('10 s')}.", last["content"])
         assert times == 1
-        for form, news, event in (("event", "", "health"), ("told", f"{told} just now", told)):
+        for form, news, event in (("event", "", "health"), ("told", f"{told} just now", f"health\\n  - 0 s ago: {told}")):
             new, times = re.subn(r"(, )?there was a sudden sound (?:just now|1 s ago)", lambda found: (found[1] or "") + news if news else "", text)
             assert times == 1
             new, times = re.subn(r"(?m)(ago: )sudden_sound$", rf"\1{event}", new)

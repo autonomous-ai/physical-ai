@@ -10,7 +10,7 @@
 //!
 //! [`health`] is the whole of the rule and touches nothing: the reports,
 //! the time and what is expected go in, and a `Health` comes out.
-use pai_msgs::{Diagnostic, Health, HealthItem, Level, Occasion, Online, SelfTest, Verdict};
+use pai_msgs::{Diagnostic, Health, HealthItem, Level, Occasion, Online, SelfTest, Verdict, Work};
 use std::{
     collections::BTreeMap,
     time::{Duration, Instant},
@@ -41,6 +41,8 @@ pub struct Kept {
     /// a part that came up well, so that its going quiet later is a part
     /// that stopped, not one that never came up (#1681, `quiet_ms`).
     pub heard_well: bool,
+    /// Its word that it can't do its work ([`Diagnostic::cannot_work`]).
+    pub work: Option<Work>,
 }
 
 /// What became of a report.
@@ -106,6 +108,7 @@ impl Parts {
                 link: fact(report, "link").map(one_line),
                 down_for_s: fact(report, "down_for_s").and_then(|value| value.parse().ok()),
                 heard_well,
+                work: (fact(report, Diagnostic::WORKS) == Some("no")).then_some(Work::Cannot),
             },
         );
         Taken::Kept
@@ -271,6 +274,7 @@ pub fn mark_off(health: &mut Health, off: &[(String, String)]) {
             level: Level::Ok,
             message: one_line(&format!("off: no {file} on this lamp ({path})")),
             age_ms: 0,
+            work: None,
         });
     }
     health.items.sort_by(|a, b| {
@@ -469,6 +473,7 @@ impl SelfTests {
             level,
             message: one_line(&message),
             age_ms: (age_s * 1_000.0).min(u64::MAX as f64) as u64,
+            work: None,
         })
     }
 }
@@ -545,6 +550,7 @@ pub fn mark_stopped(
             level,
             message,
             age_ms,
+            work: Some(Work::Stopped),
         });
     }
     relevel(health);
@@ -628,6 +634,7 @@ pub fn health(
                 level,
                 message,
                 age_ms,
+                work: kept.work,
             }
         })
         .collect();
@@ -1647,6 +1654,7 @@ mod tests {
         let soon = lamp_at(&parts, now - ms(10_000));
         assert!(soon.missing.is_empty(), "{soon:?}");
         assert_eq!(shape(&soon), [("body", Level::Stale, "stopped")]);
+        assert_eq!(soon.items[0].work, Some(Work::Stopped));
         let later = lamp_at(&parts, now);
         assert!(later.missing.is_empty());
         assert_eq!(
@@ -1670,6 +1678,24 @@ mod tests {
             ["body"],
             "only the expected body, never voice-keys"
         );
+    }
+
+    /// A part that runs and can't do its work says so beside its level, also once it is quiet, until it says otherwise.
+    #[test]
+    fn a_part_that_cannot_do_its_work_is_told_so_beside_its_level() {
+        let now = Instant::now();
+        let mut parts = Parts::new();
+        let told = |parts: &Parts, at| {
+            let lamp = health(parts.reports(), at, &[], STALE);
+            (lamp.items[0].level, lamp.items[0].work)
+        };
+        let blind = report(Level::Warn, "eyes", "the camera does not open").cannot_work();
+        parts.take(&blind, now);
+        assert_eq!(told(&parts, now), (Level::Warn, Some(Work::Cannot)));
+        let quiet = now + STALE + ms(1_000);
+        assert_eq!(told(&parts, quiet), (Level::Warn, Some(Work::Cannot)));
+        parts.take(&report(Level::Warn, "eyes", "two records set aside"), quiet);
+        assert_eq!(told(&parts, quiet), (Level::Warn, None));
     }
 
     /// The body's last report when it stops on a fault says `state` =
@@ -1766,6 +1792,7 @@ mod tests {
                 link: None,
                 down_for_s: None,
                 heard_well: true,
+                work: None,
             }
         );
     }

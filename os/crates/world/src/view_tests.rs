@@ -3282,35 +3282,47 @@ fn the_lamps_mood_and_health_show_while_fresh() {
 }
 
 /// A part that stops working is an event, once and with its name, after it has held a while: not while it stays so, not for
-/// one that only has something off, not for how it stood as the health was first said, and again when it failed anew.
+/// one that only has something off, not for one that stops on purpose, not for how it stood as the health was first said,
+/// and again when it failed anew. One that runs and can't do its work has failed, though it calls that a warning.
 #[test]
 fn a_part_that_stops_working_is_an_event_once() {
     let mut run = Replay::new();
-    let part =
-        |name: &str, level: &str| json!({"name": name, "level": level, "message": "", "age_ms": 0});
-    let mut failed = |run: &mut Replay, from: u64, eyes: &str, light: &str| {
-        for at in (from..from + 10 * S).step_by(S as usize) {
+    run.world.view(T0, false);
+    let mut from = T0;
+    let mut failed = |eyes: Value, light: Value, seconds: u64| {
+        from += 20 * S;
+        for at in (from..from + seconds * S).step_by(S as usize) {
+            let part = |name: &str, said: &Value| {
+                let mut one = json!({"name": name, "level": "ok", "message": "", "age_ms": 0});
+                let said = said.as_object().unwrap().clone();
+                one.as_object_mut().unwrap().extend(said);
+                one
+            };
+            let voice = json!({"level": "error"});
             let said = json!({"level": "error", "message": "", "missing": [],
-                "items": [part("eyes", eyes), part("light", light), part("voice", "error")]});
+                "items": [part("eyes", &eyes), part("light", &light), part("voice", &voice)]});
             run.feed(Input::Health, "health", at, said);
             run.world.view(at, false);
         }
-        run.kinds()
-            .into_iter()
-            .filter(|kind| *kind == WorldEventKind::PartFailed)
-            .count()
+        let news = run.world.take_events().into_iter();
+        news.filter(|event| event.kind == WorldEventKind::PartFailed)
+            .map(|event| event.r#ref.unwrap())
+            .collect::<Vec<_>>()
     };
-    run.world.view(T0, false);
-    assert_eq!(failed(&mut run, T0 + S, "ok", "ok"), 0, "how it stood");
-    assert_eq!(failed(&mut run, T0 + 20 * S, "ok", "warn"), 0, "it works");
-    assert_eq!(failed(&mut run, T0 + 40 * S, "error", "warn"), 1);
-    assert_eq!(failed(&mut run, T0 + 60 * S, "error", "stale"), 1, "light");
-    assert_eq!(
-        failed(&mut run, T0 + 80 * S, "ok", "stale"),
-        0,
-        "well again"
-    );
-    assert_eq!(failed(&mut run, T0 + 100 * S, "error", "stale"), 1, "anew");
+    let (ok, off) = (json!({}), json!({"level": "warn"}));
+    let cannot = json!({"level": "warn", "work": "cannot"});
+    let stopped = json!({"level": "error", "work": "stopped"});
+    let error = json!({"level": "error"});
+    let none = Vec::<String>::new();
+    assert_eq!(failed(ok.clone(), ok.clone(), 10), none, "how it stood");
+    assert_eq!(failed(ok.clone(), off.clone(), 10), none, "it works");
+    assert_eq!(failed(cannot.clone(), off.clone(), 10), ["eyes"]);
+    assert_eq!(failed(cannot, stopped, 10), none, "on purpose");
+    assert_eq!(failed(ok.clone(), error.clone(), 10), ["light"]);
+    assert_eq!(failed(ok.clone(), ok.clone(), 10), none, "well again");
+    assert_eq!(failed(ok.clone(), error.clone(), 3), none, "not for long");
+    assert_eq!(failed(ok.clone(), ok.clone(), 10), none);
+    assert_eq!(failed(ok, error, 10), ["light"], "anew");
 }
 
 /// Each part that isn't well is told with its own words and since when, however its words change, until

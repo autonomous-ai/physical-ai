@@ -244,12 +244,16 @@ pub struct SelfMotors {
 pub struct SelfUnwell {
     /// The part, as it names itself on `diagnostics`.
     pub part: String,
-    /// `warn` for one that works, though something is off; any other for one that doesn't.
+    /// `warn` for one that works, though something is off; any other for one that doesn't, also where the part itself
+    /// calls that a warning ([`crate::Work::Cannot`]).
     pub level: crate::Level,
     /// What is the matter, in the part's own words or `pai-health`'s for one that says nothing.
     pub says: String,
     /// Since when, on the host's monotonic clock.
     pub since_us: u64,
+    /// Whether it said that it stops on purpose, as at an update (contract 0.525).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stopped: bool,
 }
 
 /// Something the lamp is waiting on: an impulse held, an answer from the

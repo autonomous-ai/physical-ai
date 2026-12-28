@@ -221,6 +221,7 @@ impl Ears for FakeEars {
                     "it says it is unwell".into()
                 },
                 age_ms: 200,
+                work: None,
             });
         }
         items.sort_by_key(|item| std::cmp::Reverse(item.level.rank()));

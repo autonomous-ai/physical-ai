@@ -301,6 +301,7 @@ mod tests {
                         level: report.level,
                         message: report.message,
                         age_ms: ages.1,
+                        work: None,
                     }],
                     missing: vec![],
                     quiet_ms: 0,

@@ -68,7 +68,7 @@ fn run(root: PathBuf, scene: Option<SceneClock>, draws: Option<u16>) -> std::io:
             let counts = asks.counts;
             let trouble = counts.unreadable + counts.unsaid + counts.not_theirs;
             let diagnostic = if !drawn {
-                Diagnostic::new(Level::Warn, HEALTH_NAME, "the ring is not drawn")
+                Diagnostic::new(Level::Warn, HEALTH_NAME, "the ring is not drawn").cannot_work()
             } else if trouble > trouble_said {
                 Diagnostic::new(
                     Level::Warn,

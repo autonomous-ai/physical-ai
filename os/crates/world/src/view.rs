@@ -19,7 +19,7 @@ use pai_msgs::{
     AirFeel, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces,
     HappenedFace, Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner,
     LightShow, LipsRead, MusicStyle, OpenedBy, PhotoAsk, SeenLight, SelfUnwell, SpeakingState,
-    SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight, WorldSignals,
+    SuddenSound, TouchEvent, Voice, Work, WorldDoing, WorldHappened, WorldLight, WorldSignals,
     WorldState, consent,
 };
 use std::collections::VecDeque;
@@ -1467,8 +1467,13 @@ impl World {
         self.grown.knows_its_name = (health.items.iter())
             .any(|item| item.name == "name" && matches!(item.level, Level::Ok | Level::Warn));
         let before = std::mem::take(&mut self.grown.unwell);
-        let one = |name: &str, level: Level, says: &str, heard_us: u64| {
+        let one = |name: &str, level: Level, work: Option<Work>, says: &str, heard_us: u64| {
             let part = to_code(name)?;
+            // Its own word goes before how bad it is for the lamp: a camera that doesn't open is a warning, and no eye.
+            let level = match (level, work) {
+                (Level::Warn, Some(_)) => Level::Error,
+                _ => level,
+            };
             let since_us = before
                 .iter()
                 .find(|one| one.part == part)
@@ -1479,17 +1484,18 @@ impl World {
                 level,
                 says: pai_msgs::cut_whole_chars(&says, WorldSelf::SAYS_MOST).to_owned(),
                 since_us,
+                stopped: work == Some(Work::Stopped),
             })
         };
         let items = health.items.iter().filter(|item| item.level != Level::Ok);
         self.grown.unwell = items
             .filter_map(|item| {
                 let heard_us = at_us.saturating_sub(item.age_ms.saturating_mul(1_000));
-                one(&item.name, item.level, &item.message, heard_us)
+                one(&item.name, item.level, item.work, &item.message, heard_us)
             })
             .chain(
                 (health.missing.iter())
-                    .filter_map(|name| one(name, Level::Stale, "has never reported", at_us)),
+                    .filter_map(|name| one(name, Level::Stale, None, "has never reported", at_us)),
             )
             .take(WorldSelf::LIST_MOST)
             .collect();

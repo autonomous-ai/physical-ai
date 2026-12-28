@@ -427,6 +427,7 @@ mod tests {
             level,
             message: message.into(),
             age_ms,
+            work: None,
         }
     }
 

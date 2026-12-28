@@ -268,6 +268,7 @@ mod tests {
                     level: *level,
                     message: String::new(),
                     age_ms: 0,
+                    work: None,
                 })
                 .collect(),
             missing: Vec::new(),

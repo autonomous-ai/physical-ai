@@ -179,6 +179,10 @@ time go in, a `Health` comes out):
   error and why, as above, not missing. Until this was fixed (21 Oct to
   1 Nov) an expected body that stopped on a fault was shown as never
   heard from.
+- **Running, and it can't do its work** (contract [0.525](contract/0.525.md)). The level says how bad it is for the lamp, and
+  that can be only `warn`: the camera doesn't open, the ring isn't drawn. The part says it apart, by the fact
+  `works` = `no` (`Diagnostic::cannot_work`), and its item has `work: "cannot"`, also once it is quiet. One that stopped on
+  purpose and is expected has `work: "stopped"`.
 - **Missing.** A name given with `--expect` that has never reported is in
   `missing`, in the order given. A part that reported once is never missing
   again, however long ago: it is stale.

@@ -689,10 +689,14 @@ pub fn health(camera: Camera, set_aside: usize, resets: u32) -> Diagnostic {
         }
         level = Level::Warn;
     }
-    Diagnostic::new(level, SOURCE, &message)
+    let report = Diagnostic::new(level, SOURCE, &message)
         .with("camera", state)
         .with("set_aside", set_aside)
-        .with("camera_resets", resets)
+        .with("camera_resets", resets);
+    match camera {
+        Camera::Closed | Camera::Open => report,
+        Camera::NotOpening | Camera::Failed => report.cannot_work(),
+    }
 }
 
 pub struct BusOut {
@@ -2058,7 +2062,10 @@ mod tests {
                 (report.level, report.name.as_str(), report.message.as_str()),
                 (level, "eyes", message)
             );
-            assert_eq!(report.values.len(), 3);
+            let blind = [Camera::NotOpening, Camera::Failed].contains(&camera);
+            assert_eq!(report.values.len(), 3 + usize::from(blind));
+            let works = report.values.iter().any(|one| one.key == Diagnostic::WORKS);
+            assert_eq!(works, blind, "{camera:?}");
             assert_eq!(
                 (
                     report.values[0].key.as_str(),

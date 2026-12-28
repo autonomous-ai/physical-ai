@@ -14253,6 +14253,7 @@ not a name!
             level: pai_msgs::Level::Ok,
             message: message.into(),
             age_ms: 0,
+            work: None,
         };
         pai_msgs::Health {
             level: pai_msgs::Level::Ok,

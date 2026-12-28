@@ -314,6 +314,7 @@ mod tests {
                     level: *level,
                     message: "said".into(),
                     age_ms: 100,
+                    work: None,
                 })
                 .collect(),
             missing: Vec::new(),

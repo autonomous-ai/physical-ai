@@ -444,6 +444,7 @@ mod tests {
                 level: Level::Ok,
                 message: String::new(),
                 age_ms: 1,
+                work: None,
             });
         }
         assert!(diagnostics(&report, command).is_ok());

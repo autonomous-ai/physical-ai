@@ -288,6 +288,7 @@ SubState=dead
                 level: Level::Warn,
                 message: "head_pitch is warm".into(),
                 age_ms: 120,
+                work: None,
             }],
             missing: vec!["voice".into()],
             quiet_ms: 0,

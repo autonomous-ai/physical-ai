@@ -1414,6 +1414,7 @@ mod tests {
                     level: Level::Ok,
                     message: String::new(),
                     age_ms,
+                    work: None,
                 }],
             };
             let before = Before {
@@ -1444,12 +1445,14 @@ mod tests {
                     level: Level::Warn,
                     message: String::new(),
                     age_ms: 1,
+                    work: None,
                 },
                 HealthItem {
                     name: "voice".into(),
                     level: Level::Ok,
                     message: String::new(),
                     age_ms: 1,
+                    work: None,
                 },
             ],
         };

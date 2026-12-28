@@ -519,6 +519,7 @@ fn with_nobody_serving_show_says_so_and_ends_with_3() {
             level: Level::Ok,
             message: String::new(),
             age_ms: 120,
+            work: None,
         }],
         missing: Vec::new(),
         quiet_ms: 0,

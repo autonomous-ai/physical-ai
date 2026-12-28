@@ -150,6 +150,7 @@ mod tests {
             level,
             message: message.into(),
             age_ms: 1_000,
+            work: None,
         }
     }
 

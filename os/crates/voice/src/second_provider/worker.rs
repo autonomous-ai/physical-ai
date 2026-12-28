@@ -4239,6 +4239,7 @@ mod tests {
                 level,
                 message: String::new(),
                 age_ms: 0,
+                work: None,
             }],
             missing: if missing {
                 vec!["body".into()]
