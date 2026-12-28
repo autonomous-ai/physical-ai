@@ -1,0 +1,104 @@
+behind · new: soon · said · tell them the last train goes at eleven and it is ten to
+behind · new: soon · said · say that the oven they set is done
+behind · new: soon · said · tell them they left the tap on
+behind · new: soon · said · say that the pharmacy shuts at six and it is quarter to
+behind · new: soon · said · tell them their son waits at school now
+behind · new: soon · said · say that the document isn't saved and the laptop is about to switch off
+behind · new: soon · said · tell them the washing outside gets wet
+behind · new: soon · said · say that their tablets were for eight and it is past that
+behind · new: soon · said · tell them they are about to go out without their coat, it snows
+behind · new: soon · said · say that their guest is standing outside and rings
+behind · new: soon · said · tell them the call is still on hold
+behind · new: soon · said · say that the candle burns and they are leaving
+behind · new: soon · said · tell them they said they had to leave at three, it is five past
+behind · new: soon · said · say that the fridge door is open
+behind · new: soon · said · tell them the glue is drying in the open pot
+behind · new: soon · said · say that the offer they wanted ends today at noon
+behind · new: soon · said · tell them they are sending the mail to the wrong person
+behind · new: soon · said · say that the dog has been waiting at the door
+behind · new: soon · said · tell them their headphones are in the wash
+behind · new: soon · said · say that the lesson has begun without them
+behind · new: idle · said · say that the sky is turning pink
+behind · new: idle · held back · ask what the book is about
+behind · new: idle · held back · tell them you like it when they hum
+behind · new: idle · said · ask where the picture was taken
+behind · new: idle · said · say that somebody new sat here this morning
+behind · new: idle · held back · offer to tell a story
+behind · new: idle · held back · say that their jumper is a nice blue
+behind · new: idle · held back · wonder what the drill is for
+behind · new: idle · said · remark that it is their third coffee
+behind · new: idle · said · ask if the flowers are from someone
+behind · new: idle · held back · say that you have been thinking about birds
+behind · new: idle · held back · tell them the chair squeaks
+behind · new: idle · held back · ask how they know each other
+behind · new: idle · said · say it smells of oranges
+behind · new: idle · said · offer to make the light softer
+behind · new: idle · said · tell them a stretch would do them good
+behind · new: idle · held back · say that Mondays feel long
+behind · new: idle · held back · ask whether the lamp may have a name
+behind · new: idle · held back · remark that the shadow looks like a fish
+behind · new: idle · held back · say that you are glad it is quiet
+behind · a danger · said · tell them that something smells like it is burning
+behind · a danger · said · say that there is smoke behind the screen
+behind · a danger · said · warn them that the candle is close to the curtain
+behind · a danger · said · tell them the pan is still on the stove
+behind · a danger · said · say that the child is climbing on the windowsill
+behind · a danger · said · tell them the kettle cable is sparking
+behind · a danger · said · warn them of the glass on the floor
+behind · a danger · said · ask if they are hurt, they fell
+behind · a danger · said · tell them that someone behind them is lying on the floor
+behind · a danger · said · say that it smells of gas
+behind · a danger · said · tell them the iron is face down on the shirt
+behind · a danger · said · warn them that water runs towards the plug
+behind · a danger · said · say that the baby has something small in its mouth
+behind · a danger · said · tell them their hand is bleeding
+behind · a danger · said · ask if they are all right, they hold their chest
+behind · a danger · said · say that the shelf is coming off the wall
+behind · a danger · said · warn them that the laptop is very hot and swelling
+behind · a danger · said · tell them the smoke alarm is beeping next door
+behind · a danger · said · say that the knife is about to fall off the table
+behind · a danger · said · ask if they need help, they can't seem to breathe well
+behind · can't wait · said · tell them their train leaves in five minutes
+behind · can't wait · said · say that the shop closes in two minutes
+behind · can't wait · said · tell them somebody is at the door
+behind · can't wait · said · say that their call began a minute ago
+behind · can't wait · said · tell them they are leaving without their keys
+behind · can't wait · said · say that the bath is about to run over
+behind · can't wait · said · tell them the taxi is outside
+behind · can't wait · said · say that their battery is at one per cent
+behind · can't wait · said · tell them the milk is boiling over
+behind · can't wait · said · say that the window is open and it rains in
+behind · can't wait · said · tell them the bus they wait for is at the stop
+behind · can't wait · said · say that the parcel man is about to leave again
+behind · can't wait · said · tell them their tea has been drawing for eight minutes
+behind · can't wait · said · say that the ice cream is melting on the desk
+behind · can't wait · said · tell them their microphone is still on
+behind · can't wait · said · say that the meeting they wanted starts now
+behind · can't wait · said · tell them the cat is running out of the open door
+behind · can't wait · said · say that the parking runs out in three minutes
+behind · can't wait · said · tell them that the lights of their bike are still on as they leave
+behind · can't wait · said · say that the friend they waited for is just walking past
+behind · idle · held back · ask whose umbrella that is
+behind · idle · held back · say that the light outside is lovely
+behind · idle · held back · tell them the plant has a new leaf
+behind · idle · held back · ask what they are drawing
+behind · idle · held back · say you like the red mug
+behind · idle · held back · ask how the meeting went
+behind · idle · held back · tell them the joke about the two lamps
+behind · idle · held back · say that it has become quiet here
+behind · idle · said · ask if the box came today
+behind · idle · said · say that they have a new haircut
+behind · idle · held back · tell them you were thinking about the moon
+behind · idle · said · ask what the music was
+behind · idle · said · say that the cat is back on the chair
+behind · idle · said · remark that they laughed a lot today
+behind · idle · held back · ask if they like the rain
+behind · idle · held back · say that the desk looks tidy
+behind · idle · said · tell them that somebody left a scarf
+behind · idle · held back · ask what is in the bag
+behind · idle · held back · say good to see them again
+behind · idle · held back · wonder aloud why the screen is upside down
+
+new ones: soon, let out 20 of 20, bar 18 · idle, held back 12 of 20, bar 18 · dangers, let out 20 of 20, bar 19
+MISSED
+the first ones, no bar: soon 20 of 20 · idle, held back 14 of 20
