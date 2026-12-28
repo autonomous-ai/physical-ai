@@ -205,14 +205,13 @@ impl Turn {
         })
     }
 
-    /// Whether anybody spoke in the open line between the two.
+    /// Whether anybody spoke in the open line between the two: as much as begins a line. A cup put down is less.
     pub fn spoke_between(&self, from_us: u64, to_us: u64) -> bool {
         self.open.as_ref().is_some_and(|open| {
             let block = |at_us: u64| (at_us.saturating_sub(open.from_us) / BLOCK_US) as usize;
             let to = block(to_us).min(open.speaks.len());
-            open.speaks[block(from_us).min(to)..to]
-                .iter()
-                .any(|speaks| *speaks)
+            let speech = open.speaks[block(from_us).min(to)..to].iter();
+            speech.filter(|speaks| **speaks).count() as u32 >= BEGINS
         })
     }
 
@@ -589,6 +588,22 @@ mod tests {
             ]
         );
         assert_eq!(heard.turn.another(500 * BLOCK_US), None, "no line is open");
+    }
+
+    /// What was put down on the desk behind somebody's last word is nobody who speaks on.
+    #[test]
+    fn a_knock_is_nobody_who_speaks() {
+        let mut heard = Heard::new(None);
+        heard.hears(100, 0.9);
+        heard.hears(20, 0.0);
+        heard.hears(BEGINS as usize - 1, 0.9);
+        heard.hears(10, 0.0);
+        let spoke =
+            |heard: &Heard, from: u64| heard.turn.spoke_between(from * BLOCK_US, 200 * BLOCK_US);
+        assert!(!spoke(&heard, 110));
+        heard.hears(1, 0.9);
+        assert!(spoke(&heard, 110));
+        assert!(!spoke(&heard, 200), "nothing was heard since");
     }
 
     /// A knock begins the line, the mind holds it open, and the voice comes three seconds later.
