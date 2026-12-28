@@ -880,6 +880,99 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
     );
 }
 
+/// "Stop the timer" over its story, in no line of the ears': the story ends, and what they want is told as the line it is, asked
+/// about as any other and answered. So it is where the quicker reader had the stop already. A stop alone, one that was none, and
+/// one in a line that is open leave no such line.
+#[tokio::test]
+async fn what_is_more_than_a_stop_in_no_line_is_told_as_a_line() {
+    let more = "then the little stop the timer fox";
+    for (name, first, words, says, noticed, told) in [
+        ("wish", false, more, ["stop", "no"], false, true),
+        ("wish-first", true, more, ["stop", "no"], false, true),
+        (
+            "bare",
+            false,
+            "then the little stop fox",
+            ["stop", "no"],
+            false,
+            false,
+        ),
+        ("none", false, more, ["else", "no"], false, false),
+        ("in-a-line", false, more, ["stop", "no"], true, false),
+    ] {
+        let turns = says.iter().chain(&["lamp", "no"]);
+        let model = Scripted::new(turns.map(|word| Turn::says(&[*word])).collect());
+        let mut lamp = Lamp::new(name, Some(model.clone()));
+        lamp.room();
+        let bus = lamp.bus.clone();
+        let publisher = |topic: &str, of: &pai_bus::Declaration, who: &str| {
+            bus.publisher_declared(topic, of, who).unwrap()
+        };
+        let mut lines =
+            (bus.subscribe_typed(HearingLine::TOPIC, "test", HearingLine::TYPE)).unwrap();
+        let mut stops = publisher(StopHeard::TOPIC, &StopHeard::declaration(), "stop");
+        let mut hearing = publisher(HearingHeard::TOPIC, &HearingHeard::declaration(), "hear");
+        let mut read = publisher(HearingWord::TOPIC, &HearingWord::declaration(), "hear");
+        let mut saying = publisher(VoiceSaying::TOPIC, &VoiceSaying::declaration(), "speak");
+        let mut played = publisher(SpeakerPlayed::TOPIC, &SpeakerPlayed::declaration(), "sound");
+        let story_us = monotonic_us();
+        let word_us = story_us + 1_900_000;
+        let piece = json!({"of": "say-1", "at": 0, "words": "and then the little fox", "from": 0, "to": 48_000});
+        saying.publish_json(story_us, &piece).unwrap();
+        let sound = SpeakerPlayed {
+            of: Some("say-1".into()),
+            from: 0,
+            to: 48_000,
+            start_us: story_us,
+            end_us: story_us + 2_000_000,
+            level: 0.5,
+            coming: Vec::new(),
+            ended: None,
+        };
+        played.publish_json(story_us, &sound).unwrap();
+        if noticed {
+            let mut turns = publisher(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear");
+            let open = json!({"line": "l-1", "state": "speaking", "since_us": story_us + 100_000});
+            turns.publish_json(monotonic_us(), &open).unwrap();
+        }
+        let line = noticed.then(|| json!({"id": "l-1", "start_us": story_us + 100_000}));
+        let listened = json!({"until_us": word_us - 1, "line": line});
+        hearing.publish_json(monotonic_us(), &listened).unwrap();
+        let heard = json!({"score": 0.9, "ago_ms": 0, "word_us": word_us, "over": {"words": true}});
+        stops.publish_json(monotonic_us(), &heard).unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let mut around = json!({"word_us": word_us, "from_us": story_us, "until_us": story_us + 2_000_000, "words": words});
+        if first {
+            around["first"] = true.into();
+            read.publish_json(monotonic_us(), &around).unwrap();
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            around["first"] = false.into();
+        }
+        lamp.room();
+        read.publish_json(monotonic_us(), &around).unwrap();
+        let id = format!("word-{word_us}");
+        if told {
+            let verdict = lamp.settled(&id).await;
+            assert!(verdict.called.open, "{name}: {verdict:?}");
+            assert!(
+                verdict.ended_us > Some(word_us),
+                "its own stop would end it"
+            );
+        } else {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        let line = lines.recv(Duration::ZERO).unwrap();
+        let line = line.map(|line| line.parse::<HearingLine>().unwrap());
+        let had = line.map(|line| (line.line, line.words, line.r#final));
+        assert_eq!(
+            had,
+            told.then(|| (id, Some("stop the timer".into()), true)),
+            "{name}"
+        );
+        assert_eq!(model.asked().len(), if told { 4 } else { 2 }, "{name}");
+    }
+}
+
 /// "Stop" by the quicker reader's words ends the story, and the better reading that follows asks nothing more.
 #[tokio::test]
 async fn a_stop_word_is_known_by_its_first_reading() {

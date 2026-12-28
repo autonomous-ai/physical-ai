@@ -1217,12 +1217,13 @@ impl Call {
     /// words then, at its next pause.
     pub fn word_read(&mut self, heard: &HearingWord, now_us: u64) -> bool {
         let word_us = heard.word_us;
+        // It is no line's that begins from here on.
+        self.before_a_line.take_if(|word| word.at_us == word_us);
         // By its first reading it was a stop or a "wait", and that was said.
         if let Some(at) = self.known_first_us.iter().position(|us| *us == word_us) {
             self.known_first_us.remove(at);
             return false;
         }
-        self.before_a_line.take_if(|word| word.at_us == word_us);
         // The line it was said in told first that it was one.
         if (self.lines.iter()).any(|line| line.has(word_us) && line.stops()) {
             return false;
@@ -1258,6 +1259,11 @@ impl Call {
         self.lines.iter().any(|line| {
             line.start_us <= until_us && line.ended_us.is_none_or(|ended_us| ended_us >= from_us)
         })
+    }
+
+    /// Whether the word was a stop or a "wait" by the first reading of its sound, and the better one is still to come.
+    pub fn is_known_by_its_first(&self, word_us: u64) -> bool {
+        self.known_first_us.contains(&word_us)
     }
 
     /// Whether the model is to be asked what the word was by the first reading of its sound ([`Self::first_judged`]).

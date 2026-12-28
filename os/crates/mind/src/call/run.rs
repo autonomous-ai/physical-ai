@@ -16,7 +16,7 @@ use pai_msgs::{
     ActNow, ActProgress, ActRequest, ActSort, ActStatus, Acting, AgainHad, BodyLease, BodyNow,
     BodyPosture, CallKind, CallOpen, CallPause, CallVerdict, Called, Diagnostic, Finished,
     GateHold, GateSenses, GateStop, HearingHeard, HearingLine, HearingTurn, HearingWord, Level,
-    LineSource, MindHearRequest, NameHeard, ReadAgain, SaidLine, SkillEvent, StopHeard,
+    LineSource, MindHearRequest, NameHeard, OpenedBy, ReadAgain, SaidLine, SkillEvent, StopHeard,
     StopSettled, StopWord, TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState,
     WorldState, WorldView,
 };
@@ -460,6 +460,23 @@ fn as_said(word: &HearingWord) -> HearingLine {
         language: None,
         other_reading: None,
     }
+}
+
+/// What somebody said over the lamp's own words, with a stop word in it, where that is more than a stop: "stop the timer". `saying`
+/// is what the lamp said. None for a stop alone, which ends what it is at and leaves nothing to do.
+fn more_than_a_stop(word: &HearingWord, saying: &str) -> Option<HearingLine> {
+    let theirs = crate::differs::remark(saying, word.words.as_deref()?)?;
+    if super::asked::stop_or_pause(&theirs).is_some() {
+        return None;
+    }
+    let harm = pai_care::said_harm(&theirs);
+    Some(HearingLine {
+        words: Some(theirs),
+        opened: Some(OpenedBy::Person),
+        care: harm,
+        harm,
+        ..as_said(word)
+    })
 }
 
 /// The line `id`, begun at `start_us`, whose last message was lost: over, and nobody can say with which words. As one that
@@ -971,6 +988,15 @@ pub fn serve(
         opens.stamp_monotonic_clock();
         diagnostics.stamp_monotonic_clock();
     }
+    // What is more than a stop, in no line of the ears', and waits for what its stop word was.
+    let mut wishes: Vec<(u64, HearingLine)> = Vec::new();
+    // And what of it is to be told as the line it is (contract 0.550).
+    let mut in_no_line: Vec<HearingLine> = Vec::new();
+    let mut says_line =
+        bus.publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), PUBLISHER)?;
+    if crate::clock::other() {
+        says_line.stamp_monotonic_clock();
+    }
     let mut call = Call::new();
     // When the newest question of a pause that is answered was asked, and whether the model answered it.
     let mut reach = (0, true);
@@ -1371,7 +1397,12 @@ pub fn serve(
                 } => call.first_judged(word_us, answer, clock_now()),
                 Told::Word {
                     word_us, answer, ..
-                } => call.word_judged(word_us, answer, clock_now()),
+                } => {
+                    let wish = wishes.iter().position(|(of, _)| *of == word_us);
+                    let wish = wish.map(|at| wishes.remove(at).1);
+                    in_no_line.extend(wish.filter(|_| matches!(answer, Answer::Asks(_))));
+                    call.word_judged(word_us, answer, clock_now());
+                }
                 Told::Finished {
                     line,
                     until_us,
@@ -1402,18 +1433,30 @@ pub fn serve(
         any |= take(&mut read_words, &mut counts, |message| {
             match message.parse::<HearingWord>() {
                 Ok(word) if word.check().is_ok() => {
+                    // By its first reading it was a stop or a "wait", and that was said.
+                    let stopped = call.is_known_by_its_first(word.word_us);
                     let asks = if word.first {
                         call.first_read(&word)
                     } else {
                         call.word_read(&word, now_us)
                     };
+                    let saying = own.between(word.from_us, word.until_us);
+                    let noticed = call.noticed(word.from_us, word.until_us);
+                    // With a line open in that sound, the line says what they want.
+                    let wish = (saying.as_deref())
+                        .filter(|_| !word.first && !noticed && (asks || stopped))
+                        .and_then(|saying| more_than_a_stop(&word, saying));
+                    if stopped {
+                        in_no_line.extend(wish);
+                    } else {
+                        wishes.extend(wish.map(|line| (word.word_us, line)));
+                    }
                     if asks {
-                        let saying = own.between(word.from_us, word.until_us);
-                        let noticed = call.noticed(word.from_us, word.until_us);
                         let asked = asking.is_some_and(|asking| {
                             asking.ask_word(bus, &word, (saying, noticed), now_us, &questions)
                         });
                         if !asked && !word.first {
+                            wishes.retain(|(of, _)| *of != word.word_us);
                             call.word_judged(word.word_us, Answer::NobodyKnows, now_us);
                         }
                     }
@@ -1692,6 +1735,14 @@ pub fn serve(
         }
         for read in read_early {
             settled.read_again(read, answering);
+        }
+        // After its stop, which ends what was asked before it and not this.
+        for line in in_no_line.drain(..) {
+            eprintln!(
+                "pai-call: {} was more than a stop, and in no line: told as one",
+                line.line
+            );
+            let _ = says_line.publish_json(now_us, &line);
         }
         // After the verdicts, so whoever reads that a word is known has read that it was a stop.
         let settled_now = StopSettled {
