@@ -424,6 +424,7 @@ mod tests {
             text: text.into(),
             until_unix_ms: None,
             secret: false,
+            no_start: false,
             when: None,
         }]
     }
@@ -480,6 +481,7 @@ mod tests {
             text: "say nothing until noon".into(),
             until_unix_ms: Some(500),
             secret: false,
+            no_start: false,
             when: None,
         });
         let all = Remembered {

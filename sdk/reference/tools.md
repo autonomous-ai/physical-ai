@@ -34,13 +34,13 @@ Done by `pai-body`.
 
 For talk and thinking:
 
-Make one or more of your own moves, in order. stand, lower and sit set your height.
+Make one or more of your own moves, in order. sit, lower and stand_tall set your height.
 
 - `moves`: a list of object.
 
 For agent:
 
-Make one or more of your own moves, in order, each with its light. stand, lower and sit set your height; stand is the height a person asked you to have, when one did. The others are the moves status tells with of: moves.
+Make one or more of your own moves, in order, each with its light. sit, lower and stand_tall set your height; stand is the height a person asked you to have, when one did. The others are the moves status tells with of: moves.
 
 - `moves`: a list of object.
 
