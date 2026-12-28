@@ -117,6 +117,10 @@ microphone's sound on `mic2/sleep_audio` then, for `pai-name` alone, and nothing
 same models and bars; at most one of the two comes at a time. It says `name/heard` as ever, and `pai-gate` ends the sleep by one that is
 sure enough and began since. With the slide closed or a person's mute there is no sound on either.
 
+The sound of a name can be in talk that nobody meant for the lamp, and asleep nobody else hears it. So once for each sure hearing
+`pai-name` gives `pai-hear` the 2.03 s its score is made of (`src/witness.rs`, `hearing/its_name`, [0.536](contract/0.536.md)), and
+`pai-hear` says on `hearing/named` whether the name stands in their words. It keeps no more sound than that, and none awake.
+
 ## Its own words
 
 The canceller leaves some of the lamp's voice in the microphone, so a "Hey Lamp" the lamp says itself can reach the

@@ -15,5 +15,6 @@ pub mod stream;
 pub mod talk;
 pub mod turn;
 pub mod whole;
+pub mod witness;
 pub mod word;
 pub mod words;

@@ -4561,6 +4561,12 @@ mod tests {
             ("npu/app server", pai_msgs::NPU_SERVER),
             ("ears/somebody server", pai_msgs::Somebody::SERVER),
             ("hearing/open callers", pai_msgs::HearingOpen::CALLERS),
+            (
+                "hearing/its_name callers",
+                pai_msgs::HearingItsName::CALLERS,
+            ),
+            ("hearing/its_name server", pai_msgs::HearingItsName::SERVER),
+            ("hearing/named writers", pai_msgs::HearingNamed::WRITERS),
         ];
         for (what, writers) in calls {
             assert!(!writers.is_empty(), "{what}");
