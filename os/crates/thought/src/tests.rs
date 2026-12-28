@@ -10435,6 +10435,54 @@ fn new() -> Fresh {
     }
 }
 
+/// Somebody says something to somebody else beside it.
+fn said_between(words: &str) -> Fresh {
+    Fresh {
+        lines: vec![format!("\"{words}\"")],
+        line_ids: vec!["l-9".into()],
+        worded: true,
+        stirred: true,
+        heard: vec![crate::stream::Heard {
+            at_us: 1,
+            line: "l-9".into(),
+            text: words.into(),
+            read: words.into(),
+            to_lamp: Some(false),
+        }],
+        said_to: vec![("l-9".into(), pai_msgs::SaidTo::Person)],
+        ..Fresh::default()
+    }
+}
+
+/// A line that others say to each other lets nothing through that isn't asked for: a job beside a line was taken for that line's, and
+/// went on as an idea of its own once it was known not to be for the lamp (Moves on #13038, 28 Dec). Asked, it may well start one.
+#[tokio::test]
+async fn a_sentence_between_others_starts_no_job_of_its_own() {
+    let starts = "seeing: a desk\nlistening: not for me: about lunch\nactions:\n- task: tell them to drink {\"skill\": \"sip-of-water\"}";
+    for asked in [false, true] {
+        let model = Scripted::new((0..5).map(|_| Turn::says(&[starts])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut jobs = Vec::new();
+        for at in 1..=4 {
+            let fresh = match at {
+                3 => Fresh {
+                    new: asked,
+                    ..said_between("shall we eat")
+                },
+                _ => Fresh::default(),
+            };
+            for out in stream.poll(at * 10_000_000, &awake(), fresh) {
+                if let Out::Step(step, _) = out {
+                    jobs.push(step.actions.iter().any(|act| act.kind == Kind::Task));
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(model.asked()[2].words.contains("shall we eat"));
+        assert_eq!(jobs, [true, false, asked]);
+    }
+}
+
 const THINKS: [&str; 3] = ["note", "web_search", "talk"];
 
 /// It thinks by the clock and is asked what it wants to do once there is something new: at first, and as something came. In between it
@@ -10541,7 +10589,7 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
         ],
         ..awake()
     };
-    let nobody = View {
+    let nobody = || View {
         nobody_here: true,
         ..awake()
     };
@@ -10560,21 +10608,39 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
         moved: vec![1],
         ..Fresh::default()
     };
-    let stirred = Fresh {
+    let says = || said_between("where is the red folder");
+    let face = Fresh {
+        events: vec!["face_came (track-9)".into()],
         stirred: true,
         ..Fresh::default()
+    };
+    let busy = View {
+        world: json!({"room": "busy"}),
+        ..nobody()
     };
     for (what, fresh, view, asked) in [
         ("saw", saw, awake(), true),
         ("due", Fresh::default(), due, true),
         ("its own doing", moved, awake(), false),
+        ("a voice where nobody is", says(), nobody(), true),
         (
-            "somebody speaks in an empty room",
-            stirred.clone(),
-            nobody,
-            true,
+            "the same in a talk that goes on, with nobody at the lamp",
+            says(),
+            busy,
+            false,
         ),
-        ("somebody speaks among people", stirred, awake(), false),
+        (
+            "a sentence between those who are there",
+            says(),
+            awake(),
+            false,
+        ),
+        (
+            "a face that passes, with nobody there",
+            face,
+            nobody(),
+            false,
+        ),
     ] {
         let quiet = || (Fresh::default(), awake());
         let (_, told, _) = restless(&[quiet(), quiet(), (fresh, view)]).await;
