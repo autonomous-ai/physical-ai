@@ -1,0 +1,35 @@
+name: lampOS run, the asks printed
+on:
+  push:
+    branches: ['moves/run-asked*']
+permissions:
+  contents: read
+jobs:
+  asks:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 1fff59e5e92ab6cf187983953e267fa17b04ddd6
+      - name: system packages and Rust
+        run: |
+          sudo timeout -k 10 180 apt-get update >/dev/null
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config clang libclang-dev libasound2-dev >/dev/null
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: the asks
+        working-directory: os
+        env:
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        run: |
+          set -o pipefail
+          cargo test -q --locked -p pai-mind --lib two_skills_asked -- --nocapture > asked.log
+          grep -cE '^(YOURS|WORDS) ' asked.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asked
+          path: os/asked.log
+          retention-days: 7
