@@ -4,21 +4,16 @@
 //!
 //! It is asked only while nobody is there by the world's own word ([`pai_msgs::WorldHere::someone`]): somebody seen, a hand on it, or
 //! one who has just talked with it unseen, as whoever cooks behind it. With them there the model lost remarks that were theirs, and
-//! that they are there is no question. While the eyes can't tell, nobody asks either. A danger is for everybody who may hear it, and
-//! that is a question of its own already.
-use crate::for_me::quoted;
-use crate::guest::{Answer, IN_DANGER};
+//! that they are there is no question. While the eyes can't tell, nobody asks either.
+//!
+//! It is one question, a danger in it. Whether the wish is of a danger, asked by itself beside it, took 10 of 44 remarks to nobody for
+//! one, mostly on the air, and opened the door again that this one shuts (Builder 3).
+use crate::guest::Answer;
 use crate::{Mind, now};
 use serde_json::Value;
 use std::time::Instant;
 
 const IS_FOR: &str = include_str!("is_for.md");
-
-/// Both questions, on their way.
-pub(crate) struct Asked {
-    is_for: Answer,
-    danger: Answer,
-}
 
 /// Who is with it, what was said lately, and `wish`. None where somebody is there, or nobody can say.
 fn told(wish: &str, lately: &str, world: &Value) -> Option<String> {
@@ -48,32 +43,18 @@ impl Mind {
         wish: &str,
         lately: &str,
         world: Option<&Value>,
-    ) -> Option<Asked> {
+    ) -> Option<Answer> {
         let told = told(wish, lately, world?)?;
-        Some(Asked {
-            is_for: self.guest_ask(IS_FOR, told),
-            danger: self.guest_ask(
-                IN_DANGER,
-                format!("The lamp means to say: {}", quoted(wish)),
-            ),
-        })
+        Some(self.guest_ask(IS_FOR, told))
     }
 
-    /// Whether it is said: there is somebody here it is for, or it is a danger. With no answer by `until` it isn't, as nobody
-    /// waits for it.
-    pub(crate) async fn is_for_somebody(asked: Asked, until: Instant) -> bool {
-        let (is_for, danger) = tokio::join!(
-            Self::guest_word(asked.is_for, until),
-            Self::guest_word(asked.danger, until)
-        );
-        let said = [&is_for, &danger]
-            .iter()
-            .any(|word| word.as_deref() == Some("yes"));
-        let word = |word: &Option<String>| word.clone().unwrap_or_else(|| "not known".into());
+    /// Whether it is said. With no answer by `until` it isn't, as nobody waits for it.
+    pub(crate) async fn is_for_somebody(asked: Answer, until: Instant) -> bool {
+        let word = Self::guest_word(asked, until).await;
+        let said = word.as_deref() == Some("yes");
         eprintln!(
-            "pai-mind: nobody is there: somebody here it is for: {}, a danger: {}: its own words are {}",
-            word(&is_for),
-            word(&danger),
+            "pai-mind: nobody is there: somebody here it is for: {}: its own words are {}",
+            word.as_deref().unwrap_or("not known"),
             if said { "allowed" } else { "left unsaid" }
         );
         said

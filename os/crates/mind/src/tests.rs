@@ -25295,13 +25295,12 @@ async fn it_knows_for_a_whole_visit_what_they_answered() {
 }
 
 /// The thinking wishes to say something, and nobody is with it by the world's own word. Whether there is somebody here it is for is
-/// asked by itself, before it is put into words: with no, or no answer, it stays unsaid and isn't worded at all. A danger is said.
+/// asked by itself, before it is put into words: with no, or no answer, it stays unsaid and isn't worded at all.
 /// With somebody there, seen or heard, while the eyes can't tell, or for what somebody wished to be told, nobody asks.
 #[tokio::test]
 async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
     struct ByQuestion {
         is_for: Option<&'static str>,
-        danger: &'static str,
         asked: std::sync::Mutex<Vec<model::Ask>>,
     }
     impl model::Model for ByQuestion {
@@ -25313,8 +25312,6 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             self.asked.lock().unwrap().push(ask);
             let answer = if told.contains("Is there somebody here it is for?") {
                 self.is_for
-            } else if told.contains("something in the room is dangerous") {
-                Some(self.danger)
             } else if told.contains("Answer with one word") {
                 Some("no")
             } else {
@@ -25337,49 +25334,22 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
     let there = json!({"someone": true, "since_us": 1, "heard_us": 1});
     let chosen = json!({"chosen_us": 1});
     let unsaid = Some(moment::quiet::NOBODY);
-    for (what, here, args, is_for, danger, asks, quiet) in [
-        (
-            "nobody",
-            nobody.clone(),
-            &chosen,
-            Some("no"),
-            "no",
-            true,
-            unsaid,
-        ),
+    for (what, here, args, is_for, asks, quiet) in [
+        ("nobody", nobody.clone(), &chosen, Some("no"), true, unsaid),
         (
             "somebody it is for",
             nobody.clone(),
             &chosen,
             Some("Yes."),
-            "no",
             true,
             None,
         ),
-        (
-            "a danger",
-            nobody.clone(),
-            &chosen,
-            Some("no"),
-            "yes",
-            true,
-            None,
-        ),
-        (
-            "no answer",
-            nobody.clone(),
-            &chosen,
-            None,
-            "no",
-            true,
-            unsaid,
-        ),
+        ("no answer", nobody.clone(), &chosen, None, true, unsaid),
         (
             "somebody behind it",
             there,
             &chosen,
             Some("no"),
-            "no",
             false,
             None,
         ),
@@ -25388,7 +25358,6 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             json!(null),
             &chosen,
             Some("no"),
-            "no",
             false,
             None,
         ),
@@ -25397,7 +25366,6 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             nobody.clone(),
             &json!({}),
             Some("no"),
-            "no",
             false,
             None,
         ),
@@ -25406,14 +25374,12 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             nobody.clone(),
             &json!({"chosen_us": 1, "asked": pai_msgs::memory_asked::TakeBack::of(None, 1)}),
             Some("no"),
-            "no",
             false,
             None,
         ),
     ] {
         let model = Arc::new(ByQuestion {
             is_for,
-            danger,
             asked: Default::default(),
         });
         let room = Arc::new(Room::default());
