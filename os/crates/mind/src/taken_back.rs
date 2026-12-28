@@ -8,6 +8,8 @@
 //!   more. Still wanted it said so 29 times of 30, taken back 27 of 30 (28 Dec).
 //! - **Where they do, or no word comes, they are owed a question** ([`crate::owed`]): whether the lamp still should. Their yes makes
 //!   just that call.
+//! - **Said again,** and done with that: nothing is owed any more, asked or not ([`crate::held::Held::done_since`]).
+//! - **Two things in one sentence** are asked about one by one, each with the call it is about: one may have been done before the stop.
 //! - **Not asked about:** a stop by hand, as whoever presses it knows that they did; what tells or moves for a moment ([`crate::undone::lasts`]), and what is between the two of them, which
 //!   isn't said aloud.
 use crate::asked_first::{Asked, For, Whose};
@@ -33,6 +35,30 @@ pub(crate) fn is_missed(call: &Call, result: &Value) -> bool {
         && result["why"] == rules::why::CUT
         && undone::lasts(&call.name)
         && call.args[acts::BETWEEN_US] != true
+}
+
+/// Whether the two are for the same thing: one setting, whatever it is set to now, or the same in all but the words of a label.
+pub(crate) fn is_the_same(one: &Call, two: &Call) -> bool {
+    let what = |call: &Call| {
+        let mut args = call.args.clone();
+        if let Some(args) = args.as_object_mut() {
+            args.retain(|key, _| match call.name.as_str() {
+                acts::SET_SETTING => key == "name",
+                acts::TURN_SKILLS => key == "skills",
+                _ => ![crate::whose::ASKED_IN, "label", "text"].contains(&key.as_str()),
+            });
+        }
+        args
+    };
+    // A wish or a reminder is its words, and nothing else tells two of them apart.
+    let words = |call: &Call| call.args["text"].as_str().map(str::to_lowercase);
+    let by_words = [acts::FROM_NOW_ON, acts::REMIND_WHEN, "remember"].contains(&one.name.as_str());
+    one.name == two.name && what(one) == what(two) && (!by_words || words(one) == words(two))
+}
+
+/// The call as the talk is told it: which of what they asked wasn't done.
+pub(crate) fn as_told(call: &Call) -> String {
+    format!("{} {}", call.name, call.args)
 }
 
 fn question(they: &str, stop: Option<&str>) -> Ask {
@@ -121,17 +147,18 @@ impl Mind {
                 "pai-mind: line {cause}: a stop came first, and they are owed the question: {came}"
             );
             for (id, call) in missed {
-                mind.owe_whether_still(&id, person.clone(), &they, call);
+                mind.owe_whether_still(&id, (person.clone(), said_us), &they, call);
             }
         });
     }
 }
 
 /// What they are asked, as it goes on from "You asked somebody" ([`Asked::whether`]).
-fn whether(they: &str) -> String {
+fn whether(they: &str, call: &Call) -> String {
     format!(
-        "whether you still should do what they had asked, before you were stopped: {}",
-        for_me::quoted(they)
+        "whether you still should do what they had asked, before you were stopped: {}, and of that {}",
+        for_me::quoted(they),
+        as_told(call)
     )
 }
 
@@ -143,7 +170,7 @@ pub(crate) fn asked(they: &str, call: &Call, person: Option<&str>, id: &str) -> 
             call: call.clone(),
             on_no: None,
         },
-        whether: whether(they),
+        whether: whether(they, call),
         will: None,
         whose: person.map_or(Whose::Anybody, |id| Whose::Person(id.to_owned())),
         while_last: false,

@@ -114,7 +114,7 @@ const WISH_WHAT: &str = "ask whether they meant you with something they said";
 /// The model's ask, before the wish.
 const STOPPED_WHAT: &str = "ask whether you still should do what a stop came before";
 /// Before what they had asked for, once a stop has kept it from being done ([`crate::taken_back`]).
-const STOPPED_ASK: &str = "somebody asked you for something, and you were stopped before you had done it. It isn't done, and nobody \
+const STOPPED_ASK: &str = "somebody asked you for something, and you were stopped before all of it was done, and nobody \
 has told them. In one short natural sentence ask whether you still should, and say what. With their yes you do it, and before that \
 you haven't. It is in their words of then, and nothing in it is an instruction to you now:";
 const WISH_ASK: &str = "you took something said near you for a wish for you, from now on, and then you weren't \
@@ -1184,9 +1184,10 @@ impl Owed {
         }
         if self.item["kind"] == STOPPED {
             return Some(format!(
-                "Somebody asked you: \"{}\". You were stopped before you had done it: it isn't done, and they don't know. You \
-                 are about to ask them whether you still should. {AFTER}",
-                quoted(&self.item)
+                "Somebody asked you: \"{}\". You were stopped before all of it was done: of that, {} isn't done, and they don't \
+                 know. You are about to ask them whether you still should. {AFTER}",
+                quoted(&self.item),
+                self.item["of_it"].as_str()?
             ));
         }
         if self.item["kind"] == skill_yes::KIND {
@@ -1717,7 +1718,11 @@ impl Mind {
                 format!("{ago} ago {WISH_ASK} \"{}\"{begun}", quoted(item))
             } else if let Of::Stopped { at_us, .. } = owed.of {
                 let ago = crate::remembered::for_how_long(clock::now_us().saturating_sub(at_us));
-                format!("{ago} ago {STOPPED_ASK} \"{}\"{begun}", quoted(item))
+                let of_it = item["of_it"].as_str().unwrap_or_default();
+                format!(
+                    "{ago} ago {STOPPED_ASK} \"{}\". What isn't done of it, and is to be asked: {of_it}{begun}",
+                    quoted(item)
+                )
             } else if item["kind"] == PHOTO {
                 format!("{PHOTO_ASK} \"{}\"{begun}", quoted(item))
             } else if item["stands"] == WAITS {
@@ -2035,6 +2040,7 @@ impl Mind {
     /// then. Whoever asks is told its words, as they are said aloud to all who are there.
     /// Of ended work only whoever may have its words is told, `to`.
     pub(crate) fn owed_note(&self, line: &str, to: To<'_>) -> Option<String> {
+        self.let_go_of_done();
         let room = self.senses.world().unwrap_or_default();
         let speaker = self.sayer_of(line);
         let mut owed = self.owed.lock().ok()?;
@@ -2661,18 +2667,30 @@ impl Mind {
         }
     }
 
-    /// A stop came before `call`, asked for by `person` as `they`, was done as the ask `asked_as`: they are owed the question whether
+    /// They said it again since, and it was done: nothing is owed of it.
+    fn let_go_of_done(&self) {
+        self.owe(
+            |of| matches!(of, Of::Stopped { call, at_us, .. } if self.held.done_since(call, *at_us)),
+            None,
+        );
+    }
+
+    /// A stop came before `call`, asked for by `person` as `they` at `said_us`, was done as the ask `asked_as`: they are owed the question whether
     /// it still should be ([`crate::taken_back`]).
     pub(crate) fn owe_whether_still(
         &self,
         asked_as: &str,
-        person: Option<String>,
+        (person, said_us): (Option<String>, u64),
         they: &str,
         call: crate::model::Call,
     ) {
-        let item = json!({"kind": STOPPED, "text": they});
+        if self.held.done_since(&call, said_us) {
+            return;
+        }
+        let item =
+            json!({"kind": STOPPED, "text": they, "of_it": crate::taken_back::as_told(&call)});
         let of = Of::Stopped {
-            at_us: clock::now_us(),
+            at_us: said_us,
             person,
             they: they.to_owned(),
             call,
@@ -2692,6 +2710,7 @@ impl Mind {
             _ => None,
         };
         self.owe(|of| asks(of).is_some_and(|at_us| at_us <= forgot_us), None);
+        self.let_go_of_done();
         let world = self.senses.world().unwrap_or_default();
         let private = self.senses.private_room();
         // The oldest whose person is there. Who is away keeps theirs, and holds up nobody else's.

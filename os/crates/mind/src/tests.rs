@@ -28953,7 +28953,7 @@ async fn what_a_stop_came_before_is_asked_about_where_they_still_want_it() {
         if owed {
             let note = note.unwrap();
             assert!(
-                note.contains("\"Stop watching my desk.\"") && note.contains("it isn't done"),
+                note.contains("\"Stop watching my desk.\"") && note.contains("isn't done"),
                 "{note}"
             );
         }
@@ -28965,6 +28965,77 @@ async fn what_a_stop_came_before_is_asked_about_where_they_still_want_it() {
                 "{question}"
             );
         }
+    }
+}
+
+/// They say it again, and it is done with that: nothing is owed of the first, be it said before that was owed or after (Builder 4
+/// on #13038, 28 Dec). Another setting, or one that didn't work, leaves it. Two things of one sentence are owed one by one, each by
+/// its own call.
+#[tokio::test]
+async fn what_was_said_again_and_done_since_is_asked_about_no_more() {
+    let set = |name: &str, value: &str| Call {
+        id: "c1".into(),
+        name: acts::SET_SETTING.into(),
+        args: json!({"name": name, "value": value}),
+    };
+    let off = set("watching_desk", "off");
+    let ana = crate::timers::To::One(Some(ANA));
+    for (since, came, owed) in [
+        (off.clone(), json!({"ok": true, "state": "done"}), false),
+        (off.clone(), json!({"ok": true, "effect": "already"}), false),
+        // They have settled it otherwise by now.
+        (set("watching_desk", "on"), json!({"ok": true}), false),
+        (off.clone(), json!({"ok": false, "why": "cut"}), true),
+        (set("volume", "quieter"), json!({"ok": true}), true),
+    ] {
+        for before in [true, false] {
+            let (mind, ..) = remembering(Vec::new(), Stage::default());
+            let said_us = crate::clock::now_us();
+            let owe = || {
+                let who = (Some(ANA.to_owned()), said_us);
+                mind.owe_whether_still("d-1-a1", who, "Stop watching my desk.", off.clone());
+            };
+            let again = || {
+                std::thread::sleep(Duration::from_millis(2));
+                (mind.held).did(
+                    "l-2",
+                    said_us + 1,
+                    vec![("d-2-a1".into(), since.clone(), came.clone())],
+                );
+            };
+            if before {
+                again();
+                owe();
+            } else {
+                owe();
+                assert!(mind.owed_note("l-1b", ana).is_some());
+                again();
+            }
+            let row = format!("{since:?} {came} before: {before}");
+            assert_eq!(mind.owed_note("l-3", ana).is_some(), owed, "{row}");
+        }
+    }
+    let (mind, ..) = remembering(Vec::new(), Stage::default());
+    let timer = Call {
+        id: "c2".into(),
+        name: "set_timer".into(),
+        args: json!({"seconds": 300}),
+    };
+    for (id, call) in [("d-1-a1", timer), ("d-1-a2", off)] {
+        let who = (Some(ANA.to_owned()), crate::clock::now_us());
+        mind.owe_whether_still(
+            id,
+            who,
+            "Set a timer for five minutes and stop watching my desk.",
+            call,
+        );
+    }
+    let note = mind.owed_note("l-3", ana).unwrap();
+    for part in [
+        "of that, set_timer {\"seconds\":300} isn't done",
+        "of that, set_setting {",
+    ] {
+        assert!(note.contains(part), "{note}");
     }
 }
 
