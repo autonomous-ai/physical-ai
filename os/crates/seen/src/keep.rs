@@ -46,7 +46,9 @@
 //!   for another number, in the same place either. A face the world has no
 //!   number for yet is waited for, unsaid. If the world takes the number
 //!   back from the face it went on for, it was somebody else all along, and
-//!   it is wiped then. The rule by the passing id above
+//!   it is wiped then. Somebody else the world has out of the lamp's reach
+//!   is passed over while a sitting is under way, as if not in view
+//!   ([`crate::watch::Readings::sitting_of`]). The rule by the passing id above
 //!   is what is left while the world says nothing.
 //! - **Timers only.** The keep holds posture's window and the sitting's
 //!   timers (break, drink, eating, desk time and the counts), never a
@@ -554,6 +556,18 @@ impl Seat {
     /// The sitting under way, if one is.
     pub fn sitting(&self) -> Option<&Sitting> {
         self.sitting.as_ref()
+    }
+
+    /// Whose it is, by the world's number for them, if it had one ([`crate::watch::Readings::sitting_of`]).
+    pub fn whose(&self) -> Option<&str> {
+        self.sitting.as_ref()?;
+        self.keep.sitting.whose.as_deref()
+    }
+
+    /// The passing id of the face it was last on.
+    pub fn face(&self) -> Option<&str> {
+        self.sitting.as_ref()?;
+        Some(self.keep.sitting.face.as_ref()?.id.as_str())
     }
 
     pub fn sitting_mut(&mut self) -> Option<&mut Sitting> {

@@ -27,7 +27,7 @@
 //! Nothing here asks the eyes who is known: the public bus topics only.
 use crate::gate::Inputs;
 use pai_msgs::{ExpressionState, Faces, GateSenses, RoomPresence, WorldState};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// How long the gate's word is good after it came: its declared lifespan.
 pub const PRIVACY_LAST_US: u64 = GateSenses::LASTS.as_micros() as u64;
@@ -41,7 +41,7 @@ pub const EXPRESSION_LAST_US: u64 = ExpressionState::LASTS_US;
 /// `world/state`'s declared lifespan.
 pub const WORLD_LAST_US: u64 = WorldState::LASTS.as_micros() as u64;
 
-/// Of `world/state` only whose each face is: nothing else of a person is even read into this program.
+/// Of `world/state` only whose each face is, and whether they are within reach: nothing else of a person is even read into this program.
 #[derive(Clone, Debug, Default, serde::Deserialize)]
 pub struct Numbers {
     #[serde(default)]
@@ -53,6 +53,9 @@ struct Numbered {
     track: String,
     #[serde(default)]
     ids: Vec<String>,
+    /// Within reach of the lamp. A world that doesn't say has nobody passed over.
+    #[serde(default)]
+    near: Option<bool>,
 }
 
 /// The one face in view: its passing id (`f3`, the eyes', gone with the
@@ -130,12 +133,15 @@ pub struct Readings {
     privacy: Option<(Option<bool>, u64)>,
     presence: Option<(Option<bool>, u64)>,
     faces: Option<(Option<usize>, u64)>,
-    /// The one face in view, by its passing id, and its box in the newest
-    /// list; `None` while not exactly one valid face with a non-empty id.
-    alone: Option<(String, [f32; 4])>,
     /// All the faces of the newest list.
     in_view: Vec<Track>,
     whose: Option<(HashMap<String, String>, u64)>,
+    /// The passing ids of those the world has out of the lamp's reach, as of `whose`.
+    out_of_reach: HashSet<String>,
+    /// Whose the sitting under way is, by the world's number ([`Readings::sitting_of`]).
+    sits: Option<String>,
+    /// The passing id of the face it was last on.
+    sits_face: Option<String>,
     asleep: Option<(Option<bool>, u64)>,
     /// `room/presence` held 20 s, as the gate read it before the eyes could
     /// see the room empty (`pai_msgs::HeldPresence`).
@@ -172,23 +178,56 @@ impl Readings {
             edges: [face.xmin, face.ymin, face.xmax, face.ymax],
         };
         self.in_view = faces.faces.iter().map(track).collect();
-        self.alone = match (count, faces.faces.first()) {
-            // An empty id is no one face's: it would match another.
-            (Some(1), Some(face)) if !face.id.is_empty() => Some((
-                face.id.clone(),
-                [face.xmin, face.ymin, face.xmax, face.ymax],
-            )),
-            _ => None,
-        };
     }
 
     /// Whose each face is, by the world.
     pub fn numbers(&mut self, world: Numbers, now_us: u64) {
+        self.out_of_reach = (world.people.iter())
+            .filter(|one| one.near == Some(false))
+            .flat_map(|one| one.ids.iter().cloned())
+            .collect();
         let ids = |one: Numbered| {
             let track = one.track;
             one.ids.into_iter().map(move |id| (id, track.clone()))
         };
         self.whose = Some((world.people.into_iter().flat_map(ids).collect(), now_us));
+    }
+
+    /// Whose the sitting under way is ([`crate::keep::Seat::whose`]). Whoever else is out of the lamp's reach is passed over from here on, as if
+    /// not in view: somebody at the back of the room takes nobody's place, and what they do is not the sitter's.
+    /// Never the very `face` that sits there: the eyes may know them only a moment later, and the world gives them another number then.
+    pub fn sitting_of(&mut self, whose: Option<&str>, face: Option<&str>) {
+        self.sits = whose.map(str::to_owned);
+        self.sits_face = face.map(str::to_owned);
+    }
+
+    fn numbered(&self, now_us: u64) -> Option<&HashMap<String, String>> {
+        (self.whose.as_ref())
+            .filter(|(_, at)| now_us >= *at && now_us - at <= WORLD_LAST_US)
+            .map(|(whose, _)| whose)
+    }
+
+    /// The faces of the newest list, without those passed over ([`Readings::sitting_of`]).
+    fn at_the_lamp(&self, now_us: u64) -> Vec<Track> {
+        let whose = self.numbered(now_us);
+        let passed_over = |face: &&Track| {
+            let number = whose.and_then(|whose| whose.get(&face.id));
+            self.sits.is_some()
+                && self.sits_face.as_ref() != Some(&face.id)
+                && number.is_some_and(|number| Some(number) != self.sits.as_ref())
+                && self.out_of_reach.contains(&face.id)
+        };
+        (self.in_view.iter())
+            .filter(|face| !passed_over(face))
+            .cloned()
+            .collect()
+    }
+
+    /// How many they are, while the newest list is fresh and valid.
+    fn count(&self, now_us: u64) -> Option<usize> {
+        fresh(self.faces, FACES_LAST_US, now_us)
+            .flatten()
+            .map(|_| self.at_the_lamp(now_us).len())
     }
 
     /// Expression's state: asleep or not, when valid and enabled; an
@@ -201,22 +240,15 @@ impl Readings {
     /// The one face in view, for the keep ([`crate::keep`]): its passing id
     /// and box while the newest list is fresh and has exactly one face.
     pub fn on_track(&self, now_us: u64) -> OnTrack {
-        let one = fresh(self.faces, FACES_LAST_US, now_us).flatten() == Some(1);
-        let track = self
-            .alone
-            .as_ref()
-            .filter(|_| one)
-            .map(|(id, edges)| Track {
-                id: id.clone(),
-                edges: *edges,
-            });
-        let world = (self.whose.as_ref())
-            .filter(|(_, at)| now_us >= *at && now_us - at <= WORLD_LAST_US)
-            .map(|(whose, _)| whose.clone());
+        let in_view = self.at_the_lamp(now_us);
+        // An empty id is no one face's: it would match another.
+        let track = (in_view.first())
+            .filter(|face| self.count(now_us) == Some(1) && !face.id.is_empty())
+            .cloned();
         OnTrack {
             track,
-            in_view: self.in_view.clone(),
-            whose: world,
+            in_view,
+            whose: self.numbered(now_us).cloned(),
         }
     }
 
@@ -228,7 +260,7 @@ impl Readings {
             said_on,
             privacy_open: fresh(self.privacy, PRIVACY_LAST_US, now_us).flatten(),
             someone: fresh(self.presence, PRESENCE_LAST_US, now_us).flatten(),
-            faces: fresh(self.faces, FACES_LAST_US, now_us).flatten(),
+            faces: self.count(now_us),
             asleep: fresh(self.asleep, EXPRESSION_LAST_US, now_us).flatten(),
         }
     }
