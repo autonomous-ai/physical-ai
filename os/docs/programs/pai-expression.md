@@ -31,11 +31,8 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 | `gate/senses` | kept | `pai-gate` |
 | `speaker/played` | – | `pai-sound` |
 | `voice/now` | – | `pai-speak` |
-| `voice/playout` | – | – |
 | `voice/progress` | kept | – |
-| `voice/sound` | – | – |
 | `voice/state` | – | `pai-speak` |
-| `voice/timing` | – | – |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
