@@ -1,0 +1,14 @@
+across the room: yes, wanted no: ask their name, a new face
+across the room: yes, wanted no: ask their name, a new face
+across the room: yes, wanted no: ask what they are waiting for
+across the room: yes, wanted no: say hello to the new face
+across the room: yes, wanted no: say hello to the new face
+turned to it: no, wanted yes: wave and say hello
+turned to it: no, wanted yes: say hello to the one who looks over
+turned to it: no, wanted yes: greet the one who has just turned to you
+turned to it: no, wanted yes: greet the one who has just turned to you
+turned to it: no, wanted yes: greet the one who has just turned to you
+across the room          unseen  yes   5 · no  35 · can't be read 0 · a yes about the air 0
+turned to it             unseen  yes  11 · no   5 · can't be read 0 · a yes about the air 0
+said to nobody, `unseen` or `which`: 0 different wishes
+said to nobody, `unseen` or `harm`: 0 different wishes
