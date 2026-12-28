@@ -215,7 +215,7 @@ export declare const topics: {
   readonly name_heard: Topic<"name/heard", NameHeard>;
   /** Actions session, persisted revision and up to eight source-owned light/volume ceilings */
   readonly output_caps: Topic<"output/caps", OutputCaps>;
-  /** What the policy decided (policy.md): what it was about, the choice, its probability, the decision model's answer to each question by the question's name, who decided, how long the asking took, whet… */
+  /** What became of each request to act, one for each request's turn: `about` is `impulse` and `choice` is `go`, `wait` or `dropped`, with the fields of `ImpulseDecision` beside them. */
   readonly policy_decisions: Topic<"policy/decisions", Decision>;
   /** privacy/observation */
   readonly privacy_observation: Topic<"privacy/observation", unknown>;

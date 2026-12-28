@@ -3,7 +3,8 @@
 //! The old voice also writes the two topics itself, piece by piece, before anybody
 //! can know whether a line is marked: on a lamp those never pass. On the virtual
 //! lamp they do, for nobody is heard there, and the old voice's lines beside them
-//! are left alone, so nothing is told twice. `voice/line` itself passes through here.
+//! are left alone, so nothing is told twice. `voice/line` itself passes through here, with
+//! the request's number put in ([`numbered`]).
 //!
 //! Only what was in the old topics is made: the words, that they are whole, and
 //! the request, the old voice's own number or one made from the heard line's id, on
@@ -190,11 +191,34 @@ fn said(line: &SaidLine) -> Option<Value> {
     }
     let mut said = json!({"text": line.text, "finished": true});
     // The old voice's number, else one of the line's.
-    let answers = line.answers.as_deref().map(request);
-    if let Some(request) = line.request.or(answers) {
-        said["request"] = request.into();
+    if let Some(number) = answered(line) {
+        said["request"] = number.into();
     }
     Some(said)
+}
+
+/// The number of the request `line` answers, if it answers one: its own, else the heard line's.
+fn answered(line: &SaidLine) -> Option<u64> {
+    line.request.or(line.answers.as_deref().map(request))
+}
+
+/// `message`, one of `voice/line`'s, with the number of the request it answers, as `voice/said` has it:
+/// what speaks names the heard line alone.
+fn numbered(mut message: Message) -> Message {
+    let line = message.parse::<SaidLine>().ok();
+    let number = line
+        .filter(|line| line.request.is_none())
+        .as_ref()
+        .and_then(answered);
+    if let Some(number) = number
+        && let Ok(Value::Object(mut line)) = message.json()
+    {
+        line.insert("request".to_owned(), number.into());
+        if let Ok(payload) = serde_json::to_vec(&line) {
+            message.payload = payload;
+        }
+    }
+    message
 }
 
 /// `message` as the old `topic` has it, saying `words`.
@@ -802,7 +826,8 @@ impl Talk {
         let lines = self.topic == SaidLine::TOPIC;
         told.extend(
             own.into_iter()
-                .filter(|message| !self.by_lines && (!lines || passes(&marks, message))),
+                .filter(|message| !self.by_lines && (!lines || passes(&marks, message)))
+                .map(|message| if lines { numbered(message) } else { message }),
         );
         for message in speaking.into_iter().flatten() {
             if (self.by_lines || message.header.source == "speak")
@@ -1030,6 +1055,33 @@ mod tests {
         }
         let care = says("voice", json!({"text": "", "own": "care"}));
         assert_eq!(run(SaidLine::TOPIC, "to", &[care]), [] as [Value; 0]);
+    }
+
+    #[test]
+    fn a_line_has_the_number_of_the_request_it_answers() {
+        let parts = [
+            hears(json!({})),
+            says("speak", json!({"answers": "l1", "cut": true, "later": 1})),
+            says("speak", json!({"answers": "l1", "request": 7})),
+            says(
+                "speak",
+                json!({"by": "skill", "source": "exact", "app": "tea"}),
+            ),
+        ];
+        let all = run(SaidLine::TOPIC, "nr", &parts);
+        // Its question on `voice/heard`, and the answer on `voice/said`, have the same.
+        assert_eq!(all[0]["request"], words("")["request"]);
+        assert_eq!(
+            all[0]["request"],
+            run(SAID, "nq", &parts[..2])[0]["request"]
+        );
+        // What else it carries stays, also what this bridge doesn't know.
+        assert_eq!(
+            (&all[0]["cut"], &all[0]["later"]),
+            (&json!(true), &json!(1))
+        );
+        assert_eq!(all[1]["request"], 7);
+        assert_eq!(all[2].get("request"), None, "it answers nobody");
     }
 
     #[test]
