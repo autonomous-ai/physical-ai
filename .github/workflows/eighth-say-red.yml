@@ -14,4 +14,5 @@ jobs:
       - run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev pkg-config >/dev/null
           rustup toolchain install 1.96.0 --profile minimal -c clippy
-          cd os && cargo +1.96.0 test --locked -p pai-bridge --test bridge 2>&1 | tail -60
+          cd os && cargo +1.96.0 test --locked -p lamp-bridge --test bridge 2>&1 | grep -E "test result|FAILED|panicked|^error|left:|right:"
+          test ${PIPESTATUS[0]} = 0
