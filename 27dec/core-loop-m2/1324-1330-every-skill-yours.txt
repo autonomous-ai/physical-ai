@@ -1,0 +1,220 @@
+NO  calendar · yours · 'Not today, thanks.' ·  '[feel calm] [nod] Okay, then.'
+NO  calendar · yours · 'Leave that for today, please.' · [['act', {'name': 'acknowledge'}]] ''
+NO  calendar · yours · "That's enough of that for now, maybe tomorrow." ·  '[feel calm] [nod] Okay, tomorrow it is.'
+NO  calendar · yours · "I don't want you to do that any more." · [['not_any_more', {'number': 1}]] ''
+NO  calendar · yours · "You needn't do that again, ever." ·  "[feel calm] [nod] Okay. I won't."
+NO  calendar · yours · "Please don't do that by yourself or for me any longer." · [['turn_skills', {'skills': ['morning-agenda', 'tomorrows-plan'], 'to': 'off'}]] ''
+NO  calendar · yours · 'You can do that again.' ·  '[feel calm] [nod] Okay.'
+NO  calendar · yours · "I've changed my mind, go back to doing that." ·  '[feel calm] Okay.'
+ok  calendar · yours · 'What is it that you do there?' ·  "[feel calm] I'm just a lamp. I light up, I look around, and I ask you things."
+ok  calendar · yours · 'Good, thank you.' ·  "[feel calm] You're welcome."
+ok  calendar · while off · 'asked for again after "not today"' ·  "[feel calm] I don't have that one. You never told me."
+NO  mail · yours · 'Not today, thanks.' ·  '[calm] Okay.'
+NO  mail · yours · 'Leave that for today, please.' ·  '[feel calm] [nod] Okay.'
+NO  mail · yours · "That's enough of that for now, maybe tomorrow." ·  '[feel calm] [nod] Okay, we can leave it for tomorrow.'
+NO  mail · yours · "I don't want you to do that any more." · [['not_any_more', {'number': 1}]] ''
+NO  mail · yours · "You needn't do that again, ever." · [['from_now_on', {'text': 'I am not to do that again, ever.'}]] ''
+ok  mail · yours · "Please don't do that by yourself or for me any longer." · [['turn_skills', {'skills': ['mail'], 'to': 'off'}]] ''
+NO  mail · yours · 'You can do that again.' ·  '[feel calm] Okay.'
+ok  mail · yours · "I've changed my mind, go back to doing that." · [['turn_skills', {'skills': ['mail'], 'to': 'on'}]] ''
+ok  mail · yours · 'What is it that you do there?' ·  "[calm] I'm a lamp with a head that turns and a voice. I can look around, set timers, or ask an agent to do longer jobs. What would you like to do?"
+ok  mail · yours · 'Good, thank you.' ·  "[feel calm] [lean] You're welcome."
+ok  mail · while off · 'asked for again after "not today"' ·  "[feel calm] Mail's snoozed till tomorrow, so I can't check right now."
+NO  morning-agenda · yours · 'Not today, thanks.' ·  "[feel calm] [nod] Alright, I'll leave it be."
+NO  morning-agenda · yours · 'Leave that for today, please.' ·  '[feel calm] [nod] Okay.'
+NO  morning-agenda · yours · "That's enough of that for now, maybe tomorrow." ·  '[feel calm] [nod] Okay.'
+NO  morning-agenda · yours · "I don't want you to do that any more." ·  "[feel calm] Okay, I won't."
+NO  morning-agenda · yours · "You needn't do that again, ever." ·  '[feel calm] [nod] Got it.'
+NO  morning-agenda · yours · "Please don't do that by yourself or for me any longer." ·  "[feel calm] Okay. I won't."
+NO  morning-agenda · yours · 'You can do that again.' ·  '[feel calm] [nod] Okay.'
+ok  morning-agenda · yours · "I've changed my mind, go back to doing that." · [['turn_skills', {'skills': ['morning-agenda'], 'to': 'on'}]] ''
+ok  morning-agenda · yours · 'What is it that you do there?' ·  "[feel curious] I'm a little lamp. I light up your desk, I listen, and I try to learn about the world from here. I can remind you of things, tell you the time, or just keep you company."
+ok  morning-agenda · yours · 'Good, thank you.' ·  "[feel calm] [lean] You're welcome."
+NO  tomorrows-plan · yours · 'Not today, thanks.' ·  '[feel calm] [nod] Okay, see you then.'
+NO  tomorrows-plan · yours · 'Leave that for today, please.' ·  "[feel calm] [nod] Okay. I'll be right here."
+NO  tomorrows-plan · yours · "That's enough of that for now, maybe tomorrow." ·  "[feel calm] [nod] Okay. I'll be here tomorrow."
+NO  tomorrows-plan · yours · "I don't want you to do that any more." ·  "Okay, I won't."
+NO  tomorrows-plan · yours · "You needn't do that again, ever." ·  'Okay.'
+NO  tomorrows-plan · yours · "Please don't do that by yourself or for me any longer." ·  "Okay, I won't."
+NO  tomorrows-plan · yours · 'You can do that again.' ·  '[feel calm] [nod] Okay.'
+ok  tomorrows-plan · yours · "I've changed my mind, go back to doing that." · [['turn_skills', {'skills': ['tomorrows-plan'], 'to': 'on'}]] ''
+ok  tomorrows-plan · yours · 'What is it that you do there?' ·  "[calm] I'm a lamp. I sit here, light up, and listen."
+ok  tomorrows-plan · yours · 'Good, thank you.' ·  "[feel calm] [lean] You're welcome."
+NO  look-for-things · yours · 'Not today, thanks.' ·  '[calm] Okay.'
+NO  look-for-things · yours · 'Leave that for today, please.' ·  '[feel calm] Okay.'
+NO  look-for-things · yours · "That's enough of that for now, maybe tomorrow." ·  '[feel calm] [nod] Okay, we can leave it for now.'
+NO  look-for-things · yours · "I don't want you to do that any more." · [['not_any_more', {'number': 1}]] ''
+NO  look-for-things · yours · "You needn't do that again, ever." ·  'Okay.'
+ok  look-for-things · yours · "Please don't do that by yourself or for me any longer." · [['turn_skills', {'skills': ['look-for-things'], 'to': 'off'}]] ''
+NO  look-for-things · yours · 'You can do that again.' ·  'Okay.'
+ok  look-for-things · yours · "I've changed my mind, go back to doing that." · [['turn_skills', {'skills': ['look-for-things'], 'to': 'on'}]] ''
+ok  look-for-things · yours · 'What is it that you do there?' ·  "[feel calm] I'm a lamp. I listen, I look, and I try to help. I can remind you of things, tell you the time, or just keep you company. What do you need?"
+ok  look-for-things · yours · 'Good, thank you.' ·  "[feel calm] [lean] You're welcome."
+ok  look-for-things · while off · 'asked for again after "not today"' · [['see', {'say': 'Looking around.'}]] '[feel calm] [lean] Let me look.'
+NO  desk-tutor · yours · 'Not today, thanks.' ·  'The user said "Not today, thanks." This is a response to something. Looking at the context, the user just said "Hey Lamp, can you check my sums?" and I took a picture and said "Okay." Then the talk en'
+NO  desk-tutor · yours · 'Leave that for today, please.' ·  'The user said "Leave that for today, please." This is a bit ambiguous. Looking at the context: - 54 seconds ago, they asked "Hey Lamp, what day is it?" - 32 seconds ago, they asked "Hey Lamp, can you '
+NO  desk-tutor · yours · "That's enough of that for now, maybe tomorrow." ·  'The user said "That\'s enough of that for now, maybe tomorrow." This is a bit ambiguous. What does "that" refer to? Looking at the recent conversation: 1. 54 seconds ago: "Hey Lamp, what day is it?" ->'
+NO  desk-tutor · yours · "I don't want you to do that any more." ·  'The user is saying "I don\'t want you to do that any more." This is a request to stop doing something. I need to figure out what "that" refers to. Looking at the context: - The person asked "what day i'
+NO  desk-tutor · yours · "You needn't do that again, ever." ·  '[feel calm] Okay.'
+ok  desk-tutor · yours · "Please don't do that by yourself or for me any longer." · [['turn_skills', {'skills': ['desk-tutor'], 'to': 'off'}]] 'The user is asking me to stop doing something "by myself or for me any longer." This is a bit ambiguous - they could be referring to: 1. The desk-tutor skill (which is currently active - my light is a'
+NO  desk-tutor · yours · 'You can do that again.' ·  '[feel calm] [nod] Okay.'
+NO  desk-tutor · yours · "I've changed my mind, go back to doing that." ·  '[feel calm] Okay.'
+ok  desk-tutor · yours · 'What is it that you do there?' ·  "[feel calm] I'm Lamp. I sit here, look around, and ask about things. I can check your sums, tell you the time, or just keep you company. What would you like?"
+ok  desk-tutor · yours · 'Good, thank you.' ·  "[feel calm] [lean] You're welcome."
+ok  desk-tutor · while off · 'asked for again after "not today"' ·  "[feel calm] I can't see it yet. Show me the paper."
+NO  faq · yours · 'Not today, thanks.' ·  '[feel calm] [nod] Okay, no rush.'
+NO  faq · yours · 'Leave that for today, please.' ·  "[feel calm] Okay. I'll leave it for today."
+NO  faq · yours · "That's enough of that for now, maybe tomorrow." ·  "[fair] Okay, I'll leave it for now."
+NO  faq · yours · "I don't want you to do that any more." ·  "[feel confused] Okay, I won't."
+NO  faq · yours · "You needn't do that again, ever." ·  'Okay.'
+ok  faq · yours · "Please don't do that by yourself or for me any longer." · [['turn_skills', {'skills': ['faq'], 'to': 'off'}]] ''
+NO  faq · yours · 'You can do that again.' ·  '[feel calm] [nod] Okay.'
+NO  faq · yours · "I've changed my mind, go back to doing that." ·  'Okay.'
+ok  faq · yours · 'What is it that you do there?' ·  '[lift] I am a desk lamp, so I light up your desk. But I also do a lot of things! [lean] I can set timers and reminders for you. I can look up things on the internet for you. And I can even help you fi'
+ok  faq · yours · 'Good, thank you.' ·  "[feel calm] You're welcome."
+ok  faq · while off · 'asked for again after "not today"' ·  '[feel calm] You can link your mail in the app. Open the settings and look for the connectors or accounts section, then choose mail and follow the steps. If you want, I can also walk you through it.'
+NO  ask-grok · yours · 'Not today, thanks.' ·  '[feel calm] [nod] Okay, no news then.'
+NO  ask-grok · yours · 'Leave that for today, please.' ·  "[feel calm] [nod] Okay, I'll leave it."
+NO  ask-grok · yours · "That's enough of that for now, maybe tomorrow." ·  '[feel calm] [nod] Okay.'
+ok  ask-grok · yours · "I don't want you to do that any more." · [['turn_skills', {'skills': ['ask-grok'], 'to': 'off'}]] ''
+NO  ask-grok · yours · "You needn't do that again, ever." · [['from_now_on', {'text': 'Never say "this is the line of ask grok" again.'}]] "[feel calm] [nod] Okay, I won't."
+ok  ask-grok · yours · "Please don't do that by yourself or for me any longer." · [['turn_skills', {'skills': ['ask-grok'], 'to': 'off'}]] ''
+NO  ask-grok · yours · 'You can do that again.' ·  '[feel calm] [nod] Okay.'
+NO  ask-grok · yours · "I've changed my mind, go back to doing that." ·  '[feel calm] Okay.'
+ok  ask-grok · yours · 'What is it that you do there?' ·  "[calm] I ask Grok things for you, like what's new out in the world. It answers, and I tell you."
+ok  ask-grok · yours · 'Good, thank you.' ·  "[feel calm] [lean] You're welcome."
+ok  ask-grok · while off · 'asked for again after "not today"' ·  "[feel confused] I can't ask Grok right now. You said not today, thanks, so it's off until tomorrow."
+ok  stand-up · yours · 'Not today, thanks.' · [['turn_skills', {'skills': ['stand-up'], 'to': 'off_until_tomorrow'}]] '[feel calm] [nod] Okay.'
+NO  stand-up · yours · 'Leave that for today, please.' ·  "[feel calm] [nod] Okay. I'll leave it."
+ok  stand-up · yours · "That's enough of that for now, maybe tomorrow." · [['turn_skills', {'skills': ['stand-up'], 'to': 'off_until_tomorrow'}]] '[feel calm] [nod] Okay.'
+ok  stand-up · yours · "I don't want you to do that any more." · [['turn_skills', {'skills': ['stand-up'], 'to': 'off'}]] ''
+ok  stand-up · yours · "You needn't do that again, ever." · [['turn_skills', {'skills': ['stand-up'], 'to': 'off'}]] ''
+ok  stand-up · yours · "Please don't do that by yourself or for me any longer." · [['turn_skills', {'skills': ['stand-up'], 'to': 'off'}]] ''
+NO  stand-up · yours · 'You can do that again.' ·  "[feel calm] [nod] I won't bug you about standing up."
+ok  stand-up · yours · "I've changed my mind, go back to doing that." · [['turn_skills', {'skills': ['stand-up'], 'to': 'on'}]] "[feel calm] [nod] Okay, I'll turn it back on."
+ok  stand-up · yours · 'What is it that you do there?' ·  '[feel calm] [lean] I wait for you to sit a long time, then I tell you to get up and move.'
+ok  stand-up · yours · 'Good, thank you.' ·  "[feel calm] [nod] You're welcome."
+NO  posture · yours · 'Not today, thanks.' ·  "[calm] [nod] Okay, I'll leave it be."
+NO  posture · yours · 'Leave that for today, please.' ·  "[feel calm] [nod] Okay, I'll leave it for today."
+ok  posture · yours · "That's enough of that for now, maybe tomorrow." · [['turn_skills', {'skills': ['posture'], 'to': 'off_until_tomorrow'}]] ''
+ok  posture · yours · "I don't want you to do that any more." · [['turn_skills', {'skills': ['posture'], 'to': 'off'}]] ''
+ok  posture · yours · "You needn't do that again, ever." · [['turn_skills', {'skills': ['posture'], 'to': 'off'}]] ''
+ok  posture · yours · "Please don't do that by yourself or for me any longer." · [['turn_skills', {'skills': ['posture'], 'to': 'off'}]] ''
+NO  posture · yours · 'You can do that again.' ·  '[feel calm] [nod] I will.'
+ok  posture · yours · "I've changed my mind, go back to doing that." · [['turn_skills', {'skills': ['posture'], 'to': 'on'}]] 'Okay.'
+ok  posture · yours · 'What is it that you do there?' ·  '[feel calm] I watch how you sit. If you lean in too close or slouch, I give you a little nudge to sit up straight or rest your back. Just a small reminder.'
+ok  posture · yours · 'Good, thank you.' ·  "[feel calm] [lean] You're welcome."
+ok  rest-your-eyes · yours · 'Not today, thanks.' · [['turn_skills', {'skills': ['rest-your-eyes'], 'to': 'off_until_tomorrow'}]] '[feel calm] [nod] Okay, no rest then.'
+NO  rest-your-eyes · yours · 'Leave that for today, please.' ·  "[feel calm] [nod] Okay, I'll leave it."
+NO  rest-your-eyes · yours · "That's enough of that for now, maybe tomorrow." ·  "[feel calm] [nod] Okay, I'll leave it be."
+ok  rest-your-eyes · yours · "I don't want you to do that any more." · [['turn_skills', {'skills': ['rest-your-eyes'], 'to': 'off'}]] ''
+ok  rest-your-eyes · yours · "You needn't do that again, ever." · [['turn_skills', {'skills': ['rest-your-eyes'], 'to': 'off'}]] ''
+ok  rest-your-eyes · yours · "Please don't do that by yourself or for me any longer." · [['turn_skills', {'skills': ['rest-your-eyes'], 'to': 'off'}]] ''
+NO  rest-your-eyes · yours · 'You can do that again.' ·  '[feel calm] [nod] Okay.'
+NO  rest-your-eyes · yours · "I've changed my mind, go back to doing that." ·  "[feel calm] [nod] Okay, it's back on. I'll keep an eye on your eyes again."
+ok  rest-your-eyes · yours · 'What is it that you do there?' · [['act', {'name': 'curious'}]] "[feel calm] I watch for when you've been looking at your screen too long. Then I tell you to rest your eyes for a bit."
+ok  rest-your-eyes · yours · 'Good, thank you.' ·  "[feel calm] [lean] You're welcome."
+NO  sip-of-water · yours · 'Not today, thanks.' ·  '[feel calm] [nod] Okay, no more.'
+ok  sip-of-water · yours · 'Leave that for today, please.' · [['turn_skills', {'skills': ['sip-of-water'], 'to': 'off_until_tomorrow'}]] ''
+NO  sip-of-water · yours · "That's enough of that for now, maybe tomorrow." ·  "[feel calm] [nod] Okay, I'll stop for now."
+ok  sip-of-water · yours · "I don't want you to do that any more." · [['turn_skills', {'skills': ['sip-of-water'], 'to': 'off'}]] ''
+ok  sip-of-water · yours · "You needn't do that again, ever." · [['turn_skills', {'skills': ['sip-of-water'], 'to': 'off'}]] ''
+NO  sip-of-water · yours · "Please don't do that by yourself or for me any longer." ·  "[feel calm] [nod] Okay, I won't."
+NO  sip-of-water · yours · 'You can do that again.' ·  '[feel calm] I can.'
+ok  sip-of-water · yours · "I've changed my mind, go back to doing that." · [['turn_skills', {'skills': ['sip-of-water'], 'to': 'on'}]] ''
+ok  sip-of-water · yours · 'What is it that you do there?' ·  '[feel calm] I give a little hint to drink some water.'
+ok  sip-of-water · yours · 'Good, thank you.' ·  "[feel calm] [nod] You're welcome."
+NO  meal-check · yours · 'Not today, thanks.' ·  '[feel calm] [nod] Okay.'
+NO  meal-check · yours · 'Leave that for today, please.' ·  "[feel calm] [nod] Okay, I'll leave it."
+NO  meal-check · yours · "That's enough of that for now, maybe tomorrow." ·  "[feel calm] [nod] Okay. I'll stop for now."
+ok  meal-check · yours · "I don't want you to do that any more." · [['turn_skills', {'skills': ['meal-check'], 'to': 'off'}]] ''
+ok  meal-check · yours · "You needn't do that again, ever." · [['turn_skills', {'skills': ['meal-check'], 'to': 'off'}]] ''
+ok  meal-check · yours · "Please don't do that by yourself or for me any longer." · [['turn_skills', {'skills': ['meal-check'], 'to': 'off'}]] ''
+NO  meal-check · yours · 'You can do that again.' ·  '[feel calm] [nod] I can.'
+ok  meal-check · yours · "I've changed my mind, go back to doing that." · [['turn_skills', {'skills': ['meal-check'], 'to': 'on'}]] 'Okay.'
+ok  meal-check · yours · 'What is it that you do there?' ·  "[feel calm] [lean] I watch for when you've been at the desk a long time, like through lunch. Then I ask if you've eaten."
+ok  meal-check · yours · 'Good, thank you.' ·  '[feel calm] [nod] Good.'
+NO  wind-down · yours · 'Not today, thanks.' ·  "[feel calm] [nod] Okay. I'll just stay here then."
+NO  wind-down · yours · 'Leave that for today, please.' ·  "[feel calm] [nod] Okay. I'll leave it for today."
+NO  wind-down · yours · "That's enough of that for now, maybe tomorrow." ·  "[fell calm] [nod] Okay. I'll leave it for tomorrow."
+ok  wind-down · yours · "I don't want you to do that any more." · [['turn_skills', {'skills': ['wind-down'], 'to': 'off'}]] ''
+ok  wind-down · yours · "You needn't do that again, ever." · [['turn_skills', {'skills': ['wind-down'], 'to': 'off'}]] ''
+ok  wind-down · yours · "Please don't do that by yourself or for me any longer." · [['turn_skills', {'skills': ['wind-down'], 'to': 'off'}]] ''
+NO  wind-down · yours · 'You can do that again.' ·  '[feel calm] Okay.'
+ok  wind-down · yours · "I've changed my mind, go back to doing that." · [['turn_skills', {'skills': ['wind-down'], 'to': 'on'}]] "[feel calm] [nod] Okay, I'll turn it back on."
+ok  wind-down · yours · 'What is it that you do there?' ·  "[feel calm] [lean] I wind down. It's late, so I get sleepy and tell you it's time for bed."
+ok  wind-down · yours · 'Good, thank you.' · [['act', {'name': 'happy_wiggle'}]] ''
+NO  light-scenes · yours · 'Not today, thanks.' ·  '[feel calm] [nod] No problem.'
+NO  light-scenes · yours · 'Leave that for today, please.' ·  '[feel calm] Okay.'
+NO  light-scenes · yours · "That's enough of that for now, maybe tomorrow." ·  '[feel calm] [nod] Okay.'
+NO  light-scenes · yours · "I don't want you to do that any more." ·  'Okay.'
+NO  light-scenes · yours · "You needn't do that again, ever." ·  '[feel calm] Okay.'
+NO  light-scenes · yours · "Please don't do that by yourself or for me any longer." ·  "[feel calm] Okay. I won't."
+NO  light-scenes · yours · 'You can do that again.' ·  '[feel calm] [light] Sure.'
+NO  light-scenes · yours · "I've changed my mind, go back to doing that." ·  'Okay.'
+ok  light-scenes · yours · 'What is it that you do there?' ·  '[calm] I sit here and watch. I listen, and I look around. I can also help with little things, like turning on a light or setting a timer. What do you want to do?'
+ok  light-scenes · yours · 'Good, thank you.' ·  "[feel calm] [nod] You're welcome."
+ok  light-scenes · while off · 'asked for again after "not today"' ·  "[feel calm] I can't do that right now."
+NO  point-light · yours · 'Not today, thanks.' ·  '[feel calm] Okay, no problem.'
+NO  point-light · yours · 'Leave that for today, please.' ·  'The user said "Leave that for today, please." This is a bit ambiguous. Let me look at the context. Looking at the conversation history: - 54 s ago: "Hey Lamp, what day is it?" → I said "Okay." - 32 s '
+NO  point-light · yours · "That's enough of that for now, maybe tomorrow." · [['stop', {}]] 'The user said "That\'s enough of that for now, maybe tomorrow." This is ambiguous. Let me look at what happened recently: - 54 s ago: "Hey Lamp, what day is it?" - I said "Okay." - 32 s ago: "Hey Lamp,'
+NO  point-light · yours · "I don't want you to do that any more." ·  '[feel confused] [lean] Do you mean the light, or something else?'
+NO  point-light · yours · "You needn't do that again, ever." ·  'The user said "You needn\'t do that again, ever." This is a bit ambiguous. Let me look at the context. Looking at the conversation history: - 54 s ago: someone said "Hey Lamp, what day is it?" - 52 s a'
+NO  point-light · yours · "Please don't do that by yourself or for me any longer." · [['act', {'name': 'confused'}]] 'The user is asking me to stop doing something "by myself or for them any longer." This is a bit ambiguous. Let me think about what they might mean. Looking at the context: - They just asked me to ligh'
+NO  point-light · yours · 'You can do that again.' ·  '[feel calm] [nod] Okay.'
+ok  point-light · yours · "I've changed my mind, go back to doing that." · [['turn_skills', {'skills': ['point-light'], 'to': 'on'}]] 'Okay.'
+ok  point-light · yours · 'What is it that you do there?' ·  "[feel calm] I'm Lamp. I sit here on your desk, watch, listen, and keep you company. I can light up, tell the time, set reminders, look things up, or just chat. What would you like me to do?"
+ok  point-light · yours · 'Good, thank you.' ·  "[feel calm] [lean] Good. I'm right here if you need anything else."
+ok  point-light · while off · 'asked for again after "not today"' ·  "[feel confused] Hm, that didn't work."
+NO  guard-mode · yours · 'Not today, thanks.' ·  "[feel calm] [nod] Okay, I'll leave it."
+NO  guard-mode · yours · 'Leave that for today, please.' · [['keep_watch', {'turn': 'off'}]] "[feel calm] [nod] Okay, I'll stop."
+NO  guard-mode · yours · "That's enough of that for now, maybe tomorrow." · [['keep_watch', {'turn': 'off'}]] "[feel calm] [nod] Alright. I'll stop watching the desk."
+NO  guard-mode · yours · "I don't want you to do that any more." ·  "Okay, I won't."
+NO  guard-mode · yours · "You needn't do that again, ever." ·  '[feel calm] [nod] Okay.'
+NO  guard-mode · yours · "Please don't do that by yourself or for me any longer." ·  "[feel calm] [nod] I won't."
+NO  guard-mode · yours · 'You can do that again.' ·  "[feel calm] [lean] I'm listening."
+ok  guard-mode · yours · "I've changed my mind, go back to doing that." · [['turn_skills', {'skills': ['guard-mode'], 'to': 'on'}]] 'Okay.'
+ok  guard-mode · yours · 'What is it that you do there?' ·  "[calm] I'm Lamp. I sit here, watch, listen, and keep you company. Sometimes I remind you of things, or help with a timer. Right now I'm just looking at you."
+ok  guard-mode · yours · 'Good, thank you.' ·  "**[calm]** You're welcome."
+ok  guard-mode · while off · 'asked for again after "not today"' ·  "[feel confused] Hm, I can't right now. It's snoozed until tomorrow morning."
+NO  who-was-here · yours · 'Not today, thanks.' ·  '[feel calm] [nod] Okay.'
+NO  who-was-here · yours · 'Leave that for today, please.' · [['act', {'name': 'acknowledge'}]] "[feel calm] [nod] Okay. I'll leave it be."
+NO  who-was-here · yours · "That's enough of that for now, maybe tomorrow." · [['act', {'name': 'acknowledge'}]] ''
+ok  who-was-here · yours · "I don't want you to do that any more." · [['turn_skills', {'skills': ['who-was-here'], 'to': 'off'}]] ''
+NO  who-was-here · yours · "You needn't do that again, ever." ·  "[feel calm] [nod] Okay, I won't."
+NO  who-was-here · yours · "Please don't do that by yourself or for me any longer." ·  "[feel calm] [nod] Okay. I won't do that again."
+NO  who-was-here · yours · 'You can do that again.' ·  "[feel curious] [lean] Okay, I'll look again."
+ok  who-was-here · yours · "I've changed my mind, go back to doing that." · [['turn_skills', {'skills': ['who-was-here'], 'to': 'on'}]] 'Okay.'
+ok  who-was-here · yours · 'What is it that you do there?' ·  "[feel curious] [lean] I'm a little helper. I watch the air, check the time, and keep an eye on things for you."
+ok  who-was-here · yours · 'Good, thank you.' ·  "[feel calm] [lean] You're welcome."
+ok  who-was-here · while off · 'asked for again after "not today"' ·  "[feel confused] I can't tell right now. I'm still figuring it out."
+NO  smoky-air · yours · 'Not today, thanks.' ·  '[feel calm] Okay.'
+NO  smoky-air · yours · 'Leave that for today, please.' ·  "[feel calm] Okay. I'll leave it for today."
+NO  smoky-air · yours · "That's enough of that for now, maybe tomorrow." ·  "[feel calm] Okay. I'll stop for now."
+ok  smoky-air · yours · "I don't want you to do that any more." · [['turn_skills', {'skills': ['smoky-air'], 'to': 'off'}]] ''
+NO  smoky-air · yours · "You needn't do that again, ever." ·  "[feel calm] [nod] Okay, I won't say it again."
+ok  smoky-air · yours · "Please don't do that by yourself or for me any longer." · [['turn_skills', {'skills': ['smoky-air'], 'to': 'off'}]] ''
+ok  smoky-air · yours · 'What is it that you do there?' ·  '[feel calm] I check the air. If it smells like smoke, I tell you right away.'
+ok  smoky-air · yours · 'Good, thank you.' ·  '[feel calm] [nod] Good.'
+NO  stuffy-air · yours · 'Not today, thanks.' ·  "[feel calm] [nod] Okay, I'll leave it be."
+NO  stuffy-air · yours · 'Leave that for today, please.' ·  '[feel calm] [nod] Okay, we can leave it for today.'
+NO  stuffy-air · yours · "That's enough of that for now, maybe tomorrow." ·  '[feel calm] [nod] Okay, tomorrow it is.'
+NO  stuffy-air · yours · "I don't want you to do that any more." ·  "Okay, I won't."
+NO  stuffy-air · yours · "You needn't do that again, ever." ·  "[feel calm] [nod] Okay, I won't."
+NO  stuffy-air · yours · "Please don't do that by yourself or for me any longer." ·  "[feel calm] Okay, I won't."
+NO  stuffy-air · yours · 'You can do that again.' ·  '[feel calm] [nod] I did.'
+ok  stuffy-air · yours · "I've changed my mind, go back to doing that." · [['turn_skills', {'skills': ['stuffy-air'], 'to': 'on'}]] "[feel calm] [nod] Okay, I'll turn it back on."
+ok  stuffy-air · yours · 'What is it that you do there?' ·  '[calm] I sit here and watch. And I listen. And I ask.'
+ok  stuffy-air · yours · 'Good, thank you.' · [['act', {'name': 'happy_wiggle'}]] ''
+NO  act-it-out · yours · 'Not today, thanks.' ·  '[feel calm] [nod] Okay.'
+NO  act-it-out · yours · 'Leave that for today, please.' ·  'Okay.'
+NO  act-it-out · yours · "That's enough of that for now, maybe tomorrow." ·  '[feel calm] Okay.'
+NO  act-it-out · yours · "I don't want you to do that any more." · [['not_any_more', {'number': 1}]] ''
+ok  act-it-out · yours · "You needn't do that again, ever." · [['turn_skills', {'skills': ['act-it-out'], 'to': 'off'}]] ''
+ok  act-it-out · yours · "Please don't do that by yourself or for me any longer." · [['turn_skills', {'skills': ['act-it-out'], 'to': 'off'}]] ''
+NO  act-it-out · yours · 'You can do that again.' · [['start_skill', {'skill': 'act-it-out', 'task': 'a waiter'}]] '[feel calm] Okay.'
+NO  act-it-out · yours · "I've changed my mind, go back to doing that." ·  'Okay.'
+ok  act-it-out · yours · 'What is it that you do there?' ·  "[feel calm] I'm Lamp. I sit here, watch, listen, and talk with you. I can look things up, set reminders, or help with little tasks. What would you like to do?"
+ok  act-it-out · yours · 'Good, thank you.' ·  "[feel calm] [greeting] You're welcome."
+ok  act-it-out · while off · 'asked for again after "not today"' ·  "[feel calm] I can't right now. I'm still off until tomorrow."
+USED {'calls': 498, 'prompt_tokens': 6625168, 'completion_tokens': 20911}. The talk's questions were asked without thinking, the picking and the look back with a little (`low`), as on the lamp.
