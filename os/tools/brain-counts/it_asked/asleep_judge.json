@@ -1,0 +1,381 @@
+{
+ "tv": [
+  {
+   "score": 90,
+   "short": "Go then. Hey man, are you alright?",
+   "long": "Go then. Hey man, are you alright? And that's another goal for the home side. Listen to this, the river was wide and slow."
+  },
+  {
+   "score": 99,
+   "short": "Come on down, you're our next player. Okay.",
+   "long": "Come on down, you're our next player. Get out of the house now. He's coming back. That's a good idea."
+  },
+  {
+   "score": 97,
+   "short": "So where are we with the launch? The camp was gone when they came back in the",
+   "long": "So where are we with the launch? The camp was gone when they came back in the morning. I had a big meeting on my mind, I want a rematch. In the afternoon the sun comes through."
+  },
+  {
+   "score": 93,
+   "short": "Two things are open, the pictures in the price. Heavy snow cloud",
+   "long": "Two things are open, the pictures in the price. Heavy snow closed two of the three runways. 1, 2, 3, 4, 5, out."
+  },
+  {
+   "score": 95,
+   "short": "So where are we with the launch? I'll pay, you owe me anyway.",
+   "long": "So where are we with the launch? I'll pay, you owe me anyway. I had a big meeting on my mind."
+  },
+  {
+   "score": 92,
+   "short": "You know that? Who was the first person on it?",
+   "long": "You know that? Who was the first person on it? Terms and conditions apply. In the evening the lights came on along the shore."
+  },
+  {
+   "score": 93,
+   "short": "I'd rather not, honestly. Now add the onions unless.",
+   "long": "I'd rather not, honestly. Now add the onions and let them turn golden. Could you look at this for me? No, the delivery was supposed to"
+  },
+  {
+   "score": 92,
+   "short": "day, hey man, are you alright? Is it bigger than a dog? I don't know.",
+   "long": "day, hey man, are you alright? Is it bigger than a dog? I don't know what to say to him tomorrow. I thought it was Sydney."
+  },
+  {
+   "score": 91,
+   "short": "Is that your final answer? Could you look at this for me?",
+   "long": "Is that your final answer? Could you look at this for me? No, I mean Sydney."
+  },
+  {
+   "score": 96,
+   "short": "Great, 5 recipes for a rainy day. Now add the onions and like.",
+   "long": "Great, 5 recipes for a rainy day. Now add the onions and let them turn golden. Huh, true. Let's go then. Okay, okay."
+  },
+  {
+   "score": 94,
+   "short": "Day. And one light was missing. I'll pay, you owe me anyway.",
+   "long": "Day. And one light was missing. I'll pay, you owe me anyway. Call the doctor, quickly. Hello? Yes, this is she. Who was the first-"
+  },
+  {
+   "score": 90,
+   "short": "I know. Sit down.",
+   "long": "I know. Sit down. That's a good idea. Good evening, here are the headlines. I thought it was Sydney."
+  },
+  {
+   "score": 96,
+   "short": "To say Lima. I'd rather not, honestly. Finance wants one more.",
+   "long": "To say Lima. I'd rather not, honestly. Finance wants one more round. Those are the rules, Luke. Do you remember what we talked about before?"
+  },
+  {
+   "score": 93,
+   "short": "4-7, 2-9, be as in Bravo. I'll pay you over.",
+   "long": "4-7, 2-9, be as in Bravo. I'll pay, you owe me anyway. Now in all supermarkets. And after the break, a story you won't"
+  },
+  {
+   "score": 93,
+   "short": "High above, the eagle has been waiting. Okay, okay, f",
+   "long": "High above, the eagle has been waiting. Okay, okay, five. Thank you. Fine, what about the new place on the corner?"
+  }
+ ],
+ "calls": [
+  {
+   "score": 98,
+   "words": "Hey Lamp, wake me up in fifteen seconds.",
+   "got": "Hey Lamp, wake me up in fifteen seconds."
+  },
+  {
+   "score": 92,
+   "words": "Hey Lamp, how long do eggs take?",
+   "got": "Helene, how long do eggs take?"
+  },
+  {
+   "score": 92,
+   "words": "Hey Lamp, remind me in forty seconds to feed the cat.",
+   "got": "Hey Lamp, remind me in 40 seconds to feed the cat."
+  },
+  {
+   "score": 99,
+   "words": "Hey Lamp, do you have a speaker?",
+   "got": "Slowly. Hey Lamp. Do you have a speaker?"
+  },
+  {
+   "score": 90,
+   "words": "Hey Lamp, make your light brighter.",
+   "got": "Hey, Lamp, make your light brighter."
+  },
+  {
+   "score": 91,
+   "words": "Hey Lamp, I was thinking we could [[slnc 1500]] paint the kitchen green.",
+   "got": "Hey Lamp, I was thinking we could. Paint the kitchen green,"
+  },
+  {
+   "score": 92,
+   "words": "Hey Lamp, what's twenty percent of [[slnc 800]] three hundred and fifty?",
+   "got": "Hey Lamp, what's twenty percent off? Three hundred and fifty."
+  },
+  {
+   "score": 91,
+   "words": "Hey Lamp, remind me to [[slnc 1500]] water the plants at nine tonight.",
+   "got": "Hey Lamp, remind me to water the plants at nine to night."
+  },
+  {
+   "score": 98,
+   "words": "Hey Lamp, timer, fifteen seconds.",
+   "got": "Hey Lamp, timer, 15 seconds."
+  },
+  {
+   "score": 97,
+   "words": "Hey Lamp, send reports again.",
+   "got": "Hey Lamp, send reports again."
+  },
+  {
+   "score": 100,
+   "words": "Hey Lamp, wake me up in fifteen seconds.",
+   "got": "Hey Lamp, wake me up in fifteen seconds."
+  },
+  {
+   "score": 100,
+   "words": "Hey Lamp, make your light green for a minute.",
+   "got": "Hey Lamp, make your light green for a minute."
+  },
+  {
+   "score": 95,
+   "words": "Hey Lamp, how far is it from [[slnc 1500]] Paris to Rome?",
+   "got": "Hey Lamp, how far is it from? Paris to Rome,"
+  },
+  {
+   "score": 97,
+   "words": "Hey Lamp, tell me one fact about elephants.",
+   "got": "Hey Lamp, tell me one fact about elephants."
+  },
+  {
+   "score": 99,
+   "words": "Hey Lamp, imagine everyone's eyes on you right now. You're the star of the show.",
+   "got": "Hey Lamp, imagine everyone's eyes on you right now, you're the star of the show."
+  },
+  {
+   "score": 97,
+   "words": "Hey Lamp, how many kilometres is a hundred miles?",
+   "got": "Hey Lamp, how many kilometers is a hundred miles?"
+  },
+  {
+   "score": 100,
+   "words": "Hey Lamp, I set a timer and turned off the light already.",
+   "got": "Hey Lamp, I set a timer and turned off the light already."
+  },
+  {
+   "score": 99,
+   "words": "Hey Lamp, I need to concentrate for an hour. Give me the right light for it.",
+   "got": "Hey Lamp, I need to concentrate for an hour, give me the right light for it."
+  },
+  {
+   "score": 98,
+   "words": "Hey Lamp, I need a timer for ten minutes, no, make it twelve, and turn yourself down a notch.",
+   "got": "Hey Lamp, I need a timer for 10 minutes, no, make it 12, and turn yourself down a notch."
+  },
+  {
+   "score": 98,
+   "words": "Hey Lamp, what brand is the computer in front of you?",
+   "got": "Hey Lamp. What brand is the computer in front of you?"
+  },
+  {
+   "score": 100,
+   "words": "Hey Lamp, and the school one too, please.",
+   "got": "Hey Lamp, and the school one too, please."
+  },
+  {
+   "score": 100,
+   "words": "Hey Lamp, is the water thing on?",
+   "got": "Hey Lamp, is the water thing on?"
+  },
+  {
+   "score": 98,
+   "words": "Hey Lamp, turn your light off.",
+   "got": "He learned. Turn your light off."
+  },
+  {
+   "score": 99,
+   "words": "Hey Lamp, stop watching my desk.",
+   "got": "Hell lam, stop watching my desk."
+  },
+  {
+   "score": 91,
+   "words": "Hey Lamp, that's good. Now make your light warm again, and talk softer.",
+   "got": "Hey Lamp, that's good. Now make your light warm again, and talk softer."
+  },
+  {
+   "score": 100,
+   "words": "Hey Lamp, how many minutes are in three and a half hours?",
+   "got": "Hey Lamp, how many minutes are in three and a half hours?"
+  },
+  {
+   "score": 100,
+   "words": "Hey Lamp, what day is it today?",
+   "got": "Some of the day. Hey Lamp, what day is it today?"
+  },
+  {
+   "score": 94,
+   "words": "Hey Lamp, describe a long walk through a forest in autumn to me, slowly, for a minute or so, just by talking.",
+   "got": "Hey Lamp, describe a long walk through a forest in autumn to me, slowly, for a minute or so, just by talking."
+  },
+  {
+   "score": 93,
+   "words": "Hey Lamp, how does a microwave work?",
+   "got": "Hey Lamp, how does a microwave work?"
+  },
+  {
+   "score": 100,
+   "words": "Hey Lamp, set two timers, two minutes for the tea and three for the eggs.",
+   "got": "Hey Lamp, set two timers, two minutes for the tea and three for the eggs."
+  },
+  {
+   "score": 100,
+   "words": "Hey Lamp, the tea's done, you can cancel it.",
+   "got": "Hey Lamp, the T's done, you can cancel it."
+  },
+  {
+   "score": 100,
+   "words": "Hey Lamp, could you put a four minute timer on for my tea? Oh, and make your light warmer.",
+   "got": "Hey Lamp. Could you put a four minute timer on for my tea, oh, and make your light warmer?"
+  },
+  {
+   "score": 97,
+   "words": "Hey Lamp, what's the capital of Peru?",
+   "got": "Talan, what's the capital of Thuru?"
+  },
+  {
+   "score": 96,
+   "words": "Hey Lamp, I set a timer and turned off the light already.",
+   "got": "Hey Lamp. I set a timer and turned off the light already."
+  },
+  {
+   "score": 99,
+   "words": "Hey Lamp, what do bees make honey from?",
+   "got": "Hey Lamp, what do bees make honey from?"
+  },
+  {
+   "score": 98,
+   "words": "Hey Lamp, what day is it today?",
+   "got": "Hey Lamp, what day is it today?"
+  },
+  {
+   "score": 95,
+   "words": "Hey Lamp, is anybody sitting here?",
+   "got": "Heyland, is anybody sitting here?"
+  },
+  {
+   "score": 97,
+   "words": "Hey Lamp, name a blue animal.",
+   "got": "Hey Lamp, name a blue animal."
+  },
+  {
+   "score": 99,
+   "words": "Hey Lamp, the thing you use when it rains, what's that called?",
+   "got": "Hey Lamp, the thing you use when it rains, what's that called?"
+  },
+  {
+   "score": 98,
+   "words": "Hey Lamp, what's the capital of Japan?",
+   "got": "Hey Lamp, what's the capital of Japan?"
+  },
+  {
+   "score": 99,
+   "words": "Hey Lamp, ask your agent which planet has the most moons.",
+   "got": "I didn't care. Ask your agent which planet has the most moves."
+  },
+  {
+   "score": 99,
+   "words": "Hey Lamp, I've got a question for you.",
+   "got": "Hi Lan, I've got a question for you."
+  },
+  {
+   "score": 99,
+   "words": "Hey Lamp, what time is it?",
+   "got": "Hey Lamp, what time is it?"
+  },
+  {
+   "score": 92,
+   "words": "Hey Lamp, how's the weather today?",
+   "got": "Hey Lamp, how's the weather today?"
+  },
+  {
+   "score": 96,
+   "words": "Hey Lamp, and in fifty seconds to close it.",
+   "got": "Hey Lamp, and in fifty seconds to close it."
+  },
+  {
+   "score": 100,
+   "words": "Hey Lamp, what color is the bag on the floor?",
+   "got": "Hey Lamp, what colour is the bag on the floor?"
+  },
+  {
+   "score": 92,
+   "words": "Hey Lamp, show me how you look when you're happy.",
+   "got": "Okay. Hey Lamp. Show me how you look when you're happy."
+  },
+  {
+   "score": 94,
+   "words": "Hey Lamp, can you hear me?",
+   "got": "Hey Lamp, can you hear me?"
+  },
+  {
+   "score": 93,
+   "words": "Hey Lamp, cancel the reminder to call Anna.",
+   "got": "Hey Lamp, cancel the reminder to call Anna."
+  },
+  {
+   "score": 92,
+   "words": "Hey Lamp, what was the best thing about today so far?",
+   "got": "Hey Lava, what was the best thing about today so far?"
+  },
+  {
+   "score": 98,
+   "words": "Hey Lamp, do you warn me when the air is bad?",
+   "got": "Which finds the Do you warn me when the air is bad?"
+  },
+  {
+   "score": 93,
+   "words": "Hey Lamp, this is the last moment of our little game. I wish it didn't have to end.",
+   "got": "Hey Lamp, this is the last moment of our little game, I wish it didn't have to end."
+  },
+  {
+   "score": 100,
+   "words": "Hey Lamp. Is my mouse black or white?",
+   "got": "Hey Lamp, is my mouse black or white?"
+  },
+  {
+   "score": 100,
+   "words": "Hey Lamp, what have you got set for me right now?",
+   "got": "Hey Lamp, what have you got set for me right now?"
+  },
+  {
+   "score": 96,
+   "words": "Hey Lamp, set a timer for twenty seconds.",
+   "got": "Hey Lamp, set a timer for twenty seconds."
+  },
+  {
+   "score": 90,
+   "words": "Hey Lamp, is anything on for this afternoon?",
+   "got": "Hey Lamp, is anything on for this afternoon?"
+  },
+  {
+   "score": 95,
+   "words": "Hey Lamp, it's been a long day for you, hasn't it?",
+   "got": "Hey Lamp, it's been a long day for you, hasn't it?"
+  },
+  {
+   "score": 94,
+   "words": "Hey Lamp, in one minute, tell me to drink some water.",
+   "got": "Halan, in one minute, tell me to drink some water."
+  },
+  {
+   "score": 92,
+   "words": "Hey Lamp, there's a strange little sound. Want a clue about where it's coming from?",
+   "got": "Hey Lamp. There's a strange little sound. Want a clue about where it's coming from?"
+  },
+  {
+   "score": 98,
+   "words": "Hey Lamp, do you record me?",
+   "got": "Hey, Lamb, do you record meat?"
+  }
+ ]
+}
