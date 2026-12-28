@@ -474,8 +474,6 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // comment is no longer in the bundle: light-out is one of the five.)
         // Pin both bundles so another edit, even in a comment, still fails.
         // #11312: faq's knowledge names Ask Grok under Linked accounts.
-        // #12018 (Brain v3) adds two core skills, company-lean (with its move)
-        // and company-look, which the choice starts for Mood's want.
         // The PM's 11:49 on #11876 (Brain v3): with `PAI_SKILLS_ASK` gone,
         // welcome-back's SKILL.md and the comments of welcome-back,
         // watch-you-leave and smoky-air's skill.toml say the choice weighs
@@ -505,6 +503,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.328: `mail` is new, also to themselves (`me`), and `calendar` puts things in.
         // Contract 0.320: prepare-unplug says what is asked as it folds (`asks_then`), and its own
         // question after the fold (`ask_off`) is gone: `pai-mind` asks, and brings the yes.
+        // #13006: company-lean and company-look are out, nothing asked for them.
         // #12992: the FAQ describes voice shutdown, night limits, saved pictures and the current skills.
         // #13006: the droop can be switched off. The unplug skill waits for proof before asking.
         // #13006: the FAQ explains button release, what survives forgetting a conversation, recordings and how long
@@ -514,7 +513,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: posture comes with sit-back as one of its kinds, and the FAQ names both so.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "5ac0c894dc414712e27f2e00af6db44190e5a785d2c9ff360ead50e37598c1cf",
+            "4d0b634e84405ecd3721574f874e9d1646ab3c298aa7fd71c9e4631872ad9a29",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -555,7 +554,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: `[was]`, `[seen]` and `[does]`, a skill's kinds with a switch, a fact and a line each.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "c32242bb0d9aaf1b873ba6ba8cf3ffe5fc1bbc2ecb7005f4e99195e7f650cb56",
+            "ea5b84d71505e46847a9b83c310abcd46aca817a9b95497122b1233d7906ecd2",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).

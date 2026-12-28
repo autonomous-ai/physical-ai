@@ -77,6 +77,10 @@ body_state() {
     case "$state" in
       active|inactive|failed) echo "$state"; return 0;;
       activating|deactivating|reloading|refreshing)
+        if [ "$elapsed" = 0 ]; then
+          if [ "$state" = activating ]; then echo "The arm is still starting, stay clear." >&2
+          else echo "Waiting for the arm to settle, stay clear." >&2; fi
+        fi
         [ "$elapsed" -lt "$BODY_WAIT" ] || break
         sleep 1; elapsed=$((elapsed + 1));;
       *) break;;

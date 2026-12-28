@@ -504,6 +504,8 @@ pub struct SkillFunction {
     /// What the person says yes to before it runs, as it goes on from "You asked somebody"
     /// ([`crate::asked_first`]).
     pub asks_then: Option<String>,
+    /// Its skill looks at something, and whoever called it has the picture ([`LOOKS`]): what that is asked first, or null.
+    pub looks: Option<Value>,
     /// A skill made on this lamp without its own function takes no arguments.
     made: bool,
 }
@@ -553,15 +555,20 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                 _ => json!({"type": "object", "properties": {}}),
             };
             let asks_then = catalog[ASKS_THEN][name].as_str().map(str::to_owned);
+            let looks = catalog[LOOKS].get(name).cloned();
             let mut declared =
                 function(name, tool["description"].as_str().unwrap_or(""), parameters);
             if asks_then.is_some() {
                 declared = crate::asked_first::declared(declared);
             }
+            if looks.is_some() {
+                declared = crate::see::says_so(declared);
+            }
             (!covered).then(|| SkillFunction {
                 declared,
                 skill: skill.to_owned(),
                 asks_then,
+                looks,
                 made: false,
             })
         })
@@ -610,6 +617,7 @@ pub(crate) fn skills_for(catalog: &Value, settings: &[Value], owner: bool) -> Ve
             ),
             skill: skill.clone(),
             asks_then: None,
+            looks: None,
             made: true,
         });
     }
@@ -751,8 +759,14 @@ pub struct Listed {
     /// `when`, the sentence the thinking goes by, this left out what another program starts, and a person's own words
     /// were nowhere in it: "for bed" was "that the day is ending".
     pub by_itself: Vec<(String, String)>,
+    /// Of the parts of a skill, by the name of their switch: the facts that tell them, where nothing else does (contract 0.520).
+    told_by: Vec<(String, Vec<String>)>,
     pub(crate) states: Vec<SkillState>,
 }
+
+/// What [`Listed::by_itself_now`] says beside a part whose fact isn't there.
+const NO_READING: &str =
+    "Just now you have no reading that would tell you of it, so it doesn't come.";
 
 /// Each switch of a skill with kinds: its name, what it does for somebody, and how it stands.
 fn switches_of(listed: &pai_msgs::SkillListed) -> Vec<(String, String, pai_msgs::SkillTurn)> {
@@ -772,6 +786,24 @@ fn switches_of(listed: &pai_msgs::SkillListed) -> Vec<(String, String, pai_msgs:
 }
 
 impl Listed {
+    /// [`Self::by_itself`] while `world` is so. A part that only a fact tells can't come without it, and is on all the same: asked "do
+    /// you tell me when I slouch?", the lamp could only say yes, where nothing reads how they sit (Look-up on #13038).
+    pub fn by_itself_now(&self, world: Option<&Value>) -> Vec<(String, String)> {
+        let there = |path: &String| {
+            let path = format!("/{}", path.replace('.', "/"));
+            world.is_some_and(|world| world.pointer(&path).is_some_and(|fact| !fact.is_null()))
+        };
+        let blind = |name: &str| {
+            let mut told_by = self.told_by.iter();
+            told_by.any(|(its, facts)| its == name && !facts.iter().any(there))
+        };
+        let told = |(name, does): &(String, String)| match blind(name) {
+            true => (name.clone(), format!("{does} {NO_READING}")),
+            false => (name.clone(), does.clone()),
+        };
+        self.by_itself.iter().map(told).collect()
+    }
+
     /// Only active pauses need the local zone. Read it on the same blocking worker as the list.
     pub(crate) fn pause_clock(&self) -> Option<PauseClock> {
         if !self.states.iter().any(|state| state.rest.is_some()) {
@@ -878,6 +910,17 @@ impl Listed {
                 })
                 .flatten()
                 .collect(),
+            told_by: (listed.iter())
+                .flat_map(|row| {
+                    let names: std::collections::BTreeSet<&String> =
+                        row.kinds.iter().map(|kind| &kind.skill).collect();
+                    names.into_iter().filter_map(|name| {
+                        let its = row.kinds.iter().filter(|kind| kind.skill == *name);
+                        let facts: Option<Vec<String>> = its.map(|kind| kind.seen.clone()).collect();
+                        Some((name.clone(), facts?))
+                    })
+                })
+                .collect(),
             turnable: (listed.into_iter().filter(|listed| listed.turned.is_some()))
                 .flat_map(|listed| {
                     let alone: Vec<_> = (switches_of(&listed).into_iter())
@@ -964,6 +1007,7 @@ pub fn kept_in_care(name: &str, settings: &[Value]) -> bool {
 pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
     // A yes is the person's ([`with_their_yes`]), never the model's own word.
     if let Some(args) = call.args.as_object_mut() {
+        args.remove(LOOKS);
         args.remove(pai_msgs::SkillsRunRequest::SAID_YES);
         if let Some(args) = args.get_mut("args").and_then(Value::as_object_mut) {
             args.remove(pai_msgs::SkillsRunRequest::SAID_YES);
@@ -976,8 +1020,14 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
         Some(found) => {
             // An alias names only its own skill. No consent, schedule,
             // or step selection can come from the model's arguments.
-            let given = if found.made { json!({}) } else { call.args };
+            let mut given = if found.made { json!({}) } else { call.args };
+            let say = (given.as_object_mut().filter(|_| found.looks.is_some()))
+                .and_then(|given| given.remove(SAY));
             let mut args = json!({"skill": found.skill, "args": given});
+            if let Some(first) = &found.looks {
+                args[LOOKS] = json!({"first": first});
+                args[SAY] = say.unwrap_or_default();
+            }
             if let Some(whether) = &found.asks_then {
                 // A person can withdraw the request while the skill is still
                 // working. This can only carry a no, never grant consent.
@@ -996,6 +1046,17 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
         None => call,
     }
 }
+
+/// The functions whose skill looks at something, in `tools.json`, and in the act such a call is made ([`as_run`]): the
+/// picture is the call's answer, as [`crate::see`]'s is. Its look step was the old voice's to take, and without one the
+/// talk was told to say what is right on a page and had none: it judged it unseen (Desk tutor on the virtual lamp, 27 Dec).
+pub const LOOKS: &str = "looks";
+/// Whether `call` is one of these.
+pub(crate) fn has_a_look(call: &Call) -> bool {
+    call.args[LOOKS].is_object()
+}
+/// What they hear while it looks.
+pub(crate) const SAY: &str = "say";
 
 /// What a skill's function asks them once it began, in `tools.json` by the function's name and in the act it is made
 /// ([`as_run`]).
@@ -1396,6 +1457,13 @@ fn closed(args: &Value) -> Option<String> {
 /// with this. Told as not known, where no answer came, it said so more often still (contract 0.226).
 pub fn not_taken(why: &str) -> Value {
     json!({"ok": false, "state": "not_done", "why": why})
+}
+
+/// "Go to sleep", asked in writing: only of an answer said aloud is it known when it is over, so it sleeps after none other.
+pub(crate) fn not_aloud() -> Value {
+    let mut told = not_taken("asked_in_writing");
+    told["next"] = "Tell them that you go to sleep when somebody says it to you aloud, and that you are still awake.".into();
+    told
 }
 
 /// What the model is told of a call whose arguments nobody can read. Taken as none, "ten minutes" was whatever the

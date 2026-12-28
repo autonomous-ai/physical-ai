@@ -7581,7 +7581,10 @@ khi chưa có gì được báo (một `pai-skills` cũ hơn topic này, trong m
 phát hành), đọc `tools.json` của chính thư mục đó. Danh sách công cụ của
 executive và của các dịch vụ vẫn ở thư mục riêng của chúng.
 Mục `skills` của tệp cho biết, theo từng công cụ, tên kỹ năng mà nó chạy (khi có):
-`pai-mind` đưa các hàm này cho mô hình của nó và nhờ chạy kỹ năng theo tên đó qua
+`looks` của tệp nêu các hàm mà kỹ năng của chúng có bước nhìn (hợp đồng 0.499): `pai-mind` trả lời lượt gọi như vậy bằng một
+bức ảnh, chụp khi đầu đã yên ở nơi kỹ năng đặt nó, và nếu không có ảnh thì cho mô hình biết là không thấy gì, thay cho lời
+dặn của kỹ năng. Kỹ năng có tệp `look.md` thì bức ảnh được hỏi câu hỏi trong đó trước, không ai nghe thấy, và phần nói chỉ
+được cho biết một câu kết quả; Desk tutor kiểm tra trang giấy như vậy, từng dòng một, trước khi nói lời nào về nó. `pai-mind` đưa các hàm này cho mô hình của nó và nhờ chạy kỹ năng theo tên đó qua
 `skills/run` ([mind_vi.md](mind_vi.md)).
 
 ### Thư mục kỹ năng trên bus (`skills/folder`, #10709)
@@ -8563,7 +8566,8 @@ một giờ sau cái kia lại nhắc. Vì vậy giờ đây cái này là một
   số đo đó thì chỉ còn việc chồm tới gần, và nếu việc ấy cũng tắt thì không hỏi tới Posture.
 - **Thư mục cũ nhường chỗ** khi kỹ năng mới cũng có trên đèn, và ở lại khi không có. Kỹ năng do chính người dùng tạo mà trùng tên đó thì vẫn ở lại,
   với công tắc của riêng nó, và loại kia nhường lượt cho nó.
-- **Một loại đến cùng bản cập nhật** của một kỹ năng đang tắt, mà trước đó chưa có trên đèn, thì bắt đầu ở trạng thái tắt.
+- **Một loại đến cùng bản cập nhật** của một kỹ năng đang tắt, mà trước đó chưa có trên đèn, thì bắt đầu ở trạng thái tắt. Phần riêng của một
+  kỹ năng lõi cũng vậy, khi nó đến cùng bản cập nhật bên cạnh kỹ năng mà nó đã gộp vào và đang tắt (`DIR/carried`, `NAME-kinds`, chỉ xem một lần).
 
 Một lệnh dừng nói ra trước khi Tư thế thành kỹ năng riêng được chuyển sang nó
 một lần (P2 của Reviewer-lead trên #8377): trước đó "posture" và "slouch" là

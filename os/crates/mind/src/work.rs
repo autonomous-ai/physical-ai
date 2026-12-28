@@ -112,9 +112,10 @@ pub(crate) fn job_change(
     let mut now = prior["now"].clone();
     if let Some(job) = job {
         now["task"] = job.id.into();
-        // An end can arrive before a stale "started" row.
-        let ended = WorkStatus::deserialize(&prior["state"])
-            .is_ok_and(|state| state != WorkStatus::Started);
+        // An end can arrive before a stale "started" row. That nobody answered is no end.
+        let ended = !crate::outcomes::is_open(prior)
+            && WorkStatus::deserialize(&prior["state"])
+                .is_ok_and(|state| state != WorkStatus::Started);
         if !ended || job.status != WorkStatus::Started {
             now = json!({"task":job.id,"state":job.status,"tell":job.tell});
             if job.stop_requested {

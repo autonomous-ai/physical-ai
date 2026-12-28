@@ -232,6 +232,8 @@ impl MusicSeen {
 /// The parts of the moment Brain v3 adds, as times and states.
 #[derive(Debug, Default)]
 pub(crate) struct Grown {
+    /// Whether it can make out sounds in the room.
+    pub(crate) ears: crate::listening::Ears,
     pub(crate) under_way: UnderWay,
     last: VecDeque<LastAct>,
     /// The newest acts of the library's, by their ids: what a piece of one names as its cause.
@@ -414,23 +416,18 @@ impl Grown {
         since_us: u64,
         face: Option<HappenedFace>,
     ) {
+        self.stirs(kind, since_us.min(at_us));
         self.keep(kind, at_us, reference.clone(), since_us, face);
         self.tell(kind, at_us, reference, since_us);
     }
 
-    /// Kept for the lamp itself: its news, what has happened, and whether somebody stirred.
-    fn keep(
-        &mut self,
-        kind: WorldEventKind,
-        at_us: u64,
-        reference: Option<String>,
-        since_us: u64,
-        face: Option<HappenedFace>,
-    ) {
+    /// Whether somebody stirred. A gesture of the lamp itself, a change of light and an anonymous sound are no evidence
+    /// that somebody got up. A hand or a turn of a person is. Nor is that the eyes found somebody or lost them: they do
+    /// that with a sleeper too.
+    fn stirs(&mut self, kind: WorldEventKind, at_us: u64) {
         use WorldEventKind as Event;
-        // A gesture of the lamp itself, a change of light and an anonymous sound are no
-        // evidence that somebody got up. A hand or a turn of a person is.
-        if matches!(
+        let heard = matches!(kind, Event::Talking | Event::Called | Event::Laughed);
+        let seen = matches!(
             kind,
             Event::Touch
                 | Event::HandOn
@@ -440,17 +437,24 @@ impl Grown {
                 | Event::MovedBack
                 | Event::Facing
                 | Event::FacingAway
-                | Event::Arrived
-                | Event::Left
-                | Event::Talking
-                | Event::Called
-                | Event::Laughed
-        ) {
-            self.stirred_at = self.stirred_at.max(Some(since_us.min(at_us)));
-            if !matches!(kind, Event::Talking | Event::Called | Event::Laughed) {
-                self.seen_to_stir = self.seen_to_stir.max(Some(since_us.min(at_us)));
-            }
+        );
+        if heard || seen {
+            self.stirred_at = self.stirred_at.max(Some(at_us));
         }
+        if seen {
+            self.seen_to_stir = self.seen_to_stir.max(Some(at_us));
+        }
+    }
+
+    /// Kept for the lamp itself: its news, and what has happened.
+    fn keep(
+        &mut self,
+        kind: WorldEventKind,
+        at_us: u64,
+        reference: Option<String>,
+        since_us: u64,
+        face: Option<HappenedFace>,
+    ) {
         if kind.in_words().is_some() {
             self.news.retain(|(told, _)| *told != kind);
             // Its age is since it happened: a face that went is told some seconds later, and that they have
@@ -1940,6 +1944,7 @@ impl World {
         let mut signals = self.signals.at(now_us, begun_us);
         // With the slide or mute lifted, a continuing desk preference still holds.
         signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
+        signals.listening = self.grown.ears.at(now_us);
         signals.stirred_us = self.grown.seen_to_stir;
         signals.gone = self.grown.gone(now_us);
         let last = self.grown.stirred_at.max(self.grown.spoke_at);
@@ -2478,13 +2483,20 @@ impl World {
             .called_at
             .is_some_and(|at| fresh(at, crate::CALL_CARRIES_US));
         let person_in = called || view.turn.is_some();
-        for (kind, about, since, told) in self.grown.changes.take(&view, person_in, now_us) {
+        let moved_us = self.signals.moved_us(now_us);
+        for (kind, about, since, told, found) in
+            self.grown.changes.take(&view, person_in, moved_us, now_us)
+        {
             let face = (about.as_deref()).and_then(|track| self.grown.face_of(track, &view.people));
             let face = face.map(|(n, away_s)| HappenedFace {
                 n,
                 away_s: away_s.filter(|_| kind == WorldEventKind::Known),
             });
             if told != Told::EventsAlone {
+                // What a face is found with is no movement of theirs.
+                if !found {
+                    self.grown.stirs(kind, since.min(now_us));
+                }
                 self.grown.keep(kind, now_us, about.clone(), since, face);
             }
             if told != Told::LampAlone {

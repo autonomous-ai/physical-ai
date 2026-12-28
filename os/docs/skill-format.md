@@ -26,6 +26,7 @@ my-skill/
   sounds/NAME.wav   # short sounds, 3 s at most (optional)
   lights/NAME.toml  # named lights (optional)
   shows/NAME.toml   # a light show of 2 to 30 frames (optional)
+  look.md           # with look = true: what its picture is asked first, unheard; JSON with a last `tell` (optional)
 ```
 
 A packaged skill adds `lamp-skill.json`, with `format: 1`, the skill's
@@ -167,7 +168,7 @@ outside ASCII can pass the schema and still be too long on the lamp.
 | `brief` | one line of 1 to 300 bytes | Brain v3 (contract 0.7): how the mind words this skill's impulses; `pai-skills` gives it to `pai-mind` alone on the private `skills/brief` (the four seen reactions have one) |
 | `asks` | list of at most 8 strings | with a `tool` that has no `[choice]` and no `[flag]`: the phrases that ask for the skill, each 2 to 8 words of letters, digits and apostrophes with one space between, none listed twice whatever its case, and none whose shape is ordinary speech: a negation or a question, a stop, the lamp's own words or its first-round rules' phrases, or only words said around an ask (`pai_voice::skill_named::ask_refused`); one that holds another skill's name is left out of the tools file. A made skill never gives it, unless `PAI_MADE_SKILL_ASKS=on`: then a skill made here (`made: here`, never one from the Store, pushed or added from a file) may give at most 3, with no tool and with or without a trigger, the words the person named to start it (each with two words of its own past a greeting or a "please", never another skill's ask or holding another skill's name, `made_skill::made_asks`, `made_skill::asks_taken`); pai-skills lists them in its tools file as `made_asks`, by the skill's name, and a heard line that is one runs the skill now through the voice's run now (`pai_voice::made_run`). An uploaded `SKILL.md`'s trigger phrases are its tool's asks with the same switch. A heard line that is one of them, said plainly ("take a photo", "Lamp, can you take a photo?"), calls the tool in code with `PAI_SKILL_NAMED=on`, as its name said does ([skills.md](skills.md), #6772) |
 | `[was]` | a step's name (`on`) = a skill's name | a switch for each of the steps: what it was called as a skill of its own, one of them the skill's own name. Whoever turned one off keeps it off. The skill's name turns all of them |
-| `[seen]` | a step's name (`on`) = a path in the world's `signals` | the fact that tells the step is so: it says the step's name then. Without it the step isn't offered |
+| `[seen]` | a step's name (`on`) = a path in `world/state` | the fact that tells the step is so: it says the step's name then, alone or behind a word that makes it stronger (`very_stuffy`). Without it the step isn't offered |
 | `[does]` | a step's name (`on`) = one line of 1 to 300 bytes | what the step does for somebody, in a person's words: the talk is told it beside the step's switch |
 | `most_a_day` | 1 to 24 | the most runs it starts itself in a local day |
 | `[permissions]` | table | what it may read and do: see "Permissions" |

@@ -742,6 +742,7 @@ impl Mind {
         // In a private room whoever speaks is taken as the owner, as for reminders and work.
         let owner =
             self.senses.private_room() || remembered.person.as_ref().is_some_and(|who| who.owner);
+        let by_itself = listed.by_itself_now(world.0.as_ref());
         Read {
             speech: self.senses.speech_settings(),
             aware: self.aware(world.0.as_ref()),
@@ -760,7 +761,7 @@ impl Mind {
             paged: listed.paged,
             places,
             turnable: listed.turnable,
-            by_itself: listed.by_itself,
+            by_itself,
             skill_states: listed.states,
             pause_clock,
             search,
@@ -770,19 +771,28 @@ impl Mind {
         }
     }
 
-    /// What their actors let go before it began is told as not done.
-    fn never_begun(&self) {
-        self.held.let_go(|ask| {
-            let end = self.actors.outcome(ask, Instant::now())?;
-            (end.outcome == pai_msgs::Went::Dropped)
-                .then(|| end.why.unwrap_or_else(|| "dropped".to_owned()))
-        });
+    /// What their actors let go before it began is told as not done, and what they did have, though nobody answered for
+    /// it, isn't.
+    fn as_known_now(&self) {
+        use crate::held::Known;
+        use pai_msgs::Went;
+        self.held
+            .now_known(|ask| match self.actors.outcome(ask, Instant::now()) {
+                Some(end) => match end.outcome {
+                    Went::Dropped => Some(Known::NeverBegan(
+                        end.why.unwrap_or_else(|| "dropped".to_owned()),
+                    )),
+                    Went::Did | Went::Cut => Some(Known::Began),
+                    Went::Failed => None,
+                },
+                None => self.actors.has_begun(ask).then_some(Known::Began),
+            });
     }
 
     /// What the line before leaves for `line`, taken: the next line is told nothing of it. The rest of what was cut
     /// stays until it was heard.
     fn take_left(&self, line: &Line, world: Option<&Value>, answer: &mut Answer) -> Left {
-        self.never_begun();
+        self.as_known_now();
         self.settle_told(world);
         let cut = self.take_cut(line);
         let judged = self.senses.judged();
@@ -860,7 +870,7 @@ impl Mind {
 
     /// The same, only looked at, as it would be with the answer before cut where it `stands`.
     fn look_at_left(&self, line: &Line, world: Option<&Value>, stands: Option<&Stands>) -> Left {
-        self.never_begun();
+        self.as_known_now();
         let cut = self.cut_by_now(stands);
         let judged = self.senses.judged();
         let speaks = held::Speaks::of(line, world, self.senses.private_room());
@@ -880,7 +890,7 @@ impl Mind {
         let act = act.filter(|cut| open.is_empty() && for_this(cut, line));
         Left {
             which: self.asked_which(line),
-            questions: self.open_questions(line, stands.and_then(|stands| stands.said.as_ref())),
+            questions: self.open_questions(line, stands),
             cut: cut.is_some_and(|cut| self.spoken.is_last(&cut)),
             held: held.or(act),
             answered: None,
@@ -902,20 +912,23 @@ impl Mind {
 
     /// What somebody was asked before `line` and hasn't answered, as [`Self::asked_which`]: the one it can
     /// answer first, which is the last of those that are theirs to answer. None of a question nobody heard
-    /// or that is over, and none to words that may mean harm, which wait for nothing. `said`: what was heard of an
-    /// answer whose end the voice hasn't told yet.
-    fn open_questions(&self, line: &Line, said: Option<&Own>) -> Vec<Asked> {
+    /// or that is over, and none to words that may mean harm, which wait for nothing. `stands`: where an answer is
+    /// whose end the voice hasn't told yet.
+    fn open_questions(&self, line: &Line, stands: Option<&Stands>) -> Vec<Asked> {
         // Words that didn't come may be the answer: they can be said again.
         if line.is_note() || !line.worded() || line.care {
             return Vec::new();
         }
         let (mut own, now_us) = (self.senses.own_lines(), clock::now_us());
-        own.extend(said.cloned());
+        own.extend(stands.and_then(|stands| stands.said.clone()));
         let forgot_us = self.senses.forgot_us();
+        // Where the answer before stands by now is only looked at: it may go on, and its question be heard whole.
         let mut open = self
             .asked_first
             .lock()
-            .map(|mut open| {
+            .map(|mut kept| {
+                let mut looked_at = stands.map(|_| kept.clone());
+                let open = looked_at.as_mut().unwrap_or(&mut kept);
                 // Keep the receipt with this occurrence, including when the reply
                 // is about something else and the question stays open.
                 open.retain_mut(|asked| {

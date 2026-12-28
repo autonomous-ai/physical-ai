@@ -232,7 +232,7 @@
       }
     },
     "seen": {
-      "description": "The fact that tells one of the skill's steps by name is so: a path in the world's signals that says that name then. Without it the step isn't offered.",
+      "description": "The fact that tells one of the skill's steps by name is so: a path in world/state that says that name then. Without it the step isn't offered.",
       "type": "object",
       "minProperties": 1,
       "additionalProperties": {

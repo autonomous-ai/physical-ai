@@ -257,7 +257,8 @@ Two loads are the body's own, and never a hand:
   body without `--give-way` still has that raised bound.
 - **What turning costs the base and the roll, and lifting the head.** A motor drives harder the faster it goes, so 0.25 for each count
   a second it really turns toward its goal is taken off before the load is judged (`left_over`, `TURNING_COST`). The
-  pitch's only on its way up, against the head's weight. By the real speed, not
+  pitch's in full on its way up, against the head's weight. On its way down the weight turns it, so only what its speed costs
+  beyond the load it carries at rest: at 850 counts a second it read 292 with nobody near, and that was a hand (28 Dec). By the real speed, not
   the asked one: a hand that slows it leaves more over. Turned away from its goal, nothing is taken off. On lamp-dbda the
   quick turns said 59 hands in two hours with nobody near (25 Dec), and the head's quick tilts 23 (26 Dec).
 - **The head's own weight.** The pitch ends a move **up** some 32 counts short, reading about 130. While it stands
@@ -5280,6 +5281,8 @@ skill's file. `classical`, `hiphop`, `rock`, `goodbye` and `playful` are kept ou
 names an app's own move may not take stay rc12's. The library's acts of the same names play files of their own, made by
 `crates/body/tools/as_drawn.py` from the designer's recordings frame by frame: at their size and pace, less only where a
 joint's reach, a motor's speed or the balance would not follow.
+Eight of the library's recordings ask more of the shoulder's motor than the 0.98 N m it may give for long, each in a jerk of a
+step or two; `no_recording_but_the_hard_ones_works_the_shoulder_past_its_rating` names them and holds the rest to it.
 
 `look_left`, `look_right` and `look_down` are looks at a thing on
 that side: the base turns up to 200 counts (about 18 degrees) or the head goes

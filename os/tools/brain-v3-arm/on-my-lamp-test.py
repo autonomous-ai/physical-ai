@@ -353,15 +353,35 @@ class Home(unittest.TestCase):
         found = lamp.MARK / "found"
         found.touch()
         with patch.object(lamp, "switch", side_effect=lambda action: found.unlink()), \
-                patch.object(lamp, "installed"), patch("time.sleep") as wait, \
+                patch.object(lamp, "installed"), patch("time.sleep") as wait, contextlib.redirect_stderr(io.StringIO()) as err, \
                 patch.object(lamp, "prop", side_effect=["activating", "active"]), \
                 patch.object(subprocess, "run") as run:
             lamp.apply("back")
             self.assertFalse((lamp.CONTROL / lamp.BODY).is_symlink())
             wait.assert_called_once_with(1)
+            self.assertEqual(err.getvalue().strip(), "The arm is still starting, stay clear.")
             self.assertEqual([c.args[0] for c in run.call_args_list],
                              [["systemctl", "daemon-reload"], ["systemctl", "start", "lamp-update.service"]])
             self.assertFalse(lamp.STATE.exists())
+
+    def test_warning_is_visible_while_the_supervised_switch_is_still_running(self):
+        log = self.root / "result"
+        log.write_text("old message")
+        out = io.StringIO()
+        def wait(timeout):
+            if not log.read_text():
+                log.write_text("The arm is still starting, stay clear.\n")
+                raise subprocess.TimeoutExpired("systemd-run", timeout)
+            self.assertEqual(out.getvalue(), "The arm is still starting, stay clear.\n")
+            with log.open("a") as f:
+                f.write("Returned.\n")
+        with patch.object(lamp, "LOGS", self.root), patch.object(subprocess, "Popen") as popen, \
+                contextlib.redirect_stdout(out):
+            worker = popen.return_value.__enter__.return_value
+            worker.wait.side_effect = wait
+            worker.returncode = 0
+            lamp.supervised("back")
+        self.assertEqual(out.getvalue(), "The arm is still starting, stay clear.\nReturned.\n")
 
     def test_unsettled_arm_never_reported_as_stopped(self):
         with patch.object(lamp, "prop", side_effect=["loaded", "activating"]), \

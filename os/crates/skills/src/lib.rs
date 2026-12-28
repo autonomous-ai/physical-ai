@@ -684,6 +684,8 @@ pub const CARRIED_FILE: &str = "carried";
 /// to `posture` too, once: the name is then kept in [`CARRIED_FILE`], so
 /// `posture` turned on again stays on.
 pub const CARRIED_POSTURE: &str = "posture";
+/// Behind a skill's name in [`CARRIED_FILE`]: it was looked at, as it first came with others in it, whether they were off.
+const KINDS_SEEN: &str = "-kinds";
 /// The skill whose stops [`CARRIED_POSTURE`] carries from.
 const CARRIED_POSTURE_FROM: &str = "sit-back";
 /// What the owner's [`SEEN_MORE_FILE`] yes gives: tiredness, desk work and
@@ -2616,6 +2618,8 @@ pub struct Skill {
     brief: Option<String>,
     /// A search a person asked for (#1685): its calls are one run's looks.
     pub search: Option<Search>,
+    /// What its picture is asked first, unheard, before the talk says a word of it ([`LOOK_FILE`]).
+    pub look_first: Option<String>,
     /// With `[history]`: how far back a call is told who was at the lamp
     /// (#1685), and in what words (#940).
     pub history: Option<visits::History>,
@@ -4542,6 +4546,30 @@ pub const PRESENT_KEYS: [&str; 10] = [
     "do",
 ];
 
+/// The file of a skill with a look step that has its picture checked before anybody speaks: the question, answered as JSON
+/// whose `tell` is all the talk is told of it. A model that judges with its first word called wrong sums right (27 Dec).
+pub const LOOK_FILE: &str = "look.md";
+/// The most of [`LOOK_FILE`], in bytes.
+const LOOK_MOST: usize = 2048;
+
+/// [`LOOK_FILE`] of the skill in `dir`, if it has one.
+fn look_first(dir: &Path, looks: bool) -> Result<Option<String>, String> {
+    let text = match fs::read_to_string(dir.join(LOOK_FILE)) {
+        Ok(text) => text.trim().to_owned(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("{LOOK_FILE}: {error}")),
+    };
+    if !looks {
+        return Err(format!("{LOOK_FILE} belongs to a skill with look = true"));
+    }
+    if text.is_empty() || text.len() > LOOK_MOST {
+        return Err(format!(
+            "{LOOK_FILE} is 1 to {LOOK_MOST} bytes: what the picture is asked before anybody speaks"
+        ));
+    }
+    Ok(Some(text))
+}
+
 /// One skill folder, or why it cannot be loaded, with its `[present]`
 /// values ([`load_with`]).
 pub fn load(dir: &Path) -> Result<Skill, String> {
@@ -6364,6 +6392,7 @@ fn manifest(
         still,
         brief,
         search,
+        look_first: None,
         history,
         knowledge,
         quiet,
@@ -6385,6 +6414,7 @@ fn manifest(
         manners_shed: Vec::new(),
         made_here,
     };
+    skill.look_first = look_first(dir, skill.looks())?;
     // A watch shows a faint mark while it is on, texts the person, and
     // tells a known face from one it does not know: each needs its key.
     if let Some(watch) = &skill.watch {
@@ -6861,6 +6891,7 @@ fn pattern_of(file: PatternFile, level: Option<u8>) -> Result<LightPattern, Stri
         kind,
         period_ms,
         low: file.low.unwrap_or(1),
+        beat_ms: None,
     };
     pattern.check(level).map_err(|why| why.0)?;
     Ok(pattern)
@@ -6891,6 +6922,8 @@ fn budget_group_in(folder: &Path) -> Option<String> {
 fn retired(folder: &Path) -> bool {
     const RETIRED: &[&str] = &[
         "comfort-break",
+        "company-lean",
+        "company-look",
         "dance",
         "dusty-air",
         "feelings",
@@ -8779,7 +8812,48 @@ impl Engine {
         });
         journal::hide(self.seen_more.iter().map(String::as_str));
         self.carry_posture_once(dir);
+        self.new_beside_what_was_off();
         Ok(self.off.iter().cloned().collect())
+    }
+
+    /// A skill of the lamp's own that took another in and comes with an update for the first time: what it does itself is new here, and
+    /// begins as the skill it took in stands. Whoever had turned that off would find the new one on (Look-up on #13038). One put on from
+    /// the Store is looked at as it is put on (`package::moved_in`). Looked at once for each, kept in [`CARRIED_FILE`].
+    fn new_beside_what_was_off(&mut self) {
+        let Some(file) = self
+            .off_file
+            .as_ref()
+            .map(|off| off.with_file_name(CARRIED_FILE))
+        else {
+            return;
+        };
+        let joined: Vec<(String, BTreeSet<String>)> = (self.skills.iter())
+            .filter(|skill| skill.kind == SkillKind::Core && !skill.was.is_empty())
+            .map(|skill| (skill.name.clone(), self.switches(&skill.name)))
+            .collect();
+        if joined.is_empty() {
+            return;
+        }
+        let Ok(mut carried) = read_names(&file) else {
+            return;
+        };
+        for (name, mut taken_in) in joined {
+            let mark = format!("{name}{KINDS_SEEN}");
+            if carried.contains(&mark) {
+                continue;
+            }
+            taken_in.remove(&name);
+            let off = !taken_in.is_empty() && taken_in.is_subset(&self.off);
+            // Not kept, it is looked at again at the next start.
+            if off && self.off.insert(name.clone()) && !self.keep_off([name.as_str()]) {
+                eprintln!("pai-skills: {name} is off as what it took in was, and that is not kept");
+                continue;
+            }
+            carried.insert(mark);
+            if let Err(error) = keep_names(&file, &carried) {
+                eprintln!("pai-skills: {}: {error}", file.display());
+            }
+        }
     }
 
     /// The [`CARRIED_POSTURE`] carry, made once for a state folder: when
@@ -9183,7 +9257,16 @@ impl Engine {
                 let before = self.switch_turned(&switch, now_us);
                 (thing, switch, before)
             })
-            .collect();
+            .fold(
+                Vec::new(),
+                |mut each: Vec<(String, String, SkillTurn)>, one| {
+                    // Named beside the skill it is a part of, it is one switch all the same.
+                    if !each.iter().any(|(_, switch, _)| *switch == one.1) {
+                        each.push(one);
+                    }
+                    each
+                },
+            );
         let mut write = false;
         let switches: BTreeSet<String> = (was.keys().filter(|skill| !stays(skill)))
             .flat_map(|skill| self.switches(skill))
@@ -10403,6 +10486,7 @@ impl Engine {
             before.is_some() && before == condition(new, name, *index)
         });
         self.restore_holds();
+        self.new_beside_what_was_off();
         ends
     }
 
@@ -12911,6 +12995,8 @@ pub fn tools_file(skills: &[Skill]) -> Value {
 /// `skills` gives, by tool, the skill it runs, for the talker (`pai-mind`),
 /// which asks for it by that name on `skills/run`; a `[stop]` function and
 /// `stay_plugged_in` run no skill and aren't in it.
+/// `looks` has the tools whose skill has a look step, each with what its picture is asked first or null: the talk takes
+/// that picture itself.
 /// `asks_then` names, by tool, what the person is asked once it began, whose
 /// answer the next run of it brings: the unplug skill's on a lamp that turns
 /// itself off at the fold.
@@ -12933,6 +13019,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     let mut searches = serde_json::Map::new();
     let mut runs = BTreeMap::new();
     let mut asks_then = BTreeMap::new();
+    let mut looks = BTreeMap::new();
     for skill in skills.iter().filter(|skill| skill.enabled) {
         if skill.requested_audio().is_some() && !enabled {
             continue;
@@ -12944,6 +13031,9 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
             if skill.prepares_unplug() && unplug::off_socket().is_some() {
                 let lines = skill.unplug.clone().unwrap_or_else(UnplugLines::built_in);
                 asks_then.insert(name.as_str(), lines.asks_then);
+            }
+            if skill.looks() {
+                looks.insert(name.as_str(), skill.look_first.as_deref());
             }
             if skill.permissions.body {
                 moving.push(name);
@@ -13216,6 +13306,10 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     // And what it asks the person before it may have one done (contract 0.320).
     if !asks_then.is_empty() {
         file["asks_then"] = json!(asks_then);
+    }
+    // Whose call the talk answers with a picture of what the skill looks at (contract 0.499).
+    if !looks.is_empty() {
+        file["looks"] = json!(looks);
     }
     if !whens.is_empty() {
         // By name, as the tools are.
@@ -14578,7 +14672,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 33);
+        assert_eq!(all.len(), 30);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14618,7 +14712,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 33);
+        assert_eq!(skills.len(), 30);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus
