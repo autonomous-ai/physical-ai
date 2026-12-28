@@ -1409,6 +1409,9 @@ def every_skill(number):
     its = [step for step in steps if step.get("on") == kind and (choice in step["if_choice"] if "if_choice" in step else True)]
     parts = [f"body act.{step['body']['gesture']} did" for step in its if "gesture" in step.get("body", {})]
     parts += [f"light light.{step['light']['colour']} did" for step in its if step.get("light", {}).get("colour") not in (None, "warm")]
+    if skill == "stuffy-air":
+        # Offered only while the sensor says so.
+        events.append((20, f"air {AIR_TURNS['stuffy'][0]}"))
     now, times = 32.0, []
     if not cues:
         # Its own trigger, a sharp rise that is over within the minute; a second one would have to wait for half an hour.
