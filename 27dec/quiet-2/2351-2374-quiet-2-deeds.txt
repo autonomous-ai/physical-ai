@@ -1,0 +1,5 @@
+| where people were | minutes | asked for it, an hour | yawns | stretches | cheers | drinks | eats | lets go of its head | music begins | music ends |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| with me | 89 | 3 | 0 | 0 | 0 | 0 | 0 | 5 | 0 | 0 |
+| in the room | 373 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
+| nobody | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
