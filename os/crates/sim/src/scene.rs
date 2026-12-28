@@ -71,7 +71,7 @@
 //! - `does drink`, `does eat`, `does yawn`, `does stretch`, `does celebrate`: the eyes see them do it at the desk, once
 //!   (`humans/doing`, `humans/doing_more`). Said again every 30 s while they sit, as `pai-seen` does.
 //! - `phone UNTIL`: they are on the phone from now until then, as the eyes read it (`humans/doing_now`): every 5 s while they
-//!   are in view, and `none` once it is over. To the lamp the words said meanwhile are like any others: `say` them too.
+//!   are in view, and `working` once it is over. To the lamp the words said meanwhile are like any others: `say` them too.
 //! - `camera open`, `camera shut`: the privacy slide opened or closed, which the gate goes by (`gate/senses`), and with it
 //!   the camera's newest frame, the kit's test picture, given to the stream on `camera/glimpse` by the eyes' own code.
 //!   Before the first, no camera: the stream sees nothing. A scene with either plays at real time, since a permission's
@@ -2175,10 +2175,10 @@ fn play_paced(
             doing_said = Some(now_us);
         }
         if let Some((doing_now, said)) = out.doing_now.as_mut().filter(|_| person.in_view) {
-            let doing = if person.phoning_until_us.is_some_and(|until| now_us < until) {
-                DoingNow::OnACall
-            } else {
-                DoingNow::None
+            let doing = match person.phoning_until_us {
+                Some(until) if now_us < until => DoingNow::OnACall,
+                Some(_) => DoingNow::Working,
+                None => DoingNow::None,
             };
             let every = HumanDoingNow::EVERY.as_micros() as u64;
             if said.is_none_or(|(last, at)| last != doing || now_us.saturating_sub(at) >= every) {
@@ -3343,7 +3343,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// On the phone is said as the eyes read it: at once, every five seconds, and `none` as soon as it is over.
+    /// On the phone is said as the eyes read it: at once, every five seconds, and that they work again as soon as it is over.
     #[test]
     fn somebody_on_the_phone_is_said_as_the_eyes_read_it() {
         assert!(parse("0 arrive\n0:05 phone 0:05\n").is_err());
@@ -3364,8 +3364,8 @@ mod tests {
         })
         .unwrap();
         let on = |at| (at, DoingNow::OnACall);
-        let not = |at| (at, DoingNow::None);
-        assert_eq!(said, [not(0), on(5), on(10), on(15), not(17)]);
+        let (before, after) = ((0, DoingNow::None), (17, DoingNow::Working));
+        assert_eq!(said, [before, on(5), on(10), on(15), after]);
         let _ = fs::remove_dir_all(&dir);
     }
 
