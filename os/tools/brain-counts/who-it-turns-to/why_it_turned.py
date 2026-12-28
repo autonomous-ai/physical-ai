@@ -88,6 +88,7 @@ def read(rows):
             args = body["action"].get("args") or {}
             turns.append({"at": at, "why": args.get("why"), "line": args.get("line"), "to": track, "busy": now["room"] == "busy" and not now["open"],
                           "open": now["open"], "facing": track in now["facing"], "came": came_at is not None and at - came_at <= 3000})
+            came_at = None      # turned to once for having come
     return turns, to_it, bad
 
 
