@@ -502,6 +502,23 @@ def step_test():
                 row["payload_b64"] = base64.b64encode(json.dumps({**said, "track": "p1"}).encode()).decode()
         return r.run("line")
     expect("aim: at the face the focused person has now, under another id, passes", new_ids(["f0", "f1"]), 0, "PASS aims-the-focus")
+    def left_alone(said, x=None):
+        """Nobody is the focus, and the aim is at a face there all the same."""
+        r = aimed_scene()
+        for row in r.rows:
+            topic = row.get("header", {}).get("topic")
+            if topic not in ("attention/focus", "body/gaze_command"):
+                continue
+            body = json.loads(base64.b64decode(row["payload_b64"]))
+            if topic == "attention/focus":
+                body = {**body, "track": None, "why": None}
+            elif body.get("face"):
+                body = {**body, **said, "face": {**body["face"], **({"x": x} if x is not None else {})}}
+            row["payload_b64"] = base64.b64encode(json.dumps(body).encode()).decode()
+        return r.run("line")
+    expect("aim: at a face with nobody the focus, told not to be followed, passes", left_alone({"let_go": True}), 0, "PASS aims-the-focus")
+    expect("aim: the same with no such word fails", left_alone({}), 1, "FAIL aims-the-focus")
+    expect("aim: where no face is fails with it too", left_alone({"let_go": True}, x=-0.9), 1, "FAIL aims-the-focus")
     def before_the_first_look(late_us):
         r = aimed_scene()
         first = next(row for row in r.rows if row.get("header", {}).get("topic") == "humans/faces/tracked")
