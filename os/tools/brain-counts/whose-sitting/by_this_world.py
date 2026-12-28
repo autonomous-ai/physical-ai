@@ -31,7 +31,7 @@ Bars, before any run:
 - fewer than by the lamp's world, else the world's mends don't reach this
 - of those that go on, at most 1 in 20 is one who had been in view beside the one it was, and at most 1 in 20 has the number taken back
 """
-import argparse, base64, datetime, gzip, importlib.util, json, pathlib, subprocess, sys, tempfile  # noqa: E401
+import argparse, base64, bisect, datetime, gzip, importlib.util, json, pathlib, subprocess, sys, tempfile  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("whose_sitting", HERE / "whose_sitting.py")
@@ -146,6 +146,8 @@ def count(program, names, ends, reasons):
         for what, n in way.did.most_common():
             print(f"- {what}: {n}")
         print()
+    if reasons == "split":
+        return show_split(*split(again, why(again, ByReach())[0]))
     if reasons == "each":
         return each(why(again, Each())[0], why(again, ByReach())[0])
     if reasons == "left":
@@ -298,6 +300,57 @@ def why(rows, way=None):
     return way, table
 
 
+KEPT = 16       # faces `pai-world` remembers, by their passing ids (`TRACKS_KEPT`), those in the back of the room too
+WHEN = ("said before it began anew, and passed over", "said only after, and passed over", "said only after, and the world went along")
+
+
+def split(rows, way):
+    """Of the sittings begun anew though the eyes call the two the same person: when they said so, of which face, and what the world did with it."""
+    told, looked, last, worlds, order = {}, {}, {}, [], []
+    for at, topic, body in rows:
+        if topic == ws.FACES:
+            for name, before in (body.get("again") or {}).items():
+                told.setdefault(name, (at, before))
+            for face in body.get("faces") or []:
+                if face["id"] not in looked:
+                    looked[face["id"]] = at
+                    order.append(at)
+                last.setdefault(face["id"], []).append(at)
+        elif topic == ws.WORLD:
+            worlds.append((at, body))
+    times = [at for at, _ in worlds]
+    top, _ = one_person(rows)
+    found, late = {}, []
+    for one in way.anew:
+        if not {top(name) for name in one["was_ids"]} & {top(name) for name in one["ids"]}:
+            continue
+        said = [(name, *told[name]) for name in one["ids"] if name in told]
+        if not said:
+            key = ("never said of this face, only of another of theirs", "")
+        else:
+            name, at, before = min(said, key=lambda one: one[1])
+            then = worlds[bisect.bisect_right(times, at + 1500) - 1][1] if times else {}
+            went_along = then.get(name) == one["was"]
+            when = WHEN[2] if went_along else WHEN[at > one["at"]]
+            if at > one["at"]:
+                late.append((at - one["at"]) / 1000)
+            seen = last[before][bisect.bisect_right(last[before], at) - 1]
+            since = bisect.bisect_right(order, at) - bisect.bisect_right(order, seen)
+            of = "" if went_along else (f"{KEPT} faces and more since the one it named" if since >= KEPT else "fewer faces since") + (
+                "" if before in one["was_ids"] else ", and that was an earlier face than the sitting's")
+            key = (when, of)
+        found[key] = found.get(key, 0) + 1
+    return found, sorted(late)
+
+
+def show_split(found, late):
+    print("\n**The same person by the eyes, and a sitting begun anew: what became of the eyes' word**\n\n| the eyes | the face they named | times |\n|---|---|---:|")
+    for (when, of), n in sorted(found.items(), key=lambda one: -one[1]):
+        print(f"| {when} | {of} | {n} |")
+    if late:
+        print(f"\n- said after it had begun anew: {late[len(late) // 2]:.1f} s later in the middle, {late[-1]:.1f} s at the most, of {len(late)}")
+
+
 def tell(way, table):
     print(f"\n**The {len(way.anew)} begun anew for another number, by this build's world**\n")
     print("| who is there now | times | a face a tenth of the picture high | seen for under 1 s in all | a number never told before | within 10 s of the closing | had a sitting of their own less than 120 s ago |")
@@ -423,6 +476,31 @@ def test_why():
     print("test of why: green")
 
 
+def test_split():
+    def face(name):
+        return {"id": name, "xmin": 0.4, "xmax": 0.5, "ymin": 0.3, "ymax": 0.5}
+
+    def play(looks):
+        rows = []
+        for n, (seen, names, *said) in enumerate(looks):
+            at, whose_ = 1_000_000 + n * 1000, Whose(names)
+            whose_.near = frozenset(name for name in names if not name.startswith("x"))
+            rows += [(at, ws.PRESENCE, {"someone": bool(seen), "nobody_s": 0 if seen else 3}), (at + 1, ws.WORLD, whose_),
+                     (at + 2, ws.FACES, {"faces": [face(name) for name in seen], **({"again": said[0]} if said else {})})]
+        return split(rows, why(rows, ByReach())[0])
+    sits, gone = (["f1"], {"f1": "a"}), ([], {})
+    back = ["f2"], {"f2": "b"}
+    known = (*back, {"f2": "f1"})
+    crowd = [([f"x{n}"], {f"x{n}": f"far{n}"}) for n in range(16)]     # at the back of the room
+    assert play([sits, sits, gone, gone, gone, known, known])[0] == {(WHEN[0], "fewer faces since"): 1}
+    assert play([sits, sits, gone, gone, gone, back, back, back, known, known]) == ({(WHEN[1], "fewer faces since"): 1}, [3.0])
+    found, _ = play([sits, sits, gone, gone, gone, back, back, known, (["f2"], {"f2": "a"}, {"f2": "f1"}), (["f2"], {"f2": "a"})])
+    assert found == {(WHEN[2], ""): 1}, found
+    found, _ = play([sits, sits, gone, gone, gone, *crowd, known, known])
+    assert found == {(WHEN[0], "16 faces and more since the one it named"): 1}, found
+    print("test of split: green")
+
+
 def test(program, names):
     """A real recording straight through the world, and made into `bus.jsonl` and back: the same numbers for the same faces."""
     for name in names:
@@ -448,6 +526,7 @@ def main():
     ask.add_argument("--handed", action="store_const", const="handed", dest="why", help="how often it goes on for somebody else without beginning anew")
     ask.add_argument("--left", action="store_const", const="left", dest="why", help="`--near`, and how often it is still handed on then")
     ask.add_argument("--each", action="store_const", const="each", dest="why", help="and what comes of it if whoever takes the place has their own times")
+    ask.add_argument("--split", action="store_const", const="split", dest="why", help="why the world has two numbers for whom the eyes call one person")
     ask.add_argument("--from", dest="since")
     ask.add_argument("--to")
     ask.add_argument("--day")
@@ -455,6 +534,7 @@ def main():
     args = ask.parse_args()
     if args.test:
         test_why()
+        test_split()
         return test(args.program, args.files)
     day = args.day or datetime.datetime.now(ws.ZONE).date().isoformat()
     ends = [datetime.datetime.fromisoformat(f"{day}T{at}:00").replace(tzinfo=ws.ZONE).timestamp() * 1000 if at else None for at in (args.since, args.to)]
