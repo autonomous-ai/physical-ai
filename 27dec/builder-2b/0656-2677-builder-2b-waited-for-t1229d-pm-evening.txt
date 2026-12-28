@@ -1,0 +1,13 @@
+31 answers whose waits the journal says, 0 of them with no model asked in it
+
+| waited 500 ms or more for | answers | of 100 | the longest, ms |
+|---|---:|---:|---:|
+| the rest | 1 | 3.2 | 849 |
+| the same request | 1 | 3.2 | 665 |
+| the talk begun | 0 | 0.0 | 0 |
+| their answer | 0 | 0.0 | 0 |
+| any of them | 2 | 6.5 | 849 |
+  06:48:58  the rest 849 ms   242cececc0b74f-line-18
+  06:52:09  the same request 665 ms   242cececc0b74f-line-29
+
+0 answers whose waits it doesn't say
