@@ -1,0 +1,61 @@
+name: Joined timer deadlines
+on:
+  push:
+    branches: [devsh/timer-joined-29]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  calls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 21
+    strategy:
+      fail-fast: false
+      matrix:
+        first: [1, 4, 7]
+    env:
+      BUILD: "52339388971"
+      SOURCE: "7da8c15e22a23f48a507311d89f44f5913927e6a"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the prebuilt simulator
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" |
+            jq -e --arg sha "$SOURCE" --arg repo "$GITHUB_REPOSITORY" '
+              .head_sha == $sha and .head_repository.full_name == $repo and
+              .path == ".github/workflows/lampos-brain-v3-scenes.yml"'
+          echo "Virtual lamp from $SOURCE, run $BUILD"
+      - uses: actions/download-artifact@v4
+        with:
+          name: brain-v3-virtual-lamp
+          path: ${{ runner.temp }}
+          run-id: ${{ env.BUILD }}
+          github-token: ${{ github.token }}
+      - name: Play twelve deadlines and one cancellation per seed
+        working-directory: os
+        run: |
+          mkdir -p target/release
+          tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C target/release
+          if ldd target/release/pai-sim | grep "libasound.*not found"; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends libasound2t64
+          fi
+          set -o pipefail
+          failed=0
+          for seed in $(seq ${{ matrix.first }} $((${{ matrix.first }} + 2))); do
+            root="$HOME/.$((seed % 10))"
+            mkdir -m 700 -p "$root"
+            echo "Timer seed $seed"
+            rc=0
+            timeout 340 python3 -BI tools/brain-v3-acceptance/run-scene.py made-timers-prompt --seed "$seed" --root "$root" --no-build || rc=$?
+            python3 -BI ../.github/workflows/timer_measure.py "$root"/rs-* || rc=2
+            echo "Timer result $seed code $rc"
+            if [[ $rc != 0 ]]; then failed=1; fi
+          done
+          exit "$failed"
