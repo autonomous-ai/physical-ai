@@ -4964,7 +4964,7 @@ with none read under this passing id, and once the camera closed.
   probability per 32 ms window with its state carried. A span opens after 2
   windows in a row at 0.98 or over (64 ms of speech Silero is sure of),
   from where the windows before them
-  began to be at 0.05 or over (until 28 Dec 2026: a fixed 96 ms before the first, which marked a soft
+  began to be at 0.35 or over (until 28 Dec 2026: a fixed 96 ms before the first, which marked a soft
   beginning too late); a
   pause with no window at 0.05 or over is inside it while it is under
   0.64 s; it ends with its last such window. **The line is these spans

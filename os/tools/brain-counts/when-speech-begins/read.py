@@ -15,9 +15,9 @@ def row(v,w):
         x=sp if w=='eyes' else h; t=op if w=='eyes' else [a for a,_ in h]
         c=[(a,t[i]) for i,(a,b) in enumerate(x) if b>at]; b4+=any(b<at for a,b in x)
         if c: e.append(c[0][0]-at); kn.append(c[0][1]-at)
-    return f"{len(e)} | {sum(abs(x)<=.1 for x in e)} | {sum(abs(x)<=.2 for x in e)} | {s.median(e):+.2f}, {q([abs(x) for x in e],.9):.2f} | "+(f"{s.median(kn):.2f}, {q(kn,.9):.2f}" if w=='eyes' else '-')+f" | {b4}" if e else "0"
+    return f"{len(e)} | {sum(abs(x)<=.1 for x in e)} | {sum(abs(x)<=.2 for x in e)} | {s.median(e):+.2f}, {q([abs(x) for x in e],.9):.2f} | "+(f"{s.median(kn):.2f}, {q(kn,.9):.2f}" if w=='eyes' else '-')+f" | {b4} | {min(e):+.2f}, {sum(x<-.5 for x in e)}" if e else "0"
 for w in ('eyes','ear'):
-    print(f"\n{w}: kind | n | marked | begin within 0.1 s | within 0.2 | error middle, 9 of 10 | known after | something marked before")
+    print(f"\n{w}: kind | n | marked | begin within 0.1 s | within 0.2 | error middle, 9 of 10 | known after | something marked before | the earliest, and how many more than 0.5 s too early")
     for kind,v in k.items():
         if v[0][0]!='': print(kind,'|',len(v),'|',row(v,w))
     for kind,v in k.items():

@@ -22,7 +22,7 @@
 //! - **Smoothed** into spans ([`Smoother`]): a span opens after
 //!   [`ONSET_WINDOWS`] windows in a row at or over [`ON_BAR`] (64 ms at
 //!   0.98: only speech Silero is sure of), from where the windows
-//!   before them began to be at or over [`OFF_BAR`]; a pause in which no window is at or over [`OFF_BAR`] for
+//!   before them began to be at or over [`FROM_BAR`]; a pause in which no window is at or over [`OFF_BAR`] for
 //!   less than [`HANGOVER_US`] is inside it; it ends [`TAIL_BACK_US`]
 //!   before the end of its last window at or over [`OFF_BAR`].
 //! - **The settings** were chosen on the lamp's own microphone over the
@@ -132,8 +132,11 @@ pub const CONTEXT: usize = 64;
 pub const WINDOW_US: u64 = WINDOW as u64 * 1_000_000 / RATE as u64;
 /// A window at or over this probability is speech, toward a span's start.
 pub const ON_BAR: f32 = 0.98;
-/// A window at or over this is speech in an open span, and before one opens: the span is put to start where these began.
+/// Once a span is open, a window at or over this is speech in it.
 pub const OFF_BAR: f32 = 0.05;
+/// Under this a window is no speech, by the model's makers (their `neg_threshold`). A span is put to start where the windows before it
+/// began to be at or over this. Not [`OFF_BAR`]: after 20 s of music that was up to 3.4 s too early.
+pub const FROM_BAR: f32 = 0.35;
 /// The windows in a row at or over [`ON_BAR`] that open a span: 64 ms.
 pub const ONSET_WINDOWS: u32 = 2;
 /// A pause with no window at or over [`OFF_BAR`] this long ends a span;
@@ -372,7 +375,7 @@ impl Probability for Vad {
     }
 }
 
-/// The spans' rules, one window at a time ([`ON_BAR`], [`OFF_BAR`],
+/// The spans' rules, one window at a time ([`ON_BAR`], [`OFF_BAR`], [`FROM_BAR`],
 /// [`ONSET_WINDOWS`], [`HANGOVER_US`], [`TAIL_BACK_US`]). The tuning's Python
 /// mirror, `smooth()` in lamp-vision-evals
 /// `data/attention-own-vad-20261209/scripts/vad_common.py`, still starts a span
@@ -381,7 +384,7 @@ impl Probability for Vad {
 pub struct Smoother {
     /// Windows in a row at or over the on bar, while no span is open.
     run: u32,
-    /// While no span is open: since when each window has been at or over the off bar.
+    /// While no span is open: since when each window has been at or over the from bar.
     voiced_from_us: Option<u64>,
     /// The open span's start.
     open_from_us: Option<u64>,
@@ -396,7 +399,7 @@ impl Smoother {
         let end_us = start_us + WINDOW_US;
         spans.listened(start_us, end_us);
         match self.open_from_us {
-            None if probability >= OFF_BAR => {
+            None if probability >= FROM_BAR => {
                 let voiced_from_us = *self.voiced_from_us.get_or_insert(start_us);
                 self.run = if probability >= ON_BAR {
                     self.run + 1

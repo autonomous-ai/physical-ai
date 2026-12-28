@@ -211,9 +211,13 @@ fn the_feed_times_windows_by_the_blocks_and_makes_spans() {
 #[test]
 fn a_span_starts_where_its_first_soft_windows_do() {
     let ms = |window: u64| window * WINDOW_US / 1_000;
-    let (spans, _) = spans_of(&[0.0, 0.3, 0.01, 0.06, 0.4, 0.99, 0.7, 0.98, 0.98]);
+    let (spans, _) = spans_of(&[0.0, 0.5, 0.3, 0.35, 0.4, 0.99, 0.7, 0.98, 0.98]);
     assert_eq!(spans, [(ms(3), u64::MAX)]);
-    let mut twice = vec![0.2, 0.99, 0.99];
+    // Music may lie under that bar for long: it is no beginning.
+    let mut music = vec![0.3; 400];
+    music.extend([0.99, 0.99]);
+    assert_eq!(spans_of(&music).0, [(ms(400), u64::MAX)]);
+    let mut twice = vec![0.4, 0.99, 0.99];
     twice.extend([0.0; 20]);
     twice.extend([0.5, 0.5, 0.99, 0.99]);
     let (spans, _) = spans_of(&twice);
@@ -500,7 +504,7 @@ fn after_a_hold_no_span_starts_before_reading_began_again() {
 
 /// The tuned settings by what they do, in numbers, so moving any of them
 /// fails here: 2 windows at 0.98 open (0.97 never), and start
-/// it no later than the first at 0.05; a pause
+/// it no later than the first at 0.35; a pause
 /// under 0.05 for 608 ms is inside, 640 ms ends it; 0.05 itself keeps it; the
 /// end is the last such window's own end.
 #[test]

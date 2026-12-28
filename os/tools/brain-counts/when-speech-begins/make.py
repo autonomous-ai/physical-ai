@@ -74,3 +74,8 @@ for kind,name in (('music','music'),('knock','knock'),('keys','keys'),('cups','c
         if len(x)<1600 or level(x)<1e-5: continue
         y=noise(len(x)+40000).copy(); y[24000:24000+len(x)]+=x/level(x)*rl*db(20); put(f'n-{name}-{i}','no voice: '+name,y,'')
 for i in range(30): put(f'q-{i}','no voice: the room alone',noise(16000*10),'')
+for i,f in enumerate(voices[:80]):  # what sounded long before somebody spoke is no beginning of theirs
+    x=mono(f)[:16000*3]; lead=320000; at=(lead+onset(x))/16000; n=lead+len(x)+24000
+    for k,g,under in (('music, 10 dB under it',music,10),('music, 20 dB under it',music,20),('keys and steps, 10 dB under it',typing,10)):
+        z=fill(g,n); y=noise(n)+z/level(z)*rl*db(20-under); y[lead:lead+len(x)]+=x/level(x)*rl*db(20)
+        put(f"l{k[0]}{under}-{i}",'voice, after 20 s of '+k,y,at)
