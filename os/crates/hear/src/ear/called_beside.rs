@@ -44,6 +44,10 @@ pub(super) struct Voices {
     /// Whose the newest piece is that was told, and since when it sounds. Words go on while that is asked: it is nobody's
     /// voice in those after it.
     now: Option<(u64, u64)>,
+    /// Who else is in either piece, by since when it sounds (contract 0.532).
+    beside: Vec<(u64, Vec<u64>)>,
+    /// Up to where in the line's sound pieces were asked about, in samples.
+    asked_to: usize,
 }
 
 /// How long a piece lasts that a voice is known by.
@@ -71,6 +75,26 @@ impl Voices {
         } else if (self.now).is_some_and(|(now_us, _)| now_us == since_us) {
             self.now = voice.map(|voice| (since_us, voice));
         }
+    }
+
+    /// The piece since `since_us` has these `voices` in it beside its own.
+    pub(super) fn has_beside(&mut self, since_us: u64, voices: Vec<u64>) {
+        self.beside.retain(|(at_us, _)| *at_us != since_us);
+        self.beside.push((since_us, voices));
+    }
+
+    /// Whether somebody else goes on behind whoever called, and neither may be in the other's piece: a caller who goes on beside a
+    /// voice as loud has its number.
+    fn another_goes_on(&self) -> bool {
+        let without = |since_us: u64, voice: u64| {
+            (self.beside.iter())
+                .any(|(at_us, voices)| *at_us == since_us && !voices.contains(&voice))
+        };
+        (self.asked_us.zip(self.caller).zip(self.now)).is_some_and(
+            |((caller_us, caller), (now_us, now))| {
+                caller != now && without(caller_us, now) && without(now_us, caller)
+            },
+        )
     }
 
     fn other(&self, voice: Option<u64>) -> Option<bool> {
@@ -148,6 +172,39 @@ impl Ear {
             let from = (began_us.saturating_sub(self.began_us) * 16 / 1_000) as usize;
             self.give(Sound::Following { from, service });
         }
+        if !self.called && self.voices_of != Some(self.calls[0].hearing) {
+            // Whoever goes on behind them is known by the voice, and not only once somebody pauses.
+            self.voices_of = Some(self.calls[0].hearing);
+            self.asks_of(self.calls[0].began_us);
+        }
+    }
+
+    /// They speak on in a line that began with a call. Among people nobody leaves a pause in which the words could tell that somebody
+    /// else goes on (the lamp, 28 Dec, 16:33: a caller waited 24 s). So the voices are held against each other as soon as there is
+    /// a piece of each.
+    pub(super) fn who_goes_on(&mut self) {
+        if self.called || self.calls.is_empty() {
+            return;
+        }
+        let there = self.turn.sound().len();
+        let first = self.voices.asked_us.is_none();
+        let due = if first {
+            self.voices.from.saturating_add(WhoseVoice::ASKED_SAMPLES)
+        } else {
+            self.voices.asked_to + WhoseVoice::ASKED_SAMPLES
+        };
+        if there >= due {
+            self.asks_who_speaks();
+            self.voices.asked_to = there;
+        }
+    }
+
+    /// By their voices somebody else goes on behind whoever called: whose the words are is asked, as beside a radio.
+    pub(super) fn others_by_voice(&mut self) {
+        if !self.called && !self.calls.is_empty() && self.voices.another_goes_on() {
+            (self.called, self.asked_whose) = (true, None);
+            self.hears_words();
+        }
     }
 
     /// Its name, begun at `began_us`, in a sentence that went on as the lamp woke, a television's that never ends say: somebody
@@ -205,6 +262,11 @@ impl Ear {
     fn hears_whole(&mut self, name_us: u64) {
         (self.called, self.asked_whose) = (true, None);
         self.asks_of(name_us);
+        self.hears_words();
+    }
+
+    /// All words of the line with their times, those too that are still to come.
+    fn hears_words(&mut self) {
         self.give(Sound::Beside {
             from: 0,
             service: (self.services.talk.as_ref())

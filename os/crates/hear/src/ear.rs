@@ -234,6 +234,8 @@ struct Ear {
     asked_whose: Option<called_beside::Asked>,
     /// By their sound, who called and who speaks since.
     voices: called_beside::Voices,
+    /// Which call those are of.
+    voices_of: Option<u64>,
     bus: Bus,
     topics: Topics,
     tells: mpsc::UnboundedSender<(String, Heard)>,
@@ -515,6 +517,7 @@ impl Ear {
             Step::Goes => {
                 self.asks_whose(WhoseVoice::ASKED_SAMPLES);
                 self.says_more();
+                self.who_goes_on();
             }
             Step::Began {
                 at_us,
@@ -692,6 +695,7 @@ impl Ear {
             OpenedBy::Person
         };
         (self.called, self.asked_whose) = (false, None);
+        self.voices_of = None;
         // Of a line that was cut, what others said since may hold a call too.
         self.calls.retain(|call| call.began_us > spoke_us);
         let (by, service) = self.reader();
@@ -828,12 +832,20 @@ impl Ear {
                         self.voices.told(of, since_us, voice);
                     }
                     for known in whose.beside {
+                        if let Some((of, since_us)) = known.of.rsplit_once('/')
+                            && self.lines.open() == Some(of)
+                            && let Ok(since_us) = since_us.parse()
+                        {
+                            self.voices.has_beside(since_us, known.voices);
+                            continue;
+                        }
                         let mut said = self.said_by.iter_mut();
                         if let Some(said) = said.find(|said| said.line == known.of) {
                             said.beside = Some(known.voices);
                         }
                     }
                     self.another_goes_on();
+                    self.others_by_voice();
                 }
                 Heard::Word(word, why) => self.word_read(&line, &word, why),
                 Heard::Again(read, why) => {
@@ -1142,6 +1154,7 @@ pub fn serve(
         called: false,
         asked_whose: None,
         voices: called_beside::Voices::default(),
+        voices_of: None,
         bus: bus.clone(),
         topics,
         tells,

@@ -1099,3 +1099,48 @@ fn one_sentence_of_another_ends_while_the_answer_sounds() {
     with.comes(TurnState::Speaking);
     assert_ne!(with.turn().line, other);
 }
+
+/// Who called spoke first in the line, and others go on behind them with no pause between. By their voices that is known as soon as each
+/// has a piece of their own, and the caller's words are cut out while the others still talk (the lamp, 28 Dec, 16:33: 24 s). Where the
+/// caller goes on alone, or may be in what goes on, nobody is asked.
+#[test]
+fn who_goes_on_behind_a_call_is_known_by_the_voice() {
+    for (name, then, another) in [
+        ("others", RADIO, true),
+        ("alone", CALLER, false),
+        ("both", BOTH, false),
+    ] {
+        let mut with = WithRadio::new(&format!("goes-{name}"));
+        knows_the_voices(&with.bus);
+        with.room.hears(300, false);
+        with.calls(CALLER, 2_000);
+        if !another {
+            with.speaks(then, 8_000);
+            thread::sleep(Duration::from_millis(200));
+            while let Some(line) = with.room.lines.recv(Duration::ZERO).unwrap() {
+                let line: HearingLine = line.parse().unwrap();
+                assert!(!line.since_name, "{name}: {line:?}");
+            }
+            continue;
+        }
+        with.speaks(then, 2_500);
+        // The reader's words come piece by piece: the first ones may be the caller's alone.
+        let mut asked = with.asked();
+        while with.reads(&asked) != Finished::Yes {
+            asked = with.asked();
+        }
+        let (called_us, now_us) = (asked.start_us, with.room.clock.unwrap());
+        assert!(
+            now_us - called_us < 12_000_000,
+            "{} ms",
+            (now_us - called_us) / 1_000
+        );
+        let theirs = with.told(|line| line.r#final);
+        assert_eq!(
+            theirs.words.as_deref().map(|words| words.contains("news")),
+            Some(false),
+            "{}",
+            count(&theirs)
+        );
+    }
+}
