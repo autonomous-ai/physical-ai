@@ -44,4 +44,5 @@ jobs:
           fi
           set -o pipefail
           mkdir -m 700 -p "$HOME/.p"
+          trap 'grep -hE "^(PASS|FAIL) (moved-once|replacement|last-seconds|worded-twice|new-due-only|old-silent|fresh-once|on-time):" "$HOME"/.p/rs-*/check.log || true' EXIT
           python3 -BI tools/brain-v3-acceptance/run-scene.py made-timer-moved --seed 1 --root "$HOME/.p" --no-build
