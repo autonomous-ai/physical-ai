@@ -8546,9 +8546,8 @@ một lời mới ngay ("neck slump and back slump is two different thing"); t�
 mỗi lời vẫn chờ giờ chung của các câu wellbeing, kể cả của chính nó (các ca
 `no-second-word-within-the-hour`, `a-moved-slump-waits-the-hour`). Không
 có `[budget]`, nên không bao giờ thuộc giờ của nhóm wellbeing: không chờ nó,
-cũng không dùng nó. Không điều kiện nào đọc các khuôn mặt;
-`humans/faces/tracked` vẫn có trong chủ đề cho lần quay về khuôn mặt
-(`look_at = "face"` đọc nó). Không có `most_a_day` và không có `[rest]` (V1 không có). Câu nói chỉ
+cũng không dùng nó. Không điều kiện nào đọc các khuôn mặt, và lần
+quay về khuôn mặt (`look_at = "face"`) không cần chủ đề nào. Không có `most_a_day` và không có `[rest]` (V1 không có). Câu nói chỉ
 nói "một lúc", không bao giờ một con số, và không gọi tên bệnh nào. `[stop]
 kind = "posture"`, với `[stop] group = "wellbeing"`, nên nó dùng chung
 `wellbeing_nudges` của các lời nhắc wellbeing mà không có `[budget]` riêng (#8377). Các ca trong

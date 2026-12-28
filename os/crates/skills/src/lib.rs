@@ -2087,7 +2087,7 @@ impl Permissions {
                 .find_map(|topic| self.refuses_reading(topic));
         }
         let (key, given) = match call {
-            Call::Gaze { .. }
+            Call::Gaze
             | Call::Gesture(_)
             | Call::Move(_)
             | Call::Mood { .. }
@@ -2801,13 +2801,9 @@ impl Skill {
 
     /// The topics the program subscribes to for the skill ([`Engine::topics`]),
     /// once each, and what reads it: its triggers, its `[[while]]`
-    /// conditions, a look at a face (the faces the eyes see), and a tool's
+    /// conditions, and a tool's
     /// `[again]` (what was heard), and a routine's quiet Voice gate.
     fn listens(&self) -> Vec<(String, &'static str)> {
-        let looks = self
-            .steps
-            .iter()
-            .any(|(_, step)| matches!(step, Step::Call(Call::Gaze { .. })));
         let mut reads: Vec<(String, &'static str)> = self
             .triggers
             .iter()
@@ -2822,7 +2818,6 @@ impl Skill {
                     },
                 )
             }))
-            .chain(looks.then(|| (Faces::TOPIC.to_owned(), "a look at a face")))
             .chain(
                 self.history
                     .is_some()
@@ -3521,13 +3516,9 @@ fn enabled_by_default() -> bool {
 pub enum Call {
     /// The body folds and proves it is safe before the skill says ready.
     PrepareUnplug,
-    /// To the body, in the form pai-attention aims the head with
-    /// (`body/gaze_command` on a lamp, the gaze socket elsewhere, #10709): its centre from
-    /// the middle of the picture (-1 to 1) and its height as a share of it.
-    /// Before a run it names no face.
-    Gaze {
-        face: Option<(f32, f32, f32)>,
-    },
+    /// A look at the face in view, by the body's name for it: where the face is the body knows, and
+    /// with none it says so.
+    Gaze,
     /// A gesture by name, to the body: on `body/request` on a lamp, else its
     /// mood socket (#10709).
     Gesture(String),
@@ -3722,15 +3713,7 @@ impl Call {
     pub fn named(&self) -> (&'static str, Value) {
         match self {
             Self::PrepareUnplug => ("body.prepare_unplug", json!({})),
-            Self::Gaze { face } => {
-                let mut args = json!({ "look_at": "face" });
-                if let Some((x, y, size)) = face {
-                    args["x"] = json!(x);
-                    args["y"] = json!(y);
-                    args["size"] = json!(size);
-                }
-                ("body.gaze", args)
-            }
+            Self::Gaze => ("body.gaze", json!({ "look_at": "face" })),
             Self::Gesture(name) => ("body.gesture", json!({ "gesture": name })),
             Self::Move(clip) => ("body.move", json!({ "move": clip.name })),
             Self::Stand(share) => ("body.stand", json!({ "share": share })),
@@ -5840,7 +5823,7 @@ fn manifest(
             }
             match body.look_at.as_deref() {
                 None => {}
-                Some("face") => steps.push(Step::Call(Call::Gaze { face: None })),
+                Some("face") => steps.push(Step::Call(Call::Gaze)),
                 Some(other) => return Err(format!("look_at = {other:?}: only \"face\"")),
             }
             let again = match (&body.again_if, &file.flag) {
@@ -10546,8 +10529,7 @@ impl Engine {
             .map(|skill| (skill.name.as_str(), skill.still.as_str()))
     }
 
-    /// Every topic a trigger or a condition names, the faces a look at a
-    /// face reads, and what was heard if a skill has `[again]`, once each
+    /// Every topic a trigger or a condition names, and what was heard if a skill has `[again]`, once each
     /// ([`Skill::listens`]), and only those its `[permissions]` lists.
     pub fn topics(&self) -> Vec<String> {
         let mut topics: Vec<String> = self
@@ -12876,20 +12858,6 @@ fn calls_on(
     now_us: u64,
     args: &Value,
 ) -> Vec<Call> {
-    let face = Engine::fresh(latest, Faces::TOPIC, now_us).and_then(|faces| {
-        serde_json::from_value::<Faces>(faces.clone())
-            .ok()?
-            .faces
-            .into_iter()
-            .max_by(|a, b| (a.ymax - a.ymin).total_cmp(&(b.ymax - b.ymin)))
-            .map(|face| {
-                (
-                    face.xmin + face.xmax - 1.0,
-                    face.ymin + face.ymax - 1.0,
-                    face.ymax - face.ymin,
-                )
-            })
-    });
     let chosen = skill
         .choice
         .as_ref()
@@ -12927,10 +12895,6 @@ fn calls_on(
             }
         })
         .flat_map(|(_, step)| match step {
-            Step::Call(Call::Gaze { .. }) => face
-                .map(|face| Call::Gaze { face: Some(face) })
-                .into_iter()
-                .collect(),
             Step::Call(Call::Words(words)) => vec![Call::Words(counted(words))],
             Step::Call(other) => vec![other.clone()],
             Step::Lines(lines) => {
@@ -13680,7 +13644,7 @@ pub fn replay_watch(
                     _ => Vec::new(),
                 },
                 None => watches
-                    .observe(&message.header.topic, &message.payload, at, minute(at))
+                    .told(&message.header.topic, &message.payload, at, minute(at))
                     .into_iter()
                     .map(|(_, out)| out)
                     .collect(),

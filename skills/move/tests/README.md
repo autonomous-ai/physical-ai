@@ -14,7 +14,6 @@ the tool, as `[[call_tool]]` in `expect.toml`.
 | `move-nod` | `move_lamp(move = "nod")`: the note, and the body's `nod` clip |
 | `move-shake` | `move_lamp(move = "shake")`: the note, and the body's `headshake` clip |
 | `move-centre` | `move_lamp(move = "centre")` with a face in view: the note, and a look at the face |
-| `move-centre-nobody` | `move_lamp(move = "centre")` with nobody in view: the note alone, nothing moves |
 
 That each move file is within what the body takes (its reach, speeds and
 length) is checked as the skill loads (`pai_body::moves::check`), and that

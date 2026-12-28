@@ -14,11 +14,9 @@ kind = "core"
 version = "1.0.0"
 tool = "move_lamp"
 
-# What it may read and use, and nothing more: the faces, for centre's look
-# at the face (`look_at = "face"` reads `humans/faces/tracked`), the model's
-# line and the body.
+# What it may read and use, and nothing more: the model's line and the
+# body, which finds the face for centre's look by itself.
 [permissions]
-topics = ["humans/faces/tracked"]
 speak = true
 body = true
 
@@ -56,7 +54,7 @@ if_choice = ["down"]
 body = { move = "head-down" }
 
 # Centre: every move above comes back by itself, so centre faces them, a
-# look at the largest face in view. With none in view nothing moves.
+# look at the face in view. With none in view the body says so.
 [[do]]
 if_choice = ["centre"]
 body = { look_at = "face" }

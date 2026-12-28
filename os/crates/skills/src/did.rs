@@ -82,7 +82,7 @@ pub fn kinds(calls: &[Call]) -> Vec<DidWhat> {
             | Call::Move(_)
             | Call::Mood { .. }
             | Call::Stand(_)
-            | Call::Gaze { .. }
+            | Call::Gaze
             | Call::PrepareUnplug
             | Call::Rest(_) => DidWhat::Moved,
             // A task handed over, or a write to a service the lamp makes.

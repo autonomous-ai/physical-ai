@@ -6,7 +6,7 @@
 [[expect]]
 at = "903s"
 call = "body.gaze"
-args = { look_at = "face", x = -0.5, y = 0.0, size = 0.5 }
+args = { look_at = "face" }
 
 [[expect]]
 at = "903s"

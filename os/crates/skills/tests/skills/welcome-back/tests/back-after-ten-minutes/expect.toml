@@ -7,7 +7,7 @@
 [[expect]]
 at = "603s"
 call = "body.gaze"
-args = { look_at = "face", x = 0.0, y = -0.25, size = 0.25 }
+args = { look_at = "face" }
 
 [[expect]]
 at = "603s"
@@ -22,7 +22,7 @@ args = { note = "They are back at their desk. Say only a hello and their name if
 [[expect]]
 at = "2403s"
 call = "body.gaze"
-args = { look_at = "face", x = 0.5, y = 0.25, size = 0.25 }
+args = { look_at = "face" }
 
 [[expect]]
 at = "2403s"

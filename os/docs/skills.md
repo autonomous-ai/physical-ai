@@ -186,8 +186,8 @@ too"); a `cooldown` of 15 minutes ("only 15m cooldown, not 60m") and no
 `rearm`, each region on its own: a slump that moves from the neck to the
 back is a new word at once ("neck slump and back slump is two different
 thing"). No `[budget]`, so never the wellbeing group's hour: it neither
-waits for nor spends it. No condition reads the faces; `humans/faces/tracked`
-stays in its topics for the turn to the face (`look_at = "face"` reads it). No `most_a_day` and no `[rest]` (V1 had none). Its lines say
+waits for nor spends it. No condition reads the faces, and
+the turn to the face (`look_at = "face"`) needs no topic. No `most_a_day` and no `[rest]` (V1 had none). Its lines say
 "a while", never a number, and name no condition. `[stop] kind =
 "posture"`, with `[stop] group = "wellbeing"`, so it shares the wellbeing
 nudges' `wellbeing_nudges` with no `[budget]` of its own (#8377). Cases in `skills/posture/tests`; test
@@ -3452,9 +3452,9 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   may read: `text`, `finished` and `request` (when the line began), at a pause and once the line is over.
   Not what was typed or came from a computer, and never the words of a care turn.
 - **At load.** Every topic the skill reads must be in `topics`: those its
-  triggers and `[[while]]` conditions name, `humans/faces/tracked` for a
-  look at a face, and `voice/heard` for a tool's `[again]` (what a person
-  said). A routine also declares its implicit
+  triggers and `[[while]]` conditions name, and `voice/heard` for a tool's `[again]` (what a person
+  said). A look at a face needs no topic: whether one is in view, and where, the body knows, and
+  with none the step ends as `no_face`. A routine also declares its implicit
   `voice/state` read, even without an explicit condition. An internal
   `clock/local` trigger declares that read but adds no external subscription.
   Each step needs its key: body steps, stand and rest/wake/cancel need `body`, light

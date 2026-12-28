@@ -8,7 +8,6 @@ version = "2.0.0"
 # What it may read and use, and nothing more.
 [permissions]
 speak = true
-topics = ["humans/faces/tracked"]
 body = true
 
 # The wellbeing skills' one function (#1685): it stops the one that came last, or with all, every one.

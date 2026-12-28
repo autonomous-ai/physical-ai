@@ -3438,6 +3438,13 @@ fn observe(
     {
         observe_one(&presence, engine, runs, out, runner);
     }
+    if message.header.topic == pai_msgs::WorldState::TOPIC {
+        // Told by the program, as who is known is: a skill itself never reads who or where they are.
+        let mut watching = runner.watching.borrow_mut();
+        let (now_us, minute) = (clock::now_us(), local_minute(runner));
+        let outs = watching.watches.world(&message.payload, now_us, minute);
+        watched(outs, &mut watching, out, runner);
+    }
 }
 
 /// One message to the skills, and the runs it starts, or asks the Policy
@@ -4858,7 +4865,7 @@ fn tool_call(
     if run.calls.iter().any(|call| {
         matches!(
             call,
-            Call::Gesture(_) | Call::Move(_) | Call::Stand(_) | Call::Gaze { .. }
+            Call::Gesture(_) | Call::Move(_) | Call::Stand(_) | Call::Gaze
         )
     }) {
         let health = said_within::<pai_msgs::Health>(&runner.bus, pai_msgs::Health::TOPIC, 15_000);
@@ -6312,7 +6319,7 @@ fn act_name(call: &Call) -> String {
         | Call::Show { .. } => "light".into(),
         Call::Say(_) | Call::Words(_) => RobotOutcome::SAY.into(),
         Call::Sound { .. } | Call::Cue => "sound".into(),
-        Call::Gaze { .. } => "look".into(),
+        Call::Gaze => "look".into(),
         Call::Stand(_) => "stand".into(),
         Call::Remind(_) => "set_reminder".into(),
         _ => "step".into(),
@@ -6426,7 +6433,7 @@ impl Sent {
             layer: None,
             words: words.to_owned(),
             what: act_name(call),
-            look: matches!(call, Call::Gaze { .. }),
+            look: matches!(call, Call::Gaze),
             begun: false,
         }
     }
@@ -6950,7 +6957,7 @@ fn act(
             Call::Mood { lasting_us, .. } => {
                 changed.lasting_us = changed.lasting_us.max(*lasting_us);
             }
-            Call::Gesture(_) | Call::Move(_) | Call::Gaze { .. } | Call::Stand(_) => {
+            Call::Gesture(_) | Call::Move(_) | Call::Gaze | Call::Stand(_) => {
                 if let Some(mut last) = played.last.take()
                     && played.stopped.is_none()
                 {
@@ -9427,7 +9434,6 @@ fn ask_move(call: &Call, sockets: &Sockets, bus: &Bus) -> (Step, Option<Sent>) {
             None => return not("no act plays it", "refused"),
         },
         Call::Move(clip) => (ActionKind::Body, clip.name.as_str()),
-        Call::Gaze { face: None } => return not("no face in view", "no_face"),
         Call::Stand(_) => (ActionKind::Body, "stand"),
         _ => (ActionKind::Body, "look_at_face"),
     };
@@ -9584,7 +9590,7 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus) -> Step {
             "not_known",
         ),
         // Asked and not waited for: a run's own are waited for where they are made ([`act`]).
-        Call::Gesture(_) | Call::Move(_) | Call::Gaze { .. } | Call::Stand(_) => {
+        Call::Gesture(_) | Call::Move(_) | Call::Gaze | Call::Stand(_) => {
             ask_move(call, sockets, bus).0
         }
         Call::Light {
@@ -12017,11 +12023,10 @@ mod tests {
         sockets.may.run = Some("talk-7".into());
         let perk = feelings_case("lively-perks");
         let perk = perk.iter().find(|call| matches!(call, Call::Move(_)));
-        let face = Some((0.25, -0.5, 0.2));
         let calls = [
             Call::Gesture("happy".into()),
             perk.unwrap().clone(),
-            Call::Gaze { face },
+            Call::Gaze,
         ];
         let ran = std::thread::scope(|scope| {
             let run = scope.spawn(|| performed(&calls, &sockets, &bus));
@@ -12085,8 +12090,7 @@ mod tests {
     fn a_look_that_was_dropped_takes_nothing_after_it_away() {
         let (_dir, bus, act, sockets) = with_an_act_layer();
         act.ends(None);
-        let face = Some((0.25, -0.5, 0.2));
-        let calls = [Call::Gaze { face }, Call::Gesture("happy".into())];
+        let calls = [Call::Gaze, Call::Gesture("happy".into())];
         let ran = std::thread::scope(|scope| {
             let run = scope.spawn(|| performed(&calls, &sockets, &bus));
             let look = act.next_move().unwrap();

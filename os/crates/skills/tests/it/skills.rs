@@ -630,13 +630,6 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "",
             "not permitted: body.gaze needs body = true in [permissions]",
         ),
-        // A look at a face reads the faces, whatever starts the skill.
-        (
-            "seen-drink",
-            "\"expression/state\", \"humans/faces/tracked\"]",
-            "\"expression/state\"]",
-            "not permitted: a look at a face reads humans/faces/tracked",
-        ),
         // What was heard is a person's words: [again] needs them declared.
         (
             "curtsy",
@@ -1350,7 +1343,7 @@ fn the_tools_file_is_in_name_order_whatever_order_the_skills_come_in() {
 fn the_permissions_refuse_every_call_and_action_they_do_not_give() {
     let none = Permissions::default();
     let calls = [
-        (Call::Gaze { face: None }, "body"),
+        (Call::Gaze, "body"),
         (Call::Gesture("nod".into()), "body"),
         (
             Call::Mood {
@@ -2936,9 +2929,7 @@ fn present_for_a_while_through_short_dropouts_once_a_sitting_and_only_while_rest
     assert_eq!(
         runs[0].1,
         [
-            Call::Gaze {
-                face: Some((0.0, -0.25, 0.25))
-            },
+            Call::Gaze,
             Call::Gesture("stretching".into()),
             Call::Light {
                 colour: "warm".into(),
@@ -3089,7 +3080,7 @@ light = { dim = 1, until = "ends" }
 }
 
 #[test]
-fn an_expired_face_is_not_looked_at_and_the_other_steps_still_run() {
+fn a_look_at_a_face_is_asked_with_the_other_steps_whatever_face_was_seen() {
     let dir = tempfile::tempdir().unwrap();
     let skill = skill_with(
         dir.path(),
@@ -3109,27 +3100,20 @@ light = { dim = 1 }
 "#,
     );
     let high = r#"{"co2_ppm":1300,"feel":"stuffy"}"#;
-    let mut messages: Vec<_> = (0..=600)
+    let messages: Vec<_> = (0..=600)
         .step_by(60)
         .map(|at| (at, "air/state", high))
         .collect();
-    // A face seen once, at the start: its two seconds are long over at 600 s.
-    messages.insert(0, (0, Faces::TOPIC, FACE));
     let dim = Call::Dim {
         steps: 1,
         until_ends: false,
     };
-    assert_eq!(runs_at(&skill, &messages), [(600, vec![dim.clone()])]);
-    // The same face seen at 600 s, just before the air: looked at.
-    messages.insert(messages.len() - 1, (600, Faces::TOPIC, FACE));
-    let gaze = Call::Gaze {
-        face: Some((0.0, -0.25, 0.25)),
-    };
-    assert_eq!(runs_at(&skill, &messages), [(600, vec![gaze, dim])]);
+    // With no face told: whether there is one the body knows.
+    assert_eq!(runs_at(&skill, &messages), [(600, vec![Call::Gaze, dim])]);
 }
 
 #[test]
-fn a_look_at_a_face_subscribes_to_the_faces_whatever_the_trigger() {
+fn a_look_at_a_face_subscribes_to_nothing_whatever_the_trigger() {
     let dir = tempfile::tempdir().unwrap();
     let skill = |name: &str, step: &str| {
         let toml = format!(
@@ -3139,7 +3123,7 @@ fn a_look_at_a_face_subscribes_to_the_faces_whatever_the_trigger() {
         load(&skill_with(dir.path(), name, &toml)).unwrap()
     };
     let looks = Engine::new(vec![skill("looks", "body = { look_at = \"face\" }")]);
-    assert_eq!(looks.topics(), ["air/state", Faces::TOPIC]);
+    assert_eq!(looks.topics(), ["air/state"]);
     let dims = Engine::new(vec![skill("dims", "light = { dim = 1 }")]);
     assert_eq!(dims.topics(), ["air/state"]);
 }
@@ -3520,7 +3504,7 @@ fn a_meal_check_names_no_food_and_takes_no_picture() {
             );
         }
     }
-    assert_eq!(skill.permissions.topics, ["humans/faces/tracked"]);
+    assert!(skill.permissions.topics.is_empty());
     assert_eq!(skill.kind, SkillKind::Installable);
 }
 
@@ -3622,7 +3606,7 @@ fn leaning_in_says_nothing_of_a_body_and_needs_no_picture() {
     ] {
         assert!(!say.to_lowercase().contains(word), "{word} in {say:?}");
     }
-    assert_eq!(skill.permissions.topics, ["humans/faces/tracked"]);
+    assert!(skill.permissions.topics.is_empty());
     // Core, in the product, since its played check with a person (#5208).
     assert_eq!(skill.kind, SkillKind::Core);
 }
@@ -3645,7 +3629,7 @@ fn posture_reads_the_posture_alone_and_names_a_region_never_a_condition() {
     let skill = load(&folder).unwrap();
     let toml: toml::Value =
         toml::from_str(&fs::read_to_string(folder.join("skill.toml")).unwrap()).unwrap();
-    assert_eq!(skill.permissions.topics, ["humans/faces/tracked"]);
+    assert!(skill.permissions.topics.is_empty());
     // The lamp picks which of them it is.
     assert_eq!(
         skill.step_names(),
@@ -3734,7 +3718,7 @@ fn quiet_focus_says_nothing_of_a_body_or_a_break_and_takes_no_picture() {
             );
         }
     }
-    assert_eq!(skill.permissions.topics, ["humans/faces/tracked"]);
+    assert!(skill.permissions.topics.is_empty());
     assert!(toml["permissions"].get("camera").is_none());
     assert!(toml["permissions"].get("look").is_none());
     // No function of its own, so a session's count is unchanged: only the
@@ -7263,20 +7247,11 @@ fn a_look_at_the_face_is_refused_aloud_while_the_body_is_down() {
 tool = "face_me"
 [permissions]
 body = true
-topics = ["humans/faces/tracked"]
 [[do]]
 body = { look_at = "face" }
 "#;
     let program = ToolProgram::with("face-me", face_me, &[]);
     let bus = Bus::new(program._dir.path().join("bus")).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while bus.subscribers(Faces::TOPIC).unwrap().is_empty() {
-        assert!(Instant::now() < deadline, "the skill was never loaded");
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    let mut eyes = bus
-        .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
-        .unwrap();
     let mut health = bus
         .publisher_declared(
             pai_msgs::Health::TOPIC,
@@ -7296,9 +7271,6 @@ body = { look_at = "face" }
         missing: Vec::new(),
         quiet_ms: 0,
     };
-    let face = serde_json::json!({"faces": [{"id": "a1", "xmin": 0.25, "ymin": 0.25,
-        "xmax": 0.75, "ymax": 0.5, "confidence": 0.9}]});
-    eyes.publish_json(1, &face).unwrap();
     health
         .publish_json(1, &body(pai_msgs::Level::Error))
         .unwrap();
@@ -7308,9 +7280,8 @@ body = { look_at = "face" }
     let error = answer["error"].as_str().unwrap_or_default();
     assert!(error.starts_with(pai_skills::CANNOT_MOVE), "{answer}");
     assert!(error.contains("my body has stopped."), "{answer}");
-    // Up again, the face still in view: the look is made.
+    // Up again: the look is asked of it.
     health.publish_json(2, &body(pai_msgs::Level::Ok)).unwrap();
-    eyes.publish_json(2, &face).unwrap();
     std::thread::sleep(Duration::from_millis(200));
     let answer = program.call("face_me", "{}");
     assert_eq!(answer["ok"], true, "{answer}");
@@ -11206,7 +11177,7 @@ fn a_watch_is_turned_only_by_its_tool_and_holds_to_its_permissions() {
     // What it may do, in words.
     assert_eq!(
         loaded.permissions.said(),
-        "reads room/presence, humans/faces/tracked, voice/heard, voice/privacy, ears/classes, voice/state; speak, light, body, messages, known faces"
+        "reads room/presence, voice/heard, voice/privacy, ears/classes, voice/state; speak, light, body, messages, known faces"
     );
     // Its tool, with its choice, for the model.
     let file = tools_file(std::slice::from_ref(&loaded));
@@ -11450,7 +11421,8 @@ fn guard_visit(through_act: bool) {
     let act = ActStandIn::on(&bus).speaks_at(&root.join("say.sock"));
     let mut texts = bus.subscribe(MessageOut::TOPIC, "phone").unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let mut presence = crate::the_world::TheWorld::on(&bus).sense(RoomPresence::TOPIC);
+    let world = crate::the_world::TheWorld::on(&bus);
+    let mut presence = world.sense(RoomPresence::TOPIC);
     let mut heard = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
@@ -11660,6 +11632,14 @@ fn guard_visit(through_act: bool) {
     say(&mut presence, true);
     say(&mut presence, false);
     say(&mut presence, true);
+    // Their face is in view and near, as the world tells it to the program alone.
+    let stranger = json!([{"track": "f1", "ids": ["f1"], "face": {"n": 1, "ids": ["f1"]},
+        "known": false, "near": true, "facing": true, "speaking": false, "here_s": 1}]);
+    world
+        .say(|view, _| view.people = serde_json::from_value(stranger).unwrap())
+        .unwrap();
+    clock.skip(Duration::ZERO);
+    world.say(|view, _| view.people.clear()).unwrap();
     clock.skip(Duration::from_secs(120));
     shows_again_after_expiry(&mut reached, &mark, &mut events);
     say(&mut presence, true);
@@ -11671,7 +11651,9 @@ fn guard_visit(through_act: bool) {
     assert_eq!(text.from, "skill:guard-mode");
     assert!(
         text.text.ends_with(", for about 2 minutes.")
-            && text.text.starts_with("Someone was at your desk"),
+            && text
+                .text
+                .starts_with("Someone I don't know was at your desk"),
         "{text:?}"
     );
     assert!(!text.text.contains("known-a"));
@@ -15073,10 +15055,7 @@ say = "Something is waiting."
         assert_eq!(
             runs[0].calls.iter().map(Call::named).collect::<Vec<_>>(),
             [
-                (
-                    "body.gaze",
-                    serde_json::json!({"look_at":"face","x":0.0,"y":-0.25,"size":0.25}),
-                ),
+                ("body.gaze", serde_json::json!({"look_at":"face"}),),
                 ("say", serde_json::json!({"note":"Something is waiting."})),
             ]
         );

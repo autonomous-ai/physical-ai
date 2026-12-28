@@ -55,26 +55,23 @@
 //!   turned on while the switch is closed.
 //!
 //! No picture or sound is read or kept: only `room/presence` (counts and
-//! times), the faces' sizes and places on `humans/faces/tracked`, the ears'
+//! times), whether a face is in view and near (`world/state`), the ears'
 //! scores for a door, footsteps and speech, and whether the face at the
 //! lamp is known, from the eyes on the bus (`known.rs`). A
 //! name read there is kept in the program only to tell the person who asked
 //! from anyone else. A visit never includes their name.
 use crate::{Call, LightFile, Skill, Words as SayWords, duration_us, light_call, words};
-use pai_msgs::{Faces, OwnVoiceEvidence, SoundClasses, Voice, VoiceState};
+use pai_msgs::{OwnVoiceEvidence, SoundClasses, Voice, VoiceState};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-/// The topics a watch listens to: who is at the lamp, the faces in view,
-/// and what was heard (a call is turned on only just after someone spoke).
-pub const LISTENS: [&str; 3] = ["room/presence", "humans/faces/tracked", "voice/heard"];
+/// The topics a watch listens to: whether somebody is at the lamp, and what was heard (a call is turned on
+/// only just after someone spoke). A face in view the program tells it out of `world/state` ([`Watches::world`]).
+pub const LISTENS: [&str; 2] = ["room/presence", "voice/heard"];
 /// The privacy slide by the skill format's word, as a skill's file and its recorded tests have it
 /// (`physical_muted`: closed). The program tells a watch from `gate/senses` ([`Watches::privacy`]).
 pub const PRIVACY: &str = crate::PRIVACY_TOPIC;
-/// A face at least this share of the picture's height is someone at the
-/// desk: the eyes recognise from 0.10 (`pai-eyes`, `NEAR_ENOUGH`).
-pub const NEAR: f32 = 0.10;
 /// The tool's two values.
 pub const ON: &str = "on";
 pub const OFF: &str = "off";
@@ -630,9 +627,9 @@ impl On {
         ))]
     }
 
-    /// The visit's first face, at `face`: the head turns to it once, unless
+    /// The visit's first face: the head turns to it once, unless
     /// it turned to an arrival within [`TURN_EVERY_US`] (#2562).
-    fn turn_to(&mut self, face: (f32, f32, f32), now_us: u64) -> Vec<Out> {
+    fn turn_to(&mut self, now_us: u64) -> Vec<Out> {
         let last = self.turned_us;
         let Some(visit) = self.visit.as_mut().filter(|visit| !visit.turned) else {
             return Vec::new();
@@ -645,7 +642,7 @@ impl On {
         }
         self.turned_us = Some(now_us);
         vec![
-            Out::Gaze(Call::Gaze { face: Some(face) }),
+            Out::Gaze(Call::Gaze),
             Out::Said("an arrival: the head turns to it once".into()),
         ]
     }
@@ -799,28 +796,20 @@ impl Watch {
         }
     }
 
-    /// The largest face in view, if any: its centre across and down from
-    /// the middle of the picture (-1 to 1) and its height as a share of it,
-    /// as the body's gaze takes it. Near the lamp, it is someone at the
-    /// desk; anywhere in view, it follows a door or footsteps (#2562). A
-    /// visit's first face turns the head to it, once.
-    pub fn face(
-        &mut self,
-        seen: Option<(f32, f32, f32)>,
-        now_us: u64,
-        minute: Option<u16>,
-    ) -> Vec<Out> {
-        let (Some(on), Some(face)) = (&mut self.on, seen) else {
+    /// A face in view, `near` the lamp or not. Near, it is someone at the desk; anywhere in view, it
+    /// follows a door or footsteps (#2562). A visit's first face turns the head to it, once.
+    pub fn face(&mut self, near: bool, now_us: u64, minute: Option<u16>) -> Vec<Out> {
+        let Some(on) = &mut self.on else {
             return Vec::new();
         };
         if !on.counting() {
             return Vec::new();
         }
         let mut outs = on.followed(now_us, minute, "a face");
-        if face.2 >= NEAR {
+        if near {
             on.visit(now_us, minute).face = true;
         }
-        outs.extend(on.turn_to(face, now_us));
+        outs.extend(on.turn_to(now_us));
         outs
     }
 
@@ -1276,27 +1265,6 @@ impl Watches {
                     }
                 }
             }
-            "humans/faces/tracked" => {
-                if let Ok(faces) = serde_json::from_value::<Faces>(value) {
-                    // The largest, as a skill's look at a face takes it.
-                    let largest = faces
-                        .faces
-                        .iter()
-                        .max_by(|a, b| (a.ymax - a.ymin).total_cmp(&(b.ymax - b.ymin)))
-                        .map(|face| {
-                            (
-                                face.xmin + face.xmax - 1.0,
-                                face.ymin + face.ymax - 1.0,
-                                face.ymax - face.ymin,
-                            )
-                        });
-                    for (name, entry) in &mut self.each {
-                        for out in entry.watch.face(largest, now_us, minute) {
-                            made.push((name.clone(), out));
-                        }
-                    }
-                }
-            }
             PRIVACY => made = self.privacy(value["physical_muted"] == Value::Bool(true)),
             _ => {}
         }
@@ -1328,6 +1296,37 @@ impl Watches {
             }
         }
         made
+    }
+
+    /// `world/state` as it is said: a face in view now, for each watch. The program tells it, as it
+    /// tells who is known: a skill's own reading of that topic has nobody's face in it.
+    pub fn world(&mut self, payload: &[u8], now_us: u64, minute: Option<u16>) -> Outs {
+        let mut made = Vec::new();
+        if !self.any_on() {
+            return made;
+        }
+        let Ok(world) = serde_json::from_slice::<pai_msgs::WorldView>(payload) else {
+            return made;
+        };
+        let faces = world.people.iter().filter(|person| person.face.is_some());
+        let Some(near) = faces.map(|person| person.near).reduce(|a, b| a || b) else {
+            return made;
+        };
+        for (name, entry) in &mut self.each {
+            for out in entry.watch.face(near, now_us, minute) {
+                made.push((name.clone(), out));
+            }
+        }
+        made
+    }
+
+    /// A recorded message as the program takes it: the world's by [`Self::world`], any other by
+    /// [`Self::observe`].
+    pub fn told(&mut self, topic: &str, payload: &[u8], now_us: u64, minute: Option<u16>) -> Outs {
+        if topic == pai_msgs::WorldState::TOPIC {
+            return self.world(payload, now_us, minute);
+        }
+        self.observe(topic, payload, now_us, minute)
     }
 
     /// The eyes know the face at the lamp as `name`, or none there is known.
@@ -1437,10 +1436,9 @@ mod tests {
 
     /// What the person said as they asked.
     const ASKED: &str = "Lamp, keep an eye on things while I'm out";
-    /// The largest face in view, near the desk and far off, as the body's
-    /// gaze takes it.
-    const NEAR_FACE: Option<(f32, f32, f32)> = Some((0.1, -0.2, 0.2));
-    const FAR_FACE: Option<(f32, f32, f32)> = Some((-0.5, 0.0, 0.05));
+    /// A face in view, near the desk and far off.
+    const NEAR_FACE: bool = true;
+    const FAR_FACE: bool = false;
 
     /// Heard at `at`, asking for it.
     fn heard(at: u64) -> Option<(u64, &'static str)> {
@@ -2164,9 +2162,53 @@ mod tests {
         .into_bytes()
     }
 
-    /// One face near, as the eyes track it.
-    const FACE: &[u8] =
-        br#"{"faces":[{"id":"f1","xmin":0.4,"ymin":0.3,"xmax":0.6,"ymax":0.6,"confidence":0.9}]}"#;
+    /// One face near, as the world tells it.
+    const FACE: &[u8] = br#"{"people_in_view":1,"known_in_view":0,"facing_lamp":1,"someone_talking":false,"talking_to":"unknown","voices_recent":0,"conversation_open":false,"window_left_ms":0,"tasks_running":0,"privacy":"open","muted":false,"quiet_hours":false,"room":"unknown","at_ms":0,"seq":1,"people":[{"track":"f1","ids":["f1"],"face":{"n":1,"ids":["f1"]},"known":false,"near":true,"facing":true,"speaking":false,"here_s":1}]}"#;
+
+    /// Only a face in view follows a door: nobody there, or somebody held by their body alone, is none. The
+    /// nearest of several says whether one is near.
+    #[test]
+    fn only_a_face_in_view_follows_a_door() {
+        let person = |face: Option<u64>, near: bool| {
+            let face = face.map(|n| json!({"n": n, "ids": ["f1"]}));
+            json!({"track": "f1", "ids": ["f1"], "face": face, "known": false, "near": near,
+                "facing": true, "speaking": false, "here_s": 1})
+        };
+        for (people, near) in [
+            (vec![], None),
+            (vec![person(None, true)], None),
+            (vec![person(Some(1), false)], Some(false)),
+            (
+                vec![person(Some(1), false), person(Some(2), true)],
+                Some(true),
+            ),
+            (
+                vec![person(None, true), person(Some(2), false)],
+                Some(false),
+            ),
+        ] {
+            let mut watches = Watches::default();
+            let entry = Entry {
+                spec: spec(),
+                tool: "keep_watch".into(),
+                choice: "turn".into(),
+                watch: on(None),
+                sounds: true,
+                voice: true,
+            };
+            watches.each.insert("w".into(), entry);
+            let entry = watches.each.get_mut("w").unwrap();
+            away(&mut entry.watch, 10 * MINUTE);
+            entry.watch.sound(true, false, 10 * MINUTE, None);
+            let mut world: Value = serde_json::from_slice(FACE).unwrap();
+            world["people"] = people.into();
+            let made = watches.world(world.to_string().as_bytes(), 10 * MINUTE + SECOND, None);
+            assert_eq!(made.is_empty(), near.is_none(), "{made:?}");
+            let on = watches.each["w"].watch.on.as_ref().unwrap();
+            let seen_near = on.visit.as_ref().is_some_and(|visit| visit.face);
+            assert_eq!(seen_near, near == Some(true), "{made:?}");
+        }
+    }
 
     /// The voice's state `state` once a second from `from` to `to`.
     fn voice(watches: &mut Watches, state: &str, from: u64, to: u64) {
@@ -2220,12 +2262,7 @@ mod tests {
         watch.sound(true, false, 10 * MINUTE, Some(14 * 60 + 31));
         let seen = watch.face(NEAR_FACE, 10 * MINUTE + 12 * SECOND, Some(14 * 60 + 31));
         assert!(matches!(&seen[0], Out::Said(why) if why.contains("someone came in")));
-        assert_eq!(
-            seen[1],
-            Out::Gaze(Call::Gaze {
-                face: Some((0.1, -0.2, 0.2))
-            })
-        );
+        assert_eq!(seen[1], Out::Gaze(Call::Gaze));
         let mut outs = Vec::new();
         let mut now = 10 * MINUTE + 12 * SECOND;
         while now < 12 * MINUTE {
@@ -2347,7 +2384,7 @@ mod tests {
                 10 * SECOND,
                 None,
             );
-            let seen = watches.observe(Faces::TOPIC, FACE, 15 * SECOND, None);
+            let seen = watches.told(pai_msgs::WorldState::TOPIC, FACE, 15 * SECOND, None);
             let said = format!("{door:?}{seen:?}");
             assert_eq!(
                 said.contains("someone came in"),
@@ -2380,7 +2417,7 @@ mod tests {
             10 * SECOND,
             None,
         );
-        let seen = watches.observe(Faces::TOPIC, FACE, 15 * SECOND, None);
+        let seen = watches.told(pai_msgs::WorldState::TOPIC, FACE, 15 * SECOND, None);
         assert!(!format!("{door:?}{seen:?}").contains("someone came in"));
         // A state gone stale before the window says nothing of it.
         let mut watches = guard();
@@ -2395,7 +2432,7 @@ mod tests {
             10 * SECOND,
             None,
         );
-        let seen = watches.observe(Faces::TOPIC, FACE, 15 * SECOND, None);
+        let seen = watches.told(pai_msgs::WorldState::TOPIC, FACE, 15 * SECOND, None);
         assert!(!format!("{door:?}{seen:?}").contains("someone came in"));
         // Speech on the classes follows a door too.
         let mut watches = guard();
@@ -2432,8 +2469,7 @@ mod tests {
     #[test]
     fn the_topics_are_the_messages_own() {
         assert_eq!(LISTENS[0], pai_msgs::RoomPresence::TOPIC);
-        assert_eq!(LISTENS[1], Faces::TOPIC);
-        assert_eq!(LISTENS[2], pai_msgs::Speech::TOPICS[0]);
+        assert_eq!(LISTENS[1], pai_msgs::Speech::TOPICS[0]);
         assert_eq!(SOUNDS, SoundClasses::TOPIC);
         assert_eq!(VOICE, VoiceState::TOPIC);
     }
