@@ -1007,7 +1007,7 @@ export type LightReached = { source: string; light: Light };
 export type LightRequest = { claim: Claim; light: Light; pattern?: LightPattern | null; fade_ms?: number | null; pixels?: Array<Array<number>> | null; drawn?: DrawnLight | null; id?: string | null; cause?: string | null };
 
 /** What the ring of light shows at rest (`light/show`), as `pai-light` settled it from `light/command` and every `light/request`: the person's own light, and the one light asked for that is shown over… */
-export type LightShow = { person?: Light | null; person_at_ms?: number | null; request?: LightRequest | null; taken_at_us?: number | null };
+export type LightShow = { person?: Light | null; person_at_ms?: number | null; request?: LightRequest | null; taken_at_us?: number | null; more_at_ms?: number | null };
 
 /** What the ring shows over the light, why and since when (`light/sign`): said by the program that draws, after the ring took the frame, as it changes and once a second. */
 export type LightSign = { what?: SignWhat | null; since_us?: number | null; looks?: SignLooks | null; of?: string | null };

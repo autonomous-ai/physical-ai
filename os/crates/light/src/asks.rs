@@ -151,6 +151,8 @@ pub struct Asks {
     /// The light last said with what the lamp feels breathing in it: whose, as it was asked for, and as it was said.
     breathes: Option<(String, Light, Light)>,
     pub counts: Counts,
+    /// As [`crate::calls::Calls::more_at_ms`] has it.
+    pub more_at_ms: Option<u64>,
 }
 
 impl Asks {
@@ -214,6 +216,7 @@ impl Asks {
             said: None,
             breathes: None,
             counts: Counts::default(),
+            more_at_ms: None,
         })
     }
 
@@ -561,6 +564,7 @@ impl Asks {
             request,
             taken_at_us,
             chosen: (self.breathes.as_ref()).map(|(_, chosen, _)| chosen.clone()),
+            more_at_ms: self.more_at_ms,
         };
         if self.said.as_ref().is_some_and(|(said, at)| {
             *said == show && now_us.saturating_sub(*at) < LightShow::EVERY_MS * 1_000
