@@ -1026,6 +1026,12 @@ fn a_number_that_comes_late_gives_nobody_anothers_times() {
                     at * S,
                 );
                 let plan = seat_step(&mut scene, &mut seat, at * S, None, &[]);
+                if at == 40 + late {
+                    assert!(plan.timers_changed(), "publish the restored sitting");
+                }
+                if at > 40 + late {
+                    assert!(!plan.timers_changed(), "only once");
+                }
                 assert!(whose.is_some() || plan.sitting.holds(), "{at}: {plan:?}");
                 if at == 10 {
                     let drank = pai_msgs::DoingSeen {
@@ -1059,7 +1065,7 @@ fn a_world_that_falls_silent_hands_nothing_on() {
             let b_is_here = at >= 20 * S + empty_ms * 1000;
             match (at < 20 * S, b_is_here) {
                 (true, _) => scene.faces(&[("f1", 0.4)], at),
-                (_, true) => scene.faces(&[("f2", 0.4)], at),
+                (_, true) => unlike(&mut scene, "f2", "f1", at),
                 _ => scene.faces(&[], at),
             }
             if at < 21 * S {
@@ -1136,7 +1142,7 @@ fn another_sitter_after_a_gap_starts_at_their_own_arrival() {
     scene.numbers(&[], 601 * S);
     seat_step(&mut scene, &mut seat, 601 * S, None, &[]);
 
-    scene.faces(&[("f2", 0.4)], 604 * S);
+    unlike(&mut scene, "f2", "f1", 604 * S);
     scene.numbers(&[("f2", "b")], 604 * S);
     seat_step(&mut scene, &mut seat, 604 * S, None, &[]);
     assert_eq!(seat.whose(), Some("b"));
@@ -1146,4 +1152,112 @@ fn another_sitter_after_a_gap_starts_at_their_own_arrival() {
     scene.numbers(&[("f3", "a")], 605 * S);
     seat_step(&mut scene, &mut seat, 605 * S, None, &[]);
     assert_eq!(timers(&seat, 605 * S), (605, 605, 605));
+}
+
+fn unlike(scene: &mut Scene, id: &str, previous: &str, at: u64) {
+    let mut faces = pai_msgs::FacesAged {
+        faces: pai_msgs::Faces {
+            faces: vec![crate::scene::face(id, 0.4)],
+        },
+        age_ms: None,
+        again: Default::default(),
+        unlike: Default::default(),
+    };
+    faces
+        .unlike
+        .insert(id.to_owned(), vec![previous.to_owned()]);
+    scene.readings.tracked(&faces, at);
+}
+
+#[test]
+fn a_missed_look_during_the_wait_keeps_the_first_look_of_that_face_only() {
+    for before in [false, true] {
+        for back in ["f2", "f3"] {
+            let mut scene = Scene::owner_at(0);
+            let mut seat = Seat::default();
+            for at in [599, 600] {
+                scene.faces(&[("f1", 0.4)], at * S);
+                scene.numbers(&[("f1", "a")], at * S);
+                seat_step(&mut scene, &mut seat, at * S, None, &[]);
+            }
+            if before {
+                scene.faces(&[], 601 * S);
+                seat_step(&mut scene, &mut seat, 601 * S, None, &[]);
+            }
+            scene.faces(&[("f2", 0.4)], 602 * S);
+            scene.numbers(&[], 602 * S);
+            assert!(
+                seat_step(&mut scene, &mut seat, 602 * S, None, &[])
+                    .sitting
+                    .holds()
+            );
+            scene.faces(&[], 603 * S);
+            seat_step(&mut scene, &mut seat, 603 * S, None, &[]);
+            unlike(&mut scene, back, "f1", 604 * S);
+            scene.numbers(&[(back, "b")], 604 * S);
+            seat_step(&mut scene, &mut seat, 604 * S, None, &[]);
+            let age = if back == "f2" { 2 } else { 0 };
+            assert_eq!(timers(&seat, 604 * S), (age, age, age));
+        }
+    }
+}
+
+#[test]
+fn after_a_gap_a_new_number_alone_does_not_restart_the_desk_clock() {
+    let mut scene = Scene::owner_at(0);
+    let mut seat = Seat::default();
+    for at in [2999, 3000] {
+        scene.faces(&[("f1", 0.4)], at * S);
+        scene.numbers(&[("f1", "a")], at * S);
+        seat_step(&mut scene, &mut seat, at * S, None, &[]);
+    }
+    scene.faces(&[], 3001 * S);
+    seat_step(&mut scene, &mut seat, 3001 * S, None, &[]);
+    scene.faces(&[("f2", 0.4)], 3004 * S);
+    scene.numbers(&[("f2", "b")], 3004 * S);
+    seat_step(&mut scene, &mut seat, 3004 * S, None, &[]);
+    assert_eq!(timers(&seat, 3004 * S), (3004, 3004, 3004));
+    unlike(&mut scene, "f2", "f1", 3006 * S);
+    scene.numbers(&[("f2", "b")], 3006 * S);
+    assert!(seat_step(&mut scene, &mut seat, 3006 * S, None, &[]).timers_changed());
+    assert_eq!(timers(&seat, 3006 * S), (2, 2, 2));
+    assert!(!seat_step(&mut scene, &mut seat, 3007 * S, None, &[]).timers_changed());
+}
+
+#[test]
+fn a_number_withdrawn_across_an_empty_look_keeps_each_drink_with_its_sitter() {
+    for different in [false, true] {
+        let mut scene = Scene::owner_at(0);
+        let mut seat = Seat::default();
+        for at in [580, 590] {
+            scene.faces(&[("f1", 0.4)], at * S);
+            scene.numbers(&[("f1", "f1")], at * S);
+            seat_step(&mut scene, &mut seat, at * S, None, &[]);
+        }
+        let drink = pai_msgs::DoingSeen {
+            what: pai_msgs::Doing::Drinking,
+            confidence: 0.9,
+        };
+        seat.sitting_mut().unwrap().saw(&[drink], 590 * S);
+        scene.faces(&[("f2", 0.4)], 600 * S);
+        scene.numbers(&[("f2", "f1")], 600 * S);
+        seat_step(&mut scene, &mut seat, 600 * S, None, &[]);
+        scene.faces(&[], 601 * S);
+        scene.numbers(&[], 601 * S);
+        seat_step(&mut scene, &mut seat, 601 * S, None, &[]);
+        if different {
+            unlike(&mut scene, "f2", "f1", 602 * S);
+        } else {
+            scene.faces(&[("f2", 0.4)], 602 * S);
+        }
+        scene.numbers(&[("f2", "f2")], 602 * S);
+        seat_step(&mut scene, &mut seat, 602 * S, None, &[]);
+        let age = if different { 2 } else { 602 };
+        assert_eq!(timers(&seat, 602 * S), (age, age, age));
+        assert_eq!(seat.sitting().unwrap().doing(602 * S).seen, None);
+        scene.faces(&[("f3", 0.4)], 603 * S);
+        scene.numbers(&[("f3", "f1")], 603 * S);
+        seat_step(&mut scene, &mut seat, 603 * S, None, &[]);
+        assert_eq!(timers(&seat, 603 * S), (603, 13, 603));
+    }
 }
