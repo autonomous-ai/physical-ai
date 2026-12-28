@@ -422,6 +422,13 @@ A step is a **change** when one of eleven `world/events` kinds came since the la
 id; otherwise it is the **clock**'s. Any other line heard, and every other event, is part of the
 moment, like a frame, and never makes a step a change.
 
+**Alone, whatever happens is one** (`WorldEventKind::starts_a_step_alone`, `Stream::alone`; step 1 of [when it thinks](when-it-thinks.md)): every
+other event of the world's but its own doing, any line with words, whoever it is for, a sign-in, a stop. In a room with people
+that would leave no rhythm; in an empty one, whatever happens is news. It goes by who was there as the last step *began*: whoever
+speaks from behind is somebody there from their first word on. That somebody is there now is a change too, if the event that says so
+was lost. The next step begins as the last one ends, as ever, so today this changes what a step is called, that it is shown all of the newest pictures, and that it waits for no start of a skill's. After a failed step it waits that step's time,
+as a talk in the next room would else ask a model that is down at each word. With somebody there nothing is different.
+
 **What they left there** (contract [0.527](contract/0.527.md), `Stream::they_left`). An exchange that memory calls left there, in which
 the lamp asked something and they went on to something else, is in neither the time so far nor the moment any more: not their line, nor
 what the lamp said to it. With it there the lamp asked again as they came back. As the mark comes, its notes for the next step go once

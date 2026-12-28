@@ -20,7 +20,8 @@
 //! (`world/events`, the kinds that [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives,
 //! leaves or looks, a face comes into view, a touch, its name, a laugh, a hand raised to it, a
 //! line said by someone turned to the lamp), else the clock's. Any other line heard is part of the moment, like a
-//! frame, and never starts a step. None begins while offline or with no world ([`awake`]), and nothing
+//! frame, and never starts a step. **Alone, everything that happens starts one,** and so does any line with words, whoever it is
+//! for ([`Stream::alone`]). None begins while offline or with no world ([`awake`]), and nothing
 //! is forgotten by that: the first one after is told for how long it was so. A step
 //! in flight is
 //! never cut by a new moment: what comes meanwhile waits for the next step, which carries all of
@@ -610,6 +611,10 @@ pub struct Fresh {
     /// [`pai_msgs::WorldEventKind::starts_a_step`]): the lamp's own (how its act went), so a
     /// step's own nod doesn't start the next step, and the many a busy room's talk brings.
     pub own: Vec<String>,
+    /// Something happened, or somebody said something, that starts no step while somebody is with it, and does while it is
+    /// alone ([`pai_msgs::WorldEventKind::starts_a_step_alone`]); and the event's ref, or the line's id.
+    pub stirred: bool,
+    pub stirred_id: Option<String>,
     /// Those of `events` and `own` that a line heard says itself (`WorldEventKind::is_of_a_line`):
     /// told as new, and not again among what has happened.
     pub once: Vec<String>,
@@ -1775,6 +1780,12 @@ pub struct Stream {
     model_answered_us: Option<u64>,
     /// An event came while a step ran: the next step starts as soon as it ends.
     pending: bool,
+    /// Nobody was with it as its last step began. Whoever speaks from behind is somebody there from their first word on, so
+    /// now is too late to ask whether it was alone.
+    alone: bool,
+    /// Alone, something happened that no step has told yet: the next one is that change's, and waits for no start of a
+    /// skill's and no rest. After a failed step it waits its time, as a room's talk would ask a model that is down at each word.
+    stirred: bool,
     /// Failed steps in a row, for [`failed_wait`].
     failures: u32,
     /// Steps that ended in rest (no action) since the last kept exchange: counted, not kept.
@@ -2052,6 +2063,8 @@ impl Stream {
             due_us: None,
             model_answered_us: None,
             pending: false,
+            alone: false,
+            stirred: false,
             failures: 0,
             past: std::collections::VecDeque::new(),
             cut: std::collections::VecDeque::new(),
@@ -2407,6 +2420,7 @@ impl Stream {
         self.ready = None;
         self.summary_failed_at = None;
         self.pending = false;
+        self.stirred = false;
         self.events.clear();
         // What its steps wrote goes with them; that an act was done is still told.
         // One left out has no name but those words, so it goes too (Reviewer 1).
@@ -4445,6 +4459,8 @@ impl Stream {
             about
         });
         self.pending = false;
+        self.stirred = false;
+        self.alone = view.nobody_here;
         self.running = Some(Running {
             seen,
             rang_us,
@@ -4703,6 +4719,14 @@ impl Stream {
         let changed = fresh.changed();
         if changed && fresh.cause_id.is_some() {
             self.cause_id = fresh.cause_id;
+        }
+        let was_alone = self.alone || view.nobody_here;
+        let somebody_now = view.awake && !view.nobody_here;
+        if was_alone && (fresh.stirred || somebody_now) {
+            self.stirred = true;
+            if !changed && !self.pending && fresh.stirred_id.is_some() {
+                self.cause_id = fresh.stirred_id;
+            }
         }
         self.events
             .extend(fresh.events.into_iter().map(|event| (now_us, event)));
@@ -5177,7 +5201,7 @@ impl Stream {
         self.summarise(changed, &mut out);
         if self.running.is_none() {
             let due = self.due_us.is_none_or(|due| now_us >= due);
-            let cause = if changed || self.pending {
+            let cause = if changed || self.pending || self.stirred && due {
                 Some(Cause::Change)
             } else {
                 (due && !self.awaits_a_start(view) && !self.rests(view, now_us))
@@ -5221,7 +5245,7 @@ impl Stream {
         self.lines.drain(..lines.min(self.lines.len()));
         self.line_ids.drain(..lines.min(self.line_ids.len()));
         self.let_go = 0;
-        if !self.pending {
+        if !self.pending && !self.stirred {
             self.cause_id = None;
         }
     }

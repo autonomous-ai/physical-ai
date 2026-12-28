@@ -1169,6 +1169,10 @@ fn run(args: Args) -> Result<(), String> {
                     if event.kind.is_of_a_line() {
                         fresh.once.push(event_told(&event, no_start));
                     }
+                    if event.kind.starts_a_step_alone() {
+                        fresh.stirred = true;
+                        fresh.stirred_id = event.r#ref.clone().or(fresh.stirred_id);
+                    }
                     if !event.kind.starts_a_step() {
                         fresh.own.push(event_told(&event, no_start));
                     } else {
@@ -1209,7 +1213,11 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     Takes::Nothing => continue,
                 }
-                fresh.worded |= heard.is_some();
+                if heard.is_some() {
+                    fresh.worded = true;
+                    fresh.stirred = true;
+                    fresh.stirred_id = Some(id.clone());
+                }
                 fresh.heard.extend(heard);
                 fresh.lines.push(told);
                 fresh.care |= care;
@@ -1279,7 +1287,9 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(now) = message.parse::<TaskSignIn>()
                     && now.check().is_ok()
                 {
-                    fresh.own.extend(sign_in_told(&sign_in, &now));
+                    let told = sign_in_told(&sign_in, &now);
+                    fresh.stirred |= told.is_some();
+                    fresh.own.extend(told);
                     sign_in = now;
                 }
             }

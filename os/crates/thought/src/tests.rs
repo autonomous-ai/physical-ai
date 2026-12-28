@@ -2346,7 +2346,105 @@ fn only_the_eleven_kinds_start_a_step() {
         K::TaskEnded,
     ] {
         assert!(!kind.starts_a_step(), "{kind:?}");
+        // Alone it does, unless it is the lamp's own doing.
+        let own = matches!(kind, K::Outcome | K::TaskBegan);
+        assert_eq!(kind.starts_a_step_alone(), !own, "{kind:?}");
     }
+    for kind in [
+        K::HandOn,
+        K::HandOff,
+        K::Air,
+        K::SlideOpen,
+        K::Unmuted,
+        K::Health,
+    ] {
+        assert!(
+            !kind.starts_a_step() && kind.starts_a_step_alone(),
+            "{kind:?}"
+        );
+    }
+    for kind in [K::Heard, K::Judged, K::Said, K::Sign] {
+        assert!(!kind.starts_a_step_alone(), "{kind:?}");
+    }
+}
+
+/// Alone, whatever happens starts a step. With somebody there all is as it was. Whoever
+/// speaks from behind is somebody there from that word on, so it goes by who was there as the last step began (28 Dec).
+#[tokio::test]
+async fn alone_whatever_happens_starts_a_step() {
+    let there = |nobody_here| View {
+        nobody_here,
+        ..awake()
+    };
+    let line = || Fresh {
+        stirred: true,
+        stirred_id: Some("line-3".into()),
+        ..heard("is anybody in?")
+    };
+    let hand = || Fresh {
+        stirred: true,
+        own: vec!["hand_on".into()],
+        ..Fresh::default()
+    };
+    // Who was there as the last step began, who is now, what came, and what the next step is.
+    for (before, now, came, cause, id) in [
+        (true, true, line(), Cause::Change, Some("line-3")),
+        (true, false, line(), Cause::Change, Some("line-3")),
+        (true, true, hand(), Cause::Change, None),
+        // They are there, and the event that says so was lost.
+        (true, false, Fresh::default(), Cause::Change, None),
+        (true, true, Fresh::default(), Cause::Clock, None),
+        (false, false, line(), Cause::Clock, None),
+        (false, false, hand(), Cause::Clock, None),
+        // They went while the step ran, and somebody speaks at the door.
+        (false, true, line(), Cause::Change, Some("line-3")),
+    ] {
+        let case = format!("{before} {now} {cause:?} {id:?} {:?}", came.lines);
+        let first = Turn::says(&[RECORD]).every(Duration::from_millis(50));
+        let model = Scripted::new(vec![first, Turn::says(&[RECORD]), Turn::says(&[RECORD])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        assert_eq!(stream.poll(1_000, &there(before), Fresh::default()), []);
+        // It comes while the first step runs, and cuts nothing.
+        assert_eq!(stream.poll(2_000, &there(now), came), [], "{case}");
+        let mut causes = Vec::new();
+        for at_us in [3_000, 4_000, 5_000] {
+            let out = until_said(&mut stream, at_us, &there(now)).await;
+            let (step, _) = step_of(&out);
+            causes.push((step.cause, step.cause_id.clone()));
+        }
+        // Told once, it starts no second one.
+        let next = (cause, id.map(str::to_owned));
+        assert_eq!(
+            causes,
+            [(Cause::Clock, None), next, (Cause::Clock, None)],
+            "{case}"
+        );
+    }
+}
+
+/// A model that is down isn't asked at each word of a talk in the next room: what happened waits out the failed step's time, and
+/// is the next step's change then.
+#[tokio::test]
+async fn alone_and_with_the_model_down_a_line_waits_the_failed_steps_time() {
+    let fails = Turn::says(&[]).ending(End::Failed);
+    let model = Scripted::new(vec![fails, Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let alone = View {
+        nobody_here: true,
+        ..awake()
+    };
+    stream.poll(1_000, &alone, Fresh::default());
+    let out = until_said(&mut stream, 2_000, &alone).await;
+    assert!(matches!(out.as_slice(), [Out::Failed(1, _)]), "{out:?}");
+    let line = Fresh {
+        stirred: true,
+        ..heard("still talking")
+    };
+    stream.poll(3_000, &alone, line);
+    assert_eq!(model.asked().len(), 1);
+    let later = 3_000 + crate::stream::failed_wait(1).as_micros() as u64;
+    let out = until_said(&mut stream, later, &alone).await;
+    assert_eq!(step_of(&out).0.cause, Cause::Change);
 }
 
 /// A step told a line of self-harm keeps no note of it, on no page and in no kept moment, and still
