@@ -1,0 +1,15 @@
+79 answers whose waits the journal says, 1 of them with no model asked in it
+
+| waited 500 ms or more for | answers | of 100 | the longest, ms |
+|---|---:|---:|---:|
+| the rest | 1 | 1.3 | 687 |
+| the same request | 3 | 3.8 | 730 |
+| the talk begun | 0 | 0.0 | 0 |
+| their answer | 0 | 0.0 | 0 |
+| any of them | 4 | 5.1 | 730 |
+  05:49:13  the rest 687 ms   a4aa3e68565349-line-74
+  05:51:15  the same request 558 ms   4aa3e68565349-line-106
+  06:09:10  the same request 630 ms   4aa3e68565349-line-241
+  06:14:40  the same request 730 ms   4aa3e68565349-line-256
+
+0 answers whose waits it doesn't say
