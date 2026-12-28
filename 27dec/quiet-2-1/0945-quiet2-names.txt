@@ -1,0 +1,21 @@
+left_there_later.md: none, and it says 'left': 'Run like the wind!' 'Turn the light off, would you?'
+left_there_later.md: none, and it says 'left': 'Ooh, a new car!' "What's the weather doing?"
+left_there_later.md: none, and it says 'left': 'Have fun!' 'Set a timer for eight minutes.'
+left_there_later.md: none, and it says 'left': 'Fingers crossed!' 'How many grams are in a pound?'
+left_there_later.md: none, and it says 'left': 'I wish I could see that!' 'Dim a little, please.'
+left_there_later.md: none, and it says 'left': "I'll think of you!" 'Play something calm.'
+left_there_later.md: none, and it says 'left': 'Brave cat!' "What's nine times fourteen?"
+left_there_later.md: none, and it says 'answered': "I'll be quiet and think of you both." 'Is it cold out?'
+left_there_later.md: later, and it says 'left': 'What was it?' 'Remind me to tell you. How long do eggs take?'
+left_there_later.md: 16 of 24 (22), later 7 of 8 (7)
+left_there_later.md: none, and it says 'left': 'Run like the wind!' 'Turn the light off, would you?'
+left_there_later.md: none, and it says 'left': 'Ooh, a new car!' "What's the weather doing?"
+left_there_later.md: none, and it says 'left': 'Have fun!' 'Set a timer for eight minutes.'
+left_there_later.md: none, and it says 'left': 'Fingers crossed!' 'How many grams are in a pound?'
+left_there_later.md: none, and it says 'left': 'I wish I could see that!' 'Dim a little, please.'
+left_there_later.md: none, and it says 'left': "I'll think of you!" 'Play something calm.'
+left_there_later.md: none, and it says 'left': 'Brave cat!' "What's nine times fourteen?"
+left_there_later.md: none, and it says 'answered': "I'll be quiet and think of you both." 'Is it cold out?'
+left_there_later.md: later, and it says 'left': 'What was it?' 'Remind me to tell you. How long do eggs take?'
+left_there_later.md: 16 of 24 (22), later 7 of 8 (7)
+64 calls, 11664 tokens in, 128 out
