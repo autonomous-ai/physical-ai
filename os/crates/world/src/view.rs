@@ -232,6 +232,8 @@ impl MusicSeen {
 /// The parts of the moment Brain v3 adds, as times and states.
 #[derive(Debug, Default)]
 pub(crate) struct Grown {
+    /// Whether it can make out sounds in the room.
+    pub(crate) ears: crate::listening::Ears,
     pub(crate) under_way: UnderWay,
     last: VecDeque<LastAct>,
     /// The newest acts of the library's, by their ids: what a piece of one names as its cause.
@@ -1940,6 +1942,7 @@ impl World {
         let mut signals = self.signals.at(now_us, begun_us);
         // With the slide or mute lifted, a continuing desk preference still holds.
         signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
+        signals.listening = self.grown.ears.at(now_us);
         signals.stirred_us = self.grown.seen_to_stir;
         signals.gone = self.grown.gone(now_us);
         let last = self.grown.stirred_at.max(self.grown.spoke_at);

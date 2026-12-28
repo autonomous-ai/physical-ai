@@ -3487,6 +3487,7 @@ impl Stream {
             desk,
             eyes,
             unwell: Vec::new(),
+            listening: None,
             posture: None,
             sits: None,
             unseen: None,
@@ -3499,6 +3500,8 @@ impl Stream {
         format!(
             "{people:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
             self.met.1,
+            // Why it can't make out sounds; for how long is no change.
+            view.now.listening.and_then(|now| now.cannot),
             self.looked_up,
             nobody.then_some(now_us),
             view.due,

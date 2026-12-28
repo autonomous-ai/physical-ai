@@ -1113,6 +1113,24 @@ mod tests {
         note(own, &told)
     }
 
+    /// It couldn't make out sounds, it could, and nobody says: only the first is told, as only that is known for certain
+    /// (contract 0.497).
+    #[test]
+    fn that_it_couldnt_make_out_sounds_is_told_and_nothing_is_made_of_silence() {
+        let words = |listening: Value| {
+            let mut world = world(&[]);
+            world["signals"]["listening"] = listening;
+            crate::now::Now::of(&world).words(1_000 * S)
+        };
+        let couldnt = "You haven't been able to tell the sounds in the room for 3 min, as you have too much else to do. \
+                       Whether there were any since, you don't know.";
+        let told = words(json!({"since_us": 820 * S, "cannot": "busy"}));
+        assert!(told.contains(couldnt), "{told}");
+        for silent in [json!({"since_us": 400 * S}), Value::Null] {
+            assert_eq!(words(silent), words(Value::Null));
+        }
+    }
+
     /// A sign is told by what it was for, and a move of the thinking's own by what it thought: neither as a bare name.
     /// A reason from before a forget is told to nobody, and an act somebody asked for is theirs.
     #[test]
