@@ -304,8 +304,15 @@ impl Keep {
         if let Some(old) = &self.takes {
             old.check()?;
         }
-        let rooms = self.person.is_none() && !self.secret && self.text.starts_with(STILL);
-        if self.no_start && !rooms {
+        // The sentence, and its end in brackets where it has one: no word more.
+        let ends = (self.text.strip_prefix(STILL)).map(|ends| {
+            let ends = ends
+                .strip_prefix(" (until ")
+                .and_then(|ends| ends.strip_suffix(')'));
+            ends.is_some_and(|ends| self.until_unix_ms.is_some() && !ends.contains(['(', ')']))
+        });
+        let still = self.text == STILL || ends == Some(true);
+        if self.no_start && !(still && self.person.is_none() && !self.secret) {
             return crate::invalid(format!("no_start: the room's, and its text is {STILL:?}"));
         }
         check_person(self.person.as_deref())
@@ -473,14 +480,20 @@ mod tests {
         // Everybody sees it and is told it: no name on it, no secret, and nothing of why.
         let still = Keep::still(7, None).unwrap();
         let person = Some(PERSON.to_owned());
-        let text = "I don't start at noises while Ana's baby sleeps.".to_owned();
+        let words = |text: &str| Keep {
+            text: text.to_owned(),
+            ..still.clone()
+        };
         for wrong in [
             Keep {
                 person,
                 ..still.clone()
             },
             still.clone().secret(true),
-            Keep { text, ..still },
+            words("I don't start at noises while Ana's baby sleeps."),
+            words("Don't start at noises. Ana's baby sleeps."),
+            words("Don't start at noises. (until Ana's baby wakes)"),
+            words("Don't start at noises. (until 19:00) for Ana (she is ill)").until(Some(9_000)),
         ] {
             assert!(wrong.check().is_err(), "{wrong:?}");
         }
