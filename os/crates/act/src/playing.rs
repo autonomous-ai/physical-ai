@@ -2385,7 +2385,9 @@ mod tests {
             // Whole, or as much of it as there was time for before the sleep, where this computer is slow.
             let sleeps_us = came + HEAD_SLEEP_US;
             let &(first_us, _) = blocks.first().expect("no breath before the sleep");
-            let still = blocks.iter().filter(|(at, some)| !some && *at < sleeps_us);
+            // A standstill is one only if more of it comes behind: one that stops for good was cut short.
+            let last = blocks.iter().rposition(|(_, some)| *some).unwrap_or(0);
+            let still = (blocks[..last].iter()).filter(|(at, some)| !some && *at < sleeps_us);
             let still_us = still.count() as u64 * 20_000;
             let time_us = sleeps_us.saturating_sub(first_us + 40_000 + still_us);
             let breath = pai_speak::own_sound::samples(OwnSound::Breath, &of.expect("whose it is"));
