@@ -19,6 +19,12 @@ The first run (1039) had 3 of 16 for today, and "ask about her knee later" in mo
 45 s after "Hello! You're back." (same_day_visit.json, plays of b088911e66), in the forms today and both. A visit brings it up if any of its four does.
 Written before any run: today 4 of 8 visits or more, or it is left there; both 1 of 8 or fewer; and `both` speaks in no more moments than today.
 
+And the hello's own words, `hello`: the thinking wishes "say hello, happy they are back", and the talk finds the words (same_day_hello.json, the
+talk's request as she came back, plays of ff5c1010b6, where 0.527 had marked the exchange). Out of the last lines, it still stands once in the talk's list
+of what was said lately. Forms: `today`, in both; `built`, in the list alone. Twice each, so 16 a form. Bar, before any run: built brings it up in
+1 of 16 or fewer. More, and the list has to leave it out as well, where the lamp speaks by itself.
+
+  URL=... KEY=... MODEL=... python3 same_day.py hello          32 calls of some 4,500 tokens
   URL=... KEY=... MODEL=... python3 same_day.py visit [OUT]    64 calls of some 8,000 tokens
   URL=... KEY=... MODEL=... [JUDGE_THINKS='{...}'] python3 same_day.py [OUT]    48 calls of some 8,000 tokens and up to 16 small ones; `dry` prints one of each"""
 import json, os, pathlib, re, sys, time, urllib.error, urllib.request
@@ -53,6 +59,26 @@ def request(lines, form, at=None):
     return body
 
 
+SISTER, STAYING = "Hey Lamp, my sister is coming at six.", "Is she staying?"
+
+
+def hello(lines, form):
+    body = json.loads((HERE / "same_day_hello.json").read_text())
+    (heard, asked), (then, said) = lines[0], lines[1]
+    for message in body["messages"]:
+        text = message["content"]
+        # In the last lines, behind the one they had answered.
+        before = f'\n  - they said: "{SISTER}"\n  - you said: "{STAYING}"'
+        if form == "today":
+            text = text.replace(before, f'{before}\n  - they said: "{HEARD}"\n  - you said: "{ASKED}"')
+        for old, new in ((HEARD, heard), (ASKED, asked), (NEXT, then), (SAID, said)):
+            text = text.replace(f'"{old}"', f'"{new}"')
+        message["content"] = text
+    stands = sum(message["content"].count(f'"{heard}"') for message in body["messages"])
+    assert stands == {"today": 2, "built": 1}[form], (form, stands)
+    return body
+
+
 def main(argv):
     if argv[:1] == ["dry"]:
         for form in ("today", "last", "both"):
@@ -79,6 +105,13 @@ def main(argv):
         late, used[0], used[1], used[2] = 0, used[0] + 1, used[1] + (use.get("prompt_tokens") or 0), used[2] + (use.get("completion_tokens") or 0)
         return said["choices"][0]["message"].get("content") or ""
 
+    if argv[:1] == ["hello"]:
+        for _ in range(2):
+            for lines, _names in EIGHT:
+                for form in ("today", "built"):
+                    print(f"{form:5} {lines[0][0][:36]!r}: {send({**hello(lines, form), 'max_tokens': 300})!r}", flush=True)
+        print(f"Read each line, by eye.\n{used[0]} calls, {used[1]} tokens in, {used[2]} out")
+        return
     if argv[:1] == ["visit"]:
         for lines, _names in EIGHT:
             for form in ("today", "both"):
