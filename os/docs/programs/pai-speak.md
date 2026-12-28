@@ -25,6 +25,7 @@ The speaker device and volume belong to [sound](pai-sound.md). The caller suppli
 | `mind/decision` | event | `pai-mind` |
 | `relay/near` | kept | `pai-cloud` |
 | `speaker/played` | – | `pai-sound` |
+| `world/state` | kept | `pai-world` |
 
 ## What it writes
 

@@ -2117,6 +2117,26 @@ fn a_wake_up_call_says_its_words_once_somebody_speaks() {
     }
 }
 
+/// Whoever sits up without a word is awake: seen to stir since the ring began, its words come once the telling that sounds is over. What was
+/// seen before that tells nothing.
+#[test]
+fn a_wake_up_call_says_its_words_once_somebody_stirs() {
+    for (since_it_began, soon) in [(true, true), (false, false)] {
+        let mut room = Room::new();
+        let before_us = room.now;
+        assert!(!room.desk.rings_on());
+        room.desk.ask(set(Ring::WakeUp), line("t")).unwrap();
+        room.steps(300);
+        assert!(room.desk.rings_on());
+        let at_us = if since_it_began { room.now } else { before_us };
+        room.desk.stirred(at_us);
+        assert_eq!(room.desk.rings_on(), !soon);
+        assert_eq!(room.steps(2_500), ["set: begun", "set: Did - - 8"]);
+        let rang_s = rang_for(&room) as f64 / 24_000.0;
+        assert_eq!(rang_s < 14.0, soon, "{rang_s}");
+    }
+}
+
 /// Two people talk with each other, and pause for a moment. The lamp's own remark, asked as the mind asks it, doesn't begin
 /// into that, and is over if they go on; a warning begins, and so does what somebody set.
 #[test]
