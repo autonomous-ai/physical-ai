@@ -9918,6 +9918,60 @@ async fn what_waits_for_room_is_let_go_as_what_waits_for_a_turn_is() {
     );
 }
 
+/// Who was in view as it was wished for, and who is as there is room. The wish doesn't say for which of them it was, so it is said only
+/// where nobody it knows of them has left; a face it doesn't know yet may be theirs, and is waited for.
+#[tokio::test]
+async fn what_waits_for_room_is_said_to_none_but_those_who_were_there() {
+    let with = |view: View, who: &[(u64, Option<&str>)]| {
+        let mut world = view.world.clone();
+        world["people"] = who
+            .iter()
+            .map(|(n, person)| json!({"face": {"n": n}, "person": person}))
+            .collect();
+        View { world, ..view }
+    };
+    let (ana, ben) = ((1, Some("p-ana")), (2, Some("p-ben")));
+    for (before, after, comes) in [
+        (vec![ana], vec![ana], "said"),
+        (vec![ana], vec![ben], "somebody else is there"),
+        (vec![ana], vec![(3, None)], "waits"),
+        (
+            vec![ana, ben],
+            vec![ben],
+            "somebody it may have been for has left",
+        ),
+        (vec![ana, ben], vec![ben, (3, None)], "said"),
+        (vec![ana, ben], vec![ben, ana], "said"),
+        (vec![ana], vec![ana, ben], "said"),
+        // Turned away, with no face to see, nobody has left.
+        (vec![ana, ben], vec![], "said"),
+        // Another number may be the same stranger's: nobody can tell.
+        (vec![(4, None)], vec![(5, None)], "said"),
+    ] {
+        let mut turns = vec![Turn::says(&[WONDERS])];
+        turns.extend((0..12).map(|_| Turn::says(&[RECORD])));
+        let model = Scripted::new(turns);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let there = with(among(true), &before);
+        stream.poll(1_000_000, &there, Fresh::default());
+        until_said(&mut stream, 2_000_000, &there).await;
+        stream.poll(3_000_000, &there, no_room("1-0"));
+        let asked = goes_on(&mut stream, 20, &with(among(false), &after)).await;
+        let what = format!("{before:?} to {after:?}");
+        assert_eq!(asked.len(), usize::from(comes == "said"), "{what}");
+        let told = all_told(&stream, &model);
+        assert_eq!(
+            told.contains("let go, "),
+            !["said", "waits"].contains(&comes),
+            "{what}: {told}"
+        );
+        assert!(
+            ["said", "waits"].contains(&comes) || told.contains(&format!("let go, {comes}")),
+            "{what}: {told}"
+        );
+    }
+}
+
 /// Said, or not to be said for another reason, nothing of it is kept; nor of what was asked before a forget.
 #[tokio::test]
 async fn only_what_found_no_room_is_kept() {

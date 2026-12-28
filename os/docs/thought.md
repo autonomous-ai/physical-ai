@@ -282,7 +282,8 @@ people 290 such remarks were 24 different things, 40 of them one thing in seven 
   Only the gist is kept. With the time it was chosen the mind weighs it by what is so then, finds the words then, and leaves it unsaid
   if it no longer fits. The ask has an id of its own, `<step>-<n>-again-<how often>`.
 - **It is let go** as what waits for a turn is: a person stopped, muted or spoke to the lamp, the lamp said something, they went,
-  or somebody else is there. So at a forget. One is kept, the newest.
+  or somebody else is there. So at a forget. And when somebody it knows of those who were in view has left, and all who are there are
+  known: a wish doesn't say for which of them it was. Of strangers nobody can tell, as a face's number changes. One is kept, the newest.
 The picture itself keeps `here` without its `since_us` and leaves `turn` and `doing` out: a
 monotonic time means nothing to the model. So it doesn't greet someone who has been there all
 along, nor ask again for what it is already doing (the PM's 17:34 plan on #12464, B1 and C1; the

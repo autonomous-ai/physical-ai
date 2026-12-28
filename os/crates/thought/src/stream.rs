@@ -1147,6 +1147,14 @@ impl Who {
         self.0.iter().any(same)
     }
 
+    /// Whether somebody of these whom it knows has left, where all who are `there` are known too: a face without a name may be theirs.
+    fn somebody_left(&self, there: &Self) -> bool {
+        let known = |who: &[Value; 2]| !who[1].is_null();
+        !there.0.is_empty()
+            && there.0.iter().all(known)
+            && self.0.iter().any(|who| known(who) && !there.has(who))
+    }
+
     /// Whether somebody of these has gone and somebody else is `there`: a picture of these isn't shown on, beside one
     /// of another. Whoever only joins them ends nothing, nor does an empty room by itself.
     pub fn gave_way_to(&self, there: &Self) -> bool {
@@ -3050,13 +3058,16 @@ impl Stream {
         let chosen = kept.say.action.args.get(pai_msgs::MindTalk::CHOSEN_US);
         let chosen_us = chosen.and_then(Value::as_u64).unwrap_or(kept.say.at_us);
         let theirs = Self::is_theirs(&kept.to, view);
+        // A wish doesn't say for which of them it is (Welcome, 28 Dec): asked of whoever stayed, it may be the wrong one.
+        let left = kept.to.somebody_left(&Who::of(&view.world));
         let room = stepped
             && self.saying.is_empty()
             && (self.quiet_us(view, now_us)).is_some_and(|quiet_us| quiet_us > not_in_us);
         let why = self
             .over_since(chosen_us)
             .or((view.nobody_here).then_some("they went before there was room for it"))
-            .or((room && theirs == Some(false)).then_some("somebody else is there"));
+            .or((room && theirs == Some(false)).then_some("somebody else is there"))
+            .or((room && left).then_some("somebody it may have been for has left"));
         if let Some(why) = why {
             let kept = self.for_room.take()?;
             self.not_in_us = 0;
