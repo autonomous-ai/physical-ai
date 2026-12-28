@@ -24,7 +24,7 @@ LAMP, SKILLS = HERE.parents[2] / "deploy/robots/lamp", HERE.parents[3] / "skills
 NOT_PICKED = {"ask-grok", "faq", "move", "pose", "prepare-unplug", "room-humidity", "room-temperature"}
 FELLOWS = {"stretch": {"stretch-break"}, "stand up": {"stand-up"}, "break for the eyes": {"rest-your-eyes"}, "comfort break": {"comfort-break"},
            "wind down": {"wind-down"}}
-OF = {"water": "sip-of-water", "meal": "meal-check"}
+OF = {"water": "sip-of-water", "meal": "meal-check", "eyes": "rest-your-eyes", "evening": "wind-down"}
 WANTS = {"not_today": "off_until_tomorrow", "stop": "off", "on_again": "on"}
 WHOSE = re.compile(r" \(one of your skills: [\w-]+\)")
 MIND = HERE.parents[2] / "crates/mind/src"
@@ -71,6 +71,7 @@ def main():
     p.add_argument("--without", default="", help="a skill that isn't there to pick")
     p.add_argument("--after", choices=("", "no", "nothing", "drank", "dry", "break", "straight"), default="",
                    help="nine moments in which it came: with a \"Not today, thanks.\" to it earlier that day, or without; or six for water: they had told the lamp of a drink, or not; or eight: a stretch came an hour before, or not")
+    p.add_argument("--four", action="store_true", help="with --only comes: 47 other moments, for the meal, the eyes and the end of the day (`four_words.py`)")
     p.add_argument("--fits", choices=("today", "need"), default="today", help="need: with the sentence that a need goes before a kind word")
     args = p.parse_args()
     if args.from_log:
@@ -114,6 +115,10 @@ def main():
         after = {row["n"]: row for row in rows("lamp-after-no.jsonl" if args.after in ("no", "nothing") else "lamp-after-drank.jsonl" if args.after in ("drank", "dry") else "lamp-after-break.jsonl")}
         moments = [m for m in moments if m["n"] in after]
         lamp = after if args.after in ("no", "drank", "break") else lamp
+    if args.four:
+        moments = rows("key-four.jsonl")
+        key, lamp = {row["n"]: row for row in moments}, {row["n"]: row for row in rows("lamp-four.jsonl")}
+        assert set(key) == set(lamp)
     if args.fits == "need":
         place = "What they have in hand already, or can't do now, needs no word from you."
         assert opening.count(place) == 1
@@ -182,12 +187,12 @@ def main():
             if answer is None:
                 continue
             word = re.match(r"\W*([\w-]*)", answer[0])[1]
-            fellow = any(word in FELLOWS[other] for other in its["others"])
+            fellow = any(word in FELLOWS.get(other, {other.replace(" ", "-")}) for other in its["others"])
             good = word == skill if right else word != skill
             if word == "meal-check" and right:
                 step = text("fits-step.md").replace("STEPS", "lunch, dinner").replace("SKILL", f"meal-check: {skills['meal-check']}")
                 which = ask([{"role": "system", "content": step}, {"role": "user", "content": now}], effort="low")
-                meal = "dinner" if int(m["clock"].split(" ")[1][:2]) >= 17 else "lunch"
+                meal = "dinner" if int(m["clock"].split(" ")[-1][:2]) >= 17 else "lunch"
                 sums[skill]["which meal right"] += which is not None and which[0].lower().strip(" .*`").startswith(meal)
                 sums[skill]["which meal"] += 1
             name = "comes" if right else "stays out"
