@@ -30,7 +30,7 @@ import argparse, base64, bisect, collections, datetime, gzip, json, pathlib, re,
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("humans/faces/tracked", "call/verdict", "hearing/line", "hearing/turn", "speaker/played", "voice/saying", "body/posture", "light/drawn", "light/show", "gate/senses", "ears/level",
-          "thought/step", "controls/touch", "voice/state", "tasks/progress", "attention/focus", "body/now", "expression/state", "ears/classes")
+          "thought/step", "controls/touch", "voice/state", "tasks/progress", "attention/focus", "body/now", "expression/state", "ears/classes", "diagnostics", "robot/health")
 # Each part by the name the page has for it, and what it says all the while it works.
 PART = {"body": "body/posture", "voice": "voice/state", "ears": "ears/level", "eyes": "humans/faces/tracked", "gate": "gate/senses", "tasks": "tasks/progress", "attention": "attention/focus",
         "expression": "expression/state", "light": "light/drawn"}
@@ -106,6 +106,10 @@ class Bus:
             return body.get("status") != "unavailable"
         if topic == "gate/senses":
             return bool(body.get("open"))
+        if topic == "diagnostics":        # what a part says of itself: no person is in it
+            return body.get("name"), body.get("level")
+        if topic == "robot/health":
+            return {one.get("name"): one.get("level") for one in body.get("items") or []}
         return body.get("id") if topic == "thought/step" else True
 
     def settle(self):
@@ -130,6 +134,19 @@ class Bus:
         times = self.at[topic]
         last = times[bisect.bisect_left(times, at - 20_000):bisect.bisect_right(times, at)]
         return bool(last) and at - last[-1] <= 5_000 and len(last) >= 5
+
+
+def why_down(part, told, says, at, bus):
+    """One row on a part that was told as not working while its own topic came: for how long, in the program's own words, and what the part and the health of the whole said just before."""
+    own = [(when, level) for when, (name, level) in zip(bus.at["diagnostics"], bus.what["diagnostics"]) if name == part and when <= at][-1:]
+    whole = [(when, items.get(part, "not in it")) for when, items in zip(bus.at["robot/health"], bus.what["robot/health"]) if when <= at][-1:]
+    ago = lambda one: f"{one[0][1]}, {(at - one[0][0]) / 1000:.1f} s before" if one else "never heard"
+    times = bus.at[PART[part]]
+    n = bisect.bisect_right(times, at)
+    since = n - 1
+    while since > 0 and times[since] - times[since - 1] <= 5_000:
+        since -= 1
+    return f"| {part} | {told} | {re.sub(r'[0-9]+', 'N', says or '')} | {ago(own)} | {ago(whole)} | {(at - times[since]) / 1000:.0f} s |"
 
 
 def last(times, at):
@@ -283,6 +300,13 @@ def check(page, at, bus):
     return out
 
 
+def downs(page, at, bus):
+    line = next((one for one in page.split("\n") if one.startswith("Not working in you now: ")), "")
+    for part, told, says in re.findall(r"(?:: |; )([a-z_]+), for (\d+ (?:s|min|h)(?: \d+ min)?)(?:: ([^;]*?))?(?=;|\.?$)", line):
+        if part in PART and bus.at[PART[part]] and bus.comes(PART[part], at):
+            yield why_down(part, told, says, at, bus)
+
+
 def pages(record):
     """Each step's page once: when, its id, and the text. And when each was answered, to lay the clocks on each other."""
     out, answered = [], {}
@@ -330,6 +354,10 @@ def show(name, mine, bus, shift):
     for kind in sorted(set(open_) - set(seen)):
         print(f"| {kind} | 0 | – | – | | | {open_[kind]} |")
     over = [kind for kind in seen if seen[kind] >= 50 and share(kind) > 0.05]
+    down = [f"| {clock(at)}:{at // 1000 % 60:02} {row}" for at, _, text in mine for row in downs(text, at + shift, bus)]
+    if down:
+        print("\n| told as not working, and was at work | part | for | in its own words | what it last said of itself | what the whole's health last said of it | its topic had been coming for |\n|---|---|---|---|---|---|---|")
+        print("\n".join(down[:40]))
     print(f"\n**Bars:** wrong more than 5 in 100: {', '.join(sorted(over, key=share, reverse=True)) or 'none'}. Pages with at least one wrong line: {bad} of {len(mine)}, "
           f"{'met' if bad * 5 <= len(mine) else 'MISSED'} (1 in 5).")
 
@@ -386,14 +414,19 @@ def test():
     bus.settle()
     assert told(999, ears) == {"that it can't make out sounds": ""}
     assert told(1100, ears) == {"that it can't make out sounds": "just beginning, told for under 1 min: they had begun, and read a sound before"}
+    send(1095, "diagnostics", name="body", level="ok")
+    send(1099, "robot/health", items=[{"name": "body", "level": "stale"}])
+    bus.settle()
+    down = list(downs("x\nNot working in you now: memory, for 1 h: gone; body, for 5 min: not heard from for 12 s; eyes, for 2 s.\ny", t + 1_100_000, bus))
+    assert down == ["| body | 5 min | not heard from for N s | ok, 5.0 s before | stale, 1.0 s before | 1100 s |", "| eyes | 2 s |  | never heard | not in it, 1.0 s before | 1100 s |"], down
     show("a test", [(t + 1_100_000, "r-1", "A new moment (clock).\nSomeone has been here with you for 18 min.")] * 60, bus, 0)
     print("\nok")
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--from", dest="since", default="00:00")
-    p.add_argument("--to", default="23:59")
+    p.add_argument("--from", dest="since", help="left out: from the first page on")
+    p.add_argument("--to", help="left out: to the last page")
     p.add_argument("--at", action="append", default=[])
     p.add_argument("--test", action="store_true")
     p.add_argument("bus", nargs="?", type=pathlib.Path)
@@ -414,7 +447,7 @@ def main():
           + (f", nine in ten within {(shifts[len(shifts) * 95 // 100] - shifts[len(shifts) // 20]) / 1000:.1f} s" if shifts else ": taken as the same"))
     day = datetime.datetime.fromtimestamp(given[-1][0] / 1000, ZONE)
     clock = lambda told: int(day.replace(hour=int(told[:2]), minute=int(told[3:]), second=0, microsecond=0).timestamp() * 1000)
-    edges = [clock(args.since), *sorted(map(clock, args.at)), clock(args.to)]
+    edges = [clock(args.since) if args.since else min(at for at, *_ in given), *sorted(map(clock, args.at)), clock(args.to) if args.to else max(at for at, *_ in given) + 1]
     for since, until in zip(edges, edges[1:]):
         mine = [one for one in given if since <= one[0] < until]
         if mine:
