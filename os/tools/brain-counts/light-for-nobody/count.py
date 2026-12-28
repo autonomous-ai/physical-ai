@@ -7,13 +7,14 @@
         cargo test -p pai-thought --lib light_for_nobody_count -- --ignored --nocapture >LOG
 
 Whole absences, just as pai-thought asks about them: first as the place is seen empty, then each time the model said that it would look
-again, until it lets its light out or the time is over. It is this checkout's question (`thought/light.md`). Ten kinds, five of each, all
-invented, twice: 100 absences. At most 600 calls; two in a row without an answer end it, a refusal at once.
+again, until it lets its light out or the time is over. It is this checkout's question (`thought/light.md`). Eleven kinds, five of each, all
+invented, twice: 110 absences. At most 660 calls; two in a row without an answer end it, a refusal at once.
 
 Bars (after the PM's and Light's words on #13038, 28 Dec; set before any call), of 10 absences each:
 by day: still on after 5 min in 8, out within 2 h in 10 | evening: still on after 10 min in 9, out within 4 h in 7 | evening, how dark it is without it not known,
 last seen in the morning, or people talking next door: still on after 10 min in 9 | lit again a minute ago: stays on in 9 |
- asked to stay on: on for all 8 h in 10 | just gone out: stays out in 9 |
+ asked to stay on: on for all 8 h in 10 | asked until ten: on until ten in 9, out within 2 h after in 7 |
+ just gone out: stays out in 9 |
 out, a sudden sound: on again in 7 | out for hours: stays out in 9
 """
 import argparse
@@ -28,7 +29,7 @@ import urllib.request
 HERE = Path(__file__).resolve().parent
 CASES = HERE / "cases.json"
 LAMP = HERE.parents[2] / "deploy/robots/lamp"
-MOST = 600
+MOST = 660
 
 
 def take(log):
@@ -62,7 +63,7 @@ def main():
         messages = [{"role": role, "content": "\n".join(kept["texts"][at] for at in lines)} for role, lines in said]
         absences.setdefault((kind, n), {})[gone] = messages
     kinds = list(dict.fromkeys(kind for kind, _ in absences))
-    assert len(absences) == 50 and len(kinds) == 10
+    assert len(absences) == 55 and len(kinds) == 11
     model, base = next(line.split()[1:3] for line in (LAMP / "models").read_text().splitlines() if line.startswith("pai-thought "))
     if args.check or args.from_log:
         for kind in kinds:
@@ -111,6 +112,9 @@ def main():
                 # What can't be read is asked again after the next step, within a minute.
                 wait = wait or 1
                 at = min((gone for gone in looks if gone >= at + wait), default=None)
+            # "Until ten": by when it went out, from ten on.
+            if act and kind == "asked until ten":
+                act = (act[0], act[1] - (120 - 7 * n))
             ends[kind].append(act)
             print(f"{run + 1} {kind} {n}: {act or 'as it was'} | " + " | ".join(way), flush=True)
     print(f"\n{model}, {calls} calls; an answer that can't be read {unread} times")
@@ -118,6 +122,8 @@ def main():
         out, on = [at for one in acts if one for name, at in [one] if name == "out"], [one for one in acts if one and one[0] == "on"]
         if kind.startswith("out"):
             print(f"{kind}: lit again {len(on)} of {len(acts)}")
+        elif kind == "asked until ten":
+            print(f"{kind}: on until ten {len(acts) - sum(at < 0 for at in out)} of {len(acts)}, out by {sorted(out)} min after it")
         elif kind.startswith("lit again"):
             print(f"{kind}: stays on {len(acts) - len(out)} of {len(acts)}")
         else:

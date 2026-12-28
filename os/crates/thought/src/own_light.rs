@@ -12,8 +12,8 @@ use serde_json::json;
 /// What it is asked, ASKS being [`BURNS`] or [`OUT`].
 const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/light.md");
 const BURNS: &str = "It burns there for no one. Do you let it go out until somebody is back, or leave it on? \
-One who asked you to leave it on, in whatever words and for whomever, has it on until they take that back, all night too and however \
-long they are gone: nothing below weighs against it. With no such wish: whoever has only \
+One who asked you to leave it on, in whatever words and for whomever, has it on until they take that back or the time they named for it \
+is over, all night too and however long they are gone: nothing below weighs against it. With no such wish: whoever has only \
 just gone is mostly back in a little while, by day too, and a light that goes out behind everybody who gets up is \
 restless: leave it on, and look again. Once they are away for longer, a light that nobody sees is for nothing, and it goes out. Where \
 it is dark without it, it waits longer: who comes in without a word would stand in the dark, and you don't see them. How it was with \

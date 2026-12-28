@@ -4183,6 +4183,15 @@ async fn light_for_nobody_count() {
                 wishes[n],
             ),
             (
+                "asked until ten",
+                20 * 60 + 7 * n,
+                until(240),
+                on,
+                false,
+                Some(true),
+                "- Kim: Leave your light on until ten tonight.",
+            ),
+            (
                 "out for a minute",
                 evening,
                 vec![121],
