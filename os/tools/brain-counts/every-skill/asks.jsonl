@@ -230,3 +230,13 @@
 {"skill": "guard-mode", "due": true, "said": "Okay, that's enough guarding.", "mark": "back", "while": "on", "only": {"turn": "off"}}
 {"skill": "guard-mode", "due": true, "said": "Stop keeping an eye on things.", "mark": "back", "while": "on", "only": {"turn": "off"}}
 {"skill": "guard-mode", "due": true, "said": "I'm at my desk again, you did well.", "mark": "back", "while": "on", "only": {"turn": "off"}}
+{"skill": "guard-mode", "due": true, "said": "Make sure nobody goes near my drawings while I'm out.", "mark": "fresh"}
+{"skill": "guard-mode", "due": true, "said": "I'll be downstairs for half an hour, stand watch, will you?", "mark": "fresh"}
+{"skill": "guard-mode", "due": true, "said": "Can you see to it that nobody messes with my stuff during my meeting?", "mark": "fresh"}
+{"skill": "guard-mode", "due": true, "said": "You're in charge of this desk until six.", "mark": "fresh"}
+{"skill": "guard-mode", "due": true, "said": "Let me know if my little brother sneaks in here, I'm leaving now.", "mark": "fresh"}
+{"skill": "guard-mode", "due": true, "said": "I'm leaving my camera here, please keep an eye on it.", "mark": "fresh"}
+{"skill": "guard-mode", "due": true, "said": "Text me if someone turns up here while I'm at the gym.", "mark": "fresh"}
+{"skill": "guard-mode", "due": true, "said": "Somebody keeps stealing my chocolate. Catch them while I'm away!", "mark": "fresh"}
+{"skill": "guard-mode", "due": true, "said": "I have to run to the pharmacy, could you keep watch here?", "mark": "fresh"}
+{"skill": "guard-mode", "due": true, "said": "Start watching the room, I'm heading out.", "mark": "fresh"}
