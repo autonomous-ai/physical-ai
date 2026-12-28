@@ -523,6 +523,18 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
             fresh.no_room.push(outcome.ask.clone());
         }
     }
+    // A skill's run of which nothing was begun, for the same reason: it is kept too ([`Stream::skill_for_room`]).
+    let its_run = own && (outcome.who, outcome.outcome) == (Actor::Skills, Went::Dropped);
+    if let Some(why) = (outcome.why.as_deref().filter(|_| its_run))
+        .filter(|why| {
+            use pai_mind::moment::quiet::{ON_A_CALL, OTHERS_TALK};
+            [OTHERS_TALK, ON_A_CALL].contains(why)
+        })
+        .and_then(why_not_said)
+    {
+        went = why.to_owned();
+        fresh.no_room.push(outcome.ask.clone());
+    }
     // What a skill keeps for them alone. Its code read as over and done: with them alone again, none of 24
     // picked it once more, 10 of 16 told so, and none of 8 with the other one still there (Qwen, 27 Dec).
     let for_them_alone = own
@@ -2520,6 +2532,25 @@ mod tests {
             // Whatever it is told as, nobody heard it: what was asked for once waits on. Said to them already, it is done.
             let over = why == "already_said";
             assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));
+        }
+        // A skill's run of which nothing was begun, for the talk of others, is kept as well. One that was cut had been noticed.
+        for (went, why, kept) in [
+            ("dropped", "others_are_talking", true),
+            ("dropped", "on_a_call", true),
+            ("dropped", "their_turn", false),
+            ("cut", "others_are_talking", false),
+        ] {
+            let mut run = ended("run-5-fits-0", "skills", went, went, Some(why));
+            run.what = "stuffy-air".into();
+            outcome_told(&run, "run", 9, &mut fresh);
+            assert_eq!(
+                std::mem::take(&mut fresh.no_room).len(),
+                usize::from(kept),
+                "{went} {why}"
+            );
+            let told = fresh.did.pop().unwrap().went;
+            assert_eq!(told.starts_with("not said: "), kept, "{told}");
+            fresh.ended.pop();
         }
         // Nor is one cut before its end, unless a person stopped it. Words are told by themselves, so it is no act.
         for (why, heard, over) in [

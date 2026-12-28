@@ -1351,11 +1351,22 @@ pub struct Fit {
     pub forgot_us: u64,
     /// When it was asked: what came after it the pick doesn't know of, a stop above all.
     pub asked_us: u64,
+    /// How often its run was asked for once more, as it had found no room ([`Stream::skill_for_room`]): each time under an id of its own.
+    again: u32,
 }
 
 impl Fit {
     pub(crate) fn ask(&self) -> String {
-        format!("{}-0", self.id)
+        match self.again {
+            0 => format!("{}-0", self.id),
+            n => format!("{}-0{AGAIN}{n}", self.id),
+        }
+    }
+
+    /// What it asked for, as the thinking is told it.
+    fn words(&self) -> String {
+        let step = (self.step.as_ref()).map_or(String::new(), |step| format!(", {step}"));
+        format!("skill {}{step}", self.skill.name)
     }
 
     /// The act that runs it, asked of `pai-act` as a step's own is; none for one an agent does.
@@ -1952,6 +1963,10 @@ pub struct Stream {
     offered: std::collections::VecDeque<(pai_msgs::ActRequest, Who)>,
     /// What found no room, as they were talking with each other or on the phone ([`Stream::kept_for_room`]). One, the newest.
     for_room: Option<ForRoom>,
+    /// The runs of skills it picked whose end isn't told yet, each with whom it was for and when it was picked.
+    skills_out: std::collections::VecDeque<(Fit, Who, u64)>,
+    /// A skill it picked whose run found no room ([`Stream::skill_for_room`]). One, the newest.
+    skill_waits: Option<SkillForRoom>,
     /// The longest quiet in which there was held to be no room yet for what it has to say. Whoever wasn't through after that isn't
     /// after a shorter one either. Of none once that is said or let go.
     not_in_us: u64,
@@ -2153,6 +2168,16 @@ struct ForRoom {
     stepped: bool,
 }
 
+/// A skill whose run said nothing, as others were talking: kept as it was picked, and begun once there is room.
+struct SkillForRoom {
+    fit: Fit,
+    to: Who,
+    /// When it was picked, however often its run was asked for since.
+    chosen_us: u64,
+    /// A step has ended since, as for [`ForRoom`].
+    stepped: bool,
+}
+
 /// A question whether something has happened that it waits for, under way.
 struct OnceAsking {
     call: Call,
@@ -2287,6 +2312,8 @@ impl Stream {
             turned_first: false,
             offered: std::collections::VecDeque::new(),
             for_room: None,
+            skills_out: std::collections::VecDeque::new(),
+            skill_waits: None,
             not_in_us: 0,
             over: None,
             gap: None,
@@ -2613,6 +2640,9 @@ impl Stream {
         self.looking.clear();
         self.to_say = None;
         self.for_room = None;
+        // Its reason is in the model's words, of what is forgotten now. If it is so still, it is picked again.
+        self.skills_out.clear();
+        self.skill_waits = None;
         self.offered.clear();
         for past in &mut self.past {
             if let What::Act(act) = &mut past.what {
@@ -3234,6 +3264,130 @@ impl Stream {
         Some(self.asks_its_voice(say, to, now_us))
     }
 
+    /// The run `ask` of a skill it picked said and did nothing, as others were talking. What it wished to remark by itself was kept
+    /// then and this wasn't: on 28 December it wished 60 times to tell of the air, among people who talked, and was heard 5 times
+    /// (#13080). True when it is kept.
+    fn skill_found_no_room(&mut self, ask: &str, view: &View, now_us: u64) -> bool {
+        let Some(at) = self
+            .skills_out
+            .iter()
+            .position(|(fit, ..)| fit.ask() == ask)
+        else {
+            return false;
+        };
+        let Some((fit, to, chosen_us)) = self.skills_out.remove(at) else {
+            return false;
+        };
+        if (self.skill_waits.as_ref()).is_some_and(|kept| kept.chosen_us > chosen_us) {
+            return false;
+        }
+        self.not_in_us = (self.not_in_us).max(self.quiet_us(view, now_us).unwrap_or(0));
+        self.skill_waits = Some(SkillForRoom {
+            fit,
+            to,
+            chosen_us,
+            stepped: false,
+        });
+        true
+    }
+
+    /// Whether what `fit` was picked for is so still: the skill is on, its kind is what the world says, and its maker's numbers are met.
+    fn fits_still(&self, fit: &Fit, view: &View, now_us: u64) -> bool {
+        let Some(skill) = (self.skills.0.iter()).find(|skill| skill.name == fit.skill.name) else {
+            return false;
+        };
+        let own = self.own_run(skill, view, now_us).map(|(ago, _)| ago);
+        let did_s = own.or_else(|| did_us(skill, view)).map(|us| us / 1_000_000);
+        let is = |now: crate::fits::Skill| match &fit.step {
+            Some(step) => now.steps.contains(step),
+            None => true,
+        };
+        self.needed(view, now_us).can_be(&skill.starts, did_s)
+            && skill.as_it_is(&view.world).is_some_and(is)
+    }
+
+    /// The skill it keeps as others were talking, once that is settled: its run is asked for again once there is room by the same
+    /// measure as for a remark of its own ([`Self::kept_for_room`]), and only while what it was picked for is so still. Or it is let
+    /// go: it can be picked again.
+    fn skill_for_room(&mut self, view: &View, stepped: bool, now_us: u64) -> Option<Out> {
+        let kept = self.skill_waits.as_mut()?;
+        kept.stepped |= stepped;
+        let kept = self.skill_waits.as_ref()?;
+        let theirs = Self::is_theirs(&kept.to, view);
+        let misses = kept.to.misses_somebody(&Who::of(&view.world));
+        let room = kept.stepped
+            && self.saying.is_empty()
+            && (self.quiet_us(view, now_us)).is_some_and(|quiet_us| quiet_us > self.not_in_us);
+        let why = self
+            .over_since(kept.chosen_us)
+            .or((view.nobody_here).then_some("they went before there was room for it"))
+            .or((!self.fits_still(&kept.fit, view, now_us)).then_some("it is no longer so"))
+            .or((room && theirs == Some(false)).then_some("somebody else is there"));
+        if let Some(why) = why {
+            let kept = self.skill_waits.take()?;
+            if self.for_room.is_none() {
+                self.not_in_us = 0;
+            }
+            let let_go = Did {
+                at_us: now_us,
+                ask: kept.fit.ask(),
+                what: kept.fit.skill.name,
+                went: format!("let go, {why}"),
+            };
+            self.keep_act(now_us, let_go);
+            return None;
+        }
+        if !room || theirs.is_none() || misses {
+            return None;
+        }
+        let SkillForRoom {
+            mut fit,
+            to,
+            chosen_us,
+            ..
+        } = self.skill_waits.take()?;
+        fit.again += 1;
+        fit.asked_us = now_us;
+        let words = fit.words();
+        self.asked.push_back((fit.ask(), words.clone()));
+        self.picked(&fit, words, now_us);
+        self.skill_begins(fit.clone(), to, chosen_us);
+        Some(Out::Fits(Box::new(fit)))
+    }
+
+    /// Tells the thinking that the skill of `fit` is about to begin, as an act of its own.
+    fn picked(&mut self, fit: &Fit, words: String, now_us: u64) {
+        let act = Act {
+            did: Did {
+                at_us: now_us,
+                ask: fit.ask(),
+                what: fit.skill.name.clone(),
+                went: PICKED.to_owned(),
+            },
+            asked: Some(words),
+            times: 1,
+        };
+        self.happens(now_us, now_us, What::Act(act));
+    }
+
+    /// Keeps `say` as what found no room.
+    #[cfg(test)]
+    pub(crate) fn keeps_for_room(&mut self, say: pai_msgs::ActRequest) {
+        self.for_room = Some(ForRoom {
+            say,
+            to: Who::default(),
+            again: 0,
+            stepped: false,
+        });
+    }
+
+    fn skill_begins(&mut self, fit: Fit, to: Who, chosen_us: u64) {
+        self.skills_out.push_back((fit, to, chosen_us));
+        while self.skills_out.len() > MOST_KEPT {
+            self.skills_out.pop_front();
+        }
+    }
+
     /// Whether it was told that words said for `decision` were cut short: then it knows what "the rest" is.
     fn was_cut(&self, decision: &str) -> bool {
         self.past.iter().any(|past| {
@@ -3754,6 +3908,12 @@ impl Stream {
             text.push_str(&format!(
                 "You keep this until there is room for it, and your voice says it then by itself: \"{}\".\n",
                 quoted(&kept.say.action.what)
+            ));
+        }
+        if let Some(kept) = &self.skill_waits {
+            text.push_str(&format!(
+                "You keep this until there is room for it, and it begins then by itself: {}.\n",
+                kept.fit.words()
             ));
         }
         if !view.asked.is_empty() {
@@ -4428,6 +4588,10 @@ impl Stream {
         let can_be = |skill: &crate::fits::Skill| facts.can_be(&skill.starts, did_s(skill));
         let offered: Vec<crate::fits::Skill> = (self.skills.0.iter())
             .filter(|&skill| can_be(skill) && !self.had.1.contains(&skill.name))
+            // It is picked already, and waits for room.
+            .filter(|skill| {
+                !(self.skill_waits.iter()).any(|kept| kept.fit.skill.name == skill.name)
+            })
             .filter_map(|skill| skill.as_it_is(&view.world))
             .map(|mut skill| {
                 // What `pai-skills` tells of the parts is of the run before this one.
@@ -4672,12 +4836,9 @@ impl Stream {
             withheld: asking.withheld,
             forgot_us: asking.forgot_us,
             asked_us: asking.asked_us,
+            again: 0,
         };
-        let step = fit
-            .step
-            .as_ref()
-            .map_or(String::new(), |step| format!(", {step}"));
-        let words = format!("skill {}{step}", fit.skill.name);
+        let words = fit.words();
         self.asked.push_back((fit.ask(), words.clone()));
         if fit.skill.page {
             self.asked_skill.insert(
@@ -4690,17 +4851,8 @@ impl Stream {
                 at_us: now_us,
             });
         } else {
-            let act = Act {
-                did: Did {
-                    at_us: now_us,
-                    ask: fit.ask(),
-                    what: fit.skill.name.clone(),
-                    went: PICKED.to_owned(),
-                },
-                asked: Some(words),
-                times: 1,
-            };
-            self.happens(now_us, now_us, What::Act(act));
+            self.picked(&fit, words, now_us);
+            self.skill_begins(fit.clone(), Who::of(&view.world), fit.asked_us);
         }
         // One answer takes one skill. With another due in the same moment the question isn't answered yet: once
         // somebody has gone nothing else changes, and that one was never asked about again.
@@ -5083,11 +5235,16 @@ impl Stream {
         };
         let offered = self.offered.len();
         self.offered.retain(|(say, _)| !over(say));
-        if self.offered.len() < offered && self.for_room.is_none() {
+        if self.offered.len() < offered && self.for_room.is_none() && self.skill_waits.is_none() {
             self.not_in_us = 0;
         }
         for mut did in std::mem::take(&mut fresh.did) {
-            if fresh.no_room.contains(&did.ask) && self.found_no_room(&did.ask, view, now_us) {
+            let no_room = fresh.no_room.contains(&did.ask);
+            let kept = no_room
+                && (self.skill_found_no_room(&did.ask, view, now_us)
+                    || self.found_no_room(&did.ask, view, now_us));
+            self.skills_out.retain(|(fit, ..)| fit.ask() != did.ask);
+            if kept {
                 did.went.push_str(", so you keep it until there is room");
             }
             self.saying.retain(|say| say.ask != did.ask);
@@ -5667,7 +5824,15 @@ impl Stream {
             return out;
         }
         out.extend(self.kept_until_turned(view, turned, now_us));
-        out.extend(self.kept_for_room(view, stepped, now_us));
+        // The skill first: it was what the lamp had wished for longest. The remark then waits for a step that ended since, as after any
+        // "no room", and is over once the skill has spoken. By the run's own end it would wait for ever where that is never told.
+        let skill = self.skill_for_room(view, stepped, now_us);
+        match (&skill, &mut self.for_room) {
+            (Some(_), Some(remark)) => remark.stepped = false,
+            (Some(_), None) => {}
+            (None, _) => out.extend(self.kept_for_room(view, stepped, now_us)),
+        }
+        out.extend(skill);
         // A summary waiting is swapped in between two steps, before the next starts: a stream
         // that never stops has no other quiet moment.
         self.summarise(changed, &mut out);
