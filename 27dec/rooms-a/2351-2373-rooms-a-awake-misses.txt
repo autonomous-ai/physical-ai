@@ -1,0 +1,49 @@
+play score(arrival/hearing) first>final (Y=name Q=time question) settled decision
+- no score, ? no record, | split (unattributed), also shared decision (not credited)
+soft15-1-00 0.7942/0.7942 Y/->Y/Q Y said+whole
+soft15-2-00 0.998/0.998 Y/->Y/Q Y said+whole
+soft15-3-00 0.9436/0.9436 Y/->Y/Q Y said+whole
+soft15-4-00 0.7406/0.7406 Y/->N/Q Y said+whole
+soft15-5-00 0.8844/0.8844 N/->Y/Q Y said+whole
+00 plays 5 score>=.5 5 said/acted 5 split 0 no-line 0
+soft15-1-10 0.5124/0.5124 Y/->N/Q Y said+whole
+soft15-2-10 0.9144/0.9144 Y/->Y/- Y said+whole
+soft15-3-10 0.8372/0.8372 N/->N/Q Y said+whole
+soft15-4-10 0.9742/0.9742 Y/->Y/Q Y said+whole
+soft15-5-10 0.7163/0.7163 N/->Y/Q Y said+whole
+10 plays 5 score>=.5 5 said/acted 5 split 0 no-line 0
+soft15-1-20 -/- N/->N/- N ?
+soft15-2-20 0.8672/0.8672 N/->N/Q N ?
+soft15-3-20 -/- N/->N/- N ?
+soft15-4-20 0.5917/0.5917 N/->N/- Y said+whole
+soft15-5-20 -/- N/->Y/Q Y said+whole | empty>empty N ?
+20 plays 5 score>=.5 2 said/acted 1 split 1 no-line 0
+rest totals by original detector time
+st-dan-1 0.9987/1.0 Y>Y Y said+whole
+st-dan-2 0.9976/- Y>Y Y said+whole
+st-dan-3 0.9931/0.99 Y>Y Y said
+st-dan-4 0.9296/0.93 Y>Y Y said+whole | empty>empty N ?
+st-dan-5 0.9966/1.0 Y>Y Y said+whole | empty>empty N ?
+st-dan-6 0.9979/1.0 Y>Y Y said+whole
+st-dan-7 0.9986/1.0 Y>Y Y said+whole
+st-dan-8 0.9919/0.99 empty>empty N ? | Y>Y Y said+whole
+st-kar-1 -/- Y>Y Y said+whole
+st-kar-2 0.5718/0.57 N>N Y ? | empty>no-final ? ?
+st-kar-3 0.5676/- Y>Y Y said
+st-kar-4 0.9208/0.92 Y>N Y said+whole | empty>empty N ?
+st-kar-5 0.5656/0.57 Y>Y Y said+whole
+st-kar-6 -/- N>N N ? | empty>no-final ? ?
+st-kar-7 0.5157/0.52 N>Y Y said+whole
+st-kar-8 -/- N>Y Y said+whole
+st-sam-1 0.8968/0.9 N>Y Y said+whole
+st-sam-2 0.8955/- Y>Y Y said+whole | empty>empty N ?
+st-sam-3 0.9037/0.9 Y>Y Y said+whole
+st-sam-4 0.9024/0.9 N>Y Y said+whole
+st-sam-5 0.8253/- Y>Y Y said+whole
+st-sam-6 0.6689/0.67 N>N N ?
+st-sam-7 0.9262/0.93 N>Y Y said+whole
+st-sam-8 0.8867/0.89 Y>Y Y said
+rest plays 24 score>=.5 17 said/acted 16 split 7 no-line 0
+sam below .5 or absent 2 of which said/acted 1
+dan below .5 or absent 1 of which said/acted 1
+kar below .5 or absent 4 of which said/acted 3
