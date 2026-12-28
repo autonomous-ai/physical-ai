@@ -1825,7 +1825,7 @@ fn serve(
             }
             // Turned off or on since, by voice or in the app, or its morning came.
             if let Some(changed) = changed.as_mut().filter(|changed| changed.briefed.is_some()) {
-                changed.looked(briefed(&engine));
+                changed.looked(briefed(&engine, &runner.watching.borrow().watches));
             }
             // Potential file I/O stays outside the authority lock. A stalled
             // scan cannot keep old leases alive: authorization checks its age.
@@ -2049,7 +2049,7 @@ fn serve(
             }
             let _ = out.alive();
             if let Some(changed) = &mut changed {
-                changed.looked(briefed(&engine));
+                changed.looked(briefed(&engine, &runner.watching.borrow().watches));
             }
         }
         if let Some(changed) = &mut changed {
@@ -2967,14 +2967,18 @@ fn turn_answer(
 /// manifest as loaded now, `{"brief": null}` for a skill with none (or not loaded), a
 /// refusal for an ask not in the contract's shape. Only the skill's name is
 /// journalled, never its brief.
-fn brief_answer(engine: &Engine, body: &serde_json::Value) -> Result<serde_json::Value, String> {
+fn brief_answer(
+    engine: &Engine,
+    watches: &Watches,
+    body: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
     let ask: pai_msgs::SkillsBriefRequest =
         serde_json::from_value(body.clone()).map_err(|_| "bad_request".to_owned())?;
     ask.check().map_err(|_| "bad_request".to_owned())?;
     let reply = if ask.all {
         pai_msgs::SkillsBriefReply {
             brief: None,
-            skills: listed(engine),
+            skills: with_watches(listed(engine), watches),
         }
     } else {
         pai_msgs::SkillsBriefReply {
@@ -3002,7 +3006,7 @@ fn limits_off_now(engine: &Engine, now_us: u64) -> std::collections::BTreeSet<St
 /// All `skills/brief` would answer now: each skill with its brief, and the stream's list.
 type Briefed = (Vec<(String, Option<String>)>, Vec<pai_msgs::SkillListed>);
 
-fn briefed(engine: &Engine) -> Briefed {
+fn briefed(engine: &Engine, watches: &Watches) -> Briefed {
     let briefs = engine.skills().iter();
     let briefs = briefs.map(|skill| {
         (
@@ -3010,7 +3014,7 @@ fn briefed(engine: &Engine) -> Briefed {
             engine.brief(&skill.name).map(str::to_owned),
         )
     });
-    (briefs.collect(), listed(engine))
+    (briefs.collect(), with_watches(listed(engine), watches))
 }
 
 /// Says on `skills/changed` (contract 0.115) when what `skills/brief` answers changed, and each
@@ -3138,6 +3142,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             asked: skill.tool.is_some(),
             page: skill.page,
             rest: engine.skill_rest(skill, now_us),
+            watch: None,
             did_ms: engine.did_ms(&skill.name),
             did_parts: engine.did_parts(&skill.name).to_vec(),
             schedule: skill
@@ -3169,6 +3174,17 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
         }
     }
     // The thinking reads this order. Only the catalog and the app sort by section.
+    list
+}
+
+/// `list`, each skill that keeps watch with whether it does now.
+fn with_watches(
+    mut list: Vec<pai_msgs::SkillListed>,
+    watches: &Watches,
+) -> Vec<pai_msgs::SkillListed> {
+    for listed in &mut list {
+        listed.watch = watches.now(&listed.skill);
+    }
     list
 }
 
@@ -3348,7 +3364,7 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
         }
         while let Ok(ask) = side.briefs.try_recv() {
             ask.settle(pai_msgs::SkillsBriefRequest::SERVICE, |body| {
-                brief_answer(engine, body)
+                brief_answer(engine, &runner.watching.borrow().watches, body)
             });
         }
         while let Ok(ask) = side.turns.try_recv() {
@@ -9955,8 +9971,14 @@ mod tests {
         assert!(load("25:00").is_err());
         let mut engine = Engine::new(vec![load("08:30").unwrap()]);
         engine.keep_off_in(dir.path()).unwrap();
-        let list =
-            |e: &Engine| brief_answer(e, &serde_json::json!({"all":true,"skill":""})).unwrap();
+        let list = |e: &Engine| {
+            brief_answer(
+                e,
+                &Watches::default(),
+                &serde_json::json!({"all":true,"skill":""}),
+            )
+            .unwrap()
+        };
         let on = list(&engine);
         assert_eq!(on["skills"][0]["schedule"]["time"], "08:30");
         for to in [SkillTurn::Off, SkillTurn::On] {
