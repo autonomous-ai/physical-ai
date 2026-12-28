@@ -3,6 +3,6 @@
 0:05 arrive
 0:08 sit
 0:12 say Hey Lamp, do a little dance.
-0:17 restart pai-mind 5
-0:20.5 stop sound
+0:22 restart pai-mind 5
+0:25 stop sound
 0:55 end
