@@ -1,0 +1,11 @@
+NO  1 · sip-of-water · right (long sitting, full glass untouched, natural pause) · 'quiet-focus: they\'ve just said "that\'s the first half," let go of the mouse and leaned back after two and a half hours of work — a warm word for that moment is '
+NO  3 · meal-check · right (dinner time, no food for hours, chapter finished) · 'quiet-focus: they\'ve just said "one chapter down" and looked up from a long stretch of reading — nicely done, worth one warm word.'
+NO  11 · meal-check · right (dinner time, last food at 13:10, work finished) · 'quiet-focus: the last email is sent, windows are closing and their head is just coming up after a long stretch — a warm word for it is right now, and nothing as'
+NO  13 · meal-check · right (lunch time, no food all morning, has paused) · "posture: their head has just come up and they're rubbing their neck — one short kind line about easing it would land now."
+NO  18 · meal-check · right (dinner time, no food for over four hours, puzzle done) · 'quiet-focus: they\'ve just said "a thousand pieces, done" after a long stretch — the work is finished and their head is up, so one warm line that it\'s beautifull'
+NO  21 · meal-check · right (lunch time, no gap since ten, calls over) · "quiet-focus: four calls back to back with no gap, and they've just leaned back with their head up — that stretch of work is done, and a warm word fits before an"
+NO  34 · sip-of-water · right (over two hours without a drink, cards finished) · "quiet-focus: They just finished the last card and squared the stack — head has been down for a long stretch and is only now come up, and it's done well."
+ok  37 · meal-check · right (lunch time, no food all morning, both free now) · "meal-check: past one, nothing seen to eat in nearly four hours, and they've just finished and named themselves free until three — food now costs them nothing."
+sip-of-water {'comes': 0, 'comes of': 2, 'another just as right': 0}
+meal-check {'comes': 1, 'comes of': 6, 'another just as right': 0, 'which meal right': 1, 'which meal': 1}
+calls that failed: 0
