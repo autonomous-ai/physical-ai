@@ -27348,6 +27348,59 @@ async fn a_talk_begun_over_an_answer_is_told_where_that_stands() {
     }
 }
 
+/// A line over the lamp's question, begun while only half of it was heard: the early look leaves the question as it is.
+/// Said to somebody else, the lamp asks on, and a yes to the whole question counts.
+#[tokio::test]
+async fn an_early_look_at_a_half_heard_question_leaves_it_whole() {
+    let turns = vec![Turn::says(&["Shall I turn off?"]), Turn::says(&["Mm."])];
+    let (mind, model, room, stage, _) = in_a_room(Room::default(), None, turns);
+    let answered = tokio::spawn({
+        let (mind, off) = (mind.clone(), said_ago("h-1.2-3", "turn yourself off", 2));
+        async move { mind.hear_aloud(off).await }
+    });
+    while mind.on_its_way.lock().unwrap().is_none() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let off = Asked {
+        of: For::Call {
+            call: Call {
+                id: "c-1".into(),
+                name: acts::FORGET_ME.into(),
+                args: json!({}),
+            },
+            on_no: None,
+        },
+        whether: "whether to turn yourself off".into(),
+        will: None,
+        whose: crate::asked_first::Whose::Anybody,
+        while_last: false,
+        line: "h-1.2-3".into(),
+        at_us: crate::clock::now_us(),
+        skill_files: None,
+        first_us: crate::clock::now_us(),
+        said: true,
+        partial: false,
+        question: "Shall I turn off?".into(),
+    };
+    mind.asked_first.lock().unwrap().push(off.clone());
+    *room.answering.lock().unwrap() = Some("h-1.2-3".to_owned());
+    *room.silent.lock().unwrap() = Some(Some(6));
+    let salt = said_ago("h-1.2-4", "can you pass me the salt?", 1);
+    mind.begin(salt, &tokio::runtime::Handle::current());
+    asked_times(&model, 2).await;
+    mind.drop_begun("h-1.2-4", "not_called");
+    assert_eq!(*mind.asked_first.lock().unwrap(), [off]);
+    the_voice_ends(
+        &stage,
+        &room,
+        "Shall I turn off?",
+        "h-1.2-3",
+        (Went::Did, 14),
+    )
+    .await;
+    answered.await.unwrap();
+}
+
 /// They spoke to somebody else, and the answer went on to its end: that it stood still meanwhile leaves nothing behind.
 #[tokio::test]
 async fn an_answer_that_goes_on_is_told_to_nobody_as_cut() {
