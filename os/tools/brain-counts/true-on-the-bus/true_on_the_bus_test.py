@@ -26,7 +26,7 @@ def story():
         act(20, "m-2", "started", "move", "dance"), turn(21, "line-2", "speaking"), turn(21.5, "line-2", "ended"),
         ("hearing/line", 21.6, {"line": "line-2", "final": True}), ("call/verdict", 21.6, {"line": "line-2", "settled": True, "called": no, "kind": "stop"}),
         ("act/request", 21.7, {"id": "line-2", "from": "gate", "action": {"kind": "stop", "what": "said"}, "at_us": 21_700_000, "said_us": 21_500_000}),
-        act(21.9, "m-2", "stopped", "move", "dance", why="user_interrupted", by_ask="m-1"), world(22, [], listed), world(400, [], listed),
+        act(21.9, "m-2", "stopped", "move", "dance", why="user_interrupted", by_ask="line-2"), world(22, [], listed), world(400, [], listed),
     ]
     return [(topic, 1.79e9 + at, body) for topic, at, body in rows]
 

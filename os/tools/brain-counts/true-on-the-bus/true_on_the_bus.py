@@ -298,7 +298,8 @@ def judge(rows, show):
     known = set(turns) | set(settled) | set(finals)
     asked = [(told[0][0], told[0][1]) for told in acts.values() if str(told[0][1].get("asked_by") or "").startswith("line")]
     out.add("`act/progress` asked_by", "the line it names was heard", len(asked), [(at, f"{short(one['asked_by'])} · {one['what']}") for at, one in asked if one["asked_by"] not in known and at > first + 120])
-    ids = set(acts)
+    # A stop is an ask too: it has none of the acts' ends, and is known by its request.
+    ids = set(acts) | {one.get("id") for _, one in by["act/request"]}
     refs = [(told[-1][0], told[-1][1]) for told in acts.values() if told[-1][1].get("by_ask")]
     out.add("`act/progress` by_ask", "the ask that took its turn exists", len(refs), [(at, f"{short(one['by_ask'])} · took {one['what']}") for at, one in refs if one["by_ask"] not in ids and at > first + 120])
     print(f"{clock(first)} to {clock(last)}, " + ", ".join(f"{topic} {len(told)}" for topic, told in sorted(by.items())) + "\n")
