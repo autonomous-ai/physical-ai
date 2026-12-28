@@ -19,7 +19,7 @@ async def doze(robot, size=1.0, speed=1.0):
             (0, glow("warm", 0.5)), (0.3, glow("warm", 0.03), 2.7), (3.55, glow("warm", 0.6), 0.3),
             (4.8, glow("warm", 0.02), 2.2), (8.4, glow("warm", 0.3), 1.4),
         ],
-        beat=0.93 / speed,
+        beat=min(0.93 / speed, 19.7 / 11.5),  # one move is 20 s at most, however slow it's asked
         size=size,
         follow=0.3,
     ).play(robot, "warm")

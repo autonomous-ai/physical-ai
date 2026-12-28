@@ -39,7 +39,7 @@ async def shrink(robot, size=1.0, speed=1.0):
             (4.3, eyes(0.8), 0.5), (5.6, glow(ice, 0.06), 0.3),
             (6.8, eyes(0.5), 1), (8.4, glow("warm", 0.35), 1.8),
         ],
-        beat=1 / speed,
+        beat=min(1 / speed, 19.7 / 10.5),  # one move is 20 s at most, however slow it's asked
         size=size,
         follow=0.1,
     ).play(robot, "cyan")

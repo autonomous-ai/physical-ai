@@ -15,6 +15,7 @@ async def recoil(robot, size=1.0, speed=1.0):
     away = {"shoulder": 4, "elbow": 18, "nod": 11, "turn": 18 * side, "tilt": -4 * side}
 
     jolt = 0.34 * speed * max(1, size)  # the same 0.34 s at any speed: the motors go no faster
+    late = jolt - 0.34  # and all after it waits as long as it took more
 
     def part(share):
         """So much of the way there."""
@@ -25,17 +26,17 @@ async def recoil(robot, size=1.0, speed=1.0):
         body=[
             *((jolt * k, part(share)) for k, share in EVEN),
             (jolt + 1.1, away),
-            (2.6, part(0.42)),
-            (2.85, part(0.72)),
-            (3.45, part(0.72)),
-            (5.2, {}),
+            (2.6 + late, part(0.42)),
+            (2.85 + late, part(0.72)),
+            (3.45 + late, part(0.72)),
+            (5.2 + late, {}),
         ],
         light=[
             (0, glow("warm", 0.4)),
             (0.04, burst("white", 0.8, low=0.7, start=16), 0.08),
             (0.6, glow((0.7, 0.88, 1), 0.45), 0.4),
-            (2.62, glow("white", 0.62), 0.12),
-            (2.95, glow("warm", 0.4), 2),
+            (2.62 + late, glow("white", 0.62), 0.12),
+            (2.95 + late, glow("warm", 0.4), 2),
         ],
         beat=1 / speed,
         size=size,
