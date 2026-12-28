@@ -1789,6 +1789,11 @@ fn the_sound_around_a_stop_word_is_read_for_that_word_alone() {
         let first = word(3_000).expect("the first reading");
         assert_eq!((first.word_us, first.first), (word_us, true));
         assert_eq!(first.words.as_deref(), Some("words"));
+        // The better one is still to come, so the ears aren't past the word: whoever settles it by them would do it too soon.
+        while listened.recv(Duration::ZERO).unwrap().is_some() {}
+        let heard = listened.recv(Duration::from_millis(500)).unwrap();
+        let heard: HearingHeard = heard.unwrap().parse().unwrap();
+        assert!(heard.until_us < word_us, "{heard:?} {word_us}");
         let heard = word(3_000).expect("what stands around the word");
         assert!(!heard.first);
         assert_eq!(
@@ -1817,6 +1822,16 @@ fn the_sound_around_a_stop_word_is_read_for_that_word_alone() {
         }
     }
     assert!(room.line().is_some(), "the radio's own line went on");
+
+    // Its senses shut between the two readings: the sound on its way to the better one goes no further, and nothing of it is told.
+    room.hears(1_000, false);
+    story(&mut room, 3_000, true);
+    stop(room.clock.unwrap() - 100_000, true);
+    assert!(word(3_000).expect("the first reading").first);
+    room.senses(false);
+    assert!(word(3_000).is_none(), "read on after the senses shut");
+    room.senses(true);
+    thread::sleep(Duration::from_millis(100));
 
     // Of sound that isn't there, nobody can say what it was.
     let gone_us = room.clock.unwrap() + 60_000_000;
