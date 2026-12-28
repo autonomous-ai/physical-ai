@@ -1930,7 +1930,9 @@ async fn a_line_asked_in_another_voice_says_it_was_said_in_the_usual_one() {
     assert_eq!(asked().piece.unwrap().text, "Hello", "the line is said");
     // No voice asked: the answer is as released programs know it.
     assert_eq!(
-        client.call("voice/say", json!({"text": "Hello", "voice": ""})).await,
+        client
+            .call("voice/say", json!({"text": "Hello", "voice": ""}))
+            .await,
         Ok(json!({"outcome": "spoken"}))
     );
     asked();
@@ -2112,7 +2114,9 @@ async fn the_services_reach_the_lamps_sockets() {
     );
     // Another voice is the old voice's to take: passed on as asked, its answer as it gives it.
     assert_eq!(
-        client.call("voice/say", json!({"text": "Hi", "voice": "Rachel"})).await,
+        client
+            .call("voice/say", json!({"text": "Hi", "voice": "Rachel"}))
+            .await,
         Ok(json!({"outcome": "spoken"}))
     );
     let line: Value = serde_json::from_str(&said.recv_timeout(WAIT).unwrap()).unwrap();
