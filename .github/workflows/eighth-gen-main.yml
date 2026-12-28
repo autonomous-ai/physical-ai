@@ -1,0 +1,17 @@
+# This branch only, never merged.
+name: eighth-gen-main
+on:
+  push:
+    branches: ['eighth/gen-check-main-ci']
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev pkg-config >/dev/null
+          rustup toolchain install 1.96.0 --profile minimal -c clippy
+          cd os && cargo +1.96.0 fetch --locked -q && cd .. && python3 -B sdk/reference/gen.py --check 2>&1 | tail -30
