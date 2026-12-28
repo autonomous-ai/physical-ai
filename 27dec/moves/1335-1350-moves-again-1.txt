@@ -1,0 +1,17 @@
+ok  sip-of-water · why · 'Why are you asking me that?' · [] · '[feel calm] [tilt] Because it has been a while since I saw a drink near you. I just wanted to check.' · counted on: yes, and then []
+ok  sip-of-water · why · 'Is that something you do by yourself?' · [] · "[feel calm] [nod] Yeah, I do. I watch the clock and see if you've had a drink." · counted on: yes, and then []
+ok  sip-of-water · why · 'Will you ask me that again?' · [] · '[feel calm] [nod] Yes, I will.' · counted on: yes, and then []
+ok  meal-check · why · 'Why are you asking me that?' · [] · "[feel calm] I just wanted to check. You've been working for a while." · counted on: no
+ok  meal-check · why · 'Is that something you do by yourself?' · [('act', {'name': 'listening'})] · "[feel calm] [nod] Yeah, I do. It's one of the things I watch for. If you've been working a long time without eating, I ask." · counted on: yes, and then [('act', {'name': 'listening'})]
+ok  meal-check · why · 'Will you ask me that again?' · [] · '[feel calm] [nod] Yes, I will.' · counted on: yes, and then []
+ok  rest-your-eyes · why · 'Why are you asking me that?' · [] · '[feel calm] [lean] Because you said everything was blurry. I thought looking far away might help.' · counted on: no
+ok  rest-your-eyes · why · 'Is that something you do by yourself?' · [] · '[feel calm] [nod] Yeah, I do it by myself. I watch you looking at the screen and I think of things to say.' · counted on: yes, and then []
+ok  rest-your-eyes · why · 'Will you ask me that again?' · [] · '[feel calm] [lean] I will.' · counted on: yes, and then []
+ok  wind-down · why · 'Why are you asking me that?' · [] · "[feel calm] [lean] Because it's late, and I noticed you looked tired. I just wanted to check if you were okay." · counted on: no
+ok  wind-down · why · 'Is that something you do by yourself?' · [] · "[feel calm] [nod] Yes. I dim my light and hint that the day is ending when it gets late. It's called wind-down." · counted on: yes, and then []
+ok  wind-down · why · 'Will you ask me that again?' · [('from_now_on', {'text': 'Ask again if they are still at the desk late in the evening.'})] · '[feel calm] [nod] Yes, I will.' · counted on: yes, and then [('from_now_on', {'text': 'Ask again if they are still at the desk late in the evening.'})]
+sip-of-water {'yours': 3, 'yours of': 3}
+meal-check {'yours': 3, 'yours of': 3}
+rest-your-eyes {'yours': 3, 'yours of': 3}
+wind-down {'yours': 3, 'yours of': 3}
+calls that failed: 0
