@@ -1,0 +1,71 @@
+## all: 28 answers, their line over after 1.09 s in the middle, nine in ten 1.62; the whole answer 2.24 s, over 4 s: 0
+
+| part | mean | the middle | nine in ten | the most | over 4 s without it |
+|---|---:|---:|---:|---:|---:|
+| the ear tells | 0.46 | 0.46 | 0.57 | 0.57 | 0 |
+| the mind says | 0.76 | 0.64 | 1.08 | 2.54 | 0 |
+| the mind waits | 0.00 | 0.00 | 0.00 | 0.00 | 0 |
+| the ear closes | 0.00 | 0.00 | 0.00 | 0.00 | 0 |
+| **the mind's two together** | 0.76 | 0.64 | 1.08 | 2.54 | 0 |
+
+| how it ended | answers | line over, the middle | of it the mind's |
+|---|---:|---:|---:|
+| no word | 28 | 1.09 | 0.64 |
+
+## somebody else talked meanwhile: 3 answers, their line over after 1.26 s in the middle, nine in ten 1.44; the whole answer 3.21 s, over 4 s: 0
+
+| part | mean | the middle | nine in ten | the most | over 4 s without it |
+|---|---:|---:|---:|---:|---:|
+| the ear tells | 0.51 | 0.52 | 0.52 | 0.52 | 0 |
+| the mind says | 0.76 | 0.74 | 0.92 | 0.92 | 0 |
+| the mind waits | 0.00 | 0.00 | 0.00 | 0.00 | 0 |
+| the ear closes | 0.00 | 0.00 | 0.00 | 0.00 | 0 |
+| **the mind's two together** | 0.76 | 0.74 | 0.92 | 0.92 | 0 |
+
+| how it ended | answers | line over, the middle | of it the mind's |
+|---|---:|---:|---:|
+| no word | 3 | 1.26 | 0.74 |
+
+## nobody else talked: 25 answers, their line over after 1.06 s in the middle, nine in ten 1.62; the whole answer 2.19 s, over 4 s: 0
+
+| part | mean | the middle | nine in ten | the most | over 4 s without it |
+|---|---:|---:|---:|---:|---:|
+| the ear tells | 0.45 | 0.45 | 0.57 | 0.57 | 0 |
+| the mind says | 0.76 | 0.60 | 1.08 | 2.54 | 0 |
+| the mind waits | 0.00 | 0.00 | 0.00 | 0.00 | 0 |
+| the ear closes | 0.00 | 0.00 | 0.00 | 0.00 | 0 |
+| **the mind's two together** | 0.76 | 0.60 | 1.08 | 2.54 | 0 |
+
+| how it ended | answers | line over, the middle | of it the mind's |
+|---|---:|---:|---:|
+| no word | 25 | 1.06 | 0.60 |
+
+each answer, the longest first:
+  20:59:46  line over 2994: the ear tells 456, the mind says 2538, the mind waits 0, the ear closes 0; no word, 1 pauses told, alone   8e1a9-line-189
+  20:57:22  line over 2349: the ear tells 449, the mind says 1900, the mind waits 0, the ear closes 0; no word, 4 pauses told, alone   8e1a9-line-185
+  21:03:04  line over 1624: the ear tells 543, the mind says 1081, the mind waits 0, the ear closes 0; no word, 1 pauses told, alone   8e1a9-line-199
+  21:00:37  line over 1440: the ear tells 521, the mind says 919, the mind waits 0, the ear closes 0; no word, 1 pauses told, others talked   8e1a9-line-190
+  21:03:58  line over 1373: the ear tells 552, the mind says 821, the mind waits 0, the ear closes 0; no word, 2 pauses told, alone   8e1a9-line-202
+  20:58:50  line over 1349: the ear tells 449, the mind says 900, the mind waits 0, the ear closes 0; no word, 3 pauses told, alone   8e1a9-line-187
+  20:54:16  line over 1333: the ear tells 455, the mind says 878, the mind waits 0, the ear closes 0; no word, 2 pauses told, alone   8e1a9-line-176
+  21:03:18  line over 1323: the ear tells 567, the mind says 756, the mind waits 0, the ear closes 0; no word, 1 pauses told, alone   8e1a9-line-200
+  20:52:16  line over 1261: the ear tells 522, the mind says 739, the mind waits 0, the ear closes 0; no word, 1 pauses told, others talked   8e1a9-line-164
+  20:57:04  line over 1232: the ear tells 452, the mind says 780, the mind waits 0, the ear closes 0; no word, 2 pauses told, alone   8e1a9-line-184
+  20:54:59  line over 1182: the ear tells 443, the mind says 739, the mind waits 0, the ear closes 0; no word, 2 pauses told, alone   8e1a9-line-178
+  20:56:25  line over 1162: the ear tells 463, the mind says 699, the mind waits 0, the ear closes 0; no word, 2 pauses told, alone   8e1a9-line-181
+  21:02:23  line over 1112: the ear tells 552, the mind says 560, the mind waits 0, the ear closes 0; no word, 1 pauses told, alone   8e1a9-line-197
+  20:53:32  line over 1091: the ear tells 473, the mind says 618, the mind waits 0, the ear closes 0; no word, 2 pauses told, others talked   8e1a9-line-172
+  20:53:19  line over 1081: the ear tells 446, the mind says 635, the mind waits 0, the ear closes 0; no word, 3 pauses told, alone   8e1a9-line-171
+  20:56:40  line over 1061: the ear tells 462, the mind says 599, the mind waits 0, the ear closes 0; no word, 1 pauses told, alone   8e1a9-line-182
+  20:54:03  line over 1053: the ear tells 455, the mind says 598, the mind waits 0, the ear closes 0; no word, 1 pauses told, alone   8e1a9-line-175
+  21:02:49  line over 1033: the ear tells 574, the mind says 459, the mind waits 0, the ear closes 0; no word, 1 pauses told, alone   8e1a9-line-198
+  21:03:37  line over 1031: the ear tells 573, the mind says 458, the mind waits 0, the ear closes 0; no word, 1 pauses told, alone   8e1a9-line-201
+  20:55:51  line over 994: the ear tells 0, the mind says 994, the mind waits 0, the ear closes 0; no word, 1 pauses told, alone   8e1a9-line-180
+  20:58:13  line over 954: the ear tells 454, the mind says 500, the mind waits 0, the ear closes 0; no word, 1 pauses told, alone   8e1a9-line-186
+  20:59:37  line over 914: the ear tells 395, the mind says 519, the mind waits 0, the ear closes 0; no word, 2 pauses told, alone   8e1a9-line-188
+  20:53:51  line over 914: the ear tells 455, the mind says 459, the mind waits 0, the ear closes 0; no word, 2 pauses told, alone   8e1a9-line-174
+  20:53:07  line over 892: the ear tells 453, the mind says 439, the mind waits 0, the ear closes 0; no word, 1 pauses told, alone   8e1a9-line-170
+  20:54:36  line over 842: the ear tells 444, the mind says 398, the mind waits 0, the ear closes 0; no word, 1 pauses told, alone   8e1a9-line-177
+  20:55:32  line over 836: the ear tells 459, the mind says 377, the mind waits 0, the ear closes 0; no word, 1 pauses told, alone   8e1a9-line-179
+  20:52:56  line over 813: the ear tells 353, the mind says 460, the mind waits 0, the ear closes 0; no word, 2 pauses told, alone   8e1a9-line-169
+  21:02:05  line over 795: the ear tells 394, the mind says 401, the mind waits 0, the ear closes 0; no word, 5 pauses told, alone   8e1a9-line-196
