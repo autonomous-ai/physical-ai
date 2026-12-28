@@ -1,0 +1,9 @@
+40 of 192
+80 of 192
+120 of 192
+160 of 192
+
+| | alone | in_talk |
+|---|---:|---:|
+| call: still answered | 31 of 48 | 32 of 48 |
+| no call: only looked up at | 46 of 48 | 46 of 48 |
