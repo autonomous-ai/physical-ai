@@ -1,0 +1,70 @@
+#### t1229a-pm-evening 01:11:12
+
+01:11:12: line 1-line-30, begun -4.71 s, over +4.95 s from its last speech; 3 pauses
+    -4934  voice  resting
+    -4648  ear    speaking, since -4711
+    -4648  words  so far, 0 of them
+    -3508  ear    pausing, since -3721
+    -3107  words  so far, 3 of them
+    -3104  words  so far, 3 of them
+    -2529  mind   for the lamp: False, settled None
+     -527  ear    resumed, since -550
+     -326  ear    pausing, since -530
+     -124  ear    resumed, since -140
+     +214  ear    pausing, since +0
+     +577  words  so far, 3 of them
+    +4954  ear    ended, since +4953
+    +4956  words  the last, 3 of them
+    +4968  mind   for the lamp: True, settled None
+    +4969  voice  thinking
+    +4974  mind   for the lamp: True, settled True
+    +5689  voice  speaking
+#### t1229a-fresh16 01:26:59
+
+01:26:59: line 1-line-61, begun -2.33 s, over +1.25 s from its last speech; 2 pauses
+    -2268  ear    speaking, since -2331
+    -2267  words  so far, 0 of them
+    -1959  voice  resting
+    -1818  mind   for the lamp: True, settled None
+    -1817  voice  listening
+    -1787  ear    pausing, since -2001
+    -1446  ear    resumed, since -1461
+     +213  ear    pausing, since +0
+    +1254  ear    ended, since +1253
+    +1255  voice  thinking
+#### t1229a-whom50 01:48:45
+
+01:48:45: line -line-164, begun -0.98 s, over +5.98 s from its last speech; 1 pauses
+    -1146  voice  resting
+     -918  ear    speaking, since -981
+     -917  words  so far, 0 of them
+     +204  ear    pausing, since +0
+     +504  words  so far, 3 of them
+     +506  words  so far, 3 of them
+     +946  mind   for the lamp: False, settled None
+    +5984  ear    ended, since +5983
+    +5986  words  the last, 3 of them
+    +6006  mind   for the lamp: True, settled None
+    +6008  voice  thinking
+    +6016  mind   for the lamp: True, settled True
+    +7220  voice  speaking
+#### t1229a-look48 02:11:29
+
+02:11:29: line -line-258, begun -2.61 s, over +6.45 s from its last speech; 2 pauses
+    -2572  voice  resting
+    -2548  ear    speaking, since -2611
+    -2547  words  so far, 0 of them
+    -1948  ear    pausing, since -2161
+    -1807  ear    resumed, since -1831
+    -1627  words  so far, 2 of them
+    -1619  mind   for the lamp: True, settled None
+    -1618  voice  listening
+     +213  ear    pausing, since +0
+     +535  words  so far, 8 of them
+     +537  words  so far, 8 of them
+     +713  words  so far, 8 of them
+    +6454  ear    ended, since +6453
+    +6455  voice  thinking
+    +6456  words  the last, 8 of them
+    +6468  mind   for the lamp: True, settled True
+    +7026  voice  speaking

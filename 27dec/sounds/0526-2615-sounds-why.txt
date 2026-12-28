@@ -1,0 +1,63 @@
+#### t1229b-alone40 / lamp, to 04:29
+
+lamp: 387 of 761 lines are before 04:29
+  0.1 s before the line: the sound begins, ms from the line's begin, at 5 25 50 75 95 of 100: -100 -100 -100 -45 3 | it lasts, ms: 60 100 140 160 180
+    one other          at 0.94: a machine's 69 of 387, of those for the lamp or of three words 0 | how alike 0.84 0.93 0.95 0.96 0.97
+    one other          at 0.90: a machine's 182 of 387, of those for the lamp or of three words 6 | how alike 0.84 0.92 0.94 0.95 0.96
+    one other          at 0.85: a machine's 252 of 387, of those for the lamp or of three words 7 | how alike 0.84 0.91 0.94 0.95 0.96
+    one other          at 0.80: a machine's 268 of 387, of those for the lamp or of three words 7 | how alike 0.83 0.91 0.94 0.95 0.96
+    what is remembered at 0.94: a machine's 132 of 387, of those for the lamp or of three words 4 | how alike 0.84 0.94 0.96 0.97 0.97
+    what is remembered at 0.90: a machine's 213 of 387, of those for the lamp or of three words 5 | how alike 0.83 0.93 0.95 0.96 0.97
+    what is remembered at 0.85: a machine's 238 of 387, of those for the lamp or of three words 5 | how alike 0.82 0.93 0.95 0.96 0.97
+    what is remembered at 0.80: a machine's 275 of 387, of those for the lamp or of three words 7 | how alike 0.80 0.93 0.95 0.96 0.97
+  0.4 s before the line: the sound begins, ms from the line's begin, at 5 25 50 75 95 of 100: -205 -153 -100 -45 3 | it lasts, ms: 130 150 170 170 180
+    one other          at 0.94: a machine's 163 of 387, of those for the lamp or of three words 3 | how alike 0.93 0.95 0.96 0.96 0.97
+    one other          at 0.90: a machine's 268 of 387, of those for the lamp or of three words 6 | how alike 0.91 0.94 0.95 0.96 0.97
+    one other          at 0.85: a machine's 278 of 387, of those for the lamp or of three words 7 | how alike 0.91 0.94 0.95 0.96 0.97
+    one other          at 0.80: a machine's 280 of 387, of those for the lamp or of three words 7 | how alike 0.91 0.94 0.95 0.96 0.97
+    what is remembered at 0.94: a machine's 261 of 387, of those for the lamp or of three words 6 | how alike 0.93 0.95 0.96 0.97 0.98
+    what is remembered at 0.90: a machine's 275 of 387, of those for the lamp or of three words 6 | how alike 0.93 0.95 0.96 0.97 0.98
+    what is remembered at 0.85: a machine's 278 of 387, of those for the lamp or of three words 6 | how alike 0.93 0.95 0.96 0.97 0.98
+    what is remembered at 0.80: a machine's 280 of 387, of those for the lamp or of three words 7 | how alike 0.93 0.95 0.96 0.97 0.98
+#### t1229b-tv30 / lamp, to 23:59
+
+lamp: 41 of 41 lines are before 23:59
+  0.1 s before the line: the sound begins, ms from the line's begin, at 5 25 50 75 95 of 100: -100 -98 -65 -50 2 | it lasts, ms: 100 935 1000 1000 1000
+    one other          at 0.94: a machine's 0 of 31, of those for the lamp or of three words 0 | how alike 0.00 0.14 0.27 0.42 0.90
+    one other          at 0.90: a machine's 0 of 31, of those for the lamp or of three words 0 | how alike 0.00 0.14 0.27 0.42 0.90
+    one other          at 0.85: a machine's 0 of 31, of those for the lamp or of three words 0 | how alike 0.00 0.14 0.27 0.42 0.90
+    one other          at 0.80: a machine's 0 of 31, of those for the lamp or of three words 0 | how alike 0.00 0.14 0.27 0.42 0.90
+    what is remembered at 0.94: a machine's 0 of 31, of those for the lamp or of three words 0 | how alike 0.00 0.16 0.27 0.45 0.92
+    what is remembered at 0.90: a machine's 0 of 31, of those for the lamp or of three words 0 | how alike 0.00 0.16 0.27 0.45 0.92
+    what is remembered at 0.85: a machine's 0 of 31, of those for the lamp or of three words 0 | how alike 0.00 0.16 0.27 0.45 0.92
+    what is remembered at 0.80: a machine's 0 of 31, of those for the lamp or of three words 0 | how alike 0.00 0.16 0.27 0.45 0.92
+  0.4 s before the line: the sound begins, ms from the line's begin, at 5 25 50 75 95 of 100: -392 -244 -90 -59 1 | it lasts, ms: 86 878 1000 1000 1000
+    one other          at 0.94: a machine's 0 of 32, of those for the lamp or of three words 0 | how alike 0.00 0.04 0.24 0.44 0.93
+    one other          at 0.90: a machine's 0 of 32, of those for the lamp or of three words 0 | how alike 0.00 0.04 0.24 0.44 0.93
+    one other          at 0.85: a machine's 0 of 32, of those for the lamp or of three words 0 | how alike 0.00 0.04 0.24 0.44 0.93
+    one other          at 0.80: a machine's 0 of 32, of those for the lamp or of three words 0 | how alike 0.00 0.04 0.24 0.44 0.93
+    what is remembered at 0.94: a machine's 0 of 32, of those for the lamp or of three words 0 | how alike 0.00 0.04 0.26 0.44 0.93
+    what is remembered at 0.90: a machine's 0 of 32, of those for the lamp or of three words 0 | how alike 0.00 0.04 0.26 0.44 0.93
+    what is remembered at 0.85: a machine's 1 of 32, of those for the lamp or of three words 1 | how alike 0.00 0.04 0.26 0.44 0.92
+    what is remembered at 0.80: a machine's 1 of 32, of those for the lamp or of three words 1 | how alike 0.00 0.04 0.26 0.45 0.95
+#### stops30both / t1229a-stops30-mic2, to 23:59
+
+t1229a-stops30-mic2: 98 of 98 lines are before 23:59
+  0.1 s before the line: the sound begins, ms from the line's begin, at 5 25 50 75 95 of 100: -100 -100 -85 45 677 | it lasts, ms: 80 385 910 1000 1000
+    one other          at 0.94: a machine's 0 of 59, of those for the lamp or of three words 0 | how alike 0.00 0.05 0.18 0.27 0.46
+    one other          at 0.90: a machine's 0 of 59, of those for the lamp or of three words 0 | how alike 0.00 0.05 0.18 0.27 0.46
+    one other          at 0.85: a machine's 0 of 59, of those for the lamp or of three words 0 | how alike 0.00 0.05 0.18 0.27 0.46
+    one other          at 0.80: a machine's 0 of 59, of those for the lamp or of three words 0 | how alike 0.00 0.05 0.18 0.27 0.46
+    what is remembered at 0.94: a machine's 0 of 59, of those for the lamp or of three words 0 | how alike 0.00 0.05 0.19 0.27 0.46
+    what is remembered at 0.90: a machine's 0 of 59, of those for the lamp or of three words 0 | how alike 0.00 0.05 0.19 0.27 0.46
+    what is remembered at 0.85: a machine's 0 of 59, of those for the lamp or of three words 0 | how alike 0.00 0.05 0.19 0.27 0.46
+    what is remembered at 0.80: a machine's 0 of 59, of those for the lamp or of three words 0 | how alike 0.00 0.05 0.19 0.27 0.46
+  0.4 s before the line: the sound begins, ms from the line's begin, at 5 25 50 75 95 of 100: -400 -270 -140 -3 677 | it lasts, ms: 89 505 910 1000 1000
+    one other          at 0.94: a machine's 0 of 59, of those for the lamp or of three words 0 | how alike 0.00 0.05 0.18 0.27 0.46
+    one other          at 0.90: a machine's 0 of 59, of those for the lamp or of three words 0 | how alike 0.00 0.05 0.18 0.27 0.46
+    one other          at 0.85: a machine's 0 of 59, of those for the lamp or of three words 0 | how alike 0.00 0.05 0.18 0.27 0.46
+    one other          at 0.80: a machine's 0 of 59, of those for the lamp or of three words 0 | how alike 0.00 0.05 0.18 0.27 0.46
+    what is remembered at 0.94: a machine's 0 of 59, of those for the lamp or of three words 0 | how alike 0.00 0.05 0.19 0.31 0.46
+    what is remembered at 0.90: a machine's 0 of 59, of those for the lamp or of three words 0 | how alike 0.00 0.05 0.19 0.31 0.46
+    what is remembered at 0.85: a machine's 0 of 59, of those for the lamp or of three words 0 | how alike 0.00 0.05 0.19 0.31 0.46
+    what is remembered at 0.80: a machine's 0 of 59, of those for the lamp or of three words 0 | how alike 0.00 0.05 0.19 0.31 0.46
