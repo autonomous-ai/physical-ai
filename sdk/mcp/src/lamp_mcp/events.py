@@ -29,11 +29,14 @@ STATES = {
     "agents": ("tasks/engines",),
 }
 # What a reading gives of a topic that says more than its facts: world/state's counts, and of
-# voice/privacy's lease, renewed every 10 ms, the switch and the permission, so a renewal is no change.
+# voice/privacy's lease, renewed every 10 ms, the switch and the permission.
 FACTS = {
     "world/state": ("people_in_view", "facing_lamp"),
     "voice/privacy": ("permitted", "physical_muted", "no_slide"),
 }
+# Topics whose events are cut to those facts too, before they are compared: a lease's renewal is no change.
+# The others' events keep all they say, as before (world/state's carries more than its reading shows).
+RENEWED = ("voice/privacy",)
 # The bridge's own build, as its serverInfo's metadata says it (sdk/bridge/src/version.rs, as GET /version).
 BRIDGE = ("bridge_version", "bridge_commit", "library", "library_version")
 EVENTS = {
@@ -168,7 +171,9 @@ class Stream:
     def receive(self, topic, data):
         if not isinstance(data, dict):
             return
-        data = facts(topic, _without_media(data))
+        data = _without_media(data)
+        if topic in RENEWED:
+            data = facts(topic, data)
         if topic == "think/slow/events":
             key = (data.get("store"), data.get("task_id"))
             if not all(isinstance(k, str) for k in key):
