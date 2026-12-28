@@ -179,19 +179,18 @@ impl WithRadio {
         panic!("nobody told of {line}");
     }
 
-    /// The final words and Ended arrive on separate topics. Wait for the radio's own line.
+    /// The radio's own line, open. How many older lines are told as over behind it, and when, nobody knows: each of them once
+    /// more as its words are read. So those are passed over, whichever they are.
     fn radio_after(&mut self, ended: &[&HearingLine]) -> HearingTurn {
-        let mut radio = self.turn();
-        for _ in ended {
-            if !ended.iter().any(|line| line.line == radio.line) {
-                break;
+        for _ in 0..30 {
+            let radio = self.turn();
+            if radio.state != TurnState::Ended {
+                assert!(!ended.iter().any(|line| line.line == radio.line));
+                assert_eq!(radio.state, TurnState::GoesOn);
+                return radio;
             }
-            assert_eq!(radio.state, TurnState::Ended);
-            radio = self.turn();
         }
-        assert!(!ended.iter().any(|line| line.line == radio.line));
-        assert_eq!(radio.state, TurnState::GoesOn);
-        radio
+        panic!("the radio has no line of its own");
     }
 }
 
