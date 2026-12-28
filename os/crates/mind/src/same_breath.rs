@@ -17,7 +17,8 @@ use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 
 /// What each answer is told of it that comes before it is through.
-const AT_IT: &str = "they called you while you were still at it. Of that only what stands among what you did is done, and they don't know that yet.";
+const AT_IT: &str = "they called you while you were still at it. Of that only what stands among what you did is done, and nothing of it had \
+    reached them, no answer either. What of it is still open they hear from you, done now or not done.";
 /// Where the talk failed at it.
 const BROKE_OFF: &str = "it broke off. Of that only what stands among what you did is done. You told them that you may not have done all, \
     and that you tell them once they call you.";
@@ -99,7 +100,7 @@ impl Mind {
         });
         let id = format!("{}-rest", answer.id);
         self.held
-            .acted(&line.line, (&id, id.clone()), WHAT_ELSE.to_owned());
+            .acted(&line.line, (&id, id.clone()), format!("{WHAT_ELSE}, {:?}", line.words));
         let left_open = |why: &str, told| self.held.not_done(&line.line, &id, why, Some(told));
         left_open("at_it", AT_IT);
         let ended = (self.rounds_apart((turn, &line), ask, &offers, &mut answer)).await;
