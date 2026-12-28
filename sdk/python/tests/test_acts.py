@@ -521,10 +521,34 @@ def test_a_cut_stops_the_light_show_before_the_next_phrase(name):
         assert script.hear() == {"failed": "cut", "id": move["id"]}
 
 
-def test_every_act_of_the_lamp_has_its_line(capsys):
-    names = [act["name"] for act in acts(motion.Library(LAMP))]
-    assert names == sorted(file.stem for file in (LAMP / "acts").glob("*.py"))
+def test_every_available_act_of_the_lamp_has_its_line(lamp, capsys):
+    files = {file.stem for file in (LAMP / "acts").glob("*.py")}
+    later = json.loads((LAMP / "later.json").read_text())
+    assert later.keys() <= files and all(reason.strip() for reason in later.values())
+    names = [act["name"] for act in acts(lamp)]
+    assert names == sorted(files - later.keys())
     assert not capsys.readouterr().err
+
+
+def test_an_added_copy_cannot_offer_or_play_an_act_kept_for_later(tmp_path):
+    later = json.loads((LAMP / "later.json").read_text())
+    (tmp_path / "later.json").write_text("{}")
+    for name in later:
+        added(tmp_path, name, f'async def {name}(robot):\n    """Local copy."""\n')
+    library = motion.Library(LAMP, tmp_path)
+    assert not later.keys() & {act["name"] for act in acts(library)}
+    for name in later:
+        with Script(LAMP, tmp_path, act=name) as script:
+            assert script.hear() == {"failed": f"there is no act {name!r}"}
+            assert script.run.wait(10) == 1
+
+
+def test_clearing_one_dance_returns_only_that_dance(tmp_path):
+    later = json.loads((LAMP / "later.json").read_text())
+    available = motion.Library(LAMP).files("acts", ".py").keys()
+    for cleared in later:
+        (tmp_path / "later.json").write_text(json.dumps({k: v for k, v in later.items() if k != cleared}))
+        assert motion.Library(tmp_path, LAMP).files("acts", ".py").keys() == available | {cleared}
 
 
 @pytest.mark.parametrize(

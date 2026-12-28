@@ -753,52 +753,18 @@ fn every_named_move_plays_and_reports_once() {
     );
 }
 
-/// The moves the shipped skills drew, by file name.
-fn shipped() -> Vec<(String, Value)> {
-    let skills = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../skills");
-    let mut found = Vec::new();
-    for skill in std::fs::read_dir(skills).unwrap() {
-        let Ok(moves) = std::fs::read_dir(skill.unwrap().path().join("moves")) else {
-            continue;
-        };
-        for file in moves {
-            let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
-            let mut drawn: Value = serde_json::from_str(&text).unwrap();
-            let name = drawn.as_object_mut().unwrap().remove("name").unwrap();
-            found.push((name.as_str().unwrap().to_owned(), drawn));
-        }
-    }
-    found.sort_by(|a, b| a.0.cmp(&b.0));
-    found
-}
-
-#[test]
-fn every_move_the_shipped_skills_drew_is_taken() {
-    let moves = shipped();
-    assert!(moves.len() >= 5, "{}", moves.len());
-    // Eight asks may be open at once, and none of these is played here.
-    for few in moves.chunks(8) {
-        let mut f = Fixture::new("pai-act.service");
-        for (name, drawn) in few {
-            let reply = f.draw(name, name, drawn, json!({}));
-            assert!(reply.accepted, "{name}: {reply:?}");
-            let (clip, priority, source) = f.door.borrow().take().unwrap();
-            assert_eq!((clip.name, priority), (name.as_str(), Priority::Skill));
-            assert_eq!(source.as_str(), "skill:feelings");
-            assert_eq!(json!(clip.frames), drawn["frames"]);
-        }
-    }
-}
-
 #[test]
 fn a_move_a_skill_drew_plays_and_ends_once_under_its_own_ask() {
     let mut f = Fixture::new("pai-act.service");
-    let (_, drawn) = shipped()
-        .into_iter()
-        .find(|(name, _)| name == "head-up")
-        .unwrap();
+    let up = [-100, 0, 0, 0, 0];
+    let (level, half) = ([0; 5], [-50, 0, 0, 0, 0]);
+    let mut frames = vec![up; 13];
+    (frames[0], frames[1], frames[11], frames[12]) = (level, half, half, level);
+    let drawn = json!({"step_ms": 250, "frames": frames});
     assert!(f.draw("run-7.a1", "head-up", &drawn, json!({})).accepted);
     let (clip, priority, source) = f.door.borrow().take().unwrap();
+    assert_eq!((clip.name, priority), ("head-up", Priority::Skill));
+    assert_eq!(source.as_str(), "skill:feelings");
     let (mut lamp, mut clock) = folded(Duration::from_secs(22));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;

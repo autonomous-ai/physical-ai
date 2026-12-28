@@ -3194,6 +3194,7 @@ async fn where_a_thing_is_comes_from_a_question_of_its_own_at_every_step() {
                 jpeg: format!("small {at}").into_bytes(),
                 changed_pct: None,
                 large: Some(format!("large {at}").into_bytes()),
+                pose: None,
             }],
             ..Fresh::default()
         };
@@ -3247,6 +3248,7 @@ async fn where_a_thing_is_is_let_go_as_the_eyes_close() {
             jpeg: b"small".to_vec(),
             changed_pct: None,
             large: None,
+            pose: None,
         }],
         ..Fresh::default()
     };
@@ -3614,6 +3616,11 @@ async fn what_its_own_acts_came_to_never_asks_whether_a_skill_fits() {
         did("skill.65-1", "act.sleepy", "dropped, not_there"),
         did("called-7", "light.warm", "dropped, not_shown"),
         did(&ask, "run.not-feeling-well", "did"),
+        // What it saw itself, beside an older picture.
+        Fresh {
+            looked: vec![(61_000_000, "this is different there now: \"a cup\"".into())],
+            ..Fresh::default()
+        },
     ] {
         let again = picked(&mut stream, 62_000_000, &awake(), fresh).await;
         assert!(again.is_empty(), "{again:?}");
@@ -3629,6 +3636,7 @@ async fn what_its_own_acts_came_to_never_asks_whether_a_skill_fits() {
         "your act: sleepy (dropped, not there)",
         "light.warm",
         "look-for-things (a person asked",
+        "this is different there now: ",
     ] {
         assert!(asked[1].contains(told), "{told}: {}", asked[1]);
     }
@@ -4814,7 +4822,7 @@ async fn a_forget_lets_the_question_of_the_skills_go() {
 #[tokio::test]
 async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
     use crate::stream::{Heard, Said};
-    let model = Scripted::new((0..8).map(|_| Turn::says(&[RECORD])).collect());
+    let model = Scripted::new((0..10).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let line = |at_us: u64, id: &str, words: &str, to_lamp: Option<bool>| Fresh {
         lines: vec![format!("\"{words}\"")],
@@ -4895,6 +4903,22 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
              - you said: \"Is it nearly done?\"\n\
              At 09:32 on Tuesday:\n  - heard in the room: \"pass the salt\"\n"
         ),
+        "{words}"
+    );
+    // A stop opens nothing, and was said to the lamp.
+    told(
+        12_500_000,
+        &awake(),
+        line(12_500_000, "l-3", "stop it now", None),
+    )
+    .await;
+    let stop = json!({"line": "l-3", "called": {"open": false}, "waited_ms": 300, "at_us": 1,
+        "settled": true, "kind": "stop"});
+    let mut fresh = Fresh::default();
+    fresh.judged(serde_json::from_value(stop).unwrap());
+    let words = told(12_600_000, &awake(), fresh).await;
+    assert!(
+        words.contains("- they said to you: \"stop it now\"\n"),
         "{words}"
     );
     // Offline for a second: nobody has taken back what they said.
@@ -5237,6 +5261,7 @@ async fn the_picture_it_described_goes_with_the_newest() {
             jpeg: format!("small {at_us}").into_bytes(),
             changed_pct: Some(changed_pct),
             large: Some(format!("large {at_us}").into_bytes()),
+            pose: None,
         }],
         ..Fresh::default()
     };
@@ -5360,6 +5385,7 @@ async fn no_picture_of_who_has_gone_goes_with_another() {
                     jpeg: format!("small {at}").into_bytes(),
                     changed_pct: Some(0),
                     large: None,
+                    pose: None,
                 }],
                 ..Fresh::default()
             };
@@ -5390,6 +5416,7 @@ async fn ten_pictures_when_something_moves_or_someone_speaks_and_one_when_nothin
                 jpeg: format!("{to_us}-{n}").into_bytes(),
                 changed_pct: Some(pct),
                 large: None,
+                pose: None,
             })
             .collect()
     };
@@ -5407,6 +5434,7 @@ async fn ten_pictures_when_something_moves_or_someone_speaks_and_one_when_nothin
             jpeg,
             changed_pct: Some(100),
             large: None,
+            pose: None,
         });
     }
     stream.poll(4_000_000, &awake(), pictures(first));
@@ -5496,6 +5524,7 @@ async fn how_many_pictures_a_moment_shows_is_a_setting() {
                 jpeg: vec![n as u8],
                 changed_pct: Some(50),
                 large: None,
+                pose: None,
             })
             .collect();
         stream.poll(
@@ -5560,6 +5589,7 @@ async fn a_refused_picture_steps_on_without_it() {
             jpeg: b"foo".to_vec(),
             changed_pct: None,
             large: None,
+            pose: None,
         }],
         ..called("look at this")
     };
@@ -5598,6 +5628,7 @@ async fn no_picture_from_the_camera_lets_the_last_one_go_at_once() {
             jpeg: b"foo".to_vec(),
             changed_pct: None,
             large: None,
+            pose: None,
         }],
         ..Fresh::default()
     };
@@ -5625,6 +5656,7 @@ async fn no_picture_while_a_step_runs_never_brings_its_picture_back() {
             jpeg: b"foo".to_vec(),
             changed_pct: None,
             large: None,
+            pose: None,
         }],
         ..Fresh::default()
     };
@@ -5655,6 +5687,7 @@ async fn the_newest_picture_alone_goes_large() {
         jpeg: format!("small-{at_us}").into_bytes(),
         changed_pct: Some(100),
         large: large.map(<[u8]>::to_vec),
+        pose: None,
     };
     let has = |words: &str, jpeg: &[u8]| words.contains(&crate::stream::base64(jpeg));
     let mut told = async |now_us: u64, frames: Vec<Frame>| {
@@ -5695,11 +5728,20 @@ fn the_picture_is_asked_small() {
 #[test]
 fn a_glimpse_is_taken_only_whole_and_small() {
     use crate::glimpse::{Given, given_of};
+    let taken = |changed_pct, large: Option<&[u8]>, pose| {
+        Given::Picture(Frame {
+            at_us: 1,
+            jpeg: b"jpeg".to_vec(),
+            changed_pct,
+            large: large.map(<[u8]>::to_vec),
+            pose,
+        })
+    };
     use pai_msgs::camera_glimpse::MOST_BYTES;
     let good = json!({"width": 640, "height": 480, "at_us": 1, "at_unix_ms": 2});
     assert_eq!(
         given_of(&good, Some(b"jpeg".to_vec())),
-        Given::Picture(b"jpeg".to_vec(), None, None)
+        taken(None, None, None)
     );
     assert_eq!(given_of(&good, None), Given::Failed);
     assert_eq!(given_of(&good, Some(Vec::new())), Given::Failed);
@@ -5710,14 +5752,43 @@ fn a_glimpse_is_taken_only_whole_and_small() {
     let moved = json!({"width": 320, "height": 240, "at_us": 1, "at_unix_ms": 2, "changed_pct": 7});
     assert_eq!(
         given_of(&moved, Some(b"jpeg".to_vec())),
-        Given::Picture(b"jpeg".to_vec(), Some(7), None)
+        taken(Some(7), None, None)
     );
+    // Both sizes of one picture, and where it was taken.
+    let both = json!({"width": 320, "height": 240, "at_us": 1, "at_unix_ms": 2, "pose": {"base_yaw": 0.5, "shoulder": 0.0, "elbow": 0.0, "head_roll": 0.0, "head_pitch": 0.25},
+        "larger": {"width": 800, "height": 600, "from": 4}});
+    assert_eq!(
+        given_of(&both, Some(b"jpeglarge".to_vec())),
+        taken(
+            None,
+            Some(b"large"),
+            Some(pai_msgs::head_settle::Pose {
+                base_yaw: 0.5,
+                shoulder: 0.0,
+                elbow: 0.0,
+                head_roll: 0.0,
+                head_pitch: 0.25,
+            })
+        )
+    );
+    assert_eq!(given_of(&both, Some(b"jpeg".to_vec())), Given::Failed);
     let wide = json!({"width": 5000, "height": 480, "at_us": 1, "at_unix_ms": 2});
     assert_eq!(given_of(&wide, Some(b"jpeg".to_vec())), Given::Failed);
     assert_eq!(
         given_of(&json!({"no": "glimpse"}), Some(b"jpeg".to_vec())),
         Given::Failed
     );
+}
+
+/// A picture as the eyes give it, and nothing said of it but its time.
+fn picture_of(jpeg: &[u8]) -> crate::glimpse::Given {
+    crate::glimpse::Given::Picture(Frame {
+        at_us: 1,
+        jpeg: jpeg.to_vec(),
+        changed_pct: None,
+        large: None,
+        pose: None,
+    })
 }
 
 /// The asking thread: one call at a time, none again within a third of a second, and what it gave taken at
@@ -5727,7 +5798,7 @@ fn glimpses_are_asked_one_at_a_time_off_the_loop() {
     use crate::glimpse::{AT_MOST_EVERY, Given, Glimpses};
     let answers = std::sync::Arc::new(std::sync::Mutex::new(vec![
         Given::NoPicture,
-        Given::Picture(b"jpeg".to_vec(), None, None),
+        picture_of(b"jpeg"),
     ]));
     let served = std::sync::Arc::clone(&answers);
     let mut glimpses = Glimpses::start_with(move |calls| {
@@ -5746,10 +5817,7 @@ fn glimpses_are_asked_one_at_a_time_off_the_loop() {
     glimpses.ask();
     // A second ask while the first is out, or within the third of a second, asks nothing more.
     glimpses.ask();
-    assert_eq!(
-        take(&mut glimpses),
-        Given::Picture(b"jpeg".to_vec(), None, None)
-    );
+    assert_eq!(take(&mut glimpses), picture_of(b"jpeg"));
     glimpses.ask();
     std::thread::sleep(Duration::from_millis(50));
     assert_eq!(
@@ -5770,7 +5838,7 @@ fn a_picture_on_its_way_at_a_forget_is_let_go() {
     let mut glimpses = Glimpses::start_with(move |calls| {
         calls.serve(|| given.recv().unwrap_or(Given::Failed));
     });
-    let picture = |mark: u8| Given::Picture(vec![mark], None, None);
+    let picture = |mark: u8| picture_of(&[mark]);
     let within = |glimpses: &mut Glimpses| {
         let began = Instant::now();
         while began.elapsed() < Duration::from_millis(300) {
@@ -5863,6 +5931,7 @@ async fn the_camera_closing_lets_every_picture_go_and_the_step_holding_one() {
             jpeg: jpeg.to_vec(),
             changed_pct: None,
             large: None,
+            pose: None,
         }],
         ..Fresh::default()
     };
@@ -5910,6 +5979,7 @@ async fn a_failed_step_retried_after_no_picture_holds_none() {
             jpeg: b"foo".to_vec(),
             changed_pct: None,
             large: None,
+            pose: None,
         }],
         ..called("look")
     };
@@ -6011,6 +6081,7 @@ async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() 
             jpeg: b"rose".to_vec(),
             changed_pct: None,
             large: None,
+            pose: None,
         }],
         ..Fresh::default()
     };
@@ -6103,6 +6174,7 @@ async fn how_people_looked_goes_as_a_picture_shows_nobody() {
             jpeg: b"rose".to_vec(),
             changed_pct: None,
             large: None,
+            pose: None,
         }],
         ..Fresh::default()
     };
@@ -6134,6 +6206,7 @@ async fn how_people_looked_goes_as_the_camera_is_shut() {
         jpeg: b"rose".to_vec(),
         changed_pct: None,
         large: None,
+        pose: None,
     };
     let picture = Fresh {
         frames: vec![frame],
@@ -6364,6 +6437,7 @@ async fn a_forget_drops_what_it_saw_before() {
             jpeg: b"rose".to_vec(),
             changed_pct: None,
             large: None,
+            pose: None,
         }],
         ..Fresh::default()
     };
@@ -9252,6 +9326,7 @@ async fn eyes_shut_replaces_an_old_focus_and_even_a_recent_picture() {
         jpeg: b"old".to_vec(),
         changed_pct: None,
         large: None,
+        pose: None,
     });
     stream.poll(2_000_000, &view, asked);
     tokio::time::sleep(Duration::from_millis(20)).await;
@@ -9544,6 +9619,144 @@ async fn said_to_reaches_the_step_from_the_bus_or_world_without_importing_words(
     }
 }
 
+/// A stop and a "wait" open nothing. In the very moment in which one comes it isn't told like a line for somebody else, nor
+/// where its better words come later (Stage on #13006, 27 Dec).
+#[tokio::test]
+async fn a_stop_in_the_moment_itself_was_said_to_the_lamp() {
+    for (kind, told) in [(Some("stop"), true), (Some("pause"), true), (None, false)] {
+        let model = Scripted::new((0..3).map(|_| Turn::says(&[NOTED])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        stream.poll(1_000_000, &awake(), Fresh::default());
+        let mut fresh = heard_words("l-1", "Stop it now.");
+        let mut verdict = json!({"line": "l-1", "at_us": 1_000_001, "settled": true,
+            "waited_ms": 300, "called": {"open": false}});
+        if let Some(kind) = kind {
+            verdict["kind"] = json!(kind);
+        }
+        fresh.judged(serde_json::from_value(verdict).unwrap());
+        stream.poll(1_000_001, &awake(), fresh);
+        let now = asks_until(&mut stream, &model, 1).await;
+        assert!(now.contains("Stop it now."), "{now}");
+        let to_it = "said to you, to stop or to wait";
+        assert_eq!(now.contains(to_it), told, "{kind:?}: {now}");
+        let again = crate::stream::Again {
+            line: "l-1".into(),
+            told: r#"{"words":"Stop it right now."}"#.into(),
+            words: Some("Stop it right now.".into()),
+        };
+        let fresh = Fresh {
+            again: vec![again],
+            ..Fresh::default()
+        };
+        stream.poll(1_000_002, &awake(), fresh);
+        let later = asks_until(&mut stream, &model, 2).await;
+        let better = format!("{to_it}: \"Stop it right now.\"");
+        assert_eq!(later.contains(&better), told, "{kind:?}: {later}");
+    }
+}
+
+/// The bus keeps the newest verdict alone. A stop whose own was missed is known by the world's list, wherever it stands
+/// there; a line that opened nothing and says no more is none.
+#[tokio::test]
+async fn a_stop_whose_verdict_was_missed_is_known_by_the_worlds_list() {
+    for (source, to_it) in [
+        ("heard", Some(true)),
+        ("judged", Some(true)),
+        ("heard", Some(false)),
+        ("heard", None),
+    ] {
+        let model = Scripted::new((0..2).map(|_| Turn::says(&[NOTED])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut view = awake();
+        stream.poll(1_000_000, &view, Fresh::default());
+        let called = json!({"open": false});
+        let mut entry = json!({"n": 1, "kind": source, "ref": "l-1", "to_the_lamp": to_it});
+        entry[source] = match source {
+            "heard" => json!({"called": called, "words": "Stop it now."}),
+            _ => called,
+        };
+        view.world = json!({"happened": {"n": 1, "entries": [entry]}});
+        stream.poll(1_000_001, &view, heard_words("l-1", "Stop it now."));
+        let now = asks_until(&mut stream, &model, 1).await;
+        let told = now.contains("said to you, to stop or to wait");
+        assert_eq!(told, to_it == Some(true), "{source} {to_it:?}: {now}");
+    }
+}
+
+/// The last word on a line counts, in the same look or in a later one: what was taken for a stop and wasn't is none any more
+/// (Stage on #13006, 27 Dec).
+#[tokio::test]
+async fn a_correction_in_the_worlds_list_takes_a_stop_back() {
+    let stop = json!({"n": 1, "kind": "heard", "ref": "l-1", "to_the_lamp": true,
+        "heard": {"called": {"open": false}, "words": "Stop it now."}});
+    let no = json!({"n": 2, "kind": "judged", "ref": "l-1", "to_the_lamp": false, "said_to": "person",
+        "judged": {"open": false}});
+    let list = |entries: &[&serde_json::Value]| json!({"happened": {"n": entries.len(), "entries": entries}});
+    let to_it = "said to you, to stop or to wait";
+    for at_once in [true, false] {
+        let model = Scripted::new((0..3).map(|_| Turn::says(&[NOTED])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut view = awake();
+        stream.poll(1_000_000, &view, Fresh::default());
+        if !at_once {
+            view.world = list(&[&stop]);
+            stream.poll(1_000_001, &view, heard_words("l-1", "Stop it now."));
+            assert!(asks_until(&mut stream, &model, 1).await.contains(to_it));
+        }
+        view.world = list(&[&stop, &no]);
+        let fresh = match at_once {
+            true => heard_words("l-1", "Stop it now."),
+            false => heard_words("l-2", "Nice."),
+        };
+        stream.poll(1_000_002, &view, fresh);
+        let now = asks_until(&mut stream, &model, 2 - usize::from(at_once)).await;
+        assert!(!now.contains(to_it), "at once {at_once}: {now}");
+        assert!(
+            now.contains("said to somebody else"),
+            "at once {at_once}: {now}"
+        );
+    }
+}
+
+/// Nor does whom it was for stand against the last word, a look later too.
+#[tokio::test]
+async fn a_correction_in_the_worlds_list_says_anew_for_whom_a_line_was() {
+    let one = json!({"n": 1, "kind": "heard", "ref": "l-1", "to_the_lamp": false, "said_to": "person",
+        "heard": {"called": {"open": false}, "words": "Turn it off."}});
+    let judged = |rest: serde_json::Value| {
+        let mut entry = json!({"n": 2, "kind": "judged", "ref": "l-1"});
+        (entry.as_object_mut().unwrap()).extend(rest.as_object().unwrap().clone());
+        entry
+    };
+    for (last, told) in [
+        (
+            json!({"to_the_lamp": false, "said_to": "radio", "judged": {"open": false}}),
+            "heard from a radio",
+        ),
+        (
+            json!({"to_the_lamp": true, "judged": {"open": true, "why": "for_me"}}),
+            "they said",
+        ),
+        (
+            json!({"to_the_lamp": true, "judged": {"open": false}}),
+            "said to you, to stop or to wait",
+        ),
+    ] {
+        let model = Scripted::new((0..3).map(|_| Turn::says(&[NOTED])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut view = awake();
+        stream.poll(1_000_000, &view, Fresh::default());
+        view.world = json!({"happened": {"n": 1, "entries": [&one]}});
+        stream.poll(1_000_001, &view, heard_words("l-1", "Turn it off."));
+        asks_until(&mut stream, &model, 1).await;
+        view.world = json!({"happened": {"n": 2, "entries": [&one, judged(last)]}});
+        stream.poll(1_000_002, &view, heard_words("l-2", "Nice."));
+        let now = asks_until(&mut stream, &model, 2).await;
+        let line = format!("- {told}: \"Turn it off.\"");
+        assert!(now.contains(&line), "{line}\n{now}");
+    }
+}
+
 #[tokio::test]
 async fn said_to_keeps_the_newest_judgments_across_repeated_looks_at_a_full_world() {
     let full = pai_msgs::WorldHappened::ENTRIES_MOST;
@@ -9792,6 +10005,7 @@ fn one(at_us: u64) -> Fresh {
         jpeg: format!("p {at_us}").into_bytes(),
         changed_pct: Some(0),
         large: None,
+        pose: None,
     };
     Fresh {
         frames: vec![frame],

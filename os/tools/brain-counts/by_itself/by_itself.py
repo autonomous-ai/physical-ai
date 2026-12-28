@@ -52,7 +52,7 @@ OLD = ("\n\nWhat you do by yourself when its moment comes: nobody has to have as
        "on unless it says otherwise, and theirs to turn off and on again (turn_skills). After a pause you do it again, with no fixed time.")
 STAYED = "made by your light function, and it stays."
 STAYS = "made by your light function, and it stays when your words are over."
-PART = {"startle", "company-lean", "company-look"}
+PART = {"startle"}
 
 
 def skills():

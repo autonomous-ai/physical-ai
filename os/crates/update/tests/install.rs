@@ -3704,8 +3704,8 @@ fn a_blank_lamp_runs_every_product_skill_as_the_skill() {
 fn an_install_puts_a_core_skills_changed_file_back_and_says_so() {
     let mut lamp = Lamp::new(189, &[]);
     lamp.install().unwrap();
-    let path = "/var/lib/pai/skills/posture/skill.toml";
-    let ours = fs::read(skills_root().join("posture/skill.toml")).unwrap();
+    let path = "/var/lib/pai/skills/bedtime-morning/skill.toml";
+    let ours = fs::read(skills_root().join("bedtime-morning/skill.toml")).unwrap();
     fs::write(lamp.on(path), "enabled = false\n").unwrap();
     lamp.said.clear();
     lamp.install().unwrap();
@@ -3733,14 +3733,17 @@ fn reinstall_leaves_an_earlier_local_trial_and_prunes_only_its_core_entry() {
     fs::copy(source.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
     let trial = fs::read(source.join("skill.toml")).unwrap();
     fs::write(&toml, &trial).unwrap();
-    fs::write(state.join("on"), "pose\nsmoky-air\n").unwrap();
+    fs::write(state.join("on"), "bedtime-morning\nsmoky-air\n").unwrap();
     fs::write(state.join("off"), "light-out\n").unwrap();
     lamp.install().unwrap();
     assert_eq!(fs::read(toml).unwrap(), trial);
     // #2585 drops a retired name from the core turn-on record. The
     // installed trial remains enabled and the person's stop list survives.
     assert!(pai_skills::load(&folder).unwrap().enabled);
-    assert_eq!(fs::read_to_string(state.join("on")).unwrap(), "pose\n");
+    assert_eq!(
+        fs::read_to_string(state.join("on")).unwrap(),
+        "bedtime-morning\n"
+    );
     assert_eq!(
         fs::read_to_string(state.join("off")).unwrap(),
         "light-out\n"
@@ -3756,7 +3759,8 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
-    assert_eq!(installed.len(), 13);
+    assert_eq!(installed.len(), 10);
+    assert!(!root.join("prepare-unplug").exists());
     assert!(
         installed
             .iter()
@@ -3780,7 +3784,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
     let inventory = pai_skills::load_each(&root);
-    assert_eq!(inventory.len(), 13);
+    assert_eq!(inventory.len(), 10);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = pai_skills::package::list(&root).unwrap();
     let row = listed
@@ -3798,13 +3802,13 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
             .last()
             .unwrap()
             .starts_with(
-                "The skills here give the model 5 functions (lamp_help, light_scene, point_light, prepare_to_unplug, wellbeing_nudges)."
+                "The skills here give the model 4 functions (lamp_help, light_scene, point_light, wellbeing_nudges)."
             ),
         "{listed}"
     );
     let (live, errors) = pai_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 13);
+    assert_eq!(live.len(), 10);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
     assert!(installed.iter().all(|skill| skill.enabled));
     assert_eq!(

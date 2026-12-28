@@ -36,6 +36,9 @@ pub struct Signals {
     forgot_us: u64,
     mute_at: u64,
     body_at: u64,
+    /// Whether a move of its own plays, and until when the last one did.
+    moves: bool,
+    moved_at: u64,
     desk_at: u64,
     /// The sitting's last count, in seconds.
     sat_s: u32,
@@ -332,6 +335,19 @@ impl Signals {
         self.now.sits_since_us = now.sits_since_us;
         self.now.arm_seat = now.arm_seat;
         self.body_at = at_us;
+        self.moves = now.ask.is_some() || now.reflex.is_some() || now.other;
+        // At rest since then: also where the move itself was never told here.
+        self.moved_at = if self.moves {
+            at_us
+        } else {
+            now.since_us.min(at_us)
+        };
+    }
+
+    /// When the lamp's own head moved last, as far as the body has told: now, while it moves.
+    pub fn moved_us(&self, now_us: u64) -> u64 {
+        let moves = self.moves && now_us.saturating_sub(self.body_at) <= us(BodyNow::LASTS);
+        if moves { now_us } else { self.moved_at }
     }
 
     pub fn desk(&mut self, seen: &RoomActivity, at_us: u64) {

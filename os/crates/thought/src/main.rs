@@ -384,8 +384,15 @@ fn named(value: &impl serde::Serialize) -> String {
     }
 }
 
-fn event_told(event: &WorldEvent) -> String {
+/// Beside a sudden sound, that somebody asked it not to start at one.
+const NO_START: &str = "they asked you not to start at noises, and it holds";
+
+/// `event` as the thinking is told it. `no_start`: a wish holds that the lamp isn't to start at a noise.
+fn event_told(event: &WorldEvent, no_start: bool) -> String {
     let kind = named(&event.kind);
+    if no_start {
+        return format!("{kind} ({NO_START})");
+    }
     // Told a minute and more after it (contract 0.115), and read as just now.
     if event.kind == WorldEventKind::Left
         && let Some(since_us) = event.since_us
@@ -477,6 +484,9 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     }
     if let Some(by) = &outcome.by {
         went.push_str(&format!(", by {by}"));
+    }
+    if RobotOutcome::is_not_known(outcome.outcome, outcome.why.as_deref()) {
+        went = "nobody can tell whether it was done".to_owned();
     }
     // Of a skill's run: what of it wasn't done, so "danced, without its light" isn't told as danced.
     for step in &outcome.undone {
@@ -1140,6 +1150,8 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(event) = message.parse::<WorldEvent>()
                     && event.check().is_ok()
                 {
+                    let no_start = event.kind == WorldEventKind::SuddenSound
+                        && pai_msgs::Rules::no_start_on(&asks);
                     // Only eleven kinds start a step (contract 0.47, 0.101, 0.106, 0.245): the rest is told in the next
                     // one. Not the lamp's own doing (a step's nod ends in an outcome, which would
                     // otherwise start the next step at once), and not the `talking`, `paused`
@@ -1153,15 +1165,15 @@ fn run(args: Args) -> Result<(), String> {
                         fresh.is_over(event.at_us, "they muted you");
                     }
                     if event.kind.is_of_a_line() {
-                        fresh.once.push(event_told(&event));
+                        fresh.once.push(event_told(&event, no_start));
                     }
                     if !event.kind.starts_a_step() {
-                        fresh.own.push(event_told(&event));
+                        fresh.own.push(event_told(&event, no_start));
                     } else {
                         if let Some(reference) = &event.r#ref {
                             fresh.cause_id = Some(reference.clone());
                         }
-                        fresh.events.push(event_told(&event));
+                        fresh.events.push(event_told(&event, no_start));
                     }
                 }
             }
@@ -1551,9 +1563,11 @@ fn run(args: Args) -> Result<(), String> {
             (view.closed, view.wall_ms) = (!gate_open, wall_ms);
             view.sent_to_sleep = permit.sent_to_sleep(std::time::Instant::now());
             match glimpses.taken() {
-                Some(pai_thought::glimpse::Given::Picture(jpeg, changed_pct, large)) if view.awake && eyes_open => {
-                    let frame = stream::Frame { at_us: now, jpeg, changed_pct, large };
+                Some(pai_thought::glimpse::Given::Picture(frame)) if view.awake && eyes_open => {
+                    // The wall clock when it was taken, not when it came.
+                    let wall_ms = wall_ms.map(|wall_ms| wall_ms.saturating_sub(now.saturating_sub(frame.at_us) / 1_000));
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
+                        describer.in_view(stream::Who::of(&view.world));
                         describer.show(&frame, now, at_ms);
                     }
                     if let Some(at_ms) = wall_ms {
@@ -1562,12 +1576,17 @@ fn run(args: Args) -> Result<(), String> {
                     fresh.frames.push(frame);
                 }
                 Some(pai_thought::glimpse::Given::NoPicture) => stream.no_picture(),
+                Some(pai_thought::glimpse::Given::Failed) if view.awake && eyes_open => stream.look_failed(now),
                 _ => {}
             }
             if let (Some(seen), Some(wall_ms)) = (&mut seen, wall_ms) {
                 let kept = match describer.taken() {
-                    Some(Ended::Written { at_ms, text }) => seen.add(at_ms, mood, &text).map(drop),
-                    Some(Ended::Same { at_ms }) => seen.still(at_ms),
+                    Some(Ended::Written { at_ms, text, new }) => {
+                        // Told in the next step, and never a change that starts one: the lamp's own look brought it.
+                        fresh.looked.extend(new.map(|new| (new.at_us, new.told())));
+                        seen.add(at_ms, mood, &text).map(drop)
+                    }
+                    Some(Ended::Same { of_ms, at_ms }) => seen.still(of_ms, at_ms),
                     Some(Ended::Failed(why)) => {
                         eprintln!("pai-thought: a description failed: {why}");
                         Ok(())
@@ -1783,8 +1802,15 @@ fn run(args: Args) -> Result<(), String> {
                 if cost.asked + cost.written + cost.same + cost.failed > 0 {
                     eprintln!(
                         "pai-thought: descriptions in the last minute: {} asked, {} written, {} \
-                         the same, {} failed, the longest {} ms",
-                        cost.asked, cost.written, cost.same, cost.failed, cost.longest_ms
+                         the same, {} failed, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
+                         {} ms",
+                        cost.asked,
+                        cost.written,
+                        cost.same,
+                        cost.failed,
+                        cost.new_place,
+                        cost.unplaced,
+                        cost.longest_ms
                     );
                 }
                 seen_said = std::time::Instant::now();
@@ -1844,6 +1870,23 @@ mod tests {
         assert_eq!(last.as_deref(), Some("23"));
     }
 
+    /// Whoever decides what to do at a bang is told there that they don't want it to start, whoever of them it was.
+    #[test]
+    fn a_bang_says_that_they_asked_it_not_to_start() {
+        let bang = |kind| WorldEvent {
+            kind,
+            at_us: 5,
+            r#ref: None,
+            since_us: None,
+        };
+        let sudden = bang(WorldEventKind::SuddenSound);
+        assert_eq!(event_told(&sudden, false), "sudden_sound");
+        assert_eq!(
+            event_told(&sudden, true),
+            "sudden_sound (they asked you not to start at noises, and it holds)"
+        );
+    }
+
     /// That they left is told late, and says so: read as just now, the lamp looked after somebody long gone.
     #[test]
     fn a_leaving_says_how_long_before_it_was() {
@@ -1854,12 +1897,15 @@ mod tests {
             since_us,
         };
         assert_eq!(
-            event_told(&event(WorldEventKind::Left, Some(100_000_000))),
+            event_told(&event(WorldEventKind::Left, Some(100_000_000)), false),
             "left: the last sign of anybody was 1 min before that"
         );
-        assert_eq!(event_told(&event(WorldEventKind::Left, None)), "left");
         assert_eq!(
-            event_told(&event(WorldEventKind::Arrived, Some(100_000_000))),
+            event_told(&event(WorldEventKind::Left, None), false),
+            "left"
+        );
+        assert_eq!(
+            event_told(&event(WorldEventKind::Arrived, Some(100_000_000)), false),
             "arrived"
         );
     }
@@ -2313,6 +2359,13 @@ mod tests {
                 "failed",
                 Some("no_answer"),
             ),
+            ended(
+                "run-7-0",
+                "actions",
+                "light.set",
+                "failed",
+                Some("not_known"),
+            ),
         ] {
             outcome_told(&outcome, "run", 9, &mut fresh);
         }
@@ -2334,6 +2387,7 @@ mod tests {
                 ("dance", "cut, stop, your ask"),
                 ("say", "dropped, not_said, your ask"),
                 ("set_timer", "failed, no_answer"),
+                ("light.set", "nobody can tell whether it was done, your ask"),
             ]
         );
         // A talk of its own that was left unsaid is told with why, and one the voice couldn't say as before.
@@ -2426,7 +2480,7 @@ mod tests {
         for _ in 0..2 {
             outcome_told(&danced, "run", 9, &mut fresh);
         }
-        assert_eq!(fresh.did.len(), 9);
+        assert_eq!(fresh.did.len(), 10);
         assert_eq!(
             fresh.did.last().unwrap().went,
             "did; its light failed, not_reached, your ask"

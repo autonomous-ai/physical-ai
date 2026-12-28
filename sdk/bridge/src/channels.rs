@@ -377,9 +377,12 @@ impl ClientTopics {
 }
 
 /// Whether no program gets `topic` nor publishes on it: one that stays on the lamp, or the sound of
-/// the lamp's own words on its way to the speaker, which would tell an answer that is not told.
+/// the lamp's own words on its way to the speaker, which would tell an answer that is not told, or the room of a sleeping
+/// lamp, which is for its name alone (contract 0.521).
 pub fn never_offered(topic: &str) -> bool {
-    pai_msgs::stays_on_the_lamp(topic) || topic == pai_msgs::SpeakerPlay::TOPIC
+    pai_msgs::stays_on_the_lamp(topic)
+        || topic == pai_msgs::SpeakerPlay::TOPIC
+        || topic == pai_msgs::Audio::SLEEP_TOPIC
 }
 
 /// Every topic under the bus root with its declared type, or [`UNDECLARED`];

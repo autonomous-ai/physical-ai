@@ -204,6 +204,8 @@ pub struct Wish {
     pub text: String,
     /// It is between the two of them.
     pub secret: bool,
+    /// It has the body not start at noises.
+    pub no_start: bool,
     /// It is to be done once, when something happens, and is no wish for how the lamp is until then.
     pub once: bool,
     /// When it ends, if it does.
@@ -216,6 +218,7 @@ impl Wish {
             back: TakeBack::of(person, one.id),
             text: one.text.clone(),
             secret: one.secret,
+            no_start: one.no_start,
             once: one.when.is_some(),
             until_unix_ms: one.until_unix_ms,
         }
@@ -424,6 +427,7 @@ mod tests {
             text: text.into(),
             until_unix_ms: None,
             secret: false,
+            no_start: false,
             when: None,
         }]
     }
@@ -480,6 +484,7 @@ mod tests {
             text: "say nothing until noon".into(),
             until_unix_ms: Some(500),
             secret: false,
+            no_start: false,
             when: None,
         });
         let all = Remembered {
@@ -593,6 +598,7 @@ mod tests {
                 back: TakeBack::of(person, 7),
                 text: text.to_owned(),
                 secret: false,
+                no_start: false,
                 once: false,
                 until_unix_ms: None,
             })

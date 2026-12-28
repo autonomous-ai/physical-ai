@@ -344,7 +344,9 @@ only lose their stars (`I *love* that`). Each
 becomes an `act/request` to `pai-act` (`from: talk`) sent before its words, with `when` naming the
 phrase, and the voice gets where the phrase begins (`marks` on the talk's pieces, at most 32). The move
 goes as the voice begins that phrase (`voice/phrase`). A mark has the name of its move's ask
-(`ANSWER-m1`), so two answers to one line never share one, and a cut drops those still waiting. With no
+(`ANSWER-m1`), so two answers to one line never share one, and a cut drops those still waiting. A feeling goes the same
+way, by the mark that tells the voice how to say its words (`ANSWER-f1`, contract [0.517](contract/0.517.md)): one that
+goes on is asked once, and one after the last word only where the line had none. With no
 words at all, or on the chat door, whose caller says no phrase begun, it goes at once. In a moment or a
 talk the marks go with the words on `voice/say`, and the moves are asked with their phrases once the
 voice has taken the words, so none goes for words the voice refused. The acts are in the decision. A
@@ -663,6 +665,13 @@ is the mind's (`--key-file`). `pai-mind` runs as `pai`, so an owner's `/etc/pai/
 with one that only root can read there is nobody to ask, and `pai-mind` says so in its journal as it starts. With either missing the question has no answer, and only the name and a tap call the lamp.
 A line of self-harm is asked about like any other: the stream hears it from the same model already, and nothing of it is kept.
 
+**A line is settled by its first whole words, and its better reading, which comes after them, has no say in that.** That was asked on
+28 December, after "Hey Lamp" became "Hey, Elaine" in the better words and the lamp answered. Counted over 3,446 played calls to the
+lamp and 51 to somebody else, 830 of them with better words: the lamp's name was in the first words and not in the better ones in 61
+calls that were rightly taken ("Hey, ma'am. What day is it?") and in one that was not. And of 141 calls that were lost, 132 had been
+read by the better reader from the start. The better reader is better at the sentence, and worse at the lamp's own name
+(`os/tools/brain-counts/hear/weigh.py` on `hear-m2/counts-42-calls`).
+
 ### The talk begins beside it
 
 While the model is asked, the talker's first ask of its own model goes out too (`mind/src/begun.rs`), so a yes costs
@@ -744,6 +753,10 @@ the search is over, `pai-mind` asks `pai-act` for a turn to speak, as for a remi
 (`asked_by`, id `found-…`). That nothing was found is told
 too, and so is why nothing came: it took too long, too many look-ups were under way, or the search failed.
 
+- **Right behind "let me look":** when those words of the call's are all the answer says, what came doesn't wait for
+  their end. Its turn is asked for as soon as it is worded, `pai-act` grants it the next break, and the voice makes its
+  sound while they are still heard. An answer with words of the model's own is heard to its end first, as those may be
+  the answer. Before, a silent second lay between the two (the lamp, 27 Dec, 11 of 11).
 - **Asked for once more meanwhile**, by the same person and with the same query, it is one look: no second search, and
   what comes is told once, as the answer to their newer line. Another person's question, another query, one after a stop,
   and one asked while they hear the answer or after it are each a look of their own.
@@ -763,7 +776,8 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
 - **The day is in the query:** the search doesn't know what day it is, and the model is told so. Asked for
   "right now" with no date, it gave pages of October and November.
 - **Waits for who asked:** while the known person who asked is out of view and somebody else is there, or nobody is: who
-  fetches a coffee is told as they are back in view, in words made then. In a private
+  fetches a coffee is told as they are back in view, in words made then. Gone between two sentences of it, they are told
+  the rest then, and nobody else hears it. In a private
   room it is told to whoever is there. Who just got up is still counted as there for 20 s (`here.someone`): in that time it is still told. Other lines are told that something waits for somebody who has gone, never what, and not that it comes soon.
 - **Said meanwhile:** another line for the lamp is answered first, and is told what is being looked up. Its words only
   to whoever asked, unless the room is private.

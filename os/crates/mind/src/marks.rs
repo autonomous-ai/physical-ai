@@ -130,10 +130,50 @@ pub fn voices(words: &str, marks: &[(Marked, usize)], goes_on: Option<&Marked>) 
         if told.last().is_some_and(|last| last.at as usize == at) {
             told.pop();
         }
-        let first = told.is_empty();
+        // A calm that ends what the words before were said with is heard, though this ask has told nothing yet.
+        let first = told.is_empty() && goes_on.and_then(Marked::felt).is_none();
         told.extend(mark.heard(told.len() + 1, u32::try_from(at).unwrap_or(u32::MAX), first));
     }
     told
+}
+
+/// What `pai-act` is asked of the feelings in `marks`, in words the voice says as `of`: each with the phrase it begins
+/// in, by its mark in `told`. One that goes on from `goes_on` or from the one before is no new feeling. No request with it:
+/// it has no phrase and is asked at once, a calm before any other, or one after the last word where the line had none.
+pub fn feelings(
+    (of, cause): (&str, &str),
+    words: &str,
+    marks: &[(Marked, usize)],
+    told: &[WordMark],
+    goes_on: Option<&Marked>,
+) -> Vec<(Marked, Option<ActRequest>)> {
+    let end = words.trim_end().chars().count();
+    let mut made: Vec<(Marked, Option<ActRequest>)> = Vec::new();
+    let feels = marks
+        .iter()
+        .filter(|(mark, _)| matches!(mark, Marked::Feel(_)));
+    let mut feels = feels.peekable();
+    while let Some((mark, at)) = feels.next() {
+        // Of two before the same word the last counts, as for the voice.
+        if feels.peek().is_some_and(|(_, next)| next == at) {
+            continue;
+        }
+        let before = made.last().map(|(mark, _)| mark).or(goes_on);
+        let late = *at >= end && before.is_some();
+        if late || before == Some(mark) {
+            continue;
+        }
+        let heard = told.iter().find(|heard| heard.at as usize == *at);
+        let request = heard.filter(|_| *at < end).and_then(|heard| {
+            let when = ActPhrase {
+                of: of.to_owned(),
+                mark: heard.id.clone(),
+            };
+            mark.request(heard.id.clone(), cause, Some(when))
+        });
+        made.push((mark.clone(), request));
+    }
+    made
 }
 
 impl Marked {
@@ -183,7 +223,8 @@ impl Marked {
         nearest.first().map(|name| Self::Act((*name).to_owned()))
     }
 
-    /// Only acts and lights go with a voice cue. A feeling has no phrase to wait for.
+    /// Acts and lights go with a voice cue of their own. A feeling goes with the one that tells the voice how to say its
+    /// words ([`Self::heard`]).
     pub fn timed(&self) -> bool {
         matches!(self, Self::Act(_) | Self::Light(_))
     }
@@ -228,7 +269,7 @@ impl Marked {
                 answers: None,
                 args: Default::default(),
             },
-            when: when.filter(|_| self.timed()).map(ActWhen::Phrase),
+            when: when.map(ActWhen::Phrase),
             withheld: None,
             forgot_us: None,
             drawn: None,
@@ -247,6 +288,8 @@ pub enum Bit {
     Mark(Marked),
     /// A call written as words, as it stood there: never said, and nothing was called by it.
     Call(String),
+    /// A height written as a mark, "[sit] Okay.": the call of that act, whole as it stands ([`Marks::height`]).
+    Asks(String),
 }
 
 /// The model's text as it streams. A mark cut between two pieces waits for its end.
@@ -303,7 +346,7 @@ impl Marks {
                 continue;
             }
             self.functions.push(name.to_owned());
-            // How tall it stands is called and never marked: written as a mark, "[sit] Okay.", it is such a call.
+            // How tall it stands is somebody's wish and no idea of its own: written as a mark, it is that call.
             if name == crate::acts::ACT {
                 let stays = self.acts.acts.iter().filter(|act| act.stays);
                 self.functions.extend(stays.map(|act| act.name.clone()));
@@ -405,6 +448,15 @@ impl Marks {
         self.functions.iter().any(|known| known == name)
     }
 
+    /// The act a written call names when that is all it says and the lamp stays as it: nothing is missing for the call
+    /// `act`, which it was offered. Told only that it did nothing, our Qwen wrote the same mark again (28 of 32, 28 Dec),
+    /// and whoever had asked saw it do nothing.
+    fn height(&self, written: &str) -> Option<String> {
+        let name = written.strip_prefix('[')?.strip_suffix(']')?;
+        let act = self.acts.acts.iter().find(|act| act.name == name)?;
+        act.stays.then(|| name.to_owned())
+    }
+
     /// Whether a sentence begins here.
     fn begins(&self) -> bool {
         self.end
@@ -454,7 +506,11 @@ impl Marks {
         if self.calls() {
             self.open.push(c);
             self.marked = true;
-            out.push(Bit::Call(std::mem::take(&mut self.open)));
+            let written = std::mem::take(&mut self.open);
+            out.push(match self.height(&written) {
+                Some(name) => Bit::Asks(name),
+                None => Bit::Call(written),
+            });
             return;
         }
         let inside = self.open.split_off(1);
@@ -536,7 +592,7 @@ fn written(bits: Vec<Bit>) -> String {
         Bit::Mark(Marked::Light(name)) => format!("<{name}> "),
         Bit::Mark(Marked::Quiet) => format!("<{QUIET}> "),
         Bit::Mark(Marked::GoOn) => format!("<{GO_ON}> "),
-        Bit::Call(_) => String::new(),
+        Bit::Call(_) | Bit::Asks(_) => String::new(),
     };
     bits.into_iter().map(write).collect()
 }
@@ -556,7 +612,7 @@ pub fn split_as(text: &str, acts: &Arc<ActLibrary>, care: bool) -> (String, Vec<
         match bit {
             Bit::Text(text) => words.push_str(&text),
             Bit::Mark(mark) => found.push((mark, words.chars().count())),
-            Bit::Call(_) => {}
+            Bit::Call(_) | Bit::Asks(_) => {}
         }
     }
     let end = words.trim_end().len();
@@ -746,9 +802,10 @@ mod tests {
         assert!(!note.contains("turn my light down"), "{note}");
     }
 
-    /// How tall it stands is somebody's, and a mark is nobody's: written as one, it is a call that wasn't made.
+    /// How tall it stands is somebody's, and a mark is nobody's: written as one, it is the call of that act, and only
+    /// where that was offered.
     #[test]
-    fn a_height_is_called_and_never_marked() {
+    fn a_height_written_as_a_mark_is_the_call() {
         let acts = todays();
         for name in ["sit", "crouch", "stand_tall"] {
             assert_eq!(Marked::named(name, &acts, false), None, "{name}");
@@ -756,7 +813,20 @@ mod tests {
             let mut marks = Marks::of(acts.clone(), false);
             marks.offered(&crate::acts::tools(&acts, &[], &[]));
             let written = marks.push(&format!("[{name}] Okay."));
-            assert_eq!(written[0], Bit::Call(format!("[{name}]")));
+            assert_eq!(written[0], Bit::Asks(name.to_owned()));
+            assert_eq!(written[1], Bit::Text("Okay.".to_owned()));
+            // More than the name: nobody can say what was meant.
+            let more = marks.push(&format!(" [{name} 40]"));
+            assert!(
+                more.contains(&Bit::Call(format!("[{name} 40]"))),
+                "{more:?}"
+            );
+            let mut told_nothing = Marks::of(acts.clone(), false);
+            let bits = told_nothing.push(&format!("[{name}] Okay."));
+            assert!(
+                !bits.iter().any(|bit| matches!(bit, Bit::Asks(_))),
+                "{bits:?}"
+            );
         }
         assert!(note().contains("how tall they want you to stand, by your function act"));
         let none = super::note(&crate::library::of(&[("nod", "Nods.")]));
@@ -930,7 +1000,7 @@ mod tests {
                 .into_iter()
                 .filter_map(|bit| match bit {
                     Bit::Text(text) => Some(text),
-                    Bit::Mark(_) | Bit::Call(_) => None,
+                    Bit::Mark(_) | Bit::Call(_) | Bit::Asks(_) => None,
                 })
                 .collect();
             assert_eq!(text.trim(), said, "{written}");

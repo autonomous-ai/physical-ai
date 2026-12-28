@@ -219,7 +219,7 @@ export declare const topics: {
   readonly mic2_audio: Topic<"mic2/audio", { audio: Audio; pcm_b64: string }>;
   /** Microphone 2 at the same moment as `mic2/audio`, block for block, cleaned so that a person who speaks while the lamp does is kept. */
   readonly mic2_over_voice: Topic<"mic2/over_voice", { audio: Audio; pcm_b64: string }>;
-  /** Legacy audio topic. */
+  /** Microphone 2 of a lamp put to sleep, from `pai-sound` to `pai-name` alone, for its name (0.521). */
   readonly mic2_sleep_audio: Topic<"mic2/sleep_audio", { audio: Audio; pcm_b64: string }>;
   /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`… */
   readonly mind_decision: Topic<"mind/decision", MindDecision>;
@@ -500,11 +500,14 @@ export type AccountState = { signed_out: boolean; for_s?: number };
 /** What `act/ask` answers at once (stage 1, seam 1). */
 export type ActAskReply = { turn: string; behind?: string | null; why?: string | null; next?: string | null; result?: unknown | null };
 
+/** The beat of a move (`crate::DrawnMove::beat`), so that what goes with it can go in time. */
+export type ActBeat = { every_ms: number; since_us: number; high_us?: number | null };
+
 /** Who asks for an act on `ActRequest`: the lamp's own minds, which `pai-act` ranks (the design's row 19, the PM's 09:39 and 10:05 on #12464). */
 export type ActFrom = "thought" | "attention" | "expression" | "talk" | "app" | "computer" | "skill" | "gate" | "agent" | "part" | "program";
 
 /** One act that holds a device, or waits for it. */
-export type ActHeld = { id: string; from: ActFrom; kind?: ActionKind | null; asked_by?: string | null; cause?: string | null; what?: string | null; since_us: number };
+export type ActHeld = { id: string; from: ActFrom; kind?: ActionKind | null; asked_by?: string | null; cause?: string | null; what?: string | null; since_us: number; beat?: ActBeat | null };
 
 /** What holds each device now and what waits for it (`act/now`; stage 1, seam 1), from `pai-act` alone: on a change, and once a second. */
 export type ActNow = { head: ActQueue; voice: ActQueue; skills: ActQueue; posture?: ActHeld | null };
@@ -881,7 +884,7 @@ export type GateMuteReply = { muted: boolean; kept: boolean };
 export type GateMuteRequest = { muted: boolean; reason?: MuteReason | null; muted_by?: MutedBy | null; by: GateMuteBy };
 
 /** Whether the senses may take anything in (`gate/senses`). */
-export type GateSenses = { open: boolean; why?: string | null };
+export type GateSenses = { open: boolean; why?: string | null; name?: boolean };
 
 export type Gesture = "tap" | "double_tap" | "multi_tap" | "long_press" | "pet";
 
@@ -995,7 +998,7 @@ export type Light = { on: boolean; colour: string; level: number };
 export type LightOutranked = { source: string; by: string };
 
 /** A light's movement: its kind, its time (a breath's, a candle's wander, the pulse's way around), and for a breath the level it goes down to, under the light's own, which is the top. */
-export type LightPattern = { kind: PatternKind; period_ms: number; low: number };
+export type LightPattern = { kind: PatternKind; period_ms: number; low: number; beat_ms?: number | null; high_us?: number | null };
 
 /** A light asked for on `light/request` that the ring has shown at rest long enough to have eased in (`light/reached`): said then, and again after each renewal while it is shown, so its asker can wait… */
 export type LightReached = { source: string; light: Light };
@@ -1004,7 +1007,7 @@ export type LightReached = { source: string; light: Light };
 export type LightRequest = { claim: Claim; light: Light; pattern?: LightPattern | null; fade_ms?: number | null; pixels?: Array<Array<number>> | null; drawn?: DrawnLight | null; id?: string | null; cause?: string | null };
 
 /** What the ring of light shows at rest (`light/show`), as `pai-light` settled it from `light/command` and every `light/request`: the person's own light, and the one light asked for that is shown over… */
-export type LightShow = { person?: Light | null; person_at_ms?: number | null; request?: LightRequest | null; taken_at_us?: number | null };
+export type LightShow = { person?: Light | null; person_at_ms?: number | null; request?: LightRequest | null; taken_at_us?: number | null; more_at_ms?: number | null };
 
 /** What the ring shows over the light, why and since when (`light/sign`): said by the program that draws, after the ring took the frame, as it changes and once a second. */
 export type LightSign = { what?: SignWhat | null; since_us?: number | null; looks?: SignLooks | null; of?: string | null };
@@ -1210,7 +1213,7 @@ export type RoomState = { state: Room; another_voice?: boolean | null };
 export type Route = "first" | "second" | "unknown";
 
 /** What the people at the lamp asked of it from then on, as facts for its skills, which read no words (`memory/rules`, contract 0.263). */
-export type Rules = { person: string; quiet: boolean; quiet_mornings: boolean; rules: number; hello?: Unprompted; news?: Unprompted; keep_light_on?: boolean };
+export type Rules = { person: string; quiet: boolean; quiet_mornings: boolean; rules: number; hello?: Unprompted; news?: Unprompted; keep_light_on?: boolean; no_start?: boolean };
 
 /** A line the lamp says (`voice/line`, #4209): once, when it begins to play (a reply: when it has played to its end or been cut). */
 export type SaidLine = { private_read?: boolean; text: string; by: LineBy; source: LineSource; app?: string | null; request?: number | null; cut?: boolean; scope?: LineScope | null; ask?: string | null; own?: OwnLine | null; answers?: string | null };

@@ -751,11 +751,12 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
                 .unwrap_or_default();
             let unsaid = self.counts.unsaid(self.reported_errors);
             self.reported_errors = self.counts.publish_errors;
+            let slide = privacy
+                .as_ref()
+                .map(|sample| sample.fresh_at(&output.state.stamp.clock_id, at_us));
+            let felt = places(&output.state.sources, slide);
             let (level, message) = match &unsaid {
-                _ if !ready => (
-                    Level::Error,
-                    "a configured touch source is unavailable; other sources continue",
-                ),
+                _ if !ready => (Level::Error, felt.as_str()),
                 Some(unsaid) => (Level::Error, unsaid.as_str()),
                 None if recording.failed => (Level::Error, "its recording failed"),
                 None => (
@@ -832,6 +833,33 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
     }
 }
 
+/// Where a hand is felt and where it isn't, by a person's own names for the places: the lamp is told this sentence, and is
+/// asked "why don't you feel it when I touch your head?" (`self.unwell`).
+fn places(sources: &[pai_msgs::TouchSourceState], slide: Option<bool>) -> String {
+    use pai_msgs::TouchSource;
+    let name = |source: &TouchSource| match source {
+        TouchSource::Head => "the pads on the head",
+        TouchSource::Primary => "the button on the base",
+        TouchSource::Reset => "the small reset button",
+        TouchSource::Strip => "the strip on the base",
+    };
+    let all = (sources.iter()).map(|source| (name(&source.source), source.ready));
+    let all = all.chain(slide.map(|works| ("the slide's switch", works)));
+    let (works, fails): (Vec<_>, Vec<_>) = all.partition(|(_, works)| *works);
+    let list = |places: &[(&str, bool)]| {
+        let names: Vec<&str> = places.iter().map(|(name, _)| *name).collect();
+        names.join(", ")
+    };
+    match works.is_empty() {
+        true => format!("nothing is felt by {}", list(&fails)),
+        false => format!(
+            "nothing is felt by {}; working: {}",
+            list(&fails),
+            list(&works)
+        ),
+    }
+}
+
 fn account(counts: &mut Counts, result: io::Result<Published>) {
     match result {
         Ok(published) => {
@@ -852,4 +880,52 @@ fn error_detail(error: &InputError) -> String {
         .filter(|c| !c.is_control())
         .take(256)
         .collect()
+}
+
+#[cfg(test)]
+mod places_tests {
+    use super::places;
+    use pai_msgs::{TouchSource, TouchSourceState};
+
+    /// Which place failed and which still works, short enough for the lamp's list of what isn't well.
+    #[test]
+    fn a_place_that_fails_is_named_beside_those_that_work() {
+        let source = |source, ready| TouchSourceState {
+            source,
+            name: "any".into(),
+            reader_session_id: None,
+            ready,
+            fault: (!ready).then_some(pai_msgs::ControlFault::Missing),
+            observed_us: None,
+            armed: false,
+            active: None,
+            contact_id: None,
+            began_us: None,
+            held_us: None,
+            active_mask: None,
+            active_names: Vec::new(),
+            position: None,
+            toward_pad: None,
+            distance: 0.0,
+            speed: 0.0,
+        };
+        let head = source(TouchSource::Head, false);
+        let button = source(TouchSource::Primary, true);
+        assert_eq!(
+            places(&[button.clone(), head.clone()], None),
+            "nothing is felt by the pads on the head; working: the button on the base"
+        );
+        assert_eq!(
+            places(&[head], None),
+            "nothing is felt by the pads on the head"
+        );
+        let all = [
+            TouchSource::Head,
+            TouchSource::Primary,
+            TouchSource::Reset,
+            TouchSource::Strip,
+        ];
+        let longest = all.map(|place| source(place, place != TouchSource::Head));
+        assert!(places(&longest, Some(true)).len() <= pai_msgs::WorldSelf::SAYS_MOST);
+    }
 }

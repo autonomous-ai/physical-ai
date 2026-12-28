@@ -23,7 +23,9 @@ fn installed() -> Vec<pai_skills::Skill> {
 /// you" is among them: the lamp folds first (#4595).
 #[test]
 fn every_product_skills_function_reaches_the_talk() {
-    let skills = installed();
+    let mut skills = installed();
+    assert!(!skills.iter().any(pai_skills::Skill::prepares_unplug));
+    pai_skills::unplug::bind_body(&mut skills, true);
     let asked_for: Vec<_> = (skills.iter())
         .filter(|skill| skill.enabled)
         .filter_map(|skill| skill.tool.as_deref())
@@ -31,10 +33,10 @@ fn every_product_skills_function_reaches_the_talk() {
     assert_eq!(
         asked_for,
         [
-            "prepare_to_unplug",
             "lamp_help",
             "light_scene",
-            "point_light"
+            "point_light",
+            "prepare_to_unplug"
         ]
     );
     let listed = pai_skills::tools_file(&skills);

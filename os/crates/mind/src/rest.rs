@@ -425,7 +425,7 @@ impl Mind {
                     }
                 }
                 marks::Bit::Mark(mark) => answer.waiting.push(mark),
-                marks::Bit::Call(_) => {}
+                marks::Bit::Call(_) | marks::Bit::Asks(_) => {}
             }
         }
         Ok(true)

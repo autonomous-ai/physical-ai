@@ -705,7 +705,14 @@ mod tests {
         let mut say = |open: bool| {
             let why = (!open).then(|| "slide".to_owned());
             client
-                .publish_json(pai_bus::monotonic_us(), &GateSenses { open, why })
+                .publish_json(
+                    pai_bus::monotonic_us(),
+                    &GateSenses {
+                        open,
+                        why,
+                        name: false,
+                    },
+                )
                 .unwrap();
         };
         say(true);

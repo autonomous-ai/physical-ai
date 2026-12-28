@@ -32,6 +32,7 @@ Word recognition belongs to [hearing](pai-hear.md). Permission to capture comes 
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `mic2/audio` | – | `pai-eyes`, `pai-hear`, `pai-name`, `pai-selftest` |
 | `mic2/over_voice` | – | `pai-hear`, `pai-stop` |
+| `mic2/sleep_audio` | – | `pai-name` |
 | `output/caps` | – | `pai-light`, `pai-sound` |
 | `selftest/speaker` | – | `pai-selftest` |
 | `speaker/played` | – | `pai-cloud`, `pai-ears`, `pai-expression`, `pai-hear`, `pai-light`, `pai-mind`, `pai-name`, `pai-speak`, `pai-world` |
@@ -53,7 +54,7 @@ No fixed bus service or action called.
 - **On a lamp:** `os/deploy/product/pai-sound.service`
 - **Tests:** beside the code and in `os/crates/sound/tests/as_it_was.rs`
 - From `os/` run `cargo test --locked -p pai-sound`.
-- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `story-due`, `task-long-talk`, `thought-gave-way`
+- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `skill-light-out`, `story-due`, `story-talked-into`, `task-long-talk`, `thought-gave-way`, `thought-pale`
 
 <!-- /facts -->
 
