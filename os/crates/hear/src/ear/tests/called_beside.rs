@@ -6,6 +6,10 @@ use pai_msgs::NameHeard;
 pub const RADIO: u8 = 3;
 pub const CALLER: u8 = 4;
 pub const HURT: u8 = 9;
+/// The caller beside the radio: the piece has the radio's number, and the caller's voice is told beside it.
+pub const BOTH: u8 = 5;
+/// The radio, and that it is alone in it is told only with the next piece.
+pub const NOT_SAID: u8 = 6;
 
 struct WithRadio {
     room: Room,
@@ -26,10 +30,25 @@ fn knows_the_voices(bus: &Bus) {
     let knows = Server::bind_private_for_test(bus, service, of, "test", allowed, caller);
     let mut knows = knows.unwrap();
     thread::spawn(move || {
+        let mut later = Vec::new();
         while let Ok(request) = knows.recv(Duration::from_millis(20)) {
             let Some(mut request) = request else { continue };
             let sound = request.attachment(1 << 20).unwrap().unwrap();
-            let voice = serde_json::json!({"voice": sound[sound.len() / 2]});
+            let of = request.body["of"].clone();
+            let mut beside = std::mem::take(&mut later);
+            let said = sound[sound.len() / 2];
+            let (voice, others) = match said {
+                BOTH => (RADIO, vec![CALLER]),
+                NOT_SAID => (RADIO, vec![]),
+                alone => (alone, vec![]),
+            };
+            let told = serde_json::json!({"of": of, "voices": others});
+            if said == NOT_SAID {
+                later.push(told);
+            } else {
+                beside.push(told);
+            }
+            let voice = serde_json::json!({"voice": voice, "beside": beside});
             if knows.reply(request, Ok(voice)).is_err() {
                 return;
             }
@@ -765,6 +784,53 @@ fn another_voice_than_that_of_whoever_is_owed_an_answer_goes_on_beside_them() {
     let said_us = with.room.clock.unwrap() - 300_000;
     with.name(said_us, true);
     with.comes(TurnState::Speaking);
+}
+
+/// The caller goes on beside a radio, and the piece has the radio's number. That their voice may be in it is told, and it is them:
+/// the answer waits. The same where the radio spoke into the call, and where nobody has said who else is in it, until somebody does.
+#[test]
+fn a_caller_who_goes_on_beside_a_radio_is_not_taken_for_it() {
+    for (name, called, then, another) in [
+        ("line", CALLER, BOTH, false),
+        ("call", BOTH, CALLER, false),
+        ("unsaid", CALLER, NOT_SAID, false),
+        ("later", NOT_SAID, CALLER, true),
+        ("alone", CALLER, RADIO, true),
+    ] {
+        let mut with = WithRadio::new(&format!("both-{name}"));
+        knows_the_voices(&with.bus);
+        let declared = pai_msgs::VoiceNow::declaration();
+        let now = (with.bus).publisher_declared(pai_msgs::VoiceNow::TOPIC, &declared, "speak");
+        with.speaks(called, 2_500);
+        let paused = with.others_pause(Finished::Yes);
+        with.room.hears(1_000, false);
+        let first = with.told_quietly(|line| line.r#final && line.line == paused.line);
+        let answers = pai_msgs::VoiceNow {
+            answers: Some(first.line),
+            at_us: monotonic_us(),
+            owed: true,
+            silent: false,
+            heard: None,
+        };
+        now.unwrap().publish_json(monotonic_us(), &answers).unwrap();
+        with.speaks(then, 3_000);
+        if another {
+            with.comes(TurnState::GoesOn);
+            continue;
+        }
+        thread::sleep(Duration::from_millis(100));
+        let paused = with.others_pause(Finished::Yes);
+        with.room.hears(1_000, false);
+        let theirs = with.told_quietly(|line| line.r#final && line.line == paused.line);
+        assert!(
+            theirs.sound.unwrap().voice.is_some(),
+            "{name}: it was asked about"
+        );
+        while let Some(turn) = with.room.turns.recv(Duration::ZERO).unwrap() {
+            let turn: HearingTurn = turn.parse().unwrap();
+            assert_ne!(turn.state, TurnState::GoesOn, "{name}");
+        }
+    }
 }
 
 /// A television talks on without a pause as the lamp wakes: what it says is no line, but whoever calls the lamp then is heard

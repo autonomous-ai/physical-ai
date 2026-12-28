@@ -123,9 +123,10 @@ are in. Said of "the latest voice", it made a radio's or a guest's first word be
 a call before this one counts for nothing.
 
 **Somebody else begins a line while an answer is owed.** Until it is known who that is, the answer waits: it may be whoever asked,
-who only paused. Its voice is known after 1.8 s of it. Where it has another number than the line that is answered (`voice/now`), it is told
-as `goes_on` too: the answer needn't wait until a radio or the other lamp in the room is through. It is judged when it is over, as ever.
-Nothing is told where one of the two has no number. Once they call the lamp in it, once nobody is owed an answer, or once the voices are
+who only paused. Its voice is known after 1.8 s of it. Where it has another number than the line that is answered (`voice/now`), and neither
+may have the other's voice in it, too (`beside`, [contract 0.532](contract/0.532.md)), it is told as `goes_on` ([0.531](contract/0.531.md)): the answer needn't wait until a radio or the other lamp in the room is through. It is judged when it is over, as ever.
+Nothing is told where one of the two has no number, or where nobody has said who else is in it: a caller who goes on beside a television has
+its number. It is asked once a line, so one that somebody else begins and the caller goes on in is another's to its end. Once they call the lamp in it, once nobody is owed an answer, or once the voices are
 known better (`voices`), it is a line like any, and the answer waits for it again.
 
 **A voice that begins only after the call** is not there to be known as the name is heard. The words show it: at each pause

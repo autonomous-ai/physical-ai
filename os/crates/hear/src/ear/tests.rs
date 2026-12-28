@@ -56,7 +56,8 @@ const ICE_CREAM: u8 = 9;
 fn word_of(byte: u8) -> Option<&'static str> {
     match byte {
         called_beside::RADIO => Some("news"),
-        called_beside::CALLER => Some("call"),
+        called_beside::CALLER | called_beside::BOTH => Some("call"),
+        called_beside::NOT_SAID => Some("news"),
         called_beside::HURT => Some("suicide"),
         _ => None,
     }

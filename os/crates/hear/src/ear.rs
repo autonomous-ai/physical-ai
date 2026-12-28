@@ -104,6 +104,21 @@ enum Heard {
     Word(HearingWord, Option<String>),
 }
 
+/// Whose voice a line is said in, and who else may be in it, as far as that is known.
+struct SaidBy {
+    line: String,
+    voice: u64,
+    beside: Option<Vec<u64>>,
+}
+
+impl SaidBy {
+    /// Whether it is another's than the voice of `other`, and that one isn't in it.
+    fn is_without(&self, other: &Self) -> bool {
+        let beside = self.beside.as_ref();
+        self.voice != other.voice && beside.is_some_and(|voices| !voices.contains(&other.voice))
+    }
+}
+
 /// A line being read.
 struct Reading {
     line: String,
@@ -197,7 +212,7 @@ struct Ear {
     /// Of lines told already, whose voice they are as it is known since: goes with the next line that is said.
     known_since: Vec<VoiceOf>,
     /// The lines whose voice is known, newest last, as many as anybody is still told of.
-    said_by: VecDeque<(String, u64)>,
+    said_by: VecDeque<SaidBy>,
     /// The line that somebody is owed an answer to, or is answered now (`voice/now`).
     owed: Option<String>,
     /// The open line goes on beside whoever is owed one, by its voice alone ([`Self::another_goes_on`]).
@@ -316,33 +331,40 @@ impl Ear {
                 self.voices.known_better(since_us, known.voice);
             }
         } else {
-            self.said_by.retain(|(line, _)| *line != known.of);
-            if let Some(voice) = known.voice {
-                if self.said_by.len() == WorldHappened::ENTRIES_MOST {
-                    self.said_by.pop_front();
+            let before = self.said_by.iter().position(|said| said.line == known.of);
+            match (before, known.voice) {
+                (Some(at), Some(voice)) => self.said_by[at].voice = voice,
+                (Some(at), None) => drop(self.said_by.remove(at)),
+                (None, Some(voice)) => {
+                    if self.said_by.len() == WorldHappened::ENTRIES_MOST {
+                        self.said_by.pop_front();
+                    }
+                    self.said_by.push_back(SaidBy {
+                        line: known.of.clone(),
+                        voice,
+                        beside: None,
+                    });
                 }
-                self.said_by.push_back((known.of.clone(), voice));
+                (None, None) => {}
             }
             if !self.lines.voice(&known.of, known.voice) {
                 self.known_since.retain(|before| before.of != known.of);
                 self.known_since.push(known);
             }
-            self.another_goes_on();
         }
     }
 
     /// Whoever called has finished and is owed an answer, and the open line is in another voice than theirs: it isn't them going on,
     /// and the answer waits for it no more than for a radio that was there before (contract 0.331). Known only where both lines have a
+    /// number and neither may have the other's voice in it, too (contract 0.532): a caller who goes on beside a television has its
     /// number. A name in it makes it a call, and once nobody is owed an answer, or the numbers say otherwise, it is a line like any.
     fn another_goes_on(&mut self) {
-        let voice = |line: &str| {
-            let mut said = self.said_by.iter().rev();
-            said.find(|(of, _)| of == line).map(|(_, voice)| *voice)
-        };
+        let said_by = |line: &str| self.said_by.iter().find(|said| said.line == line);
         let owed = self.owed.as_deref();
         let open = self.lines.open().filter(|open| owed != Some(*open));
-        let two = owed.and_then(voice).zip(open.and_then(voice));
-        let another = self.calls.is_empty() && two.is_some_and(|(owed, open)| owed != open);
+        let two = owed.and_then(said_by).zip(open.and_then(said_by));
+        let another = self.calls.is_empty()
+            && two.is_some_and(|(owed, open)| owed.is_without(open) && open.is_without(owed));
         if another == self.another || another && self.lines.is_beside() {
             return;
         }
@@ -749,6 +771,13 @@ impl Ear {
                     } else if self.lines.open() == Some(line.as_str()) {
                         self.voices.told(of, since_us, voice);
                     }
+                    for known in whose.beside {
+                        let mut said = self.said_by.iter_mut();
+                        if let Some(said) = said.find(|said| said.line == known.of) {
+                            said.beside = Some(known.voices);
+                        }
+                    }
+                    self.another_goes_on();
                 }
                 Heard::Word(word, why) => self.word_read(&line, &word, why),
                 Heard::Again(read, why) => {
