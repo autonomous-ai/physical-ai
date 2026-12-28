@@ -6,7 +6,8 @@
     python3 -B sheet.py --count sheet.txt          what the marks add up to
 
 The lines are made up, so sheet and answers may be shown; a line of somebody in the room never gets into it: only what was played, and what the lamp said between
-that line and the next. Each row ends in a mark, written by a person or a reader who hasn't built any of it: `y`, or the letter of the first thing wrong:
+that line and the next. Behind words that were broken off stands "(cut off in here)": the bus has
+them whole, and nobody heard them to their end. What comes again after that was meant to. Each row ends in a mark, written by a person or a reader who hasn't built any of it: `y`, or the letter of the first thing wrong:
   q  no answer where a friend would give one (after "that's all" or "ha" silence is right: y)
   l  longer than a friend's, more than three sentences that nobody asked for (a story or a joke may be)
   f  beside the point: another thing, advice nobody wanted, cheerful at a sad thing or solemn at a joke
@@ -58,7 +59,7 @@ def main(args):
     if args[0] == "--kinds":
         kinds, args = json.load(open(args[1])), args[2:]
     for folder in args:
-        lines = sorted((at, body.get("text", "")) for at, body in told(folder, "voice/line"))
+        lines = sorted((at, body.get("text", "") + " (cut off in here)" * bool(body.get("cut"))) for at, body in told(folder, "voice/line"))
         cases = list(rows(folder, "cases.jsonl"))
         for case, after in zip(cases, cases[1:] + [None]):
             kind = kinds.get(case["id"]) or case.get("kind") or "none told"
