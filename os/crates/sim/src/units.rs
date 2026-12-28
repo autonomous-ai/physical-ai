@@ -516,13 +516,11 @@ pub fn standing_in(unit: &str, user: &str) {
     }
 }
 
-/// Who says what a voice says, which pai-sim's stand-in says alone: what is spoken, heard and played. The last is the name that readers
-/// not yet moved to the three still take.
-pub const THE_VOICE: [(&str, &str); 4] = [
+/// Who says what a voice says, which pai-sim's stand-in says alone: what is spoken, heard and played.
+pub const THE_VOICE: [(&str, &str); 3] = [
     ("pai-speak.service", "pai"),
     ("pai-hear.service", "pai"),
     ("pai-sound.service", "pai"),
-    ("pai-voice.service", "root"),
 ];
 
 /// pai-sim itself stands in for the lamp's voice ([`THE_VOICE`]).
@@ -809,7 +807,6 @@ mod tests {
                 ("pai-sound.service", "pai", true),
                 ("pai-speak.service", "pai", true),
                 ("pai-tasks.service", "pai", true),
-                ("pai-voice.service", "root", true)
             ]
         );
         *TABLE.lock().unwrap() = None;

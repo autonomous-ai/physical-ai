@@ -12,7 +12,6 @@ over HTTP and Foxglove's WebSocket protocol (subprotocol foxglove.websocket.v1, 
                       mono S16LE, sent as pai-bridge sends json+pcm: {"audio": <the header>, "pcm_b64": <the samples>};
                       mic2/sleep_audio is advertised and says nothing
   voice/heard, voice/said, voice/state   a short exchange every few seconds (pai_msgs/Speech, words coming then whole)
-  voice/privacy       92 a second, as a real lamp says it (its `n` counts them)
   and a dozen more JSON topics (air/state, room/presence, ears/level, humans/faces/tracked, ...)
 
 Services: dev/echo (answers with what it was sent), voice/say (says it on voice/said), body/mood, lamp/socket.
@@ -171,7 +170,6 @@ class Bridge:
             ("light/state", "pai_msgs/Light"), ("light/drawn", "pai_msgs/Light"), ("camera/jpeg", "foxglove.CompressedImage"),
             ("mic1/audio", "pai_msgs/Audio"), ("mic2/audio", "pai_msgs/Audio"), ("mic2/sleep_audio", "pai_msgs/Audio"),
             ("voice/heard", "pai_msgs/Speech"), ("voice/said", "pai_msgs/Speech"), ("voice/state", "pai_msgs/VoiceState"),
-            ("voice/privacy", "json"),
             ("air/state", "pai_msgs/Air"), ("room/presence", "json"), ("world/state", "json"), ("ears/level", "pai_msgs/Level"),
             ("humans/faces/tracked", "pai_msgs/Faces"), ("diagnostics", "pai_msgs/Diagnostic"),
             ("body/gesture", "pai_msgs/BodyGesture"), ("health/state", "json"), ("tasks/status", "json"),
@@ -531,11 +529,8 @@ class Bridge:
         def voice(_: int) -> None:
             self.publish("voice/state", {"state": self.voice})
 
-        def privacy(n: int) -> None:
-            self.publish("voice/privacy", {"private": False, "n": n})
-
         return [(1.0, air), (0.5, presence), (1.0, world), (0.1, level), (0.2, faces), (1.0, diagnostics), (3.0, gesture), (2.0, health),
-                (7.0, tasks), (30.0, schedule), (0.5, controls), (1.0, classes), (1.0, voice), (1 / 92, privacy), (0.1, brain)]
+                (7.0, tasks), (30.0, schedule), (0.5, controls), (1.0, classes), (1.0, voice), (0.1, brain)]
 
 
 def allowed(origin: str | None, host: str, loopback: bool = True) -> bool:

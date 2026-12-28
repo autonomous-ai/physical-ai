@@ -1,16 +1,12 @@
 //! Who is on the other end of the chat door. The mind acts at the person's priority for a line,
 //! and contract 0.1 lets only the parts that speak for a person claim it, known by their unit. So
-//! on Linux a caller inside a systemd service other than the voice's (an agent's task, an app, any
-//! other part) is refused. A caller in no service (a login session) is refused too where systemd
-//! runs the host, as on a lamp: only the voice hands the mind a line there. It is taken only where
+//! On Linux every systemd service is refused. A caller in no service is
+//! refused where systemd runs the host. A login caller is taken only where
 //! no systemd runs (the simulator's container), or when the door is opened to it by hand
 //! (`--login-callers`, for a test). The caller is found as the kernel says: its socket's inode in
 //! `/proc/net/tcp`, the process holding that socket, and its cgroup. Off Linux (the simulator on a
 //! developer's machine) every loopback caller is in no service, and no systemd runs there.
 use std::net::{IpAddr, SocketAddr};
-
-/// The one service that may hand the mind a line.
-pub const VOICE_UNIT: &str = "pai-voice.service";
 
 /// What the kernel says of a caller.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,11 +19,11 @@ pub enum Caller {
     Unknown,
 }
 
-/// Whether this caller may hand the mind a line: the voice's service, and a caller in no service
+/// Whether this caller may hand the mind a line: a caller in no service
 /// only when `login_callers` (see [`login_callers`]).
 pub fn allowed(caller: &Caller, login_callers: bool) -> bool {
     match caller {
-        Caller::Service(unit) => unit == VOICE_UNIT,
+        Caller::Service(_) => false,
         Caller::NoService => login_callers,
         Caller::Unknown => false,
     }
@@ -101,11 +97,6 @@ pub fn of(peer: SocketAddr, local: SocketAddr) -> Caller {
     let Ok(processes) = std::fs::read_dir("/proc") else {
         return Caller::Unknown;
     };
-    // Each process with its cgroup's service. The voice's own are looked at first (a cgroup file
-    // is one small read; a process's fds are many), so the voice is found at once and the rest
-    // are scanned only for a caller that isn't it.
-    let mut voice = Vec::new();
-    let mut others = Vec::new();
     for process in processes.flatten() {
         let name = process.file_name();
         let Some(pid) = name
@@ -117,13 +108,6 @@ pub fn of(peer: SocketAddr, local: SocketAddr) -> Caller {
         let service = std::fs::read_to_string(format!("/proc/{pid}/cgroup"))
             .ok()
             .and_then(|cgroup| service_of(&cgroup));
-        if service.as_deref() == Some(VOICE_UNIT) {
-            voice.push((pid.to_owned(), service));
-        } else {
-            others.push((pid.to_owned(), service));
-        }
-    }
-    for (pid, service) in voice.into_iter().chain(others) {
         let Ok(fds) = std::fs::read_dir(format!("/proc/{pid}/fd")) else {
             continue;
         };
@@ -174,9 +158,9 @@ mod tests {
     }
 
     #[test]
-    fn only_the_voices_service_may_hand_a_line_and_no_service_only_when_opened_to_it() {
+    fn services_are_refused_and_login_requires_an_open_door() {
         let voice = "0::/system.slice/pai-voice.service\n";
-        assert_eq!(service_of(voice).as_deref(), Some(VOICE_UNIT));
+        assert_eq!(service_of(voice).as_deref(), Some("pai-voice.service"));
         let app = "0::/pai.slice/pai-apps.slice/pai-app@clock.service\n";
         assert_eq!(service_of(app).as_deref(), Some("pai-app@clock.service"));
         assert_eq!(
@@ -185,7 +169,10 @@ mod tests {
         );
         assert_eq!(service_of("0::/\n"), None);
         for login in [false, true] {
-            assert!(allowed(&Caller::Service(VOICE_UNIT.into()), login));
+            assert!(!allowed(
+                &Caller::Service("pai-voice.service".into()),
+                login
+            ));
             assert!(!allowed(
                 &Caller::Service("pai-tasks.service".into()),
                 login

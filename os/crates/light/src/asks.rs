@@ -248,6 +248,7 @@ impl Asks {
             drawn: look.map(|(look, from_ms)| look.drawn(from_ms, level)),
             id: Some(lit.id),
             cause: lit.cause,
+            gone: None,
         };
         self.requests.take(request.clone(), now_us, false);
         if late {
@@ -711,9 +712,9 @@ fn tell(outcomes: &mut Outcomes, end: End, now_us: u64) -> bool {
         outcome: end.went,
         effect: None,
         changes: Vec::new(),
-        why: end.why.map(str::to_owned),
+        why: end.why,
         by: end.by.filter(|by| is_code(by)),
-        by_ask: None,
+        by_ask: end.by_ask,
         from: None,
         at_us,
         took_ms: now_us.saturating_sub(end.asked_us) / 1_000,
@@ -1396,6 +1397,7 @@ mod tests {
             }),
             id: Some("d-1".into()),
             cause: None,
+            gone: None,
         };
         let mut again = asked.clone();
         again.claim.until_us = 9 * S;
@@ -1526,6 +1528,7 @@ mod tests {
             }),
             id: Some(format!("{source}-{to}")),
             cause: None,
+            gone: None,
         };
         let red = |asks: &mut Asks, at_us: u64| {
             asks.look(at_us);
@@ -1737,6 +1740,7 @@ mod tests {
                     drawn: None,
                     id: None,
                     cause: None,
+                    gone: None,
                 };
                 assert!(asks.requests.take(glow, S, false));
             }
@@ -1817,6 +1821,7 @@ mod tests {
                 drawn: None,
                 id: None,
                 cause: None,
+                gone: None,
             };
             skills.publish_json(1, &request).unwrap();
         }
@@ -1860,6 +1865,7 @@ mod tests {
             drawn: None,
             id: Some(id.into()),
             cause: None,
+            gone: None,
         };
         for (request, unit) in [
             (asked("control:c_1", "c-1", "blue"), Some("pai-act.service")),

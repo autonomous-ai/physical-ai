@@ -215,21 +215,11 @@ pub fn who_call(
         return WhoCall::Answer(call, json!({"error":"not_understood"}));
     };
     let caller = call.caller.clone();
-    // The v2 frames keep their own check, the voice's alone; the eyes give
-    // them `disabled` since the trial was removed.
+    // Only the retired service could send v2 frames. Reject all such requests.
     if let Ok(request) = pai_msgs::required_face::decode_request(&line) {
         use crate::required_face::runtime::unavailable_request;
         use pai_msgs::required_face::Unavailable;
-        let voice =
-            pai_ipc::caller::is_unit_as(Some(&caller), Some(0), crate::who_callers::VOICE_UNIT);
-        let reply = unavailable_request(
-            &request,
-            if voice {
-                Unavailable::Disabled
-            } else {
-                Unavailable::Authority
-            },
-        );
+        let reply = unavailable_request(&request, Unavailable::Authority);
         let answer = pai_msgs::required_face::encode_reply(&reply)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -465,11 +455,15 @@ mod tests {
         let call = who.recv(WAIT).unwrap().unwrap();
         match who_call(
             call,
-            crate::who_callers::Uids::default(),
-            || false,
+            crate::who_callers::Uids {
+                pai: Some(0),
+                memory: None,
+            },
+            || true,
             &mut Refusals::default(),
         ) {
-            WhoCall::Ask(Some(Ask::Who), Some(Asker::Voice), call) => {
+            // The bridge is authorized above. It is deliberately unnamed for known waits.
+            WhoCall::Ask(Some(Ask::Who), None, call) => {
                 let answer =
                     identity_permitted(Some(known), permit.holds(), Duration::from_secs(3));
                 who.reply(call, Ok(answer)).unwrap();
@@ -487,8 +481,11 @@ mod tests {
             pai_msgs::known::WHO_SERVICE,
             pai_msgs::known::WHO_TYPE,
             "eyes",
-            crate::who_callers::ASKERS,
-            voice(),
+            &[pai_bus::Writer::new(crate::who_callers::KIT_UNIT, "root")],
+            Caller {
+                unit: Some(crate::who_callers::KIT_UNIT.into()),
+                ..voice()
+            },
         )
         .unwrap();
         let mut client = Client::new_private(
@@ -558,7 +555,7 @@ mod tests {
             memory: None,
         };
         let cases: Vec<(Caller, Value, &str)> = vec![
-            (voice(), json!({"who":true}), "ask"),
+            (voice(), json!({"who":true}), "authority"),
             // A person's own face is asked of `pai-act` (contract 0.202), no longer of the voice.
             (voice(), json!({"forget":"Ada"}), "authority"),
             (
@@ -586,9 +583,13 @@ mod tests {
                 json!({"tellable_check":["p-0123456789abcdef"]}),
                 "ask",
             ),
-            (voice(), json!({"known_subscribe":true}), "not_understood"),
             (
-                voice(),
+                caller("pai-skills.service", 0),
+                json!({"known_subscribe":true}),
+                "not_understood",
+            ),
+            (
+                caller("pai-cloud.service", 0),
                 json!({"remember":"x".repeat(1100)}),
                 "not_understood",
             ),
