@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """It said that it does something, and nothing came: what happened to its look back? No model.
 
-    python3 -B -I why_nothing_came.py [--missing light,start_skill,turn_skills] MISSED.jsonl RECORD...
+    python3 -B -I why_nothing_came.py [--missing light,start_skill,turn_skills] [--journal PAI-MIND.txt] MISSED.jsonl RECORD...
 
 MISSED: what `promised.py --out` or `--again` wrote. RECORD as there; it wants call/verdict, hearing/line, mind/decision, act/progress. It prints
 clocks, ids and codes, no word of anybody's.
@@ -13,10 +13,13 @@ line for the lamp comes, or when the voice lets the answer go. So for each:
   neither         nobody disturbed it: the question or the look itself brought nothing, called something that was refused, or took over 3 s
                   (`PROMISED_WITHIN`), which the look tells nobody, not even the journal
 
+With --journal, the text of `pai-mind`'s journal: beside each what the program itself wrote of it (`line …: the look back: …`, `… they count on the answer: …`, since 6a43322532:
+codes and names of our own functions, no word), and how all looks in it ended. A line it says nothing of got no answer in that build's journal.
+
 What it means, written before the run. If most were ended by a newer line, the next answer has to be told what was promised and isn't done, and
 whether it is (`held::Held::looks_back`) is the place to look. If most are `neither`, it is the look itself: its own text over tonight's shorter
 functions, and that is a count on the lamp's own model."""
-import argparse, collections, datetime, importlib.util, json, os
+import argparse, collections, datetime, importlib.util, json, os, re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("promised", os.path.join(HERE, "promised.py"))
@@ -40,9 +43,18 @@ def why(one, told):
     return "neither", f"told as over: {over}"
 
 
+def journal(text):
+    """Of each line, by its id: how its look back ended, and whether they count on the answer. The last of each counts."""
+    looks, counts = {}, {}
+    for line, what, how in re.findall(r"pai-mind: line (\S+): (the look back|they count on the answer): (.+)", text):
+        (looks if what == "the look back" else counts)[line] = how.strip()
+    return looks, counts
+
+
 def main():
     asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     asks.add_argument("--missing", default="")
+    asks.add_argument("--journal")
     asks.add_argument("missed")
     asks.add_argument("records", nargs="+")
     args = asks.parse_args()
@@ -51,13 +63,18 @@ def main():
     only = set(filter(None, args.missing.split(",")))
     some = [one for one in map(json.loads, open(args.missed, encoding="utf-8")) if one["missing"] not in ("none", "nothing", P.NO_WORD, *P.UNSEEN) and (not only or one["missing"] in only)]
     count = collections.Counter()
+    looks, counts = journal(open(args.journal, encoding="utf-8", errors="replace").read()) if args.journal else ({}, {})
     print("| time | missing | counts on it? | its look back | |\n|---|---|---|---|---|")
     for one in some:
         near = [row for row in told if one["at"] - 60_000 <= row[0] <= one["at"] + 60_000]
         kind, more = why(one, near)
         count[kind] += 1
-        print(f"| {datetime.datetime.fromtimestamp(one['at'] / 1000, P.ZONE).strftime('%d %H:%M:%S')} | {one['missing']} | {one.get('asked')} | {kind} | {more} |")
+        print(f"| {datetime.datetime.fromtimestamp(one['at'] / 1000, P.ZONE).strftime('%d %H:%M:%S')} | {one['missing']} | {one.get('asked')} | {kind} | {more}{' · the journal: look back ' + looks.get(one['line'], 'not named') + '; they count on it: ' + counts.get(one['line'], 'not named') if args.journal else ''} |")
     print("\n" + ", ".join(f"{kind} {n}" for kind, n in count.most_common()))
+    if args.journal:
+        # Names of functions are many: how it ended is what stands before them.
+        for name, some_ in (("how looks back ended", looks), ("whether they count on it", counts)):
+            print(f"\n{name}, {len(some_)} in the journal: " + (", ".join(f"{how} {n}" for how, n in collections.Counter(some_.values()).most_common(20)) or "none"))
 
 
 if __name__ == "__main__":
