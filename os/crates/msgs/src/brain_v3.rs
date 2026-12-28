@@ -911,6 +911,10 @@ pub struct HearingTurn {
     /// known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<bool>,
+    /// With `goes_on`: this voice wasn't there before whoever is owed an answer spoke. It began behind them, and is another's by
+    /// its sound (contract 0.531).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub began_after: bool,
 }
 
 impl HearingTurn {
@@ -942,6 +946,9 @@ impl HearingTurn {
         let goes_on = !matches!(self.state, TurnState::Pausing | TurnState::Ended);
         if goes_on && self.words == Some(false) {
             return invalid("nobody knows in the middle of a line that it has no words".into());
+        }
+        if self.began_after && self.state != TurnState::GoesOn {
+            return invalid("began_after is of a voice that goes on".into());
         }
         Ok(())
     }

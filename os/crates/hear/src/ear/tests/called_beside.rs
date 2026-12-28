@@ -745,7 +745,7 @@ fn another_voice_than_that_of_whoever_is_owed_an_answer_goes_on_beside_them() {
         with.room.hears(1_000, false);
         with.told_quietly(|line| line.r#final && line.line == paused.line)
     };
-    with.speaks(CALLER, 2_500);
+    with.speaks(CALLER, 1_500);
     let first = ends(&mut with);
     assert_eq!(first.sound.unwrap().voice, Some(u64::from(CALLER)));
 
@@ -763,6 +763,7 @@ fn another_voice_than_that_of_whoever_is_owed_an_answer_goes_on_beside_them() {
     thread::sleep(Duration::from_millis(100));
     answers(Some(&first.line));
     with.comes(TurnState::GoesOn);
+    assert!(with.turn().began_after, "not one that was there before");
     with.room.hears(2_000, false);
     with.comes(TurnState::Ended);
     with.told_quietly(|line| line.r#final && line.line == paused.line);
@@ -785,22 +786,63 @@ fn another_voice_than_that_of_whoever_is_owed_an_answer_goes_on_beside_them() {
     with.comes(TurnState::Speaking);
 }
 
+/// A television speaks, and the caller calls into the same line. Where nobody parts it, it has the television's number, and whoever
+/// goes on is the caller (hear-m2, 28 Dec): the answer waits for them.
+#[test]
+fn called_into_a_televisions_line_nobody_who_goes_on_is_another() {
+    let mut with = WithRadio::new("beside-tv");
+    knows_the_voices(&with.bus);
+    let declared = pai_msgs::VoiceNow::declaration();
+    let now = (with.bus).publisher_declared(pai_msgs::VoiceNow::TOPIC, &declared, "speak");
+    with.speaks(RADIO, 2_000);
+    with.calls(CALLER, 2_000);
+    with.room.hears(300, false);
+    let first = with.told_quietly(|line| line.r#final);
+    let answers = pai_msgs::VoiceNow {
+        answers: Some(first.line),
+        at_us: monotonic_us(),
+        owed: true,
+        silent: false,
+        heard: None,
+    };
+    now.unwrap().publish_json(monotonic_us(), &answers).unwrap();
+    with.speaks(CALLER, 3_000);
+    thread::sleep(Duration::from_millis(100));
+    with.room.hears(2_000, false);
+    thread::sleep(Duration::from_millis(300));
+    let mut told = 0;
+    while let Some(turn) = with.room.turns.recv(Duration::ZERO).unwrap() {
+        told += 1;
+        assert_ne!(
+            turn.parse::<HearingTurn>().unwrap().state,
+            TurnState::GoesOn
+        );
+    }
+    assert!(told > 0);
+}
+
 /// The caller goes on beside a radio, and the piece has the radio's number. That their voice may be in it is told, and it is them:
 /// the answer waits. The same where the radio spoke into the call, and where nobody has said who else is in it, until somebody does.
 #[test]
 fn a_caller_who_goes_on_beside_a_radio_is_not_taken_for_it() {
     for (name, called, then, another) in [
-        ("line", CALLER, BOTH, false),
-        ("call", BOTH, CALLER, false),
-        ("unsaid", CALLER, NOT_SAID, false),
-        ("later", NOT_SAID, CALLER, true),
-        ("alone", CALLER, RADIO, true),
+        ("line", (CALLER, 1_500, false), BOTH, false),
+        ("call", (BOTH, 1_500, false), CALLER, false),
+        ("unsaid", (CALLER, 1_500, false), NOT_SAID, false),
+        ("later", (NOT_SAID, 1_500, false), CALLER, true),
+        ("alone", (CALLER, 1_500, false), RADIO, true),
+        // Its number is only of who spoke first in it, unless they called the lamp with their first words.
+        ("long", (RADIO, 2_500, false), CALLER, false),
+        ("named", (CALLER, 2_500, true), RADIO, true),
     ] {
         let mut with = WithRadio::new(&format!("both-{name}"));
         knows_the_voices(&with.bus);
         let declared = pai_msgs::VoiceNow::declaration();
         let now = (with.bus).publisher_declared(pai_msgs::VoiceNow::TOPIC, &declared, "speak");
-        with.speaks(called, 2_500);
+        match called {
+            (voice, ms, true) => drop(with.calls(voice, ms)),
+            (voice, ms, false) => with.speaks(voice, ms),
+        }
         let paused = with.others_pause(Finished::Yes);
         with.room.hears(1_000, false);
         let first = with.told_quietly(|line| line.r#final && line.line == paused.line);
@@ -815,6 +857,9 @@ fn a_caller_who_goes_on_beside_a_radio_is_not_taken_for_it() {
         with.speaks(then, 3_000);
         if another {
             with.comes(TurnState::GoesOn);
+            // Nobody is asked whether they have finished: a second of silence ends it.
+            with.room.hears(1_000, false);
+            with.comes(TurnState::Ended);
             continue;
         }
         thread::sleep(Duration::from_millis(100));
@@ -934,7 +979,7 @@ fn one_sentence_of_another_ends_while_the_answer_sounds() {
         .unwrap();
     let declared = SpeakerPlayed::declaration();
     let played = (with.bus).publisher_declared(SpeakerPlayed::TOPIC, &declared, "test");
-    with.speaks(CALLER, 2_500);
+    with.speaks(CALLER, 1_500);
     let paused = with.others_pause(Finished::Yes);
     with.room.hears(1_000, false);
     let first = with.told_quietly(|line| line.r#final && line.line == paused.line);

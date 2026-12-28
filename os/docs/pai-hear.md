@@ -126,7 +126,9 @@ a call before this one counts for nothing.
 who only paused. Its voice is known after 1.8 s of it. Where it has another number than the line that is answered (`voice/now`), and neither
 may have the other's voice in it, too (`beside`, [contract 0.532](contract/0.532.md)), it is told as `goes_on` ([0.531](contract/0.531.md)): the answer needn't wait until a radio or the other lamp in the room is through. It is judged when it is over, as ever.
 Nothing is told where one of the two has no number, or where nobody has said who else is in it: a caller who goes on beside a television has
-its number. It is asked once a line, so one that somebody else begins and the caller goes on in is another's to its end. Once they call the lamp in it, once nobody is owed an answer, or once the voices are
+its number. The number is of who spoke first in a line, so the answered one counts as the caller's only if
+their call opened it or no more was said in it. The other is asked about once too: one that somebody else begins and the caller goes on in
+is another's to its end. `began_after` tells it from a radio that was there before: a yes waits for it, as a no may be in it. Once they call the lamp in it, once nobody is owed an answer, or once the voices are
 known better (`voices`), it is a line like any, and the answer waits for it again.
 
 **A voice that begins only after the call** is not there to be known as the name is heard. The words show it: at each pause

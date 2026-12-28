@@ -19,6 +19,17 @@ pub(super) struct Called {
     pub(super) began_us: u64,
 }
 
+impl Called {
+    /// Since when it can have been said: "Hey" comes before the name's first sign.
+    pub(super) fn may_begin_us(&self) -> u64 {
+        let first_us = match self.hearing {
+            0 => self.began_us,
+            first_us => first_us.min(self.began_us),
+        };
+        first_us.saturating_sub(NameHeard::SAID_BEFORE_US)
+    }
+}
+
 /// Whose voice called the lamp and whose speaks since, as passing numbers (`voices/whose`): that two are plainly another's
 /// is told to the mind beside the words, and decides nothing here.
 #[derive(Default)]
@@ -98,6 +109,11 @@ impl Ear {
             None => self.calls.push(Called { hearing, began_us }),
         }
         self.another = false;
+        if self.opened_by_a_call() {
+            // It was told after they had said more.
+            let open = self.lines.open();
+            self.more_said.retain(|line| Some(line.as_str()) != open);
+        }
         // Each call is cut out in its turn, the first one first.
         if self.called {
             return;

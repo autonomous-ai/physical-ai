@@ -15505,6 +15505,7 @@ impl Hearing {
                 since_us: clock::now_us(),
                 request: None,
                 words: None,
+                began_after: false,
             },
             false,
         ));
@@ -15784,6 +15785,7 @@ fn a_newer_line_is_one_still_open_or_just_ended_after_this_one() {
         since_us,
         request: None,
         words: None,
+        began_after: false,
     };
     let within = NEWER_LINE_WORDS_WITHIN.as_micros() as u64;
     let (heard, now) = (10_000_000, 12_000_000);
@@ -18651,6 +18653,7 @@ async fn a_mail_about_to_go_stays_when_somebody_says_no_dont() {
                 since_us: clock::now_us(),
                 request: None,
                 words,
+                began_after: false,
             })
         };
         let somebody = async {
@@ -27982,6 +27985,9 @@ const ANA: &str = "p-0123456789abcdef";
 /// A lamp that remembers: its pages, what it finds, and what it was asked to find.
 #[derive(Default)]
 struct Remembers {
+    /// The newest line of the voice's, and what the ears heard.
+    newer: Mutex<Option<pai_msgs::HearingTurn>>,
+    heard: Mutex<Vec<pai_msgs::HearingLine>>,
     owner: bool,
     private: bool,
     /// Whom its pages were read for.
@@ -28014,6 +28020,18 @@ struct Remembers {
 }
 
 impl Senses for Remembers {
+    fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
+        Some((self.newer.lock().unwrap().clone()?, false))
+    }
+    fn heard_line(&self, line: &str) -> Option<pai_msgs::HearingLine> {
+        let heard = self.heard.lock().unwrap();
+        heard.iter().find(|one| one.line == line).cloned()
+    }
+    fn heard_since(&self, since_us: u64) -> Vec<pai_msgs::HearingLine> {
+        let mut heard = self.heard.lock().unwrap().clone();
+        heard.retain(|one| one.start_us > since_us);
+        heard
+    }
     fn private_room(&self) -> bool {
         self.private
     }
@@ -30750,6 +30768,54 @@ async fn a_word_said_right_after_the_yes_keeps_everything() {
         }
         answered.await.unwrap();
         assert_eq!(stage.asked().is_empty(), newer, "{:?}", stage.asked());
+    }
+}
+
+/// "Yes." and, behind it, somebody else: "No, don't do that, …". By their voice they are another, so their line goes on beside the
+/// yes. They are heard to the end all the same, and nothing goes. A radio that was there before the yes is waited for no more.
+#[tokio::test]
+async fn anothers_long_no_behind_the_yes_is_heard_to_its_end() {
+    for (began_after, words, goes) in [
+        (true, "No, don't do that, I still need all of it.", false),
+        (true, "The kettle is on, by the way.", true),
+        (false, "", true),
+    ] {
+        let stage = Stage::default()
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})))
+            .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})));
+        let (mind, _, senses, stage) = remembering(yes_to_it().1, stage);
+        hear(&mind, from("7", "Forget everything about me")).await;
+        let turn = |state, began_after| pai_msgs::HearingTurn {
+            line: "world-line-3".into(),
+            state,
+            since_us: clock::now_us(),
+            request: None,
+            words: Some(true),
+            began_after,
+        };
+        *senses.newer.lock().unwrap() = Some(turn(pai_msgs::TurnState::GoesOn, began_after));
+        let yes = Line {
+            line: "l-2".into(),
+            ..from("7", "Yes.")
+        };
+        let start_us = yes.start_us + 1;
+        let answered = tokio::spawn({
+            let mind = mind.clone();
+            async move { hear(&mind, yes).await }
+        });
+        if began_after {
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            assert!(stage.asked().is_empty(), "they are still saying it");
+            let heard: pai_msgs::HearingLine = serde_json::from_value(json!({
+                "line": "world-line-3", "words": words, "final": true, "called": {"open": false},
+                "start_us": start_us,
+            }))
+            .unwrap();
+            senses.heard.lock().unwrap().push(heard);
+            *senses.newer.lock().unwrap() = None;
+        }
+        answered.await.unwrap();
+        assert_eq!(!stage.asked().is_empty(), goes, "{words}");
     }
 }
 
