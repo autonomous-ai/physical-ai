@@ -1,0 +1,21 @@
+joints for 59.0 min
+
+| who asked | moves an hour | of 5 cm or more | size, the middle | 9 of 10 under | fastest, the middle | 9 of 10 under | metres an hour | s an hour |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| thought | 80 | 78 | 13.6 cm | 20.5 | 23 cm/s | 33 | 113.9 | 2136 |
+| nobody told | 44 | 17 | 3.2 cm | 18.8 | 5 cm/s | 28 | 7.5 | 262 |
+| its answer | 2 | 2 | 15.8 cm | 15.8 | 25 cm/s | 25 | 1.7 | 36 |
+| a reflex | 3 | 1 | 2.8 cm | 9.7 | 4 cm/s | 13 | 0.3 | 13 |
+| not known | 1 | 1 | 11.4 cm | 11.4 | 4 cm/s | 4 | 0.1 | 5 |
+
+| where people were | minutes | still ones | unasked of 5 cm or more, an hour |
+|---|---:|---:|---:|
+| with it | 5 | 0 (0 of 100) | 96 |
+| in the room | 54 | 1 (2 of 100) | 97 |
+
+- **Unasked, an hour:** 5 cm or more 98 (bar 12, missed) · 15 cm or more 42 (bar 2, missed) · faster than 30 cm/s 21 (bar 4, missed) · metres 122 (bar 3, missed)
+- **The breath between them:** 0.5 cm within 6 s in the middle, 9 of 10 under 1.6. *No move is counted for it.*
+- **The nod:** its goal stood still for 14.8 of 59.0 min, the longest 211 s
+- **Nobody told, 5 cm or more:** 17, and how long after the last act had ended: 1 s, 1 s, 1 s, 1 s, 1 s, 1 s, 2 s, 2 s, 2 s, 2 s, 2 s, 5 s, 6 s, 7 s, 21 s, 27 s, 33 s
+- **Which, the longest way first:** act.scanning by thought: 24, 15 cm, 22 cm/s · act.lean by thought: 11, 15 cm, 30 cm/s · act.curious by thought: 10, 13 cm, 26 cm/s · no name by nobody told: 43, 3 cm, 5 cm/s · move, one of somebody's own by thought: 18, 13 cm, 22 cm/s · act.listening by thought: 11, 8 cm, 14 cm/s · act.happy_wiggle by thought: 2, 17 cm, 29 cm/s · act.stretching by thought: 2, 17 cm, 29 cm/s · act.tilt by thought: 1, 8 cm, 22 cm/s · move.called by a reflex: 3, 3 cm, 4 cm/s · move, one of somebody's own by not known: 1, 11 cm, 4 cm/s
+- **The ten largest:** 15:23:41 act.scanning by thought, 25 cm, 31 cm/s · 15:27:33 act.scanning by thought, 25 cm, 30 cm/s · 15:14:38 act.listening by thought, 24 cm, 41 cm/s · 15:47:55 act.lean by thought, 24 cm, 35 cm/s · 15:56:19 act.lean by thought, 23 cm, 30 cm/s · 15:40:12 no name by nobody told, 22 cm, 32 cm/s · 15:51:22 no name by nobody told, 22 cm, 28 cm/s · 15:00:40 act.scanning by thought, 22 cm, 32 cm/s · 15:45:17 no name by nobody told, 21 cm, 33 cm/s · 15:09:06 act.scanning by thought, 21 cm, 29 cm/s
