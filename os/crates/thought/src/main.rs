@@ -1624,7 +1624,9 @@ fn run(args: Args) -> Result<(), String> {
                 let kept = match describer.taken() {
                     Some(Ended::Written { at_ms, text, new }) => {
                         // Told in the next step, and never a change that starts one: the lamp's own look brought it.
-                        fresh.looked.extend(new.map(|new| (new.at_us, new.told())));
+                        if let Some(new) = new {
+                            fresh.saw(&new);
+                        }
                         seen.add(at_ms, mood, &text).map(drop)
                     }
                     Some(Ended::Same { of_ms, at_ms }) => seen.still(of_ms, at_ms),

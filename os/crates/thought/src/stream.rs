@@ -738,7 +738,7 @@ pub struct Fresh {
     /// What its second look found new in a place, and when that picture was taken
     /// ([`crate::describe::New`]): told while there is room, never a change and no news from the room.
     pub looked: Vec<(u64, String)>,
-    /// Something is new that it may want to do something about ([`crate::weigh::is_new`]), beside what it looked up or saw.
+    /// Something is new that it may want to do something about ([`crate::weigh::is_new`]), beside what it looked up.
     pub new: bool,
     /// The talks of its own that weren't said as others were talking, by their asks ([`Stream::kept_for_room`]).
     pub no_room: Vec<String>,
@@ -756,6 +756,13 @@ pub struct Fresh {
 }
 
 impl Fresh {
+    /// Takes what its second look found different. A thing that came, left or lies somewhere else may be a reason to do something. How
+    /// somebody sits now is told as well and is none: that they came or left, or what they were seen to do, comes from the world.
+    pub fn saw(&mut self, new: &crate::describe::New) {
+        self.new |= new.thing.is_some();
+        self.looked.push((new.at_us, new.told()));
+    }
+
     /// Takes `pai-call`'s word on a line: a call at once, a "not called" only once it is settled.
     /// An early one is no no: the stream itself may still take that line as for the lamp. That a line's second
     /// reading was had (contract 0.265) is nothing new about it, unless the better words say that it was for somebody else after all:
@@ -4935,15 +4942,14 @@ impl Stream {
             }
             own
         });
-        // A line for it, what it looked up, what its eyes tell as different there, a routine that is due now, what somebody was seen to
+        // A line for it, what it looked up, a routine that is due now, what somebody was seen to
         // do, and a voice where nobody is. That nobody is there says no more than that nobody is at the lamp: it was so for two thirds of a day in an office, in a
         // room full of voices (Quiet on #13038, 28 Dec). In a talk that goes on a sentence is nothing new.
         let called = fresh.called.iter().any(|(_, called)| called.open);
         let due = view.due.iter().any(|due| !self.due_before.contains(due));
-        let seen = !fresh.looked.is_empty() || !fresh.found.is_empty();
         let nobody = (self.alone || view.nobody_here) && view.world["room"] != "busy";
         let deed = self.deeds.came(&view.now, &view.world);
-        if fresh.new || called || due || seen || deed || fresh.worded && nobody {
+        if fresh.new || called || due || !fresh.found.is_empty() || deed || fresh.worded && nobody {
             self.weigh.comes();
         }
         self.due_before.clone_from(&view.due);

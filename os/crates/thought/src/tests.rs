@@ -10694,9 +10694,15 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
         nobody_here: true,
         ..awake()
     };
-    let saw = Fresh {
-        looked: vec![(1, "you looked where the cup is: different there now".into())],
-        ..Fresh::default()
+    let looked = |thing: Option<&str>, they: Option<&str>| {
+        let mut fresh = Fresh::default();
+        fresh.saw(&crate::describe::New {
+            thing: thing.map(str::to_owned),
+            they: they.map(str::to_owned),
+            at_us: 1,
+            within_us: 1,
+        });
+        fresh
     };
     let moved = Fresh {
         did: vec![crate::stream::Did {
@@ -10720,7 +10726,13 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
         ..nobody()
     };
     for (what, fresh, view, asked) in [
-        ("saw", saw, awake(), true),
+        ("a cup came", looked(Some("a cup"), None), awake(), true),
+        (
+            "somebody sits another way",
+            looked(None, Some("they lean back")),
+            awake(),
+            false,
+        ),
         ("due", Fresh::default(), due, true),
         ("its own doing", moved, awake(), false),
         ("a voice where nobody is", says(), nobody(), true),

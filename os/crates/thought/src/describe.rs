@@ -4,7 +4,7 @@
 //! shown beside the new one, each with its age (contract 0.123). It is never given its old words: a
 //! mistake in them would be read as something seen. What it writes is kept for the day by
 //! [`crate::seen::SeenDay`].
-use crate::record::labelled;
+use crate::record::{empty, labelled};
 use crate::stream::{Call, Frame, Who, ago, for_how_long, quoted, with_pictures};
 use pai_mind::model::{Ask, Model};
 use pai_msgs::head_settle::Pose;
@@ -59,10 +59,14 @@ pub(crate) fn same_place(one: Option<Pose>, other: Option<Pose>) -> bool {
 }
 
 /// What is different in one place, in the model's own words, and how long ago it had last looked there and found nothing else. The whole description says
-/// it among everything that was there before, and the day alone has that.
+/// it among everything that was there before, and the day alone has that. A thing apart from somebody: in an office four in five of these said only
+/// how a colleague sat now, and each asked the thinking what it wants to do (28 Dec, #13080).
 #[derive(Clone, PartialEq, Eq)]
 pub struct New {
-    pub what: String,
+    /// Which thing came, left or lies somewhere else.
+    pub thing: Option<String>,
+    /// What is different about somebody who is there.
+    pub they: Option<String>,
     /// When the newer picture was taken.
     pub at_us: u64,
     /// Since it last looked there, also where that look found nothing new: longer ago it wasn't.
@@ -73,10 +77,13 @@ impl New {
     /// As the stream is told it, once, as something that happened: also what left is different. How long lay between the
     /// two looks stays true however long it is told.
     pub fn told(&self) -> String {
+        let what: Vec<&str> = (self.thing.iter().chain(&self.they))
+            .map(String::as_str)
+            .collect();
         format!(
             "you looked where you had looked {} before, and this is different there now: \"{}\"",
             for_how_long(self.within_us),
-            quoted(&self.what)
+            quoted(&what.join("; "))
         )
     }
 }
@@ -89,7 +96,7 @@ impl std::fmt::Debug for Ended {
                 f,
                 "Written({} bytes at {at_ms}, {} new)",
                 text.len(),
-                new.as_ref().map_or(0, |new| new.what.len())
+                new.as_ref().map_or(0, |new| new.told().len())
             ),
             Self::Same { at_ms, .. } => write!(f, "Same(at {at_ms})"),
             Self::Failed(why) => write!(f, "Failed({why})"),
@@ -119,10 +126,11 @@ pub struct Said {
     /// Absent when it said neither yes nor no.
     pub changed: Option<bool>,
     pub new: Option<String>,
+    pub they: Option<String>,
     pub seen: Option<String>,
 }
 
-/// Reads the `changed:`, `new:` and `seen:` lines that end the answer, as the stream's own records are
+/// Reads the `changed:`, `new:`, `they:` and `seen:` lines that end the answer, as the stream's own records are
 /// read ([`labelled`]). What stands before them is the model's working, a `seen:` in it too; with
 /// anything after them the answer has no such end, and nothing of it is read.
 pub fn read(answer: &str) -> Said {
@@ -136,6 +144,9 @@ pub fn read(answer: &str) -> Said {
             Some((label, rest)) if label == "new" && said.new.is_none() => {
                 said.new = Some(rest.to_owned());
             }
+            Some((label, rest)) if label == "they" && said.they.is_none() => {
+                said.they = Some(rest.to_owned());
+            }
             Some((label, rest)) if label == "changed" && said.changed.is_none() => {
                 let word = rest.trim_matches(|c: char| !c.is_alphanumeric());
                 said.changed = match word {
@@ -148,7 +159,8 @@ pub fn read(answer: &str) -> Said {
         }
     }
     said.seen = said.seen.filter(|seen| !seen.is_empty());
-    said.new = said.new.filter(|new| !new.is_empty());
+    said.new = said.new.filter(|new| !empty(new));
+    said.they = said.they.filter(|they| !empty(they));
     said
 }
 
@@ -308,6 +320,7 @@ impl Describer {
                 Ok(Said {
                     seen: Some(text),
                     new,
+                    they,
                     ..
                 }),
                 _,
@@ -329,11 +342,14 @@ impl Describer {
                 Ended::Written {
                     at_ms,
                     text,
-                    new: new.zip(beside).map(|(what, beside)| New {
-                        what,
-                        at_us,
-                        within_us: beside.within_us,
-                    }),
+                    new: beside
+                        .filter(|_| new.is_some() || they.is_some())
+                        .map(|beside| New {
+                            thing: new,
+                            they,
+                            at_us,
+                            within_us: beside.within_us,
+                        }),
                 }
             }
             (Ok(_), _) => Ended::Failed("no line that says what is seen".to_owned()),
@@ -444,7 +460,7 @@ mod tests {
             "new: a notebook\nseen: A notebook.",
             "changed: yes\nnew: a \"red\" box, left of the notebook\nseen: A notebook, a mug and a red box.",
             "changed: no\nnew: a box\nseen:",
-            "changed: yes\nnew:\nseen: A notebook.",
+            "changed: yes\nnew:\nthey: nothing\nseen: A notebook.",
         ]);
         assert!(describer.show(&frame(0, 1), 0, 1));
         assert_eq!(ended(&mut describer).await, written(1, "A notebook."));
@@ -464,6 +480,42 @@ mod tests {
         );
         assert!(describer.show(&frame(25 * 60 * S, 4), 25 * 60 * S, 4));
         assert_eq!(ended(&mut describer).await, written(4, "A notebook."));
+    }
+
+    /// A thing and somebody are told together and kept apart: only a thing is a reason to do something.
+    #[tokio::test]
+    async fn a_thing_that_came_is_new_and_how_somebody_sits_is_only_told() {
+        let (_model, mut describer) = describer(&[
+            "seen: Somebody at a desk.",
+            "changed: yes\nnew: none\nthey: leaning back now\nseen: Somebody leans back.",
+            "changed: yes\nnew: a cup beside the keyboard\nthey: holding a pen\nseen: A cup.",
+        ]);
+        let mut all = Vec::new();
+        for n in 0..3 {
+            let at_us = n * 60 * S;
+            assert!(describer.show(&frame(at_us, n as u8), at_us, n));
+            let Ended::Written { new, .. } = ended(&mut describer).await else {
+                panic!("not written");
+            };
+            let mut fresh = crate::stream::Fresh::default();
+            if let Some(new) = &new {
+                fresh.saw(new);
+            }
+            all.push((fresh.new, fresh.looked.pop().map(|(_, told)| told)));
+        }
+        let told = |what| {
+            Some(format!(
+                "you looked where you had looked 1 min before, and this is different there now: \"{what}\""
+            ))
+        };
+        assert_eq!(
+            all,
+            [
+                (false, None),
+                (false, told("leaning back now")),
+                (true, told("a cup beside the keyboard; holding a pen")),
+            ]
+        );
     }
 
     /// Since when it is there: since it last looked, also where that look found nothing new and wrote nothing down.
@@ -650,8 +702,8 @@ mod tests {
     fn only_the_labelled_lines_are_read() {
         let said = |changed, seen: Option<&str>| Said {
             changed,
-            new: None,
             seen: seen.map(str::to_owned),
+            ..Said::default()
         };
         for (answer, want) in [
             (
