@@ -3394,6 +3394,30 @@ fn words_that_nobody_said_make_no_room_busy() {
     say(&mut run, "n-c", talk + 60 * S, "nobody");
     assert_eq!(room(&mut run, talk + 65 * S), Room::Busy);
     assert_eq!(room(&mut run, talk + 66 * S), Room::Quiet);
+    // One of them turns to the lamp, and a beep taken for a call as well is taken back: the minute runs from the true call.
+    let again = talk + 200 * S;
+    say(&mut run, "p-3", again, "person");
+    say(&mut run, "p-4", again + 5 * S, "person");
+    assert_eq!(room(&mut run, again + 6 * S), Room::Busy);
+    let call = |run: &mut Replay, id: &str, at: u64| {
+        let line = json!({"line": id, "final": true, "called": {"open": false}, "start_us": at,
+            "words": "okay", "opened": "person"});
+        run.feed(Input::HearingLine, "voice", at, line);
+        run.feed(
+            Input::Verdict,
+            "mind",
+            at + S,
+            verdict(id, true, true, at + S),
+        );
+    };
+    call(&mut run, "c-1", again + 30 * S);
+    call(&mut run, "n-d", again + 40 * S);
+    let mut back = verdict("n-d", false, true, again + 42 * S);
+    back["said_to"] = "nobody".into();
+    back["again"] = "had".into();
+    run.feed(Input::Verdict, "mind", again + 42 * S, back);
+    assert_eq!(room(&mut run, again + 90 * S), Room::Busy);
+    assert_eq!(room(&mut run, again + 91 * S), Room::Quiet);
 }
 
 #[test]

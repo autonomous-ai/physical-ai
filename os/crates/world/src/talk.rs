@@ -47,9 +47,10 @@ impl Talk {
         }
     }
 
-    /// One that had counted as for the lamp was said by nobody: it is as if it had never come.
-    pub fn nobodys(&mut self) {
-        self.called_us = None;
+    /// One that had counted as for the lamp was said by nobody. `still` are those that were for it and still are: the first of them since the
+    /// last talk counts, as if the other had never come.
+    pub fn nobodys(&mut self, still: impl Iterator<Item = u64>) {
+        self.called_us = still.filter(|at| Some(*at) > self.last_us).min();
     }
 
     pub fn room(&mut self, now_us: u64) -> Room {

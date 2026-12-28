@@ -338,12 +338,12 @@ impl World {
             self.signals.verdict(verdict);
         }
         if said::nobodys(verdict) {
-            self.talk.nobodys();
+            self.talk.nobodys(self.to_it.iter().map(|(_, at)| *at));
         } else {
             let over = verdict.over.contains(&OverWhat::Words);
             self.talk.for_somebody_else(at_us, over);
         }
-        if let Some(later_us) = later_us {
+        if let Some(later_us) = later_us.filter(|_| !said::nobodys(verdict)) {
             self.talk.for_the_lamp(later_us);
         }
     }
