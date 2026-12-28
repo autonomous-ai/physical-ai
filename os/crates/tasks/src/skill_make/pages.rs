@@ -27,12 +27,17 @@ impl From {
     }
 }
 
+/// Who a caller is to the pages, as the kernel names it.
+type Author = Box<dyn Fn(Option<&pai_ipc::caller::Caller>) -> Option<From> + Send + Sync>;
+
 pub(super) struct Book {
     recent: Mutex<std::collections::VecDeque<(From, Value)>>,
     helper: PathBuf,
     finished: Option<std::sync::mpsc::SyncSender<Update>>,
     /// The app's page builds, beside its skill pages ([`super::builds`]).
     builds: super::builds::Builds,
+    /// Who a caller is to the pages: [`From::of`], as the kernel names it.
+    pub(super) author: Author,
 }
 
 impl Default for Book {
@@ -42,6 +47,7 @@ impl Default for Book {
             helper: MANAGE.into(),
             finished: None,
             builds: Default::default(),
+            author: Box::new(From::of),
         }
     }
 }

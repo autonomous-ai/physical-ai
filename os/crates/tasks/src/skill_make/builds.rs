@@ -26,7 +26,7 @@
 use super::*;
 use std::collections::VecDeque;
 use std::io::Read;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 /// The owner's switch, in pai-tasks' own folder beside the app's default
@@ -57,10 +57,13 @@ pub const OFF: &str = "off";
 pub const BUSY: &str = "busy";
 pub const NOT_READY: &str = "not_ready";
 pub const BAD_REQUEST: &str = "bad_request";
-/// Hermes isn't the lamp's agent, or the lamp's agent can't be read now.
+/// The lamp's agent isn't known to be Hermes: another agent, or none
+/// known yet (Harness not set up, or no lamp target right after boot).
 pub const NO_AGENT: &str = "no_agent";
 /// Hermes is the lamp's agent, and its namespace runner isn't ready
-/// ([`Runner::ready`]: no make-home lines yet, or not held off as asked).
+/// ([`Runner::ready`]: its make-home lines missing, or not held off as
+/// asked). A Hermes whose model doesn't answer still reads ready: its
+/// builds end [`RUN_FAILED`].
 pub const AGENT_NOT_READY: &str = "agent_not_ready";
 pub const UNSAVED: &str = "unsaved";
 pub const TOO_LARGE: &str = "too_large";
@@ -150,6 +153,10 @@ pub(crate) struct Builds {
     /// The owner's switch's file ([`SWITCH_FILE`] in the tasks folder);
     /// none, never on.
     switch: Option<PathBuf>,
+    /// Held across a switch's check and write: one at a time, so the last
+    /// asked is the one kept, and two never share the one name
+    /// `write_atomically` writes beside the file.
+    switching: Mutex<()>,
     within: Duration,
     kept_for: Duration,
 }
@@ -161,18 +168,56 @@ impl Default for Builds {
 }
 
 impl MakeHandOvers {
-    /// Whether a page can be built now: Hermes is the lamp's agent (by the
-    /// one run path's pick, as a typed skill's make reads it, its direct
-    /// session or not), and its namespace runner is ready. A build always
-    /// runs in that namespace, never in the agent's kept session.
+    /// Whether a page can be built now: the lamp's own agent is known to
+    /// be Hermes ([`MakeGateway::agent`]) and the one run path's pick says
+    /// so too, as a typed skill's make reads it (its direct session or
+    /// not), and its namespace runner is ready. An agent not known yet is
+    /// [`NO_AGENT`]: the pick falls back to the lamp's Hermes then,
+    /// whatever the agent is, as the voice's make guards with the engine
+    /// it is told. A build always runs in that namespace, never in the
+    /// agent's kept session.
     pub(crate) fn build_ready(&self) -> Result<(), &'static str> {
-        if let Some(gateway) = self.one_path.as_deref() {
-            match (gateway.pick)() {
-                Ok(MakeAgent::Hermes | MakeAgent::Gateway(crate::harness::EngineKind::Hermes)) => {}
-                Ok(MakeAgent::Gateway(_)) | Err(_) => return Err(NO_AGENT),
-            }
+        use crate::harness::EngineKind;
+        let Some(gateway) = self.one_path.as_deref() else {
+            return Err(NO_AGENT);
+        };
+        if (gateway.agent)() != Some(EngineKind::Hermes) {
+            return Err(NO_AGENT);
+        }
+        match (gateway.pick)() {
+            Ok(MakeAgent::Hermes | MakeAgent::Gateway(EngineKind::Hermes)) => {}
+            Ok(MakeAgent::Gateway(_)) | Err(_) => return Err(NO_AGENT),
         }
         self.runner.ready().map_err(|_| AGENT_NOT_READY)
+    }
+}
+
+/// A build's outcome, kept as it ends: its own, or a failed run if it
+/// ended in a panic, so none is `making` for ever.
+struct Ending<'a> {
+    builds: &'a Builds,
+    id: &'a str,
+    told: Option<Value>,
+}
+
+impl Drop for Ending<'_> {
+    fn drop(&mut self) {
+        let told = self.told.take().unwrap_or_else(|| {
+            eprintln!(
+                "[pai-tasks] build: request_id={} failed {RUN_FAILED}: it ended in a panic",
+                self.id
+            );
+            json!({"request_id": self.id, "state": "failed", "why": RUN_FAILED})
+        });
+        if let Some(kept) = self
+            .builds
+            .recent()
+            .iter_mut()
+            .find(|kept| kept.id == self.id)
+        {
+            kept.at = Instant::now();
+            kept.told = told;
+        }
     }
 }
 
@@ -182,6 +227,7 @@ impl Builds {
         Self {
             recent: Default::default(),
             switch,
+            switching: Mutex::new(()),
             within: MOST_WITHIN,
             kept_for: KEPT_FOR,
         }
@@ -205,8 +251,26 @@ impl Builds {
         }
     }
 
-    /// The owner's switch: on only while a build could be made now.
+    /// The kept outcomes. Nothing is asked while they are held; a panic
+    /// that held them anyway leaves them as they were, never poisoned.
+    fn recent(&self) -> MutexGuard<'_, VecDeque<Kept>> {
+        self.recent.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether a build of `id` is kept, past ones let go first.
+    fn knows(&self, id: &str) -> bool {
+        let mut recent = self.recent();
+        self.forget_old(&mut recent);
+        recent.iter().any(|kept| kept.id == id)
+    }
+
+    /// The owner's switch: on only while a build could be made now. One at
+    /// a time ([`Self::switching`]), its check and its write together.
     fn set(&self, maker: &MakeHandOvers, on: bool) -> Value {
+        let _one = self
+            .switching
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if on && let Err(why) = maker.build_ready() {
             return refused(why);
         }
@@ -234,7 +298,7 @@ impl Builds {
     }
 
     fn made(&self, id: &str) -> Value {
-        let mut recent = self.recent.lock().unwrap();
+        let mut recent = self.recent();
         self.forget_old(&mut recent);
         recent.iter().find(|kept| kept.id == id).map_or_else(
             || json!({"request_id": id, "state": "unknown"}),
@@ -269,13 +333,11 @@ impl Builds {
         reply: &dyn Fn(Value),
     ) {
         let making = json!({"request_id": id, "state": "making"});
-        let mut recent = self.recent.lock().unwrap();
-        self.forget_old(&mut recent);
         // The same request again starts nothing; `build_made` tells it.
-        if recent.iter().any(|kept| kept.id == id) {
-            drop(recent);
+        if self.knows(id) {
             return reply(making);
         }
+        // Asked with nothing held.
         let not = if !self.on() {
             Some(OFF)
         } else if maker.build_ready().is_err() {
@@ -286,17 +348,32 @@ impl Builds {
             None
         };
         if let Some(why) = not {
-            drop(recent);
             return reply(refused(why));
         }
         let place = Place(busy);
-        recent.push_front(Kept {
-            id: id.to_owned(),
-            at: Instant::now(),
-            told: making.clone(),
-        });
-        recent.truncate(KEPT);
-        drop(recent);
+        {
+            let mut recent = self.recent();
+            self.forget_old(&mut recent);
+            // Only the place's holder adds one: this one, asked again and
+            // kept while the place was being taken, starts nothing.
+            if recent.iter().any(|kept| kept.id == id) {
+                drop(recent);
+                drop(place);
+                return reply(making);
+            }
+            recent.push_front(Kept {
+                id: id.to_owned(),
+                at: Instant::now(),
+                told: making.clone(),
+            });
+            recent.truncate(KEPT);
+        }
+        // Kept however the build ends, before the place is let go.
+        let mut ending = Ending {
+            builds: self,
+            id,
+            told: None,
+        };
         reply(making);
         let began = Instant::now();
         let mut told = self.build(maker, ask);
@@ -314,16 +391,8 @@ impl Builds {
             ),
             began.elapsed().as_secs()
         );
-        if let Some(kept) = self
-            .recent
-            .lock()
-            .unwrap()
-            .iter_mut()
-            .find(|kept| kept.id == id)
-        {
-            kept.at = Instant::now();
-            kept.told = told;
-        }
+        ending.told = Some(told);
+        drop(ending);
         drop(place);
     }
 
@@ -445,6 +514,8 @@ mod tests {
         /// Held this long first, past a short deadline.
         holds: Duration,
         ready: Result<(), String>,
+        /// The deadline the run was given.
+        given: Arc<Mutex<Option<Duration>>>,
     }
 
     impl Default for Writes {
@@ -455,6 +526,7 @@ mod tests {
                 ran: Ok(0),
                 holds: Duration::ZERO,
                 ready: Ok(()),
+                given: Default::default(),
             }
         }
     }
@@ -472,6 +544,7 @@ mod tests {
             );
             assert!(run.prompt.contains("page/index.html"), "{}", run.prompt);
             assert!(folder.join(PAGE_FOLDER).is_dir());
+            *self.given.lock().unwrap() = Some(run.deadline);
             std::thread::sleep(self.holds);
             if let Some(page) = &self.page {
                 std::fs::write(folder.join(PAGE_FOLDER).join(PAGE_FILE), page).unwrap();
@@ -491,10 +564,34 @@ mod tests {
         }
     }
 
+    /// The lamp's Hermes, known as its agent and picked.
+    fn on_hermes() -> Option<Result<MakeAgent, String>> {
+        Some(Ok(MakeAgent::Hermes))
+    }
+
+    /// With `agent` picked, the lamp's agent known as the pick says it (a
+    /// pick refused, Codex); none, no one run path.
     fn maker(
         work: &Path,
-        runner: Writes,
+        runner: impl Runner + Send + Sync + 'static,
         agent: Option<Result<MakeAgent, String>>,
+    ) -> MakeHandOvers {
+        use crate::harness::EngineKind;
+        let known = match &agent {
+            Some(Ok(MakeAgent::Hermes)) => Some(EngineKind::Hermes),
+            Some(Ok(MakeAgent::Gateway(engine))) => Some(*engine),
+            Some(Err(_)) => Some(EngineKind::Codex),
+            None => None,
+        };
+        knowing(work, runner, agent, known)
+    }
+
+    /// [`maker`], the lamp's own agent known as `known` (none: not yet).
+    fn knowing(
+        work: &Path,
+        runner: impl Runner + Send + Sync + 'static,
+        agent: Option<Result<MakeAgent, String>>,
+        known: Option<crate::harness::EngineKind>,
     ) -> MakeHandOvers {
         MakeHandOvers {
             socket: work.join("make.sock"),
@@ -504,6 +601,7 @@ mod tests {
                 Arc::new(MakeGateway {
                     pick: Box::new(move || agent.clone()),
                     turn: Arc::new(NoTurn),
+                    agent: Box::new(move || known),
                 })
             }),
             caller: |_| false,
@@ -514,16 +612,23 @@ mod tests {
     fn call(builds: &Builds, maker: &MakeHandOvers, busy: &AtomicBool, line: &Value) -> Value {
         let ask = asked(line).expect("a build line");
         let (mut client, server) = UnixStream::pair().unwrap();
-        // Read as it is written: a page is more than the socket holds.
+        // Read as it is written: a page is more than the socket holds. A
+        // panic in the build still closes its end, then goes on.
         let text = std::thread::scope(|scope| {
             let read = scope.spawn(move || {
                 let mut text = String::new();
                 client.read_to_string(&mut text).unwrap();
                 text
             });
-            builds.serve(maker, ask, &server, busy);
+            let served = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                builds.serve(maker, ask, &server, busy)
+            }));
             drop(server);
-            read.join().unwrap()
+            let text = read.join().unwrap();
+            if let Err(panic) = served {
+                std::panic::resume_unwind(panic);
+            }
+            text
         });
         serde_json::from_str(text.trim()).unwrap()
     }
@@ -604,13 +709,16 @@ mod tests {
     #[test]
     fn a_page_is_built_read_back_and_kept_by_its_id() {
         let dir = tempfile::tempdir_in("/tmp").unwrap();
-        let maker = maker(dir.path(), Writes::default(), Some(Ok(MakeAgent::Hermes)));
+        let writes = Writes::default();
+        let given = writes.given.clone();
+        let maker = maker(dir.path(), writes, on_hermes());
         let busy = AtomicBool::new(false);
         let builds = switched_on(dir.path());
         assert_eq!(
             call(&builds, &maker, &busy, &make("first-001")),
             json!({"request_id": "first-001", "state": "making"})
         );
+        assert_eq!(*given.lock().unwrap(), Some(MOST_WITHIN), "ten minutes");
         assert!(!busy.load(Ordering::Acquire), "its place let go once done");
         assert_eq!(
             call(&builds, &maker, &busy, &made("first-001")),
@@ -668,31 +776,36 @@ mod tests {
     #[test]
     fn a_build_past_its_time_fails_and_an_outcome_is_unknown_once_old() {
         let dir = tempfile::tempdir_in("/tmp").unwrap();
-        let slow = maker(
-            dir.path(),
-            Writes {
-                holds: Duration::from_millis(60),
-                ran: Err("the run was ended at its deadline, 0 s".into()),
-                ..Default::default()
-            },
-            None,
-        );
+        let writes = Writes {
+            holds: Duration::from_millis(60),
+            ran: Err("the run was ended at its deadline, 0 s".into()),
+            ..Default::default()
+        };
+        let given = writes.given.clone();
+        let slow = maker(dir.path(), writes, on_hermes());
         let busy = AtomicBool::new(false);
         let mut builds = switched_on(dir.path());
         assert_eq!(builds.within, Duration::from_secs(600), "ten minutes");
         builds.within = Duration::from_millis(30);
         call(&builds, &slow, &busy, &make("slow-0001"));
         assert_eq!(
+            *given.lock().unwrap(),
+            Some(Duration::from_millis(30)),
+            "the run is given the build's own bound"
+        );
+        assert_eq!(
             call(&builds, &slow, &busy, &made("slow-0001")),
             json!({"request_id": "slow-0001", "state": "failed", "why": TIMEOUT})
         );
+        // A run that fails within its bound, however slow the machine.
+        builds.within = MOST_WITHIN;
         let failing = maker(
             dir.path(),
             Writes {
                 ran: Err("the lamp's Hermes ended with status 1".into()),
                 ..Default::default()
             },
-            None,
+            on_hermes(),
         );
         call(&builds, &failing, &busy, &make("fail-0001"));
         assert_eq!(
@@ -712,7 +825,7 @@ mod tests {
     #[test]
     fn only_the_newest_eight_are_kept() {
         let dir = tempfile::tempdir_in("/tmp").unwrap();
-        let maker = maker(dir.path(), Writes::default(), None);
+        let maker = maker(dir.path(), Writes::default(), on_hermes());
         let busy = AtomicBool::new(false);
         let builds = switched_on(dir.path());
         for n in 0..=KEPT {
@@ -754,7 +867,7 @@ mod tests {
                 note: None,
                 ..Default::default()
             };
-            let maker = maker(dir.path(), writes, None);
+            let maker = maker(dir.path(), writes, on_hermes());
             let id = format!("read-{n:04}");
             call(&builds, &maker, &busy, &make(&id));
             let told = call(&builds, &maker, &busy, &made(&id));
@@ -789,10 +902,7 @@ mod tests {
             }
         }
         for (n, folder) in [false, true].into_iter().enumerate() {
-            let maker = MakeHandOvers {
-                runner: Arc::new(Links(folder)),
-                ..maker(dir.path(), Writes::default(), None)
-            };
+            let maker = maker(dir.path(), Links(folder), on_hermes());
             let id = format!("link-{n:04}");
             call(&builds, &maker, &busy, &make(&id));
             assert_eq!(
@@ -852,6 +962,195 @@ mod tests {
         );
     }
 
+    /// A build that panics is a failed run, never `making` for ever, its
+    /// place and folder let go; a panic while the outcomes were held
+    /// poisons nothing.
+    #[test]
+    fn a_build_that_panics_is_failed_and_lets_its_place_go() {
+        struct Panics;
+        impl Runner for Panics {
+            fn run(&self, _: &SkillRun, _: &dyn Fn()) -> Result<u64, String> {
+                panic!("the agent's run panicked")
+            }
+        }
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let panics = maker(dir.path(), Panics, on_hermes());
+        let busy = AtomicBool::new(false);
+        let builds = switched_on(dir.path());
+        let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            call(&builds, &panics, &busy, &make("panic-001"))
+        }));
+        assert!(ended.is_err());
+        assert!(!busy.load(Ordering::Acquire), "its place let go");
+        assert_eq!(
+            call(&builds, &panics, &busy, &made("panic-001")),
+            json!({"request_id": "panic-001", "state": "failed", "why": RUN_FAILED})
+        );
+        assert_eq!(
+            std::fs::read_dir(dir.path()).unwrap().count(),
+            1,
+            "its folder gone, the switch kept"
+        );
+        std::thread::scope(|scope| {
+            let held = scope.spawn(|| {
+                let _held = builds.recent.lock().unwrap();
+                panic!("held");
+            });
+            assert!(held.join().is_err());
+        });
+        assert!(builds.recent.is_poisoned());
+        assert_eq!(
+            call(&builds, &panics, &busy, &made("panic-001"))["why"],
+            RUN_FAILED
+        );
+        let fine = maker(dir.path(), Writes::default(), on_hermes());
+        call(&builds, &fine, &busy, &make("after-001"));
+        assert_eq!(
+            call(&builds, &fine, &busy, &made("after-001"))["state"],
+            "done"
+        );
+    }
+
+    /// Switches asked together are kept one at a time: each answered as it
+    /// kept it, none `unsaved`, the file whole and nothing left beside it.
+    #[test]
+    fn switches_asked_together_are_kept_one_at_a_time() {
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let maker = maker(dir.path(), Writes::default(), on_hermes());
+        let busy = AtomicBool::new(false);
+        let builds = Builds::at(Some(dir.path().join(SWITCH_FILE)));
+        std::thread::scope(|scope| {
+            for n in 0..8 {
+                let (builds, maker, busy) = (&builds, &maker, &busy);
+                scope.spawn(move || {
+                    for k in 0..25 {
+                        let on = (n + k) % 2 == 0;
+                        let told = call(builds, maker, busy, &json!({"build_set": {"on": on}}));
+                        let kept = if on {
+                            json!({"on": true, "ready": true})
+                        } else {
+                            json!({"on": false, "ready": true, "why": OFF})
+                        };
+                        assert_eq!(told, kept);
+                    }
+                });
+            }
+        });
+        let kept: Value =
+            serde_json::from_slice(&std::fs::read(dir.path().join(SWITCH_FILE)).unwrap()).unwrap();
+        assert_eq!(kept["version"], 1);
+        assert!(kept["on"].is_boolean());
+        assert_eq!(
+            std::fs::read_dir(dir.path()).unwrap().count(),
+            1,
+            "nothing beside it"
+        );
+    }
+
+    /// Through the socket as it is served, each caller (as the kernel
+    /// names it, here one a connection) goes only where it is let in: the
+    /// app's build lines to the builds, talk's closed unanswered, a caller
+    /// neither let in nor the voice closed, the voice's to the make. A
+    /// build takes the one place the voice's make takes.
+    #[test]
+    fn a_build_line_goes_only_where_its_caller_is_let_in_and_shares_the_makes_place() {
+        use super::super::pages::{Book, From};
+        use std::io::{BufRead, BufReader};
+        static VOICE: AtomicBool = AtomicBool::new(false);
+        /// The voice's make waits until let go; a build writes its page.
+        struct Gated(Mutex<std::sync::mpsc::Receiver<()>>);
+        impl Runner for Gated {
+            fn run(&self, run: &SkillRun, _: &dyn Fn()) -> Result<u64, String> {
+                let folder = run.start_in.as_deref().unwrap();
+                if folder.join(ASK_FILE).exists() {
+                    std::fs::write(folder.join(PAGE_FOLDER).join(PAGE_FILE), PAGE).unwrap();
+                } else {
+                    self.0.lock().unwrap().recv().unwrap();
+                    std::fs::write(folder.join(ANSWER_FILE), "A").unwrap();
+                }
+                Ok(0)
+            }
+        }
+        let dir = tempfile::Builder::new()
+            .prefix("tbd-")
+            .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+            .tempdir_in("/tmp")
+            .unwrap();
+        let work = dir.path().join("work");
+        std::fs::create_dir(&work).unwrap();
+        let switch = dir.path().join(SWITCH_FILE);
+        std::fs::write(&switch, r#"{"version":1,"on":true}"#).unwrap();
+        let (go, gate) = std::sync::mpsc::channel();
+        let socket = dir.path().join("m.sock");
+        let served = MakeHandOvers {
+            socket: socket.clone(),
+            caller: |_| VOICE.load(Ordering::Acquire),
+            ..maker(&work, Gated(Mutex::new(gate)), on_hermes())
+        };
+        // Who each connection is, in turn, and whether the voice.
+        let callers = Arc::new(Mutex::new(VecDeque::from([
+            (None, true),
+            (Some(From::App), false),
+            (Some(From::App), false),
+            (Some(From::App), false),
+            (Some(From::Talk), false),
+            (None, false),
+            (None, true),
+            (Some(From::App), false),
+        ])));
+        let mut book = Book::default().building(Some(switch));
+        book.author = Box::new(move |_| {
+            let (author, voice) = callers.lock().unwrap().pop_front().unwrap();
+            VOICE.store(voice, Ordering::Release);
+            author
+        });
+        let stop = Arc::new(AtomicBool::new(false));
+        let handle = served.serving(stop.clone(), book).unwrap();
+        let connect = |line: &Value| {
+            let mut stream = UnixStream::connect(&socket).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(10)))
+                .unwrap();
+            writeln!(stream, "{line}").unwrap();
+            stream
+        };
+        let whole = |mut stream: UnixStream| {
+            let mut text = String::new();
+            stream.read_to_string(&mut text).unwrap();
+            text
+        };
+        let one =
+            |stream: UnixStream| -> Value { serde_json::from_str(whole(stream).trim()).unwrap() };
+        // The voice's make holds the one place.
+        let voice = connect(&json!({"op":"skill_make","rules":"R","within_ms":5000}));
+        let mut voice = BufReader::new(voice).lines();
+        let started: Value = serde_json::from_str(&voice.next().unwrap().unwrap()).unwrap();
+        assert_eq!(started, json!({"ok": true, "started": true}));
+        assert_eq!(one(connect(&make("busy-0001"))), json!({"refused": BUSY}));
+        go.send(()).unwrap();
+        let answer: Value = serde_json::from_str(&voice.next().unwrap().unwrap()).unwrap();
+        assert_eq!(answer, json!({"ok": true, "answer": "A"}));
+        // Let go: the app's build is made, and kept by its id.
+        assert_eq!(
+            one(connect(&make("made-0001"))),
+            json!({"request_id": "made-0001", "state": "making"})
+        );
+        assert_eq!(one(connect(&made("made-0001")))["files"][0]["text"], PAGE);
+        // Talk's build line, and a caller not let in: closed unanswered.
+        assert_eq!(whole(connect(&json!({"build_get": {}}))), "");
+        assert_eq!(whole(connect(&json!({"build_get": {}}))), "");
+        // The voice's: a make's line it isn't, never a build's answer.
+        let legacy = one(connect(&json!({"build_get": {}})));
+        assert_eq!(legacy["ok"], false, "{legacy}");
+        assert!(legacy.get("on").is_none(), "{legacy}");
+        assert_eq!(
+            one(connect(&json!({"build_get": {}}))),
+            json!({"on": true, "ready": true})
+        );
+        stop.store(true, Ordering::Release);
+        handle.join().unwrap();
+    }
+
     #[test]
     fn the_switch_is_kept_and_goes_on_only_while_hermes_is_ready() {
         let dir = tempfile::tempdir_in("/tmp").unwrap();
@@ -875,9 +1174,31 @@ mod tests {
                 agent,
             )
         };
+        let unknown = |writes| knowing(dir.path(), writes, on_hermes(), None);
         for (maker, why) in [
             (not_ready(Some(Ok(MakeAgent::Hermes))), AGENT_NOT_READY),
-            (not_ready(None), AGENT_NOT_READY),
+            // No one run path: no agent known.
+            (not_ready(None), NO_AGENT),
+            // Harness not set up yet: the pick's fallback Hermes is no
+            // agent known, ready or not (no Hermes on the lamp).
+            (unknown(Writes::default()), NO_AGENT),
+            (
+                unknown(Writes {
+                    ready: Err(NO_NAMESPACE.into()),
+                    ..Default::default()
+                }),
+                NO_AGENT,
+            ),
+            // Known as OpenClaw, and the pick (its fallback) says Hermes.
+            (
+                knowing(
+                    dir.path(),
+                    Writes::default(),
+                    on_hermes(),
+                    Some(crate::harness::EngineKind::Openclaw),
+                ),
+                NO_AGENT,
+            ),
             (
                 maker(
                     dir.path(),
