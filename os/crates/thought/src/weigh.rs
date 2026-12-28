@@ -2,7 +2,9 @@
 //! times an hour, and one time in ten it said yes. Of 148 moves an hour that it made in its own time, 146 came with a thought that the
 //! clock had begun, and 2 because something had happened (28 Dec, the first day among people, #13038). With the same before it, what it
 //! chose last still stands. So in its own time it is asked once there is something new; with somebody there it is asked every time.
+use pai_mind::now::Now;
 use pai_msgs::WorldEventKind;
+use serde_json::Value;
 
 /// Whether an event is something new to weigh. What somebody or something did is, never what the lamp did itself: a move that ended would
 /// bring the next. Nor is a face that came or went, as its number changes with every turn of a head; who has come is `arrived`. Of what
@@ -49,6 +51,42 @@ pub fn is_new(kind: WorldEventKind) -> bool {
         | Kind::Paused
         | Kind::Heard
         | Kind::Judged => false,
+    }
+}
+
+/// What somebody did that comes as a fact and with no event: that they were seen to yawn, stretch, cheer, drink or eat, that a hand let go
+/// of its head, and that music plays. Without these it lay there as if nothing had happened while somebody cheered (`made-moments`, 28 Dec).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Deeds {
+    /// When they were last seen to yawn, stretch and cheer, and when a hand last let go. As late as was ever told: a fact that is gone for a
+    /// moment and there again is of the same time.
+    at_us: [Option<u64>; 4],
+    /// How often they were seen to drink and to eat. It begins anew when they stand up.
+    times: [u32; 2],
+    music: bool,
+}
+
+impl Deeds {
+    /// Takes in what is so now: whether anybody did something since, or music began or ended.
+    pub fn came(&mut self, now: &Now, world: &Value) -> bool {
+        let before = *self;
+        if let Some(seen) = now.desk.and_then(|desk| desk.seen_more) {
+            let at = [seen.yawned_us, seen.stretched_us, seen.celebrated_us];
+            for (was, at) in self.at_us.iter_mut().zip(at) {
+                *was = (*was).max(at);
+            }
+            self.times = [seen.drank_times, seen.ate_times];
+        }
+        let let_go = world["signals"]["head"]["left_us"].as_u64();
+        self.at_us[3] = self.at_us[3].max(let_go);
+        // Neither where nobody can tell just now: that isn't its end.
+        let heard = &world["heard"];
+        let unsure = self.music && !heard["music_stopped_ms_ago"].is_u64();
+        self.music = heard["music_playing_s"].is_u64() || unsure;
+        let more = |(now, was): (&u32, &u32)| now > was;
+        self.at_us != before.at_us
+            || self.times.iter().zip(&before.times).any(more)
+            || self.music != before.music
     }
 }
 

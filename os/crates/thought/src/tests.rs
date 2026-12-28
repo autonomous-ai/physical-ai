@@ -10688,6 +10688,75 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
     }
 }
 
+/// What somebody is seen to do comes as a fact and with no event, and is new all the same, once each time. The same fact told on is not,
+/// nor one that is gone for a moment and there again, and music is over only once that is known.
+#[tokio::test]
+async fn what_somebody_is_seen_to_do_is_new_once_each_time() {
+    let seen = |more: serde_json::Value| {
+        let world = json!({"signals": {"desk": {"state": "at_desk", "since_us": 1, "sitting_since_us": 1, "seen_more": more}}});
+        let now = pai_mind::now::Now::of(&world);
+        assert!(now.desk.is_some());
+        View {
+            now,
+            world,
+            ..awake()
+        }
+    };
+    let of = |world: serde_json::Value| View {
+        now: pai_mind::now::Now::of(&world),
+        world,
+        ..awake()
+    };
+    let let_go = |at: u64| of(json!({"signals": {"head": {"hand": false, "left_us": at}}}));
+    let plays = || of(json!({"heard": {"music_playing_s": 12}}));
+    let cheers = |at: u64| seen(json!({"celebrated_us": at}));
+    let drinks = |times: u32| seen(json!({"drank_times": times}));
+    for (what, views, asked) in [
+        ("yawns", vec![seen(json!({"yawned_us": 5}))], vec![true]),
+        (
+            "stretches",
+            vec![seen(json!({"stretched_us": 5}))],
+            vec![true],
+        ),
+        ("eats", vec![seen(json!({"ate_times": 1}))], vec![true]),
+        (
+            "cheers, and again",
+            vec![cheers(5), cheers(5), awake(), cheers(5), cheers(9)],
+            vec![true, false, false, false, true],
+        ),
+        (
+            "drinks, sits down anew, and drinks",
+            vec![drinks(2), drinks(2), drinks(0), drinks(1)],
+            vec![true, false, false, true],
+        ),
+        (
+            "a hand lets go of its head",
+            vec![let_go(5), let_go(5), let_go(8)],
+            vec![true, false, true],
+        ),
+        (
+            "music, for a moment not to be made out, and over",
+            vec![
+                plays(),
+                plays(),
+                awake(),
+                plays(),
+                of(json!({"heard": {"music_stopped_ms_ago": 900}})),
+            ],
+            vec![true, false, false, false, true],
+        ),
+    ] {
+        let mut moments = vec![(Fresh::default(), awake()), (Fresh::default(), awake())];
+        moments.extend(views.into_iter().map(|view| (Fresh::default(), view)));
+        let (_, told, _) = restless(&moments).await;
+        let new: Vec<bool> = told[2..]
+            .iter()
+            .map(|told| !told.contains(crate::weigh::WEIGHED))
+            .collect();
+        assert_eq!(new, asked, "{what}");
+    }
+}
+
 const WONDERS: &str =
     "seeing: two people\nlistening: nothing\nactions:\n- talk: ask whose umbrella that is";
 const FOR_ROOM_TOLD: &str = "You keep this until there is room for it, and your voice says it then by itself: \"ask whose umbrella that is\".\n";

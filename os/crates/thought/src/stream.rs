@@ -1892,6 +1892,7 @@ pub struct Stream {
     weigh: crate::weigh::Weigh,
     /// The routines due that it has been told of.
     due_before: Vec<String>,
+    deeds: crate::weigh::Deeds,
     /// It has looked at the world once.
     looked: bool,
     /// Nobody was with it as its last step began. Whoever speaks from behind is somebody there from their first word on, so
@@ -2205,6 +2206,7 @@ impl Stream {
                 weigh
             },
             due_before: Vec::new(),
+            deeds: crate::weigh::Deeds::default(),
             looked: false,
             alone: false,
             stirred: false,
@@ -4925,14 +4927,15 @@ impl Stream {
             }
             own
         });
-        // A line for it, what it looked up, what its eyes tell as different there, a routine that is due now, and a voice where nobody
-        // is. That nobody is there says no more than that nobody is at the lamp: it was so for two thirds of a day in an office, in a
+        // A line for it, what it looked up, what its eyes tell as different there, a routine that is due now, what somebody was seen to
+        // do, and a voice where nobody is. That nobody is there says no more than that nobody is at the lamp: it was so for two thirds of a day in an office, in a
         // room full of voices (Quiet on #13038, 28 Dec). In a talk that goes on a sentence is nothing new.
         let called = fresh.called.iter().any(|(_, called)| called.open);
         let due = view.due.iter().any(|due| !self.due_before.contains(due));
         let seen = !fresh.looked.is_empty() || !fresh.found.is_empty();
         let nobody = (self.alone || view.nobody_here) && view.world["room"] != "busy";
-        if fresh.new || called || due || seen || fresh.worded && nobody {
+        let deed = self.deeds.came(&view.now, &view.world);
+        if fresh.new || called || due || seen || deed || fresh.worded && nobody {
             self.weigh.comes();
         }
         self.due_before.clone_from(&view.due);
