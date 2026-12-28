@@ -384,7 +384,7 @@ fn seat_step(
     hold_notes: &[crate::hold::Note],
 ) -> Plan {
     scene.renew(at);
-    scene.readings.sitting_of(seat.whose());
+    scene.readings.sitting_of(seat.whose(), seat.face());
     let inputs = scene.readings.inputs(scene.opted_in, true, at);
     let seen = scene.readings.on_track(at);
     let gate = crate::gate::may_request(&inputs);
@@ -855,4 +855,50 @@ fn out_of_reach_is_no_matter_without_somebody_elses_sitting() {
         had = had.or((seat.whose() == Some("b")).then_some(at));
     }
     assert!(had.is_some_and(|at| (320..=322).contains(&at)), "{had:?}");
+}
+
+/// Somebody sits down a step out of reach where nobody sat; a moment later their print says they were here before, and the world gives them
+/// their earlier number. It is the same face, and it goes on.
+#[test]
+fn whoever_sits_there_and_is_known_a_moment_later_is_not_passed_over() {
+    let mut scene = Scene::owner_at(0);
+    let mut seat = Seat::default();
+    for at in 1..60 {
+        let number = if at < 5 { "f1" } else { "earlier" };
+        scene.faces(&[("f1", 0.4)], at * S);
+        scene.people(&[("f1", number, false)], at * S);
+        let plan = seat_step(&mut scene, &mut seat, at * S, None, &[]);
+        assert_eq!(plan.sitting, Step::Open, "{at}");
+    }
+    assert_eq!(seat.whose(), Some("earlier"));
+}
+
+/// Taken for whoever left while still far off, and known better before they are at the lamp: nothing of the other's is theirs (first-hey on
+/// #13080, 29 Dec).
+#[test]
+fn a_number_taken_back_at_the_back_of_the_room_is_wiped_too() {
+    let mut scene = Scene::owner_at(0);
+    let mut seat = Seat::default();
+    let mut wiped = false;
+    for (at, face, number, near) in [
+        (1, "f1", "a", true),
+        (10, "f1", "a", true),
+        (20, "", "", false),
+        (21, "f2", "a", false),
+        (22, "f2", "a", false),
+        (23, "f2", "b", false),
+        (24, "f2", "b", false),
+        (26, "f2", "b", true),
+    ] {
+        if face.is_empty() {
+            scene.faces(&[], at * S);
+        } else {
+            scene.faces(&[(face, 0.4)], at * S);
+            scene.people(&[(face, number, near)], at * S);
+        }
+        wiped |= seat_step(&mut scene, &mut seat, at * S, None, &[])
+            .sitting
+            .wipes();
+    }
+    assert!(wiped, "what was a's is b's now");
 }

@@ -916,7 +916,8 @@ up to 120 s (`keep.rs`, `KEEP_US`):
   under way, by the gate and the keep alike, as if not in view
   (`watch::Readings::sitting_of`). So somebody who passes at the back of the
   room ends nobody's sitting, and what they do is not taken for the sitter's.
-  Whoever sits there may be as far off as they like, and with no sitting under
+  Whoever sits there may be as far off as they like, also while the world
+  still gives their face another number, and with no sitting under
   way anybody in view begins one. Only
   the number, `near` and the passing ids are read of the world's people, held in
   memory, and never said. By the passing id alone the sitting began anew at

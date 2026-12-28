@@ -140,6 +140,8 @@ pub struct Readings {
     out_of_reach: HashSet<String>,
     /// Whose the sitting under way is, by the world's number ([`Readings::sitting_of`]).
     sits: Option<String>,
+    /// The passing id of the face it was last on.
+    sits_face: Option<String>,
     asleep: Option<(Option<bool>, u64)>,
     /// `room/presence` held 20 s, as the gate read it before the eyes could
     /// see the room empty (`pai_msgs::HeldPresence`).
@@ -193,8 +195,10 @@ impl Readings {
 
     /// Whose the sitting under way is ([`crate::keep::Seat::whose`]). Whoever else is out of the lamp's reach is passed over from here on, as if
     /// not in view: somebody at the back of the room takes nobody's place, and what they do is not the sitter's.
-    pub fn sitting_of(&mut self, whose: Option<&str>) {
+    /// Never the very `face` that sits there: the eyes may know them only a moment later, and the world gives them another number then.
+    pub fn sitting_of(&mut self, whose: Option<&str>, face: Option<&str>) {
         self.sits = whose.map(str::to_owned);
+        self.sits_face = face.map(str::to_owned);
     }
 
     fn numbered(&self, now_us: u64) -> Option<&HashMap<String, String>> {
@@ -209,6 +213,7 @@ impl Readings {
         let passed_over = |face: &&Track| {
             let number = whose.and_then(|whose| whose.get(&face.id));
             self.sits.is_some()
+                && self.sits_face.as_ref() != Some(&face.id)
                 && number.is_some_and(|number| Some(number) != self.sits.as_ref())
                 && self.out_of_reach.contains(&face.id)
         };

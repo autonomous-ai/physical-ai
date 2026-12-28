@@ -613,7 +613,7 @@ fn serve_following(
         // No frame before the lamp has begun saying it will look.
         let said_on = said_back.said_on(&kept, &record);
         // Whoever else is only at the back of the room is passed over, by the gate and the keep alike.
-        readings.sitting_of(seat.whose());
+        readings.sitting_of(seat.whose(), seat.face());
         let now_inputs = readings.inputs(opted_in, said_on, now);
         // Held, the presence rule is taken as holding while
         // the newest pose answer sees a close person (`hold.rs`).

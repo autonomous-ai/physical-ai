@@ -564,6 +564,12 @@ impl Seat {
         self.keep.sitting.whose.as_deref()
     }
 
+    /// The passing id of the face it was last on.
+    pub fn face(&self) -> Option<&str> {
+        self.sitting.as_ref()?;
+        Some(self.keep.sitting.face.as_ref()?.id.as_str())
+    }
+
     pub fn sitting_mut(&mut self) -> Option<&mut Sitting> {
         self.sitting.as_mut()
     }
