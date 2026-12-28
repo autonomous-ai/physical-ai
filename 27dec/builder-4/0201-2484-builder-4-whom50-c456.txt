@@ -1,0 +1,17 @@
+| kind | wanted | right of those that count | apart |
+|---|---|---:|---|
+| goes on | taken | 6 of 7 | still speaking 1 |
+| answers it | taken | 6 of 8 |  |
+| called among others | taken | 6 of 6 |  |
+| turns to a person | let go | 8 of 8 |  |
+| two people | let go | 6 of 8 |  |
+| on the phone | let go | 4 of 6 |  |
+| about a lamp | let go | 6 of 6 |  |
+whom-goes-on-01 let go [(False, 'person')]
+whom-on-the-phone-01 taken [(True, 'for_me'), (False, 'phone'), (False, 'phone')]
+whom-goes-on-04 still speaking [(True, 'for_me')]
+whom-answers-it-05 let go [(False, 'person')]
+whom-two-people-06 taken [(True, 'for_me')]
+whom-on-the-phone-06 taken [(True, 'for_me'), (False, 'phone'), (False, 'phone')]
+whom-answers-it-07 let go [(False, 'not_known')]
+whom-two-people-07 taken [(True, 'for_me'), (False, 'person'), (False, 'person')]
