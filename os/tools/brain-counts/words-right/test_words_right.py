@@ -27,6 +27,11 @@ class Words(unittest.TestCase):
             got = w.judge(heard, said)
             self.assertEqual((got[0], got[3]), (why, named), (heard, said))
 
+    def test_what_was_lost(self):
+        self.assertEqual(w.lost("Hey ma'am, how warm is it in Hannah now?", "Hey Lamp, how warm is it in Hanoi?"), ("hanoi", 2))
+        self.assertEqual(w.lost("", "Turn it off."), ("turn it off", 0))
+        self.assertIn("nine in ten by 0.30", w.middle([100, 300]))
+
     def test_a_list(self):
         said = lambda a, b, words: {"from": a, "to": b, "words": words, "voice": "Karen"}
         cases = [
@@ -54,6 +59,7 @@ class Words(unittest.TestCase):
                 w.main([folder])
             self.assertIn("| all | 3 | 2 (66)", told.getvalue())
             self.assertIn("| 1 of 1 | 1 | 0.85 s", told.getvalue())
+            self.assertIn("| one 2 | Karen | a word or two | 0 | thank you | 0 | - | - |", told.getvalue())
             self.assertNotIn("light down", told.getvalue())
 
 

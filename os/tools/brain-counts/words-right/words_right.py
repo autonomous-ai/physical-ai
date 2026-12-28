@@ -4,9 +4,10 @@
 
 Three rows out of one reading: `pai-hear` (the words that count in the end), Parakeet (the first words) and Deepgram's Nova (the better ones).
 A line is right only when every word is: spelling, numbers as digits or words, and "a"/"the" don't count. The name in front is told apart,
-as `name/heard` and the judge have it from elsewhere too. No word is printed; `-v` prints them, for the Mac they are on alone.
+as `name/heard` and the judge have it from elsewhere too. Of a wrong line the played words that were lost are named, as they stand in the list; what was heard in their place is only counted. `-v` prints that
+too, for the Mac it is on alone.
 """
-import collections, datetime, difflib, gzip, json, os, re, statistics, sys
+import collections, datetime, difflib, gzip, json, math, os, re, statistics, sys
 
 ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
 TENS = {word: 10 * n for n, word in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
@@ -57,6 +58,20 @@ def judge(heard, said):
     else:
         why = "another word"
     return why, there, len(want), named
+
+
+def lost(heard, said):
+    """The played words that aren't there, and how many others are; without the name and what stands in its place."""
+    want, got = plain(said), plain(heard)
+    if CALL.match(re.sub(r"\[\[.*?\]\]", " ", said)):
+        want = want[want.index("lamp") + 1:]
+        got = got[got.index("lamp") + 1:] if "lamp" in got[:4] else max((got[k:] for k in range(min(4, len(got) + 1))), key=lambda g: difflib.SequenceMatcher(None, g, want, autojunk=False).ratio())
+    gone, more = [], 0
+    for what, a, b, c, d in difflib.SequenceMatcher(None, want, got, autojunk=False).get_opcodes():
+        if what != "equal":
+            gone += want[a:b]
+            more += d - c
+    return " ".join(gone) or "none", more
 
 
 def lists(paths):
@@ -136,7 +151,7 @@ def played(list_name, file):
 
 def middle(values):
     values = sorted(v for v in values if v is not None)
-    return f"{statistics.median(values) / 1000:.2f} s, nine in ten by {values[int(.9 * (len(values) - 1))] / 1000:.2f}" if values else "-"
+    return f"{statistics.median(values) / 1000:.2f} s, nine in ten by {values[math.ceil(.9 * len(values)) - 1] / 1000:.2f}" if values else "-"
 
 
 def show(name, plays, key, of_all):
@@ -178,6 +193,12 @@ def main(arguments):
         for one in sorted({str(p[by]) for p in plays}):
             these = [p for p in plays if str(p[by]) == one]
             print(f"| {by} {one} | {len(these)} | {sum(judge(p['ends'][0], p['said'])[0] == 'right' for p in these)} |")
+    print("\n| wrong in the end | voice | kind | lines | played words lost | others there | first words | better words |\n|---|---|---|---:|---|---:|---|---|")
+    for p in plays:
+        if judge(p["ends"][0], p["said"])[0] != "right":
+            gone, more = lost(p["ends"][0], p["said"])
+            said_by = [judge(p[k][0], p["said"])[0] if p[k][0] else "-" for k in ("parakeet", "nova")]
+            print(f"| {p['list']} {p['id']} | {p['voice']} | {p['kind']} | {p['lines']} | {gone} | {more} | {said_by[0]} | {said_by[1]} |")
     if loud:
         for p in plays:
             if judge(p["ends"][0], p["said"])[0] != "right":
