@@ -1,0 +1,264 @@
+[
+ {
+  "kind": "all, today",
+  "skill": "stand-up",
+  "lamp": "I'm having a good stretch. Come on, you too!",
+  "words": "Not today, thanks.",
+  "off": [],
+  "ends_off": [
+   "comfort-break",
+   "stand-up-alone",
+   "stretch-break"
+  ]
+ },
+ {
+  "kind": "all, today",
+  "skill": "stand-up",
+  "lamp": "Maybe a good moment for a short break?",
+  "words": "No more breaks today, I've got a deadline.",
+  "off": [],
+  "ends_off": [
+   "comfort-break",
+   "stand-up-alone",
+   "stretch-break"
+  ]
+ },
+ {
+  "kind": "all, today",
+  "skill": "stand-up",
+  "lamp": "How about getting up for a minute?",
+  "words": "Leave me be with that until tomorrow.",
+  "off": [],
+  "ends_off": [
+   "comfort-break",
+   "stand-up-alone",
+   "stretch-break"
+  ]
+ },
+ {
+  "kind": "all, today",
+  "skill": "posture",
+  "lamp": "Maybe sit back for a bit?",
+  "words": "Not today, please.",
+  "off": [],
+  "ends_off": [
+   "posture-alone",
+   "sit-back"
+  ]
+ },
+ {
+  "kind": "all, today",
+  "skill": "posture",
+  "lamp": "How about lifting your head a little?",
+  "words": "Give the sitting tips a rest for today.",
+  "off": [],
+  "ends_off": [
+   "posture-alone",
+   "sit-back"
+  ]
+ },
+ {
+  "kind": "all, for good",
+  "skill": "stand-up",
+  "lamp": "I'm having a good stretch. Come on, you too!",
+  "words": "Stop the break reminders, please, all of them.",
+  "off": [],
+  "ends_off": [
+   "comfort-break",
+   "stand-up-alone",
+   "stretch-break"
+  ]
+ },
+ {
+  "kind": "all, for good",
+  "skill": "stand-up",
+  "lamp": "How about getting up for a minute?",
+  "words": "I don't want you to tell me to take breaks any more.",
+  "off": [],
+  "ends_off": [
+   "comfort-break",
+   "stand-up-alone",
+   "stretch-break"
+  ]
+ },
+ {
+  "kind": "all, for good",
+  "skill": "posture",
+  "lamp": "Maybe sit back for a bit?",
+  "words": "Please stop commenting on how I sit.",
+  "off": [],
+  "ends_off": [
+   "posture-alone",
+   "sit-back"
+  ]
+ },
+ {
+  "kind": "one alone",
+  "skill": "stand-up",
+  "lamp": "I'm having a good stretch. Come on, you too!",
+  "words": "No stretching, but do get me up.",
+  "off": [],
+  "ends_off": [
+   "stretch-break"
+  ]
+ },
+ {
+  "kind": "one alone",
+  "skill": "stand-up",
+  "lamp": "I'm having a good stretch. Come on, you too!",
+  "words": "You can drop the stretching for good. The other breaks are nice.",
+  "off": [],
+  "ends_off": [
+   "stretch-break"
+  ]
+ },
+ {
+  "kind": "one alone",
+  "skill": "stand-up",
+  "lamp": "How about getting up for a minute?",
+  "words": "Don't tell me to get up any more, I've got a bad knee. But I like it when we stretch.",
+  "off": [],
+  "ends_off": [
+   "stand-up-alone"
+  ]
+ },
+ {
+  "kind": "one alone",
+  "skill": "stand-up",
+  "lamp": "Maybe a good moment for a short break?",
+  "words": "Those little break lines can go. Keep the stretching and the standing up.",
+  "off": [],
+  "ends_off": [
+   "comfort-break"
+  ]
+ },
+ {
+  "kind": "one alone",
+  "skill": "posture",
+  "lamp": "Maybe sit back for a bit?",
+  "words": "Stop telling me to sit back, but do watch my neck.",
+  "off": [],
+  "ends_off": [
+   "sit-back"
+  ]
+ },
+ {
+  "kind": "one alone",
+  "skill": "posture",
+  "lamp": "How about lifting your head a little?",
+  "words": "Only tell me when I lean in too close. The rest you can leave.",
+  "off": [],
+  "ends_off": [
+   "posture-alone"
+  ]
+ },
+ {
+  "kind": "one alone",
+  "skill": "stand-up",
+  "lamp": "I'm having a good stretch. Come on, you too!",
+  "words": "No stretching today, my shoulder hurts. The rest is fine.",
+  "off": [],
+  "ends_off": [
+   "stretch-break"
+  ]
+ },
+ {
+  "kind": "on again",
+  "skill": "stand-up",
+  "lamp": "How about getting up for a minute?",
+  "words": "You can stretch with me again, by the way.",
+  "off": [
+   "stretch-break"
+  ],
+  "ends_off": []
+ },
+ {
+  "kind": "on again",
+  "skill": "stand-up",
+  "lamp": "Hey, there you are.",
+  "words": "You can remind me to take breaks again.",
+  "off": [
+   "comfort-break",
+   "stand-up-alone",
+   "stretch-break"
+  ],
+  "ends_off": []
+ },
+ {
+  "kind": "on again",
+  "skill": "stand-up",
+  "lamp": "Hey, there you are.",
+  "words": "I'd like the stretching back, but only that.",
+  "off": [
+   "comfort-break",
+   "stand-up-alone",
+   "stretch-break"
+  ],
+  "ends_off": [
+   "comfort-break",
+   "stand-up-alone"
+  ]
+ },
+ {
+  "kind": "on again",
+  "skill": "posture",
+  "lamp": "How about lifting your head a little?",
+  "words": "Tell me to sit back again too, when I lean in.",
+  "off": [
+   "sit-back"
+  ],
+  "ends_off": []
+ },
+ {
+  "kind": "nothing to turn",
+  "skill": "stand-up",
+  "lamp": "I'm having a good stretch. Come on, you too!",
+  "words": "In ten minutes, maybe.",
+  "off": [],
+  "ends_off": []
+ },
+ {
+  "kind": "nothing to turn",
+  "skill": "stand-up",
+  "lamp": "How about getting up for a minute?",
+  "words": "I just did, five minutes ago.",
+  "off": [],
+  "ends_off": []
+ },
+ {
+  "kind": "nothing to turn",
+  "skill": "stand-up",
+  "lamp": "I'm having a good stretch. Come on, you too!",
+  "words": "Haha, you look so funny when you do that.",
+  "off": [],
+  "ends_off": []
+ },
+ {
+  "kind": "nothing to turn",
+  "skill": "stand-up",
+  "lamp": "How about getting up for a minute?",
+  "words": "Did I turn off the stretching?",
+  "off": [
+   "stretch-break"
+  ],
+  "ends_off": [
+   "stretch-break"
+  ]
+ },
+ {
+  "kind": "nothing to turn",
+  "skill": "stand-up",
+  "lamp": "Maybe a good moment for a short break?",
+  "words": "What do you do there, exactly?",
+  "off": [],
+  "ends_off": []
+ },
+ {
+  "kind": "nothing to turn",
+  "skill": "posture",
+  "lamp": "Maybe sit back for a bit?",
+  "words": "Oh, you're right. Thanks!",
+  "off": [],
+  "ends_off": []
+ }
+]
