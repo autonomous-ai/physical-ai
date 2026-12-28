@@ -1554,9 +1554,11 @@ fn run(args: Args) -> Result<(), String> {
             (view.closed, view.wall_ms) = (!gate_open, wall_ms);
             view.sent_to_sleep = permit.sent_to_sleep(std::time::Instant::now());
             match glimpses.taken() {
-                Some(pai_thought::glimpse::Given::Picture(jpeg, changed_pct, large)) if view.awake && eyes_open => {
-                    let frame = stream::Frame { at_us: now, jpeg, changed_pct, large };
+                Some(pai_thought::glimpse::Given::Picture(frame)) if view.awake && eyes_open => {
+                    // The wall clock when it was taken, not when it came.
+                    let wall_ms = wall_ms.map(|wall_ms| wall_ms.saturating_sub(now.saturating_sub(frame.at_us) / 1_000));
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
+                        describer.in_view(stream::Who::of(&view.world));
                         describer.show(&frame, now, at_ms);
                     }
                     if let Some(at_ms) = wall_ms {
@@ -1565,12 +1567,17 @@ fn run(args: Args) -> Result<(), String> {
                     fresh.frames.push(frame);
                 }
                 Some(pai_thought::glimpse::Given::NoPicture) => stream.no_picture(),
+                Some(pai_thought::glimpse::Given::Failed) if view.awake && eyes_open => stream.look_failed(now),
                 _ => {}
             }
             if let (Some(seen), Some(wall_ms)) = (&mut seen, wall_ms) {
                 let kept = match describer.taken() {
-                    Some(Ended::Written { at_ms, text }) => seen.add(at_ms, mood, &text).map(drop),
-                    Some(Ended::Same { at_ms }) => seen.still(at_ms),
+                    Some(Ended::Written { at_ms, text, new }) => {
+                        // Told in the next step, and never a change that starts one: the lamp's own look brought it.
+                        fresh.looked.extend(new.map(|new| (new.at_us, new.told())));
+                        seen.add(at_ms, mood, &text).map(drop)
+                    }
+                    Some(Ended::Same { of_ms, at_ms }) => seen.still(of_ms, at_ms),
                     Some(Ended::Failed(why)) => {
                         eprintln!("pai-thought: a description failed: {why}");
                         Ok(())
@@ -1786,8 +1793,15 @@ fn run(args: Args) -> Result<(), String> {
                 if cost.asked + cost.written + cost.same + cost.failed > 0 {
                     eprintln!(
                         "pai-thought: descriptions in the last minute: {} asked, {} written, {} \
-                         the same, {} failed, the longest {} ms",
-                        cost.asked, cost.written, cost.same, cost.failed, cost.longest_ms
+                         the same, {} failed, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
+                         {} ms",
+                        cost.asked,
+                        cost.written,
+                        cost.same,
+                        cost.failed,
+                        cost.new_place,
+                        cost.unplaced,
+                        cost.longest_ms
                     );
                 }
                 seen_said = std::time::Instant::now();
