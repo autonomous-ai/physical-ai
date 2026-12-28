@@ -238,7 +238,7 @@ def one_lamp(count, binaries, port, name, line, beside=False):
     page = free_port()
     log = open(out / "log", "w")
     ran = subprocess.Popen([f"{binaries}/pai-sim", "run", str(lamp), "--brain", "--full", "--listen", f"127.0.0.1:{page}", f"--kit={page + 1}"], env=env, stdout=log, stderr=log, stdin=subprocess.DEVNULL, cwd=out, start_new_session=True)
-    taps, senses, spoken, begun = [], [], [], []
+    taps, senses, spoken, begun, awake = [], [], [], [], []
     told = lambda: (out / "log").read_text(errors="replace")
     try:
         for _ in range(90):
@@ -265,7 +265,11 @@ def one_lamp(count, binaries, port, name, line, beside=False):
             if '"said":true' in text.replace(" ", ""):
                 begun.append(at)
 
-        for topic, take in (("gate/senses", sense), ("voice/line", word), ("mind/decision", decided)):
+        def muted(at, text):
+            if '"muted":false' in text.replace(" ", ""):
+                awake.append(at)
+
+        for topic, take in (("gate/senses", sense), ("voice/line", word), ("mind/decision", decided), ("gate/muted", muted)):
             taps.append(subprocess.Popen([f"{binaries}/pai-bus", "tap", topic, "--root", bus], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True))
             threading.Thread(target=read, args=(taps[-1], take), daemon=True).start()
         time.sleep(15)
@@ -295,7 +299,10 @@ def one_lamp(count, binaries, port, name, line, beside=False):
             while time.time() - called < 10 and not any(when > called and not shut for when, shut in senses):
                 time.sleep(0.05)
             opened = next((when for when, shut in senses if when > called and not shut), None)
-            row["called"] = {"opens": opened is not None, "opens_s": opened and round(opened - called, 2)}
+            while time.time() - called < 10 and not any(when > called + 0.05 for when in awake):
+                time.sleep(0.05)
+            woke = next((when for when in awake if when > called + 0.05), None)
+            row["called"] = {"opens": opened is not None, "opens_s": opened and round(opened - called, 2), "wakes": woke is not None, "wakes_s": woke and round(woke - called, 2)}
     except Exception as error:
         row["fault"] = f"{type(error).__name__}: {str(error)[:200]}"
     finally:
@@ -385,6 +392,7 @@ def main(argv):
         print(f"extra row: from the yes to the good night's words: middle {gaps[len(gaps) // 2]} s, longest {gaps[-1]} s, of {len(gaps)}")
     called = [row["called"] for row in rows if "called" in row]
     print(f"extra row, not in the bar: \"Lamp?\" opened its ears in {sum(one['opens'] for one in called)} of {len(called)}, longest {max([one['opens_s'] or 0 for one in called] or [0])} s")
+    print(f"extra row, not in the bar: \"Lamp?\" ended the sleep in {sum(one.get('wakes', False) for one in called)} of {len(called)}, longest {max([one.get('wakes_s') or 0 for one in called] or [0])} s")
     print(f"judge over 3 s: {sum(1 for s in known if s and s > 3)} of {len(known)}, longest {max([s for s in known if s] or [0])} s")
     print(f"faults: {sum('fault' in row for row in rows + beside)}; calls: talk {count.made['talk']}, judge {count.made['judge']}")
     print("ENDED:", count.why or "all asked")
