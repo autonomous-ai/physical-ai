@@ -13,7 +13,7 @@ wishes whole, as a talk hands them over that did not part them, with and without
 promise no later look. That is for a reader to judge; every answer is printed, and one that names a time or says "again"
 is marked. The talk's request is the one `pai-mind` really sends, recorded on 26 December, 5:40 in the evening, with this
 checkout's words for `yours` and for work. EXTRA goes into each request as it is: Qwen wants
-{"chat_template_kwargs": {"enable_thinking": false}}. Every line is invented. ONLY=talk is some 130 calls and at most 300, one after the
+{"chat_template_kwargs": {"enable_thinking": false}}. Every line is invented. ONLY=talk is some 150 calls and at most 240, one after the
 other, and stops at the second that fails in a row. DRY=1 asks nobody and prints the functions. The last line is what
 they used.
 """
