@@ -288,6 +288,9 @@ pub enum Bit {
     Mark(Marked),
     /// A call written as words, as it stood there: never said, and nothing was called by it.
     Call(String),
+    /// What it wrote in square brackets inside a sentence, and is none of its marks: "I noticed it on [day]." Not said, there is
+    /// a gap where it stood.
+    Blank(String),
 }
 
 /// The model's text as it streams. A mark cut between two pieces waits for its end.
@@ -295,7 +298,7 @@ pub enum Bit {
 /// A model also writes what it does as a script would, "*tilts head*" or "[light warms]", and the
 /// lamp read them out (the PM's 00:20 on #12464, 24 Dec). They are told by how they
 /// are written, never by their words:
-/// - `<…>` and `[…]` are, wherever they stand, and `<think>…</think>` with all inside it.
+/// - `<…>` and `[…]` are, wherever they stand (but for a `[…]` inside a sentence, which may be a [`Bit::Blank`]), and `<think>…</think>` with all inside it.
 /// - `*…*` is one where a sentence begins ("*tilts head* Hi!"). Inside a sentence its words are
 ///   stressed, or a title, and stay: "Please do *not touch* that". So do they where one begins and
 ///   goes on from them ("*What* is that?"), or when they are a title ("*Pride and
@@ -562,8 +565,11 @@ impl Marks {
             }
             self.maybe = capital(&inside).then_some(inside);
         } else {
-            // `[nod]`, as the talker is taught to write them; any other is a direction, dropped.
-            out.extend(Marked::named(&inside, &self.acts, self.care).map(Bit::Mark));
+            // `[nod]`, as the talker is taught to write them; any other is a direction where a sentence begins or is over, and
+            // dropped. Inside one it left a gap: "I noticed it on . Could you" (the PM, 28 Dec, #13038).
+            let named = Marked::named(&inside, &self.acts, self.care).map(Bit::Mark);
+            let blank = || (!self.begins()).then(|| Bit::Blank(format!("[{inside}]")));
+            out.extend(named.or_else(blank));
         }
         self.marked = true;
     }
@@ -641,7 +647,7 @@ fn written(bits: Vec<Bit>) -> String {
         Bit::Mark(Marked::Light(name)) => format!("<{name}> "),
         Bit::Mark(Marked::Quiet) => format!("<{QUIET}> "),
         Bit::Mark(Marked::GoOn) => format!("<{GO_ON}> "),
-        Bit::Call(_) => String::new(),
+        Bit::Call(_) | Bit::Blank(_) => String::new(),
     };
     bits.into_iter().map(write).collect()
 }
@@ -661,7 +667,7 @@ pub fn split_as(text: &str, acts: &Arc<ActLibrary>, care: bool) -> (String, Vec<
         match bit {
             Bit::Text(text) => words.push_str(&text),
             Bit::Mark(mark) => found.push((mark, words.chars().count())),
-            Bit::Call(_) => {}
+            Bit::Call(_) | Bit::Blank(_) => {}
         }
     }
     let end = words.trim_end().len();
@@ -1096,7 +1102,7 @@ mod tests {
                 .into_iter()
                 .filter_map(|bit| match bit {
                     Bit::Text(text) => Some(text),
-                    Bit::Mark(_) | Bit::Call(_) => None,
+                    Bit::Mark(_) | Bit::Call(_) | Bit::Blank(_) => None,
                 })
                 .collect();
             assert_eq!(text.trim(), said, "{written}");

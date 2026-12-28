@@ -2330,6 +2330,7 @@ impl Mind {
             acts: Vec::new(),
             spaced: true,
             written: Vec::new(),
+            blank: false,
             after_acts: false,
             told: 0,
             id: id.clone(),
@@ -2760,6 +2761,7 @@ impl Mind {
                 return stopped;
             }
             let written = std::mem::take(&mut answer.written);
+            let blank = std::mem::take(&mut answer.blank);
             let by = answer.telling.by().last().unwrap_or_default();
             // An app's answer can be worded again, but it can never authorize another call.
             if calls.is_empty() || ask.tools.is_empty() {
@@ -2786,7 +2788,10 @@ impl Mind {
                 if !said.is_empty() {
                     (ask.messages).push(serde_json::json!({"role": "assistant", "content": said}));
                 }
-                ask.messages.push(written_note(&written, &ask.tools));
+                ask.messages.push(match blank {
+                    true => blank_note(&written, said),
+                    false => written_note(&written, &ask.tools),
+                });
                 self.whole_so_far(answer, told).await;
                 answer.after_acts = true;
                 continue;
@@ -2934,7 +2939,7 @@ impl Mind {
             // what it saw, in 8 of 12 answers (the test lamp, 26 Dec).
             ask.messages.push(serde_json::json!({
                 "role": "assistant",
-                "content": (!said.is_empty()).then_some(said),
+                "content": (!said.is_empty()).then_some(&said),
                 "tool_calls": asked.iter().map(|call| serde_json::json!({
                     "id": call.id, "type": "function",
                     "function": {"name": call.name, "arguments": match call.args.is_null() {
@@ -2971,7 +2976,10 @@ impl Mind {
                 ask.tools.clear();
             }
             if !written.is_empty() {
-                ask.messages.push(written_note(&written, &ask.tools));
+                ask.messages.push(match blank {
+                    true => blank_note(&written, &said),
+                    false => written_note(&written, &ask.tools),
+                });
             }
             if looks && ask.tools.is_empty() {
                 return ended::WHOLE;
@@ -3309,7 +3317,9 @@ impl Mind {
     async fn send_bits(&self, answer: &mut Answer, bits: Vec<marks::Bit>) -> bool {
         for bit in bits {
             // What it writes after a call that is none tells of a deed nobody did ("There. Better?").
-            if !answer.written.is_empty() && !matches!(bit, marks::Bit::Call(_)) {
+            // Nor is anything said after a gap: it goes on from there.
+            let more = matches!(bit, marks::Bit::Call(_)) && !answer.blank;
+            if !answer.written.is_empty() && !more {
                 continue;
             }
             match bit {
@@ -3322,6 +3332,10 @@ impl Mind {
                 marks::Bit::Mark(marks::Marked::Quiet) => answer.chose_quiet = true,
                 marks::Bit::Mark(mark) => answer.waiting.push(mark),
                 marks::Bit::Call(call) => answer.written.push(call),
+                marks::Bit::Blank(blank) => {
+                    answer.blank = true;
+                    answer.written.push(blank);
+                }
             }
         }
         true
@@ -5909,6 +5923,8 @@ struct Answer {
     spaced: bool,
     /// The calls it wrote as words in this round: nothing was called, and the model is told so.
     written: Vec<String>,
+    /// What stands there is no call but a gap in a sentence ([`marks::Bit::Blank`]).
+    blank: bool,
     /// The acts have run, and the next words are the first after them.
     after_acts: bool,
     /// How much of `text` was sent before this round.
@@ -6212,6 +6228,16 @@ fn written_note(written: &[String], tools: &[Value]) -> Value {
     serde_json::json!({"role": "user", "content": format!(
         "(For you to know, not said by anybody: you wrote {each} in your words. That is no call: nothing was called and \
     nothing is done yet. They heard neither it nor what you wrote after it. Call the function, or tell them that it isn't done.)"
+    )})
+}
+
+/// The model is told of a gap it left in a sentence, and how far they heard it: it goes on from there.
+fn blank_note(blank: &[String], heard: &str) -> Value {
+    let each = blank.join(" ");
+    serde_json::json!({"role": "user", "content": format!(
+        "(For you to know, not said by anybody: you wrote {each} inside a sentence. That is none of your marks, and nobody hears it: there \
+    was a gap. They heard you up to \"{heard}\" and nothing after it. Go on right there, in the same sentence, with words in its \
+    place: what you know, or in plain words what is still open.)"
     )})
 }
 

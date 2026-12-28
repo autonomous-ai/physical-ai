@@ -6331,6 +6331,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         acts: Vec::new(),
         spaced: true,
         written: Vec::new(),
+        blank: false,
         after_acts: false,
         told: 0,
         id: "d-1".into(),
@@ -24022,6 +24023,44 @@ async fn a_look_back_says_nothing_aloud() {
     let (_, out) = hear(&mind, line("l-1", "Look up why the sky is blue.")).await;
     assert!(!out.concat().contains("check"), "{out:?}");
     assert!(model.asked().len() >= 2);
+}
+
+/// "I noticed it on . Could you send someone" (the PM's evening, 28 Dec, #13038): it had left a gap for the day. It is told how
+/// far they heard it, and goes on from there; a direction where a sentence begins or is over goes as before.
+#[tokio::test]
+async fn a_gap_it_left_in_a_sentence_is_filled_and_not_swallowed() {
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    });
+    let model = Scripted::new(vec![
+        Turn::says(&[
+            "Hi! [waves] The tap drips. I noticed it on [da",
+            "y]. Could you send someone?",
+        ]),
+        Turn::says(&["a day you can still fill in. Could you send someone? [smiles]"]),
+    ]);
+    let mind = bare(&model, &stage);
+    mind.hear_aloud(line(
+        "l-1",
+        "Write my landlord that the tap drips, and read it to me.",
+    ))
+    .await
+    .unwrap();
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2);
+    let told = asked[1].messages.last().unwrap()["content"]
+        .as_str()
+        .unwrap();
+    let said = stage.said.lock().unwrap()[0].1.clone();
+    assert!(
+        told.contains("[day]") && told.contains("I noticed it on\""),
+        "{told}"
+    );
+    assert_eq!(
+        said.trim(),
+        "Hi! The tap drips. I noticed it on a day you can still fill in. Could you send someone?"
+    );
 }
 
 /// One it calls and one it writes: the first is done, and it is told of the other beside what came of it.
