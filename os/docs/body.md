@@ -257,7 +257,8 @@ Two loads are the body's own, and never a hand:
   body without `--give-way` still has that raised bound.
 - **What turning costs the base and the roll, and lifting the head.** A motor drives harder the faster it goes, so 0.25 for each count
   a second it really turns toward its goal is taken off before the load is judged (`left_over`, `TURNING_COST`). The
-  pitch's only on its way up, against the head's weight. By the real speed, not
+  pitch's in full on its way up, against the head's weight. On its way down the weight turns it, so only what its speed costs
+  beyond the load it carries at rest: at 850 counts a second it read 292 with nobody near, and that was a hand (28 Dec). By the real speed, not
   the asked one: a hand that slows it leaves more over. Turned away from its goal, nothing is taken off. On lamp-dbda the
   quick turns said 59 hands in two hours with nobody near (25 Dec), and the head's quick tilts 23 (26 Dec).
 - **The head's own weight.** The pitch ends a move **up** some 32 counts short, reading about 130. While it stands
@@ -3878,7 +3879,8 @@ millimetres:
 
 ```text
 pai-body: step N anti-tip: REFUSED gesture <clip>: frame <n> takes the centre of gravity <mm> mm off the base's axis, over V1's 22 mm (1 so far)
-pai-body: step N anti-tip: cut a move short that would lean the lamp back 26.9 mm, over its 22 mm (V1's rule; 1 so far)
+pai-body: step N anti-tip: held at the tilt line of 22 mm, the move goes on: 26.9 mm was asked (V1's rule; 1 so far)
+pai-body: step N anti-tip: back inside the tilt line, after 14 steps on it; 27.3 mm was the most asked
 ```
 
 The report counts these under `tipping`. The masses in the model are V1's

@@ -528,7 +528,8 @@ impl Lamp {
                     load += self.uneven * wave / 2.0;
                 }
                 let capped = |load: f32| self.load_cap.map_or(load, |cap| load.min(cap)).max(0.0);
-                // On its way down the head's weight does the motor's work. A hand is felt either way.
+                // On its way down the head's weight does the motor's work, until it goes quicker than that turns it
+                // (28 Dec: 28 at 100 counts a second, 196 at 650, 292 at most). A hand is felt either way.
                 let lowered = index == PITCH && wanted > servo.position;
                 // Held from below it, the motor pushes against the hand, not the weight.
                 let held = self.held_below.filter(|_| {
@@ -537,7 +538,7 @@ impl Lamp {
                 });
                 servo.load = match (lowered, held) {
                     (true, Some(pushes)) => pushes,
-                    (true, None) => capped(rest + pressed),
+                    (true, None) => capped(rest.max(load - rest) + pressed),
                     (false, _) => capped(load + pressed),
                 } as u16;
             }
@@ -12563,7 +12564,7 @@ fn what_its_own_motion_costs_goes_by_the_real_time_and_toward_the_goal() {
     // Reads `step` ms apart, the oldest first.
     let left = |goal: u16, step: u64, at: [u16; 5]| {
         let reads = std::array::from_fn(|back| (ms(100 + step * (4 - back as u64)), at[4 - back]));
-        left_over(300, goal, &reads, 0.01, true)
+        left_over(300, goal, &reads, 0.01, 0)
     };
     let steady = [2_000, 2_012, 2_024, 2_036, 2_048];
     assert_eq!(left(2_200, 20, steady), 150);
@@ -12578,6 +12579,43 @@ fn what_its_own_motion_costs_goes_by_the_real_time_and_toward_the_goal() {
     // A hand that turned it away and stops is not the joint getting faster toward its goal.
     let away = [2_048, 2_036, 2_024, 2_024, 2_024];
     assert_eq!(left(2_200, 20, away), 300);
+}
+
+/// The head's pitch on its way down in quick moves, nobody near, as the trial lamp read it on 28 December (#13006: speed and
+/// gain a second in counts, load). It carried 80 at rest. That was a hand at 06:23:40: over the bound, 240, for six reads.
+#[test]
+fn a_quick_nod_down_is_driven_by_the_motor_and_is_no_hand() {
+    let left = |speed: f32, gain: f32, load: u16, helps: u16| {
+        // The speed over the last two steps, and before that as much slower as it gained.
+        let (now, before) = (speed * 0.04, (speed - gain * 0.04).max(0.0) * 0.04);
+        let at = |back: usize| match back {
+            0..=2 => 1_900.0 - now * back as f32 / 2.0,
+            _ => 1_900.0 - now - before * (back - 2) as f32 / 2.0,
+        };
+        let reads = std::array::from_fn(|back| {
+            (
+                Duration::from_millis(200 - 20 * back as u64),
+                at(back).round() as u16,
+            )
+        });
+        left_over(load, 2_100, &reads, STARTING_COST[0], helps)
+    };
+    let quick = [
+        (450.0, 2_500.0, 244),
+        (725.0, 3_438.0, 292),
+        (850.0, 1_563.0, 272),
+        (763.0, 2_500.0, 252),
+        (825.0, 2_344.0, 260),
+    ];
+    for (speed, gain, load) in quick {
+        let went = left(speed, gain, load, 80);
+        assert!(went < 200, "{speed}: {went} of {load}");
+    }
+    // Slow, its weight does it all, and nothing is taken off. Nor where nobody knows its weight.
+    assert_eq!(left(200.0, 0.0, 180, 80), 180);
+    assert!(left(850.0, 1_563.0, 272, u16::MAX) >= 240);
+    // Stopped by a hand, it turns no more, and all of it is left.
+    assert_eq!(left(0.0, 0.0, 272, 80), 272);
 }
 
 /// lamp-06c1's head on 2026-10-23: resting, nobody at the lamp, it pushed

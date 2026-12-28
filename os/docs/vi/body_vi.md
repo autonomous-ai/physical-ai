@@ -41,8 +41,9 @@ Hai loại tải là của chính thân đèn, không bao giờ là tay người
   (`arm_came`). Tải vẫn còn khi nó không đẩy vào gì là trọng lượng của chính nó, và đèn ngồi xuống như dưới đây. Khi chương trình đang bị dừng
   (`leaving`), tay đèn bị giữ vẫn kết thúc lượt chạy sau hai giây.
 - **Tải do đế và trục nghiêng (roll) tự xoay, và do nâng đầu đèn.** Động cơ chạy càng nhanh thì càng tốn lực, nên mỗi đơn vị (count) một giây mà
-  khớp thật sự xoay về phía đích được trừ 0,25 trước khi xét tải (`left_over`, `TURNING_COST`). Với trục gật (pitch) chỉ trừ khi
-  đi lên, ngược với trọng lượng của đầu đèn. Tính theo tốc độ thật, không theo tốc độ
+  khớp thật sự xoay về phía đích được trừ 0,25 trước khi xét tải (`left_over`, `TURNING_COST`). Với trục gật (pitch), khi đi lên
+  thì trừ đủ, vì phải nâng trọng lượng của đầu đèn. Khi đi xuống, trọng lượng tự xoay nó, nên chỉ trừ phần vượt quá tải mà nó mang khi đứng yên: ở 850 count một giây
+  nó đọc 292 dù không có ai gần, và đèn đã tưởng đó là một bàn tay (28/12). Tính theo tốc độ thật, không theo tốc độ
   được yêu cầu: tay làm đế chậm lại thì phần còn dư càng lớn. Khi đế bị xoay ra xa đích thì không trừ gì.
 - **Trọng lượng của chính đầu đèn.** Trục gật kết thúc động tác **đi lên** khi còn thiếu khoảng 32 count, tải đọc được khoảng 130. Khi
   đầu ở dưới đích không quá 50 (`WAKE_SETTLE`), dưới ngưỡng tải, và không có gì kéo đầu ra xa đích, đầu nghỉ ở đó (`rests_short`)

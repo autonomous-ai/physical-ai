@@ -2573,8 +2573,16 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         let tipping = glimpse.tipping;
         if tipping.cuts != tipping_said.cuts {
             eprintln!(
-                "pai-body: step {} anti-tip: cut a move short that would lean the lamp back {:.1} mm, over its {:.0} mm (V1's rule; {} so far)",
-                glimpse.step, tipping.would_mm, tipping.ceiling_mm, tipping.cuts
+                "pai-body: step {} anti-tip: held at the tilt line of {:.0} mm, the move goes on: {:.1} mm was asked (V1's rule; {} so far)",
+                glimpse.step, tipping.ceiling_mm, tipping.would_mm, tipping.cuts
+            );
+        }
+        if tipping.held_steps != tipping_said.held_steps {
+            eprintln!(
+                "pai-body: step {} anti-tip: back inside the tilt line, after {} steps on it; {:.1} mm was the most asked",
+                glimpse.step,
+                tipping.held_steps - tipping_said.held_steps,
+                tipping.most_mm
             );
         }
         if tipping.refused != tipping_said.refused

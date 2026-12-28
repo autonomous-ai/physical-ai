@@ -832,11 +832,12 @@ type Read = (Duration, u16);
 type Reads = [Read; 5];
 
 /// What is left of a joint's `load` once what its own motion costs it is taken off: something else than
-/// the move. `turns`: it pays for turning, too; the head's pitch on its way down is turned by its weight.
+/// the move. `helps`: what its weight does of the turning: the head's pitch on its way down is turned by it, and its motor pays
+/// for what goes faster than that.
 ///
 /// By how the joint really moved, never by what it was asked: a hand that slows it leaves more over, not
 /// less. And only toward its `goal`: turned away from it, it is a hand that turns it.
-fn left_over(load: u16, goal: u16, reads: &Reads, starting: f32, turns: bool) -> u16 {
+fn left_over(load: u16, goal: u16, reads: &Reads, starting: f32, helps: u16) -> u16 {
     let [now, _, then, _, before] = *reads;
     // A step that came late turned it farther, not faster.
     let speed = |(at, new): Read, (from, old): Read| {
@@ -850,7 +851,7 @@ fn left_over(load: u16, goal: u16, reads: &Reads, starting: f32, turns: bool) ->
     let toward = |new, old| (way * speed(new, old)).max(0.0);
     let (is, was) = (toward(now, then), toward(then, before));
     let faster = (is - was) / now.0.saturating_sub(then.0).max(TICK).as_secs_f32();
-    let turning = if turns { is * TURNING_COST } else { 0.0 };
+    let turning = (is * TURNING_COST - f32::from(helps)).max(0.0);
     load.saturating_sub((turning + faster.max(0.0) * starting) as u16)
 }
 
@@ -2375,6 +2376,9 @@ pub struct Tipping {
     /// rearward for looks.
     pub ceiling_mm: f32,
     pub would_mm: f32,
+    /// The steps held on that line in all the times that are over, and the most asked in the last one, mm.
+    pub held_steps: u32,
+    pub most_mm: f32,
     /// Gestures refused before they played, any frame of them over 22 mm
     /// off the base's axis on the pose the lamp was in, and the last one:
     /// its name, the frame and how far, mm.
@@ -8700,6 +8704,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut gesture_cooling = 0u16;
     // Steps are being cut short by the anti-tip rule.
     let mut tipping = false;
+    // For how many steps, and the most asked meanwhile, mm.
+    let mut tipping_now = (0u32, 0.0f32);
     // Base yaw let go for the holder (`Asked::limp`): its torque is off.
     let mut limp_base = false;
     // Whether the limp is what left base yaw as it is (`Bus::left`), not
@@ -13227,7 +13233,18 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // Held at the line, the next step may creep a count inside it:
             // the run of cuts ends only once what is asked is a millimetre
             // inside, so a lamp held there is counted once.
+            let was_tipping = tipping;
             tipping = share < 1.0 || (tipping && distance(to) > ceiling - 1.0);
+            tipping_now = match (was_tipping, tipping) {
+                (true, true) => (tipping_now.0 + 1, tipping_now.1.max(distance(to) as f32)),
+                (false, true) => (1, distance(to) as f32),
+                (true, false) => {
+                    report.tipping.held_steps += tipping_now.0;
+                    report.tipping.most_mm = tipping_now.1;
+                    (0, 0.0)
+                }
+                (false, false) => tipping_now,
+            };
         }
         still_steps = if goals != written || arm_goals != arm_written {
             0
@@ -14130,13 +14147,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let mut is = samples[joint.index()];
             report.peak_load[index] = report.peak_load[index].max(is.load);
             // From here on a load is judged, and only what its own turning doesn't explain can be a hand. The pitch
-            // lifts the head's weight on the way up; on the way down the weight does its work.
+            // lifts the head's weight on the way up; on the way down the weight does its work, as much of it as the
+            // motor carries at rest. Quicker than that the motor drives it: 292 at 850 counts a second with nobody near, 28 Dec.
             let read = (read_at, is.position);
             let [one, two, three, four, _] = turned_from[index].unwrap_or([read; 5]);
             let reads = [read, one, two, three, four];
             turned_from[index] = Some(reads);
-            let turns = index != 0 || written[index] < is.position;
-            is.load = left_over(is.load, written[index], &reads, STARTING_COST[index], turns);
+            let helps = match (index != 0 || written[index] < is.position, rest_load[index]) {
+                (true, _) => 0,
+                // Nobody has seen it stand yet: it may be all weight.
+                (false, (0, 0)) => u16::MAX,
+                (false, (weighs, _)) => weighs,
+            };
+            is.load = left_over(is.load, written[index], &reads, STARTING_COST[index], helps);
             if !held[index] {
                 held_still[index] = (is.position, 0);
                 stopped_short[index] = None;
