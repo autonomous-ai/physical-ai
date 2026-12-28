@@ -5,6 +5,11 @@
 //!
 //! It says no more than that. That a face is `speaking`, and since when its reads are put together for that, stays with the eyes' own
 //! detector ([`crate::own_speech`]): by the ear's lines 48 of 181 that the face didn't say were named theirs, by its own 22.
+//!
+//! And only where the eyes listened and heard nobody. While the lamp speaks they don't listen, and what a person says over its voice
+//! comes with part of it taken out: lips held against that may fit so badly that `pai-world` says nobody in view said it, of
+//! somebody who sits right there (Reviewer 4 on #13080, 29 Dec).
+use crate::own_speech::Heard;
 use pai_bus::{Bus, Message};
 use pai_msgs::{HearingTurn, TurnState};
 
@@ -15,8 +20,17 @@ pub struct EarsLine {
 }
 
 impl EarsLine {
+    /// When the line began that a picture is in: the eyes' own, by what they `heard` as it was taken, else the ear's.
+    pub fn of_picture(&mut self, heard: Heard, bus: Option<&Bus>, now_us: u64) -> Option<u64> {
+        match heard {
+            Heard::Line(began) => Some(began),
+            Heard::Nobody => self.began(bus?, now_us),
+            Heard::NotListening => None,
+        }
+    }
+
     /// When the line began in which somebody speaks at `now_us`, by what `bus` has kept.
-    pub fn began(&mut self, bus: &Bus, now_us: u64) -> Option<u64> {
+    fn began(&mut self, bus: &Bus, now_us: u64) -> Option<u64> {
         self.told(bus.latest(HearingTurn::TOPIC).ok()??, now_us)
     }
 
@@ -100,6 +114,15 @@ mod tests {
         says.publish_json(at_us, &turn("l-1", TurnState::Speaking, began))
             .unwrap();
         assert_eq!(ear.began(&bus, at_us + 400_000), Some(began));
+        // Its own ears go first, and where they don't listen, as the lamp speaks, nobody is asked.
+        for (heard, line) in [
+            (Heard::Line(7), Some(7)),
+            (Heard::Nobody, Some(began)),
+            (Heard::NotListening, None),
+        ] {
+            assert_eq!(ear.of_picture(heard, Some(&bus), at_us), line, "{heard:?}");
+        }
+        assert_eq!(ear.of_picture(Heard::Nobody, None, at_us), None);
         assert_eq!(ear.began(&bus, at_us + 600_000), None);
         std::fs::remove_dir_all(dir).unwrap();
     }

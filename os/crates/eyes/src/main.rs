@@ -2785,9 +2785,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             // as the looks read it, else the ear's, which hears
                             // softer voices: the read decodes frames and
                             // reads seconds only for one (`asd::Cropper::lazy`).
-                            let line = own.span_at(at_us).or_else(|| {
-                                ears_line.began(ear_bus.as_ref()?, pai_ipc::monotonic_us())
-                            });
+                            let line = ears_line.of_picture(
+                                own.heard_at(at_us),
+                                ear_bus.as_ref(),
+                                pai_ipc::monotonic_us(),
+                            );
                             let fresh = std::mem::take(&mut asd_fresh);
                             let offered = asd.offer(pai_eyes::asd::Job {
                                 at_us,

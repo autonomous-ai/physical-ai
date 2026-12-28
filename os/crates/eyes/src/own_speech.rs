@@ -664,9 +664,9 @@ impl Shared {
         last > 0 && now_us.saturating_sub(last) < LOOKS_GONE_US
     }
 
-    /// [`Spans::span_at`] now.
-    pub fn span_at(&self, at_us: u64) -> Option<u64> {
-        self.0.lock().ok().and_then(|spans| spans.span_at(at_us))
+    /// [`Spans::heard_at`] now.
+    pub fn heard_at(&self, at_us: u64) -> Heard {
+        self.with(|spans| spans.heard_at(at_us)).unwrap_or_default()
     }
 
     /// What was heard as a look was taken ([`Spans::heard_at`]): a look made at
