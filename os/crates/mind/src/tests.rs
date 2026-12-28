@@ -28962,20 +28962,42 @@ async fn not_to_start_at_noises_is_kept_as_that() {
 /// "Not only today, for good": what takes the place of one that has the body not start at noises is one still, by
 /// either function, unless the talk says that it isn't.
 #[tokio::test]
-async fn not_to_start_at_noises_stays_so_when_it_is_changed() {
+async fn not_to_start_at_noises_is_changed_to_what_they_say_now() {
     use crate::remembered::CORRECT;
-    let text = "I never start at noises.";
+    let still = pai_msgs::memory_asked::STILL;
+    let softly = "I speak softly at night.";
     for (name, args, kept) in [
-        (acts::FROM_NOW_ON, json!({"text": text, "number": 1}), true),
-        (CORRECT, json!({"text": text, "asked_number": 1}), true),
+        // Whether it is that still isn't guessed: "rather speak softly at night" was kept as "Don't start at noises.".
         (
             acts::FROM_NOW_ON,
-            json!({"text": "I only hum.", "number": 1, "no_start_at_noises": false}),
-            false,
+            json!({"text": softly, "number": 1}),
+            None,
         ),
-        (acts::FROM_NOW_ON, json!({"text": "I only hum."}), false),
+        (CORRECT, json!({"text": softly, "asked_number": 1}), None),
+        // Nor taken from a word of the model's own for it.
+        (
+            acts::FROM_NOW_ON,
+            json!({"text": softly, "number": 1, "old_no_start": false}),
+            None,
+        ),
+        (
+            acts::FROM_NOW_ON,
+            json!({"text": softly, "number": 1, "no_start_at_noises": false}),
+            Some((softly, false)),
+        ),
+        (
+            acts::FROM_NOW_ON,
+            json!({"text": "I never start at noises.", "number": 1, "no_start_at_noises": true}),
+            Some((still, true)),
+        ),
+        // One more, in nothing's place.
+        (
+            acts::FROM_NOW_ON,
+            json!({"text": softly}),
+            Some((softly, false)),
+        ),
     ] {
-        let (mind, _, senses, stage) = remembering(
+        let (mind, model, senses, stage) = remembering(
             vec![
                 Turn::says(&[]).calling(name, args.clone()),
                 Turn::says(&["Okay."]),
@@ -28983,8 +29005,20 @@ async fn not_to_start_at_noises_stays_so_when_it_is_changed() {
             Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9}))),
         );
         senses.still.store(true, Ordering::SeqCst);
-        hear(&mind, from("7", "not only today, for good")).await;
-        assert_eq!(stage.asked()[0].2["no_start"] == true, kept, "{args}");
+        hear(&mind, from("7", "no, rather speak softly at night")).await;
+        let asked = stage.asked();
+        let is = asked.first().map(|ask| {
+            let ask = &ask.2;
+            (ask["text"].as_str().unwrap(), ask["no_start"] == true)
+        });
+        assert_eq!(is, kept, "{args}");
+        let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+        let told = told.as_str().unwrap();
+        assert_eq!(
+            told.contains("no_start_is_missing"),
+            kept.is_none(),
+            "{told}"
+        );
     }
 }
 

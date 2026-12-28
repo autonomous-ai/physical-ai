@@ -144,6 +144,8 @@ const EACH_TIME: &str = "each_time";
 pub(crate) const WHEN: &str = "when";
 /// Whether the one a wish takes the place of waits for something, in the call as the mind hands it on.
 pub(crate) const OLD_WAITS: &str = "old_waits";
+/// Whether the one a wish takes the place of is [`NO_START`], in the call as the mind hands it on.
+pub(crate) const OLD_STILL: &str = "old_no_start";
 /// The function for one reminder at a time, which `pai-schedule` keeps.
 const SET_REMINDER: &str = "set_reminder";
 /// Takes one of those back, by its number among those told ([`TAKES`]).
@@ -1694,6 +1696,17 @@ pub(crate) fn act_with_reader(
                 said["next"] = format!(
                     "it was to be done once, when something happens: take it back with {NOT_ANY_MORE}, and set it \
                      as it is now with {REMIND_WHEN}"
+                )
+                .into();
+                return (None, said);
+            }
+            // Only the fact is kept of one that has it not start: whether what they say now is that still, or
+            // something else in its place, only the talk has heard.
+            if when.is_none() && call.args[OLD_STILL] == true && !call.args[NO_START].is_boolean() {
+                let mut said = not_taken("no_start_is_missing");
+                said["next"] = format!(
+                    "it was that you don't start at noises. {FROM_NOW_ON} again with its number, and {NO_START} true \
+                     if they still want that, false if it is something else now"
                 )
                 .into();
                 return (None, said);
