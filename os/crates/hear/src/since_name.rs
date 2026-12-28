@@ -4,11 +4,12 @@
 //! **What was said already is read as one recording, and what comes from then on live.** A live reader works through sound that is
 //! given to it at once hardly faster than it was spoken (`docs/pai-hear.md`), so of a line that is half a minute old it had the first
 //! word half a minute later, or never: the new sound waited behind the old until there was no more room for it (28 Dec). The live
-//! one begins with the last word of the recording, so that none is cut in two where they meet: some two seconds, however old the line.
+//! one begins where the recording ends, with the last word if that end may have cut it in two. It doesn't begin at the last word that
+//! was read: in a room that the reader can't make out that may be half a minute ago, all of it to be caught up with again.
 use crate::{
     stream::{Said, Service, Stream},
     whole::Whole,
-    words::{Word, Words},
+    words::{COVERED, Word, Words},
 };
 use tokio::task::JoinSet;
 
@@ -69,13 +70,7 @@ impl SinceName {
             // Whose words the later ones are is only known beside the earlier.
             if let Some(before) = self.earlier.join_next().await {
                 self.before = before.ok()??;
-                self.only_before = self.before.len().saturating_sub(1);
-                // In the middle between the last two words, as where a line is cut.
-                self.from = match self.before.as_slice() {
-                    [] => self.from,
-                    [_] => 0,
-                    [.., one, last] => (f64::midpoint(one.to, last.from) * 16_000.0) as usize,
-                };
+                (self.from, self.only_before) = meets(&self.before, self.from);
                 if self.before.is_empty() {
                     continue;
                 }
@@ -97,6 +92,27 @@ impl SinceName {
             }
         }
     }
+}
+
+/// Where the live reading begins, in samples, after a recording that ended at `end` and has the words `before`, and how many of
+/// them it doesn't have as well. The recording was read to its end, "no word here" too. Only a word at that end may go on: the last
+/// one it has, or one it couldn't make out, being cut. That one began no longer ago than its longest word takes.
+fn meets(before: &[Word], end: usize) -> (usize, usize) {
+    let ended = end as f64 / 16_000.0;
+    let longest = (before.iter().map(|word| word.to - word.from)).fold(0.0, f64::max);
+    let (from, only_before) = match before {
+        [rest @ .., last] if last.to + COVERED >= ended => {
+            // In the middle between two words, as where a line is cut, and never far from the last one.
+            let gap = rest.last().map(|one| f64::midpoint(one.to, last.from));
+            let near = last.from - COVERED;
+            (gap.map_or(near, |gap| gap.max(near)), rest.len())
+        }
+        _ => {
+            let read = before.last().map_or(0.0, |last| last.to + COVERED);
+            (read.max(ended - longest - COVERED), before.len())
+        }
+    };
+    ((from.max(0.0) * 16_000.0) as usize, only_before)
 }
 
 /// Whether the live reading has anything new; none once it is gone.
@@ -255,5 +271,57 @@ mod tests {
             given.load(Ordering::SeqCst) <= 2 * HALF_A_SECOND + 1_000,
             "{given:?}"
         );
+    }
+
+    /// Half a minute of sound, by what the recording could read of it: the live reader is never given more than about a word of
+    /// what was. By the last words that were read it was 25.5, 14.8 and 30 s of it (Hear 2, 28 Dec).
+    #[test]
+    fn what_could_not_be_read_is_not_given_to_the_live_reader_again() {
+        let word = |from: f64, to: f64| Word {
+            word: "one".into(),
+            from,
+            to,
+        };
+        let two = |one, last| vec![one, last];
+        for (what, before, again, only_before) in [
+            (
+                "all of it",
+                two(word(29.0, 29.4), word(29.5, 29.95)),
+                0.55,
+                1,
+            ),
+            (
+                "nothing behind the 5th second",
+                two(word(4.0, 4.4), word(4.5, 5.0)),
+                0.55,
+                2,
+            ),
+            (
+                "a gap before the last",
+                two(word(1.0, 1.4), word(29.0, 29.4)),
+                0.45,
+                2,
+            ),
+            (
+                "a gap before one that is cut",
+                two(word(1.0, 1.4), word(29.6, 30.0)),
+                0.45,
+                1,
+            ),
+            (
+                "one under way",
+                two(word(29.0, 29.4), word(29.4, 29.7)),
+                0.25,
+                2,
+            ),
+            ("one word, cut", vec![word(29.6, 30.0)], 0.45, 0),
+            ("no word", Vec::new(), COVERED, 0),
+        ] {
+            let (from, only) = meets(&before, 60 * HALF_A_SECOND);
+            let given = 30.0 - from as f64 / 16_000.0;
+            assert!((given - again).abs() < 0.03, "{what}: {given}");
+            assert_eq!(only, only_before, "{what}");
+        }
+        assert_eq!(meets(&[], 0), (0, 0));
     }
 }

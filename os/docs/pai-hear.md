@@ -97,8 +97,8 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
    even if still tentative, or the voice beside a previous caller is still going. The age of the line
    says nothing about who called. Nova hears the whole line with the time of each word
    ([since_name.rs](../crates/hear/src/since_name.rs)).
-   *What was said until then is read as one recording, and what comes from then on live,* from between the last two words of that
-   recording. A live reader works through sound given to it at once hardly faster than it was spoken, so in a line that is
+   *What was said until then is read as one recording, and what comes from then on live,* from the end of that
+   recording, with its last word if the end may have cut it in two. A live reader works through sound given to it at once hardly faster than it was spoken, so in a line that is
    half a minute old it would begin half a minute behind. **If that reading breaks off,** the next time the mind says that
    others follow begins it again.
 2. **The mind is asked whose words they are** (`hearing/line` with `since_name`), one question at
