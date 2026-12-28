@@ -10,6 +10,7 @@ most 12 per channel (two fifths of the day's 30) and the volume at most 35.
 | switched off | none |
 
 - **"Off" is kept** as `off` in `/etc/pai/setup/quiet-hours`. Without a line nobody ever set anything, and that is another case.
+- **A wake-up call** somebody set is as loud in that night as they have the lamp by day; after it the night is as before.
 - **Who does it:** `pai-skills`' limits client (`crates/skills/src/limits.rs`), under the source `quiet-at-night`. It reads the
   setting each second. A changed window takes the place of the limit that stands, so what the talk says of its end is right.
 - **"Turn it off" from before counts on.** Somebody who had turned the skill `bedtime-morning` off has no night until they set one.

@@ -2217,6 +2217,7 @@ mod routine_tests {
                         due_unix_ms: 1_000,
                         late_by_ms: None,
                         late: false,
+                        wake: false,
                     }),
                 }),
                 _ => context.voice = Some(Voice::Thinking),

@@ -1222,7 +1222,7 @@ export type SaidLine = { private_read?: boolean; text: string; by: LineBy; sourc
 export type ScheduleDue = { stamp: ClockStamp; store_id: string; revision: number; enabled: boolean; ready: boolean; pending: number; waiting_for_clock: number; oldest?: ScheduleNotice | null; skill?: ScheduleNotice | null; yours?: Array<ScheduleNotice>; missed_skill?: boolean };
 
 /** One pending occurrence, without the person's reminder text. */
-export type ScheduleNotice = { id: number; delivery: number; due_unix_ms: number; late_by_ms?: number | null; late: boolean };
+export type ScheduleNotice = { id: number; delivery: number; due_unix_ms: number; late_by_ms?: number | null; late: boolean; wake?: boolean };
 
 /** The guard reports the way back up along with the cause. */
 export type SeatReason = "hot_until_cool" | "hot_until_hold" | "strained_until_hold";

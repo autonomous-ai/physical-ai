@@ -12,7 +12,7 @@ use pai_ipc::{
     volume_call::{SERVER, TYPE, VOLUME_CALL},
 };
 use pai_local_time::{LocalTime, QuietWindow, UNSET_NIGHT};
-use pai_msgs::{LightShow, OutputCap};
+use pai_msgs::{LightShow, OutputCap, ScheduleDue};
 use serde_json::{Value, json};
 use std::{
     io,
@@ -235,6 +235,17 @@ fn more_light_at(root: &Path) -> Option<u64> {
     show.parse::<LightShow>().ok()?.more_at_ms
 }
 
+/// Whether a wake-up call that somebody set is due, and nobody has been told of it yet.
+fn wakes_somebody(root: &Path) -> bool {
+    let due = || {
+        let bus = pai_bus::Bus::new(root).ok()?;
+        let due = bus.latest(ScheduleDue::TOPIC).ok()??;
+        let due = (!due.expired).then(|| due.parse::<ScheduleDue>().ok())??;
+        due.oldest
+    };
+    due().is_some_and(|notice| notice.wake)
+}
+
 /// `limits` as they hold now: their newest word wins, so a limit they asked past in this very window (`more_light_ms`) is
 /// none until the next.
 fn as_asked(limits: &Limits, local: &LocalTime, now: u64, more_light_ms: Option<u64>) -> Limits {
@@ -262,9 +273,18 @@ fn reconcile(
     // generation may act on its answer, including exact-token removals.
     drop(batch.fence.acquire()?);
     let more_light_ms = more_light_at(root);
-    let as_asked = |definition: &Definition| Definition {
-        limits: as_asked(&definition.limits, local, now, more_light_ms),
-        ..definition.clone()
+    let wakes = wakes_somebody(root);
+    let as_asked = |definition: &Definition| {
+        let limits = as_asked(&definition.limits, local, now, more_light_ms);
+        // The call is as loud as they have the lamp by day: they asked for just that.
+        let night = definition.source == OutputCap::NIGHT;
+        Definition {
+            limits: Limits {
+                volume_raw_max: limits.volume_raw_max.filter(|_| !(night && wakes)),
+                ..limits
+            },
+            ..definition.clone()
+        }
     };
     let limits_any = |one: &Definition| {
         one.limits.light_channel_max.is_some() || one.limits.volume_raw_max.is_some()
@@ -699,6 +719,57 @@ mod tests {
         assert_eq!(put["op"], "caps_put", "{put}");
         assert_eq!(put["cap"]["volume_raw_max"], 35);
         assert!(put["cap"].get("light_channel_max").is_none(), "{put}");
+    }
+
+    /// A wake-up call that somebody set is due inside their night: its volume goes for as long as the call isn't told, its light
+    /// stays, and then the night is as before. A reminder is as low as all else, and a skill's own limit is the skill's.
+    #[test]
+    fn a_wake_up_call_is_as_loud_as_by_day() {
+        let (day, hour) = (1_767_225_600_000_u64, 3_600_000);
+        let night = Some(UNSET_NIGHT);
+        for (what, wake, source, loud) in [
+            ("a wake-up call", Some(true), OutputCap::NIGHT, None),
+            ("a reminder", Some(false), OutputCap::NIGHT, Some(35)),
+            ("nothing is due", None, OutputCap::NIGHT, Some(35)),
+            ("a skill's limit", Some(true), "skill-routine", Some(35)),
+        ] {
+            let root = bus();
+            let bus = pai_bus::Bus::new(root.path()).unwrap();
+            let mut due = bus
+                .publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")
+                .unwrap();
+            let oldest = wake.map(|wake| {
+                json!({"id": 1, "delivery": 1, "due_unix_ms": 1, "late": false, "wake": wake})
+            });
+            let at_us = pai_bus::monotonic_us();
+            let says = json!({"stamp": {"clock_id": "b", "at_us": at_us, "sequence": 1},
+                "store_id": "0123456789abcdef0123456789abcdef", "revision": 1, "enabled": true, "ready": true,
+                "pending": u32::from(oldest.is_some()), "waiting_for_clock": 0, "oldest": oldest});
+            due.publish_json(at_us, &says).unwrap();
+            let server = volume(root.path(), 2, answering(vec![]));
+            let (skills, night) = if source == OutputCap::NIGHT {
+                (vec![], night)
+            } else {
+                (vec![definition(source)], None)
+            };
+            let client = Client(Arc::new(Mutex::new(Latest {
+                pending: Some(skills),
+                ..Latest::default()
+            })));
+            let batch = client.take().unwrap();
+            reconcile(
+                root.path(),
+                &batch,
+                night,
+                &LocalTime::Offset(0),
+                day + 23 * hour,
+            )
+            .unwrap();
+            let put = server.join().unwrap().pop().unwrap();
+            assert_eq!(put["cap"]["source"], source, "{what}: {put}");
+            assert_eq!(put["cap"]["volume_raw_max"].as_u64(), loud, "{what}");
+            assert!(put["cap"]["light_channel_max"].is_u64(), "{what}: {put}");
+        }
     }
 
     #[test]
