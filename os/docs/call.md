@@ -17,7 +17,7 @@ after the lamp's words, the 15 s after a call and the 14 s wait for the stream.)
 be transcribed, so those words are there to ask about.
 
 **While the lamp waits for an answer,** a second question goes out beside that one, to the stream's model: does this line answer what the
-lamp asked ([mind.md](mind.md#was-it-said-to-me))? It waits from a question of its own, said to the end, until a line was for it or it speaks again; no time
+lamp asked ([mind.md](mind.md#was-it-said-to-me))? It waits from a question of its own, said to the end, until somebody says something or it speaks again; no time
 ends it. A yes calls the line. What the first question takes for the lamp's isn't held up by the second.
 
 **On a lamp, it says which lines are answered:** the voice follows it (below),
