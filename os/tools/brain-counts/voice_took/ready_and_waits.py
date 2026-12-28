@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""An answer whose sound is there, and nobody hears it yet: what does it wait for?
+
+    python3 -B -I ready_and_waits.py [--from HH:MM] [--to HH:MM] RUN...
+
+RUN as in `../voice_among_people/voice_among_people.py`; it wants act/progress, call/verdict, hearing/line, hearing/turn, mind/decision,
+speaker/played, voice/saying. No model, no journal; it prints counts, times and ids, no word of anybody's.
+
+`voice/saying` is told as the first sound of a part comes, so of each answer's first ask there are two stretches: from the ask until its sound is
+here (the maker), and from there until it is heard. The second is laid moment by moment to the first of these that holds (`desk.rs`, `quiet`):
+  they talk      a line of somebody else's is open and not pausing
+  the asker      so is a line it answers
+  not judged     a newer line is over, or pauses, and nobody has said yet for whom it was; how such a line was judged in the end stands beside it
+  its own        another of the lamp's own asks still sounds
+  nothing        none of these: the way to the card, and what we don't know
+
+The bars, written before any run. The way to the card takes some 0.1 s. `nothing` over 0.2 s in more than 1 in 20 is a fault of `pai-speak`'s.
+`not judged`: where most of these lines weren't for the lamp in the end, or were no words at all, somebody waited for a noise, and that is worth
+a mend if it cost 0.5 s or more in 1 of 20 answers. Where they were for the lamp it was right to wait."""
+import argparse, bisect, collections, datetime, importlib.util, os, statistics
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("voice", os.path.join(HERE, "../voice_among_people/voice_among_people.py"))
+V = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(V)
+S, STEP = 1_000_000, 10_000
+WHY = ("they talk", "the asker", "not judged", "its own", "nothing")
+middle = V.middle
+
+
+def read(told):
+    of = collections.defaultdict(list)
+    for at, topic, body in sorted(told, key=lambda one: one[0]):
+        of[topic].append((at, body))
+    clocks = [(at, at * 1000 - body["at_us"]) for at, body in of["act/progress"] if body.get("at_us")]
+    times = [at for at, _ in clocks]
+
+    def lamp(at):
+        """What the lamp's clock said as a message without a time of its own came."""
+        here = bisect.bisect(times, at)
+        return at * 1000 - statistics.median([clock for _, clock in clocks[max(0, here - 10):here + 10]] or [0])
+
+    lines = {body["id"]: {body["cause_id"], *body.get("also", [])} for _, body in of["mind/decision"] if body["cause"] == "line"}
+    says = {}
+    for at, body in of["voice/saying"]:
+        if body["at"] == 0:
+            says.setdefault(body["of"], lamp(at))
+    talk = V.spoken([body for _, body in of["hearing/turn"]])
+    began, settled = {}, {}
+    # No answer waits for a voice that was there already.
+    there_already = {body["line"] for _, body in of["hearing/turn"] if body["state"] == "goes_on"}
+    for _, body in of["hearing/turn"]:
+        began[body["line"]] = min(began.get(body["line"], body["since_us"]), body["since_us"])
+    for at, body in of["call/verdict"]:
+        if body.get("settled") and body.get("line"):
+            settled.setdefault(body["line"], (body.get("at_us") or lamp(at), bool(body["called"]["open"])))
+    worded = {body["line"]: bool(body.get("words")) for _, body in of["hearing/line"] if body.get("final")}
+    sounds = collections.defaultdict(list)
+    for _, body in of["speaker/played"]:
+        if body.get("of") and body["to"] > body["from"]:
+            sounds[body["of"]].append((body["start_us"], body["end_us"]))
+    sounds = {ask: (min(a for a, _ in some), max(b for _, b in some)) for ask, some in sounds.items()}
+    first, out = {}, []
+    for at, body in of["act/progress"]:
+        if body["kind"] == "speech" and body["status"] == "started" and body.get("cause") in lines:
+            first.setdefault(body["cause"], (at, body))
+    for cause, (at, body) in first.items():
+        heard, given = body["at_us"], body["at_us"] - body["took_ms"] * 1000
+        ready = says.get(body["id"])
+        if ready is None:
+            out.append(None)
+            continue
+        ready = min(max(ready, given), heard)
+        its, spent, whose = lines[cause], collections.Counter(), {}
+        talks = [one for one in talk if one[0] < heard and one[1] > ready]
+        open_ones = [line for line, since in began.items() if since < heard and line not in its and line not in there_already and since > ready - 60 * S and settled.get(line, (heard, None))[0] > ready]
+        others = [span for ask, span in sounds.items() if ask != body["id"] and span[0] < heard and span[1] > ready]
+        moment = ready
+        while moment < heard:
+            step = min(STEP, heard - moment)
+            now = [line for since, to, line, goes_on in talks if since <= moment < to and not goes_on]
+            unjudged = [line for line in open_ones if began[line] <= moment < settled.get(line, (heard, None))[0]]
+            if any(line not in its for line in now):
+                why = "they talk"
+            elif now:
+                why = "the asker"
+            elif unjudged:
+                why = "not judged"
+                whose[unjudged[-1]] = whose.get(unjudged[-1], 0) + step / 1000
+            elif any(since <= moment < to for since, to in others):
+                why = "its own"
+            else:
+                why = "nothing"
+            spent[why] += step / 1000
+            moment += step
+        out.append({"at": at, "id": body["id"], "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "spent": spent,
+                    "whose": {("no words" if worded.get(line) is False else "never judged" if line not in settled else "for the lamp" if settled[line][1] else "for somebody else"): ms for line, ms in whose.items()}})
+    return out
+
+
+def tell(found):
+    have = [one for one in found if one]
+    print(f"{len(found)} answers heard, {len(have)} of them with the moment their sound came")
+    if not have:
+        return
+    print(f"from the ask until its sound is here: the middle {middle([one['maker'] for one in have]):.0f} ms, nine in ten {middle([one['maker'] for one in have], 0.9):.0f}")
+    print(f"from there until it is heard: the middle {middle([one['waits'] for one in have]):.0f} ms, nine in ten {middle([one['waits'] for one in have], 0.9):.0f}\n")
+    print("| waits for | in how many over 0.2 s | over 0.5 s | mean of all, ms | the longest |\n|---|---:|---:|---:|---:|")
+    for why in WHY:
+        took = [one["spent"][why] for one in have]
+        print(f"| {why} | {sum(ms > 200 for ms in took)} | {sum(ms > 500 for ms in took)} | {statistics.mean(took):.0f} | {max(took):.0f} |")
+    lines = collections.Counter()
+    for one in have:
+        if one["spent"]["not judged"] > 200:
+            lines[max(one["whose"], key=one["whose"].get)] += 1
+    print("\nthe lines not judged, where that took over 0.2 s, were in the end: " + (", ".join(f"{who} {count}" for who, count in lines.most_common()) or "–"))
+    print("\nthe longest:")
+    for one in sorted(have, key=lambda one: -one["waits"])[:14]:
+        clock = datetime.datetime.fromtimestamp(one["at"] / 1000, V.ZONE).strftime("%H:%M:%S")
+        print(f"  {clock}  {one['maker']:.0f} + {one['waits']:.0f} ms: " + ", ".join(f"{why} {ms:.0f}" for why, ms in one["spent"].most_common() if ms >= 50)
+              + (f"  ({', '.join(one['whose'])})" if one["whose"] else "") + f"  {one['id'][-20:]}")
+
+
+def main():
+    asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    asks.add_argument("--from", dest="begins", default="00:00")
+    asks.add_argument("--to", dest="ends", default="24:00")
+    asks.add_argument("runs", nargs="+")
+    args = asks.parse_args()
+    clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M")
+    tell(read([row for run in args.runs for row in V.rows(run) if args.begins <= clock(row[0]) < args.ends]))
+
+
+if __name__ == "__main__":
+    main()
