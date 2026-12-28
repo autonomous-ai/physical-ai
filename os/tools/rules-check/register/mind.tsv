@@ -74,6 +74,8 @@ mind/photo.rs READ_EVERY	plumbing	the reader thread's longest wait for one messa
 mind/photo.rs Whether they are {name}, only the photo says so far, so you don't know them yet.	signal	a fact for the model: the name comes from whoever added the photo, and the person hasn't confirmed it
 mind/remembered.rs TOLD_FIRST	plumbing	the two things its own sentence has told first: a day with no more than these has no rest to offer
 mind/remembered.rs days are YYYY-MM-DD, oldest first, at most 14 of them	plumbing	what pai-memory's own refusal of a span means, told to the model so it can ask again rightly; the limit is memory's
+mind/same_breath.rs APART	plumbing	the turn number of an answer that no newer line ends, in place of a flag through every round
+mind/same_breath.rs ASKS_THEM	plumbing	the two functions whose own words tell the talk to ask what is missing: behind those the fact that nobody hears it stands too, in that one ask; it decides nothing
 mind/see.rs ARRIVED	plumbing	the most a picture waits for the end of a turn asked before it; the turn's own outcome ends the wait
 mind/see.rs A_CHECK	plumbing	the most tokens a picture's check may take, a full page with each line twice; it ends an answer without an end and decides nothing
 mind/see.rs BEGINS	plumbing	how long the body takes to begin a pose once a skill's run was taken; past it a still head is there already, and the picture is taken: it decides only when

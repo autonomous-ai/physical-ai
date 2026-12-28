@@ -20702,7 +20702,7 @@ async fn the_good_night_is_told_of_an_alarm_only_where_one_is_set() {
 async fn who_wants_not_to_be_heard_is_not_heard_and_then_told_so() {
     let turns = vec![
         Turn::says(&["Okay. I'm not listening now."]).every(Duration::from_millis(500)),
-        Turn::says(&["I'll only listen for my name now."]),
+        Turn::says(&["[quiet]"]),
     ];
     let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
     (stage.replies.lock().unwrap()).insert(acts::GATE_MUTE.name, Ok(json!({})));
@@ -20916,14 +20916,15 @@ async fn the_ears_shut_with_the_good_night_and_nothing_else_they_asked_is_lost()
     let broke_off = "I may not have done everything you just asked. Call me, and I'll tell you.";
     let en = ("en", None);
     // Whether the yes comes first; the languages; what the talk does then; whether that is kept; and what they hear of it.
-    let cases: Vec<(
-        &str,
+    type Case = (
+        &'static str,
         bool,
         (&'static str, Option<&'static str>),
         Vec<Turn>,
         bool,
-        Option<&str>,
-    )> = vec![
+        Option<&'static str>,
+    );
+    let cases: Vec<Case> = vec![
         ("first", true, en, vec![nothing()], true, None),
         ("late", false, en, vec![nothing()], true, None),
         (
