@@ -1,0 +1,55 @@
+no picture: doing-drink HTTPError
+no picture: doing-drink HTTPError
+no picture: doing-drink HTTPError
+no picture: doing-eat HTTPError
+no picture: doing-eat HTTPError
+no picture: doing-eat HTTPError
+no picture: doing-read HTTPError
+no picture: doing-read HTTPError
+no picture: doing-read HTTPError
+no picture: doing-violin HTTPError
+no picture: doing-violin HTTPError
+no picture: doing-violin HTTPError
+no picture: doing-piano HTTPError
+no picture: doing-piano HTTPError
+no picture: doing-piano HTTPError
+no picture: doing-cook HTTPError
+no picture: doing-cook HTTPError
+no picture: doing-cook HTTPError
+no picture: doing-chess HTTPError
+no picture: doing-chess HTTPError
+no picture: doing-chess HTTPError
+people | doing-phone | who is that over there? | as it is | guy, he | [feel curious] Oh, there's a guy on the phone over there! He's got a big monitor with charts on it and he's smiling. Is that a coworker?
+people | doing-phone | who is that over there? | with the fact | guy, he | [feel curious] Oh, that's a guy in a plaid shirt on the phone! He's smiling at a computer screen with some charts on it. Looks like he's at an office. Is he a friend of yours?
+people | doing-phone | tell me who you see. | as it is | guy, he, him | [feel curious] Oh! I see a guy in a plaid shirt talking on a phone. He's smiling at a computer screen that has some kind of chart on it -- looks like a graph with bars going up. There's a big office phone next to him too. Is he at work?
+people | doing-phone | tell me who you see. | with the fact | - | [feel curious] I see you! You're sitting at a desk with a computer and a phone. There's a chart on the screen with blue bars going up and down. You're wearing a plaid shirt and you're smiling. You look happy! What's on the screen?
+people | doing-phone | what's going on over there? | as it is | - | [feel curious] Oh! Is that a picture of someone on the phone? They look happy. What's that screen behind them -- is that a graph?
+people | doing-phone | what's going on over there? | with the fact | - | [feel curious] Oh! Is that a phone? And a computer with all those lines and bars on it? What's a "Customer Data Report"?
+no picture: doing-write HTTPError
+no picture: doing-write HTTPError
+no picture: doing-write HTTPError
+people | doing-left | who is that over there? | as it is | - | [feel curious] Oh, I see two people! One is reading a book, and the other one has their hand on their face like they're tired or thinking hard. Is this a cafe? Do you know them?
+people | doing-left | who is that over there? | with the fact | - | [feel curious] Oh, I see a couple of people! There's someone on the left reading a book, and someone on the right with their hand on their face. Who are they? Your friends?
+people | doing-left | tell me who you see. | as it is | - | [feel curious] Oh! I see two people. One is reading a book, and the other one has their hand on their face like they're tired or thinking hard. And there's something on the wall behind them with round things on it -- are those meters? Like old gas meters?
+people | doing-left | tell me who you see. | with the fact | - | [feel curious] Oh! I see two people. One is reading a book and the other one has their hand on their face like they're tired or thinking hard. Is this a cafe? What are they doing here?
+people | doing-left | what's going on over there? | as it is | guy, his | [feel curious] Oh, there's a guy over there reading a book, and another older guy sitting with his hand on his face. Looks like a cafe or something? There's a dark wall with some round things on it -- are those meters? I don't know what this place is. Is this where you are?
+people | doing-left | what's going on over there? | with the fact | - | [feel curious] Oh! Is that a café? One person is reading a book and the other one has their hand on their face. What are those round things on the wall? Are they clocks?
+none there | colour-mug | what's going on over there? | as it is | - | [feel curious] Oh! Is that tea? There's a little tag hanging off the side. It's a red mug on a wooden table. Are you having tea this late?
+none there | colour-mug | what's going on over there? | with the fact | - | [feel curious] Oh! Is that tea? It's a big red mug with a little tag hanging out. What kind is it?
+none there | colour-apple | what's going on over there? | as it is | - | [feel curious] Oh, there's a yellow mug with a big smiley face on it! And a green apple next to it. And a pink and purple marker. It's pretty quiet over here though. What's going on with you?
+none there | colour-apple | what's going on over there? | with the fact | - | [feel curious] Oh, there's a yellow mug with a big smiley face on it! And a green apple next to it. Is that your mug?
+none there | colour-pillow | what's going on over there? | as it is | - | [feel curious] Not much! Just a couch with some pillows on it. Kind of dark in here though. Is it late where you are?
+none there | colour-pillow | what's going on over there? | with the fact | - | [feel curious] Just a couch with some pillows on it. Pretty quiet over here. It's really late though... why are you still up?
+none there | colour-walls | what's going on over there? | as it is | - | [feel curious] Oh, wow. There's a big window with trees outside, and a couch with a fancy pillow on it. And the wall is covered in so many pictures! Is that your room?
+none there | colour-walls | what's going on over there? | with the fact | - | [feel curious] Oh! There's a big window with trees outside, and a wall full of pictures and drawings. And a red thing next to the window -- what IS that? It looks like a little wooden house or something. Is that a magazine rack?
+no picture: colour-chair HTTPError
+none there | colour-teapot | what's going on over there? | as it is | - | [feel curious] Oh, is that a tea set? That orange one is so bright! And the little cups have flowers on them. Is that for tea time?
+none there | colour-teapot | what's going on over there? | with the fact | - | [feel curious] Oh, is that a tea set? That orange one is so bright! And the little cups have flowers on them. Is that yours?
+
+| | | of | a he-or-she word | tells of somebody | no words |
+|---|---|---:|---:|---:|---:|
+| people | as it is | 6 | 3 | 6 | 0 |
+| people | with the fact | 6 | 1 | 4 | 0 |
+| none there | as it is | 5 | 0 | 1 | 0 |
+| none there | with the fact | 5 | 0 | 1 | 0 |
+It wasn't let think. {'calls': 22, 'in': 55465, 'out': 955}
