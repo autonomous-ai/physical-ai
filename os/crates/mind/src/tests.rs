@@ -5489,6 +5489,41 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
     );
 }
 
+/// A skill called as if it were a move: `pai-act` knows no such move, and the model is told what the name is, so it can
+/// start it. Of a name that nothing here has, only that.
+#[tokio::test]
+async fn a_skill_called_as_a_move_is_told_how_it_starts() {
+    use crate::tasks::START_SKILL;
+    let tools = [
+        json!({"function": {"name": "ask_grok"}}),
+        json!({"function": {"name": START_SKILL, "parameters": {"properties": {"skill": {"enum": ["act-it-out"]}}}}}),
+    ];
+    let is = |name| crate::tasks::is_no_move(name, &tools);
+    assert!(is("act_it_out").unwrap().contains(START_SKILL));
+    assert!(is("ask-grok").unwrap().contains("ask_grok"));
+    assert_eq!(is("nod"), None);
+    let stage = Stage::default().answering(
+        BODY_MOVE,
+        Ok(json!({"accepted": false, "why": "unknown_act"})),
+    );
+    let (mind, model, _, _) = acting(
+        vec![
+            Turn::says(&[])
+                .calling(acts::ACT, json!({"name": "set-pose"}))
+                .calling(acts::ACT, json!({"name": "fly"})),
+            Turn::says(&["Hm."]),
+        ],
+        stage,
+    );
+    hear(&mind, line("l-1", "sit down")).await;
+    let told = told_of_acts(&model);
+    assert_eq!(
+        told[0]["next"],
+        "That is no move but the function set_pose."
+    );
+    assert!(told[1]["next"].is_null());
+}
+
 #[tokio::test]
 async fn what_no_actor_could_take_is_refused_before_any_ask() {
     let stage = Stage::default()

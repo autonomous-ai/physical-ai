@@ -2839,7 +2839,7 @@ impl Mind {
             }
             self.whole_so_far(answer, told).await;
             let before = answer.acts.len();
-            let results = self
+            let mut results = self
                 .act(
                     turn,
                     line,
@@ -2848,6 +2848,15 @@ impl Mind {
                     answer,
                 )
                 .await;
+            for (call, result) in calls.iter().zip(&mut results) {
+                if call.name == acts::ACT
+                    && result["why"] == "unknown_act"
+                    && let Some(name) = call.args["name"].as_str()
+                    && let Some(is) = tasks::is_no_move(name, &ask.tools)
+                {
+                    result["next"] = is.into();
+                }
+            }
             if answer.forgot {
                 self.withhold_reply(answer, Withheld::Forgot);
             }
