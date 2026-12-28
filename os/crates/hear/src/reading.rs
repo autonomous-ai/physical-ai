@@ -277,11 +277,13 @@ pub async fn read(
             && pause.is_none()
             && in_one.is_some()
             && let Some((since_us, _)) = pauses.take_if(|(_, spoke)| words_in_one.covers(*spoke))
-            && let Some(text) = words_in_one.settled()
+            // The same as at the end, also where the one at the pauses answers late and there is more by now.
+            && let one = by_then[1].as_ref().map_or(&words_in_one, |(_, then)| then)
+            && let Some(text) = one.settled()
             && words.settled() != Some(text)
         {
-            let first = Read::Words(write(text, &words_in_one, &after));
-            let (said, of_two) = surer(second.as_ref(), first, &words_in_one, &after);
+            let first = Read::Words(write(text, one, &after));
+            let (said, of_two) = surer(second.as_ref(), first, one, &after);
             // Those of the second language stand there already.
             if !(in_second && of_two.as_ref().is_some_and(|of| of.language != language))
                 && let Read::Words(said) = said
@@ -337,7 +339,14 @@ pub async fn read(
                         in_pieces |= std::mem::take(&mut settles);
                         (pause, said_all) = (None, false);
                         (pauses, in_second) = (None, false);
-                        by_then = [None, None];
+                        // What came behind the pause is theirs after all.
+                        if let Some((_, then)) = by_then[0].take()
+                            && then.settled() != words.settled()
+                            && let Some(text) = words.settled()
+                        {
+                            told(Told::Grew(write(text, &words, &after)));
+                        }
+                        by_then[1] = None;
                         if let Some(second) = &mut second {
                             second.speaks();
                         }
@@ -954,10 +963,12 @@ mod tests {
     async fn what_a_reader_has_behind_the_pause_is_the_lines_only_if_they_went_on() {
         let whole = whole("500 Not asked", "").await;
         let all = "I saw him yesterday. Yeah.";
-        for (timed, goes_on, last) in [
-            (false, false, "I saw him yesterday."),
-            (false, true, all),
-            (true, false, all),
+        for (timed, goes_on, late, last) in [
+            (false, false, false, "I saw him yesterday."),
+            (false, true, false, all),
+            // Only once that word is there: it is told then.
+            (false, true, true, all),
+            (true, false, false, all),
         ] {
             let (says, sounds) = mpsc::unbounded_channel();
             let (tells, mut told) = mpsc::unbounded_channel();
@@ -972,13 +983,16 @@ mod tests {
                 };
                 says.send(pause).unwrap();
                 while !matches!(told.recv().await, Some(Told::Paused(..))) {}
-                if goes_on {
+                if goes_on && !late {
                     says.send(Sound::Speaks).unwrap();
                 }
                 for _ in 0..30 {
                     says.send(Sound::Heard(vec![0; 320])).unwrap();
                 }
                 tokio::time::sleep(Duration::from_millis(200)).await;
+                if late {
+                    says.send(Sound::Speaks).unwrap();
+                }
                 let spoke = if goes_on { 1.6 } else { 1.0 };
                 says.send(Sound::Over { spoke }).unwrap();
             };
@@ -990,10 +1004,14 @@ mod tests {
             while let Some(one) = told.recv().await {
                 behind.push(one);
             }
-            assert_eq!(behind.last(), Some(&words(last)), "{timed} {goes_on}");
+            assert_eq!(
+                behind.last(),
+                Some(&words(last)),
+                "{timed} {goes_on} {late}"
+            );
             // Nor is it told before the end.
             let grew = behind.iter().any(|one| matches!(one, Told::Grew(_)));
-            assert_eq!(grew, last == all, "{timed} {goes_on}");
+            assert_eq!(grew, last == all, "{timed} {goes_on} {late}");
         }
     }
 
@@ -1046,6 +1064,64 @@ mod tests {
                 end = Some(one);
             }
             assert_eq!(end, Some(words(last)), "{goes_on}");
+        }
+    }
+
+    /// And so it is told at the pause itself, though the one asked there answers only after a noise.
+    #[tokio::test]
+    async fn a_late_answer_at_the_pause_brings_no_word_of_a_noise() {
+        let whole = whole("500 Not asked", "").await;
+        for goes_on in [false, true] {
+            let (says, sounds) = mpsc::unbounded_channel();
+            let (tells, mut told) = mpsc::unbounded_channel();
+            let hears = |samples: i16, blocks: usize| {
+                for _ in 0..blocks {
+                    says.send(Sound::Heard(vec![samples; 320])).unwrap();
+                }
+            };
+            let speaks = async {
+                hears(9, 50);
+                hears(0, 6);
+                let pause = |spoke| Sound::Pause { since_us: 7, spoke };
+                says.send(pause(1.0)).unwrap();
+                while !matches!(told.recv().await, Some(Told::Paused(..))) {}
+                says.send(Sound::Speaks).unwrap();
+                hears(9, 44);
+                hears(0, 6);
+                says.send(pause(2.0)).unwrap();
+                // Its answer takes 0.3 s; by then the other has made a word of what came behind.
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                if goes_on {
+                    says.send(Sound::Speaks).unwrap();
+                }
+                hears(0, 30);
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                let spoke = if goes_on { 2.5 } else { 2.0 };
+                says.send(Sound::Over { spoke }).unwrap();
+            };
+            let live = Live {
+                at_pauses: Some(live(&["I saw.", "Them yesterday."], Then::Slow).await),
+                in_one: Some(hears_more(false, Some(33_600)).await),
+                second: None,
+                better: None,
+            };
+            let reads = read(live, &whole, sounds, |one| tells.send(one).unwrap());
+            tokio::join!(speaks, reads);
+            drop(tells);
+            let (mut at_pause, mut end) = (None, None);
+            while let Some(one) = told.recv().await {
+                match one {
+                    Told::InOne(_, words, _) => at_pause = Some(words),
+                    one => end = Some(one),
+                }
+            }
+            let (said, all) = ("I saw him yesterday.", "I saw him yesterday. Yeah.");
+            assert_eq!(at_pause.as_deref(), (!goes_on).then_some(said), "{goes_on}");
+            assert_eq!(
+                end,
+                Some(words(if goes_on { all } else { said })),
+                "{goes_on}"
+            );
         }
     }
 
