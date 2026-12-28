@@ -1,0 +1,21 @@
+9990 moments, 50 picked; the lamp itself thought something new in 28 of them
+9785 of them have five things or more in their history
+| | chain | steps | a whole answer | a new thought | of what is there | moves or says something |
+|---|---:|---:|---:|---:|---:|---:|
+| now | 1 | 25 | 25 | 18 | 25 | 2 |
+| t0.7 | 1 | 25 | 25 | 24 | 20 | 1 |
+| t1.0 | 1 | 25 | 25 | 25 | 24 | 3 |
+| comes0.7 | 1 | 25 | 25 | 23 | 23 | 0 |
+| now | 2 | 25 | 25 | 14 | 24 | 0 |
+| t0.7 | 2 | 25 | 25 | 19 | 25 | 0 |
+| t1.0 | 2 | 25 | 25 | 24 | 25 | 0 |
+| comes0.7 | 2 | 25 | 25 | 21 | 24 | 1 |
+| now | 3 | 25 | 25 | 18 | 25 | 1 |
+| t0.7 | 3 | 25 | 25 | 19 | 23 | 1 |
+| t1.0 | 3 | 25 | 25 | 24 | 25 | 1 |
+| comes0.7 | 3 | 25 | 25 | 23 | 25 | 0 |
+| now | 4 | 25 | 25 | 12 | 25 | 6 |
+| t0.7 | 4 | 25 | 25 | 23 | 25 | 1 |
+| t1.0 | 4 | 25 | 25 | 25 | 25 | 3 |
+| comes0.7 | 4 | 25 | 25 | 17 | 24 | 1 |
+now: new in 62 of 100 · t0.7: new in 85 of 100 · t1.0: new in 98 of 100 · comes0.7: new in 84 of 100
