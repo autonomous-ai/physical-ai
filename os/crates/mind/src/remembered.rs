@@ -264,13 +264,11 @@ pub mod why {
 pub fn tool() -> Value {
     json!({"type": "function", "function": {
         "name": RECALL,
-        "description": "Think back, when what someone asks about isn't in what you were told here: \
-            what they said, what you answered, what you did together, how a day was. Give the words \
-            it would have been said in, the days, or both.",
+        "description": "Think back to what you weren't told here: what was said or done, how a day was.",
         "parameters": {"type": "object", "properties": {
-            "words": {"type": "string"},
-            "from": {"type": "string", "description": "the first day, YYYY-MM-DD"},
-            "to": {"type": "string", "description": "the last day, YYYY-MM-DD; the first alone when left out"}}},
+            "words": {"type": "string", "description": "said then; no time or date"},
+            "from": {"type": "string", "description": "first day, YYYY-MM-DD, also for a question about one time of it"},
+            "to": {"type": "string", "description": "last day"}}},
     }})
 }
 
