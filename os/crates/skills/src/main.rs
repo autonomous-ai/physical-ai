@@ -3057,7 +3057,12 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
         let does =
             one_line(&skill.description).or_else(|| engine.brief(&skill.name).and_then(one_line));
         let Some(does) = does else { continue };
-        let told = pai_skills::moment::told(skill);
+        let included = engine.included_in_agenda(skill, now_us);
+        let told = if included {
+            None
+        } else {
+            pai_skills::moment::told(skill)
+        };
         // Its author's `when` is for whoever picks its moment. What it does, a person would say as `does` has it.
         let by_does = matches!(told, None | Some(pai_skills::moment::Told::Authors(_)));
         let when = told.and_then(|when| match when {
@@ -3073,7 +3078,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
                 Some(format!("{does}{end} {}", one_line(&when)?))
             }
         });
-        let by_itself = skill.starts_unasked().then(|| match &when {
+        let by_itself = (!included && skill.starts_unasked()).then(|| match &when {
             Some(when) if !by_does => when.clone(),
             _ => does.clone(),
         });
@@ -4410,7 +4415,7 @@ fn start(
         let who_bus = runner.watching.borrow().eyes.bus().map(Path::to_owned);
         let _ = made.send(());
         std::thread::spawn(move || {
-            let (words, went) = read_service(&skill, &read, &sockets, bus, who_bus, local_time);
+            let (words, went) = read_service(&skill, read, &sockets, bus, who_bus, local_time);
             let _ = finished.send(RunOver::of(skill, words, went));
         });
         return made_rx;
@@ -7719,13 +7724,37 @@ fn hear_voices(bus: &Bus) {
     }
 }
 
+/// Claim a daily read before its wait, as for a single list. When the
+/// separate mail switch changes or a package is updated that morning,
+/// the same mail keeps its claim under both versions of the skill.
+fn claim_read(
+    days: &mut std::collections::BTreeMap<String, i64>,
+    skill: &str,
+    day: i64,
+    read: &mut pai_skills::service_read::ReadStep,
+) -> bool {
+    if days.insert(skill.to_owned(), day) == Some(day) {
+        return false;
+    }
+    if skill == "morning-agenda"
+        && read
+            .also
+            .as_ref()
+            .is_some_and(|other| other.service == "gmail")
+        && days.insert("morning-mail".into(), day) == Some(day)
+    {
+        read.also = None;
+    }
+    true
+}
+
 /// A skill's read of a linked service that came due (#5288,
 /// [`pai_skills::service_read`]): held to its permissions and once a
 /// local day, then run behind its gate. The journal's words: counts and
 /// the gate's outcome only.
 fn read_service(
     skill: &str,
-    read: &pai_skills::service_read::ReadStep,
+    mut read: pai_skills::service_read::ReadStep,
     sockets: &Sockets,
     bus: Bus,
     who_bus: Option<PathBuf>,
@@ -7742,22 +7771,18 @@ fn read_service(
     {
         return (why, RunWent::not_made("not_allowed"));
     }
-    let day = local_time.as_ref().map(|local| local.day(clock::wall_ms()));
-    {
+    if let Some(day) = local_time.as_ref().map(|local| local.day(clock::wall_ms())) {
         let mut days = READ_DAYS
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
-        if day.is_some() && days.get(skill) == day.as_ref() {
+        if !claim_read(&mut days, skill, day, &mut read) {
             let words = "not made: its read came due once today already".to_owned();
             return (words, RunWent::not_made("read_today"));
-        }
-        if let Some(day) = day {
-            days.insert(skill.to_owned(), day);
         }
     }
     let mut room = lamp_room(skill, sockets, bus, who_bus, local_time, read.quiet);
     room.private_read = true;
-    let outcome = service_read::run(read, &mut room);
+    let outcome = service_read::run(&read, &mut room);
     tell_gate(&service_read::answer_news(skill, &outcome.0));
     outcome
 }
@@ -15071,6 +15096,51 @@ mod tests {
         assert!(list[0].takes[0].about.starts_with("How tall to stand"));
     }
 
+    #[test]
+    fn switching_between_the_separate_and_combined_reads_keeps_the_same_day() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let read = |folder: &str| {
+            let skill = pai_skills::load(&dir.join(folder)).unwrap();
+            let name = skill.name.clone();
+            let run = Engine::new(vec![skill]).run_now(&name, 1).unwrap();
+            let Some(Call::ServiceRead(step)) = run.calls.into_iter().next() else {
+                panic!("no read")
+            };
+            *step
+        };
+        let agenda = read("../../../skills/morning-agenda");
+        let mut mail = read("tests/legacy/morning-mail");
+        let mut days = std::collections::BTreeMap::new();
+        assert!(claim_read(&mut days, "morning-mail", 1, &mut mail));
+        let mut first = agenda.clone();
+        assert!(claim_read(&mut days, "morning-agenda", 1, &mut first));
+        assert!(first.also.is_none());
+        let mut next = agenda;
+        assert!(claim_read(&mut days, "morning-agenda", 2, &mut next));
+        assert!(next.also.is_some());
+        assert!(!claim_read(&mut days, "morning-mail", 2, &mut mail));
+        assert!(!claim_read(&mut days, "morning-agenda", 2, &mut next));
+    }
+
+    #[test]
+    fn the_previous_mail_switch_stays_but_the_picker_gets_one_morning() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mail = pai_skills::load(&dir.join("tests/legacy/morning-mail")).unwrap();
+        let agenda = pai_skills::load(&dir.join("../../../skills/morning-agenda")).unwrap();
+        let list = listed(&Engine::new(vec![agenda, mail]));
+        assert_eq!(list.len(), 2);
+        assert_eq!(
+            list.iter()
+                .filter(|s| s.when.is_some())
+                .map(|s| s.skill.as_str())
+                .collect::<Vec<_>>(),
+            ["morning-agenda"]
+        );
+        let mail = list.iter().find(|s| s.skill == "morning-mail").unwrap();
+        assert!(mail.by_itself.is_none());
+        assert_eq!(mail.turned, Some(pai_msgs::SkillTurn::On));
+    }
+
     /// Who picks a skill's moment is told its author's own sentence, alone; for a file that says its
     /// moment in its trigger only, what it does, whole, and then that trigger in words. The talk is
     /// told what it does, with no moment in front.
@@ -15078,19 +15148,19 @@ mod tests {
     fn the_list_says_when_a_skill_is_for_in_its_authors_words() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let load = |path: &str| pai_skills::load_with(&root.join(path), true).unwrap();
-        let mail = load("skills/morning-mail");
+        let agenda = load("skills/morning-agenda");
         let back = load("sdk/guide/tutorials/skills/back-at-desk");
-        let (when, does) = (mail.when.clone(), back.description.clone());
+        let (when, does) = (agenda.when.clone(), back.description.clone());
         assert!(when.is_some());
         let listed = listed(&Engine::new(vec![
-            mail.clone(),
+            agenda.clone(),
             back,
             load("skills/posture"),
             load("skills/company-lean"),
         ]));
         let of = |name: &str| listed.iter().find(|one| one.skill == name).unwrap();
-        assert_eq!(of("morning-mail").when, when);
-        assert_eq!(of("morning-mail").does, mail.description);
+        assert_eq!(of("morning-agenda").when, when);
+        assert_eq!(of("morning-agenda").does, agenda.description);
         assert_eq!(of("back-at-desk").does, does);
         let told = of("back-at-desk").when.as_deref().unwrap();
         assert!(told.starts_with(&does), "{told}");
@@ -15107,8 +15177,8 @@ mod tests {
         // What each does by itself is said in the words of `does`, or with its triggers for a file that says its
         // moment nowhere else.
         assert_eq!(
-            of("morning-mail").by_itself.as_ref(),
-            Some(&of("morning-mail").does)
+            of("morning-agenda").by_itself.as_ref(),
+            Some(&of("morning-agenda").does)
         );
         assert_eq!(of("back-at-desk").by_itself, of("back-at-desk").when);
         assert!(of("company-lean").by_itself.is_some());

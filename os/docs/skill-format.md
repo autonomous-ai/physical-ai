@@ -384,10 +384,15 @@ read = { service = "google_calendar", what = "events", day = "tomorrow" }
   `query` out. An order ("order by modifiedTime desc", "sorted by", `desc`)
   or the latest alone ("newest", "my recent files") is refused
   (`service_read::ordering`), so a skill made by voice is asked again.
-- `[permissions] services` lists its service as `"read"`, and only
+- A pair of fixed lists from different services can share one private
+  turn. Use `read = [{ ... }, { ... }]` with the fields above in each
+  table. Each service needs its own read permission. The lamp speaks the
+  available lists in order, skipping any that it cannot read. See
+  [Morning agenda](../../skills/morning-agenda/skill.toml).
+- `[permissions] services` lists each service as `"read"`, and only
   `"read"`: a skill never writes.
 
-The schema says every key but three rules, which `pai-skills` alone holds:
+The loader also checks that a pair names different services. It rejects
 a whole text or a free-form `what`, a calendar's `events` with no
 `day`, and a `query` that is an order. What is said is the
 count, then each event's time and title, each mail's sender and subject,

@@ -1226,7 +1226,7 @@ struct StepFile {
     propose: Option<ProposeFile>,
     /// A read of one of the owner's linked services, said to them alone
     /// ([`service_read`], #5288).
-    read: Option<service_read::ReadFile>,
+    read: Option<service_read::Lists>,
     /// A fixed write to one of the owner's linked services, sent only as
     /// the owner said yes to it ([`service_write`], #6066).
     write: Option<service_write::WriteFile>,
@@ -2105,7 +2105,10 @@ impl Permissions {
             // A read is said aloud: it needs its service listed as a read,
             // and the voice.
             Call::ServiceRead(read) => {
-                if self.uses(&read.service) != Some("read") {
+                if let Some(read) = std::iter::once(read.as_ref())
+                    .chain(read.also.as_deref())
+                    .find(|part| self.uses(&part.service) != Some("read"))
+                {
                     return Some(format!(
                         "read of {0} needs services = {{ {0} = \"read\" }} in [permissions], which it does not give",
                         read.service
@@ -2983,12 +2986,15 @@ impl Skill {
             || steps.any(|(_, step)| matches!(step, Step::Call(call) if call.held_until_ends()))
     }
 
-    /// Whether its run is a read of a linked service, its only step (#5288).
+    fn service_read(&self) -> Option<&service_read::ReadStep> {
+        match self.steps.as_slice() {
+            [(_, Step::Call(Call::ServiceRead(read)))] => Some(read),
+            _ => None,
+        }
+    }
+
     fn reads_a_service(&self) -> bool {
-        matches!(
-            self.steps.as_slice(),
-            [(_, Step::Call(Call::ServiceRead(_)))]
-        )
+        self.service_read().is_some()
     }
 
     /// Whether its run is a write to a linked service, its only step
@@ -8902,6 +8908,25 @@ impl Engine {
         self.off.contains(skill) || self.snoozed.get(skill).is_some_and(|until| now_us < *until)
     }
 
+    /// The previous Store package can still be on the lamp. Keep its
+    /// switch, but offer its exact read only once while the combined
+    /// package is active. A person's own schedule or different query
+    /// stays independent.
+    pub fn included_in_agenda(&self, skill: &Skill, now_us: u64) -> bool {
+        if skill.name != "morning-mail" || skill.schedule.is_some() || !skill.triggers.is_empty() {
+            return false;
+        }
+        let Some(old) = skill.service_read() else {
+            return false;
+        };
+        self.skills.iter().any(|agenda| {
+            agenda.name == "morning-agenda"
+                && agenda.enabled
+                && !self.stopped(&agenda.name, now_us)
+                && agenda.service_read().and_then(|step| step.also.as_deref()) == Some(old)
+        })
+    }
+
     /// How `skill` stands at `now_us`: on, turned off, or off until tomorrow.
     pub fn turned(&self, skill: &str, now_us: u64) -> pai_msgs::SkillTurn {
         if self.off.contains(skill) {
@@ -12174,6 +12199,9 @@ impl Engine {
         if self.stopped(name, now_us) {
             return Err("it is turned off or snoozed".into());
         }
+        if self.included_in_agenda(skill, now_us) {
+            return Err("morning-agenda already includes this read".into());
+        }
         // A trigger by the name asked for, else its steps by that name.
         let trigger = match (on, skill.triggers.as_slice()) {
             (Some(on), triggers) => triggers
@@ -12186,7 +12214,7 @@ impl Engine {
             return Err("it has no step by that name".into());
         }
         let on = on.or_else(|| trigger?.name.as_deref());
-        let calls = calls_on(
+        let mut calls = calls_on(
             seen!(self, skill),
             &self.picked,
             skill,
@@ -12194,6 +12222,22 @@ impl Engine {
             now_us,
             &Value::Null,
         );
+        // Respect the separate switch even after the old folder is gone.
+        // An older, independently scheduled or customised read stays its own.
+        if name == "morning-agenda"
+            && (self.stopped("morning-mail", now_us)
+                || self
+                    .skills
+                    .iter()
+                    .any(|old| old.name == "morning-mail" && !self.included_in_agenda(old, now_us)))
+            && let [Call::ServiceRead(read)] = calls.as_mut_slice()
+            && read
+                .also
+                .as_ref()
+                .is_some_and(|other| other.service == "gmail")
+        {
+            read.also = None;
+        }
         if calls.is_empty() {
             return Err("it has nothing to do but at its own moment".into());
         }
@@ -14295,7 +14339,8 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 39);
+        let bundled = all.len();
+        assert_eq!(bundled, 38);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14335,7 +14380,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 39);
+        assert_eq!(skills.len(), bundled);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus

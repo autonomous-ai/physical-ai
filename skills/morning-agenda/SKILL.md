@@ -1,36 +1,34 @@
 ---
 name: morning-agenda
-description: Once a morning, as you start your day at the desk, the lamp reads you today's Google Calendar, how many events and then each time and title. Needs Google Calendar linked in the app and your face known to the lamp.
-when: Reads the person it lives with today's Google Calendar, as they start their day at the desk.
+description: Once a morning, hear today's calendar and the senders and subjects of up to five recent emails together. Either Google Calendar or readable Gmail is enough.
+when: Once each morning when the owner settles at the desk alone, give them their day and recent mail together, or just the one they have linked for reading.
 ---
 
 # Morning agenda
 
-Once a morning, as you have settled at your desk, the lamp tells you what is on your Google
-Calendar today: how many events, then each one's time and title ("You have 3 events today. At
-9:30, Design review. ..."). It needs Google Calendar linked in the app: open this lamp, then
-Settings, then Linked accounts.
+When you settle in for the day, the lamp can give you one private briefing.
+You'll hear the times and titles on today's Google Calendar, followed by
+the senders and subjects of up to five recent emails. For example,
+“You’ve got one thing on your calendar today. At 9:30, design review.
+And here’s your latest email. From Sam, lunch on Friday.”
 
-The lamp decides by itself when it fits, from what it knows of the moment and the sentence
-above (`when`). No timer or trigger starts it.
+Link either account or both in the app under Settings → Linked accounts.
+Gmail needs a link that can read mail. If only one list is available,
+you'll hear that one. An empty calendar sounds different from one the
+lamp couldn't reach. If neither list is available, the lamp stays quiet.
 
-When it reads:
+The lamp waits until you're alone at the desk and nobody has spoken for
+a minute. In a shared room it must recognize your face as its owner's.
+If there's no private moment within an hour, it skips the briefing.
+Pausing, muting or making the lamp private holds the briefing too.
+If someone joins you, the lamp stops before the next item.
 
-- Only when you are alone with the lamp, it knows your face as its owner's, and nobody has
-  spoken for a minute. If that doesn't happen within an hour, it lets the day go and says
-  nothing.
-- Never in the middle of a conversation, or while the lamp is private, paused or muted.
-- Never while another skill reads to you, or in the minute after.
-- Someone coming into view stops it: "I'll tell you the rest later."
+The lamp leaves out email bodies, security messages, one-time codes,
+event descriptions, locations and guests. It uses fixed wording without
+sending either list to a language model. The speech provider may receive
+the words you hear. The journal records counts and outcomes only.
 
-It reads only today's events' times and titles, never a description, a place's details or who
-is invited. It keeps nothing of what it read; the journal keeps only counts.
-
-The lamp uses fixed words, without sending the read to a language model. Its configured speech
-provider may still receive the exact spoken text including event titles to turn it into audio.
-
-An installable skill: its owner puts it on from the Skills Store and takes it off. Not in the
-product.
-
-If asked about it, the lamp says something like: "In the morning, once
-you've settled at your desk, I'll tell you what's on your calendar today."
+This is an optional Skills Store download. If you still have Morning mail
+installed, its switch still controls the mail part. Turn off Morning
+agenda and the separate Morning mail skill can run on its own again.
+Removing Morning mail preserves its off setting.

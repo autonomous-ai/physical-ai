@@ -469,7 +469,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "look-for-things",
             "meal-check",
             "morning-agenda",
-            "morning-mail",
             "quiet-focus",
             "rest-your-eyes",
             "sip-of-water",
@@ -488,11 +487,10 @@ fn every_skill_folder_says_its_kind_and_version() {
             "meal-check" => "1.3.0",
             "quiet-focus" | "dusty-air" | "smoky-air" => "1.2.0",
             // An agent does it by its page now (#12831).
-            "look-for-things" => "2.0.0",
-            "comfort-break" | "light-out" | "morning-agenda" | "morning-mail"
-            | "not-feeling-well" | "posture" | "rest-your-eyes" | "room-humidity"
-            | "room-temperature" | "sip-of-water" | "sit-back" | "stand-up" | "stretch-break"
-            | "stuffy-air" | "tomorrows-plan" | "wind-down" => "1.1.0",
+            "look-for-things" | "morning-agenda" => "2.0.0",
+            "comfort-break" | "light-out" | "not-feeling-well" | "posture" | "rest-your-eyes"
+            | "room-humidity" | "room-temperature" | "sip-of-water" | "sit-back" | "stand-up"
+            | "stretch-break" | "stuffy-air" | "tomorrows-plan" | "wind-down" => "1.1.0",
             _ => "1.0.0",
         };
         assert_eq!(skill.version.as_deref(), Some(version), "{}", skill.name);
@@ -840,6 +838,7 @@ fn a_read_step_reads_only_what_its_permissions_list() {
         args: serde_json::Map::new(),
         quiet: None,
         order_read_as_none: false,
+        also: None,
     };
     let call = Call::ServiceRead(Box::new(step));
     assert_eq!(skill.permissions.refuses(&call), None);
