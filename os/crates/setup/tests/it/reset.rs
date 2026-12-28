@@ -1688,7 +1688,11 @@ ExecStart=/bin/tool InaccessiblePaths=/var/lib/argument-store
 
 /// What a crate's code keeps under `/var/lib` and the reset leaves, each
 /// for a reason (#7771).
-const KEPT_IN_CODE: [(&str, &str); 9] = [
+const KEPT_IN_CODE: [(&str, &str); 10] = [
+    (
+        "/var/lib/pai/voice/keep-talks",
+        "put by hand on a lamp whose owner agreed to no deletion; names no person",
+    ),
     // The failure lines a moved lamp's voice says (#2943), software.
     (
         "/var/lib/pai/voice/notices",

@@ -1,0 +1,25 @@
+# The old voice's records of talks (`pai-setup old-talks`), on a lamp whose build no longer has the old voice:
+# what the owner had goes on, two weeks at most, then gone. Only /var/lib/pai/voice/sessions/<run> and
+# first-output/first-output-<run>.jsonl are removed, and nothing is sent anywhere. When nothing is left it writes /var/lib/pai/voice/onboarding/old-talks-done and is not run again.
+# Started only by pai-setup-old-talks.timer. Where the old voice still runs, it does nothing.
+[Unit]
+Description=lampOS, the old voice's records of talks, two weeks at most (pai-old-talks)
+After=time-sync.target
+ConditionPathExists=!/var/lib/pai/voice/onboarding/old-talks-done
+
+[Service]
+Type=oneshot
+Slice=pai-parts.slice
+User=root
+Group=root
+ExecCondition=/bin/sh -c '! systemctl is-active --quiet pai-voice.service'
+ExecStart=/opt/pai/setup/current/pai-setup old-talks
+TimeoutStartSec=600
+Nice=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=-/var/lib/pai/voice
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+SyslogIdentifier=pai-setup-old-talks

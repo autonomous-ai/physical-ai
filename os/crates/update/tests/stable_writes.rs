@@ -382,6 +382,13 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-setup-settings.service" => {
             Some("cba735c3f4866ea74d13172a6b3e733a4bc3e0d2f956f8f121a369871943ad03")
         }
+        // The old voice's records of talks, two weeks at most, and its daily timer.
+        "product/pai-setup-old-talks.service" => {
+            Some("02ec77203f1296b9865cd61e5a015d5150e3922807c7e40827286fd2236dfa2a")
+        }
+        "product/pai-setup-old-talks.timer" => {
+            Some("14039c47dffbfbe6403be1334d33e3bf954ecc925238aad976033f63baf84a8e")
+        }
         // The programs in the old voice's place (#12964): the sound card, the words out of it, the words
         // into it, and the stop word.
         "product/pai-sound.service" => {
@@ -1893,8 +1900,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // What a new lamp has met (contract 0.212).
     // The settings program of setup.
     // `pai-peek` retired (#12964).
-    // Retire the hourly records timer and its worker.
-    assert_eq!(install::PRODUCT.len(), 77);
+    // The old voice's records, two weeks at most (pai-setup-old-talks).
+    assert_eq!(install::PRODUCT.len(), 79);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1936,8 +1943,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // `pai-call` retired: it runs inside `pai-mind`. The unit of one act and its socket (contract 0.197).
     // What a new lamp has met (contract 0.212).
     // The settings program of setup. `pai-peek` retired (#12964).
-    // The hourly pai-records timer and service leave with the old voice.
-    assert_eq!(build.units.len(), 65);
+    // The old voice's records, two weeks at most (pai-setup-old-talks).
+    assert_eq!(build.units.len(), 67);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),
