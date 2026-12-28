@@ -253,8 +253,25 @@ struct Draft {
 impl Draft {
     /// Whether its words are as good for whoever is in the `room` now, in a stay in which the lamp may still say `hello`.
     fn is_for(&self, room: &Value, hello: Option<u64>) -> bool {
-        self.room == *room && (self.hello.is_none() || self.hello == hello)
+        self.isnt_for(room, hello).is_none()
     }
+
+    /// Why they aren't, for the journal.
+    fn isnt_for(&self, room: &Value, hello: Option<u64>) -> Option<&'static str> {
+        if self.room != *room {
+            Some("others are there than they were written for")
+        } else if self.hello.is_some() && self.hello != hello {
+            Some("a hello may be in them, and none is due any more")
+        } else {
+            None
+        }
+    }
+}
+
+/// Tells the journal why words that were written ahead aren't said, by the ask they were for and never what they were. Without it
+/// nobody could tell from a record what a timer had waited for (the PM on #13080, 29 Dec).
+fn let_go(begins: &str, why: &str) {
+    eprintln!("pai-mind: {begins}: the words written ahead are let go: {why}");
 }
 
 /// All that words are to tell, by how the asks of each begin.
@@ -1697,6 +1714,18 @@ impl Mind {
         let draft = (all.iter().filter_map(|one| one.draft.as_ref()))
             .find(|draft| draft.of == of && draft.is_for(&room, hello) && !(draft.early && late))
             .map(|draft| draft.words.clone());
+        // Written ahead, and worded once more all the same: at its time that is heard as a wait.
+        let ahead = primary.draft.as_ref().filter(|draft| draft.early);
+        if let (None, Some(ahead)) = (&draft, ahead) {
+            let why = if ahead.of != of {
+                "they were to tell something else"
+            } else if let Some(why) = ahead.isnt_for(&room, hello) {
+                why
+            } else {
+                "its turn comes long after its time"
+            };
+            let_go(&primary.begins, why);
+        }
         let writing = draft == Some(Drafted::Writing);
         let written = match draft {
             Some(Drafted::Written(words)) => Some(words),
@@ -2358,12 +2387,16 @@ impl Mind {
         coming.retain(|one| {
             let left = left_ms(one.item["due_unix_ms"].as_i64().unwrap_or_default());
             // Past its time it has left the list, and `schedule/due` takes it: not at once where another is still being told.
-            left > -ahead_ms
+            let stays = left > -ahead_ms
                 && (left <= LIST_TO_MS
                     || one.all().iter().all(|one| {
                         soon.iter()
                             .any(|item| known(one, item) && one["text"] == item.text)
-                    }))
+                    }));
+            if !stays {
+                let_go(&one.begins, "it is called off, or another by now");
+            }
+            stays
         });
         // While they are on the phone it only rings, and without a voice no words of a model can be said.
         if soon.is_empty()
@@ -2381,12 +2414,17 @@ impl Mind {
         };
         for one in coming.iter_mut() {
             let (_, room, hello) = company(&world, one.item["person"].as_str(), &own);
-            let stale = one.draft.as_ref().is_some_and(|draft| {
-                matches!(draft.words, Drafted::Written(_))
-                    && (!draft.is_for(&room, hello) || draft.began_us <= forgot_us)
+            let written =
+                (one.draft.as_ref()).filter(|draft| matches!(draft.words, Drafted::Written(_)));
+            let stale = written.and_then(|draft| match draft.began_us <= forgot_us {
+                true => Some("something was forgotten since"),
+                false => draft.isnt_for(&room, hello),
             });
             // Written for somebody else's ears: anew, if there is time for it.
-            if stale && left_ms(one.item["due_unix_ms"].as_i64().unwrap_or_default()) > 0 {
+            if let Some(why) = stale
+                && left_ms(one.item["due_unix_ms"].as_i64().unwrap_or_default()) > 0
+            {
+                let_go(&one.begins, why);
                 one.draft = None;
                 to_word.push(one.begins.clone());
             }
