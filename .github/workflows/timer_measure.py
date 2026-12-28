@@ -31,8 +31,13 @@ def measure(folder):
         start = voice = None
         if at is not None and len(told) == 1:
             start = check["began_us"](msgs, told[0]) - at
-            speaking = check["words_began"](msgs, told[0])
-            voice = speaking - at if speaking is not None else None
+            # A direct announcement publishes its line on Begun, before the next voice/state.
+            events = [m.payload["at_us"] for m in check["on"](msgs, "act/progress")
+                      if m.payload.get("status") == "started" and m.payload.get("id") == told[0].payload.get("ask")]
+            voice = events[0] - at if len(events) == 1 else None
+            print("CROSS", cases["seed"], n, len(events), voice, told[0].at_us - at,
+                  next((m.at_us - at for m in check["on"](msgs, "voice/state")
+                        if m.at_us >= at and m.payload.get("state") == "speaking"), None))
         print("MEASURE", cases["seed"], n, status, "off" if case["off"] else "on",
               int(at is not None), len(told), start, voice)
 
