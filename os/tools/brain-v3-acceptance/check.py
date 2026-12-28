@@ -7358,12 +7358,15 @@ def scene_made_afternoon(messages, report, args, requests):
         answers.update(m.n for m in told)
         if len(told) != 1:
             wrong.append(f"answered {len(told)} times" if told else "never answered")
-        if how == "among" and whole and whole.payload.get("words") != case["call"]:
+        if how == "among" and (whole is None or whole.payload.get("words") != case["call"]):
             wrong.append("their words were never told from the others'")
         if told:
             # `voice/line` says what was said once it is over: it began with the last change to speaking before that.
             began = [m.at_us for m, before in zip(states[1:], states) if m.payload.get("state") == "speaking" != before.payload.get("state") and its.at_us < m.at_us <= told[0].at_us]
             took = ((began or [told[0].at_us])[-1] - (its.payload.get("start_us") or its.at_us)) / 1e6
+            # Whoever waits for the others' silence hasn't told the call from their talk.
+            if how == "among" and took > case["call_s"] + case["talks_on_s"]:
+                wrong.append(f"answered only once the others were quiet, {took:.1f} s after they began")
         apart = "" if how == "alone" else f", {case['talks_on_s']} s of others' talk behind it, told apart by the ear: {'yes' if case['told_apart'] else 'never'}"
         one_case(report, f"{number}-{how}", [f"{what}{apart}" for what in wrong], f"answered {took:.1f} s after they began{apart}" if took is not None else "")
     for case in cases:

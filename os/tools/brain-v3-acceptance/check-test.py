@@ -4143,10 +4143,10 @@ def made_unnamed_test():
 def made_afternoon_test():
     """Two calls, one with somebody talking on behind it, a line for nobody, and a face with a new number."""
     cases = [{"how": "alone", "call": "Hey Lamp, how many legs has a spider?", "answer": "Eight."},
-             {"how": "among", "call": "Hey Lamp, what is nine times nine?", "answer": "Eighty one.", "talks_on_s": 14, "told_apart": False},
+             {"how": "among", "call": "Hey Lamp, what is nine times nine?", "answer": "Eighty one.", "talks_on_s": 14, "told_apart": False, "call_s": 3},
              {"how": "beside", "asides": 1}, {"how": "same face", "again": ["guest1-1"]}]
 
-    def run(first=12.0, second=(33.0,), cut=True, more=None, came=None, turned=True, asks=4):
+    def run(first=12.0, second=(33.0,), cut=True, more=None, came=None, turned=True, asks=4, over=True):
         r = Recording().world(4.0)
         for n in range(5, 60, 5):
             r.add(float(n), "humans/faces/tracked", {"faces": [{"id": "guest1-1" if turned and n >= 45 else "guest1-0"}]}, source="eyes")
@@ -4155,7 +4155,8 @@ def made_afternoon_test():
             r.add(first, "voice/line", {"text": "Eight.", "by": "lamp"})
         whole = cases[1]["call"]
         r.add(26.0, "hearing/line", {"line": "l1", "final": False, "words": whole + " and then", "start_us": int(24 * S)})
-        r.add(32.0, "hearing/line", {"line": "l1", "final": True, "words": whole if cut else whole + " and then the shelf", "start_us": int(24 * S)})
+        if over:
+            r.add(32.0, "hearing/line", {"line": "l1", "final": True, "words": whole if cut else whole + " and then the shelf", "start_us": int(24 * S)})
         r.add(27.0, "voice/state", {"state": "thinking"})
         for at in second:
             r.add(at - 1, "voice/state", {"state": "speaking"})
@@ -4174,6 +4175,8 @@ def made_afternoon_test():
     expect("made-afternoon: a call never answered is bad", run(first=None), 1, "CASE bad 1-alone: never answered")
     expect("made-afternoon: answered twice is bad", run(second=(33.0, 36.0)), 1, "CASE bad 2-among: answered 2 times")
     expect("made-afternoon: the caller's words never told from the others' is bad", run(cut=False), 1, "their words were never told from the others'")
+    expect("made-afternoon: a called line that never ends shows nothing told apart", run(over=False), 1, "their words were never told from the others'")
+    expect("made-afternoon: an answer that waits for the others' silence is bad", run(second=(44.0,)), 1, "answered only once the others were quiet, 19.0 s after they began")
     expect("made-afternoon: a word to talk that isn't for it is bad", run(more=50.0), 1, "CASE bad beside: it spoke 1 time(s) for nobody")
     expect("made-afternoon: a new number told as somebody new is bad", run(came=45.5), 1, "CASE bad same-face: 1 of 1 told more than once as somebody who came")
     expect("made-afternoon: asking itself too often is bad", run(asks=40), 1, "CASE bad does-a-skill-fit: asked 48.0 times a minute, at most 10")

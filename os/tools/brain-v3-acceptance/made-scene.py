@@ -1470,7 +1470,7 @@ def afternoon(draw):
             how, (question, answer) = hows.pop(), next(asks)
             call = f"Hey Lamp, {question}?"
             over = now + 0.35 * len(call.split()) + 0.5
-            case = {"how": how, "call": call, "answer": answer, "seen": draw.random() < 0.5}
+            case = {"how": how, "call": call, "answer": answer, "seen": draw.random() < 0.5, "call_s": round(over - now, 1)}
             calls.append((now, over, case["seen"]))
             events.append((now, f"guest 9 speaks {at(over)} {call}"))
             if how == "among":

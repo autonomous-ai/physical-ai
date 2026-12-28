@@ -2,6 +2,10 @@
 //! real ear tells the mind its words as they come, with whose voice the newest is once that can be told, and cuts the caller's out by the
 //! mind's answer (`pai-hear`, `ear/called_beside.rs`). Here the scene says the words and from when the ear could tell ([`TalksOn`]), on a
 //! topic of the simulator's own, and the stand-in voice makes of them what the ear would ([`Beside`]).
+//!
+//! **It is kinder than the real ear:** it asks whose the words are with the first of them behind the call. On 28 December the real one asked
+//! after 5 to 67 s, or never. What the ear doesn't ask in time, this can't show: `crates/hear`, `ear/tests/in_a_room.rs`, does. Nor does
+//! it have what was said before the call as a line of its own, or a second call in the talk that goes on: a scene has neither.
 use crate::brain::{heard_line, own_id, sounded};
 use pai_msgs::{CallPause, Called, Finished, HearingLine, HearingTurn, NameInLine, TurnState};
 use serde::{Deserialize, Serialize};
