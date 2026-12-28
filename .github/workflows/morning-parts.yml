@@ -1,0 +1,50 @@
+name: Morning component checks
+on:
+  push:
+    branches: [devsh/morning-delta]
+    paths:
+      - os/tools/morning-parts/**
+      - .github/workflows/morning-parts.yml
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  components:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 14
+    env:
+      BUILD: "52302716576"
+      SOURCE: "d97de2bfa0f852c1fc98b23fd49fc6b2af25dd0c"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - name: Check source and the ARM64 archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git diff --exit-code "$SOURCE" HEAD -- os ':!os/tools/morning-parts'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" |
+            jq -e --arg sha "$SOURCE" --arg repo "$GITHUB_REPOSITORY" '
+              .head_sha == $sha and .head_repository.full_name == $repo and
+              .path == ".github/workflows/lampos-arm64.yml"'
+          echo "Software V3 $SOURCE, prebuilt by run $BUILD"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - uses: actions/download-artifact@v4
+        with:
+          name: lampos-arm64-tests
+          path: ${{ runner.temp }}
+          run-id: ${{ env.BUILD }}
+          github-token: ${{ github.token }}
+      - name: Play only the named component fixtures, once
+        working-directory: os
+        run: |
+          python3 -BI tools/morning-parts/parts.py "$RUNNER_TEMP/lampos-tests.tar.zst"
