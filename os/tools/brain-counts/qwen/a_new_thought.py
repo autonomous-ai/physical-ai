@@ -12,13 +12,16 @@ Real moments begun by the clock, spread over the day, each asked in every way, i
 - `lead`: and `thought:`, the one line of the eleven with nothing said about it, says what a thought is
 - `nonote`: without its own note of the step before. *Not a mend, as it goes by that note: it shows what the note does*
 - `both`
+- `comes`: something that happened earlier comes to its mind, another one each time: a line of its own history, which it is sent already, put beside what it sees now
+- `leads`: `comes` and `lead`
 - `told`: with the last twenty different thoughts of its last ten minutes, as what they are
 *New* is a thought that shares less than most of its words with each of the last ten minutes (`what_it_sees.alike`). *Of what is there*: it shares a word with the moment or what it sees.
 **Bars, before any run:** new in 9 of 10 · of what is there no fewer than `now`, less 1 in 20 · moves and words no more than `now`, plus 1 in 20.
 **Read, 29 Dec 00:16,** 50 moments: new in 39 with `now`, where the lamp itself had 28 · **27 with `told`: shown its thoughts it writes them again,** as it did with its records · 31 with `told` and a line that asks for a new one · empty lines left out: no sooner, 1.1 s all four.
 
 **`--chain`:** the model writes again what it sees it wrote: sent its own records it had one thought for 855 steps (25 Dec, #12964), and no single moment shows that. So from four real moments, spread over the day,
-it goes on by itself: the moment stays as it is, and each step gets the notes of the step before it. **Bar: new in 9 of 10, and in no chain under 8 of 10.**"""
+it goes on by itself: the moment stays as it is, and each step gets the notes of the step before it. **Bar: new in 9 of 10, and in no chain under 8 of 10.**
+**Read, 29 Dec 00:29,** 100 steps each: new in 52 with `now`, 51 `lead`, 49 `nonote`, 61 `both`. In a scene that stays as it is it runs out of thoughts, however it is asked. So `comes`."""
 import argparse
 import collections
 import datetime
@@ -31,7 +34,8 @@ import urllib.error
 import what_it_sees
 from what_it_sees import with_me
 
-WAYS = ("now", "lead", "nonote", "both", "told")
+WAYS = ("now", "lead", "nonote", "both", "comes", "leads", "told")
+COMES = "\nNothing new is here, and something from earlier comes to your mind: {}"
 THOUGHT = "\nthought: ...\n"
 LEAD = "\nthought: ... (where what you see or hear takes you: what it is for, how it came to be there, what it is like, what may come of it)\n"
 NOTE = re.compile(r'\n?Your notes from your last step: "[^"]*"')
@@ -42,13 +46,23 @@ def told(before):
     return "\nWhat you have thought in the last ten minutes: " + " · ".join(f'"{words}"' for words in different) if different else ""
 
 
+def earlier(one):
+    """What happened, line by line, as its history tells it: all but the newest moment."""
+    lines = [line.strip()[2:] for _, words in one["messages"][1:-1] for line in words.splitlines() if line.startswith("  - ")]
+    return list(dict.fromkeys(line for line in lines if len(line.split()) >= 5))
+
+
 def asked(one, way, was, new):
     messages = with_me.asks(one, "fact", was, new)
     if not messages or THOUGHT not in messages[0]["content"] :
         return None
     if way == "told":
         messages[-1]["content"] += told(one["before"])
-    if way in ("lead", "both"):
+    if way in ("comes", "leads"):
+        past = earlier(one)
+        if past:
+            messages[-1]["content"] += COMES.format(past[(7 * len(one["before"]) + one["at"]) % len(past)])
+    if way in ("lead", "both", "leads"):
         messages[0]["content"] = messages[0]["content"].replace(THOUGHT, LEAD, 1)
     if way in ("nonote", "both"):
         for message in messages[1:]:
@@ -68,7 +82,7 @@ def moments(folder, since, until):
 
 def judged(one, thought):
     words = what_it_sees.bag(thought)
-    there = what_it_sees.bag(one["seeing"]) | what_it_sees.bag(one["messages"][-1][1])
+    there = what_it_sees.bag(one["seeing"]) | what_it_sees.bag(" ".join(earlier(one))) | what_it_sees.bag(one["messages"][-1][1])
     return len(words) >= 2 and not any(what_it_sees.alike(words, what_it_sees.bag(past)) for past in one["before"]), bool(words & there)
 
 
@@ -148,9 +162,11 @@ def test():
            "here": False, "model": "m", "before": ["is the red cup new", "is the red cup new", "what a grey sky"]}
     assert asked(one, "told", was, new)[-1]["content"].endswith('ten minutes: "is the red cup new" · "what a grey sky"')
     noted = {**one, "messages": [one["messages"][0], ("user", 'At ten:\nYour notes from your last step: "x"'), one["messages"][1]]}
+    past = {**one, "before": [], "messages": [one["messages"][0], ("user", "At ten:\n  - they said: \"the train was late again\""), one["messages"][1]]}
+    assert asked(past, "comes", was, new)[-1]["content"].endswith('to your mind: they said: "the train was late again"') and COMES[:20] not in asked(past, "now", was, new)[-1]["content"]
     assert "Your notes" in asked(noted, "lead", was, new)[1]["content"] and asked(noted, "both", was, new)[1]["content"] == "At ten:"
     sums = run([one] * 4, list(WAYS), was, new, lambda messages, _: "thought: " + ("the cup casts a long shadow" if LEAD in messages[0]["content"] else "is that red cup new") + "\nactions: none")
-    assert [sums[way, "new"] for way in WAYS] == [0, 4, 0, 4, 0] and sums["lead", "there"] == 4 and sums["now", "whole"] == 4, sums
+    assert [sums[way, "new"] for way in WAYS] == [0, 4, 0, 4, 0, 4, 0] and sums["lead", "there"] == 4 and sums["now", "whole"] == 4, sums
     turns = iter(["the cup casts a long shadow", "why is the window open", "why is the window open"])
     out = chain([{**one, "before": []}], ["lead"], 3, was, new, lambda messages, _: f"thought: {next(turns)}\nmy notes: x\nactions: none")
     assert (out["lead", "new"], out["lead", "of"]) == (2, 3), out
@@ -179,6 +195,8 @@ def main():
     if not os.environ.get("KEY"):
         sys.exit("ended before the first call: KEY is not set")
     if given.chain:
+        found = [one for one in found if len(earlier(one)) >= 5]
+        print(f"{len(found)} of them have five things or more in their history")
         return chain(with_me.spread(found, 4), [way for way in WAYS if way in given.ways.split(",")], given.chain, was, new)
     return run(picked, [way for way in WAYS if way in given.ways.split(",")], was, new)
 
