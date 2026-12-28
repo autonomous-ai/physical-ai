@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for air-trace.sh with no lamp: a stand-in ssh runs the lamp's side here, and a stand-in pai-bus records a
-# made-up air/state (80, then 400 from 5.5 s in), voice/state and (for dusty-air) a face. The case folder it writes
-# is checked, for smoky-air and dusty-air, and that nothing is left of the lamp's temp folder, the recording or its
+# made-up air/state (80, then 400 from 5.5 s in), voice/state and (for stuffy-air) a face. The case folder it writes
+# is checked, for smoky-air and stuffy-air, and that nothing is left of the lamp's temp folder, the recording or its
 # raw copy on the Mac; and that a case that cannot be written keeps the raw recording, on the Mac and the lamp, and
 # exits nonzero. With PAI_SKILLS=PATH, a built pai-skills (or LAMP_SKILLS, its name before the rename), each written case, its verdict filled in as
 # none = true, is also run by `pai-skills test`.
@@ -64,8 +64,8 @@ while time.time() < end:
 STAND_IN
 chmod +x "$T/bin/ssh" "$T/bin/pai-bus"
 
-skills_copy() { # a fresh copy of smoky-air's and dusty-air's tests to write into
-  rm -rf "$T/skills" && mkdir -p "$T/skills" && cp -R "$REAL_SKILLS/smoky-air" "$REAL_SKILLS/dusty-air" "$T/skills/"
+skills_copy() { # a fresh copy of smoky-air's and stuffy-air's tests to write into
+  rm -rf "$T/skills" && mkdir -p "$T/skills" && cp -R "$REAL_SKILLS/smoky-air" "$REAL_SKILLS/stuffy-air" "$T/skills/"
 }
 run() { # run STDIN ARGS...: air-trace.sh against the stand-ins
   local input=$1; shift
@@ -153,28 +153,28 @@ check "and stops the recording" no_recorder
 # 7. Bad words.
 run "" "Bad Name"
 check "an EVENT that is not a folder name exits 2" [ $? -eq 2 ]
-run "" --skill stuffy-air toast-test
+run "" --skill wind-down toast-test
 check "another skill exits 2" [ $? -eq 2 ]
 
 check "no raw recording is left by the runs that wrote nothing before it was stopped" no_raw_left
 
-# 8. dusty-air: its three topics, a face among them, and its line offered.
+# 8. stuffy-air: its three topics, a face among them, and its line offered.
 skills_copy
-run "\n\n" --skill dusty-air dust-test "a duster shaken 1 m away"
+run "\n\n" --skill stuffy-air dust-test "a duster shaken 1 m away"
 status=$?
-C=$T/skills/dusty-air/tests/dust-test
-check "a dusty-air run exits 0 ($(tail -1 "$T/stdout"))" [ "$status" -eq 0 ]
-check "it records dusty-air's topics" grep -q "^sh -s -- start .* air/state voice/state humans/faces/tracked$" "$T/ssh.args"
-check "dusty-air's case holds its three topics" [ "$(ls "$C" | tr '\n' ' ')" = "air_state.jsonl expect.toml humans_faces_tracked.jsonl voice_state.jsonl " ]
+C=$T/skills/stuffy-air/tests/dust-test
+check "a stuffy-air run exits 0 ($(tail -1 "$T/stdout"))" [ "$status" -eq 0 ]
+check "it records stuffy-air's topics" grep -q "^sh -s -- start .* air/state voice/state humans/faces/tracked$" "$T/ssh.args"
+check "stuffy-air's case holds its three topics" [ "$(ls "$C" | tr '\n' ' ')" = "air_state.jsonl expect.toml humans_faces_tracked.jsonl voice_state.jsonl " ]
 check "the face is in" grep -q '"topic":"humans/faces/tracked","kind"' "$C/humans_faces_tracked.jsonl"
 check "the note is in" grep -q "a duster shaken 1 m away" "$C/expect.toml"
-check "dusty-air's line is offered, not smoky-air's" bash -c "grep -q '^# args = { text = \"The air here has been very dusty' '$C/expect.toml' && ! grep -q 'reads like smoke' '$C/expect.toml'"
+check "stuffy-air's line is offered, not smoky-air's" bash -c "grep -q '^# args = { text = \"The air here has been very dusty' '$C/expect.toml' && ! grep -q 'reads like smoke' '$C/expect.toml'"
 check "and the lamp's temp folder is removed" lamp_tmp_empty
 check "and the raw recording on the Mac" no_raw_left
 if [ -n "$SKILLS_BIN" ]; then
   printf 'none = true\n' >>"$C/expect.toml"
-  "$SKILLS_BIN" test "$T/skills/dusty-air" >"$T/skills.out" 2>&1
-  check "pai-skills reads the dusty-air case ($(tail -1 "$T/skills.out"))" grep -q "cases pass" "$T/skills.out"
+  "$SKILLS_BIN" test "$T/skills/stuffy-air" >"$T/skills.out" 2>&1
+  check "pai-skills reads the stuffy-air case ($(tail -1 "$T/skills.out"))" grep -q "cases pass" "$T/skills.out"
 fi
 
 # 9. A case that cannot be written (its tests folder read-only): the raw recording is kept, on the Mac and on the

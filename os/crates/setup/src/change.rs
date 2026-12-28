@@ -680,8 +680,9 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             })
         }
         Change::QuietHours(window) => {
-            let setting = window.map(|window| window.setting());
-            let changed = keep_line(&config.quiet_hours, setting.as_deref())?;
+            // Off is kept too: with no line they never set it, and the lamp has a night of its own then.
+            let setting = window.map_or_else(|| "off".to_owned(), |window| window.setting());
+            let changed = keep_line(&config.quiet_hours, Some(&setting))?;
             Ok(Done {
                 data: quiet_hours_data(*window),
                 restart_schedule: false,

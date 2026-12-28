@@ -335,6 +335,7 @@ impl Lamp {
                 due_unix_ms: 1_760_000_000_000,
                 late_by_ms: None,
                 late: false,
+                wake: false,
             }),
         };
         self.send(Input::Due { stamp, value });

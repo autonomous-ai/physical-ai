@@ -343,8 +343,11 @@ def _test(args):
             _report(args, "Scenario", line)
     with _connect(robot) as sim:
         state = _stage(sim, name, selected.name)
-        if state["scene"] != name or state["playing"]:
+        if state["playing"]:
             raise ValueError(f"Wait for the current run to finish. From the parent folder, run pai env open {name}.")
+        if state["scene"] != name:
+            raise ValueError(f"{selected.name} is in {state['scene']} now, not in {name}. "
+                             f"From the parent folder, run pai env open {name}, then pai env test here again.")
         if "sim/env_prepare" not in sim.services():
             raise ValueError(f"Run pai robot stop {selected.name}, then reopen this environment.")
         _report(args, "Thinking", _thinking(sim, selected.name))

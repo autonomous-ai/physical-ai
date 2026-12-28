@@ -301,7 +301,7 @@ fn the_traces_are_air_states_in_the_sensors_range_and_as_their_readme_says() {
 fn only_the_smoke_warning_starts_itself() {
     // It is called until the air is under 150 again, though it rises no more after a minute.
     assert_eq!(does("smoky-air", "smoke"), smoky_run(230, Some(625)));
-    assert_eq!(does("dusty-air", "smoke"), []);
+    assert_eq!(does("stuffy-air", "smoke"), []);
 }
 
 /// Smoke, well again, and smoke once more a quarter of an hour after the first: called again. Smoke that wobbles and never
@@ -367,7 +367,7 @@ fn air_that_wavers_round_the_mark_is_one_warning() {
 /// Ordinary dust without a pick starts neither skill.
 #[test]
 fn dust_alone_starts_nothing() {
-    assert_eq!(does("dusty-air", "dust"), []);
+    assert_eq!(does("stuffy-air", "dust"), []);
     assert_eq!(does("smoky-air", "dust"), []);
 }
 
@@ -388,14 +388,14 @@ fn a_cooking_spike_gets_smoky_airs_line_once_as_its_design_allows() {
         does("smoky-air", "cooking-spike"),
         smoky_run(255, Some(395))
     );
-    assert_eq!(does("dusty-air", "cooking-spike"), []);
+    assert_eq!(does("stuffy-air", "cooking-spike"), []);
 }
 
 /// A slow rise and then a long spell alone never start either skill.
 #[test]
 fn a_slow_rise_and_a_long_spell_start_nothing() {
     assert_eq!(does("smoky-air", "slow-rise"), []);
-    assert_eq!(does("dusty-air", "slow-rise"), []);
+    assert_eq!(does("stuffy-air", "slow-rise"), []);
     let mut longer = trace("slow-rise");
     let (end, top) = longer.last().cloned().unwrap();
     longer.extend(
@@ -403,7 +403,7 @@ fn a_slow_rise_and_a_long_spell_start_nothing() {
             .step_by(STEP_S as usize)
             .map(|at| (at, top.clone())),
     );
-    assert_eq!(does_on("dusty-air", &longer), []);
+    assert_eq!(does_on("stuffy-air", &longer), []);
     assert_eq!(does_on("smoky-air", &longer), []);
 }
 
@@ -451,9 +451,9 @@ fn the_lamp_kit_holds_each_skills_present_trigger() {
     let kit =
         fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/air-replay.sh"))
             .unwrap();
-    let dusty = fs::read_to_string(skills_root().join("dusty-air/skill.toml")).unwrap();
+    let dusty = fs::read_to_string(skills_root().join("stuffy-air/skill.toml")).unwrap();
     assert!(trigger_of(&dusty).is_empty());
-    assert!(kit.contains("    dusty-air) : ;;"));
+    assert!(kit.contains("    stuffy-air) : ;;"));
     let skill = "smoky-air";
     let own = fs::read_to_string(skills_root().join(skill).join("skill.toml")).unwrap();
     let own = trigger_of(&own);

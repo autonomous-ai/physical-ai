@@ -109,13 +109,13 @@ orangepi@<lamp>.local` once first.
    for three runs at 50 cm (`kettle-steam-2`, `kettle-steam-3`) if there
    is time.
 2. **Toast** browned in a toaster 1 m away: `toast`.
-3. **Dust**, for Dusty air (`--skill dusty-air`, which also records
+3. **Dust**, for Stuffy air (`--skill stuffy-air`, which also records
    `humans/faces/tracked`): a duster shaken 1 m from the base for 1
    minute, the person at the desk:
 
-       LAMP_HOST=<lamp> os/tools/air-trace.sh --skill dusty-air dust-shaken-1m "duster shaken 1 m away, 1 minute, person at the desk"
+       LAMP_HOST=<lamp> os/tools/air-trace.sh --skill stuffy-air dust-shaken-1m "duster shaken 1 m away, 1 minute, person at the desk"
 
-   It writes `skills/dusty-air/tests/dust-shaken-1m/`. Dusty air
+   It writes `skills/stuffy-air/tests/dust-shaken-1m/`. Stuffy air
    speaks only after an hour over 125, so a short event is a never case
    (`none = true`); an hour-long dusty spell is the same command with
    `AIR_POST_S=3600 AIR_CAP_S=5400` (the recording ends by itself at

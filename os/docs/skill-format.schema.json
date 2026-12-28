@@ -222,6 +222,35 @@
       "maxLength": 300,
       "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
     },
+    "was": {
+      "description": "A switch for each of the skill's steps by name: what the step was called as a skill of its own, one of them the skill's own name. Whoever turned one off keeps it off.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
+      }
+    },
+    "seen": {
+      "description": "The fact that tells one of the skill's steps by name is so: a path in world/state that says that name then. Without it the step isn't offered.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+      }
+    },
+    "does": {
+      "description": "What one of the skill's steps by name does for somebody, in the words a person would use for it.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
+      }
+    },
     "most_a_day": {
       "type": "integer",
       "minimum": 1,

@@ -257,6 +257,7 @@ mod tests {
                 due_unix_ms: 1_000,
                 late: false,
                 late_by_ms: Some(0),
+                wake: false,
             }),
         };
         let (send, agent) = mpsc::sync_channel(1);

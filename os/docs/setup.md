@@ -1085,6 +1085,9 @@ setup that stays running (`crates/setup/src/settings.rs`), as root:
   uses its startup speed. The selected voice, volume and language stay
   the same. Recordings keep their original speed. Setup refuses the change
   for a personal voice service that cannot apply it.
+- **Its quiet night** too, `quiet_at_night`: two times (`22:00-07:00`) or `off`, kept in `/etc/pai/setup/quiet-hours` by the
+  same step as the app's own setting. `off` is kept as a word: with no line at all nobody ever set a night, and the lamp then
+  has [one of its own](bedtime-morning.md).
 - **At its start** it makes the consent folder ready: the nos an earlier setup
   kept, once, and the folder's revisions.
 
