@@ -36,8 +36,8 @@ pub fn address(text: &str) -> Option<std::ops::Range<usize>> {
 }
 
 /// With a sure sound, does the wording still need a verdict? An ordinary
-/// mention can produce the same sound. A line without the name is not told
-/// here: the mind asks its judge about it. A greeting may follow other people's words.
+/// mention can produce the same sound. If the reader missed the name
+/// altogether, the sound stands. A greeting may follow other people's words.
 pub fn needs_judge(text: &str) -> bool {
     needs_judge_at(text, false)
 }
