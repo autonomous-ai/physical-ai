@@ -49,10 +49,24 @@ class Id:
         self.first = self.last = at
         self.near = self.turned_to = 0
         self.tall, self.beside, self.said, self.since, self.tracks = 0.0, 0, None, None, []
+        self.why = None
+
+
+def why(ids, new, was, at, in_look, people):
+    """What may keep the world from going on with `was`, as the eyes say so for the first time. `people`: each id's number in the world, and when it last had it."""
+    if was not in people:
+        return "the world never had the one it was" + ("" if was in ids else ", nor was that one near in this recording")
+    number, had = people[was]
+    if any(people.get(name, (None,))[0] == number for name in in_look if name != new):
+        return "that number was in view under another face"
+    if new not in in_look:
+        return "the new face was out of view by then"
+    away = (ids[new].first - had) / 1000
+    return "it had been away " + ("under a minute" if away < 60 else "1 to 10 minutes" if away < 600 else "longer")
 
 
 def count(rows):
-    ids, order, most, bad, looks = {}, [], 0, 0, 0
+    ids, order, most, bad, looks, people = {}, [], 0, 0, 0, {}
     for at, topic, body in rows:
         if topic is None:
             bad += 1
@@ -77,11 +91,14 @@ def count(rows):
             for new, was in (body.get("again") or {}).items():
                 if new in ids and ids[new].said != "again":
                     ids[new].said = "again"
+                    ids[new].why = why(ids, new, was, at, [one["id"] for one in faces], people)
                     if was in ids:
                         ids[new].since = sum(1 for other in order if ids[was].last < ids[other].first < ids[new].first)
         else:
             for one in body.get("people") or []:
                 for name in one.get("ids") or []:
+                    if one.get("track"):
+                        people[name] = one["track"], at
                     if name in ids and one.get("track") and one["track"] not in ids[name].tracks:
                         ids[name].tracks.append(one["track"])
     return ids, order, most, bad, looks
@@ -119,6 +136,16 @@ def show(result):
         if face.tracks:
             own[face.said or "neither", face.tracks[-1] in seen] += 1
             seen.update(face.tracks)
+    seen, reasons = set(), collections.Counter()
+    for name in order:
+        face = ids[name]
+        if face.tracks:
+            if face.why:
+                reasons[face.why, face.tracks[-1] in seen] += 1
+            seen.update(face.tracks)
+    print("- **Those told as `again`, by what stood in the way** (went on · a number of their own):")
+    for reason in sorted({reason for reason, _ in reasons}):
+        print(f"  - {reason}: {reasons[reason, True]} · {reasons[reason, False]}")
     for what in ("again", "follows", "neither"):
         if own[what, True] + own[what, False]:
             print(f"  - {what}: {own[what, True]} went on under a number that was there, {own[what, False]} got one of their own")
@@ -136,6 +163,13 @@ def test():
     assert (order, most, bad, looks) == (["f1", "f2", "f3", "f4"], 1, 1, 6), "one that is far is none of them"
     assert [ids[name].said for name in order] == [None, "follows", None, "again"]
     assert (ids["f4"].since, ids["f2"].turned_to, seconds(ids["f1"])) == (2, 0, 3.0)
+    assert ids["f4"].why == "it had been away under a minute"
+    faces = {"f8": Id(700000), "f1": Id(0)}
+    for was, at, in_look, people, says in (("f7", 1, ["f8"], {}, "the world never had the one it was, nor was that one near in this recording"), ("f1", 1, ["f8"], {}, "the world never had the one it was"),
+                                           ("f1", 1, ["f8", "f2"], {"f1": ("a", 1), "f2": ("a", 1)}, "that number was in view under another face"),
+                                           ("f1", 1, [], {"f1": ("a", 1)}, "the new face was out of view by then"), ("f1", 1, ["f8"], {"f1": ("a", 1)}, "it had been away longer"),
+                                           ("f1", 1, ["f8"], {"f1": ("a", 600000)}, "it had been away 1 to 10 minutes")):
+        assert why(faces, "f8", was, at, in_look, people) == says
     assert (ids["f4"].tracks, ids["f2"].tracks) == (["f1"], [])
     show((ids, order, most, bad, looks))
     print("\nthe script's own test: green")
