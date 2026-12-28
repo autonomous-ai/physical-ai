@@ -1,0 +1,215 @@
+0 messages not read. 1195 settled lines of a second or more: called 27, without a name 31, for a person 997, for nobody it knows 140.
+
+- called: nothing from faces, lips or voice in 11 of 27
+- without a name: nothing from faces, lips or voice in 12 of 31
+- for a person: nothing from faces, lips or voice in 555 of 997
+- for nobody it knows: nothing from faces, lips or voice in 108 of 140
+
+The last column: how many times as often a line taken *without a name* has it as one *for a person*. Empty: fewer than 20 of the two.
+
+| faces | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| none near | 24 | 21 | 727 | 113 | 0.9 |
+| near, turned away | 0 | 8 | 235 | 24 | 1.2 |
+| turned to it | 3 | 2 | 35 | 3 | 2.6 |
+
+| lips | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| can't be told | 25 | 28 | 936 | 140 | 1.0 |
+| the speaker is turned away | 0 | 1 | 48 | 0 | 1.3 |
+| the speaker is turned to it | 2 | 2 | 13 | 0 |  |
+
+| voice | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| no number | 12 | 18 | 704 | 133 | 0.8 |
+| another's | 11 | 7 | 267 | 4 | 0.9 |
+| the last one's who spoke to it | 4 | 5 | 22 | 0 | **says something:** for it, 8.1 times |
+| no line for it yet | 0 | 1 | 4 | 3 |  |
+
+| before | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| a line for somebody else | 10 | 10 | 670 | 60 | 0.5 |
+| nothing for ten seconds | 11 | 6 | 303 | 80 | 0.7 |
+| it had just spoken | 6 | 14 | 17 | 0 | **says something:** for it, 26.0 times |
+| a line for it | 0 | 1 | 7 | 0 |  |
+
+| long | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| 3 s and more | 13 | 9 | 463 | 8 | 0.7 |
+| 1 to 2 s | 6 | 16 | 337 | 112 | 1.6 |
+| 2 to 3 s | 8 | 6 | 197 | 20 | 1.1 |
+
+| loud | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| 6 to 11 dB | 5 | 9 | 519 | 60 | 0.6 |
+| 12 dB and more | 22 | 18 | 278 | 8 | 2.1 |
+| under 6 dB | 0 | 4 | 199 | 71 | 0.8 |
+| not known | 0 | 0 | 1 | 1 |  |
+
+Two together, five lines or more:
+
+| faces · lips | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| none near · can't be told | 24 | 21 | 727 | 113 | 0.9 |
+| near, turned away · can't be told | 0 | 7 | 189 | 24 | 1.3 |
+| near, turned away · the speaker is turned away | 0 | 1 | 45 | 0 | 1.4 |
+| turned to it · can't be told | 1 | 0 | 20 | 3 | 1.5 |
+| turned to it · the speaker is turned to it | 2 | 2 | 12 | 0 |  |
+
+| faces · voice | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| none near · no number | 11 | 12 | 555 | 108 | 0.7 |
+| none near · another's | 9 | 3 | 158 | 2 | 0.8 |
+| near, turned away · no number | 0 | 4 | 131 | 24 | 1.2 |
+| near, turned away · another's | 0 | 4 | 96 | 0 | 1.6 |
+| turned to it · no number | 1 | 2 | 18 | 1 | **says something:** for it, 4.9 times |
+| none near · the last one's who spoke to it | 4 | 5 | 11 | 0 |  |
+| turned to it · another's | 2 | 0 | 13 | 2 |  |
+| none near · no line for it yet | 0 | 1 | 3 | 3 |  |
+| near, turned away · the last one's who spoke to it | 0 | 0 | 7 | 0 |  |
+
+| faces · before | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| none near · a line for somebody else | 8 | 4 | 477 | 47 | 0.3 |
+| none near · nothing for ten seconds | 10 | 5 | 244 | 66 | 0.8 |
+| near, turned away · a line for somebody else | 0 | 6 | 164 | 11 | 1.3 |
+| near, turned away · nothing for ten seconds | 0 | 0 | 57 | 13 | 0.5 |
+| turned to it · a line for somebody else | 2 | 0 | 29 | 2 | 1.0 |
+| none near · it had just spoken | 6 | 11 | 3 | 0 |  |
+| near, turned away · it had just spoken | 0 | 2 | 10 | 0 |  |
+| turned to it · it had just spoken | 0 | 1 | 4 | 0 |  |
+| turned to it · nothing for ten seconds | 1 | 1 | 2 | 1 |  |
+
+| faces · long | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| none near · 1 to 2 s | 6 | 13 | 274 | 93 | 1.6 |
+| none near · 3 s and more | 11 | 3 | 304 | 5 | 0.4 |
+| none near · 2 to 3 s | 7 | 5 | 149 | 15 | 1.2 |
+| near, turned away · 3 s and more | 0 | 5 | 137 | 1 | 1.4 |
+| near, turned away · 1 to 2 s | 0 | 2 | 55 | 18 | 1.7 |
+| near, turned away · 2 to 3 s | 0 | 1 | 43 | 5 | 1.4 |
+| turned to it · 3 s and more | 2 | 1 | 22 | 2 | 2.7 |
+| turned to it · 1 to 2 s | 0 | 1 | 8 | 1 |  |
+| turned to it · 2 to 3 s | 1 | 0 | 5 | 0 |  |
+
+| faces · loud | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| none near · 6 to 11 dB | 5 | 7 | 432 | 51 | 0.6 |
+| none near · under 6 dB | 0 | 3 | 168 | 57 | 0.7 |
+| none near · 12 dB and more | 19 | 11 | 127 | 4 | 2.9 |
+| near, turned away · 12 dB and more | 0 | 6 | 124 | 2 | 1.7 |
+| near, turned away · 6 to 11 dB | 0 | 2 | 83 | 9 | 1.1 |
+| near, turned away · under 6 dB | 0 | 0 | 27 | 13 | 1.1 |
+| turned to it · 12 dB and more | 3 | 1 | 27 | 2 | 2.2 |
+| turned to it · under 6 dB | 0 | 1 | 4 | 1 |  |
+
+| lips · voice | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| can't be told · no number | 11 | 15 | 677 | 133 | 0.7 |
+| can't be told · another's | 10 | 7 | 237 | 4 | 1.0 |
+| can't be told · the last one's who spoke to it | 4 | 5 | 18 | 0 | **says something:** for it, 9.8 times |
+| the speaker is turned away · another's | 0 | 0 | 27 | 0 | 1.1 |
+| the speaker is turned away · no number | 0 | 1 | 19 | 0 | 3.1 |
+| the speaker is turned to it · no number | 1 | 2 | 8 | 0 |  |
+| can't be told · no line for it yet | 0 | 1 | 4 | 3 |  |
+
+| lips · before | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| can't be told · a line for somebody else | 9 | 9 | 624 | 60 | 0.5 |
+| can't be told · nothing for ten seconds | 10 | 5 | 296 | 80 | 0.6 |
+| the speaker is turned away · a line for somebody else | 0 | 1 | 35 | 0 | 1.7 |
+| can't be told · it had just spoken | 6 | 13 | 10 | 0 | **says something:** for it, 39.7 times |
+| the speaker is turned to it · a line for somebody else | 1 | 0 | 11 | 0 |  |
+| can't be told · a line for it | 0 | 1 | 6 | 0 |  |
+| the speaker is turned away · nothing for ten seconds | 0 | 0 | 7 | 0 |  |
+| the speaker is turned away · it had just spoken | 0 | 0 | 5 | 0 |  |
+
+| lips · long | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| can't be told · 1 to 2 s | 6 | 15 | 329 | 112 | 1.5 |
+| can't be told · 3 s and more | 12 | 7 | 417 | 8 | 0.6 |
+| can't be told · 2 to 3 s | 7 | 6 | 190 | 20 | 1.1 |
+| the speaker is turned away · 3 s and more | 0 | 1 | 37 | 0 | 1.6 |
+| the speaker is turned to it · 3 s and more | 1 | 1 | 9 | 0 |  |
+| the speaker is turned away · 1 to 2 s | 0 | 0 | 7 | 0 |  |
+
+| lips · loud | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| can't be told · 6 to 11 dB | 5 | 9 | 513 | 60 | 0.6 |
+| can't be told · 12 dB and more | 20 | 16 | 226 | 8 | 2.3 |
+| can't be told · under 6 dB | 0 | 3 | 196 | 71 | 0.6 |
+| the speaker is turned away · 12 dB and more | 0 | 1 | 41 | 0 | 1.5 |
+| the speaker is turned to it · 12 dB and more | 2 | 1 | 11 | 0 |  |
+| the speaker is turned away · 6 to 11 dB | 0 | 0 | 5 | 0 |  |
+
+| voice · before | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| no number · a line for somebody else | 5 | 5 | 429 | 56 | 0.4 |
+| no number · nothing for ten seconds | 6 | 6 | 258 | 77 | 0.8 |
+| another's · a line for somebody else | 5 | 4 | 218 | 2 | 0.7 |
+| another's · nothing for ten seconds | 2 | 0 | 42 | 2 | 0.7 |
+| no number · it had just spoken | 1 | 6 | 13 | 0 |  |
+| the last one's who spoke to it · a line for somebody else | 0 | 0 | 19 | 0 |  |
+| another's · it had just spoken | 4 | 3 | 4 | 0 |  |
+| no line for it yet · a line for somebody else | 0 | 1 | 4 | 2 |  |
+| the last one's who spoke to it · nothing for ten seconds | 3 | 0 | 3 | 0 |  |
+| the last one's who spoke to it · it had just spoken | 1 | 5 | 0 | 0 |  |
+| no number · a line for it | 0 | 1 | 4 | 0 |  |
+
+| voice · long | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| no number · 1 to 2 s | 4 | 11 | 330 | 109 | 1.1 |
+| another's · 3 s and more | 9 | 4 | 241 | 2 | 0.6 |
+| no number · 3 s and more | 4 | 5 | 200 | 6 | 0.9 |
+| no number · 2 to 3 s | 4 | 2 | 174 | 18 | 0.5 |
+| another's · 2 to 3 s | 1 | 3 | 21 | 0 | **says something:** for it, 5.7 times |
+| the last one's who spoke to it · 3 s and more | 0 | 0 | 19 | 0 |  |
+| another's · 1 to 2 s | 1 | 0 | 5 | 2 |  |
+| the last one's who spoke to it · 1 to 2 s | 1 | 4 | 1 | 0 |  |
+| the last one's who spoke to it · 2 to 3 s | 3 | 1 | 2 | 0 |  |
+
+| voice · loud | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| no number · 6 to 11 dB | 5 | 5 | 383 | 57 | 0.5 |
+| no number · under 6 dB | 0 | 4 | 196 | 70 | 0.8 |
+| another's · 12 dB and more | 11 | 4 | 138 | 3 | 1.1 |
+| no number · 12 dB and more | 7 | 9 | 124 | 5 | 2.5 |
+| another's · 6 to 11 dB | 0 | 3 | 128 | 1 | 1.0 |
+| the last one's who spoke to it · 12 dB and more | 4 | 5 | 15 | 0 | **says something:** for it, 11.7 times |
+| the last one's who spoke to it · 6 to 11 dB | 0 | 0 | 6 | 0 |  |
+| no line for it yet · 6 to 11 dB | 0 | 1 | 2 | 2 |  |
+
+| before · long | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| a line for somebody else · 3 s and more | 8 | 7 | 361 | 4 | 0.7 |
+| a line for somebody else · 1 to 2 s | 1 | 2 | 183 | 46 | 0.5 |
+| nothing for ten seconds · 1 to 2 s | 4 | 4 | 148 | 66 | 1.0 |
+| a line for somebody else · 2 to 3 s | 1 | 1 | 126 | 10 | 0.5 |
+| nothing for ten seconds · 3 s and more | 3 | 2 | 92 | 4 | 1.0 |
+| nothing for ten seconds · 2 to 3 s | 4 | 0 | 63 | 10 | 0.5 |
+| it had just spoken · 1 to 2 s | 1 | 10 | 4 | 0 |  |
+| it had just spoken · 2 to 3 s | 3 | 4 | 6 | 0 |  |
+| it had just spoken · 3 s and more | 2 | 0 | 7 | 0 |  |
+
+| before · loud | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| a line for somebody else · 6 to 11 dB | 3 | 4 | 359 | 25 | 0.4 |
+| a line for somebody else · 12 dB and more | 7 | 5 | 210 | 6 | 0.9 |
+| nothing for ten seconds · 6 to 11 dB | 2 | 2 | 157 | 35 | 0.6 |
+| nothing for ten seconds · under 6 dB | 0 | 3 | 96 | 42 | 1.3 |
+| a line for somebody else · under 6 dB | 0 | 1 | 101 | 29 | 0.6 |
+| nothing for ten seconds · 12 dB and more | 9 | 1 | 50 | 2 | 1.2 |
+| it had just spoken · 12 dB and more | 6 | 12 | 14 | 0 | **says something:** for it, 27.0 times |
+
+| long · loud | called | without a name | for a person | for nobody it knows | |
+|---|---:|---:|---:|---:|---|
+| 3 s and more · 6 to 11 dB | 3 | 3 | 238 | 4 | 0.5 |
+| 3 s and more · 12 dB and more | 10 | 4 | 198 | 2 | 0.8 |
+| 1 to 2 s · 6 to 11 dB | 2 | 4 | 157 | 44 | 1.0 |
+| 1 to 2 s · under 6 dB | 0 | 1 | 138 | 63 | 0.4 |
+| 2 to 3 s · 6 to 11 dB | 0 | 2 | 124 | 12 | 0.7 |
+| 1 to 2 s · 12 dB and more | 4 | 11 | 42 | 5 | **says something:** for it, 8.7 times |
+| 2 to 3 s · 12 dB and more | 8 | 3 | 38 | 1 | 3.2 |
+| 2 to 3 s · under 6 dB | 0 | 1 | 34 | 6 | 1.8 |
+| 3 s and more · under 6 dB | 0 | 2 | 27 | 2 | 3.3 |
+
