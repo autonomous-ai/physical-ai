@@ -125,6 +125,11 @@ impl WithRadio {
                 break;
             }
         }
+        self.name_told(said_us, rising);
+    }
+
+    /// The same at once: the name that woke the lamp was said while this ear was shut, which never hears as far as that.
+    fn name_told(&mut self, said_us: u64, rising: bool) {
         let now_us = self.room.clock.unwrap();
         let name = NameHeard {
             hearing: said_us,
@@ -936,7 +941,7 @@ fn who_calls_it_again_as_it_wakes_is_heard() {
     for before_ms in [4_000, 0] {
         let (mut with, woke_us) = wakes(&format!("woke-beside-{before_ms}"), Some(true));
         with.speaks(RADIO, before_ms / 2);
-        with.name(woke_us, false);
+        with.name_told(woke_us, false);
         with.speaks(RADIO, before_ms / 2);
         let told = with.room.lines.recv(Duration::from_millis(200)).unwrap();
         assert!(told.is_none(), "the television's");
@@ -998,7 +1003,7 @@ fn wakes(name: &str, called: Option<bool>) -> (WithRadio, u64) {
     with.room.clock = Some(now_us);
     let called_us = now_us - u64::from(called == Some(false)) * 4_000_000;
     if called.is_some() {
-        with.name(called_us, false);
+        with.name_told(called_us, false);
         thread::sleep(Duration::from_millis(50));
     }
     // It opens once the gate has heard of the call, and not in the same moment.
