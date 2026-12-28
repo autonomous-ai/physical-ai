@@ -1,0 +1,29 @@
+10965 thoughts; from the ask to the whole answer 2387 ms in the middle, 3200 at nine in ten, within 2 s 596 of 10965 (5 of 100)
+
+| the world has | it says somebody is there |
+|---|---:|
+| somebody there | 4240 of 4644 (91 of 100) |
+| nobody there | 1264 of 6321 (20 of 100) |
+| a face was in view a minute or more ago, or never | 1264 of 6321 (20 of 100) |
+| an older picture too, and its words before: nobody named | 109 of 1176 (9 of 100) |
+| an older picture too, and its words before: somebody | 308 of 520 (59 of 100) |
+| its own words before: nobody named | 392 of 4515 (9 of 100) |
+| its own words before: none | 1 of 6 (17 of 100) |
+| its own words before: somebody | 871 of 1800 (48 of 100) |
+| no picture, and its words before: none | 0 of 1 (0 of 100) |
+| the newest alone, and its words before: nobody named | 283 of 3339 (8 of 100) |
+| the newest alone, and its words before: none | 1 of 5 (20 of 100) |
+| the newest alone, and its words before: somebody | 563 of 1280 (44 of 100) |
+| with it went: an older picture too | 417 of 1696 (25 of 100) |
+| with it went: no picture | 0 of 1 (0 of 100) |
+| with it went: the newest alone | 847 of 4624 (18 of 100) |
+
+| its thoughts | the same as one in the last 10 min | as the one right before | as five or more |
+|---|---:|---:|---:|
+| all | 4866 of 10945 (44 of 100) | 897 of 10945 (8 of 100) | 1552 of 10945 (14 of 100) |
+| begun by the clock | 4475 of 10010 (45 of 100) | 849 of 10010 (8 of 100) | 1429 of 10010 (14 of 100) |
+| something new | 3279 of 7620 (43 of 100) | 548 of 7620 (7 of 100) | 1036 of 7620 (14 of 100) |
+| its note says something else, or nothing | 4001 of 9421 (42 of 100) | 648 of 9421 (7 of 100) | 1241 of 9421 (13 of 100) |
+| begun by something that happened | 391 of 935 (42 of 100) | 48 of 935 (5 of 100) | 123 of 935 (13 of 100) |
+| its note says the same already | 865 of 1524 (57 of 100) | 249 of 1524 (16 of 100) | 311 of 1524 (20 of 100) |
+| nothing else new | 1587 of 3325 (48 of 100) | 349 of 3325 (10 of 100) | 516 of 3325 (16 of 100) |
