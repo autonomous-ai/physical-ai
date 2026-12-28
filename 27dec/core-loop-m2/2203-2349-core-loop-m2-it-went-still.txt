@@ -1,0 +1,37 @@
+now    whole   And then               middle wait
+still  whole   And then               middle wait
+told   whole   And then               middle wait
+now    whole   Wait.                  middle wait
+still  whole   Wait.                  middle wait
+now    whole   Since when             middle wait
+still  whole   What else              middle wait
+told   whole   Start.                 middle wait
+now    whole   And you                middle wait
+now    whole   And then?              middle wait
+now    whole   Who                    middle wait
+still  whole   Who                    middle wait
+told   whole   Who                    middle wait
+still  begins  Yes, but the           done
+now    whole   And then               middle wait
+still  whole   And then               middle wait
+told   whole   And then               middle wait
+now    whole   Wait.                  middle wait
+still  whole   Wait.                  middle wait
+told   whole   How far?               middle ask
+now    whole   Since when             middle wait
+still  whole   What else              middle wait
+still  whole   And you                middle wait
+now    whole   Which one              middle wait
+still  whole   Which one              middle wait
+now    whole   Who                    middle wait
+still  whole   Who                    middle wait
+told   begins  No, the                done
+still  begins  Then can we            done
+
+| | a whole word, finished at the first asking | at the first or second | a beginning, still in the middle at the second | bars |
+|---|---:|---:|---:|---|
+| now | 29 of 40 | 29 of 40 | 40 of 40 | missed |
+| still | 30 of 40 | 30 of 40 | 38 of 40 | missed |
+| told | 35 of 40 | 35 of 40 | 39 of 40 | missed |
+
+240 of 240 lines, calls 383, left out 0, tokens in 134722, out 766; the model wasn't let think
