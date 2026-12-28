@@ -1553,3 +1553,53 @@ fn a_call_that_another_mind_knows_nothing_of_holds_only_up_to_its_first_word() {
     assert_eq!(end.outcome, pai_msgs::Went::Did);
     assert_eq!(*lamp.heard.lock().unwrap(), [2, 4]);
 }
+
+/// Nothing it tells of itself can be kept any more, as where `/run` is full (a lamp was silent for three minutes, 28 Dec
+/// 2026). It speaks all the same, line after line, and whoever listens hears how each went. Once there is room again, its
+/// list is as it should be.
+#[test]
+fn it_speaks_though_nothing_it_tells_can_be_kept() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut lamp = Lamp::new();
+    let held = pai_msgs::ActHolds::topic(NAME);
+    let topics = [
+        "speak/say/status",
+        "speak/say/result",
+        "speak/say/feedback",
+        VoiceNow::TOPIC,
+        VoiceState::TOPIC,
+        VoiceSaying::TOPIC,
+        VoicePhrase::TOPIC,
+        SaidLine::TOPIC,
+        SpeakerPlay::TOPIC,
+        &held,
+    ];
+    let root = lamp.bus.root().to_owned();
+    let room = |there: bool| {
+        for folder in topics.map(|topic| root.join(topic)) {
+            let mode = if there { 0o755 } else { 0o500 };
+            std::fs::set_permissions(folder, std::fs::Permissions::from_mode(mode)).unwrap();
+        }
+    };
+    room(false);
+    for n in 1..5 {
+        // And begun anew in the middle of it.
+        if n == 3 {
+            lamp.dies();
+            lamp.starts();
+        }
+        let id = format!("c-{n}");
+        let line = json!({"skill": "app", "text": "Hello.", "exact": true, "expires_in_ms": 9_000});
+        lamp.goal(&id, line).unwrap();
+        lamp.soon(|heard| heard.len() == n);
+        let end = lamp.outcome();
+        assert_eq!((end.ask.as_str(), end.outcome), (&*id, pai_msgs::Went::Did));
+    }
+    room(true);
+    let began = Instant::now();
+    let find = || act_ends::find(&lamp.bus, &[NAME], "c-4");
+    while !matches!(find(), Where::Ended(_)) {
+        assert!(began.elapsed() < Duration::from_secs(20), "{:?}", find());
+        thread::sleep(Duration::from_millis(50));
+    }
+}
