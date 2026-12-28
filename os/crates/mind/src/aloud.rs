@@ -72,6 +72,7 @@ fn line_with(heard: HearingLine, why: Option<CalledWhy>, was: Option<LineWas>) -
         who: heard.who,
         start_us: heard.start_us,
         early: heard.sound.is_some_and(|sound| sound.early),
+        first_heard: None,
         voice: heard.sound.and_then(|sound| sound.voice),
         face: heard.face,
         cut: None,
@@ -336,6 +337,7 @@ pub(crate) fn take_notes(
             care: note.care,
             was: None,
             early: false,
+            first_heard: None,
             voice: None,
         };
         let mind = Arc::clone(&mind);
@@ -513,7 +515,7 @@ pub(crate) fn read_better(mind: &Mind, mut line: Line, read: MindHearRequest) ->
         // still relying on the partial reading keeps its warning.
         line.early = false;
         if !same_words(&line.words, &read.words) {
-            line.words = read.words;
+            line.first_heard = Some(std::mem::replace(&mut line.words, read.words));
         }
     }
     Some(line)
@@ -1175,6 +1177,7 @@ impl Mind {
                 care: true,
                 was: None,
                 early: false,
+                first_heard: None,
                 voice: None,
             };
             mind.hear_aloud(note).await;

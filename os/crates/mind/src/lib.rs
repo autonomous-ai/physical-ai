@@ -180,6 +180,9 @@ pub struct Line {
     pub was: Option<LineWas>,
     /// Its words are those speech to text had while it was being said.
     pub early: bool,
+    /// What its first reading heard, where the better one has other words ([`aloud::read_better`]): the better one is right
+    /// more often, and the first is what is left of a word that one lost.
+    pub first_heard: Option<String>,
     /// Whose voice it was among those heard lately, a passing number ([`pai_msgs::HeardSound::voice`]):
     /// told of only beside another line ([`whose::Same`]).
     pub voice: Option<u64>,
@@ -199,6 +202,9 @@ impl Line {
             restore(&earlier.line, &mut earlier.words, earlier.called.why);
         }
         restore(&self.line, &mut self.words, self.why);
+        if let Some(first) = &mut self.first_heard {
+            restore(&self.line, first, self.why);
+        }
         self
     }
 
@@ -237,6 +243,8 @@ impl Line {
             care,
             was,
             early,
+            // It comes with other words alone, and those are compared.
+            first_heard: _,
             voice,
         } = self;
         // When it ended is told to nobody.
@@ -285,6 +293,20 @@ impl Line {
     /// Every word said to the lamp and answered here, oldest first.
     fn all_words(&self) -> String {
         self.said().words()
+    }
+
+    /// The words of its first reading, where they still say something else than those it has.
+    fn heard_first(&self) -> Option<&str> {
+        let first = self.first_heard.as_deref()?.trim();
+        (!first.is_empty() && !aloud::same_words(first, &self.words)).then_some(first)
+    }
+
+    /// What memory is asked with: all its words, and those that only its first reading heard.
+    fn recalled_by(&self) -> String {
+        match self.heard_first() {
+            Some(first) => format!("{}\n{first}", self.all_words()),
+            None => self.all_words(),
+        }
     }
 }
 
@@ -601,6 +623,17 @@ fn early_note(line: &Line) -> &'static str {
     } else {
         ""
     }
+}
+
+/// What the model is told of a line that was read twice, with other words each time; nothing for any other.
+fn first_heard_note(line: &Line) -> String {
+    line.heard_first().map_or_else(String::new, |first| {
+        format!(
+            "\n\nThe last line was written down twice by ear. The words you have are the second writing, the more reliable \
+             one. The first was: “{}”. Where the two differ, either may have the word they said.",
+            first.replace(['\n', '\r'], " ")
+        )
+    })
 }
 
 /// This process's start, as a tag every id it makes carries (contract 0.2): a bus server answers

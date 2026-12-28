@@ -15,8 +15,8 @@ use crate::remembered::{Found, Remembered};
 use crate::whose::Several;
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, all_said, app_tools, aware_note,
-    care, clock, early_note, over_note, person_of, prompt_remembering, repair, rules, set_note,
-    sign_in, status, tasks, timed, timers, who_note, work,
+    care, clock, early_note, first_heard_note, over_note, person_of, prompt_remembering, repair,
+    rules, set_note, sign_in, status, tasks, timed, timers, who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -706,7 +706,7 @@ impl Mind {
 
     /// All the talker reads before it asks its model about `line`.
     async fn read_for(&self, line: &Line) -> Read {
-        let (answering, words) = (of(line), line.all_words());
+        let (answering, words) = (of(line), line.recalled_by());
         // Who speaks is asked of the world first: theirs is found beside the room's.
         let forgot_us = self.senses.forgot_us();
         let world = timed(self.world()).await;
@@ -1226,6 +1226,7 @@ impl Mind {
         let told = (left.held.as_ref()).is_some_and(|cut| cut.tells_the_sound(line.was.as_ref()));
         system.push_str(&over_note(line, told));
         system.push_str(early_note(line));
+        system.push_str(&first_heard_note(line));
         if let Some(call) = line.call_within() {
             system.push_str(&format!(
                 "\n\nIn the last line “{call}” came after other words. \

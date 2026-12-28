@@ -186,7 +186,10 @@ Nếu câu hỏi chỉ có trên màn hình máy tính, đèn cho bạn biết c
 - **`mind/hear`** (riêng tư, unit của giọng nói): `pai_msgs::MindHearRequest`, có kiểm tra. Một ghi chú
   không ai nói: được trả lời ngay, và được diễn đạt như một câu, bằng một lời nói mang id của ghi chú. Với
   `again` thì đó là lúc lần đọc thứ hai của một câu đã nghe kết thúc (khi tách hai mô hình nghe), và câu ấy được trả lời ngay lúc đó, theo
-  lời đúng hơn. Có `none_heard` nghĩa là lần đọc ấy không thấy lời nào trong tiếng: câu chỉ do dòng suy nghĩ cho là
+  lời đúng hơn. Khi lần đọc ấy có lời khác, câu giữ thêm những gì lần đọc đầu nghe được (`Line::first_heard`): lời nói được cho biết
+  cả hai, lời đúng hơn là lời của câu, và trí nhớ được hỏi bằng cả hai. Trong 683 câu từ các danh sách của ta có hai lần đọc khác nhau
+  (25 đến 28 tháng 12), lần thứ hai gần với lời đã phát hơn ở 502 câu, lần đầu ở 148 câu: "about eggs" đã thành "about that".
+  Có `none_heard` nghĩa là lần đọc ấy không thấy lời nào trong tiếng: câu chỉ do dòng suy nghĩ cho là
   nói với đèn thì không còn là một câu (0.232), trừ câu trong lượt chăm sóc; câu khác giữ lời đọc lần đầu. Lời nói về tự hại (`harm` của `hearing/line`) được trả lời ngay, không đợi phán quyết; một ghi chú
   và một câu của người không bao giờ được trả lời chung.
 - **`mind/moment`** (riêng tư, `pai-act.service` với user `pai`; ngoài Linux và trong container của đèn ảo thì nhận cả user của chính bộ óc): `{talk, opening,

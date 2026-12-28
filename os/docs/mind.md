@@ -222,6 +222,9 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
 - **`mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. A note nobody said:
   it is answered at once, and worded as a line is, by a talk under the note's id. With `again` it is the end
   of a heard line's second reading (the speech split), and that line is answered then, by the better words.
+  Where that has other words, the line keeps what the first reading heard beside them (`Line::first_heard`): the talk is told
+  both, the better one as its words, and memory is asked with both. Of 683 lines of our lists whose two readings differ (25 to
+  28 December) the second was nearer to what was played in 502 and the first in 148: "about eggs" had become "about that".
   With `none_heard` it found none in the sound: a line only the stream took as for the lamp is then none
   (0.232), unless it is of a care turn; any other keeps its first words.
 - **`mind/moment`** (private, `pai-act.service` as `pai`; off Linux and in the virtual lamp's container also the mind's own user): `{talk, opening, deadline_ms}` gives

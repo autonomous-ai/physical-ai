@@ -1851,6 +1851,7 @@ pub(crate) fn line(id: &str, words: &str) -> Line {
         care: false,
         was: None,
         early: false,
+        first_heard: None,
         voice: None,
     }
 }
@@ -26599,6 +26600,64 @@ async fn a_second_reading_of_the_same_words_keeps_the_talk_begun() {
         let line = aloud::read_better(&mind, keys, read).expect("a line");
         mind.hear_aloud(line).await.expect("answered");
         assert_eq!(model.asked().len(), asks);
+    }
+}
+
+/// A room that writes down what memory was asked with.
+#[derive(Default)]
+struct AskedOfMemory(Mutex<Vec<String>>);
+
+impl Senses for AskedOfMemory {
+    fn world(&self) -> Option<Value> {
+        Some(standing())
+    }
+    fn recall(&self, _line: &str, words: &str) -> Vec<String> {
+        self.0.lock().unwrap().push(words.to_owned());
+        Vec::new()
+    }
+}
+
+/// The better reading lost the one word that mattered ("about eggs" became "about that", 28 Dec): the talk is told what
+/// the first one heard, and memory is asked with both. Of a reading that says the same, or brought nothing, nothing is told.
+#[tokio::test]
+async fn what_the_first_reading_heard_is_told_beside_the_better_one() {
+    let first = "Hey Lamp. What did I want to know about eggs?";
+    let that = "Hey Lamp, what did I want to know about that?";
+    for (read, words, told) in [
+        (that, that, true),
+        ("hey lamp what did I want to know about eggs?", first, false),
+        ("", first, false),
+    ] {
+        let memory = Arc::new(AskedOfMemory::default());
+        let model = Scripted::new(vec![Turn::says(&["How long one takes."])]);
+        let mind = Mind::new(
+            model.clone(),
+            memory.clone(),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        let better = pai_msgs::MindHearRequest {
+            line: "l-1".into(),
+            words: read.to_owned(),
+            care: false,
+            again: true,
+            none_heard: read.is_empty(),
+        };
+        let line = aloud::read_better(&mind, line("l-1", first), better).expect("a line");
+        hear(&mind, line).await;
+        let asked = &model.asked()[0];
+        assert_eq!(asked.words, words);
+        assert_eq!(
+            asked.system.contains(&format!("The first was: “{first}”")),
+            told,
+            "{}",
+            asked.system
+        );
+        let recalled = match told {
+            true => format!("{words}\n{first}"),
+            false => words.to_owned(),
+        };
+        assert_eq!(*memory.0.lock().unwrap(), [recalled]);
     }
 }
 

@@ -374,6 +374,7 @@ impl Mind {
             care: false,
             was: None,
             early: false,
+            first_heard: None,
             note: false,
             // Nobody has just said it.
             voice: None,

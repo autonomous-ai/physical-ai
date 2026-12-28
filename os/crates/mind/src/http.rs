@@ -224,6 +224,7 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
         care,
         was: None,
         early: false,
+        first_heard: None,
         voice: None,
     };
     let (tx, mut rx) = mpsc::channel(16);
