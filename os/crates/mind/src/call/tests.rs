@@ -750,7 +750,7 @@ fn the_model_settles_a_line_by_its_better_words() {
     answer(&mut other, "l-1", Answer::NotForIt);
     assert!(!settled_of(&mut other, 102 * S).called.open);
     let mut same = start();
-    read_as(&mut same, "Can it fly", false, ReadAgain::Better);
+    read_as(&mut same, "can it, fly?", false, ReadAgain::Better);
     let mut none = start();
     none.no_better_words("l-1");
     for call in [&mut same, &mut none] {
