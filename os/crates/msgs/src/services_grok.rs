@@ -17,6 +17,8 @@ impl ServicesGrokRequest {
     pub const TYPE: &str = "pai_msgs/ServicesGrokRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "services/ask_grok/request";
+    /// It holds what a person said.
+    pub const PRIVATE: bool = true;
     pub const CALLERS: &'static [Writer] = &[Writer::new("pai-mind.service", "pai")];
 
     pub fn declaration() -> Declaration {
