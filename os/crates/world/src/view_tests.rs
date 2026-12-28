@@ -1503,6 +1503,49 @@ fn a_line_that_was_not_for_the_lamp_after_all_is_taken_back() {
     let at = judged + 5 * S;
     run.feed(Input::Verdict, "mind", at, taken_back("l-3", false, at));
     assert_eq!(room(&mut run, judged + 62 * S), pai_msgs::Room::Busy);
+    // The next one is for the lamp, before the first is taken back: the talk among them ends by that one, as if the first had
+    // never been.
+    let mut run = Replay::new();
+    for (n, open) in [false, false, false, true, true].into_iter().enumerate() {
+        let (line, at) = (format!("l-{n}"), T0 + n as u64 * 5 * S);
+        let over = hears_until(&mut run, &line, at, &[]);
+        run.feed(
+            Input::Verdict,
+            "mind",
+            over,
+            verdict(&line, open, true, over),
+        );
+        run.world.view(over, false);
+    }
+    let next = T0 + 22_600 * MS;
+    run.feed(
+        Input::Verdict,
+        "mind",
+        next + 5 * S,
+        taken_back("l-3", false, next + 5 * S),
+    );
+    assert_eq!(room(&mut run, next + 59 * S), pai_msgs::Room::Busy);
+    assert_eq!(room(&mut run, next + 60 * S), pai_msgs::Room::Quiet);
+    // Whoever is across the room comes near between the two words on that line: they are here by themselves.
+    let mut run = Replay::new();
+    let face = |tall: f32, at: u64| json!({"faces": [lips_json("f1", tall, false, "no", at)]});
+    for s in 0..=100 {
+        let now = T0 + s * S;
+        run.presence(now, true, 0);
+        run.feed(Input::Faces, "eyes", now, face(0.06, now));
+        run.world.view(now, false);
+    }
+    hears(&mut run, "l-1", T0 + 100 * S, &[("f1", 0.06, false, "no")]);
+    for (at, tall) in [(104, 0.3), (105, 0.06)] {
+        let now = T0 + at * S;
+        run.presence(now, true, 0);
+        run.feed(Input::Faces, "eyes", now, face(tall, now));
+        assert!(at_it(&mut run, now).0, "{at}");
+    }
+    let now = T0 + 106 * S;
+    run.presence(now, true, 0);
+    run.feed(Input::Verdict, "mind", now, taken_back("l-1", false, now));
+    assert_eq!(at_it(&mut run, now), (true, vec![]), "they came near");
     // Another line was judged since: what the lamp goes by now is that one's.
     let mut run = Replay::new();
     run.presence(T0, false, 100);
