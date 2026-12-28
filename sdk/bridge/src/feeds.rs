@@ -1641,6 +1641,7 @@ mod tests {
                 &GateSenses {
                     open,
                     why: (!open).then(|| "slide".to_owned()),
+                    name: false,
                 },
             )
             .unwrap();

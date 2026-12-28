@@ -2803,7 +2803,7 @@ Fields of `VoiceMute` (`crates/msgs/src/lib.rs`):
 | `reason` | one of `sleep` (may be absent) | — | Only while muted; absent is the mute's present meaning. |
 | `muted_by` | one of `sleep`, `button`, `restart_guard`, `unreadable` (may be absent) | — | Only while muted: who or what muted it (#4332). |
 | `control` | boolean (may be absent) | — | Only while muted: a paired computer holds a mute through pai-control (`listen.set false`, `docs/control.md`), alone or under the person's. |
-| `hears_name` | boolean (may be absent) | — | Legacy sleep status. |
+| `hears_name` | boolean (may be absent) | — | Put to sleep, it listens for its name alone (`gate/senses`' `name`). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -6573,7 +6573,7 @@ Fields of `VoiceMute` (`crates/msgs/src/lib.rs`):
 | `reason` | one of `sleep` (may be absent) | — | Only while muted; absent is the mute's present meaning. |
 | `muted_by` | one of `sleep`, `button`, `restart_guard`, `unreadable` (may be absent) | — | Only while muted: who or what muted it (#4332). |
 | `control` | boolean (may be absent) | — | Only while muted: a paired computer holds a mute through pai-control (`listen.set false`, `docs/control.md`), alone or under the person's. |
-| `hears_name` | boolean (may be absent) | — | Legacy sleep status. |
+| `hears_name` | boolean (may be absent) | — | Put to sleep, it listens for its name alone (`gate/senses`' `name`). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -6601,13 +6601,15 @@ Fields of `GateSenses` (`crates/msgs/src/brain_world.rs`):
 |---|---|---|---|
 | `open` | boolean | — | — |
 | `why` | string (may be absent) | — | Why, as a short code; always given when shut. |
+| `name` | boolean (may be absent) | — | Shut, but its own name may be listened for: a lamp put to sleep, by a word or a hand. |
 
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
   "open": true,
-  "why": "example"
+  "why": "example",
+  "name": true
 }
 ```
 

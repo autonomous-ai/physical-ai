@@ -3242,6 +3242,36 @@ async fn a_topic_that_is_not_offered_says_so() {
     assert_eq!(came, [(3, json!("robot/health")), (4, json!("my/state"))]);
 }
 
+/// The room of a sleeping lamp, for its name alone (contract 0.521): a released program that asks for it by name is told what to
+/// read, gets none of it, and is no second listener there, which would keep the lamp from hearing its name.
+#[tokio::test]
+async fn whoever_asks_for_a_sleeping_lamps_room_is_told_so_and_does_not_listen_there() {
+    let topic = pai_msgs::Audio::SLEEP_TOPIC;
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut room = lamp
+        .bus
+        .publisher_declared(topic, &pai_msgs::Audio::declaration(), "sound")
+        .unwrap();
+    let mut client = Client::connect(&lamp).await;
+    client.subscribe(1, topic).await;
+    let said = status(&mut client).await;
+    assert!(said.contains("read name/heard"), "{said}");
+    for _ in 0..20 {
+        room.publish_json(1, &json!({"of": "the room"})).unwrap();
+        match tokio::time::timeout(Duration::from_millis(20), client.next()).await {
+            Ok(Event::Data { .. }) => panic!("some of it came"),
+            _ => assert!(
+                !lamp
+                    .bus
+                    .subscribers(topic)
+                    .unwrap()
+                    .iter()
+                    .any(|one| one.listening)
+            ),
+        }
+    }
+}
+
 /// A topic released programs know that nothing on the lamp says: it is listed still, and whoever asks
 /// for it is told so.
 #[tokio::test]

@@ -380,7 +380,7 @@ export declare const topics: {
   readonly light_mark: Topic<"light/mark", unknown>;
   /** No longer sent: the ring no longer says that it drew such a dot, and nothing replaces it. */
   readonly light_mark_drawn: Topic<"light/mark_drawn", unknown>;
-  /** No longer sent: no sound is sent on it any more, and nothing replaces it. */
+  /** No longer sent: it is the robot's own, for hearing its name while it sleeps; read name/heard, which tells when it was called. */
   readonly mic2_sleep_audio: Topic<"mic2/sleep_audio", unknown>;
   /** No longer sent: a program cannot push the robot's mood any more. */
   readonly mood_nudge: Topic<"mood/nudge", unknown>;
@@ -819,7 +819,7 @@ export type GateMuteReply = { muted: boolean; kept: boolean };
 export type GateMuteRequest = { muted: boolean; reason?: MuteReason | null; muted_by?: MutedBy | null; by: GateMuteBy };
 
 /** Whether the senses may take anything in (`gate/senses`). */
-export type GateSenses = { open: boolean; why?: string | null };
+export type GateSenses = { open: boolean; why?: string | null; name?: boolean };
 
 export type Gesture = "tap" | "double_tap" | "multi_tap" | "long_press" | "pet";
 

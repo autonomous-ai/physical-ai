@@ -388,7 +388,7 @@ class topics:
     light_mark_drawn = Topic("light/mark_drawn")
     """No longer sent: the ring no longer says that it drew such a dot, and nothing replaces it."""
     mic2_sleep_audio = Topic("mic2/sleep_audio")
-    """No longer sent: no sound is sent on it any more, and nothing replaces it."""
+    """No longer sent: it is the robot's own, for hearing its name while it sleeps; read name/heard, which tells when it was called."""
     mood_nudge = Topic("mood/nudge")
     """No longer sent: a program cannot push the robot's mood any more."""
     mood_state = Topic("mood/state")

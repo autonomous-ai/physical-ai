@@ -34,6 +34,7 @@ It keeps no sound: a fraction of a second, then only numbers.
 | Topic | Kind | Written by |
 |---|---|---|
 | `mic2/audio` | – | `pai-sound` |
+| `mic2/sleep_audio` | – | `pai-sound` |
 | `speaker/played` | – | `pai-sound` |
 | `voice/line` | – | `pai-speak` |
 | `voice/saying` | event | `pai-speak` |
@@ -44,7 +45,7 @@ It keeps no sound: a fraction of a second, then only numbers.
 | Topic | Kind | Read by |
 |---|---|---|
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
-| `name/heard` | – | `pai-act`, `pai-hear`, `pai-mind`, `pai-world` |
+| `name/heard` | – | `pai-act`, `pai-gate`, `pai-hear`, `pai-mind`, `pai-world` |
 
 ## Services and actions
 

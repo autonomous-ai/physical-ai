@@ -365,7 +365,7 @@ pub const GONE: &[(&str, &str, &str)] = &[
     (
         "mic2/sleep_audio",
         "pai_msgs/Audio",
-        "no sound is sent on it any more, and nothing replaces it",
+        "it is the robot's own, for hearing its name while it sleeps; read name/heard, which tells when it was called",
     ),
     (
         "mood/nudge",

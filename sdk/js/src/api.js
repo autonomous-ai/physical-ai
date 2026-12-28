@@ -385,7 +385,7 @@ export const topics = Object.freeze({
   light_mark: new Topic("light/mark"),
   /** No longer sent: the ring no longer says that it drew such a dot, and nothing replaces it. */
   light_mark_drawn: new Topic("light/mark_drawn"),
-  /** No longer sent: no sound is sent on it any more, and nothing replaces it. */
+  /** No longer sent: it is the robot's own, for hearing its name while it sleeps; read name/heard, which tells when it was called. */
   mic2_sleep_audio: new Topic("mic2/sleep_audio"),
   /** No longer sent: a program cannot push the robot's mood any more. */
   mood_nudge: new Topic("mood/nudge"),

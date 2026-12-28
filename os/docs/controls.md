@@ -174,8 +174,8 @@ Controls'. Tests:
 
 **Asked aloud, it sleeps too.** "Hey Lamp, go to sleep": the talk's model calls `go_to_sleep`, says good
 night and how to wake it, and once nothing more of theirs is open, however much of that was heard, `pai-mind` asks `pai-gate` for the same sleep a
-hand asks (`gate/mute`, `by: said`; [mind.md](mind.md)). A tap on the head or a press of the button wakes
-it. The old voice alone, with no `pai-mind`, can't: it says so (`without_a_tool`).
+hand asks (`gate/mute`, `by: said`; [mind.md](mind.md)). Its name, a tap on the head or a press of the button wakes
+it (0.521). The old voice alone, with no `pai-mind`, can't: it says so (`without_a_tool`).
 
 **What touching its head does (#8635).** Every session, on both routes, is
 told one line of fact after that section (`without_a_tool::Head`), true for

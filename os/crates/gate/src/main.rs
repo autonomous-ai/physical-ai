@@ -10,8 +10,8 @@ use pai_bus::{Bus, Message, Subscriber, Writer, monotonic_us, service};
 use pai_gate::Gate;
 use pai_msgs::{
     ActRequest, CallVerdict, ControlsState, Diagnostic, GateAskStopReply, GateAskStopRequest,
-    GateHold, GateMaySay, GateMuteReply, GateMuteRequest, GateSenses, GateStop, Level, StopHeard,
-    StopSettled, TouchEvent, VoiceMute, VoiceState,
+    GateHold, GateMaySay, GateMuteReply, GateMuteRequest, GateSenses, GateStop, Level, NameHeard,
+    StopHeard, StopSettled, TouchEvent, VoiceMute, VoiceState,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -189,6 +189,13 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     )?;
     // A hand on its head while it speaks means stop.
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, NAME, TouchEvent::TYPE)?;
+    // It opens the senses of a sleeping lamp, so from `pai-name` alone.
+    let (topic, of) = (NameHeard::TOPIC, NameHeard::TYPE);
+    let mut names = if off_a_lamp() {
+        bus.subscribe_typed(topic, NAME, of)?
+    } else {
+        bus.subscribe_from(topic, NAME, of, NameHeard::WRITERS)?
+    };
     let mut voices = bus.subscribe_typed(VoiceState::TOPIC, NAME, VoiceState::TYPE)?;
     let mut senses_out =
         bus.publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), NAME)?;
@@ -382,6 +389,17 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 _ => false,
             }
         });
+        // Kept below, as a hand's lift is: it opens only then. A mute asked in this same pass comes first.
+        let mut woken = false;
+        any |= take(&mut names, &mut counts, |message| {
+            match message.parse::<NameHeard>() {
+                Ok(heard) if heard.check().is_ok() => {
+                    woken |= gate.woken_by(&heard, message.header.at_us, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
         // A person's mute asked: shut at once, before it is kept; a lift
         // opens only once kept (below, after the senses are said).
         let mut asked: Vec<(Request, Option<GateMuteRequest>)> = Vec::new();
@@ -529,6 +547,19 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 }
             }
         }
+        if woken
+            && let Some(dir) = state.as_deref()
+            && let Some(next) = standing.now().woken(wall_ms())
+        {
+            match standing.take(dir, next) {
+                Ok(_) => eprintln!("pai-gate: asleep, it heard its name: it wakes"),
+                Err(error) => eprintln!(
+                    "pai-gate: it heard its name, and the sleep's end can't be kept: {error}"
+                ),
+            }
+            gate.muted(standing.now().mute());
+            muting = standing.now().clone();
+        }
         if let Some(dir) = state.as_deref()
             && standing.keep_in(dir)
         {
@@ -544,6 +575,7 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     let shut = GateSenses {
         open: false,
         why: Some(GateSenses::STOPPING.to_owned()),
+        name: false,
     };
     for _ in 0..SHUT_TIMES {
         let _ = senses_out.publish_json(clock_now(), &shut);
