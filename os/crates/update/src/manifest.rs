@@ -877,11 +877,37 @@ pub fn public_key_text(key: &Ed25519KeyPair) -> String {
     STANDARD.encode(key.public_key().as_ref())
 }
 
+/// The least `min_updater` a product build without the old voice may be signed
+/// with: the updater that retires `pai-voice` after checking the new one. Below
+/// it, a lamp lays such a build down whole and does neither.
+pub const NO_OLD_VOICE_UPDATER: u64 = 21;
+
 /// The envelope for these manifest bytes, signed with `key`. The bytes are
-/// checked first, so nothing that a lamp would refuse is ever signed.
+/// checked first, so nothing that a lamp would refuse is ever signed. A
+/// product build that has the new voice and not the old one is signed only
+/// from [`NO_OLD_VOICE_UPDATER`]: every way to a feed signs here.
 pub fn seal(manifest: &[u8], key: &Ed25519KeyPair) -> Result<Vec<u8>, Refused> {
-    parse(manifest)?;
+    old_voice_gone_safely(&parse(manifest)?)?;
     seal_unchecked(manifest, key)
+}
+
+/// Refused for signing only, never in [`parse`]: a lamp's reading is unchanged.
+fn old_voice_gone_safely(manifest: &Manifest) -> Result<(), Refused> {
+    let product = |name: &str| {
+        manifest
+            .units
+            .iter()
+            .any(|unit| unit.lamp == PRODUCT_LAMP && unit.unit == name)
+    };
+    if product("pai-hear.service")
+        && !product("pai-voice.service")
+        && manifest.min_updater.unwrap_or(1) < NO_OLD_VOICE_UPDATER
+    {
+        return Err(refused(format!(
+            "a build without the old voice needs min_updater {NO_OLD_VOICE_UPDATER} or more"
+        )));
+    }
+    Ok(())
 }
 
 /// [`seal`] without the check: what a publisher with the key but not this
@@ -1410,6 +1436,32 @@ mod tests {
             .unwrap_err()
             .0;
         assert!(why.contains("needs updater 7"), "{why}");
+    }
+
+    #[test]
+    fn a_build_without_the_old_voice_is_signed_only_from_level_21() {
+        let key = throwaway();
+        let mut build = manifest();
+        build.units[0].lamp = PRODUCT_LAMP.into();
+        build.units[0].unit = "pai-hear.service".into();
+        build.files[0].name = "lamp-update".into();
+        build.rollout_bps = Some(crate::rollout::FIRST_WAVE);
+        build.min_updater = Some(NO_OLD_VOICE_UPDATER - 1);
+        let bytes = serde_json::to_vec(&build).unwrap();
+        // A lamp still reads it: only signing refuses.
+        parse(&bytes).unwrap();
+        let why = seal(&bytes, &key).unwrap_err().0;
+        assert!(why.contains("needs min_updater 21"), "{why}");
+
+        build.min_updater = Some(NO_OLD_VOICE_UPDATER);
+        seal(&serde_json::to_vec(&build).unwrap(), &key).unwrap();
+
+        // With the old voice still in it, today's level will do.
+        build.min_updater = Some(NO_OLD_VOICE_UPDATER - 1);
+        let mut old = build.units[0].clone();
+        old.unit = "pai-voice.service".into();
+        build.units.push(old);
+        seal(&serde_json::to_vec(&build).unwrap(), &key).unwrap();
     }
 
     #[test]
