@@ -6877,7 +6877,10 @@ fn until_heeded(
         // Shut by nobody, the gate is at fault: nothing sounds, and it calls again until the gate answers.
         match (last.as_ref()).map(|undone| (undone.why.as_str(), undone.by.as_deref())) {
             Some(("shut", Some("person"))) => return "a person wants no sound",
-            Some(("user_interrupted", _)) => return "somebody showed that they heard it",
+            Some((RobotOutcome::STOPPED | RobotOutcome::TOUCHED, Some("person"))) => {
+                return "somebody showed that they heard it";
+            }
+            // Also one cut off by a line to the lamp, which may be of the weather: whether that shows it is `pai-mind`'s to say.
             _ => {}
         }
         let until = clock::now() + breath;
@@ -12973,10 +12976,25 @@ mod tests {
         assert_eq!(both, (2, "a person wants no sound"));
         for (why, told) in [
             ("shut", "a person wants no sound"),
-            ("user_interrupted", heard),
+            ("stopped", heard),
+            ("touched", heard),
         ] {
             let none = calls(undone(why, Some("person")), Box::new(|_, _| spoken()));
             assert_eq!(none, (0, told));
+        }
+        // Somebody asks what the weather will be, or says that it's the toast: into its words, which that ends, or in the
+        // pause. It goes by what the judge says of the line, either way.
+        for into in [true, false] {
+            says(false);
+            let cut = || undone("user_interrupted", Some("person")).filter(|_| into);
+            let call = |n, _: &mpsc::Sender<()>| {
+                says(n == 3);
+                Step {
+                    words: String::new(),
+                    undone: cut(),
+                }
+            };
+            assert_eq!(calls(cut(), Box::new(call)), (3, heard), "{into}");
         }
     }
 

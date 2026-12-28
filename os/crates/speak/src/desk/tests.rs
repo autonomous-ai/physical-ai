@@ -2234,6 +2234,46 @@ fn a_warning_waits_for_nobody_who_talks() {
     }
 }
 
+/// Whoever has a warning called again goes by how its words ended: a person's stop shows that they heard it, a question put
+/// into them only ends the words.
+#[test]
+fn a_question_into_a_warning_ends_it_otherwise_than_a_stop() {
+    for (by, ended) in [
+        (None, "w: Cut user_interrupted person"),
+        (Some(StopBy::Said), "w: Cut stopped person"),
+        (Some(StopBy::Touch), "w: Cut touched person"),
+    ] {
+        let mut room = Room::new();
+        let ask = Ask {
+            warns: true,
+            rings: true,
+            whose: ActFor::Owed,
+            ..waits("w")
+        };
+        let smoke = "The air reads like smoke. If something's burning, please check it.";
+        let words = piece("t-w", 1, smoke, Some(AnswerEnd::Whole));
+        room.desk.ask(ask, words).unwrap();
+        assert_eq!(room.steps(10), ["w: begun"]);
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        assert_eq!(room.steps(5), ["w: begun"], "it goes on over them");
+        match by {
+            None => {
+                room.desk
+                    .talks(of_line("l-1", TurnState::Ended, Some(true)));
+                room.desk.judged(&verdict("l-1", true));
+            }
+            Some(by) => room.desk.stop(&GateStop {
+                id: "stop".into(),
+                by,
+                at_us: room.now,
+                said_us: Some(room.now),
+            }),
+        }
+        let told = room.steps(100);
+        assert!(told.len() == 2 && told[1].starts_with(ended), "{told:?}");
+    }
+}
+
 /// Into an answer of the lamp's too, in the middle of its sentence, played by the real player: it is heard within a third of
 /// a second, whole, and that sentence is said once more. A remark of the lamp's own is over by it.
 #[test]
