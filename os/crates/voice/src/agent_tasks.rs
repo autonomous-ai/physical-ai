@@ -475,7 +475,8 @@ pub fn agent_names() -> Vec<&'static str> {
 /// "Gemini" or "Gemini CLI",
 /// "C L I" spelled out; alone, "Gemini" counts only after an asking word,
 /// as every single-word form. Grok (#10734), the same kind of engine, is
-/// "Grok" or "Grok Build"; alone, "Grok" counts only after an asking word.
+/// "Grok Build" only: "Grok" alone is the Ask Grok service (`grokbot`,
+/// #11312), never this agent.
 const KINDS: [Kind; 9] = [
     Kind {
         engine: "claude",
@@ -564,8 +565,8 @@ const KINDS: [Kind; 9] = [
     Kind {
         engine: "grok",
         name: GROK,
-        sounds: "\"Grok\" or \"Grok Build\"",
-        close: &["grokbuild", "grok"],
+        sounds: "\"Grok Build\"",
+        close: &["grokbuild"],
         heard: &["grok build"],
     },
 ];
@@ -12555,10 +12556,10 @@ pub(crate) mod tests {
         assert!(named("My sign is Gemini").is_empty());
     }
 
-    /// #10734: "Grok" alone names Grok only after an asking word; "Grok
-    /// Build" names it anywhere.
+    /// #10734: "Grok Build" names Grok anywhere; "Grok" alone never does,
+    /// as it is the Ask Grok service (`grokbot`, #11312).
     #[test]
-    fn grok_is_named_only_when_asked() {
+    fn only_grok_build_names_grok() {
         let kinds: Vec<&'static Kind> = KINDS.iter().filter(|kind| kind.engine == "grok").collect();
         let named = |heard: &str| -> Vec<&str> {
             kinds_in_words(&kinds, heard)
@@ -12566,7 +12567,8 @@ pub(crate) mod tests {
                 .map(|kind| kind.name)
                 .collect()
         };
-        assert_eq!(named("Ask Grok to tidy the notes"), ["Grok"]);
+        assert!(named("Ask Grok to tidy the notes").is_empty());
+        assert_eq!(named("Ask Grok Build to tidy the notes"), ["Grok"]);
         assert_eq!(named("the notes, on Grok Build please"), ["Grok"]);
         assert!(named("I grok what you mean").is_empty());
         assert_eq!(name_of("grok"), Some("Grok"));
