@@ -790,7 +790,7 @@ impl Listed {
     /// you tell me when I slouch?", the lamp could only say yes, where nothing reads how they sit (Look-up on #13038).
     pub fn by_itself_now(&self, world: Option<&Value>) -> Vec<(String, String)> {
         let there = |path: &String| {
-            let path = format!("/signals/{}", path.replace('.', "/"));
+            let path = format!("/{}", path.replace('.', "/"));
             world.is_some_and(|world| world.pointer(&path).is_some_and(|fact| !fact.is_null()))
         };
         let blind = |name: &str| {

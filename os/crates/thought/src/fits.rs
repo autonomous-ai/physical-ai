@@ -28,7 +28,7 @@ pub struct Skill {
     pub does: String,
     /// Its steps by name, for one with several.
     pub steps: Vec<String>,
-    /// The fact that tells one of them is so, by its path in the world's `signals` (contract 0.520).
+    /// The fact that tells one of them is so, by its path in `world/state` (contract 0.520).
     pub seen: Vec<(String, String)>,
     /// An agent does it by its page, so `pai-tasks` starts it.
     pub page: bool,
@@ -38,14 +38,20 @@ pub struct Skill {
 }
 
 impl Skill {
-    /// The skill as it may be picked while `signals` are so: without the kinds that a fact tells of, where that fact doesn't.
+    /// The skill as it may be picked while the `world` is so: without the kinds that a fact tells of, where that fact doesn't.
     /// Asked which of its kinds is right, the model can't answer "none", and it named one that nobody had seen. None where
     /// no kind is left.
-    pub fn as_it_is(&self, signals: &serde_json::Value) -> Option<Self> {
+    pub fn as_it_is(&self, world: &serde_json::Value) -> Option<Self> {
+        // "very_stuffy" says that it is stuffy as well.
+        let says = |said: &str, kind: &str| {
+            let stronger = said.strip_suffix(kind).is_some_and(|by| by.ends_with('_'));
+            said == kind || stronger
+        };
         let so = |kind: &String| {
             let mut facts = self.seen.iter().filter(|(its, _)| its == kind);
             facts.all(|(_, path)| {
-                signals.pointer(&format!("/{}", path.replace('.', "/"))) == Some(&json!(kind))
+                let said = world.pointer(&format!("/{}", path.replace('.', "/")));
+                (said.and_then(|said| said.as_str())).is_some_and(|said| says(said, kind))
             })
         };
         let steps: Vec<String> = self.steps.iter().filter(|kind| so(kind)).cloned().collect();
@@ -464,7 +470,7 @@ mod tests {
     fn a_kind_is_offered_only_where_its_fact_is() {
         let listed = |on: &[&str]| {
             let kinds: Vec<_> = (["neck", "trunk"].iter())
-                .map(|kind| json!({"kind": kind, "skill": "posture-alone", "turned": "on", "seen": "desk.posture.region"}))
+                .map(|kind| json!({"kind": kind, "skill": "posture-alone", "turned": "on", "seen": "signals.desk.posture.region"}))
                 .chain([json!({"kind": "leaning_in", "skill": "sit-back", "turned": "on"})])
                 .collect();
             skills(
@@ -472,7 +478,10 @@ mod tests {
                 "on": on, "kinds": kinds}]}),
             )
         };
-        let of = |on: &[&str], signals| listed(on)[0].as_it_is(&signals).map(|skill| skill.steps);
+        let of = |on: &[&str], signals| {
+            let world = json!({"signals": signals});
+            listed(on)[0].as_it_is(&world).map(|skill| skill.steps)
+        };
         let all = ["leaning_in", "neck", "trunk"];
         let neck = json!({"desk": {"posture": {"region": "neck"}}});
         assert_eq!(of(&all, neck.clone()).unwrap(), ["leaning_in", "neck"]);

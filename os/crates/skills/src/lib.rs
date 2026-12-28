@@ -392,7 +392,7 @@ struct SkillFile {
     /// The switch of each of its steps by name (`on`): what the step was called as a skill of its own once.
     #[serde(default)]
     was: BTreeMap<String, String>,
-    /// The fact that tells one of its steps by name is so, by its path in the world's `signals`: it says that name then.
+    /// The fact that tells one of its steps by name is so, by its path in `world/state`: it says that name then.
     #[serde(default)]
     seen: BTreeMap<String, String>,
     /// What one of its steps by name does for somebody, in the words a person would use.
@@ -2590,7 +2590,7 @@ pub struct Skill {
     /// The switch of each of its kinds, by the step's name (contract 0.520): what it was called as a skill of its own, the
     /// first of them as the skill itself. Whoever turned one off keeps it off. Empty for a skill that is turned as one.
     pub was: BTreeMap<String, String>,
-    /// The fact by which each of its kinds is known to be so, where one is: its path in the world's `signals`, which says
+    /// The fact by which each of its kinds is known to be so, where one is: its path in `world/state`, which says
     /// the kind's name then. Without it that kind isn't offered.
     pub seen: BTreeMap<String, String>,
     /// What each of its kinds does for somebody, in the words a person would use for it.

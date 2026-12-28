@@ -10455,7 +10455,7 @@ One kind of a skill that can be off by itself (contract 0.520).
 | `kind` | string | — | Its name among the skill's steps. |
 | `skill` | string | — | The name `skills/turn` takes for it alone: what it was called as a skill of its own, or the skill's own name with `Self::ALONE`. |
 | `turned` | one of `on`, `off`, `off_until_tomorrow` | — | — |
-| `seen` | string (may be absent) | — | The fact that tells it is so: a path in the world's `signals` that says this kind's name then. |
+| `seen` | string (may be absent) | — | The fact that tells it is so: a path in `world/state` that says this kind's name then. |
 | `does` | string (may be absent) | bytes | What it does for somebody, in the words a person would use for it. |
 
 <a id="type-skillrest"></a>

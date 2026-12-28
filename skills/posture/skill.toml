@@ -30,11 +30,11 @@ general = "posture"
 
 # Said only while the reading of how they sit names it. Without pictures there is none, and leaning in is what's left.
 [seen]
-neck = "desk.posture.region"
-trunk = "desk.posture.region"
-upper_arm = "desk.posture.region"
-lower_arm = "desk.posture.region"
-general = "desk.posture.region"
+neck = "signals.desk.posture.region"
+trunk = "signals.desk.posture.region"
+upper_arm = "signals.desk.posture.region"
+lower_arm = "signals.desk.posture.region"
+general = "signals.desk.posture.region"
 
 [does]
 leaning_in = "Says to sit back when they have leaned in close."

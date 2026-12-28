@@ -8440,7 +8440,7 @@ fn a_part_without_its_reading_is_told_so() {
         }
         kind
     };
-    let region = Some("desk.posture.region");
+    let region = Some("signals.desk.posture.region");
     let listed = acts::Listed::of(&json!({"skills": [
         {"skill": "posture", "does": "Says how to sit.", "turned": "on", "by_itself": "Says how to sit.", "kinds": [
             kind("leaning_in", "sit-back", None), kind("neck", "posture-alone", region), kind("trunk", "posture-alone", region)]}]}));

@@ -513,7 +513,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: posture comes with sit-back as one of its kinds, and the FAQ names both so.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "b5f0fac6f6312624c9ff4584b4c44dd7bb5752c569d5f782985799c3ef6d27cc",
+            "4d0b634e84405ecd3721574f874e9d1646ab3c298aa7fd71c9e4631872ad9a29",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -554,7 +554,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: `[was]`, `[seen]` and `[does]`, a skill's kinds with a switch, a fact and a line each.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "c32242bb0d9aaf1b873ba6ba8cf3ffe5fc1bbc2ecb7005f4e99195e7f650cb56",
+            "ea5b84d71505e46847a9b83c310abcd46aca817a9b95497122b1233d7906ecd2",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
