@@ -110,6 +110,22 @@ mod tests {
         }
     }
 
+    /// What shows now stands before the light it covers, and goes with it.
+    #[test]
+    fn the_sign_that_shows_is_told_before_the_light_under_it() {
+        let minute = 60_000_000_u64;
+        let mut world = json!({"self": {
+            "light": {"on": true, "colour": "warm", "level": 3, "whose": "person", "since_us": minute, "drawn": true},
+            "sign": {"what": "updating", "since_us": 9 * minute, "looks": {"colour": "warm", "moves": "round"}}}});
+        let told = |world: &Value| crate::now::Now::of(world).words(10 * minute);
+        let text = told(&world);
+        let sign = text.find("Your ring has light going round orange now, since 1 min ago, as you are installing an update.");
+        let light = text.find("Your light now:");
+        assert!(sign.is_some() && sign < light, "{text}");
+        world["self"]["sign"] = json!({});
+        assert!(!told(&world).contains("Your ring"), "none shows");
+    }
+
     /// The words the count asks with are the ones that are told (`tools/brain-counts/lately/signs.py`).
     #[test]
     fn the_counts_words_are_these() {
