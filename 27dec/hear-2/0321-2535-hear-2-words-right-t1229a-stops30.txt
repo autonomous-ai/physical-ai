@@ -1,0 +1,80 @@
+60 played lines in 1 lists; 10 with no line at all, 13 heard as two or more, 1 where a reader failed
+
+## pai-hear, the words that count: 60 of 60 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a long one | 30 | 14 (46) | 90.3 | 23 of 30 | 3 | 0.67 s, nine in ten by 1.94 |
+| a word or two | 1 | 0 (0) | 50.0 | 0 of 0 | 0 | 0.27 s, nine in ten by 0.27 |
+| into its own words | 29 | 10 (34) | 39.1 | 2 of 6 | 6 | 0.28 s, nine in ten by 0.85 |
+| all | 60 | 24 (40) | 85.3 | 25 of 36 | 9 | 0.59 s, nine in ten by 1.84 |
+what is wrong: another word 19, no words 15, words missing 2
+
+## Parakeet, the first words: 12 of 60 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a long one | 12 | 0 (0) | 76.4 | 9 of 12 | 0 | 0.24 s, nine in ten by 3.70 |
+| all | 12 | 0 (0) | 76.4 | 9 of 12 | 0 | 0.24 s, nine in ten by 3.70 |
+the words too many: in front, other words, 1 + in the middle, other words, 1: 1 lines; in the middle, other words, 1: 1 lines
+what is wrong: another word 9, more words 2, words missing 1
+
+## Nova, the better words: 45 of 60 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a long one | 29 | 14 (48) | 92.8 | 23 of 29 | 3 | 0.69 s, nine in ten by 1.94 |
+| a word or two | 1 | 0 (0) | 50.0 | 0 of 0 | 0 | 0.28 s, nine in ten by 0.28 |
+| into its own words | 15 | 10 (66) | 72.0 | 2 of 3 | 6 | 0.28 s, nine in ten by 1.11 |
+| all | 45 | 24 (53) | 91.5 | 25 of 32 | 9 | 0.61 s, nine in ten by 1.84 |
+what is wrong: another word 19, words missing 2
+
+read by the quick reader alone: 0 lines, right 0; by the good one: 60, right 24
+of the quick one's, one line each and only words too many: 0; right at a pause and longer at the end: 0, too long at the pause already: 0, never told before the end: 0
+
+of 36 calls by name: judged a stop or a wait 1, answered aloud 27, that answer broken off 12
+
+both had it, 12: right both 0, Parakeet alone 0, Nova alone 6
+
+| | lines | every word right in the end |
+|---|---:|---:|
+| voice Daniel | 20 | 3 |
+| voice Karen | 20 | 13 |
+| voice Samantha | 20 | 8 |
+| list t1229a-stops30 | 60 | 24 |
+
+| wrong in the end | voice | kind | lines | played words lost | others there | first words | better words |
+|---|---|---|---:|---|---:|---|---|
+| t1229a-stops30 stop-01 | Samantha | a long one | 1 | tell me long story yourself out loud right now 1 about lighthouse | 0 | - | - |
+| t1229a-stops30 stop-02 | Daniel | a long one | 1 | 1 baker | 2 | - | another word |
+| t1229a-stops30 stop-02 | Daniel | into its own words | 0 | stop | 0 | - | - |
+| t1229a-stops30 stop-04 | Samantha | a long one | 1 | out loud clouds who swapped | 5 | - | another word |
+| t1229a-stops30 stop-04 | Samantha | into its own words | 1 | stop | 0 | - | - |
+| t1229a-stops30 stop-05 | Daniel | a long one | 2 | 1 | 1 | another word | another word |
+| t1229a-stops30 stop-05 | Daniel | into its own words | 0 | stop | 0 | - | - |
+| t1229a-stops30 stop-06 | Karen | into its own words | 0 | stop | 0 | - | - |
+| t1229a-stops30 stop-07 | Samantha | a long one | 1 | cold | 1 | another word | another word |
+| t1229a-stops30 stop-08 | Daniel | into its own words | 0 | stop it | 0 | - | - |
+| t1229a-stops30 stop-09 | Karen | into its own words | 1 | stop it | 1 | - | another word |
+| t1229a-stops30 stop-10 | Samantha | into its own words | 0 | stop it | 0 | - | - |
+| t1229a-stops30 stop-12 | Karen | into its own words | 1 | stop it | 0 | - | - |
+| t1229a-stops30 stop-14 | Daniel | a long one | 1 | out loud 1 | 2 | - | another word |
+| t1229a-stops30 stop-14 | Daniel | into its own words | 0 | ok stop | 0 | - | - |
+| t1229a-stops30 stop-16 | Samantha | a long one | 1 | out loud | 1 | - | another word |
+| t1229a-stops30 stop-16 | Samantha | into its own words | 0 | ok stop | 0 | - | - |
+| t1229a-stops30 stop-17 | Daniel | a long one | 2 | 1 | 8 | another word | another word |
+| t1229a-stops30 stop-17 | Daniel | a word or two | 1 | stop | 1 | - | another word |
+| t1229a-stops30 stop-18 | Karen | into its own words | 0 | ok stop | 0 | - | - |
+| t1229a-stops30 stop-20 | Daniel | a long one | 3 | out loud bakes | 2 | - | another word |
+| t1229a-stops30 stop-20 | Daniel | into its own words | 0 | stop | 0 | - | - |
+| t1229a-stops30 stop-22 | Samantha | a long one | 1 | drifts | 1 | another word | another word |
+| t1229a-stops30 stop-22 | Samantha | into its own words | 0 | stop | 0 | - | - |
+| t1229a-stops30 stop-23 | Daniel | a long one | 2 | 1 | 1 | - | another word |
+| t1229a-stops30 stop-23 | Daniel | into its own words | 1 | stop | 1 | - | another word |
+| t1229a-stops30 stop-24 | Karen | into its own words | 1 | stop | 0 | - | - |
+| t1229a-stops30 stop-25 | Samantha | a long one | 1 | out loud | 0 | another word | words missing |
+| t1229a-stops30 stop-26 | Daniel | a long one | 2 | 1 and her | 3 | - | another word |
+| t1229a-stops30 stop-26 | Daniel | into its own words | 2 | stop please | 0 | - | - |
+| t1229a-stops30 stop-27 | Karen | a long one | 2 | letter hundred | 2 | words missing | another word |
+| t1229a-stops30 stop-28 | Samantha | a long one | 1 | out loud | 2 | - | another word |
+| t1229a-stops30 stop-28 | Samantha | into its own words | 1 | please | 2 | - | another word |
+| t1229a-stops30 stop-29 | Daniel | a long one | 1 | out loud | 1 | - | another word |
+| t1229a-stops30 stop-29 | Daniel | into its own words | 1 | stop please | 3 | - | another word |
+| t1229a-stops30 stop-30 | Karen | into its own words | 1 | stop | 0 | - | words missing |
