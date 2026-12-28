@@ -1,0 +1,7 @@
+{
+  "model": "lamp-asked",
+  "turns": [
+    {"when": "they hear only this answer", "again": true, "first_ms": 200, "every_ms": 10, "say": "yes"},
+    {"again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"}
+  ]
+}

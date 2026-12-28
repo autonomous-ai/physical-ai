@@ -4791,13 +4791,16 @@ def scene_look_for_things(messages, report, args, requests):
     where = [m for m in said if "by the mug" in m.payload["text"].lower()]
     report.check(len(where) == 1 and where[0].at_us < glasses.at_us, "tells-where", f"where they are was told {len(where)} time(s)"
                  + (f", over {(where[0].at_us - keys.at_us) / 1e6:.1f} s after he asked" if where else ""))
-    # Its head when the look had it there, and when it tells: the body's stamps are of another clock, so by the order they came in.
-    yaw = lambda n: next(((m.payload.get("position") or m.payload.get("positions"))[0] for m in reversed(on(messages, "body/joint_states")) if m.n <= n), None)
-    there = next((m.n for m in on(messages, "robot/outcome") if m.payload.get("ask") == "skill-moves-0-aim_left"), None)
-    tells = next((m.n for m in on(messages, "act/progress") if where and m.payload.get("status") == "started" and m.payload.get("kind") == "speech"
-                  and m.payload.get("id") == where[0].payload.get("ask")), None)
-    then, now = there and yaw(there), tells and yaw(tells)
-    report.check(None not in (then, now) and abs(then - now) < 0.1, "head-on-it", f"its head was {then} rad to the side when it had found them, and {now} as it began to tell")
+    # Where its head is when the look has it there, and when it begins to tell, by when each came: the body stamps its joints by another clock.
+    joints = [m for m in topic_times(messages, "body/joint_states").found if m.clock is None]
+    side = lambda us: next((m.payload["position"][head_joints(m.payload)[0]] for m in reversed(joints) if m.recv_us <= us), None)
+    there = next((m.recv_us for m in on(messages, "robot/outcome") if m.payload.get("ask") == "skill-moves-0-aim_left"), None)
+    tells = next((m.recv_us for m in on(messages, "act/progress") if there and m.recv_us > there and m.payload.get("kind") == "speech"
+                  and m.payload.get("status") == "started"), None)
+    if need(report, [one for one in (there, tells) if one][1:] and joints, "found-then-told", "the look that found them, and the telling after it"):
+        then, now = side(there), side(tells)
+        report.check(abs(then - now) < 0.1, "head-on-it", f"its head was {math.degrees(then):.0f} degrees to the side when it had found them, and "
+                     f"{math.degrees(now):.0f} as it began to tell, {(tells - there) / 1e6:.1f} s later")
     after = [one for one in second if one[0] > got.at_us + STOP_WITHIN_US]
     report.check(bool(second) and not [one for one in after if one[2] == "did"], "done-looking", f"{len(second)} look(s) for the glasses; ended after he had them: "
                  + (", ".join(f"{ask[14:]} {how} {(at - got.at_us) / 1e6:.1f} s" for at, ask, how, _ in after) or "none"))
