@@ -2126,8 +2126,8 @@ impl World {
     }
 
     /// Who said a line that is over, or that nobody in view did, is known once its last second is read,
-    /// after its words are told: its entry in `happened` says it from then on. A name that was told never
-    /// changes.
+    /// after its words are told: its entry in `happened` says it from then on, also where another had been named, or
+    /// one of whom that can't be told any more.
     pub(crate) fn told_late(&mut self, at_us: u64) {
         let whose = |id: &str, at_us: u64| self.grown.whose(id, at_us);
         let mut late = None;

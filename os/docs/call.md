@@ -101,7 +101,8 @@ A line is called, in this order:
    more in the same place, and words that open with "hey", "hi" or "hello" and
    then end, or go on with a word begun "la" ("Hey, Lap, what time is it?"). On lamp-dbda on 24 Dec, 4
    of 16 "Hey Lamp"s scored 0.850 to 0.869 and waited 4.7 to 8.7 s, or got no
-   answer. "Hey man" and "Hello Max" are no call; "Hey, Lan" said beside the
+   answer. The same where "Hey Lamp" itself is
+   written behind other words: a reader makes one of a beep in front, "Yes. Hey Lamp, who am I?" (29 Dec). "Hey man" and "Hello Max" are no call; "Hey, Lan" said beside the
    lamp is one, if the name scores 0.8. The verdict's `kind` is `start`, and
    so is that of a line called by a tap with the name in it: the
    lamp turns to who said it.
@@ -114,6 +115,8 @@ A line is called, in this order:
    said before, with the lamp's own words, so "And tomorrow?" after an answer is known for what it is, and what the lamp itself was saying as the line was heard (contract 0.356). How long ago the lamp
    spoke calls nothing by itself. No rule of this program's weighs the answer. **So a line it takes
    wrongly as the lamp's is answered.** `pai-mind` starts its answer on the settled verdict.
+
+**Who says hello first and then calls** ("Hi. Hey Lamp, what time is it?") opens with the call. Only the written name does that: "Hello? Hello?" on the phone, and "Hi. Hey Max", are a greeting and another word.
 
 **Behind a greeting and another word** ("Hey, mom, what time is it?") a second question goes out beside that one: is this
 word the lamp's name, written down wrong? Its yes counts only where the line is for the lamp, and calls nothing by itself. A line
