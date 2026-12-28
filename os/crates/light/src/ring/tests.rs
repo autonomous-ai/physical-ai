@@ -550,6 +550,7 @@ fn its_light_waits_for_a_lamp_that_is_ready() {
         let senses = GateSenses {
             open,
             why: why.map(str::to_owned),
+            name: false,
         };
         gate.publish_json(monotonic_us(), &senses).unwrap();
         // As `pai-world` says it.
@@ -590,6 +591,7 @@ fn a_light_somebody_asks_for_waits_for_no_part_of_the_lamp() {
     let open = GateSenses {
         open: true,
         why: None,
+        name: false,
     };
     gate.publish_json(monotonic_us(), &open).unwrap();
     let light = |topic, source: &str, colour: &str| {

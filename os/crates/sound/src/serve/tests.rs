@@ -526,9 +526,10 @@ fn asleep_the_rooms_sound_goes_to_the_name_listener_alone() {
         };
         lamp.senses.publish_json(monotonic_us(), &says).unwrap();
     };
-    let first = |message: pai_bus::Message| {
-        let (_, bytes) = MicrophoneSound::split(&message.payload).unwrap();
-        i16::from_le_bytes([bytes[0], bytes[1]])
+    // By when it was heard: the canceller may make anything of what it was.
+    let heard_us = |message: pai_bus::Message| {
+        MicrophoneSound::split(&message.payload).unwrap();
+        message.header.at_us
     };
     gate(&mut lamp, true);
     let mut asleep = 0;
@@ -536,7 +537,7 @@ fn asleep_the_rooms_sound_goes_to_the_name_listener_alone() {
         gate(&mut lamp, true);
         lamp.microphone.push(&[100; CAPTURE_SAMPLES]);
         while let Some(message) = name.recv(Duration::from_millis(2)).unwrap() {
-            assert_eq!(first(message), 100);
+            heard_us(message);
             asleep += 1;
         }
         asleep > 20
@@ -545,7 +546,7 @@ fn asleep_the_rooms_sound_goes_to_the_name_listener_alone() {
         let mut all = Vec::new();
         for topic in [&mut lamp.sound, &mut lamp.over_voice] {
             while let Some(message) = topic.recv(Duration::ZERO).unwrap() {
-                all.push(first(message));
+                all.push(heard_us(message));
             }
         }
         all
@@ -565,16 +566,19 @@ fn asleep_the_rooms_sound_goes_to_the_name_listener_alone() {
     drop(another);
     while name.recv(Duration::from_millis(20)).unwrap().is_some() {}
     // It wakes: from then on all hear, and nothing of before.
+    let woke_us = monotonic_us();
     let mut all = Vec::new();
     until("all hear", || {
         gate(&mut lamp, false);
         lamp.microphone.push(&[200; CAPTURE_SAMPLES]);
         thread::sleep(Duration::from_millis(2));
         all.extend(room(&mut lamp));
-        all.iter().filter(|&&sample| sample == 200).count() > 20
+        all.len() > 20
     });
-    let slept = all.iter().filter(|&&sample| sample == 100).count();
-    assert_eq!(slept, 0, "{all:?}");
+    assert!(
+        all.iter().all(|at_us| *at_us >= woke_us),
+        "{woke_us}: {all:?}"
+    );
     while name.recv(Duration::ZERO).unwrap().is_some() {}
     lamp.microphone.push(&[200; CAPTURE_SAMPLES]);
     assert!(name.recv(Duration::from_millis(50)).unwrap().is_none());
