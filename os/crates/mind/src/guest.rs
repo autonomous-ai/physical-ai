@@ -273,6 +273,14 @@ impl Mind {
         fits
     }
 
+    /// Whether the lamp's own `words` warn of a danger: in the quiet night its owner set it says nothing else by itself.
+    /// Not known by `until`, they are kept.
+    pub(crate) async fn is_a_warning(&self, words: &str, until: Instant) -> bool {
+        let means = format!("The lamp means to say: {}", quoted(words));
+        let danger = Self::guest_word(self.guest_ask(IN_DANGER, means), until).await;
+        danger.as_deref() == Some("yes")
+    }
+
     pub(crate) fn guest_ask(&self, question: &str, asked: String) -> Answer {
         let ask =
             Ask::line(question.trim_end(), &asked, Vec::new()).of("whether a guest may", A_WORD);

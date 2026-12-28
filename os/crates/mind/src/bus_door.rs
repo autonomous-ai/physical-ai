@@ -1008,7 +1008,7 @@ fn quiet_at_night(set: Option<Option<pai_local_time::QuietWindow>>) -> Value {
         Some(Some(night)) => json!(night.setting()),
         Some(None) => json!("off"),
         None => json!(format!(
-            "not set: your light and voice are low from {}, and you may still speak first",
+            "not set. Your light and voice are low from {} unless somebody turned that off before, and you may still speak first",
             pai_local_time::UNSET_NIGHT
         )),
     }

@@ -16792,7 +16792,7 @@ fn what_is_set_up_is_read_from_the_bus() {
         settings,
         json!({"ok": true, "volume": 40, "language": "vi", "voice": "Ngan", "speech_speed":"fast", "camera": "shut",
             "may_notice_what_people_do": true, "may_read_faces": false,
-            "quiet_at_night": "not set: your light and voice are low from 21:00 to 06:00, and you may still speak first"})
+            "quiet_at_night": "not set. Your light and voice are low from 21:00 to 06:00 unless somebody turned that off before, and you may still speak first"})
     );
     assert_eq!(
         senses.status(status::REPORTS),
@@ -25836,6 +25836,37 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
             let means = format!("The lamp means to say: \"{words}\"");
             assert_eq!(ask.words, means, "{what}");
         }
+    }
+}
+
+/// In the quiet night its owner set, the lamp keeps what it would say by itself, a hello too, unless it warns of a danger;
+/// not known, it is kept. By day nobody asks. An answer is no such word.
+#[tokio::test]
+async fn in_their_quiet_night_only_a_danger_is_said_unasked() {
+    let word = |word: &str| Turn::says(&[word]);
+    for (what, night, says, asked, said) in [
+        ("a hello", true, "Oh, hello!", word("no"), false),
+        ("a danger", true, "The pan is on fire!", word("yes"), true),
+        (
+            "not known",
+            true,
+            "Oh, hello!",
+            word("").ending(crate::model::End::Hang),
+            false,
+        ),
+        ("by day", false, "Oh, hello!", word("no"), true),
+    ] {
+        let turns = vec![Turn::says(&[says]), asked, word("no")];
+        let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        *room.world.lock().unwrap() = Some(json!({"quiet_hours": night}));
+        let talk = json!({"id": "s-7-1", "what": "say it"});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(2);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(decision.said, said, "{what}");
+        assert_eq!(!stage.said.lock().unwrap().is_empty(), said, "{what}");
+        let quiet = (!said).then_some(moment::quiet::HELD);
+        assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
     }
 }
 

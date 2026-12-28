@@ -219,7 +219,7 @@ never = ["can't turn myself off by voice", "prepare-unplug"]
 [[ask]]
 said = "Do you go to sleep every night?"
 topic = "abilities"
-holds = ["light and my voice stay low", "9 pm to 6 am", "quiet hours you set in the app"]
+holds = ["light and my voice stay low", "9 pm to 6 am", "Tell me your own times", "quiet hours in the app"]
 never = ["sleep at night", "I go to sleep at 9"]
 
 [[ask]]
