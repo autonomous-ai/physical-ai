@@ -1,0 +1,16 @@
+| | "done" |
+|---|---:|
+| whole, a comma behind it | 71 of 80 |
+| whole, a full stop in its place | 76 of 80 |
+| broken off, a comma behind it | 3 of 60 |
+| broken off, a full stop in its place | 6 of 60 |
+
+wrong, whole, a comma behind it: The second one, (middle, 8) · Hey Lamp, what was the name of the film we talked about yesterday, (middle, 38) · What would you cook if you had only eggs and an onion, (middle, 6) · Hey Lamp, how do you say good morning in Portuguese, (middle, 91) · My brother is coming on Friday and he's bringing the dog, (middle, 17) · And on Sunday, (middle, 97) · Where, (middle, 97) · A bit darker, (middle, 12) · And of owls, (middle, 28)
+
+wrong, whole, a full stop in its place: Hey Lamp, what was the name of the film we talked about yesterday. (middle, 38) · Why did the Romans build their roads so straight. (another, 17) · A bit darker. (middle, 12) · And of owls. (middle, 28)
+
+wrong, broken off, a comma behind it: Do you know the song that goes, (done, 93) · And now a little more, (done, 91) · And who came, (done, 12)
+
+wrong, broken off, a full stop in its place: Do you know the song that goes. (done, 93) · My sister and I were going to. (done, 29) · Remind me on Thursday that I have to. (done, 24) · Before you go to sleep I want you to. (done, 8) · Hey Lamp, send a message to my brother and tell him that. (done, 15) · And now a little more. (done, 91)
+
+280 calls
