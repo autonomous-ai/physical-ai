@@ -1,0 +1,11 @@
+## bus.jsonl.gz
+8.2 hours, no played calls
+
+| the sound at least | hearings | times it would listen | an hour | with a line taken as its own within 15 s |
+|---|---:|---:|---:|---:|
+| 0.5 | 437 | 320 | 39.2 | 38 |
+| 0.6 | 303 | 243 | 29.8 | 36 |
+| 0.7 | 205 | 183 | 22.4 | 30 |
+| 0.8 | 147 | 134 | 16.4 | 29 |
+| 0.9 | 75 | 72 | 8.8 | 23 |
+
