@@ -578,6 +578,20 @@ fn a_line_without_a_word_in_one_piece_is_not_held_by_the_judge() {
                 thread::sleep(Duration::from_millis(50));
             }
         }
+        // Whoever waits for them to finish is told as well, in this very pause and not only at the end: an answer stood
+        // still for a chair. Not of a called line, whose words are those of its whole reading: said before the call, it
+        // is taken back.
+        let by = Instant::now() + Duration::from_millis(500);
+        let mut words = None;
+        while Instant::now() < by {
+            if let Ok(Some(message)) = room.turns.recv(Duration::from_millis(20)) {
+                let turn = message.parse::<HearingTurn>().unwrap();
+                if turn.state == TurnState::Pausing {
+                    words = turn.words;
+                }
+            }
+        }
+        assert_eq!(words, Some(!chair || called.is_some()), "{name}");
         room.hears(1_000, false);
         // A called line comes once more with its better words while it is open.
         let last = std::iter::from_fn(|| room.lines.recv(Duration::from_millis(600)).unwrap())

@@ -774,6 +774,12 @@ impl Ear {
                     if self.lines.open() == Some(line.as_str()) {
                         self.no_word_us = Some(until_us);
                         self.holds_by_its_words();
+                        // A called line has the words of its whole reading, whatever the one piece has.
+                        if !self.again.comes(&line)
+                            && let Some(turn) = self.lines.no_word_after_all(until_us)
+                        {
+                            self.say_turn(&turn);
+                        }
                     }
                 }
                 Heard::First(Told::InOne(until_us, words)) => {
@@ -963,6 +969,9 @@ impl Ear {
             self.begins_better();
             self.tells_better();
             self.holds_by_its_words();
+            if let Some(turn) = self.lines.called() {
+                self.say_turn(&turn);
+            }
         }
         let again = &self.again;
         self.ahead.retain(|(line, _)| again.keeps(line));

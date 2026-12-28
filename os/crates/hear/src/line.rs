@@ -38,6 +38,8 @@ struct Told {
     /// While no word is settled: yes, if one is heard that may still change; no, if it is read up to the pause they are in,
     /// and has none.
     worded: Option<bool>,
+    /// The words so far that only its pieces have, and the reading in one piece hasn't: a noise's. The line won't have them.
+    none: Option<String>,
     by: HeardBy,
     /// It goes on beside whoever is owed an answer, and began behind them.
     began_after: bool,
@@ -113,7 +115,12 @@ impl Told {
 
     /// The same while it is open: whether it has words, as far as that is known.
     fn open_turn(&self) -> HearingTurn {
-        self.turn(self.words.as_ref().map(|_| true).or(self.worded))
+        self.turn(self.has_words().then_some(true).or(self.worded))
+    }
+
+    /// Whether it has settled words, as far as is known: more than those it won't have.
+    fn has_words(&self) -> bool {
+        self.words.is_some() && self.words != self.none
     }
 
     /// How it sounded, up to their last speech at `spoke_us`.
@@ -201,6 +208,7 @@ impl Lines {
             since_us: spoke_us,
             words: None,
             worded: None,
+            none: None,
             by,
             person_sure: None,
             voice: None,
@@ -387,10 +395,35 @@ impl Lines {
         Some(told.open_turn())
     }
 
+    /// The reading in one piece has listened up to the pause since `until_us` and never had a word: the line won't have those
+    /// of its pieces, a chair's. The turn that says so, while they still pause since then. Said of nobody else than its
+    /// judge, an answer that was ready stood still for such a line for up to 7.6 s (the lamp, 28 Dec, 16:43:33).
+    pub fn no_word_after_all(&mut self, until_us: u64) -> Option<HearingTurn> {
+        let told = self.open.as_mut()?;
+        if told.state != TurnState::Pausing
+            || told.since_us != until_us
+            || told.open_turn().words == Some(false)
+        {
+            return None;
+        }
+        told.none = told.words.clone();
+        told.worded = Some(false);
+        Some(told.open_turn())
+    }
+
+    /// The open line called the lamp: its words are those of its whole reading, so what was said of the one piece no longer
+    /// counts. The turn that takes it back.
+    pub fn called(&mut self) -> Option<HearingTurn> {
+        let told = self.open.as_mut()?;
+        told.none.take()?;
+        told.worded = None;
+        Some(told.open_turn())
+    }
+
     /// The first word is heard, though it may still change: the turn that says so, unless it said so already.
     pub fn worded(&mut self) -> Option<HearingTurn> {
         let told = self.open.as_mut()?;
-        if told.words.is_some() || told.worded == Some(true) {
+        if told.has_words() || told.worded == Some(true) {
             return None;
         }
         told.worded = Some(true);
@@ -574,6 +607,42 @@ mod tests {
         lines.grew("Stop.").unwrap();
         assert_eq!(lines.turn().unwrap().words, Some(true));
         assert_eq!(lines.ended(3_000_000, 3_400_000).unwrap().words, None);
+    }
+
+    /// A chair scrapes, and its pieces have a word of it that the line won't have. Once that is known it has no words, until
+    /// one more is heard than those.
+    #[test]
+    fn words_that_only_the_pieces_have_are_none() {
+        let mut lines = Lines::new("run".into());
+        lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person);
+        lines.grew("Sure.").unwrap();
+        assert_eq!(lines.no_word_after_all(1_000_000), None, "no pause");
+        assert_eq!(lines.pauses(true, 1_900_000).unwrap().words, Some(true));
+        assert_eq!(lines.no_word_after_all(1_800_000), None, "an earlier pause");
+        let turn = lines.no_word_after_all(1_900_000).unwrap();
+        turn.check().unwrap();
+        assert_eq!((turn.state, turn.words), (TurnState::Pausing, Some(false)));
+        assert_eq!(lines.turn(), Some(turn));
+        assert_eq!(lines.no_word_after_all(1_900_000), None, "said once");
+        // It goes on: whether what comes now has any isn't known, and what it had before is none.
+        assert_eq!(lines.pauses(false, 2_300_000).unwrap().words, None);
+        assert_eq!(lines.worded().unwrap().words, Some(true));
+        assert_eq!(lines.pauses(true, 2_500_000).unwrap().words, Some(true));
+        assert!(lines.no_word_after_all(2_500_000).is_some());
+        lines.pauses(false, 2_600_000).unwrap();
+        lines.grew("Sure. Stop that.").unwrap();
+        assert_eq!(lines.turn().unwrap().words, Some(true));
+        // Called, it has the words of its whole reading.
+        lines.pauses(true, 2_900_000).unwrap();
+        assert!(lines.no_word_after_all(2_900_000).is_some());
+        assert_eq!(lines.called().unwrap().words, Some(true));
+        assert_eq!(
+            (lines.turn().unwrap().words, lines.called()),
+            (Some(true), None)
+        );
+        lines.ended(3_000_000, 3_400_000).unwrap();
+        let (line, turn) = lines.read("run-line-1", Read::Nothing).unwrap();
+        assert_eq!((line.words, turn.words), (None, Some(false)));
     }
 
     #[test]
