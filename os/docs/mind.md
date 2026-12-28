@@ -174,6 +174,8 @@ no stop: the person may want the rest.
 - A line settled as called by the lamp's name or a touch, with no words come of it (0.198), is answered too. The model is told that somebody
   called, that none of it came as words, and what is known of the sound; it asks for it again, or stays quiet and the lamp only looks. It gets
   no functions, as nothing readable was asked, unless an older line that waits had words. One only the stream took as the lamp's is answered by nobody.
+  One that speech to text failed on (`words_unknown`) is answered at once, as nothing reads it again. With the internet away the model fails too, and
+  the lamp says so in its kept voice. Until 28 December it waited for a second reading that nobody made: five calls of five got nothing.
 - A sound with no words is no line: nothing is said to it.
 - The words stay in the mind's memory: on no topic, in no log.
 
@@ -446,6 +448,11 @@ another is there and they aren't, it waits. Whoever gave it from out of view is 
 last in a private room with nobody in view, they are asked, and that voice answers. Where the lamp can't tell, it says once that a question is
 waiting, and nothing of it. An answer goes to the agent word for word, by `pai-act`, and the talk is told what it was.
 
+**A computer agent that needs a reply** marks its question for `pai-tasks` ([0.485](contract/0.485.md)).
+The talk reads `waiting` with the agent's words. It asks the person what the agent needs, including what a yes would do.
+Only an unmarked final message needs the extra check of whether it was a question when somebody replies.
+A prompt on the computer's own screen is answered there.
+
 **What waits for their answer** (`asked_first.rs`) is one list: what an agent asked, and what the lamp asks before it does it (contract
 [0.320](contract/0.320.md)). Once they have heard a question, each line of theirs is looked at for the answer, beside the talk's own
 (`their_answer`), by a question of its own to the model (`they_said.md`): is it a yes, a no, a change, an answer or something else? It is given the last they
@@ -690,7 +697,7 @@ said to. It gives way only where something of the above has changed, and is then
 A better reading often has other words and still asks the same: a word is misheard, or a number is written otherwise.
 By the letters 90 of 136 begun talks were thrown away on the test lamp on 26 Dec. So when the words alone
 differ, the line is asked anew at once, and beside it the model is asked whether both say the same request
-(`SAME_ASK`). On a clear yes the talk already begun is the answer. With any other word, no answer, or a yes that comes after the
+(`SAME_ASK`). On a clear yes the talk already begun is the answer. Whether they want the rest of what was cut is asked anew for the better words, beside this question and not after it. With any other word, no answer, or a yes that comes after the
 new answer's first words, the new answer is said. Nothing is asked when the name was misheard (`called_otherwise`): told that
 its name isn't in the words, the talk begun may speak to "Halen". Where its name was heard and another word stands behind the
 greeting ("Hey, mom"), the talk is begun with "Lamp" in that word's place, while the model is asked whether that word was the
