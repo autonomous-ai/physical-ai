@@ -4,7 +4,7 @@
 //! listens where a person over that voice is kept (`mic2/over_voice`). Lines begin by `mic2/audio`, where the person is taken
 //! out with the lamp. So the sound such a word was heard in is read by itself (`hearing/word`, contract 0.356): whoever
 //! judges the word has the words of the sound that has it.
-use crate::turn::{BLOCK, BLOCK_US};
+use crate::turn::{BLOCK, BLOCK_US, LEAD};
 use pai_msgs::StopHeard;
 use std::collections::VecDeque;
 
@@ -19,6 +19,7 @@ pub struct OverVoice(VecDeque<(u64, Vec<i16>)>);
 pub struct Around {
     pub from_us: u64,
     pub until_us: u64,
+    /// As a reader is given it: with quiet behind it.
     pub sound: Vec<i16>,
 }
 
@@ -41,10 +42,16 @@ impl OverVoice {
         let (end_us, first) = since.peek()?;
         let from_us = end_us - (first.len() / BLOCK) as u64 * BLOCK_US;
         let until_us = self.0.back()?.0;
-        (from_us < word_us && word_us <= until_us).then(|| Around {
-            from_us,
-            until_us,
-            sound: since.flat_map(|(_, samples)| samples).copied().collect(),
+        (from_us < word_us && word_us <= until_us).then(|| {
+            let mut sound: Vec<i16> = since.flat_map(|(_, samples)| samples).copied().collect();
+            // `pai-stop` hears a word as it ends, so it is the last thing here. A reader makes the last word of what is cut off
+            // behind it: it has the quiet that a line has before it.
+            sound.resize(sound.len() + LEAD * BLOCK, 0);
+            Around {
+                from_us,
+                until_us,
+                sound,
+            }
         })
     }
 
@@ -89,8 +96,10 @@ mod tests {
         // To the piece it begins in.
         let lasts_us = begins.until_us - begins.from_us;
         assert!((2_330_000..2_350_000).contains(&lasts_us), "{lasts_us}");
-        assert_eq!(begins.sound.len() as u64 * 1_000 / 16, lasts_us);
-        assert_eq!(begins.sound.last(), Some(&499));
+        let (heard, quiet) = begins.sound.split_at(lasts_us as usize * 16 / 1_000);
+        assert_eq!(heard.last(), Some(&499));
+        // And quiet behind it, as a word that ends with the sound is read wrong.
+        assert_eq!(quiet, [0; LEAD * BLOCK]);
     }
 
     #[test]
