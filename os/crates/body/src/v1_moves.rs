@@ -231,8 +231,17 @@ mod tests {
         let pose = [STAND[4], STAND[3], STAND[0], STAND[1], STAND[2]].map(|count| count as u16);
         for name in kept() {
             let file = recording(name).unwrap();
-            let step = u64::from(file.step_ms) * 1_000;
-            let moving = crate::cog::worst_moving(pose, &file.frames, |_| step).unwrap();
+            // A step too quick for a servo, 1,000 counts a second, takes longer, as the body plays it.
+            let step = |frame: usize| {
+                let (from, to) = (file.frames[frame], file.frames[frame + 1]);
+                let furthest = from
+                    .iter()
+                    .zip(to)
+                    .map(|(from, to)| from.abs_diff(to))
+                    .max();
+                (u64::from(file.step_ms) * 1_000).max(u64::from(furthest.unwrap_or(0)) * 1_000)
+            };
+            let moving = crate::cog::worst_moving(pose, &file.frames, step).unwrap();
             let load = moving.load_nm[SHOULDER];
             assert!(load <= RATED_NM, "{name}: {load:.2} N m");
         }

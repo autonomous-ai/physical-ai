@@ -32742,10 +32742,9 @@ fn a_stop_in_a_recording_keeps_the_same_balance_limit_on_every_side() {
     let ms = Duration::from_millis;
     let up = [1_772, 2_047, 2_044, 2_641, 2_579];
     let mut moves = crate::moves::Sent::within(250);
-    let mut file: crate::moves::Move = serde_json::from_str(include_str!(
-        "../../../../acts/recordings/music_hiphop.json"
-    ))
-    .unwrap();
+    // `music_hiphop` as it was until it was made lighter: no recording of the library reaches the limit any more.
+    let mut file: crate::moves::Move =
+        serde_json::from_str(include_str!("../../fixtures/jerks.json")).unwrap();
     file.name = "balance-on-stop".into();
     let clip = moves
         .keep_positions(file, pai_msgs::DrawnPath::Straight, false)
