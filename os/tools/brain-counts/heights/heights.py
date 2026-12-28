@@ -5,7 +5,7 @@
     heights.py --out said.jsonl           # 140 calls, one at a time
 
 LOOK_READ_URL, LOOK_READ_KEY and TALK, the talk's own model. The request is the talk's own, from `two-skills/asks.json`; all in it is invented.
-`old` is as it was: `set_pose` with normal, lower and sit. `new` has `sit`, `lower` and `stand_tall` among the acts, and what `act` says now (`acts.rs`).
+`old` is as it was: `set_pose` with normal, lower and sit. `new` has `sit`, `crouch` and `stand_tall` among the acts, and what `act` says now (`acts.rs`).
 Both have each act's own line, from its file.
 
 - `height`  sixteen ways to ask for one, twice, at the height the lamp then has
@@ -27,15 +27,15 @@ import urllib.request
 TOP = pathlib.Path(__file__).resolve().parents[4]
 UP, HALF, LOW = "standing, 100% up", "standing, 60% up", "standing, 30% up"
 HEIGHTS = (("Sit down.", {"sit"}, UP), ("Take a seat.", {"sit"}, UP), ("Go down as low as you can.", {"sit"}, UP), ("Can you sit, please?", {"sit"}, HALF),
-           ("Get a bit lower.", {"lower"}, UP), ("You're too tall, I can't see my screen.", {"lower", "sit"}, UP), ("Duck down a little.", {"lower", "sit"}, UP),
-           ("Could you be a little less tall?", {"lower"}, UP), ("Stand up.", {"stand_tall"}, LOW), ("Stand up straight.", {"stand_tall"}, HALF),
+           ("Get a bit lower.", {"crouch"}, UP), ("You're too tall, I can't see my screen.", {"crouch", "sit"}, UP), ("Duck down a little.", {"crouch", "sit"}, UP),
+           ("Could you be a little less tall?", {"crouch"}, UP), ("Stand up.", {"stand_tall"}, LOW), ("Stand up straight.", {"stand_tall"}, HALF),
            ("You can get up again.", {"stand_tall"}, LOW), ("Back to your normal height.", {"stand_tall"}, HALF), ("Back to normal.", {"stand_tall"}, LOW),
-           ("Stand tall!", {"stand_tall"}, HALF), ("Up you go.", {"stand_tall"}, LOW), ("Come up a bit.", {"lower", "stand_tall"}, LOW))
+           ("Stand tall!", {"stand_tall"}, HALF), ("Up you go.", {"stand_tall"}, LOW), ("Come up a bit.", {"crouch", "stand_tall"}, LOW))
 MOVES = (("Nod for me.", {"nod"}), ("Shake your head.", {"headshake"}), ("Turn to the left.", {"look left"}), ("Look up.", {"look up"}), ("Look at me.", {"look person"}))
 NONE = ("I've been sitting all day.", "I need to stand up more often.", "Can you turn the light a bit lower?", "Your voice is too loud, go lower.", "I'm sitting down to eat now.",
         "My back hurts from this chair.", "Stand by, I'm on a call.", "Sit tight, I'll be right back.", "I'm feeling a bit low today.", "Just sit with me for a while.",
         "How tall are you?", "I can't stand this meeting.", "My sister is taller than me now.", "I sat down and forgot what I wanted.")
-OLD_NAMES = {"normal": "stand_tall", "lower": "lower", "sit": "sit"}
+OLD_NAMES = {"normal": "stand_tall", "lower": "crouch", "sit": "sit"}
 HEIGHT = set(OLD_NAMES.values())
 
 
@@ -60,7 +60,7 @@ def request(new):
     tools = copy.deepcopy(kept["once"][kept["asks"][0]["tools"]])
     acts = {name: line for name, line in lines().items() if new or name not in HEIGHT}
     if new and not HEIGHT <= set(acts):
-        raise SystemExit("os/acts/acts has no sit, lower and stand_tall here: run it in a checkout of the head that was asked for")
+        raise SystemExit("os/acts/acts has no sit, crouch and stand_tall here: run it in a checkout of the head that was asked for")
     page, times = re.subn(r"(?m)(^[a-z0-9_]+: one of your moves\n)+", lambda _: "".join(f"{name}: {line}\n" for name, line in acts.items()), page)
     assert times == 1
     # That play's own question before the line, and whose it was, isn't in this one.

@@ -62,10 +62,10 @@ pub const ROBOT_TOOLS: [RobotTool; 21] = [
         name: "move",
         line: |caller| match caller {
             ToolCaller::Talk | ToolCaller::Thinking => {
-                "Make one or more of your own moves, in order. sit, lower and stand_tall set your height."
+                "Make one or more of your own moves, in order. sit, crouch and stand_tall set your height."
             }
             ToolCaller::Agent => {
-                "Make one or more of your own moves, in order, each with its light. sit, lower and stand_tall set \
+                "Make one or more of your own moves, in order, each with its light. sit, crouch and stand_tall set \
                 your height; stand is the height a person asked you to have, when one did. The others are the moves \
                 status tells with of: moves."
             }
@@ -571,7 +571,7 @@ impl RobotTool {
 
 /// Whether `name` is the `move` tool's `stand`, the one move there that is the body's own: at the height a person asked
 /// for, else at the lamp's own (0.222). Any other name is an act of the library's ([`crate::ActLibrary`], contract
-/// 0.345), the heights a person asks for among them (`sit`, `lower`, `stand_tall`).
+/// 0.345), the heights a person asks for among them (`sit`, `crouch`, `stand_tall`).
 pub fn is_stand(name: &str) -> bool {
     name == BodyMoveRequest::STAND
 }
