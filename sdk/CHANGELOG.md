@@ -47,9 +47,6 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
   - `goals/set` and `goals/state`: `pai-policy` kept the goals and was removed (#11999). A set is no longer read.
   - `addon/proposal`, `addon/decision`, `addon/ask` and `mood/nudge`: `pai-addons` was removed and add-ons don't run (#11935); `pai-mood` no longer reads a nudge (#11957).
   - `voice/arrival`: no lamp program publishes it, and its last readers went with #12013.
-
-## 0.1.113rc17.dev0 · not released
-
 - The address `pai robot new` prints shows the lamp. It was an empty page until you opened a room.
 - Without Chrome, `pai env open` says which browser to install, and no longer to fix the environment's source. `pai env test` says when your robot is in another environment, and how to open yours again.
 
