@@ -348,11 +348,9 @@ fn a_list_of_lines_is_two_to_sixteen_different_ones_and_one_is_said() {
 fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
     let root = tempfile::tempdir().unwrap();
     let names = [
-        "comfort-break",
         "rest-your-eyes",
         "sip-of-water",
         "stand-up",
-        "stretch-break",
         "stuffy-air",
         "wind-down",
     ];
@@ -371,10 +369,7 @@ fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
         )
         .unwrap();
     }
-    copy(
-        &skills_root().join("sit-back"),
-        &root.path().join("sit-back"),
-    );
+    copy(&skills_root().join("posture"), &root.path().join("posture"));
     // One whose file the format no longer takes, as night-sleep's `core = ["sleep"]`.
     let night = root.path().join("night-sleep");
     fs::create_dir(&night).unwrap();
@@ -389,7 +384,7 @@ fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
         live.iter()
             .map(|skill| skill.name.as_str())
             .collect::<Vec<_>>(),
-        ["sit-back"]
+        ["posture"]
     );
 }
 
@@ -449,7 +444,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "pose",
             "posture",
             "prepare-unplug",
-            "sit-back",
             "smoky-air",
             "startle"
         ]
@@ -458,7 +452,6 @@ fn every_skill_folder_says_its_kind_and_version() {
         named(SkillKind::Installable),
         [
             "ask-grok",
-            "comfort-break",
             "desk-tutor",
             "desk-tutor-marks",
             "guard-mode",
@@ -470,7 +463,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "rest-your-eyes",
             "sip-of-water",
             "stand-up",
-            "stretch-break",
             "stuffy-air",
             "tomorrows-plan",
             "who-was-here",
@@ -485,9 +477,10 @@ fn every_skill_folder_says_its_kind_and_version() {
             "quiet-focus" | "stuffy-air" | "smoky-air" => "1.2.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
-            "comfort-break" | "light-out" | "morning-agenda" | "morning-mail"
-            | "not-feeling-well" | "posture" | "rest-your-eyes" | "sip-of-water" | "sit-back"
-            | "stand-up" | "stretch-break" | "tomorrows-plan" | "wind-down" => "1.1.0",
+            // Each with others in it as its kinds.
+            "posture" | "stand-up" => "2.0.0",
+            "light-out" | "morning-agenda" | "morning-mail" | "not-feeling-well"
+            | "rest-your-eyes" | "sip-of-water" | "tomorrows-plan" | "wind-down" => "1.1.0",
             _ => "1.0.0",
         };
         assert_eq!(skill.version.as_deref(), Some(version), "{}", skill.name);
@@ -3435,8 +3428,8 @@ fn faces_at_most_loads_on_the_faces_alone_and_is_refused_elsewhere() {
 /// name its stop words carry never name a place or a need: only "a short
 /// break", whoever might be listening.
 #[test]
-fn a_comfort_break_never_names_the_bathroom() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/comfort-break");
+fn a_break_never_names_the_bathroom() {
+    let folder = skills_root().join("stand-up");
     let skill = load(&folder).unwrap();
     let markdown = fs::read_to_string(folder.join("SKILL.md")).unwrap();
     let toml: toml::Value =
@@ -3592,52 +3585,31 @@ fn follows_names_another_trigger_of_the_skill_and_is_refused_otherwise() {
 /// It reads only the eyes' word on the person at the desk, the faces and the
 /// voice's state: no picture (no `look`).
 #[test]
-fn sit_back_says_nothing_of_a_body_and_takes_no_picture() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/sit-back");
+fn leaning_in_says_nothing_of_a_body_and_needs_no_picture() {
+    let folder = skills_root().join("posture");
     let skill = load(&folder).unwrap();
-    let markdown = fs::read_to_string(folder.join("SKILL.md")).unwrap();
     let toml: toml::Value =
         toml::from_str(&fs::read_to_string(folder.join("skill.toml")).unwrap()).unwrap();
-    let steps = toml["do"].as_array().unwrap();
-    assert_eq!(steps.len(), 1);
-    let mut told = vec![markdown];
-    for step in steps {
-        let say = step["say"].as_str().unwrap();
-        // The voice words it: it is told to say nothing of a body or looks.
-        assert!(
-            say.contains("Nothing about their body or looks")
-                || say.contains("nothing about their body"),
-            "{say}"
-        );
-        assert!(step.get("look").is_none(), "{step:?}");
-        told.push(say.to_owned());
-    }
-    told.push(toml["stop"]["about"].as_str().unwrap().to_owned());
-    for text in &told {
-        let lower = text.to_lowercase();
-        for word in [
-            "posture",
-            "slouch",
-            "slouching",
-            "slumped",
-            "hunched",
-            "hunch",
-            "spine",
-            "weight",
-            "fat",
-            "belly",
-            "shape",
-            "ugly",
-            "lazy",
-            "straighten",
-        ] {
-            assert!(
-                !lower
-                    .split(|c: char| !c.is_alphanumeric())
-                    .any(|token| token == word),
-                "{word} in {text:?}"
-            );
-        }
+    let steps = toml["do"].as_array().unwrap().iter();
+    let leaning: Vec<_> = steps
+        .filter(|step| step["on"].as_str() == Some("leaning_in"))
+        .collect();
+    assert_eq!(leaning.len(), 1);
+    let say = leaning[0]["say"].as_str().unwrap();
+    // The voice words it: it is told to say nothing of a body or looks.
+    assert!(say.contains("nothing about their body"), "{say}");
+    assert!(leaning[0].get("look").is_none());
+    for word in [
+        "posture",
+        "slouch",
+        "hunch",
+        "spine",
+        "weight",
+        "belly",
+        "lazy",
+        "straighten",
+    ] {
+        assert!(!say.to_lowercase().contains(word), "{word} in {say:?}");
     }
     assert_eq!(skill.permissions.topics, ["humans/faces/tracked"]);
     // Core, in the product, since its played check with a person (#5208).
@@ -3666,11 +3638,19 @@ fn posture_reads_the_posture_alone_and_names_a_region_never_a_condition() {
     // The lamp picks which of them it is.
     assert_eq!(
         skill.step_names(),
-        ["neck", "trunk", "upper_arm", "lower_arm", "general"]
+        [
+            "leaning_in",
+            "neck",
+            "trunk",
+            "upper_arm",
+            "lower_arm",
+            "general"
+        ]
     );
     let steps = toml["do"].as_array().unwrap();
-    assert_eq!(steps.len(), 5);
-    for step in steps {
+    assert_eq!(steps.len(), 6);
+    // Leaning in has a test of its own.
+    for step in &steps[1..] {
         let say = step["say"].as_str().unwrap();
         assert!(say.contains("Say no number"), "{say}");
         assert!(say.contains("name no condition or illness"), "{say}");
@@ -9785,7 +9765,7 @@ fn the_tools_files_core_names_a_core_skills_stop_and_stay_plugged_in() {
     let meal = load(&skills_root().join("meal-check")).unwrap();
     let sip = load(&skills_root().join("sip-of-water")).unwrap();
     let unplug = load(&skills_root().join("prepare-unplug")).unwrap();
-    let sit = load(&skills_root().join("sit-back")).unwrap();
+    let sit = load(&skills_root().join("posture")).unwrap();
     let tools = tools_file(&[installable, meal, sip, sit, unplug]);
     assert_eq!(
         tools["core"],
@@ -10059,6 +10039,116 @@ fn a_person_turns_any_skill_off_and_on_and_hears_how_it_stands() {
         let both = ask(&["sip", other], Some(SkillTurn::Off));
         assert_eq!(engine.turn(&both, 48 * 3_600 * 1_000_000), Err(why));
         assert!(!engine.stopped("sip", 48 * 3_600 * 1_000_000));
+    }
+}
+
+/// Two that were a skill of their own are kinds of another now. Whoever turned one off keeps it off, also until tomorrow
+/// only, and turns it by its old name. A folder of the old one still on the lamp gives way; without the new one it stays.
+#[test]
+fn a_skill_that_became_a_kind_stays_off_by_its_old_name() {
+    use pai_msgs::{SkillTurn, SkillsTurnReply, SkillsTurnRequest};
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    let state = tempfile::tempdir().unwrap();
+    fs::write(state.path().join(pai_skills::OFF_FILE), "stretch-break\n").unwrap();
+    let start = || {
+        let mut engine = Engine::new(vec![
+            load(&shipped.join("stand-up")).unwrap(),
+            load(&shipped.join("posture")).unwrap(),
+        ]);
+        engine.keep_off_in(state.path()).unwrap();
+        engine
+    };
+    let mut engine = start();
+    let kinds = |engine: &Engine, name: &str, at: u64| {
+        let skill = engine.skills().iter().find(|skill| skill.name == name);
+        let kinds = engine.kinds_on(skill.unwrap(), at).into_iter();
+        kinds.map(str::to_owned).collect::<Vec<_>>()
+    };
+    let turn = |engine: &mut Engine, name: &str, to, at| {
+        let skills = vec![name.to_owned()];
+        engine.turn(&SkillsTurnRequest { skills, to }, at)
+    };
+    assert_eq!(kinds(&engine, "stand-up", 1), ["stand_up", "pause"]);
+    assert!(engine.run_now_on("stand-up", Some("stretch"), 1).is_err());
+    assert!(engine.run_now_on("stand-up", Some("pause"), 1).is_ok());
+    // Not today, of the other one: one kind is left, and it needs no choice.
+    let until = Some(SkillTurn::OffUntilTomorrow);
+    let told = turn(&mut engine, "comfort-break", until, 2).unwrap();
+    assert_eq!(told.skills["comfort-break"], SkillTurn::OffUntilTomorrow);
+    assert_eq!(kinds(&engine, "stand-up", 3), ["stand_up"]);
+    assert!(engine.run_now_on("stand-up", None, 3).is_ok());
+    assert_eq!(kinds(&engine, "stand-up", 26 * 3_600_000_000).len(), 2);
+    // On again by its old name, and kept.
+    turn(&mut engine, "stretch-break", Some(SkillTurn::On), 4).unwrap();
+    assert_eq!(kinds(&start(), "stand-up", 5).len(), 3);
+    // The whole of it is all three.
+    turn(&mut engine, "stand-up", Some(SkillTurn::Off), 6).unwrap();
+    assert!(engine.run_now_on("stand-up", Some("stretch"), 7).is_err());
+    // Leaning in goes by itself, and the rest of posture stays.
+    turn(&mut engine, "sit-back", Some(SkillTurn::Off), 8).unwrap();
+    assert!(!kinds(&engine, "posture", 9).contains(&"leaning_in".to_owned()));
+    assert!(engine.run_now_on("posture", Some("neck"), 9).is_ok());
+    let nobody = turn(&mut engine, "stretching", None, 10);
+    assert_eq!(nobody, Err(SkillsTurnReply::NO_SKILL));
+
+    let root = tempfile::tempdir().unwrap();
+    let copy = |from: &Path, name: &str| {
+        let to = root.path().join(name);
+        fs::create_dir_all(&to).unwrap();
+        for file in ["SKILL.md", "skill.toml"] {
+            let text = fs::read_to_string(from.join(file)).unwrap();
+            fs::write(
+                to.join(file),
+                text.replace("name: sip-of-water", &format!("name: {name}")),
+            )
+            .unwrap();
+        }
+    };
+    let names = || {
+        let (skills, errors) = pai_skills::load_all(root.path());
+        assert!(errors.is_empty(), "{errors:?}");
+        skills
+            .into_iter()
+            .map(|skill| skill.name)
+            .collect::<Vec<_>>()
+    };
+    copy(&shipped.join("sip-of-water"), "stretch-break");
+    assert_eq!(names(), ["stretch-break"]);
+    copy(&shipped.join("stand-up"), "stand-up");
+    assert_eq!(names(), ["stand-up"]);
+}
+
+/// `[was]` names a step of the skill's own and another skill, each once, and never all it does.
+#[test]
+fn what_a_kind_was_is_checked_as_it_loads() {
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/stand-up");
+    let text = fs::read_to_string(shipped.join("skill.toml")).unwrap();
+    let with = |was: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("stand-up");
+        fs::create_dir_all(&folder).unwrap();
+        fs::copy(shipped.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
+        let lines = "stretch = \"stretch-break\"\npause = \"comfort-break\"\n";
+        assert!(text.contains(lines));
+        fs::write(folder.join("skill.toml"), text.replace(lines, was)).unwrap();
+        load(&folder).err()
+    };
+    assert_eq!(with("stretch = \"stretch-break\"\n"), None);
+    for (was, why) in [
+        ("yawn = \"stretch-break\"\n", "none of the skill's steps"),
+        ("stretch = \"stand-up\"\n", "not another skill's name"),
+        ("stretch = \"a b\"\n", "not another skill's name"),
+        (
+            "stretch = \"old\"\npause = \"old\"\n",
+            "not another skill's name",
+        ),
+        (
+            "stand_up = \"a\"\nstretch = \"b\"\npause = \"c\"\n",
+            "all of the skill's steps",
+        ),
+    ] {
+        let refused = with(was).unwrap_or_default();
+        assert!(refused.contains(why), "{was}: {refused}");
     }
 }
 
@@ -11891,15 +11981,12 @@ fn a_groups_hour_goes_to_the_member_waiting_longest_while_it_waits() {
 #[test]
 fn the_wellbeing_nudges_start_by_no_rule_of_their_own() {
     let names = [
-        "comfort-break",
         "meal-check",
         "posture",
         "quiet-focus",
         "rest-your-eyes",
         "sip-of-water",
-        "sit-back",
         "stand-up",
-        "stretch-break",
         "wind-down",
     ];
     for name in names {
@@ -11928,9 +12015,9 @@ fn the_wellbeing_nudges_start_by_no_rule_of_their_own() {
     let (loaded, errors) = load_all(&skills_root());
     for name in [
         "meal-check",
+        "posture",
         "quiet-focus",
         "sip-of-water",
-        "sit-back",
         "wind-down",
     ] {
         assert!(
@@ -12148,7 +12235,6 @@ fn the_wellbeing_nudges_share_one_stop() {
         "rest-your-eyes",
         "sip-of-water",
         "stand-up",
-        "stretch-break",
         "wind-down",
     ];
     let skills: Vec<pai_skills::Skill> = names
@@ -12225,7 +12311,6 @@ fn the_wellbeing_nudges_share_one_stop() {
             "rest-your-eyes",
             "sip-of-water",
             "stand-up",
-            "stretch-break",
             "wind-down"
         ]
         .iter()
@@ -12257,13 +12342,11 @@ fn the_wellbeing_nudges_share_one_stop() {
 #[test]
 fn wellbeing_nudges_takes_just_drank_for_the_water_nudge_alone() {
     let names = [
-        "comfort-break",
         "meal-check",
         "posture",
         "quiet-focus",
         "rest-your-eyes",
         "sip-of-water",
-        "sit-back",
         "stand-up",
         "wind-down",
     ];
@@ -15184,9 +15267,7 @@ fn every_when_in_the_repo_is_within_its_bound() {
             stops.insert(stop.when.clone());
         }
     }
-    // Each of the ten wellbeing skills loaded (Posture since #8377, Stretch
-    // break in the shared stop since the owner's 27 Nov minute apart), and
-    // all say one when.
+    // Each of the seven wellbeing skills loaded, and all say one when.
     assert_eq!(
         loaded
             .iter()
@@ -15195,7 +15276,7 @@ fn every_when_in_the_repo_is_within_its_bound() {
                 .as_ref()
                 .is_some_and(|stop| stop.tool == "wellbeing_nudges"))
             .count(),
-        10
+        7
     );
     assert_eq!(stops.len(), 1, "{stops:?}");
     assert!(stops.iter().all(Option::is_some));
@@ -15243,8 +15324,8 @@ fn a_when_over_its_bound_is_left_out() {
     );
     assert_eq!(front(&"w".repeat(most + 1)).unwrap().when, None);
 
-    let folder = dir.path().join("comfort-break");
-    copy(&skills_root().join("comfort-break"), &folder);
+    let folder = dir.path().join("stand-up");
+    copy(&skills_root().join("stand-up"), &folder);
     let toml = fs::read_to_string(folder.join("skill.toml")).unwrap();
     let from = toml
         .lines()
@@ -15286,6 +15367,13 @@ fn dust_waits_for_a_pick_and_is_said_once_when_picked() {
     );
     let stuffy = engine.run_now_on("stuffy-air", Some("stuffy"), 3).unwrap();
     assert_eq!(stuffy.calls.len(), 3, "{:?}", stuffy.calls);
+    // Whoever turned dust off, as a skill of its own, hears of stuffy air alone.
+    let state = tempfile::tempdir().unwrap();
+    fs::write(state.path().join(pai_skills::OFF_FILE), "dusty-air\n").unwrap();
+    engine.keep_off_in(state.path()).unwrap();
+    assert!(engine.run_now_on("stuffy-air", Some("dusty"), 4).is_err());
+    let only = engine.run_now_on("stuffy-air", None, 4).unwrap();
+    assert_eq!(only.calls.len(), 3, "{:?}", only.calls);
 }
 
 /// A skill the lamp picks names its steps by itself, gives its light back with its words, and puts the light

@@ -136,7 +136,7 @@ is released or the reader has failed.
 | Someone sits down | Looks up, eye brightens; a person it knows gets a word now and then ("you're back"), a stranger a glance | Faces now; who it knows to build |
 | You look at it | Looks back; the eye opens | To build |
 | You leave | Watches you go a moment, settles | Built: the thinking is told that they left and looks after them ([thought.md](thought.md#what-happens-at-the-desk)) |
-| You have been working long without a break | Once in a while, a stretch of its own, as an invitation, never a lecture | Optional since #10603, `skills/stretch-break`. Since #2834 the product's eyes say `room/activity`, so it also waits while a head is down and lets that sitting's stretch go if they don't look up within ten minutes |
+| You have been working long without a break | Once in a while, a stretch of its own, as an invitation, never a lecture | Optional since #10603, a kind of `skills/stand-up`. Since #2834 the product's eyes say `room/activity`, so it also waits while a head is down and lets that sitting's stretch go if they don't look up within ten minutes |
 
 ### The air and the day
 

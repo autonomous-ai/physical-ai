@@ -825,6 +825,14 @@ impl Listed {
                         camera_waits: row.camera_waits,
                     })
                 })
+                .chain(listed.iter().flat_map(|row| &row.kinds).filter_map(|kind| {
+                    (kind.turned != pai_msgs::SkillTurn::On).then(|| SkillState {
+                        name: kind.skill.clone(),
+                        switch: kind.turned,
+                        rest: None,
+                        camera_waits: false,
+                    })
+                }))
                 .collect(),
             by_itself: (listed.iter())
                 .filter_map(|row| {
@@ -837,7 +845,15 @@ impl Listed {
                 })
                 .collect(),
             turnable: (listed.into_iter().filter(|listed| listed.turned.is_some()))
-                .map(|listed| (listed.skill, listed.does))
+                .flat_map(|listed| {
+                    let of = listed.skill.clone();
+                    let kinds = listed.kinds.into_iter().map(move |kind| {
+                        let does =
+                            format!("One kind of {of} alone: {}.", kind.kind.replace('_', " "));
+                        (kind.skill, does)
+                    });
+                    std::iter::once((listed.skill, listed.does)).chain(kinds)
+                })
                 .collect(),
         }
     }

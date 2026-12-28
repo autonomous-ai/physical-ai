@@ -58,12 +58,12 @@ mkdir -p "$D"
 # Applied: every product skill's files, no tests, no parked skills, 0644 files.
 out=$(sync --apply)
 check "fresh sync matches install including every agent brief" 'matches_install HEAD'
-check "sit-back is the only installed agent brief" '[[ $(find "$D" -path "*/scripts/agent.py") == "$D/sit-back/scripts/agent.py" ]]'
+check "posture is the only installed agent brief" '[[ $(find "$D" -path "*/scripts/agent.py") == "$D/posture/scripts/agent.py" ]]'
 check "apply writes the product skills" '[[ -f $D/startle/skill.toml && -f $D/pose/SKILL.md && -f $D/move/moves/turn-left.json ]]'
 check "a written file is the repo's own" 'cmp -s "$D/pose/skill.toml" "$REPO/skills/pose/skill.toml"'
 check "no tests folder is written" '[[ -z $(find "$D" -path "*/tests*") ]]'
 check "a skill not in the product is not written" '[[ ! -e $D/desk-tutor && ! -e $D/guard-mode ]]'
-for skill in light-out smoky-air posture; do
+for skill in light-out smoky-air sit-back; do
   check "$skill is absent from a fresh sync" '[[ ! -e $D/$skill ]]'
 done
 check "bedtime-morning keeps its own file" 'cmp -s "$D/bedtime-morning/skill.toml" "$REPO/skills/bedtime-morning/skill.toml"'

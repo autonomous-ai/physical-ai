@@ -389,6 +389,9 @@ struct SkillFile {
     /// `pai_services::skill_secrets`): only beside a `do.task`, never a
     /// value. pai-tasks reads them through pai-services, not here.
     secrets: Option<Vec<String>>,
+    /// Of its steps by name (`on`), those that were a skill of their own once, each with that skill's name.
+    #[serde(default)]
+    was: BTreeMap<String, String>,
     #[serde(rename = "do", default)]
     steps: Vec<StepFile>,
 }
@@ -2564,6 +2567,9 @@ pub struct Skill {
     /// An agent does it by its page (`page = true`): it has no step, trigger
     /// or function of its own, so `skills/run` can't run it.
     pub page: bool,
+    /// Its kinds that were a skill of their own once, each step's name with that skill's (contract 0.520): whoever turned
+    /// that one off keeps it off, and turns it by that name still.
+    pub was: BTreeMap<String, String>,
     /// Its own local time, while the skill is on: `[schedule]`, or a lone trigger that is a time and
     /// nothing else ([`moment::set_time`]).
     pub schedule: Option<pai_msgs::SkillTime>,
@@ -5483,6 +5489,20 @@ fn manifest(
             ));
         }
     }
+    for (on, old) in &file.was {
+        if !names.contains(&on) {
+            return Err(format!("was.{on} names none of the skill's steps"));
+        }
+        if !plain_name(old)
+            || *old == name
+            || file.was.values().filter(|other| *other == old).count() > 1
+        {
+            return Err(format!("was.{on} = {old:?} is not another skill's name"));
+        }
+    }
+    if !file.was.is_empty() && names.iter().all(|on| file.was.contains_key(*on)) {
+        return Err("[was] names all of the skill's steps: with each of them off it would be on and do nothing".into());
+    }
     let any_on = file.steps.iter().any(|step| step.on.is_some());
     // A tool alone starts it: a person asked, so what it does may be kept
     // or played as they asked, never on its own (#1679).
@@ -6290,6 +6310,7 @@ fn manifest(
         kind,
         version: file.version,
         page: file.page,
+        was: file.was,
         schedule: file.schedule,
         permissions: file.permissions,
         triggers,
@@ -7274,6 +7295,15 @@ pub fn load_each_among(
             (folder, skill)
         })
         .collect();
+    // A skill that is a kind of another now gives way to it, wherever that one is on the lamp.
+    let within: BTreeSet<String> = (loaded.iter())
+        .filter_map(|(_, skill)| skill.as_ref().ok().filter(|skill| skill.enabled))
+        .flat_map(|skill| skill.was.values().cloned())
+        .collect();
+    loaded.retain(|(folder, _)| {
+        let name = folder.file_name().and_then(|name| name.to_str());
+        name.is_none_or(|name| !within.contains(name))
+    });
     let here = loaded.len();
     // The `[budget]` groups the skills under `root` use: a pushed skill
     // never joins one, so it can't spend a group's hour (the Reviewer-lead's
@@ -8915,6 +8945,15 @@ impl Engine {
         }
     }
 
+    /// The kinds of `skill` that may come now, by its steps' names: none that somebody turned off by the name it had as a
+    /// skill of its own.
+    pub fn kinds_on<'a>(&self, skill: &'a Skill, now_us: u64) -> Vec<&'a str> {
+        let off = |on: &str| (skill.was.get(on)).is_some_and(|old| self.stopped(old, now_us));
+        let mut kinds = skill.step_names();
+        kinds.retain(|on| !off(on));
+        kinds
+    }
+
     /// `skills/turn` (contract 0.296): the skills a person meant, turned as they want them, or only
     /// told how they stand. All of them or none: refused with [`pai_msgs::SkillsTurnReply`]'s codes.
     pub fn turn(
@@ -8924,8 +8963,9 @@ impl Engine {
     ) -> Result<pai_msgs::SkillsTurnReply, &'static str> {
         use pai_msgs::{Effect, SkillSwitch, SkillTurn, SkillsTurnReply};
         for name in &ask.skills {
-            let skill = (self.skills.iter().find(|skill| skill.name == *name))
-                .ok_or(SkillsTurnReply::NO_SKILL)?;
+            let named =
+                |skill: &&Skill| skill.name == *name || skill.was.values().any(|old| old == name);
+            let skill = (self.skills.iter().find(named)).ok_or(SkillsTurnReply::NO_SKILL)?;
             if ask.to.is_some() && package::cannot_turn_off(name, &skill.permissions).is_some() {
                 return Err(SkillsTurnReply::PART_OF_THE_ROBOT);
             }
@@ -12176,6 +12216,15 @@ impl Engine {
         if self.stopped(name, now_us) {
             return Err("it is turned off or snoozed".into());
         }
+        // With one kind left there is nothing to choose. One that is off is off by whatever way it is asked for.
+        let kinds = self.kinds_on(skill, now_us);
+        let on = on.or(match kinds.as_slice() {
+            [only] if !skill.was.is_empty() => Some(*only),
+            _ => None,
+        });
+        if on.is_some_and(|on| skill.step_names().contains(&on) && !kinds.contains(&on)) {
+            return Err("it is turned off or snoozed".into());
+        }
         // A trigger by the name asked for, else its steps by that name.
         let trigger = match (on, skill.triggers.as_slice()) {
             (Some(on), triggers) => triggers
@@ -14297,7 +14346,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 36);
+        assert_eq!(all.len(), 33);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14337,7 +14386,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 39);
+        assert_eq!(skills.len(), 33);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus
