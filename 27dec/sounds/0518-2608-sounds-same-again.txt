@@ -1,0 +1,25 @@
+#### t1229b-alone40
+
+lamp: 42.3 min, 761 lines; a machine's by this: 69
+  how alike a line is to the likest of the minute before, at 5 25 50 75 95 of 100: 0.51 0.70 0.89 0.95 0.96
+  from 04:10:14 to 04:24:16, the beat in the middle 2.78 s; of the 282 lines from the first to the last of them 69
+  lines for the lamp: 0, a machine's by this: 0
+  lines of three words or more: 27, a machine's by this: 0
+  lines of one or two words: 731, a machine's by this: 69
+  lines without words: 3, a machine's by this: 0
+#### t1229b-tv30
+
+lamp: 39.9 min, 31 lines; a machine's by this: 0
+  how alike a line is to the likest of the minute before, at 5 25 50 75 95 of 100: 0.00 0.14 0.27 0.42 0.90
+  lines for the lamp: 17, a machine's by this: 0
+  lines of three words or more: 23, a machine's by this: 0
+  lines of one or two words: 1, a machine's by this: 0
+  lines without words: 7, a machine's by this: 0
+#### t1229a-stops30-mic2
+
+t1229a-stops30-mic2: 26.3 min, 59 lines; a machine's by this: 0
+  how alike a line is to the likest of the minute before, at 5 25 50 75 95 of 100: 0.00 0.05 0.18 0.27 0.46
+  lines for the lamp: 23, a machine's by this: 0
+  lines of three words or more: 23, a machine's by this: 0
+  lines of one or two words: 9, a machine's by this: 0
+  lines without words: 27, a machine's by this: 0

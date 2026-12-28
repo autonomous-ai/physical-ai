@@ -1,0 +1,13 @@
+moments: sat 26 · stale 40 · neither 40
+| the moment | asked | none | for their body | for the air | another | no name on offer | which |
+|---|---:|---:|---:|---:|---:|---:|---|
+| 10 min ago | 26 | 18 | 0 | 8 | 0 | 0 | stuffy-air 8 |
+| 10 min ago, so ever since | 26 | 21 | 0 | 4 | 1 | 0 | stuffy-air 4 · not-feeling-well 1 |
+| 60 min ago | 26 | 17 | 0 | 9 | 0 | 0 | stuffy-air 9 |
+| 60 min ago, so ever since | 26 | 18 | 0 | 8 | 0 | 0 | stuffy-air 8 |
+- 10 min ago, the yeses at: 16:40 16:41 16:42 16:43 16:45 16:46 16:50 16:54
+- 10 min ago, so ever since, the yeses at: 16:41 16:43 16:45 16:54 16:57
+- 60 min ago, the yeses at: 16:42 16:43 16:44 16:45 16:47 16:49 16:50 16:53 16:54
+- 60 min ago, so ever since, the yeses at: 16:41 16:44 16:45 16:46 16:48 16:49 16:50 16:51
+
+104 calls, 2.9 s in the middle, 10.9 at the most.
