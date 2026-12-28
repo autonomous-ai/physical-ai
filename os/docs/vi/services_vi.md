@@ -3485,6 +3485,30 @@ không phải của chủ đèn vẫn bị từ chối (`OWNER_ONLY`).
   nhập Google (và các scope mà đăng nhập Gmail của backend yêu cầu),
   `get-message` và làm mới của backend, và API riêng của từng dịch vụ.
 
+## Một tài khoản bịa ra
+
+`crates/services/examples/stand_in.rs` là `pai-services` với một Google bịa ra ở phía sau, để có thể thử trên đèn những gì
+`calendar`, `mail`, `morning-agenda` và `tomorrows-plan` làm mà không cần tài khoản của ai. Nó là một example: được build
+cùng workspace và không bao giờ được đóng gói. Các liên kết, bus, danh sách cho phép, việc trích dẫn và lần đọc lại trước
+khi thay đổi đều là của chính chương trình này; những gì lẽ ra gửi đến Google được trả lời từ `invented.json` bên cạnh nó
+(`--invented FILE` cho một ngày khác), giờ giấc tính từ lúc nó khởi động. Một thư "đã gửi" và một sự kiện được tạo, đổi
+hay huỷ là một dòng trong `STORE/done.jsonl`, và không gì rời khỏi đèn.
+
+- `stand_in --store DIR --ask '{"service": "google_calendar", "what": "events", "day": "today"}'` in ra một lần đọc.
+- Trên đèn, nó thay chỗ chương trình của unit cho đến khi bỏ drop-in hoặc đèn khởi động lại. `STAND_IN` là file của nó, ở
+  nơi được phép chạy chương trình, như `/usr/local/lib/pai-stand-in/stand_in`:
+
+  ```
+  # /run/systemd/system/pai-services.service.d/invented.conf
+  [Service]
+  ExecStart=
+  ExecStart=STAND_IN --store /run/pai-services/invented --run /run/pai-services
+  ```
+
+  Sau đó `systemctl daemon-reload` và `systemctl restart pai-services`. Kho của nó là của riêng nó, và nó từ chối kho của
+  đèn (`/var/lib/pai-services`), nên không liên kết thật nào bị mở hay ghi đè. Trong lúc đó ứng dụng không liên kết được
+  tài khoản nào.
+
 ## Kiểm thử
 
 `cargo test -p pai-services`: kho chỉ root (0700/0600) và được ghi trọn, một
