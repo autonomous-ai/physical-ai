@@ -1,0 +1,17 @@
+t1229a-pm-evening: 20 questions, no sound for 0, sounded before the question was over: 0, answers for a line that held no question: 13
+t1229a-fresh16: 16 questions, no sound for 0, sounded before the question was over: 0, answers for a line that held no question: 0
+t1229a-whom50: 30 questions, no sound for 1, sounded before the question was over: 0, answers for a line that held no question: 17
+t1229a-look48: 48 questions, no sound for 0, sounded before the question was over: 0, answers for a line that held no question: 0
+
+| beside it | answered | as played: middle · nine in ten · over 4 s | as heard, among.py | the line's last sound behind the question's end, s |
+|---|---:|---:|---:|---:|
+| one voice alone | 99 of 100 | 2.0 · 3.3 · 4 | 2.3 · 3.4 · 5 | -0.2 · -0.1 |
+| others talked before it | 14 of 14 | 1.9 · 2.8 · 0 | 2.0 · 2.9 · 0 | -0.1 · 0.0 |
+| all | 113 of 114 | 2.0 · 3.1 · 4 | 2.2 · 3.3 · 5 | -0.2 · -0.1 |
+
+over 4 s as played, or no sound:
+  16-story-17-wait: 4.5 s, as heard 4.7, the line's last sound -0.2 s behind it (one voice alone)
+  plain-10: 4.6 s, as heard 4.9, the line's last sound -0.3 s behind it (one voice alone)
+  pause-04-600: 4.8 s, as heard 5.0, the line's last sound -0.2 s behind it (one voice alone)
+  whom-answers-it-05: no sound (one voice alone)
+  look-prices-03: 6.9 s, as heard 7.0, the line's last sound -0.1 s behind it (one voice alone)
