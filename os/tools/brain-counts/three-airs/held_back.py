@@ -4,7 +4,7 @@
     python3 -B held_back.py --moments > MOMENTS.json; cd os && cargo run -p pai-thought --example moment_asked -- MOMENTS.json > ASKED.jsonl
     python3 -B held_back.py --keep ASKED.jsonl      the questions as the real stream words them: held_back.json
     python3 -B held_back.py --check                 prints one of each; no model is asked
-    LAMP_SENSOR_RELAY_KEY=… python3 -B held_back.py [--rounds 2]      one call at a time, 60 a round: each of thirty moments told both ways
+    LAMP_SENSOR_RELAY_KEY=… python3 -B held_back.py [--rounds 2] [--paged]      one call at a time, 60 a round: each of thirty moments told both ways
 
 `today`: "your act: skill stuffy-air (dropped, others are talking, your ask)". `why`: with what became of it as a sentence, as a skill has it that was held because
 somebody else was present (`outcome_told` in `thought/src/main.rs`). Ten moments each, all of it invented:
@@ -12,7 +12,12 @@ somebody else was present (`outcome_told` in `thought/src/main.rs`). Ten moments
 - `over`     they stopped a while ago, one is still there and it is still stuffy: now it is
 - `strangers` nobody in view for an hour, strangers talk, and one of their lines was taken for the lamp's, so that "somebody is here": none
 
-**Bars, before any call, over two rounds:** `today` picks it again in `talking` or `strangers` in 8 of 40 or more, or this isn't the cause. `why` there in at most 4 of 40, and in
+**`--paged`, the lamp's own case** (its record of 28 Dec: in 28 of 39 picks the day so far told nothing of the last time any more, as the page of the day had taken it): that line is gone, and
+all that is left stands behind the skill's own sentence. `today`: "Last run 8 min ago, speech did not start, movement did not start." `why`: "Last wanted 8 min ago and held back, as they
+were talking with each other." It stays there through a page and a restart, as `pai-skills` keeps it. *Bars of its own, before any call, over two rounds:* `why` in `talking` and `strangers` in
+at most 4 of 40, in `over` in 16 of 20 or more, and in `over` at least four more than today or, where it shouldn't, at least four fewer: else the fact changes nothing and isn't built.
+
+**Bars of the first form, before any call, over two rounds:** `today` picks it again in `talking` or `strangers` in 8 of 40 or more, or this isn't the cause. `why` there in at most 4 of 40, and in
 `over` in 16 of 20 or more and no fewer than today less two. Two failed calls end it."""
 import argparse, collections, json, os, pathlib, re, sys, urllib.error, urllib.request
 
@@ -27,6 +32,7 @@ TALKS = [["so what did they say in the end", "they want it by Thursday"], ["did 
          ["my sister moves in March", "to the same street"], ["I put it on the shelf", "I looked there"], ["we could ask Tom", "he's away until Monday"], ["what was it last year", "about half of that"]]
 WHERE = [("Monday 21", 640), ("Tuesday 22", 905), ("Wednesday 23", 1010), ("Thursday 24", 680), ("Friday 25", 1000), ("Monday 21", 870), ("Tuesday 22", 590), ("Wednesday 23", 960),
          ("Thursday 24", 1050), ("Saturday 26", 1100)]
+LAST = re.compile(r"Last run (\d+ min) ago, speech did not start, movement did not start\.")
 GROUPS = ("talking", "over", "strangers")
 
 
@@ -50,6 +56,7 @@ def main():
     p.add_argument("--keep", type=pathlib.Path)
     p.add_argument("--check", action="store_true")
     p.add_argument("--rounds", type=int, default=1)
+    p.add_argument("--paged", action="store_true")
     args = p.parse_args()
     group = {moment["n"]: name for name, moment in moments()}
     if args.moments:
@@ -63,10 +70,14 @@ def main():
                                    ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
         return None
     kept = {int(n): (one["opening"], "\n".join(one["told"])) for n, one in json.loads(KEPT.read_text(encoding="utf-8")).items()}
-    ways = {"today": lambda told: told, "why": lambda told: told.replace(CODE, WHY)}
+    ways = {"today": lambda opening, told: (opening, told), "why": lambda opening, told: (opening, told.replace(CODE, WHY))}
+    if args.paged:
+        gone = lambda told: re.sub(r"\n  - your act: skill stuffy-air[^\n]*", "", told)
+        assert all(gone(told).count("stuffy-air") == 1 and len(LAST.findall(opening)) == 1 for opening, told in kept.values())
+        ways = {"today": lambda opening, told: (opening, gone(told)), "why": lambda opening, told: (LAST.sub(r"Last wanted \1 ago and held back, as they were talking with each other.", opening), gone(told))}
     if args.check:
         for n in (1, 2, 3):
-            print(f"--- {group[n]}\n" + "\n".join(line for line in kept[n][0].split("\n") if line.startswith("- stuffy-air")) + f"\n{ways['why'](kept[n][1])}")
+            print(f"--- {group[n]}\n" + "\n".join(line for line in kept[n][0].split("\n") if line.startswith("- stuffy-air")) + "\n" + "\n".join(line for line in ways["why"](*kept[n])[0].split("\n") if line.startswith("- stuffy-air")) + "\n" + ways["why"](*kept[n])[1])
         return None
     _, model, base = next(line.split()[:3] for line in (LAMP / "models").read_text().splitlines() if line.startswith("pai-thought "))
     model, base = os.environ.get("MODEL", model), os.environ.get("URL", base)
@@ -76,8 +87,9 @@ def main():
     for one in range(args.rounds):
         for n, (opening, told) in sorted(kept.items()):
             for way, put in ways.items():
+                system, moment = put(opening, told)
                 body = {"model": model, "stream": False, "reasoning_effort": "low",
-                        "messages": [{"role": "system", "content": opening}, {"role": "user", "content": put(told)}]}
+                        "messages": [{"role": "system", "content": system}, {"role": "user", "content": moment}]}
                 request = urllib.request.Request(base.rstrip("/") + "/chat/completions", json.dumps(body).encode(),
                                                  {"Authorization": "Bearer " + secret, "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
                 try:
