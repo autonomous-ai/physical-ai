@@ -1,0 +1,99 @@
+127 answers, 2117 questions to a model; went on 500 ms or more after they came: 13
+
+  20:41:17  went on at 843 ms, its talk was there   c573c94e78e1a9-line-89
+      ended at -122 ms: whether they have finished (980 bytes, first word after 668 ms, 1 tokens)
+      ended at 104 ms: whether they want the rest (827 bytes, first word after 913 ms, given up)
+      ended at 837 ms: whether they want the rest (1029 bytes, first word after 1121 ms, 97 tokens)   <- it went on
+      ended at 837 ms: whether they want the rest (823 bytes, first word after 1134 ms, given up)
+
+  20:48:18  went on at 823 ms, its talk was there   573c94e78e1a9-line-126
+      ended at 363 ms: whether they want the rest (4364 bytes, first word after 944 ms, given up)
+      ended at 815 ms: whether they want the rest (4272 bytes, first word after 799 ms, 76 tokens)   <- it went on
+
+  20:49:55  went on at 1285 ms, its talk was there   573c94e78e1a9-line-132
+      ended at 1270 ms: whether they want the rest (4356 bytes, first word after 1249 ms, 139 tokens)   <- it went on
+
+  20:52:17  went on at 994 ms, its talk was there   573c94e78e1a9-line-164
+      ended at 356 ms: whether it is the same ask (558 bytes, first word after 262 ms, 1 tokens)
+
+  21:05:16  went on at 559 ms, its talk was there   573c94e78e1a9-line-205
+      ended at 544 ms: whether it is the same ask (558 bytes, first word after 445 ms, 1 tokens)   <- it went on
+
+  21:30:50  went on at 1318 ms, its talk was there   573c94e78e1a9-line-271
+      ended at -16 ms: whether a word is its name (349 bytes, first word after 717 ms, 2 tokens)
+      ended at 486 ms: whether it is the same ask (558 bytes, first word after 387 ms, 1 tokens)
+
+  21:31:06  went on at 4022 ms, its talk was there   573c94e78e1a9-line-272
+      ended at -43 ms: who a line is for (1187 bytes, first word after 823 ms, 2 tokens)
+      ended at 1991 ms: whether they want the rest (998 bytes, first word after 2891 ms, 381 tokens)
+      ended at 4004 ms: whether they want the rest (792 bytes, first word after 4904 ms, 784 tokens)   <- it went on
+
+  21:32:13  went on at 1890 ms, its talk was there   573c94e78e1a9-line-275
+      ended at -86 ms: whether they have finished (980 bytes, first word after 730 ms, 1 tokens)
+      ended at 1879 ms: whether they want the rest (2305 bytes, first word after 2661 ms, 75 tokens)   <- it went on
+
+  21:33:33  went on at 856 ms, its talk was there   573c94e78e1a9-line-281
+      ended at -139 ms: a small one before its own words (389 bytes, first word after 426 ms, 5 tokens)
+      ended at -117 ms: a small one before its own words (350 bytes, first word after 482 ms, 1 tokens)
+      ended at -53 ms: whether they have finished (980 bytes, first word after 486 ms, 1 tokens)
+      ended at -41 ms: whether a guest may (492 bytes, first word after 566 ms, 1 tokens)
+      ended at -30 ms: whether it did it (760 bytes, first word after 657 ms, 1 tokens)
+      ended at 38 ms: a moment's words (33529 bytes, first word after 579 ms, 19 tokens)
+      ended at 337 ms: a small one before its own words (350 bytes, first word after 244 ms, 1 tokens)
+      ended at 846 ms: whether they want the rest (3850 bytes, first word after 1372 ms, 24 tokens)   <- it went on
+
+  21:34:49  went on at 1371 ms, its talk came later   573c94e78e1a9-line-285
+      ended at -55 ms: who a line is for (1187 bytes, first word after 468 ms, 2 tokens)
+      ended at -44 ms: whether they want the rest (967 bytes, first word after 1154 ms, given up)
+      ended at -38 ms: whether they want the rest (4412 bytes, first word after 1159 ms, given up)
+      ended at 35 ms: whether they want the rest (4363 bytes, first word after 554 ms, given up)
+      ended at 386 ms: whether what it waits for is over (517 bytes, first word after 285 ms, 1 tokens)
+      ended at 920 ms: what it waits for (724 bytes, first word after 452 ms, 14 tokens)
+      ended at 1083 ms: whether they want the rest (967 bytes, first word after 1045 ms, 81 tokens)
+      ended at 1248 ms: whether they want the rest (4333 bytes, first word after 1219 ms, 213 tokens)
+      ended at 1290 ms: whether they want the rest (1173 bytes, first word after 1251 ms, 158 tokens)   <- it went on
+
+  21:36:40  went on at 1739 ms, its talk was there   573c94e78e1a9-line-291
+      ended at -77 ms: whether they have finished (980 bytes, first word after 306 ms, 1 tokens)
+      ended at 1729 ms: whether they want the rest (5656 bytes, first word after 2076 ms, 50 tokens)   <- it went on
+
+  21:37:51  went on at 835 ms, its talk was there   573c94e78e1a9-line-296
+      ended at -58 ms: whether they have finished (980 bytes, first word after 333 ms, 1 tokens)
+      ended at 832 ms: whether they want the rest (6099 bytes, first word after 1239 ms, 26 tokens)   <- it went on
+
+  21:39:43  went on at 1358 ms, its talk was there   573c94e78e1a9-line-302
+      ended at -64 ms: who a line is for (1187 bytes, first word after 603 ms, 1 tokens)
+      ended at -13 ms: whether they have finished (980 bytes, first word after 237 ms, given up)
+      ended at 467 ms: whether they want the rest (5754 bytes, first word after 585 ms, given up)
+      ended at 1354 ms: whether they want the rest (5673 bytes, first word after 1261 ms, 117 tokens)   <- it went on
+
+the talk was there and waited: 12 of 13
+
+| what it waited for | answers | the longest, ms |
+|---|---:|---:|
+| whether they want the rest | 10 | 4022 |
+| nothing that is told | 2 | 1318 |
+| whether it is the same ask | 1 | 559 |
+
+| each question, to its first word, ms | asked | the middle | nine in ten | the longest |
+|---|---:|---:|---:|---:|
+| who a line is for | 365 | 451 | 775 | 1217 |
+| whether they have finished | 358 | 395 | 703 | 1039 |
+| the talk | 342 | 724 | 1027 | 1512 |
+| a small one before its own words | 172 | 355 | 631 | 799 |
+| what it waits for | 130 | 299 | 573 | 1105 |
+| no name | 126 | 918 | 1637 | 2886 |
+| whether a guest may | 83 | 314 | 523 | 728 |
+| whether what it waits for is over | 71 | 301 | 493 | 794 |
+| a moment's words | 55 | 624 | 1006 | 4932 |
+| whether it did it | 45 | 336 | 534 | 862 |
+| whether they want the rest | 43 | 1158 | 2076 | 4904 |
+| whether words are its own | 10 | 350 | 606 | 606 |
+| whether a word is its name | 7 | 721 | 1239 | 1239 |
+| whether it is the same ask | 6 | 329 | 445 | 445 |
+| whose words they are | 5 | 664 | 1010 | 1010 |
+| what they said to a question | 2 | 394 | 394 | 394 |
+| a picture checked before its words | 1 | 1315 | 1315 | 1315 |
+| whether they have had it | 1 | 197 | 197 | 197 |
+| whether they asked for what it keeps | 1 | 2425 | 2425 | 2425 |
+| which let-offs stand | 1 | 16238 | 16238 | 16238 |
