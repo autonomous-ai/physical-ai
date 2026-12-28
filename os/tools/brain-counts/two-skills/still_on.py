@@ -35,10 +35,12 @@ def asker():
 
     def ask(messages, tools):
         messages = json.loads(json.dumps(messages))
-        if "qwen" in model:
+        if tools and "qwen" in model:
             messages[-1]["content"] += "\n/no_think"
             tools = json.loads(json.dumps(tools).replace('"name": "web_search"', '"name": "look_up_web"'))
-        body = {"model": model, "stream": False, "reasoning_effort": "none", "temperature": 0.3, "tools": tools, "messages": messages}
+        body = {"model": model, "stream": False, "reasoning_effort": "none" if tools else "low", "messages": messages}
+        if tools:
+            body |= {"temperature": 0.3, "tools": tools}
         request = urllib.request.Request(base.rstrip("/") + "/chat/completions", json.dumps(body).encode(),
                                          {"Authorization": "Bearer " + secret, "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
         try:
