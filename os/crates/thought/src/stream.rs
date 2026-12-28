@@ -528,6 +528,11 @@ pub struct View {
 }
 
 impl View {
+    /// Whether it has anybody in view, by their face or by their body alone.
+    fn sees_somebody(&self) -> bool {
+        self.people > 0 || !self.world["signals"]["body"].is_null()
+    }
+
     /// Whether the eyes can tell of everybody here which way they are turned: not with the slide shut, nor of a face they can't read,
     /// nor of somebody who is out of the picture.
     fn turn_seen(&self) -> bool {
@@ -1778,6 +1783,8 @@ struct Running {
     /// The same picture small, how the lamp stood, and who was in view: what is kept of it once it is described ([`Described`]).
     small: Option<(u64, String, Option<pai_msgs::head_settle::Pose>)>,
     who: Who,
+    /// Whether anybody was, also by their body alone.
+    somebody: bool,
     /// Whose words it was told that the day's record may not have ([`Stream::withheld`]).
     withheld: Option<Withheld>,
     /// The visits in which the lamp had said nothing as it began: its first words may be a hello.
@@ -1797,6 +1804,7 @@ impl Running {
             url: Some(url.clone()),
             pose: *pose,
             who: self.who.clone(),
+            somebody: self.somebody,
         })
     }
 }
@@ -3982,7 +3990,7 @@ impl Stream {
     /// that was so in 320 of the 440 thoughts by the clock that ten went with, at 0.4 s each (29 Dec, #13080;
     /// `qwen/its_own_head.py`). With somebody there it may be them, also while the head follows them.
     fn to_show(&self, cause: Cause, view: &View) -> usize {
-        let somebody = view.people > 0 || !view.world["signals"]["body"].is_null();
+        let somebody = view.sees_somebody();
         let newest = self.recent.back().and_then(|frame| frame.pose);
         let one_place =
             (self.recent.iter()).all(|frame| crate::describe::same_place(frame.pose, newest));
@@ -4031,12 +4039,14 @@ impl Stream {
             let who = &described.who;
             !who.0.is_empty() && (view.nobody_here || who.gave_way_to(&there))
         });
-        // Nor what it knows a thing by. Where the thing was stays: that shows nobody.
-        if let Some(first) = &mut self.first_found
-            && !first.then.who.0.is_empty()
-            && (view.nobody_here || first.then.who.gave_way_to(&there))
-        {
-            first.then.url = None;
+        self.keep_no_thing_by_who_has_gone(view);
+    }
+
+    /// Nor is a thing known by a picture of who has gone. Where it was stays: that shows nobody.
+    fn keep_no_thing_by_who_has_gone(&mut self, view: &View) {
+        if let Some(first) = &mut self.first_found {
+            let there = Who::of(&view.world);
+            first.then.keep_nobody_gone(&there, view.nobody_here);
         }
     }
 
@@ -4071,10 +4081,16 @@ impl Stream {
             && held.step == asked.step
         {
             (held.at, held.seen_at_us) = (Some(place), Some(asked.seen_at_us));
-            if self.first_found.is_none() {
-                self.first_found = asked
-                    .then
-                    .map(|then| crate::find::First { then, at: place });
+            let pose = asked.then.as_ref().and_then(|then| then.pose);
+            match &mut self.first_found {
+                Some(first) => first.last = (place, pose),
+                None => {
+                    self.first_found = asked.then.map(|then| crate::find::First {
+                        then,
+                        at: place,
+                        last: (place, pose),
+                    });
+                }
             }
         }
     }
@@ -5082,6 +5098,7 @@ impl Stream {
             small: (seen_at_us.zip(self.recent.back()))
                 .map(|(at_us, frame)| (at_us, frame.data_url(), frame.pose)),
             who: Who::of(&view.world),
+            somebody: view.sees_somebody(),
             withheld: self.withheld,
             visits: pai_msgs::WorldVisit::without_a_word(&view.world),
             forgot_us,
@@ -5667,6 +5684,7 @@ impl Stream {
                                 }
                                 // At every step: somebody may have the head for longer than the
                                 // body keeps where it pointed, or have moved the thing.
+                                self.keep_no_thing_by_who_has_gone(view);
                                 self.find(running.newest.as_ref(), running.then());
                             } else if let Some(record::Attending::On(to, which)) = record.attending
                             {
@@ -5689,6 +5707,7 @@ impl Stream {
                                     }
                                 }
                                 (self.finding, self.first_found) = (None, None);
+                                self.keep_no_thing_by_who_has_gone(view);
                                 self.find(running.newest.as_ref(), running.then());
                             }
                             // No part ever sees such an ask, so its end is told here, as every

@@ -908,8 +908,9 @@ sleep and a forget let the question go.
 **Once found it is asked for as that same one** (`where-again.md`, `find::First`): beside the picture it was first found in, small, and the place it
 had there. By its words alone "the small white object" was another white thing in 5 of 10 rooms where both were in view and nothing in 3; so asked it was the
 right one in 9 (29 December, #13080; `os/tools/brain-counts/qwen/which_one.py`). **While the head has turned so far that it lies outside the picture,
-nobody asks:** either question then named the other one, 9 times in 10. That goes by how the lamp stood in both pictures (`First::is_out_of`); where that isn't
-known it is asked. The first picture goes like the described one, once somebody in it has gone: then its words are all there is again, and where it was stays.
+nobody asks:** either question then named the other one, 9 times in 10. That goes by where it was found last and how the lamp stood then and now (`First::is_out_of`); where
+that isn't known it is asked. The first picture goes once whoever was in it has gone, also where they were seen by their body alone, looked at anew
+before each question: then its words are all there is again, and where it was stays.
 
 **What it noticed** (`Stream::noticed`, 0.162), for the talk: `aware`, the newest step's awareness that said
 anything; `saw`, what it last saw in a picture, and when that was taken; `felt`, the feeling it holds; and `withheld`, the

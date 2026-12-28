@@ -25,12 +25,25 @@ pub(crate) struct Then {
     pub url: Option<String>,
     pub pose: Option<Pose>,
     pub who: Who,
+    /// Whether anybody was in view at all, also by their body alone, whom `who` doesn't know.
+    pub somebody: bool,
 }
 
-/// The thing as it was first found.
+impl Then {
+    /// Lets the picture go once whoever was in it has gone: somebody else is `there`, or nobody is here.
+    pub fn keep_nobody_gone(&mut self, there: &Who, nobody_here: bool) {
+        if self.somebody && nobody_here || self.who.gave_way_to(there) {
+            self.url = None;
+        }
+    }
+}
+
+/// The thing as it was first found, which it is known by, and where it was found last.
 pub(crate) struct First {
     pub then: Then,
     pub at: Place,
+    /// The last place, and how the lamp stood for it: somebody may have moved it since the first.
+    pub last: (Place, Option<Pose>),
 }
 
 impl First {
@@ -38,11 +51,12 @@ impl First {
     /// model named the other white thing in it 9 times in 10. Where nobody knows how the lamp stood, or stands, it is asked.
     pub fn is_out_of(&self, now: Option<Pose>) -> bool {
         let aim = |pose: Pose| [pose.base_yaw, pose.head_pitch + pose.shoulder - pose.elbow];
-        let Some((was, now)) = self.then.pose.zip(now) else {
+        let (at, was) = self.last;
+        let Some((was, now)) = was.zip(now) else {
             return false;
         };
         let [across, down] = picture_moved(aim(was), aim(now));
-        [self.at.x + across, self.at.y + down]
+        [at.x + across, at.y + down]
             .iter()
             .any(|at| !(0.0..=1.0).contains(at))
     }
@@ -162,13 +176,16 @@ mod tests {
                 head_pitch,
             })
         };
+        let at = Place { x: 0.2, y: 0.5 };
         let first = |pose| First {
             then: Then {
                 url: None,
                 pose,
                 who: Who::default(),
+                somebody: false,
             },
-            at: Place { x: 0.2, y: 0.5 },
+            at,
+            last: (at, pose),
         };
         // From one edge to the other the head turns by some 2.3 rad across and 1.7 down.
         for (now, out) in [
