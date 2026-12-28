@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// A lamp whose world view and memory are given.
+#[derive(Default)]
 struct Given {
     world: Option<Value>,
     recalled: Vec<String>,
@@ -31643,6 +31644,349 @@ async fn never_mind_reaches_the_skill_while_the_fold_is_still_open() {
     first.await.unwrap();
     next.await.unwrap();
     assert!(mind.asked_first.lock().unwrap().is_empty());
+}
+
+/// Senses as [`Eyed`]'s, over a body that turns as `moves` says, one word a look, the last of them for good.
+struct OverThePage(Eyed, Mutex<Vec<Option<bool>>>);
+
+impl Senses for OverThePage {
+    fn world(&self) -> Option<Value> {
+        self.0.world()
+    }
+    fn recall(&self, line: &str, words: &str) -> Vec<String> {
+        self.0.recall(line, words)
+    }
+    fn body_moves(&self) -> Option<bool> {
+        let mut moves = self.1.lock().unwrap();
+        match moves.len() {
+            1 => moves[0],
+            _ => moves.remove(0),
+        }
+    }
+    fn see(&self, since_us: u64, they_asked: bool) -> Result<see::Seen, &'static str> {
+        self.0.see(since_us, they_asked)
+    }
+}
+
+/// "Can you check my work?": the skill puts the head over the page, and its call's answer is the picture taken there, once
+/// the head rests, beside the skill's note. They hear meanwhile that it looks. With no picture the note, which says to judge
+/// the page, isn't given: only that nothing was seen. Desk tutor said what was wrong on a page it had no picture of
+/// (the virtual lamp, 27 Dec).
+#[tokio::test]
+async fn a_skill_that_looks_answers_with_the_picture() {
+    const CHECK: &str = "check_my_work";
+    const NOTE: &str = "Say what is right, then point to the first line that goes wrong.";
+    // Its glance at who called ends just before the pose begins: a picture between the two shows no page.
+    let (moves, still) = (Some(true), Some(false));
+    let turning = [
+        vec![moves; 5],
+        vec![still; 10],
+        vec![moves; 30],
+        vec![still],
+    ]
+    .concat();
+    for (what, picture, moves) in [
+        ("seen", Ok(&b"the page"[..]), turning.clone()),
+        ("there already", Ok(&b"the page"[..]), vec![Some(false)]),
+        (
+            "nobody says how it stands",
+            Ok(&b"the page"[..]),
+            vec![None],
+        ),
+        ("the camera is shut", Err(see::why::CLOSED), turning),
+    ] {
+        let stage = Stage {
+            skills: json!({
+                "tools": [{"name": CHECK, "description": "Someone asks you to check their work on paper."}],
+                "skills": {CHECK: "desk-tutor"},
+                "looks": {CHECK: null},
+            }),
+            ..Stage::default()
+        };
+        let stage = stage.answering(SKILLS_RUN, Ok(json!({"accepted": true, "next": NOTE})));
+        let model = Scripted::new(vec![
+            Turn::says(&[""]).calling(CHECK, json!({"say": "Let me look."})),
+            Turn::says(&["The first line is right."]),
+        ]);
+        let given = Given {
+            world: Some(json!({"conversation_open": true})),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        };
+        let eyed = Eyed(given, picture, AtomicU64::new(0));
+        let senses = Arc::new(OverThePage(eyed, Mutex::new(moves)));
+        let stage = Arc::new(stage);
+        let mind = Mind::new(
+            model.clone(),
+            senses.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let (_, out) = hear(&mind, line("l-work", "can you check my work?")).await;
+        assert_eq!(
+            out.concat(),
+            "Let me look. The first line is right. ",
+            "{what}"
+        );
+        // The skill is asked without what is the talk's own.
+        let ran = stage.asked().remove(0).2;
+        assert!(!ran.to_string().contains("Let me look"), "{ran}");
+        let asked = model.asked();
+        let declared = &acts::skill_functions(&stage.skills, &[])[0].declared["function"];
+        assert_eq!(declared["parameters"]["required"], json!(["say"]));
+        let told = &asked[1].messages.last().unwrap()["content"];
+        if picture.is_ok() {
+            assert!(told[1]["image_url"]["url"].is_string(), "{what}: {told}");
+            let text = told[0]["text"].as_str().unwrap();
+            assert!(
+                text.contains(NOTE) && !text.contains("was moving"),
+                "{what}: {text}"
+            );
+            assert_eq!(senses.1.lock().unwrap().len(), 1, "{what}: before its rest");
+            // The newest from before the head came to rest isn't it.
+            assert!(senses.0.2.load(Ordering::SeqCst) > 0);
+        } else {
+            let text = told.as_str().unwrap();
+            assert!(
+                text.contains("Judge nothing") && !text.contains(NOTE),
+                "{text}"
+            );
+        }
+    }
+}
+
+/// Where the skill has its picture checked first, that question stands alone with the picture, before a word is said of it, and
+/// the talk is told its one sentence. With no answer it judges nothing: with its first word it called wrong sums right.
+#[tokio::test]
+async fn a_picture_to_be_checked_is_checked_before_a_word_is_said_of_it() {
+    const CHECK: &str = "check_my_work";
+    const FIRST: &str = "Check each line for yourself.";
+    let whole = r#"{"lines": [{"reads": "7 x 8 = 54", "right": false}], "tell": "The first line should be 56."}"#;
+    for (answer, found) in [
+        (whole, Some("The first line should be 56.")),
+        ("It looks good.", None),
+        (r#"{"lines": []}"#, None),
+    ] {
+        let stage = Stage {
+            skills: json!({
+                "tools": [{"name": CHECK, "description": "Someone asks you to check their work on paper."}],
+                "skills": {CHECK: "desk-tutor"},
+                "looks": {CHECK: FIRST},
+            }),
+            ..Stage::default()
+        };
+        let stage = stage.answering(
+            SKILLS_RUN,
+            Ok(json!({"accepted": true, "next": "Say what is right."})),
+        );
+        let model = Scripted::new(vec![
+            Turn::says(&[""]).calling(CHECK, json!({"say": "Let me look."})),
+            Turn::says(&[answer]),
+            Turn::says(&["Look at the first line again."]),
+        ]);
+        let given = Given {
+            world: Some(json!({"conversation_open": true})),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        };
+        let eyed = Eyed(given, Ok(&b"the page"[..]), AtomicU64::new(0));
+        let senses = Arc::new(OverThePage(eyed, Mutex::new(vec![None])));
+        let stage = Arc::new(stage);
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), senses, kept, stage.clone());
+        let (_, out) = hear(&mind, line("l-work", "can you check my work?")).await;
+        assert_eq!(out.concat(), "Let me look. Look at the first line again. ");
+        assert!(!stage.asked().remove(0).2.to_string().contains(FIRST));
+        let asked = model.asked();
+        let (check, talk) = (&asked[1], &asked[2]);
+        assert_eq!(check.messages[0]["content"], FIRST);
+        let shown = &check.messages[1]["content"];
+        assert!(shown[0]["image_url"]["url"].is_string(), "{shown}");
+        assert_eq!((check.messages.len(), check.tools.len()), (2, 0));
+        let told = &talk.messages.last().unwrap()["content"];
+        assert!(told[1]["image_url"]["url"].is_string(), "{told}");
+        let told: Value = serde_json::from_str(told[0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(told["found"].as_str(), found, "{answer}: {told}");
+        let next = if found.is_some() {
+            "Say what is right."
+        } else {
+            see::UNCHECKED
+        };
+        assert_eq!(told["next"], next, "{answer}");
+    }
+}
+
+/// They take it back, or go, while the head is still on its way: nothing of them is looked at any more, and nothing is
+/// checked (Learn on #13006). While the picture is taken: it goes to no model.
+#[tokio::test]
+async fn whoever_takes_it_back_is_not_looked_at() {
+    const CHECK: &str = "check_my_work";
+    /// The body moves until the picture is asked for; each says that it began, and waits to be let on.
+    struct Watched {
+        given: Given,
+        began: tokio::sync::Notify,
+        go_on: std::sync::Barrier,
+        seeing: bool,
+        saw: AtomicU64,
+    }
+    impl Senses for Watched {
+        fn world(&self) -> Option<Value> {
+            self.given.world()
+        }
+        fn recall(&self, line: &str, words: &str) -> Vec<String> {
+            self.given.recall(line, words)
+        }
+        fn body_moves(&self) -> Option<bool> {
+            if self.seeing {
+                return None;
+            }
+            self.began.notify_one();
+            Some(true)
+        }
+        fn see(&self, _: u64, _: bool) -> Result<see::Seen, &'static str> {
+            self.saw.fetch_add(1, Ordering::SeqCst);
+            if self.seeing {
+                self.began.notify_one();
+                self.go_on.wait();
+            }
+            Eyed(Given::default(), Ok(b"the page"), AtomicU64::new(0)).see(0, true)
+        }
+    }
+    for (seeing, takes_back) in [(false, true), (false, false), (true, true), (true, false)] {
+        let stage = Stage {
+            skills: json!({
+                "tools": [{"name": CHECK, "description": "Check their work."}],
+                "skills": {CHECK: "desk-tutor"},
+                "looks": {CHECK: "Check each line."},
+            }),
+            ..Stage::default()
+        };
+        let taken = json!({"accepted": true, "next": "Say what is right."});
+        let stage = Arc::new(stage.answering(SKILLS_RUN, Ok(taken)));
+        let model = Scripted::new(vec![
+            Turn::says(&[""]).calling(CHECK, json!({"say": "Let me look."})),
+            Turn::says(&["Unasked."]),
+            Turn::says(&["Unasked."]),
+        ]);
+        let senses = Arc::new(Watched {
+            given: Given {
+                world: Some(json!({"conversation_open": true})),
+                ..Given::default()
+            },
+            began: tokio::sync::Notify::new(),
+            go_on: std::sync::Barrier::new(2),
+            seeing,
+            saw: AtomicU64::new(0),
+        });
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), senses.clone(), kept, stage);
+        let (tx, mut rx) = mpsc::channel(16);
+        let answered = tokio::spawn({
+            let mind = mind.clone();
+            async move {
+                mind.hear(line("l-work", "can you check my work?"), tx)
+                    .await
+            }
+        });
+        senses.began.notified().await;
+        if takes_back {
+            mind.supersede(true);
+        } else {
+            rx.close();
+        }
+        if seeing {
+            let senses = senses.clone();
+            let on = tokio::task::spawn_blocking(move || senses.go_on.wait());
+            on.await.unwrap();
+        }
+        let ends = tokio::time::timeout(Duration::from_secs(2), answered);
+        ends.await.expect("it waits for nobody").unwrap();
+        let case = format!("while seeing {seeing}, taken back {takes_back}");
+        assert_eq!(
+            senses.saw.load(Ordering::SeqCst),
+            u64::from(seeing),
+            "{case}"
+        );
+        let asked = json!(
+            model
+                .asked()
+                .iter()
+                .map(|ask| &ask.messages)
+                .collect::<Vec<_>>()
+        );
+        assert!(!asked.to_string().contains("image_url"), "{case}");
+        assert!(!asked.to_string().contains("Check each line."), "{case}");
+    }
+}
+
+/// Taken back, or gone, just as the head comes to rest: both are there at the next look, and nothing of them is looked at
+/// (Arena on #13006: 26 of 40 were).
+#[tokio::test]
+async fn taken_back_as_the_head_comes_to_rest_nobody_is_looked_at() {
+    const CHECK: &str = "check_my_work";
+    struct Resting {
+        began: tokio::sync::Notify,
+        rests: std::sync::Barrier,
+        saw: AtomicU64,
+    }
+    impl Senses for Resting {
+        fn world(&self) -> Option<Value> {
+            Some(json!({"conversation_open": true}))
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn body_moves(&self) -> Option<bool> {
+            self.began.notify_one();
+            self.rests.wait();
+            None
+        }
+        fn see(&self, _: u64, _: bool) -> Result<see::Seen, &'static str> {
+            self.saw.fetch_add(1, Ordering::SeqCst);
+            Err(see::why::AWAY)
+        }
+    }
+    for n in 0..8 {
+        let stage = Stage {
+            skills: json!({
+                "tools": [{"name": CHECK, "description": "Check their work."}],
+                "skills": {CHECK: "desk-tutor"},
+                "looks": {CHECK: null},
+            }),
+            ..Stage::default()
+        };
+        let taken = json!({"accepted": true, "next": "Say what is right."});
+        let stage = Arc::new(stage.answering(SKILLS_RUN, Ok(taken)));
+        let model = Scripted::new(vec![
+            Turn::says(&[""]).calling(CHECK, json!({"say": "Let me look."})),
+            Turn::says(&["Unasked."]),
+        ]);
+        let senses = Arc::new(Resting {
+            began: tokio::sync::Notify::new(),
+            rests: std::sync::Barrier::new(2),
+            saw: AtomicU64::new(0),
+        });
+        let mind = Mind::new(model, senses.clone(), Arc::new(Kept::default()), stage);
+        let (tx, mut rx) = mpsc::channel(16);
+        let answered = tokio::spawn({
+            let mind = mind.clone();
+            async move {
+                mind.hear(line("l-work", "can you check my work?"), tx)
+                    .await
+            }
+        });
+        senses.began.notified().await;
+        if n % 2 == 0 {
+            mind.supersede(true);
+        } else {
+            rx.close();
+        }
+        senses.rests.wait();
+        // This test's one thread is busy until the head's rest is known too.
+        std::thread::sleep(Duration::from_millis(20));
+        answered.await.unwrap();
+        assert_eq!(senses.saw.load(Ordering::SeqCst), 0, "trial {n}");
+    }
 }
 
 /// What a skill refused to begin leaves nothing to ask: a yes after it is to nothing.

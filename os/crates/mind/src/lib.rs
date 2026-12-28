@@ -956,6 +956,10 @@ pub trait Senses: Send + Sync + 'static {
     fn thinking_found(&self, _id: &str) -> Option<Value> {
         None
     }
+    /// Whether a joint of the lamp's turns now (`body/posture`): None while nobody says so.
+    fn body_moves(&self) -> Option<bool> {
+        None
+    }
     /// The area a person set in the app for where the lamp stands (`setup/place`): none by default,
     /// or once they cleared it.
     fn area(&self) -> Option<String> {
@@ -2910,7 +2914,8 @@ impl Mind {
             }));
             for (call, result) in calls.iter().zip(&results) {
                 let brought = result["ok"] == true;
-                answer.pictured |= brought && call.name == see::NAME;
+                answer.pictured |=
+                    brought && call.name == see::NAME || result["picture"]["ok"] == true;
                 answer.ask_first |= brought
                     && [see::NAME, remembered::RECALL, work::READ].contains(&call.name.as_str())
                     || !result[acts::CLOSEST].is_null();
@@ -4019,6 +4024,10 @@ impl Mind {
                         }
                     }
                     answer.acts.extend(act);
+                    if acts::has_a_look(&calls[at]) && result["ok"] == true {
+                        self.look_for_it((turn, line), &calls[at], &mut result, answer)
+                            .await;
+                    }
                     results.push(result);
                 }
                 Err(_) => results.push(serde_json::json!({"ok": false, "why": "failed"})),
@@ -5453,6 +5462,114 @@ impl Mind {
             told["why"].as_str().unwrap_or("a picture")
         );
         told
+    }
+
+    /// The picture of a skill that looks ([`acts::LOOKS`]), once its run was taken and the head has come to rest where
+    /// that put it. `result` has it from here on, and without one says so in place of the skill's note. Once they have
+    /// taken it back, or hear this answer no more, nothing of them is looked at, and no picture goes to a model.
+    async fn look_for_it(
+        &self,
+        (turn, line): (u64, &Line),
+        call: &Call,
+        result: &mut Value,
+        answer: &mut Answer,
+    ) {
+        let note = std::mem::replace(&mut result["next"], see::UNSEEN.into());
+        result["picture"] = serde_json::json!({"ok": false, "why": rules::why::SUPERSEDED});
+        let senses = self.senses.clone();
+        let rests = tokio::task::spawn_blocking(move || {
+            let began = std::time::Instant::now();
+            while began.elapsed() < see::ARRIVED {
+                match senses.body_moves() {
+                    // Nobody says how it stands: the picture tells whether the head moved.
+                    None => return None,
+                    // Before a pose can have begun, what moved was its glance at who called, and a
+                    // head that is still again has not gone down yet.
+                    Some(false) if began.elapsed() >= see::BEGINS => return Some(true),
+                    Some(_) => {}
+                }
+                std::thread::sleep(see::FRAME);
+            }
+            Some(false)
+        });
+        let there = tokio::select! {
+            there = rests => there.unwrap_or_default(),
+            () = self.nobody_waits(turn, answer) => return,
+        };
+        // Both can be so at once, and then either is taken.
+        if self.taken_back(turn) || answer.out.is_closed() {
+            return;
+        }
+        answer.view_us = clock::now_us();
+        let picture = self.see(line, call, there, answer).await;
+        if self.taken_back(turn) || answer.out.is_closed() {
+            answer.pictures.remove(&call.id);
+            return;
+        }
+        if picture["ok"] == true {
+            result["next"] = note;
+        }
+        if picture["ok"] == true
+            && let Some(first) = call.args[acts::LOOKS]["first"].as_str()
+        {
+            match self.check_first(first, call, (turn, answer)).await {
+                Some(found) => result["found"] = found.into(),
+                None => result["next"] = see::UNCHECKED.into(),
+            }
+        }
+        result["picture"] = picture;
+    }
+
+    /// Until they have taken back what they asked in `turn`, or hear its answer no more.
+    async fn nobody_waits(&self, turn: u64, answer: &Answer) {
+        loop {
+            let turned = self.turned.notified();
+            if self.taken_back(turn) {
+                return;
+            }
+            tokio::select! {
+                () = turned => {}
+                () = answer.out.closed() => return,
+            }
+        }
+    }
+
+    /// What `question` finds in the picture `call` brought, before a word of it is said.
+    async fn check_first(
+        &self,
+        question: &str,
+        call: &Call,
+        (turn, answer): (u64, &Answer),
+    ) -> Option<String> {
+        let picture = see::alone(answer.pictures.get(&call.id)?);
+        let ask = Ask {
+            messages: vec![
+                serde_json::json!({"role": "system", "content": question}),
+                serde_json::json!({"role": "user", "content": [picture]}),
+            ],
+            ..Ask::default()
+        }
+        .of("a picture checked before its words", see::A_CHECK);
+        let mut pieces = self.model.ask(ask);
+        let whole = async {
+            let mut text = String::new();
+            while let Some(piece) = pieces.recv().await {
+                match piece {
+                    Piece::Text(more) => text.push_str(&more),
+                    Piece::Done => return see::found(&text),
+                    _ => return None,
+                }
+            }
+            None
+        };
+        let found = tokio::select! {
+            found = tokio::time::timeout(see::CHECKED, whole) => found.ok().flatten(),
+            () = self.nobody_waits(turn, answer) => return None,
+        };
+        if found.is_none() {
+            eprintln!("pai-mind: a picture was to be checked before its words, and no answer came");
+        }
+        found
     }
 
     /// The speaker of this line must still be the sole listener when the eyes reply.

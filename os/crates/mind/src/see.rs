@@ -21,6 +21,10 @@ pub const LONGEST: u32 = 1280;
 /// The most the eyes are waited for: they need up to 40 ms.
 pub const WITHIN: Duration = Duration::from_millis(500);
 
+/// The most a skill's pose takes to begin once its run was taken: 0.4 to 0.8 s on the virtual lamp (27 Dec). A head that
+/// hasn't begun by then is there already, as at the second look at one page.
+pub const BEGINS: Duration = Duration::from_millis(1_200);
+
 /// About the time to the camera's next frame.
 pub const FRAME: Duration = Duration::from_millis(40);
 /// The most a turn of the head asked before it, in the same answer, is waited for: on the lamp a look
@@ -57,6 +61,46 @@ pub struct Seen {
 /// The function as the talk's model is given it.
 pub fn tool() -> Option<Value> {
     RobotTool::named(NAME)?.declared(ToolCaller::Talk)
+}
+
+/// `declared`, a skill's function that looks ([`crate::acts::LOOKS`]), with what they hear meanwhile, as [`tool`]'s own.
+pub fn says_so(mut declared: Value) -> Value {
+    let own = tool().unwrap_or_default();
+    let parameters = &mut declared["function"]["parameters"];
+    parameters["properties"]["say"] = own["function"]["parameters"]["properties"]["say"].clone();
+    match parameters["required"].as_array_mut() {
+        Some(required) => required.push("say".into()),
+        None => parameters["required"] = json!(["say"]),
+    }
+    declared
+}
+
+/// What a skill's note is, where it looked and there is no picture.
+pub const UNSEEN: &str = "You have no picture, so you know nothing of what is there. Say that you couldn't see it, and \
+why. Judge nothing.";
+
+/// What it is where the picture was to be checked first, and no answer came: judged with its first word, "7 x 8 = 54" was
+/// "Looks good to me" (our Qwen, 27 Dec, `os/tools/brain-counts/talk/page_check.py`).
+pub const UNCHECKED: &str = "You have the picture, but it couldn't be checked just now, so you don't know whether what \
+stands there is right. Tell them that in a few words, and that they can ask again.";
+
+/// The most that check is waited for. They have heard that it looks; twenty pages took 0.8 s each in the middle.
+pub const CHECKED: Duration = Duration::from_secs(10);
+
+/// The most tokens of its answer: a full page, each line twice.
+pub const A_CHECK: u32 = 2_000;
+
+/// The picture alone, for a question of its own.
+pub fn alone(jpeg: &[u8]) -> Value {
+    content(&Value::Null, jpeg)[1].take()
+}
+
+/// The one sentence of such a check: `tell`, the last field of its JSON.
+pub fn found(answer: &str) -> Option<String> {
+    let json = answer.get(answer.find('{')?..=answer.rfind('}')?)?;
+    let tell = serde_json::from_str::<Value>(json).ok()?["tell"].take();
+    let tell = tell.as_str()?.trim();
+    (!tell.is_empty()).then(|| tell.to_owned())
 }
 
 /// Why the eyes gave none, read once they have refused: they say every refusal alike. Where `they_asked`

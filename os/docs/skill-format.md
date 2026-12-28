@@ -26,6 +26,7 @@ my-skill/
   sounds/NAME.wav   # short sounds, 3 s at most (optional)
   lights/NAME.toml  # named lights (optional)
   shows/NAME.toml   # a light show of 2 to 30 frames (optional)
+  look.md           # with look = true: what its picture is asked first, unheard; JSON with a last `tell` (optional)
 ```
 
 A packaged skill adds `lamp-skill.json`, with `format: 1`, the skill's

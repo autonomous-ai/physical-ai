@@ -401,13 +401,8 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
     // product's install until it has been tried on a lamp.
     (
         "desk-tutor",
-        "with its marks its two functions would be 33 of a Live session's 32; the full look it \
-         reads handwriting from (the voice's with `lamp-eyes --full-look`) is in the \
-         product since #2791's product half",
-    ),
-    (
-        "desk-tutor-marks",
-        "it is called only after Desk tutor's look, and Desk tutor isn't in the product",
+        "an installable skill, not yet tried on a lamp: it says what is right on somebody's page, \
+         and what it says must be true",
     ),
     (
         "guard-mode",
