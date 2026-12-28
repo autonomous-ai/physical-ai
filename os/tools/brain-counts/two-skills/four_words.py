@@ -64,6 +64,11 @@ FACTS = {
     398: (180, 1, 2, None, PEN, None, ("How about calling it a day soon?", 20, "wind-down", "It's due at midnight, please let me be.")),
 }
 
+# For how long they have done what it sees, where the moment says so: longer than the last minute.
+SO = {303: 240, 310: 235, 313: 120, 366: 310, 367: 220, 410: 200, 316: 90, 319: 110, 342: 110, 368: 110, 381: 120, 402: 155, 406: 25, 430: 98,
+      361: 12, 423: 30, 424: 120, 325: 280, 337: 180, 346: 6, 395: 90, 418: 300, 333: 6, 407: 10, 438: 90, 439: 2, 328: 120, 348: 15, 362: 20, 370: 5,
+      391: 60, 398: 180}
+
 
 def main():
     if files := sys.argv[1:]:
@@ -73,7 +78,7 @@ def main():
         sat, people, drank, ate, sees, *more = FACTS[row["n"]]
         said, own = (*more, None, None)[:2]
         hours, minutes = map(int, re.match(r"(\d\d):(\d\d)$", row["clock"]).groups())
-        moments.append({"n": row["n"], "clock": 60 * hours + minutes, "day": "Tuesday 22", "sat": sat, "people": people, "drank": drank, "ate": ate, "sees": sees,
+        moments.append({"n": row["n"], "clock": 60 * hours + minutes, "day": "Tuesday 22", "sat": sat, "people": people, "drank": drank, "ate": ate, "sees": sees, "so": SO.get(row["n"], 1),
                         "heard": said and {"words": said[0], "ago": said[1], "to_lamp": said[2]}, "own": own and {"words": own[0], "ago": own[1]},
                         "did": {own[2]: own[1]} if own and own[2] else {}, "no": {"words": own[3], "ago": own[1]} if own and own[3] else None})
     assert len(moments) == len(FACTS)
