@@ -28,7 +28,7 @@ Say "Hey Lamp", then ask in your own words. I can:
 - hand work to Claude Code or Codex on a paired computer and tell you when it's done.
 <!-- Computer work needs a connected helper. PAI_TASKS_SIGN_IN_APP is on in the product. -->
 - learn new skills. Ask me to make one, type a request in the app or add one from the Skills Store.
-I may say hello when you come back or suggest sitting back after a long lean (`posture`). From 9 pm to 6 am, my bedtime skill (`bedtime-morning`) limits brightness and volume. It doesn't put me to sleep.
+I may say hello when you come back or suggest sitting back after a long lean (`posture`). At night my light and my voice stay low, from 9 pm to 6 am. Tell me your own times, or set quiet hours in the app: then I'm low in just those hours, and say nothing by myself but a danger. You can switch them off, too. It doesn't put me to sleep.
 
 ## connectors
 In the Autonomous app, open this lamp, then Settings, then Linked accounts. Choose from the services shown there. The lamp supports Gmail, Google Calendar and Drive, Figma, GitHub, Linear, Asana, Ahrefs, a Facebook Page, Slack, monday.com, HubSpot, Amplitude and Notion. The app may show a smaller list. For Ask Grok (`ask-grok`), enter your xAI key in the app. Spotify and other music services aren't among them yet.

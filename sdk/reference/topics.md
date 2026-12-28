@@ -5239,14 +5239,16 @@ Example values (made up from the type, not from a lamp):
     "delivery": 1,
     "due_unix_ms": 1,
     "late_by_ms": 1,
-    "late": true
+    "late": true,
+    "wake": true
   },
   "skill": {
     "id": 1,
     "delivery": 1,
     "due_unix_ms": 1,
     "late_by_ms": 1,
-    "late": true
+    "late": true,
+    "wake": true
   },
   "yours": [
     {
@@ -5254,7 +5256,8 @@ Example values (made up from the type, not from a lamp):
       "delivery": 1,
       "due_unix_ms": 1,
       "late_by_ms": 1,
-      "late": true
+      "late": true,
+      "wake": true
     }
   ],
   "missed_skill": true
@@ -9644,6 +9647,7 @@ One pending occurrence, without the person's reminder text.
 | `due_unix_ms` | integer | ms since 1970 | Scheduled instant, in milliseconds since 1970 UTC, through year 9999. |
 | `late_by_ms` | integer (may be absent) | ms | Current known lateness in milliseconds; absent when the clock cannot establish it. |
 | `late` | boolean | — | — |
+| `wake` | boolean (may be absent) | — | On the lamp only: a wake-up call somebody set. |
 
 <a id="type-scheduleditem"></a>
 
