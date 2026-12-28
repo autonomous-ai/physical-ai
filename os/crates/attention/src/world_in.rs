@@ -33,6 +33,8 @@ pub struct WorldIn {
     /// The line settled as said to the lamp while it was still being said: who
     /// says it is let go of as it ends.
     said_to_it: Option<String>,
+    /// When somebody the eyes didn't see last said something to the lamp (`here.heard_us`).
+    heard_at: Option<u64>,
 }
 
 /// Whether what was said at `at_us` is another than the last, which it becomes.
@@ -67,6 +69,13 @@ impl WorldIn {
         // to look up at.
         attention.body(signals.body.as_ref().map(|body| (&body.it, body.at_us)));
         self.called(attention, signals, first, now_us);
+        if let Some(heard_us) = view.here.and_then(|here| here.heard_us)
+            && another(&mut self.heard_at, heard_us)
+            && !first
+            && let Some(verdict) = &signals.verdict
+        {
+            attention.said_unseen(&verdict.line);
+        }
         // A line as it begins, before any word of it is known: who says it is
         // looked at, which shows them the lamp heard.
         if let Some(turn) = &signals.turn {
@@ -550,6 +559,46 @@ mod tests {
             }
             let again = T0 + 21 * S;
             assert_eq!(asks(Some(again), again), (true, called), "{rising}");
+        }
+    }
+
+    /// The world settles a line that called as said by nobody in view (`here.heard_us`): who was turned to for it is
+    /// let go of. Another line said from out of view, later in the same talk, takes nothing from who called in view.
+    #[test]
+    fn a_call_said_by_nobody_in_view_lets_go_of_who_was_turned_to() {
+        for (unseen, held) in [("l-1", false), ("l-2", true)] {
+            let (mut world, mut attention) = (WorldIn::default(), Attention::new());
+            let mut why = |line: &str, start: bool, heard_us: Option<u64>, now_us: u64| {
+                let mut verdict = json!({ "line": line, "called": { "open": true, "why": "name" },
+                    "waited_ms": 0, "at_us": now_us, "settled": true });
+                if start {
+                    verdict["kind"] = json!("start");
+                }
+                let faces = json!({ "faces": [{ "id": "a", "xmin": 0.4, "ymin": 0.3, "xmax": 0.6,
+                    "ymax": 0.6, "confidence": 0.9, "looking": true }] });
+                let faces = serde_json::from_value(faces).unwrap();
+                attention.faces(&faces, now_us);
+                let mut view = picture(json!({ "verdict": verdict }));
+                view.here = Some(pai_msgs::WorldHere {
+                    someone: true,
+                    since_us: 1,
+                    nobody_since_us: None,
+                    unwatched: false,
+                    heard_us,
+                    felt_us: None,
+                    unseen_since_us: None,
+                    last_sign_us: None,
+                    seen_empty: false,
+                });
+                world.feed(&mut attention, &view, now_us);
+                attention.focus(now_us).why
+            };
+            why("l-0", false, None, T0);
+            let called = Some(crate::Why::Called);
+            assert_eq!(why("l-1", true, None, T0 + S), called);
+            let over = T0 + 3 * S;
+            let still = why(unseen, false, Some(over), over) == called;
+            assert_eq!(still, held, "{unseen}");
         }
     }
 

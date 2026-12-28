@@ -609,6 +609,41 @@ fn a_call_from_behind_is_theirs_once_they_are_seen_and_not_a_far_strangers() {
     }
 }
 
+/// Called from behind it while somebody else sits there and looks at it: the head turns to them at the name, as it can't
+/// know better yet. Once the line is over and nobody in view had said it, they are let go of, and whoever comes into
+/// view next is the caller. So is the one who sat there, if they speak now after all.
+#[test]
+fn a_call_that_nobody_in_view_made_lets_go_of_who_was_guessed() {
+    for who in ["behind", "guest"] {
+        let mut attention = Attention::new();
+        let guest = || looking(face("guest", 0.7, 0.3));
+        look(&mut attention, T0, vec![guest()]);
+        attention.line_called("l-1", T0);
+        assert_eq!(focus(&mut attention, T0), on("guest", Why::Called));
+        let over = T0 + 2 * S;
+        look(&mut attention, over, vec![guest()]);
+        // Somebody else, out of view, said another line meanwhile: that takes nothing from who called.
+        attention.said_unseen("l-0");
+        assert_eq!(focus(&mut attention, over), on("guest", Why::Called));
+        attention.said_unseen("l-1");
+        assert_eq!(focus(&mut attention, over), on("guest", Why::Facing));
+        let later = over + 3 * S;
+        look(&mut attention, later, vec![guest()]);
+        assert_eq!(focus(&mut attention, later), on("guest", Why::Facing));
+        let faces = match who {
+            "behind" => vec![guest(), face("behind", 0.2, 0.3)],
+            _ => vec![speaking(guest())],
+        };
+        look(&mut attention, later + S, faces);
+        assert_eq!(focus(&mut attention, later + S), on(who, Why::Called));
+        // Their next call is anybody's again.
+        let next = later + 20 * S;
+        look(&mut attention, next, vec![guest()]);
+        attention.line_called("l-2", next);
+        assert_eq!(focus(&mut attention, next), on("guest", Why::Called));
+    }
+}
+
 #[test]
 fn a_focused_face_missing_from_the_look_gives_no_aim_until_the_focus_moves() {
     let mut attention = Attention::new();
