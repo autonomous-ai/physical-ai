@@ -33908,38 +33908,34 @@ async fn whose_line_it_was_stands_at_the_line() {
 }
 
 /// What a timer says beside "saved" is told, also when its words went out before it was set: another with the same words is
-/// still set, or the lamp has no clock. Set as asked, there is nothing more to say, and the model isn't asked again.
+/// still set, or the lamp has no clock. Set as asked, there is nothing more to say, and the model isn't asked again. Nor
+/// after a light: its answer says how to speak of it, and that was done.
 #[tokio::test]
 async fn what_a_timer_has_left_to_tell_is_told_though_it_was_spoken_of_already() {
-    let saved = |next: Option<&str>| json!({"ok": true, "result": {"status": "committed", "id": 16, "runs_for": "10 minutes", "next": next}});
-    let left = [
-        None,
-        Some(pai_schedule::tools::SAME_WORDS),
-        Some(pai_schedule::tools::NO_CLOCK),
-    ];
-    for next in left {
+    use pai_schedule::tools::{NO_CLOCK, SAME_WORDS, TELL_THEM};
+    let timer = |left: Option<&str>| json!({"ok": true, "result": {"status": "committed", "id": 16, "runs_for": "10 minutes", TELL_THEM: left}});
+    let light =
+        pai_ipc::settled::Outcome::Done("Your light is blue.".into()).line_for("light_blue");
+    assert!(light["result"]["next"].is_string(), "{light}");
+    for (name, result, rounds) in [
+        ("set_timer", timer(None), 1),
+        ("set_timer", timer(Some(SAME_WORDS)), 2),
+        ("set_timer", timer(Some(NO_CLOCK)), 2),
+        ("light", light, 1),
+    ] {
         let stage = Stage {
-            settings: vec![json!({"name": "set_timer"})],
+            settings: vec![json!({"name": name})],
             ..Stage::default()
         }
-        .answering(ACT_CALL, Ok(saved(next)))
+        .answering(ACT_CALL, Ok(result.clone()))
         .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
-        let timer = json!({"text": "tea", "seconds": 600});
         let script = vec![
-            Turn::says(&["Ten minutes!"]).calling("set_timer", timer),
+            Turn::says(&["Sure!"]).calling(name, json!({})),
             Turn::says(&["You have two now."]),
         ];
         let (mind, model, _, _) = acting(script, stage);
-        let (_, said) = hear(&mind, line("l-1", "ten minutes for the tea")).await;
-        assert_eq!(
-            model.asked().len(),
-            1 + usize::from(next.is_some()),
-            "{next:?}"
-        );
-        assert_eq!(
-            said.concat().contains("two now"),
-            next.is_some(),
-            "{next:?}"
-        );
+        let (_, said) = hear(&mind, line("l-1", "do that for me")).await;
+        assert_eq!(model.asked().len(), rounds, "{result}");
+        assert_eq!(said.concat().contains("two now"), rounds == 2, "{result}");
     }
 }

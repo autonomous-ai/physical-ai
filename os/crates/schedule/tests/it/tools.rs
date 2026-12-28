@@ -346,9 +346,9 @@ fn private_timer_receipt_without_a_wall_clock_knows_the_duration_only() {
     let set = a.call("set_timer", json!({"text":"Toast","seconds":120}));
     let receipt = &set["result"]["now"];
     assert_eq!(receipt, "2 min, 2 min left", "{set}");
-    assert_eq!(set["result"]["next"], tools::NO_CLOCK);
+    assert_eq!(set["result"][tools::TELL_THEM], tools::NO_CLOCK);
     let two = a.call("set_timer", json!({"text":"Toast","seconds":60}));
-    let next = two["result"]["next"].as_str().unwrap();
+    let next = two["result"][tools::TELL_THEM].as_str().unwrap();
     assert!(next.contains(tools::NO_CLOCK), "{two}");
     let list = a.call("list_reminders", json!({}));
     assert!(list["result"]["items"][0].get("set_unix_ms").is_none());
@@ -2012,7 +2012,7 @@ fn a_timer_retry_is_scoped_to_its_line_and_what_that_line_asked_for() {
         other["result"]["same_words_set"][0]["id"], first["result"]["id"],
         "{other}"
     );
-    assert_eq!(other["result"]["next"], tools::SAME_WORDS);
+    assert_eq!(other["result"][tools::TELL_THEM], tools::SAME_WORDS);
     // No cause means there is no evidence of a retry.
     let later = actions.call_as(
         "set_timer",

@@ -180,6 +180,10 @@ pub fn runs_for(seconds: u64) -> String {
     said.join(" ")
 }
 
+/// Where a change that was made says what they have to be told of it, whatever was said before. Not `next`, which also
+/// says how to speak of a change that is done, as the light's does: nothing is missing there.
+pub const TELL_THEM: &str = "tell_them";
+
 /// Told when one is set or put off while the time of day isn't known.
 pub const NO_CLOCK: &str = "It is saved, and is counted from now. You don't know the time of day just now: say how long it takes, and no time.";
 
@@ -670,7 +674,7 @@ impl<'a> Tools<'a> {
             for guess in ["due_unix_ms", "local", "clock", "say"] {
                 done[guess].take();
             }
-            done["next"] = json!(NO_CLOCK);
+            done[TELL_THEM] = json!(NO_CLOCK);
         }
         let new = done["id"].as_u64();
         let same: Vec<_> = same
@@ -679,7 +683,7 @@ impl<'a> Tools<'a> {
             .collect();
         if done["status"] == "committed" && !same.is_empty() {
             done["same_words_set"] = json!(same);
-            done["next"] = match done["next"].as_str() {
+            done[TELL_THEM] = match done[TELL_THEM].as_str() {
                 Some(too) => json!(format!("{too} {SAME_WORDS}")),
                 None => json!(SAME_WORDS),
             };
@@ -950,7 +954,7 @@ impl Tools<'_> {
         told[done] = json!(true);
         // Set while the time of day isn't known: how to say that.
         if set["clock"].is_null() {
-            told["next"] = json!(NO_CLOCK);
+            told[TELL_THEM] = json!(NO_CLOCK);
         }
         if let Err(why) = self.perform(Call::Cancel { id: old }, caller) {
             // The new one is set and the old one may still be: never told
