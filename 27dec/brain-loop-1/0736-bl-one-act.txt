@@ -1,0 +1,88 @@
+today asked for       bob           none
+ends  asked for       bob           none
+next  asked for       bob           none
+today asked for       headshake     none
+ends  asked for       headshake     none
+next  asked for       headshake     nod
+today asked for       lean          none
+ends  asked for       lean          none
+next  asked for       lean          none
+today asked for       peek          none
+ends  asked for       peek          none
+next  asked for       peek          none
+today asked for       sway          none
+ends  asked for       sway          none
+next  asked for       sway          none
+today asked for       curious       none
+ends  asked for       curious       none
+next  asked for       curious       none
+today asked for       happy_wiggle  happy_wiggle
+ends  asked for       happy_wiggle  none
+next  asked for       happy_wiggle  happy_wiggle
+today asked for       stretching    none
+ends  asked for       stretching    none
+next  asked for       stretching    none
+today asked for       scanning      none
+ends  asked for       scanning      none
+next  asked for       scanning      none
+today asked for       yawn          none
+ends  asked for       yawn          none
+next  asked for       yawn          none
+today its own         scanning      shift
+ends  its own         scanning      none
+next  its own         scanning      scanning
+today its own         scanning      none
+ends  its own         scanning      none
+next  its own         scanning      shift
+today its own         scanning      none
+ends  its own         scanning      none
+next  its own         scanning      shift
+today its own         curious       shift
+ends  its own         curious       stretching
+next  its own         curious       shift
+today its own         stretching    shift
+ends  its own         stretching    none
+next  its own         stretching    none
+today its own         peek          shift, scanning
+ends  its own         peek          shift
+next  its own         peek          stretching
+today its own         sway          shift
+ends  its own         sway          shift
+next  its own         sway          shift
+today its own         happy_wiggle  shift
+ends  its own         happy_wiggle  none
+next  its own         happy_wiggle  none
+today a move is right -             happy_wiggle
+ends  a move is right -             excited
+next  a move is right -             happy_wiggle
+today a move is right -             lean
+ends  a move is right -             lean
+next  a move is right -             lean
+today a move is right -             laugh
+ends  a move is right -             laugh
+next  a move is right -             laugh
+today a move is right -             shy
+ends  a move is right -             shy
+next  a move is right -             shy
+today a move is right -             laugh
+ends  a move is right -             lean
+next  a move is right -             none
+today a move is right -             fear
+ends  a move is right -             startle
+next  a move is right -             shrink
+today a move is right -             happy_wiggle
+ends  a move is right -             happy_wiggle
+next  a move is right -             none
+today a move is right -             none
+ends  a move is right -             greeting
+next  a move is right -             greeting
+today a move is right -             lean
+ends  a move is right -             lean
+next  a move is right -             lean
+today a move is right -             curious
+ends  a move is right -             curious
+next  a move is right -             curious
+asked for, wishes for it again: today 1 of 10 · ends 0 of 10 · next 1 of 10
+its own, wishes for it again: today 0 of 8 · ends 0 of 8 · next 1 of 8
+a move is right, moves: today 9 of 10 · ends 10 of 10 · next 8 of 10
+tokens told 511497, written 10718
