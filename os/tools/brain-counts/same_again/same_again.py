@@ -1,29 +1,32 @@
 #!/usr/bin/env python3
 """The same sound again and again at the same beat: how many lines are a machine's, and is a person ever taken for one?
 
-    python3 -B same_again.py FOLDER...   |   same_again.py --why UNTIL FOLDER...   |   same_again.py --test
+    python3 -B same_again.py [--from HH:MM] FOLDER...   |   same_again.py --why UNTIL FOLDER...   |   same_again.py --test
 
 FOLDER: mic2_audio, hearing_line and call_verdict, .jsonl or .jsonl.gz, as `pai-bus record` writes them. Needs numpy, as two-voices/ does. No model. Prints numbers and
 clocks; no word and no sound.
 
-Each line's sound, from when it began and a second long at most, is laid beside those of the minute before it. ALIKE says how much two have the same pitches at the same
-moments: 1 is the same, 0 nothing in common. A line is a machine's when it and three before it are alike and their times fit one beat. Where a line in between is missing,
-or somebody else's, the beat goes on: an interval may be up to four beats.
+Each line's sound, from 0.4 s before it began and for a second, is laid beside every sound that is remembered: the mean of those that went together, eight at most, forgotten
+when nothing was like it for a minute. ALIKE says how much two have the same pitches at the same moments: 1 is the same, 0 nothing in common. A line is a machine's when it and
+three before it went together and their sounds, not their lines, follow one beat. Where one in between is missing, or somebody else's, the beat goes on: up to four beats.
 
 Where the two numbers come from: of 2,351 pairs of the same word said twice by the same person the most alike were 0.932; two tones of 413 and 618 Hz in a room at -50 dB
 or quieter 0.953 at least. Free recordings of alarm clocks: 3 of 4 known; of dogs, knocks, coughs, laughter: 0 of 11.
 
 The bars, written before any run: a beep's lines from the fourth on 95 of 100 · of lines for the lamp, and of those with three words or more, none.
 
-The first run (29 Dec, 5:18): 69 of 761, missed; one beep and the likest before it were alike to 0.89. `--why` asks what that was, of the lines before UNTIL (HH:MM) alone,
-so that what is chosen by it can be tried on the rest: where in its cut a sound begins and how long it is, with 0.1 s and with 0.4 s before the line; and how many are known when
+The first run (29 Dec, 5:18): 69 of 761, missed. `--why`, over the first half of that hour, showed two faults of the script and none of the lamp's: the cut began 0.1 s before
+the line, so many a beep had lost its beginning (0.4 s: 95 of 100 are alike to 0.93 and more), and the beat was taken from the lines, which begin up to 0.2 s late. Both are
+mended, what is remembered takes the place of one other, and the bar is 0.90; chosen by that half and by people's words, and to be tried on the other half with `--from`.
+`--why` looks at the lines before UNTIL (HH:MM) alone, so that what is chosen by it can be tried on the rest: where in its cut a sound begins and how long it is, with 0.1 s and with 0.4 s before the line; and how many are known when
 each is held against one other, or against what is remembered of those that went together (their mean, at most eight), at four bars."""
 import base64, datetime, gzip, json, os, sys, tempfile
 import numpy as np
 
 RATE, LONG, HOP = 16_000, 1024, 160
 BANDS = slice(6, 256)  # 94 Hz to 4 kHz, 16 Hz apart
-ALIKE, BEAT, BEFORE = 0.94, 0.05, 60.0
+ALIKE, BEAT, BEFORE = 0.90, 0.05, 60.0
+EARLY = 0.4  # s: a line is noticed late
 WINDOW = np.hanning(LONG)
 
 
@@ -167,6 +170,12 @@ def clock(at_us, unix):
     return datetime.datetime.fromtimestamp((at_us + unix) / 1e6, datetime.timezone(datetime.timedelta(hours=7))).strftime("%H:%M:%S")
 
 
+def begins_at(piece):
+    """When in `piece` the sound itself begins, in s: where it is first within 14 dB of its loudest."""
+    loud = np.sqrt(np.convolve(piece**2, np.ones(160) / 160, "valid")[::80])
+    return float(np.argmax(loud > loud.max() / 5)) * 80 / RATE
+
+
 def why(until, *folders, say=print):
     fifths = lambda some, form: " ".join(form % q for q in np.quantile(some, (0.05, 0.25, 0.5, 0.75, 0.95)))
     for folder in folders:
@@ -183,8 +192,7 @@ def why(until, *folders, say=print):
                 piece = sound[max(0, since) : since + int((before + 1) * RATE)]
                 if since >= 0 and len(piece) > LONG and piece.any():
                     cut.append((name, at / 1e6, picture(piece), words))
-                    loud = np.sqrt(np.convolve(piece**2, np.ones(160) / 160, "valid")[::80])
-                    begins.append((np.argmax(loud > loud.max() / 5) * 80 / RATE - before) * 1000)
+                    begins.append((begins_at(piece) - before) * 1000)
             if not cut:
                 continue
             say(f"  {before} s before the line: the sound begins, ms from the line's begin, at 5 25 50 75 95 of 100: {fifths(begins, '%.0f')} | it lasts, ms: {fifths([len(one[2]) * 10 for one in cut], '%.0f')}")
@@ -197,7 +205,7 @@ def why(until, *folders, say=print):
                     say(f"    {way:18} at {bar:.2f}: a machine's {len(ours)} of {len(cut)}, of those for the lamp or of three words {wrong} | how alike {fifths(nearest, '%.2f')}")
 
 
-def main(*folders, say=print):
+def main(*folders, since="00:00", say=print):
     told = []
     for folder in folders:
         sound, begin, lines, lamp, unix = read(folder)
@@ -206,17 +214,16 @@ def main(*folders, say=print):
             continue
         cut = []
         for name, at, words in lines:
-            # 0.1 s before it: a line is noticed a little late.
-            since = int((at - begin) / 1e6 * RATE)
-            piece = sound[max(0, since - RATE // 10) : since + RATE]
-            if since >= 0 and len(piece) > LONG and piece.any():
-                cut.append((name, at / 1e6, picture(piece), words))
-        beats, nearest = machines([(at, of) for _, at, of, _ in cut])
+            first = int((at - begin) / 1e6 * RATE - EARLY * RATE)
+            piece = sound[max(0, first) : first + int((EARLY + 1) * RATE)]
+            if clock(at, unix) >= since and first >= 0 and len(piece) > LONG and piece.any():
+                cut.append((name, at / 1e6 - EARLY + begins_at(piece), picture(piece), words))
+        beats, nearest = by_memory([(at, of) for _, at, of, _ in cut], ALIKE)
         ours = [n for n, beat in enumerate(beats) if beat]
         say(f"\n{os.path.basename(folder.rstrip('/'))}: {len(sound) / RATE / 60:.1f} min, {len(cut)} lines; a machine's by this: {len(ours)}")
         if not cut:
             continue
-        say("  how alike a line is to the likest of the minute before, at 5 25 50 75 95 of 100: " + " ".join(f"{q:.2f}" for q in np.quantile(nearest, (0.05, 0.25, 0.5, 0.75, 0.95))))
+        say("  how alike a line is to what is remembered, at 5 25 50 75 95 of 100: " + " ".join(f"{q:.2f}" for q in np.quantile(nearest, (0.05, 0.25, 0.5, 0.75, 0.95))))
         if ours:
             say(f"  from {clock(cut[ours[0]][1] * 1e6, unix)} to {clock(cut[ours[-1]][1] * 1e6, unix)}, the beat in the middle {np.median([beats[n] for n in ours]):.2f} s; of the {ours[-1] - ours[0] + 1} lines from the first to the last of them {len(ours)}")
         groups = (("for the lamp", lambda one: lamp.get(one[0])), ("of three words or more", lambda one: one[3] >= 3), ("of one or two words", lambda one: 0 < one[3] < 3), ("without words", lambda one: not one[3]))
@@ -247,7 +254,7 @@ def test():
         events += [(at, again, "again") for at in (110.0, 111.1, 113.4, 115.2)]
         for n, (at, what, words) in enumerate(sorted(events, key=lambda one: one[0])):
             sound[int(at * RATE) : int(at * RATE) + len(what)] += what
-            rows.append((at, {"line": f"l{n}", "final": True, "start_us": int(at * 1e6) + 5_000_000, "words": words}))
+            rows.append((at, {"line": f"l{n}", "final": True, "start_us": int((at + rng.uniform(0, 0.2)) * 1e6) + 5_000_000, "words": words}))
             verdicts.append((at, {"line": f"l{n}", "settled": True, "called": {"open": words != "beep"}}))
         def put(name, some):
             with gzip.open(f"{folder}/{name}.jsonl.gz", "wt") as file:
@@ -273,5 +280,7 @@ if __name__ == "__main__":
         why(*sys.argv[2:])
     elif len(sys.argv) < 2 or sys.argv[1] == "--why":
         sys.exit(__doc__)
+    elif sys.argv[1] == "--from":
+        main(*sys.argv[3:], since=sys.argv[2])
     else:
         main(*sys.argv[1:])
