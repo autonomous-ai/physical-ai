@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-# Host test for servo-stress.py: a servo that loses its 12 V for a moment fails a factory run (kyle-aus, 28 Dec: "count as fail,
-# need replace, since they not stable"), and nothing else is taken for it. No lamp, no servo: the whole program runs against a
-# stand-in for the servo bus and the clock. The real cut is lamp-a024's of 24 Dec: servos 3 and 5 from 12 V to 5 V in 40 ms, about
-# a second of silence, then back with their torque off.
+# Host test for servo-stress.py: the whole program against a stand-in for the servo bus and the clock. No lamp, no servo.
+# 1. A servo that loses its 12 V for a moment fails a factory run (kyle-aus, 28 Dec: "count as fail, need replace, since they not
+#    stable"), and nothing else is taken for it. The real cut is lamp-a024's of 24 Dec: servos 3 and 5 from 12 V to 5 V in 40 ms,
+#    about a second of silence, then back with their torque off.
+# 2. How hard each joint normally pushes is recorded from the test's own moves, and one push by a hand does not change it.
 #
-#   python3 servo-stress-cut-test.py
+#   python3 servo-stress-sim-test.py
 import contextlib, io, os, re, sys, tempfile, time as real, types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -44,6 +45,17 @@ def run(kind, minutes="3", env={}, at=60):
             g, at, p = goal[s]; d = min(abs(g - p), 600 * (clk.t - at)); pos[s] = int(p + (d if g > p else -d))
         return pos[s]
 
+    def load(s):
+        """In 0.1 %: going up, going down or to the side, and standing."""
+        now(s); way = goal[s][0] - pos[s] if s in goal and torq[s] else 0
+        if not torq[s]:
+            return 0
+        up = {1: 220, 2: 350, 3: 300, 4: 210, 5: 200}; other = {1: 230, 2: 210, 3: 280, 4: 200, 5: 250}; still = {1: 10, 2: 120, 3: 90, 4: 0, 5: 40}
+        v = up[s] if way > 25 else other[s] if way < -25 else 20 if abs(pos[s] - HOME[s]) < 30 else still[s]
+        if kind == "hand" and s == 2 and 60 <= clk.t - t0 < 63:
+            v = 480   # somebody leans on it for three seconds
+        return v
+
     def write(s, a, d):
         clk.t += .002
         if cut(s) is None:
@@ -65,7 +77,7 @@ def run(kind, minutes="3", env={}, at=60):
                     or (kind == "cut twice" and s in (3, 5) and folding[0] and 0.5 <= clk.t - folding[0] < 1.2):
                 clk.t += .1; cut(s); return None
         if a == 56:
-            now(s); return bytes([pos[s] & 255, pos[s] >> 8, 0, 0, 100, 0])
+            v = load(s); return bytes([pos[s] & 255, pos[s] >> 8, 0, 0, v & 255, v >> 8])
         if a == 62:
             v = cut(s); return None if v is None else bytes([round(v * 10), 38])
         if a == 9:
@@ -124,6 +136,15 @@ down = lambda torq, pos: not any(torq.values()) and all(abs(pos[s] - HOME[s]) <=
 
 rc, out, torq, pos = run("none")
 check("a good lamp passes", rc == 0 and "SERVO_STRESS=PASS" in out and "0 power cuts" in out, verdict(out))
+said = lambda out, k: next((l.split("=", 1)[1] for l in out.splitlines() if l.startswith(f"RECORD SERVO_STRESS_PUSH_{k}=")), None)
+PUSH = {"MOVE": "23/35/30/21/25", "UP": "2/35/30/2/25", "STAND": "2/12/9/2/4"}
+check("   its normal push: at most in a cycle, getting up, standing", {k: said(out, k) for k in PUSH} == PUSH, {k: said(out, k) for k in PUSH})
+good = out
+rc, out, torq, pos = run("hand")
+check("   a hand on it for 3 s changes the highest load, not the normal push", rc == 0 and "/48/" in verdict(out) and all(said(out, k) == PUSH[k] for k in PUSH),
+      ({k: said(out, k) for k in PUSH}, verdict(out)))
+rc, out, torq, pos = run("none", "0.6")
+check("   too few cycles: nothing recorded", rc == 0 and said(out, "MOVE") is None and int(said(good, "CYCLES")) >= 5, (said(out, "MOVE"), said(good, "CYCLES")))
 for kind, why in (("cut", "servo 3 and 5 at 5 V, then silent, then limp"), ("limp", "silent for half a second, back limp"),
                   ("two false reads", "a low read twice in one run")):
     rc, out, torq, pos = run(kind)
@@ -140,7 +161,10 @@ check("   and the odd read is in the log", "one read of 7.0 V, not low again" in
 V2 = {"BODY_V2": "yes"}
 rc, out, torq, pos = run("none", "7", V2)
 check("body v2, cycles and hold: passes", rc == 0 and "0 power cuts" in out and "held 2 min" in verdict(out), verdict(out))
+check("   its normal push: the elbow lies still when it gets up to the lower stand", said(out, "MOVE") == "23/35/30/21/25" and said(out, "UP").split("/")[1:3] == ["35", "2"],
+      {k: said(out, k) for k in PUSH})
 rc, out, torq, pos = run("cut", "7", V2, at=360)
+check("   no normal push of a lamp that failed", said(out, "MOVE") is None, said(out, "MOVE"))
 check("   cut while the lower stand is held: fails", rc == 1 and "change the servo and its cable" in verdict(out) and down(torq, pos), (verdict(out), torq, pos))
 rc, out, torq, pos = run("cut", env={"SERVO_STRESS_FULL": "1,4,5", **V2})
 check("the benchmark ends on it as before", rc == 1 and "power lost" in verdict(out) and "its wire or plug" in verdict(out), verdict(out))

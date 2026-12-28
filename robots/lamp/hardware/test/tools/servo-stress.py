@@ -14,7 +14,7 @@
 # a servo at TEMP_MAX C at rest, confirmed by a median of four clean reads (one
 # read gave lamp-2871's elbow 61 C after 12 min flat at 52 C). And a servo that
 # loses its 12 V for a moment while the others have it (28 Dec: "count as fail,
-# need replace, since they not stable"; servo-stress-cut-test.py). It also stops
+# need replace, since they not stable"; servo-stress-sim-test.py). It also stops
 # when heat can no longer be watched: a servo unread for READ_LOST s, or no
 # clean rest temperature for REST_LOST s. Missed reads, load over LOAD_MAX for
 # LOAD_SECS, goals not reached in MOVE_TIMEOUT s, position jumps of more than
@@ -522,6 +522,32 @@ def power_cut(sid, how):
         fatal[0] = f"servo {sid}: power lost, {how}: " + ("its wire or plug" if FULL or ALL else "change the servo and its cable, then test again")
 
 
+# How hard this lamp normally pushes, in % of all a servo has (kyle-aus, 28 Dec: the arm gets "just enough force to move lamp
+# body"). From the cycles' own moves, so it takes no time: the highest 0.1 s average of the load, in a whole cycle ("move": what it
+# needs at most to move itself) and in the rise from the fold ("up": what a lamp at home can compare its own rises with), and the
+# average while it stands. The middle one of all cycles is recorded, so one push by a hand does not count. On lamp-4b27 (28 Dec)
+# the middle of 160 to 450 moves was the same within 0.2 points from one 25 min block to the next.
+push = {k: {i: [] for i in range(1, 6)} for k in ("move", "up", "stand")}
+pwin, ptop = {i: collections.deque() for i in range(1, 6)}, {k: {i: 0.0 for i in range(1, 6)} for k in ("move", "up")}
+psum = {i: [0.0, 0] for i in range(1, 6)}
+
+
+def push_from(kind):
+    ptop[kind].update({i: 0.0 for i in range(1, 6)})
+    if kind == "up":
+        for w in pwin.values():
+            w.clear()
+
+
+def push_keep(kind):
+    for i, v in ptop[kind].items():
+        push[kind][i].append(v)
+
+
+def push_middle(kind):
+    return "/".join(str(round(sorted(v)[len(v) // 2] / 10)) if v else "-" for v in (push[kind][i] for i in range(1, 6)))
+
+
 felt = {}
 mark, hot_run = {}, {}   # FAST: where a servo last got on, its last temperatures
 
@@ -538,6 +564,13 @@ def sample(sid, dt):
         return None
     gap = now - last_read[sid]; last_read[sid] = now; pos, load, volt, _ = s
     peak_load[sid] = max(peak_load[sid], load); vmin[0] = min(vmin[0], volt)
+    w = pwin[sid]; w.append((now, load)); psum[sid][0] += load; psum[sid][1] += 1
+    while now - w[0][0] > 0.1:
+        w.popleft()
+    if len(w) >= 3:
+        top = sum(v for _, v in w) / len(w)
+        for k in ptop:
+            ptop[k][sid] = max(ptop[k][sid], top)
     vnow[0] = volt; vwin[0] = min(vwin[0], volt)
     supply[sid] = (volt, now)
     if volt < CUT_VOLT and any(v > CUT_REST and now - at < 0.2 for v, at in supply.values()):
@@ -889,6 +922,23 @@ def all_at_once(secs):
                 fatal[0] = f"servo {sid}: stopped at {last_pos.get(sid)} on its way to {to[sid]} with all five moving"
 
 
+def stand_up(pose, first=True):
+    """To this pose, all joints at once, and still for HOLD s; its push is kept when it came from the fold (first)."""
+    push_from("up")
+    for sid in FOLD:
+        goal(sid, pose[sid])
+    there = watch(pose, MOVE_TIMEOUT)
+    if there and first:
+        push_keep("up")
+    hold(pose, HOLD / 4)   # it settles
+    psum.update({i: [0.0, 0] for i in range(1, 6)})
+    hold(pose, HOLD * 3 / 4)
+    if there and first and not fatal[0]:
+        for i, (total, n) in psum.items():
+            if n:
+                push["stand"][i].append(total / n)
+
+
 t0 = time.time(); cycles = 0
 for sid in FOLD:
     goal(sid, FOLD[sid], 300)
@@ -908,6 +958,7 @@ if ALL:
     say(f"all five at once: speed {ALL_SPEED} counts a second, acceleration {ALL_ACCEL}")
     record(ALL=f"all five at once, speed {ALL_SPEED}, acceleration {ALL_ACCEL}" + ("" if len(ALL_ARM) > 2 else ", no higher than the high stand") + (f", servo {', '.join(map(str, sorted(ALL_STILL)))} held still" if ALL_STILL else ""))
 while not fatal[0] and time.time() - t0 < MOVE_MIN * 60:
+    push_from("move")
     if ALL:
         low = V2_STANDS[0]
         for pose, name in ((low, "lower"), (None, "all"), (low, "lower")):
@@ -925,14 +976,10 @@ while not fatal[0] and time.time() - t0 < MOVE_MIN * 60:
             if fatal[0]:
                 break
             phase[0] = "lower" if pose is V2_STANDS[0] else "high"
-            for sid in FOLD:
-                goal(sid, pose[sid])
-            watch(pose, MOVE_TIMEOUT); hold(pose, HOLD)
+            stand_up(pose, first=pose is V2_STANDS[0])
             swing(pose)
     else:
-        for sid in FOLD:
-            goal(sid, STAND[sid])
-        watch(STAND, MOVE_TIMEOUT); hold(STAND, HOLD)
+        stand_up(STAND)
         swing(STAND)
     if fatal[0]:   # nothing more is sent: fold_and_release brings the arm down (24 Dec: the shoulder folded without its elbow)
         break
@@ -945,6 +992,8 @@ while not fatal[0] and time.time() - t0 < MOVE_MIN * 60:
     elif not fatal[0] and any(time.time() - last_temp[sid] >= REST_LOST for sid in range(1, 6)):
         fatal[0] = f"arm not folded for {REST_LOST / 60:g} min: no clean temperature"
     cycles += 1; cyc[0] = cycles
+    if folded and not fatal[0]:
+        push_keep("move")
     if cycles % 5 == 0:  # about a minute
         say(f"cycle {cycles} at {int((time.time() - t0) / 60)} min: peak load {peak_load} "
             f"peak temp {peak_temp} min supply {vmin[0]} V; {events}; SoC {soc_temp()} C CPU {soak.state}; "
@@ -1016,6 +1065,8 @@ summary = (f"{cycles} cycles in {mins} min" + (f" ({MOVE_MIN:g} min cycling, the
            + ", ".join(f"{v} {k}" for k, v in events.items()))
 say(f"RESULT: {'FAIL ' + reason if reason else 'PASS'}; {summary}")
 record(**{"": f"{'FAIL ' + reason if reason else 'PASS'}; {summary} (asked {MINUTES:g} min)"})
+if not ALL and len(push["move"][2]) >= 5 and not reason:   # fewer say nothing, and a lamp that failed is not how one normally pushes
+    record(PUSH_MOVE=push_middle("move"), PUSH_UP=push_middle("up"), PUSH_STAND=push_middle("stand"), PUSH_CYCLES=len(push["move"][2]))
 record(CPU=soak.summary() if CPU_ON else "off (SERVO_STRESS_CPU=0)")
 cpu = soak.verdict() if CPU_ON else "NOT RUN (SERVO_STRESS_CPU=0)"
 record(CPU_RESULT=cpu)
