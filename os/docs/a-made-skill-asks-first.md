@@ -1,8 +1,8 @@
-# 0.538
+# A skill made by voice that sends something
 
-**A skill made by voice that sends something asks for the yes as it is made** (designed, not built; #13038, 28 Dec 2026). It adds no rule: the model says whether it was a yes.
+**A skill made by voice that sends something asks for the yes as it is made** (designed, not built, and without a contract number until it is; #13038, 28 Dec 2026). It adds no rule: the model says whether it was a yes.
 
-**Why.** `make_skill` ([0.298](0.298.md)) makes one page. `pai-skills` writes the manifest around it, `page = true` and at most a time: no account, and nothing to send. So a skill that is to mail somebody every weekday at six is made and told as "now on". At six its work is refused, `not_in_skill`; with the account named it would still be `not_the_owner`, as nobody asked for it in a line. The write that is fixed word for word in a skill's file (`pai_services::skill_writes`) belongs to a `skill.toml` with one `write` step, which `make_skill` never makes. Until this is built `make_skill` tells the model that such a skill can't reach an account.
+**Why.** `make_skill` ([0.298](contract/0.298.md)) makes one page. `pai-skills` writes the manifest around it, `page = true` and at most a time: no account, and nothing to send. So a skill that is to mail somebody every weekday at six is made and told as "now on". At six its work is refused, `not_in_skill`; with the account named it would still be `not_the_owner`, as nobody asked for it in a line. The write that is fixed word for word in a skill's file (`pai_services::skill_writes`) belongs to a `skill.toml` with one `write` step, which `make_skill` never makes. Until this is built `make_skill` tells the model that such a skill can't reach an account.
 
 **From the wish to the yes**
 
@@ -12,9 +12,9 @@
 | `pai-skills-manage@` to the skill's folder | the line is checked as it stands (`skill_writes::check`); the skill has that one step, its account and a package record. The folder is root's: `pai-skills` can't write it |
 | `pai-tasks` to `pai-mind` | the end of the making says that there is something to agree to, and for which skill. No content |
 | `pai-skills` to `pai-mind`, private | `{skill}` gives `{writes, sha256, when}`, read out of the skill as it lies on the lamp, for `pai-mind` alone |
-| `pai-services` to `pai-mind`, private, `pai-mind.service` its one asker | in two steps, as `services/change` has them ([0.328](0.328.md)). `{skill, writes, sha256}` changes nothing and says what a yes would do: to whom each write goes, from which account, and whether anyone can see it. The same with `agreed`, that answer, approves it, if it is still that to the letter |
+| `pai-services` to `pai-mind`, private, `pai-mind.service` its one asker | in two steps, as `services/change` has them ([0.328](contract/0.328.md)). `{skill, writes, sha256}` changes nothing and says what a yes would do: to whom each write goes, from which account, and whether anyone can see it. The same with `agreed`, that answer, approves it, if it is still that to the letter |
 
-**The question** is one of those that wait for an answer (`mind/src/asked_first.rs`, [0.320](0.320.md)). It says what is sent, to whom, how often, and that anyone can see it, if so. All of it has to have been told, and each address heard, before a yes counts.
+**The question** is one of those that wait for an answer (`mind/src/asked_first.rs`, [0.320](contract/0.320.md)). It says what is sent, to whom, how often, and that anyone can see it, if so. All of it has to have been told, and each address heard, before a yes counts.
 
 **Who may say it**
 
@@ -25,7 +25,7 @@
 **When it isn't a plain yes**
 
 - **A no, or no answer:** the skill stays on and nothing is approved. Each sending is refused by `pai-services` ("waiting for the owner's yes"), and the lamp says once that the skill is on and sends nothing yet.
-- **A yes to half of it** is none ([0.320](0.320.md)).
+- **A yes to half of it** is none ([0.320](contract/0.320.md)).
 - **Made anew, or its account linked anew:** nothing is approved, and it is asked again.
 - **The account isn't linked:** refused with that reason, which the lamp says.
 - **"Let it send after all", later:** turning on a skill that still waits opens the same question. The answer of `turn_skills` says so (`next`), or the talk would take it for done.
