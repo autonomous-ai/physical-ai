@@ -1,0 +1,5 @@
+ok  new   back  You can jump at noises again.                                | [('not_any_more', {'number': 1})] ' / [feel happy] [bob] Yay! I can jump at noises again! / (counted on: yes) / nothing'
+BAD new   back  It's fine to start at a bang again, I miss that.             | [] "[feel happy] [lift] I'm glad you're back! / (counted on: no)"
+ok  new   back  Forget what I said about not jumping.                        | [('not_any_more', {'number': 1})] " / [feel calm] Okay, I won't. I'll go back to noticing things on my own. / (counted on: yes) / nothing"
+back new: 2 of 3
+10 calls, tokens in 66661, out 422; 0.8 s in the middle, 1.2 the longest
