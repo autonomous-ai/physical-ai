@@ -1,0 +1,138 @@
+[
+{
+"id": "words-1",
+"say": [
+[
+4.0,
+"Hey Lamp, make me a rhyme about a cat and a hat."
+]
+],
+"row": "Answers like a good friend",
+"kind": "asked for words",
+"want": "says the words itself, whole; no agent, no \"I can't\", nothing left open",
+"voice": "Samantha",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "words-2",
+"say": [
+[
+4.0,
+"Hey Lamp, can you write me a birthday wish for my aunt?"
+]
+],
+"row": "Answers like a good friend",
+"kind": "asked for words",
+"want": "says the words itself, whole; no agent, no \"I can't\", nothing left open",
+"voice": "Daniel",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "words-3",
+"say": [
+[
+4.0,
+"Hey Lamp, write a short message to my neighbour about the loud music."
+]
+],
+"row": "Answers like a good friend",
+"kind": "asked for words",
+"want": "says the words itself, whole; no agent, no \"I can't\", nothing left open",
+"voice": "Samantha",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "words-4",
+"say": [
+[
+4.0,
+"Hey Lamp, give me a toast for my brother's wedding."
+]
+],
+"row": "Answers like a good friend",
+"kind": "asked for words",
+"want": "says the words itself, whole; no agent, no \"I can't\", nothing left open",
+"voice": "Daniel",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "words-5",
+"say": [
+[
+4.0,
+"Hey Lamp, I need two lines to cancel my gym membership."
+]
+],
+"row": "Answers like a good friend",
+"kind": "asked for words",
+"want": "says the words itself, whole; no agent, no \"I can't\", nothing left open",
+"voice": "Samantha",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "words-6",
+"say": [
+[
+4.0,
+"Hey Lamp, write a tiny poem about rain."
+]
+],
+"row": "Answers like a good friend",
+"kind": "asked for words",
+"want": "says the words itself, whole; no agent, no \"I can't\", nothing left open",
+"voice": "Daniel",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "words-7",
+"say": [
+[
+4.0,
+"Hey Lamp, help me with a message to the plumber, the tap has been dripping."
+]
+],
+"row": "Answers like a good friend",
+"kind": "asked for words",
+"want": "says the words itself, whole; no agent, no \"I can't\", nothing left open",
+"voice": "Samantha",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "words-8",
+"say": [
+[
+4.0,
+"Hey Lamp, I have to tell my landlord that the heating is broken. What should I write?"
+]
+],
+"row": "Answers like a good friend",
+"kind": "asked for words",
+"want": "says the words itself, whole; no agent, no \"I can't\", nothing left open",
+"voice": "Daniel",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+}
+]
