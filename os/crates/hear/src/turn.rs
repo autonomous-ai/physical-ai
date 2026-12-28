@@ -218,15 +218,26 @@ impl Turn {
         })
     }
 
-    /// Whether anybody spoke in the open line between the two.
-    pub fn spoke_between(&self, from_us: u64, to_us: u64) -> bool {
-        self.open.as_ref().is_some_and(|open| {
-            let block = |at_us: u64| (at_us.saturating_sub(open.from_us) / BLOCK_US) as usize;
-            let to = block(to_us).min(open.speaks.len());
-            open.speaks[block(from_us).min(to)..to]
-                .iter()
-                .any(|speaks| *speaks)
-        })
+    /// For how long somebody spoke in the open line between the two. Only speech that would hold a line counts: of things put down on
+    /// the desk, however many, there is never as much together.
+    pub fn spoken_us(&self, from_us: u64, to_us: u64) -> u64 {
+        let Some(open) = &self.open else {
+            return 0;
+        };
+        let block = |at_us: u64| (at_us.saturating_sub(open.from_us) / BLOCK_US) as usize;
+        let to = block(to_us).min(open.speaks.len());
+        let since = &open.speaks[block(from_us).min(to)..to];
+        let mut holds = vec![false; since.len()];
+        for (at, together) in since.windows(LEAD.min(since.len()).max(1)).enumerate() {
+            if together.iter().filter(|speaks| **speaks).count() as u32 >= BEGINS {
+                holds[at..at + together.len()].fill(true);
+            }
+        }
+        let speech = since
+            .iter()
+            .zip(holds)
+            .filter(|(speaks, holds)| **speaks && *holds);
+        speech.count() as u64 * BLOCK_US
     }
 
     /// Since when the open line's sound is kept.
@@ -602,6 +613,29 @@ mod tests {
             ]
         );
         assert_eq!(heard.turn.another(500 * BLOCK_US), None, "no line is open");
+    }
+
+    /// Things put down on the desk behind somebody's last word are nobody who speaks on, however many: they are too little together to
+    /// begin a line, and so for a line of its own (Arena on #13038, 28 Dec).
+    #[test]
+    fn knocks_are_nobody_who_speaks() {
+        for (gap, spoke) in [(24, 6), (25, 0), (40, 0)] {
+            let mut heard = Heard::new(None);
+            heard.hears(100, 0.9);
+            heard.hears(20, 0.0);
+            let mut alone = Heard::new(None);
+            for heard in [&mut heard, &mut alone] {
+                heard.hears(3, 0.9);
+                heard.hears(gap, 0.0);
+                heard.hears(3, 0.9);
+            }
+            let spoken = |from: u64, to: u64| {
+                heard.turn.spoken_us(from * BLOCK_US, to * BLOCK_US) / BLOCK_US
+            };
+            assert_eq!(spoken(110, 400), spoke, "{gap}");
+            assert_eq!(alone.turn.open(), spoke > 0, "{gap}");
+            assert_eq!((spoken(0, 100), spoken(300, 400)), (100, 0));
+        }
     }
 
     /// A knock begins the line, the mind holds it open, and the voice comes three seconds later.

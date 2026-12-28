@@ -42,6 +42,14 @@ fn track(id: &str, x: f32) -> Track {
     }
 }
 
+/// One face in view, or none, and no word of the world's.
+fn seen(face: Option<&Track>) -> OnTrack {
+    OnTrack {
+        track: face.cloned(),
+        ..OnTrack::default()
+    }
+}
+
 fn owner(scene: &mut Scene, keep: &mut Keep, at: u64) -> Plan {
     owner_as(scene, keep, "f1", at)
 }
@@ -127,46 +135,52 @@ fn a_keep_begun_with_no_face_known_never_goes_on() {
     let mut away = Away::default();
     let (f1, f2) = (track("f1", 0.4), track("f2", 0.4));
     // Held from its first step with no face in view: whose it is not known.
-    assert_eq!(away.step(S, true, None, true, None, Some(0)), Step::Began);
     assert_eq!(
-        away.step(2 * S, false, None, true, Some(&f1), Some(1)),
+        away.step(S, true, None, true, &seen(None), Some(0)),
+        Step::Began
+    );
+    assert_eq!(
+        away.step(2 * S, false, None, true, &seen(Some(&f1)), Some(1)),
         Step::Wiped(Why::OtherFace)
     );
     // Open with f1, kept, reopened with no face in view: not known either.
     assert_eq!(
-        away.step(3 * S, false, None, true, Some(&f1), Some(1)),
+        away.step(3 * S, false, None, true, &seen(Some(&f1)), Some(1)),
         Step::Open
     );
     assert_eq!(
-        away.step(4 * S, true, None, true, None, Some(0)),
+        away.step(4 * S, true, None, true, &seen(None), Some(0)),
         Step::Began
     );
     assert_eq!(
-        away.step(5 * S, false, None, true, None, Some(0)),
+        away.step(5 * S, false, None, true, &seen(None), Some(0)),
         Step::Wiped(Why::OtherFace)
     );
     // A face lost for a step while open keeps whose it is.
     assert_eq!(
-        away.step(6 * S, false, None, true, Some(&f2), Some(1)),
+        away.step(6 * S, false, None, true, &seen(Some(&f2)), Some(1)),
         Step::Open
     );
     assert_eq!(
-        away.step(7 * S, false, None, true, None, Some(0)),
+        away.step(7 * S, false, None, true, &seen(None), Some(0)),
         Step::Open
     );
     assert_eq!(
-        away.step(8 * S, true, None, true, None, Some(0)),
+        away.step(8 * S, true, None, true, &seen(None), Some(0)),
         Step::Began
     );
     assert_eq!(
-        away.step(9 * S, false, None, true, Some(&f2), Some(1)),
+        away.step(9 * S, false, None, true, &seen(Some(&f2)), Some(1)),
         Step::Resumed
     );
     // A timer's keep begun with no face known never carries either.
     let mut timer = Away::timer();
-    assert_eq!(timer.step(S, true, None, true, None, Some(0)), Step::Began);
     assert_eq!(
-        timer.step(2 * S, false, None, true, Some(&f1), Some(1)),
+        timer.step(S, true, None, true, &seen(None), Some(0)),
+        Step::Began
+    );
+    assert_eq!(
+        timer.step(2 * S, false, None, true, &seen(Some(&f1)), Some(1)),
         Step::Wiped(Why::OtherFace)
     );
     assert_eq!(timer.detail(), Some("no face known when it was kept"));
@@ -287,22 +301,28 @@ fn standing_up_or_a_forget_wipes_at_once() {
 #[test]
 fn nothing_to_keep_is_as_before() {
     let mut away = Away::default();
-    assert_eq!(away.step(0, true, None, false, None, None), Step::Open);
     assert_eq!(
-        away.step(0, true, Some(Hard::Asleep), false, None, None),
+        away.step(0, true, None, false, &seen(None), None),
         Step::Open
     );
-    assert_eq!(away.step(S, true, None, true, None, None), Step::Began);
     assert_eq!(
-        away.step(S + KEEP_US - 1, true, None, true, None, None),
+        away.step(0, true, Some(Hard::Asleep), false, &seen(None), None),
+        Step::Open
+    );
+    assert_eq!(
+        away.step(S, true, None, true, &seen(None), None),
+        Step::Began
+    );
+    assert_eq!(
+        away.step(S + KEEP_US - 1, true, None, true, &seen(None), None),
         Step::Kept
     );
     assert_eq!(
-        away.step(S + KEEP_US, true, None, true, None, None),
+        away.step(S + KEEP_US, true, None, true, &seen(None), None),
         Step::Wiped(Why::Expired)
     );
     assert_eq!(
-        away.step(S + KEEP_US, true, None, false, None, None),
+        away.step(S + KEEP_US, true, None, false, &seen(None), None),
         Step::Open
     );
 }
@@ -590,21 +610,21 @@ fn a_keep_about_a_person_never_carries_onto_a_new_id() {
     let mut timer = Away::timer();
     for away in [&mut person, &mut timer] {
         assert_eq!(
-            away.step(S, false, None, true, Some(&f1), Some(1)),
+            away.step(S, false, None, true, &seen(Some(&f1)), Some(1)),
             Step::Open
         );
         assert_eq!(
-            away.step(2 * S, true, None, true, None, Some(0)),
+            away.step(2 * S, true, None, true, &seen(None), Some(0)),
             Step::Began
         );
     }
     assert_eq!(
-        person.step(4 * S, false, None, true, Some(&f3), Some(1)),
+        person.step(4 * S, false, None, true, &seen(Some(&f3)), Some(1)),
         Step::Wiped(Why::OtherFace)
     );
     assert_eq!(person.detail(), None);
     assert_eq!(
-        timer.step(4 * S, false, None, true, Some(&f3), Some(1)),
+        timer.step(4 * S, false, None, true, &seen(Some(&f3)), Some(1)),
         Step::Carried
     );
     // Both of the keep's kinds are timers.
@@ -667,4 +687,97 @@ fn seat_desk_time_goes_on_across_a_carry() {
     assert_eq!(desk_s(&seat, 66 * S), 60, "kept across the carry");
     seat.sitting_mut().unwrap().saw_more(&desk, 121 * S);
     assert_eq!(desk_s(&seat, 121 * S), 120, "and it runs on");
+}
+
+/// Whoever sits there looks down for three seconds, leans aside, and has another passing id then, and somebody beside them: by the world's number
+/// it is them, so all goes on. It wipes for another number, in the very same place too.
+#[test]
+fn whose_it_is_goes_by_the_worlds_number_for_them() {
+    let back = [("f2", 0.7), ("f3", 0.1)];
+    for (faces, whose, does) in [
+        (&back[..1], &[("f2", "a")][..], Step::Resumed),
+        (&back[..], &[("f2", "a"), ("f3", "b")], Step::Resumed),
+        (&back[1..], &[("f3", "b")], Step::Wiped(Why::OtherFace)),
+        (&[("f3", 0.4)], &[("f3", "b")], Step::Wiped(Why::OtherFace)),
+        // The world has no number for one of them yet.
+        (&back[..], &[("f3", "b")], Step::Kept),
+    ] {
+        let mut scene = Scene::owner_at(0);
+        let mut keep = Keep::default();
+        scene.numbers(&[("f1", "a")], S);
+        owner(&mut scene, &mut keep, S);
+        scene.faces(&[], 2 * S);
+        scene.numbers(&[], 2 * S);
+        plan(&mut scene, &mut keep, 2 * S, false, false);
+        scene.faces(faces, 5 * S);
+        scene.numbers(whose, 5 * S);
+        let now = plan(&mut scene, &mut keep, 5 * S, false, false);
+        assert_eq!(
+            (now.posture, now.sitting),
+            (does, does),
+            "{faces:?} {whose:?}"
+        );
+    }
+}
+
+/// A face is in view a moment before the world has a number for it: nothing is wiped or said until it has. Is the world silent, the
+/// passing id is all there is, as before.
+#[test]
+fn the_worlds_word_for_a_new_face_is_waited_for() {
+    for (says, does) in [
+        (Some("a"), Step::Resumed),
+        (Some("b"), Step::Wiped(Why::OtherFace)),
+        (None, Step::Wiped(Why::OtherFace)),
+    ] {
+        let mut scene = Scene::owner_at(0);
+        let mut keep = Keep::default();
+        scene.numbers(&[("f1", "a")], S);
+        owner(&mut scene, &mut keep, S);
+        scene.faces(&[], 2 * S);
+        plan(&mut scene, &mut keep, 2 * S, false, false);
+        scene.faces(&[("f2", 0.7)], 10 * S);
+        if let Some(number) = says {
+            scene.numbers(&[], 10 * S);
+            let waits = plan(&mut scene, &mut keep, 10 * S, false, false);
+            assert!(waits.sitting.holds() && waits.posture.holds());
+            scene.numbers(&[("f2", number)], 11 * S);
+        }
+        scene.faces(&[("f2", 0.7)], 11 * S);
+        let now = plan(&mut scene, &mut keep, 11 * S, false, false);
+        assert_eq!(now.sitting, does, "{says:?}");
+    }
+}
+
+/// Somebody leaves at 2 s and another sits down at 5 s, whom the world takes for the first by the time alone. At 11 s it knows better:
+/// all begins anew, alone or beside somebody, whether they are new or were there earlier that day (World on #13038, 28 Dec). Whoever
+/// had their own number and is known again after that goes on.
+#[test]
+fn a_number_the_world_takes_back_was_somebody_else() {
+    let sat = [("f2", 0.7), ("f3", 0.1)];
+    for (faces, says, does) in [
+        (&sat[..1], "f2", Step::Wiped(Why::OtherFace)),
+        (&sat[..], "f2", Step::Wiped(Why::OtherFace)),
+        (&sat[..1], "earlier", Step::Wiped(Why::OtherFace)),
+        (&sat[..], "earlier", Step::Wiped(Why::OtherFace)),
+        (&sat[..1], "a", Step::Open),
+    ] {
+        let mut scene = Scene::owner_at(0);
+        let mut keep = Keep::default();
+        scene.numbers(&[("f1", "a")], S);
+        owner(&mut scene, &mut keep, S);
+        scene.faces(&[], 2 * S);
+        plan(&mut scene, &mut keep, 2 * S, false, false);
+        let mut step = |at: u64, number: &str| {
+            scene.faces(faces, at);
+            scene.numbers(&[("f2", number), ("f3", "b")], at);
+            plan(&mut scene, &mut keep, at, false, false).sitting
+        };
+        assert_eq!(step(5 * S, "a"), Step::Resumed);
+        assert_eq!(step(6 * S, "a"), Step::Open);
+        assert_eq!(step(11 * S, says), does, "{faces:?} {says}");
+        assert_eq!(step(12 * S, says), Step::Open);
+        if says == "f2" {
+            assert_eq!(step(20 * S, "earlier"), Step::Open, "known again");
+        }
+    }
 }

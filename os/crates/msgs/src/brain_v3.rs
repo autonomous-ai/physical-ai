@@ -1025,6 +1025,11 @@ pub struct HearingWord {
     /// It couldn't be read: what the word was isn't known.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub words_unknown: bool,
+    /// By the quicker reader, and the better one's follows: told only where it has words. From this one only a stop or a "wait" is
+    /// taken, so that whoever says "stop" isn't talked over for as long as the better reading takes. Whatever else it says, the one that
+    /// follows decides.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub first: bool,
 }
 
 impl HearingWord {
@@ -1044,6 +1049,9 @@ impl HearingWord {
         if self.words.is_some() && self.words_unknown {
             return invalid("words that are there are known".into());
         }
+        if self.first && self.words.is_none() {
+            return invalid("a first reading is told for its words".into());
+        }
         if (self.words.as_ref())
             .is_some_and(|words| words.trim().is_empty() || words.len() > HearingLine::WORDS_MOST)
         {
@@ -1051,6 +1059,26 @@ impl HearingWord {
         }
         Ok(())
     }
+}
+
+/// What a sleeping lamp heard before its ears opened at something like its name (private service `hearing/its_name`, contract 0.543):
+/// `pai-name` attaches it from [`crate::NameHeard::BEFORE_US`] before the name's first sign on (16 kHz, one channel, S16LE). Taken only
+/// while [`crate::GateSenses::LIKE_ITS_NAME`] stands, as the beginning of what the ears hear, which the room's own reader, a server, is given. Kept nowhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HearingItsName {
+    /// Which hearing, as [`crate::NameHeard::hearing`] names it.
+    pub hearing: u64,
+    /// When the last of it was heard, on the clock of `mic2/audio`'s own stamps.
+    pub until_us: u64,
+}
+
+impl HearingItsName {
+    pub const SERVICE: &str = "hearing/its_name";
+    pub const TYPE: &str = "pai_msgs/HearingItsName";
+    /// `pai-name` alone has a sleeping lamp's sound.
+    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-name.service", "pai")];
+    /// `pai-hear`: the only server it is given to.
+    pub const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-hear.service", "pai")];
 }
 
 /// Why a line was taken as said to the lamp.
@@ -1664,7 +1692,7 @@ pub struct CallPause {
     pub finished: Finished,
     /// Of a line told with [`HearingLine::since_name`]: which of its `words` whoever called the lamp said, from the first of
     /// them up to, not with, the second number. Only with a `yes`: they have finished. Where that is up to the last word, `pai-hear` cuts
-    /// them out once somebody goes on in whose sound its reader found no word, and not when more words come.
+    /// them out once somebody goes on of whom its reader hears no word, and not when more words come.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theirs: Option<(u16, u16)>,
     /// Whether the line's words so far were said to somebody else, or by a radio (contract 0.389): said as that becomes

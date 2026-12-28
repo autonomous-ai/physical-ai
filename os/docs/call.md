@@ -201,7 +201,7 @@ by a model, with the words as backup, and `pai-call` decides.
   didn't sound like a stop, `stop` is no answer.
   "Hey Lamp" itself sets the stop model off (4 of
   8 calls on a test lamp on 24 December), so a stop word heard up
-  to 0.5 s before the name's start is the name itself: it is said to be none
+  to 0.5 s before the name's start is the name itself, whatever the first quick reading of its sound says: it is said to be none
   as soon as the name is heard, before the words. One heard after that start is
   a stop, as in a quick "Hey Lamp, stop". As a line with a stop word heard
   in it ends, the journal says how many words it came with and whether the
@@ -247,7 +247,8 @@ From the line's start to its verdict:
 - **A near hearing and the words**: with the line's words, which the voice
   waits for before it answers any line, so it costs an answer no time.
 - **`for_me`**: the words, then the model's one word, plus at most 10 ms. Each answer's time is
-  in the journal ("asked, 310 ms"). Not measured on a lamp yet.
+  in the journal ("asked, 310 ms"). A word its question allows is the answer as soon as it is written. Until 29 Dec the end
+  of the answer's stream was waited for too: 78 ms in the middle at a pause, of 450 lines for the lamp (28 Dec).
 - **A stop or a pause whose word is named**: as soon as `stop/heard` is read, plus at most 10 ms: 11
   to 24 ms from the hearing to the verdict on a Mac. By the words, as
   soon as the final `hearing/line` is.

@@ -6743,7 +6743,7 @@ Topics no group above takes.
 | [`hearing/heard`](#topic-hearing-heard) | `pai_msgs/HearingHeard` | latest | at least every 100 ms; each good for 1 s | not seen on the lamp read | Up to which moment `pai-hear` has decided about what it hears (0.338): `until_us`, on `mic2/audio`'s clock, and `line` (`id`, `start_us`), the open one, if one is. |
 | [`hearing/line`](#topic-hearing-line) | `pai_msgs/HearingLine` | event | as it happens | not seen on the lamp read | A heard line, every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `face` (t… |
 | [`hearing/turn`](#topic-hearing-turn) | `pai_msgs/HearingTurn` | latest | each good for 500 ms | not seen on the lamp read | Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`, and `goes_on`: a voice that was speaking before somebody asked and speaks on, a radio say), `since_us`, and `re`… |
-| [`hearing/word`](#topic-hearing-word) | `pai_msgs/HearingWord` | event | as it happens | not seen on the lamp read | What stands in the sound a stop word was heard in (0.356): `word_us`, `from_us`, `until_us`, `words`, `words_unknown`. |
+| [`hearing/word`](#topic-hearing-word) | `pai_msgs/HearingWord` | event | as it happens | not seen on the lamp read | What stands in the sound a stop word was heard in (0.356): `word_us`, `from_us`, `until_us`, `words`, `words_unknown`, and `first` where the better reading follows. |
 | [`mind/decision`](#topic-mind-decision) | `pai_msgs/MindDecision` | event | as it happens | not seen on the lamp read | What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`… |
 | [`mind/hear/reply`](#topic-mind-hear-reply) | `pai_msgs/MindHearReply` | event | as it happens | not seen on the lamp read | `accepted`, or not with `why` |
 | [`mind/hear/request`](#topic-mind-hear-request) | `pai_msgs/MindHearRequest` | event | as it happens | not seen on the lamp read | The ask `mind/hear` (stem `pai_msgs/MindHear`), from `pai-voice` to `pai-mind`: a note the lamp or one of its programs wrote for the talker to word, on no `hearing/line` as nobody said it: `line` (… |
@@ -7790,7 +7790,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/HearingWord` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-What stands in the sound a stop word was heard in (0.356): `word_us`, `from_us`, `until_us`, `words`, `words_unknown`. For `pai-mind`, to settle that word; no line, and it never leaves the lamp
+What stands in the sound a stop word was heard in (0.356): `word_us`, `from_us`, `until_us`, `words`, `words_unknown`, and `first` where the better reading follows. For `pai-mind`, to settle that word; no line, and it never leaves the lamp
 
 Fields of `HearingWord` (`crates/msgs/src/brain_v3.rs`):
 
@@ -7801,6 +7801,7 @@ Fields of `HearingWord` (`crates/msgs/src/brain_v3.rs`):
 | `until_us` | integer | µs | — |
 | `words` | string (may be absent) | — | Absent when there were none in it. |
 | `words_unknown` | boolean (may be absent) | — | It couldn't be read: what the word was isn't known. |
+| `first` | boolean (may be absent) | — | By the quicker reader, and the better one's follows: told only where it has words. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7810,7 +7811,8 @@ Example values (made up from the type, not from a lamp):
   "from_us": 1,
   "until_us": 1,
   "words": "example",
-  "words_unknown": true
+  "words_unknown": true,
+  "first": true
 }
 ```
 

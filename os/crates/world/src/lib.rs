@@ -203,9 +203,15 @@ impl World {
         self.faces = Some((at_us, count(faces.faces.len()), count(facing)));
         // The eyes' own bar for a face near the lamp.
         let near = |face: &pai_msgs::Face| face.ymax - face.ymin >= pai_msgs::SOMEONE_TALL;
-        if !self.came_to_it && faces.faces.iter().any(near) {
-            self.came_to_it = true;
-            self.who_is_here(at_us);
+        if faces.faces.iter().any(near) {
+            // They are here by themselves, whatever becomes of a line that had said so before.
+            if let Some((.., here)) = &mut self.heard_by {
+                *here = None;
+            }
+            if !self.came_to_it {
+                self.came_to_it = true;
+                self.who_is_here(at_us);
+            }
         }
         (self.same_body).looked(at_us, self.signals.moved_us(at_us));
         self.grown.faces(faces, at_us, &self.same_body);
@@ -298,7 +304,18 @@ impl World {
         if verdict.to_the_lamp() != Some(false) {
             return;
         }
-        self.to_it.retain(|(line, _)| *line != verdict.line);
+        let judged = self
+            .to_it
+            .iter()
+            .position(|(line, _)| *line == verdict.line);
+        let judged_us = judged
+            .and_then(|at| self.to_it.remove(at))
+            .map(|(_, at)| at);
+        // The first since then that was for the lamp and still is.
+        let later = (self.to_it.iter())
+            .map(|(_, at)| *at)
+            .filter(|at| Some(*at) > judged_us);
+        let later_us = judged_us.and(later.min());
         // Nobody has been heard or felt since: whoever was there before it is.
         let sign = self.heard_by.take_if(|(line, ..)| *line == verdict.line);
         if let Some((_, unseen, here)) = sign {
@@ -321,6 +338,9 @@ impl World {
         }
         let over = verdict.over.contains(&OverWhat::Words);
         self.talk.for_somebody_else(at_us, over);
+        if let Some(later_us) = later_us {
+            self.talk.for_the_lamp(later_us);
+        }
     }
 
     /// Its pads feel a hand. With somebody in view it is taken for theirs, and they are the eyes' to

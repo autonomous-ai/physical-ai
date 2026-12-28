@@ -17,8 +17,8 @@ use tokio::task::JoinSet;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Followed {
     pub words: Vec<Word>,
-    /// Behind them the reader has listened to this and is through with it, and there was no word in it for that reader.
-    pub unread: Option<(f64, f64)>,
+    /// So far the reader has listened: what is said behind the words until then is speech it makes nothing of.
+    pub listened: f64,
 }
 
 /// Let go of, it ends.
@@ -31,6 +31,8 @@ pub struct SinceName {
     /// The words before that, once they are read, and how many of them the live reading hasn't as well.
     before: Vec<Word>,
     only_before: usize,
+    /// Where the two meet was known beforehand, so the live reading needn't wait for the other.
+    met: bool,
     earlier: JoinSet<Option<Vec<Word>>>,
 }
 
@@ -46,13 +48,24 @@ impl SinceName {
             words: Words::default(),
             before: Vec::new(),
             only_before: 0,
+            met: true,
             earlier: JoinSet::new(),
         }
     }
 
-    /// The same of a line whose `sound` so far has been said already: `whole` reads that.
-    pub fn beside(service: Service, whole: Whole, sound: Vec<i16>) -> Self {
+    /// The same of a line whose `sound` so far has been said already: `whole` reads that. When it is asked as the name is said, `call` is
+    /// where that began, in samples. The recording ends there and the live reading begins there, both at once: the call is heard in one
+    /// piece, and only somebody else's word can be cut. At the sound's end it was cut in the middle of "Lamp", and the live reader had
+    /// "Hey, set a timer" (4 of 9 rooms with the real ones, hear-m2 on #13038, 28 Dec).
+    pub fn beside(
+        service: Service,
+        whole: Whole,
+        mut sound: Vec<i16>,
+        call: Option<usize>,
+    ) -> Self {
+        sound.truncate(call.unwrap_or(sound.len()));
         let mut since_name = Self::new(service, sound.len());
+        since_name.met = call.is_some();
         if !sound.is_empty() {
             since_name.earlier.spawn(async move {
                 let (words, each) = whole.heard(&sound).await.ok()?;
@@ -72,42 +85,56 @@ impl SinceName {
         }
     }
 
-    /// All words so far, as soon as there are more or there were none in what came: in seconds of the line's `sound`. None when
-    /// they are heard no longer.
+    /// All words so far, as soon as the reader has got further: in seconds of the line's `sound`. None when they are heard no longer.
     pub async fn said(&mut self, sound: &[i16]) -> Option<Followed> {
         loop {
-            // Whose words the later ones are is only known beside the earlier.
-            if let Some(before) = self.earlier.join_next().await {
-                self.before = before.ok()??;
-                (self.from, self.only_before) = meets(&self.before, self.from);
-                if self.before.is_empty() {
-                    continue;
+            tokio::select! {
+                Some(before) = self.earlier.join_next() => {
+                    self.before = before.ok()??;
+                    self.only_before = self.before.len();
+                    let listened = self.from as f64 / 16_000.0;
+                    if !self.met {
+                        (self.from, self.only_before) = meets(&self.before, self.from);
+                        self.met = true;
+                    }
+                    if self.words.each().is_empty() && !self.before.is_empty() {
+                        return Some(Followed {
+                            words: self.before.clone(),
+                            listened,
+                        });
+                    }
                 }
-                return Some(Followed {
-                    words: self.before.clone(),
-                    unread: None,
-                });
+                more = heard_live(
+                    &mut self.live,
+                    &mut self.opening,
+                    &mut self.words,
+                    sound.get(self.from..).unwrap_or_default(),
+                ), if self.met => {
+                    if !more? {
+                        continue;
+                    }
+                }
             }
-            let sound = sound.get(self.from..).unwrap_or_default();
-            if !heard_live(&mut self.live, &mut self.opening, &mut self.words, sound).await? {
+            // Whose words the later ones are is only known beside the earlier.
+            if !self.earlier.is_empty() {
                 continue;
             }
-            let unread = self.words.unread();
-            if !self.words.each().is_empty() || unread.is_some() {
+            if !(self.words.each().is_empty() && self.before.is_empty()) {
                 let began = self.from as f64 / 16_000.0;
                 let live = self.words.each().iter().map(|word| Word {
                     word: word.word.clone(),
                     from: began + word.from,
                     to: began + word.to,
                 });
-                let before = self.before[..self.only_before].iter().cloned();
-                let words: Vec<Word> = before.chain(live).collect();
-                if words.is_empty() {
-                    continue;
-                }
+                // The last word of the recording stands until the live reader has it too, from its beginning on.
+                let only_before = match self.words.each() {
+                    [] => self.before.len(),
+                    _ => self.only_before,
+                };
+                let before = self.before[..only_before].iter().cloned();
                 return Some(Followed {
-                    words,
-                    unread: unread.map(|(from, to)| (began + from, began + to)),
+                    words: before.chain(live).collect(),
+                    listened: began + self.words.listened(),
                 });
             }
         }
@@ -190,6 +217,7 @@ mod tests {
             words: Words::default(),
             before: Vec::new(),
             only_before: 0,
+            met: true,
             earlier: JoinSet::new(),
         };
         reader.hears(&[9; crate::turn::BLOCK]);
@@ -265,6 +293,7 @@ mod tests {
             service(format!("ws://{live_at}/listen")),
             whole,
             sound.clone(),
+            None,
         );
         // They speak on meanwhile.
         sound.extend(vec![1; HALF_A_SECOND]);
@@ -343,5 +372,38 @@ mod tests {
             assert_eq!(only, only_before, "{what}");
         }
         assert_eq!(meets(&[], 0), (0, 0));
+    }
+
+    /// Called at 28.7 s of half a minute: the recording ends there, whoever reads it, and the live reader begins there, without
+    /// waiting for it.
+    #[tokio::test]
+    async fn a_call_just_now_is_heard_in_one_piece() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = listener.local_addr().unwrap();
+        let sent = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let (mut got, mut some) = (Vec::new(), vec![0; 1 << 16]);
+            loop {
+                let head = got.windows(4).position(|four| four == b"\r\n\r\n");
+                let text = String::from_utf8_lossy(&got[..head.unwrap_or(0)]).into_owned();
+                let long = text.split("content-length: ").nth(1);
+                let long = long.and_then(|rest| rest.lines().next()?.parse::<usize>().ok());
+                if let Some((head, long)) = head.zip(long)
+                    && got.len() >= head + 4 + long
+                {
+                    return long;
+                }
+                let more = socket.read(&mut some).await.unwrap();
+                got.extend_from_slice(&some[..more]);
+            }
+        });
+        let whole = Whole::new(&service(format!("http://{at}/listen"))).unwrap();
+        let (sound, call) = (vec![1; 60 * HALF_A_SECOND], 28.7 * 16_000.0);
+        let live = service("ws://127.0.0.1:9/listen".into());
+        let reader = SinceName::beside(live, whole, sound, Some(call as usize));
+        assert_eq!((reader.from, reader.met), (call as usize, true));
+        // Two bytes a sample, and what a WAV file says of itself.
+        let seconds = (sent.await.unwrap() - 44) as f64 / 32_000.0;
+        assert!((seconds - 28.7).abs() < 0.001, "{seconds}");
     }
 }

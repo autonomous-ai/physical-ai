@@ -738,6 +738,8 @@ pub struct Fresh {
     /// What its second look found new in a place, and when that picture was taken
     /// ([`crate::describe::New`]): told while there is room, never a change and no news from the room.
     pub looked: Vec<(u64, String)>,
+    /// Something is new that it may want to do something about ([`crate::weigh::is_new`]), beside what it looked up or saw.
+    pub new: bool,
     /// The talks of its own that weren't said as others were talking, by their asks ([`Stream::kept_for_room`]).
     pub no_room: Vec<String>,
     /// Somebody turned to the lamp, as the world tells it (`facing`): a turn that held, not a face that
@@ -1715,6 +1717,8 @@ async fn whole(model: Arc<dyn Model>, ask: Ask) -> Result<String, String> {
 }
 
 struct Running {
+    /// What was new as it began, where it is asked what it wants to do.
+    asked_of: Option<u64>,
     seen: crate::handover::Seen,
     /// The actual playback this step was told of, if any.
     rang_us: Option<u64>,
@@ -1884,6 +1888,11 @@ pub struct Stream {
     pending: bool,
     /// While nobody is with it.
     own_time: Option<OwnTime>,
+    /// Whether it is asked what it wants to do ([`Stream::is_asked`]).
+    weigh: crate::weigh::Weigh,
+    /// The routines due that it has been told of.
+    due_before: Vec<String>,
+    deeds: crate::weigh::Deeds,
     /// It has looked at the world once.
     looked: bool,
     /// Nobody was with it as its last step began. Whoever speaks from behind is somebody there from their first word on, so
@@ -1974,6 +1983,10 @@ pub struct Stream {
     fitting: Option<Asking>,
     /// Who of those in view has come to the lamp ([`Self::sees_who_came`]): the name of their visit, and each id their face has had.
     came: Vec<String>,
+    /// Each of their visits in this stay, and who they are once that is known. They are in it also while no picture shows them: somebody
+    /// was gone and back within three seconds again and again in an afternoon in an office, and each time was asked anew. That they
+    /// have left is an event of its own.
+    stay: std::collections::BTreeMap<String, Option<String>>,
     /// What a face did that hasn't, when it came in and as it was told: it is told, and is no news to the skill question.
     across: Vec<(u64, String)>,
     /// The facts it was last asked with, and how many times it was asked.
@@ -2191,6 +2204,13 @@ impl Stream {
             model_answered_us: None,
             pending: false,
             own_time: None,
+            weigh: {
+                let mut weigh = crate::weigh::Weigh::default();
+                weigh.comes();
+                weigh
+            },
+            due_before: Vec::new(),
+            deeds: crate::weigh::Deeds::default(),
             looked: false,
             alone: false,
             stirred: false,
@@ -2215,6 +2235,7 @@ impl Stream {
             asked_skill: std::collections::HashMap::new(),
             fitting: None,
             came: Vec::new(),
+            stay: std::collections::BTreeMap::new(),
             across: Vec::new(),
             fitted: (None, 0),
             had: (None, Vec::new()),
@@ -3527,6 +3548,11 @@ impl Stream {
         let now = view.now.clone().without_the_touch(&view.world);
         text.push_str(&now.words_with_gate(now_us, !view.closed));
         text.push_str(&self.whose_time(view, now_us));
+        if !self.is_asked(view, now_us) {
+            text.push_str(crate::weigh::WEIGHED);
+        } else if self.own_time.is_some() && self.weigh.is_due() {
+            text.push_str(crate::weigh::NEW);
+        }
         text.push_str(&pai_mind::now::hand_told(&view.world, now_us));
         text.push_str(&self.under_way(view, now_us));
         text.push_str(&in_need(view, now_us));
@@ -3925,12 +3951,6 @@ impl Stream {
             .is_some_and(|light| light.light.on && light.whose != pai_msgs::LightOwner::Skill);
         let nobody = view.now.unseen.is_some();
         let now_us = if nobody && !burns { 0 } else { minute };
-        // By their visit, which stays the same as a face is lost and found under another number.
-        let mut people: Vec<_> = (view.world["people"].as_array().into_iter().flatten())
-            .filter(|one| self.has_come(visit_of(one)))
-            .map(|one| (visit_of(one), one["person"].as_str()))
-            .collect();
-        people.sort_unstable();
         let desk = view.now.desk.map(|mut desk| {
             desk.posture = None;
             if let Some(work) = desk.seen_more.as_mut().and_then(|more| more.work.as_mut()) {
@@ -3973,7 +3993,8 @@ impl Stream {
             ..view.now.clone()
         };
         format!(
-            "{people:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
+            "{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
+            self.stay,
             self.met.1,
             self.looked_up,
             nobody.then_some(now_us),
@@ -4100,11 +4121,16 @@ impl Stream {
         // The stay is over: whoever comes now has to come anew.
         if view.world["here"]["someone"] == false {
             self.came.clear();
+            self.stay.clear();
         }
         for one in view.world["people"].as_array().into_iter().flatten() {
             let visit = visit_of(one);
             if one["near"] == false && !one["person"].is_string() && !self.has_come(visit) {
                 continue;
+            }
+            let who = self.stay.entry(visit.to_owned()).or_default();
+            if let Some(person) = one["person"].as_str() {
+                *who = Some(person.to_owned());
             }
             let ids = one["ids"].as_array().into_iter().flatten();
             let names = [visit, one["track"].as_str().unwrap_or_default()];
@@ -4788,6 +4814,7 @@ impl Stream {
         self.stirred = false;
         self.alone = view.nobody_here;
         self.running = Some(Running {
+            asked_of: (self.is_asked(view, now_us)).then(|| self.weigh.now()),
             seen,
             rang_us,
             id,
@@ -4905,6 +4932,18 @@ impl Stream {
             }
             own
         });
+        // A line for it, what it looked up, what its eyes tell as different there, a routine that is due now, what somebody was seen to
+        // do, and a voice where nobody is. That nobody is there says no more than that nobody is at the lamp: it was so for two thirds of a day in an office, in a
+        // room full of voices (Quiet on #13038, 28 Dec). In a talk that goes on a sentence is nothing new.
+        let called = fresh.called.iter().any(|(_, called)| called.open);
+        let due = view.due.iter().any(|due| !self.due_before.contains(due));
+        let seen = !fresh.looked.is_empty() || !fresh.found.is_empty();
+        let nobody = (self.alone || view.nobody_here) && view.world["room"] != "busy";
+        let deed = self.deeds.came(&view.now, &view.world);
+        if fresh.new || called || due || seen || deed || fresh.worded && nobody {
+            self.weigh.comes();
+        }
+        self.due_before.clone_from(&view.due);
         let turned = fresh.turned;
         self.over = self.over.max(fresh.over);
         let kept_before = self.to_say.is_some();
@@ -5214,7 +5253,12 @@ impl Stream {
                     // What answers a line said to the lamp is left out before the rest is packaged:
                     // the step's move and light would go with its talk.
                     let mut theirs = Vec::new();
-                    let record = record.map(|record| {
+                    let record = record.map(|mut record| {
+                        if let Some(asked) = running.asked_of {
+                            self.weigh.answered(asked);
+                        }
+                        let mut lines = std::mem::take(&mut record.lines);
+                        record.lines.clone_from(&lines);
                         let called = |line: &str| {
                             let mut lines = self.called.iter();
                             lines.any(|(id, called)| id == line && called.open)
@@ -5226,6 +5270,14 @@ impl Stream {
                             .filter(|_| running.line_ids.is_empty());
                         let (mut record, left_out, talks) =
                             its_own(record, said.as_ref(), called, looked_for, before);
+                        // Only now: what somebody said to the lamp is the talk's by now, and a line between others was only beside
+                        // what it thought of by itself (Moves, 28 Dec).
+                        let mut not_asked = Vec::new();
+                        if running.asked_of.is_none() {
+                            lines.retain(|line| !left_out.contains(line));
+                            record.lines = lines;
+                            not_asked = record::only_thinks(&mut record, self.attends.is_some());
+                        }
                         // Still about a line that an earlier moment told: the talk knows what became of it.
                         if matches!(said, Some(Listened::ForMe(_)))
                             && running.line_ids.is_empty()
@@ -5242,7 +5294,7 @@ impl Stream {
                         if !left_out.is_empty() {
                             out.push(Out::TheTalkers(running.id, left_out.len()));
                         }
-                        theirs = left_out;
+                        theirs = [not_asked, left_out].concat();
                         // A glance goes left, then right, as a person's would.
                         let mut record = record::packaged(record, running.id % 2 == 1);
                         // Only the receipt this step saw may travel back. A second copy
@@ -5601,6 +5653,12 @@ impl Stream {
             }
         }
         out
+    }
+
+    /// Whether the thought that begins now is asked what it wants to do. With somebody there always, and to wake somebody who hasn't
+    /// stirred; in its own time once there is something new ([`crate::weigh`]).
+    fn is_asked(&self, view: &View, now_us: u64) -> bool {
+        self.own_time.is_none() || self.weigh.is_due() || self.unanswered(view, now_us).is_some()
     }
 
     /// Whose time it is. Nothing where somebody is with it who is neither turned to it nor talks: what its voice owes them, their

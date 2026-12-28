@@ -343,7 +343,8 @@ and four lights (`warm`, `dim`, `lift`, `settle`). `marks.rs` takes each mark ou
 so the words that are said, kept and shown never have one; a name it doesn't know is dropped. So is a
 stage direction written as a script writes it (`*tilts head*`, `[light warms]`, `<leans in>`) and
 a thought in `<think>`, told by how it is written, never by its words; starred words inside a sentence, and a title,
-only lose their stars (`I *love* that`). Each
+only lose their stars (`I *love* that`). A square bracket inside a sentence that is no mark is a blank to fill in (`I noticed it on
+[day].`), and its words are said. Each
 becomes an `act/request` to `pai-act` (`from: talk`) sent before its words, with `when` naming the
 phrase, and the voice gets where the phrase begins (`marks` on the talk's pieces, at most 32). The move
 goes as the voice begins that phrase (`voice/phrase`). A mark has the name of its move's ask
@@ -669,7 +670,7 @@ no name and no hand called, once the line is over ([call.md](call.md)). The talk
 while they still speak, for the light alone ([contract 0.399](contract/0.399.md)). It is told who is in view, how the one who spoke stood to the lamp, what
 was said before, the lamp's own words too, and the line, with what the lamp itself was saying as it was heard
 (`voice/saying`, [contract 0.356](contract/0.356.md)). While the lamp waits for an answer (its last words were a question,
-said to the end, and nobody has said anything since), the stream's model is asked beside it whether the line answers that (`answers.md`), with its question and how long ago it was. Whoever speaks next has answered, or has gone on with something else. A yes
+said to the end, and nobody has said anything since), the stream's model is asked beside it whether the line answers that (`answers.md`), with its question and how long ago it was. Whoever speaks next has answered, or has gone on with something else. What somebody begins to say after the line itself changes nothing for it, also when it is asked about once more with its better words. A yes
 makes it the lamp's, whoever else it was taken to be for; what is taken for the lamp's waits for nothing. Among six to choose from the
 talk's model gave 16 of 40 such answers to somebody else (28 Dec). When the start of the line sounded nearly like the
 lamp's name (`name/heard`, under 0.9), it is told how near, and that a name at the start of the words may be its own, written down wrong, or somebody's name like it.

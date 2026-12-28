@@ -25,6 +25,7 @@ pub mod stops;
 pub mod stream;
 mod taken;
 pub mod thinking;
+pub mod weigh;
 pub mod who;
 
 /// Why the program can't go on, in words for its journal.

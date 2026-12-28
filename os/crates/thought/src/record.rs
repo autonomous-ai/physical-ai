@@ -609,6 +609,30 @@ pub fn without(text: &str, left_out: &[usize]) -> String {
     kept.join("\n")
 }
 
+/// Of a step that wasn't asked what it wants to do: what only thinks stays, a note, a look-up and what it means to do later, and what it
+/// has to say, which its voice weighs and which may be a danger that nothing else has told of. The rest is taken out, and its eyes stay on
+/// what they were on, if it `looks` at anything yet. The lines of those taken out, for [`without`].
+pub fn only_thinks(record: &mut Record, looks: bool) -> Vec<usize> {
+    let thinks = [Kind::Note, Kind::Search, Kind::Intention, Kind::Talk];
+    let mut lines = std::mem::take(&mut record.lines).into_iter();
+    let mut out = Vec::new();
+    record.actions.retain(|act| {
+        let written = lines.next();
+        let stays = thinks.contains(&act.kind);
+        match stays {
+            true => record.lines.extend(written),
+            false => out.extend(written),
+        }
+        stays
+    });
+    record.asked.clear();
+    record.dropped.clear();
+    if looks {
+        record.attending = record.attending.take().map(|_| Attending::Still);
+    }
+    out
+}
+
 /// Reads a step's record from the model's whole answer.
 pub fn parse(text: &str) -> Result<Record, Refused> {
     let mut record = Record::default();

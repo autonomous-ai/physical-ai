@@ -722,7 +722,7 @@ impl Mind {
         let world = timed(self.world()).await;
         let person = person_of(line, world.0.as_ref());
         let (time, names, (remembered, recalled), offered, own, learned) = tokio::join!(
-            timed(self.time()),
+            timed(self.time(None)),
             timed(self.names_of(world.0.as_ref(), person.as_deref())),
             self.remembered_and(
                 person.clone(),

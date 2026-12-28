@@ -21021,7 +21021,10 @@ async fn a_good_night_that_made_room_is_said_to_its_end_before_it_sleeps() {
     let mind = Mind::new(model, room.clone(), kept, stage.clone());
     let muted = || (stage.asked().iter()).any(|(service, ..)| *service == "gate/mute");
     let tea = async {
-        while stage.said.lock().unwrap().is_empty() {
+        // To its last words: the voice tells of no end before it has been given those (`pai-speak`, `Talk::ended`).
+        let given =
+            || (stage.said.lock().unwrap().first()).is_some_and(|said| said.1.contains(rest));
+        while !given() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         assert!(!muted(), "the speaker is still saying good night");

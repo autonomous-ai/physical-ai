@@ -425,6 +425,12 @@ fn aimed(attention: &mut Attention, at: u64) -> Option<Sight> {
     attention.aim(at).face
 }
 
+/// Whether the head follows somebody.
+fn goes_after(attention: &mut Attention, at: u64) -> bool {
+    let gaze = attention.aim(at);
+    gaze.face.is_some() && !gaze.let_go
+}
+
 /// The picture's side cuts a near face's box, and the head turns by where the whole face is: past
 /// the side when more than half of it is outside. The focus still says a place in the picture.
 #[test]
@@ -618,7 +624,7 @@ fn people_who_talk_with_each_other_are_left_alone() {
         let mut attention = Attention::new();
         attention.here(Some(true));
         attention.room_busy(busy);
-        let (mut turns, mut aims) = (0, 0);
+        let (mut turns, mut aims, mut there) = (0, 0, 0);
         for half in 0..120_u64 {
             let now = T0 + half * 500 * MS;
             let (left, right) = (
@@ -633,14 +639,17 @@ fn people_who_talk_with_each_other_are_left_alone() {
             look(&mut attention, now, faces);
             attention.line_heard(&format!("l-{}", half / 6), now);
             turns += usize::from(attention.ask(now, "boot").is_some());
-            aims += usize::from(aimed(&mut attention, now).is_some());
+            aims += usize::from(goes_after(&mut attention, now));
+            // They are there all the same, for a look the lamp is asked for: whoever speaks.
+            let sight = aimed(&mut attention, now);
+            there += usize::from(sight.is_some_and(|sight| (sight.x < 0.0) == left_speaks));
         }
-        (turns, aims, attention)
+        (turns, aims, there, attention)
     };
-    let (before, followed, _) = turns(false);
+    let (before, followed, _, _) = turns(false);
     assert!(before >= 20 && followed >= 100, "{before} {followed}");
-    let (none, still, mut attention) = turns(true);
-    assert_eq!((none, still), (0, 0));
+    let (none, still, there, mut attention) = turns(true);
+    assert_eq!((none, still, there), (0, 0, 120));
 
     let now = T0 + 61 * S;
     let both = || vec![speaking(face("a9", 0.2, 0.3)), face("b9", 0.8, 0.3)];
@@ -710,7 +719,10 @@ fn a_back_near_it_in_a_busy_room_is_not_followed() {
     let aims = |attention: &mut Attention, now: u64| {
         bodies(attention, &back, now);
         look(attention, now, vec![]);
-        aimed(attention, now).is_some()
+        {
+            assert!(aimed(attention, now).is_some(), "there for a look");
+            goes_after(attention, now)
+        }
     };
     assert!(aims(&mut attention, T0));
     attention.room_busy(true);

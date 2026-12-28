@@ -20,6 +20,7 @@
 // Nothing in this library prints: the program does.
 #![deny(clippy::print_stderr, clippy::print_stdout, clippy::dbg_macro)]
 
+pub mod asleep;
 pub mod embed;
 pub mod follows;
 pub mod hear;

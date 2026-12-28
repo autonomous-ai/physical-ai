@@ -322,7 +322,12 @@ enum Told {
         said: Result<Option<(u16, u16)>, NoAnswer>,
     },
     /// What a stop word was.
-    Word { word_us: u64, answer: Answer },
+    Word {
+        word_us: u64,
+        answer: Answer,
+        /// By the first reading of its sound.
+        first: bool,
+    },
     /// Whether they had finished at a pause.
     Finished {
         line: String,
@@ -466,6 +471,7 @@ fn never_read(id: String, start_us: u64) -> HearingLine {
         until_us: start_us,
         words: None,
         words_unknown: true,
+        first: false,
     };
     HearingLine {
         line: id,
@@ -750,7 +756,7 @@ impl Asking {
             ..heard
         };
         let (model, told) = (Arc::clone(&self.model), questions.told.clone());
-        let word_us = word.word_us;
+        let (word_us, first) = (word.word_us, word.first);
         self.runtime.spawn(async move {
             let began = Instant::now();
             let said = for_me::ask(&*model, &heard).await;
@@ -763,7 +769,11 @@ impl Asking {
                 }
             };
             eprintln!("pai-call: a stop word was {answer:?} (asked, {took} ms)");
-            let _ = told.send(Told::Word { word_us, answer });
+            let _ = told.send(Told::Word {
+                word_us,
+                answer,
+                first,
+            });
         });
         true
     }
@@ -1354,7 +1364,14 @@ pub fn serve(
                     let said = whose(line, until_us, said, now_us);
                     let _ = pauses.publish_json(now_us, &said);
                 }
-                Told::Word { word_us, answer } => call.word_judged(word_us, answer, clock_now()),
+                Told::Word {
+                    word_us,
+                    answer,
+                    first: true,
+                } => call.first_judged(word_us, answer, clock_now()),
+                Told::Word {
+                    word_us, answer, ..
+                } => call.word_judged(word_us, answer, clock_now()),
                 Told::Finished {
                     line,
                     until_us,
@@ -1385,12 +1402,17 @@ pub fn serve(
         any |= take(&mut read_words, &mut counts, |message| {
             match message.parse::<HearingWord>() {
                 Ok(word) if word.check().is_ok() => {
-                    if call.word_read(&word, now_us) {
+                    let asks = if word.first {
+                        call.first_read(&word)
+                    } else {
+                        call.word_read(&word, now_us)
+                    };
+                    if asks {
                         let saying = own.between(word.from_us, word.until_us);
                         let asked = asking.is_some_and(|asking| {
                             asking.ask_word(bus, &word, saying, now_us, &questions)
                         });
-                        if !asked {
+                        if !asked && !word.first {
                             call.word_judged(word.word_us, Answer::NobodyKnows, now_us);
                         }
                     }

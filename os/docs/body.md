@@ -4592,8 +4592,22 @@ the lamp stands in, never where it stalled. On lamp-06c1 (#3691) glad held
 the head 110 counts up for 1.6 s, it stalled 27 counts short under its own
 weight, and held on the mood pose alone it stayed up through the gesture's
 return; the rest then kept that pose for 2.5 minutes. A stall a hand
-carried in a gesture is held as with no gesture. Torque is never written
-off for that. A joint that stops again within
+carried in a gesture is held as with no gesture, until that gesture is over.
+
+A hold made at rest says how far the pose goes, not that the joint may not
+move: a gesture that plays later is laid over the held place, in place of the
+pose asked, within the same bounds and paces, and after it the joint is held
+there again without being pushed at its end once more
+(`a_head_held_at_rest_still_nods_and_is_held_there_again`). If the gesture
+itself presses at the end and is told to stop, that hold ends as above, with
+the gesture, and the goal eases back to the one made at rest. The reach map is
+asked of these goals as of any gesture's. On a standing lamp on 28 December
+2026 whose head stood 19 counts short of its goal at 1,652 and had been told
+to stop there, the head's goal did not change by one count in 25 minutes and
+some 15 acts, each told as `over`. It was friction and no stop: held, it was
+at 1,748 and 1,773 too, and in moves the same head went to 1,609.
+
+Torque is never written off for any of these holds. A joint that stops again within
 6 counts of where it last stopped is held again but not counted in `stalls` and not
 logged; a joint that has moved freely away, unloaded, for a second forgets
 that place, so a later stall there is counted. On lamp-4ace on 2026-10-15 a standing shoulder

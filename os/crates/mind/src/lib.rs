@@ -1011,6 +1011,10 @@ pub trait Senses: Send + Sync + 'static {
     fn time(&self) -> Option<String> {
         None
     }
+    /// The same as it will be at `unix_ms`, for words written before they are said.
+    fn time_at(&self, _unix_ms: u64) -> Option<String> {
+        self.time()
+    }
     /// How loud and fast the speaker is set to talk, when their owners say.
     fn speech_settings(&self) -> String {
         String::new()
@@ -1348,6 +1352,8 @@ pub struct Mind {
     pub waits_for: Arc<asked_first::Waits>,
     /// The reminder or timer that is due, and the ended work they weren't told of ([`owed`]).
     owed: std::sync::Mutex<Vec<owed::Owed>>,
+    /// What a person set that is due in a moment, with its words ([`Mind::word_coming`]). Locked before `owed`.
+    coming: std::sync::Mutex<Vec<owed::Owed>>,
     /// Held while the model is asked whether they have had it ([`Mind::had_it`]).
     having: tokio::sync::Mutex<()>,
     /// Which decisions and answers carried each open read-back. IDs only.
@@ -1954,6 +1960,7 @@ impl Mind {
             asked_first: std::sync::Mutex::default(),
             waits_for: Arc::default(),
             owed: std::sync::Mutex::default(),
+            coming: std::sync::Mutex::default(),
             having: tokio::sync::Mutex::default(),
             readbacks: std::sync::Mutex::default(),
             works: std::sync::Mutex::default(),
@@ -5507,12 +5514,14 @@ impl Mind {
         Some(world)
     }
 
-    async fn time(&self) -> Option<String> {
+    async fn time(&self, at: Option<u64>) -> Option<String> {
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || senses.time())
-            .await
-            .ok()
-            .flatten()
+        tokio::task::spawn_blocking(move || {
+            at.map_or_else(|| senses.time(), |at| senses.time_at(at))
+        })
+        .await
+        .ok()
+        .flatten()
     }
     /// The words of a line heard lately, by its id: none once it is older than [`LINES_KEPT`]. One
     /// the voice never handed the mind, or handed it empty, by the voice's own telling of it: the
