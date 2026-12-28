@@ -13,7 +13,7 @@ A day's record holds what the world said then, so a mend in the world can't show
 nothing. Beginning anew for somebody else is right, if they come for the first time. Whoever sat there less than 120 s ago would find their times again, had each
 number its own.
 
-`--near` asks what comes of it if only somebody the world calls `near` takes a sitting from whoever has it.
+`--handed` counts what none of these show: that it goes on, and for somebody else. `--near` asks what comes of it if only somebody the world calls `near` takes a sitting from whoever has it.
 
 First run (29 Dec, 0:16, the day of the 28th): 142 of 472 anew, by the lamp's own world 159 of 464. The bar of 1 in 10 was missed.
 `--why` (0:31): of 141, 121 the eyes never compared, 60 of them with a face a tenth of the picture high or more; 15 the same person by the eyes, 5 somebody
@@ -146,6 +146,8 @@ def count(program, names, ends, reasons):
         for what, n in way.did.most_common():
             print(f"- {what}: {n}")
         print()
+    if reasons == "handed":
+        return handed(*why(again))
     if reasons == "near":
         return near(*why(again), *why(again, ByReach()))
     if reasons:
@@ -164,6 +166,7 @@ class Why(ws.ByNumber):
     def __init__(self):
         super().__init__()
         self.anew, self.seen, self.now, self.ids_now, self.had, self.own = [], [], 0, [], 0, {}
+        self.handed, self.since_when = [], 0
 
     def step(self, now, faces, closed, whose):
         self.now, self.ids_now, self.whose_now, self.gone = now, [face["id"] for face in faces], whose, self.since
@@ -179,6 +182,11 @@ class Why(ws.ByNumber):
             self.had = n
             self.anew.append({"at": self.now, "gone": self.gone, "was": self.whose, "was_ids": set(self.ids), "ids": self.ids_now, "high": self.high,
                               "now": {self.whose_now[name] for name in self.ids_now}, "own": dict(self.own)})
+        elif whose and self.whose and face != self.face:
+            # Somebody else is alone in view while it is open: `keep.rs` goes on, and now it is theirs, with all that was seen of the one before.
+            self.handed.append({"at": self.now, "was": self.whose, "was_ids": set(self.ids), "ids": [face], "high": self.high, "had_s": (self.now - self.since_when) / 1000})
+        if whose != self.whose:
+            self.since_when = self.now
         super().begin(whose, face)
 
 
@@ -236,10 +244,20 @@ def why(rows, way=None):
     for at, numbers, _ in way.seen:
         for number in numbers:
             first.setdefault(number, at)
-    for one in way.anew:
+    def what_the_eyes_said(one):
         was, here = {top(name) for name in one["was_ids"]}, {top(name) for name in one["ids"]}
-        said = ("the same person, by the eyes" if was & here else "somebody else, by the eyes" if here and all(any((a, b) in unlike for b in was) for a in here)
+        return ("the same person, by the eyes" if was & here else "somebody else, by the eyes" if here and all(any((a, b) in unlike for b in was) for a in here)
                 else "the eyes never said")
+
+    way.handed_on = {}
+    for one in way.handed:
+        row = way.handed_on.setdefault(what_the_eyes_said(one), dict.fromkeys(("all", "near", "minute", "back"), 0))
+        row["all"] += 1
+        row["near"] += any(one["high"].get(name, 0) >= 0.1 for name in one["ids"])
+        row["minute"] += one["had_s"] >= 60
+        row["back"] += any(one["was"] in numbers for at, numbers, _ in way.seen if one["at"] < at <= one["at"] + ws.KEEP)
+    for one in way.anew:
+        said = what_the_eyes_said(one)
         row = table.setdefault(said, dict.fromkeys(("all", "near", "back", "short", "new", "quick"), 0))
         row["all"] += 1
         row["near"] += any(high >= 0.1 for high in one["high"].values())
@@ -259,6 +277,17 @@ def tell(way, table):
     if way.anew:
         back = sum(row["back"] for row in table.values())
         print(f"\n- would have kept their own times, had each number its own: {back} of {len(way.anew)}")
+
+
+def handed(way, _):
+    """`--handed`. Bar, set on 29 Dec before the run: 20 or more that the eyes don't call the same person, and it is mended."""
+    print(f"\n**Handed on without beginning anew: {len(way.handed)} times.** The one it was isn't in view, another number is alone there, and nothing closed between\n")
+    print("| who has it now | times | a face a tenth of the picture high | the one before had had it for a minute or more | the one before is in view again within 120 s |")
+    print("|---|---:|---:|---:|---:|")
+    for said, row in sorted(way.handed_on.items(), key=lambda one: -one[1]["all"]):
+        print(f"| {said} | {row['all']} | {row['near']} | {row['minute']} | {row['back']} |")
+    others = len(way.handed) - way.handed_on.get("the same person, by the eyes", {"all": 0})["all"]
+    print(f"\n- not the same person by the eyes: {others} · bar 20: {'it is mended' if others >= 20 else 'it is left'}")
 
 
 def near(way, table, reach, its):
@@ -294,6 +323,17 @@ def test_why():
     assert play([a, a, away, away, b, b], unlike={"f2": ["f1"]})["somebody else, by the eyes"]["back"] == 0, "somebody else sits there now"
     assert play([a, a, away, away, b, b], again={"f2": "f1"})["the same person, by the eyes"]["all"] == 1, "the world has split them"
     assert play([a, a] + [away] * 8 + [again]) == {}, "the same number is no sitting begun anew"
+
+    def passed(looks):
+        rows = []
+        for n, (seen, names) in enumerate(looks):
+            at = 1_000_000 + n * 1000
+            rows += [(at, ws.PRESENCE, {"someone": bool(seen), "nobody_s": 0}), (at + 1, ws.WORLD, names), (at + 2, ws.FACES, {"faces": seen})]
+        return len(why(rows)[0].handed)
+    both = ([face("f1"), face("f2")], {"f1": "a", "f2": "b"})
+    assert passed([a, a, both, (b[0], both[1]), (b[0], both[1])]) == 1, "whoever stays has it now"
+    assert passed([a, a, both, a, a]) == 0, "whoever it was stays"
+    assert passed([a, a, away, away, away, b, b]) == 0, "that one begins anew, and is counted there"
 
     def by_reach(looks):
         rows = []
@@ -331,6 +371,7 @@ def main():
     ask.add_argument("--test", action="store_true")
     ask.add_argument("--why", action="store_true", help="what the sittings begun anew for another number are")
     ask.add_argument("--near", action="store_const", const="near", dest="why", help="and what comes of it if only somebody within reach takes the sitting")
+    ask.add_argument("--handed", action="store_const", const="handed", dest="why", help="how often it goes on for somebody else without beginning anew")
     ask.add_argument("--from", dest="since")
     ask.add_argument("--to")
     ask.add_argument("--day")
