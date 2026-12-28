@@ -1,0 +1,11 @@
+t1229b-tv30/bus.jsonl.gz: 4318 gate/senses, 207 name/heard, 271 hearing/line, 102 call/verdict
+
+0.52 hours asleep, its ears opened 10 times, 19.4 an hour; open 6.3 s in the middle, 41.7 s the longest
+  a line 10 · no line 0 · it woke 10 · it slept on 0 · a hand, a slide or a mute 0 · the record ends 0
+
+| | | bar | |
+|---|---:|---:|---|
+| told without its name | 0 of 9 | 0 | held |
+| opened by less | 0 of 10 | 0 | held |
+| lost behind a breath | 0 of 0 | 0 | none to see |
+| awake, lines without its name that have words: woken by its name · else | 13 of 17 · 0 of 0 | as else, less 10 in 100 | few |
