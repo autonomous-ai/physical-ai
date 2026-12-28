@@ -1845,6 +1845,9 @@ pub struct Stream {
     light_asked: Option<LightAsking>,
     light_n: u64,
     own_light: crate::own_light::Asked,
+    /// Its ask to be lit again in an empty place, and when it said it would look whether somebody has come. Kept until that light burns:
+    /// between the two its eyes have to find the place empty anew.
+    lit_again: Option<(String, u64)>,
     /// When a sudden sound was last heard there: it may be somebody who comes in. It never goes back, as the day is written up.
     sound_us: Option<u64>,
     /// The skills it picked and did, and what they did then.
@@ -2068,6 +2071,7 @@ impl Stream {
             light_asked: None,
             light_n: 0,
             own_light: Default::default(),
+            lit_again: None,
             sound_us: None,
             taken: crate::taken::Taken::default(),
             recent: std::collections::VecDeque::new(),
@@ -3784,8 +3788,15 @@ impl Stream {
             // Somebody is there, or it is out as it wished.
             self.light_asked = None;
             self.own_light = Default::default();
+            self.lit_again.take_if(|_| !view.nobody_here);
             return None;
         };
+        let its = view.now.light.as_ref().and_then(|now| now.ask.as_deref());
+        if light.burns
+            && let Some((_, at_us)) = (self.lit_again).take_if(|(ask, _)| its == Some(ask))
+        {
+            self.own_light.stays(light.clone(), Some(at_us));
+        }
         // It is so.
         (self.own_light.turned).take_if(|(_, burned)| *burned != light.burns);
         if let Some((ask, _)) = &self.own_light.turned {
@@ -3816,8 +3827,9 @@ impl Stream {
             }
             let answer = answer.ok();
             return match answer.and_then(|said| crate::own_light::read(light.burns, &said)) {
-                Some(crate::own_light::Answer::Turn) => {
+                Some(crate::own_light::Answer::Turn(again_us)) => {
                     let act = self.turn_own_light(asking);
+                    self.lit_again = again_us.map(|us| (act.id.clone(), now_us.saturating_add(us)));
                     Some(Out::OwnLight(Box::new(act)))
                 }
                 Some(crate::own_light::Answer::Stays(again_us)) => {

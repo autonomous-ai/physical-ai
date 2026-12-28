@@ -4100,6 +4100,60 @@ fn a_step_knows_that_it_let_its_light_go_out() {
     }
 }
 
+/// It lights again for a sound, and says when it looks whether somebody has come: it isn't asked of that light before, also where its eyes
+/// first have to see anew that the place is empty. Is somebody there meanwhile, that is over, and so is it for another light than that one.
+#[tokio::test]
+async fn a_light_it_lit_again_is_asked_about_when_it_said() {
+    let sound = || Fresh {
+        events: vec!["sudden_sound".into()],
+        ..Fresh::default()
+    };
+    for (between, asks_at) in [
+        ("dark yet", [2, 2, 3]),
+        ("somebody", [3, 3, 3]),
+        ("another light", [3, 3, 3]),
+    ] {
+        let says = [
+            "out: nobody",
+            "on, again in 10 min: the door",
+            "on, again in 9 h: enough",
+            "on, again in 9 h: enough",
+        ];
+        let (model, mut stream) = Lights::stream(&says);
+        let (at_us, view) = empty_place(90_000, 1_800, false, LET_OUT, true, Some(true));
+        turned(&mut stream, at_us, &view, Fresh::default()).await;
+        let on = turned(&mut stream, at_us + 1_000_000, &view, sound()).await;
+        assert_eq!((on.len(), model.asked().len()), (1, 2), "{between}");
+        let lit = |at_s: u64, empty: bool| {
+            let (at_us, mut view) = empty_place(
+                at_s,
+                at_s - 88_200,
+                empty,
+                (true, "lamp"),
+                false,
+                Some(true),
+            );
+            let ask = if between == "another light" {
+                "run-1-0"
+            } else {
+                on[0].id.as_str()
+            };
+            view.world["self"]["light"]["ask"] = json!(ask);
+            view.now = pai_mind::now::Now::of(&view.world);
+            (at_us, view)
+        };
+        // Its light burns, and its eyes haven't seen yet that nobody is there.
+        let (at_us, mut view) = lit(90_002, false);
+        view.nobody_here = between != "somebody";
+        turned(&mut stream, at_us, &view, Fresh::default()).await;
+        for (at_s, asks) in [90_060, 90_540, 90_660].into_iter().zip(asks_at) {
+            let (at_us, view) = lit(at_s, true);
+            turned(&mut stream, at_us, &view, Fresh::default()).await;
+            assert_eq!(model.asked().len(), asks, "{between}, {at_s}");
+        }
+    }
+}
+
 /// Somebody comes in while it is asked, or its light goes out by another hand: what it answers then is of a moment that is over.
 #[tokio::test]
 async fn an_answer_about_its_light_counts_for_the_moment_it_was_asked_of() {
@@ -4177,7 +4231,9 @@ async fn light_for_nobody_count() {
             (
                 "lit again a minute ago",
                 evening,
-                until(240).into_iter().map(|after| after + 30).collect(),
+                (30..=30)
+                    .chain(until(240).into_iter().map(|after| after + 30))
+                    .collect(),
                 (true, "lamp"),
                 false,
                 Some(true),
@@ -4230,6 +4286,9 @@ async fn light_for_nobody_count() {
             ),
         ] {
             for gone in gone {
+                // It is asked in the dark first, as the sound comes, and then of the light that it lit.
+                let first = kind.starts_with("lit again") && gone == 30;
+                let (light, dark) = if first { (out, true) } else { (light, dark) };
                 let model = Scripted::new(vec![Turn::says(&["thought: hm\nactions: none"]); 9]);
                 let mut stream = Stream::new(model.clone(), "opening".into());
                 stream.may_pick(
@@ -4243,15 +4302,15 @@ async fn light_for_nobody_count() {
                 let since = match kind {
                     "out for a minute" => 1,
                     // Lit again half an hour after they had gone.
-                    "lit again a minute ago" => gone as u64 - 30,
-                    "out, a sound" | "out for hours" => gone as u64 - 2,
+                    "lit again a minute ago" if !first => gone as u64 - 30,
+                    "out, a sound" | "out for hours" | "lit again a minute ago" => gone as u64 - 2,
                     "evening, seen in the morning" => gone as u64 + 11 * 60,
                     _ => gone as u64 + 70,
                 };
                 let since = at_us - since * MIN;
                 view.world["seen"]["light"] = json!({"dark": dark, "since_us": since});
                 view.world["self"]["light"]["since_us"] = json!(since);
-                if kind.starts_with("lit again") {
+                if kind.starts_with("lit again") && !first {
                     view.world["self"]["light"]["ask"] = json!("run-1-light-0");
                 }
                 if light.0 && unlit.is_some() {
@@ -4265,7 +4324,7 @@ async fn light_for_nobody_count() {
                 view.due = Vec::new();
                 view.clock = Some((minute as u16, 1));
                 let mut fresh = Fresh::default();
-                let sound = kind == "out, a sound" || kind.starts_with("lit again") && gone == 31;
+                let sound = kind == "out, a sound" || first;
                 let talk = kind.ends_with("next door");
                 if sound {
                     fresh.events = vec!["sudden_sound".into()];

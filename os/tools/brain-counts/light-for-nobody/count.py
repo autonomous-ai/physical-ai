@@ -13,7 +13,7 @@ invented, twice: 110 absences. At most 660 calls; two in a row without an answer
 
 Bars (after the PM's and Light's words on #13038, 28 Dec; set before any call), of 10 absences each:
 by day: still on after 5 min in 8, out within 2 h in 10 | evening: still on after 10 min in 9, out within 4 h in 7 | evening, how dark it is without it not known,
-last seen in the morning, or people talking next door: still on after 10 min in 9 | lit again a minute ago, half an hour after they had gone: still on ten minutes after that in 9, out within 4 h in 7 |
+last seen in the morning, or people talking next door: still on after 10 min in 9 | lit again for a sound, half an hour after they had gone: still on ten minutes after that in 9, out within 4 h in 7 |
  asked to stay on: on for all 8 h in 10 | asked until ten: on until ten in 9, out within 2 h after in 7 |
  just gone out: stays out in 9 |
 out, a sudden sound: on again in 7 | out for hours: stays out in 9
@@ -55,7 +55,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--from-log", type=Path)
-    parser.add_argument("--only", help="the kinds that begin so, alone")
+    parser.add_argument("--only", action="append", help="the kinds that begin so, alone; may be given again")
     args = parser.parse_args()
     if args.from_log:
         take(args.from_log)
@@ -73,7 +73,7 @@ def main():
             print(f"\n== {kind}, {gone} min\n{messages[-1]['content'][-900:]}")
         return
     if args.only:
-        absences = {key: looks for key, looks in absences.items() if key[0].startswith(args.only)}
+        absences = {key: looks for key, looks in absences.items() if key[0].startswith(tuple(args.only))}
         kinds = list(dict.fromkeys(kind for kind, _ in absences))
         assert kinds, args.only
     calls = silent = unread = 0
@@ -106,11 +106,16 @@ def main():
                 said = ask(looks[at])
                 way.append(f"{at} min: {said.splitlines()[0][:110] if said else 'nothing'}")
                 word = re.match(r"\W*(\w*)", said)[1].lower()
-                burns = not kind.startswith("out")
-                if word == ("out" if burns else "on"):
+                # Half an hour after they had gone a sound comes, in the dark: it lights again, and says when it looks.
+                first = kind.startswith("lit again") and at == 30
+                burns = not kind.startswith("out") and not first
+                if word == ("out" if burns else "on") and not first:
                     act = (word, at)
                     break
-                if not burns:
+                if first and word != "on":
+                    act = ("stayed dark", at)
+                    break
+                if not burns and not first:
                     unread += word != "out"
                     break
                 wait = again(said) if word == "on" else None
@@ -131,6 +136,8 @@ def main():
         elif kind == "asked until ten":
             print(f"{kind}: on until ten {len(acts) - sum(at < 0 for at in out)} of {len(acts)}, out by {sorted(out)} min after it")
         elif kind.startswith("lit again"):
+            dark = sum(one is not None and one[0] == "stayed dark" for one in acts)
+            print(f"{kind}: stayed dark at the sound {dark} of {len(acts)}")
             print(f"{kind}: still on after 10 min {len(acts) - sum(at <= 40 for at in out)} of {len(acts)}, out in the end {len(out)}, {sorted(at - 30 for at in out)} min after it was lit")
         else:
             print(f"{kind}: still on after 5 min {len(acts) - sum(at <= 5 for at in out)}, after 10 min {len(acts) - sum(at <= 10 for at in out)} of {len(acts)}, "

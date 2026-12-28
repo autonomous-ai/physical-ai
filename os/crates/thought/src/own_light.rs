@@ -25,7 +25,8 @@ const OUT: &str = "You had let it go out as nobody was there, and without it it 
 somebody is there? Yes for somebody who is just coming in, or who said that they would be back about now. A sudden sound in the dark just \
 now may be somebody at the door, and better a light for nobody than them in the dark. With nothing heard and nobody expected it stays \
 out: else a light goes on and off in a dark room.\n\
-Answer with one line: \"on: \" and why, or \"out: \" and why.";
+Answer with one line. Either \"out: \" and why. Or \"on, again in N min: \" and why, N being in how long you look whether somebody \
+has come: nobody asks you before.";
 
 /// Its light in an empty place, for one question.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -152,8 +153,9 @@ pub(crate) fn ask(light: &Light, asked: &str, moment: &str) -> Ask {
 /// What it answered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Answer {
-    /// Its light goes out, or on again.
-    Turn,
+    /// Its light goes out, or on again. One that it lights is looked at again in so long, if it said when: asked anew a minute after its own
+    /// choice, it took that back, 4 of 10 times (Qwen, 28 Dec).
+    Turn(Option<u64>),
     /// It stays as it is, and is looked at again in so long, if it said when.
     Stays(Option<u64>),
 }
@@ -164,7 +166,8 @@ pub(crate) fn read(burns: bool, said: &str) -> Option<Answer> {
     let end = said.find(|c: char| !c.is_alphanumeric());
     let (word, rest) = said.split_at(end.unwrap_or(said.len()));
     match (word.to_ascii_lowercase().as_str(), burns) {
-        ("out", true) | ("on", false) => Some(Answer::Turn),
+        ("out", true) => Some(Answer::Turn(None)),
+        ("on", false) => Some(Answer::Turn(again_us(rest))),
         ("out", false) => Some(Answer::Stays(None)),
         // When it looks again is half of this answer.
         ("on", true) => again_us(rest).map(|us| Answer::Stays(Some(us))),
