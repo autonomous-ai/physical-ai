@@ -3,7 +3,7 @@
 
     ears_open.py [--from HH:MM --to HH:MM] BUS
 
-BUS is a day's record (`bus.jsonl` or `.jsonl.gz`), each row `<arrival in ms> {header}{body}`. Read are `world/state`, for
+BUS is a record (`bus.jsonl` or `.jsonl.gz`), each row `<arrival in ms> {header}{body}` or `{"t", "at", "b"}`. Read are `world/state`, for
 `signals.listening`, and `gate/senses`. World says it at each turn of its own, about once a second, so a pause is counted, and
 only as long as that is known. Prints counts, no words. Asks no model and writes nothing."""
 import argparse, bisect, collections, gzip, json, time
@@ -17,13 +17,18 @@ def rows(path, topics):
         for line in lines:
             if not any(mark in line[:900] for mark in marks):
                 continue
-            at, _, rest = line.partition(" ")
             try:
+                if line.startswith("{"):  # a list of an evening: {"t", "at", "b"} a line
+                    row = json.loads(line)
+                    if row.get("t") in topics:
+                        yield int(row["at"]), row["t"], row["b"]
+                    continue
+                at, _, rest = line.partition(" ")
                 rest = rest.lstrip()
                 header, end = read.raw_decode(rest)
                 if header.get("topic") in topics:
                     yield int(at), header["topic"], read.raw_decode(rest[end:].lstrip())[0]
-            except (ValueError, AttributeError):
+            except (ValueError, AttributeError, KeyError, TypeError):
                 continue
 
 def count(told):
@@ -52,17 +57,27 @@ def count(told):
 
 def main():
     parse = argparse.ArgumentParser()
-    parse.add_argument("--from", dest="since"), parse.add_argument("--to"), parse.add_argument("bus")
+    parse.add_argument("--from", dest="since"), parse.add_argument("--to"), parse.add_argument("bus", nargs="+")
     args = parse.parse_args()
     clock = lambda at: time.strftime("%H:%M", time.localtime(at / 1000))
-    told = (row for row in rows(args.bus, ("world/state", "gate/senses"))
-            if (not args.since or clock(row[0]) >= args.since) and (not args.to or clock(row[0]) < args.to))
-    hours, out = count(told)
-    print(f"{hours:.1f} hours")
-    for why, (times, open_, ms) in sorted(out.items(), key=lambda one: -one[1][0]):
-        print(f"{why:12} {times:5} times, {times / hours if hours else 0:5.1f} an hour, {open_:5} with the gate open all the while, {ms / 60000:5.1f} min told")
-    if not out:
-        print("it could make out sounds all the while")
+    whole, by_itself, states, gates = 0, 0, 0, 0
+    for bus in args.bus:
+        told = [row for row in rows(bus, ("world/state", "gate/senses"))
+                if (not args.since or clock(row[0]) >= args.since) and (not args.to or clock(row[0]) < args.to)]
+        world, gate = (sum(topic == one for _, topic, _ in told) for one in ("world/state", "gate/senses"))
+        hours, out = count(told)
+        print(f"{bus.split('/')[-2] if '/' in bus else bus}: {hours:.2f} hours, {world} turns of the world, {gate} words of the gate")
+        for why, (times, open_, ms) in sorted(out.items(), key=lambda one: -one[1][0]):
+            print(f"  {why:12} {times:5} times, {times / hours if hours else 0:5.1f} an hour, {open_:5} with the gate open all the while, {ms / 60000:5.1f} min told")
+        if not out and world and gate:
+            print("  it could make out sounds all the while")
+        if world and gate:
+            whole, by_itself = whole + hours, by_itself + sum(open_ for _, open_, _ in out.values())
+        states, gates = states + bool(world), gates + bool(gate)
+    if states < len(args.bus) or gates < len(args.bus):
+        print(f"NOT COUNTED: {len(args.bus) - min(states, gates)} of {len(args.bus)} files without the world's or the gate's words")
+    print(f"in all {whole:.2f} hours: {by_itself} times by itself, {by_itself / whole if whole else 0:.1f} an hour")
+    raise SystemExit(0 if whole else 2)
 
 if __name__ == "__main__":
     main()

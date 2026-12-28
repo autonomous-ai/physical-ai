@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import json, os, tempfile, unittest
+import json, os, subprocess, sys, tempfile, unittest
 import ears_open
 
 def row(at, topic, body):
@@ -22,6 +22,23 @@ class Counts(unittest.TestCase):
     def test_shut_with_the_gate_open_is_told_apart_from_a_mute(self):
         self.assertEqual(self.of(day(cannot=((4, "shut"), (5, "starting")))), {"shut": [1, 1, 1000], "starting": [1, 1, 1000]})
         self.assertEqual(self.of(day(shut=(7, 8), cannot=((4, "shut"),))), {"shut": [1, 0, 1000]})
+
+    def test_a_list_of_an_evening_is_read_as_well(self):
+        packed = []
+        for line in day(cannot=((4, "shut"),)):
+            at, rest = line.split(" ", 1)
+            header, end = json.JSONDecoder().raw_decode(rest)
+            packed.append(json.dumps({"t": header["topic"], "at": int(at), "by": "x", "b": json.loads(rest[end:])}) + "\n")
+        self.assertEqual(self.of(packed + ['{"t": "world/state"}\n']), {"shut": [1, 1, 1000]})
+
+    def test_a_file_with_nothing_of_it_gives_no_number(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "bus.jsonl")
+            open(path, "w").write("{}\n")
+            ran = subprocess.run([sys.executable, "-B", ears_open.__file__, path], capture_output=True, text=True)
+        self.assertEqual(ran.returncode, 2)
+        self.assertIn("NOT COUNTED", ran.stdout)
+        self.assertNotIn("all the while", ran.stdout)
 
     def test_a_day_with_nothing_and_a_broken_row(self):
         self.assertEqual(self.of(day()), {})
