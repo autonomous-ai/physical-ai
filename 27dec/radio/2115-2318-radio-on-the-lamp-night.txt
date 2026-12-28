@@ -1,0 +1,23 @@
+296 answers, 113 with a word about a setting. Changes told in the record: volume 31, pace 0, voice 0, language 0, looking 5, reports 0
+says nothing of the kind: 74, changed: 21, not in the record: 12, NOT CHANGED: 5, no word from the judge: 1
+
+| time | says it changed | stood, stands | called with it | the next line for it, s after | line |
+|---|---|---|---|---:|---|
+| 27 14:06:23 | pace (not in the record) | not told, not told | actions set_setting speech_speed.slow | 8 | 8c0f6ff0d-line-202 |
+| 27 14:06:34 | voice (not in the record) | not told, not told | actions set_setting speech_speed.normal | 8 | 8c0f6ff0d-line-203 |
+| 27 14:10:14 | looking (NOT CHANGED) | True, True | skills turn_skills, body move nod | 14 | 8c0f6ff0d-line-221 |
+| 27 14:10:47 | pace (not in the record) | not told, not told | actions set_setting speech_speed.fast | 9 | 8c0f6ff0d-line-224 |
+| 27 17:58:08 | pace (not in the record) | not told, not told | actions set_setting speech_speed.slow | 7 | c25ed8d65-line-384 |
+| 27 17:58:20 | voice (not in the record) | not told, not told | actions set_setting speech_speed.normal | 7 | c25ed8d65-line-385 |
+| 27 18:01:01 | reports (not in the record) | not told, not told | – | 8 | c25ed8d65-line-399 |
+| 27 18:01:54 | looking (NOT CHANGED) | True, True | skills turn_skills | 10 | c25ed8d65-line-403 |
+| 27 18:02:36 | pace (not in the record) | not told, not told | actions set_setting speech_speed.fast | 9 | c25ed8d65-line-406 |
+| 27 18:02:49 | pace (not in the record) | not told, not told | actions set_setting speech_speed.normal | 1 | c25ed8d65-line-407 |
+| 27 18:02:53 | pace (not in the record) | not told, not told | – | 8 | c25ed8d65-line-408 |
+| 28 05:54:32 | pace (not in the record) | not told, not told | body move tilt, voice set_setting volume.quieter | 7 | 54f7eb941-line-780 |
+| 28 05:58:05 | reports (not in the record) | not told, not told | actions set_setting watching_desk.on, skills run guard-mode | 11 | 54f7eb941-line-811 |
+| 28 05:59:07 | looking (NOT CHANGED) | True, True | skills turn_skills, body move delight | 12 | 54f7eb941-line-819 |
+| 28 05:59:30 | looking (NOT CHANGED) | True, True | skills turn_skills | 8 | 54f7eb941-line-820 |
+| 28 06:00:00 | pace (not in the record) | not told, not told | actions set_setting speech_speed.normal | 8 | 54f7eb941-line-824 |
+| 28 06:00:51 | volume (NOT CHANGED) | [100, False], [100, False] | voice set_setting volume.100 | 289 | 54f7eb941-line-828 |
+{'calls': 113, 'tokens in': 29314, 'tokens out': 62508}
