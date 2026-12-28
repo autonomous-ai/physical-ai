@@ -56,7 +56,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing", "light-at-its-lowest")
 SCENES += ("made-asleep", "made-timers-whole")
-SCENES += ("yours-later",)
+SCENES += ("yours-later", "promise-kept")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
@@ -2731,6 +2731,28 @@ def scene_yours_later(messages, report, args, requests):
     last = dues[-1].payload
     report.check(not last.get("yours") and last.get("pending") == 0, "done-in-the-schedule", f"nothing due at the end (n={dues[-1].n})"
                  if not last.get("yours") and last.get("pending") == 0 else f"still due at the end (n={dues[-1].n})")
+
+
+def scene_promise_kept(messages, report, args, requests):
+    """Work for now and once more in thirty seconds, given to the agent whole: the later look comes when it was promised and not before,
+    though who keeps it and who does it were both gone meanwhile. It is told once, and the schedule lets it go."""
+    dues = on(messages, "schedule/due")
+    line = next((m for m in heard_lines(messages) if "once more in thirty seconds" in m.payload["text"].lower()), None)
+    offered = [m for m in dues if m.payload.get("yours")]
+    if not need(report, [line] if line else [], "asked", "the person's line") or not need(report, offered, "due", "`schedule/due` with the later look"):
+        return
+    after = (offered[0].recv_us - line.recv_us) / 1e6
+    # The thirty seconds count from when the talk set it, a moment after the line.
+    report.check(30 <= after <= 40, "in-time", f"due {after:.1f} s after the line")
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp"]
+    promised = [m for m in said if "i look once more in thirty" in str(m.payload.get("text")).lower()]
+    report.check(len(promised) == 1, "promised", f"the later look was promised {len(promised)} time(s)")
+    told = [m for m in said if "still tidy" in str(m.payload.get("text"))]
+    report.check(len(told) == 1 and told[0].recv_us > offered[0].recv_us, "told-once", f"what came of it was told {len(told)} time(s)")
+    numbers = {m.payload["yours"]["id"] if isinstance(m.payload["yours"], dict) else m.payload["yours"][0]["id"] for m in offered}
+    report.check(len(numbers) == 1, "set-once", f"{len(numbers)} set")
+    last = dues[-1].payload
+    report.check(not last.get("yours"), "done-in-the-schedule", f"{'still' if last.get('yours') else 'nothing'} due at the end (n={dues[-1].n})")
 
 
 def scene_due_no_model(messages, report, args, requests):

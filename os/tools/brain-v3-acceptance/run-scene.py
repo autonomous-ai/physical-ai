@@ -69,6 +69,7 @@ LOOP = ("--kit", "--full", "--brain")
 STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
 REMINDER_ASKED = os.path.join(SCENE_FILES, "reminder-asked.model.json")
 YOURS_LATER = os.path.join(SCENE_FILES, "yours-later.model.json")
+PROMISE_KEPT = os.path.join(SCENE_FILES, "promise-kept.model.json")
 DUE_NO_MODEL = os.path.join(SCENE_FILES, "due-no-model.model.json")
 LIGHT_AT_ITS_LOWEST = os.path.join(SCENE_FILES, "light-at-its-lowest.model.json")
 ASKED_WHILE_WRITING = os.path.join(SCENE_FILES, "asked-while-writing.model.json")
@@ -489,6 +490,7 @@ SCENES = {
     "new-lamp-restarted": dict(file="new-lamp-restarted.scene", at="10:00", speed=1,
                                run=("--brain", "--new", "--met", os.path.join(SCENE_FILES, "new-lamp-restarted.met.json"))),
     "yours-later": dict(file="yours-later.scene", at="10:00", speed=1, run=LOOP + ("--settings", "--mind-script", YOURS_LATER)),
+    "promise-kept": dict(file="promise-kept.scene", at="10:00", speed=1, run=LOOP + ("--tasks", "--mind-script", PROMISE_KEPT)),
     "due-no-model": dict(file="due-no-model.scene", at="10:00", speed=1, run=LOOP + ("--settings", "--mind-script", DUE_NO_MODEL, "--asked-script", os.path.join(SCENE_FILES, "due-no-model.asked.json"))),
     "settings": dict(file="settings.scene", at="10:00", speed=1, run=("--brain", "--settings", "--mind-script", SETTINGS)),
     "first-look": dict(file="first-look.scene", at="10:00", speed=1, run=("--brain",)),

@@ -5674,7 +5674,9 @@ là phần của một coder khác trong #6226; thiết kế:
   - `tools.deny`: thêm `automations` (`cron` là tên khác của nó), các việc
     hẹn giờ riêng của OpenClaw: giờ giấc thuộc về `pai-schedule`. Mọi agent,
     kể cả trên máy tính của người dùng, được bảo cùng với công việc rằng nó
-    làm một lần, ngay bây giờ, còn phần để sau là của đèn;
+    làm một lần, ngay bây giờ, còn phần để sau là của đèn. Khi giao
+    việc, phần nói chuyện cũng đọc được điều đó trong câu trả lời
+    (`WORK_BEGUN`), lúc nó còn hẹn được phần để sau;
   - `tools.deny`: thêm `ask_user`, `secrets` và `suggest_task` (#7906), giữ
     các mục riêng của người dùng, so khớp không phân biệt hoa thường như
     OpenClaw. Đây là các công cụ mà khi model gọi sẽ hiện một lời hỏi trong

@@ -1,0 +1,9 @@
+# Work for now "and once more in thirty seconds" (docs/mind.md): the talk gives its agent the whole wish, and is told by the answer to that
+# that nothing of it is set for later. So it sets the later part itself. Both who keep it and who does it are gone for a moment before it is
+# due, and it is done and told all the same, once. Run it with `pai-sim run DIR --kit --full --brain --tasks --mind-script promise-kept.model.json`.
+0:04 arrive
+0:08 sit
+0:12 say Hey Lamp, tidy my notes now, and look at them once more in thirty seconds.
+0:24 restart pai-schedule 3
+0:29 restart pai-mind 4
+1:16 end

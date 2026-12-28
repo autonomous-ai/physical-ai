@@ -3630,7 +3630,9 @@ them) (`crates/tasks/src/openclaw_config.rs`):
   - `tools.deny`: `automations` added (`cron` is another name of it),
     OpenClaw's own scheduled jobs: a time belongs to `pai-schedule`. Every
     agent, also one on a person's computer, is told with the work that it
-    does it once and now, and that a later part is the lamp's;
+    does it once and now, and that a later part is the lamp's. The
+    talk reads the same in the answer to its ask (`WORK_BEGUN`), while it
+    can still set the later part;
   - `tools.deny`: `ask_user`, `secrets` and `suggest_task` added (#7906),
     a person's own entries kept, matched without regard to case as
     OpenClaw does. These are the tools that, when the model calls them,
