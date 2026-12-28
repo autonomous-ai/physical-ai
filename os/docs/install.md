@@ -4282,11 +4282,11 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   nights on lamp-06c1 are #2803 and #2804; a played row on the product
   build is still owed (#5753).
 
-## Prepare-to-unplug core skill (#1674)
+## Preparing to unplug
 
-Install includes `skills/prepare-unplug/{SKILL.md,skill.toml}`. It stays hidden
-and inactive unless `PAI_UNPLUG=on` is set on Skills, Body, Expression and
-Voice after the lamp checks in [unplug.md](unplug.md). The product sets it in
-all four units since #5747 (lamp-52e6's row 1 on #1699, 20 Oct). This skill prepares the physical arm; it is not OS shutdown.
+The body includes the [guarded fold](unplug.md). The product sets
+`PAI_UNPLUG=on` on Skills, Body, Expression and Voice. Installing or
+removing a skill cannot switch the fold on or off. An upgrade may leave
+the old folder on disk. The loader ignores it.
 
 The [developer kit product lifecycle](developer-kit-product.md) describes the shared developer setting, updater level 14 and failure recovery.

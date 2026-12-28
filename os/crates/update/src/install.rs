@@ -310,15 +310,14 @@ pub const EXIT_NOTE: &str = include_str!("../../../deploy/product/exit-note.conf
 /// Each ships enabled, with its own defaults. Trial skills and optional
 /// nudges stay outside both install and the signed bundle.
 /// Every behaviour that has a skill runs as the skill (the owner, 19 Oct):
-/// the voice's own hello is off in `lamp-voice.service`. Prepare-to-unplug is installed but hidden and
-/// inactive unless `LAMP_UNPLUG=on`, which the product's units set (#5747).
+/// the voice's own hello is off in `lamp-voice.service`. The guarded fold is
+/// built into the lamp and no longer needs files here.
 pub const PRODUCT_SKILLS: &[&str] = &[
     // Done by the agent, by its page alone, with the robot's own tools (#12831).
     "act-it-out",
     "calendar",
     "mail",
     "bedtime-morning",
-    "prepare-unplug",
     // Sit back (#3694, #5208): V1's posture reminder brought back, a core
     // skill since its played check with a person on lamp-9adf (4 Nov). It
     // shares the wellbeing nudges' function, in no budget.
@@ -331,10 +330,6 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // person, never on their own, reached through `use_skill`.
     "light-scenes",
     "point-light",
-    // The lamp's own lean and look for company (Brain v3): the stream
-    // asks for them by name.
-    "company-lean",
-    "company-look",
 ];
 
 /// Prefix in older signed bundles. Keep recognizing it when preserving
@@ -390,13 +385,8 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
     // product's install until it has been tried on a lamp.
     (
         "desk-tutor",
-        "with its marks its two functions would be 33 of a Live session's 32; the full look it \
-         reads handwriting from (the voice's with `lamp-eyes --full-look`) is in the \
-         product since #2791's product half",
-    ),
-    (
-        "desk-tutor-marks",
-        "it is called only after Desk tutor's look, and Desk tutor isn't in the product",
+        "an installable skill, not yet tried on a lamp: it says what is right on somebody's page, \
+         and what it says must be true",
     ),
     (
         "guard-mode",
@@ -517,8 +507,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("bedtime-morning", "skill.toml"),
     skill_file!("bedtime-morning", "SKILL.md"),
     // Core skill #1674 is installed but not advertised until LAMP_UNPLUG=on (set in the product, #5747).
-    skill_file!("prepare-unplug", "skill.toml"),
-    skill_file!("prepare-unplug", "SKILL.md"),
     skill_file!("sit-back", "skill.toml"),
     skill_file!("sit-back", "SKILL.md"),
     skill_file!("sit-back", "agent.toml"),
@@ -530,11 +518,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("faq", "skill.toml"),
     skill_file!("faq", "SKILL.md"),
     skill_file!("faq", "knowledge.md"),
-    skill_file!("company-lean", "skill.toml"),
-    skill_file!("company-lean", "SKILL.md"),
-    skill_file!("company-lean", "moves/company-lean.json"),
-    skill_file!("company-look", "skill.toml"),
-    skill_file!("company-look", "SKILL.md"),
 ];
 
 /// Setup's own page (docs/setup.md, "On a lamp"), written only with

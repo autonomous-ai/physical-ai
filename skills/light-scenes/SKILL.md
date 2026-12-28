@@ -1,4 +1,6 @@
 ---
+group: Light
+position: 15
 name: light-scenes
 description: When asked for a light by its use ("reading light", "movie light", "energise me"); it stays.
 ---

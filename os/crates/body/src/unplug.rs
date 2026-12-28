@@ -14,6 +14,13 @@ use std::{
     time::Duration,
 };
 
+/// The body's own fold, also on a lamp with no installed skills. The name on
+/// the bus and the function the talk calls are unchanged for older callers.
+pub const FOLD: &str = "prepare-unplug";
+pub const PREPARE_TOOL: &str = "prepare_to_unplug";
+pub const PREPARE_DESCRIPTION: &str = "Cutting power can drop your arm. Only the body can confirm readiness. If they ask whether they can disconnect your power or are about to do so, call prepare_to_unplug before saying anything else. Tell them to wait because the initial answer is not permission to unplug. Only a function call starts the fold. This protective fold is always on and cannot be disabled. It covers \"I'm unplugging you now\", \"I'm going to unplug you\", \"I'll unplug you\" and \"turning you off\". A bedtime, a light switch, another device or a quoted/example unplug sentence is different.";
+pub const PREPARE_WHEN: &str = "If they ask if they can disconnect your power or intend to do so, call it before speaking. Cutting power can drop your arm. Only the body can confirm readiness.";
+
 pub const ENVIRONMENT: &str = "PAI_UNPLUG";
 pub const REQUEST_TOPIC: &str = "body/unplug_request";
 pub const STATE_TOPIC: &str = "body/unplug_state";

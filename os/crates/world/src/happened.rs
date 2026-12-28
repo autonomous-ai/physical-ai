@@ -27,6 +27,7 @@ struct Line {
     /// `pai-call`'s settled word, and whether an entry has told it.
     called: Option<Called>,
     said_to: Option<pai_msgs::SaidTo>,
+    to_the_lamp: Option<bool>,
 }
 
 /// The list, and what came since it was last told.
@@ -73,6 +74,7 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         person: None,
         heard: None,
         said_to: None,
+        to_the_lamp: None,
         judged: None,
         said: None,
         went: None,
@@ -211,7 +213,7 @@ impl List {
         at_us: u64,
     ) {
         let known = self.line(&line.line);
-        known.voice = known.voice.or(line.sound.and_then(|sound| sound.voice));
+        let voice = known.voice;
         if known.heard_us.is_some() {
             // Coming is a repeat of the first words and NotRead found no replacement.
             if matches!(line.again, Some(ReadAgain::Better | ReadAgain::None)) {
@@ -224,6 +226,10 @@ impl List {
                         heard.words.clone_from(&line.words);
                         heard.words_unknown = line.words_unknown;
                         heard.sound = line.sound.or(heard.sound);
+                        // It is read again, and whose voice it is may be known better since the first time (`voices`).
+                        if let Some(sound) = &mut heard.sound {
+                            sound.voice = voice;
+                        }
                         heard.care |= line.care;
                     }
                     if line.care
@@ -237,8 +243,9 @@ impl List {
             return;
         }
         known.heard_us = Some(at_us);
+        known.voice = line.sound.and_then(|sound| sound.voice);
         known.care = line.care;
-        let said_to = known.said_to;
+        let (said_to, to_the_lamp) = (known.said_to, known.to_the_lamp);
         let heard = HappenedLine {
             words: line.words.clone(),
             who: line.who,
@@ -258,6 +265,7 @@ impl List {
             face: face_n.map(|n| HappenedFace { n, away_s: None }),
             heard: Some(heard),
             said_to,
+            to_the_lamp,
             ..entry(
                 WorldEventKind::Heard,
                 at_us,
@@ -265,6 +273,32 @@ impl List {
                 Some(line.line.clone()),
             )
         });
+    }
+
+    /// Whose voice `line` is, by all that has been heard since it was said (contract 0.512): its entry says so from now on, and
+    /// so does the work it gave.
+    pub(crate) fn voice_is(&mut self, line: &str, voice: Option<u64>, has_work: bool) {
+        if let Some(known) = self.lines.iter_mut().find(|known| known.id == line) {
+            known.voice = voice;
+        }
+        for told in self.entries.iter_mut().chain(&mut self.new) {
+            if told.r#ref.as_deref() == Some(line)
+                && let Some(sound) = told.heard.as_mut().and_then(|heard| heard.sound.as_mut())
+            {
+                sound.voice = voice;
+            }
+        }
+        if (self.task_voices.remove(line).is_some() || has_work)
+            && let Some(voice) = voice
+        {
+            self.task_voices.insert(line.to_owned(), voice);
+        }
+    }
+
+    /// The line that `work` came of, if whose voice it was is kept with it: not from before the last forget.
+    pub(crate) fn line_of<'a>(&self, work: &'a pai_msgs::TaskWork) -> Option<&'a String> {
+        let line = work.cause.as_ref()?;
+        (work.goal.is_some() && work.line_us > self.forgot_us).then_some(line)
     }
 
     /// The number of the voice that said `line`.
@@ -314,6 +348,7 @@ impl List {
         let known = self.line(&verdict.line);
         let told = known.called.replace(verdict.called).is_some();
         known.said_to = verdict.said_to;
+        known.to_the_lamp = verdict.to_the_lamp();
         if told || known.heard_us.is_none() {
             return;
         }
@@ -326,11 +361,13 @@ impl List {
                 line.called = Some(verdict.called);
             }
             heard.said_to = verdict.said_to;
+            heard.to_the_lamp = verdict.to_the_lamp();
             return;
         }
         self.new.push(Happened {
             judged: Some(verdict.called),
             said_to: verdict.said_to,
+            to_the_lamp: verdict.to_the_lamp(),
             ..entry(
                 WorldEventKind::Judged,
                 verdict.at_us,

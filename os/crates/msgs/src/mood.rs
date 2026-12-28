@@ -175,6 +175,16 @@ impl Dials {
         self.energy.min(1.0 + self.direction).clamp(0.0, 1.0)
     }
 
+    /// From this energy on a feeling beats wholly.
+    const LIVELY: f32 = 0.8;
+
+    /// How much the light of such a feeling beats, from 0 to 1: the livelier the more, and a laugh always. The others only
+    /// breathe. The ring draws by it, and who asks for that light in an act's time goes by it too.
+    pub fn beats(&self) -> f32 {
+        let least = f32::from(u8::from(self.comes == Comes::InBursts));
+        ((self.energy - 0.5) / (Self::LIVELY - 0.5)).clamp(least, 1.0)
+    }
+
     /// Where `at`, from 0 to 1, falls between what is shown at the least, at rest and at the most.
     /// The head, the breath and the ring all read a dial by this, so they change together.
     pub fn along(at: f32, [least, rest, most]: [f32; 3]) -> f32 {

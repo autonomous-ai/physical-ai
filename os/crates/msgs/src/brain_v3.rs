@@ -733,6 +733,18 @@ impl RobotOutcome {
     /// By a touch on the head, in `pai-speak`'s word.
     pub const TOUCHED: &str = "touched";
 
+    /// The part that had it went away without a word of how it ended, and the one after it told that.
+    pub const NOT_KNOWN: &str = "not_known";
+    /// The part itself can't tell: a store or the sound card gave no answer it could read.
+    pub const UNCERTAIN: &str = "uncertain";
+
+    /// Whether nobody knows if it was done: it may have been. A `failed` for one of these two is that and no failure, so
+    /// an end has five meanings with four names. A fifth name would be one that no older reader can read, and an end it
+    /// can't read is lost to it.
+    pub fn is_not_known(outcome: Went, why: Option<&str>) -> bool {
+        outcome == Went::Failed && matches!(why, Some(Self::NOT_KNOWN | Self::UNCERTAIN))
+    }
+
     /// Whether a person stopped it, told so by the voice.
     pub fn stopped_by_a_person(&self) -> bool {
         let why = self.why.as_deref();
@@ -1083,22 +1095,36 @@ pub struct HeardSound {
     /// missing (contract 0.133).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub early: bool,
-    /// Whose voice it was, among those heard lately (contract 0.215): the number of the likest
-    /// of them, or a new one for a voice plainly another than all. A passing number, never a name:
-    /// when that voice was first heard, in microseconds of the host's clock, so none is used again
-    /// after a mute, the camera shut or a restart. Two alike voices can have one number.
-    /// Absent when no print was made of it: too short a line, or one said over the lamp's own voice.
+    /// Whose voice it was, among those heard lately (contract 0.215): the same number for each line of one voice. A
+    /// passing number, never a name: when that voice was told apart first, in microseconds of the host's clock, so none is
+    /// used again after a mute, the camera shut or a restart. Two alike voices can have one number.
+    /// Absent when no print was made of it, for too short a line or one said over the lamp's own voice, and for a line
+    /// like nobody's heard lately. It may be known better later ([`HearingLine::voices`], contract 0.512).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u64>,
 }
 
-/// What `voices/whose` answers (contract 0.332): `pai-hear` attaches the start of a line's own sound from the cleaned
-/// microphone (16 kHz, one channel, S16LE), and is told whose voice it is among those heard lately. The sound is kept
-/// nowhere, the print of the voice in that program's memory alone.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// What `voices/whose` answers (contract 0.332): `pai-hear` attaches the first speech in a line, from the cleaned microphone
+/// (16 kHz, one channel, S16LE), and is told whose voice it is among those heard lately. The sound is kept nowhere, the
+/// print of the voice in that program's memory alone.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WhoseVoice {
     /// As [`HeardSound::voice`]: a passing number, never who somebody is. Absent when no print could be made of it, as of a
-    /// line under 1.5 s.
+    /// line with less than 1.2 s of speech.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<u64>,
+    /// Of what was asked about before, by what the asker called it (`of` in the ask): whose voice that is by all that has been
+    /// heard since, where another number was told of it, or none (contract 0.512).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changed: Vec<VoiceOf>,
+}
+
+/// Whose voice something heard before is, as it is known now (contract 0.512).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceOf {
+    /// A line's id.
+    pub of: String,
+    /// As [`HeardSound::voice`]. Absent when it is like nobody's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u64>,
 }
@@ -1109,10 +1135,11 @@ impl WhoseVoice {
     pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-hear.service", "pai")];
     /// `pai-same-voice`: the only server whose answers are taken.
     pub const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-same-voice.service", "pai")];
-    /// The least of a line that is judged, in samples: 1.5 s.
-    pub const LEAST_SAMPLES: usize = 24_000;
-    /// What is judged of a longer one: its first 1.8 s, the 0.3 s before its first speech with them. They told the voices
-    /// apart no worse than 3 s, and are there before the line is over (`docs/same-voice.md`).
+    /// The least speech in a line that is judged, in samples: 1.2 s. It was 1.5 s of sound, 0.3 s of them the quiet before
+    /// the first word.
+    pub const LEAST_SAMPLES: usize = 19_200;
+    /// What is judged of a longer one: the first 1.8 s of speech in it. They told the voices apart no worse than 3 s, and
+    /// are there before the line is over (`docs/same-voice.md`).
     pub const ASKED_SAMPLES: usize = 28_800;
 }
 
@@ -1272,6 +1299,10 @@ pub struct HearingLine {
     /// How it sounded: with the final line, and at a pause (`until_us`), so far (contract 0.332).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<HeardSound>,
+    /// Of lines said before this one, whose voice they are by all that has been heard since, where their own `sound.voice` said
+    /// otherwise (contract 0.512). `world/state` tells them so from then on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub voices: Vec<VoiceOf>,
     /// How sure the ears are that a person speaks in it, in hundredths, by its sound alone (contract 0.306): the lamp's
     /// motors sound like speech to who hears a line begin, and not to them. A fact for who judges the line, never a bar.
     /// On a final line, and at a pause. Absent when they didn't say in time.
@@ -1410,6 +1441,12 @@ impl HearingLine {
         self.seen_by = serde::Deserialize::deserialize(&seen["seen_by"]).ok();
         self.not_by = serde::Deserialize::deserialize(&seen["not_by"]).unwrap_or_default();
         self.faced |= self.r#final && seen["faced"] == true;
+        // Whose voice it was may be known better since it was over. While it was open it was known less.
+        let known = over.map(|over| &over["sound"]);
+        let known = known.filter(|known| known.is_object());
+        if let Some((sound, known)) = self.sound.as_mut().zip(known) {
+            sound.voice = known["voice"].as_u64();
+        }
         self
     }
 
@@ -1423,6 +1460,9 @@ impl HearingLine {
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("line", &self.line)?;
         self.called.check()?;
+        for told in &self.voices {
+            check_id("voices", &told.of)?;
+        }
         if let Some(face) = &self.face {
             check_code("face", face)?;
         }

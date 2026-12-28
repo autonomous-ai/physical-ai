@@ -27,6 +27,8 @@ pai-volume = { path = "../volume" }
 # The ring as the lamp draws it (`ring_film.rs`): the lamp's own face, no worker and no device.
 pai-ring = { path = "../ring" }
 pai-ring-loop = { path = "../ring-loop" }
+# How the lamp's speaker plays what it is given (`lamp_speaks.rs`).
+pai-sound = { path = "../sound" }
 # The lamp's local time (`scene-clock DIR --at HH:MM`): the hour of the day as the parts read it, from the system's zone.
 pai-local-time = { path = "../local-time" }
 serde.workspace = true

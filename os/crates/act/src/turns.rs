@@ -676,6 +676,10 @@ impl Turns {
                 asked_by: run.and_then(|run| run.asked_by.clone()),
                 ..request.clone()
             };
+            if its.piece.is_some() {
+                // Like asked_by, the line a skill answers belongs to its run.
+                its.action.answers = None;
+            }
             if let Some(run) = run {
                 run.tells_why(&mut its);
             }
@@ -759,7 +763,10 @@ impl Turns {
         }
         self.saw(request);
         let queues = (a_line(request) || asked_for_once(request)) && !request.warns();
-        if queues && (!self.lines.is_empty() || self.weighed_first(request)) {
+        if queues
+            && !self.answers_by_run(request)
+            && (!self.lines.is_empty() || self.weighed_first(request))
+        {
             self.line_waits(request);
             return Taken::Waits;
         }
@@ -1309,6 +1316,7 @@ impl Turns {
             cause: None,
             what: None,
             since_us: at_us,
+            beat: None,
         });
     }
 
@@ -1334,6 +1342,15 @@ impl Turns {
         let turn = self.held.get_mut(&Device::Head);
         if let Some(turn) = turn.filter(|turn| turn.act.id == id) {
             turn.until_us = now_us.saturating_add(MOVE_HOLDS_US);
+        }
+    }
+
+    /// The body has begun a move of the act `id`: its beat goes with the act's turn, for as long as that move plays.
+    pub fn beats(&mut self, id: &str, beat: Option<pai_msgs::ActBeat>) {
+        if let Some(turn) = self.held.get_mut(&Device::Head)
+            && turn.act.id == id
+        {
+            turn.act.beat = beat;
         }
     }
 
@@ -1501,6 +1518,17 @@ impl Turns {
         device_of(request.action.kind)
     }
 
+    /// A skill's own words can be part of the answer. Only the recorded
+    /// run supplies its line here, after the run itself was admitted.
+    fn answers_by_run(&self, request: &ActRequest) -> bool {
+        request.from == ActFrom::Skill
+            && request.piece.is_some()
+            && self
+                .answer
+                .as_ref()
+                .is_some_and(|answer| request.asked_by.as_ref() == Some(&answer.id))
+    }
+
     /// Whether the voice answers a person now, so that `request` has to wait or be let go. Not for a
     /// talk that answers that very line, which the talker takes as said.
     fn voice_answers(&self, request: &ActRequest) -> bool {
@@ -1518,6 +1546,7 @@ impl Turns {
         self.answer
             .as_ref()
             .is_some_and(|answer| request.action.answers.as_ref() != Some(&answer.id))
+            && !self.answers_by_run(request)
     }
 
     /// Which move a new one takes the place of, for the body to check against what really plays:
@@ -1587,9 +1616,12 @@ impl Turns {
         } else {
             // What fitted may fit no more by the time the voice is free.
             self.weighed.take_if(|(_, fits)| fits.is_some());
-            let between = |line: &ActRequest| self.turn_for(line) == Some(Device::BetweenSentences);
+            let may_speak = |line: &ActRequest| {
+                self.turn_for(line) == Some(Device::BetweenSentences)
+                    || (!self.held.contains_key(&Device::Voice) && self.answers_by_run(line))
+            };
             (!self.held.contains_key(&Device::BetweenSentences))
-                .then(|| self.lines.iter().position(between))
+                .then(|| self.lines.iter().position(may_speak))
                 .flatten()
         };
         let Some((at, line)) = next.and_then(|at| Some((at, self.lines.get(at)?.clone()))) else {
@@ -2261,10 +2293,12 @@ impl Turns {
                 cause: end.cause.clone(),
                 what: Some(name.to_owned()),
                 since_us: at_us,
+                beat: None,
             }),
         }
         .map(|act| ActHeld {
             since_us: at_us,
+            beat: None,
             ..act
         });
     }
@@ -2430,7 +2464,11 @@ impl Turns {
                     id,
                     // A person's line is a cause, as the voice's outcome names one.
                     cause: cause.or_else(|| action.answers.clone()),
-                    answers: action.answers.clone(),
+                    answers: if self.answers_by_run(request) {
+                        request.asked_by.clone()
+                    } else {
+                        action.answers.clone()
+                    },
                     between: self.turn_for(request) == Some(Device::BetweenSentences),
                     piece: Box::new(
                         request
@@ -2718,6 +2756,7 @@ fn act_of(request: &ActRequest, since_us: u64) -> ActHeld {
         cause: request.cause.clone(),
         what: what.filter(|name| pai_msgs::RobotOutcome::act("run", Some(name)).is_some()),
         since_us,
+        beat: None,
     }
 }
 
@@ -5895,6 +5934,57 @@ mod tests {
         let mut run = req(id, line, "talk", "skill", "wiggles");
         run.asked_by = Some(line.into());
         run
+    }
+
+    #[test]
+    fn only_the_skill_run_answering_the_owed_line_can_say_its_own_words_now() {
+        for (parent, answers) in [("line-1", true), ("line-2", false)] {
+            let mut turns = Turns::new();
+            turns.answering(Some(("line-1", 1)));
+            turns.answer_owed = true;
+            let run = wiggles("run-1", parent);
+            assert!(matches!(
+                turns.request(&run, &open(), &judged, 2),
+                Taken::Given(_)
+            ));
+            let mut say = req("say-1", "run-1", "skill", "talk", "say");
+            say.action
+                .args
+                .insert(ActRequest::SOURCE.into(), json!("skill:wiggles"));
+            say.piece = serde_json::from_value(json!({"talk":"say-1", "n":1, "text":"Please leave me plugged in.", "ended":"whole"})).unwrap();
+            // An unrelated line queued first must keep waiting for that answer.
+            let mut other = say.clone();
+            other.id = "other".into();
+            other.cause = Some("another-run".into());
+            other.asked_by = Some("line-1".into());
+            other.action.answers = Some("line-1".into());
+            assert_eq!(turns.request(&other, &open(), &judged, 3), Taken::Waits);
+            // A line already queued when the voice first reserves its turn
+            // must also be able to use it.
+            let mut queued = Turns::new();
+            queued.request(&run, &open(), &judged, 1);
+            queued.line_waits(&ActRequest {
+                asked_by: Some(parent.into()),
+                ..say.clone()
+            });
+            queued.answering(Some(("line-1", 2)));
+            queued.answer_owed = true;
+            let ready = queued.poll(&open(), &judged, 3);
+            assert_eq!(
+                matches!(&ready[..], [(_, Taken::Given(Ask::Say { answers: Some(id), .. }))] if id=="line-1"),
+                answers,
+                "{ready:?}"
+            );
+            let taken = turns.request(&say, &open(), &judged, 4);
+            if answers {
+                assert!(
+                    matches!(&taken, Taken::Given(Ask::Say{ answers:Some(id),cause:Some(run),.. }) if id=="line-1" && run=="run-1"),
+                    "{taken:?}"
+                );
+            } else {
+                assert_eq!(taken, Taken::Waits);
+            }
+        }
     }
 
     /// "Do your wiggles": each step of the run is as much what the person asked for as the run is, so

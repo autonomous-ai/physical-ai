@@ -9,8 +9,8 @@ use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
     ActProgress, ActRequest, CallKind, CallOpen, CallPause, CallVerdict, CalledWhy, Finished,
     GateHold, GateMaySay, GateSenses, GateStop, HearingHeard, HearingLine, HearingWord, MaySay,
-    OverWhat, SaidLine, SpeakerPlayed, StopBy, StopHeard, StopSettled, TouchEvent, VoiceSaying,
-    VoiceState, WorldState,
+    NameHeard, OverWhat, SaidLine, SpeakerPlayed, StopBy, StopHeard, StopSettled, TouchEvent,
+    VoiceSaying, VoiceState, WorldState,
 };
 use serde_json::json;
 use std::path::PathBuf;
@@ -658,6 +658,82 @@ async fn a_stop_written_as_another_word_is_asked_about_and_told_as_it_sounded() 
     assert_eq!(told, [true, false]);
 }
 
+/// Put to sleep it wakes at its name. It listens, and who the next line is for is asked: a television's is
+/// nobody's call, and theirs needs no second "Hey Lamp" (Hear 2, 28 Dec: the news was answered, and nobody had been asked).
+/// Its name once more is a call. A name from before its sleep, with a hand that wakes it, opens nothing here:
+/// that hand asks by itself.
+#[tokio::test]
+async fn woken_by_its_name_it_listens_and_asks_who_the_next_line_is_for() {
+    let model = Scripted::new(vec![
+        Turn::says(&["radio"]),
+        Turn::says(&["lamp"]),
+        Turn::says(&["person"]),
+    ]);
+    let mut lamp = Lamp::new("woken", Some(model.clone()));
+    lamp.room();
+    let mut gate = (lamp.bus)
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
+        .unwrap();
+    let mut names = (lamp.bus)
+        .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+        .unwrap();
+    let mut opens = (lamp.bus)
+        .subscribe_typed(CallOpen::TOPIC, "test", CallOpen::TYPE)
+        .unwrap();
+    let mut told = move || {
+        let said = std::iter::from_fn(|| opens.recv(Duration::ZERO).unwrap());
+        said.filter_map(|said| said.parse::<CallOpen>().unwrap().open)
+            .last()
+            .map(|ear| ear.why)
+    };
+    let wait = || tokio::time::sleep(Duration::from_millis(100));
+    let asleep = json!({"open": false, "why": "put_to_sleep", "name": true});
+    let awake = json!({"open": true});
+    let name = json!({"score": 0.96, "ago_ms": 0});
+    // Both read in one go, as by a mind that is behind.
+    names.publish_json(monotonic_us(), &name).unwrap();
+    gate.publish_json(monotonic_us() + 1, &asleep).unwrap();
+    wait().await;
+    gate.publish_json(monotonic_us(), &awake).unwrap();
+    wait().await;
+    assert_eq!(told(), None, "a hand woke it");
+    gate.publish_json(monotonic_us(), &asleep).unwrap();
+    wait().await;
+    names.publish_json(monotonic_us(), &name).unwrap();
+    gate.publish_json(monotonic_us(), &awake).unwrap();
+    let by = Instant::now() + Duration::from_secs(10);
+    let why = loop {
+        let why = told();
+        if why.is_some() || Instant::now() > by {
+            break why;
+        }
+        wait().await;
+    };
+    assert_eq!(why, Some(CalledWhy::Name), "its name woke it");
+    let said = [
+        ("l-1", "And now the weather for tomorrow.", None),
+        ("l-2", "What time is it?", Some(CalledWhy::ForMe)),
+        ("l-3", "Shall we eat something?", None),
+    ];
+    for (line, words, why) in said {
+        lamp.room();
+        lamp.says(line, words);
+        let called = lamp.settled(line).await.called;
+        assert_eq!(called.why.filter(|_| called.open), why, "{words}");
+    }
+    assert_eq!(model.asked().len(), 3);
+    // Called once more it is their call, as ever, and nobody is asked.
+    names.publish_json(monotonic_us(), &name).unwrap();
+    wait().await;
+    lamp.room();
+    lamp.says("l-4", "What time is it?");
+    let called = lamp.settled("l-4").await.called;
+    assert_eq!(
+        (called.why, model.asked().len()),
+        (Some(CalledWhy::Name), 3)
+    );
+}
+
 /// Two hands while the voice says that it speaks. The gate asks a stop for the first, and it calls nothing. It asks none
 /// for the second, for its words were over as it read that hand: it stopped nothing, and calls the next line.
 #[tokio::test]
@@ -1084,7 +1160,15 @@ async fn a_mute_ends_the_question_and_the_talk_beside_it() {
     let mut say = |open: bool| {
         let at = monotonic_us();
         let why = (!open).then(|| "muted".into());
-        gate.publish_json(at, &GateSenses { open, why }).unwrap();
+        gate.publish_json(
+            at,
+            &GateSenses {
+                open,
+                why,
+                name: false,
+            },
+        )
+        .unwrap();
         let may = GateMaySay {
             may: if open { MaySay::All } else { MaySay::Nothing },
             ends_before_us: (!open).then_some(at),

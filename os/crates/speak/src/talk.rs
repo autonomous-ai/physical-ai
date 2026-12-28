@@ -150,6 +150,11 @@ impl Talk {
         self.sounded(0);
     }
 
+    /// Whether it rings on until somebody is awake.
+    pub fn rings_on(&self) -> bool {
+        self.rings.is_some()
+    }
+
     /// Once all of the ring is on its way to the speaker, its words follow.
     pub fn rings_out(&mut self) {
         if self.rings.is_some() && self.way.is_empty() {

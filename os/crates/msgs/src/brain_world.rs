@@ -421,13 +421,14 @@ pub enum LightOwner {
 impl LightOwner {
     /// Whether a claim's `source` is the light's answer to a call, or that the lamp thinks
     /// (`ActRequest::CALLED`), or that it notices someone (`ActRequest::NOTICED`) or starts
-    /// at a sound (`ActRequest::STARTLED`): a sign over a light, for as
-    /// long as a line is said and answered, or a face is new.
+    /// at a sound (`ActRequest::STARTLED`), or that work waits for somebody (`ActRequest::WAITS`): a sign over a light,
+    /// for as long as a line is said and answered, or a face is new.
     /// `self.light` stays the light under it, which is the one anybody means by the lamp's light.
     pub fn is_a_sign(source: &str) -> bool {
         source == crate::LightRequest::CALLED
             || source.strip_prefix("expression-").is_some_and(|cause| {
-                [crate::ActRequest::NOTICED, crate::ActRequest::STARTLED].contains(&cause)
+                use crate::ActRequest;
+                [ActRequest::NOTICED, ActRequest::STARTLED, ActRequest::WAITS].contains(&cause)
             })
     }
 
@@ -1251,6 +1252,10 @@ pub struct GateSenses {
     /// Why, as a short code; always given when shut.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// Shut, but its own name may be listened for: a lamp put to sleep, by a word or a hand. The sound for it goes to
+    /// `pai-name` alone ([`crate::Audio::SLEEP_TOPIC`]). Absent is no, and it lasts no longer than the rest of the word.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub name: bool,
 }
 
 impl GateSenses {
@@ -1283,6 +1288,10 @@ impl GateSenses {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
+        // Never of a mute or a closed slide: then nothing is listened for.
+        if self.name && (self.open || self.why.as_deref() != Some(Self::PUT_TO_SLEEP)) {
+            return invalid("only a lamp put to sleep hears its name alone".into());
+        }
         match &self.why {
             Some(why) => check_code("why", why),
             None if self.open => Ok(()),

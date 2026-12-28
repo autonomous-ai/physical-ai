@@ -1547,9 +1547,19 @@ class Page:
 # values their own code checks (a light's level, a colour's name). Each is
 # read back as its type with the rest, so one gone wrong stops the run.
 EXAMPLES_OF_TYPES: dict[str, object] = {
+    # A running job cannot also have an observed end (TasksProgress::check).
+    "TasksProgress": {
+        "store_id": "0" * 32,
+        "tasks": [
+            {"id": 1, "line_us": 1000, "status": "done", "ended_boot_ms": 3400},
+            {"id": 2, "line_us": 4000000, "status": "started"},
+        ],
+    },
     # A quieter step stops at a level that can still be heard. Pace has three possible values.
     "SpeakerVolume": {"at_floor": True, "volume": 10, "muted": False},
     "SetupVoice": {"speed": "slow", "voice": "Brian"},
+    # A skill's group as the app shows it, and its place in the whole list, which counts from 1.
+    "SkillSection": {"group": "Your day", "order": 2},
     # A failed save and a completed change are two different outcomes.
     "SkillsTurnReply": {
         "skills": {"sip-of-water": "off"},

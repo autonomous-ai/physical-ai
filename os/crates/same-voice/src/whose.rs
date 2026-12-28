@@ -1,11 +1,11 @@
 //! Whose voice said a line, asked over the bus (`voices/whose`, contract 0.332) by `pai-hear` alone: a passing number,
 //! never who somebody is. Nothing of the sound is kept, and the voices heard are let go as soon as the senses shut.
-use crate::lately::Lately;
+use crate::lately::{Lately, Whose};
 use pai_bus::{
     Bus, Subscriber, Writer, monotonic_us,
     service::{Request, Server},
 };
-use pai_msgs::{Diagnostic, GateSenses, Level, WhoseVoice};
+use pai_msgs::{Diagnostic, GateSenses, Level, VoiceOf, WhoseVoice};
 use std::{
     io,
     sync::atomic::{AtomicBool, Ordering},
@@ -72,30 +72,34 @@ pub fn serve(
         if let Some(mut request) = request {
             asked += 1;
             let held = lately.voices();
-            let whose = whose(&mut request, &mut print);
-            let mut likest = None;
+            let made = made_of(&mut request, &mut print);
+            let printed = made.is_some();
             // A mute while the print was made lets go of it, too.
-            let voice = match whose {
+            let whose = match made {
                 Some(print) if senses.open()? => {
-                    let voice = lately.number(print, monotonic_us());
-                    likest = Some(lately.likest());
-                    voice
+                    // An older `pai-hear` doesn't say what it asks about.
+                    let of = request.body["of"].as_str().unwrap_or(&request.call_id);
+                    lately.hear(of, print, monotonic_us())
                 }
                 Some(_) => {
                     lately.forget();
-                    None
+                    Whose::default()
                 }
-                None => None,
+                None => Whose::default(),
             };
-            told += u64::from(voice.is_some());
+            told += u64::from(whose.voice.is_some());
             // In the journal and not in the diagnostics, which an installed program may be given: how many people were
             // heard is for nobody but whoever looks after the lamp.
             eprintln!(
                 "pai-same-voice: {}: {}",
                 request.call_id,
-                why(voice.is_some(), held, likest)
+                why(&whose, printed, held)
             );
-            let answer = serde_json::json!(WhoseVoice { voice });
+            let changed = whose.changed.into_iter();
+            let answer = serde_json::json!(WhoseVoice {
+                voice: whose.voice,
+                changed: changed.map(|(of, voice)| VoiceOf { of, voice }).collect(),
+            });
             // Whoever asked may be gone.
             if let Err(error) = asks.reply(request, Ok(answer)) {
                 said(&error);
@@ -117,21 +121,20 @@ fn said(error: &io::Error) {
     eprintln!("pai-same-voice: {}: {error}", WhoseVoice::SERVICE);
 }
 
-/// Why a sound got a number, or none: with how many voices `held`, and how like the `likest` of them it was, in hundredths. No
-/// number of a voice is in it.
-fn why(told: bool, held: usize, likest: Option<Option<i32>>) -> String {
-    let number = if told { "a number" } else { "no number" };
-    match likest {
-        None => format!("{number}, too short, or shut by then ({held} voices held)"),
-        Some(None) => format!("{number}, nobody to hold it against ({held} voices held)"),
-        Some(Some(like)) => {
-            format!("{number}, {like} of 100 like the likest of {held} voices held")
-        }
-    }
+/// Whether a sound got a number, or why none: with how many voices `held` before, and of how many it is known better since.
+/// No number of a voice is in it.
+fn why(whose: &Whose, printed: bool, held: usize) -> String {
+    let number = match (whose.voice, printed) {
+        (Some(_), _) => "a number",
+        (None, true) => "no number, like nobody's yet",
+        (None, false) => "no number, too short",
+    };
+    let changed = whose.changed.len();
+    format!("{number} ({held} voices held, {changed} told anew)")
 }
 
 /// The print of the sound that came with `request`, if it is long enough to tell voices apart.
-fn whose(
+fn made_of(
     request: &mut Request,
     print: &mut impl FnMut(&[f32]) -> Result<Vec<f32>, String>,
 ) -> Option<Vec<f32>> {
@@ -153,28 +156,30 @@ mod tests {
     use pai_bus::{caller::Caller, service::Client};
     use std::{sync::Arc, thread};
 
-    /// The sound of a voice is its first sample here, and a print's angle is ten times that.
+    /// The sound of a voice is its first sample here, and what is the line's own is its second.
     fn print(samples: &[f32]) -> Result<Vec<f32>, String> {
-        let (sin, cos) = ((samples[0] * 32_768.0).round() * 10.0)
-            .to_radians()
-            .sin_cos();
-        Ok(vec![cos, sin])
+        let number = |sample: f32| (sample * 32_768.0).round() as usize;
+        let mut print = vec![0.0; 512];
+        print[number(samples[0])] = 0.6_f32.sqrt();
+        print[100 + number(samples[1])] = 0.4_f32.sqrt();
+        Ok(print)
     }
 
     #[test]
     fn the_journal_says_why_and_whose_never() {
-        let not_placed = why(false, 6, Some(Some(37)));
+        let mut whose = Whose::default();
         assert_eq!(
-            not_placed,
-            "no number, 37 of 100 like the likest of 6 voices held"
+            why(&whose, true, 6),
+            "no number, like nobody's yet (6 voices held, 0 told anew)"
         );
         assert_eq!(
-            why(false, 6, None),
-            "no number, too short, or shut by then (6 voices held)"
+            why(&whose, false, 6),
+            "no number, too short (6 voices held, 0 told anew)"
         );
+        (whose.voice, whose.changed) = (Some(7), vec![("l-1".into(), Some(7))]);
         assert_eq!(
-            why(true, 0, Some(None)),
-            "a number, nobody to hold it against (0 voices held)"
+            why(&whose, true, 1),
+            "a number (1 voices held, 1 told anew)"
         );
     }
 
@@ -209,42 +214,59 @@ mod tests {
         }
         let mut says = |open: bool| {
             let why = (!open).then(|| "muted".to_owned());
-            gate.publish_json(monotonic_us(), &GateSenses { open, why })
-                .unwrap();
+            gate.publish_json(
+                monotonic_us(),
+                &GateSenses {
+                    open,
+                    why,
+                    name: false,
+                },
+            )
+            .unwrap();
         };
         let mut hears = Client::new_private(&bus, service, of, "hear").unwrap();
         let mut count = 0;
         let mut whose = |voice: i16, samples: usize| {
             count += 1;
             let mut sound = vec![0; samples];
-            sound[0] = voice;
+            (sound[0], sound[1]) = (voice, count);
             let sound: Vec<u8> = sound
                 .iter()
                 .flat_map(|one: &i16| one.to_le_bytes())
                 .collect();
-            let (id, body) = (format!("l-{count}"), serde_json::json!({}));
+            let id = format!("ask-{count}");
+            let body = serde_json::json!({"of": format!("l-{count}")});
             let answer = hears.call_attached(&id, &body, Some(&sound), 0, Duration::from_secs(5));
             let answer: WhoseVoice = serde_json::from_value(answer.unwrap().0).unwrap();
-            answer.voice
+            let changed = answer.changed.into_iter().map(|one| (one.of, one.voice));
+            (answer.voice, changed.collect::<Vec<_>>())
         };
+        let nobody = || (None, Vec::new());
         let long = WhoseVoice::ASKED_SAMPLES;
-        assert_eq!(whose(1, long), None, "the gate has said nothing");
+        assert_eq!(whose(1, long), nobody(), "the gate has said nothing");
         says(true);
-        let anna = whose(1, long);
+        assert_eq!(whose(1, long), nobody(), "like nobody's yet");
+        assert_eq!(whose(9, WhoseVoice::LEAST_SAMPLES), nobody());
+        says(true);
+        let (anna, changed) = whose(1, long);
         assert!(anna.is_some());
-        let ben = whose(9, WhoseVoice::LEAST_SAMPLES);
+        assert_eq!(changed, [("l-2".to_owned(), anna)], "her first line");
+        let (ben, changed) = whose(9, long);
         assert!(ben > anna, "{ben:?}");
-        says(true);
-        assert_eq!((whose(2, long), whose(10, long)), (anna, ben));
-        assert_eq!(whose(1, WhoseVoice::LEAST_SAMPLES - 1), None, "too short");
+        assert_eq!(changed, [("l-3".to_owned(), ben)]);
+        assert_eq!(whose(1, long), (anna, Vec::new()));
+        let short = whose(1, WhoseVoice::LEAST_SAMPLES - 1);
+        assert_eq!(short, nobody(), "too short");
         says(false);
-        assert_eq!(whose(1, long), None);
+        assert_eq!(whose(1, long), nobody());
         says(true);
-        let again = whose(1, long);
-        assert!(
-            again > ben,
+        assert_eq!(
+            whose(1, long),
+            nobody(),
             "nobody heard before the mute is known after it"
         );
+        let (again, _) = whose(1, long);
+        assert!(again > ben);
         stop.store(true, Ordering::Relaxed);
         serves.join().unwrap();
         std::fs::remove_dir_all(&root).unwrap();

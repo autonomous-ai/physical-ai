@@ -112,9 +112,10 @@ pub(crate) fn job_change(
     let mut now = prior["now"].clone();
     if let Some(job) = job {
         now["task"] = job.id.into();
-        // An end can arrive before a stale "started" row.
-        let ended = WorkStatus::deserialize(&prior["state"])
-            .is_ok_and(|state| state != WorkStatus::Started);
+        // An end can arrive before a stale "started" row. That nobody answered is no end.
+        let ended = !crate::outcomes::is_open(prior)
+            && WorkStatus::deserialize(&prior["state"])
+                .is_ok_and(|state| state != WorkStatus::Started);
         if !ended || job.status != WorkStatus::Started {
             now = json!({"task":job.id,"state":job.status,"tell":job.tell});
             if job.stop_requested {
@@ -322,26 +323,33 @@ pub(crate) struct Looks {
     pub wall_ms: u64,
 }
 
+/// A job keeps its own end after the short-lived signal to skills is gone.
+/// Older task services only have that signal, already matched by store.
+fn observation(work: &TaskWork, looks: Option<&Looks>, boot_ms: Option<u64>) -> Option<String> {
+    let (state, how) = match work.status {
+        WorkStatus::Done => (AgentState::Idle, "finished"),
+        WorkStatus::Failed => (AgentState::Failed, "failed"),
+        WorkStatus::Stopped => (AgentState::Stopped, "stopped"),
+        WorkStatus::Unsure => return None,
+        WorkStatus::Started => return looks?.running(work),
+    };
+    let age = if let Some(at) = work.ended_boot_ms {
+        boot_ms?.checked_sub(at)?
+    } else {
+        let looks = looks?;
+        let end = looks.status.settled.iter().find(|end| {
+            end.task == work.id && end.state == state && end.settled && end.at_unix_ms != 0
+        })?;
+        looks.wall_ms.checked_sub(end.at_unix_ms)?
+    };
+    Some(format!(
+        " (seen {how} {})",
+        crate::ago(Duration::from_millis(age))
+    ))
+}
+
 impl Looks {
-    /// Date an end only while there is a matching observation of that end in this store.
-    fn at(&self, work: &TaskWork) -> Option<String> {
-        let ended = match work.status {
-            WorkStatus::Done => Some((AgentState::Idle, "finished")),
-            WorkStatus::Failed => Some((AgentState::Failed, "failed")),
-            WorkStatus::Stopped => Some((AgentState::Stopped, "stopped")),
-            WorkStatus::Unsure => return None,
-            WorkStatus::Started => None,
-        };
-        if let Some((state, how)) = ended {
-            let end = self.status.settled.iter().find(|end| {
-                end.task == work.id && end.state == state && end.settled && end.at_unix_ms != 0
-            })?;
-            let age = self.wall_ms.checked_sub(end.at_unix_ms)?;
-            return Some(format!(
-                " (seen {how} {})",
-                crate::ago(Duration::from_millis(age))
-            ));
-        }
+    fn running(&self, work: &TaskWork) -> Option<String> {
         if work.waits_for.is_some() || work.stop_requested {
             return None;
         }
@@ -526,7 +534,14 @@ fn line(
         (true, false) => " (only the beginning is available here)".to_owned(),
         (false, _) => String::new(),
     };
-    let look = looks.and_then(|looks| looks.at(work)).unwrap_or_default();
+    let boot_ms = work.ended_boot_ms.and_then(|_| {
+        if clock::other() {
+            Some(now_us / 1000)
+        } else {
+            pai_msgs::task_boot_ms()
+        }
+    });
+    let look = observation(work, looks, boot_ms).unwrap_or_default();
     let place = match theirs {
         true => where_done(work),
         false => String::new(),
@@ -802,9 +817,36 @@ mod tests {
             wall_ms,
         };
         one.stop_requested = true;
-        assert!(looks.at(&one).is_none());
+        assert!(observation(&one, Some(&looks), None).is_none());
         let others: Vec<_> = work().into_iter().filter(|one| one.id != 13).collect();
-        assert!(others.iter().all(|one| looks.at(one).is_none()));
+        assert!(
+            others
+                .iter()
+                .all(|one| observation(one, Some(&looks), None).is_none())
+        );
+    }
+
+    #[test]
+    fn the_end_is_told_an_hour_later_without_the_watch_signal() {
+        let mut job = work().remove(1);
+        job.ended_boot_ms = Some(50_000);
+        for (status, how) in [
+            (WorkStatus::Done, "finished"),
+            (WorkStatus::Failed, "failed"),
+            (WorkStatus::Stopped, "stopped"),
+        ] {
+            job.status = status;
+            assert_eq!(
+                observation(&job, None, Some(3_650_000)).unwrap(),
+                format!(" (seen {how} 1 h ago)")
+            );
+            assert!(observation(&job, None, Some(49_999)).is_none());
+            assert!(observation(&job, None, None).is_none());
+        }
+        for status in [WorkStatus::Started, WorkStatus::Unsure] {
+            job.status = status;
+            assert!(observation(&job, None, Some(3_650_000)).is_none());
+        }
     }
 
     #[test]
@@ -819,7 +861,7 @@ mod tests {
             })).unwrap()
         };
         assert_eq!(
-            looks.at(&job).as_deref(),
+            observation(&job, Some(&looks), None).as_deref(),
             Some(" (seen finished 1 min ago)")
         );
         for (task, state, at) in [
@@ -833,7 +875,7 @@ mod tests {
             end.task = task;
             end.state = state;
             end.at_unix_ms = at;
-            assert!(looks.at(&job).is_none());
+            assert!(observation(&job, Some(&looks), None).is_none());
         }
     }
 
