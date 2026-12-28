@@ -1,0 +1,93 @@
+3006 pages; the clocks laid on each other by 1647 steps, -0.4 s apart, nine in ten within 0.1 s
+
+## 01:03 to 02:34: 1792 pages
+
+| the line says | checked | wrong | in 100 | and how | clock of the first and the last | couldn't be checked |
+|---|---:|---:|---:|---|---|---:|
+| **how long ago it spoke itself** | 1312 | 153 | 11.7 | it was later, while the page says that it speaks 138 · it was later, and by the page it is silent 15 | 01:07 to 02:32 | 11 |
+| how long ago somebody spoke | 1672 | 2 | 0.1 | it was later 2 | 02:10 to 02:29 | 26 |
+| how its body stands | 1697 | 0 | 0.0 |  |  | 1 |
+| that somebody is speaking | 241 | 0 | 0.0 |  |  | 0 |
+| that somebody is here | 1656 | 0 | 0.0 |  |  | 2 |
+| that it is speaking | 482 | 0 | 0.0 |  |  | 0 |
+| that nobody has answered it | 1144 | 0 | 0.0 |  |  | 9 |
+| for how long somebody has been speaking | 232 | 0 | 0.0 |  |  | 9 |
+| that others have talked to each other | 185 | 0 | 0.0 |  |  | 0 |
+| for how long its body has stood so | 682 | 0 | 0.0 |  |  | 1016 |
+| that it can't make out sounds | 2 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been here | 0 | – | – | | | 1656 |
+| how long ago it last moved | 0 | – | – | | | 139 |
+| how long ago the last face was | 0 | – | – | | | 838 |
+| that a part doesn't work: tasks | 0 | – | – | | | 1698 |
+| that it has the time to itself | 0 | – | – | | | 341 |
+| that it hasn't moved | 0 | – | – | | | 202 |
+| that it sees no face | 0 | – | – | | | 1698 |
+| that somebody is turned to it or talking with it | 0 | – | – | | | 1355 |
+| which light it shows | 0 | – | – | | | 1698 |
+
+| clock | the page said | what was there |
+|---|---|---|
+| 01:07:20 | last, 8 s | played `d-N.N-N-sN` from 6.8 to 0.0 s before; its line: lamp, reply, told +4.1 s from here |
+| 01:07:22 | last, 10 s | played `d-N.N-N-sN` from 8.9 to 0.0 s before; its line: lamp, reply, told +2.1 s from here |
+| 01:08:41 | last, 7 s | played `d-N.N-N-sN` from 5.1 to 0.0 s before; its line: lamp, reply, told +17.4 s from here |
+| 01:08:43 | last, 9 s | played `d-N.N-N-sN` from 7.2 to 0.0 s before; its line: lamp, reply, told +15.2 s from here |
+| 01:08:46 | last, 12 s | played `d-N.N-N-sN` from 9.6 to 0.0 s before; its line: lamp, reply, told +12.8 s from here |
+| 01:08:48 | last, 14 s | played `d-N.N-N-sN` from 11.9 to 0.0 s before; its line: lamp, reply, told +10.5 s from here |
+| 01:08:50 | last, 16 s | played `d-N.N-N-sN` from 14.3 to 0.0 s before; its line: lamp, reply, told +8.1 s from here |
+| 01:08:53 | last, 19 s | played `d-N.N-N-sN` from 16.5 to 0.0 s before; its line: lamp, reply, told +5.9 s from here |
+| 01:08:55 | last, 21 s | played `d-N.N-N-sN` from 18.7 to 0.0 s before; its line: lamp, reply, told +3.7 s from here |
+| 01:08:57 | last, 23 s | played `d-N.N-N-sN` from 21.3 to 0.0 s before; its line: lamp, reply, told +1.1 s from here |
+| 01:23:55 | last, 6 s | played `d-N.N-N-sN` from 6.1 to 0.8 s before; its line: skill, exact, told -6.1 s from here |
+| 01:24:00 | last, 11 s | played `d-N.N-N-sN` from 11.1 to 5.8 s before; its line: skill, exact, told -11.1 s from here |
+| 01:24:05 | last, 16 s | played `d-N.N-N-sN` from 16.2 to 10.9 s before; its line: skill, exact, told -16.2 s from here |
+| 01:24:08 | last, 19 s | played `d-N.N-N-sN` from 19.1 to 13.8 s before; its line: skill, exact, told -19.1 s from here |
+| 01:24:20 | last, 6 s | played `d-N.N-N-sN` from 6.5 to 0.0 s before; its line: skill, exact, told -6.5 s from here |
+| 01:24:23 | last, 9 s | played `d-N.N-N-sN` from 9.1 to 2.1 s before; its line: skill, exact, told -9.1 s from here |
+| 01:24:26 | last, 11 s | played `d-N.N-N-sN` from 11.9 to 4.9 s before; its line: skill, exact, told -11.9 s from here |
+| 01:24:29 | last, 14 s | played `d-N.N-N-sN` from 14.7 to 7.7 s before; its line: skill, exact, told -14.7 s from here |
+| 01:24:31 | last, 16 s | played `d-N.N-N-sN` from 16.7 to 9.7 s before; its line: skill, exact, told -16.7 s from here |
+| 01:24:33 | last, 19 s | played `d-N.N-N-sN` from 19.0 to 12.1 s before; its line: skill, exact, told -19.0 s from here |
+| 01:24:35 | last, 21 s | played `d-N.N-N-sN` from 21.3 to 14.4 s before; its line: skill, exact, told -21.3 s from here |
+| 01:24:38 | last, 24 s | played `d-N.N-N-sN` from 24.3 to 17.4 s before; its line: skill, exact, told -24.3 s from here |
+| 01:24:42 | last, 27 s | played `d-N.N-N-sN` from 27.6 to 20.7 s before; its line: skill, exact, told -27.6 s from here |
+| 01:24:44 | last, 29 s | played `d-N.N-N-sN` from 29.9 to 22.9 s before; its line: skill, exact, told -29.9 s from here |
+| 01:24:46 | last, 32 s | played `d-N.N-N-sN` from 32.2 to 25.3 s before; its line: skill, exact, told -32.2 s from here |
+| 01:24:48 | last, 34 s | played `d-N.N-N-sN` from 34.4 to 27.4 s before; its line: skill, exact, told -34.4 s from here |
+| 01:34:02 | last, 6 s | played `d-N.N-N-sN` from 5.4 to 0.0 s before; its line: lamp, reply, told +7.6 s from here |
+| 01:34:05 | last, 10 s | played `d-N.N-N-sN` from 8.8 to 0.0 s before; its line: lamp, reply, told +4.2 s from here |
+| 01:34:09 | last, 13 s | played `d-N.N-N-sN` from 12.3 to 0.0 s before; its line: lamp, reply, told +0.7 s from here |
+| 01:41:39 | last, 6 s | played `d-N.N-N-sN` from 5.7 to 0.0 s before; its line: lamp, reply, told +5.9 s from here |
+| 01:41:41 | last, 8 s | played `d-N.N-N-sN` from 8.1 to 0.0 s before; its line: lamp, reply, told +3.5 s from here |
+| 01:41:44 | last, 11 s | played `d-N.N-N-sN` from 10.6 to 0.0 s before; its line: lamp, reply, told +0.9 s from here |
+| 02:00:13 | last, 8 s | played `d-N.N-N-sN` from 7.8 to 0.0 s before; its line: lamp, reply, told +1.3 s from here |
+| 02:00:44 | last, 6 s | played `d-N.N-N-sN` from 6.2 to 0.0 s before; its line: lamp, reply, told +16.2 s from here |
+| 02:00:47 | last, 9 s | played `d-N.N-N-sN` from 9.2 to 0.0 s before; its line: lamp, reply, told +13.2 s from here |
+| 02:00:52 | last, 14 s | played `d-N.N-N-sN` from 14.1 to 0.0 s before; its line: lamp, reply, told +8.3 s from here |
+| 02:00:54 | last, 17 s | played `d-N.N-N-sN` from 16.4 to 0.0 s before; its line: lamp, reply, told +5.9 s from here |
+| 02:00:56 | last, 19 s | played `d-N.N-N-sN` from 18.6 to 0.0 s before; its line: lamp, reply, told +3.8 s from here |
+| 02:00:59 | last, 22 s | played `d-N.N-N-sN` from 21.9 to 0.0 s before; its line: lamp, reply, told +0.5 s from here |
+| 02:01:28 | last, 6 s | played `d-N.N-N-sN` from 4.4 to 0.0 s before; its line: lamp, reply, told +15.6 s from here |
+| 02:01:31 | last, 8 s | played `d-N.N-N-sN` from 7.0 to 0.0 s before; its line: lamp, reply, told +13.1 s from here |
+| 02:01:34 | last, 11 s | played `d-N.N-N-sN` from 10.1 to 0.0 s before; its line: lamp, reply, told +10.0 s from here |
+| 02:01:38 | last, 16 s | played `d-N.N-N-sN` from 14.7 to 0.0 s before; its line: lamp, reply, told +5.3 s from here |
+| 02:01:41 | last, 19 s | played `d-N.N-N-sN` from 17.7 to 0.0 s before; its line: lamp, reply, told +2.3 s from here |
+| 02:02:17 | last, 11 s | played `d-N.N-N-sN` from 10.7 to 0.0 s before; its line: lamp, reply, told +5.9 s from here |
+| 02:02:22 | last, 15 s | played `d-N.N-N-sN` from 15.2 to 0.0 s before; its line: lamp, reply, told +1.3 s from here |
+| 02:03:08 | last, 7 s | played `d-N.N-N-sN` from 7.2 to 0.0 s before; its line: lamp, reply, told +4.9 s from here |
+| 02:03:11 | last, 10 s | played `d-N.N-N-sN` from 10.2 to 0.0 s before; its line: lamp, reply, told +1.9 s from here |
+| 02:03:56 | last, 6 s | played `d-N.N-N-sN` from 5.5 to 0.0 s before; its line: lamp, reply, told +1.5 s from here |
+| 02:05:08 | last, 6 s | played `d-N.N-N-sN` from 5.7 to 0.0 s before; its line: lamp, reply, told +10.9 s from here |
+| 02:05:11 | last, 8 s | played `d-N.N-N-sN` from 7.9 to 0.0 s before; its line: lamp, reply, told +8.7 s from here |
+| 02:05:13 | last, 10 s | played `d-N.N-N-sN` from 10.1 to 0.0 s before; its line: lamp, reply, told +6.5 s from here |
+| 02:05:15 | last, 13 s | played `d-N.N-N-sN` from 12.4 to 0.0 s before; its line: lamp, reply, told +4.2 s from here |
+| 02:05:18 | last, 16 s | played `d-N.N-N-sN` from 15.5 to 0.0 s before; its line: lamp, reply, told +1.2 s from here |
+| 02:05:50 | last, 9 s | played `d-N.N-N-sN` from 8.4 to 0.0 s before; its line: lamp, reply, told +8.6 s from here |
+| 02:05:53 | last, 13 s | played `d-N.N-N-sN` from 11.7 to 0.0 s before; its line: lamp, reply, told +5.4 s from here |
+| 02:05:55 | last, 15 s | played `d-N.N-N-sN` from 14.0 to 0.0 s before; its line: lamp, reply, told +3.0 s from here |
+| 02:05:57 | last, 17 s | played `d-N.N-N-sN` from 16.2 to 0.0 s before; its line: lamp, reply, told +0.9 s from here |
+| 02:06:05 | last, 7 s | played `d-N.N-N-sN` from 4.9 to 0.0 s before; its line: lamp, reply, told +10.6 s from here |
+| 02:06:08 | last, 10 s | played `d-N.N-N-sN` from 7.9 to 0.0 s before; its line: lamp, reply, told +7.6 s from here |
+
+94 of these pages lie where the bus wasn't recorded: not checked.
+
+**Bars:** wrong more than 5 in 100: how long ago it spoke itself. Pages with at least one wrong line: 155 of 1698, met (1 in 5).
