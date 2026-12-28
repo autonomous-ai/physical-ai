@@ -3409,12 +3409,17 @@ async fn where_a_thing_is_comes_from_a_question_of_its_own_at_every_step() {
     );
     let asked = model.where_is.lock().unwrap();
     assert_eq!(asked.len(), 4, "{asked:?}");
-    for (at, asked) in asked.iter().enumerate() {
-        assert!(asked.contains("Where is the mug?"), "{asked}");
-        assert_eq!(asked.matches("image_url\":{").count(), 1, "{at}: {asked}");
-        assert!(!asked.contains("opening"), "no history goes with it");
-    }
+    assert!(asked[0].contains("Where is the mug?"), "{}", asked[0]);
+    assert_eq!(asked[0].matches("image_url\":{").count(), 1);
     assert!(asked[0].contains(&base64(b"large 1")), "{}", asked[0]);
+    // Once found it is asked for as that same one: beside the picture of then, small, and the place it had there. It stays the first.
+    for (at, asked) in asked.iter().enumerate().skip(1) {
+        assert!(asked.contains("the mug was at"), "{at}: {asked}");
+        assert!(asked.contains(": 400, "), "{at}: {asked}");
+        assert_eq!(asked.matches("image_url\":{").count(), 2, "{at}: {asked}");
+        assert!(asked.contains(&base64(b"small 1")), "{at}: {asked}");
+    }
+    assert!(!asked.iter().any(|asked| asked.contains("opening")));
 }
 
 /// A step that only thinks is asked at a thought's own temperature. One that is asked what it wants to do is asked at a reply's:
@@ -3445,6 +3450,58 @@ async fn a_step_that_only_thinks_is_asked_as_a_thought() {
     };
     assert_eq!(only(thinks.asked()), [true; 3]);
     assert_eq!(only(other.asked()), [false; 3]);
+}
+
+/// Once the head has turned away from the thing, nobody asks where it is: another like it would be found. It stays where it was, until
+/// the head is back. The picture it is known by goes with who was in it.
+#[tokio::test]
+async fn a_thing_is_asked_for_only_where_it_may_be_seen() {
+    // How far the head has turned, who is in view, and whether it is asked for, and by the picture it was first found in.
+    for (what, base_yaw, face, asks, known) in [
+        ("turned a little", 0.1, 4, true, true),
+        ("turned away", 2.0, 4, false, false),
+        ("somebody else is there", 0.0, 5, true, false),
+    ] {
+        let still = RECORD.replace("actions:", "attending: thing, the mug\nactions:");
+        let model = std::sync::Arc::new(Finds {
+            records: Mutex::new((0..12).map(|_| still.clone()).collect()),
+            places: Mutex::new((0..12).map(|_| r#"{"x": 400, "y": 500}"#).collect()),
+            where_is: Mutex::default(),
+        });
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        for (n, base_yaw, face) in [(0, 0.0, 4), (1, base_yaw, face)] {
+            let now_us = (n + 1) * 10_000_000;
+            let view = View {
+                world: json!({"people": [{"face": {"n": face}}]}),
+                ..beside()
+            };
+            let mut fresh = Fresh {
+                frames: vec![Frame {
+                    at_us: now_us - 100_000,
+                    jpeg: format!("small {n}").into_bytes(),
+                    changed_pct: None,
+                    large: Some(format!("large {n}").into_bytes()),
+                    pose: Some(pai_msgs::head_settle::Pose {
+                        base_yaw,
+                        shoulder: 0.0,
+                        elbow: 0.0,
+                        head_roll: 0.0,
+                        head_pitch: 0.0,
+                    }),
+                }],
+                ..Fresh::default()
+            };
+            for later in [0, 300_000, 600_000] {
+                stream.poll(now_us + later, &view, std::mem::take(&mut fresh));
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        }
+        let asked = model.where_is.lock().unwrap();
+        let (large, small) = (base64(b"large 1"), base64(b"small 0"));
+        let then: Vec<_> = asked.iter().filter(|one| one.contains(&large)).collect();
+        assert_eq!(!then.is_empty(), asks, "{what}: {asked:?}");
+        assert_eq!(then.iter().any(|one| one.contains(&small)), known, "{what}");
+    }
 }
 
 /// The camera closing lets the question of where a thing is go, as it carries a picture.

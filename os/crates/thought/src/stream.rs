@@ -1790,6 +1790,18 @@ struct Running {
 }
 
 impl Running {
+    /// The picture it was shown, small, as a thing found in it is known by later.
+    fn then(&self) -> Option<crate::find::Then> {
+        let (_, url, pose) = self.small.as_ref()?;
+        Some(crate::find::Then {
+            url: Some(url.clone()),
+            pose: *pose,
+            who: self.who.clone(),
+        })
+    }
+}
+
+impl Running {
     /// Writes down how it ended, with all the model wrote ([`crate::day_rows`]).
     fn ended(&self, at_us: u64, how: &'static str, text: Option<&str>, why: Option<&str>) {
         if let Some(about) = &self.about {
@@ -2012,6 +2024,8 @@ pub struct Stream {
     /// What its steps attend to, from the step that named it, and which one in its own words
     /// (contract 0.143). None until a step names one.
     attends: Option<(pai_msgs::ThoughtAttends, Option<String>)>,
+    /// The thing it attends to as it was first found, while it goes on with it: which one was meant ([`crate::find::First`]).
+    first_found: Option<crate::find::First>,
     /// What it attended to before that, oldest first: what, and for how long. Told in every moment,
     /// so it knows how its attention went and how long it has stayed.
     attended: std::collections::VecDeque<(String, u64)>,
@@ -2293,6 +2307,7 @@ impl Stream {
             felt: None,
             forgot_us: 0,
             attends: None,
+            first_found: None,
             attended: std::collections::VecDeque::new(),
             finding: None,
             skills: (Vec::new(), String::new()),
@@ -2692,6 +2707,7 @@ impl Stream {
         self.forgot_us = self.polled_us;
         // What it attended to was in the conversation that is gone.
         self.attends = None;
+        self.first_found = None;
         self.attended.clear();
         self.finding = None;
         self.let_fitting_go("fresh_start");
@@ -2866,8 +2882,9 @@ impl Stream {
         if let Some(running) = &mut self.running {
             running.small = None;
         }
-        // The question of where a thing is carries one too.
+        // The question of where a thing is carries one too, and what it knows the thing by.
         self.finding = None;
+        self.first_found = None;
     }
 
     /// It tried to look at `now_us` and got no answer: what it sees may be older than it seems, until a
@@ -4014,18 +4031,31 @@ impl Stream {
             let who = &described.who;
             !who.0.is_empty() && (view.nobody_here || who.gave_way_to(&there))
         });
+        // Nor what it knows a thing by. Where the thing was stays: that shows nobody.
+        if let Some(first) = &mut self.first_found
+            && !first.then.who.0.is_empty()
+            && (view.nobody_here || first.then.who.gave_way_to(&there))
+        {
+            first.then.url = None;
+        }
     }
 
     /// Asks where the thing it attends to is in `newest`, a step's own picture and when it was
     /// taken ([`crate::find`]). Nothing for a person or nothing, without a picture, or while it is
-    /// being asked already. No step waits for it.
-    fn find(&mut self, newest: Option<&(u64, String)>) {
+    /// being asked already, or while the head has turned away from it. No step waits for it. `then` is the same picture small.
+    fn find(&mut self, newest: Option<&(u64, String)>, then: Option<crate::find::Then>) {
         if let (Some((held, Some(what))), Some((seen_at_us, url)), None) =
             (&self.attends, newest, &self.finding)
             && held.to == pai_msgs::AttendsTo::Thing
         {
+            let first = self.first_found.as_ref();
+            let now = then.as_ref().and_then(|then| then.pose);
+            if first.is_some_and(|first| first.is_out_of(now)) {
+                return;
+            }
             let step = held.step.clone();
-            let asked = crate::find::Finding::ask(&self.model, what, step, *seen_at_us, url);
+            let at_us = *seen_at_us;
+            let asked = crate::find::Finding::ask(&self.model, what, step, at_us, url, first, then);
             self.finding = Some(asked);
         }
     }
@@ -4041,6 +4071,11 @@ impl Stream {
             && held.step == asked.step
         {
             (held.at, held.seen_at_us) = (Some(place), Some(asked.seen_at_us));
+            if self.first_found.is_none() {
+                self.first_found = asked
+                    .then
+                    .map(|then| crate::find::First { then, at: place });
+            }
         }
     }
 
@@ -4935,7 +4970,7 @@ impl Stream {
                 .is_some_and(|until| now_us < until)
         {
             self.recent.clear();
-            self.described = None;
+            (self.described, self.first_found) = (None, None);
         }
         let keeps = PICTURE_KEEPS.as_micros() as u64;
         // Counted from the newest, so the run of pictures before it is whole.
@@ -5632,7 +5667,7 @@ impl Stream {
                                 }
                                 // At every step: somebody may have the head for longer than the
                                 // body keeps where it pointed, or have moved the thing.
-                                self.find(running.newest.as_ref());
+                                self.find(running.newest.as_ref(), running.then());
                             } else if let Some(record::Attending::On(to, which)) = record.attending
                             {
                                 let named = pai_msgs::ThoughtAttends {
@@ -5653,8 +5688,8 @@ impl Stream {
                                         self.attended.pop_front();
                                     }
                                 }
-                                self.finding = None;
-                                self.find(running.newest.as_ref());
+                                (self.finding, self.first_found) = (None, None);
+                                self.find(running.newest.as_ref(), running.then());
                             }
                             // No part ever sees such an ask, so its end is told here, as every
                             // other's is (contract 0.115): once, in the next moment.
@@ -5835,7 +5870,7 @@ impl Stream {
                 Err(why) if refused(&why) && running.seeing => {
                     self.images_refused += 1;
                     self.recent.clear();
-                    self.described = None;
+                    (self.described, self.first_found) = (None, None);
                     self.pictures_off_until_us = Some(now_us + PICTURES_PAUSE.as_micros() as u64);
                     self.pending = true;
                     out.push(Out::ImagesRefused(running.id, self.images_refused));
