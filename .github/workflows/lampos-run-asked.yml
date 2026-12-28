@@ -1,4 +1,4 @@
-name: lampOS run, the reference made
+name: lampOS run, spoke first
 on:
   push:
     branches: ['mirror/run-asked*']
@@ -12,18 +12,32 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: e393e6d6851df557f500871309ad3061edef2b73
-          fetch-depth: 40
+          ref: 9efa10f2d3a733396a2084447194cda374fdda7a
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: extra
       - name: system packages and Rust
         run: |
           sudo timeout -k 10 180 apt-get update >/dev/null
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config clang libclang-dev libasound2-dev >/dev/null
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - name: the mind's own tests
+      - name: as it is, then with the mend
         working-directory: os
         env:
           CARGO_INCREMENTAL: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
         run: |
-          cargo test --locked -p pai-mind --lib 2>&1 | grep -E "FAILED|failed|test result|panicked|left:|right:|^error|^ *-->|once_done|is_said_of_a_deed" | tail -90
+          cat ../extra/spoke_first.rs >> crates/hear/src/ear/tests/asleep.rs
+          F='SPOKE-FIRST|FAILED|failed|test result|panicked|^error|^ *-->'
+          for n in 1 2 3; do echo "== as it is $n"; cargo test --locked -p pai-hear awake_a -- --nocapture 2>&1 | grep -E "$F" | tail -20; done
+          python3 - <<'P'
+          f='crates/hear/src/ear.rs'; s=open(f).read()
+          a="        if first_us + NameHeard::SAID_BEFORE_US < self.began_us {\n            return;\n        }\n"
+          assert s.count(a)==1
+          s=s.replace(a,a+"        if self.turn.spoke_before(first_us.saturating_sub(NameHeard::SAID_BEFORE_US)) {\n            return;\n        }\n")
+          open(f,'w').write(s)
+          P
+          for n in 1 2 3; do echo "== mended $n"; cargo test --locked -p pai-hear awake_a -- --nocapture 2>&1 | grep -E "$F" | tail -20; done
+          echo "== the whole, mended"; cargo test --locked -p pai-hear 2>&1 | grep -E "$F" | tail -20
