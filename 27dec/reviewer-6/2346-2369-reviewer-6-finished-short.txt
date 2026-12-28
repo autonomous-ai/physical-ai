@@ -1,0 +1,22 @@
+54 answers of the model at a pause, 0 of them without a line of its door
+
+## for the lamp: 13 lines, told as finished after 1209 ms in the middle, 8937 at nine in ten
+asked once: 7, more than once: 6; within 700 ms 0, over 1,200 ms 7
+
+| of the 13 whose ask was found, ms | the middle | nine in ten | the most | told after, without it: the middle | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| the ear | 552 | 8500 | 8540 | 552 | 733 |
+| the way | 218 | 249 | 343 | 990 | 8719 |
+| the model | 230 | 479 | 511 | 915 | 8811 |
+| the tail | 81 | 149 | 151 | 1128 | 8844 |
+
+## every line: 15 lines, told as finished after 1262 ms in the middle, 8937 at nine in ten
+asked once: 8, more than once: 7; within 700 ms 0, over 1,200 ms 9
+
+| of the 15 whose ask was found, ms | the middle | nine in ten | the most | told after, without it: the middle | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| the ear | 560 | 8500 | 8540 | 552 | 733 |
+| the way | 218 | 250 | 343 | 1012 | 8719 |
+| the model | 230 | 479 | 511 | 915 | 8811 |
+| the tail | 81 | 149 | 151 | 1177 | 8844 |
+
