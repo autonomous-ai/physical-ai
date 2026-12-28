@@ -491,7 +491,7 @@ pub struct CrashBody {
     pub restarts_since_boot: Option<u32>,
     pub level_before: Option<Level>,
     /// Where it panicked, from the unit's stop note
-    /// (a note of kind `panic`): null for a stop that was no panic (any
+    /// (`pai_ipc::stop_note::on_panic`): null for a stop that was no panic (any
     /// result but [`PANIC_EXIT_CODE`], so a panic the process lived through
     /// is never said of a later stop), or a unit that keeps no note.
     pub panic: Option<Panic>,
@@ -536,11 +536,13 @@ pub struct StopNote {
     pub at: Option<String>,
 }
 
-/// Where a unit panicked: `file` and `line`.
+/// Where a unit panicked: `file` and `line`, and `main_thread`, whether
+/// it was the process's main thread.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Panic {
     pub file: Option<&'static str>,
     pub line: Option<u32>,
+    pub main_thread: Option<bool>,
 }
 
 fn said(line: SourceLine) -> String {
@@ -565,6 +567,7 @@ fn from_note(note: Option<&pai_ipc::stop_note::Note>) -> (Option<Panic>, Option<
             Some(Panic {
                 file: at.map(|at| at.file),
                 line: at.map(|at| at.line),
+                main_thread: note.main_thread,
             }),
             None,
         ),
@@ -3862,6 +3865,7 @@ pub(crate) mod tests {
         stopped.stop = Some(pai_ipc::stop_note::Note {
             kind: "first_read_timeout".into(),
             at: Some(line("crates/body/src/body.rs", 6168)),
+            main_thread: None,
             pid: 9,
         });
         let crash = crash_body(&stopped, None).unwrap();
@@ -3873,6 +3877,7 @@ pub(crate) mod tests {
         stopped.stop = Some(pai_ipc::stop_note::Note {
             kind: "panic".into(),
             at: Some(line("crates/voice/src/main.rs", 40)),
+            main_thread: Some(false),
             pid: 9,
         });
         stopped.unit = "pai-voice.service".into();
@@ -3881,7 +3886,7 @@ pub(crate) mod tests {
         let sent = serde_json::to_value(&crash).unwrap();
         assert_eq!(
             sent["panic"],
-            json!({"file": "crates/voice/src/main.rs", "line": 40})
+            json!({"file": "crates/voice/src/main.rs", "line": 40, "main_thread": false})
         );
         assert!(sent.get("stop").is_none());
         // The same panic's note, still in the folder of a run that lived
@@ -3908,6 +3913,7 @@ pub(crate) mod tests {
         body_stop.stop = Some(pai_ipc::stop_note::Note {
             kind: "first_read_timeout".into(),
             at: Some(line("crates/body/src/body.rs", 6168)),
+            main_thread: None,
             pid: 9,
         });
         let crash = crash_body(&body_stop, None).unwrap();
@@ -3917,6 +3923,7 @@ pub(crate) mod tests {
         stopped.stop = Some(pai_ipc::stop_note::Note {
             kind: "tty_open".into(),
             at: Some(line("crates/body/src/linux.rs", 0)),
+            main_thread: None,
             pid: 9,
         });
         assert_eq!(
@@ -3983,6 +3990,7 @@ pub(crate) mod tests {
             body.stop = Some(pai_ipc::stop_note::Note {
                 kind: kind.into(),
                 at,
+                main_thread: Some(true),
                 pid: 7,
             });
             reports.crash(NOW, None, &body).unwrap();
@@ -4001,7 +4009,10 @@ pub(crate) mod tests {
             crash(3)["stop"],
             json!({"kind": "first_read_timeout", "at": null})
         );
-        assert_eq!(crash(4)["panic"], json!({"file": null, "line": null}));
+        assert_eq!(
+            crash(4)["panic"],
+            json!({"file": null, "line": null, "main_thread": true})
+        );
         assert!(bytes[0].contains(r#""runs":{"core":4"#), "{}", bytes[0]);
         for report in &bytes {
             for secret in SECRETS {

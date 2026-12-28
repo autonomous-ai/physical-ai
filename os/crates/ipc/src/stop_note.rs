@@ -71,6 +71,10 @@ pub struct Note {
     pub kind: String,
     /// Where it was decided, or where it panicked.
     pub at: Option<Line>,
+    /// For a panic: whether it panicked on the process's main thread, never
+    /// a thread's own name, which may be made of anything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub main_thread: Option<bool>,
     /// The process that wrote it, held to the run's main process.
     pub pid: u32,
 }
@@ -104,6 +108,7 @@ fn note(kind: &str, at: Option<Site>) -> Note {
     Note {
         kind: kind.to_owned(),
         at: at.map(line),
+        main_thread: None,
         pid: std::process::id(),
     }
 }
@@ -150,6 +155,32 @@ pub fn read(folder: &Path, pid: u32) -> Option<Note> {
     }
     let note: Note = serde_json::from_slice(&bytes).ok()?;
     (pid != 0 && note.pid == pid).then_some(note)
+}
+
+/// Keep a panic's place in a note as well as whatever panic hook was there
+/// before, which still runs after (the log relay's, a part's own): where it
+/// panicked, from its `Location`, and whether on the main thread. Never the
+/// panic's message or payload, never a thread's name. One line at the top
+/// of a unit's `main`, after its log relay.
+pub fn on_panic() {
+    on_panic_in(folder());
+}
+
+/// [`on_panic`], its note kept in `folder`: none, nothing kept.
+pub fn on_panic_in(folder: Option<PathBuf>) {
+    let before = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if let Some(folder) = &folder {
+            let mut note = note(PANIC, None);
+            note.at = info.location().map(|at| Line {
+                file: at.file().to_owned(),
+                line: at.line(),
+            });
+            note.main_thread = Some(std::thread::current().name() == Some("main"));
+            let _ = write_in(folder, &note);
+        }
+        before(info);
+    }));
 }
 
 #[cfg(test)]
