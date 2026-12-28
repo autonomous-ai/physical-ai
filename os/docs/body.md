@@ -767,8 +767,8 @@ steps:
 
 The wander is an offset in degrees laid on the thinking pose's counts. A
 person's voice ends it at the next step (listening wins, as before), and
-while the lamp keeps still for someone (`voice/care`'s `still`, the voice's care
-hold, #7689) there is none. Nor is there while the lamp is kept down
+while the lamp keeps still for someone (`signals.in_need_us` on `world/state`,
+#7689) there is none. Nor is there while the lamp is kept down
 (`kept_down`: tired after a load, a heat or tracking rest, unable to lift,
 seated, or a rest that ends folded; the Reviewer-lead's HOLD on #8678): a
 lamp resting from load or heat drives no joint for it and keeps none
@@ -1972,11 +1972,12 @@ Expression and pai-skills (each with `energy_in::EnergyIn`, the body's reader; t
   `a_gesture_not_the_holders_is_dropped_under_the_lease`,
   `a_replace_by_the_holder_plays_while_the_person_talks`).
 
-### Kept still for someone (`voice/care`, #7689)
+### Kept still for someone (`world/state`, #7689)
 
-The body reads `still` on `voice/care` (contract 0.277, `care_in.rs`): the voice says it at once and each second
-while its care hold holds (30 minutes, [second-voice.md](second-voice.md), "Words of self-harm"). Three seconds
-without a word are a voice gone, and let it go (`Asked::quiet`). While it holds:
+The body reads `signals.in_need_us` on `world/state` (contract 0.339, `presence_in.rs`): when somebody last said words
+that may mean they might harm themselves, as the mind has it. How long it keeps still from then on is one rule for all
+who go by it (`pai_care::still_in_need`). It goes by the world's last word, however old: a world that is gone hasn't
+said that they are well. While it holds:
 
 - **No shift at rest:** the idle shifts do not begin, and no rest glance is taken from Expression.
 - **What is under way ends:** as it begins, a gesture playing or waiting to begin (but a plain nod),
@@ -1989,8 +1990,7 @@ without a word are a voice gone, and let it go (`Asked::quiet`). While it holds:
 - **The face is followed again** once the gate's hold after the stop lifts (below), whenever the lamp
   listens or speaks.
 
-It is taken from `pai-voice.service` as `root` alone. No skill or app can read or write the topic, and it stays on
-the lamp. The body uses `still` and nothing else of the message, and its own topics don't say why it holds.
+No skill or app can read the field. The body's own topics don't say why it holds.
 Expression's small offsets (the head's breath) go on; only its rest glances stop.
 Until 26 December it was a datagram on the mood socket, which root and four units could send. The socket takes it
 no more: `{"quiet":…}` is dropped there as unknown.
