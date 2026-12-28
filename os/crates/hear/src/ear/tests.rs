@@ -7,8 +7,8 @@ use pai_bus::{
     service::{Client, Server},
 };
 use pai_msgs::{
-    AgainHad, CallPause, Finished, HearingHeard, HearingOpen, MicrophoneSound, PlayedEnd,
-    ReadAgain, Somebody, StopHeard, TurnState,
+    AgainHad, CallPause, Finished, HearingHeard, HearingItsName, HearingOpen, MicrophoneSound,
+    PlayedEnd, ReadAgain, Somebody, StopHeard, TurnState,
 };
 use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
 use std::{
@@ -25,6 +25,7 @@ use tokio_tungstenite::tungstenite::{
     handshake::server::{Request, Response},
 };
 
+mod asleep;
 mod called_beside;
 mod in_a_room;
 
@@ -49,6 +50,9 @@ const OVER_ITS_VOICE: u8 = 3;
 
 /// A chair, twice: in pieces speech to text makes a word of each time, and in one piece none.
 const A_CHAIR: u8 = 7;
+
+/// The room's own reader has the lamp's name in this.
+const ITS_NAME: u8 = 12;
 
 /// Asked at a pause it is "words", as everything; left alone, speech to text settles it in the quiet as "ice cream".
 const ICE_CREAM: u8 = 9;
@@ -234,6 +238,7 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
                         let words = match to - from > 0.6 {
                             true if all_from(OVER_ITS_VOICE) => "words over its voice",
                             true if all_from(A_CHAIR) && to - from > 3.0 => "",
+                            true if all_from(ITS_NAME) => "Hey Lamp, what now?",
                             true => "words",
                             false => "",
                         };
@@ -306,7 +311,7 @@ struct Room {
     stop: Arc<AtomicBool>,
     ear: Option<thread::JoinHandle<()>>,
     /// The gate's word, open or shut, and who says it; none: the gate is gone.
-    senses: Arc<Mutex<(Publisher, Option<bool>, bool)>>,
+    senses: Arc<Mutex<Gate>>,
     sound: Publisher,
     /// Who speaks: what a loud block is made of.
     voice: u8,
@@ -325,9 +330,23 @@ struct Room {
     sequence: u64,
 }
 
+struct Gate {
+    says: Publisher,
+    /// None: it isn't there.
+    open: Option<bool>,
+    asleep: bool,
+    /// Something like its name opened the ears of a sleeping lamp.
+    by_its_name: bool,
+}
+
 /// The gate says its word, if it is there.
-fn gate(senses: &Mutex<(Publisher, Option<bool>, bool)>) {
-    let (says, open, asleep) = &mut *senses.lock().unwrap();
+fn gate(senses: &Mutex<Gate>) {
+    let Gate {
+        says,
+        open,
+        asleep,
+        by_its_name,
+    } = &mut *senses.lock().unwrap();
     if let Some(open) = *open {
         let name = *asleep && !open;
         let why = if name {
@@ -337,7 +356,10 @@ fn gate(senses: &Mutex<(Publisher, Option<bool>, bool)>) {
         };
         let word = GateSenses {
             open,
-            why: (!open).then(|| why.to_owned()),
+            why: match open {
+                false => Some(why.to_owned()),
+                true => by_its_name.then(|| GateSenses::LIKE_ITS_NAME.to_owned()),
+            },
             name,
         };
         says.publish_json(monotonic_us(), &word).unwrap();
@@ -393,7 +415,16 @@ impl Room {
         let allowed = &[Writer::new("pai-control.service", "root")];
         let (door, of) = (HearingOpen::SERVICE, HearingOpen::TYPE);
         let door = Server::bind_private_for_test(&bus, door, of, "hear", allowed, caller);
+        let caller = Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-name.service".into()),
+        };
+        let (slept, of) = (HearingItsName::SERVICE, HearingItsName::TYPE);
+        let allowed = &[Writer::new("pai-name.service", "root")];
+        let slept = Server::bind_private_for_test(&bus, slept, of, "hear", allowed, caller);
         let services = Services {
+            asleep: Asleep::new(slept.unwrap()),
             also: also.map(str::to_owned),
             door: Door::new(door.unwrap()),
             live: service(format!("ws://{at}/listen")),
@@ -420,7 +451,12 @@ impl Room {
             bus.publisher_declared(topic, &declared, "test").unwrap()
         };
         let senses = says(GateSenses::TOPIC, GateSenses::declaration());
-        let senses = Arc::new(Mutex::new((senses, None, false)));
+        let senses = Arc::new(Mutex::new(Gate {
+            says: senses,
+            open: None,
+            asleep: false,
+            by_its_name: false,
+        }));
         // It says its word again and again, as the real one does: it lapses.
         let (word, over) = (senses.clone(), stop.clone());
         thread::spawn(move || {
@@ -450,7 +486,7 @@ impl Room {
     }
 
     fn senses(&mut self, open: bool) {
-        self.senses.lock().unwrap().1 = Some(open);
+        self.senses.lock().unwrap().open = Some(open);
         gate(&self.senses);
         if open {
             // Its connection for the first line.
@@ -1172,7 +1208,7 @@ fn lines_are_heard_in_the_language_the_owner_chose() {
         setup.publish_json(monotonic_us(), &set).unwrap();
     };
     chosen("vi");
-    room.senses.lock().unwrap().1 = Some(true);
+    room.senses.lock().unwrap().open = Some(true);
     gate(&room.senses);
     // Chosen before it heard anything, or just as it opened its first connection.
     while room.opens() != "vi" {}
@@ -1230,7 +1266,7 @@ fn a_gate_that_says_nothing_any_more_is_shut() {
     room.senses(true);
     room.hears(1_000, true);
     assert!(!room.line().unwrap().r#final);
-    room.senses.lock().unwrap().1 = None;
+    room.senses.lock().unwrap().open = None;
     let since = Instant::now();
     let message = room.lines.recv(Duration::from_secs(5)).unwrap().unwrap();
     let over: HearingLine = message.parse().unwrap();
@@ -1824,7 +1860,7 @@ fn what_was_being_said_as_it_woke_is_no_line_and_the_next_is() {
     for asleep in [true, false] {
         let mut room = Room::new(if asleep { "woke" } else { "lifted" });
         room.senses(true);
-        room.senses.lock().unwrap().2 = asleep;
+        room.senses.lock().unwrap().asleep = asleep;
         room.senses(false);
         thread::sleep(Duration::from_millis(100));
         if asleep {

@@ -1066,7 +1066,7 @@ fn a_name_told_ahead_of_its_sound_does_not_give_the_televisions_words() {
 /// Asleep and awake again: `called` since it slept, before that, or not at all. Gives when it was put to sleep, or called since.
 fn wakes(name: &str, called: Option<bool>) -> (WithRadio, u64) {
     let mut with = WithRadio::new(name);
-    with.room.senses.lock().unwrap().2 = true;
+    with.room.senses.lock().unwrap().asleep = true;
     with.room.senses(false);
     thread::sleep(Duration::from_millis(100));
     // By the room's own clock, as the gate's word is, and a second into the sleep: the gate says it again and again, and an ear

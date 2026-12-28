@@ -16,7 +16,10 @@ use std::{
     future::Future,
     io,
     pin::pin,
-    sync::{Arc, OnceLock},
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -138,6 +141,8 @@ pub struct Whole {
     pub(crate) address: Address,
     client: reqwest::Client,
     service: Service,
+    /// Nobody has spoken to the sleeping lamp yet: no sound goes to the better reader from any of its clones.
+    stays_here: Arc<AtomicBool>,
     /// A second language spoken in this home: each line is read in both, and the surer reading is the line.
     also: Option<String>,
 }
@@ -160,7 +165,13 @@ impl Whole {
             client,
             service: service.clone(),
             also: None,
+            stays_here: Arc::default(),
         })
+    }
+
+    /// Whether sound is kept from the better reader for now. Asked at the one place where it would go there.
+    pub fn stays_here(&self, stays: bool) {
+        self.stays_here.store(stays, Ordering::Relaxed);
     }
 
     /// The same, for a home in which `also` is spoken too.
@@ -265,6 +276,9 @@ impl Whole {
         took: &Arc<Took>,
     ) -> io::Result<Option<One>> {
         let failed = |why: &str| io::Error::other(format!("speech to text, a whole line: {why}"));
+        if self.stays_here.load(Ordering::Relaxed) {
+            return Err(failed("asleep, only the room's own reader hears"));
+        }
         let sound = wav(sound)?;
         let asked = (self.client.post(url(service)?))
             .header("authorization", signed(service)?)

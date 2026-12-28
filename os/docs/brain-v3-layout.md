@@ -170,6 +170,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.538 | `heard` on `self.last[]` and `self.passed[]`; `rung` keeps a timer pending too | what rang while they were on the phone was never told: a timer was done with its sound, and a second ring ticked a reminder off untold (#13038) | tests-9674; `pai-world` and `pai-schedule` write, `pai-mind` reads | built, not yet tested on a lamp | no |
 | 0.539 | none: `here.someone` and `arrived` are of somebody who came to the lamp, not of a face across the room | a glance from four metres away was a visit of 80 s, twelve times in four hours (#13038) | World | built, not yet tested on a lamp | no |
 | 0.541 | none: a new face on a body that never left is the one who was there | who had only turned aside was greeted as back, twelve times in an hour (#13038) | World | built, not yet tested on a lamp | no |
+| 0.543 | `hearing/its_name`: what a sleeping lamp heard before something like its name opened its ears; `like_its_name` in `gate/senses` | its name's sound alone woke it for nothing, and missed 20 of 75 calls (#13038) | Hearing; Touch the gate's half | built, not yet tested on a lamp | no |
 
 The next free number is 0.160 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154 and 0.156 to 0.158 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 

@@ -1061,6 +1061,26 @@ impl HearingWord {
     }
 }
 
+/// What a sleeping lamp heard before its ears opened at something like its name (private service `hearing/its_name`, contract 0.543):
+/// `pai-name` attaches it from [`crate::NameHeard::BEFORE_US`] before the name's first sign on (16 kHz, one channel, S16LE). Taken only
+/// while [`crate::GateSenses::LIKE_ITS_NAME`] stands, as the beginning of what the ears hear, which the room's own reader, a server, is given. Kept nowhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HearingItsName {
+    /// Which hearing, as [`crate::NameHeard::hearing`] names it.
+    pub hearing: u64,
+    /// When the last of it was heard, on the clock of `mic2/audio`'s own stamps.
+    pub until_us: u64,
+}
+
+impl HearingItsName {
+    pub const SERVICE: &str = "hearing/its_name";
+    pub const TYPE: &str = "pai_msgs/HearingItsName";
+    /// `pai-name` alone has a sleeping lamp's sound.
+    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-name.service", "pai")];
+    /// `pai-hear`: the only server it is given to.
+    pub const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-hear.service", "pai")];
+}
+
 /// Why a line was taken as said to the lamp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
