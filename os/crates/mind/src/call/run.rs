@@ -733,14 +733,14 @@ impl Asking {
     }
 
     /// Asks what a stop word was, by the words in the sound it was heard in. Over the lamp's own voice, with what it was `saying`
-    /// there: whether that was said to it, was a stop or a "wait", and was no word of its own. Over a move alone it is the
-    /// question as of a line whose sound was like "stop" (hear-m2's count on #12964, 26 Dec). False when there is nothing to
-    /// ask with.
+    /// there and whether the ears had `noticed` somebody: what they wanted, and whether it was its own voice. Over a move alone it
+    /// is the question as of a line whose sound was like "stop" (hear-m2's count on #12964, 26 Dec). False when there is nothing
+    /// to ask with.
     fn ask_word(
         &self,
         bus: &Bus,
         word: &HearingWord,
-        saying: Option<String>,
+        (saying, noticed): (Option<String>, bool),
         now_us: u64,
         questions: &Questions,
     ) -> bool {
@@ -751,17 +751,13 @@ impl Asking {
             stop: true,
             ..Sounds::default()
         };
-        let heard = Heard {
-            sounds,
-            saying: saying.clone(),
-            ..heard
-        };
+        let heard = Heard { sounds, ..heard };
         let (model, told) = (Arc::clone(&self.model), questions.told.clone());
         let (word_us, first) = (word.word_us, word.first);
         self.runtime.spawn(async move {
             let began = Instant::now();
             let said = match &saying {
-                Some(saying) => for_me::told_to_stop(&*model, &heard, saying).await,
+                Some(saying) => for_me::told_to_stop(&*model, &heard.words, saying, noticed).await,
                 None => for_me::ask(&*model, &heard).await.map(for_me::To::asks),
             };
             let took = began.elapsed().as_millis();
@@ -1413,8 +1409,9 @@ pub fn serve(
                     };
                     if asks {
                         let saying = own.between(word.from_us, word.until_us);
+                        let noticed = call.noticed(word.from_us, word.until_us);
                         let asked = asking.is_some_and(|asking| {
-                            asking.ask_word(bus, &word, saying, now_us, &questions)
+                            asking.ask_word(bus, &word, (saying, noticed), now_us, &questions)
                         });
                         if !asked && !word.first {
                             call.word_judged(word.word_us, Answer::NobodyKnows, now_us);

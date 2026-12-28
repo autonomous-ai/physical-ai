@@ -1252,6 +1252,14 @@ impl Call {
         !heard.words_unknown
     }
 
+    /// Whether the ears had noticed somebody speaking at any time from `from_us` to `until_us`: a line was open then. Of the
+    /// lamp's own voice they open hardly any (1 at 30 sounds like "stop" in 39 minutes of its talk, 28 Dec).
+    pub fn noticed(&self, from_us: u64, until_us: u64) -> bool {
+        self.lines.iter().any(|line| {
+            line.start_us <= until_us && line.ended_us.is_none_or(|ended_us| ended_us >= from_us)
+        })
+    }
+
     /// Whether the model is to be asked what the word was by the first reading of its sound ([`Self::first_judged`]).
     pub fn first_read(&self, heard: &HearingWord) -> bool {
         let known = |line: &Line| line.has(heard.word_us) && line.stops();
