@@ -33,7 +33,8 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
     the 32 pixels. What it draws is within what every lamp takes, one without a reach map too. `weave` makes a slow body of each
     joint's own long curves, one on its way while another turns.
   - **At rest:** `small_stretch`, `look_lazily`, `look_over_desk` and `follow_something` are slow, gentle acts of 16 to 17 s,
-    each to one side or the other by chance. Their lines say what they show, a lamp busy by itself, and the mind picks
+    each to one side or the other by chance. They bring no light: nobody asked for them,
+    so the ring stays as somebody set it. Their lines say what they show, a lamp busy by itself, and the mind picks
     them by those lines as it does any act. `scanning`'s says that it searches the room for something.
   - **Who runs it:** `pai-act-run@.service`, which systemd starts for each connection of `pai-act`'s to
     `/run/pai-act-run/run.sock`: a user of its own, no bus, no network, nothing to write. Not a child of
