@@ -34,6 +34,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
+use tokio::sync::oneshot;
 
 /// What the ask of `pai-act` says of it: that there is one, and none of its words.
 pub(crate) const WHAT: &str = "tell the person what you looked up for them";
@@ -860,6 +861,47 @@ impl Mind {
         }
         self.looked_answered(line);
         self.find_soon();
+    }
+
+    /// Whether what the lamp has `said` beside the call that looks something up for `line` only says that it looks, asked while the web is:
+    /// nobody waits for this. Without a plain no to whether they'd miss something of it, it may be more.
+    pub(crate) fn only_looks(&self, line: &Line, said: &str) -> Option<oneshot::Receiver<()>> {
+        let words = self.line_words(&line.line).unwrap_or_default();
+        // The words of a care turn go to no other question.
+        if line.care || words.trim().is_empty() || said.trim().is_empty() {
+            return None;
+        }
+        let asked = crate::undone::would_miss(&words, said);
+        let first = self.thinks_first.get().unwrap_or(&self.model).clone();
+        let (known, only) = oneshot::channel();
+        tokio::spawn(async move {
+            let word = crate::for_me::one_word(&*first, asked);
+            let word = tokio::time::timeout(crate::PROMISED_WITHIN, word).await;
+            if matches!(word, Ok(Ok(word)) if word.eq_ignore_ascii_case("no")) {
+                let _ = known.send(());
+            }
+        });
+        Some(only)
+    }
+
+    /// The answer to `line` is written whole, and as soon as `only` tells it, it says no more than that the lamp looks: while its look still
+    /// waits for that answer to end, it needn't ([`Self::said_only_that_it_looks`]).
+    pub(crate) fn needn_t_wait(&self, line: &str, only: oneshot::Receiver<()>) {
+        let (mind, line) = (self.me.clone(), line.to_owned());
+        tokio::spawn(async move {
+            if only.await.is_err() {
+                return;
+            }
+            let Some(mind) = mind.upgrade() else { return };
+            let waits = |one: &Looked| one.told_in.as_deref() == Some(line.as_str());
+            if mind
+                .looked
+                .lock()
+                .is_ok_and(|looked| looked.iter().any(waits))
+            {
+                mind.said_only_that_it_looks(&line);
+            }
+        });
     }
 
     /// Returns once something of what was found for `line` is heard, if its answer was no more than that the lamp looks. What is

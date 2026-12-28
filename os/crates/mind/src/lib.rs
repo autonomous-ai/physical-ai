@@ -2449,6 +2449,7 @@ impl Mind {
             chose_quiet: false,
             lookup_started: false,
             says_it_looks: None,
+            only_looks: None,
             handed_on: false,
             names_it: false,
             pictures: Default::default(),
@@ -2518,6 +2519,12 @@ impl Mind {
             && answer.says_it_looks == Some(answer.text.trim_end().len())
         {
             self.said_only_that_it_looks(&line.line);
+        } else if ended == ended::WHOLE
+            && let Some((said, only)) = answer.only_looks.take()
+            // Nothing was said behind them.
+            && said == answer.text.trim_end().len()
+        {
+            self.needn_t_wait(&line.line, only);
         }
         // Said by the mind's own asks, it is said only once the voice has: words nobody heard are no
         // answer, and memory doesn't keep them as one.
@@ -2939,6 +2946,14 @@ impl Mind {
                     return quiet::CUT;
                 }
                 answer.says_it_looks = first.then(|| answer.text.trim_end().len());
+            } else if answer.stopped.is_none()
+                && !looks
+                && calls.iter().any(|call| call.name == search::NAME)
+            {
+                // The talk's own words beside the call: are they more than that it looks?
+                let said = answer.text.trim_end();
+                let only = self.only_looks(line, said);
+                answer.only_looks = only.map(|only| (said.len(), only));
             }
             self.whole_so_far(answer, told).await;
             let before = answer.acts.len();
@@ -6129,6 +6144,9 @@ struct Answer {
     text: String,
     /// Where in `text` a look's own "let me look" ends ([`search::say_of`]), with which this answer began.
     says_it_looks: Option<usize>,
+    /// How much of it was said as it called a look on the web beside words of its own, and what tells whether they only say that it
+    /// looks ([`Mind::only_looks`]).
+    only_looks: Option<(usize, tokio::sync::oneshot::Receiver<()>)>,
     /// Visible words reached the door: the person heard what the answer was doing.
     heard: bool,
     /// Superseded once its words were heard: it reads the model's round to its end and asks the

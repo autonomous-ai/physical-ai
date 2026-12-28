@@ -22,6 +22,11 @@ use serde_json::{Value, json};
 /// Whether they count on what the answer said, filled with their words and its own.
 const COUNTS_ON: &str = include_str!("counts_on.md");
 
+/// Whether what the lamp says while it looks something up is more than that it looks. "Ooh, Berlin. Let me look. One second." takes 4.5 s,
+/// and what was found, there after 4.0, was heard after 7.1 for it (46 look-ups, the lamp, 29 Dec, #13080). "Your tea is ready. I'll look." is
+/// heard to its end.
+const ONLY_LOOKS: &str = include_str!("only_looks.md");
+
 /// Whether an answer that tells what was looked up ends with it saying that it looks once more, filled the same way. Whoever asked for a
 /// look counts on one whatever comes: by [`COUNTS_ON`] that was a yes to 81 of 123 answers that promised nothing.
 /// By this, to none of 165, 42 of them made up to be hard, and all 48 promises are kept (29 Dec, #13080,
@@ -108,6 +113,12 @@ pub(crate) fn says_it_looks(they: &str, lamp: &str) -> Ask {
     filled(SAYS_IT_LOOKS, they, lamp)
 }
 
+/// The question whether they who said `they` would miss something of `lamp`, said while the lamp looks that up, if the find came before
+/// its end and the rest were left unsaid.
+pub(crate) fn would_miss(they: &str, lamp: &str) -> Ask {
+    filled(ONLY_LOOKS, they, lamp)
+}
+
 /// What it is shown behind a yes to that: the words it `said`, that it has looked `times` by then, and that no other look has begun.
 pub(crate) fn looked(times: usize, said: &str) -> [Value; 2] {
     let often = match times {
@@ -138,6 +149,11 @@ fn filled(question: &str, they: &str, lamp: &str) -> Ask {
 /// Whether an ask is that question.
 pub fn is_counts_on(ask: &Ask) -> bool {
     ends_as(ask, COUNTS_ON)
+}
+
+/// Whether an ask is the question whether they would miss something of what is said while it looks.
+pub fn is_would_miss(ask: &Ask) -> bool {
+    ends_as(ask, ONLY_LOOKS)
 }
 
 /// Whether an ask is the question whether it says that it looks once more.

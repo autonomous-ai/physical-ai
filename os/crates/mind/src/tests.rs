@@ -6399,6 +6399,7 @@ fn an_answer(out: mpsc::Sender<String>) -> Answer {
         chose_quiet: false,
         lookup_started: false,
         says_it_looks: None,
+        only_looks: None,
         handed_on: false,
         before: Vec::new(),
         context_forgot_us: 0,
@@ -16533,13 +16534,14 @@ async fn a_bridge_ends_as_what_it_bridged_is_told() {
         Turn::says(&[words]).calling(search::NAME, args)
     };
     let tells = || Turn::says(&["It rains until six."]);
-    for (what, first, then, bridges) in [
-        ("one look", "", vec![tells()], true),
+    for (what, first, then, bridges, missed) in [
+        ("one look", "", vec![tells()], true, None),
         (
             "a second look",
             "",
             vec![looks("", "Hue hourly"), tells()],
             true,
+            None,
         ),
         (
             "looks while it tells",
@@ -16550,12 +16552,28 @@ async fn a_bridge_ends_as_what_it_bridged_is_told() {
                 tells(),
             ],
             true,
+            None,
         ),
         (
             "it says more",
             "Your tea is ready. I'll look. ",
             vec![tells()],
             false,
+            Some("yes"),
+        ),
+        (
+            "its own words only look",
+            "Ooh, Hue. Let me look. One second. ",
+            vec![tells()],
+            true,
+            Some("no"),
+        ),
+        (
+            "nobody knows",
+            "Ooh, Hue. Let me look. One second. ",
+            vec![tells()],
+            false,
+            Some(""),
         ),
     ] {
         let stage = Arc::new(Stage {
@@ -16566,6 +16584,8 @@ async fn a_bridge_ends_as_what_it_bridged_is_told() {
         turns.extend(then);
         let kept = Arc::new(Kept::default());
         let mind = Mind::new(Scripted::new(turns), Arc::new(Web), kept, stage.clone());
+        let judge = Scripted::new(vec![Turn::says(&[missed.unwrap_or("no")]).undone()]);
+        mind.thinks_first_with(judge.clone());
         let begins = async {
             let mut worded: Vec<String> = Vec::new();
             // As `pai-act` has it: each turn asked for is granted and worded, and the first with words is heard after that.
@@ -16607,6 +16627,9 @@ async fn a_bridge_ends_as_what_it_bridged_is_told() {
             usize::from(bridges),
             "{what}: {taken_back:?}"
         );
+        let asked = judge.asked().into_iter();
+        let asked = asked.filter(|ask| ask.words.contains("Would the person miss something then?"));
+        assert_eq!(asked.count(), usize::from(missed.is_some()), "{what}");
         assert!(mind.held.rests().is_empty(), "nothing of it is owed");
     }
 }
