@@ -9,6 +9,8 @@ BUS is what is_it_true.py reads, whose rows this reads. No model. It prints coun
 A remark is a `talk` the thinking asked for by itself. Its end is `mind/decision`'s `quiet`, `act/progress` stopped with why, or that its voice began.
 **A row:** remarks let go for others' talk one behind the other, with none heard in between.
 **The same thing:** at least half of the longer words of the shorter one stand in the other. It is a coarse mark: the same wish in quite other words counts as new.
+**Asked again:** what the lamp keeps until there is room (`-again-` in the ask's id, 28 December) is no new wish. Its end is the wish's, and how old a
+remark was when it was heard is counted from the step that chose it.
 **After it was told so:** how often a step wishes to talk, in the steps right behind such an end, against all others with as many people there."""
 import collections
 import os
@@ -37,19 +39,23 @@ def same(one, other):
 def day(told):
     """Each remark (asked at, its words, its end, ended at), and each step (at, wishes to talk, how many people were in view)."""
     remarks, speech, steps, people = {}, {}, [], 0
+    wish = lambda ident: str(ident).split("-again-")[0]
     for at, topic, body in told:
         if topic == "act/request" and body.get("from") == "thought" and (body.get("action") or {}).get("kind") == "talk":
             action = body["action"]
             if not (action.get("args") or {}).get("asked"):
-                remarks[body["id"]] = {"at": at, "words": words(action.get("what")), "end": None, "over": at}
-        elif topic == "mind/decision" and body.get("cause_id") in remarks:
-            its = remarks[body["cause_id"]]
+                if wish(body["id"]) in remarks:
+                    remarks[wish(body["id"])]["asked"] += 1
+                    continue
+                remarks[body["id"]] = {"asked": 1, "at": at, "words": words(action.get("what")), "end": None, "over": at}
+        elif topic == "mind/decision" and wish(body.get("cause_id")) in remarks:
+            its = remarks[wish(body["cause_id"])]
             if body.get("quiet"):
                 its["end"], its["over"] = body["quiet"], at
             for ask in body.get("says") or []:
                 speech[ask] = body["cause_id"]
         elif topic == "act/progress" and body.get("kind") == "speech":
-            its = remarks.get(speech.get(body.get("id")) or body.get("cause"))
+            its = remarks.get(wish(speech.get(body.get("id")) or (body.get("id") if wish(body.get("id")) in remarks else body.get("cause"))))
             if its and body.get("status") == "started":
                 its["end"], its["over"] = HEARD, at
             elif its and its["end"] != HEARD and body.get("status") in ("stopped", "dropped", "failed"):
@@ -80,6 +86,11 @@ def tell(told):
     remarks, steps = day(sorted(told, key=lambda row: row[0]))
     gone = [one for one in remarks if one["end"] == OTHERS]
     print(f"{len(remarks)} remarks of its own; their ends: " + ", ".join(f"{end or 'none told'} {n}" for end, n in collections.Counter(one["end"] for one in remarks).most_common()))
+    kept = [one for one in remarks if one["asked"] > 1]
+    if kept:
+        ages = sorted(one["over"] - one["at"] for one in kept if one["end"] == HEARD)
+        print(f"kept until there was room: {len(kept)}, its voice asked {sum(one['asked'] for one in kept)} times for them, at most {max(one['asked'] for one in kept)} for one; "
+              f"heard {len(ages)}" + (f", {statistics.median(ages):.0f} s after it was chosen in the middle, {ages[-1]:.0f} at most" if ages else ""))
     anew, again = 0, 0
     waits = []
     for one, following in zip(remarks, remarks[1:]):
@@ -126,8 +137,12 @@ def test():
     remark(3, 20, "tell them about the pigeon outside", OTHERS)
     remark(4, 60, "the green umbrella, whose is it", HEARD)
     remark(5, 90, "praise the drawing", OTHERS)
+    # Kept, asked for again twice, and heard then.
+    remark(6, 120, "ask what they are building", OTHERS)
+    remark("6-again-1", 130, "ask what they are building", OTHERS)
+    remark("6-again-2", 150, "ask what they are building", HEARD)
     got = tell(told)
-    assert got == (3, 2, 1, 2, [3, 1]), got
+    assert got == (3, 2, 1, 3, [3, 1]), got
     print("ok")
 
 
