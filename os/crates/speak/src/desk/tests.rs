@@ -2445,3 +2445,31 @@ fn an_answer_that_a_line_leaves_alone_is_said_to_its_end() {
         assert_eq!(told.contains("user_interrupted"), !said, "{told}");
     }
 }
+
+/// The caller goes on, and it isn't known yet whom that was for. However many lines another voice says behind it, the answer waits
+/// for the caller's, and for none of theirs.
+#[test]
+fn the_callers_open_line_is_waited_for_behind_anothers_lines() {
+    for others in 0..4 {
+        let mut room = Room::new();
+        for line in ["l-1", "l-2"] {
+            room.desk.talks(of_line(line, TurnState::Speaking, None));
+            room.desk.talks(of_line(line, TurnState::Ended, Some(true)));
+        }
+        room.desk.judged(&verdict("l-1", true));
+        for n in 0..others {
+            let id = format!("o-{n}");
+            room.desk.talks(of_line(&id, TurnState::Speaking, None));
+            room.desk.talks(of_line(&id, TurnState::GoesOn, Some(true)));
+            room.desk.talks(of_line(&id, TurnState::Ended, Some(true)));
+        }
+        let ask = Ask {
+            whose: ActFor::Person,
+            ..answer("a")
+        };
+        room.desk.ask(ask, line("t-a")).unwrap();
+        assert!(room.steps(40).is_empty(), "{others} lines of another");
+        room.desk.judged(&verdict("l-2", false));
+        assert!(!room.steps(40).is_empty(), "{others} lines of another");
+    }
+}

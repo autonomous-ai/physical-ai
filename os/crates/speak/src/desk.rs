@@ -154,7 +154,7 @@ pub struct Desk {
     talks: Option<HearingTurn>,
     /// The line that was begun last.
     newest: Option<String>,
-    /// The one begun before it.
+    /// The one begun before it, other than a voice's that isn't the caller's.
     before: Option<String>,
     /// The lines of a voice that isn't the one who asked: it was speaking already before that, or is known to be another's.
     /// An answer waits for none of them, however many it says before the first is judged.
@@ -493,7 +493,14 @@ impl Desk {
         }
         if turn.state != TurnState::Ended {
             if new {
-                self.before = self.newest.replace(turn.line.clone());
+                // Another voice's lines in between don't make the caller's a settled one.
+                let last = self.newest.replace(turn.line.clone());
+                if !last
+                    .as_ref()
+                    .is_some_and(|line| self.goes_on.contains(line))
+                {
+                    self.before = last;
+                }
                 self.unsettled.push(turn.line.clone());
             }
             let unsettled = &self.unsettled;
