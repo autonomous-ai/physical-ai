@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: 6a82a6e2c978025bd55024575694112800009f49
+          ref: e1c98684563f15709bf215598736194e75c138e6
       - name: system packages and Rust
         run: |
           sudo timeout -k 10 180 apt-get update >/dev/null
@@ -25,7 +25,7 @@ jobs:
           CARGO_INCREMENTAL: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
         run: |
-          cargo test --locked -p pai-mind --lib --no-fail-fast > out.txt 2>&1 || true
+          cargo test --locked -p pai-thought --no-fail-fast > out.txt 2>&1 || true
           grep -aE "^test result|FAILED$|^error" out.txt | sort -u
           grep -a -A14 "panicked at" out.txt || true
           ! grep -aqE "FAILED|^error" out.txt
