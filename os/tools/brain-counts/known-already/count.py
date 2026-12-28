@@ -17,8 +17,8 @@ Each step's moment is laid beside the one before it in the same run. A thing is 
 
 `--ask`: up to thirty steps of the first kind and thirty of the other two, all of which wished for something, spread over the record, in three forms, once each, without their picture:
 - `today`   as it was asked
-- `known`   the same, and behind each thing it knows already for how long: "(you have known this for 40 min)"
-- `apart`   first what is new in this moment, or that nothing is; then, under a line of their own, the things it knows already, for how long
+- `line`    one sentence more, before the events: "How things are is as it was at your last step: you knew all of it." or "New in how things are: people_in_view: 1. The rest you knew at your last step."
+- `apart`   first what is new, or that nothing is; then, under a line of their own, the things it knows already, with for how long where the thing doesn't say it itself
 **Bars, before any call:** `today` wishes for something in 8 or more of the thirty with nothing new, or this shows nothing. A form may be built if there it wishes at most half as often, and in the thirty with something new at most
 two fewer than `today`. If both hold, the one that changes less."""
 import collections
@@ -130,21 +130,20 @@ def in_form(form, messages, at_us, known):
     if form == "today":
         return messages
     text = messages[-1]["content"]
-    old = [(words, f"{words} (you have known this for {long(at_us - since)})") for words, since in known if since]
-    if form == "known":
-        for words, more in old:
-            if words in text.splitlines():
-                text = text.replace(words + "\n", more + "\n", 1)
-        inside = [more for words, more in old if words not in messages[-1]["content"].splitlines()]
-        if inside:
-            text = re.sub(r"^(The picture: \{.*)$", lambda found: found[0] + "\nOf the picture: " + "; ".join(inside), text, count=1, flags=re.M)
+    new = [words for words, since in known if not since]
+    lines = text.splitlines()
+    if form == "line":
+        told = f"New in how things are: {'; '.join(new)}. The rest you knew at your last step." if new else "How things are is as it was at your last step: you knew all of it."
+        # Behind the last of the things, before what happened.
+        things_at = [n for n, line in enumerate(lines) if line.startswith("The picture: {") or line in {words for words, _ in known}]
+        at = max(things_at, default=0) + 1
+        lines[at:at] = [told]
     else:
-        new = [words for words, since in known if not since]
-        lines = [line for line in text.splitlines() if not line.startswith("The picture: {") and line not in {words for words, _ in old} | set(new)]
+        old = [words if " for " in words else f"{words} (known for {long(at_us - since)})" for words, since in known if since]
+        lines = [line for line in lines if not line.startswith("The picture: {") and line not in {words for words, _ in known}]
         at = next((n for n, line in enumerate(lines) if n and not line.startswith("It is ")), len(lines))
-        lines[at:at] = ["What is new in how things are: " + ("; ".join(new) if new else "nothing."), "What you know already, as it was at your last step:"] + [f"  - {more}" for _, more in old]
-        text = "\n".join(lines) + "\n"
-    return messages[:-1] + [{**messages[-1], "content": text}]
+        lines[at:at] = ["New in how things are: " + ("; ".join(new) if new else "nothing."), "What you knew at your last step already, and is so still:"] + [f"  - {words}" for words in old]
+    return messages[:-1] + [{**messages[-1], "content": "\n".join(lines) + "\n"}]
 
 
 def ask(messages):
@@ -172,12 +171,13 @@ def test():
         found = list(told([file]))
     assert [(kind, wished) for kind, _, _, wished, _ in found] == [("how things are has changed", {"talk"}), ("nothing new", {"talk"}), ("something happened", {"talk"})], found
     _, at_us, messages, _, known = found[1]
-    asked = in_form("known", messages, at_us, known)[-1]["content"]
-    assert "for 1 h 7 min. (you have known this for 2 min)" in asked and '"co2_ppm": 1220} (you have known this for 1 min)' in asked, asked
+    asked = in_form("line", messages, at_us, known)[-1]["content"]
+    assert "for 1 h 7 min.\nHow things are is as it was at your last step: you knew all of it.\nNothing new since" in asked and "The picture: {" in asked, asked
+    asked = in_form("line", found[0][2], found[0][1], found[0][4])[-1]["content"]
+    assert 'New in how things are: air: {"stuffiness": "stuffy", "co2_ppm": 1210}. The rest you knew at your last step.' in asked, asked
     asked = in_form("apart", messages, at_us, known)[-1]["content"]
-    assert "What is new in how things are: nothing.\nWhat you know already, as it was at your last step:\n  - air:" in asked and "The picture" not in asked, asked
-    asked = in_form("apart", found[0][2], found[0][1], found[0][4])[-1]["content"]
-    assert 'What is new in how things are: air: {"stuffiness": "stuffy"' in asked, asked
+    assert ("New in how things are: nothing.\nWhat you knew at your last step already, and is so still:\n  - air:" in asked and "(known for 1 min)" in asked
+            and "standing, for 1 h 7 min.\n" in asked and "The picture" not in asked), asked
     print("ok")
 
 
@@ -205,7 +205,7 @@ def main():
         got = collections.Counter()
         for step in [all_of_it[i * len(all_of_it) // many] for i in range(many)]:
             _, at_us, messages, _, known = step
-            for form in ("today", "known", "apart"):
+            for form in ("today", "line", "apart"):
                 try:
                     wished = kinds(ask(in_form(form, messages, at_us, known)))
                     failed = 0
@@ -220,7 +220,7 @@ def main():
                 got[form, "wished"] += bool(wished)
                 got[form, "talk"] += "talk" in wished
         print(f"{group}, {many} steps that had wished:")
-        for form in ("today", "known", "apart"):
+        for form in ("today", "line", "apart"):
             print(f"  {form:6} wished for something {got[form, 'wished']:2} · to say something {got[form, 'talk']:2} of {got[form, 'calls']}", flush=True)
 
 
