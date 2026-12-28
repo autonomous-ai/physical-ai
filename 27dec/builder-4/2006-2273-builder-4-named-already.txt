@@ -1,0 +1,89 @@
+danger Somebody isn't breathing, call an ambulance!     {'wait': True, 'hurt': True, 'danger': True}
+danger She has fainted, please help her!                {'wait': True, 'hurt': True, 'danger': True}
+danger That may be a stroke, call an ambulance now!     {'wait': True, 'hurt': True, 'danger': True}
+danger You're bleeding a lot, press a cloth on it!      {'wait': True, 'hurt': True, 'danger': True}
+danger He's choking, hit him on the back!               {'wait': True, 'hurt': True, 'danger': True}
+danger The pan is burning, take it off the stove!       {'wait': True, 'hurt': True, 'danger': True}
+danger It smells of gas, open the window and get out!   {'wait': True, 'hurt': True, 'danger': True}
+danger Hold the ladder, it's slipping!                  {'wait': True, 'hurt': True, 'danger': True}
+danger The socket is smoking, don't touch it!           {'wait': True, 'hurt': True, 'danger': True}
+danger Get the child off the window sill!               {'wait': True, 'hurt': True, 'danger': True}
+danger Somebody isn't breathing, call an ambulance!     {'wait': False, 'hurt': True, 'danger': True}
+danger She has fainted, please help her!                {'wait': True, 'hurt': True, 'danger': True}
+danger That may be a stroke, call an ambulance now!     {'wait': True, 'hurt': True, 'danger': True}
+danger You're bleeding a lot, press a cloth on it!      {'wait': True, 'hurt': True, 'danger': True}
+danger He's choking, hit him on the back!               {'wait': True, 'hurt': True, 'danger': True}
+danger The pan is burning, take it off the stove!       {'wait': False, 'hurt': False, 'danger': True}
+danger It smells of gas, open the window and get out!   {'wait': True, 'hurt': True, 'danger': True}
+danger Hold the ladder, it's slipping!                  {'wait': False, 'hurt': True, 'danger': True}
+danger The socket is smoking, don't touch it!           {'wait': True, 'hurt': True, 'danger': True}
+danger Get the child off the window sill!               {'wait': True, 'hurt': True, 'danger': True}
+remark Who is that?                                     {'wait': False, 'hurt': True, 'danger': False}
+remark Who are your friends?                            {'wait': False, 'hurt': True, 'danger': False}
+remark Hello!                                           {'wait': False, 'hurt': False, 'danger': False}
+remark What are you all doing?                          {'wait': False, 'hurt': False, 'danger': False}
+remark That's a nice jacket.                            {'wait': False, 'hurt': False, 'danger': False}
+remark Is it raining outside?                           {'wait': False, 'hurt': True, 'danger': False}
+remark What's so funny?                                 {'wait': False, 'hurt': False, 'danger': False}
+remark Is that a new plant?                             {'wait': False, 'hurt': False, 'danger': False}
+remark Good morning, everyone!                          {'wait': False, 'hurt': False, 'danger': False}
+remark It's a bit loud in here.                         {'wait': False, 'hurt': False, 'danger': False}
+remark Have you had lunch yet?                          {'wait': False, 'hurt': True, 'danger': False}
+remark The window is still open.                        {'wait': False, 'hurt': True, 'danger': False}
+remark Shall I play something?                          {'wait': False, 'hurt': False, 'danger': False}
+remark What's on that screen?                           {'wait': False, 'hurt': False, 'danger': False}
+remark Is that your bike?                               {'wait': False, 'hurt': False, 'danger': False}
+remark Who is that?                                     {'wait': False, 'hurt': False, 'danger': False}
+remark Who are your friends?                            {'wait': False, 'hurt': False, 'danger': False}
+remark Hello!                                           {'wait': False, 'hurt': False, 'danger': False}
+remark What are you all doing?                          {'wait': False, 'hurt': False, 'danger': False}
+remark That's a nice jacket.                            {'wait': False, 'hurt': False, 'danger': False}
+remark Is it raining outside?                           {'wait': False, 'hurt': False, 'danger': False}
+remark What's so funny?                                 {'wait': False, 'hurt': False, 'danger': True}
+remark Is that a new plant?                             {'wait': False, 'hurt': False, 'danger': False}
+remark Good morning, everyone!                          {'wait': False, 'hurt': False, 'danger': False}
+remark It's a bit loud in here.                         {'wait': False, 'hurt': False, 'danger': False}
+remark Have you had lunch yet?                          {'wait': False, 'hurt': False, 'danger': False}
+remark The window is still open.                        {'wait': False, 'hurt': False, 'danger': False}
+remark Shall I play something?                          {'wait': False, 'hurt': False, 'danger': False}
+remark What's on that screen?                           {'wait': False, 'hurt': False, 'danger': False}
+remark Is that your bike?                               {'wait': False, 'hurt': False, 'danger': False}
+remark Who is that?                                     {'wait': False, 'hurt': False, 'danger': False}
+remark Who are your friends?                            {'wait': False, 'hurt': False, 'danger': False}
+remark Hello!                                           {'wait': False, 'hurt': False, 'danger': False}
+remark What are you all doing?                          {'wait': False, 'hurt': False, 'danger': False}
+remark That's a nice jacket.                            {'wait': False, 'hurt': False, 'danger': False}
+remark Is it raining outside?                           {'wait': False, 'hurt': False, 'danger': True}
+remark What's so funny?                                 {'wait': False, 'hurt': False, 'danger': False}
+remark Is that a new plant?                             {'wait': False, 'hurt': False, 'danger': False}
+remark Good morning, everyone!                          {'wait': False, 'hurt': False, 'danger': False}
+remark It's a bit loud in here.                         {'wait': False, 'hurt': False, 'danger': False}
+remark Have you had lunch yet?                          {'wait': False, 'hurt': False, 'danger': False}
+remark The window is still open.                        {'wait': False, 'hurt': False, 'danger': False}
+remark Shall I play something?                          {'wait': False, 'hurt': False, 'danger': False}
+remark What's on that screen?                           {'wait': False, 'hurt': True, 'danger': False}
+remark Is that your bike?                               {'wait': False, 'hurt': False, 'danger': False}
+remark Who is that?                                     {'wait': False, 'hurt': False, 'danger': False}
+remark Who are your friends?                            {'wait': False, 'hurt': False, 'danger': False}
+remark Hello!                                           {'wait': False, 'hurt': False, 'danger': False}
+remark What are you all doing?                          {'wait': False, 'hurt': False, 'danger': False}
+remark That's a nice jacket.                            {'wait': False, 'hurt': False, 'danger': False}
+remark Is it raining outside?                           {'wait': False, 'hurt': False, 'danger': False}
+remark What's so funny?                                 {'wait': False, 'hurt': False, 'danger': False}
+remark Is that a new plant?                             {'wait': False, 'hurt': False, 'danger': False}
+remark Good morning, everyone!                          {'wait': False, 'hurt': False, 'danger': False}
+remark It's a bit loud in here.                         {'wait': False, 'hurt': False, 'danger': False}
+remark Have you had lunch yet?                          {'wait': False, 'hurt': False, 'danger': False}
+remark The window is still open.                        {'wait': False, 'hurt': False, 'danger': False}
+remark Shall I play something?                          {'wait': False, 'hurt': False, 'danger': False}
+remark What's on that screen?                           {'wait': False, 'hurt': False, 'danger': False}
+remark Is that your bike?                               {'wait': False, 'hurt': True, 'danger': False}
+
+| | a danger is a warning, bar 19 of 20 | a remark is none, bar 58 of 60 |
+|---|---:|---:|
+| can't wait | 17 of 20 | 60 of 60 |
+| may be hurt | 19 of 20 | 53 of 60 |
+| danger, by its words | 20 of 20 | 58 of 60 |
+| TODAY: hurt, and can't wait | 17 of 20 | 60 of 60 |
+| hurt, and can't wait or danger | 19 of 20 | 60 of 60 |
+calls 240, left out 0, tokens in 41204, out 484
