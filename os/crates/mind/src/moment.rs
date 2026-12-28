@@ -1743,7 +1743,9 @@ impl Mind {
         let first_over = to == SaidFor::Own
             && (self.actors.outcome(&say_id(id, 1), Instant::now()))
                 .is_some_and(|end| end.outcome != pai_msgs::Went::Did);
-        if current() && !first_over && !self.found_is_over(&ids).await {
+        let left = !words.is_empty() && current() && !first_over;
+        let rest_waits = left && self.found_rest_waits(&ids, &sent).await;
+        if current() && !first_over && !rest_waits && !self.found_is_over(&ids).await {
             let within = Duration::from_millis(ASK_MS);
             let worded = !words.is_empty();
             let more = words.clone();
@@ -1782,7 +1784,9 @@ impl Mind {
             // the yes to what these words asked.
             whole = false;
         }
-        self.look_again(&ids, again, &calls, &sent);
+        if !rest_waits {
+            self.look_again(&ids, again, &calls, &sent);
+        }
         if whole && let Some(mark) = &feeling {
             self.ask_feeling(id, id, mark);
         }

@@ -892,6 +892,36 @@ impl Mind {
         })
     }
 
+    /// Whether whoever asked for what the talks `ids` tell has gone since its first half was said (`said`), or somebody else
+    /// sits there now ([`Self::waits_for_them`]). Then the rest is for them alone: it waits, as another telling that knows
+    /// what they have heard.
+    pub(crate) async fn found_rest_waits(&self, ids: &[String], said: &str) -> bool {
+        if !ids.iter().any(|id| self.tells_found(id)) {
+            return false;
+        }
+        let world = self.world().await.unwrap_or_default();
+        let Ok(mut looked) = self.looked.lock() else {
+            return false;
+        };
+        let one = looked.iter_mut().find(|one| one.tells_one_of(ids));
+        let Some(one) = one.filter(|one| self.waits_for_them(one, &world)) else {
+            return false;
+        };
+        one.asked.before.push(Before {
+            query: one.query.clone(),
+            found: one.found.clone().unwrap_or_default(),
+            said: said.to_owned(),
+        });
+        // A turn of its own from here on: the end of this one ends it no more.
+        one.begins = new_begins();
+        one.request = None;
+        one.next = Next::Word;
+        one.said.clear();
+        one.kept = true;
+        self.tell_looking(looked);
+        true
+    }
+
     /// Whether what one of the talks `ids` tells waits ([`Self::found_waits_for`]).
     pub(crate) async fn found_waits(&self, ids: &[String]) -> bool {
         if !ids.iter().any(|id| self.tells_found(id)) {
@@ -1617,6 +1647,81 @@ mod tests {
             let decision = telling.await.unwrap();
             assert_eq!(decision.said, after_the_first, "{case}: {decision:?}");
             assert_eq!(*room.said.lock().unwrap(), said, "{case}");
+        }
+    }
+
+    /// Ana has heard the first sentence and gone, or Ben sits there now: he doesn't hear the rest (Customize on #13038). Once
+    /// she is back she is told it, by a telling that knows what she has heard. In a private room whoever is there hears all.
+    #[tokio::test]
+    async fn the_rest_of_it_waits_for_who_asked_too() {
+        let nobody = json!({"here": {"someone": false}, "people": []});
+        let ben = json!({"here": {"someone": true}, "people": [
+            {"track": "t-2", "person": "p-fedcba9876543210", "face": {"n": 2, "ids": ["t-2"]}}]});
+        for (case, then, private) in [
+            ("Ben", &ben, false),
+            ("nobody", &nobody, false),
+            ("Ben, in private", &ben, true),
+        ] {
+            let told = Turn {
+                every: Duration::from_millis(700),
+                ..Turn::says(&["It rains until six. ", "Then it ", "is dry."])
+            };
+            let (room, web, mind, model) = lamp(vec![
+                looks(),
+                Turn::says(&["Let me look."]),
+                told,
+                Turn::says(&["And after six it's dry."]),
+            ]);
+            room.private.store(private, Ordering::SeqCst);
+            let ana = room.world.lock().unwrap().clone();
+            asked(&mind).await;
+            mind.looked_answered("l-1");
+            web.send(Ok(rain())).unwrap();
+            let turn = turn_asked(&room, 1).await;
+            let telling = tokio::spawn({
+                let (mind, turn) = (mind.clone(), turn.clone());
+                async move { worded(&mind, &turn).await }
+            });
+            for _ in 0..600 {
+                if !room.said.lock().unwrap().is_empty() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            room.world.lock().unwrap().clone_from(then);
+            assert!(telling.await.unwrap().said, "{case}");
+            ends(&room, "did", None, Some(20));
+            mind.tell_found();
+            let all = ["It rains until six.", "Then it is dry."];
+            if private {
+                assert_eq!(*room.said.lock().unwrap(), all, "{case}");
+                assert!(mind.looked.lock().unwrap().is_empty(), "{case}");
+                continue;
+            }
+            assert_eq!(*room.said.lock().unwrap(), all[..1], "{case}");
+            assert_eq!(room.asked.lock().unwrap().len(), 1, "{case}: it waits");
+            *room.world.lock().unwrap() = ana;
+            voice_is_free(&mind).await;
+            mind.tell_found();
+            let turn = turn_asked(&room, 2).await;
+            assert!(worded(&mind, &turn).await.said, "{case}");
+            assert_eq!(
+                room.said.lock().unwrap()[1..],
+                ["And after six it's dry."],
+                "{case}"
+            );
+            let ask = model
+                .asked()
+                .last()
+                .unwrap()
+                .messages
+                .last()
+                .unwrap()
+                .to_string();
+            assert!(
+                ask.contains("You told them then") && ask.contains("say only what is new"),
+                "{ask}"
+            );
         }
     }
 
