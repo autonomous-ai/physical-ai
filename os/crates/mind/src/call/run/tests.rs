@@ -2906,6 +2906,38 @@ async fn asleep_a_line_told_without_the_words_it_had_is_no_call() {
     }
 }
 
+/// The same at a name only nearly heard: the ears tell a line whose name is written in the piece up to it as such (contract 0.547), and that is
+/// a call without anybody asked. One without any word is none.
+#[tokio::test]
+async fn asleep_a_name_nearly_heard_calls_by_what_is_written() {
+    for (words, named, why) in [
+        (Some("Heyland, is anybody sitting here?"), true, true),
+        (Some("Hey Lamp, what time is it?"), false, true),
+        (None, false, false),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["person"])]);
+        let mut lamp = Lamp::new("nearly-asleep", Some(model.clone()));
+        lamp.room();
+        let mut gate = (lamp.bus)
+            .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
+            .unwrap();
+        let mut names = (lamp.bus)
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        let start_us = monotonic_us();
+        let name = json!({"score": 0.85, "ago_ms": 0});
+        names.publish_json(start_us + 1_000, &name).unwrap();
+        let opened = json!({"open": true, "why": "like_its_name"});
+        gate.publish_json(monotonic_us(), &opened).unwrap();
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        let over = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null}, "who": null,
+            "start_us": start_us, "words": words, "sound": {"for_ms": 1_500, "named": named}});
+        lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+        let called = lamp.settled("l-1").await.called;
+        assert_eq!((called.open, model.asked().len()), (why, 0), "{words:?}");
+    }
+}
+
 /// The name was read in the piece up to it alone (contract 0.547): the line is a call, and nobody is asked, though its sound was weak and its
 /// words have another name. Where the line has the lamp in passing, or others spoke before the name, the model is asked as ever.
 #[tokio::test]

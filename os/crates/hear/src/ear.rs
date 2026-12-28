@@ -99,8 +99,8 @@ fn from(bus: &Bus, topic: &str, of: &str, writers: &'static [Writer]) -> io::Res
 /// What a reading tells the loop.
 enum Heard {
     First(Told),
-    /// Whether the lamp's name is written in the piece up to it, of which hearing.
-    ItsName(u64, bool),
+    /// Whether the lamp's name is written in the piece up to it, of which hearing, and whether it is a call there.
+    ItsName(u64, bool, bool),
     /// The piece up to something like the lamp's name was read by itself: the line that it calls the lamp in, if it does.
     Named(Option<String>),
     /// The line's sound, after its first words.
@@ -860,9 +860,14 @@ impl Ear {
                         self.lines.named(&line);
                     }
                 }
-                Heard::ItsName(hearing, written) => {
+                Heard::ItsName(hearing, written, calls) => {
                     self.readings.retain(|reading| reading.line != line);
                     self.services.asleep.its_name_read(hearing, written);
+                    let untold: Vec<String> = self.lines.untold().map(|line| line.id).collect();
+                    let its = |line: &String| calls && self.its_name_is_in(line);
+                    if let Some(line) = untold.into_iter().find(its) {
+                        self.lines.named(&line);
+                    }
                 }
                 Heard::First(Told::Grew(words)) => {
                     // Only the open line grows: one that is over has its words with its end.
@@ -1239,8 +1244,10 @@ impl Ear {
         self.services.asleep.reads_its_name(hearing);
         let piece = slept.up_to_the_name(surest_us).to_vec();
         self.reads_by_itself(hearing, piece, move |words| {
-            let written = words.is_some_and(pai_msgs::address::has_name);
-            Heard::ItsName(hearing, written)
+            use pai_msgs::address::{has_name, needs_judge};
+            let written = words.is_some_and(has_name);
+            let calls = written && !words.is_some_and(needs_judge);
+            Heard::ItsName(hearing, written, calls)
         });
     }
 

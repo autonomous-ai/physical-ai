@@ -260,6 +260,8 @@ fn asleep_no_word_is_told_unless_its_name_was_in_it() {
             assert!(told || !line.words_unknown || !line.r#final, "{line:?}");
             if line.r#final {
                 assert_eq!(line.words.is_some(), told, "{name}: {line:?}");
+                // A call in the piece goes with the line: nearly heard, that is what makes it one.
+                assert_eq!(line.sound.unwrap().named, first == ITS_NAME, "{name}");
                 break;
             }
         }
