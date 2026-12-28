@@ -1,0 +1,2 @@
+stream: tells of somebody 14098 times, by a gender 1606, 11 of 100
+talker: tells of somebody 26 times, by a gender 5, 19 of 100
