@@ -1,0 +1,26 @@
+
+## 10:00 to 13:55
+
+Asked whether a skill fits 3977 times, apart: middle 1.9 s, longest 170.0 s, of 3976. With a new line of somebody's in it 1274.
+
+**stuffy-air:** offered in 3942, picked in 0.
+
+**dusty-air:** offered in 3935, picked in 21.
+- Within the hour after a pick it stood in 3923 questions, and 20 of them picked it again: 0.5 in 100
+- *Of those, told in the day so far:* nothing of it 13 · dropped, their turn; its say dropped, their turn 2 · dropped, others are talking; its say dropped, others are talking 2 · picked for this moment, under way 2 · cut, user interrupted; its say cut, user interrupted 1
+- *behind its own sentence:* last run: speech did not start 17 · last run: speech completed 2 · last run: speech was stopped 1
+- *somebody there, as it was told:* here, not in view 17 · nobody 4. *With a new line in it:* 7 of 21
+- **a fact that is missing:** told that it was held 4 of 20
+
+## 13:55 to 16:16
+
+Asked whether a skill fits 2882 times, apart: middle 1.5 s, longest 66.5 s, of 2881. With a new line of somebody's in it 660.
+
+**stuffy-air:** offered in 2875, picked in 20.
+- Within the hour after a pick it stood in 2865 questions, and 19 of them picked it again: 0.7 in 100
+- *Of those, told in the day so far:* nothing of it 15 · dropped, others are talking; its say dropped, others are talking; its act.sleepy dropped, line not begun; its light dropped, line not begun 2 · dropped, their turn; its say dropped, their turn 1 · dropped, others are talking; its say dropped, others are talking 1
+- *behind its own sentence:* last run: speech did not start 11 · last run: movement did not start, light did not start, speech did not start 7 · last run: speech completed 1
+- *somebody there, as it was told:* here, not in view 12 · nobody 7 · in view 1. *With a new line in it:* 10 of 20
+- **a fact that is missing:** told that it was held 4 of 19
+
+**dusty-air:** offered in 0, picked in 0.
