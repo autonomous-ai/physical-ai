@@ -1628,6 +1628,7 @@ impl Call {
             }
             (None, None) => line.opening = asked::opening_at(words, heard.words_before_name),
         }
+        let line = &mut self.lines[index];
         if let Some(first) = named_first
             && line.asked.is_none()
         {
@@ -1665,6 +1666,10 @@ impl Call {
             *over = heard.clone();
             // The better reader may know better what was said before the name.
             line.opening = asked::opening_at(words, heard.words_before_name);
+            // Named by that, it waits for nothing that was asked before.
+            if self.is_named(&self.lines[index]) {
+                self.lines[index].waits = false;
+            }
             return true;
         }
         line.answer = None;
