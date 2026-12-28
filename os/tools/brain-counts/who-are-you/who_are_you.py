@@ -122,6 +122,7 @@ class Day:
             self.take(at, topic, body if body is not None else json.loads(text))
         self.states.sort(key=lambda one: one[0])
         self.state_at = [at for at, _ in self.states]
+        self.told_at = sorted(at for at, *_ in self.lines.values())
         self.said_at = sorted((self.began.get(name, at), name) for name, (at, end) in self.ends.items() if heard(end))
         self.asks = self.chains()
         self.faces(names, since, until)
@@ -153,6 +154,11 @@ class Day:
     def spoken(self, say):
         return " ".join(words for _, words in sorted(self.words.get(say, {}).items())).strip()
 
+    def quiet_around(self, at):
+        """Seconds since the last line with words was told, and to the next."""
+        n = bisect.bisect_right(self.told_at, at)
+        return at - self.told_at[n - 1] if n else 9e9, self.told_at[n] - at if n < len(self.told_at) else 9e9
+
     def with_it(self, at):
         n = bisect.bisect_right(self.state_at, at) - 1
         return self.states[n][1] if n >= 0 else None
@@ -174,6 +180,7 @@ class Day:
                 last = next((self.ends[name][1] for name in [*says, wish] if name in self.ends), None)
                 one["kept_back"] = body.get("quiet") or (last or {}).get("why") or ("no end in the record" if not last else last["status"])
                 one["worded"] = any(self.spoken(name) for name in says)
+                one["about"], one["taken_up"], one["held_there"] = body.get("about"), body.get("taken_up"), self.with_it(self.decisions[decision][0] if decision else at)
             asks.append(one)
             taken.update(says)
         for say, (at, end) in self.ends.items():
@@ -183,6 +190,19 @@ class Day:
             if one["say"]:
                 self.after(one)
         return sorted(asks, key=lambda one: one["at"])
+
+    def once_more(self, one):
+        """Of a wish left unsaid as said before: which remark that was, to whom, and who of those near it now was near it then. By the world's number and by every passing id it had."""
+        earlier = one.get("about")
+        if not earlier or earlier not in self.ends:
+            return None
+        at = self.began.get(earlier, self.ends[earlier][0])
+        then, now = self.with_it(at), one["held_there"]
+        names = lambda near: {name for track, ids, *_ in near for name in (track, *ids)}
+        near_then, near_now = then[2] if then else (), now[2] if now else ()
+        stayed = [one for one in near_now if names([one]) & names(near_then)]
+        who = ("nobody near it now" if not near_now else "nobody was near it then" if not near_then else "the same alone" if len(stayed) == len(near_now) else "the same, and somebody else" if stayed else "somebody else alone")
+        return at, one["at"] - at, bool(ALOUD.search(self.spoken(earlier)) or WISH.search(self.spoken(earlier))), who
 
     def after(self, one):
         """What came of one that was heard."""
@@ -270,6 +290,19 @@ def show(name, day, since, until):
     print(f"\n## {name}\n\nOf {talks} wishes to talk **{len(own)} ask for a name or who somebody is.** Heard {len(own) - len(kept_back)}, worded and not heard {sum(one['worded'] for one in kept_back)}, "
           f"not even worded {sum(not one['worded'] for one in kept_back)}. Other lines of the lamp's that ask for a name: {len(said) - (len(own) - len(kept_back))}.")
     print(f"- **Why not heard:** {tally(one['kept_back'] for one in kept_back)}")
+    again = [one for one in kept_back if one["kept_back"] == "already_said"]
+    if again:
+        print("\n| wished at | said before at | s between | that one asked for a name | taken up since | who is near it, beside then |\n|---|---|---:|---|---|---|")
+        for one in again:
+            told, taken = day.once_more(one), {True: "yes", False: "no", None: "not known"}[one.get("taken_up")]
+            print(f"| {clock(one['at'])} | " + (f"{clock(told[0])} | {told[1]:.0f} | {'yes' if told[2] else 'no'} | {taken} | {told[3]} |" if told else f"not in the record | – | – | {taken} | {whom(one['held_there'])} now |"))
+        print()
+    for why in ("others_are_talking", "on_a_call"):
+        held = [one for one in kept_back if one["kept_back"] == why]
+        gaps = [day.quiet_around(one["at"]) for one in held]
+        if held:
+            print(f"- **Held for `{why}`,** {len(held)}: somebody's words told in the 10 s before it {sum(before < 10 for before, _ in gaps)}, in the 10 s after {sum(after < 10 for _, after in gaps)}, neither {sum(before >= 10 and after >= 10 for before, after in gaps)}. "
+                  f"Of whom it would have asked: {tally(whom(one['held_there']) for one in held)}")
     if not said:
         print("- None was heard, so nothing can be told of answers.")
         return
@@ -340,10 +373,11 @@ def test():
         people = [{"track": track, "ids": [face], "near": True, "face": {"n": n}, **({"person": person} if person else {})} for n, (track, face, person) in enumerate(near)]
         put(s, STATE, {"people_in_view": len(near), **({"people": people} if people else {}), "here": {"someone": someone, "since_us": 1}, "happened": {"entries": list(entries)}, "signals": {"mind": {"people": [{"track": "x", "near": True}]}}})
 
-    def ask(s, n, what, words=None, quiet=None, status="done", letters=20):
+    def ask(s, n, what, words=None, quiet=None, status="done", letters=20, about=None):
         put(s, "act/request", {"id": f"w-{n}", "from": "thought", "action": {"kind": "talk", "what": what}})
-        put(s + 1.5, "mind/decision", {"id": f"x-{n}", "cause": "moment", "cause_id": f"w-{n}", "said": False, "quiet": "others_are_talking"})
-        put(s + 1, "mind/decision", {"id": f"d-{n}", "cause": "moment", "cause_id": f"w-{n}", "said": not quiet, **({"quiet": quiet} if quiet else {"says": [f"d-{n}-s1"]})})
+        if words:
+            put(s + 1.5, "mind/decision", {"id": f"x-{n}", "cause": "moment", "cause_id": f"w-{n}", "said": False, "quiet": "others_are_talking"})
+        put(s + 1, "mind/decision", {"id": f"d-{n}", "cause": "moment", "cause_id": f"w-{n}", "said": not quiet, **({"quiet": quiet, **({"about": about, "taken_up": False} if about else {})} if quiet else {"says": [f"d-{n}-s1"]})})
         if words:
             put(s + 1, "voice/saying", {"of": f"d-{n}-s1", "at": 0, "words": words})
             put(s + 2, "act/progress", {"id": f"d-{n}-s1", "status": "started", "kind": "speech"})
@@ -373,8 +407,14 @@ def test():
     world(1000, ("b", "f7", None))
     ask(1001, 6, "ask his name", "And your name?", status="stopped", letters=8)
     line(1008, "l-6", "Not now, sorry.", True)
+    world(1700, ("b", "f7", None))
     ask(1701, 7, "ask his name again", "What should I call you?")
     line(1708, "l-7", "Qwe", True, "f7", ["remember_face"], ("failed", "not_them"))
+    # Somebody new beside the one it asked, then alone: held back both times, as the question to the first.
+    world(1720, ("b", "f7", None), ("c", "f8", None))
+    ask(1721, 8, "ask the new one's name", quiet="already_said", about="d-7-s1")
+    world(1730, ("c", "f9", None))
+    ask(1731, 9, "ask the new one's name", quiet="already_said", about="d-7-s1")
     with tempfile.TemporaryDirectory() as folder:
         whole = lambda text: (lambda one: json.dumps({"header": {"topic": one["t"], "at_unix_ms": one["at"]}, "payload_b64": base64.b64encode(json.dumps(one["b"]).encode()).decode()}))(json.loads(text))
         for how in (str, whole, lambda text: json.dumps(json.loads(text), sort_keys=True)):
@@ -383,7 +423,10 @@ def test():
             day = Day([folder], t0, t0 + 3600)
             assert day.bad == 1, day.bad
             by = {one["wish"]: one for one in day.asks}
-            assert len(day.asks) == 6 and "say that the tea is ready" not in by, list(by)
+            twice = day.asks[6:]
+            assert [day.once_more(one)[2:] for one in twice] == [(True, "the same, and somebody else"), (True, "somebody else alone")], [day.once_more(one) for one in twice]
+            day.asks = day.asks[:6]
+            assert "say that the tea is ready" not in by, list(by)
             first, again, nobody, held, cut, last = day.asks
             assert (first["named"], first["replies"], whom(first["there"])) == (["l-1"], ["l-1"], "one it doesn't know"), first
             assert day.said_by == {"l-1": "f1", "l-7": "f7"} and day.person_on("f1", first["kept"][0][1]) == ({"p-1"}, set())
@@ -391,6 +434,8 @@ def test():
             assert (whom(nobody["there"]), nobody["replies"]) == ("nobody", []) and held["kept_back"] == "others_are_talking"
             assert (cut["whole"], cut["replies"], cut["named"]) == (False, ["l-6"], []), cut
             assert last["named"] == ["l-7"] and last["kept"][0][2]["why"] == "not_them", last
+    day.asks += twice
+    assert day.quiet_around(t0 + 20) == (3, 88)
     assert gives_a_name("Tôi là Zyx") and gives_a_name("Zyx.") and not gives_a_name("Yes.") and not gives_a_name("I'm working on it") and not gives_a_name("I am not sure")
     show("a test", day, t0, t0 + 3600)
     known_at_all(day)
