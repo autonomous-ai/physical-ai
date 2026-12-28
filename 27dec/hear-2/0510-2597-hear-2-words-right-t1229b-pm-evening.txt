@@ -1,0 +1,59 @@
+32 played lines in 1 lists; 0 with no line at all, 12 heard as two or more, 0 where a reader failed
+
+## pai-hear, the words that count: 32 of 32 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 3 | 1 (33) | 90.9 | 3 of 3 | 1 | 0.14 s, nine in ten by 3.34 |
+| a call in a talk | 14 | 13 (92) | 100.0 | 14 of 14 | 12 | 0.28 s, nine in ten by 0.53 |
+| a long one | 2 | 2 (100) | 100.0 | 2 of 2 | 2 | 0.13 s, nine in ten by 0.16 |
+| into its own words | 1 | 1 (100) | 100.0 | 1 of 1 | 1 | 0.37 s, nine in ten by 0.37 |
+| without its name | 12 | 11 (91) | 98.4 | 0 of 0 | 6 | 0.29 s, nine in ten by 0.73 |
+| all | 32 | 28 (87) | 98.5 | 20 of 20 | 22 | 0.26 s, nine in ten by 0.73 |
+the words too many: behind, other words, 1, heard as two lines or more: 2 lines
+what is wrong: more words 2, another word 1, words missing 1
+
+## Parakeet, the first words: 3 of 32 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 2 | 1 (50) | 100.0 | 2 of 2 | 1 | 0.07 s, nine in ten by 0.19 |
+| a call in a talk | 1 | 0 (0) | 100.0 | 1 of 1 | 0 | 0.52 s, nine in ten by 0.52 |
+| all | 3 | 1 (33) | 100.0 | 3 of 3 | 1 | 0.19 s, nine in ten by 0.52 |
+the words too many: behind, other words, 1, heard as two lines or more: 1 lines; in front, other words, 1, heard as two lines or more: 1 lines
+what is wrong: more words 2
+
+## Nova, the better words: 32 of 32 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 3 | 1 (33) | 90.9 | 3 of 3 | 0 | 1.01 s, nine in ten by 3.35 |
+| a call in a talk | 14 | 13 (92) | 100.0 | 14 of 14 | 12 | 0.31 s, nine in ten by 0.53 |
+| a long one | 2 | 2 (100) | 100.0 | 2 of 2 | 2 | 0.13 s, nine in ten by 0.16 |
+| into its own words | 1 | 1 (100) | 100.0 | 1 of 1 | 1 | 0.38 s, nine in ten by 0.38 |
+| without its name | 12 | 11 (91) | 98.4 | 0 of 0 | 6 | 0.29 s, nine in ten by 0.73 |
+| all | 32 | 28 (87) | 98.5 | 20 of 20 | 21 | 0.31 s, nine in ten by 0.81 |
+the words too many: behind, other words, 1, heard as two lines or more: 2 lines
+what is wrong: more words 2, another word 1, words missing 1
+
+read by the quick reader alone: 0 lines, right 0; by the good one: 32, right 28
+of the quick one's, one line each and only words too many: 0; right at a pause and longer at the end: 0, too long at the pause already: 0, never told before the end: 0
+
+| a line read whole more than once | who had the last word | lines |
+|---|---|---:|
+| the same | the last by nova, at its end | 17 |
+| the same | the last by nova, better | 1 |
+| wrong, and right in the end | the last by nova, at its end | 2 |
+
+of 20 calls by name: judged a stop or a wait 0, answered aloud 20, that answer broken off 1
+
+both had it, 3: right both 1, Parakeet alone 0, Nova alone 0
+
+| | lines | every word right in the end |
+|---|---:|---:|
+| voice Daniel | 32 | 28 |
+| list t1229b-pm-evening | 32 | 28 |
+
+| wrong in the end | voice | kind | lines | played words lost | others there | first words | better words |
+|---|---|---|---:|---|---:|---|---|
+| t1229b-pm-evening 03-time | Daniel | a call in a talk | 2 | none | 1 | more words | more words |
+| t1229b-pm-evening 20-italian | Daniel | a call at rest | 2 | none | 1 | more words | more words |
+| t1229b-pm-evening 26-sister | Daniel | a call at rest | 3 | fourth of | 1 | - | another word |
+| t1229b-pm-evening 32-thanks | Daniel | without its name | 5 | thanks | 0 | - | words missing |
