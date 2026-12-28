@@ -1,18 +1,18 @@
-0 asks of the talk, 45 answers with two rounds or more
+342 asks of the talk, 45 answers with two rounds or more
 
 | the talk's ask | asks | without a count | tokens | new to the service, middle | nine in ten | headers, ms | begun, middle ms | nine in ten |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| first | 0 | 0 | – | – | – | – | – | – |
-| second | 0 | 0 | – | – | – | – | – | – |
-| more | 0 | 0 | – | – | – | – | – | – |
-| look back | 0 | 0 | – | – | – | – | – | – |
+| first | 304 | 0 | 18,356 | 13,375 | 15,937 | 427 | 717 | 1,027 |
+| second | 32 | 0 | 18,360 | 234 | 1,584 | 440 | 760 | 1,034 |
+| more | 1 | 0 | 19,186 | 882 | 882 | 723 | 966 | 966 |
+| look back | 5 | 0 | 18,589 | 8,640 | 8,844 | 429 | 588 | 970 |
 
 | new to the service | first asks | begun, middle ms | second asks | begun, middle ms |
 |---|---:|---:|---:|---:|
-| 0 to 500 | 0 | – | 0 | – |
-| 500 to 2,000 | 0 | – | 0 | – |
-| 2,000 to 8,000 | 0 | – | 0 | – |
-| 8,000 to 16,000 | 0 | – | 0 | – |
-| 16,000 to all | 0 | – | 0 | – |
+| 0 to 500 | 13 | 614 | 24 | 732 |
+| 500 to 2,000 | 1 | 849 | 5 | 896 |
+| 2,000 to 8,000 | 0 | – | 1 | 600 |
+| 8,000 to 16,000 | 265 | 721 | 2 | 893 |
+| 16,000 to all | 25 | 678 | 0 | – |
 
-**no second round, or no count of its tokens**
+**nothing to gain in pai-mind**
