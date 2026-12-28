@@ -15447,6 +15447,7 @@ fn the_unwell_droop_is_silent_and_never_brightens_the_persons_light() {
                 kind: PatternKind::Breathe,
                 period_ms: 10_000,
                 low: 1,
+                beat_ms: None,
             })
         );
     }

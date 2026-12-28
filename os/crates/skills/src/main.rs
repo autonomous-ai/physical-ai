@@ -12641,6 +12641,7 @@ mod tests {
                         kind: pai_msgs::PatternKind::Breathe,
                         period_ms: 1_000,
                         low: 40,
+                        beat_ms: None,
                     }),
                 },
             ];
