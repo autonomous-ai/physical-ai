@@ -169,10 +169,21 @@ class EveryAsk(unittest.TestCase):
         text = printed(ask("10:00:00", "a-1", source="talk"), told("10:00:01", "a-1", "failed", why="not_ready"), ask("10:01:00", "a-2"), told("10:01:01", "a-2", "done"),
                        ask("10:02:00", "a-3", "talk", "SECRET"), told("10:02:01", "a-3", "failed", "speech", why="SECRET words"), ask("10:03:00", "a-4"), told("10:03:01", "a-4", "stopped", why="outranked"))
         self.assertIn("**2 of 4 failed**", text)
-        self.assertIn("| talk: body | 0 | 0 | 1 |", text)
-        self.assertIn("| thought: body | 1 | 1 | 0 |", text)
-        self.assertIn("| body: `not_ready` | 1 | body nod 1 | 10:00:01, 10:00:01 |", text)
+        self.assertIn("**0 stopped with nobody there to do it**", text)
+        self.assertIn("| talk: body | 0 | 0 | 0 | 1 |", text)
+        self.assertIn("| thought: body | 1 | 1 | 0 | 0 |", text)
+        self.assertIn("| body: `not_ready` | 1 | body nod 1 | 10:00:01, 10:00:01 | 1, 10:00:00 |", text)
+        self.assertIn("| body: `outranked` | 1 |", text)
         self.assertIn("| talk: `(words)` | 1 | talk 1 |", text)
+        self.assertNotIn("SECRET", text)
+
+    def test_a_stop_with_nobody_there_isnt_one_where_something_had_the_turn(self):
+        text = printed(*(row for n in range(3) for row in (ask(f"12:46:1{n}", f"a-{n}", "talk", "SECRET"), told(f"12:46:2{n}", f"a-{n}", "stopped", "speech", why="no_answer"))),
+                       ask("10:00:00", "b-1", "talk", "SECRET"), told("10:00:01", "b-1", "stopped", "speech", why="user_interrupted"), until="13:00:00")
+        self.assertIn("**0 of 4 failed**", text)
+        self.assertIn("**3 stopped with nobody there to do it**", text)
+        self.assertIn("| thought: talk | 0 | 1 | 3 | 0 |", text)
+        self.assertIn("| talk: `no_answer` | 3 | talk 3 | 12:46:20, 12:46:22 | 3, 12:46:00 |", text)
         self.assertNotIn("SECRET", text)
 
     def test_two_recordings_of_the_same_are_one(self):
@@ -213,7 +224,7 @@ class EveryAsk(unittest.TestCase):
                        job("10:00:00", 4), job("10:10:00", 4), job("10:11:00", None), due("11:00:00", True), due("11:02:00", False),
                        done("10:00:00", "ok", 20_000), done("10:00:01", "dropped", 2_500_000))
         self.row(text, "a talk at the speaker", "50.0", 2, 1, 0)
-        self.assertIn("| `memory/recall` | pai-mind | 2 | 1 | 0 | 0 | 1 | 2.50 s, 10:00:01 |", text)
+        self.assertIn("| `memory/recall` | pai-mind | 2 | 1 | 0 | 0 | 1 | 2.50 s, 10:00:01 | 10:00:01, 10:00:01 |", text)
         self.assertIn("\n1:\n  10:00:00  job 7, word 4: 10 minutes, until then", text)
 
     def test_it_says_which_topics_are_missing(self):

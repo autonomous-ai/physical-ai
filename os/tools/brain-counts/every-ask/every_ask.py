@@ -19,6 +19,8 @@ ENDS = ("done", "failed", "stopped")
 WITHOUT = {"note", "feel", "withdraw", "stop", "intention", "search"}
 # Their `what` is words, or may be.
 WORDS = {"talk", "task", "timer", "search", "note"}
+# Stopped, and not because somebody or something had the turn: its part gave no answer, couldn't be reached or refused it, or nobody can say.
+NOBODY = {"no_answer", "not_sent", "not_known", "not_said", "not_reached", "not_ready", "no_speech", "refused", "expired", "failed", "lost", "unsaid", "voice_failed"}
 TOPICS = ("act/request", "act/progress", "hearing/turn", "hearing/line", "call/verdict", "mind/decision", "speaker/played", "voice/saying",
           "tasks/progress", "schedule/due", "body/now")
 FAIR_S = 60  # So long before the record ends an ask may still be under way.
@@ -387,27 +389,33 @@ def lost(numbers, missed, pieces):
 
 
 def how_ended(of, ended, show):
-    """An ask that ends as failed was heard, and its part couldn't. That is an end, and it is what a person notices."""
+    """Failed: its part had it, and couldn't. Stopped: something had the turn, or nobody was there to take it, and only the reason says which."""
     by = collections.defaultdict(collections.Counter)
-    whys, last = collections.defaultdict(collections.Counter), {}
+    whys, at_ = collections.defaultdict(collections.Counter), collections.defaultdict(list)
     for ask, one in of.items():
-        if ended.get(ask):
-            at, end = ended[ask][0]
-            kind = one["action"]["kind"]
-            by[one.get("from"), kind][end["status"]] += 1
-            if end["status"] == "failed":
-                named = kind if kind in WORDS else f"{kind} {code(one['action'].get('what'))}"
-                why = (kind, code(end.get("why")) or "no reason told")
-                whys[why][named] += 1
-                last.setdefault(why, []).append(at)
-    failed, asked = sum(how["failed"] for how in by.values()), sum(sum(how.values()) for how in by.values())
-    print(f"\n## How they ended: **{failed} of {asked} failed**, bar 1 in 100\n\n| who asked, what | done | stopped | **failed** |\n|---|---:|---:|---:|")
-    for (who, kind), how in sorted(by.items(), key=lambda one: (-one[1]["failed"], -sum(one[1].values()))):
-        print(f"| {who}: {kind} | {how['done']} | {how['stopped']} | {how['failed'] or 0} |")
-    if whys:
-        print("\n| failed, why | times | which | first, last |\n|---|---:|---|---|")
-    for (kind, why), which in sorted(whys.items(), key=lambda one: -sum(one[1].values())):
-        print(f"| {kind}: `{why}` | {sum(which.values())} | {', '.join(f'{name} {n}' for name, n in which.most_common(show))} | {clock(min(last[kind, why]))}, {clock(max(last[kind, why]))} |")
+        if not ended.get(ask):
+            continue
+        at, end = ended[ask][0]
+        kind, status, why = one["action"]["kind"], end["status"], code(end.get("why")) or "no reason told"
+        column = "nobody" if status == "stopped" and why in NOBODY else status
+        by[one.get("from"), kind][column] += 1
+        if status != "done":
+            whys[column, kind, why][kind if kind in WORDS else f"{kind} {code(one['action'].get('what'))}"] += 1
+            at_[column, kind, why].append(at)
+    count = lambda column: sum(how[column] for how in by.values())
+    asked = sum(sum(how.values()) for how in by.values())
+    print(f"\n## How they ended: **{count('failed')} of {asked} failed**, bar 1 in 100; **{count('nobody')} stopped with nobody there to do it**, bar 0 outside a switch")
+    print("\n| who asked, what | done | stopped, something had the turn | **stopped, nobody there** | **failed** |\n|---|---:|---:|---:|---:|")
+    for (who, kind), how in sorted(by.items(), key=lambda one: (-one[1]["failed"] - one[1]["nobody"], -sum(one[1].values()))):
+        print(f"| {who}: {kind} | {how['done']} | {how['stopped']} | {how['nobody']} | {how['failed']} |")
+    for column, title in (("failed", "failed"), ("nobody", "stopped, nobody there"), ("stopped", "stopped, something had the turn")):
+        some = [one for one in whys.items() if one[0][0] == column]
+        if some:
+            print(f"\n| {title}: why | times | which | first, last | most in one minute |\n|---|---:|---|---|---|")
+        for (_, kind, why), which in sorted(some, key=lambda one: -sum(one[1].values())):
+            times = at_[column, kind, why]
+            minute, many = collections.Counter(int(at // 60) for at in times).most_common(1)[0]
+            print(f"| {kind}: `{why}` | {len(times)} | {', '.join(f'{name} {n}' for name, n in which.most_common(show))} | {clock(min(times))}, {clock(max(times))} | {many}, {clock(minute * 60)} |")
 
 
 def receipts(by):
@@ -416,14 +424,15 @@ def receipts(by):
     topics = sorted(topic for topic in by if topic.endswith("/done"))
     if not topics:
         return print("None in this record.")
-    print("| service | asked by | asked | ok | refused | error | the asker was gone | slowest, clock |\n|---|---|---:|---:|---:|---:|---:|---|")
+    print("| service | asked by | asked | ok | refused | error | the asker was gone | slowest, clock | not ok: first, last |\n|---|---|---:|---:|---:|---:|---:|---|---|")
     for topic in topics:
         for unit in sorted({str(one.get("unit")) for _, one in by[topic]}):
             some = [(at, one) for at, one in by[topic] if str(one.get("unit")) == unit]
             how = collections.Counter(one.get("status") for _, one in some)
+            bad = [at for at, one in some if one.get("status") != "ok"]
             at, slow = max(some, key=lambda row: row[1].get("elapsed_us") or 0)
             print(f"| `{topic[:-5]}` | {code(unit.removesuffix('.service'))} | {len(some)} | {how['ok']} | {how['refused']} | {how['error']} | {how['dropped']} | "
-                  f"{(slow.get('elapsed_us') or 0) / 1e6:.2f} s, {clock(at)} |")
+                  f"{(slow.get('elapsed_us') or 0) / 1e6:.2f} s, {clock(at)} | {f'{clock(bad[0])}, {clock(bad[-1])}' if bad else ''} |")
 
 
 def owed(by, day, show):
