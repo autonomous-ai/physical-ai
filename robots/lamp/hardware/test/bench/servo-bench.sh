@@ -8,6 +8,7 @@
 #                                arm-still: the arm goes up to the high stand and stays, and yaw, roll and the head's whole nod swing. Up to 3400, all a servo
 #                                has, without a clamp: 25 mm of the 76 to the edge by the mass model (45 with all five at 600; the arm at full speed 120)
 #                                straight: on its way up the arm stands straight, the highest it gets (its head 50 cm over the desk), for 2 s
+#                                half: yaw, roll and the nod take half of their whole range, round the high stand's pose
 #   CPU=0 / FEEL=1 before a run of MINUTES: without the processor load / slow, a light touch ends it (first, when nobody has seen the place)
 #   servo-bench.sh ID IP stop    the arm folds and lets go, the loop ends, its logs are copied here
 #   servo-bench.sh ID IP watch   says each new state; ends when the loop has ended, has a problem or is not reached for 15 min
@@ -50,7 +51,7 @@ loop)
   root "systemd-run --unit=servo-bench-loop --collect /bin/bash /home/orangepi/servo-bench-loop.sh $ID" || exit 1
   sleep 4; echo "$(on "cat $B/loop-status")"; exit ;;
 mode)
-  case ${4:-} in one) m="ALL=0" ;; all) m="ALL=1 SPEED=${5:-600} ACCEL=${6:-40} TALL=1 STILL="; for w in "${@:7}"; do case $w in low) m="${m/TALL=1/TALL=0}" ;; arm-still) m="${m/TALL=1/TALL=hold}" ;; straight) m="${m/TALL=1/TALL=straight}" ;; still=[145]) m="${m%STILL=*}STILL=${w#still=}" ;; *) echo "not known: $w"; exit 1 ;; esac; done ;; *) echo "mode one, or mode all [SPEED] [ACCEL] [low] [arm-still] [straight] [still=N]"; exit 1 ;; esac
+  case ${4:-} in one) m="ALL=0" ;; all) m="ALL=1 SPEED=${5:-600} ACCEL=${6:-40} TALL=1 STILL="; for w in "${@:7}"; do case $w in low) m="${m/TALL=1/TALL=0}" ;; arm-still) m="${m/TALL=1/TALL=hold}" ;; straight) m="${m/TALL=1/TALL=straight}" ;; half) m="${m/ STILL=/ SHARE=0.5 STILL=}" ;; still=[145]) m="${m%STILL=*}STILL=${w#still=}" ;; *) echo "not known: $w"; exit 1 ;; esac; done ;; *) echo "mode one, or mode all [SPEED] [ACCEL] [low] [arm-still] [straight] [half] [still=N]"; exit 1 ;; esac
   if [ "${4:-}" = all ] && [ "${5:-600}" -gt 600 ] && [ "${CLAMPED:-}" != yes ] && [[ $m != *TALL=hold* ]]; then echo "over 600 the lamp can tip: clamp its base or put 3 kg on it, then CLAMPED=yes"; exit 1; fi
   free factory-run   # its stress is this very program
   for f in "$T/servo-stress.py" "$T/lamp-names.sh" "$T/servo-bench-sum.py" "$D/remote/bench-hold.sh" "$D/remote/servo-bench.sh"; do put "$f"; done

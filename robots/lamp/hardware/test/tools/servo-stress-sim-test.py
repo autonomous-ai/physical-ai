@@ -186,6 +186,15 @@ check("full speed, the arm still: passes", rc == 0 and "0 power cuts" in out and
 check("   base, wrist and head go all the way", all(lo <= 672 + 20 and hi >= 3524 - 20 for lo, hi in ends.values()), ends)
 check("   the arm never leaves the high stand while the head is low", not low_head(), low_head()[:2])
 check("   and it is up again before it folds", down(torq, pos), (torq, pos))
+HALF = {**FASTEST, "SERVO_STRESS_SPEED": "2600", "SERVO_STRESS_ACCEL": "38", "SERVO_STRESS_SHARE": "0.5"}
+rc, out, torq, pos = run("none", "6", HALF)
+swung = [(ph, p) for ph, p in run.track]; mids = {1: HOME[1], 4: HOME[4], 5: max(HOME[5] - 810, 672 + 713)}
+ends = {s: (min(p[s] for _, p in run.track), max(p[s] for _, p in run.track)) for s in (1, 4)}
+check("   half moves at three quarters of the speed: passes", rc == 0 and "0.5 of the whole range" in out and "speed 2600, acceleration 38" in out and down(torq, pos), verdict(out))
+check("   base and wrist go half of their way, round home", all(abs(lo - (HOME[s] - 713)) <= 25 and abs(hi - (HOME[s] + 713)) <= 25 for s, (lo, hi) in ends.items()), ends)
+check("   the head's half nod stays round the high stand's, inside its whole one", 672 - 5 <= min(p[5] for _, p in run.track) and not low_head(), min(p[5] for _, p in run.track))
+rc, out, torq, pos = run("none", "6", {**HALF, "SERVO_STRESS_TALL": "straight"})
+check("   half moves with the arm moving: the head no lower than ever", rc == 0 and not low_head(), (verdict(out), low_head()[:2]))
 rc, out, torq, pos = run("none", "6", {**FASTEST, "SERVO_STRESS_TALL": "straight"})
 top = [p for _, p in run.track if abs(p[2] - HOME[2] - 1064) < 40 and abs(p[3] - HOME[3] - 1239) < 40]
 check("   with the arm too: straight up, then the tall pose, and folded at the end", rc == 0 and len(top) > 200 and max(p[3] for _, p in run.track) >= HOME[3] + 1830 and down(torq, pos), (verdict(out), len(top)))

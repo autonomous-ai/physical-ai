@@ -80,6 +80,8 @@
 # SERVO_STRESS_TALL=hold (kyle-aus, 28 Dec: "max speed and max range, suggest value of resting time for each servo"): the arm goes up to the high stand and
 # stays there, and yaw, roll and the head's whole nod swing without a break. By the mass model that keeps an unclamped lamp on its feet at full
 # speed: the pressure point comes to 25 mm of the 76 to the edge; the same model gives 45 for all five at 600, and 120 for the arm at full speed.
+# SERVO_STRESS_SHARE=0.5 (kyle-aus, 28 Dec: "moving half angle motion, with speed above average"): the swings of SERVO_STRESS_FULL take this share of the
+# whole range, round the place the servo has at the high stand and never past the ends of the whole one.
 # SERVO_STRESS_CSV=FILE logs every goal, read, clean temperature and torque change of all five
 # (position, speed, load, volt, temperature, current), for the servo life estimate.
 # Prints RECORD KEY=value lines for factory-run.sh. Run as root, with
@@ -105,6 +107,9 @@ V2_MOVE_MIN, HOLD_CHECK = float(os.environ.get("BODY_V2_MOVE_MIN", "5")), 30.0
 ROLL_SWING = 300
 FULL = tuple(int(x) for x in os.environ.get("SERVO_STRESS_FULL", "").split(",") if x.strip())
 FULL_INSET, LOW_NOD = 60, 216
+SHARE = float(os.environ.get("SERVO_STRESS_SHARE") or 1)
+if not 0.1 <= SHARE <= 1:
+    sys.exit("servo-stress: SERVO_STRESS_SHARE is a share of the whole range, 0.1 to 1")
 ALL = os.environ.get("SERVO_STRESS_ALL", "0") == "1"
 ALL_SPEED, ALL_ACCEL = int(os.environ.get("SERVO_STRESS_SPEED", "600")), int(os.environ.get("SERVO_STRESS_ACCEL", "40"))
 ALL_SECS, ALL_TALL_HOLD = 150.0, 2.0
@@ -797,6 +802,11 @@ for sid in FULL:
     if d is None or (lo, hi) == (0, 4095) or hi - lo < 600:
         record(**{"": f"FAIL servo {sid}: no calibrated limits ({lo}-{hi}), its full range is not known"}); sys.exit(2)
     SPAN[sid] = (lo + FULL_INSET, hi - FULL_INSET)
+    if SHARE < 1:
+        lo, hi = SPAN[sid]; half = (hi - lo) * SHARE / 2; mid = min(max((V2_STANDS[1] if BODY_V2 else FOLD)[sid], lo + half), hi - half)
+        SPAN[sid] = (round(mid - half), round(mid + half))
+if FULL and SHARE < 1:
+    record(SHARE=f"{SHARE:g} of the whole range")
 if FULL:
     say("full range: " + ", ".join(f"servo {sid} {lo}-{hi} ({(hi - lo) * 360 / 4096:.0f} degrees)" for sid, (lo, hi) in SPAN.items())
         + (f"; at the lower stand servo 5 to {FOLD[5] - LOW_NOD} at most" if 5 in SPAN else ""))
@@ -890,7 +900,7 @@ ramp_was = [ramp[0]]
 def all_at_once(secs):
     """All five at the same time: yaw, roll and nod each turn round as they arrive; the shoulder and
     elbow go up and down together, one step of ALL_ARM when both are there."""
-    span = {1: SPAN[1], 4: SPAN[4], 5: SPAN[5] if ARM_STILL else (SPAN[5][0], FOLD[5] - LOW_NOD)}
+    span = {1: SPAN[1], 4: SPAN[4], 5: SPAN[5] if ARM_STILL else (SPAN[5][0], min(SPAN[5][1], FOLD[5] - LOW_NOD))}
     span = {sid: ends for sid, ends in span.items() if sid not in ALL_STILL}
     to, since, was = {}, {}, {}
     step, there = [0], {}
