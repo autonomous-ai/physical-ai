@@ -70,6 +70,12 @@ def judge(rows, show):
     by = collections.defaultdict(list)
     for topic, at, body in rows:
         by[topic].append((at, body))
+    # Since 0.151 `pai-gate` asks a stop on `act/request`; `gate/stop` is what it was before.
+    for at, one in by["act/request"]:
+        action = one.get("action") or {}
+        if one.get("from") == "gate" and action.get("kind") == "stop":
+            how = action.get("what")
+            by["gate/stop"].append((at, {"id": one["id"], "by": how, "at_us": one["at_us"], "said_us": one.get("said_us")}))
     first, last = rows[0][1], rows[-1][1]
     out = Rows(show)
 
@@ -240,9 +246,9 @@ def judge(rows, show):
                 went_on.append((at, f"{short(ask)} · {acts[ask][0][1]['kind']} {acts[ask][0][1]['what']}, for {ended_at.get(ask, last) - at:.1f} s more"))
     out.add("`world/state` happened", "a stop said is told as said to the lamp", stops, not_for_it)
     out.add("`world/state` happened", "a stop said is in its list", stops, not_listed)
-    out.add("`gate/stop`, `act/progress`", "what it was at ends within a second of a stop", stops, went_on)
+    out.add("the gate's stop, `act/progress`", "what it was at ends within a second of a stop", stops, went_on)
     stop_lines = [(told[-1][0], short(line)) for line, told in settled.items() if told[-1][1].get("kind") == "stop" and line not in {i.removeprefix("wait-") for i in seen}]
-    out.add("`call/verdict`, `gate/stop`", "a line settled as a stop has stopped it", sum(told[-1][1].get("kind") == "stop" for told in settled.values()), stop_lines)
+    out.add("`call/verdict`, the gate's stop", "a line settled as a stop has stopped it", sum(told[-1][1].get("kind") == "stop" for told in settled.values()), stop_lines)
 
     # 7. What was heard and said is in the world's list, and as it was.
     differs = []
@@ -296,7 +302,7 @@ def judge(rows, show):
     refs = [(told[-1][0], told[-1][1]) for told in acts.values() if told[-1][1].get("by_ask")]
     out.add("`act/progress` by_ask", "the ask that took its turn exists", len(refs), [(at, f"{short(one['by_ask'])} · took {one['what']}") for at, one in refs if one["by_ask"] not in ids and at > first + 120])
     print(f"{clock(first)} to {clock(last)}, " + ", ".join(f"{topic} {len(told)}" for topic, told in sorted(by.items())) + "\n")
-    missing = sorted(WANTED - set(by) - {"chat/said", "voice/said", "act/request"})
+    missing = sorted(WANTED - {topic for topic, told in by.items() if told} - {"chat/said", "voice/said"} - ({"gate/stop"} if by["act/request"] else set()))
     if missing:
         print("not in this recording, so what hangs on it says nothing: " + ", ".join(missing) + "\n")
     out.told()

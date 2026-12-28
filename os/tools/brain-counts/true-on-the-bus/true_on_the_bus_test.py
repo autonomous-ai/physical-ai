@@ -25,7 +25,7 @@ def story():
         ("mind/decision", 14.2, {"id": "d-1", "cause": "line", "cause_id": "line-1", "said": True, "over": "whole", "acts": []}),
         act(20, "m-2", "started", "move", "dance"), turn(21, "line-2", "speaking"), turn(21.5, "line-2", "ended"),
         ("hearing/line", 21.6, {"line": "line-2", "final": True}), ("call/verdict", 21.6, {"line": "line-2", "settled": True, "called": no, "kind": "stop"}),
-        ("gate/stop", 21.7, {"id": "line-2", "by": "said", "at_us": 21_700_000, "said_us": 21_500_000}),
+        ("act/request", 21.7, {"id": "line-2", "from": "gate", "action": {"kind": "stop", "what": "said"}, "at_us": 21_700_000, "said_us": 21_500_000}),
         act(21.9, "m-2", "stopped", "move", "dance", why="user_interrupted", by_ask="m-1"), world(22, [], listed), world(400, [], listed),
     ]
     return [(topic, 1.79e9 + at, body) for topic, at, body in rows]
@@ -59,6 +59,8 @@ def drop(n): return lambda b: b["happened"].update(entries=[e for e in b["happen
 good = story()
 assert tripped(good)[0] == [], tripped(good)[0]
 end = lambda ask, status, **m: {"id": ask, "status": status, "kind": "move", "what": "nod", **m}
+old = [("gate/stop", at, {"id": b["id"], "by": "said", "at_us": b["at_us"], "said_us": b["said_us"]}) if name == "act/request" else (name, at, b) for name, at, b in good]
+assert tripped(old)[0] == [] and [n for _, says, n, _ in tripped(old)[1] if "within a second of a stop" in says] == [1]
 lies = {
     "an act that began has its end": without(good, is_act("m-1", "done")),
     "one end, not two that differ": more(good, ("act/progress", 14.5, end("m-1", "failed", why="x"))),
@@ -77,7 +79,7 @@ lies = {
     "a stop said is told as said to the lamp": changed(good, topic("world/state"), entry(3, to_the_lamp=False)),
     "a stop said is in its list": changed(good, topic("world/state"), drop(3)),
     "what it was at ends within a second of a stop": shifted(good, is_act("m-2", "stopped"), 3),
-    "a line settled as a stop has stopped it": without(good, topic("gate/stop")),
+    "a line settled as a stop has stopped it": without(good, topic("act/request")),
     "a line is for the lamp exactly if it was settled so": changed(good, topic("world/state"), entry(1, heard={"called": {"open": False}})),
     "words that were heard are in its list": changed(good, topic("world/state"), drop(2)),
     "an answer that is over `whole` was heard": changed(good, is_act("d-1-s1", "done"), lambda b: b.update(heard=0)),
