@@ -8260,6 +8260,35 @@ fn a_kind_of_a_skill_is_turned_by_itself_and_told_beside_it() {
     assert!(note.ends_with(lines), "{note}");
 }
 
+/// A part that only a reading tells of is on and can't come without it, and the talk knows: also of several under one switch.
+#[test]
+fn a_part_without_its_reading_is_told_so() {
+    let kind = |kind: &str, skill: &str, seen: Option<&str>| {
+        let mut kind = json!({"kind": kind, "skill": skill, "turned": "on", "does": "Says so."});
+        if let Some(seen) = seen {
+            kind["seen"] = json!(seen);
+        }
+        kind
+    };
+    let region = Some("desk.posture.region");
+    let listed = acts::Listed::of(&json!({"skills": [
+        {"skill": "posture", "does": "Says how to sit.", "turned": "on", "by_itself": "Says how to sit.", "kinds": [
+            kind("leaning_in", "sit-back", None), kind("neck", "posture-alone", region), kind("trunk", "posture-alone", region)]}]}));
+    let blind = |world: Option<Value>| -> Vec<String> {
+        let told = listed.by_itself_now(world.as_ref()).into_iter();
+        told.filter(|(_, does)| does.contains("no reading"))
+            .map(|(name, _)| name)
+            .collect()
+    };
+    assert_eq!(blind(None), ["posture-alone"]);
+    assert_eq!(
+        blind(Some(json!({"signals": {"desk": {}}}))),
+        ["posture-alone"]
+    );
+    let read = json!({"signals": {"desk": {"posture": {"region": "neck"}}}});
+    assert!(blind(Some(read)).is_empty());
+}
+
 /// "Do you remind me to drink?" reads the list of reminders, which is empty: its answer says what the lamp does by itself,
 /// so that the talk isn't told of nothing (the real lamp, 28 Dec).
 #[tokio::test]

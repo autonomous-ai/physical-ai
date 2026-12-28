@@ -742,6 +742,7 @@ impl Mind {
         // In a private room whoever speaks is taken as the owner, as for reminders and work.
         let owner =
             self.senses.private_room() || remembered.person.as_ref().is_some_and(|who| who.owner);
+        let by_itself = listed.by_itself_now(world.0.as_ref());
         Read {
             speech: self.senses.speech_settings(),
             aware: self.aware(world.0.as_ref()),
@@ -760,7 +761,7 @@ impl Mind {
             paged: listed.paged,
             places,
             turnable: listed.turnable,
-            by_itself: listed.by_itself,
+            by_itself,
             skill_states: listed.states,
             pause_clock,
             search,

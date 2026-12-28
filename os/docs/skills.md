@@ -205,7 +205,8 @@ a second question.
   which says the kind's name. Without that reading only leaning in is left, and with that off Posture isn't asked about.
 - **The old folder gives way** where the new skill is on the lamp too, and stays where it isn't: nobody loses what they put on. One
   that somebody made themselves under that name stays too, with its own switch, and the kind leaves the moment to it.
-- **A kind that comes with an update** to a skill that was off, and wasn't on the lamp before, begins off.
+- **A kind that comes with an update** to a skill that was off, and wasn't on the lamp before, begins off. So does what a core skill does
+  itself, where it comes with an update beside one that it took in and that was off (`DIR/carried`, `NAME-kinds`, looked at once).
 
 A stop said before Posture was its own skill is carried to it once (the
 Reviewer-lead's P2 on #8377): until then "posture" and "slouch" were Sit

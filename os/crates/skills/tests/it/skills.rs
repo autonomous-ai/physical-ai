@@ -10100,7 +10100,12 @@ fn a_skill_that_became_a_kind_keeps_its_own_switch() {
         )
         .unwrap();
         // The old carry from before posture was a skill of its own was made long ago.
-        fs::write(state.path().join(pai_skills::CARRIED_FILE), "posture\n").unwrap();
+        // Both were on this lamp, and that was looked at too.
+        fs::write(
+            state.path().join(pai_skills::CARRIED_FILE),
+            "posture\nposture-kinds\n",
+        )
+        .unwrap();
         let mut engine = start(state.path());
         assert_eq!(kinds(&engine, "stand-up", 1), stand_up, "{off}");
         assert_eq!(kinds(&engine, "posture", 1), posture, "{off}");
@@ -10270,6 +10275,11 @@ fn turning_all_the_kinds_says_which_of_them_it_changed() {
         (stands, effect, changed.len()),
         (SkillTurn::Off, Some(Effect::Changed), 3)
     );
+    // Named beside the skill it is a part of, a kind is told once.
+    let skills = vec!["stand-up".to_owned(), "stretch-break".to_owned()];
+    let to = Some(SkillTurn::On);
+    let told = engine.turn(&SkillsTurnRequest { skills, to }, 1).unwrap();
+    assert_eq!(told.changes.len(), 3);
 }
 
 /// Somebody had the lamp make a skill of their own and it happens to be called as one of ours was: it stays, its switch is its own, and
@@ -10304,6 +10314,52 @@ fn a_skill_of_somebodys_own_keeps_its_name() {
         .unwrap();
     assert_eq!(engine.turned("stand-up", 1), SkillTurn::Off);
     assert_eq!(engine.turned("stretch-break", 1), SkillTurn::On);
+}
+
+/// A customer's lamp had Sit back and never Posture. Whoever had turned that off finds all of the new one off after the update, once:
+/// turned on since, it stays on, and Sit back turned off later is the leaning in alone.
+#[test]
+fn what_comes_with_an_update_beside_what_was_off_begins_off() {
+    use pai_msgs::{SkillTurn, SkillsTurnRequest};
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    let posture = || load(&shipped.join("posture")).unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let carried = state.path().join(pai_skills::CARRIED_FILE);
+    fs::write(&carried, "posture\n").unwrap();
+    fs::write(state.path().join(pai_skills::OFF_FILE), "sit-back\n").unwrap();
+    // As the program starts: what is kept is read first, the skills come after.
+    let start = || {
+        let mut engine = Engine::new(Vec::new());
+        engine.keep_off_in(state.path()).unwrap();
+        engine.replace(vec![posture()]);
+        engine
+    };
+    let mut engine = start();
+    assert_eq!(engine.turned("posture", 1), SkillTurn::Off);
+    assert_eq!(start().turned("posture", 1), SkillTurn::Off);
+    let turn = |engine: &mut Engine, name: &str, to| {
+        let skills = vec![name.to_owned()];
+        engine
+            .turn(
+                &SkillsTurnRequest {
+                    skills,
+                    to: Some(to),
+                },
+                1,
+            )
+            .unwrap();
+    };
+    turn(&mut engine, "posture-alone", SkillTurn::On);
+    let kinds = |engine: &Engine| engine.kinds_on(&engine.skills()[0], 1).len();
+    assert_eq!((kinds(&engine), kinds(&start())), (5, 5));
+
+    // Sit back was on: all of it is, and that one alone goes later.
+    fs::write(&carried, "posture\n").unwrap();
+    fs::write(state.path().join(pai_skills::OFF_FILE), "").unwrap();
+    let mut engine = start();
+    assert_eq!(kinds(&engine), 6);
+    turn(&mut engine, "sit-back", SkillTurn::Off);
+    assert_eq!((kinds(&engine), kinds(&start())), (5, 5));
 }
 
 /// In the app a skill with kinds is one switch: off, each of them is, and with one of them on it is on.

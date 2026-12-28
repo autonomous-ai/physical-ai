@@ -8565,7 +8565,8 @@ một giờ sau cái kia lại nhắc. Vì vậy giờ đây cái này là một
   số đo đó thì chỉ còn việc chồm tới gần, và nếu việc ấy cũng tắt thì không hỏi tới Posture.
 - **Thư mục cũ nhường chỗ** khi kỹ năng mới cũng có trên đèn, và ở lại khi không có. Kỹ năng do chính người dùng tạo mà trùng tên đó thì vẫn ở lại,
   với công tắc của riêng nó, và loại kia nhường lượt cho nó.
-- **Một loại đến cùng bản cập nhật** của một kỹ năng đang tắt, mà trước đó chưa có trên đèn, thì bắt đầu ở trạng thái tắt.
+- **Một loại đến cùng bản cập nhật** của một kỹ năng đang tắt, mà trước đó chưa có trên đèn, thì bắt đầu ở trạng thái tắt. Phần riêng của một
+  kỹ năng lõi cũng vậy, khi nó đến cùng bản cập nhật bên cạnh kỹ năng mà nó đã gộp vào và đang tắt (`DIR/carried`, `NAME-kinds`, chỉ xem một lần).
 
 Một lệnh dừng nói ra trước khi Tư thế thành kỹ năng riêng được chuyển sang nó
 một lần (P2 của Reviewer-lead trên #8377): trước đó "posture" và "slouch" là

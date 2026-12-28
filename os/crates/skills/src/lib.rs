@@ -684,6 +684,8 @@ pub const CARRIED_FILE: &str = "carried";
 /// to `posture` too, once: the name is then kept in [`CARRIED_FILE`], so
 /// `posture` turned on again stays on.
 pub const CARRIED_POSTURE: &str = "posture";
+/// Behind a skill's name in [`CARRIED_FILE`]: it was looked at, as it first came with others in it, whether they were off.
+const KINDS_SEEN: &str = "-kinds";
 /// The skill whose stops [`CARRIED_POSTURE`] carries from.
 const CARRIED_POSTURE_FROM: &str = "sit-back";
 /// What the owner's [`SEEN_MORE_FILE`] yes gives: tiredness, desk work and
@@ -8777,7 +8779,48 @@ impl Engine {
         });
         journal::hide(self.seen_more.iter().map(String::as_str));
         self.carry_posture_once(dir);
+        self.new_beside_what_was_off();
         Ok(self.off.iter().cloned().collect())
+    }
+
+    /// A skill of the lamp's own that took another in and comes with an update for the first time: what it does itself is new here, and
+    /// begins as the skill it took in stands. Whoever had turned that off would find the new one on (Look-up on #13038). One put on from
+    /// the Store is looked at as it is put on (`package::moved_in`). Looked at once for each, kept in [`CARRIED_FILE`].
+    fn new_beside_what_was_off(&mut self) {
+        let Some(file) = self
+            .off_file
+            .as_ref()
+            .map(|off| off.with_file_name(CARRIED_FILE))
+        else {
+            return;
+        };
+        let joined: Vec<(String, BTreeSet<String>)> = (self.skills.iter())
+            .filter(|skill| skill.kind == SkillKind::Core && !skill.was.is_empty())
+            .map(|skill| (skill.name.clone(), self.switches(&skill.name)))
+            .collect();
+        if joined.is_empty() {
+            return;
+        }
+        let Ok(mut carried) = read_names(&file) else {
+            return;
+        };
+        for (name, mut taken_in) in joined {
+            let mark = format!("{name}{KINDS_SEEN}");
+            if carried.contains(&mark) {
+                continue;
+            }
+            taken_in.remove(&name);
+            let off = !taken_in.is_empty() && taken_in.is_subset(&self.off);
+            // Not kept, it is looked at again at the next start.
+            if off && self.off.insert(name.clone()) && !self.keep_off([name.as_str()]) {
+                eprintln!("pai-skills: {name} is off as what it took in was, and that is not kept");
+                continue;
+            }
+            carried.insert(mark);
+            if let Err(error) = keep_names(&file, &carried) {
+                eprintln!("pai-skills: {}: {error}", file.display());
+            }
+        }
     }
 
     /// The [`CARRIED_POSTURE`] carry, made once for a state folder: when
@@ -9181,7 +9224,16 @@ impl Engine {
                 let before = self.switch_turned(&switch, now_us);
                 (thing, switch, before)
             })
-            .collect();
+            .fold(
+                Vec::new(),
+                |mut each: Vec<(String, String, SkillTurn)>, one| {
+                    // Named beside the skill it is a part of, it is one switch all the same.
+                    if !each.iter().any(|(_, switch, _)| *switch == one.1) {
+                        each.push(one);
+                    }
+                    each
+                },
+            );
         let mut write = false;
         let switches: BTreeSet<String> = (was.keys().filter(|skill| !stays(skill)))
             .flat_map(|skill| self.switches(skill))
@@ -10401,6 +10453,7 @@ impl Engine {
             before.is_some() && before == condition(new, name, *index)
         });
         self.restore_holds();
+        self.new_beside_what_was_off();
         ends
     }
 
