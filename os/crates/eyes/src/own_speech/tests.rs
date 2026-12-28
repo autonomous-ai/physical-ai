@@ -177,7 +177,7 @@ fn spans_older_than_kept_are_let_go() {
 }
 
 /// Blocks in, spans out: a second of talk after half a second of silence
-/// opens 96 ms in, put back to its first window less PRE_US, and ends
+/// opens 96 ms in, put back to its first window, and ends
 /// TAIL_BACK_US before the last loud window's end, once HANGOVER_US has passed.
 #[test]
 fn the_feed_times_windows_by_the_blocks_and_makes_spans() {
@@ -193,17 +193,31 @@ fn the_feed_times_windows_by_the_blocks_and_makes_spans() {
     // The talk is from 500 ms to 1500 ms after t0. The windows are 32 ms
     // from t0: the first one wholly loud starts at 512 ms.
     let (from, end) = spans.closed[0];
-    assert_eq!(from, t0 + 512_000 - PRE_US);
+    assert_eq!(from, t0 + 512_000);
     // The last window with any of the talk: [1472, 1504) ms, half loud.
     assert_eq!(end, t0 + 1_504_000 - TAIL_BACK_US);
     assert!(spans.span_at(t0 + 1_000_000).is_some());
-    assert!(spans.span_at(t0 + 512_000 - PRE_US - 1).is_none());
+    assert!(spans.span_at(t0 + 512_000 - 1).is_none());
     assert!(spans.span_at(t0 + 1_504_000 - TAIL_BACK_US).is_none());
     // 78 whole windows came; read in bursts of 4, the last 2 still wait.
     assert_eq!(feed.windows, 76);
     assert!(feed.flush(&mut spans));
     assert_eq!(feed.windows, 125 * 20 / 32);
     assert_eq!(spans.closed.len(), 1);
+}
+
+/// "Hello" begins softly: it takes some windows until the model is sure, and the span starts where they began to be speech, not at the
+/// first it is sure of. What was speech before a window that wasn't is no part of it, and neither is the span before.
+#[test]
+fn a_span_starts_where_its_first_soft_windows_do() {
+    let ms = |window: u64| window * WINDOW_US / 1_000;
+    let (spans, _) = spans_of(&[0.0, 0.3, 0.01, 0.06, 0.4, 0.99, 0.7, 0.98, 0.98]);
+    assert_eq!(spans, [(ms(3), u64::MAX)]);
+    let mut twice = vec![0.2, 0.99, 0.99];
+    twice.extend([0.0; 20]);
+    twice.extend([0.5, 0.5, 0.99, 0.99]);
+    let (spans, _) = spans_of(&twice);
+    assert_eq!(spans, [(0, ms(3)), (ms(23), u64::MAX)]);
 }
 
 #[test]
@@ -226,7 +240,7 @@ fn the_feed_takes_out_the_publishing_jitter() {
     assert!(spans.is_open());
     let from = spans.open_from_us.unwrap();
     // The talk starts at 1000 ms; the window [992, 1024) is mostly talk.
-    assert_eq!(from, t0 + 3_000 + 992_000 - PRE_US);
+    assert_eq!(from, t0 + 3_000 + 992_000);
 }
 
 #[test]
@@ -340,7 +354,7 @@ fn a_hole_the_count_does_not_show_starts_the_timing_over() {
     // The talk starts at block 100, 2 s after t0 by the count, 160 ms later
     // in fact: within the window the timing's new start puts it in.
     let from = spans.open_from_us().unwrap();
-    let truth = t0 + 2_000_000 + hole - PRE_US;
+    let truth = t0 + 2_000_000 + hole;
     assert!(from.abs_diff(truth) < WINDOW_US, "{from} against {truth}");
 }
 
@@ -485,7 +499,8 @@ fn after_a_hold_no_span_starts_before_reading_began_again() {
 }
 
 /// The tuned settings by what they do, in numbers, so moving any of them
-/// fails here: 2 windows at 0.98 open (0.97 never), 96 ms early; a pause
+/// fails here: 2 windows at 0.98 open (0.97 never), and start
+/// it no later than the first at 0.05; a pause
 /// under 0.05 for 608 ms is inside, 640 ms ends it; 0.05 itself keeps it; the
 /// end is the last such window's own end.
 #[test]
@@ -496,7 +511,7 @@ fn the_tuned_settings_do_what_was_tuned() {
     let (spans, _) = spans_of(&[0.0, 0.99, 0.0, 0.0, 0.99, 0.0, 0.99, 0.0]);
     assert!(spans.is_empty(), "{spans:?}");
     let (spans, _) = spans_of(&[0.0, 0.0, 0.0, 0.0, 0.98, 0.98]);
-    assert_eq!(spans, vec![(128 - 96, u64::MAX)]);
+    assert_eq!(spans, vec![(128, u64::MAX)]);
     let mut bridged = vec![0.99, 0.99];
     bridged.extend([0.04; 19]);
     bridged.extend([0.99, 0.99]);
@@ -545,8 +560,8 @@ fn a_restarted_voice_starts_the_timing_over() {
     give(&mut feed, &mut spans, t1, 0, &loud);
     assert!(spans.is_open());
     // The talk starts at 40 ms; the window [32, 64) is mostly talk, and the
-    // span starts no earlier than the first window read again.
-    assert_eq!(spans.open_from_us.unwrap(), t1);
+    // span starts there.
+    assert_eq!(spans.open_from_us.unwrap(), t1 + 32_000);
 }
 
 /// The speaking read with HEARD given the eyes' own spans:

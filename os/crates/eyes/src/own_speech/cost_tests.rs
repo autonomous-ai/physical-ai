@@ -653,10 +653,11 @@ fn a_moving_base_times_the_windows_as_one_at_a_time() {
     let (one, _, _) = steady_talk(true, 400, at, 140..300, 0);
     assert_eq!(one.opened, 1);
     let from = one.closed[0].0;
-    // On the new base: the talk's first window starts at block 140's first
-    // sample or later, 12 ms after its nominal time, less the pre-roll.
-    assert_eq!((from + PRE_US - t0 - 12_000) % 1_000, 0);
-    assert!(from + PRE_US >= t0 + 140 * 20_000 + 12_000, "{from}");
+    // On the new base: the talk's first window has block 140's first
+    // sample in it, 12 ms after its nominal time.
+    assert_eq!((from - t0 - 12_000) % 1_000, 0);
+    let talk = t0 + 140 * 20_000 + 12_000;
+    assert!((from..from + WINDOW_US).contains(&talk), "{from}");
     let (four, _, _) = steady_talk(false, 400, at, 140..300, 0);
     assert_eq!(four.closed, one.closed);
 }
@@ -798,10 +799,7 @@ fn a_break_reading_a_burst_ends_each_span_with_its_own_start() {
     assert_eq!(feed.windows, 27);
     assert_eq!(
         spans.closed().collect::<Vec<_>>(),
-        vec![
-            (0, 5 * WINDOW_US),
-            (25 * WINDOW_US - PRE_US, 27 * WINDOW_US)
-        ]
+        vec![(0, 5 * WINDOW_US), (25 * WINDOW_US, 27 * WINDOW_US)]
     );
     assert_eq!((spans.open_from_us(), spans.opened), (None, 2));
 }

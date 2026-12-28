@@ -4963,12 +4963,13 @@ with none read under this passing id, and once the camera closed.
   its own on `mic2/audio`, the voice's echo-cancelled 16 kHz in 20 ms blocks, one
   probability per 32 ms window with its state carried. A span opens after 2
   windows in a row at 0.98 or over (64 ms of speech Silero is sure of),
-  from 96 ms before the first; a
+  from where the windows before them
+  began to be at 0.05 or over (until 28 Dec 2026: a fixed 96 ms before the first, which marked a soft
+  beginning too late); a
   pause with no window at 0.05 or over is inside it while it is under
   0.64 s; it ends with its last such window. **The line is these spans
   alone**: no other program tells the eyes that somebody speaks. No span starts before reading began again after a break (the
-  lamp's own speech, a mute, a hole, a restart): its 96 ms pre-roll never
-  reaches into what was not read. Each block is timed by the voice's
+  lamp's own speech, a mute, a hole, a restart). Each block is timed by the voice's
   sequence from the smallest publish delay of the last 5 s; a block lost, a
   voice restart or 0.2 s with no sound (a mute, sleep) ends a span at once
   and starts the model afresh, as does a hole the voice's count does not
