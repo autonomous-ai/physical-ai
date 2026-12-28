@@ -5026,6 +5026,16 @@ async fn what_waits_for_something_is_said_once_it_has_happened() {
             .await
             .is_empty()
     );
+    // Nor while memory reads its pages anew after a forget: a list that isn't known is no empty one.
+    let unknown = View {
+        once: Vec::new(),
+        pages_out: true,
+        ..back("f2")
+    };
+    for (now_us, view) in [(91_000_000, &unknown), (92_000_000, &back("f4"))] {
+        let again = said(&mut stream, now_us, view, Vec::new()).await;
+        assert!(again.is_empty(), "{again:?}");
+    }
     assert!(
         said(&mut stream, 230_000_000, &back("f3"), ended(true))
             .await
@@ -5732,6 +5742,53 @@ async fn a_forget_lets_the_question_of_the_skills_go() {
             .await
             .is_empty()
     );
+}
+
+/// After a forget the day's pages are read anew, and what they asked of the lamp isn't known till then: a line that comes
+/// meanwhile is kept, and neither a step nor the question of the skills begins. Both do once the pages are there.
+#[tokio::test]
+async fn nothing_begins_while_the_pages_are_out_and_nothing_said_is_lost() {
+    use crate::stream::Heard;
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], std::slice::from_ref(&water));
+    stream.afresh("opening".into());
+    stream.may_pick(std::slice::from_ref(&water), None);
+    let out = View {
+        pages_out: true,
+        ..awake()
+    };
+    let line = Fresh {
+        lines: vec!["\"the tide is out\"".into()],
+        line_ids: vec!["l-1".into()],
+        worded: true,
+        stirred: true,
+        events: vec!["the doorbell rang".into()],
+        heard: vec![Heard {
+            at_us: 60_000_000,
+            line: "l-1".into(),
+            read: "the tide is out".into(),
+            text: "the tide is out".into(),
+            to_lamp: None,
+        }],
+        ..Fresh::default()
+    };
+    let mut line = Some(line);
+    for n in 0..20 {
+        let fresh = line.take().unwrap_or_default();
+        let begun = stream.poll(60_000_000 + n * 50_000, &out, fresh);
+        assert!(begun.is_empty() && !stream.stepping(), "{n}");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(model.asked(), Vec::<String>::new());
+    let page = "What they asked of you:\n1. No word on how I sit.";
+    stream.may_pick(&[water], Some(page));
+    stream.poll(61_500_000, &awake(), Fresh::default());
+    assert!(stream.stepping());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let asked = model.asked();
+    assert_eq!(asked.len(), 1);
+    assert!(asked[0].contains("No word on how I sit"), "{}", asked[0]);
+    assert!(asked[0].contains("the tide is out"), "{}", asked[0]);
 }
 
 /// What people said is told in every moment too, beside the lamp's own lines and by the clock, so
