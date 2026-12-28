@@ -472,12 +472,13 @@ pub fn tools(places: &[String]) -> Vec<Value> {
             &format!(
                 "Start long work the person asks for ({there}writing or changing code, research, making a \
          file or an app): the lamp's agent does it, and they are told when it is done. Call it \
-         when they ask for such work, or say yes to it, with the work in their words, whole. Its \
-         answer says whether the work began: tell them from that, in a few words, and say nothing of \
+         when they ask for such work, or say yes to it, with the work in their words, whole, but for \
+         what they want at a later time (\"and once more in an hour\"): your agent works once, now, and \
+         can't wait, so that part you set yourself, beside this, with `yours`. Its answer says whether the work began: tell them from that, in a few words, and say nothing of \
          it before. If you aren't sure what they want, ask first. Never do the work yourself."
             ),
             json!({"type": "object", "properties": {
-            "task": {"type": "string", "description": "The work, as the person asked for it."},
+            "task": {"type": "string", "description": "What is to be done now, as the person asked for it. No part of it is for later."},
             "on": on(places),
             "tell": {"type": "boolean", "description": "They hear of the result either \
                 way. True when they said they want to (\"let me know when it's done\"). Leave \
