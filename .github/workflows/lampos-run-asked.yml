@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: 40718d0050f6b90d45df24d312edfc186732258d
+          ref: 3fc46454d9d3c9a8fea83e6f08229f9a35ea338a
       - name: system packages and Rust
         run: |
           sudo timeout -k 10 180 apt-get update >/dev/null
@@ -25,11 +25,13 @@ jobs:
           CARGO_INCREMENTAL: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
         run: |
-          (cd tools/brain-counts/two-skills && python3 -B four_words.py) > moments.json
-          cargo run -q --locked -p pai-thought --example moment_asked -- moments.json > four.jsonl
-          wc -l four.jsonl
+          (cd tools/brain-counts/two-skills && python3 -B four_words.py --meal) > meal.json
+          (cd tools/brain-counts/two-skills && python3 -B lamps_words.py --after-drank --long-ago) > long.json
+          mkdir asked
+          for of in meal long; do cargo run -q --locked -p pai-thought --example moment_asked -- $of.json > asked/$of.jsonl; done
+          wc -l asked/*
       - uses: actions/upload-artifact@v4
         with:
-          name: four
-          path: os/four.jsonl
+          name: asked
+          path: os/asked
           retention-days: 7
