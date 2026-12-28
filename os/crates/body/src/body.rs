@@ -51,6 +51,14 @@ pub use crate::moves::{Asker, Priority, Source};
 pub const TICK: Duration = Duration::from_millis(20);
 /// One request and its replies, or the step fails.
 const EXCHANGE: Duration = Duration::from_millis(12);
+/// What `Bus::read` says when no reply came in `EXCHANGE`.
+const NO_REPLY: &str = "a reply did not come in time";
+/// What `Bus::expect_quiet` says after the count of bytes found waiting.
+const STRAY_BEFORE: &str = "unexpected bytes before a request";
+/// What `Bus::read` says after the count of bytes that were no reply.
+const NOISE: &str = "bytes of noise";
+/// What `Bus::read` says when bytes follow the last reply asked for.
+const STRAY_AFTER: &str = "bytes after the last reply";
 const POLL: Duration = Duration::from_millis(1);
 /// A mood older than this is rest: a silent sender is not a reason to hold
 /// a pose. A skill that holds `Mood::Reading` says it again inside this.
@@ -96,6 +104,11 @@ const TAKE_HOLD_SLACK: u16 = 12;
 /// apart, before the run ends. Just after the power comes on a servo may not
 /// answer yet: on lamp-52e6 on 2026-10-15, 19 s after power, the head's tilt
 /// did not acknowledge its goal and the run ended; 15 s later it stood.
+/// The same tries, as far apart, bound the first read of all five at start
+/// (`first_read`), for the same reason: a servo bus that comes up just after
+/// this program starts at boot is waited for there, nothing written, instead
+/// of refused and restarted by systemd 15 s later. A joint still silent
+/// after them is refused as before, "first read: ..." word for word.
 const TAKE_HOLD_TRIES: u8 = 10;
 const TAKE_HOLD_RETRY: Duration = Duration::from_millis(300);
 /// A start's read-back of what it just wrote is asked this many times in all
@@ -2062,6 +2075,11 @@ pub struct BodyReport {
     /// anything acts on it: the temperatures of each read again, per joint
     /// as `bad_reads`.
     pub hot_rereads: Vec<[u8; 5]>,
+    /// Reads of all five it took for the first read to answer, or to be
+    /// given up on: 1 when the servos answered at once, more when the wire
+    /// gave no reply at first and it was read again (`first_read`), up to
+    /// `TAKE_HOLD_TRIES`.
+    pub first_read_tries: u16,
     /// Bad temperature values that settled into the good one
     /// (`Bus::judge_temperatures`), the first 16: joint, last good, settled.
     /// A steady 150 that then stops on heat says so here.
@@ -2807,7 +2825,7 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         let mut bytes = [0u8; 64];
         match self.io.read(&mut bytes) {
             Ok(0) => Err("the servo port closed".into()),
-            Ok(count) => Err(format!("{count} unexpected bytes before a request")),
+            Ok(count) => Err(format!("{count} {STRAY_BEFORE}")),
             Err(error) if nothing_yet(&error) => Ok(()),
             Err(error) => Err(format!("read: {error}")),
         }
@@ -2864,11 +2882,11 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
                         return Err(failure);
                     }
                     if fed.discarded_bytes != 0 {
-                        return Err(format!("{} bytes of noise", fed.discarded_bytes));
+                        return Err(format!("{} {NOISE}", fed.discarded_bytes));
                     }
                     if tracker.is_complete() {
                         if parser.buffered_bytes() != 0 {
-                            return Err("bytes after the last reply".into());
+                            return Err(STRAY_AFTER.into());
                         }
                         return Ok(());
                     }
@@ -2879,7 +2897,7 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
                 Err(error) => return Err(format!("read: {error}")),
             }
             if self.runtime.now() >= deadline {
-                return Err("a reply did not come in time".into());
+                return Err(NO_REPLY.into());
             }
         }
     }
@@ -6070,6 +6088,67 @@ fn run_on<P: PortIo, R: Runtime>(
     )
 }
 
+/// Whether a read failed for want of a reply on the wire, or on bytes that
+/// were not one, rather than on what a reply said: only such a read is a
+/// reason to read again (`first_read`).
+fn nothing_answered(detail: &str) -> bool {
+    detail == NO_REPLY
+        || detail == STRAY_AFTER
+        || detail.ends_with(&format!(" {STRAY_BEFORE}"))
+        || detail.ends_with(&format!(" {NOISE}"))
+}
+
+/// The first read of all five, before anything is written. A read the
+/// wire gave no reply to (`nothing_answered`) is read again, as a write
+/// taking hold is, `TAKE_HOLD_TRIES` reads in all, `TAKE_HOLD_RETRY` apart,
+/// nothing written in between. Between reads the wire is left quiet and a
+/// late reply that comes in is drained (`Bus::settle`), so a read is not
+/// failed by the one before it. Any other failure, or the last one, is the
+/// read's own error. `Err(None)`: asked to stop while waiting, which is
+/// polled every `TICK` and ends the wait at once.
+fn first_read<P: PortIo, R: Runtime>(
+    bus: &mut Bus<'_, P, R>,
+    tries: &mut u16,
+) -> Result<[Sample; 5], Option<String>> {
+    let started = bus.runtime.now();
+    loop {
+        *tries = tries.saturating_add(1);
+        let detail = match bus.samples() {
+            Ok(found) => {
+                if *tries > 1 {
+                    eprintln!(
+                        "pai-body: the servos answered the first read on read {tries}, {} ms after the first",
+                        bus.runtime.now().saturating_sub(started).as_millis()
+                    );
+                }
+                return Ok(found);
+            }
+            Err(detail) => detail,
+        };
+        let now = bus.runtime.now();
+        if !nothing_answered(&detail) || *tries >= u16::from(TAKE_HOLD_TRIES) {
+            if *tries > 1 {
+                eprintln!(
+                    "pai-body: the servos did not answer the first read in {tries} reads over {} ms",
+                    now.saturating_sub(started).as_millis()
+                );
+            }
+            return Err(Some(detail));
+        }
+        let due = now + TAKE_HOLD_RETRY;
+        loop {
+            if !matches!(bus.runtime.cancelled(), Ok(false)) {
+                return Err(None);
+            }
+            let now = bus.runtime.now();
+            if now >= due {
+                break;
+            }
+            bus.settle((due - now).min(TICK));
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_on_dyn<P: PortIo, R: Runtime>(
     bus: &mut Bus<'_, P, R>,
@@ -6102,6 +6181,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         bad_temperatures: [0; 5],
         temperature_flaps: [0; 5],
         hot_rereads: Vec::new(),
+        first_read_tries: 0,
         temperature_settles: Vec::new(),
         peak_load: [0; 3],
         eased: [0; 3],
@@ -6150,10 +6230,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let refused = |why: String| Stop::Refused { why };
 
     // What is there, before anything is written.
-    let mut found = match bus.samples() {
+    let mut found = match first_read(bus, &mut report.first_read_tries) {
         Ok(found) => found,
-        Err(detail) => {
+        Err(Some(detail)) => {
             report.stop = refused(format!("first read: {detail}"));
+            return report;
+        }
+        // Asked to stop while the servos had not answered: nothing written.
+        Err(None) => {
+            report.stop = Stop::Cancelled;
             return report;
         }
     };

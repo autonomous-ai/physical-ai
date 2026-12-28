@@ -67,4 +67,19 @@ kết thúc lượt chạy vì một mục tiêu của đầu vượt cửa sổ
 Sau khi đèn sụp xuống, lúc mô-men của đầu đang tắt, một khớp chỉ được giữ lại ở đầu dải nếu nó vượt không quá 12 đơn
 vị; xa hơn thì bị từ chối như trước. Lúc khởi động vẫn như cũ.
 
+## Lần đọc đầu tiên khi khởi động
+
+Trước khi ghi bất cứ thứ gì, thân đèn đọc cả năm khớp một lần. Nếu đường dây
+không trả lời, hoặc chỉ có những byte không phải là câu trả lời (bus servo lên
+chậm hơn thân đèn một chút lúc khởi động máy), lần đọc đó được thử lại với
+cùng mức kiên nhẫn như khi nắm lại một khớp sau lúc mất điện: tối đa 10 lần
+đọc, cách nhau 300 ms (`TAKE_HOLD_TRIES`, `TAKE_HOLD_RETRY`), khoảng 3 giây;
+trong lúc chờ không ghi gì vào servo và câu trả lời đến muộn được bỏ đi. Nếu được yêu cầu dừng trong
+lúc chờ, thân đèn dừng ngay mà không ghi gì. Servo vẫn im lặng sau đó thì
+bị từ chối như trước (`first read: a reply did not come in time`), chỉ muộn hơn
+khoảng 3 giây. Một lần đọc hỏng vì nội dung câu trả lời, và mọi lần từ chối vì giá trị
+đọc được, không bao giờ được đọc lại. Báo cáo cuối ghi số lần đọc
+(`first_read_tries`, bằng 1 khi servo trả lời ngay), và journal ghi lại khi
+cần hơn một lần.
+
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).
