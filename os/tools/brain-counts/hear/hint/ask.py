@@ -3,8 +3,8 @@ Nova both ways; Parakeet only as the lamp asks (its hint sits in the server). On
 Written before the first call: "a setting" if without the word at least half of the names written "Lamp" come right and at most 1 call of 24 is lost more than with it;
 "we know why it is there" if 3 calls or more are lost more. Anything between is no answer."""
 import sys,os,json,time,threading,urllib.parse,wave,random,glob
-S=__import__('os').environ['HEAR_TOOLS']+'/'; sys.path[:0]=[S+'sttans/tools']; import stt_arm_deepgram as arm
-KF=__import__('os').environ['RELAY_ENV']; P={'parakeet':'/api/v1/ai/v1/ws/parakeet/audio/transcriptions','nova':'/api/v1/ai/v1/ws/audio/transcriptions'}
+S='/private/tmp/claude-501/s/980178345394/scratchpad/'; sys.path[:0]=[S+'sttans/tools']; import stt_arm_deepgram as arm
+KF='/Users/autonomous/.config/lampos-sensor-team/relay.env'; P={'parakeet':'/api/v1/ai/v1/ws/parakeet/audio/transcriptions','nova':'/api/v1/ai/v1/ws/audio/transcriptions'}
 Q=[(k,x) for k,x in arm.QUERY if k not in('language','keyterm')]+[('language','en')]; TERMS=[('keyterm','Lamp'),('keyterm','Hey Lamp')]
 D=sys.argv[1]+'/'; persons=[p for p in json.load(open(D+'p24/plan.json')) if p['id'].endswith('a')]
 calls=[dict(p,file=r+'/'+p['file']) for r in sorted(os.listdir(D)) if r.startswith('i1-') for p in json.load(open(D+r+'/plan.json')) if p['words'].lower().startswith('hey lamp')]
