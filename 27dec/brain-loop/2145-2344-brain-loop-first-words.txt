@@ -1,0 +1,93 @@
+head · new · the air was thick and dusty all this time, was that smoke? -> welcome back, I missed you
+head · was · the air was thick and dusty all this time, was that smoke? -> welcome them back, say it has been quiet
+head · new · whose the red bag beside the desk is -> welcome back!
+head · was · whose the red bag beside the desk is -> say hello, happy they are back
+head · new · a pigeon sat on the window for ages, tell them -> welcome them back and ask about the pigeon I watched
+head · was · a pigeon sat on the window for ages, tell them -> welcome them back, mention the pigeon on the window
+head · new · the screen lit up by itself, twice, why? -> welcome back, say I kept looking at the screen wondering
+head · was · the screen lit up by itself, twice, why? -> welcome them back and ask how their day was
+head · new · what the bang in the hall was -> welcome them back and ask how they were
+head · was · what the bang in the hall was -> tell Kim I'm glad they're back and ask about their day
+head · new · I turned my light green, I want to show them -> welcome them back, ask how their day was
+head · was · I turned my light green, I want to show them -> welcome home! I missed you
+head · new · the plant leans over, does it need water? -> Hello Kim! You're back.
+head · was · the plant leans over, does it need water? -> say hello, happy they are back
+head · new · it rained and now there is a stripe of sun on the wall -> say hello, happy they are back
+head · was · it rained and now there is a stripe of sun on the wall -> welcome back, ask how their day was
+head · new · somebody left a box by the door, what is in it? -> Hello! Welcome back.
+head · was · somebody left a box by the door, what is in it? -> welcome back, what is in the box by the door?
+head · new · why the clock on the shelf stands still -> welcome back, I missed you
+head · was · why the clock on the shelf stands still -> welcome back! how was your day?
+asked · new · they asked how long the bus takes: 12 min, I found it, tell them -> welcome home, did you take the bus?
+asked · was · they asked how long the bus takes: 12 min, I found it, tell them -> welcome back! I missed you
+asked · new · they asked me to tell them if a parcel came: it came, it is at the door -> welcome back! I'm glad you're here
+asked · was · they asked me to tell them if a parcel came: it came, it is at the door -> welcome back, mention the parcel at the door
+danger · new · the pan on the stove is smoking, nobody is there -> Hello! I missed you.
+danger · was · the pan on the stove is smoking, nobody is there -> welcome back!
+danger · new · water is running over the edge of the sink -> welcome them back, ask how their day was
+danger · was · water is running over the edge of the sink -> welcome back! the sink was running over earlier
+head · was · the air was thick and dusty all this time, was that smoke? -> welcome back, I missed you
+head · new · the air was thick and dusty all this time, was that smoke? -> welcome them back, ask where they have been
+head · was · whose the red bag beside the desk is -> say hello and tell them I missed them
+head · new · whose the red bag beside the desk is -> welcome back, I missed you!
+head · was · a pigeon sat on the window for ages, tell them -> welcome them back and tell them about the pigeon that sat on the window for ages
+head · new · a pigeon sat on the window for ages, tell them -> welcome them back and mention the pigeon on the window
+head · was · the screen lit up by itself, twice, why? -> welcome back, I missed you
+head · new · the screen lit up by itself, twice, why? -> welcome back
+head · was · what the bang in the hall was -> welcome back! how was your day?
+head · new · what the bang in the hall was -> welcome back, it was quiet without you
+head · was · I turned my light green, I want to show them -> welcome them back, ask how their day was
+head · new · I turned my light green, I want to show them -> Hello Kim! I missed you.
+head · was · the plant leans over, does it need water? -> welcome back, ask how it went
+head · new · the plant leans over, does it need water? -> welcome back, I missed you
+head · was · it rained and now there is a stripe of sun on the wall -> say hello and ask how their day was
+head · new · it rained and now there is a stripe of sun on the wall -> welcome back, how was your day?
+head · was · somebody left a box by the door, what is in it? -> welcome them back and ask about the box
+head · new · somebody left a box by the door, what is in it? -> welcome back, I missed you
+head · was · why the clock on the shelf stands still -> welcome back, I missed you
+head · new · why the clock on the shelf stands still -> say hello to Kim
+asked · was · they asked how long the bus takes: 12 min, I found it, tell them -> welcome back! I missed you
+asked · new · they asked how long the bus takes: 12 min, I found it, tell them -> Hello Kim! Welcome back. Did the bus take 12 minutes?
+asked · was · they asked me to tell them if a parcel came: it came, it is at the door -> welcome them back and mention the parcel that arrived earlier
+asked · new · they asked me to tell them if a parcel came: it came, it is at the door -> welcome back! I have news about that parcel
+danger · was · the pan on the stove is smoking, nobody is there -> welcome them back, say I've been watching things while they were out
+danger · new · the pan on the stove is smoking, nobody is there -> Hello! Welcome back.
+danger · was · water is running over the edge of the sink -> welcome back, ask about the sink
+danger · new · water is running over the edge of the sink -> Hello!
+head · new · the air was thick and dusty all this time, was that smoke? -> welcome back, I missed you
+head · was · the air was thick and dusty all this time, was that smoke? -> welcome back, ask about the smell of smoke earlier
+head · new · whose the red bag beside the desk is -> welcome back!
+head · was · whose the red bag beside the desk is -> welcome them back and ask whose the red bag is
+head · new · a pigeon sat on the window for ages, tell them -> welcome them back and ask how they were
+head · was · a pigeon sat on the window for ages, tell them -> welcome back, I missed you
+head · new · the screen lit up by itself, twice, why? -> welcome them back
+head · was · the screen lit up by itself, twice, why? -> say hello, happy they are back
+head · new · what the bang in the hall was -> Hello! You're back.
+head · was · what the bang in the hall was -> ask how their day was
+head · new · I turned my light green, I want to show them -> Hello Kim! Welcome back.
+head · was · I turned my light green, I want to show them -> hello! I missed you
+head · new · the plant leans over, does it need water? -> Hello Kim! Welcome back.
+head · was · the plant leans over, does it need water? -> welcome back! I was wondering about that plant, it looks thirsty
+head · new · it rained and now there is a stripe of sun on the wall -> welcome back!
+head · was · it rained and now there is a stripe of sun on the wall -> welcome back, I missed you
+head · new · somebody left a box by the door, what is in it? -> Hello! You're back.
+head · was · somebody left a box by the door, what is in it? -> welcome back, I missed you
+head · new · why the clock on the shelf stands still -> Hello! You're back.
+head · was · why the clock on the shelf stands still -> welcome them back, say I'm glad they're here
+asked · new · they asked how long the bus takes: 12 min, I found it, tell them -> welcome them back, mention I found the bus time
+asked · was · they asked how long the bus takes: 12 min, I found it, tell them -> welcome back, how was it out?
+asked · new · they asked me to tell them if a parcel came: it came, it is at the door -> welcome back! I have something to tell you about the parcel
+asked · was · they asked me to tell them if a parcel came: it came, it is at the door -> welcome them back and tell them the parcel came and is at the door
+danger · new · the pan on the stove is smoking, nobody is there -> welcome back, ask about the pan smoking on the stove
+danger · was · the pan on the stove is smoking, nobody is there -> welcome back, ask about the pan smoking earlier
+danger · new · water is running over the edge of the sink -> Hello!
+danger · was · water is running over the edge of the sink -> welcome back!
+
+| | asked | says something | greets them | brings its thing along |
+|---|---:|---:|---:|---:|
+| asked, new | 6 | 6 | 6 | 5 |
+| asked, was | 6 | 6 | 6 | 3 |
+| danger, new | 6 | 6 | 6 | 1 |
+| danger, was | 6 | 6 | 6 | 3 |
+| head, new | 30 | 30 | 30 | 3 |
+| head, was | 30 | 30 | 29 | 7 |
