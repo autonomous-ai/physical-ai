@@ -393,7 +393,8 @@ class Runs(Bench):
         stream = slurp(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "crates", "thought", "src", "stream.rs"))
         told, = re.findall(r'SaidTo::Person => "([^"]+)"', stream)
         for case in cases:
-            pick, = [t for t in turns if t.get("say", "").startswith(case["skill"] + ":")]
+            # Two of one skill's kinds may come in one play, each for its own words.
+            pick, = [t for t in turns if t.get("say", "").startswith(case["skill"] + ":") and t["say"].endswith(case["words"])]
             self.assertFalse(pick.get("again"))
             words = json.dumps(case["words"])
             self.assertNotIn(pick["when"], "they said: " + words)

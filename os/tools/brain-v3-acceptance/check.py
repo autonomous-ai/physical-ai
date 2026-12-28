@@ -41,7 +41,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-two-talking", "first-faced", "first-rest",
           "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "told-to-sleep", "slide-sleeps", "slide-waits", "sleeps-and-rings", "story-due", "story-talked-into", "asleep-called-off", "slide-job", "slide-look", "act-rank", "first-pause", "thought-mood", "first-stop-word")
 # The skill the question picks in `thought-welcome`: matched by its name exactly.
-PICKED_SKILL = "sit-back"
+PICKED_SKILL = "posture"
 PICK_ANSWERED = "thanks, i will"
 # Later scenes, apart from the list above so that two PRs that each add one don't conflict there.
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
@@ -6929,8 +6929,11 @@ def scene_made_skills(messages, report, args, requests):
         if heard is None:
             one_case(report, skill, ["his words were never heard: nothing is shown"], "")
             continue
-        picks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "skill"
+        of_it = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "skill"
                  and (m.payload.get("action") or {}).get("what") == skill]
+        # One skill may be picked for two of its kinds in one play.
+        kind = case.get("kind")
+        picks = [m for m in of_it if not kind or (m.payload["action"].get("args") or {}).get("on") == kind]
         if len(picks) != 1:
             wrong.append(f"asked for {len(picks)} time(s)")
         for pick in picks[:1]:
@@ -6939,7 +6942,7 @@ def scene_made_skills(messages, report, args, requests):
             turns = [m.payload.get("turn") for m in on(messages, "act/turns") if m.payload.get("id") == pick.payload.get("id")]
             wrong += [] if "given" in turns else [f"its turn: {turns or 'none'}"]
             runs = [m for m in on(messages, "skills/events") if m.payload.get("skill") == skill and m.payload.get("stage") == "answered"]
-            wrong += [] if len(runs) == 1 else [f"run {len(runs)} time(s)"]
+            wrong += [] if len(runs) == len(of_it) else [f"run {len(runs)} time(s), asked for {len(of_it)}"]
             its = [m for m in said if m.payload.get("ask") == pick.payload.get("id")]
             own.update(id(m) for m in its)
             ends = [m.payload.get("outcome") for m in its]
@@ -7033,15 +7036,24 @@ def scene_made_airs(messages, report, args, requests):
             picks = [m for m in here("act/request") if m.payload.get("from") == "thought" and act_kind(m) == "skill"]
             names = [(m.payload.get("action") or {}).get("what") for m in picks]
             wrong += [] if names == [skill] else [f"picked: {names}"]
+            kinds = [((m.payload.get("action") or {}).get("args") or {}).get("on") for m in picks]
+            wrong += [] if kinds == [case["kind"]] else [f"of the kind {kinds}"]
             wrong += [] if any(case["note"].lower() in t for r in requests or [] for t in texts(r, newest=True)) else ["the talk was never given its note"]
             parts = {part: "sleepy" if part == "movement" else "" for part in case["parts"]}
         did = [(str(m.payload.get("what")), m.payload.get("outcome")) for m in here("robot/outcome") if m.payload.get("who") in ("body", "light", "actions")]
+        if skill != "smoky-air":
+            # What it did beside its line names the pick as its cause: no movement and no light but the ones of its kind.
+            runs = {m.payload.get("id") for m in picks}
+            own_acts = [str(m.payload.get("what")) for m in here("robot/outcome") if m.payload.get("cause") in runs and m.payload.get("outcome") == "did"]
+            moves = {"movement": ("move", "act"), "light": ("light",)}
+            extra = [what for what in own_acts for part, verbs in moves.items() if what.split(".")[0] in verbs and part not in parts]
+            wrong += [f"did {', '.join(extra)} as well"] if extra else []
         for part, name in parts.items():
             verbs = ("move", "act") if part == "movement" else ("light",)
             found = [end for what, end in did if what.split(".")[0] in verbs and name in what]
             wrong += [] if "did" in found else [f"its {part} ended {found or 'nowhere'}, of {did}"]
         how = "said at once and until he had heard it" if skill == "smoky-air" else f"said once, {took:.0f} s after the air turned"
-        one_case(report, skill, wrong, f"{how}, with {' and '.join(parts) or 'no movement and no light'}")
+        one_case(report, f"{skill}, {case['kind']}" if "kind" in case else skill, wrong, f"{how}, with {' and '.join(parts) or 'no movement and no light'}")
     more = [m for m in said if id(m) not in own]
     report.check(not more, "nothing-else", "no other skill said anything" if not more else f"{len(more)} more line(s) of a skill ({ns(more)})")
 

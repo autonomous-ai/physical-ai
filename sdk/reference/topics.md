@@ -5402,6 +5402,15 @@ Example values (made up from the type, not from a lamp):
       "on": [
         "example"
       ],
+      "kinds": [
+        {
+          "kind": "example",
+          "skill": "example",
+          "turned": "on",
+          "seen": "example",
+          "does": "example"
+        }
+      ],
       "takes": [
         {
           "name": "pose",
@@ -9718,7 +9727,8 @@ One skill in the stream's list: its name, what it does, the steps a `skills/run`
 | `camera_waits` | boolean (may be absent) | — | It needs the camera, and its owner hasn't said yes to that (contract 0.206): started, it is refused with `camera_not_allowed`. |
 | `turned` | one of `on`, `off`, `off_until_tomorrow` (may be absent) | — | How it stands (contract 0.296). |
 | `rest` | object, see [`SkillRest`](#type-skillrest) (may be absent) | — | Current pause, more precise than the switch alone. |
-| `on` | list of string (may be absent) | — | — |
+| `on` | list of string (may be absent) | — | Its kinds by name, for `skills/run` `args.on`: those that aren't off. |
+| `kinds` | list of object, see [`SkillKindListed`](#type-skillkindlisted) (may be absent) | — | Its kinds with a switch of their own (contract 0.520), also those that are off. |
 | `takes` | list of object, see [`SkillTakes`](#type-skilltakes) (may be absent) | — | What `skills/run` takes in `args` for it, checked there as listed here; none for a skill that takes nothing. |
 
 <a id="type-skillswitch"></a>
@@ -10453,6 +10463,20 @@ Who a voice line is, for whose reminders it hears and may change (Reviewer-three
 |---|---|---|---|
 | `person` | string (may be absent) | — | The line's memory person id (`p-` and 16 hex digits), when its reads are a person's: `None` is the room's. |
 | `owner` | boolean (may be absent) | — | The line is the owner's own. |
+
+<a id="type-skillkindlisted"></a>
+
+### `SkillKindListed`
+
+One kind of a skill that can be off by itself (contract 0.520).
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `kind` | string | — | Its name among the skill's steps. |
+| `skill` | string | — | The name `skills/turn` takes for it alone: what it was called as a skill of its own, or the skill's own name with `Self::ALONE`. |
+| `turned` | one of `on`, `off`, `off_until_tomorrow` | — | — |
+| `seen` | string (may be absent) | — | The fact that tells it is so: a path in `world/state` that says this kind's name then. |
+| `does` | string (may be absent) | bytes | What it does for somebody, in the words a person would use for it. |
 
 <a id="type-skillrest"></a>
 

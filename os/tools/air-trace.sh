@@ -4,7 +4,7 @@
 # sudo), into a temp folder it removes when it ends: no unit is stopped or started, no setting or file outside that
 # folder is changed, and lamp-update is never touched. The sensor is the SEN63C (`pai-air`, `air/state` every 5 s).
 #
-#   PAI_HOST=<lamp> os/tools/air-trace.sh [--dry-run] [--skill smoky-air|dusty-air] [--force] EVENT [NOTE...]
+#   PAI_HOST=<lamp> os/tools/air-trace.sh [--dry-run] [--skill smoky-air|stuffy-air] [--force] EVENT [NOTE...]
 #
 # EVENT is the case's folder name (kettle-steam-50cm, toast, candle-blown-out, match): the case is written to
 # skills/<skill>/tests/EVENT/. NOTE (optional) goes into its expect.toml, for what was done ("kettle 50 cm from
@@ -56,7 +56,7 @@ while [ $# -gt 0 ]; do
     *) break ;;
   esac
 done
-usage="usage: air-trace.sh [--dry-run] [--skill smoky-air|dusty-air] [--force] EVENT [NOTE...]"
+usage="usage: air-trace.sh [--dry-run] [--skill smoky-air|stuffy-air] [--force] EVENT [NOTE...]"
 EVENT=${1:-}
 [ -n "$EVENT" ] || { echo "$usage" >&2; exit 2; }
 shift
@@ -65,8 +65,8 @@ case $EVENT in *[!a-z0-9-]*|-*) echo "air-trace.sh: EVENT is a folder name: a-z,
 # The topics each skill's cases hold, as its existing cases do.
 case $SKILL in
   smoky-air) TOPICS="air/state voice/state" ;;
-  dusty-air) TOPICS="air/state voice/state humans/faces/tracked" ;;
-  *) echo "air-trace.sh: --skill is smoky-air or dusty-air" >&2; exit 2 ;;
+  stuffy-air) TOPICS="air/state voice/state humans/faces/tracked" ;;
+  *) echo "air-trace.sh: --skill is smoky-air or stuffy-air" >&2; exit 2 ;;
 esac
 HOST=${PAI_HOST:-${LAMP_HOST:-}}
 if [ -z "$HOST" ]; then
@@ -266,7 +266,7 @@ say = {
         ("light", '{ colour = "warm", level = 2 }'),
         ("say", '{ text = "The air reads like smoke. If something\'s burning, please check it.", priority = 8, expires_ms = 120000 }'),
     ],
-    "dusty-air": [
+    "stuffy-air": [
         ("say", '{ text = "The air here has been very dusty for about an hour. I can\'t tell where it\'s coming from.", priority = 5, expires_ms = 30000 }'),
     ],
 }[skill]
