@@ -10,7 +10,7 @@ import time
 ROOT = Path("/smoke")
 PRODUCT = ROOT / "product"
 DAEMONS = """act control expression health light memory npu
-schedule seen skills tasks update world
+schedule skills tasks update world
 attention gate learn posture""".split()
 ONESHOTS = "apps-folders apps-start region".split()
 # play is a compatibility stub.
