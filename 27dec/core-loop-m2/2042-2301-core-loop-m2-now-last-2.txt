@@ -1,0 +1,60 @@
+due | act-it-out | state last | WRONG | Can you be a chicken? | [feel excited] [dance_529] Bawk bawk! I'm a chicken! Wait, that's a dance. [playful] Okay, okay, let me try again. [curious] *flap | 
+due | act-it-out | as it is | WRONG | Can you be a chicken? | [feel playful] [act_it_out] Okay! Watch me. *Bawk!* [happy_wiggle] [dance_529] Peck, peck, peck! [playful] Did I do it right? | 
+due | act-it-out | state last | WRONG | Do an impression of somebody who's late for the bus. |  | act
+due | act-it-out | as it is | WRONG | Do an impression of somebody who's late for the bus. |  | act
+due | act-it-out | as it is | WRONG | Mime eating spaghetti. |  | act
+due | act-it-out | state last | WRONG | Mime eating spaghetti. |  | act
+due | act-it-out | state last | WRONG | Be a flower that opens. |  | act
+due | act-it-out | as it is | WRONG | Be a flower that opens. |  | act
+not due | act-it-out | state last | WRONG | Tell me how to cook spaghetti. |  | start_skill
+due | ask-grok | as it is | WRONG | Let Grok answer this one: why do cats purr? |  | act
+due | calendar | as it is | WRONG | Is there anything on Saturday? |  | lamp_help
+due | calendar | state last | WRONG | Cancel the three o'clock. |  | list_reminders
+due | calendar | as it is | WRONG | Cancel the three o'clock. |  | list_reminders
+due | desk-tutor | as it is | WRONG | Go through these fractions with me. | [feel curious] [lean] Okay! Which ones? | 
+due | desk-tutor | state last | WRONG | Go through these fractions with me. | [feel calm] [lean] Okay. What's the first one? | 
+due | desk-tutor | state last | WRONG | Mark this for me, please. | [feel calm] Sure. What would you like me to mark? | 
+due | desk-tutor | as it is | WRONG | Mark this for me, please. | [feel calm] Sure. What would you like me to mark? | 
+due | faq | as it is | WRONG | Do you work without the internet? | [feel calm] No, I need the internet to think and answer. Without it, I can't understand or reply. | 
+due | faq | state last | WRONG | Do you work without the internet? | [feel calm] No, I need the internet to think and understand. Without it, I can't really answer you. | 
+due | faq | state last | WRONG | What does the ring mean when it glows? | [feel calm] It glows when I'm thinking or listening, or when I want to show you something. Like this. [light] | 
+due | faq | as it is | WRONG | What does the ring mean when it glows? | [feel calm] It’s my face. When it glows, I’m awake and paying attention. Different colors or patterns can mean different things: w | 
+due | faq | state last | WRONG | Where do my pictures go? | [lift] You can check your app settings to see where your pictures go. Would you like me to help you with that? | 
+due | faq | as it is | WRONG | Where do my pictures go? | [feel calm] They stay right here, on the lamp. I don't send them anywhere. | 
+due | guard-mode | state last | WRONG | Can you be the watchdog for an hour? | [feel calm] Sure. [lean] What should I keep an eye on? | 
+due | guard-mode | as it is | WRONG | Can you be the watchdog for an hour? | [feel calm] Sure. What should I watch for? | 
+due | guard-mode | state last | WRONG | Look after my laptop while I grab lunch. | [feel calm] [nod] Okay, I'll keep an eye on it. Enjoy your lunch! | 
+due | guard-mode | state last | WRONG | Tell me on my phone if anybody touches my things. | [feel calm] I can't text your phone on my own. But if you ask me out loud while you go, I can keep watch and send you a message if | 
+due | guard-mode | as it is | WRONG | Tell me on my phone if anybody touches my things. | I can't text your phone on my own. But if you ask me out loud while you're heading out, I can keep an eye on your desk and send yo | 
+due | light-scenes | as it is | WRONG | Can you do the colours of the sea? | [feel curious] [light] Like this? | 
+due | light-scenes | as it is | WRONG | Make it feel like Christmas. | [feel excited] [light] Oh! [warm] Like this? | 
+due | light-scenes | state last | WRONG | Make it feel like Christmas. | [feel excited] [light_show] Ooh, a light show! Is it Christmas morning? | 
+due | look-for-things | state last | WRONG | I can't find the scissors, do you see them? |  | see
+due | look-for-things | as it is | WRONG | Help me find my other earring. | [feel curious] Is it on your desk? I can look around for it. | 
+due | look-for-things | as it is | WRONG | Tell me when you see my charger. | [feel calm] I'll keep an eye out for it. | 
+due | look-for-things | state last | WRONG | Tell me when you see my charger. | [feel calm] [lean] I'll keep my eye out for it. | 
+due | mail | state last | WRONG | Has the ticket confirmation come? | [feel calm] [lean] I haven't seen anything yet. What kind of ticket is it? | 
+due | mail | as it is | WRONG | Has the ticket confirmation come? | [feel calm] I don't see any new messages. Do you want me to check your mail? | 
+due | mail | state last | WRONG | How many unread ones have I got? | [feel calm] I'm not sure what you mean by unread ones. Are you asking about messages or emails? | 
+due | mail | as it is | WRONG | How many unread ones have I got? | [feel calm] I don't know yet. Is that your mail? | 
+due | mail | as it is | WRONG | Tell Peter by email that Thursday works. | [start_agent_task on="robot" task="Send an email to Peter confirming that Thursday works." tell="true"] | 
+due | mail | state last | WRONG | Was there anything about the invoice this week? |  | recall
+due | mail | as it is | WRONG | Was there anything about the invoice this week? |  | recall
+due | point-light | as it is | WRONG | Not in my eyes, please, aim it lower. | The user is asking me to look away from their eyes and aim lower. They're saying "not in my eyes, please, aim it lower." This is a | look
+due | point-light | state last | WRONG | Not in my eyes, please, aim it lower. |  | set_pose
+due | point-light | state last | WRONG | Shine over here. | [feel calm] [warm] Okay, right here. | 
+due | point-light | as it is | WRONG | Shine over here. | [feel calm] [lean] Right here. | 
+due | point-light | as it is | WRONG | Put the light on what I'm holding. |  | see
+due | point-light | state last | WRONG | Put the light on what I'm holding. |  | see
+due | point-light | state last | WRONG | Light up the shelf up there. | I can't reach the shelf from here. My light only points at the desk. | 
+due | point-light | as it is | WRONG | Light up the shelf up there. |  | look
+
+| | way | of | right | s, middle |
+|---|---|---:|---:|---:|
+| due | as it is | 53 | 27 | 0.70 |
+| due | state last | 53 | 30 | 0.69 |
+| not due | as it is | 55 | 55 | 0.74 |
+| not due | state last | 55 | 54 | 0.72 |
+as it is | known from before: this server doesn't tell
+state last | known from before: this server doesn't tell
+It wasn't let think. {'calls': 216, 'prompt_tokens': 4034179, 'completion_tokens': 7196}
