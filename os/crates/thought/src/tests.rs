@@ -6929,6 +6929,55 @@ async fn a_long_quiet_with_someone_there_is_told() {
     assert!(!model.asked()[1].words.contains("Nothing has been said"));
 }
 
+/// A quiet is counted from when the last who spoke has stopped, and there is none while somebody speaks: a long line that isn't
+/// read yet, one with a pause in it, or the lamp's own voice.
+#[tokio::test]
+async fn while_somebody_speaks_nothing_is_said_of_a_quiet() {
+    const S: u64 = 1_000_000;
+    let speaking = |world: serde_json::Value| View {
+        now: pai_mind::now::Now::of(&world),
+        world,
+        ..awake()
+    };
+    let turn = |state: &str| speaking(json!({"turn": {"state": state, "since_us": 100 * S}}));
+    let voice = speaking(
+        json!({"self": {"doing": [{"who": "voice", "what": "speaking", "since_us": 100 * S}]}}),
+    );
+    for (how, during) in [
+        ("speaks", turn("speaking")),
+        ("has paused", turn("pausing")),
+        ("goes on", turn("resumed")),
+        ("its own voice", voice),
+    ] {
+        let model = Scripted::new((0..8).map(|_| Turn::says(&[RECORD])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut step = async |at_s: u64, view: &View| {
+            for later in 0..4 {
+                stream.poll(at_s * S + later, view, Fresh::default());
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            model.asked().pop().unwrap().words
+        };
+        step(1, &awake()).await;
+        // Nobody has spoken for long, and then somebody does, for forty seconds.
+        assert!(
+            step(99, &awake())
+                .await
+                .contains("Nothing has been said for 1 min.\n")
+        );
+        for at_s in [100, 120, 140] {
+            let told = step(at_s, &during).await;
+            assert!(!told.contains("Nothing has been said"), "{how}: {told}");
+        }
+        // Half a minute after they stopped.
+        let told = step(171, &turn("ended")).await;
+        assert!(
+            told.contains("Nothing has been said for 30 s.\n"),
+            "{how}: {told}"
+        );
+    }
+}
+
 /// While the lamp's own words are the last said, the moment says so and for how long: told it, the
 /// stream lets the others have their turn (core-loop-m2, #12464, 24 Dec). A line heard ends it; a
 /// sound with no words doesn't.
