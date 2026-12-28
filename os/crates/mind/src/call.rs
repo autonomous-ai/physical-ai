@@ -1622,6 +1622,12 @@ impl Call {
         (self.lines.iter()).any(|known| known.id == line && known.better_known)
     }
 
+    /// When `line` ended, if it has.
+    pub fn ended_us(&self, line: &str) -> Option<u64> {
+        let known = self.lines.iter().find(|known| known.id == line);
+        known.and_then(|known| known.ended_us)
+    }
+
     /// Whether what `line` was is still open.
     pub fn is_unsettled(&self, line: &str) -> bool {
         self.lines

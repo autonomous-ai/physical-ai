@@ -8,9 +8,9 @@ use crate::{Decision, Mind, aloud};
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
     ActProgress, ActRequest, CallKind, CallOpen, CallPause, CallVerdict, CalledWhy, Finished,
-    GateHold, GateMaySay, GateSenses, GateStop, HearingHeard, HearingLine, HearingWord, MaySay,
-    NameHeard, OverWhat, SaidLine, SpeakerPlayed, StopBy, StopHeard, StopSettled, TouchEvent,
-    VoiceSaying, VoiceState, WorldState,
+    GateHold, GateMaySay, GateSenses, GateStop, HearingHeard, HearingLine, HearingTurn,
+    HearingWord, MaySay, NameHeard, OverWhat, SaidLine, SpeakerPlayed, StopBy, StopHeard,
+    StopSettled, TouchEvent, VoiceSaying, VoiceState, WorldState,
 };
 use serde_json::json;
 use std::path::PathBuf;
@@ -878,6 +878,69 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
          What differs: \"stop\", where you said nothing else.\nYour ears noticed nobody speaking just then.\n\
          Is all of it your own voice?"
     );
+}
+
+/// A noise opened the line, and the lamp's answer began behind that and before the line's end: "One oh four" was read as "104.",
+/// taken for somebody's, and it broke off its own answer (the test lamp, 29 Dec). So it is asked whether they are its own words. Of
+/// what it says after the line's end nothing is asked.
+#[tokio::test]
+async fn its_voice_that_began_behind_the_last_sound_of_a_line_is_asked_about() {
+    for (ended_ms, own) in [(2_070, true), (900, false)] {
+        let model = Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["yes"])]);
+        let mut lamp = Lamp::new(&format!("behind-{own}"), Some(model.clone()));
+        lamp.room();
+        let bus = lamp.bus.clone();
+        let says = |topic: &str, of: &pai_bus::Declaration, who: &str| {
+            bus.publisher_declared(topic, of, who).unwrap()
+        };
+        let mut turns = says(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear");
+        let mut saying = says(VoiceSaying::TOPIC, &VoiceSaying::declaration(), "speak");
+        let mut played = says(SpeakerPlayed::TOPIC, &SpeakerPlayed::declaration(), "sound");
+        let start_us = monotonic_us() - 2_500_000;
+        let turn = |state: &str, since_us: u64| json!({"line": "l-1", "state": state, "since_us": since_us});
+        turns
+            .publish_json(monotonic_us(), &turn("speaking", start_us))
+            .unwrap();
+        let piece =
+            json!({"of": "say-1", "at": 0, "words": "One oh four at", "from": 0, "to": 19_200});
+        saying.publish_json(monotonic_us(), &piece).unwrap();
+        let sound = SpeakerPlayed {
+            of: Some("say-1".into()),
+            from: 0,
+            to: 19_200,
+            start_us: start_us + 1_200_000,
+            end_us: start_us + 2_000_000,
+            level: 0.5,
+            coming: Vec::new(),
+            ended: None,
+        };
+        played.publish_json(monotonic_us(), &sound).unwrap();
+        let ended = turn("ended", start_us + ended_ms * 1_000);
+        turns.publish_json(monotonic_us(), &ended).unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let over = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null}, "who": null,
+            "start_us": start_us, "words": "104.", "sound": {"for_ms": 560, "heard_by": "nova"}});
+        lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+        let verdict = lamp.settled("l-1").await;
+        assert_eq!(verdict.called.open, !own, "{verdict:?}");
+        let asked = model.asked();
+        assert_eq!(asked.len(), if own { 2 } else { 1 });
+        // Whom it was for is asked as ever: it wasn't speaking over them.
+        assert!(
+            !asked[0].words.contains("One oh four"),
+            "{}",
+            asked[0].words
+        );
+        if own {
+            assert!(
+                asked[1]
+                    .words
+                    .contains("You were saying: \"One oh four at\""),
+                "{}",
+                asked[1].words
+            );
+        }
+    }
 }
 
 /// "Stop" by the quicker reader's words ends the story, and the better reading that follows asks nothing more.
