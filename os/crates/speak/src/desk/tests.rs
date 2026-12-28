@@ -2379,11 +2379,12 @@ fn an_answer_that_a_line_leaves_alone_is_said_to_its_end() {
     }
 }
 
-/// The lamp is put to sleep in the very moment in which a line begins: the speaker has its first sound, and nobody has told
-/// the desk yet that it is heard. It is said to its end, as one that began a moment before. One that hasn't gone out isn't said.
+/// The gate can't tell any more whether the lamp may talk, in the very moment in which a line begins: the speaker has its first
+/// sound, and nobody has told the desk yet that it is heard. It is said to its end, as one that began a moment before. One that
+/// hasn't gone out isn't said. A person who puts the lamp to sleep ends both (`ends_before_us`).
 #[test]
 fn a_line_whose_first_sound_is_out_is_said_to_its_end() {
-    let sleeps = GateMaySay {
+    let fault = GateMaySay {
         may: MaySay::Set,
         ends_before_us: None,
     };
@@ -2403,7 +2404,7 @@ fn a_line_whose_first_sound_is_out_is_said_to_its_end() {
             room.speaker.comes(&block);
             words.way.taken(block);
         }
-        room.desk.may_say(sleeps.clone());
+        room.desk.may_say(fault.clone());
         assert_eq!(room.steps(300), told);
     }
 }
