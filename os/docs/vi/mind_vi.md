@@ -568,7 +568,9 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
 - **Lượt bị bỏ, hoặc không ai nghe thấy:** xin lại. Đã nói rồi bị ngắt, hoặc mô hình chọn không nói: xong.
 - **Chỉ đặt lời một lần:** lời đến sau khi lượt đã hết giờ, hoặc chưa ai nghe thấy, được nói nguyên văn ở lượt
   sau, trừ khi từ lúc viết ra chúng đèn đã nói thêm điều khác: khi đó mô hình đặt lời lại. Nếu mô hình lỗi, lamp nói `pai_msgs::TURN_LOST` bằng ngôn ngữ của chủ, và thế là xong.
-- **Khi dịch vụ giọng nói không liên lạc được** (`voice/link`): chờ.
+- **Khi dịch vụ giọng nói không liên lạc được** (`voice/link`), hoặc khi lời của nó không có âm thanh nào: người hỏi được báo một lần là có
+  trục trặc, bằng một câu có âm thanh lưu sẵn trên đèn; điều tìm được thì chờ, và được nói ngay sau đó khi giọng nói dùng lại được. Không
+  làm vậy khi lời người nói cho thấy họ đang cần giúp đỡ.
 - **Không lời nào của ai trên topic mở:** lời xin lượt không nêu câu hỏi hay câu trả lời.
 
 Nhiều lượt tra chạy cùng lúc, lượt chậm không giữ lượt khác. `pai-search` không có giới hạn riêng: bao nhiêu

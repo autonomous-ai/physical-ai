@@ -20,6 +20,8 @@
 //! - Dropped or never heard, it is asked for again; begun and cut, or left unsaid by the model, it is
 //!   over, as any answer is. The model words it once: words that came too late, or that nobody heard,
 //!   are said as they are. When the model fails, the lamp says in its own line that it couldn't answer.
+//! - When the voice can't say it, whoever asked is told once, in a line whose sound is kept ([`Voiceless`]), and what was
+//!   found is told behind that, once the voice can.
 //! - A mind that starts takes up what the one before it still looked up ([`Mind::take_up`]): nobody looks
 //!   any more, so whoever asked is told in the lamp's own line that there is no answer.
 //! - The question and what was found stay here: the ask names neither. What they heard of it goes to
@@ -123,6 +125,20 @@ pub(crate) struct Looked {
     before_whom: Vec<String>,
     /// What came is kept for whoever asked, who has gone ([`Mind::waits_for_them`]).
     kept: bool,
+    /// Whether they know that the lamp can't say it just now.
+    voiceless: Voiceless,
+}
+
+/// The voice can't say what was found: its service gives no sound, or can't be reached. They were told that the lamp looks, and
+/// sat before a silent one for a minute (the test lamp, 29 Dec, #13080). So the next turn says what is wrong, in a line whose sound
+/// is kept on the lamp ([`pai_msgs::trouble`]), once; what was found is told behind that, as soon as the voice can.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Voiceless {
+    #[default]
+    No,
+    /// The next turn says so, or the one asked for now.
+    Tells,
+    Told,
 }
 
 /// What the next turn that tells it does.
@@ -219,12 +235,30 @@ impl Looked {
             self.next = Next::Lost;
         }
         self.request = None;
+        if self.voiceless == Voiceless::Tells {
+            self.voiceless = Voiceless::Told;
+            self.said.clear();
+            return end.stopped_by_a_person();
+        }
+        let unheard = end.heard.is_none_or(|heard| heard == 0);
+        if end.outcome == Went::Failed && unheard {
+            self.is_voiceless();
+        }
         let over = is_over(end);
         if !over {
             // Of a turn nobody heard nothing was told.
             self.said.clear();
         }
         over
+    }
+
+    /// The voice can't say it now. Beside words of need the lamp speaks of no trouble of its own, and a find that is lost is told
+    /// in such a line anyway.
+    fn is_voiceless(&mut self) {
+        let says_so = self.next == Next::Lost;
+        if self.voiceless == Voiceless::No && !self.asked.care && !says_so {
+            self.voiceless = Voiceless::Tells;
+        }
     }
 
     /// What the lamp has said, of `own`, since they asked, but for its answer to that line and what
@@ -561,6 +595,7 @@ impl Mind {
                 knew: Vec::new(),
                 before_whom: Vec::new(),
                 kept: look.kept,
+                voiceless: Voiceless::default(),
             });
         }
         self.tell_looking(looked);
@@ -586,6 +621,7 @@ impl Mind {
             knew: Vec::new(),
             before_whom: Vec::new(),
             kept: false,
+            voiceless: Voiceless::default(),
         };
         let Ok(mut looked) = self.looked.lock() else {
             return false;
@@ -699,6 +735,8 @@ impl Mind {
     fn found_next(&self, ids: &[String], next: Next) {
         if let Ok(mut looked) = self.looked.lock()
             && let Some(one) = looked.iter_mut().find(|one| one.tells_one_of(ids))
+            // Of the turn that says what is wrong nothing is to be said again.
+            && one.voiceless != Voiceless::Tells
         {
             one.next = next;
         }
@@ -799,7 +837,7 @@ impl Mind {
         let saying = || self.last_say.lock().is_ok_and(|say| say.is_some());
         one.next == Next::Writing
             || saying()
-            || self.senses.voice_away()
+            || self.senses.voice_away() && one.voiceless != Voiceless::Tells
             || one.kept
             || self.answer_first(one.told_in.as_ref())
     }
@@ -838,6 +876,9 @@ impl Mind {
                     }
                     return false;
                 }
+            }
+            if one.request.is_none() && self.senses.voice_away() {
+                one.is_voiceless();
             }
             if self.senses.may_say().lets(false) && !self.found_waits_for(one) {
                 let request = one
@@ -907,6 +948,10 @@ impl Mind {
             return None;
         }
         let care = one.asked.care;
+        if one.voiceless == Voiceless::Tells {
+            let line = pai_msgs::trouble::in_language(self.trouble_now(), &self.senses.place().1);
+            return Some((Wording::Again(line.to_owned()), care, None));
+        }
         let since = one.said_since(own);
         let said = match &one.next {
             Next::Word | Next::Writing => None,
@@ -2669,6 +2714,51 @@ mod tests {
         }
     }
 
+    /// The voice can't make a sound of what was found: whoever asked is told so once, in a line that is kept as sound, and what was
+    /// found is still told, as it was written, once the voice can.
+    #[tokio::test]
+    async fn whoever_waits_for_a_find_is_told_once_that_the_voice_is_gone() {
+        let (room, web, mind, model) = lamp(vec![
+            looks(),
+            Turn::says(&["Let me look."]),
+            Turn::says(&["Rain until six."]),
+        ]);
+        asked(&mind).await;
+        web.send(Ok(rain())).unwrap();
+        let mut turn = turn_asked(&room, 1).await;
+        let sorry = pai_msgs::trouble::SLOW;
+        for (said, outcome) in [
+            ("Rain until six.", "failed"),
+            (sorry, "did"),
+            ("Rain until six.", "failed"),
+            ("Rain until six.", "failed"),
+            ("Rain until six.", "did"),
+        ] {
+            assert!(worded(&mind, &turn).await.said);
+            assert_eq!(room.said.lock().unwrap().last().unwrap(), said);
+            let why = (outcome == "failed").then_some("unavailable");
+            ends(
+                &room,
+                outcome,
+                why,
+                Some(if outcome == "did" { 15 } else { 0 }),
+            );
+            let last = turn.id.clone();
+            for _ in 0..900 {
+                mind.tell_found();
+                let asked = room.asked.lock().unwrap().last().unwrap().clone();
+                if asked.id != last || mind.looked.lock().unwrap().is_empty() {
+                    turn = asked;
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        }
+        assert!(mind.looked.lock().unwrap().is_empty(), "told, and over");
+        assert_eq!(model.asked().len(), 3, "worded once");
+        assert_eq!(room.said.lock().unwrap().len(), 5);
+    }
+
     /// The end of the last words the voice took is known.
     async fn voice_is_free(mind: &Mind) {
         while mind.last_say.lock().unwrap().is_some() {
@@ -2842,11 +2932,20 @@ mod tests {
         room.voice_away.store(true, Ordering::SeqCst);
         assert!(!worded(&mind, &first).await.said);
         ends(&room, "dropped", Some(quiet::SUPERSEDED), None);
-        mind.tell_found();
-        assert_eq!(room.asked.lock().unwrap().len(), 1);
+        // Whoever asked hears that something is wrong, from the sound that is kept, and no more until the voice is back.
+        let second = asked_again(&room, &mind).await;
+        assert!(worded(&mind, &second).await.said);
+        assert_eq!(room.said.lock().unwrap()[..], [pai_msgs::trouble::SLOW]);
+        ends(&room, "did", None, Some(15));
+        for _ in 0..3 {
+            mind.tell_found();
+        }
+        assert_eq!(room.asked.lock().unwrap().last().unwrap().id, second.id);
         assert_eq!(model.asked().len(), 2);
         room.voice_away.store(false, Ordering::SeqCst);
-        assert!(worded(&mind, &asked_again(&room, &mind).await).await.said);
+        mind.tell_found();
+        let third = room.asked.lock().unwrap().last().unwrap().clone();
+        assert!(third.id != second.id && worded(&mind, &third).await.said);
     }
 
     /// The room is `world` now, and one more turn is asked for than `before`, once words begun ahead are let go of.

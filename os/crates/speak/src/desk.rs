@@ -872,6 +872,12 @@ impl Desk {
             if saying.begun.is_none() && now_us > saying.ask.by_us {
                 // Whoever wished to say it can tell this from a voice that couldn't: they haven't heard it, and may yet.
                 let others = saying.ask.remark().is_some() && self.quiet(saying);
+                if !others && saying.words.is_silent() {
+                    // No voice made a sound of it in all that time. Told as a moment that didn't come, it was asked for again and
+                    // again while the lamp's network was away, and whoever had asked heard nothing for a minute (29 Dec, #13080).
+                    self.asks[at].words.lost(0);
+                    continue;
+                }
                 let why = if others { OTHERS_TALK } else { "expired" };
                 self.asks[at].end(why, None);
             }

@@ -509,6 +509,31 @@ fn an_ask_not_heard_by_its_time_is_over() {
     assert_eq!(silent.steps(200), ["a: Dropped expired - 0"]);
 }
 
+/// No voice makes a sound of its words by its time: it couldn't be said. That is no moment that didn't come, which is waited for once
+/// more. One behind it, whose words nobody was asked for yet, had none.
+#[test]
+fn an_ask_no_voice_made_a_sound_of_is_told_as_that() {
+    let mut desk = Desk::default();
+    desk.ask(ask("a"), line("t-a")).unwrap();
+    desk.ask(waits("b"), line("t-b")).unwrap();
+    assert!(desk.sounding().unwrap().to_ask().is_some());
+    let mut over = Vec::new();
+    for now in [4 * S, 5 * S + 1] {
+        for told in desk.tell(now) {
+            if let Tell::Over(end) = told {
+                over.push((end.ask.id, end.outcome, end.why, end.heard));
+            }
+        }
+    }
+    assert_eq!(
+        over,
+        [
+            ("a".to_owned(), Went::Failed, Some("unavailable"), 0),
+            ("b".to_owned(), Went::Dropped, Some("expired"), 0)
+        ]
+    );
+}
+
 /// Nobody plays it: it is over, and the next begins.
 #[test]
 fn a_speaker_that_is_gone_ends_the_ask_and_not_the_desk() {

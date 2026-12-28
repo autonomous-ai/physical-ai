@@ -282,6 +282,12 @@ impl Talk {
         self.sound_on();
     }
 
+    /// A voice was asked for its first words, and nothing of their sound has come.
+    pub fn is_silent(&self) -> bool {
+        let asked = &self.parts[..self.asked.min(self.parts.len())];
+        !asked.is_empty() && self.way.sent == 0 && asked.iter().all(|part| part.samples == 0)
+    }
+
     /// Whoever brings its words is gone: what has come is said, and then it is over, not whole. Half a
     /// sentence isn't said. Whether there was more to come.
     pub fn no_more(&mut self) -> bool {

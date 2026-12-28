@@ -133,10 +133,14 @@ language), said once, as an answer to the line:
 | The same, and the lamp's account is signed out (`self.signed_out_since_us`, 0.343) | `pai-mind` | that it is, and that it has to be set up again in the app |
 | The service's limit | `pai-mind` | that it is reached, and when it ends if the service says so |
 | The model breaks off in its answer | `pai-mind` | the half sentence ends, then that it couldn't answer |
-| The words can't be made into sound | `pai-mind`, once `act/progress` says `failed` | one of those same lines, whose sound `pai-speak` keeps |
+| The words can't be made into sound | `pai-mind`, once `act/progress` says `failed` | one of those same lines, whose sound `pai-speak` keeps. What was looked up for them is told behind it, once the voice can |
 | The internet is back, after the lamp said it was away | `pai-mind` | that it is back, if somebody is in view and nobody said anything since |
 | No mind is there | `pai-act` ([act.md](act.md#with-no-mind)) | one of those lines, to who called it |
 | Words of self-harm, with any of these | the same two | the line with a place to turn, in place of all others |
+
+**An ask that no voice made a sound of by its time is `failed`, `unavailable`,** and not `expired`: that is the word for a moment that
+never came, after which the same is asked for again. Told so, a find was asked for six times in a minute in which the lamp's network was
+away, and whoever had asked heard nothing (29 December).
 
 **`pai-speak` keeps the sound of these lines** (`keep.rs`, `--kept DIR`), of the line with a place to turn, and of what set-up says
 with no Wi-Fi or as the lamp goes off (`pai_msgs::setup_lines`). It makes them itself, in the lamp's voice and language, while nothing is said: as it starts, and whenever a voice has just said
