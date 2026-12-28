@@ -8238,8 +8238,8 @@ fn a_kind_of_a_skill_is_turned_by_itself_and_told_when_it_is_off() {
         {"skill": "posture", "does": "Says how to sit easier.", "turned": "on", "by_itself": "Says how to sit easier.",
          "on": ["neck", "upper_arm"], "kinds": [
             {"kind": "leaning_in", "skill": "sit-back", "turned": "off"},
-            {"kind": "neck", "skill": "posture-alone", "turned": "on", "seen": "desk.posture.region"},
-            {"kind": "upper_arm", "skill": "posture-alone", "turned": "on", "seen": "desk.posture.region"}]}]}));
+            {"kind": "neck", "skill": "posture-alone", "turned": "on", "seen": "signals.desk.posture.region"},
+            {"kind": "upper_arm", "skill": "posture-alone", "turned": "on", "seen": "signals.desk.posture.region"}]}]}));
     let names: Vec<_> = (listed.turnable.iter())
         .map(|(name, _)| name.as_str())
         .collect();

@@ -28,7 +28,7 @@ pub struct Skill {
     pub does: String,
     /// Its steps by name, for one with several.
     pub steps: Vec<String>,
-    /// The fact that tells one of them is so, by its path in the world's `signals` (contract 0.520).
+    /// The fact that tells one of them is so, by its path in `world/state` (contract 0.520).
     pub seen: Vec<(String, String)>,
     /// An agent does it by its page, so `pai-tasks` starts it.
     pub page: bool,
@@ -38,14 +38,20 @@ pub struct Skill {
 }
 
 impl Skill {
-    /// The skill as it may be picked while `signals` are so: without the kinds that a fact tells of, where that fact doesn't.
+    /// The skill as it may be picked while the `world` is so: without the kinds that a fact tells of, where that fact doesn't.
     /// Asked which of its kinds is right, the model can't answer "none", and it named one that nobody had seen. None where
     /// no kind is left.
-    pub fn as_it_is(&self, signals: &serde_json::Value) -> Option<Self> {
+    pub fn as_it_is(&self, world: &serde_json::Value) -> Option<Self> {
+        // "very_stuffy" says that it is stuffy as well.
+        let says = |said: &str, kind: &str| {
+            let stronger = said.strip_suffix(kind).is_some_and(|by| by.ends_with('_'));
+            said == kind || stronger
+        };
         let so = |kind: &String| {
             let mut facts = self.seen.iter().filter(|(its, _)| its == kind);
             facts.all(|(_, path)| {
-                signals.pointer(&format!("/{}", path.replace('.', "/"))) == Some(&json!(kind))
+                let said = world.pointer(&format!("/{}", path.replace('.', "/")));
+                (said.and_then(|said| said.as_str())).is_some_and(|said| says(said, kind))
             })
         };
         let steps: Vec<String> = self.steps.iter().filter(|kind| so(kind)).cloned().collect();
@@ -464,7 +470,7 @@ mod tests {
     fn a_kind_is_offered_only_where_its_fact_is() {
         let listed = |on: &[&str]| {
             let kinds: Vec<_> = (["neck", "trunk"].iter())
-                .map(|kind| json!({"kind": kind, "skill": "posture-alone", "turned": "on", "seen": "desk.posture.region"}))
+                .map(|kind| json!({"kind": kind, "skill": "posture-alone", "turned": "on", "seen": "signals.desk.posture.region"}))
                 .chain([json!({"kind": "leaning_in", "skill": "sit-back", "turned": "on"})])
                 .collect();
             skills(
@@ -472,7 +478,10 @@ mod tests {
                 "on": on, "kinds": kinds}]}),
             )
         };
-        let of = |on: &[&str], signals| listed(on)[0].as_it_is(&signals).map(|skill| skill.steps);
+        let of = |on: &[&str], signals| {
+            let world = json!({"signals": signals});
+            listed(on)[0].as_it_is(&world).map(|skill| skill.steps)
+        };
         let all = ["leaning_in", "neck", "trunk"];
         let neck = json!({"desk": {"posture": {"region": "neck"}}});
         assert_eq!(of(&all, neck.clone()).unwrap(), ["leaning_in", "neck"]);
@@ -480,6 +489,55 @@ mod tests {
         assert_eq!(of(&all, json!(null)).unwrap(), ["leaning_in"]);
         assert_eq!(of(&["neck", "trunk"], neck).unwrap(), ["neck"]);
         assert_eq!(of(&["neck", "trunk"], json!({"desk": {}})), None);
+    }
+
+    /// By a whole message of the world, as `pai-world` writes it: dust lies beside `signals`, and looked for in them it was never
+    /// found, so the lamp said "stuffy" of it in 10 of 10 plays (28 Dec).
+    #[test]
+    fn dust_is_found_where_the_world_says_it() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let seen = |skill: &str| -> Vec<(String, String)> {
+            let file = std::fs::read_to_string(folder.join(skill).join("skill.toml")).unwrap();
+            let (_, seen) = file.split_once("\n[seen]\n").unwrap();
+            let lines = seen.lines().take_while(|line| line.contains(" = "));
+            let lines = lines.map(|line| line.split_once(" = ").unwrap());
+            lines
+                .map(|(kind, path)| (kind.to_owned(), path.trim_matches('"').to_owned()))
+                .collect()
+        };
+        let air = Skill {
+            steps: vec!["stuffy".into(), "dusty".into()],
+            seen: seen("stuffy-air"),
+            ..Skill::default()
+        };
+        let mut world: pai_msgs::WorldView = serde_json::from_value(json!({
+            "people_in_view": 1, "known_in_view": 0, "facing_lamp": 1, "someone_talking": false,
+            "talking_to": "unknown", "voices_recent": 0, "conversation_open": false,
+            "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
+            "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1
+        }))
+        .unwrap();
+        let (dusty, clean) = (pai_msgs::AirDust::Dusty, pai_msgs::AirDust::NotElevated);
+        for (feel, dust, kinds) in [
+            ("fine", dusty, &["dusty"][..]),
+            ("stuffy", clean, &["stuffy"]),
+            ("very_stuffy", clean, &["stuffy"]),
+            ("very_stuffy", dusty, &["stuffy", "dusty"]),
+            // Nobody is told of air that is neither, whatever made the thinking think of it.
+            ("fine", clean, &[]),
+            ("unknown", clean, &[]),
+        ] {
+            let said = json!({"feel": feel, "dust": dust});
+            world.air = Some(serde_json::from_value(said).unwrap());
+            let told = serde_json::to_value(&world).unwrap();
+            let steps = air.as_it_is(&told).map_or(Vec::new(), |skill| skill.steps);
+            assert_eq!(steps, kinds, "{feel} {dust:?}");
+        }
+        assert!(
+            seen("posture")
+                .iter()
+                .all(|(_, path)| path == "signals.desk.posture.region")
+        );
     }
 
     #[test]

@@ -3793,7 +3793,7 @@ impl Stream {
         let can_be = |skill: &crate::fits::Skill| facts.can_be(&skill.starts, did_s(skill));
         let offered: Vec<crate::fits::Skill> = (self.skills.0.iter())
             .filter(|&skill| can_be(skill))
-            .filter_map(|skill| skill.as_it_is(&view.world["signals"]))
+            .filter_map(|skill| skill.as_it_is(&view.world))
             .collect();
         if offered.is_empty() {
             return;
@@ -3924,7 +3924,7 @@ impl Stream {
         let asking = self.fitting.as_mut()?;
         if asking.picked.is_none() {
             let skills: Vec<_> = (self.skills.0.iter())
-                .filter_map(|skill| skill.as_it_is(&view.world["signals"]))
+                .filter_map(|skill| skill.as_it_is(&view.world))
                 .collect();
             let (picked, said) = match asking.fitting.taken(&self.picks, &skills) {
                 crate::fits::Fits::Waits => return None,

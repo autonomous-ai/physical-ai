@@ -201,10 +201,13 @@ a second question.
   "stand-up"`, `stretch = "stretch-break"`. So `DIR/off` says what it said before the join, and nothing is carried over.
 - **The skill's own name is all of them,** by voice (`skills/turn`) and in the app; it is off when each of them is. What it was
   before, without the others, is `stand-up-alone` there.
-- **A kind is offered only where its fact is** (`[seen]`): Posture's neck, back, shoulders and forearms by `desk.posture.region`,
+- **A kind is offered only where its fact is** (`[seen]`): Posture's neck, back, shoulders and forearms by
+  `signals.desk.posture.region` in `world/state`,
   which says the kind's name. Without that reading only leaning in is left, and with that off Posture isn't asked about. Stuffy air's
-  dust by `air.dust`; its stuffiness has none, as the world has a second word for the worst of it.
-- **The old folder gives way** where the new skill is on the lamp too, and stays where it isn't: nobody loses what they put on.
+  two by `air.feel` (`very_stuffy` says `stuffy` as well) and `air.dust`: with one off, the other isn't said in its place.
+- **The old folder gives way** where the new skill is on the lamp too, and stays where it isn't: nobody loses what they put on. One
+  that somebody made themselves under that name stays too, with its own switch, and the kind leaves the moment to it.
+- **A kind that comes with an update** to a skill that was off, and wasn't on the lamp before, begins off.
 
 A stop said before Posture was its own skill is carried to it once (the
 Reviewer-lead's P2 on #8377): until then "posture" and "slouch" were Sit

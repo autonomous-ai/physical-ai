@@ -906,7 +906,7 @@ pub struct SkillKindListed {
     /// [`Self::ALONE`]. Several kinds may be turned by one.
     pub skill: String,
     pub turned: crate::SkillTurn,
-    /// The fact that tells it is so: a path in the world's `signals` that says this kind's name then. Whoever picks a kind
+    /// The fact that tells it is so: a path in `world/state` that says this kind's name then. Whoever picks a kind
     /// leaves it out without that. Absent for one that no such fact tells.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<String>,
