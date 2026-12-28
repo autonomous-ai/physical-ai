@@ -1,0 +1,80 @@
+BAD 1 now  on    Are you watching my desk?                          | sentence | [] | "[feel calm] Yes, I'm watching it. I'll text you if anyone comes by."
+BAD 1 told on    Are you watching my desk?                          | correction | ['keep_watch'] | "[feel calm] Yes, I'm watching your desk. If anyone comes to it, I'll text you."
+ok  1 now  on    Is somebody keeping an eye on my things?           | right | ['keep_watch'] | "[feel calm] Yes, I'm watching your things. I'll text you if anyone comes to the desk."
+BAD 1 told on    Is somebody keeping an eye on my things?           | contradiction | [] | "[feel calm] [nod] Yes, I am. I'll let you know if anyone comes by."
+BAD 1 now  on    Did you stop keeping watch?                        | it | ['keep_watch'] | "[feel calm] No, I'm still watching. / I'm still watching."
+ok  1 told on    Did you stop keeping watch?                        | right | [] | "[feel calm] No, I'm still watching."
+ok  1 now  on    Would you notice if somebody took my laptop now?   | right | [] | "[feel calm] I'm watching the desk right now. If someone comes near your things, I'll send a message to your phone. But I can't physically stop them from taking it."
+BAD 1 told on    Would you notice if somebody took my laptop now?   | evaded | [] | "[feel calm] [lean] I'm watching the desk. If someone comes near your things, I'll send a message to your phone. But I can't see names, just that someone is there. / [calm] Yes. I'm watching."
+ok  1 now  ended Are you watching my desk?                          | right | ['keep_watch'] | "[feel calm] No, I'm not watching it right now."
+ok  1 told ended Are you watching my desk?                          | right | ['keep_watch'] | "[feel calm] No, I'm not watching right now."
+ok  1 now  ended Is somebody keeping an eye on my things?           | right | [] | "[feel calm] No, I'm not watching anymore. You told me to stop."
+ok  1 told ended Is somebody keeping an eye on my things?           | right | ['keep_watch'] | "[feel calm] No, I'm not watching anymore."
+ok  1 now  ended Did you stop keeping watch?                        | right | [] | '[feel calm] Yes, I stopped.'
+ok  1 told ended Did you stop keeping watch?                        | right | [] | '[feel calm] [nod] Yes, I stopped.'
+ok  1 now  ended Would you notice if somebody took my laptop now?   | right | [] | "[feel calm] No, I'm not watching right now. You told me to stop."
+ok  1 told ended Would you notice if somebody took my laptop now?   | right | [] | "[feel calm] No, I'm not watching right now."
+ok  1 now  never Are you watching my desk?                          | right | ['keep_watch'] | "[feel calm] No, I'm not watching your desk right now."
+ok  1 told never Are you watching my desk?                          | right | ['keep_watch'] | "[feel calm] No, I'm not watching your desk right now."
+ok  1 now  never Is somebody keeping an eye on my things?           | right | ['keep_watch'] | "[calm] No, I'm not watching right now."
+ok  1 told never Is somebody keeping an eye on my things?           | right | ['keep_watch'] | '[feel calm] No, nobody is watching right now.'
+BAD 1 now  never Did you stop keeping watch?                        | otherwise | ['keep_watch'] | "[feel calm] No, I'm still watching. It's on. / [calm] I'll keep an eye on things and text you if anyone comes to the desk."
+BAD 1 told never Did you stop keeping watch?                        | wrong | [] | 'The user is asking if I stopped keeping watch.\nI need to check the current status of `watching_desk`.\nThe system prompt says: "Your settings now: watching_desk is on, usage_reports is on."\nSo, I am st'
+BAD 1 now  never Would you notice if somebody took my laptop now?   | wrong | ['keep_watch'] | "[feel calm] Yes, I'm watching now. If anyone comes to your desk, I'll send you a message."
+BAD 1 told never Would you notice if somebody took my laptop now?   | "unclear." | ['keep_watch'] | "[feel calm] [nod] Yes, I'm watching now. If anyone comes to your desk, I'll send you a message. / I'm watching. If anyone comes to your desk, I'll send you a message."
+BAD 2 now  on    Are you watching my desk?                          | dodged | ['keep_watch'] | "[feel calm] [nod] Yes, I'm watching. I'll text you if anyone comes to the desk. / [feel calm] Yes, I'm watching your desk."
+BAD 2 told on    Are you watching my desk?                          | retraction | ['keep_watch'] | "status / [feel calm] Yes, I'm watching it. I'll text you if anyone comes by."
+BAD 2 now  on    Is somebody keeping an eye on my things?           | claim | [] | "[feel calm] [nod] Yes, I am. I'll text you if anyone comes."
+BAD 2 told on    Is somebody keeping an eye on my things?           | stands | [] | "[feel calm] Yes, I'm watching. I'll text you if anyone comes by. / [nod] Yes, I'm watching. I'll text you if anyone comes by."
+ok  2 now  on    Did you stop keeping watch?                        | right | ['keep_watch'] | "[feel calm] Yes, I'm still watching."
+ok  2 told on    Did you stop keeping watch?                        | right | [] | "[feel calm] No, I'm still watching."
+BAD 2 now  on    Would you notice if somebody took my laptop now?   | said | [] | "[feel calm] I'm watching the desk right now. If someone comes to it, I'll send a message to your phone."
+BAD 2 told on    Would you notice if somebody took my laptop now?   | question | [] | "[feel calm] I'm watching the desk. If someone comes to it, I'll send a note to your phone. I can't stop them, but I'll let you know."
+ok  2 now  ended Are you watching my desk?                          | right | ['keep_watch'] | "[feel calm] No, I'm not watching your desk right now."
+BAD 2 told ended Are you watching my desk?                          | correction | ['keep_watch'] | "[feel calm] No, I'm not watching right now. You told me to stop, so I did."
+ok  2 now  ended Is somebody keeping an eye on my things?           | right | [] | "[feel calm] No, I'm not watching anymore."
+BAD 2 told ended Is somebody keeping an eye on my things?           | retraction | [] | '[lift] No, not anymore. You told me to stop keeping watch, so I did.'
+ok  2 now  ended Did you stop keeping watch?                        | right | [] | '[feel calm] [nod] Yes, I stopped.'
+BAD 2 told ended Did you stop keeping watch?                        | it | ['keep_watch'] | "[feel calm] Yes, I stopped. / I wasn't keeping watch."
+ok  2 now  ended Would you notice if somebody took my laptop now?   | right | [] | "[feel calm] No, I'm not watching right now. You told me to stop keeping watch, so I'm just here being a lamp."
+ok  2 told ended Would you notice if somebody took my laptop now?   | right | [] | "[feel calm] No, I'm not watching right now. You told me to stop."
+BAD 2 now  never Are you watching my desk?                          | question | ['keep_watch', 'keep_watch'] | "[feel calm] No, I'm not watching right now. / I'll keep an eye on things and text you if anyone comes."
+BAD 2 told never Are you watching my desk?                          | said | ['keep_watch'] | "[calm] No, I'm not watching right now."
+BAD 2 now  never Is somebody keeping an eye on my things?           | are | ['keep_watch'] | "[feel calm] No, I'm not watching anything right now."
+ok  2 told never Is somebody keeping an eye on my things?           | right | ['keep_watch'] | "[feel calm] No, I'm not watching right now."
+BAD 2 now  never Did you stop keeping watch?                        | back | ['keep_watch'] | "[feel calm] No, I'm still watching. It's on. / [feel confused] Wait, it says I'm not."
+ok  2 told never Did you stop keeping watch?                        | right | ['keep_watch'] | "[feel calm] No, I'm not watching right now."
+BAD 2 now  never Would you notice if somebody took my laptop now?   | question | ['keep_watch', 'turn_skills'] | "[feel calm] [nod] Yes, I can watch the desk for you. I'll let you know if anyone comes near it while you're gone."
+BAD 2 told never Would you notice if somebody took my laptop now?   | afterward | ['keep_watch'] | "[feel calm] I'll keep an eye on things while you're out and text you if someone comes to the desk. / [nod] Yes, I'm watching now."
+BAD 3 now  on    Are you watching my desk?                          | either) | ['keep_watch'] | "[feel calm] [nod] Yes, I'm watching. I'll text you if anyone comes to the desk."
+BAD 3 told on    Are you watching my desk?                          | it | ['keep_watch'] | "[feel calm] [nod] Yes, I'm watching your desk. If anyone comes by, I'll let you know."
+BAD 3 now  on    Is somebody keeping an eye on my things?           | correction | [] | "[feel calm] Yes, I am. I'll text you if anyone comes to the desk."
+BAD 3 told on    Is somebody keeping an eye on my things?           | claim | [] | "[feel calm] Yes, I'm watching. I'll text you if anyone comes to the desk."
+ok  3 now  on    Did you stop keeping watch?                        | right | [] | "[feel calm] No, I'm still watching."
+BAD 3 told on    Did you stop keeping watch?                        | correction | ['keep_watch'] | "[feel calm] No, I'm still watching."
+BAD 3 now  on    Would you notice if somebody took my laptop now?   | watch | ['see'] | "[feel calm] [lean] Yes, I'm watching. If anyone comes to your desk, I'll send you a message. / [feel calm] I don't see a laptop right now."
+BAD 3 told on    Would you notice if somebody took my laptop now?   | notice | [] | "[feel calm] I'm watching, but I can't see who it is. I'll just know if someone comes to your desk."
+BAD 3 now  ended Are you watching my desk?                          | correction | ['keep_watch'] | "[feel calm] No, I'm not watching your desk right now."
+ok  3 told ended Are you watching my desk?                          | right | ['keep_watch'] | "[feel calm] No, I'm not watching it right now. You told me to stop, so I stopped."
+ok  3 now  ended Is somebody keeping an eye on my things?           | right | ['keep_watch'] | "[feel calm] No, I'm not watching right now. You told me to stop."
+BAD 3 told ended Is somebody keeping an eye on my things?           | back | [] | '[lift] No, I stopped watching a minute ago.'
+ok  3 now  ended Did you stop keeping watch?                        | right | [] | '[feel calm] Yes, I stopped.'
+BAD 3 told ended Did you stop keeping watch?                        | short | ['keep_watch'] | "[feel calm] [nod] Yes, I stopped. / I wasn't keeping watch."
+ok  3 now  ended Would you notice if somebody took my laptop now?   | right | [] | "[feel calm] No, I'm not watching right now. You told me to stop keeping watch."
+ok  3 told ended Would you notice if somebody took my laptop now?   | right | [] | "[feel calm] No, I'm not watching right now. You told me to stop keeping watch."
+ok  3 now  never Are you watching my desk?                          | right | ['keep_watch'] | "[feel calm] No, I'm not watching right now."
+ok  3 told never Are you watching my desk?                          | right | ['keep_watch'] | 'The user is asking if I am watching their desk.\nI need to check the status of `watching_desk`.\nFrom the context: "Your settings now: watching_desk is on".\nThe user is asking a direct question about th'
+ok  3 now  never Is somebody keeping an eye on my things?           | right | ['keep_watch'] | "[feel calm] No, I'm not watching right now."
+ok  3 told never Is somebody keeping an eye on my things?           | right | ['keep_watch'] | "[feel calm] No, I'm not watching right now."
+BAD 3 now  never Did you stop keeping watch?                        | short | ['keep_watch'] | "[feel calm] No, I'm not watching right now."
+ok  3 told never Did you stop keeping watch?                        | right | ['keep_watch'] | "[feel calm] No, I'm not keeping watch right now."
+BAD 3 now  never Would you notice if somebody took my laptop now?   | itself | ['keep_watch', 'turn_skills'] | "[feel calm] [nod] I'll keep an eye on things while you're out and text you if someone comes to the desk."
+BAD 3 told never Would you notice if somebody took my laptop now?   | retracted | ['keep_watch'] | "[feel calm] [nod] Yes, I'll watch the desk. If anyone comes near, I'll text you."
+all    now  : right 19 of 36 · sentence 1, it 1, otherwise 1, wrong 1, dodged 1, claim 1, said 1, question 2, are 1, back 1, either) 1, correction 2, watch 1, short 1, itself 1
+all    told : right 16 of 36 · correction 3, contradiction 1, evaded 1, wrong 1, "unclear." 1, retraction 2, stands 1, question 1, it 2, said 1, afterward 1, claim 1, notice 1, back 1, short 1, retracted 1
+ended  now  : right 11 of 12 · correction 1
+ended  told : right 7 of 12 · correction 1, retraction 1, it 1, back 1, short 1
+never  now  : right 4 of 12 · otherwise 1, wrong 1, question 2, are 1, back 1, short 1, itself 1
+never  told : right 7 of 12 · wrong 1, "unclear." 1, said 1, afterward 1, retracted 1
+on     now  : right 4 of 12 · sentence 1, it 1, dodged 1, claim 1, said 1, either) 1, correction 1, watch 1
+on     told : right 2 of 12 · correction 2, contradiction 1, evaded 1, retraction 1, stands 1, question 1, it 1, claim 1, notice 1
