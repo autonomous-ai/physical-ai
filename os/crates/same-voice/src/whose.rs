@@ -234,6 +234,16 @@ mod tests {
             let body = serde_json::json!({"of": format!("l-{count}")});
             let answer = hears.call_attached(&id, &body, Some(&sound), 0, Duration::from_secs(5));
             let answer: WhoseVoice = serde_json::from_value(answer.unwrap().0).unwrap();
+            let of = format!("l-{count}");
+            let alone = answer
+                .beside
+                .iter()
+                .any(|one| one.of == of && one.voices.is_empty());
+            assert_eq!(
+                alone,
+                answer.voice.is_some(),
+                "one voice alone is told as that"
+            );
             let changed = answer.changed.into_iter().map(|one| (one.of, one.voice));
             (answer.voice, changed.collect::<Vec<_>>())
         };

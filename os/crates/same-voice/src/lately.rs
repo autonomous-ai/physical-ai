@@ -30,7 +30,7 @@ const ROUND_TWO: f64 = 0.001_04;
 struct Heard {
     of: String,
     voice: Option<u64>,
-    beside: Vec<u64>,
+    beside: Option<Vec<u64>>,
     print: Vec<f32>,
     long: f64,
 }
@@ -40,7 +40,8 @@ struct Heard {
 pub struct Whose {
     pub voice: Option<u64>,
     pub changed: Vec<(String, Option<u64>)>,
-    /// Which other voices are likelier in something than not, too: of this one and of those before, where it isn't as it was told.
+    /// Which other voices are likelier in something than not, too, none if it is the one voice's alone: of this one and of those
+    /// before, where it isn't as it was told. Nothing is said of one that is nobody's.
     pub beside: Vec<(String, Vec<u64>)>,
 }
 
@@ -68,7 +69,7 @@ impl Lately {
         self.heard.push_back(Heard {
             of: of.to_owned(),
             voice: None,
-            beside: Vec::new(),
+            beside: None,
             print: print.into_iter().map(|x| x / long).collect(),
             long: f64::from(long),
         });
@@ -89,7 +90,8 @@ impl Lately {
                     whose.changed.push((heard.of.clone(), voice));
                 }
                 if heard.beside != beside {
-                    whose.beside.push((heard.of.clone(), beside.clone()));
+                    let told = beside.clone().map(|beside| (heard.of.clone(), beside));
+                    whose.beside.extend(told);
                     heard.beside = beside;
                 }
             }
@@ -97,21 +99,22 @@ impl Lately {
         whose
     }
 
-    /// The numbers of those of `voices` that are in the line `at`, too, which is of the voice `own`. None in one that is
-    /// nobody's.
-    fn beside(&self, at: usize, own: usize, voices: &[Voice], numbers: &[Option<u64>]) -> Vec<u64> {
-        if numbers[own].is_none() {
-            return Vec::new();
-        }
+    /// The numbers of those of `voices` that are in the line `at`, too, which is of the voice `own`. None if that has none.
+    fn beside(
+        &self,
+        at: usize,
+        own: usize,
+        voices: &[Voice],
+        numbers: &[Option<u64>],
+    ) -> Option<Vec<u64>> {
+        numbers[own]?;
         let heard = &self.heard[at];
         let alone = voices[own].without(&heard.print);
         let others = numbers.iter().zip(voices).enumerate();
         let others = others.filter(|(other, _)| *other != own);
         let known = others.filter_map(|(_, (number, voice))| number.map(|number| (number, voice)));
-        known
-            .filter(|(_, voice)| heard.is_of_both(&alone, voice))
-            .map(|(number, _)| number)
-            .collect()
+        let both = known.filter(|(_, voice)| heard.is_of_both(&alone, voice));
+        Some(both.map(|(number, _)| number).collect())
     }
 
     fn voice_of(&self, group: &[usize]) -> Voice {
@@ -323,13 +326,16 @@ mod tests {
         assert_eq!(two.beside, [("two".to_owned(), vec![102])]);
         // Said once, and none of the others is.
         let more = lately.hear("more", said(1, 7, 0.6), 300);
-        assert_eq!((more.voice, more.beside), (first, Vec::new()));
+        let more = (more.voice, more.beside);
+        assert_eq!(more, (first, vec![("more".to_owned(), Vec::new())]));
         // The same print and as long as one of a voice alone: somebody with a little of the other in the voice.
         let alone = known().hear("alone", both(6, 27.0), 200);
-        assert_eq!((alone.voice, alone.beside), (second, Vec::new()));
+        let alone = (alone.voice, alone.beside);
+        assert_eq!(alone, (second, vec![("alone".to_owned(), Vec::new())]));
         // However short its print is, somebody who is like nobody else is alone.
         let short = said(2, 6, 0.6).iter().map(|one| one * 0.7).collect();
-        assert_eq!(known().hear("short", short, 200).beside, []);
+        let short = known().hear("short", short, 200).beside;
+        assert_eq!(short, [("short".to_owned(), Vec::new())]);
     }
 
     /// Of a line that was told before, too: the second voice has its number only later.
@@ -340,11 +346,18 @@ mod tests {
             lately.hear(&line.to_string(), said(2, line, 0.6), 100 + line as u64);
         }
         let two = lately.hear("two", both(3, 17.0), 200);
-        assert_eq!((two.voice, two.beside), (Some(101), Vec::new()));
+        let two = (two.voice, two.beside);
+        assert_eq!(two, (Some(101), vec![("two".to_owned(), Vec::new())]));
         assert_eq!(lately.hear("a", said(1, 4, 0.6), 300).beside, []);
         let later = lately.hear("b", said(1, 5, 0.6), 400);
         assert_eq!(later.voice, Some(400));
-        assert_eq!(later.beside, [("two".to_owned(), vec![400])]);
+        let mut beside = later.beside;
+        beside.sort_unstable();
+        let alone = |of: &str| (of.to_owned(), Vec::new());
+        assert_eq!(
+            beside,
+            [alone("a"), alone("b"), ("two".to_owned(), vec![400])]
+        );
         lately.forget();
         assert_eq!(lately.hear("c", both(6, 17.0), 500), Whose::default());
     }
