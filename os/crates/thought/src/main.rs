@@ -1101,7 +1101,8 @@ fn run(args: Args) -> Result<(), String> {
         );
         let mut stream = Stream::new(Arc::clone(&model), opening)
             .marked(&run)
-            .showing(args.pictures);
+            .showing(args.pictures)
+            .fetching_larger();
         if let Some(picks) = &picks {
             stream = stream.picking_with(Arc::clone(picks));
         }
@@ -1575,6 +1576,9 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     fresh.frames.push(frame);
                 }
+                Some(pai_thought::glimpse::Given::Larger(of_us, jpeg)) if view.awake && eyes_open => {
+                    stream.larger(of_us, jpeg);
+                }
                 Some(pai_thought::glimpse::Given::NoPicture) => stream.no_picture(),
                 Some(pai_thought::glimpse::Given::Failed) if view.awake && eyes_open => stream.look_failed(now),
                 _ => {}
@@ -1815,8 +1819,11 @@ fn run(args: Args) -> Result<(), String> {
                 }
                 seen_said = std::time::Instant::now();
             }
-            if saw_now && eyes_open && stream.wants_picture(now) {
-                glimpses.ask();
+            match stream.wants_larger().filter(|_| eyes_open) {
+                // Before any newer picture: the eyes keep one frame, that of the last.
+                Some(of_us) => glimpses.ask_larger(of_us),
+                None if saw_now && eyes_open && stream.wants_picture(now) => glimpses.ask(),
+                None => {}
             }
             if alive_us.is_none_or(|at| now.saturating_sub(at) >= ALIVE_EVERY_US) {
                 let _ = out.alive();

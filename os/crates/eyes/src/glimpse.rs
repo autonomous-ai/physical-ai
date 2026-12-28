@@ -93,6 +93,16 @@ struct Newest {
     at_us: u64,
     /// The permission's hold it was read under.
     hold: u64,
+    /// The frame of the picture the thinking was given last, for its larger one.
+    kept: Option<Kept>,
+}
+
+/// A frame kept for the larger picture of it, asked for once a moment is sent (contract 0.535): only while the
+/// camera it came from is open under the same hold, for [`camera_glimpse::KEPT`], and for one picture.
+struct Kept {
+    jpeg: Vec<u8>,
+    at_us: u64,
+    hold: u64,
 }
 
 /// The newest frame, shared by the camera loop that keeps it and the thread
@@ -136,6 +146,7 @@ impl Shelf {
         newest.jpeg.extend_from_slice(jpeg);
         newest.at_us = at_us;
         newest.hold = hold;
+        newest.kept.take_if(|kept| kept.hold != hold);
     }
 
     /// What the body said of its joints at `at_unix_ms`, beside the frames.
@@ -175,6 +186,39 @@ impl Shelf {
         let fresh = camera_glimpse::FRESH.as_micros() as u64;
         (newest.at_us > 0 && now_us.saturating_sub(newest.at_us) <= fresh)
             .then(|| (newest.jpeg.clone(), newest.at_us))
+    }
+
+    /// Keeps the frame of the picture just made for the thinking, in place of the one before. Not when the
+    /// camera has shut or changed hands while it was made: with it shut there is no kept frame at all.
+    fn keep(&self, jpeg: Vec<u8>, at_us: u64, hold: Option<u64>) {
+        let mut newest = self.newest.lock().unwrap_or_else(PoisonError::into_inner);
+        let hold = hold.filter(|hold| newest.at_us > 0 && newest.hold == *hold);
+        newest.kept = hold.map(|hold| Kept { jpeg, at_us, hold });
+    }
+
+    /// The kept frame taken at `at_us`, given once, if the permission's hold now is still its own.
+    fn kept(&self, at_us: u64, now_us: u64, held: Option<u64>) -> Option<Vec<u8>> {
+        self.let_go_of_kept(now_us, held);
+        let mut newest = self.newest.lock().unwrap_or_else(PoisonError::into_inner);
+        (newest.kept.take_if(|kept| kept.at_us == at_us)).map(|kept| kept.jpeg)
+    }
+
+    /// Lets the kept frame go once its hold has ended or nobody would show it any more.
+    fn let_go_of_kept(&self, now_us: u64, held: Option<u64>) {
+        let most = camera_glimpse::KEPT.as_micros() as u64;
+        let mut newest = self.newest.lock().unwrap_or_else(PoisonError::into_inner);
+        (newest.kept)
+            .take_if(|kept| held != Some(kept.hold) || now_us.saturating_sub(kept.at_us) > most);
+    }
+
+    fn none_kept(&self) {
+        self.newest.lock().unwrap_or_else(PoisonError::into_inner).kept = None;
+    }
+
+    #[cfg(test)]
+    fn kept_bytes(&self) -> usize {
+        let newest = self.newest.lock().unwrap();
+        newest.kept.as_ref().map_or(0, |kept| kept.jpeg.capacity())
     }
 }
 
@@ -252,6 +296,7 @@ pub fn serve(
             told = Told::default();
             told_at = Instant::now();
         }
+        shelf.let_go_of_kept((shelf.now_us)(), held());
         let Some(call) = call else { continue };
         let began = Instant::now();
         let stream = is_the_stream(call.caller.unit.as_deref());
@@ -261,10 +306,15 @@ pub fn serve(
                 if !wished(ask, call.caller.unit.as_deref(), watches()) {
                     return Err(camera_glimpse::NONE.to_owned());
                 }
-                let now_us = (shelf.now_us)();
-                let (jpeg, at_us) = shelf
-                    .fresh(now_us, held())
-                    .ok_or_else(|| camera_glimpse::NONE.to_owned())?;
+                let (now_us, hold) = ((shelf.now_us)(), held());
+                let frame = match ask.of_us {
+                    Some(at_us) if stream => {
+                        (shelf.kept(at_us, now_us, hold)).map(|jpeg| (jpeg, at_us))
+                    }
+                    Some(_) => None,
+                    None => shelf.fresh(now_us, hold),
+                };
+                let (jpeg, at_us) = frame.ok_or_else(|| camera_glimpse::NONE.to_owned())?;
                 let now_unix_us = SystemTime::now()
                     .duration_since(SystemTime::UNIX_EPOCH)
                     .map_or(0, |since| since.as_micros() as u64);
@@ -281,13 +331,14 @@ pub fn serve(
                     });
                     picture.extend(jpeg);
                 }
-                if stream {
+                if stream && ask.of_us.is_none() {
                     let fresh = camera_glimpse::FRESH.as_micros() as u64;
                     said.changed_pct = before
                         .as_ref()
                         .filter(|(was_us, _)| at_us.saturating_sub(*was_us) <= fresh)
                         .map(|(_, was)| changed_pct(was, &now));
                     before = Some((at_us, now));
+                    shelf.keep(jpeg, at_us, hold);
                 }
                 Ok((said, picture))
             });
@@ -300,8 +351,12 @@ pub fn serve(
                 let _ = server.reply_attached(call, Ok(body), Some(picture.as_slice()));
             }
             Err(why) => {
-                // A shut camera takes the frame, and what is kept of its light goes with it.
+                // A shut camera takes the frame, and what is kept of its light goes with it. So does a taken
+                // back yes to being looked at.
                 before = None;
+                if stream || !watches() {
+                    shelf.none_kept();
+                }
                 told.none += 1;
                 let _ = server.reply(call, Err(why));
             }
@@ -429,6 +484,7 @@ mod tests {
                 let ask = GlimpseAsk {
                     longest: camera_glimpse::LONGEST,
                     larger: None,
+                    of_us: None,
                     they_asked,
                 };
                 assert!(wished(ask, Some(caller.unit), true));
@@ -606,6 +662,280 @@ mod tests {
         shelf.closed();
         assert!(shelf.fresh(now, held).is_none());
         assert!(shelf.newest.lock().unwrap().jpeg.capacity() == 0);
+    }
+
+    /// The eyes' answers as they go over the bus: a camera's shelf, the hold of its permission now (0 for
+    /// none), and one who asks.
+    struct Answering {
+        shelf: Shelf,
+        held: Arc<std::sync::atomic::AtomicU64>,
+        /// Whether they let the lamp look at them (1).
+        watched: Arc<std::sync::atomic::AtomicU64>,
+        client: pai_bus::service::Client,
+        asks: u32,
+    }
+
+    impl Answering {
+        /// The thinking asks.
+        fn start(name: &str) -> Self {
+            Self::by(name, STREAM, Shelf::default())
+        }
+
+        fn by(name: &str, who: pai_bus::Writer, shelf: Shelf) -> Self {
+            use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
+            let root = std::env::temp_dir().join(format!("glimpse-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            let bus = Bus::new(&root).unwrap().boot_id(Some("glimpse"));
+            let (service, ty) = (camera_glimpse::SERVICE, camera_glimpse::TYPE);
+            // As the kernel would name them on a lamp.
+            let caller = pai_bus::service::Caller {
+                uid: 0,
+                pid: 1,
+                unit: Some(who.unit.into()),
+            };
+            let mut server = Server::bind_private_for_test(
+                &bus,
+                service,
+                ty,
+                "eyes",
+                &[pai_bus::Writer::new(who.unit, "root")],
+                caller,
+            )
+            .unwrap();
+            let (held, watched) = (Arc::new(AtomicU64::new(7)), Arc::new(AtomicU64::new(1)));
+            let (serves, holds, watches) = (shelf.clone(), held.clone(), watched.clone());
+            std::thread::spawn(move || {
+                let held = || Some(holds.load(SeqCst)).filter(|hold| *hold > 0);
+                let watches = || watches.load(SeqCst) == 1;
+                serve(&mut server, &serves, &held, &watches);
+            });
+            let client =
+                pai_bus::service::Client::new_private(&bus, service, ty, "thought").unwrap();
+            Self {
+                shelf,
+                held,
+                watched,
+                client,
+                asks: 0,
+            }
+        }
+
+        fn hold(&self, hold: u64) {
+            self.held.store(hold, std::sync::atomic::Ordering::SeqCst);
+        }
+
+        /// What an ask is answered: the picture's own words and its JPEGs, or none.
+        #[allow(clippy::type_complexity)]
+        fn ask(&mut self, body: serde_json::Value) -> Option<(Glimpse, Vec<u8>, Option<Vec<u8>>)> {
+            self.asks += 1;
+            let (most, within) = (2 * camera_glimpse::MOST_BYTES, Duration::from_secs(5));
+            match (self.client).call_attached(
+                &format!("ask-{}", self.asks),
+                &body,
+                None,
+                most,
+                within,
+            ) {
+                Ok((said, attached)) => {
+                    let said: Glimpse = serde_json::from_value(said).unwrap();
+                    let (picture, larger) = said.pictures(attached.unwrap()).unwrap();
+                    Some((said, picture, larger))
+                }
+                Err(error) => {
+                    assert!(error.to_string().contains(camera_glimpse::NONE), "{error}");
+                    None
+                }
+            }
+        }
+    }
+
+    /// A camera's frame, 1280 by 960, that no other `seed` makes: slopes, edges and noise.
+    fn room(seed: u32) -> Vec<u8> {
+        static MADE: Mutex<std::collections::BTreeMap<u32, Vec<u8>>> = Mutex::new(std::collections::BTreeMap::new());
+        let mut made = MADE.lock().unwrap_or_else(PoisonError::into_inner);
+        made.entry(seed).or_insert_with(|| drawn(seed)).clone()
+    }
+
+    fn drawn(seed: u32) -> Vec<u8> {
+        let mut noise = seed;
+        let rgb: Vec<u8> = (0..960u32)
+            .flat_map(|y| (0..1280u32).map(move |x| (x, y)))
+            .flat_map(|(x, y)| {
+                noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let grain = (noise >> 29) as u8;
+                let edge = if (x / (37 + seed) + y / 53).is_multiple_of(2) {
+                    60
+                } else {
+                    0
+                };
+                [
+                    (x * 180 / 1280) as u8 + edge + grain,
+                    (y * 180 / 960) as u8 + edge + grain,
+                    ((x + y + seed * 40) % 180) as u8 + edge + grain,
+                ]
+            })
+            .collect();
+        let mut out = Vec::new();
+        jpeg_encoder::Encoder::new(&mut out, 90)
+            .encode(&rgb, 1280, 960, jpeg_encoder::ColorType::Rgb)
+            .unwrap();
+        out
+    }
+
+    /// The large picture made when it is asked for is, byte for byte, the one that came beside the small one:
+    /// of the same frame, though the camera has gone on since.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_large_picture_asked_for_later_is_the_same_to_the_byte() {
+        let mut eyes = Answering::start("same");
+        for seed in 1..=3 {
+            eyes.shelf.frame(&room(seed), pai_ipc::monotonic_us(), 7);
+            let both = eyes
+                .ask(serde_json::json!({"longest": 320, "larger": 800}))
+                .unwrap();
+            let (small, picture, none) = eyes.ask(serde_json::json!({"longest": 320})).unwrap();
+            assert_eq!((&picture, none), (&both.1, None));
+            // The camera's next frame, before the large one is asked for.
+            eyes.shelf
+                .frame(&room(seed + 100), pai_ipc::monotonic_us(), 7);
+            let ask = serde_json::json!({"longest": 800, "of_us": small.at_us});
+            let (large, picture, _) = eyes.ask(ask).unwrap();
+            assert!(
+                Some(&picture) == both.2.as_ref(),
+                "another picture, frame {seed}"
+            );
+            assert_eq!((large.width, large.height), (800, 600));
+            assert_eq!(large.at_us, small.at_us);
+            assert!(large.at_unix_ms.abs_diff(small.at_unix_ms) < 50);
+        }
+    }
+
+    impl Answering {
+        /// The thinking is given a small picture, and the ask for its large one is named: a frame is kept.
+        fn given(&mut self) -> serde_json::Value {
+            self.hold(7);
+            self.shelf.frame(&room(1), pai_ipc::monotonic_us(), 7);
+            let (small, ..) = self.ask(serde_json::json!({"longest": 320})).unwrap();
+            assert!(self.shelf.kept_bytes() > 0, "nothing kept");
+            // The camera goes on.
+            self.shelf.frame(&room(2), pai_ipc::monotonic_us(), 7);
+            serde_json::json!({"longest": 800, "of_us": small.at_us})
+        }
+    }
+
+    /// The camera's permission ends with a frame kept for its large picture: it is gone, and nothing is made of it
+    /// afterwards, also when the permission comes back.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_kept_frame_goes_with_the_cameras_permission() {
+        let mut eyes = Answering::start("hold");
+        type Ends = (&'static str, fn(&Answering));
+        let ends: [Ends; 6] = [
+            // Taken back, with no turn of the camera's loop since.
+            ("taken back", |eyes| eyes.hold(0)),
+            ("another hold", |eyes| eyes.hold(8)),
+            ("another hold's frame", |eyes| {
+                eyes.hold(8);
+                eyes.shelf.frame(b"frame", pai_ipc::monotonic_us(), 8);
+            }),
+            ("the loop heard it", |eyes| eyes.shelf.alive(None)),
+            ("camera shut", |eyes| eyes.shelf.closed()),
+            ("asked not to look", |eyes| {
+                eyes.watched.store(0, std::sync::atomic::Ordering::SeqCst);
+            }),
+        ];
+        for (how, end) in ends {
+            let large = eyes.given();
+            assert!(eyes.ask(large).is_some(), "{how}: kept until then");
+            let large = eyes.given();
+            end(&eyes);
+            assert!(eyes.ask(large.clone()).is_none(), "{how}: a picture of it");
+            assert_eq!(eyes.shelf.kept_bytes(), 0, "{how}: still in memory");
+            // Back with everything as it was, and a new frame: not the old one.
+            eyes.watched.store(1, std::sync::atomic::Ordering::SeqCst);
+            eyes.hold(7);
+            eyes.shelf.frame(&room(3), pai_ipc::monotonic_us(), 7);
+            assert!(eyes.ask(large).is_none(), "{how}: back with the permission");
+        }
+    }
+
+    /// With the camera shut there is no kept frame at all, not one, whenever it shuts.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn with_the_camera_shut_no_frame_is_kept() {
+        let mut eyes = Answering::start("shut");
+        eyes.given();
+        // At once, with nobody asking.
+        eyes.shelf.closed();
+        assert_eq!(eyes.shelf.kept_bytes(), 0);
+        // Asked while it is shut: none, and none kept.
+        assert!(eyes.ask(serde_json::json!({"longest": 320})).is_none());
+        assert_eq!(eyes.shelf.kept_bytes(), 0);
+        // It shuts while the small picture is being made.
+        let now = pai_ipc::monotonic_us();
+        eyes.shelf.frame(b"frame", now, 7);
+        let (jpeg, at_us) = eyes.shelf.fresh(now, Some(7)).unwrap();
+        eyes.shelf.closed();
+        eyes.shelf.keep(jpeg.clone(), at_us, Some(7));
+        assert_eq!(eyes.shelf.kept_bytes(), 0);
+        // And has opened again under another hold by then.
+        eyes.shelf.frame(b"frame", now, 8);
+        eyes.shelf.keep(jpeg.clone(), at_us, Some(7));
+        assert_eq!(eyes.shelf.kept_bytes(), 0);
+        // Opened under another hold with one kept: gone at once, before anybody asks or looks.
+        let shelf = Shelf::default();
+        shelf.frame(b"frame", now, 7);
+        shelf.keep(jpeg, now, Some(7));
+        assert!(shelf.kept_bytes() > 0);
+        shelf.frame(b"frame", now, 8);
+        assert_eq!(shelf.kept_bytes(), 0);
+    }
+
+    /// The kept frame is for one picture, and goes when nobody would show it any more, asked for or not.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_kept_frame_is_given_once_and_only_while_a_moment_would_show_it() {
+        use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
+        let mut eyes = Answering::start("once");
+        let large = eyes.given();
+        assert!(eyes.ask(large.clone()).is_some());
+        assert_eq!(eyes.shelf.kept_bytes(), 0);
+        assert!(eyes.ask(large).is_none());
+
+        let clock = Arc::new(AtomicU64::new(5_000_000));
+        let reads = Arc::clone(&clock);
+        let shelf = Shelf::on(move || reads.load(SeqCst));
+        let mut eyes = Answering::by("kept", STREAM, shelf);
+        eyes.shelf.frame(&room(1), 0, 7);
+        assert!(eyes.ask(serde_json::json!({"longest": 320})).is_some());
+        assert!(eyes.shelf.kept_bytes() > 0);
+        clock.fetch_add(camera_glimpse::KEPT.as_micros() as u64 + 1, SeqCst);
+        let began = Instant::now();
+        while eyes.shelf.kept_bytes() > 0 {
+            assert!(began.elapsed() < Duration::from_secs(5), "still kept");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// Nobody but the thinking has a frame kept for them, nor is given the one kept for it.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_frame_is_kept_for_the_thinking_alone() {
+        for (n, who) in camera_glimpse::CALLERS.iter().enumerate() {
+            if *who == STREAM {
+                continue;
+            }
+            let mut eyes = Answering::by(&format!("o{n}"), *who, Shelf::default());
+            let now = pai_ipc::monotonic_us();
+            eyes.shelf.frame(&room(1), now, 7);
+            assert!(eyes.ask(serde_json::json!({"longest": 320})).is_some());
+            assert_eq!(eyes.shelf.kept_bytes(), 0, "{}", who.unit);
+            eyes.shelf.keep(room(1), now, Some(7));
+            let ask = serde_json::json!({"longest": 800, "of_us": now});
+            assert!(eyes.ask(ask).is_none(), "{}", who.unit);
+            // Refused, it takes nothing from the thinking either.
+            assert!(eyes.shelf.kept_bytes() > 0, "{}", who.unit);
+        }
     }
 
     #[test]

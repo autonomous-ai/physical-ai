@@ -338,8 +338,9 @@ its own and never stops a moment saying "Nothing new". A picture is never journa
 from:** `camera/glimpse`, a private call `pai-eyes` answers and `pai-thought.service` alone may
 ask (`pai_msgs::camera_glimpse`, #12667; the JPEG goes to the stream alone as a sealed
 attachment, on no topic). `glimpse.rs` asks it for a small picture, 320 pixels on its longest side
-(`glimpse::LONGEST`; at 512 a first benchmark read a scene no better), and in the same call for the same frame larger,
-800 pixels (`glimpse::NEWEST`), which only the newest picture of a moment goes as: the model is asked in it where a
+(`glimpse::LONGEST`; at 512 a first benchmark read a scene no better). Only the newest picture of a moment goes larger,
+800 pixels (`glimpse::NEWEST`), of the same frame, and it is made then alone (contract [0.535](contract/0.535.md)): a moment that is due
+asks for it (`Stream::wants_larger`) and waits, at most the `glimpse::WAIT` = 0.5 s of one call, then goes with the small one: the model is asked in it where a
 thing is (`find.rs`), and at 320 it missed two times in three. A picture keeps the time it was taken, and every age told is counted from there. It asks on a thread of its own, one
 call at a time and a third of a second apart (`AT_MOST_EVERY`), so the step loop never waits on
 the camera: while awake the loop asks when `Stream::wants_picture` says so (always, unless
@@ -356,7 +357,7 @@ leaving the lamp at once, not one ask later (blue's privacy read on #12668). A s
 picture that fails is journaled by its status, `type` and `code` alone (`without_words`). Once a
 minute the journal says how many steps began and how many carried a picture
 (`Stream::take_seen_counts`), counts only, so a lamp's read can tell that pictures go. The
-journal says once a minute how many were asked and given, never a picture. **If the route
+journal says once a minute how many were asked and given, and how many larger ones a moment had, never a picture. **If the route
 refuses a step that carried a picture** (a 4xx), the step goes again at once without it, its
 moment kept, the journal says `images refused (N so far)`, and pictures rest for
 `PICTURES_PAUSE` = 10 min before they are tried again (the PM's 15:35 on #12464). A refusal of

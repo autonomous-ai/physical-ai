@@ -34,6 +34,9 @@ const SAID_EVERY: Duration = Duration::from_secs(60);
 pub enum Given {
     /// A picture, with all the eyes say of it: when it was taken, not when it came.
     Picture(Frame),
+    /// The larger one ([`NEWEST`]) of the picture taken at that time, as a moment is about to show it, or none
+    /// when it couldn't be had: then the moment shows the small one.
+    Larger(u64, Option<Vec<u8>>),
     /// The camera has none: shut, muted, or its frame stale. The stream sees nothing now.
     NoPicture,
     /// No answer, or one the stream may not show: asked again when due.
@@ -45,6 +48,9 @@ impl std::fmt::Debug for Given {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Picture(frame) => write!(f, "Picture({} bytes)", frame.jpeg.len()),
+            Self::Larger(at_us, jpeg) => {
+                write!(f, "Larger({at_us}, {:?} bytes)", jpeg.as_ref().map(Vec::len))
+            }
             Self::NoPicture => f.write_str("NoPicture"),
             Self::Failed => f.write_str("Failed"),
         }
@@ -53,7 +59,8 @@ impl std::fmt::Debug for Given {
 
 /// The asking side, held by the step loop.
 pub struct Glimpses {
-    want: SyncSender<()>,
+    /// The newest picture, or the larger one of the picture taken then.
+    want: SyncSender<Option<u64>>,
     given: Receiver<Given>,
     in_flight: bool,
     /// The answer on its way is let go when it comes ([`Self::forget`]).
@@ -67,7 +74,7 @@ impl Glimpses {
         Self::start_with(move |calls| {
             let mut client: Option<Client> = None;
             let mut n = 0u64;
-            calls.serve(|| {
+            calls.serve(|of_us| {
                 if client.is_none() {
                     client = Bus::new(&root)
                         .and_then(|bus| {
@@ -75,20 +82,31 @@ impl Glimpses {
                         })
                         .ok();
                 }
+                let failed = of_us.map_or(Given::Failed, |at_us| Given::Larger(at_us, None));
                 let Some(open) = client.as_mut() else {
-                    return Given::Failed;
+                    return failed;
                 };
                 n += 1;
-                // One frame in both sizes, so what the eyes measured on it is true of the one shown.
-                let ask = json!({"longest": LONGEST, "larger": NEWEST});
-                match open.call_attached(&format!("glimpse-{n}"), &ask, None, 2 * MOST_BYTES, WAIT)
-                {
-                    Ok((answer, attached)) => given_of(&answer, attached),
+                // The larger one is of the same frame, so what the eyes measured on it is true of the one shown.
+                let ask = match of_us {
+                    None => json!({ "longest": LONGEST }),
+                    Some(at_us) => json!({"longest": NEWEST, "of_us": at_us}),
+                };
+                match open.call_attached(&format!("glimpse-{n}"), &ask, None, MOST_BYTES, WAIT) {
+                    Ok((answer, attached)) => match (given_of(&answer, attached), of_us) {
+                        (Given::Picture(frame), Some(at_us)) => {
+                            let of_it = frame.at_us == at_us;
+                            Given::Larger(at_us, of_it.then_some(frame.jpeg))
+                        }
+                        (_, Some(_)) => failed,
+                        (given, None) => given,
+                    },
+                    // Also for a larger one: the camera has shut since, or they asked not to be looked at.
                     Err(error) if error.to_string().contains(NONE) => Given::NoPicture,
                     Err(_) => {
                         // Opened afresh at the next ask.
                         client = None;
-                        Given::Failed
+                        failed
                     }
                 }
             });
@@ -119,9 +137,17 @@ impl Glimpses {
         if self.in_flight || self.asked.is_some_and(|at| at.elapsed() < AT_MOST_EVERY) {
             return;
         }
-        if self.want.try_send(()).is_ok() {
+        if self.want.try_send(None).is_ok() {
             self.in_flight = true;
             self.asked = Some(Instant::now());
+        }
+    }
+
+    /// Asks for the larger one of the picture taken at `at_us`, unless a call is on its way: asked again at the
+    /// loop's next look. A moment waits for it, so it needn't be a third of a second after the last.
+    pub fn ask_larger(&mut self, at_us: u64) {
+        if !self.in_flight && self.want.try_send(Some(at_us)).is_ok() {
+            self.in_flight = true;
         }
     }
 
@@ -213,27 +239,29 @@ impl Permit {
 
 /// The thread's side: each want, and where its answer goes.
 pub struct Calls {
-    wanted: Receiver<()>,
+    wanted: Receiver<Option<u64>>,
     give: SyncSender<Given>,
 }
 
 impl Calls {
-    /// Answers each want with `one` until the loop is gone, and says the counts once a minute.
-    pub fn serve(self, mut one: impl FnMut() -> Given) {
-        let (mut asked, mut given) = (0u64, 0u64);
+    /// Answers each want with `one` (the larger one's time, or none for the newest picture) until the loop is
+    /// gone, and says the counts once a minute.
+    pub fn serve(self, mut one: impl FnMut(Option<u64>) -> Given) {
+        let (mut asked, mut given, mut larger) = (0u64, 0u64, 0u64);
         let mut said = Instant::now();
-        while self.wanted.recv().is_ok() {
-            let answer = one();
-            asked += 1;
+        while let Ok(of_us) = self.wanted.recv() {
+            let answer = one(of_us);
+            asked += u64::from(of_us.is_none());
             given += u64::from(matches!(answer, Given::Picture(_)));
+            larger += u64::from(matches!(answer, Given::Larger(_, Some(_))));
             if self.give.send(answer).is_err() {
                 return;
             }
             if said.elapsed() >= SAID_EVERY {
                 eprintln!(
-                    "pai-thought: camera/glimpse: {asked} asked, {given} given in the last minute"
+                    "pai-thought: camera/glimpse: {asked} asked, {given} given in the last minute, and {larger} larger ones for a moment"
                 );
-                (asked, given) = (0, 0);
+                (asked, given, larger) = (0, 0, 0);
                 said = Instant::now();
             }
         }
