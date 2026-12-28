@@ -3417,12 +3417,14 @@ dependencies = [
  "pai-msgs",
  "pai-thought",
  "pai-turn-end",
+ "prost",
  "rusqlite",
  "rustix",
  "serde",
  "serde_json",
  "sha2",
  "tokenizers",
+ "tract-onnx",
  "unicode-normalization",
 ]
 

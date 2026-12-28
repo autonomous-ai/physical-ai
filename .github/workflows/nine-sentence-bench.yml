@@ -55,6 +55,21 @@ jobs:
             "$RUNNER_TEMP/ort/onnxruntime-linux-aarch64-1.30.0/lib/libonnxruntime.so.1.30.0" \
             "$RUNNER_TEMP/month/events.jsonl" "$RUNNER_TEMP/month/questions.jsonl" \
             os/crates/memory/tests/fixtures/paraphrase-recall.json | tee "$RUNNER_TEMP/out/memory188.txt"
+      - name: The small file made by the lamp's own code, twice, and the 188 questions with it
+        run: |
+          set -o pipefail
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/target-branch"
+          for n in 1 2; do
+            mkdir -p "$RUNNER_TEMP/made-$n"
+            cp "$RUNNER_TEMP/base-model/tokenizer.json" "$RUNNER_TEMP/made-$n/"
+            (cd os && cargo +1.96.0 run --release --locked -q -p pai-memory --example minilm_rewrite -- "$RUNNER_TEMP/base-model/model.onnx" "$RUNNER_TEMP/made-$n/model.onnx") | tee -a "$RUNNER_TEMP/out/made.txt"
+          done
+          sha256sum "$RUNNER_TEMP"/made-*/model.onnx | tee -a "$RUNNER_TEMP/out/made.txt"
+          python3 .github/bench/memory188.py "$RUNNER_TEMP/pai-memory-base" "$RUNNER_TEMP/pai-memory-branch" \
+            "$RUNNER_TEMP/base-model" "$RUNNER_TEMP/made-1" \
+            "$RUNNER_TEMP/ort/onnxruntime-linux-aarch64-1.30.0/lib/libonnxruntime.so.1.30.0" \
+            "$RUNNER_TEMP/month/events.jsonl" "$RUNNER_TEMP/month/questions.jsonl" \
+            os/crates/memory/tests/fixtures/paraphrase-recall.json | tee "$RUNNER_TEMP/out/made188.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -47,6 +47,9 @@ tokenizers = { version = "=0.23.2", default-features = false, features = ["fancy
 workspace = true
 
 [dev-dependencies]
+# examples/minilm_rewrite.rs (a measurement).
+tract-onnx = { version = "=0.23.8", default-features = false }
+prost = "=0.14.4"
 pai-bus = { path = "../bus", features = ["test-seam"] }
 # A test's eyes on the bus (`pai_ipc::eyes_who::fake_known_eyes`, #10152).
 pai-ipc = { path = "../ipc", features = ["test-seam"] }
