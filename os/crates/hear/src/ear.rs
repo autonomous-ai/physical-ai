@@ -831,8 +831,8 @@ impl Ear {
                     }
                     let voice = whose.voice;
                     if of == Of::Line {
-                        // Like nobody's, it is told as before.
-                        if voice.is_some() {
+                        // Like nobody's, it is told as before. By a short word it may have been taken for somebody: that was a guess.
+                        if voice.is_some() || self.said_by.iter().any(|said| said.line == line) {
                             self.known_better(VoiceOf { of: line, voice });
                         }
                     } else if self.lines.open() == Some(line.as_str()) {

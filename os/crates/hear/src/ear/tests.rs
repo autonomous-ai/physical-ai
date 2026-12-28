@@ -1375,6 +1375,51 @@ fn a_computer_that_is_gone_opens_nothing() {
     assert_eq!(room.over().opened, Some(OpenedBy::Person));
 }
 
+/// By a short word somebody was taken for a voice that is known. They speak on, and by all of it they are like nobody's: then the line has
+/// no number, and not the guess from before.
+#[test]
+fn a_guess_by_a_short_word_goes_when_more_of_it_is_like_nobodys() {
+    let mut room = Room::new("whose-short");
+    let bus = Bus::new(&room.root).unwrap();
+    let caller = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some("pai-hear.service".into()),
+    };
+    let allowed = &[Writer::new("pai-hear.service", "root")];
+    let (service, of) = (WhoseVoice::SERVICE, WhoseVoice::TYPE);
+    let knows = Server::bind_private_for_test(&bus, service, of, "test", allowed, caller);
+    let mut knows = knows.unwrap();
+    let (asks, asked) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        while let Ok(request) = knows.recv(Duration::from_millis(20)) {
+            let Some(mut request) = request else { continue };
+            let short =
+                request.attachment(1 << 20).unwrap().unwrap().len() / 2 < WhoseVoice::LEAST_SAMPLES;
+            let answer = if short {
+                serde_json::json!({"voice": 77})
+            } else {
+                serde_json::json!({})
+            };
+            knows.reply(request, Ok(answer)).unwrap();
+            if asks.send(short).is_err() {
+                return;
+            }
+        }
+    });
+    room.clock = Some(monotonic_us());
+    room.senses(true);
+    room.hears(700, true);
+    room.hears(300, false);
+    assert_eq!(asked.recv_timeout(Duration::from_secs(5)), Ok(true));
+    thread::sleep(Duration::from_millis(200));
+    room.hears(2_000, true);
+    assert_eq!(asked.recv_timeout(Duration::from_secs(5)), Ok(false));
+    thread::sleep(Duration::from_millis(200));
+    room.hears(2_000, false);
+    assert_eq!(room.over().sound.unwrap().voice, None);
+}
+
 /// Whose voice said a line is asked once, of its own start, and goes with its words. Not of a line too short to tell, nor
 /// of one the lamp itself sounded in.
 #[test]
