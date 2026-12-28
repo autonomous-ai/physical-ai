@@ -1756,6 +1756,9 @@ struct Summarising {
     call: Call,
 }
 
+/// What the skill question was last asked with: the facts that count for it, and the news it had heard of.
+type Asked = Option<(String, std::collections::BTreeSet<String>)>;
+
 /// The stream's state between polls.
 pub struct Stream {
     model: Arc<dyn Model>,
@@ -1847,9 +1850,9 @@ pub struct Stream {
     /// record may not have, the newest forget it knows of, and its rows there.
     fitting: Option<Asking>,
     /// The facts it was last asked with, and how many times it was asked.
-    fitted: (String, u64),
+    fitted: (Asked, u64),
     /// Those facts, and the skills picked while nothing else was so: each has one turn in a moment.
-    had: (String, Vec<String>),
+    had: (Asked, Vec<String>),
     /// When the last of each question beside the steps was asked: whether a skill fits, and what somebody waits for.
     fits_asked_us: Option<u64>,
     once_asked_us: Option<u64>,
@@ -2070,8 +2073,8 @@ impl Stream {
             skills_run: String::new(),
             asked_skill: std::collections::HashMap::new(),
             fitting: None,
-            fitted: (String::new(), 0),
-            had: (String::new(), Vec::new()),
+            fitted: (None, 0),
+            had: (None, Vec::new()),
             fits_asked_us: None,
             once_asked_us: None,
             waiting: None,
@@ -2446,7 +2449,7 @@ impl Stream {
         self.attended.clear();
         self.finding = None;
         self.let_fitting_go("fresh_start");
-        self.fitted.0.clear();
+        self.fitted.0 = None;
         self.had.1.clear();
         self.waiting = None;
         self.waited.0.clear();
@@ -3654,7 +3657,8 @@ impl Stream {
     /// sit and for how long they were seen at work, measured anew with each look: which work it is
     /// counts. That somebody is speaking or has paused is none: the line is, once it is whole. Told as one, it was
     /// asked anew 23 times a minute while people talked, and four in five were let go before a word had come
-    /// (the test lamp, 27 Dec). Nor is the lamp's own glow over the person's light, as they haven't touched it.
+    /// (the test lamp, 27 Dec). Nor is the lamp's own glow over the person's light, as they haven't touched it, nor whether it can make
+    /// out sounds just now: that came and went with the room, no skill begins by it, and it ended 1,311 questions in a day (28 Dec).
     /// Dark or light before its eyes counts from the next whole minute on, since a film turns it
     /// every few seconds. With nobody there each minute counts while a light burns for nobody, and once
     /// it is out time alone changes nothing.
@@ -3710,10 +3714,8 @@ impl Stream {
             ..view.now.clone()
         };
         format!(
-            "{people:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
+            "{people:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
             self.met.1,
-            // Why it can't make out sounds; for how long is no change.
-            view.now.listening.and_then(|now| now.cannot),
             self.looked_up,
             nobody.then_some(now_us),
             view.due,
@@ -3799,18 +3801,40 @@ impl Stream {
     }
 
     /// What has happened to the lamp since the page of the day, as one that changes with each of them.
-    fn each_news(&self) -> String {
-        // An act is the lamp's own, whichever part asked for it: a skill's light, a glow while it is spoken to.
-        let news = |past: &&Happening| past.is_news() && !matches!(past.what, What::Act(_));
+    fn each_news(&self) -> std::collections::BTreeSet<String> {
+        // An act is the lamp's own, whichever part asked for it: a skill's light, a glow while it is spoken to. So is
+        // a line, whoever gave it the words.
+        let own = |past: &Happening| matches!(past.what, What::Act(_) | What::Said(_));
+        let news = |past: &&Happening| past.is_news() && !own(past) && !self.not_judged_yet(past);
         let each = self.past.iter().filter(news).map(|past| {
             // `pai-call`'s word on a line is news too.
             let (to_lamp, who) = match &past.what {
                 What::Heard(heard) => (heard.to_lamp, self.addressed_to(&heard.line)),
                 _ => (None, None),
             };
-            format!("{}{} {to_lamp:?}\n", who.unwrap_or_default(), past.at_us)
+            format!("{}{} {to_lamp:?}", who.unwrap_or_default(), past.at_us)
         });
-        each.collect()
+        // What no step has taken yet is told by now ([`Self::just_now`]), and is the same news once one has.
+        let waiting = self
+            .waiting_news()
+            .map(|(at_us, _)| format!("{at_us} {:?}", None::<bool>));
+        each.chain(waiting).collect()
+    }
+
+    /// What has happened and no step has taken yet, each with when it came. Not what is told to one step alone, as that they
+    /// are talking or have paused: it never comes on the list, and among people there are 47 of those a minute (Builder 3 on
+    /// #13038, 28 Dec).
+    fn waiting_news(&self) -> impl Iterator<Item = &(u64, String)> {
+        self.events
+            .iter()
+            .filter(|(_, what)| !self.once.contains(what))
+    }
+
+    /// Whether it is a line of which nobody has said yet whom it was for. The skill question is asked of it once that is
+    /// known: asked before, it was asked again a second later, for each sentence in a room full of people.
+    fn not_judged_yet(&self, past: &Happening) -> bool {
+        matches!(&past.what, What::Heard(heard)
+            if heard.to_lamp.is_none() && self.addressed_to(&heard.line).is_none())
     }
 
     /// What happened since the last step, for a question beside the steps, and what the last such question, asked at
@@ -3828,6 +3852,8 @@ impl Stream {
         // A line just said is in nothing else it is told.
         let mut happened = self.happened(since, now_us, ANSWERS_NOW, &[]);
         happened.extend(self.not_said_yet());
+        // Nor is what no step has taken yet.
+        happened.extend(self.waiting_news().cloned());
         happened.sort_by_key(|(at_us, _)| *at_us);
         let mut text = String::new();
         if !happened.is_empty() {
@@ -3896,7 +3922,7 @@ impl Stream {
         let facts = format!(
             "{}{}{ids:?}{doing:?}{music:?}{:?}",
             self.changed(view, now_us),
-            self.each_news(),
+            Vec::from_iter(self.each_news()).join("\n"),
             // What its eyes show may be what they wait for, with nothing else changed.
             self.last_seeing.as_ref().map(|seen| &seen.what),
         );
@@ -4024,12 +4050,18 @@ impl Stream {
             return;
         }
         let moment = self.changed(view, now_us);
-        let fits = moment.clone() + &self.each_news();
-        if fits == self.fitted.0 {
+        let news = self.each_news();
+        // An entry that leaves the list, for its room or with the page of the day, is no news.
+        let knew = |of: &Asked| {
+            of.as_ref()
+                .is_some_and(|(at, heard)| *at == moment && news.is_subset(heard))
+        };
+        if knew(&self.fitted.0) {
             return;
         }
-        if fits != self.had.0 {
-            self.had = (fits.clone(), Vec::new());
+        // By the same: else a skill just picked had a second turn in its moment, as an entry left the list.
+        if !knew(&self.had.0) {
+            self.had = (Some((moment.clone(), news.clone())), Vec::new());
         }
         // One whose maker's own numbers aren't met isn't asked about: that was said already.
         let own: std::collections::BTreeMap<String, (u64, bool)> = (self.skills.0.iter())
@@ -4076,7 +4108,7 @@ impl Stream {
         text.push_str(&self.facts(view, now_us, &view.asked));
         text.push_str(&self.just_now(now_us, self.fits_asked_us));
         self.fits_asked_us = Some(now_us);
-        self.fitted = (fits, self.fitted.1 + 1);
+        self.fitted = (Some((moment.clone(), news)), self.fitted.1 + 1);
         let (skills, page) = &self.skills;
         let runs = |skill: &crate::fits::Skill| own.get(&skill.name).is_some_and(|(_, runs)| *runs);
         let last = |skill: &crate::fits::Skill| {
@@ -4152,7 +4184,10 @@ impl Stream {
         let forgot_us = view.forgot_us();
         let about = self.given(&self.fit_id(n), "skills", view, now_us, &ask);
         let events = (self.past.iter()).filter(|past| matches!(past.what, What::World(_)));
-        let events = events.map(|past| past.at_us).collect();
+        let events = events
+            .map(|past| past.at_us)
+            .chain(self.waiting_news().map(|(at_us, _)| *at_us))
+            .collect();
         self.fitting = Some(Asking {
             events,
             seen,
@@ -4175,14 +4210,19 @@ impl Stream {
         let Some(asking) = &self.fitting else {
             return;
         };
-        let happened = |past: &Happening| match past.what {
-            What::Heard(_) => past.came_us > asking.asked_us,
-            // It is on the list only once a step has taken it, with the time it happened at.
-            What::World(_) => !asking.events.contains(&past.at_us),
-            _ => false,
-        };
-        if self.past.iter().any(happened) || self.changed(view, asking.asked_us) != asking.moment {
-            self.let_fitting_go("moment_over");
+        let over = self.past.iter().find_map(|past| match past.what {
+            What::Heard(_) if past.came_us > asking.asked_us && !self.not_judged_yet(past) => {
+                Some("over_somebody_spoke")
+            }
+            // Told while it waited for a step, it is on the list with the same time.
+            What::World(_) if !asking.events.contains(&past.at_us) => Some("over_it_happened"),
+            _ => None,
+        });
+        let waits = |(at_us, _): &(u64, String)| !asking.events.contains(at_us);
+        let over = over.or_else(|| self.waiting_news().any(waits).then_some("over_it_happened"));
+        let changed = || self.changed(view, asking.asked_us) != asking.moment;
+        if let Some(why) = over.or_else(|| changed().then_some("over_facts_changed")) {
+            self.let_fitting_go(why);
         }
     }
 
@@ -4226,8 +4266,11 @@ impl Stream {
                 };
             }
         }
-        // What somebody is saying may take it back ([`Self::fit_passed`]), so it begins once that is read.
-        if line_under_way(&view.world) {
+        // What somebody is saying may take it back ([`Self::fit_passed`]), so it begins once that is read, and once it
+        // is known whom it was for.
+        let asked_us = self.fitting.as_ref()?.asked_us;
+        let unread = |past: &Happening| past.came_us > asked_us && self.not_judged_yet(past);
+        if line_under_way(&view.world) || self.past.iter().any(unread) {
             return None;
         }
         let mut asking = self.fitting.take()?;
@@ -4308,7 +4351,7 @@ impl Stream {
         // somebody has gone nothing else changes, and that one was never asked about again.
         self.had.1.push(fit.skill.name.clone());
         if self.another_due(view, now_us) {
-            self.fitted.0.clear();
+            self.fitted.0 = None;
         }
         Some(Out::Fits(Box::new(fit)))
     }
