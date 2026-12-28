@@ -22,24 +22,28 @@ def plays(path):
     with read_stream(packed(path / "cases.jsonl")) as stream:
         for i, raw in enumerate(stream, 1):
             case = json.loads(raw)
-            events = case["events"]
-            first, text, decisions = {}, set(), set()
-            for e in events:
-                b = e.get("b") or {}
-                if e["t"] == "hearing/line" and b.get("line"):
-                    line = b["line"]
-                    first[line] = min(first.get(line, e["at"]), e["at"])
-                    if b.get("words"):
-                        text.add(line)
-                if e["t"] == "mind/decision" and (b.get("said") or b.get("acts")):
-                    decisions.add(b.get("cause_id"))
-            for j, s in enumerate(case["said"], 1):
-                words = re.sub(r"\[\[.*?\]\]", " ", s.get("words") or "")
-                called = bool(re.match(r"\W*hey,? lamp\b", words, re.I))
-                start, end = s["from"], s["to"]
-                ids = {line for line, t in first.items() if start - 300 < t < end + 6000}
-                yield (i, j), called, ids, ids & decisions, ids & text, start, max(
-                    (e["at"] for e in events), default=end)
+            yield from case_plays(case, i)
+
+
+def case_plays(case, i):
+    events = case["events"]
+    first, text, decisions = {}, set(), set()
+    for e in events:
+        b = e.get("b") or {}
+        if e["t"] == "hearing/line" and b.get("line"):
+            line = b["line"]
+            first[line] = min(first.get(line, e["at"]), e["at"])
+            if b.get("words"):
+                text.add(line)
+        if e["t"] == "mind/decision" and (b.get("said") or b.get("acts")):
+            decisions.add(b.get("cause_id"))
+    for j, s in enumerate(case["said"], 1):
+        words = re.sub(r"\[\[.*?\]\]", " ", s.get("words") or "")
+        called = bool(re.match(r"\W*hey,? lamp\b", words, re.I))
+        start, end = s["from"], s["to"]
+        ids = {line for line, t in first.items() if start - 300 < t < end + 6000}
+        yield (i, j), called, ids, ids & decisions, ids & text, start, max(
+            (e["at"] for e in events), default=end)
 
 
 def audit(path, ordinal):
