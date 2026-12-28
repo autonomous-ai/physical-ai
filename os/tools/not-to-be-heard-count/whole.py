@@ -205,9 +205,16 @@ def door(count):
 
 
 def free_port():
-    with socket.socket() as one:
-        one.bind(("127.0.0.1", 0))
-        return one.getsockname()[1]
+    """A port that is free, and the one behind it too: the lamp listens on both."""
+    while True:
+        with socket.socket() as one, socket.socket() as behind:
+            one.bind(("127.0.0.1", 0))
+            port = one.getsockname()[1]
+            try:
+                behind.bind(("127.0.0.1", port + 1))
+            except (OSError, OverflowError):
+                continue
+            return port
 
 
 def before_the_yes(row):
