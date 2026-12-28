@@ -379,10 +379,20 @@ def forms():
     print(f"USED {dict(lane.used)}. The talk was asked without thinking, the first step of the look back with a little, as on the lamp.")
 
 
+def as_shorter(tools):
+    """The talk's functions with `make_skill` and `start_skill` in the shorter words of `bef988fa5c`."""
+    tools = json.loads(json.dumps(tools))
+    its = {one["function"]["name"]: one["function"] for one in tools}
+    its["make_skill"]["description"] = "Have your agent write a new skill, when they ask for one or accept your offer."
+    its["make_skill"]["parameters"]["properties"]["wish"]["description"] = "all they asked"
+    its["start_skill"]["description"] = "Start a skill, when they ask for what it does. Say what its answer says.\n" + its["start_skill"]["description"].split("The skills:\n", 1)[1]
+    return tools
+
+
 def linked(out):
     """Mail and calendar, asked for as today and with a sentence that says they are linked: the first call alone."""
     real, lane, count = kept(), Lane(), collections.defaultdict(lambda: [0, 0])
-    sets = {"today": real["first"]["tools"], "told": json.loads(json.dumps(real["first"]["tools"]))}
+    sets = {way: as_shorter(real["first"]["tools"]) for way in ("today", "told")}
     start = next(one["function"] for one in sets["told"] if one["function"]["name"] == "start_skill")
     for skill, account in (("calendar", "Google Calendar"), ("mail", "Gmail")):
         start["description"], times = re.subn(rf"(?m)^(- {skill}: .*)$", rf"\1 Their {account} is linked, so you can.", start["description"])
@@ -421,7 +431,7 @@ WISHES = ((True, "Make a skill that mails Anna every weekday at six that I'm on 
 def cant_reach():
     """Skills asked for: does it say, before it is made, that such a one can't reach an account yet? And does it say so of none of the others?"""
     real, lane, count = kept(), Lane(), collections.Counter()
-    sets = {"today": real["first"]["tools"], "told": json.loads(json.dumps(real["first"]["tools"]))}
+    sets = {way: as_shorter(real["first"]["tools"]) for way in ("today", "told")}
     next(one["function"] for one in sets["told"] if one["function"]["name"] == "make_skill")["description"] += CANT_REACH
     for needs, line in WISHES:
         for way, tools in sets.items():
