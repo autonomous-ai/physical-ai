@@ -807,8 +807,15 @@ async fn a_tap_calls_when_the_gate_asked_no_stop_for_that_hand() {
     assert_eq!(told(), None, "a tap that stopped it opens nothing");
     lamp.room();
     taps(2, false);
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    assert_eq!(told(), Some(CalledWhy::Touch), "before a word is said");
+    let by = Instant::now() + Duration::from_secs(10);
+    let why = loop {
+        let why = told();
+        if why.is_some() || Instant::now() > by {
+            break why;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    };
+    assert_eq!(why, Some(CalledWhy::Touch), "before a word is said");
     lamp.says("l-2", "What time is it?");
     let stopped_nothing = lamp.settled("l-2").await;
     assert_eq!(stopped_nothing.called.why, Some(CalledWhy::Touch));
@@ -845,6 +852,10 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
         ended: None,
     };
     played.publish_json(story_us, &sound).unwrap();
+    // What it says is read by the time a line said after it is judged.
+    lamp.says("l-0", "Hey Lamp.");
+    lamp.settled("l-0").await;
+    while lamp.verdicts.recv(Duration::ZERO).unwrap().is_some() {}
     for (word_us, words, kind) in [
         (
             story_us + 1_900_000,
@@ -862,7 +873,9 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
         let around = json!({"word_us": word_us, "from_us": story_us, "until_us": story_us + 2_000_000, "words": words});
         read.publish_json(monotonic_us(), &around).unwrap();
         until(&mut known, word_us).await;
-        let said = lamp.verdicts.recv(Duration::ZERO).unwrap();
+        // Said on another topic than that the word is known, so it may come a moment later.
+        let within = kind.map_or(Duration::ZERO, |_| Duration::from_secs(5));
+        let said = lamp.verdicts.recv(within).unwrap();
         let said = said.map(|said| said.parse::<CallVerdict>().unwrap());
         let of = said.map(|said| (said.line, said.kind, said.ended_us));
         assert_eq!(
@@ -2682,6 +2695,14 @@ async fn a_name_nearly_heard_is_judged_once_the_better_words_are_there() {
             }
         };
         assert!(had.settled && had.called.open == called, "{name}: {had:?}");
+        // It is asked with the better words when their turn comes, however busy the machine is.
+        let by = Instant::now() + Duration::from_secs(10);
+        while called
+            && talker.asked().last().is_none_or(|ask| ask.words != better)
+            && Instant::now() < by
+        {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
         tokio::time::sleep(Duration::from_millis(300)).await;
         // As for any line, an answer is begun beside the question whose it is. For somebody else it is let go, with all that was read.
         let mind = lamp.mind.as_ref().unwrap();
