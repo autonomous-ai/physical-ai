@@ -7354,7 +7354,7 @@ def scene_made_afternoon(messages, report, args, requests):
             continue
         its_id, answer = its.payload["line"], case["answer"].rstrip(".")
         whole = next((m for m in lines if m.payload["line"] == its_id and m.payload.get("final")), None)
-        told = [m for m in spoken if m.at_us > its.at_us and answer in m.payload["text"]]
+        told = [m for m in spoken if m.at_us > its.at_us and re.search(rf"\b{re.escape(answer)}\b", m.payload["text"])]
         answers.update(m.n for m in told)
         if len(told) != 1:
             wrong.append(f"answered {len(told)} times" if told else "never answered")

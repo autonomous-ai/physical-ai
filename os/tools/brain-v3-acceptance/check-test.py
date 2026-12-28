@@ -4142,8 +4142,8 @@ def made_unnamed_test():
 
 def made_afternoon_test():
     """Two calls, one with somebody talking on behind it, a line for nobody, and a face with a new number."""
-    cases = [{"how": "alone", "call": "Hey Lamp, what do bees make?", "answer": "Honey."},
-             {"how": "among", "call": "Hey Lamp, what is seven times eight?", "answer": "Fifty six.", "talks_on_s": 14, "told_apart": False},
+    cases = [{"how": "alone", "call": "Hey Lamp, how many legs has a spider?", "answer": "Eight."},
+             {"how": "among", "call": "Hey Lamp, what is nine times nine?", "answer": "Eighty one.", "talks_on_s": 14, "told_apart": False},
              {"how": "beside", "asides": 1}, {"how": "same face", "again": ["guest1-1"]}]
 
     def run(first=12.0, second=(33.0,), cut=True, more=None, came=None, turned=True, asks=4):
@@ -4152,14 +4152,14 @@ def made_afternoon_test():
             r.add(float(n), "humans/faces/tracked", {"faces": [{"id": "guest1-1" if turned and n >= 45 else "guest1-0"}]}, source="eyes")
         r.add(10.0, "hearing/line", {"line": "l0", "final": True, "words": cases[0]["call"], "start_us": int(8 * S)})
         if first:
-            r.add(first, "voice/line", {"text": "Honey.", "by": "lamp"})
+            r.add(first, "voice/line", {"text": "Eight.", "by": "lamp"})
         whole = cases[1]["call"]
         r.add(26.0, "hearing/line", {"line": "l1", "final": False, "words": whole + " and then", "start_us": int(24 * S)})
         r.add(32.0, "hearing/line", {"line": "l1", "final": True, "words": whole if cut else whole + " and then the shelf", "start_us": int(24 * S)})
         r.add(27.0, "voice/state", {"state": "thinking"})
         for at in second:
             r.add(at - 1, "voice/state", {"state": "speaking"})
-            r.add(at, "voice/line", {"text": "Fifty six.", "by": "lamp"})
+            r.add(at, "voice/line", {"text": "Eighty one.", "by": "lamp"})
             r.add(at + 0.1, "voice/state", {"state": "resting"})
         for at, ref in ((6.0, "guest1-0"), (came, "guest1-1")):
             if at:
