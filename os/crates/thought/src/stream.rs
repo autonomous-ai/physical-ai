@@ -62,7 +62,7 @@ pub const MOST_KEPT: usize = 4 * MOST_PER_MOMENT;
 /// How old a picture may be and still be shown: a moment shows the model only what is there now
 /// (the PM's 23:49 on #12464, point 5). Past it the camera has stopped, and the stream sees
 /// nothing. With the newest one current, those up to this long before it are shown with it.
-pub const PICTURE_KEEPS: Duration = Duration::from_secs(3);
+pub const PICTURE_KEEPS: Duration = pai_msgs::camera_glimpse::KEPT;
 /// With someone there and no words heard or said for this long, the moment says so.
 pub const QUIET_TOLD_AFTER: Duration = Duration::from_secs(10);
 
@@ -1072,6 +1072,16 @@ pub struct Frame {
     pub pose: Option<pai_msgs::head_settle::Pose>,
 }
 
+/// The larger one of a moment's newest picture, asked for as the moment is due.
+struct Larger {
+    /// When the picture was taken.
+    of_us: u64,
+    /// Since when the moment waits, whichever picture is its newest by now.
+    since_us: u64,
+    /// It came, or couldn't be had.
+    answered: bool,
+}
+
 impl Frame {
     /// The picture as a `data:` URL, for an `image_url` part.
     pub fn data_url(&self) -> String {
@@ -1893,6 +1903,10 @@ pub struct Stream {
     recent: std::collections::VecDeque<Frame>,
     /// When its newest try to look got no answer; none once a picture came, or the camera said it has none.
     look_failed_us: Option<u64>,
+    /// Whether who polls it fetches the larger one of a moment's newest picture ([`Self::wants_larger`]).
+    fetches_larger: bool,
+    /// The larger one a moment that is due waits for.
+    larger: Option<Larger>,
     /// How many a moment shows when something moves or someone speaks.
     pictures: usize,
     /// Until when the stream asks without pictures, the route having refused one.
@@ -2048,6 +2062,8 @@ impl Stream {
             once_missed: false,
             taken: crate::taken::Taken::default(),
             recent: std::collections::VecDeque::new(),
+            fetches_larger: false,
+            larger: None,
             look_failed_us: None,
             words_us: None,
             spoke_us: None,
@@ -2509,6 +2525,57 @@ impl Stream {
     pub fn showing(mut self, pictures: usize) -> Self {
         self.pictures = pictures.clamp(1, PICTURES_MOST);
         self
+    }
+
+    /// Who polls it fetches the larger one of a moment's newest picture as [`Self::wants_larger`] names it, so the
+    /// larger ones that no moment shows are never made (contract 0.535).
+    pub fn fetching_larger(mut self) -> Self {
+        self.fetches_larger = true;
+        self
+    }
+
+    /// When the picture was taken whose larger one a moment waits for: to ask for before any newer picture.
+    pub fn wants_larger(&self) -> Option<u64> {
+        (self.larger.as_ref())
+            .filter(|larger| !larger.answered)
+            .map(|larger| larger.of_us)
+    }
+
+    /// The larger one of the picture taken at `of_us`, or none when it couldn't be had: the moment goes with the
+    /// small one then.
+    pub fn larger(&mut self, of_us: u64, jpeg: Option<Vec<u8>>) {
+        if let Some(larger) = (self.larger.as_mut()).filter(|larger| larger.of_us == of_us) {
+            larger.answered = true;
+        }
+        if let Some(frame) = (self.recent.back_mut()).filter(|frame| frame.at_us == of_us) {
+            frame.large = jpeg.filter(|jpeg| !jpeg.is_empty() && jpeg.len() <= FRAME_MOST_BYTES);
+        }
+    }
+
+    /// Whether a moment that is due waits a little: until the larger one of its newest picture is here, for
+    /// [`crate::glimpse::WAIT`] in all, the most one call takes. A picture it wouldn't show is not waited for.
+    fn waits_for_larger(&mut self, view: &View, now_us: u64) -> bool {
+        let rest = (self.pictures_off_until_us).is_some_and(|until| now_us < until);
+        let keeps = PICTURE_KEEPS.as_micros() as u64;
+        let of_us = (self.recent.back())
+            .filter(|_| self.fetches_larger && !rest && view.now.eyes_shut.is_none())
+            .filter(|frame| frame.large.is_none() && now_us.saturating_sub(frame.at_us) <= keeps)
+            .map(|frame| frame.at_us);
+        let Some(of_us) = of_us else {
+            return false;
+        };
+        let since_us = self
+            .larger
+            .as_ref()
+            .map_or(now_us, |larger| larger.since_us);
+        let answered =
+            (self.larger.as_ref()).is_some_and(|larger| larger.of_us == of_us && larger.answered);
+        self.larger = Some(Larger {
+            of_us,
+            since_us,
+            answered,
+        });
+        !answered && now_us.saturating_sub(since_us) < crate::glimpse::WAIT.as_micros() as u64
     }
 
     /// Whether to ask the camera for a picture now: always while awake, unless pictures rest.
@@ -4980,10 +5047,19 @@ impl Stream {
         self.summarise(changed, &mut out);
         if self.running.is_none() {
             let due = self.due_us.is_none_or(|due| now_us >= due);
-            if changed || self.pending {
-                self.begin(Cause::Change, view, now_us);
-            } else if due && !self.awaits_a_start(view) && !self.rests(view, now_us) {
-                self.begin(Cause::Clock, view, now_us);
+            let cause = if changed || self.pending {
+                Some(Cause::Change)
+            } else {
+                (due && !self.awaits_a_start(view) && !self.rests(view, now_us))
+                    .then_some(Cause::Clock)
+            };
+            match cause {
+                Some(_) if self.waits_for_larger(view, now_us) => self.pending |= changed,
+                Some(cause) => {
+                    self.larger = None;
+                    self.begin(cause, view, now_us);
+                }
+                None => self.larger = None,
             }
         }
         out

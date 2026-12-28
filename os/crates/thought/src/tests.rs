@@ -5816,6 +5816,176 @@ async fn the_newest_picture_alone_goes_large() {
     assert!(!has(&words, b"the second, large"));
 }
 
+/// The larger picture fetched as the moment is due (contract 0.535): what the model is sent is the same, to the byte,
+/// as when every picture brought its larger one along, and none is asked for but the one that is sent.
+#[tokio::test]
+async fn a_moment_fetches_the_larger_one_of_its_newest_picture_and_sends_the_same() {
+    let frame = |at_us: u64, large: bool| Frame {
+        at_us,
+        jpeg: format!("small-{at_us}").into_bytes(),
+        changed_pct: Some(100),
+        large: large.then(|| format!("large-{at_us}").into_bytes()),
+        pose: None,
+    };
+    let with = |frames: Vec<Frame>| Fresh {
+        frames,
+        ..Fresh::default()
+    };
+    let sent = async |model: &Scripted| {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        (model.asked().iter())
+            .map(|asked| serde_json::to_string(&asked.messages).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let models: [_; 2] =
+        std::array::from_fn(|_| Scripted::new((0..2).map(|_| Turn::says(&[RECORD])).collect()));
+    let mut brought = Stream::new(models[0].clone(), "opening".into());
+    let mut fetched = Stream::new(models[1].clone(), "opening".into()).fetching_larger();
+    let mut asked = Vec::new();
+    for (moment, now_us) in [1_400_000, 3_000_000].into_iter().enumerate() {
+        let taken = [now_us - 400_000, now_us - 100_000];
+        brought.poll(
+            now_us,
+            &awake(),
+            with(taken.map(|at| frame(at, true)).to_vec()),
+        );
+        // Due, it waits: nothing is sent before the larger one is here, however often it is looked at.
+        fetched.poll(
+            now_us - 60_000,
+            &awake(),
+            with(taken.map(|at| frame(at, false)).to_vec()),
+        );
+        fetched.poll(now_us - 30_000, &awake(), Fresh::default());
+        assert_eq!(sent(&models[1]).await.len(), moment, "sent without it");
+        let of_us = fetched.wants_larger().expect("the larger one is asked for");
+        asked.push(of_us);
+        fetched.larger(of_us, Some(format!("large-{of_us}").into_bytes()));
+        assert_eq!(fetched.wants_larger(), None, "asked for twice");
+        fetched.poll(now_us, &awake(), Fresh::default());
+        let (one, other) = (sent(&models[0]).await, sent(&models[1]).await);
+        assert_eq!(one.len(), moment + 1);
+        assert!(one[moment].contains(&crate::stream::base64(format!("large-{of_us}").as_bytes())));
+        assert_eq!(one, other, "another moment");
+        // The step's answer is taken before the next.
+        brought.poll(now_us + 100_000, &View::default(), Fresh::default());
+        fetched.poll(now_us + 100_000, &View::default(), Fresh::default());
+    }
+    assert_eq!(asked, [1_300_000, 2_900_000]);
+}
+
+/// A moment never hangs on a larger picture: it goes with the small one when there is none to be had, or when it takes
+/// longer than one call may, though newer pictures come meanwhile. With no picture left, it goes without.
+#[tokio::test]
+async fn a_moment_goes_with_the_small_picture_when_the_larger_one_is_not_to_be_had() {
+    let small = |at_us: u64| Fresh {
+        frames: vec![Frame {
+            at_us,
+            jpeg: format!("small-{at_us}").into_bytes(),
+            changed_pct: Some(0),
+            large: None,
+            pose: None,
+        }],
+        ..Fresh::default()
+    };
+    let stream = || {
+        let model = Scripted::new(vec![Turn::says(&[RECORD])]);
+        let stream = Stream::new(model.clone(), "opening".into()).fetching_larger();
+        (model, stream)
+    };
+    let sent = async |model: &Scripted| {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        (model.asked().first()).map(|asked| serde_json::to_string(&asked.messages).unwrap())
+    };
+    let shows = |words: &str, at_us: u64| {
+        words.contains(&crate::stream::base64(format!("small-{at_us}").as_bytes()))
+    };
+    let wait = crate::glimpse::WAIT.as_micros() as u64;
+
+    let (model, mut none) = stream();
+    none.poll(1_000_000, &awake(), small(900_000));
+    none.larger(900_000, None);
+    none.poll(1_050_000, &awake(), Fresh::default());
+    assert!(shows(&sent(&model).await.unwrap(), 900_000));
+
+    let (model, mut late) = stream();
+    late.poll(1_000_000, &awake(), small(900_000));
+    late.poll(1_300_000, &awake(), small(1_250_000));
+    assert_eq!(late.wants_larger(), Some(1_250_000), "the newest by now");
+    late.poll(1_000_000 + wait - 1, &awake(), Fresh::default());
+    assert_eq!(sent(&model).await, None);
+    late.poll(1_000_000 + wait, &awake(), Fresh::default());
+    assert!(shows(&sent(&model).await.unwrap(), 1_250_000));
+
+    let (model, mut shut) = stream();
+    shut.poll(1_000_000, &awake(), small(900_000));
+    shut.no_picture();
+    shut.poll(1_050_000, &awake(), Fresh::default());
+    assert!(!shows(&sent(&model).await.unwrap(), 900_000));
+    assert_eq!(shut.wants_larger(), None);
+}
+
+/// What happens begins its moment at once still, though that waits for its larger picture: also in the pause after a step
+/// that failed, when none begins by the clock.
+#[tokio::test]
+async fn what_happened_begins_its_moment_at_once_after_the_wait_for_its_larger_picture() {
+    let failed = Turn {
+        end: End::Failed,
+        ..Turn::says(&[])
+    };
+    let model = Scripted::new(vec![failed, Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into()).fetching_larger();
+    for now_us in [1_000_000, 1_020_000, 1_040_000] {
+        stream.poll(now_us, &awake(), Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(model.asked().len(), 1, "no pause after the failed step");
+    let picture = Frame {
+        at_us: 1_050_000,
+        jpeg: b"small".to_vec(),
+        changed_pct: Some(0),
+        large: None,
+        pose: None,
+    };
+    let touched = Fresh {
+        events: vec!["touched on the head".into()],
+        frames: vec![picture],
+        ..Fresh::default()
+    };
+    stream.poll(1_060_000, &awake(), touched);
+    let of_us = stream.wants_larger().expect("a moment waits");
+    stream.larger(of_us, Some(b"large".to_vec()));
+    stream.poll(1_080_000, &awake(), Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let asked = model.asked();
+    let words = serde_json::to_string(&asked.get(1).expect("no moment").messages).unwrap();
+    assert!(words.contains("touched on the head"), "{words}");
+    assert!(words.contains(&crate::stream::base64(b"large")));
+}
+
+/// sim-2's hard case: a larger picture that isn't to be had, with the camera fine, leaves the moment its small ones.
+/// Only a shut camera, or a yes taken back, takes them too.
+#[test]
+fn a_refused_larger_picture_is_no_shut_camera() {
+    use crate::glimpse::{Given, answered};
+    use pai_msgs::camera_glimpse::{GONE, NONE};
+    let refused = |why: &str| Err(std::io::Error::other(why.to_owned()));
+    let picture = |at_us: u64| {
+        let said = json!({"width": 800, "height": 600, "at_us": at_us, "at_unix_ms": 2});
+        Ok((said, Some(b"large".to_vec())))
+    };
+    assert_eq!(answered(refused(GONE), Some(7)), Given::Larger(7, None));
+    let late = std::io::ErrorKind::TimedOut.into();
+    assert_eq!(answered(Err(late), Some(7)), Given::Larger(7, None));
+    assert_eq!(answered(picture(8), Some(7)), Given::Larger(7, None));
+    assert_eq!(
+        answered(picture(7), Some(7)),
+        Given::Larger(7, Some(b"large".to_vec()))
+    );
+    assert_eq!(answered(refused(NONE), Some(7)), Given::NoPicture);
+    assert_eq!(answered(refused(NONE), None), Given::NoPicture);
+    assert_eq!(answered(refused("busy"), None), Given::Failed);
+}
+
 /// The size asked is one `camera/glimpse` takes: within its bounds, below its default.
 #[test]
 fn the_picture_is_asked_small() {
@@ -5907,7 +6077,7 @@ fn glimpses_are_asked_one_at_a_time_off_the_loop() {
     ]));
     let served = std::sync::Arc::clone(&answers);
     let mut glimpses = Glimpses::start_with(move |calls| {
-        calls.serve(|| served.lock().unwrap().pop().unwrap_or(Given::Failed));
+        calls.serve(|_| served.lock().unwrap().pop().unwrap_or(Given::Failed));
     });
     let take = |glimpses: &mut Glimpses| {
         let began = Instant::now();
@@ -5941,7 +6111,7 @@ fn a_picture_on_its_way_at_a_forget_is_let_go() {
     use crate::glimpse::{AT_MOST_EVERY, Given, Glimpses};
     let (give, given) = std::sync::mpsc::channel::<Given>();
     let mut glimpses = Glimpses::start_with(move |calls| {
-        calls.serve(|| given.recv().unwrap_or(Given::Failed));
+        calls.serve(|_| given.recv().unwrap_or(Given::Failed));
     });
     let picture = |mark: u8| picture_of(&[mark]);
     let within = |glimpses: &mut Glimpses| {
@@ -6163,6 +6333,31 @@ fn the_cameras_permission_holds_only_while_the_gate_says_open() {
         permit.said(&open, &clock, at);
         permit.said(&word(shut.clone()), &clock, at);
         assert!(!permit.open(at), "{shut}");
+    }
+    // Shut and open again between two looks of the loop, both words read in one: what was seen before still goes, once.
+    use crate::glimpse::Look;
+    let (seeing, lets_go) = (
+        Look {
+            open: true,
+            lets_go: false,
+        },
+        Look {
+            open: true,
+            lets_go: true,
+        },
+    );
+    permit.said(&open, &clock, at);
+    permit.look(at, false);
+    permit.said(&open, &clock, at);
+    assert_eq!(permit.look(at, false), seeing);
+    permit.said(&word(json!({"open": false, "why": "slide"})), &clock, at);
+    permit.said(&open, &clock, at);
+    assert_eq!(permit.look(at, false), lets_go);
+    assert_eq!(permit.look(at, false), seeing);
+    // A wish that it doesn't look, or a gate gone quiet, shuts it as well.
+    for (now, eyes_shut) in [(at, true), (at + GateSenses::LASTS, false)] {
+        let look = permit.look(now, eyes_shut);
+        assert!(!look.open && look.lets_go, "{look:?}");
     }
     // One that waited 1.2 s to be read is good for the 0.3 s it has left, not for its life again.
     let mut late = word(json!({"open": true}));
