@@ -466,7 +466,7 @@ pub enum To {
     /// To the lamp, and it tells it to stop. This one and the next only of a line that sounded so.
     Stop,
     Wait,
-    /// The lamp itself, whose microphone hears its voice too. Only of a line that sounded so while it spoke.
+    /// The lamp itself, whose microphone hears its voice too: known by a question of its own ([`own_words`]), and no answer to this one.
     Own,
 }
 
@@ -497,7 +497,6 @@ impl To {
             "nobody" => Self::Nobody,
             "stop" => Self::Stop,
             "wait" => Self::Wait,
-            "own" => Self::Own,
             _ => return None,
         })
     }
@@ -621,12 +620,6 @@ pub fn told(heard: &Heard) -> String {
              something, put something right, or tell you when to go on. Your name said by itself can \
              sound like that too, and then it is lamp. ",
         );
-        if heard.stop_while_speaking() {
-            text.push_str(
-                "Your microphone hears you too: words out of what you yourself were saying just then \
-                 are your own, also with one written wrong, and then answer own. ",
-            );
-        }
         text.push_str("For anything else answer as ever.\n");
     }
     if let Some(fact) = heard.overlap() {
@@ -760,10 +753,7 @@ pub async fn ask(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
 pub async fn ask_in(question: &str, model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
     let word = one_word(model, asked_in(question, heard)).await?;
     To::of(&word)
-        .filter(|to| match to {
-            To::Own => heard.stop_while_speaking(),
-            to => heard.sounds.stop || to.asks().is_none(),
-        })
+        .filter(|to| heard.sounds.stop || to.asks().is_none())
         .ok_or_else(|| NoAnswer(NoAnswer::ANOTHER_WORD.into()))
 }
 
@@ -873,6 +863,27 @@ pub(crate) async fn whom_and(
     whom: impl Future<Output = Result<To, NoAnswer>>,
     more: impl Future<Output = bool>,
 ) -> Result<(To, bool), NoAnswer> {
+    both(whom, more, To::for_lamp).await
+}
+
+/// To whom, unless it was the lamp's `own` voice. What asks it to stop or to wait can be that voice as well as what is for it.
+pub(crate) async fn unless_own(
+    whom: impl Future<Output = Result<To, NoAnswer>>,
+    own: impl Future<Output = bool>,
+) -> Result<To, NoAnswer> {
+    let matters = |to: To| to.for_lamp() || to.asks().is_some();
+    Ok(match both(whom, own, matters).await? {
+        (_, true) => To::Own,
+        (to, false) => to,
+    })
+}
+
+/// Both at once; `more` is waited for only where it `matters` for whom it was said to, and is no elsewhere.
+async fn both(
+    whom: impl Future<Output = Result<To, NoAnswer>>,
+    more: impl Future<Output = bool>,
+    matters: impl Fn(To) -> bool,
+) -> Result<(To, bool), NoAnswer> {
     let (mut whom, mut more) = (std::pin::pin!(whom), std::pin::pin!(more));
     let (to, known) = tokio::select! {
         // Whom first: the two go out in this order.
@@ -880,7 +891,7 @@ pub(crate) async fn whom_and(
         to = &mut whom => (to?, None),
         known = &mut more => (whom.await?, Some(known)),
     };
-    let more = to.for_lamp()
+    let more = matters(to)
         && match known {
             Some(known) => known,
             None => more.await,
@@ -2050,7 +2061,6 @@ mod tests {
         };
         let first = hear("Four.", 80, true);
         assert!(told(&first).contains("You were speaking when this sound came and what sounded like speech in it lasted 0.1 s."));
-        assert!(told(&first).contains("then answer own. For anything else"));
         let mut ordinary = first.clone();
         ordinary.sounds.stop = false;
         let mut quiet = ordinary.clone();
@@ -2083,7 +2093,6 @@ mod tests {
             told(&hear("Four.", 600, false))
         );
         for (words, ms, reply, expected) in [
-            ("Four.", 80, "own", To::Own),
             ("Yes please.", 580, "lamp", To::Lamp),
             ("No.", 100, "lamp", To::Lamp),
             ("Wait.", 260, "wait", To::Wait),
@@ -2097,29 +2106,17 @@ mod tests {
         }
     }
 
-    /// Its own voice comes back by its microphone: "that was me" is an answer where it was speaking, and only there.
+    /// A stop, a "wait" and what is for the lamp can each be its own voice, come back; what was said to somebody else waits for no
+    /// second answer.
     #[tokio::test]
-    async fn its_own_voice_is_an_answer_only_where_it_was_speaking() {
-        let own = "words out of what you yourself were saying";
-        for (stop, saying, can) in [
-            (true, Some("the fox crept closer".to_owned()), true),
-            (true, None, false),
-            (false, Some("the fox crept closer".to_owned()), false),
-        ] {
-            let heard = Heard {
-                sounds: Sounds {
-                    stop,
-                    ..Sounds::default()
-                },
-                saying,
-                ..logo()
-            };
-            assert_eq!(told(&heard).contains(own), can);
-            let model = Scripted::new(vec![Turn::says(&["own"])]);
-            let other = NoAnswer("another word".into());
-            let is = if can { Ok(To::Own) } else { Err(other) };
-            assert_eq!(ask(&*model, &heard).await, is);
+    async fn a_stop_that_was_its_own_voice_is_none() {
+        let to = |to| async move { Ok(to) };
+        for whom in [To::Stop, To::Wait, To::Lamp] {
+            assert_eq!(unless_own(to(whom), async { true }).await, Ok(To::Own));
+            assert_eq!(unless_own(to(whom), async { false }).await, Ok(whom));
         }
+        let never = std::future::pending::<bool>();
+        assert_eq!(unless_own(to(To::Person), never).await, Ok(To::Person));
         assert_eq!((To::Own.asks(), To::Own.for_lamp()), (None, false));
     }
 

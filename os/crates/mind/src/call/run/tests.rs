@@ -815,10 +815,12 @@ async fn a_tap_calls_when_the_gate_asked_no_stop_for_that_hand() {
 }
 
 /// "Stop" over its story, which no line has: the model is asked by what stood in that sound, with the lamp's own words of
-/// that moment beside it, and the stop is said before the word is known. Its next word is one of the story: nothing is said.
+/// that moment beside it, and beside that by itself whether it was the lamp's own voice. The stop is said before the word is known.
+/// Its next word is one of the story, and the model says stop there too: it was the lamp's own, and nothing is said.
 #[tokio::test]
 async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
-    let model = Scripted::new(vec![Turn::says(&["stop"]), Turn::says(&["person"])]);
+    let answers = ["stop", "no", "stop", "yes"];
+    let model = Scripted::new(answers.map(|says| Turn::says(&[says])).to_vec());
     let mut lamp = Lamp::new("over", Some(model.clone()));
     lamp.room();
     let bus = lamp.bus.clone();
@@ -871,7 +873,10 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
         );
     }
     let asked = model.asked();
-    assert_eq!(asked.len(), 2);
+    let own: Vec<bool> = (asked.iter())
+        .map(|ask| (ask.words).ends_with("Are these your own words, come back?"))
+        .collect();
+    assert_eq!(own, [false, true, false, true]);
     assert!(
         asked[0].words.contains(
             "while you yourself were saying \"and then the little fox\", your microphone heard: \"then the little stop fox\""

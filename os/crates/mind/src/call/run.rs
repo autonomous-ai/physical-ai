@@ -601,12 +601,8 @@ impl Asking {
                         };
                         // Beside it, whether they answer what the lamp asked, if it waits for that.
                         let whom = for_me::whom_or_answers(whom, for_me::answers_it(&*model, &heard));
-                        // And whether it heard its own voice. A stop's question has that in it already.
-                        let own = async { !heard.sounds.stop && for_me::own_words(&*judge, &heard).await };
-                        Ok(match for_me::whom_and(whom, own).await? {
-                            (_, true) => for_me::To::Own,
-                            (to, false) => to,
-                        })
+                        // And whether it heard its own voice.
+                        for_me::unless_own(whom, for_me::own_words(&*judge, &heard)).await
                     };
                     // And beside both, whether the word behind the greeting is its name: asked after them, a clear call that was
                     // known for the lamp's in 1.2 s waited 1.5 s more for it (the test lamp, 28 Dec 14:01).
@@ -759,7 +755,10 @@ impl Asking {
         let (word_us, first) = (word.word_us, word.first);
         self.runtime.spawn(async move {
             let began = Instant::now();
-            let said = for_me::ask(&*model, &heard).await;
+            // Whether that was its own voice is asked beside it, by itself: as one more answer to whom it was said, a sentence of
+            // the lamp's own ended its talk three times in an evening (the test lamp, 28 Dec).
+            let own = for_me::own_words(&*model, &heard);
+            let said = for_me::unless_own(for_me::ask(&*model, &heard), own).await;
             let took = began.elapsed().as_millis();
             let answer = match said {
                 Ok(to) => to.asks().map_or(Answer::NotForIt, Answer::Asks),

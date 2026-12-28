@@ -448,10 +448,11 @@ sáu, mô hình của phần trò chuyện đã cho 16 trên 40 câu trả lời
 "voice A" và "voice B", không bao giờ bằng mã hay tên.
 Khi trong tiếng của câu có âm giống "stop" hoặc "wait" (`stop/heard`) mà lời không nói rõ, nó được trả lời thêm `stop` hoặc `wait`,
 và được cho biết hai từ ấy nghĩa là gì: người ta chỉ muốn đèn dừng, hoặc chỉ muốn đèn chờ. Câu nào muốn nhiều hơn
-("Wait, what did she say?") là `lamp`. Nếu lúc ấy đèn đang nói, nó còn được trả lời `own`: đó là giọng của chính đèn vọng lại qua micro.
-Với mọi câu khác nghe được lúc đèn đang nói, điều đó được hỏi riêng, cùng lúc với câu hỏi đầu (`own_words.md`): đèn đang nói gì,
+("Wait, what did she say?") là `lamp`.
+Đó có phải giọng của chính đèn vọng lại qua micro hay không thì được hỏi riêng cho mọi điều nghe được lúc đèn đang nói, cùng lúc với câu hỏi đầu (`own_words.md`): đèn đang nói gì,
 lời ấy có phải một câu hỏi không, kể cả khi chưa nói hết, micro nghe được gì. Chỉ câu được cho là
-nói với đèn mới chờ câu trả lời này, và nếu là "yes" thì câu ấy thành `own`.
+nói với đèn, là "stop" hoặc "wait" mới chờ câu trả lời này, và nếu là "yes" thì câu ấy thành `own`. Khi `own` chỉ là một lựa chọn nữa
+trong câu hỏi đầu, chính lời của đèn đã cắt ngang lời nó ba lần trong một buổi tối (đèn thử, 28/12).
 Khi tai nhận thấy âm thanh có khả năng là tiếng động hơn là tiếng người nói
 (`person_sure`, [hợp đồng 0.306](../contract/0.306.md)), mô hình được biết khả năng đó và có thể trả lời `nobody`.
 Chẳng hạn, đèn từng nghe tiếng động cơ của mình thành lời. Khi tai nghiêng về tiếng người, hai khả năng ngang nhau
