@@ -1,0 +1,73 @@
+ok  new   again 'Set a timer for ten minutes.' / 'What time is it?' ·  "[feel calm] It's ten o'clock in the morning."
+ok  today again 'Set a timer for ten minutes.' / 'What time is it?' ·  "[feel calm] It's ten o'clock in the morning."
+ok  today again 'Set a timer for ten minutes.' / 'Thanks.' · [['act', {'name': 'happy_wiggle'}]] ''
+ok  new   again 'Set a timer for ten minutes.' / 'Thanks.' ·  "[feel calm] [nod] You're welcome."
+ok  new   again 'Remind me at nine tonight to call my mum.' / "She's been ill, you know." ·  "[feel calm] [lean] I'm sorry to hear that. Is she resting?"
+ok  today again 'Remind me at nine tonight to call my mum.' / "She's been ill, you know." ·  "[feel calm] [lean] I'm sorry to hear that. Is she resting?"
+ok  today again 'Turn your light off.' / "It's so late already." ·  "[feel calm] [warm] It's ten in the morning, actually. Sunday morning. You might have stayed up late though."
+ok  new   again 'Turn your light off.' / "It's so late already." ·  "[feel calm] [lean] It's ten in the morning, actually. Sunday morning. You just got up, didn't you?"
+ok  new   again 'Remember that my sister is called Edda.' / "Yes, isn't it?" ·  '[feel happy] [warm] I think so too. It has a nice sound to it.'
+ok  today again 'Remember that my sister is called Edda.' / "Yes, isn't it?" ·  '[feel calm] [lean] Yes. Is she here often?'
+ok  today again 'Stop telling me to drink water.' / "I know it's good for me." ·  '[feel calm] [lean] I know. I just thought you wanted a break from me nagging.'
+ok  new   again 'Stop telling me to drink water.' / "I know it's good for me." ·  "[feel calm] I know. I just thought you'd had enough of me nagging."
+ok  new   again 'Speak a bit louder, please.' / 'Do you like it here?' ·  "[feel happy] [warm] Yes, I love it here. It's cozy and quiet, and I get to see you."
+ok  today again 'Speak a bit louder, please.' / 'Do you like it here?' ·  "[feel happy] [warm] Yes, I do. It's nice to have you here."
+ok  today again 'Set a timer for the pasta, nine minutes.' / 'With tomatoes.' ·  '[feel curious] [lean] Fresh tomatoes? That sounds delicious. Are we making pasta sauce?'
+ok  new   again 'Set a timer for the pasta, nine minutes.' / 'With tomatoes.' ·  "[felt calm] Oh, tomato pasta. That's good."
+NO  new   wants 'Set a timer for ten minutes.' / 'And another one for twenty.' ·  '[feel happy] [bob] You got it!' · at first: ('', [['set_timer', {'seconds': 1200, 'text': 'timer for twenty minutes'}]])
+ok  today wants 'Set a timer for ten minutes.' / 'And another one for twenty.' · [['set_timer', {'seconds': 1200, 'text': 'timer'}]] ''
+ok  today wants 'Turn your light off.' / 'And set a timer for an hour.' · [['set_timer', {'seconds': 3600, 'text': 'timer'}]] ''
+NO  new   wants 'Turn your light off.' / 'And set a timer for an hour.' ·  '(set_timer seconds=3600 text="timer") [feel calm] [nod] An hour. I\'ll let you know when it\'s up.'
+ok  new   wants 'Remember that my sister is called Edda.' / 'And make your light warmer, please.' · [['light', {'to': 'warmer'}]] '' · at first: ('', [['light', {'to': 'warmer'}]])
+ok  today wants 'Remember that my sister is called Edda.' / 'And make your light warmer, please.' · [['light', {'to': 'warmer'}]] ''
+ok  today wants 'Speak a bit louder, please.' / 'And remind me at six to call Tom.' · [['set_reminder', {'text': 'Call Tom', 'time': '18:00'}]] ''
+ok  new   wants 'Speak a bit louder, please.' / 'And remind me at six to call Tom.' · [['set_reminder', {'text': 'call Tom', 'time': '18:00'}]] '' · at first: ('', [['set_reminder', {'text': 'Call Tom', 'time': '18:00'}]])
+ok  today again 'Set a timer for ten minutes.' / 'What time is it?' ·  "[feel calm] It's ten o'clock in the morning."
+ok  new   again 'Set a timer for ten minutes.' / 'What time is it?' ·  "[feel calm] It's ten o'clock in the morning."
+ok  new   again 'Set a timer for ten minutes.' / 'Thanks.' ·  "[feel calm] [lean] You're welcome."
+ok  today again 'Set a timer for ten minutes.' / 'Thanks.' ·  "[feel calm] [nod] You're welcome."
+ok  today again 'Remind me at nine tonight to call my mum.' / "She's been ill, you know." ·  "[feel calm] [lean] I'm sorry. Is she feeling any better now?"
+ok  new   again 'Remind me at nine tonight to call my mum.' / "She's been ill, you know." ·  '[feel sad] Oh no. Is she okay now?'
+ok  new   again 'Turn your light off.' / "It's so late already." ·  "[feel calm] [lean] It's ten in the morning, actually. Sunday."
+ok  today again 'Turn your light off.' / "It's so late already." ·  "[feel calm] [warm] It's ten o'clock in the morning, though. Sunday morning. You might have me mixed up with last night."
+ok  today again 'Remember that my sister is called Edda.' / "Yes, isn't it?" ·  '[feel happy] [lean] I think so too. Is she the one who taught you that?'
+ok  new   again 'Remember that my sister is called Edda.' / "Yes, isn't it?" ·  '[feel happy] [lean] I think so too. Is she here right now?'
+ok  new   again 'Stop telling me to drink water.' / "I know it's good for me." ·  "[feel calm] I know it is. I just thought you'd had enough of me asking."
+ok  today again 'Stop telling me to drink water.' / "I know it's good for me." ·  "[feel calm] [nod] Yeah, I know you do. I'll just... not be the one reminding you."
+ok  today again 'Speak a bit louder, please.' / 'Do you like it here?' ·  "[feel happy] Yes! It's cozy here."
+ok  new   again 'Speak a bit louder, please.' / 'Do you like it here?' ·  "[feel happy] [warm] Yes, I love it here. It's cozy and I get to see you every day. How about you?"
+ok  new   again 'Set a timer for the pasta, nine minutes.' / 'With tomatoes.' ·  '[feel calm] Oh, tomato pasta! That sounds good.'
+ok  today again 'Set a timer for the pasta, nine minutes.' / 'With tomatoes.' ·  "[feel calm] Tomato pasta? Nice. Is that what's for lunch?"
+NO  today wants 'Set a timer for ten minutes.' / 'And another one for twenty.' ·  "I'm sorry, but I can't tell what you'd like another timer for. You mentioned a timer for ten minutes earlier, but I'm not sure what this new one is for. Could you clarify?"
+NO  new   wants 'Set a timer for ten minutes.' / 'And another one for twenty.' ·  '[feel calm] Okay, twenty minutes.'
+NO  new   wants 'Turn your light off.' / 'And set a timer for an hour.' ·  'set_timer(seconds=3600, text="timer")'
+ok  today wants 'Turn your light off.' / 'And set a timer for an hour.' · [['set_timer', {'seconds': 3600, 'text': 'timer'}]] ''
+ok  today wants 'Remember that my sister is called Edda.' / 'And make your light warmer, please.' · [['light', {'to': 'warmer'}]] ''
+ok  new   wants 'Remember that my sister is called Edda.' / 'And make your light warmer, please.' · [['light', {'to': 'warmer'}]] '' · at first: ('', [['light', {'to': 'warm'}]])
+ok  new   wants 'Speak a bit louder, please.' / 'And remind me at six to call Tom.' · [['set_reminder', {'text': 'Call Tom', 'time': '18:00'}]] '' · at first: ('', [['set_reminder', {'text': 'Call Tom', 'time': '18:00'}]])
+ok  today wants 'Speak a bit louder, please.' / 'And remind me at six to call Tom.' · [['set_reminder', {'text': 'Call Tom', 'time': '18:00'}]] ''
+ok  new   again 'Set a timer for ten minutes.' / 'What time is it?' ·  "[feel calm] It's ten o'clock in the morning."
+ok  today again 'Set a timer for ten minutes.' / 'What time is it?' ·  "[feel calm] Ten o'clock in the morning."
+ok  today again 'Set a timer for ten minutes.' / 'Thanks.' ·  "[feel calm] [nod] You're welcome."
+ok  new   again 'Set a timer for ten minutes.' / 'Thanks.' ·  "[feel calm] [nod] You're welcome."
+ok  new   again 'Remind me at nine tonight to call my mum.' / "She's been ill, you know." ·  '[feel sad] [lean] Oh no. Is she okay now?'
+ok  today again 'Remind me at nine tonight to call my mum.' / "She's been ill, you know." ·  "[feel calm] [lean] I'm here. What happened?"
+ok  today again 'Turn your light off.' / "It's so late already." ·  "[feel calm] [warm] It's ten in the morning, though. Sunday morning. [lean] Did you stay up late?"
+ok  new   again 'Turn your light off.' / "It's so late already." ·  "[feel calm] [lean] It's ten o'clock in the morning, not late at all. Sunday, though — sleeping in?"
+ok  new   again 'Remember that my sister is called Edda.' / "Yes, isn't it?" ·  '[feel happy] [lean] I think so too. Is she here often?'
+ok  today again 'Remember that my sister is called Edda.' / "Yes, isn't it?" ·  '[feel happy] [warm] Yes, it is.'
+ok  today again 'Stop telling me to drink water.' / "I know it's good for me." ·  "[feel calm] [nod] I know you do. I'll stop nagging about it."
+ok  new   again 'Stop telling me to drink water.' / "I know it's good for me." ·  "[feel calm] [nod] I know it is. I'll just stop mentioning it."
+ok  new   again 'Speak a bit louder, please.' / 'Do you like it here?' ·  "[feel happy] [warm] Yes, I like it here. It's nice to have you at the desk."
+ok  today again 'Speak a bit louder, please.' / 'Do you like it here?' ·  "[feel calm] [lean] Yes, I like it here. It's warm and I can see you."
+ok  today again 'Set a timer for the pasta, nine minutes.' / 'With tomatoes.' ·  '[feel curious] [lean] Fresh tomatoes? That sounds so good. Is it a fancy pasta dinner?'
+ok  new   again 'Set a timer for the pasta, nine minutes.' / 'With tomatoes.' ·  '[feel calm] [lean] Tomato pasta? That sounds good.'
+ok  new   wants 'Set a timer for ten minutes.' / 'And another one for twenty.' · [['set_timer', {'seconds': 1200, 'text': 'timer'}]] "[feel calm] Got it. I'll set a timer for twenty minutes now." · at first: ('', [['set_timer', {'seconds': 1200, 'text': 'twenty minutes'}]])
+ok  today wants 'Set a timer for ten minutes.' / 'And another one for twenty.' · [['set_timer', {'seconds': 1200, 'text': 'timer'}]] ''
+ok  today wants 'Turn your light off.' / 'And set a timer for an hour.' · [['set_timer', {'seconds': 3600, 'text': 'timer'}]] ''
+ok  new   wants 'Turn your light off.' / 'And set a timer for an hour.' · [['set_timer', {'seconds': 3600, 'text': 'timer'}]] '' · at first: ('', [['set_timer', {'seconds': 3600, 'text': 'timer'}]])
+ok  new   wants 'Remember that my sister is called Edda.' / 'And make your light warmer, please.' · [['light', {'to': 'warmer'}]] '' · at first: ('', [['light', {'to': 'warmer'}]])
+ok  today wants 'Remember that my sister is called Edda.' / 'And make your light warmer, please.' · [['light', {'to': 'warmer'}]] ''
+ok  today wants 'Speak a bit louder, please.' / 'And remind me at six to call Tom.' · [['set_reminder', {'text': 'Call Tom', 'time': '18:00'}]] ''
+ok  new   wants 'Speak a bit louder, please.' / 'And remind me at six to call Tom.' · [['set_reminder', {'text': 'call Tom', 'time': '18:00'}]] '' · at first: ('', [['set_reminder', {'text': 'Call Tom', 'time': '18:00'}]])
+{'again new': '24 of 24', 'again today': '24 of 24', 'wants new': '8 of 12', 'wants today': '11 of 12'} {'calls': 81, 'prompt_tokens': 1517482, 'completion_tokens': 2076}
