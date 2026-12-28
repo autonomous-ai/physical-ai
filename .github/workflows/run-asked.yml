@@ -1,4 +1,4 @@
-name: lampOS read, when the feeling ended
+name: lampOS play, when the feeling ends
 on:
   push:
     branches: ['mirror/run-asked*']
@@ -7,16 +7,36 @@ permissions:
   actions: read
 jobs:
   asks:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: read
-        env:
-          GH_TOKEN: ${{ github.token }}
+          ref: c3f5b7c9083dc2eff35a3e46ddac4dccbddfde97
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: extra
+      - uses: actions/download-artifact@v4
+        with:
+          name: brain-v3-virtual-lamp
+          path: ${{ runner.temp }}
+          run-id: 52383008769
+          github-token: ${{ github.token }}
+      - name: play and read
         run: |
-          for r in 52383008769 52384879286 52381081939; do (gh run download $r -R "$GITHUB_REPOSITORY" -p 'brain-v3-scenes-[0-9]' -D $r || echo "$r: some not there") & done; wait
-          find . -path ./.git -prune -o -type f -print | sed 's/[0-9]\{6,\}/N/g' | awk -F/ '{print $2"/"$3"/../"$NF}' | sort | uniq -c | sort -rn | head -25
-          python3 -B -I mood.py 52383008769 52384879286 52381081939
+          mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
+          mkdir -m 700 -p "$HOME/.p"
+          if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
+            sudo timeout -k 10 180 apt-get update >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64 >/dev/null
+          fi
+          for n in 1 2 3 4 5 6; do
+            python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-mood --seed $(( ${{ matrix.machine }} * 10 + n )) --root "$HOME/.p" --no-build 2>&1 | grep -E "calm-ends|felt-within|PASS,|rror" || true
+          done
+          echo "== read"
+          python3 -B -I extra/mood.py "$HOME/.p"
