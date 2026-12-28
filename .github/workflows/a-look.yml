@@ -1,0 +1,31 @@
+name: a look
+on:
+  push:
+    branches: ['tests-9674/run-*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  look:
+    name: a look into kept plays
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - name: the plays
+        run: |
+          mkdir -p plays && cd plays
+          find . -name "chain.json" -o -name "cases.json" -o -name "*.scene" | sort | sed 's/^/FILE /' | head -70
+      - name: what they say
+        run: |
+          cat > look.py <<'P'
+          import subprocess,sys
+          for t in("run-scene-test.py","check-test.py"):
+              r=subprocess.run([sys.executable,"-B","os/tools/brain-v3-acceptance/"+t],capture_output=True,text=True)
+              for l in [x for x in (r.stdout+r.stderr).split("\n") if x.strip() and not x.startswith("ok")][-8:]: print("BUS",t,r.returncode,l[:260])
+
+          P
+          python3 -B look.py 2>&1 | sed -E 's/^([^A-Z])/SAY \1/'
