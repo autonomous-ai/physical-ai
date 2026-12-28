@@ -266,7 +266,8 @@ fn folders_clock() -> (i64, i64) {
     (now.tv_sec, now.tv_nsec)
 }
 
-/// Whether a change still to come could bear the time `changed`, which the folder had just now. The clock is asked only here,
+/// Whether a change still to come could bear the time `changed`, which the folder had just now. Whoever asks reads the folder
+/// afterwards, never before: what was put there between its time and this would be missed. The clock is asked only here,
 /// after the folder: once it is past that time, every later change has another. Asked before it, a tick between the two
 /// made a folder of this very tick look settled (Reviewer 1, #13038). Behind it, after the clock was set back, nothing is
 /// known until it is past it again.
@@ -786,7 +787,6 @@ mod tests {
         root
     }
 
-    /// A file is made new each time, whatever was at its name before.
     /// A folder changed at this very moment, or by a clock that has been set back since, tells nothing yet; one from before does.
     #[test]
     fn a_folder_is_settled_only_once_the_clock_is_past_its_time() {
@@ -811,6 +811,7 @@ mod tests {
         root
     }
 
+    /// A file is made new each time, whatever was at its name before.
     #[test]
     fn a_file_is_made_new_each_time() {
         let root = root("link");

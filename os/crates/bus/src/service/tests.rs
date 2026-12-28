@@ -601,28 +601,37 @@ fn a_late_reply_is_passed_over_and_its_file_closed_never_waited_for() {
     let root = Root::new();
     let mut server = root.server(true);
     let mut client = root.client(true);
-    let (client, late) = thread::scope(|s| {
-        let task = s.spawn(move || {
-            let late = client.call_attached(
-                "slow",
-                &Value::Null,
-                Some(b"a"),
-                100,
-                Duration::from_millis(50),
-            );
-            (client, late)
+    // A call that is over before it comes is given to nobody, and on a slow disk that is one of a moment: it gets as long as it
+    // takes there.
+    let mut limit = Duration::from_millis(50);
+    let late = loop {
+        let (given, late) = thread::scope(|s| {
+            let (client, id) = (&mut client, format!("slow-{}", limit.as_millis()));
+            let task =
+                s.spawn(move || client.call_attached(&id, &Value::Null, Some(b"a"), 100, limit));
+            // Nothing is what it gives for a call from before too, that was over: a server reads on.
+            let by = Instant::now() + limit;
+            let given = loop {
+                let left = by.saturating_duration_since(Instant::now());
+                let given = server.recv(left).unwrap();
+                if given.is_some() || left.is_zero() {
+                    break given;
+                }
+            };
+            (given, task.join().unwrap())
         });
-        let req = server.recv(WAIT).unwrap().unwrap();
-        let (client, late) = task.join().unwrap();
-        // Answered after the caller stopped waiting: it is in the caller's
-        // queue, never taken for the next call's answer.
-        server
-            .reply_attached(req, Ok(json!("old")), Some(b"old"))
-            .unwrap();
-        (client, late)
-    });
+        if let Some(req) = given {
+            // Answered after the caller stopped waiting: it is in the caller's
+            // queue, never taken for the next call's answer.
+            server
+                .reply_attached(req, Ok(json!("old")), Some(b"old"))
+                .unwrap();
+            break late;
+        }
+        assert!(limit < Duration::from_secs(10), "no call ever comes");
+        limit *= 2;
+    };
     assert_eq!(late.unwrap_err().kind(), E::TimedOut);
-    let mut client = client;
     let task =
         thread::spawn(move || client.call_attached("next", &Value::Null, Some(b"b"), 100, WAIT));
     let req = server.recv(WAIT).unwrap().unwrap();
