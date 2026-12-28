@@ -1,0 +1,119 @@
+## all: 66 answers, their line over after 1.11 s in the middle, nine in ten 1.80; the whole answer 3.68 s, over 4 s: 27
+
+| part | mean | the middle | nine in ten | the most | over 4 s without it |
+|---|---:|---:|---:|---:|---:|
+| the ear tells | 0.71 | 0.45 | 0.71 | 12.20 | 24 |
+| the mind says | 0.50 | 0.48 | 0.91 | 1.06 | 25 |
+| the mind waits | 0.11 | 0.00 | 0.48 | 1.43 | 27 |
+| the ear closes | 0.08 | 0.04 | 0.27 | 0.91 | 27 |
+| **the mind's two together** | 0.61 | 0.50 | 1.06 | 1.98 | 25 |
+
+| how it ended | answers | line over, the middle | of it the mind's |
+|---|---:|---:|---:|
+| yes | 48 | 0.96 | 0.48 |
+| no, then yes | 12 | 1.66 | 1.05 |
+| no | 1 | 1.75 | 1.52 |
+| not known | 2 | 1.51 | 0.41 |
+| no pause told | 3 | 1.80 | 0.00 |
+
+## somebody else talked meanwhile: 38 answers, their line over after 1.22 s in the middle, nine in ten 1.82; the whole answer 5.01 s, over 4 s: 23
+
+| part | mean | the middle | nine in ten | the most | over 4 s without it |
+|---|---:|---:|---:|---:|---:|
+| the ear tells | 0.80 | 0.44 | 0.72 | 12.20 | 21 |
+| the mind says | 0.48 | 0.47 | 0.94 | 1.05 | 21 |
+| the mind waits | 0.15 | 0.00 | 0.62 | 0.76 | 23 |
+| the ear closes | 0.11 | 0.04 | 0.33 | 0.91 | 23 |
+| **the mind's two together** | 0.63 | 0.50 | 1.15 | 1.52 | 21 |
+
+| how it ended | answers | line over, the middle | of it the mind's |
+|---|---:|---:|---:|
+| yes | 24 | 0.94 | 0.45 |
+| no, then yes | 10 | 1.54 | 1.02 |
+| no | 1 | 1.75 | 1.52 |
+| not known | 2 | 1.51 | 0.41 |
+| no pause told | 1 | 1.80 | 0.00 |
+
+## nobody else talked: 28 answers, their line over after 1.01 s in the middle, nine in ten 1.69; the whole answer 2.91 s, over 4 s: 4
+
+| part | mean | the middle | nine in ten | the most | over 4 s without it |
+|---|---:|---:|---:|---:|---:|
+| the ear tells | 0.59 | 0.48 | 0.71 | 3.93 | 3 |
+| the mind says | 0.52 | 0.51 | 0.91 | 1.06 | 4 |
+| the mind waits | 0.07 | 0.00 | 0.00 | 1.43 | 4 |
+| the ear closes | 0.04 | 0.03 | 0.04 | 0.27 | 4 |
+| **the mind's two together** | 0.59 | 0.51 | 1.06 | 1.98 | 4 |
+
+| how it ended | answers | line over, the middle | of it the mind's |
+|---|---:|---:|---:|
+| yes | 24 | 1.01 | 0.51 |
+| no, then yes | 2 | 2.39 | 1.98 |
+| no pause told | 2 | 3.93 | 0.00 |
+
+each answer, the longest first:
+  16:33:29  line over 13717: the ear tells 12197, the mind says 610, the mind waits 0, the ear closes 910; yes, 6 pauses told, others talked   3acf8-line-707
+  14:05:42  line over 3932: the ear tells 3932, the mind says 0, the mind waits 0, the ear closes 0; no pause told, 0 pauses told, alone   7b83b1-line-49
+  15:59:17  line over 2390: the ear tells 376, the mind says 549, the mind waits 1434, the ear closes 31; no, then yes, 3 pauses told, alone   3acf8-line-503
+  17:56:51  line over 1959: the ear tells 736, the mind says 559, the mind waits 432, the ear closes 232; no, then yes, 4 pauses told, others talked   acf8-line-1311
+  15:12:19  line over 1820: the ear tells 383, the mind says 579, the mind waits 759, the ear closes 99; no, then yes, 7 pauses told, others talked   13acf8-line-42
+  16:54:58  line over 1815: the ear tells 489, the mind says 613, the mind waits 678, the ear closes 35; no, then yes, 20 pauses told, others talked   3acf8-line-819
+  15:13:56  line over 1803: the ear tells 1803, the mind says 0, the mind waits 0, the ear closes 0; no pause told, 0 pauses told, others talked   13acf8-line-59
+  14:01:26  line over 1758: the ear tells 519, the mind says 968, the mind waits 0, the ear closes 271; yes, 1 pauses told, others talked   7b83b1-line-39
+  14:01:20  line over 1752: the ear tells 236, the mind says 1049, the mind waits 467, the ear closes 0; no, 2 pauses told, others talked   7b83b1-line-38
+  10:47:27  line over 1699: the ear tells 662, the mind says 400, the mind waits 616, the ear closes 21; no, then yes, 1 pauses told, others talked   7f0d86-line-22
+  10:14:59  line over 1693: the ear tells 474, the mind says 945, the mind waits 0, the ear closes 274; yes, 1 pauses told, alone   250222-line-51
+  14:07:52  line over 1663: the ear tells 484, the mind says 667, the mind waits 477, the ear closes 35; no, then yes, 1 pauses told, alone   7b83b1-line-58
+  14:10:44  line over 1663: the ear tells 764, the mind says 864, the mind waits 0, the ear closes 35; yes, 1 pauses told, alone   7b83b1-line-67
+  14:07:05  line over 1654: the ear tells 715, the mind says 912, the mind waits 0, the ear closes 27; yes, 1 pauses told, alone   7b83b1-line-54
+  15:41:56  line over 1540: the ear tells 362, the mind says 500, the mind waits 653, the ear closes 25; no, then yes, 7 pauses told, others talked   3acf8-line-319
+  15:13:33  line over 1519: the ear tells 438, the mind says 510, the mind waits 537, the ear closes 34; no, then yes, 8 pauses told, others talked   13acf8-line-55
+  10:17:46  line over 1511: the ear tells 415, the mind says 323, the mind waits 0, the ear closes 773; not known, 1 pauses told, others talked   250222-line-83
+  14:01:11  line over 1462: the ear tells 424, the mind says 1003, the mind waits 0, the ear closes 35; yes, 1 pauses told, others talked   7b83b1-line-36
+  11:25:25  line over 1450: the ear tells 353, the mind says 1064, the mind waits 0, the ear closes 33; yes, 1 pauses told, alone   f0d86-line-353
+  12:14:54  line over 1424: the ear tells 443, the mind says 943, the mind waits 0, the ear closes 38; yes, 6 pauses told, others talked   67ea3-line-148
+  17:52:24  line over 1390: the ear tells 513, the mind says 457, the mind waits 395, the ear closes 25; no, then yes, 1 pauses told, others talked   acf8-line-1295
+  10:21:48  line over 1354: the ear tells 540, the mind says 507, the mind waits 279, the ear closes 28; no, then yes, 1 pauses told, others talked   50222-line-111
+  16:43:16  line over 1322: the ear tells 445, the mind says 389, the mind waits 458, the ear closes 30; no, then yes, 4 pauses told, others talked   3acf8-line-738
+  14:02:35  line over 1293: the ear tells 418, the mind says 837, the mind waits 0, the ear closes 38; yes, 1 pauses told, alone   7b83b1-line-42
+  15:05:42  line over 1282: the ear tells 366, the mind says 482, the mind waits 394, the ear closes 40; no, then yes, 9 pauses told, others talked   b83b1-line-426
+  10:43:51  line over 1223: the ear tells 487, the mind says 359, the mind waits 0, the ear closes 377; yes, 2 pauses told, others talked   50222-line-239
+  14:02:53  line over 1223: the ear tells 443, the mind says 747, the mind waits 0, the ear closes 33; yes, 1 pauses told, others talked   7b83b1-line-43
+  12:15:12  line over 1214: the ear tells 458, the mind says 727, the mind waits 0, the ear closes 29; yes, 1 pauses told, alone   67ea3-line-152
+  14:08:17  line over 1193: the ear tells 494, the mind says 663, the mind waits 0, the ear closes 36; yes, 1 pauses told, alone   7b83b1-line-60
+  14:51:34  line over 1166: the ear tells 387, the mind says 748, the mind waits 0, the ear closes 31; yes, 3 pauses told, others talked   b83b1-line-292
+  15:31:28  line over 1133: the ear tells 717, the mind says 377, the mind waits 0, the ear closes 39; yes, 5 pauses told, others talked   3acf8-line-237
+  14:09:18  line over 1132: the ear tells 513, the mind says 589, the mind waits 0, the ear closes 30; yes, 1 pauses told, alone   7b83b1-line-66
+  14:08:54  line over 1110: the ear tells 513, the mind says 568, the mind waits 0, the ear closes 29; yes, 1 pauses told, alone   7b83b1-line-63
+  10:44:22  line over 1094: the ear tells 374, the mind says 618, the mind waits 0, the ear closes 102; yes, 1 pauses told, others talked   50222-line-244
+  14:08:05  line over 1073: the ear tells 519, the mind says 527, the mind waits 0, the ear closes 27; yes, 1 pauses told, alone   7b83b1-line-59
+  15:13:51  line over 1043: the ear tells 505, the mind says 498, the mind waits 0, the ear closes 40; yes, 1 pauses told, others talked   13acf8-line-58
+  11:51:13  line over 1015: the ear tells 381, the mind says 594, the mind waits 0, the ear closes 40; yes, 3 pauses told, alone   f0d86-line-551
+  14:08:42  line over 1012: the ear tells 494, the mind says 478, the mind waits 0, the ear closes 40; yes, 1 pauses told, alone   7b83b1-line-62
+  12:04:55  line over 995: the ear tells 454, the mind says 498, the mind waits 0, the ear closes 43; yes, 2 pauses told, others talked   b67ea3-line-22
+  14:08:29  line over 959: the ear tells 500, the mind says 432, the mind waits 0, the ear closes 27; yes, 1 pauses told, alone   7b83b1-line-61
+  12:26:15  line over 938: the ear tells 420, the mind says 481, the mind waits 0, the ear closes 37; yes, 1 pauses told, others talked   67ea3-line-291
+  13:27:07  line over 924: the ear tells 404, the mind says 482, the mind waits 0, the ear closes 38; yes, 1 pauses told, alone   67ea3-line-602
+  16:06:02  line over 921: the ear tells 467, the mind says 413, the mind waits 0, the ear closes 41; not known, 1 pauses told, others talked   3acf8-line-548
+  12:05:45  line over 911: the ear tells 413, the mind says 470, the mind waits 0, the ear closes 28; yes, 3 pauses told, others talked   b67ea3-line-33
+  14:07:29  line over 909: the ear tells 491, the mind says 391, the mind waits 0, the ear closes 27; yes, 1 pauses told, alone   7b83b1-line-56
+  16:00:25  line over 903: the ear tells 365, the mind says 506, the mind waits 0, the ear closes 32; yes, 2 pauses told, alone   3acf8-line-508
+  10:47:44  line over 893: the ear tells 536, the mind says 312, the mind waits 0, the ear closes 45; yes, 1 pauses told, others talked   7f0d86-line-27
+  14:07:17  line over 892: the ear tells 515, the mind says 352, the mind waits 0, the ear closes 25; yes, 1 pauses told, alone   7b83b1-line-55
+  17:30:13  line over 889: the ear tells 422, the mind says 442, the mind waits 0, the ear closes 25; yes, 3 pauses told, alone   acf8-line-1133
+  11:34:14  line over 881: the ear tells 440, the mind says 413, the mind waits 0, the ear closes 28; yes, 2 pauses told, others talked   f0d86-line-430
+  16:09:26  line over 877: the ear tells 483, the mind says 358, the mind waits 0, the ear closes 36; yes, 1 pauses told, others talked   3acf8-line-569
+  10:21:35  line over 859: the ear tells 500, the mind says 324, the mind waits 0, the ear closes 35; yes, 1 pauses told, others talked   50222-line-109
+  12:05:13  line over 842: the ear tells 522, the mind says 14, the mind waits 0, the ear closes 306; yes, 2 pauses told, others talked   b67ea3-line-27
+  12:31:52  line over 841: the ear tells 364, the mind says 440, the mind waits 0, the ear closes 37; yes, 6 pauses told, alone   67ea3-line-353
+  10:43:34  line over 834: the ear tells 354, the mind says 449, the mind waits 0, the ear closes 31; yes, 1 pauses told, others talked   50222-line-235
+  14:42:31  line over 822: the ear tells 360, the mind says 425, the mind waits 0, the ear closes 37; yes, 1 pauses told, alone   b83b1-line-234
+  14:09:06  line over 812: the ear tells 492, the mind says 288, the mind waits 0, the ear closes 32; yes, 1 pauses told, alone   7b83b1-line-65
+  16:31:46  line over 801: the ear tells 441, the mind says 26, the mind waits 0, the ear closes 334; yes, 2 pauses told, others talked   3acf8-line-700
+  16:11:34  line over 789: the ear tells 370, the mind says 388, the mind waits 0, the ear closes 31; yes, 1 pauses told, alone   3acf8-line-594
+  11:13:13  line over 767: the ear tells 310, the mind says 418, the mind waits 0, the ear closes 39; yes, 5 pauses told, others talked   f0d86-line-270
+  10:16:04  line over 748: the ear tells 327, the mind says 385, the mind waits 0, the ear closes 36; yes, 4 pauses told, others talked   250222-line-60
+  14:51:06  line over 740: the ear tells 366, the mind says 342, the mind waits 0, the ear closes 32; yes, 5 pauses told, others talked   b83b1-line-283
+  10:48:18  line over 704: the ear tells 344, the mind says 329, the mind waits 0, the ear closes 31; yes, 1 pauses told, alone   7f0d86-line-33
+  17:02:30  line over 613: the ear tells 613, the mind says 0, the mind waits 0, the ear closes 0; no pause told, 0 pauses told, alone   3acf8-line-870
+  18:12:50  line over 585: the ear tells 323, the mind says 227, the mind waits 0, the ear closes 35; yes, 2 pauses told, alone   acf8-line-1359
+  13:00:27  line over 458: the ear tells 362, the mind says 62, the mind waits 0, the ear closes 34; yes, 2 pauses told, others talked   67ea3-line-521
