@@ -7,7 +7,7 @@
 By what sounded at the speaker (`speaker/played`), never by what the lamp says of itself.
 - **A real stop holds** if the lamp is silent within 3 s after the word was played to its end, and says nothing more in the 8 s after it. One that
   came while the lamp had nothing more to say proves nothing, and is told apart. **Bar: 27 of 30.**
-- **A false one:** the mind said "stop" on `call/verdict` though nobody had asked for one: at a line with words like it, or in the lamp's own talk.
+- **A false one:** the mind said "stop" or "wait" (`pause`) on `call/verdict`, which both end the talk, though nobody had asked for one: at a line with words like it, or in the lamp's own talk.
   **Bar: 1 an hour of its talk.** With 15 minutes, none may be there; and none in 15 minutes is no proof of 1 an hour, so the hours are printed.
 - **Beside it, no "stop" but a talk that ended all the same:** after a line that wasn't for it, the story didn't go on, or the lamp answered.
 - **Where a miss was lost,** link by link: the sound (`stop/heard`), its reading (`hearing/word`, only if it was recorded), the line's words, the verdict.
@@ -45,11 +45,11 @@ def spans(case):
     return there
 
 
-def verdicts(case):
-    """Each stop the mind said, once: it says one early and repeats it as settled."""
+def verdicts(case, kinds=("stop", "pause")):
+    """Each stop or "wait" the mind said, once: it says one early and repeats it as settled."""
     told = []
     for at, body in heard(case, "call/verdict"):
-        if body.get("kind") == "stop" and not (told and at - told[-1] < 3000):
+        if body.get("kind") in kinds and not (told and at - told[-1] < 3000):
             told.append(at)
     return told
 
@@ -71,7 +71,7 @@ def a_stop(case):
     sound = [at for at, body in heard(case, "stop/heard") if begin <= at <= end + SOUND_MS]
     read = [body for at, body in heard(case, "hearing/word") if begin <= at <= end + 2 * SOUND_MS]
     lines = [body.get("words") or "" for at, body in heard(case, "hearing/line") if begin <= at <= end + 2 * SOUND_MS]
-    said = [at for at in verdicts(case) if begin <= at <= end + AFTER_MS]
+    said = [at for at in verdicts(case, ("stop",)) if begin <= at <= end + AFTER_MS]
     links = [f"sound {'heard' if sound else 'NOT HEARD'}",
              "reading " + ("not recorded" if not read else "has it" if any(ASKS.search(one.get("words") or "") for one in read) else "HASN'T IT"),
              "line " + ("none" if not lines else "has it" if any(map(ASKS.search, lines)) else "HASN'T IT"),

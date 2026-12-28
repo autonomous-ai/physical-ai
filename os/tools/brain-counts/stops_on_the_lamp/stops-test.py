@@ -71,6 +71,11 @@ class Stops(unittest.TestCase):
         self.assertIn("False stops: 1 in 0.6 minutes of its talk, 100.", print_)
         self.assertIn("The sound alone took 1 of them", print_)
 
+    def test_a_wait_nobody_said_ends_its_talk_too(self):
+        wait = [one(11500, "call/verdict", kind="pause")]
+        self.assertIn("False stops: 1 in", told(case("own", "own", [], played(4000, 40000) + wait), args=["--own"]))
+        self.assertIn("verdict NONE", told(case("real", "stop", ["Stop."], played(4000, 11200) + wait)))
+
     def test_the_list_is_the_one_make_list_writes(self):
         made = subprocess.run([sys.executable, "-I", str(HERE / "make_list.py")], capture_output=True, text=True, check=True).stdout
         self.assertEqual(made, (HERE / "sixty.json").read_text())
