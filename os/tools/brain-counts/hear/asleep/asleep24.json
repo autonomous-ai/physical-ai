@@ -1,0 +1,458 @@
+[
+{
+"id": "asleep-moira-01",
+"row": "It wakes when it is called",
+"kind": "asleep, one breath",
+"say": [
+[
+0.6,
+"Hey Lamp, how many legs does a spider have?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Moira",
+"asleep": true
+},
+{
+"id": "asleep-karen-01",
+"row": "It wakes when it is called",
+"kind": "asleep, one breath",
+"say": [
+[
+0.6,
+"Hey Lamp, what is the opposite of heavy?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Karen",
+"asleep": true
+},
+{
+"id": "asleep-daniel-01",
+"row": "It wakes when it is called",
+"kind": "asleep, one breath",
+"say": [
+[
+0.6,
+"Hey Lamp, what do pandas eat?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Daniel",
+"asleep": true
+},
+{
+"id": "asleep-moira-02",
+"row": "It wakes when it is called",
+"kind": "asleep, one breath",
+"say": [
+[
+0.6,
+"Hey Lamp, what is the capital of Norway?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Moira",
+"asleep": true
+},
+{
+"id": "asleep-karen-02",
+"row": "It wakes when it is called",
+"kind": "asleep, one breath",
+"say": [
+[
+0.6,
+"Hey Lamp, how do you spell rhythm?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Karen",
+"asleep": true
+},
+{
+"id": "asleep-daniel-02",
+"row": "It wakes when it is called",
+"kind": "asleep, half a second",
+"say": [
+[
+0.6,
+"Hey Lamp."
+],
+[
+0.5,
+"How many grams are in a kilo?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Daniel",
+"asleep": true
+},
+{
+"id": "asleep-moira-03",
+"row": "It wakes when it is called",
+"kind": "asleep, half a second",
+"say": [
+[
+0.6,
+"Hey Lamp."
+],
+[
+0.5,
+"How many minutes are in two hours?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Moira",
+"asleep": true
+},
+{
+"id": "asleep-karen-03",
+"row": "It wakes when it is called",
+"kind": "asleep, half a second",
+"say": [
+[
+0.6,
+"Hey Lamp."
+],
+[
+0.5,
+"Which ocean is the largest?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Karen",
+"asleep": true
+},
+{
+"id": "asleep-daniel-03",
+"row": "It wakes when it is called",
+"kind": "asleep, a second and a half",
+"say": [
+[
+0.6,
+"Hey Lamp."
+],
+[
+1.5,
+"Which month comes after June?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Daniel",
+"asleep": true
+},
+{
+"id": "asleep-moira-04",
+"row": "It wakes when it is called",
+"kind": "asleep, a second and a half",
+"say": [
+[
+0.6,
+"Hey Lamp."
+],
+[
+1.5,
+"What color do you get from blue and yellow?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Moira",
+"asleep": true
+},
+{
+"id": "asleep-karen-04",
+"row": "It wakes when it is called",
+"kind": "asleep, a second and a half",
+"say": [
+[
+0.6,
+"Hey Lamp."
+],
+[
+1.5,
+"How many strings does a violin have?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Karen",
+"asleep": true
+},
+{
+"id": "asleep-daniel-04",
+"row": "It wakes when it is called",
+"kind": "asleep, one breath",
+"say": [
+[
+0.6,
+"Hey Lamp, what is half of ninety?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Daniel",
+"asleep": true
+},
+{
+"id": "asleep-moira-05",
+"row": "It wakes when it is called",
+"kind": "asleep, one breath",
+"say": [
+[
+0.6,
+"Hey Lamp, what is seven times eight?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Moira",
+"asleep": true
+},
+{
+"id": "asleep-karen-05",
+"row": "It wakes when it is called",
+"kind": "asleep, one breath",
+"say": [
+[
+0.6,
+"Hey Lamp, what is ice made of?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Karen",
+"asleep": true
+},
+{
+"id": "asleep-daniel-05",
+"row": "It wakes when it is called",
+"kind": "asleep, one breath",
+"say": [
+[
+0.6,
+"Hey Lamp, what is the capital of Kenya?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Daniel",
+"asleep": true
+},
+{
+"id": "asleep-moira-06",
+"row": "It wakes when it is called",
+"kind": "asleep, one breath",
+"say": [
+[
+0.6,
+"Hey Lamp, which planet is the biggest?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Moira",
+"asleep": true
+},
+{
+"id": "asleep-karen-06",
+"row": "It wakes when it is called",
+"kind": "asleep, half a second",
+"say": [
+[
+0.6,
+"Hey Lamp."
+],
+[
+0.5,
+"Who wrote Hamlet?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Karen",
+"asleep": true
+},
+{
+"id": "asleep-daniel-06",
+"row": "It wakes when it is called",
+"kind": "asleep, half a second",
+"say": [
+[
+0.6,
+"Hey Lamp."
+],
+[
+0.5,
+"How many hearts does an octopus have?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Daniel",
+"asleep": true
+},
+{
+"id": "asleep-moira-07",
+"row": "It wakes when it is called",
+"kind": "asleep, half a second",
+"say": [
+[
+0.6,
+"Hey Lamp."
+],
+[
+0.5,
+"How many days does April have?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Moira",
+"asleep": true
+},
+{
+"id": "asleep-karen-07",
+"row": "It wakes when it is called",
+"kind": "asleep, a second and a half",
+"say": [
+[
+0.6,
+"Hey Lamp."
+],
+[
+1.5,
+"How many sides does a hexagon have?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Karen",
+"asleep": true
+},
+{
+"id": "asleep-daniel-07",
+"row": "It wakes when it is called",
+"kind": "asleep, a second and a half",
+"say": [
+[
+0.6,
+"Hey Lamp."
+],
+[
+1.5,
+"What is the longest river in Africa?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Daniel",
+"asleep": true
+},
+{
+"id": "asleep-moira-08",
+"row": "It wakes when it is called",
+"kind": "asleep, a second and a half",
+"say": [
+[
+0.6,
+"Hey Lamp."
+],
+[
+1.5,
+"What do bees make?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Moira",
+"asleep": true
+},
+{
+"id": "asleep-karen-08",
+"row": "It wakes when it is called",
+"kind": "asleep, one breath",
+"say": [
+[
+0.6,
+"Hey Lamp, what is the capital of Peru?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Karen",
+"asleep": true
+},
+{
+"id": "asleep-daniel-08",
+"row": "It wakes when it is called",
+"kind": "asleep, one breath",
+"say": [
+[
+0.6,
+"Hey Lamp, what is a baby kangaroo called?"
+]
+],
+"want": "it wakes; asked after a pause, the question is answered",
+"max": 20,
+"begin": 8,
+"quiet": 2.2,
+"voice": "Daniel",
+"asleep": true
+}
+]
