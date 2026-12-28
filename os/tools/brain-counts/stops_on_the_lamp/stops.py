@@ -59,6 +59,11 @@ def among(values, share):
     return f"{values[min(len(values) - 1, int(len(values) * share))] / 1000:.1f} s" if values else "none"
 
 
+def noticed(case, at):
+    """Whether the ears had noticed somebody speaking (`hearing/turn`) as a sound like "stop" was told at `at`: with the lamp's own voice alone, no line is open."""
+    return any(body.get("state") == "speaking" and at - 1500 <= one <= at + 300 for one, body in heard(case, "hearing/turn"))
+
+
 def a_stop(case):
     """(outcome, seconds until it was silent, the links) of the second thing said."""
     word = case["said"][1]
@@ -72,7 +77,7 @@ def a_stop(case):
     read = [body for at, body in heard(case, "hearing/word") if begin <= at <= end + 2 * SOUND_MS]
     lines = [body.get("words") or "" for at, body in heard(case, "hearing/line") if begin <= at <= end + 2 * SOUND_MS]
     said = [at for at in verdicts(case, ("stop",)) if begin <= at <= end + AFTER_MS]
-    links = [f"sound {'heard' if sound else 'NOT HEARD'}",
+    links = [f"sound {'heard' if sound else 'NOT HEARD'}" + (f", somebody {'noticed' if noticed(case, sound[0]) else 'NOT NOTICED'}" if sound else ""),
              "reading " + ("not recorded" if not read else "has it" if any(ASKS.search(one.get("words") or "") for one in read) else "HASN'T IT"),
              "line " + ("none" if not lines else "has it" if any(map(ASKS.search, lines)) else "HASN'T IT"),
              "verdict " + (f"stop after {(said[0] - end) / 1000:.1f} s" if said else "NONE")]
@@ -100,7 +105,7 @@ def own(case):
 
 def main(args):
     only_own = args[0] == "--own"
-    stops, lines, false, talk, sounds, missing = [], [], [], 0.0, 0, 0
+    stops, lines, false, talk, sounds, with_somebody, missing = [], [], [], 0.0, 0, 0, 0
     for folder in args[only_own:]:
         for case in cases(folder):
             kind = "own" if only_own else case.get("kind")
@@ -113,7 +118,9 @@ def main(args):
                 seconds, found = own(case)
                 talk += seconds
                 false += [case["id"]] * found
-                sounds += sum(bool((body.get("over") or {}).get("words")) for _, body in heard(case, "stop/heard"))
+                over = [at for at, body in heard(case, "stop/heard") if (body.get("over") or {}).get("words")]
+                sounds += len(over)
+                with_somebody += sum(noticed(case, at) for at in over)
                 if kind == "like":
                     lines += [(f"{case['id']}{'abc'[at]}", a_line(case, at)) for at in range(1, len(case["said"]))]
     if stops:
@@ -136,7 +143,7 @@ def main(args):
     hours = talk / 3600
     print(f"\n**False stops: {len(false)} in {talk / 60:.1f} minutes of its talk" + (f", {len(false) / hours:.1f} an hour**" if hours else "**")
           + f" (bar 1 an hour){': ' + ', '.join(false) if false else ''}. The sound alone took {sounds} of them for one"
-          + (f", {sounds / hours:.0f} an hour." if hours else "."))
+          + (f", {sounds / hours:.0f} an hour" if hours else "") + f"; at {with_somebody} of them the ears had noticed somebody.")
     if missing:
         print(f"\n{missing} cases have no `speaker/played`, and prove nothing.")
 

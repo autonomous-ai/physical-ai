@@ -47,11 +47,17 @@ class Stops(unittest.TestCase):
                       case("again", "stop", ["Stop."], played(4000, 11000) + played(17000, 19000), soft=True),
                       case("on", "stop", ["Stop."], played(4000, 30000)),
                       case("over", "stop", ["Stop."], played(4000, 8000)))
-        self.assertIn("| good | Karen, loud | holds | 1.0 s | sound heard, reading not recorded, line none, verdict stop after 0.5 s |", print_)
+        self.assertIn("| good | Karen, loud | holds | 1.0 s | sound heard, somebody NOT NOTICED, reading not recorded, line none, verdict stop after 0.5 s |", print_)
         self.assertIn("| again | Karen, soft | TALKS ON |", print_)
         self.assertIn("| on | Karen, loud | TALKS ON |", print_)
         self.assertIn("| over | Karen, loud | NOT OVER ITS VOICE |", print_)
         self.assertIn("ended the talk: 1 of 3** (bar 27 of 30), 1 proved nothing", print_)
+
+    def test_whether_the_ears_had_noticed_somebody_is_told(self):
+        for at, is_ in ((10600, "noticed"), (11100, "noticed"), (11300, "NOT NOTICED"), (9000, "NOT NOTICED")):
+            turn = [one(at, "hearing/turn", state="speaking"), one(10900, "hearing/turn", state="pausing")]
+            self.assertIn(f"sound heard, somebody {is_},", told(case("a", "stop", ["Stop."], played(4000, 12000) + STOP + turn)), at)
+        self.assertIn("at 1 of them the ears had noticed somebody", told(case("own", "own", [], played(4000, 9000) + STOP + [one(10600, "hearing/turn", state="speaking")])))
 
     def test_a_line_with_a_word_like_it(self):
         words = ["The bus stop is near.", "Hold on, Ben."]
