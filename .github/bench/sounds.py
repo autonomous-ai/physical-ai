@@ -62,6 +62,28 @@ for name, freqs in knocks.items():
     hits = at([(w, strike(freqs, 0.05)) for w in (0.6, 0.85, 1.1, 2.6, 2.85)])
     for db in (-3, -12, -20, -26, -32, -38, -44, -50, -56):
         save(f"knock-{name}{db}", hits, db)
+# Knocks the model itself hears as Knock: four short raps of band noise with
+# ringing modes, in a room. Down to quiet ones, where the scores pass the bars.
+def band(x, lo, hi):
+    f = np.fft.rfftfreq(len(x), 1 / RATE)
+    return np.fft.irfft(np.fft.rfft(x) * ((f >= lo) & (f <= hi)), len(x))
+
+
+for i, (lo, hi, decay, ring, room, gap) in enumerate((
+        (150, 800, 0.008, 0.5, 0.25, 0.18), (60, 800, 0.008, 0.5, 0.25, 0.3),
+        (150, 2500, 0.02, 1.5, 0.25, 0.3), (60, 800, 0.02, 0.0, 0.25, 0.18))):
+    s = t(0.4)
+    rap = band(rng.standard_normal(len(s)), lo, hi) * np.exp(-s / decay)
+    rap /= np.abs(rap).max()
+    rap += ring * sum(np.sin(2 * np.pi * f * s) for f in (170, 390, 720)) / 3 * np.exp(-s / decay * 0.7)
+    x = at([(0.8 + gap * k, rap) for k in range(4)], 3.0)
+    tail = rng.standard_normal(int(RATE * room)) * np.exp(-t(room) / (room / 6)) * 0.15
+    tail[0] = 1
+    size = len(x) + len(tail)
+    x = np.fft.irfft(np.fft.rfft(x, size) * np.fft.rfft(tail, size), size)[: len(x)]
+    for db in (-6, -18, -30, -36, -42, -48, -52, -56, -60, -64):
+        save(f"knock-rap{i}{db}", x, db)
+
 kinds = {
     "slam": at([(1.0, strike([60, 130, 300], 0.18, 0.8, 1.0))]),
     "steps": at([(0.3 + 0.55 * i, strike([70, 150], 0.03, 0.5)) for i in range(7)]),
