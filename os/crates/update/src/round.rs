@@ -29,6 +29,7 @@
 //! written nothing.
 pub(crate) mod question;
 mod retire;
+mod wayback;
 
 use crate::{
     added, apply, companion,
@@ -1163,11 +1164,17 @@ impl Run<'_, '_> {
                         .flatten()
                         .map(|model| (&model.path, &model.sha256)),
                 );
+                if let Some(outcome) = self.settle_way_back(false) {
+                    return outcome;
+                }
                 self.retire_old_voice(&mut state);
                 return Outcome::UpToDate(sequence);
             }
             Err(outcome) => return outcome,
         };
+        if let Some(outcome) = self.settle_way_back(true) {
+            return outcome;
+        }
         let build = Build {
             sequence: manifest.sequence,
             commit: manifest.commit.clone(),
@@ -4173,6 +4180,11 @@ impl Run<'_, '_> {
         for stage in stages {
             let _ = stage.keep();
         }
+        if self.former_voice.is_some()
+            && let Err(why) = self.before_new_voice()
+        {
+            return self.put_back(state, &build, &backs, None, why, String::new());
+        }
         // The factory's acceleration drop-in out of the way of the build's
         // own lamp-body unit, which takes the servo's cap itself (#7946):
         // after the journal, so a put-back, or a round cut short, puts it
@@ -4399,6 +4411,7 @@ impl Run<'_, '_> {
         {
             return self.put_back(state, &build, &backs, None, why, String::new());
         }
+        let before = state.clone();
         record_skills(state, &steps);
         state.installed_retry(build.sequence);
         if !handover {
@@ -4406,8 +4419,9 @@ impl Run<'_, '_> {
         }
         // A finished switch ends any count of cut-shorts (#6266).
         state.cut_short = None;
-        if let Some(kept) = self.seen.clone() {
-            self.old_voice_owed(state, &kept);
+        let kept = self.seen.clone();
+        if let Some(kept) = &kept {
+            self.old_voice_owed(state, kept);
         }
         if !self.placings.is_empty() {
             let mut before = state.models.clone();
@@ -4421,6 +4435,12 @@ impl Run<'_, '_> {
                     .insert(placing.model.path.clone(), placing.model.sha256.clone());
             }
             state.models_before = before;
+        }
+        if let Some(kept) = &kept
+            && let Err(why) = self.keep_way_back(&before, state, kept)
+        {
+            // The journal stays, so the next round puts the switch back.
+            return Outcome::Failed(format!("switched, and {why}"));
         }
         if let Err(error) = self
             .records
@@ -4880,9 +4900,19 @@ impl Run<'_, '_> {
         {
             state.old_voice = None;
         }
+        // A switch already kept: the state says again what it said before.
+        let way = self.records.way_back().ok().flatten();
+        if let Some(way) = way.filter(|way| way.journal.build == *build) {
+            state.installed = way.installed;
+            state.previous = way.previous;
+            state.models = way.models;
+            state.models_before = way.models_before;
+            state.settings = way.settings;
+        }
         if let Err(error) = self
             .records
             .save_state(state)
+            .and_then(|()| self.records.clear_way_back())
             .and_then(|()| self.clear_switch(backs))
         {
             return Outcome::Failed(format!(
@@ -4974,7 +5004,13 @@ impl Run<'_, '_> {
         let restored_since = pai_bus::monotonic_us();
         // The previous voice might have had no changed file. A conflict
         // still stopped it. Start is idempotent during journal recovery.
-        if files_back && self.former_voice == Some(true) {
+        if files_back
+            && self.former_voice.is_some()
+            && let Err(why) = self.before_old_voice()
+        {
+            troubles.push(why);
+        }
+        if troubles.is_empty() && files_back && self.former_voice == Some(true) {
             match self.world.systemd.start_unit(question::FORMER) {
                 Ok(()) => watches.push(Watch::new(question::FORMER, "voice", Before::default())),
                 Err(why) => troubles.push(why),

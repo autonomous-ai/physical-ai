@@ -120,12 +120,22 @@ fn manage_updater(lamp: &mut Lamp) {
 /// Sign the product units with the tested minimum level. A renamed release
 /// also needs the rollout floor, its own signed grant and the updater itself.
 fn publish(lamp: &mut Lamp, level: u64, binaries: &[(&str, &str)], units: &[(&str, String)]) {
+    publish_at(lamp, 2, level, binaries, units);
+}
+
+fn publish_at(
+    lamp: &mut Lamp,
+    sequence: u64,
+    level: u64,
+    binaries: &[(&str, &str)],
+    units: &[(&str, String)],
+) {
     let mut files = binaries.to_vec();
     let staged = files.iter().any(|(name, _)| name.starts_with("pai-"));
     if staged && !files.iter().any(|(name, _)| *name == "lamp-update") {
         files.push(("lamp-update", "update 1"));
     }
-    let mut build = lamp.manifest(2, &files, &[]);
+    let mut build = lamp.manifest(sequence, &files, &[]);
     for (name, text) in units {
         let unit = Unit {
             lamp: manifest::PRODUCT_LAMP.into(),
@@ -1763,6 +1773,13 @@ fn question_lamp_with(old_unit: Option<&str>) -> Lamp {
             ..Running::default()
         },
     );
+    question_build(&mut lamp, 2, old_unit);
+    fs::write(lamp.root.join("voice-fixture"), "").unwrap();
+    fs::write(lamp.root.join("question-fixture"), "").unwrap();
+    lamp
+}
+
+fn question_build(lamp: &mut Lamp, sequence: u64, old_unit: Option<&str>) {
     let parts = [
         "hear", "speak", "sound", "mind", "act", "world", "name", "selftest",
     ];
@@ -1786,10 +1803,7 @@ fn question_lamp_with(old_unit: Option<&str>) -> Lamp {
         binaries.push(("pai-voice", "old"));
         units.push(("pai-voice.service", text.to_owned()));
     }
-    publish(&mut lamp, manifest::UPDATER, &binaries, &units);
-    fs::write(lamp.root.join("voice-fixture"), "").unwrap();
-    fs::write(lamp.root.join("question-fixture"), "").unwrap();
-    lamp
+    publish_at(lamp, sequence, manifest::UPDATER, &binaries, &units);
 }
 
 #[test]
@@ -1951,11 +1965,12 @@ fn the_old_voice_loses_its_links_at_the_switch_and_its_files_only_after_a_later_
     assert!(old_files_are_there(&lamp));
     next_boot(&lamp);
     assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
-    assert_eq!(asked(&lamp), 2, "{:?}", lamp.said);
+    // Once for the new voice after the boot, once before the files go.
+    assert_eq!(asked(&lamp), 3, "{:?}", lamp.said);
     assert!(!lamp.root.join(OLD).exists(), "{:?}", lamp.said);
     assert!(!lamp.root.join(OLD_PROGRAM).exists());
     lamp.round();
-    assert_eq!(asked(&lamp), 2);
+    assert_eq!(asked(&lamp), 3);
 }
 
 #[test]
@@ -2121,4 +2136,235 @@ fn the_old_voice_keeps_its_link_when_the_new_units_are_not_on_the_lamp() {
         assert!(lamp.root.join(OLD_LINK).exists(), "{:?}", lamp.said);
         assert!(old_files_are_there(&lamp), "{:?}", lamp.said);
     }
+}
+
+const GATE_MUTE: &str = "var/lib/pai-gate/mute.json";
+const CARRIED: &str = "var/lib/pai-gate/carried-over";
+const VOICE_MUTE: &str = "var/lib/pai/voice/mute/record.json";
+const YIELD: &str = "etc/systemd/system/pai-voice.service.d/90-yield.conf";
+const FORGET_FILE: &str = "var/lib/pai/voice/history-forget.json";
+
+fn put(lamp: &Lamp, path: &str, text: &str) {
+    let at = lamp.root.join(path);
+    fs::create_dir_all(at.parent().unwrap()).unwrap();
+    fs::write(at, text).unwrap();
+}
+
+fn way_back(lamp: &Lamp) -> bool {
+    lamp.records().join("way-back.json").exists()
+}
+
+fn new_voice_dies(lamp: &mut Lamp) {
+    let unit = lamp
+        .systemd
+        .units
+        .entry("pai-hear.service".into())
+        .or_default();
+    unit.active = "failed".into();
+    unit.sub = "failed".into();
+    unit.pid = 0;
+}
+
+fn voice_record(lamp: &Lamp) -> serde_json::Value {
+    serde_json::from_slice(&fs::read(lamp.root.join(VOICE_MUTE)).unwrap()).unwrap()
+}
+
+fn muted_under_the_new_voice(lamp: &Lamp) {
+    put(lamp, CARRIED, "");
+    put(
+        lamp,
+        GATE_MUTE,
+        r#"{"version":1,"muted":true,"sleep":false,"control":false,"by":"button","at_ms":5}"#,
+    );
+}
+
+fn back_on_the_old_voice(lamp: &mut Lamp) {
+    next_boot(lamp);
+    new_voice_dies(lamp);
+    let outcome = lamp.round();
+    assert!(
+        matches!(outcome, Outcome::RolledBack { sequence: 2, .. }),
+        "{outcome:?} {:?}",
+        lamp.said
+    );
+}
+
+#[test]
+fn a_new_voice_that_does_not_come_up_after_a_restart_gives_way_to_the_old_build() {
+    let mut lamp = switched_from_the_old_voice();
+    assert!(way_back(&lamp), "{:?}", lamp.said);
+    assert!(lamp.root.join(YIELD).is_file());
+    back_on_the_old_voice(&mut lamp);
+    assert!(lamp.root.join(OLD_LINK).symlink_metadata().is_ok());
+    assert!(old_files_are_there(&lamp));
+    assert!(
+        !lamp
+            .root
+            .join("etc/systemd/system/pai-hear.service")
+            .exists()
+    );
+    assert!(!lamp.root.join(YIELD).exists());
+    assert!(!way_back(&lamp));
+    // Once: the next boot swings nothing, and the build is not offered again.
+    put(&lamp, BOOT, "third\n");
+    let outcome = lamp.round();
+    assert!(matches!(outcome, Outcome::Refused(_)), "{outcome:?}");
+    // A newer one is.
+    question_build(&mut lamp, 3, None);
+    let outcome = lamp.round();
+    assert_eq!(outcome, Outcome::Switched(3), "{:?}", lamp.said);
+}
+
+#[test]
+fn a_newer_build_waits_until_the_new_voice_has_answered_after_a_restart() {
+    let mut lamp = switched_from_the_old_voice();
+    question_build(&mut lamp, 3, None);
+    let outcome = lamp.round();
+    assert!(matches!(outcome, Outcome::NotQuiet(_)), "{outcome:?}");
+    assert!(way_back(&lamp));
+    next_boot(&lamp);
+    // The same files as build 2: taken, with nothing to switch.
+    let outcome = lamp.round();
+    assert_eq!(outcome, Outcome::UpToDate(3), "{:?}", lamp.said);
+    assert!(!way_back(&lamp));
+}
+
+#[test]
+fn a_lamp_with_no_internet_after_a_restart_keeps_its_new_voice() {
+    let mut lamp = switched_from_the_old_voice();
+    next_boot(&lamp);
+    new_voice_dies(&mut lamp);
+    lamp.channel.unreachable_under = Some(String::new());
+    lamp.round();
+    assert!(way_back(&lamp), "{:?}", lamp.said);
+    assert!(
+        lamp.root
+            .join("etc/systemd/system/pai-hear.service")
+            .exists()
+    );
+}
+
+#[test]
+fn a_way_back_that_cannot_be_read_leaves_the_new_voice() {
+    let mut lamp = switched_from_the_old_voice();
+    let kept = lamp.records().join("way-back.json");
+    let half = fs::read(&kept).unwrap()[..40].to_vec();
+    fs::write(&kept, half).unwrap();
+    next_boot(&lamp);
+    new_voice_dies(&mut lamp);
+    lamp.round();
+    assert!(!kept.exists(), "{:?}", lamp.said);
+    assert!(
+        lamp.root
+            .join("etc/systemd/system/pai-hear.service")
+            .exists()
+    );
+    assert!(!lamp.root.join(OLD_LINK).exists());
+}
+
+#[test]
+fn a_waiting_forget_is_not_touched_by_going_back() {
+    let mut lamp = switched_from_the_old_voice();
+    put(&lamp, FORGET_FILE, "waiting");
+    back_on_the_old_voice(&mut lamp);
+    assert_eq!(
+        fs::read_to_string(lamp.root.join(FORGET_FILE)).unwrap(),
+        "waiting"
+    );
+}
+
+#[test]
+fn a_mute_given_to_the_new_voice_comes_back_with_the_old_one() {
+    let mut lamp = switched_from_the_old_voice();
+    muted_under_the_new_voice(&lamp);
+    put(
+        &lamp,
+        VOICE_MUTE,
+        r#"{"version":1,"clock_id":"first","muted":false,"through_us":7}"#,
+    );
+    back_on_the_old_voice(&mut lamp);
+    let record = voice_record(&lamp);
+    assert_eq!(record["muted"], true, "{record}");
+    assert_eq!(record["clock_id"], "second");
+    assert!(!lamp.root.join(CARRIED).exists());
+    assert!(!lamp.root.join(GATE_MUTE).exists());
+}
+
+#[test]
+fn a_mute_given_after_going_back_is_read_again_by_a_newer_build() {
+    let mut lamp = switched_from_the_old_voice();
+    back_on_the_old_voice(&mut lamp);
+    // As a gate that ran under the new voice left it, the way back not ours.
+    put(&lamp, CARRIED, "");
+    put(
+        &lamp,
+        VOICE_MUTE,
+        r#"{"version":1,"clock_id":"second","muted":true,"through_us":9}"#,
+    );
+    question_build(&mut lamp, 3, None);
+    assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
+    assert!(
+        !lamp.root.join(CARRIED).exists(),
+        "the gate would not read it"
+    );
+    assert_eq!(voice_record(&lamp)["muted"], true);
+}
+
+#[test]
+fn an_unmute_given_by_hand_after_going_back_counts_at_a_newer_build() {
+    let mut lamp = switched_from_the_old_voice();
+    muted_under_the_new_voice(&lamp);
+    back_on_the_old_voice(&mut lamp);
+    put(
+        &lamp,
+        VOICE_MUTE,
+        r#"{"version":1,"clock_id":"second","muted":false,"through_us":9}"#,
+    );
+    question_build(&mut lamp, 3, None);
+    assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
+    assert_eq!(voice_record(&lamp)["muted"], false);
+}
+
+#[test]
+fn a_mute_lost_by_a_way_back_that_was_not_ours_is_written_before_the_next_switch() {
+    let mut lamp = switched_from_the_old_voice();
+    back_on_the_old_voice(&mut lamp);
+    muted_under_the_new_voice(&lamp);
+    put(
+        &lamp,
+        VOICE_MUTE,
+        r#"{"version":1,"clock_id":"second","muted":false,"through_us":9}"#,
+    );
+    question_build(&mut lamp, 3, None);
+    assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
+    assert_eq!(voice_record(&lamp)["muted"], true);
+}
+
+#[test]
+fn the_old_voices_guard_is_not_taken_for_a_persons_mute() {
+    let mut lamp = switched_from_the_old_voice();
+    put(&lamp, CARRIED, "");
+    put(
+        &lamp,
+        GATE_MUTE,
+        r#"{"version":1,"muted":true,"sleep":true,"control":false,"by":"hold","at_ms":5}"#,
+    );
+    put(
+        &lamp,
+        VOICE_MUTE,
+        r#"{"version":1,"clock_id":"first","muted":true,"through_us":7}"#,
+    );
+    put(
+        &lamp,
+        "var/lib/pai/voice/mute/record.json.restart-guard",
+        "first\n7\n",
+    );
+    back_on_the_old_voice(&mut lamp);
+    assert_eq!(voice_record(&lamp)["reason"], "sleep");
+    assert!(
+        !lamp
+            .root
+            .join("var/lib/pai/voice/mute/record.json.restart-guard")
+            .exists()
+    );
 }

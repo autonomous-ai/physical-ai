@@ -380,6 +380,25 @@ pub struct LinkBack {
     pub build: String,
 }
 
+/// The record of a switch away from the old voice, kept past the switch: the
+/// journal that puts it back, and what the state said before it. It goes once
+/// the new voice has answered after a boot, or once it has been put back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WayBack {
+    pub journal: Journal,
+    /// The boot the switch was made in.
+    pub boot: String,
+    pub installed: Option<Build>,
+    pub previous: Option<Build>,
+    pub models: BTreeMap<String, String>,
+    pub models_before: BTreeMap<String, String>,
+    pub settings: BTreeMap<String, String>,
+    /// The build folders of the new voice's parts, to ask them again.
+    pub programs: BTreeMap<String, String>,
+}
+
+const WAY_BACK: &str = "way-back.json";
+
 /// The name of a link kept in `previous/`: `<unit>.link`, holding
 /// `<link path> <build>`, for going back by hand (docs/updates.md).
 pub const LINK_SUFFIX: &str = ".link";
@@ -803,6 +822,35 @@ impl Records {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
             _ => sync_folder(&self.folder),
         }
+    }
+
+    /// The way back kept past a switch, if any. `InvalidData` when it cannot
+    /// be read whole.
+    pub fn way_back(&self) -> io::Result<Option<WayBack>> {
+        match fs::read(self.folder.join(WAY_BACK)) {
+            Ok(bytes) => serde_json::from_slice(&bytes)
+                .map(Some)
+                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub fn keep_way_back(&self, way: &WayBack) -> io::Result<()> {
+        self.make()?;
+        let bytes = serde_json::to_vec(way).map_err(io::Error::other)?;
+        write_whole(&self.folder.join(WAY_BACK), &bytes, 0o600)
+    }
+
+    pub fn clear_way_back(&self) -> io::Result<()> {
+        match fs::remove_file(self.folder.join(WAY_BACK)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => sync_folder(&self.folder),
+        }
+    }
+
+    pub fn set_way_back_aside(&self) -> io::Result<PathBuf> {
+        self.set_aside(WAY_BACK)
     }
 
     /// The units as they are before a switch, replacing the ones kept.

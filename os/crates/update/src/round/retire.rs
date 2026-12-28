@@ -9,16 +9,17 @@ use std::{fs, io, path::Path, time::Duration};
 /// Opens `/opt/pai` to the updater where neither its own unit nor the move's
 /// drop-in does. Written at the first step, so it holds by the later boot.
 const DROP_IN: &str = "lamp-update.service.d/91-old-voice.conf";
-const GRANT: &str = "[Service]\nReadWritePaths=-/opt/pai\n";
+const GRANT: &str =
+    "[Service]\nReadWritePaths=-/opt/pai -/var/lib/pai-gate -/var/lib/pai/voice/mute\n";
 /// A delete the person asked for and the account hasn't had yet.
 const FORGET: &str = "/var/lib/pai/voice/history-forget.json";
 const PROGRAM: &str = "/opt/pai/voice";
 
-fn carries(manifest: &Manifest, unit: &str) -> bool {
+pub(super) fn carries(manifest: &Manifest, unit: &str) -> bool {
     manifest.units.iter().any(|u| u.unit == unit)
 }
 
-fn gone(done: io::Result<()>) -> io::Result<()> {
+pub(super) fn gone(done: io::Result<()>) -> io::Result<()> {
     match done {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         done => done,
@@ -27,12 +28,20 @@ fn gone(done: io::Result<()>) -> io::Result<()> {
 
 impl super::Run<'_, '_> {
     /// Where the old voice's links are: those its own unit asks for.
-    fn old_voice_links(&self) -> Vec<String> {
+    pub(super) fn old_voice_links(&self) -> Vec<String> {
         let unit = format!("{}/{}", crate::added::UNITS, question::FORMER);
         fs::read_to_string(self.config.on(&unit))
             .ok()
             .and_then(|text| crate::added::wants(question::FORMER, &text).ok())
             .unwrap_or_default()
+    }
+
+    pub(super) fn open_to_updater(&self) -> io::Result<()> {
+        let drop_in = self
+            .config
+            .on(&format!("{}/{DROP_IN}", crate::added::UNITS));
+        drop_in.parent().map_or(Ok(()), fs::create_dir_all)?;
+        fs::write(drop_in, GRANT)
     }
 
     /// What the switch to the new voice owes, saved with the switch itself.
@@ -93,18 +102,11 @@ impl super::Run<'_, '_> {
             self.say("the old voice stays: the new voice's units are not all here");
             return;
         }
-        let drop_in = self
-            .config
-            .on(&format!("{}/{DROP_IN}", crate::added::UNITS));
-        let off = drop_in
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| fs::write(&drop_in, GRANT))
-            .and_then(|()| {
-                links
-                    .iter()
-                    .try_for_each(|link| gone(fs::remove_file(link)))
-            });
+        let off = self.open_to_updater().and_then(|()| {
+            links
+                .iter()
+                .try_for_each(|link| gone(fs::remove_file(link)))
+        });
         if let Err(error) = off {
             self.say(&format!("the old voice stays: {error}"));
             return;
@@ -147,6 +149,9 @@ impl super::Run<'_, '_> {
     }
 
     fn may_retire(&mut self, off: &OldVoice, manifest: &Manifest) -> Result<(), String> {
+        if !matches!(self.records.way_back(), Ok(None)) {
+            return Err("the new voice has not answered after a restart".into());
+        }
         let boot = crate::own::boot_id(&self.config.root).ok_or("this boot is not known")?;
         if boot == off.boot {
             return Err("waiting for a later boot".into());
