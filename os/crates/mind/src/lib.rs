@@ -2912,7 +2912,7 @@ impl Mind {
             }
             // As the model asked them: so the next lines are told of them ([`Mind::deeds`]).
             let lasting = (calls.iter().zip(asked.iter().zip(&results)).enumerate())
-                .filter(|(_, (call, _))| undone::lasts(&call.name))
+                .filter(|(_, (call, _))| undone::lasts(&call.name) || call.name == acts::RUN_SKILL)
                 .map(|(at, (call, (asked, result)))| {
                     let mut kept = acts::kept_for_later(result.clone());
                     if call.name == tasks::START_TASK && result["state"].is_string() {
