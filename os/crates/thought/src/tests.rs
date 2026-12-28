@@ -3315,6 +3315,7 @@ impl Model for Picks {
 
 fn skill(name: &str, when: &str, steps: &[&str], page: bool) -> crate::fits::Skill {
     crate::fits::Skill {
+        seen: Vec::new(),
         name: name.into(),
         when: when.into(),
         starts: Vec::new(),
@@ -3540,6 +3541,110 @@ async fn a_skills_own_while_is_asked_about_once_it_is_full() {
     stream.may_pick(&[blue], None);
     picked(&mut stream, 765 * S, &view, Fresh::default()).await;
     assert_eq!(model.asked().len(), 1, "{:?}", model.asked());
+}
+
+/// From the pick until `pai-skills` has kept when it was done, the lamp's own list says it: a skill that goes by numbers isn't
+/// asked about again as its run goes on or ends. One that was let go was never done, and by itself that asks nothing.
+#[tokio::test]
+async fn a_skill_isnt_picked_again_while_its_run_goes_on_or_has_just_ended() {
+    const S: u64 = 1_000_000;
+    let mut blue = skill("empty-room", "A blue light for the empty room.", &[], false);
+    blue.starts = vec![pai_msgs::SkillStart {
+        needs: vec![pai_msgs::SkillNeed::Gone { for_s: 90 }],
+        ..Default::default()
+    }];
+    // The last time was for somebody else's going, and the list that is asked stays that old.
+    blue.did_ms = Some(1_799_999_000_000);
+    let view = |air: &str| {
+        let world = json!({"here": {"someone": false, "since_us": 600 * S}, "air": {"feel": air}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            wall_ms: Some(1_800_000_000_000),
+            ..awake()
+        }
+    };
+    for (went, again) in [
+        ("did, your ask", 0),
+        ("cut, sleep", 0),
+        ("dropped, busy, your ask", 1),
+    ] {
+        let tea = skill("tea-time", "A word when the tea is ready.", &[], false);
+        let (model, mut stream) = Picks::stream(&["empty-room: they left."], &[blue.clone(), tea]);
+        let first = picked(&mut stream, 700 * S, &view("fine"), Fresh::default()).await;
+        assert_eq!(first.len(), 1, "{went}: {:?}", model.asked());
+        let offers = |model: &Picks| {
+            let asked = model.asked().pop().unwrap();
+            asked.matches("- empty-room: A blue light").count()
+        };
+        // Under way: a change in the room asks, and it isn't among them.
+        picked(&mut stream, 704 * S, &view("stuffy"), Fresh::default()).await;
+        assert_eq!(
+            (model.asked().len(), offers(&model)),
+            (2, 0),
+            "{went}: {:?}",
+            model.asked()
+        );
+        let ended = Fresh {
+            did: vec![crate::stream::Did {
+                at_us: 706 * S,
+                ask: first[0].act_request().unwrap().id,
+                // As `pai-skills` names the end of a run that spoke; one that didn't is `run`.
+                what: "say".into(),
+                went: went.into(),
+            }],
+            ..Fresh::default()
+        };
+        picked(&mut stream, 706 * S, &view("stuffy"), ended).await;
+        assert_eq!(
+            model.asked().len(),
+            2,
+            "{went}: its end is no change: {:?}",
+            model.asked()
+        );
+        picked(&mut stream, 708 * S, &view("fine"), Fresh::default()).await;
+        assert_eq!(
+            (model.asked().len(), offers(&model)),
+            (3, again),
+            "{went}: {:?}",
+            model.asked()
+        );
+    }
+}
+
+/// One without numbers stays among them while it runs, told as that, and not with the parts of the run before.
+#[tokio::test]
+async fn a_skill_under_way_is_told_as_that() {
+    let mut water = skill("sip-of-water", "A hint to drink.", &[], false);
+    water.did_ms = Some(1_799_999_000_000);
+    water.did_parts = vec![(pai_msgs::DidWhat::Spoke, pai_msgs::Went::Dropped)];
+    let (model, mut stream) = Picks::stream(&["sip-of-water: thirsty"], &[water.clone()]);
+    let view = |air: &str| View {
+        world: json!({"air": {"feel": air}}),
+        wall_ms: Some(1_800_000_000_000),
+        ..awake()
+    };
+    let first = picked(&mut stream, 60_000_000, &view("fine"), Fresh::default()).await;
+    assert_eq!(first.len(), 1);
+    assert!(model.asked()[0].contains("Last run"), "{:?}", model.asked());
+    picked(&mut stream, 65_000_000, &view("stuffy"), Fresh::default()).await;
+    let told = model.asked().pop().unwrap();
+    let line =
+        "- sip-of-water: A hint to drink. You last did it 5 s ago, and that is still under way.";
+    assert!(told.contains(line), "{told}");
+    // Its end was never told, and `pai-skills` has it: that list counts again, with how it went.
+    water.did_ms = Some(1_800_000_000_000);
+    stream.may_pick(&[water], None);
+    let view = View {
+        wall_ms: Some(1_800_000_010_000),
+        ..view("fine")
+    };
+    picked(&mut stream, 75_000_000, &view, Fresh::default()).await;
+    let told = model.asked().pop().unwrap();
+    assert!(
+        told.contains("Last run 10 s ago") && !told.contains("that is still under way"),
+        "{told}"
+    );
 }
 
 /// The lamp's own doing is told, but is no change: its body rising, a move under way, its own light.

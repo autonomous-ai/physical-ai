@@ -1554,7 +1554,7 @@ fn serve(
             "skills",
             &pai_skills::kept::callers(),
         )
-        .and_then(|server| pai_skills::kept::serve(server, state.clone()));
+        .and_then(|server| pai_skills::kept::serve(server, state.clone(), dir.to_path_buf()));
         if let Err(error) = served {
             eprintln!(
                 "pai-skills: {} not served: {error}",
@@ -3102,8 +3102,24 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
         // One trigger, one run: there is nothing to choose.
         let on = match skill.triggers.len() {
             1 => Vec::new(),
-            _ => skill.step_names().into_iter().map(str::to_owned).collect(),
+            _ => (engine.kinds_on(skill, now_us).into_iter())
+                .map(str::to_owned)
+                .collect(),
         };
+        let kinds = (skill.was.iter())
+            .filter(|(_, old)| !engine.taken(skill, old))
+            .map(|(on, old)| {
+                let alone = format!("{old}{}", pai_msgs::SkillKindListed::ALONE);
+                let its = if *old == skill.name { &alone } else { old };
+                pai_msgs::SkillKindListed {
+                    kind: on.clone(),
+                    skill: its.clone(),
+                    turned: engine.turned(its, now_us),
+                    seen: skill.seen.get(on).cloned(),
+                    does: skill.does.get(on).cloned(),
+                }
+            })
+            .collect();
         let listed = pai_msgs::SkillListed {
             skill: skill.name.clone(),
             section: skill.section.clone(),
@@ -3125,6 +3141,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
                 .is_none()
                 .then(|| engine.turned(&skill.name, now_us)),
             on,
+            kinds,
             // Its words are a manifest's, whose line breaks the contract refuses: on one line, so a
             // skill isn't left out for them.
             takes: skill

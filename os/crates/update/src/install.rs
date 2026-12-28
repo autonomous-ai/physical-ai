@@ -325,10 +325,10 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // The startle (#2822): Expression's glance at a sudden sound, its move
     // read from this skill's file when Expression starts.
     "startle",
-    // Sit back (#3694, #5208): V1's posture reminder brought back, a core
-    // skill since its played check with a person on lamp-9adf (4 Nov). It
-    // shares the wellbeing nudges' function, in no budget.
-    "sit-back",
+    // Posture (#3694, #5208, #6543), with Sit back as the one of its kinds
+    // that needs no picture: a core skill since its played check with a person
+    // on lamp-9adf (4 Nov). It shares the wellbeing nudges' function, in no budget.
+    "posture",
     // How to use the lamp (#5790): asked "how do I...", "what can you do",
     // it answers from its own product knowledge (`knowledge.md`), reached
     // through `use_skill`; it only tells, and changes nothing.
@@ -354,10 +354,6 @@ pub const OFF_LINE: &str = "# Installed off until its lamp check (lamp-update's 
 /// put the last of them past it, left out without a word.
 pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
     (
-        "posture",
-        "The product stopped publishing humans/posture. Sit back uses local activity.",
-    ),
-    (
         "light-out",
         "A reader looking down could lose the light (#1677).",
     ),
@@ -365,19 +361,6 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
         "smoky-air",
         "Uncalibrated against steam, toast, candles and matches (#1684).",
     ),
-    (
-        "room-temperature",
-        "The sensor reads base heat at 33–44 °C (#9608).",
-    ),
-    (
-        "room-humidity",
-        "Base heating depresses relative humidity (#9608).",
-    ),
-    (
-        "comfort-break",
-        "optional nudge, installed by choice (#10573)",
-    ),
-    ("dusty-air", "optional nudge, installed by choice (#10573)"),
     (
         "rest-your-eyes",
         "optional nudge, installed by choice (#10573)",
@@ -387,10 +370,6 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
         "optional nudge, installed by choice (#10573)",
     ),
     ("stand-up", "optional nudge, installed by choice (#10573)"),
-    (
-        "stretch-break",
-        "optional nudge, installed by choice (#10573)",
-    ),
     ("stuffy-air", "optional nudge, installed by choice (#10573)"),
     ("wind-down", "optional nudge, installed by choice (#10573)"),
     // An installable skill (#3504): its owner chooses it; not in the
@@ -522,10 +501,10 @@ pub const SETTINGS: &[(&str, &str)] = &[
     // Core skill #1674 is installed but not advertised until LAMP_UNPLUG=on (set in the product, #5747).
     skill_file!("startle", "skill.toml"),
     skill_file!("startle", "SKILL.md"),
-    skill_file!("sit-back", "skill.toml"),
-    skill_file!("sit-back", "SKILL.md"),
-    skill_file!("sit-back", "agent.toml"),
-    core_brief!("sit-back"),
+    skill_file!("posture", "skill.toml"),
+    skill_file!("posture", "SKILL.md"),
+    skill_file!("posture", "agent.toml"),
+    core_brief!("posture"),
     skill_file!("light-scenes", "skill.toml"),
     skill_file!("light-scenes", "SKILL.md"),
     skill_file!("point-light", "skill.toml"),

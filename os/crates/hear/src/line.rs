@@ -39,6 +39,8 @@ struct Told {
     /// and has none.
     worded: Option<bool>,
     by: HeardBy,
+    /// It goes on beside whoever is owed an answer, and began behind them.
+    began_after: bool,
     /// How sure the ears are that a person speaks in it, up to where they last spoke.
     person_sure: Option<u8>,
     /// Whose voice it is, by its passing number.
@@ -105,6 +107,7 @@ impl Told {
             since_us: self.since_us,
             request: None,
             words,
+            began_after: self.began_after && self.state == TurnState::GoesOn,
         }
     }
 
@@ -194,6 +197,7 @@ impl Lines {
             start_us: spoke_us,
             spoke_us,
             state: TurnState::Speaking,
+            began_after: false,
             since_us: spoke_us,
             words: None,
             worded: None,
@@ -252,11 +256,20 @@ impl Lines {
     /// The open line is said by such a voice since `since_us`, or it is somebody's who may ask.
     pub fn beside(&mut self, beside: bool, since_us: u64) -> Option<HearingTurn> {
         let told = self.open.as_mut()?;
+        told.began_after = false;
         (told.state, told.since_us) = if beside {
             (TurnState::GoesOn, since_us)
         } else {
             (TurnState::Speaking, since_us)
         };
+        Some(told.turn(None))
+    }
+
+    /// The same of a voice that began behind whoever is owed an answer, and is another's by its sound.
+    pub fn beside_after(&mut self, since_us: u64) -> Option<HearingTurn> {
+        self.beside(true, since_us)?;
+        let told = self.open.as_mut()?;
+        told.began_after = true;
         Some(told.turn(None))
     }
 

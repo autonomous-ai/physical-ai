@@ -348,12 +348,9 @@ fn a_list_of_lines_is_two_to_sixteen_different_ones_and_one_is_said() {
 fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
     let root = tempfile::tempdir().unwrap();
     let names = [
-        "comfort-break",
-        "dusty-air",
         "rest-your-eyes",
         "sip-of-water",
         "stand-up",
-        "stretch-break",
         "stuffy-air",
         "wind-down",
     ];
@@ -372,10 +369,7 @@ fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
         )
         .unwrap();
     }
-    copy(
-        &skills_root().join("sit-back"),
-        &root.path().join("sit-back"),
-    );
+    copy(&skills_root().join("posture"), &root.path().join("posture"));
     // One whose file the format no longer takes, as night-sleep's `core = ["sleep"]`.
     let night = root.path().join("night-sleep");
     fs::create_dir(&night).unwrap();
@@ -386,13 +380,14 @@ fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
     .unwrap();
     // Two that are gone from the repository, as an earlier build left them.
     for name in ["company-lean", "company-look"] {
-        copy(&skills_root().join("sit-back"), &root.path().join(name));
+        copy(&skills_root().join("sip-of-water"), &root.path().join(name));
         for file in ["skill.toml", "SKILL.md"] {
             let path = root.path().join(name).join(file);
             let text = fs::read_to_string(&path).unwrap();
             fs::write(
                 path,
-                text.replace("name: sit-back", &format!("name: {name}")),
+                text.replace("name: sip-of-water", &format!("name: {name}"))
+                    .replace(r#"kind = "installable""#, r#"kind = "core""#),
             )
             .unwrap();
         }
@@ -403,7 +398,7 @@ fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
         live.iter()
             .map(|skill| skill.name.as_str())
             .collect::<Vec<_>>(),
-        ["sit-back"]
+        ["posture"]
     );
 }
 
@@ -460,9 +455,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "point-light",
             "pose",
             "posture",
-            "room-humidity",
-            "room-temperature",
-            "sit-back",
             "smoky-air",
             "startle"
         ]
@@ -471,9 +463,7 @@ fn every_skill_folder_says_its_kind_and_version() {
         named(SkillKind::Installable),
         [
             "ask-grok",
-            "comfort-break",
             "desk-tutor",
-            "dusty-air",
             "guard-mode",
             "look-for-things",
             "meal-check",
@@ -483,7 +473,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "rest-your-eyes",
             "sip-of-water",
             "stand-up",
-            "stretch-break",
             "stuffy-air",
             "tomorrows-plan",
             "who-was-here",
@@ -495,13 +484,13 @@ fn every_skill_folder_says_its_kind_and_version() {
     for skill in &skills {
         let version = match skill.name.as_str() {
             "meal-check" => "1.3.0",
-            "quiet-focus" | "dusty-air" | "smoky-air" => "1.2.0",
+            "quiet-focus" | "stuffy-air" | "smoky-air" => "1.2.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
-            "comfort-break" | "light-out" | "morning-agenda" | "morning-mail"
-            | "not-feeling-well" | "posture" | "rest-your-eyes" | "room-humidity"
-            | "room-temperature" | "sip-of-water" | "sit-back" | "stand-up" | "stretch-break"
-            | "stuffy-air" | "tomorrows-plan" | "wind-down" => "1.1.0",
+            // Each with others in it as its kinds.
+            "posture" | "stand-up" => "2.0.0",
+            "light-out" | "morning-agenda" | "morning-mail" | "not-feeling-well"
+            | "rest-your-eyes" | "sip-of-water" | "tomorrows-plan" | "wind-down" => "1.1.0",
             _ => "1.0.0",
         };
         assert_eq!(skill.version.as_deref(), Some(version), "{}", skill.name);
@@ -3451,8 +3440,8 @@ fn faces_at_most_loads_on_the_faces_alone_and_is_refused_elsewhere() {
 /// name its stop words carry never name a place or a need: only "a short
 /// break", whoever might be listening.
 #[test]
-fn a_comfort_break_never_names_the_bathroom() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/comfort-break");
+fn a_break_never_names_the_bathroom() {
+    let folder = skills_root().join("stand-up");
     let skill = load(&folder).unwrap();
     let markdown = fs::read_to_string(folder.join("SKILL.md")).unwrap();
     let toml: toml::Value =
@@ -3608,52 +3597,31 @@ fn follows_names_another_trigger_of_the_skill_and_is_refused_otherwise() {
 /// It reads only the eyes' word on the person at the desk, the faces and the
 /// voice's state: no picture (no `look`).
 #[test]
-fn sit_back_says_nothing_of_a_body_and_takes_no_picture() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/sit-back");
+fn leaning_in_says_nothing_of_a_body_and_needs_no_picture() {
+    let folder = skills_root().join("posture");
     let skill = load(&folder).unwrap();
-    let markdown = fs::read_to_string(folder.join("SKILL.md")).unwrap();
     let toml: toml::Value =
         toml::from_str(&fs::read_to_string(folder.join("skill.toml")).unwrap()).unwrap();
-    let steps = toml["do"].as_array().unwrap();
-    assert_eq!(steps.len(), 1);
-    let mut told = vec![markdown];
-    for step in steps {
-        let say = step["say"].as_str().unwrap();
-        // The voice words it: it is told to say nothing of a body or looks.
-        assert!(
-            say.contains("Nothing about their body or looks")
-                || say.contains("nothing about their body"),
-            "{say}"
-        );
-        assert!(step.get("look").is_none(), "{step:?}");
-        told.push(say.to_owned());
-    }
-    told.push(toml["stop"]["about"].as_str().unwrap().to_owned());
-    for text in &told {
-        let lower = text.to_lowercase();
-        for word in [
-            "posture",
-            "slouch",
-            "slouching",
-            "slumped",
-            "hunched",
-            "hunch",
-            "spine",
-            "weight",
-            "fat",
-            "belly",
-            "shape",
-            "ugly",
-            "lazy",
-            "straighten",
-        ] {
-            assert!(
-                !lower
-                    .split(|c: char| !c.is_alphanumeric())
-                    .any(|token| token == word),
-                "{word} in {text:?}"
-            );
-        }
+    let steps = toml["do"].as_array().unwrap().iter();
+    let leaning: Vec<_> = steps
+        .filter(|step| step["on"].as_str() == Some("leaning_in"))
+        .collect();
+    assert_eq!(leaning.len(), 1);
+    let say = leaning[0]["say"].as_str().unwrap();
+    // The voice words it: it is told to say nothing of a body or looks.
+    assert!(say.contains("nothing about their body"), "{say}");
+    assert!(leaning[0].get("look").is_none());
+    for word in [
+        "posture",
+        "slouch",
+        "hunch",
+        "spine",
+        "weight",
+        "belly",
+        "lazy",
+        "straighten",
+    ] {
+        assert!(!say.to_lowercase().contains(word), "{word} in {say:?}");
     }
     assert_eq!(skill.permissions.topics, ["humans/faces/tracked"]);
     // Core, in the product, since its played check with a person (#5208).
@@ -3682,11 +3650,19 @@ fn posture_reads_the_posture_alone_and_names_a_region_never_a_condition() {
     // The lamp picks which of them it is.
     assert_eq!(
         skill.step_names(),
-        ["neck", "trunk", "upper_arm", "lower_arm", "general"]
+        [
+            "leaning_in",
+            "neck",
+            "trunk",
+            "upper_arm",
+            "lower_arm",
+            "general"
+        ]
     );
     let steps = toml["do"].as_array().unwrap();
-    assert_eq!(steps.len(), 5);
-    for step in steps {
+    assert_eq!(steps.len(), 6);
+    // Leaning in has a test of its own.
+    for step in &steps[1..] {
         let say = step["say"].as_str().unwrap();
         assert!(say.contains("Say no number"), "{say}");
         assert!(say.contains("name no condition or illness"), "{say}");
@@ -9804,7 +9780,7 @@ fn the_tools_files_core_names_a_core_skills_stop_and_stay_plugged_in() {
     let meal = load(&skills_root().join("meal-check")).unwrap();
     let sip = load(&skills_root().join("sip-of-water")).unwrap();
     let unplug = pai_skills::unplug::body_fold();
-    let sit = load(&skills_root().join("sit-back")).unwrap();
+    let sit = load(&skills_root().join("posture")).unwrap();
     let tools = tools_file(&[installable, meal, sip, sit, unplug]);
     assert_eq!(
         tools["core"],
@@ -10078,6 +10054,388 @@ fn a_person_turns_any_skill_off_and_on_and_hears_how_it_stands() {
         let both = ask(&["sip", other], Some(SkillTurn::Off));
         assert_eq!(engine.turn(&both, 48 * 3_600 * 1_000_000), Err(why));
         assert!(!engine.stopped("sip", 48 * 3_600 * 1_000_000));
+    }
+}
+
+/// Skills that became kinds of another keep a switch each, the first one too, so what was off or on before is so still. The
+/// skill's own name is all of them. A folder of an old one still on the lamp gives way; without the new one it stays.
+#[test]
+fn a_skill_that_became_a_kind_keeps_its_own_switch() {
+    use pai_msgs::{Effect, SkillTurn, SkillsTurnReply, SkillsTurnRequest};
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    let start = |state: &Path| {
+        let mut engine = Engine::new(vec![
+            load(&shipped.join("stand-up")).unwrap(),
+            load(&shipped.join("posture")).unwrap(),
+        ]);
+        engine.keep_off_in(state).unwrap();
+        engine
+    };
+    let kinds = |engine: &Engine, name: &str, at: u64| {
+        let skill = engine.skills().iter().find(|skill| skill.name == name);
+        engine.kinds_on(skill.unwrap(), at).join(" ")
+    };
+    let turn = |engine: &mut Engine, name: &str, to, at| {
+        let skills = vec![name.to_owned()];
+        engine.turn(&SkillsTurnRequest { skills, to }, at)
+    };
+    // What was off before the join, and what may come after it.
+    for (off, stand_up, posture) in [
+        (
+            "",
+            "stand_up stretch pause",
+            "leaning_in neck trunk upper_arm lower_arm general",
+        ),
+        (
+            "stretch-break",
+            "stand_up pause",
+            "leaning_in neck trunk upper_arm lower_arm general",
+        ),
+        ("stand-up posture", "stretch pause", "leaning_in"),
+        (
+            "sit-back",
+            "stand_up stretch pause",
+            "neck trunk upper_arm lower_arm general",
+        ),
+        (
+            "stand-up stretch-break comfort-break",
+            "",
+            "leaning_in neck trunk upper_arm lower_arm general",
+        ),
+    ] {
+        let state = tempfile::tempdir().unwrap();
+        fs::write(
+            state.path().join(pai_skills::OFF_FILE),
+            off.replace(' ', "\n"),
+        )
+        .unwrap();
+        // The old carry from before posture was a skill of its own was made long ago.
+        // Both were on this lamp, and that was looked at too.
+        fs::write(
+            state.path().join(pai_skills::CARRIED_FILE),
+            "posture\nposture-kinds\n",
+        )
+        .unwrap();
+        let mut engine = start(state.path());
+        assert_eq!(kinds(&engine, "stand-up", 1), stand_up, "{off}");
+        assert_eq!(kinds(&engine, "posture", 1), posture, "{off}");
+        let stands = if stand_up.is_empty() {
+            SkillTurn::Off
+        } else {
+            SkillTurn::On
+        };
+        assert_eq!(engine.turned("stand-up", 1), stands, "{off}");
+        for (on, ..) in [("stand_up", 0), ("stretch", 0), ("pause", 0)] {
+            let runs = engine.run_now_on("stand-up", Some(on), 1).is_ok();
+            assert_eq!(runs, stand_up.contains(on), "{off}: {on}");
+        }
+        // All of it on again, and that is kept.
+        turn(&mut engine, "stand-up", Some(SkillTurn::On), 2).unwrap();
+        assert_eq!(
+            kinds(&start(state.path()), "stand-up", 3),
+            "stand_up stretch pause",
+            "{off}"
+        );
+    }
+    // The talk is told what each of them does.
+    for skill in start(tempfile::tempdir().unwrap().path()).skills() {
+        assert!(skill.does.keys().eq(skill.was.keys()), "{}", skill.name);
+    }
+    let state = tempfile::tempdir().unwrap();
+    let mut engine = start(state.path());
+    // "Get me up no more, but do stretch with me."
+    let told = turn(&mut engine, "stand-up-alone", Some(SkillTurn::Off), 1).unwrap();
+    assert_eq!(told.skills["stand-up-alone"], SkillTurn::Off);
+    assert_eq!(
+        (told.effect, told.until_restart),
+        (Some(Effect::Changed), false)
+    );
+    assert_eq!(told.changes[0].kept, Some(true));
+    assert_eq!(kinds(&engine, "stand-up", 2), "stretch pause");
+    // Not today, of another: one kind is left, and it needs no choice.
+    let until = Some(SkillTurn::OffUntilTomorrow);
+    turn(&mut engine, "comfort-break", until, 2).unwrap();
+    assert_eq!(kinds(&engine, "stand-up", 3), "stretch");
+    assert!(engine.run_now_on("stand-up", None, 3).is_ok());
+    // Not today, of all of it: the one that was off for good stays so tomorrow.
+    let told = turn(&mut engine, "stand-up", until, 4).unwrap();
+    assert_eq!(told.skills["stand-up"], SkillTurn::OffUntilTomorrow);
+    assert!(engine.run_now_on("stand-up", None, 5).is_err());
+    let stand_up = engine.skills()[0].clone();
+    assert!(engine.skill_rest(&stand_up, 5).is_some());
+    assert_eq!(
+        kinds(&engine, "stand-up", 26 * 3_600_000_000),
+        "stretch pause"
+    );
+    for name in ["stretching", "stretch-break-alone", "alone"] {
+        assert_eq!(
+            turn(&mut engine, name, None, 10),
+            Err(SkillsTurnReply::NO_SKILL),
+            "{name}"
+        );
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let copy = |from: &Path, name: &str| {
+        let to = root.path().join(name);
+        fs::create_dir_all(&to).unwrap();
+        for file in ["SKILL.md", "skill.toml"] {
+            let text = fs::read_to_string(from.join(file)).unwrap();
+            fs::write(
+                to.join(file),
+                text.replace("name: sip-of-water", &format!("name: {name}")),
+            )
+            .unwrap();
+        }
+    };
+    let names = || {
+        let (skills, errors) = pai_skills::load_all(root.path());
+        assert!(errors.is_empty(), "{errors:?}");
+        skills
+            .into_iter()
+            .map(|skill| skill.name)
+            .collect::<Vec<_>>()
+    };
+    copy(&shipped.join("sip-of-water"), "stretch-break");
+    assert_eq!(names(), ["stretch-break"]);
+    copy(&shipped.join("stand-up"), "stand-up");
+    assert_eq!(names(), ["stand-up"]);
+}
+
+/// Whoever turned off the one skill and kept the other keeps the other, now that both have one name; and one that is turned on by its
+/// old name comes, or the answer doesn't say that it is on.
+#[test]
+fn what_was_on_beside_a_skill_that_was_off_still_comes() {
+    use pai_msgs::{SkillTurn, SkillsTurnRequest};
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    let mut faults = Vec::new();
+    for (off, kept, on) in [
+        ("posture", "sit-back", "leaning_in"),
+        ("stand-up", "stretch-break", "stretch"),
+    ] {
+        let state = tempfile::tempdir().unwrap();
+        fs::write(state.path().join(pai_skills::OFF_FILE), format!("{off}\n")).unwrap();
+        let mut engine = Engine::new(vec![load(&shipped.join(off)).unwrap()]);
+        engine.keep_off_in(state.path()).unwrap();
+        if engine.run_now_on(off, Some(on), 1).is_err() {
+            faults.push(format!(
+                "{off} was off and {kept} on: {on} never comes again"
+            ));
+        }
+        let ask = SkillsTurnRequest {
+            skills: vec![kept.to_owned()],
+            to: Some(SkillTurn::On),
+        };
+        let told = engine.turn(&ask, 2).unwrap().skills[kept];
+        if told == SkillTurn::On && engine.run_now_on(off, Some(on), 3).is_err() {
+            faults.push(format!("{kept} is said to be on, and {on} doesn't come"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// All of it on again, where one kind was on already: that one was so, the others are changed, and the answer says which.
+#[test]
+fn turning_all_the_kinds_says_which_of_them_it_changed() {
+    use pai_msgs::{Effect, SkillTurn, SkillsTurnRequest};
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    let state = tempfile::tempdir().unwrap();
+    fs::write(
+        state.path().join(pai_skills::OFF_FILE),
+        "stand-up\nstretch-break\n",
+    )
+    .unwrap();
+    let mut engine = Engine::new(vec![load(&shipped.join("stand-up")).unwrap()]);
+    engine.keep_off_in(state.path()).unwrap();
+    let mut turn = |to| {
+        let skills = vec!["stand-up".to_owned()];
+        let told = engine
+            .turn(
+                &SkillsTurnRequest {
+                    skills,
+                    to: Some(to),
+                },
+                1,
+            )
+            .unwrap();
+        let changes = told.changes.into_iter();
+        let changed = changes
+            .filter(|one| one.was != one.now)
+            .map(|one| one.thing);
+        (
+            told.skills["stand-up"],
+            told.effect,
+            changed.collect::<Vec<_>>(),
+        )
+    };
+    let (stand, stretch) = (
+        "stand-up skill (stand up)".to_owned(),
+        "stand-up skill (stretch)".to_owned(),
+    );
+    assert_eq!(
+        turn(SkillTurn::On),
+        (SkillTurn::On, Some(Effect::Partly), vec![stand, stretch])
+    );
+    assert_eq!(
+        turn(SkillTurn::On),
+        (SkillTurn::On, Some(Effect::Already), vec![])
+    );
+    let (stands, effect, changed) = turn(SkillTurn::Off);
+    assert_eq!(
+        (stands, effect, changed.len()),
+        (SkillTurn::Off, Some(Effect::Changed), 3)
+    );
+    // Named beside the skill it is a part of, a kind is told once.
+    let skills = vec!["stand-up".to_owned(), "stretch-break".to_owned()];
+    let to = Some(SkillTurn::On);
+    let told = engine.turn(&SkillsTurnRequest { skills, to }, 1).unwrap();
+    assert_eq!(told.changes.len(), 3);
+}
+
+/// Somebody had the lamp make a skill of their own and it happens to be called as one of ours was: it stays, its switch is its own, and
+/// the kind leaves the moment to it.
+#[test]
+fn a_skill_of_somebodys_own_keeps_its_name() {
+    use pai_msgs::{SkillTurn, SkillsTurnRequest};
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    let root = tempfile::tempdir().unwrap();
+    copy(&shipped.join("stand-up"), &root.path().join("stand-up"));
+    let own = root.path().join("stretch-break");
+    copy(&shipped.join("sip-of-water"), &own);
+    let card = fs::read_to_string(own.join("SKILL.md")).unwrap();
+    let card = card.replacen("name: sip-of-water", "name: stretch-break\nmade: here", 1);
+    fs::write(own.join("SKILL.md"), card).unwrap();
+    let (skills, errors) = pai_skills::load_all(root.path());
+    assert!(errors.is_empty(), "{errors:?}");
+    let mut engine = Engine::new(skills);
+    let comes = |engine: &Engine| {
+        let skill = engine
+            .skills()
+            .iter()
+            .find(|skill| skill.name == "stand-up");
+        engine.kinds_on(skill.unwrap(), 1).join(" ")
+    };
+    assert!(engine.run_now("stretch-break", 1).is_ok());
+    assert_eq!(comes(&engine), "stand_up pause");
+    let skills = vec!["stand-up".to_owned()];
+    let off = Some(SkillTurn::Off);
+    engine
+        .turn(&SkillsTurnRequest { skills, to: off }, 1)
+        .unwrap();
+    assert_eq!(engine.turned("stand-up", 1), SkillTurn::Off);
+    assert_eq!(engine.turned("stretch-break", 1), SkillTurn::On);
+}
+
+/// A customer's lamp had Sit back and never Posture. Whoever had turned that off finds all of the new one off after the update, once:
+/// turned on since, it stays on, and Sit back turned off later is the leaning in alone.
+#[test]
+fn what_comes_with_an_update_beside_what_was_off_begins_off() {
+    use pai_msgs::{SkillTurn, SkillsTurnRequest};
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    let posture = || load(&shipped.join("posture")).unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let carried = state.path().join(pai_skills::CARRIED_FILE);
+    fs::write(&carried, "posture\n").unwrap();
+    fs::write(state.path().join(pai_skills::OFF_FILE), "sit-back\n").unwrap();
+    // As the program starts: what is kept is read first, the skills come after.
+    let start = || {
+        let mut engine = Engine::new(Vec::new());
+        engine.keep_off_in(state.path()).unwrap();
+        engine.replace(vec![posture()]);
+        engine
+    };
+    let mut engine = start();
+    assert_eq!(engine.turned("posture", 1), SkillTurn::Off);
+    assert_eq!(start().turned("posture", 1), SkillTurn::Off);
+    let turn = |engine: &mut Engine, name: &str, to| {
+        let skills = vec![name.to_owned()];
+        engine
+            .turn(
+                &SkillsTurnRequest {
+                    skills,
+                    to: Some(to),
+                },
+                1,
+            )
+            .unwrap();
+    };
+    turn(&mut engine, "posture-alone", SkillTurn::On);
+    let kinds = |engine: &Engine| engine.kinds_on(&engine.skills()[0], 1).len();
+    assert_eq!((kinds(&engine), kinds(&start())), (5, 5));
+
+    // Sit back was on: all of it is, and that one alone goes later.
+    fs::write(&carried, "posture\n").unwrap();
+    fs::write(state.path().join(pai_skills::OFF_FILE), "").unwrap();
+    let mut engine = start();
+    assert_eq!(kinds(&engine), 6);
+    turn(&mut engine, "sit-back", SkillTurn::Off);
+    assert_eq!((kinds(&engine), kinds(&start())), (5, 5));
+}
+
+/// In the app a skill with kinds is one switch: off, each of them is, and with one of them on it is on.
+#[test]
+fn the_app_turns_all_the_kinds_of_a_skill() {
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    let dir = tempfile::tempdir().unwrap();
+    let (skills, state) = (dir.path().join("skills"), dir.path().join("state"));
+    fs::create_dir_all(&state).unwrap();
+    copy(&shipped.join("stand-up"), &skills.join("stand-up"));
+    let off = || pai_skills::read_names(&state.join(pai_skills::OFF_FILE)).unwrap();
+    let shown = || {
+        let told =
+            pai_skills::kept::answer(&state, &skills, &serde_json::json!({"op": "read"})).unwrap();
+        told["off"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|name| name == "stand-up")
+    };
+    let wait = Duration::from_secs(5);
+    fs::write(state.join(pai_skills::OFF_FILE), "stand-up\nsip-of-water\n").unwrap();
+    assert!(!shown(), "the stretch still comes");
+    pai_skills::package::turn(&skills, &state, "stand-up", true, wait).unwrap();
+    assert_eq!(off().len(), 4);
+    assert!(shown());
+    pai_skills::package::turn(&skills, &state, "stand-up", false, wait).unwrap();
+    assert_eq!(off(), ["sip-of-water".to_owned()].into());
+}
+
+/// Each kind has a switch, one of them the skill's own name, and `[seen]` names kinds too.
+#[test]
+fn what_a_kind_was_is_checked_as_it_loads() {
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/stand-up");
+    let text = fs::read_to_string(shipped.join("skill.toml")).unwrap();
+    let with = |was: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("stand-up");
+        fs::create_dir_all(&folder).unwrap();
+        fs::copy(shipped.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
+        let lines =
+            "stand_up = \"stand-up\"\nstretch = \"stretch-break\"\npause = \"comfort-break\"\n";
+        assert!(text.contains(lines));
+        fs::write(folder.join("skill.toml"), text.replace(lines, was)).unwrap();
+        load(&folder).err().unwrap_or_default()
+    };
+    let all = "stand_up = \"stand-up\"\nstretch = \"a\"\npause = \"a\"\n";
+    assert_eq!(with(all), "");
+    for (was, why) in [
+        (format!("{all}yawn = \"b\"\n"), "none of the skill's steps"),
+        (
+            format!("{all}[seen]\nyawn = \"desk\"\n"),
+            "none of the skill's steps",
+        ),
+        (all.replace("\"a\"", "\"a b\""), "no skill's name"),
+        (
+            all.replace("stand-up", "b"),
+            "gives each of the skill's steps",
+        ),
+        (
+            all.replace("pause = \"a\"\n", ""),
+            "gives each of the skill's steps",
+        ),
+    ] {
+        let refused = with(&was);
+        assert!(refused.contains(why), "{was}: {refused}");
     }
 }
 
@@ -12079,15 +12437,12 @@ fn a_groups_hour_goes_to_the_member_waiting_longest_while_it_waits() {
 #[test]
 fn the_wellbeing_nudges_start_by_no_rule_of_their_own() {
     let names = [
-        "comfort-break",
         "meal-check",
         "posture",
         "quiet-focus",
         "rest-your-eyes",
         "sip-of-water",
-        "sit-back",
         "stand-up",
-        "stretch-break",
         "wind-down",
     ];
     for name in names {
@@ -12116,9 +12471,9 @@ fn the_wellbeing_nudges_start_by_no_rule_of_their_own() {
     let (loaded, errors) = load_all(&skills_root());
     for name in [
         "meal-check",
+        "posture",
         "quiet-focus",
         "sip-of-water",
-        "sit-back",
         "wind-down",
     ] {
         assert!(
@@ -12334,7 +12689,6 @@ fn the_wellbeing_nudges_share_one_stop() {
         "rest-your-eyes",
         "sip-of-water",
         "stand-up",
-        "stretch-break",
         "wind-down",
     ];
     let skills: Vec<pai_skills::Skill> = names
@@ -12411,7 +12765,6 @@ fn the_wellbeing_nudges_share_one_stop() {
             "rest-your-eyes",
             "sip-of-water",
             "stand-up",
-            "stretch-break",
             "wind-down"
         ]
         .iter()
@@ -12443,13 +12796,11 @@ fn the_wellbeing_nudges_share_one_stop() {
 #[test]
 fn wellbeing_nudges_takes_just_drank_for_the_water_nudge_alone() {
     let names = [
-        "comfort-break",
         "meal-check",
         "posture",
         "quiet-focus",
         "rest-your-eyes",
         "sip-of-water",
-        "sit-back",
         "stand-up",
         "wind-down",
     ];
@@ -15456,9 +15807,7 @@ fn every_when_in_the_repo_is_within_its_bound() {
             stops.insert(stop.when.clone());
         }
     }
-    // Each of the ten wellbeing skills loaded (Posture since #8377, Stretch
-    // break in the shared stop since the owner's 27 Nov minute apart), and
-    // all say one when.
+    // Each of the seven wellbeing skills loaded, and all say one when.
     assert_eq!(
         loaded
             .iter()
@@ -15467,7 +15816,7 @@ fn every_when_in_the_repo_is_within_its_bound() {
                 .as_ref()
                 .is_some_and(|stop| stop.tool == "wellbeing_nudges"))
             .count(),
-        10
+        7
     );
     assert_eq!(stops.len(), 1, "{stops:?}");
     assert!(stops.iter().all(Option::is_some));
@@ -15515,8 +15864,8 @@ fn a_when_over_its_bound_is_left_out() {
     );
     assert_eq!(front(&"w".repeat(most + 1)).unwrap().when, None);
 
-    let folder = dir.path().join("comfort-break");
-    copy(&skills_root().join("comfort-break"), &folder);
+    let folder = dir.path().join("stand-up");
+    copy(&skills_root().join("stand-up"), &folder);
     let toml = fs::read_to_string(folder.join("skill.toml")).unwrap();
     let from = toml
         .lines()
@@ -15577,11 +15926,13 @@ fn the_unwell_droop_is_silent_and_never_brightens_the_persons_light() {
     }
 }
 
+/// Dust is a part of stuffy air now, with its own words and neither the droop nor the dimmer light.
 #[test]
-fn dusty_air_waits_for_a_pick_and_speaks_once_when_picked() {
-    let skill = load(&skills_root().join("dusty-air")).unwrap();
+fn dust_waits_for_a_pick_and_is_said_once_when_picked() {
+    let skill = load(&skills_root().join("stuffy-air")).unwrap();
     assert!(skill.triggers.is_empty() && skill.apart.is_none());
     assert!(!skill.unpicked());
+    assert_eq!(skill.step_names(), ["stuffy", "dusty"]);
     assert!(matches!(
         pai_skills::moment::told(&skill),
         Some(pai_skills::moment::Told::Authors(_))
@@ -15592,12 +15943,28 @@ fn dusty_air_waits_for_a_pick_and_speaks_once_when_picked() {
             .observe("air/state", 1, br#"{"dust":"dusty"}"#, None)
             .is_empty()
     );
-    let picked = engine.run_now("dusty-air", 2).unwrap();
+    let picked = engine.run_now_on("stuffy-air", Some("dusty"), 2).unwrap();
     assert!(
-        matches!(picked.calls.as_slice(), [Call::Words(_)]),
+        matches!(picked.calls.as_slice(), [Call::Words(_) | Call::Say(_)]),
         "{:?}",
         picked.calls
     );
+    let stuffy = engine.run_now_on("stuffy-air", Some("stuffy"), 3).unwrap();
+    assert_eq!(stuffy.calls.len(), 3, "{:?}", stuffy.calls);
+    // Each of the two had a switch of its own, and has it still: an old list of what is off is right as it stands.
+    for (off, silent, comes) in [
+        ("dusty-air", "dusty", "stuffy"),
+        ("stuffy-air", "stuffy", "dusty"),
+    ] {
+        let state = tempfile::tempdir().unwrap();
+        fs::write(state.path().join(pai_skills::OFF_FILE), format!("{off}\n")).unwrap();
+        engine.keep_off_in(state.path()).unwrap();
+        let mut run = |on| engine.run_now_on("stuffy-air", on, 4);
+        assert!(run(Some(silent)).is_err(), "{off}");
+        let calls = if comes == "stuffy" { 3 } else { 1 };
+        assert_eq!(run(Some(comes)).unwrap().calls.len(), calls, "{off}");
+        assert_eq!(run(None).unwrap().calls.len(), calls, "{off}: the one left");
+    }
 }
 
 /// A skill the lamp picks names its steps by itself, gives its light back with its words, and puts the light
@@ -15628,7 +15995,7 @@ fn a_picked_skill_needs_no_trigger_for_its_steps_or_its_light() {
             .is_err()
     );
 
-    let dims = engine.run_now("stuffy-air", 1).unwrap();
+    let dims = engine.run_now_on("stuffy-air", Some("stuffy"), 1).unwrap();
     assert!(
         dims.calls.iter().any(|call| matches!(
             call,

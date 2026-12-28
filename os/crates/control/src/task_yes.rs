@@ -1621,14 +1621,14 @@ mod tests {
         std::fs::create_dir_all(&state).unwrap();
         copy(&ours.join("sip-of-water"), &skills.join("sip-of-water"));
         copy(
-            &ours.join("stretch-break"),
-            &dir.join(PUSHED_NAME).join("stretch-break"),
+            &ours.join("rest-your-eyes"),
+            &dir.join(PUSHED_NAME).join("rest-your-eyes"),
         );
         // The brief is no file of the repository's folder: on a lamp,
         // install writes it beside the variant (`core_brief!`), so here too.
         for folder in [
             skills.join("sip-of-water"),
-            dir.join(PUSHED_NAME).join("stretch-break"),
+            dir.join(PUSHED_NAME).join("rest-your-eyes"),
         ] {
             let name = folder.file_name().unwrap().to_str().unwrap().to_owned();
             let brief = folder.join(pai_skills::core_agent::RUN);
@@ -1643,7 +1643,7 @@ mod tests {
         assert!(yeses(&state).is_empty());
         assert_eq!(kept.grants("sip-of-water").unwrap(), BTreeSet::new());
         // Pushed, not the lamp's own: the owner's yes, as before.
-        assert_eq!(kept.grants("stretch-break").unwrap_err(), NO_YES);
+        assert_eq!(kept.grants("rest-your-eyes").unwrap_err(), NO_YES);
         // Its brief changed: no longer the lamp's own, so no token.
         let brief = skills
             .join("sip-of-water")

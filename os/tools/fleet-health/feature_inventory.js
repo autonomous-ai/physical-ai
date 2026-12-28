@@ -3091,15 +3091,6 @@ window.LampFeatures = {
       "trigger": "on_demand"
     },
     {
-      "id": "skill.dusty-air",
-      "kind": "skill",
-      "title": "Dusty air",
-      "source": "skills/dusty-air/skill.toml",
-      "line": 10,
-      "availability": "Included in product; forced off by PRODUCT_SKILLS_OFF until explicitly enabled.",
-      "trigger": "event_driven"
-    },
-    {
       "id": "skill.faq",
       "kind": "skill",
       "title": "Faq",
@@ -4765,10 +4756,6 @@ window.LampFeatures = {
     {
       "path": "skills/desk-tutor/skill.toml",
       "sha256": "a72cb9ac27a359f2300f6b7dab6a43a3ef25c3381aaff97d21953d18a5e4ac4b"
-    },
-    {
-      "path": "skills/dusty-air/skill.toml",
-      "sha256": "bef1da4de5e3580f86c1903c85fa63852f5dfaa4375f267f6f99001574fb3c83"
     },
     {
       "path": "skills/faq/knowledge.md",

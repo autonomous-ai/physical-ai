@@ -2,11 +2,36 @@
 grants = []
 
 [[do]]
+on = "stand_up"
 task = { task = "One short, friendly line inviting them to stand up and move about for a minute; never a word about posture.", run = "scripts/agent.py" }
 
 [[do]]
+on = "stand_up"
 body = { look_at = "face" }
 
 [[do]]
+on = "stand_up"
 body = { gesture = "curious" }      # a small tilt toward them: shall we?
 say = "In one short, friendly line, suggest standing up and moving about for a minute."
+
+[[do]]
+on = "stretch"
+task = { task = "One short, playful line, as an invitation to take a break, as the lamp stretches too; never a lecture.", run = "scripts/agent.py" }
+
+[[do]]
+on = "stretch"
+body = { look_at = "face" }
+
+[[do]]
+on = "stretch"
+body = { gesture = "stretching" }
+say = "In one short, playful line, suggest a quick stretch, as the lamp stretches too."
+
+[[do]]
+on = "pause"
+task = { task = "One short, light line, the way a friend would, that it is a good moment for a short break; name no place and no reason, and nothing about health.", run = "scripts/agent.py" }
+
+[[do]]
+on = "pause"
+body = { look_at = "face" }
+say = "In one short, light line, the way a friend would, say it's a good moment for a short break. Say only a short break: name no place and no reason, and nothing about health."

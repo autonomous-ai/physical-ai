@@ -495,19 +495,22 @@ pub(crate) struct Readings {
 
 /// `line` with the words its second reading brought. With none brought it keeps its first ones, but
 /// for a line only the stream took as for the lamp, by its words, when that reading found that there
-/// were none in its sound: it is no line, as by a first reading ([`line_of`]); one of a care turn is
+/// were none in its sound, or none for the lamp: it is no line, as by a first reading ([`line_of`]); one of a care turn is
 /// answered all the same. Its better words are judged as the first ones were ([`Mind::care_of`]), so
 /// the lamp's own line heard back is nobody's call for help. The same words in
 /// another spelling change nothing, so the talk begun for the line is its answer still.
 pub(crate) fn read_better(mind: &Mind, mut line: Line, read: MindHearRequest) -> Option<Line> {
-    if read.none_heard && line.why == Some(CalledWhy::ForMe) && !line.care {
-        return None;
-    }
     let marked = pai_care::Heard {
         harm: false,
         turn: read.care,
     };
-    line.care |= mind.care_of(&read.words, marked).turn;
+    let care = mind.care_of(&read.words, marked).turn;
+    // Its better words were for somebody else, or there were none. Words in need are answered whoever they were said to.
+    let in_need = line.care || care && !read.words.trim().is_empty();
+    if read.none_heard && line.why == Some(CalledWhy::ForMe) && !in_need {
+        return None;
+    }
+    line.care |= care;
     if !read.words.trim().is_empty() {
         // A whole reading can confirm the first words exactly. Only a line
         // still relying on the partial reading keeps its warning.
