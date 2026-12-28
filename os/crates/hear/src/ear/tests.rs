@@ -1403,7 +1403,7 @@ fn a_guess_by_a_short_word_goes_when_more_of_it_is_like_nobodys() {
             let short =
                 request.attachment(1 << 20).unwrap().unwrap().len() / 2 < WhoseVoice::LEAST_SAMPLES;
             let answer = if short {
-                serde_json::json!({"voice": 77})
+                serde_json::json!({"voice": 77, "sure": 80})
             } else {
                 serde_json::json!({})
             };
@@ -1423,7 +1423,8 @@ fn a_guess_by_a_short_word_goes_when_more_of_it_is_like_nobodys() {
     assert_eq!(asked.recv_timeout(Duration::from_secs(5)), Ok(false));
     thread::sleep(Duration::from_millis(200));
     room.hears(2_000, false);
-    assert_eq!(room.over().sound.unwrap().voice, None);
+    let sound = room.over().sound.unwrap();
+    assert_eq!((sound.voice, sound.sure), (None, None));
 }
 
 /// The guess comes after the words at the pause, and whom the line is for is being judged by then (Radio, 29 Dec 2026). The line says no
@@ -1447,7 +1448,7 @@ fn a_guess_that_comes_after_its_pause_goes_with_the_next_line() {
         while let Ok(request) = knows.recv(Duration::from_millis(20)) {
             let Some(request) = request else { continue };
             let Ok(voice) = said.recv() else { return };
-            let answer = serde_json::json!({ "voice": voice });
+            let answer = serde_json::json!({ "voice": voice, "sure": 80 });
             knows.reply(request, Ok(answer)).unwrap();
         }
     });
@@ -1485,9 +1486,12 @@ fn a_guess_that_comes_after_its_pause_goes_with_the_next_line() {
     };
     assert_eq!(told.len(), 1, "{told:?}");
     assert_eq!(
-        (told[0].of.as_str(), told[0].voice),
-        (over.line.as_str(), Some(77))
+        (told[0].of.as_str(), told[0].voice, told[0].sure),
+        (over.line.as_str(), Some(77), Some(80))
     );
+    // In time, the line itself says how sure it is.
+    let sound = next.sound.unwrap();
+    assert_eq!(sound.sure, sound.voice.map(|_| 80));
     assert_ne!(next.line, over.line);
 }
 
@@ -1723,7 +1727,14 @@ fn whose_voice_an_earlier_line_is_goes_with_the_next_one() {
     let (_, voice, known) = says();
     assert_eq!(voice, Some(5));
     let voice = Some(5);
-    assert_eq!(known, [VoiceOf { of: first, voice }]);
+    assert_eq!(
+        known,
+        [VoiceOf {
+            of: first,
+            voice,
+            sure: None
+        }]
+    );
 }
 
 /// Up to where it has listened: whoever heard a word in the same sound knows by it whether a line has that word, or

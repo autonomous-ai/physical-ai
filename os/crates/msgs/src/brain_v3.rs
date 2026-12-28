@@ -1119,6 +1119,25 @@ pub struct HeardSound {
     /// like nobody's heard lately. It may be known better later ([`HearingLine::voices`], contract 0.512).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u64>,
+    /// How sure `voice` is, as [`WhoseVoice::sure`] (contract 0.548). Whoever only tells the number needs none of it; whoever lets
+    /// somebody's yes go by it takes [`Self::surely`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sure: Option<u8>,
+}
+
+impl HeardSound {
+    /// From here on a number counts as known. Where it is less, 20 to 50 of 100 were another's at people's meetings, with it 1 to 7.
+    pub const SURE: u8 = 99;
+
+    /// The number of the voice where it is known, and no guess: what a yes may go by.
+    pub fn surely(voice: Option<u64>, sure: Option<u8>) -> Option<u64> {
+        voice.filter(|_| sure.is_some_and(|sure| sure >= Self::SURE))
+    }
+
+    /// Whether it is known that the number is a guess. That nobody can say how sure it is isn't that.
+    pub fn a_guess(sure: Option<u8>) -> bool {
+        sure.is_some_and(|sure| sure < Self::SURE)
+    }
 }
 
 /// What `voices/whose` answers (contract 0.332): `pai-hear` attaches the first speech in a line, from the cleaned microphone
@@ -1164,6 +1183,9 @@ pub struct VoiceOf {
     /// As [`HeardSound::voice`]. Absent when it is like nobody's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u64>,
+    /// As [`HeardSound::sure`]: of a number that came too late for its own line. Absent for one that lines since have put right.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sure: Option<u8>,
 }
 
 impl WhoseVoice {
@@ -1487,6 +1509,9 @@ impl HearingLine {
         let known = known.filter(|known| known.is_object());
         if let Some((sound, known)) = self.sound.as_mut().zip(known) {
             sound.voice = known["voice"].as_u64();
+            sound.sure = known["sure"]
+                .as_u64()
+                .and_then(|sure| u8::try_from(sure).ok());
         }
         self
     }

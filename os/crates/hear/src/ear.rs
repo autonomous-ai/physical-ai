@@ -369,7 +369,7 @@ impl Ear {
                 }
                 (None, None) => {}
             }
-            if !self.lines.voice(&known.of, known.voice) {
+            if !self.lines.voice(&known.of, known.voice, known.sure) {
                 self.known_since.retain(|before| before.of != known.of);
                 self.known_since.push(known);
             }
@@ -853,6 +853,7 @@ impl Ear {
                             let known = VoiceOf {
                                 of: line.clone(),
                                 voice,
+                                sure: whose.sure,
                             };
                             if told && self.lines.waits(&line) {
                                 self.guessed = Some(known);

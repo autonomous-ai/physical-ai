@@ -73,6 +73,7 @@ fn line_with(heard: HearingLine, why: Option<CalledWhy>, was: Option<LineWas>) -
         start_us: heard.start_us,
         early: heard.sound.is_some_and(|sound| sound.early),
         voice: heard.sound.and_then(|sound| sound.voice),
+        sure: heard.sound.and_then(|sound| sound.sure),
         face: heard.face,
         cut: None,
         earlier: Vec::new(),
@@ -337,6 +338,7 @@ pub(crate) fn take_notes(
             was: None,
             early: false,
             voice: None,
+            sure: None,
         };
         let mind = Arc::clone(&mind);
         runtime.spawn(async move { mind.hear_aloud(line).await });
@@ -1204,6 +1206,7 @@ impl Mind {
                 was: None,
                 early: false,
                 voice: None,
+                sure: None,
             };
             mind.hear_aloud(note).await;
         });

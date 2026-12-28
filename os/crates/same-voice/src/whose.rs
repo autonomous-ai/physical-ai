@@ -110,7 +110,13 @@ pub fn serve(
             let answer = serde_json::json!(WhoseVoice {
                 voice: whose.voice,
                 sure: whose.sure,
-                changed: changed.map(|(of, voice)| VoiceOf { of, voice }).collect(),
+                changed: changed
+                    .map(|(of, voice)| VoiceOf {
+                        of,
+                        voice,
+                        sure: None,
+                    })
+                    .collect(),
                 beside: beside.map(|(of, voices)| BesideOf { of, voices }).collect(),
             });
             // Whoever asked may be gone.

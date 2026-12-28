@@ -6319,7 +6319,7 @@ lời ở đó. Xem [0.261](../contract/0.261.md).
 trong bộ nhớ, nhận từ `pai-control` (`tasks/ask_person`, `tasks/asked`) và nhận câu trả lời từ `pai-act`
 (`tasks/answer_ask`). Trên `tasks/progress`, việc đó chờ người dùng, `note` là câu hỏi và `asks` là số của nó, nên được kể
 như trên. Sau 25 phút không ai trả lời thì là `no_answer`.
-Từ hợp đồng [0.505](../contract/0.505.md), người giao việc mà mắt đèn không thấy được nhận ra qua giọng nói: trong phòng riêng, khi không ai trong tầm nhìn, giọng đã giao việc được hỏi và được trả lời. Khi đèn không biết đó có phải họ không, nó chỉ nói một lần rằng có một câu hỏi đang chờ.
+Từ hợp đồng [0.505](../contract/0.505.md), người giao việc mà mắt đèn không thấy được nhận ra qua giọng nói: trong phòng riêng, khi không ai trong tầm nhìn, giọng đã giao việc được hỏi và được trả lời. Chỉ tính khi đèn biết chắc đó là giọng nào (`sure`, [0.548](../contract/0.548.md)). Khi đèn không biết đó có phải họ không, nó chỉ nói một lần rằng có một câu hỏi đang chờ.
 
 ## Đóng harness của chính đèn khi việc xong, chờ kể tin tối đa một phút (#6530)
 

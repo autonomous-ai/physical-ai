@@ -1865,6 +1865,7 @@ pub(crate) fn line(id: &str, words: &str) -> Line {
         was: None,
         early: false,
         voice: None,
+        sure: None,
     }
 }
 
@@ -21672,6 +21673,7 @@ fn a_call_with_no_words_beside_a_newer_line_is_told_as_one() {
         start_us: 1,
         early: false,
         voice: None,
+        sure: None,
         face: None,
     }];
     let told = all_said(&newer, &[], newer.words.clone(), None, 3_000_001, |_| None);
@@ -21697,6 +21699,7 @@ fn a_line_that_waits_with_its_answer_unheard_is_told_once() {
         start_us: 1,
         early: false,
         voice: None,
+        sure: None,
         face: None,
     }];
     let open = held::StillOpen {
@@ -22034,6 +22037,7 @@ async fn two_who_speak_before_the_answer_are_not_taken_for_each_other() {
                 start_us: need.start_us,
                 early: false,
                 voice: need.voice,
+                sure: None,
             }],
             ..said("h-1.2-4", "f2", "what time is it?")
         };
@@ -27010,6 +27014,7 @@ async fn a_line_with_an_earlier_one_answers_both() {
             start_us: clock::now_us(),
             early: true,
             voice: None,
+            sure: None,
         }],
         ..said_by("l-2", "when does Lan come?", Some(1))
     };
@@ -27078,6 +27083,7 @@ async fn handover_a_job_from_joined_lines_belongs_to_the_one_who_asked() {
                 start_us: 10,
                 early: false,
                 voice: None,
+                sure: None,
             }],
             was: Some(LineWas {
                 ended_us: Some(23),
@@ -27441,6 +27447,7 @@ async fn two_peoples_lines_with_one_answer_are_kept_as_each_ones_own() {
                 start_us: clock::now_us(),
                 early: false,
                 voice: None,
+                sure: None,
             }],
             ..line("l-2", dog)
         };
@@ -27493,6 +27500,7 @@ async fn what_one_of_two_asked_is_kept_in_their_own_name() {
             start_us: clock::now_us(),
             early: false,
             voice: None,
+            sure: None,
         }],
         ..line("l-2", his)
     };
@@ -27559,6 +27567,7 @@ async fn an_earlier_line_is_the_same_persons_only_by_the_face() {
                 start_us: clock::now_us(),
                 early: false,
                 voice: None,
+                sure: None,
             }],
             ..line("l-2", "and tomorrow?")
         };
@@ -29995,6 +30004,7 @@ async fn two_wishes_of_one_answer_are_two() {
             start_us: clock::now_us(),
             early: false,
             voice: None,
+            sure: None,
         }],
         ..line("l-2", his)
     };
@@ -30742,6 +30752,7 @@ async fn what_was_said_before_the_name_stays_out_of_the_next_question_too() {
         start_us: 1,
         early: false,
         voice: None,
+        sure: None,
     };
     let next = Line {
         earlier: vec![before],
@@ -30930,6 +30941,7 @@ async fn an_occasion_one_of_two_asked_for_is_theirs() {
                 ended_us: None,
                 early: false,
                 voice: None,
+                sure: None,
             }],
             ..line("l-2", "What's the time?")
         };
@@ -31776,6 +31788,7 @@ fn ana_then_ben(hers: &str, theirs: &str) -> Line {
             start_us: clock::now_us(),
             early: false,
             voice: None,
+            sure: None,
         }],
         ..from("8", theirs)
     }
@@ -33721,6 +33734,7 @@ async fn an_agents_question_takes_her_own_words_alone_and_none_of_harm() {
             start_us: 1,
             early: false,
             voice: None,
+            sure: None,
         };
         let line = Line {
             care,

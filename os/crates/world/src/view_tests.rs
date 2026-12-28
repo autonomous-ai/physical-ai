@@ -8429,6 +8429,64 @@ fn whose_voice_a_line_was_is_told_better_by_a_later_one() {
     assert_eq!(told(&mut run, T0 + 5 * S), (Some(9), Some(9)));
 }
 
+/// How sure a voice's number is stays with it, with the line or later, also when the line is read again. No work is known by a guess.
+#[test]
+fn how_sure_a_voice_is_goes_with_it_and_no_work_is_known_by_a_guess() {
+    for late in [false, true] {
+        let mut run = Replay::new();
+        let said = |id: &str, s: u64, sound: serde_json::Value| {
+            let mut line = over(id, Some("Mail Tom."), T0 + s * S);
+            line["sound"] = sound;
+            line
+        };
+        let (none, guess) = (
+            json!({"for_ms": 700}),
+            json!({"for_ms": 700, "voice": 7, "sure": 80}),
+        );
+        let first = said("l-1", 1, if late { none.clone() } else { guess });
+        run.feed(Input::HearingLine, "hear", T0 + S, first);
+        let work = json!({"store_id":"a".repeat(32), "tasks":[
+            {"id":1,"status":"started","line_us": T0 + S,"cause":"l-1","goal":"Write to Tom"}]});
+        run.feed(Input::Work, "tasks", T0 + S, work.clone());
+        if late {
+            let mut next = said("l-2", 2, none.clone());
+            next["voices"] = json!([{"of": "l-1", "voice": 7, "sure": 80}]);
+            run.feed(Input::HearingLine, "hear", T0 + 2 * S, next);
+        }
+        let mut again = said("l-1", 1, none);
+        again["again"] = json!("better");
+        run.feed(Input::HearingLine, "hear", T0 + 3 * S, again);
+        run.feed(Input::Work, "tasks", T0 + 3 * S, work);
+        let happened = run.world.view(T0 + 3 * S, false).happened.unwrap();
+        let line = (happened.entries.iter()).find(|told| told.r#ref.as_deref() == Some("l-1"));
+        let sound = line.unwrap().heard.as_ref().unwrap().sound.unwrap();
+        assert_eq!((sound.voice, sound.sure), (Some(7), Some(80)), "{late}");
+        assert!(happened.task_voices.is_empty(), "{late}");
+        // Known by more of it, it is theirs.
+        let mut known = over("l-3", Some("And the trains."), T0 + 4 * S);
+        known["voices"] = json!([{"of": "l-1", "voice": 7}]);
+        run.feed(Input::HearingLine, "hear", T0 + 4 * S, known);
+        let happened = run.world.view(T0 + 4 * S, false).happened.unwrap();
+        assert_eq!(happened.task_voices.get("l-1"), Some(&7), "{late}");
+    }
+}
+
+/// Known for sure as one voice's, a line turns out to be another's: how sure the first number was goes with it, and isn't the second's.
+#[test]
+fn a_number_put_right_later_is_not_as_sure_as_the_one_before() {
+    let mut run = Replay::new();
+    let mut line = over("l-1", Some("Write a mail to Tom."), T0 + S);
+    line["sound"] = json!({"for_ms": 1700, "voice": 7, "sure": 99});
+    run.feed(Input::HearingLine, "hear", T0 + S, line);
+    let mut next = over("l-2", Some("Is it sent?"), T0 + 2 * S);
+    next["voices"] = json!([{"of": "l-1", "voice": 9}]);
+    run.feed(Input::HearingLine, "hear", T0 + 2 * S, next);
+    let happened = run.world.view(T0 + 2 * S, false).happened.unwrap();
+    let line = (happened.entries.iter()).find(|told| told.r#ref.as_deref() == Some("l-1"));
+    let sound = line.unwrap().heard.as_ref().unwrap().sound.unwrap();
+    assert_eq!((sound.voice, sound.sure), (Some(9), None));
+}
+
 /// The first line of a voice has no number until its second: the work it gave has it with that one, and none from before a
 /// forget has it at all.
 #[test]

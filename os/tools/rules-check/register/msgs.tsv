@@ -43,6 +43,7 @@ msgs/brain_v3.rs CallOpen::EVERY	plumbing	how often it is said again with nothin
 msgs/brain_v3.rs CallOpen::LASTS	plumbing	three periods: with a mind that is gone nothing is known to be open
 msgs/brain_v3.rs CallPause::EVERY	plumbing	how often it is said again that the question is being asked
 msgs/brain_v3.rs CallPause::LASTS	plumbing	three periods: a mind that hangs says it no more
+msgs/brain_v3.rs HeardSound::SURE	safety	from here on a voice's number may stand for somebody's yes: with 99 of 100 1 to 7 of 100 were another's at people's meetings, below it 20 to 50 (29 Dec, docs/same-voice.md); below it, or with nobody knowing, they are asked again
 msgs/brain_v3.rs HearingHeard::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs HearingHeard::LASTS	plumbing	how long a message is good for once its writer is gone; whether it is gone is the bus's own sign of life
 msgs/brain_v3.rs StopSettled::EVERY	plumbing	how often it is said again with nothing new, so that one lost message holds nobody
