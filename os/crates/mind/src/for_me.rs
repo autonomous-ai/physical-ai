@@ -88,6 +88,19 @@ pub struct LastWords {
     pub said: String,
     /// None while they have only just sounded, and aren't in the room's list.
     pub ago_s: Option<u64>,
+    /// Whose words they came after.
+    pub after: Option<After>,
+}
+
+/// The last words of somebody's before the lamp's own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct After {
+    pub who: Who,
+    pub words: String,
+    /// Whether they were for the lamp, as the judge said of them then.
+    pub for_it: Option<bool>,
+    /// How long before the lamp's own, where that is known.
+    pub before_s: Option<u64>,
 }
 
 /// How the one who spoke stood to the lamp.
@@ -375,22 +388,47 @@ pub(crate) fn last_words(
     so_far: Option<&str>,
 ) -> Option<LastWords> {
     use pai_msgs::SaidTo;
+    let list = world.happened.as_ref().map(|list| &list.entries);
+    let list = || list.into_iter().flatten().rev();
+    // The last word on a line may stand in an entry of its own.
+    let judged = |of: &Option<String>| {
+        let mut said_to = list().filter(|one| one.r#ref == *of);
+        said_to.find_map(|one| one.said_to)
+    };
+    let nobodys = |of: &Option<String>| matches!(judged(of), Some(SaidTo::Own | SaidTo::Nobody));
+    let for_it = |of: &Option<String>| {
+        let mut of_it = list().filter(|one| one.r#ref == *of);
+        let called = of_it.any(|one| {
+            let called = one.heard.as_ref().and_then(|heard| heard.called);
+            called.or(one.judged).is_some_and(|called| called.open)
+        });
+        let known = judged(of).filter(|to| *to != SaidTo::NotKnown);
+        called.then_some(true).or(known.map(|_| false))
+    };
+    let after = |own_us: Option<u64>| {
+        list()
+            .filter(|entry| entry.at_us <= over_us && entry.r#ref.as_ref() != Some(&line.line))
+            .filter(|entry| own_us.is_none_or(|own_us| entry.since_us < own_us))
+            .filter(|entry| !nobodys(&entry.r#ref))
+            .find_map(|entry| {
+                let heard = entry.heard.as_ref()?;
+                let voice = heard.sound.and_then(|sound| sound.voice);
+                Some(After {
+                    words: heard.words.clone()?,
+                    who: who_said(heard.said_by(), voice, world),
+                    for_it: for_it(&entry.r#ref),
+                    before_s: own_us.map(|us| us.saturating_sub(entry.at_us) / 1_000_000),
+                })
+            })
+    };
     if let Some(own) = so_far {
         return Some(LastWords {
             said: own.to_owned(),
             ago_s: None,
+            after: after(None),
         });
     }
-    let list = &world.happened.as_ref()?.entries;
-    // The last word on a line may stand in an entry of its own.
-    let nobodys = |of: &Option<String>| {
-        let said_to = list.iter().rev().filter(|one| one.r#ref == *of);
-        said_to
-            .filter_map(|one| one.said_to)
-            .next()
-            .is_some_and(|to| matches!(to, SaidTo::Own | SaidTo::Nobody))
-    };
-    let before = || list.iter().rev().filter(|entry| entry.at_us <= over_us);
+    let before = || list().filter(|entry| entry.at_us <= over_us);
     let (said_us, said) = before().find_map(|entry| Some((entry.at_us, entry.said.as_ref()?)))?;
     // A line that had begun as the lamp was still speaking says nothing to its words.
     let somebody_spoke = before().any(|entry| {
@@ -404,6 +442,7 @@ pub(crate) fn last_words(
     open.then(|| LastWords {
         said: said.text.clone(),
         ago_s: Some((over_us - said_us) / 1_000_000),
+        after: after(Some(said_us)),
     })
 }
 
@@ -562,7 +601,20 @@ pub(crate) fn quoted(words: &str) -> String {
 
 /// What the model is told of the line and the room.
 pub fn told(heard: &Heard) -> String {
-    let mut voices = Voices::default();
+    told_by(heard, &mut Voices::default())
+}
+
+/// How the one who spoke stood to the lamp, if the eyes could tell.
+fn turned_told(heard: &Heard) -> &'static str {
+    match heard.turned {
+        None => "",
+        Some(Turned::AsTheyBegan) => "The one who spoke turned to you as they began.\n",
+        Some(Turned::Already) => "The one who spoke was facing you before they spoke too.\n",
+        Some(Turned::Away) => "The one who spoke is turned away from you.\n",
+    }
+}
+
+fn told_by(heard: &Heard, voices: &mut Voices) -> String {
     let mut text = match heard.view {
         View::Shut => "Your camera is shut, so you can't see who is here.\n".to_owned(),
         View::NotKnown => String::new(),
@@ -571,12 +623,7 @@ pub fn told(heard: &Heard) -> String {
         View::Faces(2) => "In view: two people.\n".to_owned(),
         View::Faces(more) => format!("In view: {more} people.\n"),
     };
-    text.push_str(match heard.turned {
-        None => "",
-        Some(Turned::AsTheyBegan) => "The one who spoke turned to you as they began.\n",
-        Some(Turned::Already) => "The one who spoke was facing you before they spoke too.\n",
-        Some(Turned::Away) => "The one who spoke is turned away from you.\n",
-    });
+    text.push_str(turned_told(heard));
     text.push_str("Said before, oldest first:\n");
     let mut before: Vec<&Before> = heard.before.iter().collect();
     before.sort_by_key(|said| std::cmp::Reverse(said.ago_s));
@@ -805,12 +852,28 @@ pub async fn goes_on(model: &dyn Model, heard: &Heard) -> bool {
         Some(ago_s) => format!("{ago_s} s ago"),
         None => "just now".to_owned(),
     };
-    // By itself behind the list, and not only in it, where the model had to find it first.
-    let words = format!(
-        "{}\n\nYou had said, {when}: {}\nWere the words just said said to you?",
-        told(heard),
-        quoted(&last.said)
-    );
+    // By itself behind the list, and not only in it, where the model had to find it first. So is whose talk it had spoken into: a
+    // colleague's answer to a colleague, with the lamp's own remark between the two, was taken as said to it.
+    let mut voices = Voices::default();
+    let mut words = told_by(heard, &mut voices);
+    let _ = writeln!(words, "\n\nYou had said, {when}: {}", quoted(&last.said));
+    if let Some(after) = &last.after {
+        let (who, theirs) = (voices.told(&after.who), quoted(&after.words));
+        let when = match after.before_s {
+            Some(before_s) => format!("{before_s} s before you spoke"),
+            None => "Before you spoke".to_owned(),
+        };
+        let _ = match after.for_it {
+            Some(true) => writeln!(words, "You spoke to {who}, who had said to you: {theirs}"),
+            Some(false) => writeln!(
+                words,
+                "The last words before yours were not for you. {when}, {who} said: {theirs}"
+            ),
+            None => writeln!(words, "{when}, {who} said: {theirs}"),
+        };
+    }
+    words.push_str(turned_told(heard));
+    words.push_str("Were the words just said said to you?");
     let ask = Ask::line(GOES_ON.trim_end(), &words, Vec::new());
     one_word(model, ask.of(WHETHER_TO_IT, A_WORD))
         .await
@@ -1381,6 +1444,67 @@ mod tests {
         }
     }
 
+    /// Whose words came before the lamp's own, and whether the judge had said that they were for it, also in an entry of its own. A
+    /// sound that was nobody's words is passed over, and what came behind the lamp's words isn't before them.
+    #[test]
+    fn whose_words_came_before_its_own_is_known() {
+        let heard = |at: u64, id: &str, words: &str, called: bool| {
+            serde_json::json!({"kind":"heard", "at_us":at*S, "since_us":(at-1)*S, "ref":id,
+                "heard":{"faced":false, "words":words, "called":{"open":called}}})
+        };
+        let judged = |at: u64, id: &str, to: &str| {
+            serde_json::json!({"kind":"judged", "at_us":at*S, "since_us":at*S, "ref":id,
+                "judged":{"open":false}, "said_to":to})
+        };
+        let said = serde_json::json!({"kind":"said", "at_us":90*S, "ref":"d-1-s0",
+            "said":{"text":"There, softer.", "by":"lamp"}});
+        let (early, late) = (
+            heard(70, "l-1", "Hey Lamp, softer.", true),
+            heard(80, "l-2", "Why the long face?", false),
+        );
+        let under_way = serde_json::json!({"kind":"heard", "at_us":92*S, "since_us":89*S, "ref":"l-3",
+            "heard":{"faced":false, "words":"Is it?", "called":{"open":false}}});
+        for (entries, so_far, wanted) in [
+            (serde_json::json!([said]), None, None),
+            (
+                serde_json::json!([early, said]),
+                None,
+                Some(("Hey Lamp, softer.", Some(true), Some(20))),
+            ),
+            (
+                serde_json::json!([early, late, judged(81, "l-2", "person"), said]),
+                None,
+                Some(("Why the long face?", Some(false), Some(10))),
+            ),
+            (
+                serde_json::json!([early, late, judged(81, "l-2", "not_known"), said]),
+                None,
+                Some(("Why the long face?", None, Some(10))),
+            ),
+            (
+                serde_json::json!([early, late, judged(81, "l-2", "own"), said]),
+                None,
+                Some(("Hey Lamp, softer.", Some(true), Some(20))),
+            ),
+            (
+                serde_json::json!([early, said, under_way]),
+                None,
+                Some(("Is it?", None, Some(0))),
+            ),
+            (
+                serde_json::json!([early]),
+                Some("There, softer."),
+                Some(("Hey Lamp, softer.", Some(true), None)),
+            ),
+        ] {
+            let world = world(look(1), entries);
+            let last = last_words(&line(None), 102 * S, &world, so_far).unwrap();
+            let after = last.after.as_ref();
+            let after = after.map(|after| (after.words.as_str(), after.for_it, after.before_s));
+            assert_eq!(after, wanted, "{world:?}");
+        }
+    }
+
     /// Asked by itself, only while the lamp's are the last words, and only a yes makes it the lamp's. A line that is taken for the
     /// lamp's waits for nothing.
     #[tokio::test]
@@ -1389,6 +1513,7 @@ mod tests {
             last: last.then(|| LastWords {
                 said: "Which one?".into(),
                 ago_s: Some(7),
+                after: None,
             }),
             ..logo()
         };
@@ -1398,6 +1523,45 @@ mod tests {
             let words = "\n\nYou had said, 7 s ago: \"Which one?\"\n\
                  Were the words just said said to you?";
             assert_eq!(model.asked()[0].words, told(&heard(true)) + words);
+        }
+        // Whose words came before its own stands behind them, with whether they were for it, and how the speaker stands comes last.
+        for (for_it, before_s, told) in [
+            (
+                Some(true),
+                Some(8),
+                "You spoke to somebody, who had said to you: \"Why the long face?\"\n",
+            ),
+            (
+                Some(false),
+                Some(8),
+                "The last words before yours were not for you. 8 s before you spoke, somebody said: \"Why the long face?\"\n",
+            ),
+            (
+                Some(false),
+                None,
+                "The last words before yours were not for you. Before you spoke, somebody said: \"Why the long face?\"\n",
+            ),
+            (
+                None,
+                Some(8),
+                "8 s before you spoke, somebody said: \"Why the long face?\"\n",
+            ),
+        ] {
+            let mut heard = heard(true);
+            heard.turned = Some(Turned::Away);
+            heard.last.as_mut().unwrap().after = Some(After {
+                who: Who::Somebody,
+                words: "Why the long face?".into(),
+                for_it,
+                before_s,
+            });
+            let model = Scripted::new(vec![Turn::says(&["no"]).goes_on()]);
+            assert!(!goes_on(&*model, &heard).await);
+            let asked = model.asked()[0].words.clone();
+            let end = format!(
+                "\"Which one?\"\n{told}The one who spoke is turned away from you.\nWere the words just said said to you?"
+            );
+            assert!(asked.ends_with(&end), "{asked}");
         }
         let quiet = Scripted::new(vec![]);
         for heard in [

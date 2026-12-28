@@ -435,7 +435,7 @@ bàn tay nào gọi, ngay khi câu nói xong ([call.md](../call.md)). Trong lúc
 được hỏi đúng câu ấy về những lời đã nghe được, chỉ để đèn sáng lên ([hợp đồng 0.399](../contract/0.399.md)). Nó được cho biết ai đang trong tầm nhìn, người nói quay về đèn
 thế nào, những gì đã nói trước đó, cả lời của chính đèn, và câu vừa nói cùng với lời chính đèn đang nói lúc nghe câu ấy
 (`voice/saying`, [hợp đồng 0.356](../contract/0.356.md)). Khi đèn là người nói cuối cùng (lời của đèn đã nói trọn
-và từ đó chưa ai nói gì), mô hình của dòng suy nghĩ được hỏi cùng lúc: câu này có phải nói với đèn không (`goes_on.md`), kèm lời đèn đã nói và nói cách đây bao lâu: một câu trả lời, hoặc điều ai đó kể về mình sau một lời ân cần. Người nói tiếp theo hoặc tiếp lời đèn, hoặc đã chuyển sang chuyện khác. Nếu
+và từ đó chưa ai nói gì), mô hình của dòng suy nghĩ được hỏi cùng lúc: câu này có phải nói với đèn không (`goes_on.md`), kèm lời đèn đã nói, nói cách đây bao lâu, trước đó ai đã nói gì và có phải nói với đèn không, và người nói đang quay về đâu: một câu trả lời, hoặc điều ai đó kể về mình sau một lời ân cần. Người nói tiếp theo hoặc tiếp lời đèn, hoặc đã chuyển sang chuyện khác. Nếu
 "yes" thì câu ấy là nói với đèn, dù câu hỏi đầu cho là nói với ai khác; câu đã được cho là nói với đèn thì không phải chờ. Khi phải chọn một trong
 sáu, mô hình của phần trò chuyện đã cho 16 trên 40 câu trả lời cho câu hỏi của đèn là nói với người khác (28/12). Giọng nói được gọi là
 "voice A" và "voice B", không bao giờ bằng mã hay tên.
