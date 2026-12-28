@@ -75,7 +75,8 @@ def main():
     op = request.build_opener(NoRedirect)
     def send(text):
         body = json.dumps({"text": text, "model_id": model, "voice_settings": {"speed": 1.0}}).encode()
-        headers = {"Content-Type": "application/json", "xi-api-key": env["KEY"]}
+        headers = {"Content-Type": "application/json", "xi-api-key": env["KEY"],
+                   "User-Agent": "brain-counts/1.0"}
         response = op.open(request.Request(url, body, headers), timeout=40)
         if response.headers.get_content_type() not in ("application/octet-stream", "audio/pcm", "audio/x-pcm"):
             response.close()
