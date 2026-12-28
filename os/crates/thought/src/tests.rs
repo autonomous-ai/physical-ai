@@ -11052,6 +11052,10 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
         ..Fresh::default()
     };
     let says = || said_between("where is the red folder");
+    let said_as = |to: Option<pai_msgs::SaidTo>| Fresh {
+        said_to: to.map(|to| ("l-9".into(), to)).into_iter().collect(),
+        ..says()
+    };
     let face = Fresh {
         events: vec!["face_came (track-9)".into()],
         stirred: true,
@@ -11090,6 +11094,24 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
         ("due", Fresh::default(), due, true),
         ("its own doing", moved, awake(), false),
         ("a voice where nobody is", says(), nobody(), true),
+        (
+            "a line nobody has judged yet",
+            said_as(None),
+            nobody(),
+            false,
+        ),
+        (
+            "words of which it is said that nobody spoke them",
+            said_as(Some(pai_msgs::SaidTo::Nobody)),
+            nobody(),
+            false,
+        ),
+        (
+            "its own voice, heard back",
+            said_as(Some(pai_msgs::SaidTo::Own)),
+            nobody(),
+            false,
+        ),
         (
             "the same in a talk that goes on, with nobody at the lamp",
             says(),

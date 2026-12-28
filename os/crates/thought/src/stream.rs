@@ -5164,12 +5164,16 @@ impl Stream {
         let busy = view.world["room"] == "busy";
         let nobody = (self.alone || view.nobody_here) && !busy;
         let deed = self.deeds.came(&view.now, &view.world);
+        // A voice there counts once somebody is known to have spoken: a beep read as "Okay." came every 2.7 s of an hour alone (29 Dec).
+        let nobodys =
+            |to: &pai_msgs::SaidTo| matches!(to, pai_msgs::SaidTo::Nobody | pai_msgs::SaidTo::Own);
+        let spoke = fresh.said_to.iter().any(|(_, to)| !nobodys(to));
         if fresh.new
             || called
             || due
             || !fresh.found.is_empty()
             || deed
-            || fresh.worded && nobody
+            || spoke && nobody
             || fresh.passed && !busy
         {
             self.weigh.comes();

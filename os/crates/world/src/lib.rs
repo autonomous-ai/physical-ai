@@ -337,8 +337,12 @@ impl World {
             self.verdict = Some((at_us, false));
             self.signals.verdict(verdict);
         }
-        let over = verdict.over.contains(&OverWhat::Words);
-        self.talk.for_somebody_else(at_us, over);
+        if said::nobodys(verdict) {
+            self.talk.nobodys();
+        } else {
+            let over = verdict.over.contains(&OverWhat::Words);
+            self.talk.for_somebody_else(at_us, over);
+        }
         if let Some(later_us) = later_us {
             self.talk.for_the_lamp(later_us);
         }
@@ -576,9 +580,10 @@ impl World {
         if !to_it && self.called_line.as_ref() == Some(&verdict.line) {
             self.called_at = None;
         }
+        // Another lamp's beep, read as a short word every 2.7 s, had an empty room at "busy" in 93 of 100 looks (29 Dec, #13080).
         if to_it {
             self.talk.for_the_lamp(at_us);
-        } else {
+        } else if !said::nobodys(verdict) {
             let over = verdict.over.contains(&OverWhat::Words);
             self.talk.for_somebody_else(at_us, over);
         }
