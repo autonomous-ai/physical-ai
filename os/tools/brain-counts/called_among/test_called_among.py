@@ -36,11 +36,12 @@ class Among(unittest.TestCase):
             with redirect_stdout(out):
                 A.main()
         round_ = lambda one, *parts: [None if one[part] is None else round(one[part]) for part in parts]
-        self.assertEqual(round_(among, "asked", "voice", "yes", "parted", "over", "answered", "theirs", "drop"), [2_000, 4_000, 21_000, 21_600, 21_700, 24_000, 1, 11])
+        self.assertEqual(round_(among, "asked", "voice", "yes", "parted", "over", "answered", "theirs", "drop", "still", "most"), [2_000, 4_000, 21_000, 21_600, 21_700, 24_000, 1, 11, 900, 6])
         self.assertEqual((among["among"], among["is_other"], alone["among"], round(alone["drop"])), (True, False, False, 0))
         text = out.getvalue()
         self.assertIn("the caller's 1, another's 0, never 0", text)
         self.assertIn("the parted one drops more in | 100 |", text)
+        self.assertIn("| parted among others | 1 | 0 | 0 | 0.9 s | 0.9 s |", text)
         self.assertNotIn("what time", text)
 
 
