@@ -23,7 +23,7 @@ When it reads:
 - Never in the middle of a conversation, or while the lamp is private, paused or muted.
 - Never while another skill reads to you, or in the minute after.
 - Someone coming into view stops it: "I'll tell you the rest later." When you are alone again
-  within the hour, it does.
+  within the hour, it does; never to somebody who didn't hear the beginning.
 - "Not today", said while it waits, ends it.
 
 It reads only tomorrow's events' times and titles, never a description, a place's details or

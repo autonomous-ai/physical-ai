@@ -9255,6 +9255,21 @@ impl pai_skills::service_read::Room for LampRoom {
             .map(|faces| faces.faces.len());
         // The eyes' known face at the lamp, fresh, asked now: the owner's
         // own.
+        // Whoever is alone in view, by their ids: the rest of a read is for who heard its beginning.
+        let mut who = Vec::new();
+        if let Some(looked) = said_lately::<pai_msgs::FacesAged>(&self.bus, pai_msgs::Faces::TOPIC)
+            && let [face] = looked.faces.faces.as_slice()
+        {
+            who.push(face.id.clone());
+            who.extend(looked.again.get(&face.id).cloned());
+            let known = self
+                .who_bus
+                .as_ref()
+                .map(|bus| pai_skills::known::heard_now(bus));
+            who.extend(
+                known.and_then(|one| one.person(pai_skills::known::MARK_FRESH, Instant::now())),
+            );
+        }
         // The owner's name, asked of memory the first time, only with the
         // eyes to ask: without them no owner is known anyway.
         let owner = match &self.who_bus {
@@ -9314,6 +9329,7 @@ impl pai_skills::service_read::Room for LampRoom {
             quiet,
             // The voice's own switch, read the same way (`on` only).
             private_room: pai_skills::lines::private_room(),
+            who,
             off: self.private_read
                 && READS_OFF
                     .lock()

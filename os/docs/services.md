@@ -2051,7 +2051,8 @@ A title, sender or subject is cut to 100 characters. The gate is
 judged again before every line. If someone comes (a second face, another
 face, a voice), the lamp stops after the line it is on and says only "I'll
 tell you the rest later." It then waits for the gate again, up to an hour from the last line heard, says "Here's the rest." and
-goes on where it was; of today without what was over meanwhile. The same when they went out themselves, with nothing said as they
+goes on where it was, for whoever heard the beginning alone (by the eyes' passing ids of this stay, contract 0.267, or memory's
+id): whoever came in may be the one who is alone with the lamp next. Of today without what was over meanwhile. The same when they went out themselves, with nothing said as they
 go. If the gate closes for another reason (privacy, a pause, quiet hours), it ends with nothing said. In the
 private room a second face that comes and a voice heard stop it the same
 way, with the same line. The

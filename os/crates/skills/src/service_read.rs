@@ -59,6 +59,7 @@ use pai_msgs::{SkillTask, SkillTaskStage, Went};
 use pai_services::{serve::NOT_LINKED, spoken};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use std::collections::BTreeSet;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -485,6 +486,9 @@ pub struct Seen {
     /// ownership check, so the owner's name and their known face are not
     /// asked; one face alone in view and no voice still are.
     pub private_room: bool,
+    /// The one face in view, by every id it has: its passing one, the one it had before in this stay (contract 0.267), and
+    /// memory's id of somebody the eyes know. Nobody's name; empty when nobody can tell.
+    pub who: Vec<String>,
     /// The skill was turned off, or for today, since the read came due.
     pub off: bool,
     /// The local day it came due on is over: "tomorrow" is another day now.
@@ -507,6 +511,7 @@ pub enum Closed {
     AnotherRead,
     Off,
     DayOver,
+    SomebodyElse,
 }
 
 impl Closed {
@@ -524,6 +529,7 @@ impl Closed {
             Self::AnotherRead => "another read under way",
             Self::Off => "turned off",
             Self::DayOver => "the day is over",
+            Self::SomebodyElse => "not known to be who heard the beginning",
         }
     }
 
@@ -541,6 +547,7 @@ impl Closed {
             Self::AnotherRead => "another_read",
             Self::Off => "turned_off",
             Self::DayOver => "day_over",
+            Self::SomebodyElse => "somebody_else",
         }
     }
 
@@ -639,7 +646,8 @@ pub fn run(step: &ReadStep, room: &mut impl Room) -> (String, RunWent) {
     let mut within = WAIT;
     loop {
         let (began, said) = (room.now_ms(), reading.said + reading.before.0);
-        let taken = match wait_for_gate_within(room, within, false) {
+        let whom = (reading.said > 0).then_some(&reading.whom);
+        let taken = match wait_for_gate_within(room, within, false, whom) {
             Ok(taken) => taken,
             Err(why) => return reading.given_up(why),
         };
@@ -665,6 +673,9 @@ pub fn run(step: &ReadStep, room: &mut impl Room) -> (String, RunWent) {
 /// A read under way: its lines once they are there, and how many of them were heard.
 #[derive(Default)]
 struct Reading {
+    /// Who has heard it so far, by every id they had meanwhile ([`Seen::who`]): the rest is theirs alone. Whoever came in may be
+    /// the one who is alone with the lamp next.
+    whom: BTreeSet<String>,
     lines: Vec<String>,
     said: usize,
     answer: Value,
@@ -898,7 +909,7 @@ fn tell_within(
     if lines.is_empty() {
         return "nothing to tell".into();
     }
-    let taken = match wait_for_gate_within(room, within, quiet_drops) {
+    let taken = match wait_for_gate_within(room, within, quiet_drops, None) {
         Ok(taken) => taken,
         Err(why) => return skipped(why),
     };
@@ -929,11 +940,12 @@ fn tell_within(
 
 /// Waits at most `within` for the gate to stay open [`STEADY`] and the lamp's turn: the turn taken (none with no
 /// [`Room::turns`]), or why not, for the journal. Given up at once at quiet hours when `quiet_drops`, and when the skill was
-/// turned off or its day is over.
+/// turned off or its day is over. With `whom`, for one of them alone.
 fn wait_for_gate_within<R: Room>(
     room: &mut R,
     within: Duration,
     quiet_drops: bool,
+    whom: Option<&BTreeSet<String>>,
 ) -> Result<Option<Taken<'static>>, Closed> {
     let began = room.now_ms();
     let turns = room.turns();
@@ -947,7 +959,10 @@ fn wait_for_gate_within<R: Room>(
         let now = room.now_ms();
         // Another read's turn closes the gate as the room does, under the
         // same wait: a read queued behind it still skips at its hour.
-        let judged = judge(&room.seen()).and_then(|()| match turns {
+        let seen = room.seen();
+        let theirs = whom.is_none_or(|whom| seen.who.iter().any(|id| whom.contains(id)));
+        let judged = judge(&seen).and_then(|()| match turns {
+            _ if !theirs => Err(Closed::SomebodyElse),
             Some(turns) if !turns.free(now) => Err(Closed::AnotherRead),
             _ => Ok(()),
         });
@@ -1051,6 +1066,10 @@ fn speak(
             return Some(unsaid(reading, &why));
         }
         reading.said += 1;
+        let seen = room.seen();
+        if judge(&seen).is_ok() {
+            reading.whom.extend(seen.who);
+        }
     }
     let went = RunWent {
         begun: true,
@@ -1130,6 +1149,7 @@ mod tests {
             paused: false,
             quiet: false,
             private_room: false,
+            who: vec!["f1".into()],
             off: false,
             day_over: false,
         }
@@ -1205,8 +1225,11 @@ mod tests {
         /// [`Room::answer`]'s: `None`, no conversation to answer.
         answers: Option<Result<(), String>>,
         /// What is there by the clock and by how much was said, in place of `seen`.
-        room: Option<fn(u64, usize) -> Seen>,
+        room: Option<There>,
     }
+
+    /// What is there at a time, once so many lines were said.
+    type There = fn(u64, usize) -> Seen;
 
     impl Lamp {
         fn new(seen: Vec<Seen>, answer: Value) -> Self {
@@ -2348,6 +2371,31 @@ mod tests {
         assert_eq!(lamp.said, [&begun[..], &rest].concat());
     }
 
+    /// They go and leave the one who came in alone with the lamp: the rest of their day is not told to that one, nor where nobody
+    /// can tell who it is. Back under another id that the eyes tie to them, they hear it.
+    #[test]
+    fn the_rest_is_told_to_nobody_else() {
+        fn after(now: u64, said: usize, who: &[&str]) -> Seen {
+            match said >= 2 && now < 10 * MIN {
+                true => with(|s| s.faces = Some(2)),
+                false if said < 2 => alone(),
+                false => with(|s| s.who = who.iter().map(|id| (*id).into()).collect()),
+            }
+        }
+        let rooms: [(There, bool); 3] = [
+            (|now, said| after(now, said, &["f2"]), false),
+            (|now, said| after(now, said, &[]), false),
+            (|now, said| after(now, said, &["f3", "f1"]), true),
+        ];
+        for (room, told) in rooms {
+            let mut lamp = Lamp::new(vec![], events());
+            lamp.room = Some(room);
+            let words = run(&calendar(), &mut lamp).0;
+            assert_eq!(lamp.said.contains(&GO_ON.to_owned()), told, "{words}");
+            assert_eq!(words == "read 2", told, "{words}");
+        }
+    }
+
     /// Not alone before a word was heard, nobody is told anything, and it looks at the day anew once they are.
     #[test]
     fn before_a_word_it_waits_and_reads_anew() {
@@ -2372,7 +2420,7 @@ mod tests {
                 (|now, _| match now < 20 * MIN {
                     true => with(|s| s.faces = Some(2)),
                     false => with(|s| s.off = true),
-                }) as fn(u64, usize) -> Seen,
+                }) as There,
                 "skipped: turned off",
                 0,
             ),

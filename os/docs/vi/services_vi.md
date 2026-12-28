@@ -2155,7 +2155,8 @@ title", nên số đếm vẫn đúng.
 Một tiêu đề, người gửi hay chủ đề bị cắt còn 100 ký tự. Cổng được xét lại
 trước mỗi dòng. Nếu có người đến (khuôn mặt thứ hai, một khuôn mặt khác, một
 giọng nói), đèn dừng sau dòng đang nói và chỉ nói "I'll tell you the rest
-later." Rồi nó lại chờ cổng, tối đa một giờ kể từ câu cuối được nghe, nói "Here's the rest." và đọc tiếp từ chỗ đã dừng; với hôm
+later." Rồi nó lại chờ cổng, tối đa một giờ kể từ câu cuối được nghe, nói "Here's the rest." và đọc tiếp từ chỗ đã dừng, chỉ cho người đã nghe phần đầu (theo id tạm của mắt trong lần ở lại này,
+contract 0.267, hoặc id của bộ nhớ), vì người vừa vào có thể là người ở một mình với đèn sau đó; với hôm
 nay thì bỏ những gì đã qua trong lúc đó. Khi chính họ đi ra cũng vậy, nhưng không nói gì lúc họ đi. Nếu cổng đóng vì lý do khác
 (riêng tư, tạm dừng, giờ yên lặng), nó kết thúc mà không nói gì. Trong căn phòng riêng, một khuôn mặt
 thứ hai đến và một giọng nói nghe được đều làm nó dừng như vậy, với cùng câu
