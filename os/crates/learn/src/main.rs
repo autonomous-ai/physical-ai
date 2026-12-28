@@ -407,7 +407,12 @@ impl pai_learn::learner::World for Lamp {
 
 impl pai_learn::left::Asks for Lamp {
     fn answer(&mut self, messages: Vec<serde_json::Value>) -> Result<String, String> {
-        let chat = chat(&self.config, None, Some(pai_learn::list::TEMPERATURE))?;
+        use pai_mind::{door, route};
+        // The thinking's own model, and thinking first: without that it took 7 of 8 plans it had wished them luck with for
+        // something they had left there (#13038, 28 Dec). Nobody waits for it.
+        let (line, _) = door::line(door::PROGRAM, Path::new(door::OWNER))?
+            .ok_or("the door has no line for the thinking")?;
+        let chat = route::thinking_first(&self.config, None, &line).map_err(|no| no.to_string())?;
         self.runtime
             .block_on(whole_answer(&chat, messages, "whether they left it there"))
     }

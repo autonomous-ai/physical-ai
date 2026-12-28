@@ -110,7 +110,8 @@ said that they'd rather not. Told of it as they came back, it asked again.
 - **What is asked:** each of a person's six newest exchanges, with what they said next in the same talk (at most 5 min on), once.
   They are read anew each round (`said_by` with `back: 6`, then `said_after`), since what they say after a round can be what
   leaves the last line there. After a restart they are asked once more, and nothing changes.
-- **The question** is `crates/learn/src/left-there.md`, with four answers: `answered`, `later`, `left`, `none`. Only `left` is told to
+- **The question** is `crates/learn/src/left-there.md`, with four answers: `answered`, `later`, `left`, `none`. It goes to the thinking's
+  model by the door, which thinks before it answers (`route::thinking_first`), and not to the lists' model. Only `left` is told to
   memory (`{op: "left_there"}`), which marks the exchange in the person's `last`.
 - **No answer** holds up no other exchange. It is asked again in the next round, and told as before until then.
 - **The journal** has how many were marked, never whose, and never a word.
