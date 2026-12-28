@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""`whose_sitting.py` once more, with the numbers *this* build's `pai-world` gives, and not those the lamp's world gave that day.
+
+    cargo build --release --locked -p pai-world     (from os/)
+    python3 -B -I by_this_world.py PAI_WORLD [--day YYYY-MM-DD] [--from HH:MM] [--to HH:MM] FILE...
+    python3 -B -I by_this_world.py PAI_WORLD --test REC...       REC: `pai-bus record-all`; the way there and back changes nothing
+
+A day's record holds what the world said then, so a mend in the world can't show in it. Here the day is made into a recording again and goes through
+`pai-world replay`: what the eyes, the ears and the body said stays as it was, the world is new. What the eyes themselves would say differently today
+(`again`, by their print) isn't in it.
+
+FILE as in `whose_sitting.py`, but with every topic `pai-world` reads: the count names those that are missing. The recording lies in a folder of its own that
+only this user can open, and is deleted at the end: people's words are in it. Only counts are printed.
+
+A `bus.jsonl` line has the wall clock and no header. The lamp's own clock is taken from the newest thing in `world/state`'s `happened`, by the smallest
+distance over the day; a program that began anew isn't told apart.
+
+Bars, before any run:
+- the lamp's world gives what it gave in the fourth run of 28 Dec, 159 of 464 anew, within 2: else the record or the reading is another one
+- by this world at most 1 in 10 openings begins anew: `pai-seen` is green
+- fewer than by the lamp's world, else the world's mends don't reach this
+- of those that go on, at most 1 in 20 is one who had been in view beside the one it was, and at most 1 in 20 has the number taken back
+"""
+import argparse, base64, datetime, gzip, importlib.util, json, pathlib, subprocess, sys, tempfile  # noqa: E401
+
+HERE = pathlib.Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("whose_sitting", HERE / "whose_sitting.py")
+ws = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ws)
+
+NOT_READ = ("camera/", "mic2/", "mic/")         # large, and nothing of the world's
+SOURCES = {ws.WORLD: "lamp_world", "body/hand": "body", "body/motors": "body"}       # the world asks who said these
+WANTED = ("humans/faces/tracked", "humans/bodies", "room/presence", "body/now", "body/posture", "gate/senses", "hearing/line", "act/turns")
+
+
+def lines(name):
+    """(wall clock in ms, the lamp's clock in us or none, topic, payload as text) of each message."""
+    with open(name, "rb") as plain:
+        packed = plain.read(2) == b"\x1f\x8b"
+    with (gzip.open if packed else open)(name, "rt", errors="replace") as texts:
+        try:
+            for text in texts:
+                found = ws.TOPIC.search(text[:600]) or ws.TOPIC.search(text[-300:])
+                if not found or found[1].startswith(NOT_READ):
+                    continue
+                try:
+                    one = json.loads(text)
+                except ValueError:
+                    continue
+                if "payload_b64" in one and "header" in one:
+                    yield one["header"]["at_unix_ms"], one["header"]["at_us"], one["header"]["topic"], base64.b64decode(one["payload_b64"]).decode()
+                elif "b" in one and "at" in one:
+                    yield one["at"], None, one["t"], json.dumps(one["b"], ensure_ascii=False)
+        except EOFError:
+            pass
+
+
+def clock(names):
+    """How far the wall clock is ahead of the lamp's, in us."""
+    least = None
+    for name in names:
+        for at, at_us, topic, body in lines(name):
+            if topic != ws.WORLD:
+                continue
+            for one in (json.loads(body).get("happened") or {}).get("entries") or []:
+                if isinstance(one, dict) and isinstance(one.get("at_us"), int):
+                    ahead = at * 1000 - one["at_us"]
+                    least = ahead if least is None else min(least, ahead)
+    return least
+
+
+def record(names, ends, out):
+    """The recording; and what of it `whose_sitting` needs, with the lamp's own world."""
+    ahead, rows, topics, first = clock(names) or 0, [], {}, None
+    with open(out, "w") as to:
+        for n, name in enumerate(names):
+            for at, _, topic, body in lines(name):
+                if ends[0] is not None and at < ends[0] or ends[1] is not None and at > ends[1]:
+                    continue
+                at_us = at * 1000 - ahead
+                if first is None:
+                    first = at
+                    to.write(json.dumps({"recording": {"format": 1, "boot": None, "recv_us": at_us, "recv_unix_ms": at}}) + "\n")
+                topics[topic] = topics.get(topic, 0) + 1
+                if topic == ws.WORLD:
+                    rows.append((at, topic, ws.people(body)))
+                    body = json.dumps({"people": [], "quiet_hours": json.loads(body).get("quiet_hours", False)})
+                elif topic in (ws.FACES, ws.PRESENCE):
+                    rows.append((at, topic, json.loads(body)))
+                header = {"topic": topic, "kind": "latest", "enc": "json", "source": SOURCES.get(topic, "record"), "boot": "0123456789abcdef",
+                          "seq": topics[topic], "at_us": at_us, "at_unix_ms": at}
+                to.write(json.dumps({"n": len(rows), "recv_us": at_us, "header": header, "payload_b64": base64.b64encode(body.encode()).decode()}) + "\n")
+    return ahead, rows, topics
+
+
+def by_world(program, recording, ahead, folder):
+    """`world/state` as this world gives it: (wall clock, whose each passing id is)."""
+    with open(pathlib.Path(folder) / "said", "w+") as said:
+        run = subprocess.run([program, "replay", str(recording)], stdout=said, stderr=subprocess.PIPE, text=True)
+        said.seek(0)
+        moments = [json.loads(line) for line in said]
+    if run.returncode or not moments:
+        sys.exit("pai-world: " + run.stderr[-300:])
+    return [((one["at_us"] + ahead) // 1000, whose(one["replayed"])) for one in moments], run.stderr.strip()
+
+
+def whose(state):
+    return {name: one["track"] for one in state.get("people") or [] if one.get("track") for name in one.get("ids") or []}
+
+
+def count(program, names, ends):
+    with tempfile.TemporaryDirectory(prefix="this-world-") as folder:
+        recording = pathlib.Path(folder) / "rec.jsonl"
+        ahead, rows, topics = record(names, ends, recording)
+        new, said = by_world(program, recording, ahead, folder)
+    missing = [topic for topic in WANTED if topic not in topics]
+    print(f"{len(rows)} messages of faces, presence and world. " + (f"**Not in the record: {', '.join(missing)}**" if missing else "All it leans on is there."))
+    print(said.split("; ", 1)[-1] + "\n")
+    fresh = iter(new)
+    again = [(at, topic, next(fresh)[1] if topic == ws.WORLD else body) for at, topic, body in rows]
+    ways = {"by the lamp's world, that day": ws.replay(rows)[0]["by the world's number"], "by this build's world": ws.replay(again)[0]["by the world's number"]}
+    table = {}
+    for name, way in ways.items():
+        went, opened = way.did["the same number"], sum(way.did.values()) - way.did["over 120 s"]
+        back = way.took_back["after it went on for them"]
+        table[name] = ws.anew(way), opened, way.wrong, back, went
+        print(f"**{name}:** opened again {opened} times, began anew {ws.anew(way)}; a number taken back at another time: {way.took_back['at another time']}")
+        for what, n in way.did.most_common():
+            print(f"- {what}: {n}")
+        print()
+    word = lambda ok: "held" if ok else "**missed**"  # noqa: E731
+    then, now = table.values()
+    print(f"- the lamp's world as in the fourth run, 159 of 464 within 2: {word(abs(then[0] - 159) <= 2 and abs(then[1] - 464) <= 2)}")
+    print(f"- this world: {now[0]} of {now[1]} anew · bar 1 in 10: {word(now[1] and now[0] * 10 <= now[1])}")
+    print(f"- fewer than by the lamp's world, by share: {word(now[0] * then[1] < then[0] * now[1])}")
+    print(f"- went on for one who had been in view beside them: {now[2]} of {now[4]} · bar 1 in 20: {word(now[2] * 20 <= now[4])}")
+    print(f"- went on by a number that was taken back: {now[3]} of {now[4]} · bar 1 in 20: {word(now[3] * 20 <= now[4])}")
+
+
+def test(program, names):
+    """A real recording straight through the world, and made into `bus.jsonl` and back: the same numbers for the same faces."""
+    for name in names:
+        with tempfile.TemporaryDirectory(prefix="this-world-") as folder:
+            folder = pathlib.Path(folder)
+            straight, said = by_world(program, name, 0, folder)
+            with open(folder / "bus.jsonl", "w") as flat:
+                for at, _, topic, body in lines(name):
+                    flat.write(json.dumps({"t": topic, "at": at, "b": json.loads(body)}) + "\n")
+            ahead, _, _ = record([folder / "bus.jsonl"], (None, None), folder / "again.jsonl")
+            back, said_back = by_world(program, folder / "again.jsonl", ahead, folder)
+        same = sum(one[1] == other[1] for one, other in zip(straight, back))
+        assert same == len(straight) == len(back) and said.split("; ", 1)[-1] == said_back.split("; ", 1)[-1], (same, len(straight), len(back), said, said_back)
+        print(f"{same} of {len(straight)} moments the same, {sum(bool(one[1]) for one in straight)} with somebody; {said.split('; ', 1)[-1]}")
+
+
+def main():
+    ask = argparse.ArgumentParser()
+    ask.add_argument("program")
+    ask.add_argument("--test", action="store_true")
+    ask.add_argument("--from", dest="since")
+    ask.add_argument("--to")
+    ask.add_argument("--day")
+    ask.add_argument("files", nargs="+")
+    args = ask.parse_args()
+    if args.test:
+        return test(args.program, args.files)
+    day = args.day or datetime.datetime.now(ws.ZONE).date().isoformat()
+    ends = [datetime.datetime.fromisoformat(f"{day}T{at}:00").replace(tzinfo=ws.ZONE).timestamp() * 1000 if at else None for at in (args.since, args.to)]
+    count(args.program, sorted(args.files, key=lambda name: next(lines(name), (0,))[0]), ends)
+
+
+if __name__ == "__main__":
+    main()
