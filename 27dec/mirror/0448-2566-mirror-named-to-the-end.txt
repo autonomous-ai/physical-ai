@@ -1,0 +1,11 @@
+**Not in the record: humans/bodies**
+
+| of the lines heard | all | within 2.5 s |
+|---|---:|---:|
+| a name stayed | 0 |  |
+| a name went | 0 | 0 |
+| another's name came | 0 | 0 |
+| a name came late | 0 | 0 |
+| never a name | 0 |  |
+- names that went or became another's: 0 of 0 · bar 1 in 10: too few
+- those within 2.5 s: 0 of 0 · bar 9 in 10: none changed
