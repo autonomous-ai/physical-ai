@@ -270,6 +270,44 @@ async fn an_answer_to_what_the_lamp_asked_by_itself_is_for_it() {
     }
 }
 
+/// What was said of their words at the last pause stands as the line ends with the same ones: nobody is asked again, while the lamp waits
+/// for an answer as otherwise.
+#[tokio::test]
+async fn an_answer_known_at_the_pause_is_known_at_the_end() {
+    let at = monotonic_us() - 9_000_000;
+    for (name, text, own_asks) in [
+        ("carries-asked", "Which tale would you like?", 1),
+        ("carries-said", "Here is one. Listen.", 0),
+    ] {
+        let own = Scripted::new(vec![Turn::says(&["yes"]); 3]);
+        let talks = Scripted::new(vec![
+            Turn::says(&["person"]),
+            Turn::says(&["yes"]),
+            Turn::says(&["person"]),
+        ]);
+        let (model, first) = (
+            Some(own.clone() as Arc<dyn Model>),
+            Some(talks.clone() as Arc<dyn Model>),
+        );
+        let mut lamp = Lamp::judged_by(name, model, first, None);
+        lamp.room_after(Some(
+            json!({"n":1, "entries":[{"kind":"said", "n":1, "at_us":at, "since_us":at,
+            "ref":"d-1-s0", "said":{"by":"lamp", "text":text}}]}),
+        ));
+        pause_with(&mut lamp, "l-1", None, "No tale now.");
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let there = (own.asked().len(), talks.asked().len());
+        assert_eq!(there.0, own_asks, "{name}");
+        lamp.says("l-1", "No tale now.");
+        assert_eq!(
+            lamp.settled("l-1").await.called.open,
+            own_asks == 1,
+            "{name}"
+        );
+        assert_eq!((own.asked().len(), talks.asked().len()), there, "{name}");
+    }
+}
+
 /// The talk's model gives no answer: the judge's own is asked the same at once, in the words counted for that one, whom the line
 /// was said to and whether they have finished.
 #[tokio::test]
