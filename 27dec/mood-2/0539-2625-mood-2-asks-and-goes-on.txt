@@ -1,0 +1,25 @@
+| lines | answers | with a question in them | **ending with one** |
+|---|---:|---:|---:|
+| known | 48 | 6 | 6 |
+| new | 32 | 12 | 12 |
+
+ENDS | known | Speak up a bit, the fan's on. | Okay, I turned it up. Is that loud enough?
+ENDS | known | Were they tall? | I don't know for sure. I'd guess they were about as tall as other people of their time, maybe a bit shorter. Want me to look it up?
+ENDS | known | More light, please, I can't see the blade. | There. Is that enough to see the edge?
+ENDS | new | Is there a film about that? | The Vikings? Yes, there's one from 1958 with Kirk Douglas. But I'd have to look up if there's anything newer. Want me to?
+ENDS | new | Let me pick what happens. | Okay! You pick. Is the bear going somewhere, or does he meet someone?
+ENDS | new | Can it be scarier? | . He woke up because something was knocking. From inside the ice. And it kept getting closer. And when he finally looked — it was *him*. A smaller bear. And it was already awake. Was that scary enough? Or do I need more?
+ENDS | new | Which soil, for this one here? | I can't see a plant from here. Is it a cactus, or something with soft leaves?
+ENDS | new | My daughter's listening too now. | Oh, hello! That makes it even better. I was just starting a story about a bear who couldn't sleep. Want to hear it?
+ENDS | new | Remind me to look at the sea tomorrow. | I don't know what time you'd like me to say it. What time?
+ENDS | known | Speak up a bit, the fan's on. | Okay, I turned myself up. Is that loud enough now?
+ENDS | known | Were they tall? | I don't know for sure. Maybe not much taller than people now?
+ENDS | known | More light, please, I can't see the blade. | There. Is that enough to see the edge?
+ENDS | new | Is there a film about that? | Hmm, which one? There are lots of Viking films. Are you thinking of a specific one, or just wondering if anything exists?
+ENDS | new | Let me pick what happens. | Okay! You're the boss of the story now. What should the bear do next?
+ENDS | new | Can it be scarier? |  at the door of his cave. But there was nothing there. Just snow. Every night, the same sound. Closer. Until one night, he opened the door and found... his own footprints. Coming *out* of the cave. Was that scary enough?
+ENDS | new | Which soil, for this one here? | I can't see a plant from here. What kind is it?
+ENDS | new | My daughter's listening too now. | Oh, hello! That's nice. Is she little, or big?
+ENDS | new | Remind me to look at the sea tomorrow. | I will. What time?
+
+ {'calls': 114, 'prompt_tokens': 2143328, 'completion_tokens': 3367}
