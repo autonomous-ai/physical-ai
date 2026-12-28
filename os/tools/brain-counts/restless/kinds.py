@@ -18,7 +18,10 @@ FILE is what restless.py reads, with `thought/step` and `world/events` in it. It
 **The second table, since the first run (29 December): thought by thought.** A minute has some twenty thoughts, so one that comes again takes the whole case with it, and a day has thousands it could
 have been before. So it says how many of a kind's thoughts are new, just as Brain Loop's `qwen/what_it_sees.py` has it: not one that shares six of ten words with one of the last ten minutes, small words
 aside, and a thought of fewer than two words isn't counted. That is stricter than word for word.
-Beside them all thoughts outside of the three, so that one sees whether it is worse there. Its bar is Brain Loop's own, 90 of 100, from before this table was written. The first table and its bar stay."""
+Beside them all thoughts outside of the three, so that one sees whether it is worse there. Its bar is Brain Loop's own, 90 of 100, from before this table was written. The first table and its bar stay.
+
+**The third: does it go on from what happened, or hang on to what it had?** The thoughts of a case by their place in it, and of those that aren't new, whether the one they repeat is from before it
+happened or since. No bar, it is for whoever mends it: new at first and then not, and it lacks something to think about; not even new at first, and what happened doesn't reach its thoughts."""
 import collections
 import datetime
 import os
@@ -32,6 +35,7 @@ import alone_hour
 restless, EVENTS = alone_hour.restless, "world/events"
 KINDS = {"right after a talk": ({"conversation_over"}, 60_000), "somebody comes or goes": ({"arrived", "left"}, 30_000), "a sound": ({"laughed", "sudden_sound"}, 15_000)}
 NIGHT, STRETCH, FROM, TO = "at night", 600_000, 22, 7
+PLACES = (("the first", 1), ("the 2nd and 3rd", 3), ("the 4th to 10th", 10), ("later", 10**9))
 RIGHT, ENOUGH, LATELY = 0.9, 10, 600_000
 SMALL = set("a an the and or but of to in on at is are was were be it its i my me you your that this there with for as so not no do does did will would could can if what who where why how still just now".split())
 
@@ -96,7 +100,8 @@ def bag(text):
 def one_by_one(found):
     """{kind: (its thoughts, how many are new)}. `bag`, SMALL and the 0.6 are `qwen/what_it_sees.py`'s own."""
     by_kind, late, out = cases(found), collections.deque(), collections.defaultdict(lambda: [0, 0])
-    spans, place = {kind: by_kind[kind] for kind in (*KINDS, NIGHT)}, collections.Counter()
+    spans, place, nth = {kind: by_kind[kind] for kind in (*KINDS, NIGHT)}, collections.Counter(), collections.Counter()
+    steps = collections.defaultdict(collections.Counter)
     for at, topic, body in found:
         if topic != "thought/step":
             continue
@@ -105,13 +110,19 @@ def one_by_one(found):
             late.popleft()
         if len(words) < 2:
             continue
-        new = not any(len(words & past) >= 0.6 * len(words | past) for _, past in late)
+        like = [then for then, past in late if len(words & past) >= 0.6 * len(words | past)]
+        new = not like
         late.append((at, words))
         for kind, list_ in spans.items():
             while place[kind] < len(list_) and list_[place[kind]][1] <= at:
                 place[kind] += 1
             if place[kind] < len(list_) and list_[place[kind]][0] <= at:
                 its.append(kind)
+                began = list_[place[kind]][0]
+                nth[kind, began] += 1
+                row = steps[kind, next(name for name, most in PLACES if nth[kind, began] <= most)]
+                row["of"], row["new"] = row["of"] + 1, row["new"] + new
+                row["before"] += bool(like) and min(like) < began
         for kind in its + ["all the rest"] * (not set(its) & set(KINDS)):
             out[kind][0] += 1
             out[kind][1] += new
@@ -119,7 +130,11 @@ def one_by_one(found):
     for kind in (*KINDS, NIGHT, "all the rest"):
         n, new = out[kind]
         print(f"| {kind} | {n} | {new} | {100 * new / n if n else 0:.0f} | {'not shown, fewer than 100' if n < 100 else 'held' if new >= RIGHT * n else 'missed'} |")
-    return {kind: tuple(pair) for kind, pair in out.items()}
+    print("\n| by its place in the case | " + " | ".join(name for name, _ in PLACES) + " |\n|---|" + "---|" * len(PLACES))
+    for kind in KINDS:
+        cells = [steps[kind, name] for name, _ in PLACES]
+        print(f"| {kind} | " + " | ".join(f"{100 * one['new'] / one['of']:.0f} of 100 new, {100 * one['before'] / one['of']:.0f} from before it, {one['of']} thoughts" if one["of"] else "" for one in cells) + " |")
+    return {**{kind: tuple(pair) for kind, pair in out.items()}, "places": {key: (one["of"], one["new"], one["before"]) for key, one in steps.items() if one["of"]}}
 
 
 def test():
@@ -141,10 +156,14 @@ def test():
     assert out["a sound"][0] == 1 and out["a sound"][2] == 1, out
     assert out[NIGHT][:5] == (2, 1, 0, 0, 1), out
     # Six of ten words the same is the same thought, also in another order; ten minutes on it is new again; one word is not counted.
-    found = [event(noon, "conversation_over"), step(noon + 1_000, "Rain on the window"), step(noon + 2_000, "the window, rain!"), step(noon + 3_000, "rain, window, a red cup"), step(noon + 4_000, "nothing"),
+    found = [step(noon - 5_000, "a coffee cup"), event(noon, "conversation_over"), step(noon + 1_000, "Rain on the window"), step(noon + 2_000, "the window, rain!"), step(noon + 3_000, "rain, window, a red cup"), step(noon + 4_000, "nothing"),
              step(noon + 300_000, "the red cup"), step(noon + 700_000, "rain on the window"), (noon + 900_000, "world/state", "nobody")]
     one = one_by_one(found)
-    assert {kind: pair for kind, pair in one.items() if pair[0]} == {"right after a talk": (3, 2), "all the rest": (2, 2)}, one
+    places = one.pop("places")
+    assert {kind: pair for kind, pair in one.items() if pair[0]} == {"right after a talk": (3, 2), "all the rest": (3, 3)}, one
+    assert places == {("right after a talk", "the first"): (1, 1, 0), ("right after a talk", "the 2nd and 3rd"): (2, 1, 0)}, places
+    places = one_by_one([step(noon - 5_000, "rain, window"), event(noon, "conversation_over"), step(noon + 1_000, "Rain on the window"), (noon + 900_000, "world/state", "nobody")])["places"]
+    assert places == {("right after a talk", "the first"): (1, 0, 1)}, places
     print("ok")
 
 
