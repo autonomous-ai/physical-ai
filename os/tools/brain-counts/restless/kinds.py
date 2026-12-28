@@ -21,7 +21,10 @@ aside, and a thought of fewer than two words isn't counted. That is stricter tha
 Beside them all thoughts outside of the three, so that one sees whether it is worse there. Its bar is Brain Loop's own, 90 of 100, from before this table was written. The first table and its bar stay.
 
 **The third: does it go on from what happened, or hang on to what it had?** The thoughts of a case by their place in it, and of those that aren't new, whether the one they repeat is from before it
-happened or since. No bar, it is for whoever mends it: new at first and then not, and it lacks something to think about; not even new at first, and what happened doesn't reach its thoughts."""
+happened or since. No bar, it is for whoever mends it: new at first and then not, and it lacks something to think about; not even new at first, and what happened doesn't reach its thoughts. **Only thoughts that began after it** (`at_us` of both, one clock): a thought takes two seconds and more, so the one that comes out right behind it was
+under way and couldn't know. The first run of this table had those in it as "the first".
+
+**What it acts on,** in the second table: the thoughts by which it moves, speaks, writes a note or looks something up by itself, which are what a person meets (the PM, 29 December, 0:41). The same bar."""
 import collections
 import datetime
 import os
@@ -101,7 +104,7 @@ def one_by_one(found):
     """{kind: (its thoughts, how many are new)}. `bag`, SMALL and the 0.6 are `qwen/what_it_sees.py`'s own."""
     by_kind, late, out = cases(found), collections.deque(), collections.defaultdict(lambda: [0, 0])
     spans, place, nth = {kind: by_kind[kind] for kind in (*KINDS, NIGHT)}, collections.Counter(), collections.Counter()
-    steps = collections.defaultdict(collections.Counter)
+    steps, happened, acted = collections.defaultdict(collections.Counter), {at: body.get("at_us") for at, topic, body in found if topic == EVENTS}, collections.defaultdict(collections.Counter)
     for at, topic, body in found:
         if topic != "thought/step":
             continue
@@ -119,6 +122,9 @@ def one_by_one(found):
             if place[kind] < len(list_) and list_[place[kind]][0] <= at:
                 its.append(kind)
                 began = list_[place[kind]][0]
+                if kind in KINDS and not (body.get("at_us") and happened.get(began) and body["at_us"] >= happened[began]):
+                    steps[kind, "under way"]["of"] += 1
+                    continue
                 nth[kind, began] += 1
                 row = steps[kind, next(name for name, most in PLACES if nth[kind, began] <= most)]
                 row["of"], row["new"] = row["of"] + 1, row["new"] + new
@@ -126,19 +132,25 @@ def one_by_one(found):
         for kind in its + ["all the rest"] * (not set(its) & set(KINDS)):
             out[kind][0] += 1
             out[kind][1] += new
-    print("\n| thought by thought | thoughts | new, not in the last ten minutes | of 100 | the bar |\n|---|---:|---:|---:|---|")
+            if any(not one.get("answers") for one in body.get("actions") or []):
+                acted[kind]["of"], acted[kind]["new"] = acted[kind]["of"] + 1, acted[kind]["new"] + new
+    print("\n| thought by thought | thoughts | new, not in the last ten minutes | of 100 | the bar | it acts on | of them new, of 100 | the bar |\n|---|---:|---:|---:|---|---:|---:|---|")
+    said = lambda n, new: "not shown, fewer than 100" if n < 100 else "held" if new >= RIGHT * n else "missed"
     for kind in (*KINDS, NIGHT, "all the rest"):
         n, new = out[kind]
-        print(f"| {kind} | {n} | {new} | {100 * new / n if n else 0:.0f} | {'not shown, fewer than 100' if n < 100 else 'held' if new >= RIGHT * n else 'missed'} |")
-    print("\n| by its place in the case | " + " | ".join(name for name, _ in PLACES) + " |\n|---|" + "---|" * len(PLACES))
+        its = acted[kind]
+        print(f"| {kind} | {n} | {new} | {100 * new / n if n else 0:.0f} | {said(n, new)} | {its['of']} | {100 * its['new'] / its['of'] if its['of'] else 0:.0f} | {said(its['of'], its['new'])} |")
+    print("\n| by its place in the case | " + " | ".join(name for name, _ in PLACES) + " | under way, left out |\n|---|" + "---|" * (len(PLACES) + 1))
     for kind in KINDS:
         cells = [steps[kind, name] for name, _ in PLACES]
-        print(f"| {kind} | " + " | ".join(f"{100 * one['new'] / one['of']:.0f} of 100 new, {100 * one['before'] / one['of']:.0f} from before it, {one['of']} thoughts" if one["of"] else "" for one in cells) + " |")
+        print(f"| {kind} | " + " | ".join(f"{100 * one['new'] / one['of']:.0f} of 100 new, {100 * one['before'] / one['of']:.0f} from before it, {one['of']} thoughts" if one["of"] else "" for one in cells) + f" | {steps[kind, 'under way']['of']} |")
     return {**{kind: tuple(pair) for kind, pair in out.items()}, "places": {key: (one["of"], one["new"], one["before"]) for key, one in steps.items() if one["of"]}}
 
 
 def test():
-    event, step = lambda at, kind: (at, EVENTS, {"kind": kind}), lambda at, text, **more: (at, "thought/step", {"answers": {"thought": text}, **more})
+    # A thought comes out 500 ms after it began, unless told otherwise.
+    event = lambda at, kind: (at, EVENTS, {"kind": kind, "at_us": at * 1000})
+    step = lambda at, text, **more: (at, "thought/step", {"answers": {"thought": text}, "at_us": (at - 500) * 1000, **more})
     noon = int(datetime.datetime(2026, 12, 28, 12, tzinfo=restless.ZONE).timestamp() * 1000)
     found = [(noon, "world/state", "nobody")]
     for n in range(10):                                         # ten talks that end, each with a new thought after it, and somebody who leaves in the middle of what is no second case
@@ -164,6 +176,9 @@ def test():
     assert places == {("right after a talk", "the first"): (1, 1, 0), ("right after a talk", "the 2nd and 3rd"): (2, 1, 0)}, places
     places = one_by_one([step(noon - 5_000, "rain, window"), event(noon, "conversation_over"), step(noon + 1_000, "Rain on the window"), (noon + 900_000, "world/state", "nobody")])["places"]
     assert places == {("right after a talk", "the first"): (1, 0, 1)}, places
+    # One that was under way as the talk ended is none of its thoughts, new or not; the one after it is the first.
+    places = one_by_one([event(noon, "conversation_over"), step(noon + 1_000, "the red cup", at_us=(noon - 1_500) * 1000), step(noon + 3_500, "rain, window", actions=[{"kind": "note"}]), (noon + 900_000, "world/state", "nobody")])["places"]
+    assert places == {("right after a talk", "under way"): (1, 0, 0), ("right after a talk", "the first"): (1, 1, 0)}, places
     print("ok")
 
 
