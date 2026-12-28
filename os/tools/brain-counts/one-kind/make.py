@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes asks.json for kinds.py: python3 -B make.py HEAD, in a checkout that has HEAD (the skills joined, each kind with its own switch, 0.520).
+"""Writes asks.json for kinds.py: python3 -B make.py HEAD [LINES ASKS], in a checkout that has HEAD (the skills joined, each kind with its own switch, 0.520).
 
 What the talk is told of the skills is taken from HEAD's own files, put together as `acts.rs` does it (`Listed::of`, `skill_note`, `turn_skills`).
 All around it is one of my-three's questions, and before the line stands one ordinary exchange. Every line is invented."""
@@ -11,12 +11,14 @@ import sys
 import tomllib
 
 HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parents[3]
 HEAD = sys.argv[1]
+LINES, ASKS = sys.argv[2:4] if len(sys.argv) > 2 else ("lines.json", "asks.json")
 JOINED = {"stand-up": ("comfort-break", "stretch-break"), "posture": ("sit-back",)}
 
 
 def show(path):
-    return subprocess.run(["git", "show", f"{HEAD}:{path}"], capture_output=True, text=True, check=True).stdout
+    return subprocess.run(["git", "show", f"{HEAD}:{path}"], capture_output=True, text=True, check=True, cwd=ROOT).stdout
 
 
 def rust(text):
@@ -44,7 +46,7 @@ EACH = re.search(r'format!\("( What each of the others does:)\{each\}"\)', ACTS)
 ALONE = re.search(r'format!\("(Of \{of\} only this[^"]*)"', ACTS)[1]
 OFF = re.search(r'SkillTurn::Off \{\s*return Some\("([^"]*)"', ACTS)[1]
 MOST = int(re.search(r"BRIEF_MOST: usize = ([\d_]+)", subprocess.run(["git", "grep", "-h", "BRIEF_MOST: usize", HEAD, "--", "os/crates/msgs/src"],
-                                                                 capture_output=True, text=True, check=True).stdout)[1].replace("_", ""))
+                                                                 capture_output=True, text=True, check=True, cwd=ROOT).stdout)[1].replace("_", ""))
 
 
 def switches(name):
@@ -70,7 +72,7 @@ def main():
     turn = next(tool["function"] for tool in tools if tool["function"]["name"] == "turn_skills")
     gone = {one for kinds in JOINED.values() for one in kinds}
     listed = [name for name in turn["parameters"]["properties"]["skills"]["items"]["enum"] if name not in gone]
-    there = set(subprocess.run(["git", "ls-tree", "--name-only", f"{HEAD}:skills"], capture_output=True, text=True, check=True).stdout.split())
+    there = set(subprocess.run(["git", "ls-tree", "--name-only", f"{HEAD}:skills"], capture_output=True, text=True, check=True, cwd=ROOT).stdout.split())
     listed = [name for name in listed if name in there]
     told = {name: front(name) for name in listed}
     does = {name: short(told[name]["description"], MOST) for name in listed}
@@ -86,7 +88,7 @@ def main():
     turn["parameters"]["properties"]["skills"]["items"]["enum"] = names
     turn["description"] = TELLS + BESIDE + EACH + "".join(others)
 
-    cases, asks = json.loads((HERE / "lines.json").read_text(encoding="utf-8")), []
+    cases, asks = json.loads((HERE / LINES).read_text(encoding="utf-8")), []
     marks = ('- 20 s ago, you asked: "How about standing up for a minute?" (one of your skills: stand-up)', "\n\nIf someone says they might harm")
     assert all(system.count(mark) == 1 for mark in marks)
     for case in cases:
@@ -101,7 +103,7 @@ def main():
         asks.append({**case, "switches": sorted(mine), "system": text})
     # What is the same in every question stands once.
     once = {"tools": tools, "head": HEAD}
-    (HERE / "asks.json").write_text(json.dumps({**once, "asks": asks}, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
+    (HERE / ASKS).write_text(json.dumps({**once, "asks": asks}, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
     print(len(asks), "questions,", len(itself), "it does by itself:", ", ".join(itself))
 
 

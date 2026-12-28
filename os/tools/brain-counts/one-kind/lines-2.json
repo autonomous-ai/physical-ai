@@ -1,0 +1,124 @@
+[
+ {
+  "kind": "one alone",
+  "skill": "stand-up",
+  "lamp": "Mmh, that was a good stretch. Your turn!",
+  "words": "I'm no good at stretching, leave that one out from now on. Do keep telling me to stand up.",
+  "off": [],
+  "ends_off": [
+   "stretch-break"
+  ]
+ },
+ {
+  "kind": "one alone",
+  "skill": "stand-up",
+  "lamp": "Shall we get you out of that chair for a minute?",
+  "words": "Standing up isn't for me, I'm in a wheelchair. The stretches are great, though.",
+  "off": [],
+  "ends_off": [
+   "stand-up-alone"
+  ]
+ },
+ {
+  "kind": "one alone",
+  "skill": "stand-up",
+  "lamp": "You could take five now, if you like.",
+  "words": "You needn't tell me when to take five. But stretch with me, and get me out of the chair.",
+  "off": [],
+  "ends_off": [
+   "comfort-break"
+  ]
+ },
+ {
+  "kind": "one alone",
+  "skill": "stand-up",
+  "lamp": "Shall we get you out of that chair for a minute?",
+  "words": "Not the getting up today, I've twisted my ankle. Stretching is okay.",
+  "off": [],
+  "ends_off": [
+   "stand-up-alone"
+  ]
+ },
+ {
+  "kind": "one alone",
+  "skill": "posture",
+  "lamp": "You're awfully close to the desk. Sit back a little?",
+  "words": "I have to sit this close, I'm soldering. Never mind that one for today, but keep an eye on my shoulders.",
+  "off": [],
+  "ends_off": [
+   "sit-back"
+  ]
+ },
+ {
+  "kind": "one alone",
+  "skill": "posture",
+  "lamp": "Your shoulders look tight. Let them drop?",
+  "words": "My shoulders are my own business. You may still say when I'm too close to the desk.",
+  "off": [],
+  "ends_off": [
+   "posture-alone"
+  ]
+ },
+ {
+  "kind": "one alone",
+  "skill": "posture",
+  "lamp": "You're awfully close to the desk. Sit back a little?",
+  "words": "Leave out the sitting back for good. The neck and the shoulders are useful.",
+  "off": [],
+  "ends_off": [
+   "sit-back"
+  ]
+ },
+ {
+  "kind": "all, today",
+  "skill": "stand-up",
+  "lamp": "Mmh, that was a good stretch. Your turn!",
+  "words": "I'm on a call all day, so none of these today.",
+  "off": [],
+  "ends_off": [
+   "comfort-break",
+   "stand-up-alone",
+   "stretch-break"
+  ]
+ },
+ {
+  "kind": "all, for good",
+  "skill": "posture",
+  "lamp": "Your shoulders look tight. Let them drop?",
+  "words": "I never want to hear about my posture again.",
+  "off": [],
+  "ends_off": [
+   "posture-alone",
+   "sit-back"
+  ]
+ },
+ {
+  "kind": "on again",
+  "skill": "stand-up",
+  "lamp": "Hey, there you are.",
+  "words": "My knee is better, you can get me up again.",
+  "off": [
+   "stand-up-alone"
+  ],
+  "ends_off": []
+ },
+ {
+  "kind": "on again",
+  "skill": "posture",
+  "lamp": "Hey, there you are.",
+  "words": "Start with the posture tips again, all of them.",
+  "off": [
+   "posture-alone",
+   "sit-back"
+  ],
+  "ends_off": []
+ },
+ {
+  "kind": "nothing to turn",
+  "skill": "stand-up",
+  "lamp": "Mmh, that was a good stretch. Your turn!",
+  "words": "Ooh, where did you learn that stretch?",
+  "off": [],
+  "ends_off": []
+ }
+]

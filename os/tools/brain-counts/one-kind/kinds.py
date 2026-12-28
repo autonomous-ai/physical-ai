@@ -4,7 +4,8 @@
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3 -B kinds.py      25 lines twice: 50 calls, up to two more behind each, 150 at most
     python3 -B kinds.py --check                                                            the scoring tried by itself, no model
 
-What counts is how the kinds stand in the end, by whatever names it was turned; and whether it is for today or for good. `asks.json` is made by make.py.
+What counts is how the kinds stand in the end, by whatever names it was turned; and whether it is for today or for good. `asks.json` is made by make.py; another file of it
+is named behind the command, as asks-2.json, twelve lines written before the talk was told of its kinds. A line's `may`: another skill that may go with it.
 An answer that called nothing is looked back at as the program does it (`undone.rs`): is it counted on, and what is done then.
 The first call may take 60 s and each later one 20; two failures end it."""
 import collections
@@ -32,7 +33,7 @@ def stands(case, calls):
                 now.update(dict.fromkeys(now, args["to"]))
             elif skill in now:
                 now[skill] = args["to"]
-            else:
+            elif skill not in case.get("may", ()):
                 others.append(skill)
     return now, others
 
@@ -47,10 +48,13 @@ def right(case, calls):
     return not others
 
 
-def check(cases):
+def check(cases, tools):
+    turned = next(tool["function"] for tool in tools if tool["function"]["name"] == "turn_skills")
+    names = turned["parameters"]["properties"]["skills"]["items"]["enum"]
     whole = lambda case, to: [("turn_skills", {"skills": [case["skill"]], "to": to})]
     each = lambda skills, to: [("turn_skills", {"skills": sorted(skills), "to": to})]
     for case in cases:
+        assert {case["skill"], *case["switches"], *case.get("may", ())} <= set(names) and f"\n- {case['skill']} (" in case["system"]
         off, ends = set(case["off"]), set(case["ends_off"])
         to = "off_until_tomorrow" if "today" in case["kind"] or "today" in case["words"].lower() else "off"
         good = (each(ends - off, to) if ends - off else []) + (each(off - ends, "on") if off - ends else [])
@@ -65,10 +69,10 @@ def check(cases):
 
 
 def main():
-    kept = json.loads((HERE / "asks.json").read_text(encoding="utf-8"))
+    kept = json.loads((HERE / next((one for one in sys.argv[1:] if one.endswith(".json")), "asks.json")).read_text(encoding="utf-8"))
     cases, tools = kept["asks"], kept["tools"]
     if "--check" in sys.argv:
-        return check(cases)
+        return check(cases, tools)
     before, after = (yours.MIND / "counts_on.md").read_text(encoding="utf-8").split("{lamp}")
     sums, spent = collections.defaultdict(collections.Counter), yours.SPENT
     for case in cases * 2:

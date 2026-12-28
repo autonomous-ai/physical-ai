@@ -559,7 +559,7 @@
 "type": "function"
 }
 ],
-"head": "37d100dab80d2b608910424645a28d90be6fa1c2",
+"head": "ec6555f8f736ec4c4133e2f87f0e35b07033a049",
 "asks": [
 {
 "kind": "all, today",
@@ -658,6 +658,9 @@
 "stand-up-alone",
 "stretch-break"
 ],
+"may": [
+"rest-your-eyes"
+],
 "switches": [
 "comfort-break",
 "stand-up-alone",
@@ -675,6 +678,9 @@
 "comfort-break",
 "stand-up-alone",
 "stretch-break"
+],
+"may": [
+"rest-your-eyes"
 ],
 "switches": [
 "comfort-break",
