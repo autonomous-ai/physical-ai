@@ -138,8 +138,10 @@ no stop: the person may want the rest.
   them.
   - **Of what was cut just now, two questions side by side:** do they want the rest, and what before it: something to
     change, do or answer first, what they have heard once more, or nothing? Both are given what they had said, what they
-    heard, what they did not, and what is said now. Nothing of the talk is said or done before they are answered, also where
-    its answer is whole first: it has the words of the rest, and told them as well in 14 of 39 lines. The rest and nothing
+    heard, what they did not, and what is said now. The first is asked without thinking as well, saying in a few words what they
+    do: a "no" there ends the wait once the talk's answer is whole and calls nothing that lasts, for those who wanted the rest and
+    got such a "no" had all asked for something to be done (29 Dec). Else nothing of the talk is said or done before the two are
+    answered, also where its answer is whole first: it has the words of the rest, and told them as well in 14 of 39 lines. The rest and nothing
     else: the mind says it as it was written, its gestures with it, from the phrase it was cut in, and nothing of the talk's
     own answer. The rest and something else, also where only the second question has no answer: the talk is asked anew,
     without those words and told that they follow, and the mind says them behind that answer. What they heard once more, which
