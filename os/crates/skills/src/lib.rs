@@ -8892,15 +8892,16 @@ impl Engine {
                 }
             }
         }
-        self.write_tomorrow(&before, now_us);
-    }
-
-    /// [`TOMORROW_FILE`] anew, where the mornings to come aren't as `before`.
-    fn write_tomorrow(&mut self, before: &BTreeMap<String, u64>, now_us: u64) {
-        if let Some((_, at_us, at_ms)) = self.clock {
+        // Those that are over go, by a clock that is known to be right: one that is ahead for now would take a morning to come.
+        if let Some((_, at_us, at_ms)) = self.clock.filter(|_| self.daily_clock_trusted) {
             let wall_ms = at_ms + now_us.saturating_sub(at_us) / 1_000;
             self.tomorrow.retain(|_, morning_ms| *morning_ms > wall_ms);
         }
+        self.write_tomorrow(&before);
+    }
+
+    /// [`TOMORROW_FILE`] anew, where the mornings aren't as `before`.
+    fn write_tomorrow(&mut self, before: &BTreeMap<String, u64>) {
         let Some(off) = self.off_file.as_ref().filter(|_| *before != self.tomorrow) else {
             return;
         };
@@ -9426,20 +9427,26 @@ impl Engine {
             (at_ms + now_us.saturating_sub(at_us) / 1_000).abs_diff(unix_ms) < 60_000
         });
         self.clock = Some((utc_offset_minutes, now_us, unix_ms));
-        if !as_before {
-            let before = self.tomorrow.clone();
-            for (skill, said_us) in &self.not_today {
-                let morning_us = next_morning_us(self.clock, *said_us);
-                let left_ms = morning_us.saturating_sub(now_us) / 1_000;
-                self.tomorrow.insert(skill.clone(), unix_ms + left_ms);
-            }
-            for (skill, morning_ms) in &self.tomorrow {
+        let before = self.tomorrow.clone();
+        // Said since this start, it is the morning after they said it, by the clock as it is known now: a small step of it, or
+        // another zone, can make that another one.
+        for (skill, said_us) in &self.not_today {
+            let morning_us = next_morning_us(self.clock, *said_us);
+            let morning_ms = (i128::from(unix_ms)
+                + (i128::from(morning_us) - i128::from(now_us)).div_euclid(1_000))
+            .max(0) as u64;
+            // To the minute, as a morning is: the clock's own trembling is no other one.
+            self.tomorrow
+                .insert(skill.clone(), (morning_ms + 30_000) / 60_000 * 60_000);
+        }
+        for (skill, morning_ms) in &self.tomorrow {
+            if !as_before || before.get(skill) != Some(morning_ms) {
                 let left_us = morning_ms.saturating_sub(unix_ms).saturating_mul(1_000);
                 self.snoozed
                     .insert(skill.clone(), now_us.saturating_add(left_us));
             }
-            self.write_tomorrow(&before, now_us);
         }
+        self.write_tomorrow(&before);
         self.daily_clock_trusted = true;
     }
 

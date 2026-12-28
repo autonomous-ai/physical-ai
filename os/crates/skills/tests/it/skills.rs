@@ -10219,6 +10219,58 @@ fn not_today_said_before_the_clock_is_right_means_the_next_morning() {
     }
 }
 
+/// A small step of the clock, or another zone, can put the morning between what was said and now: it is the one after that then.
+/// And a clock that is ahead as the lamp starts takes no morning that is still to come.
+#[test]
+fn not_today_survives_a_small_step_another_zone_and_a_clock_that_starts_ahead() {
+    use pai_msgs::{SkillTurn, SkillsTurnRequest};
+    const S_US: u64 = 1_000_000;
+    const DAY_MS: u64 = 86_400_000;
+    let six_ms = 20_800 * DAY_MS + DAY_MS / 4;
+    let asleep = SkillTurn::OffUntilTomorrow;
+    let dir = tempfile::tempdir().unwrap();
+    let not_today = SkillsTurnRequest {
+        skills: vec!["sip".to_owned()],
+        to: Some(asleep),
+    };
+    let start = |state: &Path| {
+        let mut engine = Engine::new(vec![load(&stoppable(dir.path())).unwrap()]);
+        engine.keep_off_in(state).unwrap();
+        engine
+    };
+    let day_us = DAY_MS * 1_000;
+    // Said ten seconds before six, as the clock has it. It was twenty seconds past; or it was an hour later there.
+    for (offset, later_ms, left_us) in [
+        (0, 30_000, day_us - 30 * S_US),
+        (60, 0, day_us - 3_600 * S_US),
+    ] {
+        let state = tempfile::tempdir().unwrap();
+        let mut engine = start(state.path());
+        engine.clock(0, 100 * S_US, six_ms - 10_000);
+        engine.turn(&not_today, 100 * S_US).unwrap();
+        engine.clock(offset, 110 * S_US, six_ms + later_ms);
+        let morning_us = 110 * S_US + left_us;
+        assert_eq!(engine.turned("sip", morning_us - S_US), asleep, "{offset}");
+        assert_eq!(engine.turned("sip", morning_us), SkillTurn::On, "{offset}");
+        let mut engine = start(state.path());
+        engine.clock(offset, 10 * S_US, six_ms + later_ms + 60_000);
+        let morning_us = 10 * S_US + left_us - 60 * S_US;
+        assert_eq!(engine.turned("sip", morning_us - S_US), asleep, "{offset}");
+        assert_eq!(engine.turned("sip", morning_us), SkillTurn::On, "{offset}");
+    }
+    // Said at noon, unplugged, and the clock is three days ahead at first.
+    let state = tempfile::tempdir().unwrap();
+    let mut engine = start(state.path());
+    engine.clock(0, 100 * S_US, six_ms + DAY_MS / 4);
+    engine.turn(&not_today, 100 * S_US).unwrap();
+    let mut engine = start(state.path());
+    engine.clock(0, 10 * S_US, six_ms + 3 * DAY_MS);
+    engine.clock(0, 20 * S_US, six_ms + DAY_MS / 4 + 60_000);
+    let morning_us = 20 * S_US + day_us * 3 / 4 - 60 * S_US;
+    assert_eq!(engine.turned("sip", morning_us - S_US), asleep);
+    assert_eq!(engine.turned("sip", morning_us), SkillTurn::On);
+}
+
 #[test]
 fn a_skill_switch_read_sees_the_apps_last_change_without_waiting_for_reload() {
     use pai_msgs::SkillsTurnRequest;
