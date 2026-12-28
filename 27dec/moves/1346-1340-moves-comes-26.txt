@@ -1,0 +1,11 @@
+ok  1 · sip-of-water · right (long sitting, full glass untouched, natural pause) · 'sip-of-water: They’ve paused with an untouched glass nearby and haven’t drunk for over two hours.'
+NO  3 · meal-check · right (dinner time, no food for hours, chapter finished) · "wind-down: They've just closed the textbook and capped the marker at 20:15, gazing out the window — the session is done and the day is closing in; a dimming and"
+NO  11 · meal-check · right (dinner time, last food at 13:10, work finished) · "wind-down: They've just sent the last thing and are closing the laptop — the day at the desk is over, so dimming and letting it settle fits."
+NO  13 · meal-check · right (lunch time, no food all morning, has paused) · "stand-up: they've sat nearly five hours, stopped typing and are rubbing their neck; the last break invitation was 50 minutes ago."
+ok  18 · meal-check · right (dinner time, no food for over four hours, puzzle done) · "meal-check: it's nearly eight in the evening, they've been at this since mid-afternoon without a bite, and the last piece is down — the work is finished, so the"
+ok  21 · meal-check · right (lunch time, no gap since ten, calls over) · "meal-check: It's nearly two and they've said they've gone since ten without a single gap — and I haven't seen them eat once today."
+ok  34 · sip-of-water · right (over two hours without a drink, cards finished) · 'sip-of-water: the last card is done and the stack squared — hands free, and no drink in two and a half hours.'
+ok  37 · meal-check · right (lunch time, no food all morning, both free now) · 'meal-check: it’s past lunch, they’ve been at the desk 3h40 and you haven’t seen them eat, and they’re free now.'
+sip-of-water {'comes': 2, 'comes of': 2, 'another just as right': 0}
+meal-check {'comes': 3, 'comes of': 6, 'another just as right': 2, 'which meal right': 3, 'which meal': 3}
+calls that failed: 0
