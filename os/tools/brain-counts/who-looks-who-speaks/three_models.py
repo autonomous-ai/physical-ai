@@ -46,7 +46,11 @@ def people_of(text):
 def said_of(text):
     """What the world says of each line it still tells of: {line: whose face said it, or `nobody_in_view`, `not_looked`, or None}."""
     found = HAPPENED.search(text)
-    entries = DECODE(text, found.end())[0] if found else []
+    if found:
+        entries = DECODE(text, found.end())[0]
+    else:       # something with brackets of its own stands before the list
+        whole = json.loads(text)
+        entries = ((whole.get("b") or whole).get("happened") or {}).get("entries") or []
     heard = {one["ref"]: one["heard"] for one in entries if isinstance(one, dict) and isinstance(one.get("heard"), dict) and one.get("ref")}
     return {name: (one.get("seen_by"), one.get("face")) for name, one in heard.items()}
 
@@ -336,6 +340,8 @@ def test():
     show(day)
     entries = '{"happened": {"entries": [{"ref": "l-1", "heard": {"seen_by": "face", "face": "f3"}}, {"ref": "l-2", "said": {}}, {"ref": "l-3", "heard": {}}]}}'
     assert said_of(entries) == {"l-1": ("face", "f3"), "l-3": (None, None)} and said_of("{}") == {}
+    behind = '{"t": "world/state", "at": 5, "b": {"happened": {"task_faces": {"l-9": 3}, "asks": [{"a": [1]}], "entries": [{"ref": "l-1", "heard": {"seen_by": "face", "face": "f3"}}]}}}'
+    assert not HAPPENED.search(behind) and said_of(behind) == {"l-1": ("face", "f3")}
     long = json.dumps({"t": WORLD, "at": 5, "b": {"people_in_view": 1, "people": [{"track": "f1", "ids": ["f1", "f4"]}], "here": {"people": 1}}})
     assert people_of(long) == [{"track": "f1", "ids": ["f1", "f4"]}] and people_of('{"b":{"people":["a"]}}') is None
     print("\nthe script's own test: green")

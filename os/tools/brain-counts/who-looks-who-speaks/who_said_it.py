@@ -10,7 +10,7 @@ Each line of a second or more with a near face in view falls into one row by its
 Lips: *none read* (and then whether any near face was turned to the lamp within 30°) · *read, none fits* · *one fits* · *more than one fits*. A face's lips fit if the middle of its reads
 in that line is over 0. World: the face · somebody not in view · it didn't look · it can't tell · not in the record.
 
-**What follows from it,** said before any run, of the lines on which the world can't tell or says nothing:
+**What follows from it,** said before any run, of the lines on which the world can't tell or didn't look (what isn't in the record says nothing):
 - *read, none fits* a third or more: the world has the answer and doesn't say it, "nobody in view": World's
 - *none read, though one was turned to it* a third or more: the reading is missing where it should work: Look-up's
 - *none read, all turned away* a third or more: no lips to see, and nothing to mend in the eyes
@@ -54,7 +54,7 @@ def show(found, same):
         for lips in LIPS:
             row = [these[lips, world] for world in WORLD]
             print(f"| {lips} | " + " | ".join(map(str, row)) + f" | {sum(row)} |")
-        silent = [sum(these[lips, world] for world in WORLD[2:]) for lips in LIPS]
+        silent = [sum(these[lips, world] for world in WORLD[2:4]) for lips in LIPS]
         print("\nof those without a word from the world: " + ", ".join(f"{lips} {count} ({count / max(1, sum(silent)):.0%})" for lips, count in zip(LIPS, silent)) + "\n")
     print(f"where the world names a face and one fits, it is the same one: {same[0]} of {same[1]}")
 
