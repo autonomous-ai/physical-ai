@@ -1,5 +1,5 @@
 use super::*;
-use pai_msgs::{HeardBy, HeardSound};
+use pai_msgs::{CallOpen, HeardBy, HeardSound, HearingTurn};
 
 const S: u64 = 1_000_000;
 const MS: u64 = 1_000;
@@ -526,6 +526,97 @@ fn after_a_tap_the_ear_is_open_for_as_long_as_the_tap_calls_a_line() {
     assert_eq!(call.open(until_us), None);
     begun(&mut call, "at-the-last", until_us - 1);
     assert_eq!(why(&mut call, until_us + 100 * MS), Some(CalledWhy::Touch));
+}
+
+/// Both programs, on a lamp that somebody sent to sleep: touched at three in the night, what then wakes it? The first verdict
+/// is said as the line begins, "called by touch, open", also of a cough and of a "stop" (Reviewer 4, #13006).
+#[test]
+fn after_a_touch_in_its_sleep_only_words_to_the_lamp_wake_it() {
+    // `rings`: an alarm has begun since the touch. A "stop" with nothing to stop is said to the lamp like any other word.
+    for (said, rings, wakes) in [
+        (None, false, false),
+        (None, true, false),
+        (Some("Stop."), true, false),
+        (Some("Wait."), true, false),
+        (Some("Stop."), false, true),
+        (Some("What time is it?"), false, true),
+        (Some("What time is it?"), true, true),
+    ] {
+        let mut gate = pai_gate::Gate::new();
+        let (began, left) = (99 * S, 99 * S + 100 * MS);
+        gate.controls(&slide_open(), left);
+        gate.muted(pai_gate::Mute::PutToSleep);
+        let mut call = Call::new();
+        assert!(call.tapped(began, left, left + 10 * MS));
+        gate.touched(&head_tap(began, left), left + 10 * MS);
+        let ear = |call: &Call, now_us: u64| CallOpen {
+            open: call.open(now_us),
+        };
+        gate.ear(&ear(&call, left + 20 * MS), left + 20 * MS);
+        assert!(gate.senses(left + 20 * MS).open, "{said:?} {rings}");
+        let turn = |state, words| HearingTurn {
+            line: "l-1".into(),
+            state,
+            since_us: 100 * S,
+            request: None,
+            words,
+        };
+        if rings {
+            call.voice(Voice::Speaking, 99 * S + 500 * MS);
+            gate.voice(pai_msgs::VoiceState::of(Voice::Speaking), 99 * S + 500 * MS);
+        }
+        begun(&mut call, "l-1", 100 * S);
+        gate.turn(&turn(TurnState::Speaking, None), 100 * S);
+        let mut first = 0;
+        for at in [100 * S + 100 * MS, 101 * S] {
+            for verdict in call.take(at) {
+                first += usize::from(verdict.called.open && !verdict.settled);
+                gate.verdict(&verdict, at);
+            }
+            assert!(
+                !gate.spoken_awake(),
+                "{said:?} {rings}: before anybody knows"
+            );
+        }
+        assert_eq!(first, 1, "{said:?} {rings}: the mind's first word");
+        let at = 102 * S;
+        gate.turn(&turn(TurnState::Ended, Some(said.is_some())), at);
+        match said {
+            Some(said) => words(&mut call, "l-1", said, at),
+            None => call.words(&no_words("l-1", 100 * S), at),
+        }
+        for verdict in call.take(at) {
+            gate.verdict(&verdict, at);
+        }
+        assert_eq!(gate.spoken_awake(), wakes, "{said:?} {rings}");
+        // Whatever it was, its ears aren't left open by it once the touch is over.
+        gate.controls(&slide_open(), 120 * S);
+        gate.ear(&ear(&call, 120 * S), 120 * S);
+        assert!(!gate.senses(120 * S).open, "{said:?} {rings}");
+    }
+}
+
+fn slide_open() -> pai_msgs::ControlsState {
+    let stamp =
+        |sequence| serde_json::json!({"clock_id": "boot", "at_us": 10, "sequence": sequence});
+    serde_json::from_value(serde_json::json!({
+        "stamp": stamp(1), "session_id": "controls", "enabled": true, "ready": true, "fault": null, "buttons": [],
+        "head_active": false, "base_ready": true, "base_held_us": null, "base_tier": "none", "latest_stop": null,
+        "latest_mute": null, "event_sequence": 0, "rejected_inputs": 0, "no_privacy_slide": false,
+        "privacy": {"stamp": stamp(1), "reader_session_id": "reader", "muted": false, "fault": null},
+    }))
+    .unwrap()
+}
+
+fn head_tap(began_us: u64, left_us: u64) -> pai_msgs::TouchEvent {
+    serde_json::from_value(serde_json::json!({
+        "stamp": {"clock_id": "boot", "at_us": left_us, "sequence": 7}, "session_id": "controls",
+        "reader_session_id": "reader", "enabled": true, "source": "head", "name": "head", "contact_id": 3,
+        "gesture": "tap", "when_speaking": "stop", "when_quiet": "attend", "when_asleep": null,
+        "began_us": began_us, "observed_us": left_us, "released_us": left_us, "active_mask": 0, "active_names": [],
+        "position": null, "toward_pad": null, "distance": 0.0, "speed": 0.0,
+    }))
+    .unwrap()
 }
 
 #[test]
