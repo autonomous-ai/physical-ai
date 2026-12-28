@@ -1,0 +1,14 @@
+2112 whole thoughts, 1201 with time to itself: asked 71 · thinks 1130
+
+| | told | moments | a move | something to say | a new thought | about its own moving | no whole record |
+|---|---|---:|---:|---:|---:|---:|---:|
+| asked | was | 40 | 4 | 1 | 40 | 0 | 0 |
+| asked | once | 40 | 4 | 1 | 40 | 0 | 0 |
+| asked | often | 39 | 2 | 1 | 39 | 0 | 1 |
+| thinks | was | 40 | 0 | 0 | 40 | 0 | 0 |
+| thinks | once | 39 | 0 | 0 | 39 | 0 | 1 |
+| thinks | often | 40 | 0 | 0 | 40 | 0 | 0 |
+- **once:** all bars held
+- **often:** all bars held
+
+240 calls in 297 s.
