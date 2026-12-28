@@ -1,5 +1,5 @@
 """A skill has spoken and somebody answers. Do they tell the lamp to leave it, for today or for good? One small question, as `counts_on.md` is asked,
-in place of a look back that finds the function by itself: that one did nothing at a bare "Not today, thanks." in 8 of 8.
+in place of a look back that finds the function by itself: that one did nothing at a bare "Not today, thanks." in 7 of 8.
 
     LAMP_SENSOR_RELAY_KEY=… python3 -B a_no.py          84 small calls, one at a time (URL, KEY and MODEL as in count.py)
     python3 -B a_no.py --check                          no model is asked
