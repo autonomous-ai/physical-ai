@@ -113,6 +113,20 @@ impl Mind {
         let (they, cause, start_us) = (line.all_words(), line.line.clone(), line.start_us);
         let forgot_us = self.senses.forgot_us();
         tokio::spawn(async move {
+            // The mind sees to that sleep itself, stop or no stop ([`crate::unheard`]): asked too, they were asked for what is done.
+            let is_sleep = |(_, call): &(String, Call)| call.name == acts::GO_TO_SLEEP;
+            let slept = || {
+                let did = mind.held.did_for(std::slice::from_ref(&cause)).into_iter();
+                let mut did = did.filter(|(_, result)| result["ok"] == true);
+                did.any(|(call, _)| call.name == acts::GO_TO_SLEEP)
+            };
+            let mut missed = missed;
+            if missed.iter().any(is_sleep) && (mind.will_sleep_by_itself(&cause).await || slept()) {
+                missed.retain(|one| !is_sleep(one));
+            }
+            if missed.is_empty() {
+                return;
+            }
             mind.stop_has_its_words(&cause, start_us).await;
             let senses = Arc::clone(&mind.senses);
             let heard = tokio::task::spawn_blocking(move || senses.heard_since(said_us)).await;

@@ -29766,6 +29766,67 @@ async fn what_a_stop_came_before_is_asked_about_where_they_still_want_it() {
     }
 }
 
+/// "Stop listening. Stop.": the stop came before the talk's own call, and the mind puts the lamp to sleep by itself all the same.
+/// Then nobody is asked whether it still should. Where they didn't want that, or nobody can tell, they are, and what else the stop
+/// came before is asked about either way.
+#[tokio::test]
+async fn a_sleep_the_mind_sees_to_itself_is_not_asked_about_after_a_stop() {
+    let call = |name: &str, args: Value| Call {
+        id: format!("c-{name}"),
+        name: name.into(),
+        args,
+    };
+    for (wanted, late_ms, gone, owed) in [
+        (Some("yes"), 0, false, false),
+        (Some("yes"), 150, false, false),
+        // It sleeps already as that is looked at.
+        (Some("yes"), 0, true, false),
+        (Some("no"), 0, false, true),
+        (Some("perhaps"), 0, false, true),
+        // The mind had nothing to do with it.
+        (None, 0, false, true),
+    ] {
+        let (mind, _, senses, _) = remembering(Vec::new(), Stage::default());
+        let wish = Turn::says(wanted.as_slice()).every(Duration::from_millis(late_ms));
+        let still = || Turn::says(&["yes"]);
+        mind.thinks_first_with(Scripted::new(vec![wish.unheard(), still()]));
+        let line = Line {
+            line: "l-1".into(),
+            ..from("7", "Stop listening, and stop watching my desk.")
+        };
+        if wanted.is_some() {
+            let asking = mind.unheard_asked(None, &line).unwrap();
+            let own = call(acts::GO_TO_SLEEP, json!({}));
+            let sleep =
+                crate::aloud::ToSleep::if_wanted(&line, own.clone(), "d-1-unheard".into(), asking);
+            *mind.to_sleep.lock().unwrap() = Some(sleep);
+            if gone {
+                let slept = vec![("d-1-unheard".into(), own, json!({"ok": true}))];
+                mind.held.did("l-1", line.said_us(), slept);
+                *mind.to_sleep.lock().unwrap() = None;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        *senses.stopped.lock().unwrap() = Some(crate::held::Judged {
+            kind: pai_msgs::CallKind::Stop,
+            at: std::time::Instant::now(),
+            wait: None,
+        });
+        let off = json!({"name": "watching_desk", "value": "off"});
+        let missed = vec![
+            ("d-1-a1".into(), call(acts::GO_TO_SLEEP, json!({}))),
+            ("d-1-a2".into(), call(acts::SET_SETTING, off)),
+        ];
+        mind.was_it_taken_back(&line, Some(ANA.to_owned()), missed);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let note = mind.owed_note("l-2", crate::timers::To::One(Some(ANA)));
+        let note = note.unwrap_or_default();
+        let row = format!("{wanted:?} after {late_ms} ms, gone: {gone}: {note}");
+        assert!(note.contains("of that, set_setting"), "{row}");
+        assert_eq!(note.contains("of that, go_to_sleep"), owed, "{row}");
+    }
+}
+
 /// They say it again, and it is done with that: nothing is owed of the first, be it said before that was owed or after (Builder 4
 /// on #13038, 28 Dec). Another setting, or one that didn't work, leaves it. Two things of one sentence are owed one by one, each by
 /// its own call.
