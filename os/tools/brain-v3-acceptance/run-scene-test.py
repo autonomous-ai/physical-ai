@@ -115,6 +115,14 @@ class Bench(unittest.TestCase):
 
 
 class Table(unittest.TestCase):
+    def test_no_scene_turns_a_part_red_by_itself(self):
+        # Whether a change broke it is the last job's to say, beside the branch's own run.
+        with open(os.path.join(HERE, "..", "..", "..", ".github", "workflows", "lampos-brain-v3-scenes.yml"), encoding="utf-8") as workflow:
+            steps = re.split(r"\n      - ", workflow.read())
+        played = [step for step in steps if re.search(r"run-scene\.py \S+ .*--no-build", step)]
+        self.assertGreater(len(played), 100)
+        self.assertEqual([step.split("\n")[0] for step in played if "continue-on-error: true" not in step], [])
+
     def test_a_change_to_any_program_of_the_scenes_plays_them(self):
         # `pai-act` was in none of the two lists, and a change to it alone played nothing.
         with open(os.path.join(HERE, "..", "..", "..", ".github", "workflows", "lampos-brain-v3-scenes.yml"), encoding="utf-8") as workflow:
