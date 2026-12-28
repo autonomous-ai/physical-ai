@@ -1,0 +1,818 @@
+[
+{
+"group": "en-ask",
+"said": "Remind me to call my sister.",
+"en": [
+"Remind me to call my sister.",
+0.999
+],
+"vi": [
+"",
+0
+]
+},
+{
+"group": "vi-people",
+"said": "Hôm nay trời nóng thật đấy.",
+"en": [
+"Home nightly long third day.",
+0.534
+],
+"vi": [
+"Hôm nay trời nóng thật đấy.",
+0.969
+]
+},
+{
+"group": "en-call",
+"said": "Hey Lamp, stop the music.",
+"en": [
+"Hey, Lamp. Stop the music.",
+0.975
+],
+"vi": [
+"Hey Lan, stop the music.",
+0.83
+]
+},
+{
+"group": "en-people",
+"said": "Did you send the file to the client?",
+"en": [
+"Did you send the file to the client?",
+0.998
+],
+"vi": [
+"Did you sen the file to the client?",
+0.796
+]
+},
+{
+"group": "en-ask",
+"said": "Remind me to call my sister.",
+"en": [
+"Remind me to call my sister.",
+0.998
+],
+"vi": [
+"",
+0
+]
+},
+{
+"group": "en-people",
+"said": "I think the printer is broken again.",
+"en": [
+"I think the printer is broken again.",
+0.999
+],
+"vi": [
+"I think the printer bro ken again.",
+0.825
+]
+},
+{
+"group": "en-people",
+"said": "I think the printer is broken again.",
+"en": [
+"I think the printer is broken again.",
+0.998
+],
+"vi": [
+"I think the printer",
+0.926
+]
+},
+{
+"group": "en-people",
+"said": "Did you send the file to the client?",
+"en": [
+"Did you send the file to the client?",
+0.993
+],
+"vi": [
+"Did you share the file to the client?",
+0.839
+]
+},
+{
+"group": "en-call",
+"said": "Hey Lamp, tell me a joke.",
+"en": [
+"Hey, Lamp. Tell me a joke.",
+0.982
+],
+"vi": [
+"Hey Lam, me a joke.",
+0.657
+]
+},
+{
+"group": "en-ask",
+"said": "Set a timer for ten minutes.",
+"en": [
+"Set a timer for ten minutes.",
+0.999
+],
+"vi": [
+"Set",
+0.97
+]
+},
+{
+"group": "en-people",
+"said": "I think the printer is broken again.",
+"en": [
+"I think the printer is broken again.",
+0.998
+],
+"vi": [
+"",
+0
+]
+},
+{
+"group": "en-ask",
+"said": "What's the weather like tomorrow?",
+"en": [
+"What's the weather like tomorrow?",
+0.999
+],
+"vi": [
+"",
+0
+]
+},
+{
+"group": "en-ask",
+"said": "Turn the light down a little.",
+"en": [
+"Turn the light down a little.",
+0.998
+],
+"vi": [
+"Turn the light down",
+0.998
+]
+},
+{
+"group": "en-ask",
+"said": "Turn the light down a little.",
+"en": [
+"Turn the light down a little.",
+0.994
+],
+"vi": [
+"Trên vừa",
+0.299
+]
+},
+{
+"group": "en-ask",
+"said": "Set a timer for ten minutes.",
+"en": [
+"Set a timer for ten minutes.",
+0.997
+],
+"vi": [
+"Set the timer for 10 min.",
+0.875
+]
+},
+{
+"group": "vi-people",
+"said": "Em làm xong chưa?",
+"en": [
+"M Lamp Sung Chew.",
+0.556
+],
+"vi": [
+"Em làm xong chưa?",
+0.921
+]
+},
+{
+"group": "en-ask",
+"said": "Remind me to call my sister.",
+"en": [
+"Remind me to call my sister.",
+0.997
+],
+"vi": [
+"Mời Mai đi to call my sister.",
+0.55
+]
+},
+{
+"group": "vi-people",
+"said": "Trời ơi, lại mưa nữa rồi.",
+"en": [
+"",
+0
+],
+"vi": [
+"Trời ơi, lại mưa nữa rồi.",
+0.881
+]
+},
+{
+"group": "vi-call",
+"said": "Hey Lamp, mở nhạc nhẹ nhẹ thôi.",
+"en": [
+"Hi, Lamp.",
+0.771
+],
+"vi": [
+"Hay lắm, mở nhạc nhẹ nhẹ thôi.",
+0.92
+]
+},
+{
+"group": "en-people",
+"said": "Did you send the file to the client?",
+"en": [
+"Did you send the file to the client?",
+0.998
+],
+"vi": [
+"Did you sen the file to the client?",
+0.897
+]
+},
+{
+"group": "vi-call",
+"said": "Hey Lamp, kể chuyện cười đi.",
+"en": [
+"Hi, Lamp. Agent Kuey Lee.",
+0.678
+],
+"vi": [
+"Hay lắm, kể chuyện cười đi.",
+0.837
+]
+},
+{
+"group": "en-ask",
+"said": "Set a timer for ten minutes.",
+"en": [
+"Set a timer for ten minutes.",
+0.976
+],
+"vi": [
+"Set your timer for 10 minit.",
+0.908
+]
+},
+{
+"group": "vi-people",
+"said": "Mình đi uống cà phê đi.",
+"en": [
+"",
+0
+],
+"vi": [
+"Mình đi uống cà phê đi.",
+0.899
+]
+},
+{
+"group": "en-ask",
+"said": "What's the weather like tomorrow?",
+"en": [
+"What's the weather like tomorrow?",
+0.999
+],
+"vi": [
+"What's the weather like?",
+0.884
+]
+},
+{
+"group": "vi-people",
+"said": "Gọi cho nó thử xem sao.",
+"en": [
+"Voyager no two. Same sound.",
+0.631
+],
+"vi": [
+"Gọi cho nó thử xem sao.",
+0.912
+]
+},
+{
+"group": "vi-call",
+"said": "Hey Lamp, mấy giờ rồi?",
+"en": [
+"Hi, Lamp. Maiza Zoe.",
+0.738
+],
+"vi": [
+"Hai lắm, mấy giờ rồi.",
+0.689
+]
+},
+{
+"group": "en-ask",
+"said": "What's the weather like tomorrow?",
+"en": [
+"What's the weather like tomorrow?",
+1.0
+],
+"vi": [
+"",
+0
+]
+},
+{
+"group": "vi-people",
+"said": "Chiều nay họp lúc mấy giờ?",
+"en": [
+"",
+0
+],
+"vi": [
+"Chiều nay họp lúc mấy giờ.",
+0.904
+]
+},
+{
+"group": "en-ask",
+"said": "Set a timer for ten minutes.",
+"en": [
+"Set a time of the ten minute.",
+0.935
+],
+"vi": [
+"",
+0
+]
+},
+{
+"group": "vi-people",
+"said": "Khách sắp tới rồi, chuẩn bị đi.",
+"en": [
+"",
+0
+],
+"vi": [
+"Khát sắp tới rồi, chuẩn bị đi.",
+0.903
+]
+},
+{
+"group": "en-call",
+"said": "Hey Lamp, what's the weather like?",
+"en": [
+"Hey, Lamp. What's the weather like?",
+0.972
+],
+"vi": [
+"Hay là what the weather like",
+0.627
+]
+},
+{
+"group": "en-call",
+"said": "Hey Lamp, turn the light down.",
+"en": [
+"Hey Lamp. Turn the light down.",
+0.934
+],
+"vi": [
+"Hai Lan, turn the light down.",
+0.747
+]
+},
+{
+"group": "en-ask",
+"said": "Turn the light down a little.",
+"en": [
+"Turn the light down a little.",
+0.99
+],
+"vi": [
+"Trên the light đau nở liệt tử",
+0.46
+]
+},
+{
+"group": "en-people",
+"said": "Did you send the file to the client?",
+"en": [
+"Did you send the file to the client?",
+0.998
+],
+"vi": [
+"Did youcent the file to the client?",
+0.851
+]
+},
+{
+"group": "en-ask",
+"said": "Set a timer for ten minutes.",
+"en": [
+"Set a timer for ten minutes.",
+0.997
+],
+"vi": [
+"Set the timer for 10 min.",
+0.91
+]
+},
+{
+"group": "en-people",
+"said": "I think the printer is broken again.",
+"en": [
+"I think the printer is broken again.",
+0.996
+],
+"vi": [
+"",
+0
+]
+},
+{
+"group": "en-call",
+"said": "Hey Lamp, set a timer for ten minutes.",
+"en": [
+"Hey, Lamp. Set a timer for ten minutes.",
+0.982
+],
+"vi": [
+"Hey Lam, set up timer for 10 min.",
+0.818
+]
+},
+{
+"group": "en-people",
+"said": "I think the printer is broken again.",
+"en": [
+"I think the printer is broken again.",
+0.999
+],
+"vi": [
+"",
+0
+]
+},
+{
+"group": "en-ask",
+"said": "Turn the light down a little.",
+"en": [
+"Turn the light down a little.",
+0.987
+],
+"vi": [
+"Turn the light down lên liệt rồi.",
+0.597
+]
+},
+{
+"group": "vi-people",
+"said": "Cái máy này bị hư rồi.",
+"en": [
+"",
+0
+],
+"vi": [
+"Cái mái này bị hư rồi.",
+0.89
+]
+},
+{
+"group": "en-people",
+"said": "I think the printer is broken again.",
+"en": [
+"I think the printer is broken again.",
+0.998
+],
+"vi": [
+"",
+0
+]
+},
+{
+"group": "en-ask",
+"said": "What's the weather like tomorrow?",
+"en": [
+"What's the weather like tomorrow?",
+0.999
+],
+"vi": [
+"",
+0
+]
+},
+{
+"group": "en-ask",
+"said": "Turn the light down a little.",
+"en": [
+"Turn the light down a little.",
+0.982
+],
+"vi": [
+"",
+0
+]
+},
+{
+"group": "en-ask",
+"said": "What's the weather like tomorrow?",
+"en": [
+"What's the weather like tomorrow?",
+0.995
+],
+"vi": [
+"",
+0
+]
+},
+{
+"group": "en-ask",
+"said": "Remind me to call my sister.",
+"en": [
+"Remind me to call my sister.",
+0.999
+],
+"vi": [
+"",
+0
+]
+},
+{
+"group": "vi-call",
+"said": "Hey Lamp, tắt đèn đi.",
+"en": [
+"Hi, Lamp. Stop Lamp Lee.",
+0.672
+],
+"vi": [
+"Hai lãm, tắt đèn bi.",
+0.657
+]
+},
+{
+"group": "vi-people",
+"said": "Cái này đẹp quá, mua ở đâu vậy?",
+"en": [
+"",
+0
+],
+"vi": [
+"Cái này đẹp quá. Mua ở đâu vậy?",
+0.897
+]
+},
+{
+"group": "en-ask",
+"said": "Turn the light down a little.",
+"en": [
+"Turn the light down a little.",
+0.998
+],
+"vi": [
+"Turn the light downa.",
+0.881
+]
+},
+{
+"group": "vi-people",
+"said": "Tối nay ăn gì đây?",
+"en": [
+"So when I am delayed,",
+0.742
+],
+"vi": [
+"Tối nay ăn gì đây?",
+0.987
+]
+},
+{
+"group": "vi-people",
+"said": "Anh ăn cơm chưa?",
+"en": [
+"I'm Angkong too.",
+0.651
+],
+"vi": [
+"Anh ăn cơm chưa?",
+0.934
+]
+},
+{
+"group": "en-ask",
+"said": "Set a timer for ten minutes.",
+"en": [
+"Set a timer for ten minutes.",
+0.991
+],
+"vi": [
+"Set the timer for 10 min.",
+0.96
+]
+},
+{
+"group": "vi-people",
+"said": "Không, để mai làm cũng được.",
+"en": [
+"",
+0
+],
+"vi": [
+"Không, để may làm cũng được.",
+0.938
+]
+},
+{
+"group": "vi-people",
+"said": "Thôi, không cần đâu.",
+"en": [
+"Toi, Hong Kong, no.",
+0.649
+],
+"vi": [
+"Thôi, không cần đâu.",
+0.853
+]
+},
+{
+"group": "vi-people",
+"said": "Cho em hỏi cái này một chút được không?",
+"en": [
+"",
+0
+],
+"vi": [
+"Cho em hỏi cái này một chút được không?",
+0.962
+]
+},
+{
+"group": "vi-call",
+"said": "Hey Lamp, hôm nay trời thế nào?",
+"en": [
+"Hi, Lamp. Home night joy pay now.",
+0.618
+],
+"vi": [
+"Hay lãm, hôm nay trời thế nào?",
+0.896
+]
+},
+{
+"group": "vi-call",
+"said": "Hey Lamp, đặt báo thức sáu giờ sáng nhé.",
+"en": [
+"Hi, Lamp.",
+0.783
+],
+"vi": [
+"Hai lãm, đạt báo thức sáu giờ sáng nhé.",
+0.838
+]
+},
+{
+"group": "vi-people",
+"said": "Để em gửi lại cho anh cái hình.",
+"en": [
+"",
+0
+],
+"vi": [
+"Để em gửi lại cho anh cái hình.",
+0.92
+]
+},
+{
+"group": "vi-people",
+"said": "Sáng mai anh có rảnh không?",
+"en": [
+"",
+0
+],
+"vi": [
+"Sáng nay anh có rảnh không?",
+0.959
+]
+},
+{
+"group": "vi-people",
+"said": "Ừ, đúng rồi, để anh xem lại.",
+"en": [
+"Oh,",
+0.745
+],
+"vi": [
+"Ừ, đúng rồi, để anh xem lại.",
+0.934
+]
+},
+{
+"group": "vi-people",
+"said": "Để đó đi, lát chị dọn.",
+"en": [
+"",
+0
+],
+"vi": [
+"Để nó đi, lát chị giọt.",
+0.847
+]
+},
+{
+"group": "en-people",
+"said": "Did you send the file to the client?",
+"en": [
+"Did you send the file to the client?",
+0.997
+],
+"vi": [
+"Did you",
+0.897
+]
+},
+{
+"group": "en-call",
+"said": "Hey Lamp, how are you today?",
+"en": [
+"Hey, Lamp. How are you today?",
+0.992
+],
+"vi": [
+"Thế làm, Thảo vào YouTube để",
+0.536
+]
+},
+{
+"group": "vi-people",
+"said": "Đợi em một chút nhé.",
+"en": [
+"",
+0
+],
+"vi": [
+"Nơi",
+0.223
+]
+},
+{
+"group": "vi-people",
+"said": "Nó nói gì vậy, em có hiểu không?",
+"en": [
+"No. Noisy. Why? I'm calling you home.",
+0.74
+],
+"vi": [
+"Nó nói gì vậy, em có hiểu không?",
+0.933
+]
+},
+{
+"group": "en-ask",
+"said": "Remind me to call my sister.",
+"en": [
+"Remind me to call my sister.",
+0.998
+],
+"vi": [
+"",
+0
+]
+},
+{
+"group": "en-ask",
+"said": "What's the weather like tomorrow?",
+"en": [
+"What's the weather like tomorrow?",
+0.999
+],
+"vi": [
+"",
+0
+]
+},
+{
+"group": "en-people",
+"said": "Did you send the file to the client?",
+"en": [
+"Did you send the file to the client?",
+0.998
+],
+"vi": [
+"Did youend the file to the client?",
+0.845
+]
+},
+{
+"group": "en-ask",
+"said": "Remind me to call my sister.",
+"en": [
+"Remind me to call my sister.",
+0.998
+],
+"vi": [
+"Reminder me to call My sister.",
+0.762
+]
+}
+]
