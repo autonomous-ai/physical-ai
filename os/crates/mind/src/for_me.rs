@@ -867,7 +867,9 @@ pub async fn told_to_stop(
         "else" => return Ok(None),
         _ => return Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
     };
-    Ok((!own?.eq_ignore_ascii_case("yes")).then_some(want))
+    // With no answer to that one a clear "stop" is still a stop.
+    let its_own = own.is_ok_and(|own| own.eq_ignore_ascii_case("yes"));
+    Ok((!its_own).then_some(want))
 }
 
 /// Whether the line answers what the lamp asked: asked by itself, and only while nobody has. Among six to choose from the talk's
@@ -1998,6 +2000,10 @@ mod tests {
                  Is all of it your own voice?"
             );
         }
+        // Whose voice it was isn't known: it is a stop all the same.
+        let model = Scripted::new(vec![Turn::says(&["stop"])]);
+        let said = told_to_stop(&*model, "Stop.", saying, true).await;
+        assert_eq!(said, Ok(Some(CallKind::Stop)));
         // Its own words and no others: nobody is asked.
         let model = Scripted::new(vec![]);
         let said = told_to_stop(&*model, "Then the little fox", saying, false).await;
