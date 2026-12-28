@@ -5805,6 +5805,10 @@ def main():
     expect("due-no-model: one told without what for fails", due_no_model(words=("You have a reminder.", "Your timer is done. rice", "Your timer is done.")), 1, "FAIL told-once-stretch")
     expect("due-no-model: told late fails", due_no_model(after=12.0), 1, "FAIL told-soon-bare")
     expect("due-no-model: no answer after it fails", due_no_model(legs=0), 1, "FAIL answered-after")
+    expect("due-no-model: their own words alone pass", due_no_model(words=("Stretch.", "Rice.", "Your timer is done.")), 0, "PASS says-a-timer")
+    expect("due-no-model: a named timer called a reminder fails", due_no_model(words=("Stretch.", "You have a reminder. rice", "Your timer is done.")), 1, "FAIL says-a-timer")
+    expect("due-no-model: more than its name, and not that it is done, fails", due_no_model(words=("Stretch.", "Rice is nice.", "Your timer is done.")), 1, "FAIL says-a-timer")
+    expect("due-no-model: a timer with no name that isn't said to be done fails", due_no_model(words=("Stretch.", "Rice.", "It's time.")), 1, "FAIL says-a-timer")
     expect("due-no-model: a bare timer called a reminder fails", due_no_model(words=("You have a reminder. stretch", "Your timer is done. rice", "You have a reminder. timer")), 1, "FAIL says-a-timer")
 
     def rings_on_the_phone(told=("anna", "rice"), early=None, calls=True, left=0, rang=(1, 2)):

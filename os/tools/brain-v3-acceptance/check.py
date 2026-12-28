@@ -2787,8 +2787,9 @@ def scene_made_promises(messages, report, args, requests):
 
 def scene_due_no_model(messages, report, args, requests):
     """Three fall due while the model answers nothing. Each is told once and soon in the lamp's own words, with what it was for: what
-    somebody wanted to be told of is no timer, and a timer, named or not, is one that is done. Once the model is back it answers as ever. A line said word for word is
-    signed `skill` on `voice/line`, one of a model's `lamp`."""
+    somebody wanted to be told of is no timer, and a timer is one that is done. One with a name may be its name alone ("Rice."): a ring comes before it and says that it
+    is due. That ring is on no topic, so this scene doesn't show it. Once the model is back it answers as ever. A line said word for word is signed `skill` on
+    `voice/line`, one of a model's `lamp`."""
     dues, seen = [], 0
     for m in on(messages, "schedule/due"):
         if (m.payload.get("pending") or 0) > seen:
@@ -2811,8 +2812,9 @@ def scene_due_no_model(messages, report, args, requests):
         if told:
             report.check(0 <= late <= 10, f"told-soon-{name}", f"its words began {late:.1f} s after it was due")
     wrong = any("timer is done" in low(m) for m in named["stretch"])
-    report.check(not wrong, "says-what-for", "what they wanted to be told of is called a timer that is done" if wrong else "what they wanted to be told of comes as a reminder")
-    report.check(all("timer is done" in low(m) for m in named["rice"] + bare), "says-a-timer", "both timers are timers that are done")
+    report.check(not wrong, "says-what-for", "what they wanted to be told of is called a timer that is done" if wrong else "what they wanted to be told of isn't called a timer")
+    unlike = [m for m in named["rice"] if "timer is done" not in low(m) and re.sub(r"\W", "", low(m)) != "rice"] + [m for m in bare if "timer is done" not in low(m)]
+    report.check(not unlike, "says-a-timer", f"{len(unlike)} of the timers' lines neither say that a timer is done nor are its name alone" if unlike else "both timers are timers that are done, or the name alone")
     legs = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and "eight legs" in low(m)] if last else []
     report.check(len(legs) == 1, "answered-after", f"the question after it was answered {len(legs)} time(s)")
 
