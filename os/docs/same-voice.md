@@ -166,6 +166,17 @@ nearly the same. Two at once are 5,304 pairs from the other meetings, one voice 
 where 0.43 and 0.68 with 0.21 stood, so it finds what was found before. Where two spoke at once, 54 of 100 were
 told as two at 20 dB and 66 as loud (before 42 and 60); of lines of one alone 13 and 50 wrongly (before 10 and 50).
 
+**How sure a number is** (`sure` in the answer, in hundredths). The odds of a line's voice against all others held and somebody new were worked out and thrown
+away. They mean what they say well enough at the top, and not below. The nine meetings, a line under another's number, in the moment:
+
+| How sure | 1.2 s and more: 20 dB | 10 dB | as loud | 0.5 to 1.2 s: 20 dB | 10 dB | as loud |
+|---|---:|---:|---:|---:|---:|---:|
+| **99** | **13 of 697** | **8 of 637** | **8 of 239** | **23 of 538** | **16 of 529** | **20 of 301** |
+| 50 to 98 | 7 of 19 | 10 of 36 | 13 of 38 | 39 of 120 | 49 of 168 | 72 of 244 |
+| not said: the voice had no number before this line | 3 of 26 | 4 of 27 | 3 of 38 | – | – | – |
+
+Of somebody's very first line, long or short, 24 of 80 had another's number, and 7 of 80 with 99. How many lines a voice had before this one says next to nothing (2 to 22 of 100 wrong, in no order).
+
 Tried and no better: both models together (84% and 5.3% as loud); a learned layer over either print, from 153 people in noise (86.6 → 86.5 of 100 told right of two); more of a line than its first
 1.8 s; the room's steady noise taken out before the print, which makes the print worse (60 in place of 65 of its own at 5 of 100 others); six other models alone, of which one doesn't run here.
 

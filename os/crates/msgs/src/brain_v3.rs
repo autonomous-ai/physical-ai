@@ -1130,6 +1130,11 @@ pub struct WhoseVoice {
     /// line with less than 1.2 s of speech.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u64>,
+    /// How sure `voice` is, in hundredths, rounded down: against all others known by then and somebody new together. Absent where it was no
+    /// voice's yet that had a number before this line, and from an older server: then nobody knows. At people's meetings 1 to 7 of 100
+    /// with 99 were another's, and 20 to 50 of 100 of the others (`docs/same-voice.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sure: Option<u8>,
     /// Of what was asked about before, by what the asker called it (`of` in the ask): whose voice that is by all that has been
     /// heard since, where another number was told of it, or none (contract 0.512).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

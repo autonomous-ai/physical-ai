@@ -51,6 +51,8 @@ struct Heard {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Whose {
     pub voice: Option<u64>,
+    /// How sure that is, in hundredths, of a voice that had its number before.
+    pub sure: Option<u8>,
     pub changed: Vec<(String, Option<u64>)>,
     /// Which other voices are likelier in something than not, too, none if it is the one voice's alone: of this one and of those
     /// before, where it isn't as it was told. Nothing is said of one that is nobody's.
@@ -113,9 +115,31 @@ impl Lately {
         whose
     }
 
+    /// As [`Self::hear`], and how sure the number is, of so many `seconds` of speech.
+    pub fn hear_surely(&mut self, of: &str, print: Vec<f32>, seconds: f64, now_us: u64) -> Whose {
+        let before = self.likest(print.clone(), seconds);
+        let whose = self.hear(of, print, now_us);
+        // Its own print may have put the groups together anew: then what was sure before says nothing of the number it has now.
+        let sure = before.filter(|(voice, _)| whose.voice == Some(*voice));
+        Whose {
+            sure: sure.map(|(_, sure)| hundredths(sure)),
+            ..whose
+        }
+    }
+
     /// The number of the voice that `print`, of only so many `seconds` of speech, is likelier of than of all others held and of
     /// somebody new. It is kept for nobody: put in groups with the others, prints like it bring two people together.
-    pub fn like(&self, mut print: Vec<f32>, seconds: f64) -> Option<u64> {
+    pub fn like(&self, print: Vec<f32>, seconds: f64) -> Whose {
+        let likest = self.likest(print, seconds).filter(|(_, sure)| *sure > 0.5);
+        Whose {
+            voice: likest.map(|(voice, _)| voice),
+            sure: likest.map(|(_, sure)| hundredths(sure)),
+            ..Whose::default()
+        }
+    }
+
+    /// The voice with a number that `print` is likest, and how likely it is that one's, among all others held and somebody new.
+    fn likest(&self, mut print: Vec<f32>, seconds: f64) -> Option<(u64, f64)> {
         let long = print.iter().map(|x| x * x).sum::<f32>().sqrt();
         let first = self.heard.front()?;
         if !(long.is_finite() && long > 0.0 && first.print.len() == print.len()) {
@@ -146,7 +170,8 @@ impl Lately {
             .chain([&new])
             .map(|one| (one - best).exp())
             .sum();
-        self.heard[groups[at][0]].voice.filter(|_| all < 2.0)
+        let voice = self.heard[groups[at][0]].voice?;
+        Some((voice, 1.0 / all))
     }
 
     /// The numbers of those of `voices` that are in the line `at`, too, which is of the voice `own`. None if that has none.
@@ -272,6 +297,11 @@ impl Heard {
     }
 }
 
+/// Of what is as good as sure it says 99: nobody can know more.
+fn hundredths(sure: f64) -> u8 {
+    (sure * 100.0).clamp(0.0, 99.0) as u8
+}
+
 /// How much of its voice is in a print of so many `seconds` of speech, and how far it lies round that.
 fn by_length(seconds: f64) -> (f64, f64) {
     let [least, .., most] = BY_LENGTH;
@@ -381,7 +411,11 @@ mod tests {
     #[test]
     fn a_short_word_has_the_number_of_a_voice_that_is_known() {
         let mut lately = Lately::default();
-        assert_eq!(lately.like(said(1, 50, 0.3), 0.6), None, "nobody was heard");
+        assert_eq!(
+            lately.like(said(1, 50, 0.3), 0.6).voice,
+            None,
+            "nobody was heard"
+        );
         for line in 0..6 {
             let at = 100 + line as u64;
             lately.hear(&line.to_string(), said(1 + line % 2, line, 0.45), at);
@@ -390,17 +424,49 @@ mod tests {
             lately.heard.iter().map(|one| one.voice).collect()
         };
         let before = told(&lately);
-        assert_eq!(lately.like(said(1, 50, 0.16), 0.6), Some(102));
-        assert_eq!(lately.like(said(2, 50, 0.16), 0.6), Some(103));
-        assert_eq!(lately.like(said(3, 50, 0.16), 0.6), None, "somebody new");
+        assert_eq!(lately.like(said(1, 50, 0.16), 0.6).voice, Some(102));
+        assert_eq!(lately.like(said(2, 50, 0.16), 0.6).voice, Some(103));
+        assert_eq!(
+            lately.like(said(3, 50, 0.16), 0.6).voice,
+            None,
+            "somebody new"
+        );
         let mut both = said(1, 50, 0.1);
         both[2] = both[1];
-        assert_eq!(lately.like(both, 0.6), None, "either's");
+        assert_eq!(lately.like(both, 0.6).voice, None, "either's");
         // Twice the same somebody new begins no voice: that takes a line that is long enough.
-        assert_eq!(lately.like(said(3, 51, 0.16), 0.6), None);
+        assert_eq!(lately.like(said(3, 51, 0.16), 0.6).voice, None);
         assert_eq!((told(&lately), lately.voices()), (before, 2));
-        assert_eq!(lately.like(vec![1.0; 3], 0.6), None);
-        assert_eq!(lately.like(vec![0.0; LONG], 0.6), None);
+        assert_eq!(lately.like(vec![1.0; 3], 0.6).voice, None);
+        assert_eq!(lately.like(vec![0.0; LONG], 0.6).voice, None);
+    }
+
+    /// A number says how sure it is, once its voice had it before: nothing of a voice's first and second line, nearly all of one that is
+    /// plainly theirs, and less of one that somebody else could have said as well.
+    #[test]
+    fn a_number_says_how_sure_it_is() {
+        let mut lately = Lately::default();
+        let hear = |lately: &mut Lately, line: usize, print| {
+            let whose = lately.hear_surely(&line.to_string(), print, 1.8, 100 + line as u64);
+            (whose.voice, whose.sure)
+        };
+        assert_eq!(hear(&mut lately, 0, said(1, 0, 0.45)), (None, None));
+        assert_eq!(hear(&mut lately, 1, said(1, 1, 0.45)), (Some(101), None));
+        assert_eq!(
+            hear(&mut lately, 2, said(1, 2, 0.45)),
+            (Some(101), Some(99))
+        );
+        for line in 3..6 {
+            hear(&mut lately, line, said(2, line, 0.45));
+        }
+        let plain = lately.like(said(1, 50, 0.3), 0.6);
+        assert_eq!((plain.voice, plain.sure), (Some(101), Some(99)));
+        let mut either = said(1, 50, 0.12);
+        either[2] = either[1] * 0.9;
+        let either = lately.like(either, 0.6);
+        assert_eq!(either.voice, Some(101));
+        assert!((50..90).contains(&either.sure.unwrap()), "{either:?}");
+        assert_eq!(lately.like(said(3, 50, 0.16), 0.6).sure, None);
     }
 
     #[test]

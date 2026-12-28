@@ -83,14 +83,13 @@ pub fn serve(
             // A mute while the print was made lets go of it, too.
             let whose = match made {
                 // Too short to begin a voice by, or to change one.
-                Some((print, seconds)) if seconds < LEAST_S && senses.open()? => Whose {
-                    voice: lately.like(print, seconds),
-                    ..Whose::default()
-                },
-                Some((print, _)) if senses.open()? => {
+                Some((print, seconds)) if seconds < LEAST_S && senses.open()? => {
+                    lately.like(print, seconds)
+                }
+                Some((print, seconds)) if senses.open()? => {
                     // An older `pai-hear` doesn't say what it asks about.
                     let of = request.body["of"].as_str().unwrap_or(&request.call_id);
-                    lately.hear(of, print, monotonic_us())
+                    lately.hear_surely(of, print, seconds, monotonic_us())
                 }
                 Some(_) => {
                     lately.forget();
@@ -110,6 +109,7 @@ pub fn serve(
             let beside = whose.beside.into_iter();
             let answer = serde_json::json!(WhoseVoice {
                 voice: whose.voice,
+                sure: whose.sure,
                 changed: changed.map(|(of, voice)| VoiceOf { of, voice }).collect(),
                 beside: beside.map(|(of, voices)| BesideOf { of, voices }).collect(),
             });
@@ -263,6 +263,7 @@ mod tests {
                 answer.voice.is_some() && samples >= WhoseVoice::LEAST_SAMPLES,
                 "one voice alone is told as that"
             );
+            assert!(answer.sure.is_none() || answer.voice.is_some());
             let changed = answer.changed.into_iter().map(|one| (one.of, one.voice));
             (answer.voice, changed.collect::<Vec<_>>())
         };
