@@ -29860,6 +29860,19 @@ async fn what_was_done_of_the_same_sentence_is_another_part_of_it() {
     let note = mind.owed_note("l-2", crate::timers::To::One(Some(ANA)));
     let note = note.expect("the second one is owed");
     assert!(note.contains("Take the bins out"), "{note}");
+
+    // Called twice in one answer, and the stop came before the second: it is set.
+    let (mind, ..) = remembering(Vec::new(), Stage::default());
+    let first = ("d-1-a1".into(), remind("Call Mum"), json!({"ok": true}));
+    (mind.held).did("l-1", said_us, vec![first]);
+    mind.owe_whether_still(
+        "d-1-a2",
+        (Some(ANA.to_owned()), said_us),
+        "Remind me at five to call Mum.",
+        remind("Call Mum"),
+    );
+    let note = mind.owed_note("l-2", crate::timers::To::One(Some(ANA)));
+    assert!(note.is_none(), "{note:?}");
 }
 
 /// They say it again while the first line's question is open, or before the lamp has asked them: the no to the first line
