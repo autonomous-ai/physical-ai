@@ -8,13 +8,13 @@ No model is asked and nothing is written; it prints counts alone, no word and no
 FILE: `bus.jsonl` ({"t", "at", "b"} a line) or `pai-bus record` ({"header", "payload_b64"}), packed or not. Of it: `attention/focus`, `hearing/line`,
 `call/verdict`, `world/state`.
 
-Who said a line is its `face`, by the world's `people[].ids`; for whom it was is the last settled word of its verdict (a stop and a wait are for the lamp).
-A line whose face nobody knows, or whose person isn't in view as it begins, is in no kind: nobody can say whom the head should have looked at.
+For whom a line was is the last settled word of its verdict (a stop and a wait are for the lamp). Who said it the record hardly ever tells: `hearing/line` had
+a `face` for none of 3,459 settled lines of 28 December. So the first two kinds are judged where only one is in view as the line begins, and it is them.
 
-1. *for it*: within 1.5 s of its first word the head attends to whoever says it
-2. *stays*: from there until 6 s after the verdict it goes to nobody else, but who says something to the lamp, too
-3. *others, in a talk*: somebody else's line, not for the lamp, while it attends to another who is still there: it doesn't go over to them
-4. *others, alone*: the same while it attends to nobody and the world calls the room busy: it doesn't turn to them
+1. *for it*: within 1.5 s of its first word the head attends to the one who is there
+2. *stays*: from there until 6 s after the verdict it goes to nobody else
+3. *others, in a talk*: a line that isn't for the lamp, while it attends to somebody who is still there: it stays with them
+4. *others, alone*: the same while it attends to nobody and the world calls the room busy: it turns to nobody
 5. *comes*: somebody near comes to a lamp with nobody at it: attended to within 2 s
 
 Three columns: as it was; with "people who are busy with each other are left alone" (`Attention::reason`, 52e2c3259d); and with "whose last line was for
@@ -121,25 +121,30 @@ def read(rows):
 
 
 def said_by(lines, verdicts, worlds):
-    """Each settled line whose person is known and there: when it began, who, when it was settled, whether for the lamp."""
+    """Each settled line: when it began, who said it where that is known, when it was settled, whether for the lamp."""
     known = []
     for name, one in lines.items():
-        if name not in verdicts or not one["face"]:
+        if name not in verdicts:
             continue
         settled, for_it = verdicts[name]
+        there = worlds.when(one["at"])["there"]
         # The world has a number for a new face a moment later.
-        who = worlds.when(one["at"] + 1_000)["whose"].get(one["face"])
-        if who and who in worlds.when(one["at"])["there"]:
-            known.append({"at": one["at"], "who": who, "settled": max(settled, one["at"]), "for_it": for_it})
+        who = worlds.when(one["at"] + 1_000)["whose"].get(one["face"]) if one["face"] else None
+        if who not in there:
+            who = next(iter(there)) if len(there) == 1 and for_it else None
+        known.append({"at": one["at"], "who": who, "settled": max(settled, one["at"]), "for_it": for_it})
     return sorted(known, key=lambda one: one["at"])
 
 
 def played(focus, worlds, known, way):
     """The focus of the day, without the changes that the rule forbids."""
     out, now = Timeline(None), None
-    settled = collections.defaultdict(list)
-    for one in known:
-        settled[one["who"]].append((one["settled"], one["for_it"]))
+    settled = collections.defaultdict(list)     # by whom the program itself took them for: whoever it turned to in the line
+    for change in focus:
+        if change["to"] is not None:
+            last = [one for one in known if one["at"] <= change["at"] <= one["settled"] + 500]
+            if last:
+                settled[change["to"]].append((last[-1]["settled"], last[-1]["for_it"]))
     for change in focus:
         at, to = change["at"], change["to"]
         then = worlds.when(at)
@@ -158,17 +163,18 @@ def judge(focus, worlds, known, comes):
     right = {kind: [] for kind in KINDS}
     for one in known:
         at, who = one["at"], one["who"]
-        if one["for_it"]:
+        if one["for_it"] and who:
             soon = any(to == who for _, to in focus.within(at, at + SOON))
             right["for it"].append(soon)
             if soon:
                 to_it = {other["who"] for other in known if other["for_it"] and at <= other["at"] <= one["settled"] + STAYS}
                 after = [to for when, to in focus.within(at, one["settled"] + STAYS) if when > at + SOON]
                 right["stays"].append(all(to is None or to in to_it for to in after))
+        if one["for_it"]:
             continue
         before = focus.when(at)
-        went = any(to == who for when, to in focus.within(at, one["settled"] + 500) if when > at)
-        if before is not None and before != who and before in worlds.when(at)["there"]:
+        went = any(to is not None and to != before for when, to in focus.within(at, one["settled"] + 500) if when > at)
+        if before is not None and before != who and before in worlds.when(at)["there"] and len(worlds.when(at)["there"]) > 1:
             right["others, in a talk"].append(not went)
         elif before is None and worlds.when(at)["busy"]:
             right["others, alone"].append(not went)
@@ -179,8 +185,8 @@ def judge(focus, worlds, known, comes):
 
 def show(worlds, focus, lines, verdicts, comes, bad):
     known = said_by(lines, verdicts, worlds)
-    print(f"{len(worlds.at) - 1} words of the world, {len(focus)} changes of focus, {len(verdicts)} settled lines, of {len(known)} it is known who said them "
-          f"and that they were there ({sum(one['for_it'] for one in known)} for the lamp); {bad} messages not read\n")
+    print(f"{len(worlds.at) - 1} words of the world, {len(focus)} changes of focus, {len(verdicts)} settled lines, {sum(one['for_it'] for one in known)} for the lamp; of {sum(bool(one['who']) for one in known)} it is known who said them; "
+          f"of the lamp's {sum(one['for_it'] and not worlds.when(one['at'])['there'] for one in known)} came with nobody in view; {bad} messages not read\n")
     ways = [judge(played(focus, worlds, known, way), worlds, known, comes) for way in range(len(WAYS))]
     print("| kind | " + " | ".join(WAYS) + " |\n|---|" + "---:|" * len(WAYS))
     for kind in KINDS:
