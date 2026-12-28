@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """An answer among people takes 4.9 s, and 2.3 alone. Where does it go? From the last word of whoever asked to the lamp's first sound.
 
-    python3 -B among.py [--from HH:MM] [--to HH:MM] RUN...            RUN as slow.py reads it; the record alone, no journal
+    python3 -B among.py [--from HH:MM] [--to HH:MM] [--journal FILE]... RUN...        RUN and FILE as slow.py reads them; the record alone is enough
     python3 -B among.py --test
 
 It prints counts, clocks, times and the ends of line ids: no word anybody said, no name, no place.
@@ -13,25 +13,56 @@ The parts here, each from the end of the one before:
   line over   -> the line is over and first read
   read again  -> its better reading, where one came before the verdict
   for it?     -> it is known for good that it was for the lamp
+  read again, waited  -> its better reading came only after that, and the mind had waited for it before it asked anybody (`unless_its_reading_is_to_come`)
   first act   -> the first act that isn't speech has begun, where one came before any word: its memory read, the model asked, the call written
   acts        -> the last such act is over
   words       -> the first words are with the voice: the model asked, or asked again
   others talk in the voice, while another line was being spoken
   voice       in the voice, all else: its turn, the maker of the sound, the loudspeaker
 Apart: those in which somebody else talked, in the line or in another one, between its beginning and the first sound, and those in which nobody did. Means add up, middles don't: so the table has the mean of each part, and what the middle and nine in
-ten of the whole would be if that part were gone."""
+ten of the whole would be if that part were gone.
+With the mind's journal (`-o short-unix`), `words` is laid out once more, for the answers it has: its zero is the moment the answer began in the mind, and not
+the verdict, so what the mind waits for before it begins stands apart."""
 import argparse
 import bisect
 import collections
+import gzip
 import os
+import re
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import slow
 
 slow.WANTED += ("call/pause", "world/state")
-PARTS = ("talk on", "line over", "read again", "for it?", "first act", "acts", "words", "others talk", "voice")
+PARTS = ("talk on", "line over", "read again", "for it?", "read again, waited", "first act", "acts", "words", "others talk", "voice")
 LASTS = 500  # `hearing/turn` is said again every 100 ms while a line is open
+
+
+MIND = re.compile(r"^(\d+\.\d+) .*pai-mind: line (\S+): [a-z_ ]+; first words (\d+) ms, the end (\d+) ms after it came; \d+ acts; model 1: asked at (\d+) ms, begun at (\d+) ms")
+IN_THE_MIND = ("before it begins", "reads", "the model", "to its first words", "to the voice")
+
+
+def journal(names):
+    """By line: when its answer began in the mind (unix ms), and from there to the ask, to the model's first piece, to the first words."""
+    lines = {}
+    for name in names:
+        with (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")) as file:
+            for text in file:
+                if found := MIND.search(text):
+                    at, line, first, end, asked, begun = found.groups()
+                    lines.setdefault(line, (float(at) * 1000 - int(end), int(asked), int(begun), int(first)))
+    return lines
+
+
+def in_the_mind(one, told_of):
+    """`words` of one answer in the mind's own parts."""
+    began, asked, begun, first = told_of
+    marks = [one["thinks_from"], began, began + asked, began + begun, began + first, one["ask"]]
+    for n in range(1, len(marks)):
+        marks[n] = min(max(marks[n], marks[n - 1]), one["ask"])
+    return [b - a for a, b in zip(marks, marks[1:])]
 
 
 def spoken(told):
@@ -74,7 +105,7 @@ def lay_out(told):
 
     if not clocks:
         return [], 0
-    lines = collections.defaultdict(lambda: {"start": None, "end": None, "finals": [], "pauses": [], "other": None, "verdict": None})
+    lines = collections.defaultdict(lambda: {"start": None, "end": None, "finals": [], "pauses": [], "other": None, "verdict": None, "again": None, "better": None})
     decided, asked, acts, views = {}, {}, collections.defaultdict(list), []
     for at, topic, body in told:
         if topic == "hearing/line" and body.get("opened", "person") != "typed":
@@ -82,6 +113,10 @@ def lay_out(told):
             line["start"] = line["start"] or wall(body["start_us"], at)
             if body.get("final"):
                 line["finals"].append(at)
+                # Still being read again, or how that went: the first word of it after the verdict.
+                if body.get("again") not in (None, "coming") and line["again"] == "coming":
+                    line["better"] = at
+                line["again"] = body.get("again")
                 if line["end"] is None and body.get("sound"):
                     line["end"] = wall(body["start_us"] + body["sound"]["for_ms"] * 1000, at)
             else:
@@ -130,14 +165,14 @@ def lay_out(told):
         again = max((at for at in line["finals"] if at <= line["verdict"]), default=line["finals"][0])
         # An act that ended after the words were asked for held nothing up.
         ahead = [act for act in done[name] if act[0] < ask and act[1] <= ask]
-        marks = [own, line["end"], line["finals"][0], again, line["verdict"], min((act[0] for act in ahead), default=0), max((act[1] for act in ahead), default=0), ask, sound]
+        marks = [own, line["end"], line["finals"][0], again, line["verdict"], line["better"] or 0, min((act[0] for act in ahead), default=0), max((act[1] for act in ahead), default=0), ask, sound]
         for n in range(1, len(marks)):
             marks[n] = min(max(marks[n], marks[n - 1]), sound)
         parts = [b - a for a, b in zip(marks, marks[1:])]
         others = covered([one for other, some in talk.items() if other != name for one in some], marks[-2], sound)
         parts[-1:] = [others, parts[-1] - others]
         at = bisect.bisect_right(seen, own) - 1
-        said.append({"at": own, "line": name, "all": sound - own, "most": sound - first_pause, "view": views[at][1] if at >= 0 else None, "other": line["other"] is not None,
+        said.append({"at": own, "line": name, "all": sound - own, "most": sound - first_pause, "view": views[at][1] if at >= 0 else None, "ask": marks[-2], "thinks_from": marks[-3], "other": line["other"] is not None,
                      "among": line["other"] is not None or covered([one for other, some in talk.items() if other != name for one in some], line["start"], sound) > 0,
                      "did": sorted({act[2] for act in ahead}), **dict(zip(PARTS, parts))})
     # For the lamp, and never answered aloud: they are in no time here.
@@ -165,6 +200,7 @@ def main(argv):
     asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     asks.add_argument("--from", dest="begins", default="00:00")
     asks.add_argument("--to", dest="ends", default="24:00")
+    asks.add_argument("--journal", action="append", default=[])
     asks.add_argument("runs", nargs="+")
     args = asks.parse_args(argv)
     told = [row for run in args.runs for row in slow.rows(run) if args.begins <= slow.clock(row[0])[:5] < args.ends]
@@ -172,6 +208,18 @@ def main(argv):
     print(f"{len(said)} answers said aloud; for the lamp and not answered aloud: {silent}; by topic: {dict(collections.Counter(topic for _, topic, _ in told))}\n")
     for name, some in (("all", said), ("somebody else talked meanwhile", [one for one in said if one["among"]]), ("nobody else talked", [one for one in said if not one["among"]])):
         print("\n".join(tell(name, some)))
+    minds = journal(args.journal)
+    laid = [(one, in_the_mind(one, minds[one["line"]])) for one in said if one["line"] in minds]
+    if laid:
+        print(f"## `words` in the mind, of the {len(laid)} answers whose journal is there\n\n| ms | " + " | ".join(IN_THE_MIND) + " |\n|---|" + "---:|" * len(IN_THE_MIND))
+        for what, some in (("mean", None), ("the middle", 0.5), ("nine in ten", 0.9)):
+            by = [[parts[n] for _, parts in laid] for n in range(len(IN_THE_MIND))]
+            print(f"| {what} | " + " | ".join(f"{sum(one) / len(one) if some is None else slow.middle(one, some):.0f}" for one in by) + " |")
+        print()
+        for one, parts in laid:
+            if one["words"] >= 1_500:
+                print(f"  {slow.clock(one['at'])}  words {one['words']:.0f}: " + ", ".join(f"{name} {ms:.0f}" for name, ms in zip(IN_THE_MIND, parts) if ms >= 100) + f"   {one['line'][-14:]}")
+        print()
     print("each answer, the parts over 0.2 s:")
     for one in said:
         print(f"  {slow.clock(one['at'])}  {one['all'] / 1000:.1f} s ({one['most'] / 1000:.1f} at most), {one['view']} in view{', another voice in it' if one['other'] else ''}{', acted: ' + '+'.join(one['did']) if one['did'] else ''}   "
@@ -190,6 +238,9 @@ def test():
         row(4_500, "hearing/line", line="a", final=False, start_us=us(1_000), words="w w w", until_us=us(4_400), another_voice=True),
         row(6_500, "hearing/line", line="a", final=True, start_us=us(1_000), words="w", sound={"for_ms": 5_000}),
         row(6_700, "call/verdict", line="a", settled=True, called={"open": True}, at_us=us(6_700)),
+        # Read again: the mind waits for it, 300 ms.
+        row(6_600, "hearing/line", line="a", final=True, start_us=us(1_000), words="w", again="coming"),
+        row(7_000, "hearing/line", line="a", final=True, start_us=us(1_000), words="w w", again="better"),
         row(9_000, "mind/decision", id="d", cause="line", cause_id="a", acts=[]),
         row(7_500, "act/progress", id="l", status="started", kind="light", what="light.warm", cause="d", at_us=us(7_500), took_ms=100),
         row(7_600, "act/progress", id="l", status="done", kind="light", what="light.warm", cause="d", at_us=us(7_600), took_ms=200),
@@ -207,10 +258,15 @@ def test():
     ]
     said, silent = lay_out(told)
     parts = [{part: round(one[part]) for part in PARTS} for one in said]
-    assert parts[0] == dict(zip(PARTS, (3_000, 500, 0, 200, 800, 100, 900, 1_400, 500))), parts[0]
+    assert parts[0] == dict(zip(PARTS, (3_000, 500, 100, 100, 300, 500, 100, 900, 1_400, 500))), parts[0]
     assert (round(said[0]["all"]), round(said[0]["most"]), said[0]["view"], said[0]["did"], silent) == (7_400, 7_400, 3, ["light"], 1), said[0]
     assert [one["among"] for one in said] == [True, False]
-    assert parts[1] == dict(zip(PARTS, (0, 800, 0, 100, 0, 0, 700, 0, 400))), parts[1]
+    # The mind's journal of the second: it began 100 ms after the verdict, asked after 50, first piece after 300, first words after 400.
+    with tempfile.NamedTemporaryFile("w", suffix=".txt") as file:
+        file.write(f"{(base + 24_500) / 1000:.3f} lamp pai-mind[1]: pai-mind: line c: whole; first words 400 ms, the end 1500 ms after it came; 0 acts; model 1: asked at 50 ms, begun at 300 ms, done at 900 ms\n")
+        file.flush()
+        assert [round(ms) for ms in in_the_mind(said[1], journal([file.name])["c"])] == [100, 50, 250, 100, 200]
+    assert parts[1] == dict(zip(PARTS, (0, 800, 0, 100, 0, 0, 0, 700, 0, 400))), parts[1]
     assert all(abs(sum(one[part] for part in PARTS) - one["all"]) < 1 for one in said)
     print("ok")
 
