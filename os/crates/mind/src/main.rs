@@ -1,4 +1,4 @@
-//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE [--key-file FILE]] [--models FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--judge stream|talk] [--login-callers]`: Brain v3's mind
+//! `pai-mind --bus-root DIR [--listen ADDR] [--bus-only] [--second-config FILE [--key-file FILE]] [--models FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--judge stream|talk] [--login-callers]`: Brain v3's mind
 //! (`crates/mind/README.md`). The voice hands it a line on the loopback chat door (`--listen`,
 //! default 127.0.0.1:18454) or as `call/verdict` settles it; it answers with the fast model the second route's
 //! settings name (`--second-config`, the voice's `second.json`), or the person's own when its key is
@@ -24,8 +24,9 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE [--key-file FILE]] [--models FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--judge stream|talk] [--login-callers] [--clock-file FILE --boot-id ID]\n\
+const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--bus-only] [--second-config FILE [--key-file FILE]] [--models FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--judge stream|talk] [--login-callers] [--clock-file FILE --boot-id ID]\n\
          pai-mind type '{\"text\":…}'   a line typed on the lamp itself, for the mind that runs\n\
+  --bus-only    the private update check uses its own bus and opens no chat port\n\
   --models      the owner's door (/etc/pai/models): the stream's model, asked whom a line was said to\n\
   --judge       whose model is asked whom a line was said to, and after \"middle\" whether to wait on: the stream's (without this), or the talk's\n\
   --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted desk does\n\
@@ -49,6 +50,7 @@ struct Args {
     /// Another clock to run on: its file and its boot id.
     clock: Option<(PathBuf, String)>,
     login_callers: bool,
+    bus_only: bool,
 }
 
 fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -61,12 +63,14 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut skills = PathBuf::from(pai_mind::acts::SKILLS_FOLDER);
     let (mut clock_file, mut boot_id) = (None, None);
     let mut login_callers = false;
+    let mut bus_only = false;
     let mut talk_judges = false;
     while let Some(arg) = given.next() {
         let mut value = || given.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
             "--bus-root" => bus_root = Some(PathBuf::from(value()?)),
             "--listen" => listen = value()?,
+            "--bus-only" => bus_only = true,
             "--second-config" => second_config = Some(PathBuf::from(value()?)),
             "--key-file" => key_file = Some(PathBuf::from(value()?)),
             "--models" => models = PathBuf::from(value()?),
@@ -115,6 +119,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         skills,
         clock,
         login_callers,
+        bus_only,
     })
 }
 
@@ -320,11 +325,14 @@ fn run(args: Args) -> Result<(), String> {
         runtime.spawn(warm_ahead(bus.clone(), first));
     }
     // On its own: the judge, which hears a stop, runs here too.
-    runtime.spawn(chat_door(
-        args.listen,
-        Arc::clone(&mind),
-        pai_mind::caller::login_callers(args.login_callers),
-    ));
+    // A private question has its own bus and must never open the lamp's chat port.
+    if !args.bus_only {
+        runtime.spawn(chat_door(
+            args.listen,
+            Arc::clone(&mind),
+            pai_mind::caller::login_callers(args.login_callers),
+        ));
+    }
     {
         let (mind, handle, asks) = (mind.clone(), runtime.handle().clone(), asks.clone());
         std::thread::Builder::new()
@@ -688,6 +696,22 @@ mod tests {
         );
         // The door is the voice's alone unless opened by hand.
         assert!(!args.login_callers);
+        assert!(!args.bus_only);
+        let guest = given(&[
+            "--bus-root",
+            "/run/question",
+            "--bus-only",
+            "--second-config",
+            "/creds/second",
+            "--key-file",
+            "/creds/key",
+            "--own-keys",
+            "/creds",
+            "--judge",
+            "talk",
+        ])
+        .unwrap();
+        assert!(guest.bus_only && guest.talk_judges && !guest.login_callers);
         assert!(
             given(&["--bus-root", "/b", "--login-callers"])
                 .unwrap()
