@@ -701,6 +701,51 @@ async fn woken_by_its_name_it_listens_for_what_they_say_next() {
     assert_eq!(lamp.settled("l-1").await.called.why, Some(CalledWhy::Name));
 }
 
+/// Put to sleep it wakes at its name: what they say next is for it, with no second "Hey Lamp". A name from before its sleep, with
+/// a hand that wakes it, opens nothing here: that hand asks by itself.
+#[tokio::test]
+async fn try_the_television_speaks_next() {
+    let model = Scripted::new(vec![Turn::says(&["radio"]), Turn::says(&["radio"])]);
+    let mut lamp = Lamp::new("woken-tv", Some(model.clone()));
+    lamp.room();
+    let mut gate = (lamp.bus)
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
+        .unwrap();
+    let mut names = (lamp.bus)
+        .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+        .unwrap();
+    let mut opens = (lamp.bus)
+        .subscribe_typed(CallOpen::TOPIC, "test", CallOpen::TYPE)
+        .unwrap();
+    let mut told = move || {
+        let said = std::iter::from_fn(|| opens.recv(Duration::ZERO).unwrap());
+        said.filter_map(|said| said.parse::<CallOpen>().unwrap().open)
+            .last()
+            .map(|ear| ear.why)
+    };
+    let wait = || tokio::time::sleep(Duration::from_millis(100));
+    let asleep = json!({"open": false, "why": "put_to_sleep", "name": true});
+    let awake = json!({"open": true});
+    let name = json!({"score": 0.96, "ago_ms": 0});
+    names.publish_json(monotonic_us(), &name).unwrap();
+    wait().await;
+    gate.publish_json(monotonic_us(), &asleep).unwrap();
+    wait().await;
+    gate.publish_json(monotonic_us(), &awake).unwrap();
+    wait().await;
+    assert_eq!(told(), None, "a hand woke it");
+    gate.publish_json(monotonic_us(), &asleep).unwrap();
+    wait().await;
+    names.publish_json(monotonic_us(), &name).unwrap();
+    gate.publish_json(monotonic_us(), &awake).unwrap();
+    wait().await;
+    assert_eq!(told(), Some(CalledWhy::Name), "its name woke it");
+    lamp.room();
+    lamp.says("l-1", "And now the weather for tomorrow, with sunny spells in the west.");
+    let called = lamp.settled("l-1").await.called;
+    println!("TRY called {called:?}, asked whom it was for: {} times", model.asked().len());
+}
+
 /// Two hands while the voice says that it speaks. The gate asks a stop for the first, and it calls nothing. It asks none
 /// for the second, for its words were over as it read that hand: it stopped nothing, and calls the next line.
 #[tokio::test]
