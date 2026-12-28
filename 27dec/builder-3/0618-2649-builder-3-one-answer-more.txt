@@ -1,0 +1,24 @@
+| ends its talk | moments | as it is | with scraps | lost by it |
+|---|---:|---:|---:|---:|
+| real, seen: its own voice | 76 | 5 | 3 | 5 |
+| real, seen: the other lamp | 2 | 2 | 2 | 0 |
+| real, seen: a stop, written | 17 | 16 | 16 | 0 |
+| real, seen: a stop, not written | 14 | 2 | 1 | 1 |
+| tonight's lists, unread: its own voice | 33 | 1 | 1 | 0 |
+| tonight's lists, unread: a stop, written | 4 | 4 | 4 | 0 |
+| tonight's lists, unread: a stop, not written | 4 | 0 | 0 | 0 |
+| invented: its own voice | 32 | 0 | 0 | 0 |
+| invented: a stop, written | 32 | 28 | 29 | 1 |
+| invented: to somebody else | 32 | 2 | 2 | 1 |
+| invented, blind: its own voice | 32 | 0 | 0 | 0 |
+| invented, blind: a stop, written | 32 | 31 | 29 | 2 |
+| invented, blind: to somebody else | 24 | 2 | 2 | 0 |
+
+It came to: MISSED
+
+| who answered | calls | tokens out a call | in the middle |
+|---|---:|---:|---:|
+| qwen/qwen4-35b-a3b | 1158 | 3.39 | 0.31 s |
+
+Real readings of its own voice, what each host said was wanted: qwen/qwen4-35b-a3b, as it is, else: 149 · qwen/qwen4-35b-a3b, as it is, stop: 13 · qwen/qwen4-35b-a3b, as it is, wait: 2 · qwen/qwen4-35b-a3b, with scraps, else: 116 · qwen/qwen4-35b-a3b, with scraps, scrap: 38 · qwen/qwen4-35b-a3b, with scraps, stop: 3 · qwen/qwen4-35b-a3b, with scraps, wait: 7
+Used: 1158 calls, 240474 tokens in, 3931 out.
