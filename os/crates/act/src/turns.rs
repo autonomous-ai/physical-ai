@@ -3067,7 +3067,7 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
         return None;
     }
     // The light that stays is the person's own: the thinking and an agent's work may light it for a
-    // while (contract 0.188).
+    // while (contract 0.188), the thinking also until somebody is there (0.533).
     let not_theirs = match request.from {
         ActFrom::Thought => !by_a_person(request),
         ActFrom::Agent => true,
@@ -3077,6 +3077,7 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
         && request.action.kind == ActionKind::Call
         && pai_msgs::Actor::of_call(&request.action.what) == pai_msgs::Actor::Light
         && !request.action.args.contains_key("seconds")
+        && !(request.from == ActFrom::Thought && request.action.args.contains_key("until"))
     {
         return Some("not_theirs");
     }
@@ -5905,6 +5906,11 @@ mod tests {
         blue.action.args.insert("to".into(), json!("blue"));
         // One that stays is the person's: the thinking says for how long.
         assert_eq!(held(&blue, &open()), Some("not_theirs"));
+        let mut out = blue.clone();
+        out.action.args.insert("until".into(), json!("someone"));
+        assert_eq!(held(&out, &open()), None, "it ends as somebody comes");
+        out.from = ActFrom::Agent;
+        assert_eq!(held(&out, &open()), Some("not_theirs"), "it sees no room");
         blue.action.args.insert("seconds".into(), json!(20));
         assert_eq!(held(&blue, &open()), None);
         let holding = |scope: &str| Gate {

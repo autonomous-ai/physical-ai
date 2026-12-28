@@ -5932,6 +5932,25 @@ mod tests {
         assert_eq!(call.body["said_us"], Value::Null);
         assert_eq!(call.body["args"], json!({"to": "off", "until": "someone"}));
         light.reply(call, Ok(json!({"ok": true}))).unwrap();
+        // The thinking's own, which no person asked for (contract 0.533).
+        let mut own = ActRequest {
+            id: "c-4".into(),
+            at_us: 10,
+            from: pai_msgs::ActFrom::Thought,
+            asked_by: None,
+            ..skills
+        };
+        own.action.args.remove("source");
+        own.check().unwrap();
+        let taken = act.weigh(&own, &gate, 11);
+        act.taken(&own, taken, 11);
+        let call = light
+            .recv(Duration::from_secs(5))
+            .unwrap()
+            .expect("the light is asked");
+        assert_eq!(call.body["said_us"], Value::Null);
+        assert_eq!(call.body["args"], json!({"to": "off", "until": "someone"}));
+        light.reply(call, Ok(json!({"ok": true}))).unwrap();
         let _ = std::fs::remove_dir_all(&root);
     }
 
