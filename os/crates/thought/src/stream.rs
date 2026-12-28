@@ -4099,14 +4099,23 @@ impl Stream {
         let Some(asking) = &self.fitting else {
             return;
         };
-        let happened = |past: &Happening| match past.what {
-            What::Heard(_) => past.came_us > asking.asked_us && !self.not_judged_yet(past),
+        let over = self.past.iter().find_map(|past| match past.what {
+            What::Heard(_) if past.came_us > asking.asked_us && !self.not_judged_yet(past) => {
+                Some("over_somebody_spoke")
+            }
             // Told while it waited for a step, it is on the list with the same time.
-            What::World(_) => !asking.events.contains(&past.at_us),
-            _ => false,
-        };
-        if self.past.iter().any(happened) || self.changed(view, asking.asked_us) != asking.moment {
-            self.let_fitting_go("moment_over");
+            What::World(_) if !asking.events.contains(&past.at_us) => Some("over_it_happened"),
+            _ => None,
+        });
+        let waits = |(at_us, _): &(u64, String)| !asking.events.contains(at_us);
+        let over = over.or_else(|| {
+            (self.events.iter())
+                .any(waits)
+                .then_some("over_it_happened")
+        });
+        let changed = || self.changed(view, asking.asked_us) != asking.moment;
+        if let Some(why) = over.or_else(|| changed().then_some("over_facts_changed")) {
+            self.let_fitting_go(why);
         }
     }
 

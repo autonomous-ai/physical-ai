@@ -4660,6 +4660,13 @@ async fn what_happens_in_the_room_ends_the_question_asked_before_it() {
     let pats = skill("purr", "Purrs, for somebody who pats its head.", &[], false);
     let (model, mut stream) = Picks::stream(&["none", "purr"], &[pats]);
     let _ = stream.poll(60_000_000, &awake(), Fresh::default());
+    // The question goes out in a task of its own, so it may not have reached the model yet.
+    for _ in 0..200 {
+        if !model.asked().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
     let pat = Fresh {
         events: vec!["petted (head)".into()],
         ..Fresh::default()
@@ -4744,6 +4751,48 @@ async fn one_thing_that_happens_asks_once_whether_a_skill_fits() {
     // What is new after that asks as ever, and is told what it said.
     picked(&mut stream, 85 * S, &view, judged(85 * S, "And hungry.")).await;
     assert_eq!(asks(&model), 4, "{:?}", model.asked());
+}
+
+/// Which of the three ended a question stands in the day's record: 3,431 of 6,811 had ended as "moment_over", and nobody could tell what
+/// they had died of (28 Dec).
+#[tokio::test]
+async fn the_record_says_what_ended_a_question() {
+    const S: u64 = 1_000_000;
+    let somebody = View {
+        world: json!({"people": [{"track": "t1"}]}),
+        ..awake()
+    };
+    let pat = Fresh {
+        events: vec!["petted (head)".into()],
+        ..Fresh::default()
+    };
+    for (why, view, fresh) in [
+        (
+            "over_somebody_spoke",
+            awake(),
+            judged(61 * S, "I'm thirsty."),
+        ),
+        ("over_facts_changed", somebody, Fresh::default()),
+        ("over_it_happened", awake(), pat),
+    ] {
+        let water = skill("sip-of-water", "A hint to drink.", &[], false);
+        let (hand, kept) = pai_ipc::day_record::DayRecord::for_test();
+        let (_model, stream) = Picks::stream(&[], &[water]);
+        let mut stream = stream.marked("r1").recorded(hand, "qwen");
+        let _ = stream.poll(60 * S, &awake(), Fresh::default());
+        // Its answer isn't read before the moment is over.
+        let _ = stream.poll(61 * S, &view, fresh);
+        // A step takes what happened, and it is on the list.
+        for later in 1..40 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            let _ = stream.poll(61 * S + later * 100_000, &view, Fresh::default());
+        }
+        let ends: Vec<_> = (kept.try_iter())
+            .filter(|row| row.what == "answered" && row.id == "r1-1-fits")
+            .map(|row| row.facts["ended"].clone())
+            .collect();
+        assert_eq!(ends, [json!(why)], "{why}");
+    }
 }
 
 /// An answer that takes long counts for as long as the moment it was asked for lasts, and no longer:
