@@ -53,7 +53,7 @@ def main(args):
             begins = case["said"][0]["from"]
             ends = after["said"][0]["from"] if after else case["z"]
             words = " ".join(text.strip() for at, text in lines if begins < at < ends)
-            print(" | ".join([case["id"], case["kind"], case["said"][0]["words"], words.replace("|", "/") or "(nothing)", ""]))
+            print(" | ".join([case["id"], case.get("kind") or "none told", case["said"][0]["words"], words.replace("|", "/") or "(nothing)", ""]))
 
 
 if __name__ == "__main__":
