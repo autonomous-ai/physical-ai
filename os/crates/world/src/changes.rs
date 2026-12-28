@@ -44,6 +44,9 @@ enum Fact {
     Slide,
     QuietHours,
     Health,
+    /// A part of the lamp doesn't work: whose name stands where a face's track does. The last, as [`Changes::take`] reads
+    /// all of them from here on.
+    Down,
 }
 
 /// Who is told of a change. A turn and the air have two answers. The programs that read `world/events` have always been
@@ -68,7 +71,7 @@ enum Value {
     Code(String),
 }
 
-/// A fact, and the face it is of, if of one.
+/// A fact, and the face or the part it is of, if of one.
 type Key = (Fact, Option<String>);
 
 /// The facts told so far, and the ones that differ and are not told yet.
@@ -136,6 +139,20 @@ impl Changes {
         for (key, _) in self.told.range((Fact::Face, None)..(Fact::Known, None)) {
             now.entry(key.clone()).or_insert(Value::Is(false));
         }
+        // Whoever says the lamp's health says of each part whether it works: one told as down and not said so any more
+        // works again. What is down as that is first said is how it stood, and no change.
+        let health = (Fact::Health, None);
+        if now.contains_key(&health) {
+            let first = !self.told.contains_key(&health);
+            for (key, _) in self.told.range((Fact::Down, None)..) {
+                now.entry(key.clone()).or_insert(Value::Is(false));
+            }
+            if first {
+                let down = now.range((Fact::Down, None)..);
+                self.told
+                    .extend(down.map(|(key, value)| (key.clone(), value.clone())));
+            }
+        }
         // Someone just arrived: the held presence vouches for the face, and
         // told later it would cut the thought their arrival began.
         let arriving = view
@@ -170,7 +187,7 @@ impl Changes {
                     now_us
                 }
             };
-            let vouched = arriving && new_face;
+            let vouched = arriving && new_face && key.0 != Fact::Down;
             // While someone is still here, a face out of view is not gone yet: found again within the
             // stay it is the same person's, whoever else is in view, and neither is news.
             let hold = match (key.0, &value) {
@@ -259,6 +276,11 @@ fn facts(view: &WorldView) -> BTreeMap<Key, Value> {
     }
     if let Some(health) = view.lamp.as_ref().and_then(|lamp| lamp.health.clone()) {
         facts.insert((Fact::Health, None), Value::Code(health));
+        // One with something off still works.
+        let parts = view.lamp.iter().flat_map(|lamp| &lamp.unwell);
+        for part in parts.filter(|part| part.level != pai_msgs::Level::Warn) {
+            facts.insert((Fact::Down, Some(part.part.clone())), Value::Is(true));
+        }
     }
     facts
 }
@@ -268,7 +290,7 @@ fn holds(fact: Fact, value: &Value) -> u64 {
     match fact {
         Fact::Face if *value == Value::Is(false) => GONE_US,
         Fact::Face | Fact::Known | Fact::Facing | Fact::Turned | Fact::Near => HELD_US,
-        Fact::Air | Fact::AirKnown | Fact::Health => SLOW_US,
+        Fact::Air | Fact::AirKnown | Fact::Health | Fact::Down => SLOW_US,
         _ => 0,
     }
 }
@@ -299,5 +321,6 @@ fn kind(fact: Fact, was: &Value, now: &Value) -> Option<WorldEventKind> {
         },
         Fact::Air | Fact::AirKnown => Some(Kind::Air),
         Fact::Health => Some(Kind::Health),
+        Fact::Down => yes.then_some(Kind::PartFailed),
     }
 }

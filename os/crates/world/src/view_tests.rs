@@ -3281,6 +3281,38 @@ fn the_lamps_mood_and_health_show_while_fresh() {
     );
 }
 
+/// A part that stops working is an event, once and with its name, after it has held a while: not while it stays so, not for
+/// one that only has something off, not for how it stood as the health was first said, and again when it failed anew.
+#[test]
+fn a_part_that_stops_working_is_an_event_once() {
+    let mut run = Replay::new();
+    let part =
+        |name: &str, level: &str| json!({"name": name, "level": level, "message": "", "age_ms": 0});
+    let mut failed = |run: &mut Replay, from: u64, eyes: &str, light: &str| {
+        for at in (from..from + 10 * S).step_by(S as usize) {
+            let said = json!({"level": "error", "message": "", "missing": [],
+                "items": [part("eyes", eyes), part("light", light), part("voice", "error")]});
+            run.feed(Input::Health, "health", at, said);
+            run.world.view(at, false);
+        }
+        run.kinds()
+            .into_iter()
+            .filter(|kind| *kind == WorldEventKind::PartFailed)
+            .count()
+    };
+    run.world.view(T0, false);
+    assert_eq!(failed(&mut run, T0 + S, "ok", "ok"), 0, "how it stood");
+    assert_eq!(failed(&mut run, T0 + 20 * S, "ok", "warn"), 0, "it works");
+    assert_eq!(failed(&mut run, T0 + 40 * S, "error", "warn"), 1);
+    assert_eq!(failed(&mut run, T0 + 60 * S, "error", "stale"), 1, "light");
+    assert_eq!(
+        failed(&mut run, T0 + 80 * S, "ok", "stale"),
+        0,
+        "well again"
+    );
+    assert_eq!(failed(&mut run, T0 + 100 * S, "error", "stale"), 1, "anew");
+}
+
 /// Each part that isn't well is told with its own words and since when, however its words change, until
 /// it is well; one never heard from too. All of it goes when nobody says the lamp's health any more.
 #[test]

@@ -393,6 +393,11 @@ fn event_told(event: &WorldEvent, no_start: bool) -> String {
     if no_start {
         return format!("{kind} ({NO_START})");
     }
+    if event.kind == WorldEventKind::PartFailed
+        && let (Some(what), Some(part)) = (event.kind.in_words(), &event.r#ref)
+    {
+        return format!("{what} ({part})");
+    }
     // Told a minute and more after it (contract 0.115), and read as just now.
     if event.kind == WorldEventKind::Left
         && let Some(since_us) = event.since_us
@@ -1149,8 +1154,8 @@ fn run(args: Args) -> Result<(), String> {
                 {
                     let no_start = event.kind == WorldEventKind::SuddenSound
                         && pai_msgs::Rules::no_start_on(&asks);
-                    // Only eleven kinds start a step (contract 0.47, 0.101, 0.106, 0.245): the rest is told in the next
-                    // one. Not the lamp's own doing (a step's nod ends in an outcome, which would
+                    // Only twelve kinds start a step (contract 0.47, 0.101, 0.106, 0.245, 0.525): the rest is
+                    // told in the next one. Not the lamp's own doing (a step's nod ends in an outcome, which would
                     // otherwise start the next step at once), and not the `talking`, `paused`
                     // and `conversation` every line in a busy room brings.
                     if event.kind == WorldEventKind::Outcome {
@@ -1851,6 +1856,21 @@ mod tests {
         ));
         assert!(!ready_for_jobs && asking.is_none());
         assert_eq!(last.as_deref(), Some("23"));
+    }
+
+    /// "health" alone told it nothing: that a part of it failed is said, and which.
+    #[test]
+    fn a_part_that_failed_is_told_in_words() {
+        let failed = WorldEvent {
+            kind: WorldEventKind::PartFailed,
+            at_us: 5,
+            r#ref: Some("eyes".into()),
+            since_us: None,
+        };
+        assert_eq!(
+            event_told(&failed, false),
+            "something in you stopped working (eyes)"
+        );
     }
 
     /// Whoever decides what to do at a bang is told there that they don't want it to start, whoever of them it was.

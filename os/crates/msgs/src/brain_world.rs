@@ -1047,6 +1047,9 @@ pub enum WorldEventKind {
     QuietHoursOver,
     /// The lamp's health is another.
     Health,
+    /// A part of the lamp that worked doesn't any more (contract 0.525): once, as it goes. `ref` is its name, as in
+    /// `self.unwell`.
+    PartFailed,
     /// A laugh began in the room (`ears/classes`), after none for
     /// a few seconds (the Dec 22 build, piece 16).
     Laughed,
@@ -1096,6 +1099,7 @@ impl WorldEventKind {
             Self::Laughed => "someone laughed",
             Self::HandRaised => "someone raised a hand",
             Self::SuddenSound => "there was a sudden sound",
+            Self::PartFailed => "something in you stopped working",
             Self::Called => "someone said your name",
             Self::Conversation => "a talk with you began",
             Self::ConversationOver => "the talk with you ended",
@@ -1168,6 +1172,7 @@ impl WorldEventKind {
                 | Self::FacedLine
                 | Self::HandRaised
                 | Self::SuddenSound
+                | Self::PartFailed
         )
     }
 
