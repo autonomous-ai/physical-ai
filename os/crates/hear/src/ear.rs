@@ -206,6 +206,8 @@ struct Ear {
     again: Again,
     /// Second readings begun for lines that are over and that nobody has judged yet.
     ahead: Vec<(String, Ahead)>,
+    /// What was read of lines that wait for whom the one before them was for ([`Asleep::waits`]).
+    behind: Vec<(String, Heard)>,
     /// The name in each person's recording while it can still be read.
     addresses: Vec<(String, Address)>,
     care: Care,
@@ -796,11 +798,29 @@ impl Ear {
     }
 
     fn tells(&mut self) {
-        while let Ok((line, told)) = self.told.try_recv() {
+        // Before whatever has come since: a line's sound finds it only once its words are told.
+        let waited = if self.services.asleep.awaits_a_verdict() {
+            Vec::new()
+        } else {
+            std::mem::take(&mut self.behind)
+        };
+        let mut waited = waited.into_iter();
+        while let Some((line, told)) = waited.next().or_else(|| self.told.try_recv().ok()) {
+            // What comes of a line behind its end keeps its place.
+            if self.behind.iter().any(|(of, _)| *of == line) {
+                self.behind.push((line, told));
+                continue;
+            }
             let told = match told {
                 Heard::First(told) => {
                     let sure = self.its_name_is_in(&line);
-                    match self.services.asleep.may_tell(&line, sure, told) {
+                    let start_us =
+                        (self.lines.untold().find(|of| of.id == line)).map_or(0, |of| of.start_us);
+                    if self.services.asleep.waits(&line, sure, start_us, &told) {
+                        self.behind.push((line, Heard::First(told)));
+                        continue;
+                    }
+                    match self.services.asleep.may_tell(&line, sure, start_us, told) {
                         Some(told) => Heard::First(told),
                         None => continue,
                     }
@@ -1046,6 +1066,9 @@ impl Ear {
             self.services.asleep.spoken_to();
             self.whole.stays_here(self.services.asleep.stays_here());
         }
+        if verdict.settled {
+            self.services.asleep.judged(&verdict.line);
+        }
         let waits = self.lines.waits(&verdict.line)
             || self.over.iter().any(|over| over.line == verdict.line);
         if let Some(coming) = self.again.judged(verdict, waits) {
@@ -1106,6 +1129,7 @@ impl Ear {
         self.over_voice.shut();
         self.before.clear();
         self.words.clear();
+        self.behind.clear();
         self.ahead.clear();
         self.addresses.clear();
         self.held = None;
@@ -1266,6 +1290,7 @@ pub fn serve(
         over: Vec::new(),
         again: Again::default(),
         ahead: Vec::new(),
+        behind: Vec::new(),
         addresses: Vec::new(),
         care: Care::default(),
         asked: None,
