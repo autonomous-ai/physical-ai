@@ -1,0 +1,24 @@
+468 asks of the talk, 45 answers with two rounds or more
+
+| the talk's ask | asks | without a count | tokens | new to the service, middle | nine in ten | headers, ms | begun, middle ms | nine in ten |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| first | 433 | 119 | 17,184 | 13,306 | 15,933 | 453 | 780 | 1,177 |
+| second | 32 | 0 | 18,360 | 234 | 1,584 | 440 | 760 | 1,034 |
+| more | 1 | 0 | 19,186 | 882 | 882 | 723 | 966 | 966 |
+| look back | 2 | 0 | 18,589 | 190 | 190 | 432 | 970 | 970 |
+
+| new to the service | first asks | begun, middle ms | second asks | begun, middle ms |
+|---|---:|---:|---:|---:|
+| 0 to 500 | 20 | 583 | 24 | 732 |
+| 500 to 2,000 | 1 | 849 | 5 | 896 |
+| 2,000 to 8,000 | 0 | – | 1 | 600 |
+| 8,000 to 16,000 | 268 | 721 | 2 | 893 |
+| 16,000 to all | 25 | 678 | 0 | – |
+
+**few new ones, and later all the same**
+
+| answers with two rounds: the second ask beside the first | answers | new to the service, middle | begun, middle ms |
+|---|---:|---:|---:|
+| the same | 32 | 234 | 760 |
+| told otherwise | 1 | 15,902 | 828 |
+| told and offered otherwise | 12 | 9,235 | 870 |
