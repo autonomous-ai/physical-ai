@@ -1,6 +1,7 @@
 //! Optional, content-free receipts for the run door (`control.sock`).
 //! A ticket follows its terminal reply through the existing outbox; request
 //! IDs never index tickets, so duplicate wire IDs remain independent calls.
+use crate::session::Given;
 use futures_util::{Sink, SinkExt as _};
 use pai_ipc::actions_done::{Call, Reporter};
 use pai_msgs::{ActionCaller, ActionOutcome, ActionReason, ActionServer};
@@ -13,6 +14,7 @@ use tokio_tungstenite::tungstenite::Message;
 pub(crate) struct Outgoing {
     pub value: Value,
     pub receipt: Option<Call>,
+    pub given: Option<Given>,
 }
 
 impl From<Value> for Outgoing {
@@ -20,6 +22,7 @@ impl From<Value> for Outgoing {
         Self {
             value,
             receipt: None,
+            given: None,
         }
     }
 }
@@ -36,6 +39,9 @@ impl Outgoing {
                 result(&self.value)
             };
             receipt.finish(outcome, reason);
+        }
+        if let Some(given) = self.given.filter(|_| sent.is_ok()) {
+            tokio::task::spawn_blocking(move || given.is());
         }
         sent
     }
