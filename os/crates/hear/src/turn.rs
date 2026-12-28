@@ -197,6 +197,14 @@ impl Turn {
             .collect()
     }
 
+    /// Whether anybody spoke in the open line before `at_us`.
+    pub fn spoke_before(&self, at_us: u64) -> bool {
+        self.open.as_ref().is_some_and(|open| {
+            let before = (at_us.saturating_sub(open.from_us) / BLOCK_US) as usize;
+            open.speaks.iter().take(before).any(|speaks| *speaks)
+        })
+    }
+
     /// Since when the open line's sound is kept.
     pub fn from_us(&self) -> Option<u64> {
         self.open.as_ref().map(|open| open.from_us)

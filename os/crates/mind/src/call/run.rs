@@ -854,7 +854,8 @@ pub fn serve(
     let mut names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
     let mut senses = bus.subscribe_typed(GateSenses::TOPIC, SUBSCRIBER, GateSenses::TYPE)?;
-    // Put to sleep since when, as read here, and when its name was surely heard last.
+    // Put to sleep since when, by the gate, and its name surely heard last: since when, and told when. By their own time: read late, a
+    // name from before the sleep would be one that ended it.
     let (mut slept_us, mut ended_us, mut named_us) = (None, None, None);
     let mut voice = bus.subscribe_typed(VoiceState::TOPIC, SUBSCRIBER, VoiceState::TYPE)?;
     let mut said_lines = bus.subscribe_typed(SaidLine::TOPIC, SUBSCRIBER, SaidLine::TYPE)?;
@@ -1028,7 +1029,7 @@ pub fn serve(
             let says = says.filter(|says| says.check().is_ok());
             if let Some(says) = &says {
                 if says.name {
-                    slept_us.get_or_insert_with(clock_now);
+                    slept_us.get_or_insert(message.header.at_us);
                 } else {
                     woke = says.open;
                     ended_us = slept_us.take();
@@ -1045,7 +1046,8 @@ pub fn serve(
                         heard.hearing,
                     );
                     if heard.score >= NameHeard::ITS_NAME {
-                        named_us = Some(clock_now());
+                        let at_us = message.header.at_us;
+                        named_us = Some((heard.first_us(at_us), at_us));
                     }
                     true
                 }
@@ -1054,9 +1056,9 @@ pub fn serve(
         });
         // The gate says only that it is awake. A hand that woke it asks to listen by itself.
         if let (true, Some(slept), Some(named)) = (woke, ended_us.take(), named_us)
-            && named >= slept
+            && named.0 >= slept
         {
-            call.woken_by_its_name(named, clock_now());
+            call.woken_by_its_name(named.1);
         }
         any |= take(&mut stops, &mut counts, |message| {
             match message.parse::<StopHeard>() {

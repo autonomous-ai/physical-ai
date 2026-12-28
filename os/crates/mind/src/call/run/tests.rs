@@ -658,11 +658,18 @@ async fn a_stop_written_as_another_word_is_asked_about_and_told_as_it_sounded() 
     assert_eq!(told, [true, false]);
 }
 
-/// Put to sleep it wakes at its name: what they say next is for it, with no second "Hey Lamp". A name from before its sleep, with
-/// a hand that wakes it, opens nothing here: that hand asks by itself.
+/// Put to sleep it wakes at its name. It listens, and who the next line is for is asked with that told: a television's is
+/// nobody's call, and theirs needs no second "Hey Lamp" (Hear 2, 28 Dec: the news was answered, and nobody had been asked).
+/// Once somebody has spoken to it that is over. A name from before its sleep, with a hand that wakes it, opens nothing here:
+/// that hand asks by itself.
 #[tokio::test]
-async fn woken_by_its_name_it_listens_for_what_they_say_next() {
-    let mut lamp = Lamp::new("woken", Some(Scripted::new(Vec::new())));
+async fn woken_by_its_name_it_listens_and_is_told_so_of_the_next_line() {
+    let model = Scripted::new(vec![
+        Turn::says(&["radio"]),
+        Turn::says(&["lamp"]),
+        Turn::says(&["person"]),
+    ]);
+    let mut lamp = Lamp::new("woken", Some(model.clone()));
     lamp.room();
     let mut gate = (lamp.bus)
         .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
@@ -683,9 +690,9 @@ async fn woken_by_its_name_it_listens_for_what_they_say_next() {
     let asleep = json!({"open": false, "why": "put_to_sleep", "name": true});
     let awake = json!({"open": true});
     let name = json!({"score": 0.96, "ago_ms": 0});
+    // Both read in one go, as by a mind that is behind.
     names.publish_json(monotonic_us(), &name).unwrap();
-    wait().await;
-    gate.publish_json(monotonic_us(), &asleep).unwrap();
+    gate.publish_json(monotonic_us() + 1, &asleep).unwrap();
     wait().await;
     gate.publish_json(monotonic_us(), &awake).unwrap();
     wait().await;
@@ -694,11 +701,43 @@ async fn woken_by_its_name_it_listens_for_what_they_say_next() {
     wait().await;
     names.publish_json(monotonic_us(), &name).unwrap();
     gate.publish_json(monotonic_us(), &awake).unwrap();
+    let by = Instant::now() + Duration::from_secs(10);
+    let why = loop {
+        let why = told();
+        if why.is_some() || Instant::now() > by {
+            break why;
+        }
+        wait().await;
+    };
+    assert_eq!(why, Some(CalledWhy::Name), "its name woke it");
+    let said = [
+        ("l-1", "And now the weather for tomorrow.", None),
+        ("l-2", "What time is it?", Some(CalledWhy::ForMe)),
+        ("l-3", "Shall we eat something?", None),
+    ];
+    for (line, words, why) in said {
+        lamp.room();
+        lamp.says(line, words);
+        let called = lamp.settled(line).await.called;
+        assert_eq!(called.why.filter(|_| called.open), why, "{words}");
+    }
+    let told: Vec<bool> = (model.asked().iter())
+        .map(|ask| {
+            ask.words
+                .contains("somebody called you by your name. You were asleep")
+        })
+        .collect();
+    assert_eq!(told, [true, true, false]);
+    // Called once more it is their call, as ever, and nobody is asked.
+    names.publish_json(monotonic_us(), &name).unwrap();
     wait().await;
-    assert_eq!(told(), Some(CalledWhy::Name), "its name woke it");
     lamp.room();
-    lamp.says("l-1", "What time is it?");
-    assert_eq!(lamp.settled("l-1").await.called.why, Some(CalledWhy::Name));
+    lamp.says("l-4", "What time is it?");
+    let called = lamp.settled("l-4").await.called;
+    assert_eq!(
+        (called.why, model.asked().len()),
+        (Some(CalledWhy::Name), 3)
+    );
 }
 
 /// Two hands while the voice says that it speaks. The gate asks a stop for the first, and it calls nothing. It asks none
