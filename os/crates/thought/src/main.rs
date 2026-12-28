@@ -1176,6 +1176,7 @@ fn run(args: Args) -> Result<(), String> {
                         continue;
                     }
                     fresh.turned |= event.kind == WorldEventKind::Facing;
+                    fresh.new |= pai_thought::weigh::is_new(event.kind);
                     if event.kind == WorldEventKind::Muted {
                         fresh.is_over(event.at_us, "they muted you");
                     }
