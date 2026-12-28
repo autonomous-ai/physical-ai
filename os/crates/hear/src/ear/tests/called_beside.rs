@@ -700,11 +700,7 @@ fn a_second_call_can_finish_before_the_first_is_cut_out() {
 /// (Hear 2, 28 Dec: called and lit, it was deaf to everybody for two minutes).
 #[test]
 fn called_beside_a_radio_that_talked_on_as_it_woke_is_a_line() {
-    let mut with = WithRadio::new("woke-radio");
-    with.room.senses.lock().unwrap().2 = true;
-    with.room.senses(false);
-    thread::sleep(Duration::from_millis(100));
-    with.room.senses(true);
+    let (mut with, _) = wakes("woke-radio", Some(true));
     with.speaks(RADIO, 5_000);
     let quiet = with.room.lines.recv(Duration::from_millis(200)).unwrap();
     assert!(quiet.is_none(), "nobody called it");
@@ -725,12 +721,7 @@ fn called_beside_a_radio_that_talked_on_as_it_woke_is_a_line() {
 #[test]
 fn who_calls_it_again_as_it_wakes_is_heard() {
     for before_ms in [4_000, 0] {
-        let mut with = WithRadio::new(&format!("woke-beside-{before_ms}"));
-        with.room.senses.lock().unwrap().2 = true;
-        with.room.senses(false);
-        let woke_us = with.room.clock.unwrap() - 300_000;
-        thread::sleep(Duration::from_millis(100));
-        with.room.senses(true);
+        let (mut with, woke_us) = wakes(&format!("woke-beside-{before_ms}"), Some(true));
         with.speaks(RADIO, before_ms / 2);
         with.name(woke_us, false);
         with.speaks(RADIO, before_ms / 2);
@@ -759,11 +750,7 @@ fn who_calls_it_again_as_it_wakes_is_heard() {
 /// nobody's line. Told once more as it is over, it is a call.
 #[test]
 fn a_name_told_ahead_of_its_sound_does_not_give_the_televisions_words() {
-    let mut with = WithRadio::new("woke-ahead");
-    with.room.senses.lock().unwrap().2 = true;
-    with.room.senses(false);
-    thread::sleep(Duration::from_millis(100));
-    with.room.senses(true);
+    let (mut with, _) = wakes("woke-ahead", Some(true));
     with.speaks(RADIO, 4_000);
     let now_us = with.room.clock.unwrap();
     let ahead = NameHeard {
@@ -784,4 +771,50 @@ fn a_name_told_ahead_of_its_sound_does_not_give_the_televisions_words() {
             .is_some_and(|words| words.contains("call"))
     });
     assert!(!line.words.unwrap().starts_with("news news news"));
+}
+
+/// Asleep and awake again: `called` since it slept, before that, or not at all. Gives when it was put to sleep, or called since.
+fn wakes(name: &str, called: Option<bool>) -> (WithRadio, u64) {
+    let mut with = WithRadio::new(name);
+    with.room.senses.lock().unwrap().2 = true;
+    with.room.senses(false);
+    thread::sleep(Duration::from_millis(100));
+    // By the room's own clock, as the gate's word is, and a second into the sleep: the gate says it again and again, and an ear
+    // that missed the first has it from then on.
+    let now_us = monotonic_us() + 1_000_000;
+    with.room.clock = Some(now_us);
+    let called_us = now_us - u64::from(called == Some(false)) * 4_000_000;
+    if called.is_some() {
+        with.name(called_us, false);
+        thread::sleep(Duration::from_millis(50));
+    }
+    // It opens once the gate has heard of the call, and not in the same moment.
+    with.room.clock = Some(now_us + 300_000);
+    with.room.senses(true);
+    (with, called_us)
+}
+
+/// What is said right behind the hand that woke it is a line, whole: there was no half sentence (hear-m2, 28 Dec). So with a name from
+/// before the sleep and then a hand. Behind its name, half a sentence is none.
+#[test]
+fn what_is_said_behind_the_hand_that_woke_it_is_a_line() {
+    for (name, called, line) in [
+        ("hand", None, true),
+        ("before", Some(false), true),
+        ("name", Some(true), false),
+    ] {
+        let (mut with, _) = wakes(&format!("behind-{name}"), called);
+        let woke_us = with.room.clock.unwrap();
+        with.speaks(CALLER, 1_500);
+        with.room.hears(1_500, false);
+        let told = with.room.lines.recv(Duration::from_secs(1)).unwrap();
+        assert_eq!(told.is_some(), line, "{name}");
+        if let Some(message) = told {
+            let line: HearingLine = message.parse().unwrap();
+            assert!(
+                line.start_us.abs_diff(woke_us) <= 100_000,
+                "{name}: from its beginning"
+            );
+        }
+    }
 }
