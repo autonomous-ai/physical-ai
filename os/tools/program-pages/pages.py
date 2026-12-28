@@ -76,7 +76,7 @@ class Program(NamedTuple):
 
 LIB_TESTS = {
     "pai-schedule", "pai-records", "pai-world", "pai-posture", "pai-attention",
-    "pai-selftest", "pai-settings", "pai-services", "lamp-bridge", "pai-seen", "pai-npu",
+    "pai-selftest", "pai-settings", "pai-services", "lamp-bridge", "pai-npu",
     "pai-gate", "pai-light", "pai-act", "pai-stop", "pai-setup",
 }
 FOCUS = {
@@ -177,7 +177,7 @@ def product_scan(scan, programs):
     """
     names = {}
     owners = {target.package: name for name, target in programs.items() if name != "pai-body-worker"}
-    owners.update({"pai-volume": "pai-sound", "pai-ring-loop": "pai-light"})
+    owners.update({"pai-volume": "pai-sound", "pai-ring-loop": "pai-light", "pai-seen": "pai-eyes"})
 
     def add(program, kind, topics):
         for topic in topics.split():

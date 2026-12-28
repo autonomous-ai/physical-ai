@@ -11,8 +11,8 @@ After=local-fs.target
 Type=simple
 # Root, as setup's other units: the yeses, the language and the voice are root's files.
 User=root
-# PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-seen,
-# pai-eyes, pai-ears, pai-skills, pai-cloud, pai-setup, pai-setup-change@ and pai-voice.
+# PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-eyes,
+# pai-ears, pai-skills, pai-cloud, pai-setup, pai-setup-change@ and pai-voice.
 Environment=PAI_NOTICING_BY_DEFAULT=on
 ExecStart=/opt/pai/setup/current/pai-setup settings --config /etc/pai/setup/serve.json --bus-root /run/pai-bus --enable
 # It writes only the yeses, setup's folder with the language and the voice, and its topics: the rest of the file

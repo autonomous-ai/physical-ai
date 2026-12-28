@@ -62,7 +62,7 @@ const CALLERS: [Writer; 7] = [
     Writer::new("pai-cloud.service", "pai"),
     Writer::new("pai-body.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
-    Writer::new("pai-seen.service", "pai"),
+    Writer::new("pai-eyes.service", "pai"),
     Writer::new("pai-mind.service", "pai"),
     Writer::new("pai-act.service", "pai"),
 ];

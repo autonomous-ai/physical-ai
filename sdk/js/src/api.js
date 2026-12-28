@@ -256,8 +256,6 @@ export const topics = Object.freeze({
   room_stood_up: new Topic("room/stood_up"),
   /** Counts and, while enabled and ready, the identity and timing of the first pending speech. */
   schedule_due: new Topic("schedule/due"),
-  /** Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. */
-  seen_opt_in: new Topic("seen/opt_in"),
   /** The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played (speaker-check.md) */
   selftest_speaker: new Topic("selftest/speaker"),
   /** pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md) */
@@ -399,6 +397,8 @@ export const topics = Object.freeze({
   onboarding_pending: new Topic("onboarding/pending"),
   /** No longer sent: nothing on the robot says it any more, and nothing replaces it. */
   peek_monitor: new Topic("peek/monitor"),
+  /** No longer sent: whether the owner lets the robot notice what somebody does is not told any more, and nothing replaces it. */
+  seen_opt_in: new Topic("seen/opt_in"),
   /** No longer sent: skills do not ask before they act this way any more, and nothing replaces it. */
   skills_ask: new Topic("skills/ask"),
   /** No longer sent: read tasks/status for the tasks under way; think_slow tells its own steps to on_step. */

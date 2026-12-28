@@ -1,6 +1,7 @@
-//! `pai-seen`: what the lamp sees for its proactive skills (posture, eat
-//! and drink), from the cloud perception service, on the owner's opt-in
-//! (#6543, docs/seen.md).
+//! What the lamp sees for its proactive skills (posture, eat and drink),
+//! from the cloud perception service, on the owner's opt-in (#6543,
+//! docs/seen.md): a part of `pai-eyes`, which runs [`serve`] on a thread of
+//! its own.
 //!
 //! Phase 1 is the lamp's side without the server. Phase 2 sends activity's
 //! frames, in bursts, behind the gate, and puts what
@@ -11,8 +12,9 @@
 //! - [`opt_in`]: the owner's opt-in, off unless a kept yes says otherwise,
 //!   taken from `consent/state` and asked at every step, never written, and
 //!   off again after a forget.
-//! - [`opt_in_topic`]: the opt-in said on `seen/opt_in`, once a second and
-//!   at once when it changes; the eyes count visits only while it says yes.
+//! - [`serve`]: the loop itself, begun by `pai-eyes`.
+//! - [`standing`]: whether the opt-in stands, for the part of the eyes that
+//!   counts visits.
 //! - [`frames`]: the camera's end as this part takes it, by these rules:
 //!   one request at a time, copy before anything else, the frame's privacy
 //!   lineage kept and checked, and everything dropped on a privacy close.
@@ -63,14 +65,15 @@ pub mod hold;
 pub mod image_topic;
 pub mod keep;
 pub mod opt_in;
-pub mod opt_in_topic;
 pub mod outlet;
 pub mod pose;
 pub mod said_back;
 pub mod scale;
 #[cfg(test)]
 pub(crate) mod scene;
+pub mod serve;
 pub mod sitting;
+pub mod standing;
 pub mod watch;
 pub mod wire;
 

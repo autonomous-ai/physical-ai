@@ -391,7 +391,7 @@ pub fn ended_on_other_face(notes: &[Note]) -> bool {
     notes.contains(&Note::Ended(End::OtherFace))
 }
 
-/// `serve`'s wiring of one step (`main.rs`): the pose answers since the
+/// `serve`'s wiring of one step (`serve.rs`): the pose answers since the
 /// last step taken, then the gate's inputs as the gate and the keep read
 /// them. With the switch off (`hold` none), or no hold opening the gate,
 /// they are as they came; held open, the presence rule holds.

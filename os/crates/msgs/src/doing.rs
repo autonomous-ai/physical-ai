@@ -4,8 +4,7 @@
 //! picture, no box, no raw label and nobody's identity. Only this sitting:
 //! the timers begin again on `room/stood_up`, so no history is kept.
 //!
-//! Their producer is `pai-seen` (bus name `lamp_seen`), coming with
-//! #6543's phases 2 and 3; until then nothing publishes them.
+//! Their producer is `pai-seen`, run inside `pai-eyes` (bus name `lamp_seen`).
 use crate::Invalid;
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};

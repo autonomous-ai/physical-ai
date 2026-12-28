@@ -44,7 +44,7 @@ The hard stops: what the lamp must not do now, whatever any model wants. It can 
 | `gate/hold` | kept | `pai-act`, `pai-body`, `pai-bridge`, `pai-gate`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-world` |
 | `gate/may_say` | kept | `pai-act`, `pai-gate`, `pai-mind`, `pai-speak` |
 | `gate/muted` | kept | `lamp-update`, `pai-body`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-controls`, `pai-gate`, `pai-selftest`, `pai-skills`, `pai-world` |
-| `gate/senses` | kept | `lamp-update`, `pai-cloud`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-mind`, `pai-npu`, `pai-same-voice`, `pai-seen`, `pai-skills`, `pai-sound`, `pai-thought`, `pai-world` |
+| `gate/senses` | kept | `lamp-update`, `pai-cloud`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-mind`, `pai-npu`, `pai-same-voice`, `pai-skills`, `pai-sound`, `pai-thought`, `pai-world` |
 
 ## Services and actions
 

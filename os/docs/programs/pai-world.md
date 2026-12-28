@@ -55,13 +55,13 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `hearing/line` | event | `pai-hear`, `pai-mind` |
 | `hearing/turn` | kept | `pai-hear` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
-| `humans/doing` | – | `pai-seen` |
-| `humans/doing_more` | – | `pai-seen` |
+| `humans/doing` | – | `pai-eyes` |
+| `humans/doing_more` | – | `pai-eyes` |
 | `humans/doing_now` | – | `pai-eyes` |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |
 | `humans/gestures` | – | `pai-eyes` |
-| `humans/posture` | – | `pai-seen` |
+| `humans/posture` | – | `pai-eyes` |
 | `light/command` | kept | `pai-bridge`, `pai-light` |
 | `light/drawn` | – | `pai-light` |
 | `light/show` | kept | `pai-light` |

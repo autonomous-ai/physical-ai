@@ -86,6 +86,7 @@ pub(super) const BRAIN_V3_ADDED: &[&str] = &[
 /// `lamp-actions.service` (25 Dec 2026): each setting is its own program's.
 /// So is `lamp-peek.service`, the page of what was heard and said (26 Dec 2026). What it kept moves
 /// with the other stores, so that a return finds it.
+/// So is `lamp-seen.service` (28 Dec 2026): it runs inside `pai-eyes`.
 pub(super) const RETIRED: &[&str] = &[
     "lamp-records.timer",
     "lamp-records.service",
@@ -94,6 +95,7 @@ pub(super) const RETIRED: &[&str] = &[
     "lamp-addons.service",
     "lamp-policy.service",
     "lamp-mood.service",
+    "lamp-seen.service",
     "lamp-actions.service",
     "lamp-peek.service",
 ];

@@ -11,6 +11,9 @@ It is the only program that opens the camera, and only while the gate's
 - **if someone is there** (`room/presence`), sitting down and standing up;
 - **what the person does and how they seem:** reading, on a call, a raised hand,
   tired;
+- **what was seen of eating, drinking and a break,** for the skills and `pai-world`, from
+  the perception service, only on the owner's yes ([seen.md](../seen.md); it was
+  the program `pai-seen`): without the account's connection each copy is dropped;
 - **the newest picture,** for the programs allowed to ask for one.
 
 The design's ring of pictures (`camera/ring`) is not in the code; `camera/glimpse`,
@@ -23,8 +26,9 @@ one picture for one ask, is.
   `pai-world` tells it.
 - It does not say in words what a picture shows. The models that `pai-thought`
   and `pai-mind` ask do.
-- It does not keep what was seen over the days (`pai-seen`), and it does not run
+- It does not keep what was seen over the days, and it does not run
   the chip that its models use (`pai-npu`).
+- No picture passes a closed gate, nor before the lamp has said that it looks.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
 
@@ -32,13 +36,21 @@ one picture for one ask, is.
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `board/heat` | – | `pai-health` |
 | `body/joint_states` | – | `pai-body` |
+| `camera/image` | – | `pai-eyes` |
+| `expression/state` | kept | `pai-expression` |
 | `gate/senses` | kept | `pai-gate` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
+| `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/hands/wanted` | – | `pai-control` |
+| `memory/forgot` | – | `pai-memory` |
 | `mic2/audio` | – | `pai-sound` |
-| `seen/opt_in` | – | `pai-seen` |
+| `room/activity` | – | `pai-eyes` |
+| `room/presence` | – | `pai-eyes` |
+| `room/stood_up` | – | `pai-eyes` |
 | `update/status` | – | `lamp-update` |
+| `voice/now` | – | `pai-speak` |
 | `voice/state` | – | `pai-speak` |
 | `world/state` | kept | `pai-world` |
 
@@ -48,19 +60,23 @@ From the hardware: the camera.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `camera/image` | – | `pai-bridge`, `pai-control`, `pai-npu`, `pai-seen` |
+| `camera/image` | – | `pai-bridge`, `pai-control`, `pai-eyes`, `pai-npu` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `eyes/light` | – | `pai-world` |
 | `eyes/near` | – | – |
 | `humans/bodies/tracked` | – | `pai-eyes`, `pai-world` |
+| `humans/doing` | – | `pai-world` |
+| `humans/doing_more` | – | `pai-world` |
 | `humans/doing_now` | – | `pai-world` |
-| `humans/faces/tracked` | – | `pai-light`, `pai-seen`, `pai-selftest`, `pai-skills`, `pai-world` |
+| `humans/doing_seen` | – | – |
+| `humans/faces/tracked` | – | `pai-eyes`, `pai-light`, `pai-selftest`, `pai-skills`, `pai-world` |
 | `humans/familiar` | – | `pai-world` |
 | `humans/gestures` | – | `pai-world` |
 | `humans/hands/tracked` | – | – |
-| `room/activity` | – | `pai-seen`, `pai-world` |
-| `room/presence` | – | `pai-seen`, `pai-skills`, `pai-world` |
-| `room/stood_up` | – | `pai-seen`, `pai-world` |
+| `humans/posture` | – | `pai-world` |
+| `room/activity` | – | `pai-eyes`, `pai-world` |
+| `room/presence` | – | `pai-eyes`, `pai-skills`, `pai-world` |
+| `room/stood_up` | – | `pai-eyes`, `pai-world` |
 
 ## Services and actions
 
