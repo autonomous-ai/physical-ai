@@ -29278,10 +29278,11 @@ async fn a_begun_talk_is_asked_anew_once_its_voice_a_pause_or_a_job_is_otherwise
     let resting = |for_s: u64| {
         let until_us = crate::clock::now_us() + for_s * 1_000_000;
         json!({"skills": [{"skill": "sip-of-water", "does": "Offers a sip.", "turned": "on",
-            "rest": {"until_us": until_us, "reason": {"done": "just_drank"}}}]})
+            "rest": {"until_us": until_us, "reason": {"done": "just_drank"}}},
+            {"skill": "guard-mode", "does": "Watches over the desk.", "turned": "on", "watch": {"since_us": 1}}]})
     };
     type Change = fn(&Told, &Handed);
-    let cases: [(&str, Change, usize); 7] = [
+    let cases: [(&str, Change, usize); 9] = [
         ("nothing", |_, _| (), 1),
         (
             "it is louder",
@@ -29303,6 +29304,21 @@ async fn a_begun_talk_is_asked_anew_once_its_voice_a_pause_or_a_job_is_otherwise
             |told, _| {
                 told.skills.lock().unwrap()["skills"][0]["rest"]["until_us"] = json!(1);
             },
+            2,
+        ),
+        (
+            "nobody says how the watch stands",
+            |told, _| {
+                told.skills.lock().unwrap()["skills"][1]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("watch");
+            },
+            1,
+        ),
+        (
+            "the watch is over",
+            |told, _| told.skills.lock().unwrap()["skills"][1]["watch"] = json!({}),
             2,
         ),
         (
@@ -29364,11 +29380,15 @@ async fn a_begun_talk_is_asked_anew_once_its_voice_a_pause_or_a_job_is_otherwise
         for fact in [
             "60 of 100",
             "just drank",
+            "You are keeping watch over the desk, since",
             "the light you asked for",
             "hasn't said yet",
         ] {
             assert!(system.contains(fact), "{fact}: {system}");
         }
+        // What is new with every line stands behind what isn't.
+        let at = |fact: &str| system.find(fact).unwrap();
+        assert!(at("You are keeping watch over the desk") > at("just drank"));
         change(&told, &handed);
         hear(&mind, line).await;
         assert_eq!(model.asked().len(), asks, "{what}");
@@ -35821,4 +35841,36 @@ async fn why_a_skill_spoke_keeps_no_words_of_need_and_none_forgotten() {
         );
         assert_eq!(told.contains("they have been crying"), told_why, "{case}");
     }
+}
+
+/// Whether it keeps watch is told always, on or off, where a skill can; from one that doesn't say, nothing is.
+#[test]
+fn whether_it_keeps_watch_is_always_told() {
+    let told = |watch: Value| {
+        let mut skill =
+            json!({"skill": "guard-mode", "does": "Watches over the desk.", "turned": "on"});
+        if !watch.is_null() {
+            skill["watch"] = watch;
+        }
+        acts::watch_note(
+            acts::Listed::of(&json!({ "skills": [skill] }))
+                .watch
+                .as_ref(),
+            100_000_000,
+        )
+    };
+    assert_eq!(told(json!(null)), "");
+    // Word for word as it was counted (`settings-said/keeps.py`, `both`).
+    let beside = " That is keep_watch, for while they are away. watching_desk is something else: whether you look at them by \
+                  yourself while they are here.";
+    assert_eq!(
+        told(json!({})),
+        format!("\n\nYou aren't keeping watch over the desk.{beside}")
+    );
+    assert_eq!(
+        told(json!({"since_us": 60_000_000})),
+        format!("\n\nYou are keeping watch over the desk, since 40 s ago.{beside}")
+    );
+    let paused = told(json!({"since_us": 60_000_000, "paused": true}));
+    assert!(paused.contains("since 40 s ago. It is paused"), "{paused}");
 }

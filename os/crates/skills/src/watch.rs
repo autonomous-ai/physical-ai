@@ -1165,6 +1165,15 @@ impl Watches {
             .is_some_and(|entry| entry.watch.is_on())
     }
 
+    /// Whether the skill keeps watch now, for `skills/brief`; none for a skill that is no watch.
+    pub fn now(&self, skill: &str) -> Option<pai_msgs::SkillWatch> {
+        let on = self.each.get(skill)?.watch.on.as_ref();
+        Some(pai_msgs::SkillWatch {
+            since_us: on.map(|on| on.since_us),
+            paused: on.is_some_and(|on| on.paused),
+        })
+    }
+
     /// Ending a watch discards any unfinished visit. Re-enabling the skill
     /// only permits another spoken request, it never starts another watch.
     pub fn stop_disabled(&mut self, disabled: impl Fn(&str) -> bool) -> Outs {
@@ -2129,6 +2138,9 @@ mod tests {
         assert!(watches.replace(std::slice::from_ref(&skill)).is_empty());
         assert!(!watches.any_on());
         assert_eq!(watches.owner("keep_watch"), Some("guard-mode"));
+        // Said of it from the start, and of no other skill.
+        assert_eq!(watches.now("guard-mode"), Some(Default::default()));
+        assert_eq!(watches.now("dance"), None);
         assert!(
             watches
                 .tool("dance", &on, true, SECOND, None, true)
@@ -2154,12 +2166,15 @@ mod tests {
         // Loaded again as it was: still on, nothing done.
         assert!(watches.replace(std::slice::from_ref(&skill)).is_empty());
         assert!(watches.is_on("guard-mode"));
+        let now = watches.now("guard-mode").unwrap();
+        assert_eq!((now.since_us, now.paused), (Some(2 * SECOND), false));
         // Its [watch] changed: off, the mark given back.
         let mut changed = skill.clone();
         changed.watch.as_mut().unwrap().every_us = 20 * MINUTE;
         let outs = watches.replace(std::slice::from_ref(&changed));
         assert_eq!(outs[0], ("guard-mode".to_owned(), Out::Unmark));
         assert!(!watches.is_on("guard-mode"));
+        assert_eq!(watches.now("guard-mode").unwrap().since_us, None);
         // On again, then the skill removed: off, and its tool no one's.
         watches.observe("voice/heard", heard, 3 * SECOND, None);
         watches

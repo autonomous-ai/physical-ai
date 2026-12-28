@@ -907,6 +907,17 @@ pub struct SkillRest {
     pub reason: SkillRestReason,
 }
 
+/// Whether a skill keeps watch now. It ends by itself too, so nobody can tell from what was asked.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillWatch {
+    /// Since when, on the lamp's monotonic clock, in microseconds. Absent while it keeps none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
+    /// The person's own light is over its mark: it counts nobody until it is asked for again aloud.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub paused: bool,
+}
+
 /// Why the next suggestion is held back.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -990,6 +1001,9 @@ pub struct SkillListed {
     /// Current pause, more precise than the switch alone. No pause on older lists is reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rest: Option<SkillRest>,
+    /// The watch it keeps over the desk for somebody who is away: whether it keeps one now. Absent for a skill that keeps none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch: Option<SkillWatch>,
     /// Its kinds by name, for `skills/run` `args.on`: those that aren't off.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,

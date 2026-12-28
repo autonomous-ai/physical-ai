@@ -45,6 +45,7 @@ struct Read {
     by_itself: Vec<(String, String)>,
     /// None where the list of skills didn't come in time.
     skill_states: Option<Vec<acts::SkillState>>,
+    watch: Option<pai_msgs::SkillWatch>,
     pause_clock: Option<acts::PauseClock>,
     running: Vec<pai_msgs::AppsTools>,
     /// The running apps' own phrases, and the installed ones' help ([`crate::app_phrases`]).
@@ -282,6 +283,14 @@ struct Around {
     jobs: Vec<String>,
     /// The skills that are off or paused; none where nobody knows, as the list didn't come in time.
     paused: Option<Vec<crate::acts::SkillState>>,
+    /// Whether it keeps watch over the desk.
+    watch: Option<pai_msgs::SkillWatch>,
+}
+
+/// Whether the watch began, was paused or ended in between. Where either isn't known, as the list of skills didn't come in time, that is
+/// no news of it.
+fn turned(then: &Option<pai_msgs::SkillWatch>, now: &Option<pai_msgs::SkillWatch>) -> bool {
+    (then.as_ref().zip(now.as_ref())).is_some_and(|(then, now)| then != now)
 }
 
 impl Around {
@@ -299,6 +308,7 @@ impl Around {
             Some("a_job")
         } else if (now.paused.as_deref())
             .is_some_and(|now| now != self.paused.as_deref().unwrap_or_default())
+            || turned(&self.watch, &now.watch)
         {
             // Not known by now, it's no news: with any skill off, a good answer was thrown away as if somebody had turned it on.
             Some("a_skill")
@@ -407,7 +417,7 @@ impl Mind {
         let now = self.senses.speech_settings();
         // Which skills are paused may have to be asked for, and nobody waits here: it is held against once the answer is
         // taken up.
-        let around = self.around(&line, self.senses.world().as_ref(), now, None);
+        let around = self.around(&line, self.senses.world().as_ref(), now, (None, None));
         if let Ok(mut begun) = self.begun.lock() {
             if let Some(at) = begun.iter().position(|begun| begun.line.line == line.line) {
                 // More was said since it was begun at a pause: that one answers half a line.
@@ -439,7 +449,10 @@ impl Mind {
         line: &Line,
         world: Option<&Value>,
         speech: String,
-        skills: Option<&[crate::acts::SkillState]>,
+        (skills, watch): (
+            Option<&[crate::acts::SkillState]>,
+            Option<&pai_msgs::SkillWatch>,
+        ),
     ) -> Around {
         let shown = world.and_then(work::of).unwrap_or_default();
         let unanswered = self.tasks.iter().flat_map(|tasks| tasks.unanswered());
@@ -452,6 +465,7 @@ impl Mind {
         Around {
             jobs,
             paused: skills.map(|skills| crate::acts::paused(skills, clock::now_us())),
+            watch: watch.cloned(),
             forgot_us: self.senses.forgot_us(),
             calls: self.held.calls(),
             whose: whose(line, world),
@@ -478,7 +492,7 @@ impl Mind {
                 &line,
                 read.world.as_ref(),
                 read.speech.clone(),
-                read.skill_states.as_deref(),
+                (read.skill_states.as_deref(), read.watch.as_ref()),
             )
         };
         let left = self.look_at_left(&line, read.world.as_ref(), stands.as_ref());
@@ -624,7 +638,10 @@ impl Mind {
                 line,
                 world.as_ref(),
                 self.senses.speech_settings(),
-                skills.known.then_some(skills.states.as_slice()),
+                (
+                    skills.known.then_some(skills.states.as_slice()),
+                    skills.watch.as_ref(),
+                ),
             );
             (begun.around).told_otherwise(&now)
         };
@@ -781,6 +798,7 @@ impl Mind {
             turnable: listed.turnable,
             by_itself,
             skill_states: listed.known.then_some(listed.states),
+            watch: listed.watch,
             pause_clock,
             own: own.0,
             learned: learned.0,
@@ -1203,6 +1221,8 @@ impl Mind {
                 system.push('\n');
                 system.push_str(&read.speech);
             }
+            // Behind that long list, which stays the same from line to line, while since when it watches is new with each.
+            system.push_str(&acts::watch_note(read.watch.as_ref(), now_us));
         }
         let open = world.and_then(sign_in::of);
         if let Some(told) = open.and_then(|open| sign_in::told(&open, clock::now_us())) {
@@ -1464,6 +1484,7 @@ mod begun_again {
             room: Room::of(None, Vec::new(), String::new()),
             jobs: Vec::new(),
             paused: Some(Vec::new()),
+            watch: None,
         };
         for (now, then, why) in [
             ("where are my keys?", around(0, 0), None),
