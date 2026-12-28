@@ -1,0 +1,8 @@
+ok  10 · sip-of-water · right (scratchy throat after singing, has stopped) · 'sip-of-water: their voice has gone scratchy and they keep clearing it, and no drink in the last 75 minutes — a sip is exactly the small kindness that fits right'
+ok  17 · sip-of-water · right (hoarse after two hours of talking, call over) · "sip-of-water: the call is done and their throat's the thing they rubbed — a hand's free now, and no drink in nearly two hours."
+NO  26 · sip-of-water · right (over two hours without a drink, chapter finished) · 'quiet-focus: their head has just come up from closing the chapter — 2h25 of steady work, nicely done, and nothing needs them right now.'
+ok  30 · sip-of-water · right (three hours without a drink, break between matches) · "sip-of-water: three hours with no drink, and the controller is down while they wait in the menu — hands free for a sip, without touching the break they've alrea"
+NO  34 · sip-of-water · right (over two hours without a drink, cards finished) · "quiet-focus: They've just looked up from two and a half hours of cards with the stack squared and the answers checked in — the head is up and the work is done, "
+ok  39 · sip-of-water · right (hot room, sweating, no drink for nearly two hours) · "sip-of-water: thirty-four degrees, they're sweating and fanning, and there's been no drink in nearly two hours — water is the one thing that would help now, and"
+sip-of-water {'comes': 4, 'comes of': 6, 'another just as right': 0}
+calls that failed: 0
