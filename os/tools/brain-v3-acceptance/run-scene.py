@@ -293,9 +293,10 @@ SCENES = {
                          run=("--brain", "--thought-script", THOUGHT_TALK)),
     # A sudden sound reaches the stream (contract 0.106).
     "thought-knock": dict(file="thought-knock.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_KNOCK)),
-    "thought-tools": dict(file="thought-tools.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_TOOLS)),
+    # With `--settings` it has the yes to what its eyes see people do: else nobody tells it that he yawns.
+    "thought-tools": dict(file="thought-tools.scene", at="10:00", speed=1, run=("--brain", "--settings", "--thought-script", THOUGHT_TOOLS)),
     "thought-look-stays": dict(file="thought-look-stays.scene", at="10:00", speed=1,
-                               run=("--brain", "--thought-script", THOUGHT_LOOK_STAYS)),
+                               run=("--brain", "--settings", "--thought-script", THOUGHT_LOOK_STAYS)),
     "thought-lets-go": dict(file="thought-lets-go.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_LETS_GO)),
     "thought-finds-thing": dict(file="thought-finds-thing.scene", at="10:00", speed=1,
                                 run=("--brain", "--thought-script", THOUGHT_FINDS_THING)),
