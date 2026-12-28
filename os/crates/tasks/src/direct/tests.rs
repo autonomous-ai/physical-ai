@@ -2609,10 +2609,13 @@ fn an_opencode_run_quiet_past_the_base_limit_is_not_stuck() {
     let session = |engine| Direct::new(Box::new(Fake::of(engine)), Arc::new(AtomicBool::new(true)));
     let opencode = session(Engine::Opencode);
     assert_eq!(opencode.quiet_of(&progress), STUCK_AFTER * TOOL_QUIET_TIMES);
-    assert!(!opencode.is_stuck(Some(&progress)));
-    assert!(session(Engine::Codex).is_stuck(Some(&progress)));
+    // No run named "run-1" is followed, so no person's question counts:
+    // only the quiet time decides.
+    let stuck = |d: &Direct, p: &Progress| d.is_stuck("run-1", Some(p), SystemTime::now());
+    assert!(!stuck(&opencode, &progress));
+    assert!(stuck(&session(Engine::Codex), &progress));
     progress.updated_at = SystemTime::now() - STUCK_AFTER * TOOL_QUIET_TIMES;
-    assert!(opencode.is_stuck(Some(&progress)));
+    assert!(stuck(&opencode, &progress));
 }
 
 /// `PAI_TASKS_DIRECT_STUCK_S`: whole seconds, 10 or more; else the default.
