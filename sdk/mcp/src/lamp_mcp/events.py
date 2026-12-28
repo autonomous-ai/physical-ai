@@ -18,12 +18,24 @@ STATES = {
     "presence": ("room/presence", "world/state"),
     "light": ("light/state", "light/drawn"),
     "mood": ("mood/state",),
-    "robot": ("voice/state", "robot/pause", "privacy/state", "voice/mute"),
+    "robot": ("voice/state", "robot/pause", "privacy/state", "voice/mute", "voice/privacy"),
     "air": ("air/state",),
     "device": ("board/state", "board/heat"),
     "volume": ("speaker/volume",),
     "body": ("body/limits", "body/joint_states"),
+    "health": ("robot/health",),
+    "software": ("update/status",),
+    "privacy": ("consent/state", "seen/opt_in", "reports/state"),
+    "agents": ("tasks/engines",),
 }
+# What a reading gives of a topic that says more than its facts: world/state's counts, and of
+# voice/privacy's lease, renewed every 10 ms, the switch and the permission, so a renewal is no change.
+FACTS = {
+    "world/state": ("people_in_view", "facing_lamp"),
+    "voice/privacy": ("permitted", "physical_muted", "no_slide"),
+}
+# The bridge's own build, as its serverInfo's metadata says it (sdk/bridge/src/version.rs, as GET /version).
+BRIDGE = ("bridge_version", "bridge_commit", "library", "library_version")
 EVENTS = {
     "controls/touch": "touch",
     "controls/pet": "touch",
@@ -63,6 +75,17 @@ NO_EVENT = {
 }
 
 
+def facts(topic, value):
+    kept = FACTS.get(topic)
+    if kept is None or not isinstance(value, dict):
+        return value
+    return {k: value[k] for k in kept if k in value}
+
+
+def listed(names):
+    return ", ".join(names[:-1]) + " or " + names[-1] if len(names) > 1 else "".join(names)
+
+
 def resource_name(uri):
     if uri == "lamp://state/lamp":
         return "robot://state/robot"
@@ -90,15 +113,27 @@ class Stream:
     def visible(self, topic):
         return self.private or not is_private_topic(topic)
 
+    def groups(self):
+        """The state groups this session reads: one whose topics are all private needs --allow-private."""
+        return [name for name, topics in STATES.items() if any(map(self.visible, topics))]
+
+    def bridge(self):
+        metadata = self.lamp.server_info.get("metadata")
+        said = {k: metadata[k] for k in BRIDGE if k in metadata} if isinstance(metadata, dict) else {}
+        return said or None
+
     def read(self, which):
         result = {}
         available = {row["topic"] for row in self.lamp.topics()}
-        for name in dict.fromkeys(which or STATES):
+        shown = self.groups()
+        for name in dict.fromkeys(which or shown):
             key = name
             if name == "lamp":
                 name = "robot"
             if name not in STATES:
                 raise ToolError(f"unknown state {name}")
+            if name not in shown:
+                raise ToolError(f"state {key} requires --allow-private")
             parts = {}
             for topic in STATES[name]:
                 if not self.visible(topic):
@@ -107,14 +142,14 @@ class Stream:
                     value = self.lamp.latest(topic, timeout=0.35) if topic in available else None
                 except UnknownTopic:
                     value = None
-                if topic == "world/state" and isinstance(value, dict):
-                    value = {k: value[k] for k in ("people_in_view", "facing_lamp") if k in value}
-                parts[topic] = _without_media(value)
+                parts[topic] = facts(topic, _without_media(value))
             if name == "light":
                 # One light, as before: what the ring draws (light/drawn), else its base setting
                 # (light/state); both carry on, colour and level.
                 drawn = parts.get("light/drawn")
                 result[key] = drawn if drawn is not None else parts.get("light/state")
+            elif name == "software":
+                result[key] = {**parts, "bridge": self.bridge()}
             else:
                 result[key] = next(iter(parts.values())) if len(STATES[name]) == 1 else parts
         return result
@@ -133,7 +168,7 @@ class Stream:
     def receive(self, topic, data):
         if not isinstance(data, dict):
             return
-        data = _without_media(data)
+        data = facts(topic, _without_media(data))
         if topic == "think/slow/events":
             key = (data.get("store"), data.get("task_id"))
             if not all(isinstance(k, str) for k in key):
@@ -240,9 +275,8 @@ class Stream:
 
 
 def register(server, stream):
-    @server.tool()
+    @server.tool(description=f"Read {listed(stream.groups())}. Missing readings are null.")
     async def robot_state(which: list[str] | None = None) -> dict:
-        """Read presence, light, mood, robot, air, device, volume or body. Missing readings are null."""
         return await asyncio.to_thread(stream.read, which)
 
     @server.tool()
@@ -277,7 +311,7 @@ def register(server, stream):
 
         return state
 
-    for name in STATES:
+    for name in stream.groups():
         server.resource(f"robot://state/{name}", name=name, mime_type="application/json")(reader(name))
 
     @server.resource("robot://events", mime_type="application/json")
@@ -300,7 +334,7 @@ def register(server, stream):
     uris = {
         "robot://events",
         "robot://events/recent",
-        *(f"robot://state/{name}" for name in STATES),
+        *(f"robot://state/{name}" for name in stream.groups()),
     }
 
     @low.subscribe_resource()

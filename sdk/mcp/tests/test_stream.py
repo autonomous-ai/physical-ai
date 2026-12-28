@@ -255,3 +255,110 @@ async def test_a_turn_away_is_no_leaving_and_a_leaving_waits_twenty_seconds(brid
                 bridge.emit("room/presence", {"someone": False, "nobody_s": nobody_s}, keep=True)
             result = json.loads((await call(client, "events", wait_s=2)).text)
             assert [e["ev"] for e in result["events"]] == ["person.left"]
+
+
+# Made up from the types in crates/msgs (Health, UpdateStatus, ConsentState, SeenOptIn, ReportsState, TaskEngines).
+HEALTH = {
+    "level": "warn",
+    "message": "body: yaw is hot",
+    "items": [{"name": "body", "level": "warn", "message": "yaw is hot", "age_ms": 800}],
+    "missing": [],
+}
+UPDATE = {
+    "running": {"sequence": 21240, "commit": "5b0fcfe07b"},
+    "now": "idle",
+    "last": {"outcome": "switched", "sequence": 21240, "at_unix_ms": 1766900000000},
+}
+CONSENT = {
+    "face_expressions": {"allowed": True, "by": "app", "at_unix_s": 1766800000},
+    "room_sounds": {"allowed": False, "no": True, "by": "voice"},
+    "seen_activity": {"allowed": False, "gone": True},
+}
+REPORTS = {"share": True, "queued": 1, "by": "app", "held": False, "at_s": 1766800000}
+ENGINES = {
+    "default": "hermes",
+    "engines": [
+        {"engine": "hermes", "ready": True},
+        {"engine": "openclaw", "ready": False, "why": "not_ready", "since_unix_ms": 1766900000000},
+    ],
+}
+VERSIONS = {
+    "bridge_version": "0.1.0",
+    "bridge_commit": "5b0fcfe07b",
+    "library": "physical-ai-sdk",
+    "library_version": "0.1.113rc15",
+}
+
+
+def lease(n, muted):
+    """voice/privacy as the voice renews it every 10 ms (pai_msgs::MicrophonePrivacy)."""
+    return {
+        "stamp": {"clock_id": "boot-1228", "at_us": 1000 + 10_000 * n, "seq": n},
+        "session_id": "0123456789abcdef",
+        "controller_boot": "0123456789abcdef0123456789abcdef",
+        "microphone_generation": 3,
+        "observed_us": 1000 + 10_000 * n,
+        "expires_at_us": 51_000 + 10_000 * n,
+        "permitted": not muted,
+        "physical_muted": muted,
+    }
+
+
+async def test_health_software_privacy_and_agents(bridge):
+    for topic, value in [
+        ("robot/health", HEALTH),
+        ("update/status", UPDATE),
+        ("consent/state", CONSENT),
+        ("seen/opt_in", {"on": False}),
+        ("reports/state", REPORTS),
+        ("tasks/engines", ENGINES),
+        ("voice/privacy", lease(1, muted=True)),
+    ]:
+        bridge.add_topic(topic, kept=value, kind="latest")
+    bridge.metadata.update(VERSIONS, bus_root="/run/pai-bus", features=["topics.lamp_kind"])
+    with pai.connect("127.0.0.1", bridge.port) as lamp:
+        async with session(build(lamp)) as client:
+            state = json.loads((await call(client, "state")).text)
+            assert state["health"] == HEALTH
+            assert state["software"] == {"update/status": UPDATE, "bridge": VERSIONS}
+            # The yeses and the opt-in are private (pai mcp's PRIVATE_TOPICS); whether reports go is not.
+            assert state["privacy"] == {"reports/state": REPORTS}
+            assert "agents" not in state
+            assert state["robot"]["voice/privacy"] == {"permitted": False, "physical_muted": True}
+            assert "--allow-private" in (await client.call_tool("robot_state", {"which": ["agents"]})).content[0].text
+            resources = {str(r.uri) for r in (await client.list_resources()).resources}
+            assert {"robot://state/health", "robot://state/software", "robot://state/privacy"} <= resources
+            assert "robot://state/agents" not in resources
+            tool = next(t for t in (await client.list_tools()).tools if t.name == "robot_state")
+            assert "software" in tool.description and "agents" not in tool.description
+        async with session(build(lamp, private=True)) as client:
+            state = json.loads((await call(client, "state", which=["privacy", "agents"])).text)
+            assert state == {
+                "privacy": {"consent/state": CONSENT, "seen/opt_in": {"on": False}, "reports/state": REPORTS},
+                "agents": ENGINES,
+            }
+            agents = await client.read_resource(AnyUrl("robot://state/agents"))
+            assert json.loads(agents.contents[0].text) == ENGINES
+
+
+async def test_no_bridge_version_is_null(bridge):
+    bridge.add_topic("update/status", kept=UPDATE, kind="latest")
+    with pai.connect("127.0.0.1", bridge.port) as lamp:
+        async with session(build(lamp)) as client:
+            state = json.loads((await call(client, "state", which=["software"])).text)
+            assert state == {"software": {"update/status": UPDATE, "bridge": None}}
+
+
+async def test_a_privacy_lease_renewed_is_no_change_and_the_switch_is(bridge):
+    bridge.add_topic("voice/privacy", kept=lease(1, muted=False), kind="latest")
+    with pai.connect("127.0.0.1", bridge.port) as lamp:
+        async with session(build(lamp)) as client:
+            await call(client, "events")
+            await subscribed(bridge, "voice/privacy")
+            for n in range(2, 6):
+                bridge.emit("voice/privacy", lease(n, muted=False), keep=True)
+            bridge.emit("voice/privacy", lease(6, muted=True), keep=True)
+            result = json.loads((await call(client, "events", wait_s=2)).text)
+            assert [(row["ev"], row["data"]) for row in result["events"]] == [
+                ("robot.changed", {"permitted": False, "physical_muted": True})
+            ]
