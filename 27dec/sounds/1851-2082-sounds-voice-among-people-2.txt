@@ -1,0 +1,47 @@
+it spoke 37 times: an answer 21, by itself 16
+
+## 1. It began while somebody spoke
+
+| what it said | began into somebody's words | of these they went on for 1 s and more | bar 1 in 20 |
+|---|---:|---:|---|
+| an answer | 4 of 21 | 1 | held |
+| by itself | 4 of 16 | 1 | MISSED |
+whose words, where they went on: another voice, the ears knew 2
+  16:33:45  an answer, 33.2 s more  17af3.33bcde-4812-s1  into 3acf8-line-709
+  16:34:13  by itself, 4.9 s more  17af3.33bcde-4817-s1  into 3acf8-line-709
+  15:14:03  an answer, 0.3 s more  b17af3.33bcde-451-s1  into 13acf8-line-61
+  16:31:56  an answer, 0.3 s more  17af3.33bcde-4737-s1  into 3acf8-line-702
+  16:53:59  by itself, 0.2 s more  17af3.33bcde-6141-s1  into 3acf8-line-810
+  16:39:34  by itself, 0.2 s more  17af3.33bcde-5056-s1  into 3acf8-line-727
+  16:06:15  by itself, 0.1 s more  17af3.33bcde-3482-s1  into 3acf8-line-550
+  15:31:38  an answer, 0.1 s more  17af3.33bcde-1678-s1  into 3acf8-line-238
+
+## 2. It broke off
+
+| ended by | how often | the line that did it |
+|---|---:|---|
+| user_interrupted | 1 | no words in it 1 |
+nobody meant it: 1 of 37, bar 1 in 20: held
+  15:13:56  an answer, after 1.4 s: no words in it  b17af3.33bcde-446-s1
+
+## 3. It said a thing twice, within two minutes
+
+the first said whole: 0, bar none: held. The first broken off, and said anew: 0. Each the answer to a line of its own, so no fault: 1. Without its words in the record: 0
+
+## 4. The room drowned it
+
+29 times both are known. Louder than the room right before: the middle 28 dB, one in ten under 21 dB
+by 6 dB and more: 29 of 29, bar 19 of 20: held
+  16:06:15  +20 dB  by itself, 7.8 s
+  17:43:56  +21 dB  by itself, 4.9 s
+  16:33:45  +21 dB  an answer, 1.9 s
+  16:43:33  +23 dB  an answer, 4.3 s
+  16:31:56  +23 dB  an answer, 14.0 s
+  16:34:13  +26 dB  by itself, 3.5 s
+  16:09:19  +27 dB  by itself, 5.1 s
+  16:09:29  +27 dB  an answer, 7.4 s
+its volume, by how often it was told: 60 4
+
+## 5. Holes in its sound
+
+a tenth of a second and more: 10, 10 of them as somebody spoke, for which it stands still. The others lie in 0 of 37, bar 1 in 50: held
