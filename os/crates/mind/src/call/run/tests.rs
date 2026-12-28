@@ -1241,6 +1241,29 @@ async fn a_line_is_answered_once_by_its_second_reading_on_the_line_itself() {
     }
 }
 
+/// The first reader misread the call, and the model took those words for a person's. The better ones open with the lamp's
+/// name: the line is the lamp's by them, and they are what is answered, once (the lamp, 28 Dec 10:47).
+#[tokio::test]
+async fn a_misread_call_is_answered_by_its_better_words() {
+    let talker = Scripted::new(vec![Turn::says(&["Ten."]); 3]);
+    let model = Scripted::new(vec![Turn::says(&["person"])]);
+    let mut lamp = Lamp::with_talker("misread", Some(model), Some(talker.clone()));
+    let answering = lamp.answering();
+    lamp.room();
+    lamp.reads("l-1", Some("Amen. What time is it?"), Some("coming"));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let better = "Hey, Lamp. What time is it?";
+    lamp.read_until_had("l-1", Some(better), "better").await;
+    let by = Instant::now() + Duration::from_secs(10);
+    while talker.asked().last().is_none_or(|ask| ask.words != better) {
+        assert!(Instant::now() < by, "the better words are never answered");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(lamp.mind.as_ref().unwrap().readings_waiting(), (0, 0));
+    lamp.stop.store(true, Ordering::Relaxed);
+    answering.join().unwrap().unwrap();
+}
+
 /// Answers each of the two questions at a pause by its own script, whichever is asked first.
 struct AtAPause {
     to_whom: Arc<Scripted>,
