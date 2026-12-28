@@ -1,0 +1,29 @@
+| | how | heard after its time, s | after what it waited for, s | sound before the first word, s | told whole | |
+|---:|---|---:|---:|---:|---:|---|
+| 1 | alone | 0.33 |  | 0.80 | 1 |  |
+| 2 | alone | 0.18 |  | 0.80 | 1 |  |
+| 3 | alone | 0.15 |  | 0.80 | 0 | ended: not in the record |
+| 4 | alone | 1.53 |  | 0.80 | 1 |  |
+| 5 | alone | 0.16 |  | 0.80 | 1 |  |
+| 6 | alone | 0.11 |  | 0.80 | 1 |  |
+| 7 | alone | 0.17 |  | 0.80 | 1 |  |
+| 8 | alone | 4.01 |  | 0.80 | 1 |  |
+| 9 | alone | 0.15 |  | 0.80 | 1 |  |
+| 10 | alone | 0.19 |  | 0.80 | 1 |  |
+| 11 | while it spoke | 5.77 | 0.02 | 0.80 | 1 |  |
+| 12 | alone | 2.97 |  | 0.80 | 1 |  |
+| 13 | alone | 3.71 |  | 0.80 | 1 |  |
+| 14 | while it spoke |  |  |  | 0 | not timed: no telling of its own · ended: not in the record |
+| 15 | alone | 0.16 |  | 0.80 | 1 |  |
+| 16 | behind another | 2.24 | 1.47 | 0.80 | 1 |  |
+
+| | timers | not timed | in time | the middle, s | the longest, s | the bar |
+|---|---:|---:|---:|---:|---:|---|
+| alone | 13 | 0 | 8 | 0.18 | 4.01 | missed |
+| behind another | 1 | 0 | 0 | 1.47 | 1.47 | not shown, fewer than 10 |
+| while it spoke | 2 | 1 |  | 0.02 | 0.02 | none |
+
+| all 16 | | the bar |
+|---|---:|---|
+| something sounds before the words | 15 | missed |
+| told whole, once | 14 | missed |
