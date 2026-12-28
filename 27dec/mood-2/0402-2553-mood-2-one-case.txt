@@ -1,0 +1,166 @@
+
+## pause-01-500, 5.2 s long, 01:28:01
+  -3.9  line 1: speaking
+  -3.9  line 1: 0 words
+  -3.2  line 1: pausing
+  -3.1  line 1: resumed
+  -2.6  line 1: 2 words
+  -2.6  line 1: call/verdict; for the lamp: True, name
+  -1.4  line 1: pausing
+  -1.1  line 1: resumed
+  -0.9  line 1: 7 words
+  +0.1  line 1: pausing
+  +0.6  line 1: 12 words
+  +1.0  line 1: 12 words, again better
+  +1.3  line 1: ended
+  +1.3  line 1: 12 words, over, again coming
+  +1.3  line 1: call/verdict, settled; for the lamp: True, name
+  +1.3  line 1: 12 words, over, again better
+  +1.3  line 1: call/verdict, settled; for the lamp: True, name
+  +2.2  line 1: the answer is over: said
+  +2.8  speech for line 1: started, asked 0.6 s before
+
+## pause-02-700, 5.7 s long, 01:29:11
+  -4.4  line 1: speaking
+  -4.4  line 1: 0 words
+  -4.0  line 1: pausing
+  -3.8  line 1: resumed
+  -3.8  line 1: call/verdict; for the lamp: True, name
+  -3.5  line 1: 3 words
+  -2.7  line 1: pausing
+  -2.2  line 1: 5 words, again better
+  -2.2  line 1: 6 words
+  -2.1  line 1: 3 words
+  -1.9  line 1: resumed
+  -1.9  line 1: 7 words
+  -1.1  line 1: 5 words
+  -0.3  line 1: 8 words
+  -0.0  line 1: pausing
+  +0.5  line 1: 13 words
+  +0.5  line 1: 11 words
+  +0.8  line 1: 11 words, again better
+  +1.2  line 1: ended
+  +1.2  line 1: 13 words, over, again coming
+  +1.2  line 1: 11 words, over, again better
+  +1.2  line 1: call/verdict, settled; for the lamp: True, name
+  +1.5  line 1: the answer is over: said
+  +2.1  speech for line 1: started, asked 0.6 s before
+
+## pause-03-900, 6.0 s long, 01:30:21
+  -4.7  line 1: speaking
+  -4.7  line 1: 0 words
+  -4.2  line 1: pausing
+  -4.0  line 1: resumed
+  -4.0  line 1: 2 words
+  -4.0  line 1: call/verdict; for the lamp: True, name
+  -3.0  line 1: pausing
+  -2.8  line 1: 5 words
+  -2.2  line 1: 5 words, again better
+  -2.1  line 1: resumed
+  +0.1  line 1: pausing
+  +0.3  line 1: 11 words
+  +0.7  line 1: ended
+  +0.7  line 1: 11 words, over, again coming
+  +0.8  line 1: call/verdict, settled; for the lamp: True, name
+  +1.6  line 1: 11 words, over, again better
+  +1.6  line 1: call/verdict, settled; for the lamp: True, name
+  +1.9  line 1: the answer is over: said
+  +2.4  speech for line 1: started, asked 0.5 s before
+
+## pause-04-600, 7.2 s long, 01:31:36
+  -6.1  line 1: speaking
+  -6.0  line 1: 0 words
+  -5.3  line 1: pausing
+  -5.2  line 1: resumed
+  -5.2  line 1: 2 words
+  -4.7  line 1: call/verdict; for the lamp: False, None
+  -3.7  line 1: pausing
+  -3.5  line 1: 7 words
+  -3.3  line 1: resumed
+  -3.0  line 1: call/verdict; for the lamp: False, None
+  -1.4  line 1: pausing
+  -1.3  line 1: 12 words
+  -1.2  line 1: resumed
+  +0.1  line 1: pausing
+  +0.2  line 1: 16 words
+  +0.6  line 1: ended
+  +0.6  line 1: 16 words, over
+  +0.6  line 1: call/verdict; for the lamp: False, None
+  +0.7  line 1: call/verdict; for the lamp: True, for_me
+  +0.7  line 1: 16 words, over, again coming
+  +0.7  line 1: call/verdict, settled; for the lamp: True, for_me
+  +1.4  line 2: speaking
+  +1.4  line 2: 0 words
+  +1.7  line 2: pausing
+  +2.3  line 2: ended
+  +2.3  line 2: 0 words, over
+  +2.3  line 2: call/verdict; for the lamp: False, None
+  +2.3  line 2: call/verdict, settled; for the lamp: False, None
+  +2.9  line 1: 16 words, over, again better
+  +2.9  line 1: call/verdict, settled; for the lamp: True, for_me
+  +2.9  line 1: call/verdict; for the lamp: True, for_me
+  +4.2  line 1: the answer is over: said
+  +4.8  speech for line 1: started, asked 0.6 s before
+  +6.5  line 3: speaking
+  +6.5  line 3: 0 words
+  +6.7  line 3: pausing
+  +6.9  line 3: resumed
+  +7.2  line 3: pausing
+  +7.6  line 3: ended
+  +7.8  line 3: 0 words, over
+  +7.8  line 3: call/verdict; for the lamp: False, None
+  +7.8  line 3: call/verdict, settled; for the lamp: False, None
+
+## pause-05-1100, 5.6 s long, 01:32:40
+  -4.5  line 1: speaking
+  -4.5  line 1: 0 words
+  -3.8  line 1: pausing
+  -3.6  line 1: resumed
+  -3.6  line 1: 2 words
+  -3.6  line 1: call/verdict; for the lamp: True, name
+  -2.9  line 1: pausing
+  -2.7  line 1: 4 words
+  -2.2  line 1: 5 words
+  -2.0  line 1: resumed
+  -0.0  line 1: pausing
+  +0.1  line 1: 10 words
+  +0.8  line 1: ended
+  +0.8  line 1: 10 words, over, again coming
+  +0.8  line 1: call/verdict, settled; for the lamp: True, name
+  +1.1  line 1: 9 words, over, again better
+  +1.1  line 1: call/verdict, settled; for the lamp: True, name
+  +1.4  line 1: the answer is over: said
+  +2.7  speech for line 1: started, asked 1.2 s before
+
+## pause-06-800, 5.2 s long, 01:33:49
+  -4.2  line 1: speaking
+  -4.2  line 1: 0 words
+  -3.8  line 1: call/verdict; for the lamp: True, name
+  -3.8  line 1: pausing
+  -3.6  line 1: 2 words
+  -3.4  line 1: resumed
+  -2.5  line 1: pausing
+  -2.5  line 1: resumed
+  -2.3  line 1: 7 words
+  -2.0  line 1: pausing
+  -1.8  line 1: 8 words
+  -1.5  line 1: ended
+  -1.5  line 1: 8 words, over, again coming
+  -1.4  line 1: call/verdict, settled; for the lamp: True, name
+  -1.1  line 2: speaking
+  -1.1  line 2: 0 words
+  -0.5  line 1: 7 words, over, again better
+  -0.5  line 1: call/verdict, settled; for the lamp: True, name
+  -0.0  line 1: the answer is over: said
+  +0.1  line 2: pausing
+  +0.5  line 2: 5 words
+  +0.9  line 2: call/verdict; for the lamp: False, None
+  +1.1  line 2: ended
+  +1.1  line 2: 5 words, over
+  +1.1  line 2: call/verdict; for the lamp: True, for_me
+  +1.1  line 2: call/verdict, settled; for the lamp: True, for_me
+  +1.1  speech for line 1: started, asked 1.1 s before
+  +6.3  speech for line 1: done
+  +6.3  line 1: the answer is over: whole
+  +7.1  line 2: the answer is over: said
+  +7.6  speech for line 2: started, asked 0.5 s before
