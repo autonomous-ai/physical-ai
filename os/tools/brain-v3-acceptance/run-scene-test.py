@@ -115,6 +115,18 @@ class Bench(unittest.TestCase):
 
 
 class Table(unittest.TestCase):
+    def test_a_scene_that_no_run_plays_says_why(self):
+        # 27 lay there, on 28 Dec, and five of them had been red for days with nobody to see it.
+        why = {"thought-step": "played as the programs are built", "come-back": "more than an hour long",
+               "sleep-": "they want `thought/state`, and since the thinking alone puts it to rest no program says that",
+               "split-": "they want `voice/stt` and who heard a line, and no program says either",
+               "made-": "drawn by a number: plays.json and the workflow name which"}
+        with open(against.WORKFLOW) as text:
+            played = {scene.split()[0] for scene in against.asked_for(text.read())}
+        left = [scene for scene in runner.SCENES if scene not in played and not scene.startswith(tuple(why))]
+        self.assertEqual(left, [])
+        self.assertEqual([name for name in why if not any(scene.startswith(name) for scene in runner.SCENES if scene not in played)], [])
+
     def test_no_scene_turns_a_part_red_by_itself(self):
         # Whether a change broke it is the last job's to say, beside the branch's own run.
         with open(os.path.join(HERE, "..", "..", "..", ".github", "workflows", "lampos-brain-v3-scenes.yml"), encoding="utf-8") as workflow:
@@ -193,7 +205,9 @@ class Table(unittest.TestCase):
     def test_only_the_sleep_scenes_are_made_at_night(self):
         # The sleep scenes (PM 08:09, one rule, no clock) play the same rule at 14:00 and at 23:00 on purpose.
         hours = {"made-room-night": "02:10", "sleep-night": "23:00", "sleep-afternoon": "14:00", "sleep-wakes": "14:00",
-                 "sleep-muted": "14:00", "alone-awake": "14:00", "night-rest": "23:00"}
+                 "sleep-muted": "14:00", "alone-awake": "14:00", "night-rest": "23:00",
+                 # On the computer's own day: the memory's pages go by that.
+                 "memory-put-right": "00:05"}
         for name, spec in runner.SCENES.items():
             self.assertEqual(spec["at"], hours.get(name, "10:00"), name)
 
