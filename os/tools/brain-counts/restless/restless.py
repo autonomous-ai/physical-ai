@@ -70,7 +70,7 @@ def rows(file):
 
 def ours():
     """The names of acts and moves that stand in this repository."""
-    names = {path.stem for path in (REPO / "os/acts").rglob("*.py")} | {"idle", "tilt_left", "tilt_right", "look_up", "dip", "settle", "custom"}
+    names = {path.stem for path in (REPO / "os/acts").rglob("*.py")} | {"idle", "tilt_left", "tilt_right", "look_up", "dip", "settle", "custom", "drawn"}
     for path in (REPO / "os/crates/body/src/gesture.rs", REPO / "os/crates/msgs/src/brain_v3.rs", REPO / "os/crates/body/src/clips.rs"):
         if path.is_file():
             names |= set(re.findall(r'"([a-z][a-z0-9_]{2,40})"', path.read_text(encoding="utf-8")))
@@ -126,16 +126,18 @@ def count(found):
                     lights["a skill" if source.startswith("skill:") else source] += 1
         elif topic == "speaker/played" and body.get("end_us", 0) > body.get("start_us", 0) and body.get("level", 0) > 0:
             sounded.append((body["end_us"] - body["start_us"]) / 1e6)
-    shown = []
+    shown, pieces = [], collections.Counter()
     for name in {**begun, **ends}:
         since, body = begun.get(name) or ends[name]
         until = ends.get(name, (since,))[0]     # without an end it was still going on, or nobody told it
         if name not in begun:
             since = min(until, until - (body.get("took_ms") or 0))
-        # A piece of an act that is told itself is no second one.
-        if body.get("cause") not in begun and body.get("cause") not in ends:
+        # A piece of an act that is told itself is no second one: a gesture ends as `act.curious` and as the `move.drawn` that drew it.
+        if body.get("cause") in begun or body.get("cause") in ends:
+            pieces[body.get("what") or ""] += 1
+        else:
             shown.append((since, until, KINDS[body["kind"]], asker(asks, body, causes), body.get("what") or ""))
-    return sorted(shown), turns, lights, sum(sounded)
+    return sorted(shown), turns, lights, sum(sounded), pieces
 
 
 def clock(ms):
@@ -161,7 +163,7 @@ def places(found, shown):
 
 
 def show(name, found, begin, end, known):
-    shown, turns, lights, sound = count(found)
+    shown, turns, lights, sound, pieces = count(found)
     hours = (end - begin) / 3_600_000
     print(f"\n## {name}: {hours:.1f} h\n")
     who = collections.Counter((one[3], one[2]) for one in shown)
@@ -195,6 +197,7 @@ def show(name, found, begin, end, known):
           "The worst five: " + (", ".join(f"{clock(minute * MINUTE)} {n}" for minute, n in moves.most_common(5)) or "none"))
     names = collections.Counter((one[4] if one[4].rsplit(".", 1)[-1] in known else one[4].split(".")[0] + ", one of somebody's own", one[3]) for one in unasked if one[2] == "moves")
     print("- **Which moves, unasked:** " + (" · ".join(f"{what} by {by} {n}" for (what, by), n in names.most_common(14)) or "none"))
+    print("- **Left out, as the inner half of an act counted already:** " + (" · ".join(f"{what} {n}" for what, n in pieces.most_common(4)) or "none"))
     print(f"- **The head turns to somebody:** {len(turns) / hours:.1f} an hour, to and fro {fro} of {len(turns)} (bar 1 in 10{'' if fro * 10 <= len(turns) else ', missed'})")
     print("- **Lights shown over the person's own:** " + (" · ".join(f"{source} {n}" for source, n in lights.most_common(10)) or "none"))
     print(f"- **It sounded:** {sound / hours:.0f} s an hour")
@@ -204,11 +207,12 @@ def test():
     ask = lambda name, of, **more: ("act/request", {"id": name, "from": of, "action": {"kind": "body", "what": "x", **more.pop("action", {})}, **more})
     told = lambda name, status, kind="move", **more: ("act/progress", {"id": name, "status": status, "kind": kind, "what": "move.look_up", **more})
     face = lambda track: ("attention/focus", {"track": track})
-    found = [(0, *ask("p", "talk", asked_by="l-1")), (10, *told("p", "started")), (2_010, *told("p", "done")), (3_000, *ask("t", "thought")), (3_000, *told("t", "started")), (3_100, *told("t-1", "started", cause="t")), (3_900, *told("t-1", "done", cause="t")), (4_000, *told("t", "stopped")),
+    found = [(0, *ask("p", "talk", asked_by="l-1")), (10, *told("p", "started")), (2_010, *told("p", "done")), (3_000, *ask("t", "thought")), (3_000, *told("t", "started")), (3_100, *told("t-1", "started", cause="t", what="move.drawn")), (3_900, *told("t-1", "done", cause="t", what="move.drawn")), (4_000, *told("t", "stopped")),
              (5_000, *told("r", "done", **{"from": "reflex", "took_ms": 500})), (6_000, *ask("d", "thought")), (6_100, *told("d", "stopped", began=False)), (7_000, *ask("w", "talk", when={"phrase": 1})),
              (7_500, *told("w", "done", kind="light", took_ms=100)), (8_000, *told("t", "done")), (9_000, *face("a")), (10_000, *face("b")), (11_000, *face("a")), (20_000, *face(None)), (30_000, *face("a")),
              (31_000, "speaker/played", {"start_us": 0, "end_us": 2_000_000, "level": 0.2}), (32_000, *ask("g", "expression")), (32_000, *told("g", "started")), (40_000, *told("s", "done", kind="speech", cause="x-line-4")), (41_000, *told("v", "done", kind="speech", cause="d"))]
-    shown, turns, lights, sound = count(found)
+    shown, turns, lights, sound, pieces = count(found)
+    assert pieces == {"move.drawn": 1}, pieces
     assert [(one[2], one[3]) for one in shown] == [("moves", PERSON), ("moves", "thought"), ("moves", "a reflex"), ("lights", ANSWER), ("moves", "expression"), ("lines", ANSWER), ("lines", "thought")], shown
     text = json.dumps({"conversation_open": False, "people_in_view": 1, "here": {"someone": True}, "people": [{"near": False}]})
     assert (where(text), where(text.replace("false", "true")), where('{"people_in_view": 0, "here": {"someone": false}}')) == ("in the room", "with it", "nobody")
