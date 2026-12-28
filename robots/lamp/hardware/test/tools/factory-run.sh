@@ -245,6 +245,23 @@ esac
 KIT=$(printf %s "${KIT:-}" | tr -cd '0-9a-z+')
 if [[ $MODE == unset ]]; then rec "KIT=${KIT:-not sent}"; else rec "KIT_${MODE^^}=${KIT:-not sent}"; fi
 say "start $MODE on $(hostname), lamp $ID"
+# The login on UART7, header pins 8 and 10, is the first thing of a run (the hardware lead, 28 Dec: "move the enable UART to first step"). The port comes
+# with the HAT v2's overlay, which only a boot reads: a new lamp has it after the restart for its fan (below, which writes this login's files before it).
+# The files are written without a daemon-reload, as that could start the lamp's own parts: a boot reads them. In this boot a unit of its own holds the
+# login until hatv2-setup.sh, the last step, starts the lasting one.
+uart_login() {
+  { install -m 644 -D "$HOME_DIR/hatv2/serial-getty-uart7.conf" /etc/systemd/system/serial-getty@ttyS7.service.d/uart7-115200.conf &&
+    systemctl enable -q --no-reload serial-getty@ttyS7.service; } >/dev/null 2>&1 || { say "WARN the login on UART7 could not be written"; return 0; }
+  [[ -e /dev/ttyS7 ]] || return 0
+  systemctl is-active -q serial-getty@ttyS7 && return 0
+  systemctl is-active -q uart7-console && return 0
+  /usr/bin/gpio mode 4 up >/dev/null 2>&1        # pin 10 rests high with nothing connected
+  systemctl reset-failed uart7-console 2>/dev/null
+  systemd-run --unit=uart7-console --collect -p Conflicts=serial-getty@ttyS7.service -p Restart=always -p RestartSec=1 \
+    /sbin/agetty 115200 ttyS7 vt220 >/dev/null 2>&1 || { say "WARN no login on UART7 before the end of this run"; return 0; }
+  say "UART7: a login on header pins 8 and 10, 115200"
+}
+[[ ! -e /dev/ttyS7 ]] || uart_login
 # Each network interface's MAC address, kept with the record (kyle-aus 30 Nov:
 # the team traces a lamp by its MAC as well as its name).
 sed -i '/^MAC_/{/^MAC_END0_OTHERS=/!d;}' "$REC"   # an address that cannot be read now must not be the one of an earlier board
@@ -741,6 +758,7 @@ if [[ $HAT == v2 ]]; then
     [[ $rc == 0 ]] || fail "HAT v2 overlays: ${ov#RECORD HATV2_SETUP=FAIL: }"
     # The lamp reboots itself to read it (kyle-aus, 23 Dec: "Reboot it, why ask me to do?"); bench/frun.sh
     # follows the reboot and starts the run again. 10 s: the cleanup below lets the servos and v2's lines go first.
+    uart_login                                    # its port is there after this restart too
     rec "${ov#RECORD }" "FAN_TEST=NOT RUN: pwm5 written now, live after the reboot" "PWM5_REBOOT=$(date '+%F %T %z')"
     sync; systemd-run --on-active=10 --unit=factory-pwm5-reboot /bin/systemctl reboot >/dev/null 2>&1 \
       || fail "the fan's pwm5 overlay was written, but the reboot could not be started: reboot the lamp, then factory env again"

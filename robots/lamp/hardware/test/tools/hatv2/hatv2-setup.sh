@@ -146,7 +146,8 @@ sleep 3; systemctl is-active -q lamp-fan || fail "lamp-fan is not running: $(sys
 fan=active
 [ $VARIANT != basic ] || systemctl enable -q lamp-dac-wake.service || fail "lamp-dac-wake cannot be switched on"   # it runs at the next start
 systemctl enable -q serial-getty@ttyS7.service || fail "the login on UART7 (serial-getty@ttyS7) cannot be switched on"
-[ ! -e /dev/ttyS7 ] || systemctl start serial-getty@ttyS7.service   # not restarted: somebody may be logged in there
+# not restarted: somebody may be logged in there. The run's own login (factory-run.sh, uart_login) gives the port back first
+[ ! -e /dev/ttyS7 ] || { systemctl stop uart7-console.service 2>/dev/null; systemctl start serial-getty@ttyS7.service; }
 # Each daemon-reload above has lampos-setup-done.path start what lampos.target wants again, on a
 # lamp set up from the app: lamp-voice was back on the speaker within a second (lamp-fd08, 10 Dec).
 systemctl stop $PRE-voice
