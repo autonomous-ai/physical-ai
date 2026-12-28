@@ -478,10 +478,10 @@ def told_answers(messages):
 
 
 def had_their_turn(messages):
-    """What each part of the lamp was doing as the recording began, by the `act/now` before the first turn in it: its turn came before."""
-    turns = on(messages, "act/turns")
-    at_first = [m for m in on(messages, "act/now") if not turns or (m.recv_us, m.n) < (turns[0].recv_us, turns[0].n)][:1]
-    return [slot["now"] for m in at_first for slot in m.payload.values() if isinstance(slot, dict) and slot.get("now")]
+    """What each part of the lamp was doing as the recording began: its turn came before. The recorder writes all that the bus still held in one instant,
+    its first, the newest `act/now` among it, and what comes later is new. No program's clock says as much: the scene's and theirs lie minutes apart."""
+    return [slot["now"] for m in on(messages, "act/now") if m.recv_us == messages[0].recv_us
+            for slot in m.payload.values() if isinstance(slot, dict) and slot.get("now")]
 
 
 def turnless(messages):
