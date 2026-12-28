@@ -1,0 +1,109 @@
+# A one-off measurement, on this branch only: main's pai-name and the shared
+# grids on one ARM64 machine, the same synthetic sounds. Never merged.
+name: eighth-name-time
+on:
+  push:
+    branches: ['eighth/name-shared-grids-time']
+permissions:
+  contents: read
+jobs:
+  time:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 60
+    env:
+      MAIN: 27dfa521af43db1396e860d2757bdddc1f23c9fe
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends clang libclang-dev libasound2-dev pkg-config
+          rustup toolchain install 1.96.0 --profile minimal -c clippy
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install -q piper-tts==1.8.0 'numpy<2.3' scipy
+      - name: Models and voice
+        run: |
+          mkdir -p "$RUNNER_TEMP/models" "$RUNNER_TEMP/voice"
+          python3 - <<'EOF'
+          import hashlib, json, os, urllib.request
+          for m in json.load(open("os/deploy/product/models.json"))["models"]:
+              if m["path"].startswith("/opt/pai/name/models/"):
+                  to = os.path.join(os.environ["RUNNER_TEMP"], "models", os.path.basename(m["path"]))
+                  urllib.request.urlretrieve(m["url"], to)
+                  got = hashlib.sha256(open(to, "rb").read()).hexdigest()
+                  assert got == m["sha256"], (to, got)
+                  print(os.path.basename(to), got)
+          EOF
+          for f in en_US-libritts-high.onnx en_US-libritts-high.onnx.json; do
+            curl -sSL --fail --retry 5 -o "$RUNNER_TEMP/voice/$f" "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/libritts/high/$f"
+          done
+      - name: Sounds
+        run: |
+          "$RUNNER_TEMP/py/bin/python" .github/bench/sounds.py "$RUNNER_TEMP/voice/en_US-libritts-high.onnx" "$RUNNER_TEMP/sounds" --short
+      - name: Build main, then the branch
+        run: |
+          git fetch -q --depth=1 origin "$MAIN"
+          git worktree add -q "$RUNNER_TEMP/tree-main" "$MAIN"
+          for side in main branch; do
+            dir=$GITHUB_WORKSPACE; [ $side = main ] && dir=$RUNNER_TEMP/tree-main
+            # A build folder each: in one shared folder the second build takes the first's programs.
+            (cd "$dir/os" && CARGO_TARGET_DIR="$RUNNER_TEMP/target-$side" cargo +1.96.0 build --release --locked -p pai-name --bin pai-name --example name_replay)
+            mkdir -p "$RUNNER_TEMP/$side"
+            cp "$RUNNER_TEMP/target-$side/release/pai-name" "$RUNNER_TEMP/target-$side/release/examples/name_replay" "$RUNNER_TEMP/$side/"
+          done
+          sha256sum "$RUNNER_TEMP"/main/* "$RUNNER_TEMP"/branch/*
+          ! cmp -s "$RUNNER_TEMP/main/pai-name" "$RUNNER_TEMP/branch/pai-name"
+      - name: Loading time, by turns
+        run: |
+          nproc
+          for round in 1 2 3 4 5; do
+            for side in main branch; do
+              bus=$(mktemp -d)
+              timeout 40 "$RUNNER_TEMP/$side/pai-name" --models "$RUNNER_TEMP/models" --step-ms 10 --bus-root "$bus" > "log-$side" 2>&1 || true
+              echo "round $round $side: $(grep -ho 'loaded_ms=[0-9]*\|embedding=[^ ]*' "log-$side" | tr '\n' ' ')"
+              grep -q loaded_ms "log-$side" || tail -5 "log-$side"
+            done
+          done
+
+  tests:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 60
+    env:
+      MAIN: 27dfa521af43db1396e860d2757bdddc1f23c9fe
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends clang libclang-dev libasound2-dev pkg-config
+          rustup toolchain install 1.96.0 --profile minimal -c clippy
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install -q piper-tts==1.8.0 'numpy<2.3' scipy
+      - name: Models and voice
+        run: |
+          mkdir -p "$RUNNER_TEMP/models" "$RUNNER_TEMP/voice"
+          python3 - <<'EOF'
+          import hashlib, json, os, urllib.request
+          for m in json.load(open("os/deploy/product/models.json"))["models"]:
+              if m["path"].startswith("/opt/pai/name/models/"):
+                  to = os.path.join(os.environ["RUNNER_TEMP"], "models", os.path.basename(m["path"]))
+                  urllib.request.urlretrieve(m["url"], to)
+                  got = hashlib.sha256(open(to, "rb").read()).hexdigest()
+                  assert got == m["sha256"], (to, got)
+                  print(os.path.basename(to), got)
+          EOF
+          for f in en_US-libritts-high.onnx en_US-libritts-high.onnx.json; do
+            curl -sSL --fail --retry 5 -o "$RUNNER_TEMP/voice/$f" "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/libritts/high/$f"
+          done
+      - name: The branch's own tests
+        run: |
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/target-branch"
+          cd os
+          cargo +1.96.0 test --locked -p pai-name
+          cargo +1.96.0 clippy --locked -p pai-name --all-targets -- -D warnings
+      - name: The bound's test goes red with the slot clear off
+        run: |
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/target-branch"
+          sed -i 's/if \*kept_at != at {/if *kept_at != at \&\& false {/' os/crates/name/src/embed.rs
+          grep -n '&& false' os/crates/name/src/embed.rs
+          cd os
+          if cargo +1.96.0 test --locked -p pai-name --lib the_kept_slots_stay_bounded > red 2>&1; then cat red; echo "STILL GREEN"; exit 1; fi
+          grep -E 'panicked|frames$|rows$|test result' red
