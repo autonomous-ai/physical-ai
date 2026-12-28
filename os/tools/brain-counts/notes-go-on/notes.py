@@ -59,6 +59,17 @@ def text_of(content, parts):
     return content if isinstance(content, str) else ""
 
 
+def told_words(messages, parts, known={}):
+    """The words of what a step was told, its own notes left out. A long part comes in hundreds of steps: read once."""
+    found = set()
+    for text in (text_of(one.get("content"), parts) for one in messages):
+        key = hash(text)
+        if key not in known:
+            known[key] = frozenset(map(sys.intern, words(OWN.sub("", text))))
+        found |= known[key]
+    return found
+
+
 def steps(paths):
     """(when in s, its notes, what it wished to say, what it was told beside its own notes, whether news began it, whether it had a picture)"""
     parts, asked, found = {}, {}, []
@@ -74,8 +85,7 @@ def steps(paths):
                 facts = row.get("facts") or {}
                 messages = (row.get("words") or {}).get("messages") or []
                 # Not the opening: what it is taught stands there for every step.
-                told = "\n".join(text_of(one.get("content"), parts) for one in messages[1:])
-                asked[row["id"]] = (OWN.sub("", told), facts.get("cause") not in (None, "clock"), bool(facts.get("pictures")))
+                asked[row["id"]] = (told_words(messages[1:], parts), facts.get("cause") not in (None, "clock"), bool(facts.get("pictures")))
             elif row.get("what") == "answered":
                 answer = (row.get("words") or {}).get("text")
                 if row["id"] not in asked or not isinstance(answer, str) or "actions" not in answer:
@@ -124,8 +134,8 @@ def told_of(run, all_steps):
     first, last, its = run
     span = all_steps[first:last + 1]
     has = [step for step in span if its & words(step[1])]
-    elsewhere = sum(bool(its & words(step[3])) for step in has)
-    alone_with_picture = sum(not its & words(step[3]) and step[5] for step in has)
+    elsewhere = sum(bool(its & step[3]) for step in has)
+    alone_with_picture = sum(not its & step[3] and step[5] for step in has)
     wished = [at for at in range(first, last + 1) if its & words(all_steps[at][2])]
     new = last + 1 < len(all_steps) and any(step[4] for step in all_steps[last + 1:last + 3])
     end = "said" if wished and last - wished[-1] <= GAP else "news" if new else "by itself"
@@ -163,10 +173,10 @@ def test():
     # A knee it was never told of again, said three times; a cup that stands in the moment; then something new.
     for n in range(400):
         say = "ask about the knee" if n in (100, 200, 300) else ""
-        made.append((n * 2.0, "still curious about their knee" if n < 398 else "nothing", say, "It is quiet.", False, False))
+        made.append((n * 2.0, "still curious about their knee" if n < 398 else "nothing", say, words("It is quiet."), False, False))
     for n in range(400, 460):
-        made.append((n * 2.0, f"the red cup, {n}", "", "They said: \"my cup\"", False, True))
-    made += [(920.0, "nothing", "", "", True, False), (922.0, "nothing", "", "", False, False)]
+        made.append((n * 2.0, f"the red cup, {n}", "", words("They said: \"my cup\""), False, True))
+    made += [(920.0, "nothing", "", set(), True, False), (922.0, "nothing", "", set(), False, False)]
     found = sorted(report(made), key=lambda one: one["at"])
     assert [(one["steps"], one["elsewhere"], one["wished"], one["end"]) for one in found] == [(398, 0, 3, "by itself"), (60, 60, 0, "news")], found
     assert found[0]["seconds"] == 794
