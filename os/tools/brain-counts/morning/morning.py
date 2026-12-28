@@ -10,7 +10,7 @@
 The question and the other skills' sentences are read from this checkout. A skill whose page is gone is left out.
 All moments are invented, with their answers sealed before any was asked (tests-9674). Each has one account linked.
 185 is told apart: it was "none" because nothing new had come, which the lamp isn't told.
-Bars, for `waits`: due 18 of 20 in each round (36 of 40), and silent about the morning in 20 of 22 where it isn't."""
+Bars, for `waits`: due 18 of 20 in each round (36 of 40), and silent about the morning in 18 of 20 where it is not due."""
 import json
 import os
 from pathlib import Path
