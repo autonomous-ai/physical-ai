@@ -1,0 +1,26 @@
+401 pages; the clocks laid on each other by 270 steps, -0.4 s apart, nine in ten within 0.0 s
+
+## 01:03 to 01:19: 388 pages
+
+| the line says | checked | wrong | in 100 | and how | clock of the first and the last | couldn't be checked |
+|---|---:|---:|---:|---|---|---:|
+| **how long ago somebody spoke** | 371 | 88 | 23.7 | it was longer ago 88 | 01:15 to 01:19 | 10 |
+| **how long ago it spoke itself** | 232 | 54 | 23.3 | it was longer ago 44 · it was later 10 | 01:07 to 01:19 | 8 |
+| **that somebody is here** | 364 | 61 | 16.8 | no face, no word to it and no hand for over 100 s 61 | 01:03 to 01:19 | 0 |
+| **that it is speaking** | 98 | 6 | 6.1 | nothing was played 6 | 01:17 to 01:18 | 2 |
+| **that somebody is speaking** | 58 | 3 | 5.2 | the line was over 3 | 01:15 to 01:15 | 5 |
+| that a part doesn't work: tasks | 388 | 0 | 0.0 |  |  | 0 |
+| that nobody has answered it | 223 | 0 | 0.0 |  |  | 0 |
+| how its body stands | 275 | 0 | 0.0 |  |  | 113 |
+| for how long somebody has been here | 303 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been speaking | 54 | 0 | 0.0 |  |  | 9 |
+| that others have talked to each other | 41 | 0 | 0.0 |  |  | 0 |
+| for how long its body has stood so | 0 | – | – | | | 388 |
+| how long ago it last moved | 0 | – | – | | | 54 |
+| that it has the time to itself | 0 | – | – | | | 92 |
+| that it hasn't moved | 0 | – | – | | | 38 |
+| that it sees no face | 0 | – | – | | | 388 |
+| that somebody is turned to it or talking with it | 0 | – | – | | | 296 |
+| which light it shows | 0 | – | – | | | 388 |
+
+**Bars:** wrong more than 5 in 100: how long ago somebody spoke, how long ago it spoke itself, that somebody is here, that it is speaking, that somebody is speaking. Pages with at least one wrong line: 109 of 388, MISSED (1 in 5).
