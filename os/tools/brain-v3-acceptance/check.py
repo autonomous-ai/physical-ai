@@ -472,6 +472,13 @@ def told_answers(messages):
     return told
 
 
+def had_their_turn(messages):
+    """What each part of the lamp was doing as the recording began: its turn came before. The recorder writes all that the bus still held in one instant,
+    its first, the newest `act/now` among it, and what comes later is new. No program's clock says as much: the scene's and theirs lie minutes apart."""
+    return [slot["now"] for m in on(messages, "act/now") if m.recv_us == messages[0].recv_us
+            for slot in m.payload.values() if isinstance(slot, dict) and slot.get("now")]
+
+
 def turnless(messages):
     """Of those, the ones `pai-act` gave no turn: neither the act's own ask nor what caused it is on `act/turns` as `given`
     or `follows` (the stage 1 seam: `pai-act` the only turn-giver), but for the body's reflexes, work and its stop (a start moves nothing, 0.217, and a stop is a reflex too) and the answers told. Words the
@@ -480,6 +487,7 @@ def turnless(messages):
     told = {id(m) for m in told_answers(messages)}
     before = {id(m) for m in acts_done(messages) if m.recv_us - (m.payload.get("took_ms") or 0) * 1_000 < messages[0].recv_us}
     turned = {m.payload.get("id") for m in on(messages, "act/turns") if m.payload.get("turn") in ("given", "follows")}
+    turned |= {act.get("id") for act in had_their_turn(messages)}
     turned |= {m.payload.get("id") for m in on(messages, "mind/decision") if m.payload.get("cause_id") in turned}
     return [m for m in acts_done(messages) if id(m) not in told | before and not {m.payload.get("ask"), m.payload.get("cause")} & turned
             and not (m.payload.get("who") == "body" and m.payload.get("what") in BODY_REFLEXES)
@@ -678,6 +686,7 @@ def happened_once(messages, report):
         p.get("what") == "say.reminders" and s.get("own") == "reminder")
     # What the lamp did is the act, never its pieces, whose ends carry the act's id as their `cause` (contract 0.197).
     acts = {m.payload.get("id") for m in on(messages, "act/turns") if m.payload.get("kind") == "act"}
+    acts |= {act.get("id") for act in had_their_turn(messages) if act.get("kind") == "act"}
     # A skill's run ends under the ask that started it. When the talk words its line, the end of that talk is the entry (contract 0.326).
     lines_of = {}
     for m in on(messages, "act/turns"):
@@ -6966,13 +6975,37 @@ def scene_made_skills(messages, report, args, requests):
 
 
 SMOKE_LINE = "The air reads like smoke. If something's burning, please check it."
-# A rise of a minute at most, held for 30 s, and a reading each 5 s; then the first pause of a second.
+# A rise of a minute at most, held for 30 s, and a reading each 5 s; then at once.
 SMOKE_WITHIN_S = 75
+# Its line and one breath of its light, and a moment for the voice. His word is over in two seconds, and what has begun is said to its end.
+SMOKE_AGAIN_S, SMOKE_HEARD_S = 16, 3
+
+
+def smoke_calls(report, case, zero, calls, ends):
+    """What is wrong with the smoke warning's calls. Each breath of its light it calls once more, and the last one begins before his word is over."""
+    at = [(m.at_us - zero) / 1e6 for m in calls]
+    if not at:
+        return ["never said"]
+    wrong = [] if at[0] - case["at_s"] <= SMOKE_WITHIN_S else [f"said only after {at[0] - case['at_s']:.0f} s"]
+    talks = case.get("talks_s")
+    wrong += ["it waited for the end of his talk"] if talks and at[0] > talks[1] else []
+    before = [s for s in at if s < case["heard_s"]]
+    apart = [b - a for a, b in zip(before, before[1:])]
+    wrong += [] if len(before) > 1 else ["not said again, though nobody had heard it"]
+    wrong += [f"{max(apart):.0f} s between two calls"] if apart and max(apart) > SMOKE_AGAIN_S else []
+    wrong += [f"{case['heard_s'] - before[-1]:.0f} s without a call before he had heard it"] if before and case["heard_s"] - before[-1] > SMOKE_AGAIN_S else []
+    after = [s for s in at if s > case["heard_s"] + SMOKE_HEARD_S]
+    wrong += [f"said {len(after)} more time(s) after his word"] if after else []
+    # Each call has a lift of its own, which ends before the next one begins.
+    lifts = [(m.at_us - zero) / 1e6 for m in ends if "curious" in str(m.payload.get("what")) and m.payload.get("outcome") == "did"]
+    without = [s for s, till in zip(at, at[1:] + [at[-1] + SMOKE_AGAIN_S]) if not any(s <= lift < till for lift in lifts)]
+    report.check(not without, "it-lifts-each-time", f"{len(at) - len(without)} of {len(at)} calls with a lift of the head")
+    return wrong
 
 
 def scene_made_airs(messages, report, args, requests):
-    """Stuffy, dusty and smoky air, each once, by what the sensor said and nothing else: its line, with its movement and its light as its file has them, and
-    nothing more as long as the air stays so."""
+    """Stuffy and dusty air, each once, by what the sensor said and nothing else: its line, with its movement and its light as its file has them, and
+    nothing more as long as the air stays so. The smoke warning at once, into his talk too, and again until he has said a word to it."""
     said = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "skills" and m.payload.get("what") == "say"]
     # The scene's own beginning: the first reading of the air is said at its first second.
     first = next(iter(on(messages, "air/state")), None)
@@ -6986,22 +7019,17 @@ def scene_made_airs(messages, report, args, requests):
         its = [m for m in said if since <= m.at_us < until]
         own.update(id(m) for m in its)
         ends = [m.payload.get("outcome") for m in its]
-        words = SMOKE_LINE if skill == "smoky-air" else case["line"]
+        wrong += [] if ends == ["did"] else [f"its line ended {ends or 'nowhere'}"]
         lines = [m for m in here("voice/line") if m.payload.get("by") in ("lamp", "skill")]
-        # A warning that nobody has answered with a word goes on, and its light with it (`heeded.rs`).
-        goes_on = skill == "smoky-air" and not ends and len(lines) > 1 and not any(m.at_us > lines[0].at_us for m in here("voice/heard"))
-        wrong += [] if ends == ["did"] or goes_on else [f"its line ended {ends or 'nowhere'}"]
-        texts_said = [m.payload.get("text") for m in lines]
-        # A warning is said again until somebody has heard it.
-        right = set(texts_said) == {words} if skill == "smoky-air" else texts_said == [words]
-        wrong += [] if right else [f"said {texts_said}"]
         took = (its[0].at_us - since) / 1e6 if its else 0
         if skill == "smoky-air":
-            # At once, into any talk (#13006, 27 Dec): it doesn't wait for his to be over.
-            took = (lines[0].at_us - since) / 1e6 if lines else took
-            wrong += [f"said only after {took:.0f} s"] if took > SMOKE_WITHIN_S else []
+            wrong += smoke_calls(report, case, zero, [m for m in lines if m.payload.get("text") == SMOKE_LINE], here("robot/outcome"))
+            others = [m.payload.get("text") for m in lines if m.payload.get("text") != SMOKE_LINE and m.at_us < zero + case["heard_s"] * 1e6]
+            wrong += [f"said {others} beside it"] if others else []
             parts = {"movement": "curious", "light": "warm"}
         else:
+            texts_said = [m.payload.get("text") for m in lines]
+            wrong += [] if texts_said == [case["line"]] else [f"said {texts_said}"]
             picks = [m for m in here("act/request") if m.payload.get("from") == "thought" and act_kind(m) == "skill"]
             names = [(m.payload.get("action") or {}).get("what") for m in picks]
             wrong += [] if names == [skill] else [f"picked: {names}"]
@@ -7011,11 +7039,9 @@ def scene_made_airs(messages, report, args, requests):
         for part, name in parts.items():
             verbs = ("move", "act") if part == "movement" else ("light",)
             found = [end for what, end in did if what.split(".")[0] in verbs and name in what]
-            if goes_on and part == "light" and not found:
-                found = ["did" for m in here("act/turns") if m.payload.get("kind") == "light" and m.payload.get("turn") == "given"
-                         and str(m.payload.get("cause")).startswith("smoky-air")]
             wrong += [] if "did" in found else [f"its {part} ended {found or 'nowhere'}, of {did}"]
-        one_case(report, skill, wrong, f"said once, {took:.0f} s after the air turned, with {' and '.join(parts) or 'no movement and no light'}")
+        how = "said at once and until he had heard it" if skill == "smoky-air" else f"said once, {took:.0f} s after the air turned"
+        one_case(report, skill, wrong, f"{how}, with {' and '.join(parts) or 'no movement and no light'}")
     more = [m for m in said if id(m) not in own]
     report.check(not more, "nothing-else", "no other skill said anything" if not more else f"{len(more)} more line(s) of a skill ({ns(more)})")
 
