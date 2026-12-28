@@ -213,7 +213,12 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
                     // Its file takes no aim and no level.
                     args.retain(|name, _| ["size", "speed"].contains(&name.as_str()));
                 }
-                (Kind::Act, act_name(&what))
+                let named = act_name(&what);
+                // `act: look desk` is `look: desk`.
+                match after("look", &named.replace('_', " ")).and_then(look) {
+                    Some(step) => (Kind::Body, step.to_owned()),
+                    None => (Kind::Act, named),
+                }
             }
         },
         _ => (kind, what),
@@ -258,11 +263,19 @@ pub fn taught(opening: &str, acts: &pai_msgs::ActLibrary) -> String {
     lines.join("\n")
 }
 
-/// An act's name as its file has it: `Happy wiggle.` is `happy_wiggle`.
+/// An act's name as its file has it: `Happy wiggle.` is `happy_wiggle`, and so is `act: happy wiggle`,
+/// the label written twice.
 fn act_name(what: &str) -> String {
-    what.trim_matches(|c: char| c.is_ascii_punctuation() || c.is_whitespace())
-        .to_ascii_lowercase()
-        .replace([' ', '-'], "_")
+    let bare = |text: &str| {
+        text.trim_matches(|c: char| c.is_ascii_punctuation() || c.is_whitespace())
+            .to_owned()
+    };
+    let named = bare(&what.to_ascii_lowercase());
+    let once = named
+        .strip_prefix("act")
+        .filter(|rest| rest.starts_with([' ', '_', '-', '.', ':']))
+        .map(bare);
+    once.unwrap_or(named).replace([' ', '-'], "_")
 }
 
 /// The looks that name their own side, as the model writes them and as the body plays them.
