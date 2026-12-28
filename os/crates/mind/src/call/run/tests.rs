@@ -2571,3 +2571,100 @@ async fn a_name_nearly_heard_is_judged_once_the_better_words_are_there() {
         assert_eq!(mind.readings_waiting(), (0, 0), "{name}");
     }
 }
+
+/// Its ears open by its name, a sleeping lamp hears who called it by what the ears tell: a line that had words, and is told without them,
+/// hadn't its name, and nobody is asked. Words that are told had it, in the line or up to the name, however they read. No word at all is
+/// "Lamp?", and what couldn't be read is a call as well. Awake a sure sound calls, as ever.
+#[tokio::test]
+async fn asleep_a_line_told_without_the_words_it_had_is_no_call() {
+    let name = Some(CalledWhy::Name);
+    for (asleep, words, unread, had_words, why) in [
+        (true, None, false, true, None),
+        (true, None, false, false, name),
+        (true, None, true, false, name),
+        (
+            true,
+            Some("Heyland, is anybody sitting here?"),
+            false,
+            true,
+            name,
+        ),
+        (true, Some("Hey Lamp, what time is it?"), false, true, name),
+        (false, None, false, false, name),
+        (false, Some("Hey man, what time is it?"), false, true, name),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["lamp"])]);
+        let mut lamp = Lamp::new("name-asleep", Some(model.clone()));
+        lamp.room();
+        let mut gate = (lamp.bus)
+            .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
+            .unwrap();
+        let mut names = (lamp.bus)
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        let mut turns = (lamp.bus)
+            .publisher_declared(
+                pai_msgs::HearingTurn::TOPIC,
+                &pai_msgs::HearingTurn::declaration(),
+                "hear",
+            )
+            .unwrap();
+        let mut opens = (lamp.bus)
+            .subscribe_typed(CallOpen::TOPIC, "test", CallOpen::TYPE)
+            .unwrap();
+        let wait = || tokio::time::sleep(Duration::from_millis(60));
+        let start_us = monotonic_us();
+        if asleep {
+            let sleeps = json!({"open": false, "why": "put_to_sleep", "name": true});
+            gate.publish_json(start_us, &sleeps).unwrap();
+            wait().await;
+        }
+        let name = json!({"score": 0.95, "ago_ms": 0});
+        names.publish_json(start_us + 1_000, &name).unwrap();
+        let senses = if asleep {
+            json!({"open": true, "why": "like_its_name"})
+        } else {
+            json!({"open": true})
+        };
+        gate.publish_json(monotonic_us(), &senses).unwrap();
+        let turn = |state: &str| json!({"line": "l-1", "state": state, "since_us": start_us});
+        turns.publish_json(start_us, &turn("speaking")).unwrap();
+        wait().await;
+        let mut ended = turn("ended");
+        ended["since_us"] = json!(start_us + 50_000);
+        if !unread {
+            ended["words"] = json!(had_words);
+        }
+        turns.publish_json(monotonic_us(), &ended).unwrap();
+        wait().await;
+        let mut over = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null},
+            "who": null, "start_us": start_us, "words": words});
+        if unread {
+            over["words_unknown"] = json!(true);
+        }
+        lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+        let called = lamp.settled("l-1").await.called;
+        assert_eq!(
+            called.why.filter(|_| called.open),
+            why,
+            "{asleep} {words:?}"
+        );
+        assert_eq!(model.asked().len(), 0, "{asleep} {words:?}");
+        let shown = std::iter::from_fn(|| opens.recv(Duration::ZERO).unwrap())
+            .any(|said| said.parse::<CallOpen>().unwrap().open.is_some());
+        assert!(!shown, "nothing shows that it listens: {asleep} {words:?}");
+        // Awake, however it came to that, a sure sound calls by itself again.
+        gate.publish_json(monotonic_us(), &json!({"open": true}))
+            .unwrap();
+        wait().await;
+        lamp.room();
+        let start_us = monotonic_us();
+        names.publish_json(start_us + 1_000, &name).unwrap();
+        wait().await;
+        let over = json!({"line": "l-2", "final": true, "called": {"open": false, "why": null},
+            "who": null, "start_us": start_us, "words": "Hey man, what time is it?"});
+        lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+        let next = lamp.settled("l-2").await.called;
+        assert_eq!((next.why, model.asked().len()), (Some(CalledWhy::Name), 0));
+    }
+}

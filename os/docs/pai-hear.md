@@ -97,8 +97,8 @@ it, for 1 s at most. So "Hey Lamp" alone is a line, too. **Until a line was for 
 server of ours and not on the lamp; so nothing less than a sure name opens the ears. The lock against the better reader is
 in the one place where a line goes out to be read whole (`Whole::stays_here`), and no connection to the better reader is chosen. After a
 settled "for the lamp" that is no stop, the line is read again as any. **And no word of a line is told to anybody unless its name was in
-it,** surely heard or written by that reader (`Asleep::may_tell`): neither the judge, who asks a model, nor the memory gets what people say near
-a sleeping lamp. Such a line is over as one without words. If it ends while one before it, that had the name, is still being judged ("Hey
+it,** written by that reader in the line, or in the piece up to the name read by itself (`Slept::up_to_the_name`, `Asleep::may_tell`): neither the judge, who asks a model, nor the memory gets what people say near
+a sleeping lamp. Such a line is over without its words, and its turn says that it had some, unlike a "Lamp?" that no reader could write. If it ends while one before it, that had the name, is still being judged ("Hey
 Lamp.", a breath, "what time is it?"), its end waits for that verdict: for the lamp, and it is told whole; for others, and no word of it is.
 
 ## Called beside a radio, or while others talk
