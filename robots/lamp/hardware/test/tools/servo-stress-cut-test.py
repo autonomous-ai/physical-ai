@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+# Host test for servo-stress.py: a servo that loses its 12 V for a moment fails a factory run (kyle-aus, 28 Dec: "count as fail,
+# need replace, since they not stable"), and nothing else is taken for it. No lamp, no servo: the whole program runs against a
+# stand-in for the servo bus and the clock. The real cut is lamp-a024's of 24 Dec: servos 3 and 5 from 12 V to 5 V in 40 ms, about
+# a second of silence, then back with their torque off.
+#
+#   python3 servo-stress-cut-test.py
+import contextlib, io, os, re, sys, tempfile, time as real, types
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+HOME = {1: 2062, 2: 2044, 3: 2049, 4: 2044, 5: 2012}
+
+
+def run(kind, minutes="3", env={}, at=60):
+    """One run of the program with a fault of this kind from its second `at` on: (exit code, its lines, torque and place at the end)."""
+    src = open(os.path.join(HERE, "servo-stress.py"), encoding="utf-8").read()
+    clk = types.SimpleNamespace(t=1766600000.0); t0 = clk.t
+    mod = types.SimpleNamespace(time=lambda: clk.t, monotonic=lambda: clk.t, sleep=lambda s: setattr(clk, "t", clk.t + s),
+                                strftime=lambda f, *a: real.strftime(f, real.localtime(clk.t)))
+    pos, torq, goal, lost, hits = dict(HOME), {i: 0 for i in HOME}, {}, set(), {}
+    folding = [False]
+
+    def cut(s):
+        """Servo s now: its volts, None for silent."""
+        t = clk.t - t0 - at + 60
+        if kind in ("cut", "cut twice") and s in (3, 5) and 60 <= t < 61.1:
+            lost.add(s); torq[s] = 0; return 6.2 if t < 60.04 else None
+        if kind == "cut twice" and s in (3, 5) and folding[0] and 0.5 <= clk.t - folding[0] < 1.2:
+            torq[s] = 0; return None
+        if kind == "limp" and s == 4 and 60 <= t < 60.5:
+            torq[s] = 0; return None
+        if kind == "silent" and s == 4 and 60 <= t < 60.5:
+            return None
+        if kind in ("false read", "two false reads") and s == 3 and t >= 60:
+            k = hits.get(s, 0); want = 1 if kind == "false read" or t < 90 else 2
+            if k < want:
+                hits[s] = k + 1; return 7.0
+        if kind == "supply" and 60 <= t < 61:
+            return 7.5   # all five at once: the adapter, not a wire
+        return 12.1
+
+    def now(s):
+        if s in goal and torq[s]:
+            g, at, p = goal[s]; d = min(abs(g - p), 600 * (clk.t - at)); pos[s] = int(p + (d if g > p else -d))
+        return pos[s]
+
+    def write(s, a, d):
+        clk.t += .002
+        if cut(s) is None:
+            return
+        if a == 42:
+            now(s); goal[s] = (d[0] | d[1] << 8, clk.t, pos[s]); torq[s] = 1   # a goal switches the torque on, as on the real ones
+        if a == 40:
+            if kind == "lost write" and d[0] and s == 2 and clk.t - t0 > at and not hits.get(s):
+                hits[s] = 1; return
+            now(s); torq[s] = d[0]
+            if s in goal:
+                goal[s] = (goal[s][0], clk.t, pos[s])
+
+    def read(s, a, n):
+        clk.t += .004
+        if a != 62:
+            t = clk.t - t0 - at + 60
+            if (kind in ("cut", "cut twice") and s in (3, 5) and 60.04 <= t < 61.1) or (kind in ("limp", "silent") and s == 4 and 60 <= t < 60.5) \
+                    or (kind == "cut twice" and s in (3, 5) and folding[0] and 0.5 <= clk.t - folding[0] < 1.2):
+                clk.t += .1; cut(s); return None
+        if a == 56:
+            now(s); return bytes([pos[s] & 255, pos[s] >> 8, 0, 0, 100, 0])
+        if a == 62:
+            v = cut(s); return None if v is None else bytes([round(v * 10), 38])
+        if a == 9:
+            return bytes([100, 2, 0, 14])   # 612-3584
+        if a == 40:
+            return bytes([torq[s]])
+        return bytes(n)
+
+    class Idle:
+        procs = [1]; state = "on"
+        def __init__(self, *a): pass
+        def start(self): pass
+        def stop(self): pass
+        def verdict(self): return "PASS: loaded 90 % of the run"
+        def summary(self): return "x"
+
+    with tempfile.TemporaryDirectory() as d:
+        open(d + "/lamp.env", "w").write('BODY_POSES="--home 2012,2044,2062 --folded-arm 2044,2049 --stand 1772,2044,2062,2636,2589"\n')
+        cutat = src.index("fd = os.open(PORT"); src = src[:cutat] + src[src.index("def state(sid):"):]
+        src = src.replace('LOG = "/var/lib/lamp-test/servo-stress.log"', f'LOG = "{d}/stress.log"')
+        src = src.replace("soak = CpuSoak(say)", "soak = Idle()").replace("ring = RingCycle(say)", "ring = Idle()")
+        src = src.replace('    folding[0] = True\n', '    folding[0] = True; mark_fold()\n')
+        src = re.sub(r"(?m)^    os.setpriority\(os.PRIO_PROCESS, 0, -10\).*$", "    pass", src)
+        old_time, old_env, old_argv = sys.modules["time"], dict(os.environ), sys.argv
+        exits = []
+        g = {"__name__": "stress", "__file__": os.path.join(HERE, "servo-stress.py"), "read": read, "write": write, "Idle": Idle,
+             "mark_fold": lambda: folding.__setitem__(0, clk.t)}
+        import atexit
+        keep = atexit.register; atexit.register = lambda f, *a: exits.append(f)
+        sys.modules["time"] = mod; os.environ.update({"ENV_FILE": d + "/lamp.env"}, **env); sys.argv = ["servo-stress.py", minutes]
+        out = io.StringIO(); rc = None
+        try:
+            with contextlib.redirect_stdout(out):
+                try:
+                    exec(compile(src, "servo-stress.py", "exec"), g)
+                except SystemExit as e:
+                    rc = e.code
+        finally:
+            sys.modules["time"] = old_time; os.environ.clear(); os.environ.update(old_env); sys.argv = old_argv; atexit.register = keep
+    for s in pos:
+        now(s)
+    return rc, out.getvalue(), torq, pos
+
+
+ok = True
+
+
+def check(name, cond, detail=""):
+    global ok
+    ok &= bool(cond)
+    print(f"{'ok  ' if cond else 'FAIL'} {name}{': ' + str(detail) if detail != '' and not cond else ''}")
+
+
+verdict = lambda out: next((l for l in out.splitlines() if l.startswith("RECORD SERVO_STRESS=")), "no verdict")
+down = lambda torq, pos: not any(torq.values()) and all(abs(pos[s] - HOME[s]) <= 60 for s in (2, 3, 5))
+
+rc, out, torq, pos = run("none")
+check("a good lamp passes", rc == 0 and "SERVO_STRESS=PASS" in out and "0 power cuts" in out, verdict(out))
+for kind, why in (("cut", "servo 3 and 5 at 5 V, then silent, then limp"), ("limp", "silent for half a second, back limp"),
+                  ("two false reads", "a low read twice in one run")):
+    rc, out, torq, pos = run(kind)
+    check(f"{why}: fails", rc == 1 and re.search(r"SERVO_STRESS=FAIL servo [345]: power lost, .*: change the servo and its cable, then test again", out), verdict(out))
+    check("   counted, the arm folded and let go", "1 power cuts" in out and "folded; torque off on all five" in out and down(torq, pos), (torq, pos))
+rc, out, torq, pos = run("cut twice")
+check("cut again while the arm comes down: still folded and let go", rc == 1 and "power lost" in verdict(out) and down(torq, pos), (verdict(out), torq, pos))
+for kind, why in (("silent", "half a second of silence with its torque still on"), ("false read", "one read of 7 V, 12 V right after"),
+                  ("lost write", "a torque command that got lost"), ("supply", "all five low together: the adapter")):
+    rc, out, torq, pos = run(kind)
+    check(f"{why}: no power cut", rc == 0 and "0 power cuts" in out, verdict(out))
+rc, out, torq, pos = run("false read")
+check("   and the odd read is in the log", "one read of 7.0 V, not low again" in out)
+V2 = {"BODY_V2": "yes"}
+rc, out, torq, pos = run("none", "7", V2)
+check("body v2, cycles and hold: passes", rc == 0 and "0 power cuts" in out and "held 2 min" in verdict(out), verdict(out))
+rc, out, torq, pos = run("cut", "7", V2, at=360)
+check("   cut while the lower stand is held: fails", rc == 1 and "change the servo and its cable" in verdict(out) and down(torq, pos), (verdict(out), torq, pos))
+rc, out, torq, pos = run("cut", env={"SERVO_STRESS_FULL": "1,4,5", **V2})
+check("the benchmark ends on it as before", rc == 1 and "power lost" in verdict(out) and "its wire or plug" in verdict(out), verdict(out))
+print("PASS" if ok else "FAILED")
+sys.exit(0 if ok else 1)

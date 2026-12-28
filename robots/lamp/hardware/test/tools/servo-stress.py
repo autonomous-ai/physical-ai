@@ -10,9 +10,11 @@
 #
 # Poses come from the lamp's lamp.env (BODY_POSES --home, --folded-arm,
 # --stand; lamp-names.sh says where it is). Servo IDs: 1 base yaw, 2 shoulder, 3 elbow, 4 wrist roll, 5 head
-# pitch. Only servo heat fails it (kyle-aus, 3 Dec: "i only care servo heat"):
+# pitch. Two things fail it. Heat (kyle-aus, 3 Dec: "i only care servo heat"):
 # a servo at TEMP_MAX C at rest, confirmed by a median of four clean reads (one
-# read gave lamp-2871's elbow 61 C after 12 min flat at 52 C). It also stops
+# read gave lamp-2871's elbow 61 C after 12 min flat at 52 C). And a servo that
+# loses its 12 V for a moment while the others have it (28 Dec: "count as fail,
+# need replace, since they not stable"; servo-stress-cut-test.py). It also stops
 # when heat can no longer be watched: a servo unread for READ_LOST s, or no
 # clean rest temperature for REST_LOST s. Missed reads, load over LOAD_MAX for
 # LOAD_SECS, goals not reached in MOVE_TIMEOUT s, position jumps of more than
@@ -445,6 +447,11 @@ def full_state(sid):
 
 def torque(sid, on):
     torque_on[sid] = bool(on); write(sid, 40, [on]); row("q", sid, "", "", on, "", "", "")
+    for _ in range(2 if on else 0):   # a write that got lost must not look like a servo that lost its power (limp)
+        q = read(sid, 40, 1)
+        if q is None or q[0]:
+            break
+        write(sid, 40, [on])
 
 
 def goal(sid, pos, speed=SPEED, accel=ACCEL):
@@ -469,7 +476,7 @@ vmin = [99.0]; over = {i: 0.0 for i in range(1, 6)}; last_pos = {}; prev_pos = {
 # The supply's last read and its lowest since the last cycle line, for a
 # trace of it through the run (kyle-aus 7 Dec, the first HAT v2 lamp's report).
 vnow, vwin = [None], [99.0]
-CUT_VOLT, CUT_REST = 8.0, 11.0; supply, torque_on, cut_at = {}, {}, [0.0]
+CUT_VOLT, CUT_REST = 8.0, 11.0; supply, torque_on, cut_at, lows = {}, {}, [0.0], {}
 events = {"missed reads": 0, "s over load": 0, "goals missed": 0, "position jumps": 0, "power cuts": 0}
 last_read = {i: time.time() for i in range(1, 6)}; last_temp = dict(last_read)
 fatal = [None]; logged = [0]
@@ -486,15 +493,33 @@ def note(text):
         say(text); logged[0] += 1
 
 
+def limp(sid):
+    """Torque off that nobody switched off: a servo that lost its 12 V starts again so. Read twice."""
+    return bool(torque_on.get(sid)) and all(q is not None and q[0] == 0 for q in (read(sid, 40, 1), read(sid, 40, 1)))
+
+
+def others_ok(sid):
+    """Another servo has its 12 V right now. All of them low together is the supply, which only gets recorded."""
+    return any(q is not None and q[2] > CUT_REST for q in (state(i) for i in FOLD if i != sid))
+
+
+def low_again(sid):
+    """After a read under CUT_VOLT: low or silent twice more at once, or back with its torque gone, and another one has its
+    12 V now. A servo is changed for this, and one was once changed for a single false read (lamp-2871, 3 Dec)."""
+    again = [state(sid) for _ in range(2)]
+    return (all(q is None or q[2] < CUT_VOLT for q in again) or limp(sid)) and others_ok(sid)
+
+
 def power_cut(sid, how):
     """A servo without its 12 V while the others have it: its wire or plug, not the supply. It comes back limp, so the
     arm can drop (lamp-a024, 24 Dec: 3 and 5 fell to 5 V together, three times, with the arm raised; 1, 2 and 4 kept
-    12.1 V). The benchmark stops there. A factory run counts it: its fail is the heat alone (kyle-aus, 3 Dec)."""
+    12.1 V). It ends the benchmark and fails a factory run: "count as fail, need replace, since they not stable"
+    (kyle-aus, 28 Dec). While a factory run's arm comes down it is only counted: whoever has power still folds."""
     if time.time() - cut_at[0] > 2.0:
         events["power cuts"] += 1; note(f"servo {sid}: power lost, {how}, at {last_pos}: its wire or plug")
     cut_at[0] = time.time()
-    if (FULL or ALL) and not fatal[0]:
-        fatal[0] = f"servo {sid}: power lost, {how}: its wire or plug"
+    if not fatal[0] and (FULL or ALL or not folding[0]):
+        fatal[0] = f"servo {sid}: power lost, {how}: " + ("its wire or plug" if FULL or ALL else "change the servo and its cable, then test again")
 
 
 felt = {}
@@ -516,11 +541,13 @@ def sample(sid, dt):
     vnow[0] = volt; vwin[0] = min(vwin[0], volt)
     supply[sid] = (volt, now)
     if volt < CUT_VOLT and any(v > CUT_REST and now - at < 0.2 for v, at in supply.values()):
-        power_cut(sid, f"{volt} V while another has {max(v for v, _ in supply.values())} V")
-    elif gap > 0.15 and torque_on.get(sid):
-        q = read(sid, 40, 1)
-        if q is not None and q[0] == 0:
-            power_cut(sid, f"it came back limp after {gap:.1f} s")
+        lows[sid] = lows.get(sid, 0) + 1
+        if low_again(sid) or lows[sid] > 1 and others_ok(sid):   # once and never again is a false read, twice in a run is a loose wire
+            power_cut(sid, f"{volt} V while another has {max(v for v, _ in supply.values())} V")
+        else:
+            note(f"servo {sid}: one read of {volt} V, not low again on its own")
+    elif gap > 0.15 and limp(sid):
+        power_cut(sid, f"it came back limp after {gap:.1f} s")
     if FAST:
         if sid not in mark or abs(pos - mark[sid][0]) > 40:
             mark[sid] = (pos, now)
