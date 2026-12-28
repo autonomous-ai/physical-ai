@@ -231,7 +231,7 @@ Khi kết luận một câu không dành cho đèn, bộ xét gửi người ngh
    Lượt kế bỏ đi khi lời của lượt này đã đến giọng nói trước các hành động và mọi hành
    động đều làm đúng điều được nhờ (`ok`, kết quả `done`, không phải `already`), hoặc là một động tác,
    một tư thế đứng hay một kỹ năng còn đang làm: những lời đó đã là câu trả lời (bản dựng 22/12), và
-   động tác không bị nói đến hai lần. Một lần đọc, một lần tìm hay việc chuẩn bị một tác vụ không có kết quả
+   động tác không bị nói đến hai lần. Trừ khi chương trình còn điều phải nói (`next`, hay `tell_them` của lịch): một hẹn giờ trùng lời với hẹn giờ khác còn đang chạy, hay được đặt khi đèn chưa biết giờ, thì vẫn được nói ra. Một lần đọc, một lần tìm hay việc chuẩn bị một tác vụ không có kết quả
    như vậy, nên luôn được diễn đạt.
    Một hành động bị từ chối được kể là chưa làm: `state: not_done` cạnh mã `why`
    (hợp đồng 0.226).

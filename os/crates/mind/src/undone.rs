@@ -140,7 +140,7 @@ pub(crate) fn is_done(call: &Call, result: &Value) -> bool {
             && !crate::acts::only_asks(call)
             && result["ok"] == true
             && result["state"] != "asked"
-            && result["next"].is_null()
+            && !crate::acts::has_more_to_tell(result)
             && result[crate::acts::CLOSEST].is_null()
             && crate::acts::changed(result)
 }
