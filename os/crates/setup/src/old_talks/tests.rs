@@ -216,7 +216,7 @@ fn it_ends_once_the_last_record_is_gone() {
     assert_eq!(lamp.run(true).removed, 1);
     assert!(lamp.done());
     let service = include_str!("../../../../deploy/product/pai-setup-old-talks.service");
-    assert!(service.contains("ConditionPathExists=!/var/lib/pai/voice/old-talks-done"));
+    assert!(service.contains("ConditionPathExists=!/var/lib/pai/voice/onboarding/old-talks-done"));
     assert!(
         service
             .contains("ExecCondition=/bin/sh -c '! systemctl is-active --quiet pai-voice.service'")
