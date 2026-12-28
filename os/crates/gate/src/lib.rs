@@ -348,13 +348,26 @@ impl Gate {
         let shut = |why: &str| GateSenses {
             open: false,
             why: Some(why.to_owned()),
+            name: false,
         };
         match self.mute {
             None => shut("unknown"),
             Some(Mute::Muted) => shut("muted"),
-            Some(Mute::PutToSleep) => shut(GateSenses::PUT_TO_SLEEP),
+            Some(Mute::PutToSleep) => GateSenses {
+                name: true,
+                ..shut(GateSenses::PUT_TO_SLEEP)
+            },
             Some(Mute::Open) => senses,
         }
+    }
+
+    /// Whether `heard`, said at `sent_us`, wakes the lamp: put to sleep and with its slide open, it was called since, as
+    /// surely as a name has to be heard to call it awake.
+    pub fn woken_by(&self, heard: &pai_msgs::NameHeard, sent_us: u64, now_us: u64) -> bool {
+        let since = self.wanted.and_then(|(_, since)| since);
+        heard.score >= pai_msgs::NameHeard::ITS_NAME
+            && self.senses(now_us).name
+            && since.is_some_and(|since| heard.first_us(sent_us) >= since)
     }
 
     /// What a person lets the lamp say, by their mute and the slide as last known. None: not known yet.
@@ -389,10 +402,12 @@ impl Gate {
         let shut = |why: &str| GateSenses {
             open: false,
             why: Some(why.to_owned()),
+            name: false,
         };
         let open = GateSenses {
             open: true,
             why: None,
+            name: false,
         };
         let Some((slide, at_us)) = self.slide else {
             return shut("unknown");
@@ -406,6 +421,7 @@ impl Gate {
             Slide::NotWired => GateSenses {
                 open: true,
                 why: Some("no_slide".to_owned()),
+                name: false,
             },
             Slide::Fault => shut("slide_fault"),
             Slide::Unsaid if self.slide_seen => shut("slide_unsaid"),

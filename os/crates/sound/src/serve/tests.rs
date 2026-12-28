@@ -107,6 +107,7 @@ impl Lamp {
         let says = GateSenses {
             open,
             why: (!open).then(|| "muted".into()),
+            name: false,
         };
         self.senses.publish_json(monotonic_us(), &says).unwrap();
     }
@@ -508,4 +509,84 @@ fn a_card_that_ran_dry_goes_on_where_it_was() {
         .filter(|&s| s != 0)
         .collect();
     assert_eq!(played, words);
+}
+
+/// A lamp put to sleep: the microphone opens for its name, and the room's sound goes to `pai-name` and to nobody else,
+/// neither beside it nor once the lamp wakes. With another listener there, nothing is said at all.
+#[test]
+fn asleep_the_rooms_sound_goes_to_the_name_listener_alone() {
+    let mut lamp = Lamp::new("asleep");
+    let mut name = lamp.bus.subscribe(Audio::SLEEP_TOPIC, "name").unwrap();
+    lamp.start();
+    let gate = |lamp: &mut Lamp, name: bool| {
+        let says = GateSenses {
+            open: !name,
+            why: name.then(|| GateSenses::PUT_TO_SLEEP.into()),
+            name,
+        };
+        lamp.senses.publish_json(monotonic_us(), &says).unwrap();
+    };
+    let first = |message: pai_bus::Message| {
+        let (_, bytes) = MicrophoneSound::split(&message.payload).unwrap();
+        i16::from_le_bytes([bytes[0], bytes[1]])
+    };
+    gate(&mut lamp, true);
+    let mut asleep = 0;
+    until("the name listener hears", || {
+        gate(&mut lamp, true);
+        lamp.microphone.push(&[100; CAPTURE_SAMPLES]);
+        while let Some(message) = name.recv(Duration::from_millis(2)).unwrap() {
+            assert_eq!(first(message), 100);
+            asleep += 1;
+        }
+        asleep > 20
+    });
+    let room = |lamp: &mut Lamp| {
+        let mut all = Vec::new();
+        for topic in [&mut lamp.sound, &mut lamp.over_voice] {
+            while let Some(message) = topic.recv(Duration::ZERO).unwrap() {
+                all.push(first(message));
+            }
+        }
+        all
+    };
+    assert!(
+        room(&mut lamp).is_empty(),
+        "nobody else heard the sleeping room"
+    );
+    // Somebody else listens there: not a word more.
+    let mut another = lamp.bus.subscribe(Audio::SLEEP_TOPIC, "recorder").unwrap();
+    for _ in 0..40 {
+        gate(&mut lamp, true);
+        lamp.microphone.push(&[100; CAPTURE_SAMPLES]);
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(another.recv(Duration::ZERO).unwrap().is_none());
+    drop(another);
+    while name.recv(Duration::from_millis(20)).unwrap().is_some() {}
+    // It wakes: from then on all hear, and nothing of before.
+    let mut all = Vec::new();
+    until("all hear", || {
+        gate(&mut lamp, false);
+        lamp.microphone.push(&[200; CAPTURE_SAMPLES]);
+        thread::sleep(Duration::from_millis(2));
+        all.extend(room(&mut lamp));
+        all.iter().filter(|&&sample| sample == 200).count() > 20
+    });
+    let slept = all.iter().filter(|&&sample| sample == 100).count();
+    assert_eq!(slept, 0, "{all:?}");
+    while name.recv(Duration::ZERO).unwrap().is_some() {}
+    lamp.microphone.push(&[200; CAPTURE_SAMPLES]);
+    assert!(name.recv(Duration::from_millis(50)).unwrap().is_none());
+    // Shut for a mute, it is closed for its name as well.
+    let muted = GateSenses {
+        open: false,
+        why: Some("muted".into()),
+        name: false,
+    };
+    lamp.senses.publish_json(monotonic_us(), &muted).unwrap();
+    until("the microphone closes", || {
+        let health = lamp.health.recv(Duration::from_millis(10)).unwrap();
+        health.is_some_and(|says| String::from_utf8_lossy(&says.payload).contains("closed"))
+    });
 }

@@ -250,7 +250,11 @@ fn gate(senses: &Mutex<(Publisher, Option<bool>)>) {
     let (says, open) = &mut *senses.lock().unwrap();
     if let Some(open) = *open {
         let why = (!open).then(|| "muted".to_owned());
-        let word = GateSenses { open, why };
+        let word = GateSenses {
+            open,
+            why,
+            name: false,
+        };
         says.publish_json(monotonic_us(), &word).unwrap();
     }
 }

@@ -10033,6 +10033,7 @@ mod tests {
         GateSenses {
             open,
             why: why.map(Into::into),
+            name: false,
         }
     }
 

@@ -1084,7 +1084,15 @@ async fn a_mute_ends_the_question_and_the_talk_beside_it() {
     let mut say = |open: bool| {
         let at = monotonic_us();
         let why = (!open).then(|| "muted".into());
-        gate.publish_json(at, &GateSenses { open, why }).unwrap();
+        gate.publish_json(
+            at,
+            &GateSenses {
+                open,
+                why,
+                name: false,
+            },
+        )
+        .unwrap();
         let may = GateMaySay {
             may: if open { MaySay::All } else { MaySay::Nothing },
             ends_before_us: (!open).then_some(at),

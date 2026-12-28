@@ -96,8 +96,19 @@ impl Record {
                 (true, false) => muted_by.filter(|by| *by != pai_msgs::MutedBy::Sleep),
             },
             control: self.muted && self.control,
-            hears_name: false,
+            hears_name: self.mute() == Mute::PutToSleep,
         }
+    }
+
+    /// This one once a sleeping lamp heard its name: the sleep alone is over. A paired computer's mute beside it stays.
+    pub fn woken(&self, at_ms: u64) -> Option<Record> {
+        (self.mute() == Mute::PutToSleep).then(|| Record {
+            muted: self.control,
+            control: self.control,
+            by: if self.control { "computer" } else { "name" }.into(),
+            at_ms,
+            ..Record::open()
+        })
     }
 
     /// The mute once `ask` is taken over this one (contract 0.19, 0.21). A person's and a paired

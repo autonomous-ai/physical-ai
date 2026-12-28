@@ -1161,6 +1161,7 @@ mod tests {
         let said = |open: bool, why: Option<&str>| GateSenses {
             open,
             why: why.map(Into::into),
+            name: false,
         };
         for (senses, private) in [
             (Some(said(true, None)), None),

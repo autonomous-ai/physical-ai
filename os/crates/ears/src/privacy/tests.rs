@@ -27,7 +27,12 @@ fn word(seq: u64, at_us: u64, open: bool) -> Message {
             expires_ms: Some(FRESH_US / 1_000),
             clock: Some(CLOCK.into()),
         },
-        payload: serde_json::to_vec(&GateSenses { open, why }).unwrap(),
+        payload: serde_json::to_vec(&GateSenses {
+            open,
+            why,
+            name: false,
+        })
+        .unwrap(),
         gap: 0,
         publisher_restarted: false,
         expired: false,

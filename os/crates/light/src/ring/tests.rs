@@ -90,7 +90,11 @@ impl Lamp {
 
     fn may_hear(&mut self, open: bool, why: Option<&str>) {
         let why = why.map(str::to_owned);
-        let said = GateSenses { open, why };
+        let said = GateSenses {
+            open,
+            why,
+            name: false,
+        };
         self.gate.publish_json(monotonic_us(), &said).unwrap();
     }
 
@@ -375,6 +379,7 @@ fn the_gates_word_says_which_face_shows() {
             &GateSenses {
                 open,
                 why: why.clone(),
+                name: false,
             },
         )
         .unwrap();
@@ -414,7 +419,11 @@ fn a_sleeping_lamp_keeps_to_the_night_and_to_what_they_do_with_the_light() {
     };
     let mut says = |open: bool| {
         let why = (!open).then(|| "put_to_sleep".to_owned());
-        let senses = GateSenses { open, why };
+        let senses = GateSenses {
+            open,
+            why,
+            name: false,
+        };
         gate.publish_json(monotonic_us(), &senses).unwrap();
     };
     says(false);
@@ -647,6 +656,7 @@ fn a_lamp_that_does_not_hear_says_why_its_ring_is_dim() {
         let senses = GateSenses {
             open: false,
             why: Some(why.into()),
+            name: false,
         };
         gate.publish_json(monotonic_us(), &senses).unwrap();
         told.look();
@@ -784,6 +794,7 @@ fn a_line_said_to_a_lamp_offline_gets_the_offline_breath() {
         let senses = GateSenses {
             open: true,
             why: None,
+            name: false,
         };
         gate.publish_json(now, &senses).unwrap();
         let begun = Instant::now();

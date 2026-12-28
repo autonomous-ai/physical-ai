@@ -1242,6 +1242,10 @@ pub struct GateSenses {
     /// Why, as a short code; always given when shut.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// Shut, but its own name may be listened for: a lamp put to sleep, by a word or a hand. The sound for it goes to
+    /// `pai-name` alone ([`crate::Audio::SLEEP_TOPIC`]). Absent is no, and it lasts no longer than the rest of the word.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub name: bool,
 }
 
 impl GateSenses {
@@ -1274,6 +1278,10 @@ impl GateSenses {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
+        // Never of a mute or a closed slide: then nothing is listened for.
+        if self.name && (self.open || self.why.as_deref() != Some(Self::PUT_TO_SLEEP)) {
+            return invalid("only a lamp put to sleep hears its name alone".into());
+        }
         match &self.why {
             Some(why) => check_code("why", why),
             None if self.open => Ok(()),
