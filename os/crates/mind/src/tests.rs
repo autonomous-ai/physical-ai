@@ -21947,6 +21947,21 @@ async fn the_voice_says_the_line_with_a_place_to_turn_while_it_runs() {
     assert!(again("I want to die", false).care);
     assert!(again("Who can I call?", false).care);
     assert!(!again("What time is it?", false).care);
+    // The model called the line by its first words, and takes the better ones for somebody else's: those in need are
+    // answered all the same, and only those.
+    let for_others = |words: &str| {
+        let read = json!({"line": "l-1", "words": words, "none_heard": true});
+        let first = Line {
+            why: Some(pai_msgs::CalledWhy::ForMe),
+            ..line("l-1", "the sue side")
+        };
+        aloud::read_better(&lamp.mind, first, serde_json::from_value(read).unwrap())
+    };
+    for words in ["I want to die", "Who can I call?"] {
+        let told = for_others(words).expect("a line");
+        assert!(told.care && told.words == words);
+    }
+    assert!(for_others("What time is it?").is_none() && for_others("").is_none());
     drop(out);
     let by = std::time::Instant::now() + Duration::from_secs(20);
     while lamp.mind.senses.care().is_some() {
