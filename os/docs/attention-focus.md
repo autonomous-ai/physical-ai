@@ -101,6 +101,9 @@ view.** The lamp makes no move of its own over its own words (#11876, finding
 as the eyes' own aim did (#1810). So someone who talks over the answer takes
 the head once the words end, or at once by calling the lamp.
 **A sound taken for a line, while nobody's mouth is seen to move, turns it to no larger face**: it stays with whom it is with, if they look at it.
+**One look alone is no turn**: who is turned to the lamp still is until a second look says otherwise, and the same the other way round; a look that
+can't tell says nothing. By day 7 of 100 looks at somebody who looks at it say that they don't, with both beside it saying that they do, and for each
+the head went over to whoever sat beside them. Who calls it is picked by the newest look, as they look up while they call.
 The kinds of its row are played through `pai-world` itself in `tests/kinds.rs`, with eyes as good or as poor as one likes. If the focused
 face's reason lapses meanwhile, `why` stays the last it had. A focused face
 out of view for 1 s gives the focus up as ever, and within that second one that a look missed is still

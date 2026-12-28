@@ -277,7 +277,10 @@ struct Seen {
     /// The box's height, as a share of the picture's.
     height: f32,
     speaking: bool,
+    /// Turned to the lamp, as two looks in a row had it ([`Self::turns_from`]).
     facing: bool,
+    /// As the newest look that could tell had it.
+    faced: bool,
     first_us: u64,
     last_us: u64,
 }
@@ -313,9 +316,25 @@ impl Seen {
                 .speaking
                 .as_ref()
                 .is_some_and(|speaking| speaking.state == SpeakingState::Yes),
-            facing: face.looking.or(face.facing).unwrap_or(false),
+            facing: face.turned_to_lamp().unwrap_or(false),
+            faced: face.turned_to_lamp().unwrap_or(false),
             first_us,
             last_us: at_us,
+        }
+    }
+
+    /// Turned to it, or just turning: who calls it looks up as they do, and two looks are half a second.
+    fn looks_up(&self) -> bool {
+        self.facing || self.faced
+    }
+
+    /// One look alone is no turn: of somebody who looks at the lamp 7 in 100 said that they don't, with both beside it saying that they do
+    /// (28 Dec). So whoever `was` turned to it still is until a second look says otherwise, and the same the other way round. A look that
+    /// can't tell (`told` is none) says nothing.
+    fn turns_from(&mut self, was: &Self, told: Option<bool>) {
+        self.faced = told.unwrap_or(was.faced);
+        if self.faced != was.faced || told.is_none() {
+            self.facing = was.facing;
         }
     }
 }
@@ -546,7 +565,12 @@ impl Attention {
                 self.renamed(old, &track);
                 first = self.seen.get(&track).map(|seen| seen.first_us).or(first);
             }
-            let seen = Seen::of(face, first.unwrap_or(at_us), at_us);
+            let mut seen = Seen::of(face, first.unwrap_or(at_us), at_us);
+            if let Some(was) =
+                (self.seen.get(&track)).filter(|was| at_us.saturating_sub(was.last_us) < GONE_US)
+            {
+                seen.turns_from(was, face.turned_to_lamp());
+            }
             self.seen.insert(track, seen);
         }
     }
@@ -668,8 +692,8 @@ impl Attention {
             .iter()
             .filter(|(track, seen)| seen.near(at_us) && !silent(track, seen))
             .max_by(|(a_id, a), (b_id, b)| {
-                (a.speaking, a.facing)
-                    .cmp(&(b.speaking, b.facing))
+                (a.speaking, a.looks_up())
+                    .cmp(&(b.speaking, b.looks_up()))
                     .then(same_area(a.area).cmp(&same_area(b.area)))
                     .then(b_id.cmp(a_id))
             })

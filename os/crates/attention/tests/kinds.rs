@@ -4,8 +4,8 @@
 //! was before the first run.
 //!
 //! By itself it asks what the program makes of eyes that miss nothing and read every mouth: there each one has to be right. Poorer eyes
-//! are for a count: `KINDS_EYES=0.08,0.06,0.12 cargo test -p pai-attention --test kinds -- --nocapture` takes how often a look misses a face,
-//! takes its turn wrongly, and reads lips that move, and prints the table and what each wrong one did.
+//! are for a count: `KINDS_EYES=0.011,0.073,0.12 cargo test -p pai-attention --test kinds -- --nocapture` takes how often a look misses a face,
+//! takes its turn wrongly, and reads lips that move (the first two as on 28 December, by `how_steady.py`), and prints the table and what each wrong one did.
 use pai_attention::{Attention, WorldIn};
 use pai_bus::{Header, Kind, Message};
 use pai_msgs::WorldView;
@@ -17,8 +17,8 @@ const MS: u64 = 1_000;
 const S: u64 = 1_000 * MS;
 const T0: u64 = 1_000 * S;
 const TICK: u64 = 50 * MS;
-/// Of each kind, for a count; without one a third of them.
-const EACH: u64 = 30;
+/// Of each kind, for a count; without one ten.
+const EACH: u64 = 90;
 
 /// A small generator, the same on every machine.
 struct Dice(u64);
@@ -169,7 +169,11 @@ impl Room {
             }
             person.missed = 0;
             let half = person.height * 0.3;
-            let facing = person.facing != self.dice.chance(self.eyes[1]);
+            // As often as on 28 December: of one who looks at it a look says otherwise 7 times where of one turned away it does once, and
+            // now and then it can't tell.
+            let wrong = self.eyes[1] * if person.facing { 1.0 } else { 0.17 };
+            let facing = person.facing != self.dice.chance(wrong);
+            let facing = (!self.dice.chance(wrong * 0.3)).then_some(facing);
             let mut face = json!({"id": person.id, "xmin": (person.x - half).max(0.0), "xmax": (person.x + half).min(1.0), "ymin": 0.3,
                 "ymax": 0.3 + person.height, "confidence": 0.9, "yaw": null, "facing": facing});
             if let Some(was) = follows {
@@ -394,6 +398,41 @@ fn a_face_that_moves(seed: u64) -> Verdict {
     })
 }
 
+/// It is called by one who looks at it, while two others talk to each other, their lips read as seldom as the caller's. Or by one who
+/// doesn't look up from what they do, while somebody else looks at it and says nothing.
+fn a_call_among_others(seed: u64) -> Verdict {
+    let mut room = Room::new(seed);
+    let height = room.dice.between(0.14, 0.24);
+    let looks = !seed.is_multiple_of(3);
+    let caller = room.person(0.2, height, false);
+    let height = room.dice.between(0.12, 0.28);
+    let other = room.person(0.55, height, !looks);
+    if looks {
+        let height = room.dice.between(0.12, 0.28);
+        room.person(0.85, height, false);
+    }
+    room.waits(6 * S);
+    room.people[caller].facing = looks;
+    room.people[other].speaks = looks;
+    let began = room.now;
+    room.says(Some(caller), "l-1", 1_200 * MS, "call");
+    room.people[other].speaks = false;
+    let heard = room.now;
+    room.waits(4 * S);
+    let soon = room.after(Some(caller), began);
+    let stays = room.with(Some(caller), heard);
+    right(
+        soon.is_some_and(|ms| ms <= 1_500) && stays >= 0.9,
+        &room,
+        || {
+            format!(
+                "the caller looks {looks}, there after {soon:?} ms, then {:.0} in 100",
+                stays * 100.0
+            )
+        },
+    )
+}
+
 /// One talks with the lamp, and the one beside them looks up, or says something to somebody else. It stays with the first;
 /// and goes to the second as they call it.
 fn two_people(seed: u64) -> Verdict {
@@ -557,9 +596,10 @@ fn somebody_it_knows(seed: u64) -> Verdict {
 
 #[test]
 fn it_looks_where_a_person_would_look() {
-    let kinds: [(&str, Play); 7] = [
+    let kinds: [(&str, Play); 8] = [
         ("a call", a_call),
         ("a face that moves", a_face_that_moves),
+        ("a call among others", a_call_among_others),
         ("two people", two_people),
         ("after a stop", after_a_stop),
         ("somebody leaves", somebody_leaves),
@@ -568,7 +608,7 @@ fn it_looks_where_a_person_would_look() {
     ];
     let mut all = 0;
     let count = std::env::var_os("KINDS_EYES").is_some();
-    let each = if count { EACH } else { EACH / 3 };
+    let each = if count { EACH } else { 10 };
     println!("| kind | right |\n|---|---:|");
     let mut wrong = String::new();
     for (kind, play) in kinds {
@@ -582,7 +622,7 @@ fn it_looks_where_a_person_would_look() {
         all += held;
         println!("| {kind} | {held} of {each} |");
     }
-    println!("| all | {all} of {} |\n\n{wrong}", each * 7);
+    println!("| all | {all} of {} |\n\n{wrong}", each * 8);
     if !count {
         assert!(wrong.is_empty(), "{wrong}");
     }

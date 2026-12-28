@@ -113,7 +113,8 @@ fn the_order_is_called_then_speaking_then_facing_then_arrived() {
     // Someone else comes, and nobody speaks or looks: the newest arrival.
     look(&mut attention, T0 + S / 2, vec![old(), new()]);
     assert_eq!(focus(&mut attention, T0 + S / 2), on("new", Why::Arrived));
-    // The old face turns to the lamp: facing beats arriving.
+    // The old face turns to the lamp, as two looks have it: facing beats arriving.
+    look(&mut attention, T0 + 3 * S / 4, vec![looking(old()), new()]);
     look(&mut attention, T0 + S, vec![looking(old()), new()]);
     assert_eq!(focus(&mut attention, T0 + S), on("old", Why::Facing));
     // The new one speaks: speaking beats facing.
@@ -222,6 +223,9 @@ fn it_holds_its_face_against_an_equal_reason() {
     // a looks away; with the same first sight as b it is still the newest
     // by its id, so it keeps a reason, arriving, and b's facing beats it.
     let t = T0 + 400 * MS;
+    look(&mut attention, t, vec![a(), looking(b())]);
+    assert_eq!(focus(&mut attention, t), on("a", Why::Facing), "one look");
+    let t = T0 + 600 * MS;
     look(&mut attention, t, vec![a(), looking(b())]);
     assert_eq!(focus(&mut attention, t), on("b", Why::Facing));
 }
@@ -1912,4 +1916,64 @@ fn a_sound_is_no_reason_to_turn_to_a_larger_face() {
     let mut attention = with_a();
     attention.line_called("l-1", 500_000);
     assert_eq!(focus(&mut attention, 500_000), on("b", Why::Called));
+}
+
+/// Somebody looks at it, and one look alone says that they don't, or can't tell: it stays with them, though the one beside them looks at it
+/// too. A second look that says so is a turn. And who only just looks up is the one who calls (#13080, 29 Dec).
+#[test]
+fn one_look_alone_is_no_turn() {
+    let turned = |id: &str, x: f32, to: Value| with(face(id, x, 0.2), "looking", to);
+    let mut attention = Attention::new();
+    look(&mut attention, 0, vec![turned("a", 0.2, json!(true))]);
+    assert_eq!(focus(&mut attention, 0), on("a", Why::Facing));
+    let at_a = [
+        json!(true),
+        json!(false),
+        json!(true),
+        json!(null),
+        json!(null),
+        json!(true),
+    ];
+    for (n, to) in at_a.into_iter().enumerate() {
+        let at = 250_000 * (n as u64 + 1);
+        look(
+            &mut attention,
+            at,
+            vec![turned("a", 0.2, to), turned("b", 0.7, json!(true))],
+        );
+        assert_eq!(focus(&mut attention, at), on("a", Why::Facing), "{n}");
+    }
+    for (at, with) in [(1_750_000, "a"), (2_000_000, "b")] {
+        look(
+            &mut attention,
+            at,
+            vec![
+                turned("a", 0.2, json!(false)),
+                turned("b", 0.7, json!(true)),
+            ],
+        );
+        assert_eq!(focus(&mut attention, at), on(with, Why::Facing), "{at}");
+    }
+
+    let mut attention = Attention::new();
+    let beside = || turned("b", 0.7, json!(false));
+    look(
+        &mut attention,
+        0,
+        vec![turned("a", 0.2, json!(false)), beside()],
+    );
+    look(
+        &mut attention,
+        250_000,
+        vec![
+            turned("a", 0.2, json!(true)),
+            with(beside(), "ymax", json!(0.9)),
+        ],
+    );
+    attention.name_rising(300, 250_000);
+    assert_eq!(
+        focus(&mut attention, 250_000),
+        on("a", Why::Called),
+        "they look up as they call"
+    );
 }
