@@ -2934,3 +2934,22 @@ async fn a_name_that_only_the_piece_up_to_it_has_calls_the_line() {
         assert_eq!(called.why.filter(|_| called.open), why, "{words} {named}");
     }
 }
+
+/// "Hi. Hey Lamp, what time is it?" is a call, whatever its sound, and nobody is asked. The same with another's name is for the judge.
+#[tokio::test]
+async fn a_greeting_before_the_call_takes_nothing_back() {
+    for (words, asked) in [
+        ("Hi. Hey Lamp, what time is it?", 0),
+        ("Hi. Hey Max, what time is it?", 1),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["person"])]);
+        let mut lamp = Lamp::new("greets-twice", Some(model.clone()));
+        lamp.room();
+        let over = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null}, "who": null,
+            "start_us": monotonic_us(), "words": words, "sound": {"for_ms": 1_500, "heard_by": "nova"}});
+        lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+        let called = lamp.settled("l-1").await.called;
+        assert_eq!(model.asked().len(), asked, "{words}");
+        assert_eq!(called.open, asked == 0, "{words}");
+    }
+}
