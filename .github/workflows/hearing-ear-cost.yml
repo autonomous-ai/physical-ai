@@ -1,0 +1,36 @@
+# For one count (#13080, 29 Dec 2026): two example programs for a lamp, to time the ear's speech detectors there. This branch alone.
+name: hearing ear cost
+on:
+  push:
+    branches: ['hearing-dec-29/ear-cost']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get -o DPkg::Lock::Timeout=300 update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends build-essential pkg-config clang libclang-dev libasound2-dev
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - working-directory: os
+        run: |
+          cargo build --locked --release -p pai-hear --example lines_of
+          cargo build --locked --release -p pai-eyes --example silero_bench
+          mkdir -p "$RUNNER_TEMP/ear-cost"
+          cp target/release/examples/lines_of target/release/examples/silero_bench tools/brain-counts/when-speech-begins/cost.sh "$RUNNER_TEMP/ear-cost/"
+          cd "$RUNNER_TEMP/ear-cost" && sha256sum lines_of silero_bench cost.sh | tee SHA256SUMS
+      - name: once here, so that it is known to run
+        run: |
+          python3 -m pip download silero-vad==6.3 --no-deps -d "$RUNNER_TEMP/wheel" -q
+          python3 -c "import glob,sys,zipfile; z=zipfile.ZipFile(glob.glob(sys.argv[1]+'/*.whl')[0]); open(sys.argv[2],'wb').write(z.read('silero_vad/data/silero_vad_16k_op15.onnx'))" "$RUNNER_TEMP/wheel" "$RUNNER_TEMP/silero.onnx"
+          mkdir "$RUNNER_TEMP/try" && cp "$RUNNER_TEMP"/ear-cost/* "$RUNNER_TEMP/try/"
+          sh "$RUNNER_TEMP/try/cost.sh" "$RUNNER_TEMP/try" "$RUNNER_TEMP/silero.onnx"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ear-cost
+          path: ${{ runner.temp }}/ear-cost/
+          retention-days: 3
