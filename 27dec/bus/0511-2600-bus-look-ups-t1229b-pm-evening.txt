@@ -1,0 +1,7 @@
+3 look-ups, 29 04:55:45 to 29 04:57:11; `pai-search` began 0 times
+
+| asked by | look-ups | brought pages | nothing found | none, and why | middle, ms | nine in ten | longest | over 2 s |
+|---|---:|---:|---:|---|---:|---:|---:|---:|
+| pai-mind | 3 | 3 | 0 | - | 844 | 931 | 931 | 0 |
+
+3 of 3 brought a page, on a lamp or a Mac as the journals are; build not said
