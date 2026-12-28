@@ -257,14 +257,21 @@ fn make_root(path: &Path, mode: u32) -> io::Result<()> {
     }
 }
 
-/// The clock the kernel gives a folder its time by. Read before that time: once it says anything but
-/// the folder's, every later change has another. (Behind it, after the clock was set back.)
+/// The clock the kernel gives a folder its time by.
 fn folders_clock() -> (i64, i64) {
     #[cfg(target_os = "linux")]
     let now = rustix::time::clock_gettime(rustix::time::ClockId::RealtimeCoarse);
     #[cfg(not(target_os = "linux"))]
     let now = rustix::time::clock_gettime(rustix::time::ClockId::Realtime);
     (now.tv_sec, now.tv_nsec)
+}
+
+/// Whether a change still to come could bear the time `changed`, which the folder had just now. The clock is asked only here,
+/// after the folder: once it is past that time, every later change has another. Asked before it, a tick between the two
+/// made a folder of this very tick look settled (Reviewer 1, #13038). Behind it, after the clock was set back, nothing is
+/// known until it is past it again.
+fn may_be_shared(changed: (i64, i64)) -> bool {
+    folders_clock() <= changed
 }
 
 /// Which folder has a name, and when a name was last put in it or taken out. Two that are equal are the
@@ -281,7 +288,6 @@ impl Stamp {
     /// Of the folder `path`: none when there is none. One question of the kernel, nothing opened. It only
     /// says whether to look, so it is asked by the path.
     pub(crate) fn of(path: &Path) -> io::Result<Option<Self>> {
-        let now = folders_clock();
         let stat = match rustix::fs::lstat(path) {
             Ok(stat) => stat,
             Err(rustix::io::Errno::NOENT) => return Ok(None),
@@ -291,7 +297,7 @@ impl Stamp {
         Ok(Some(Self {
             id: (stat.st_dev as u64, stat.st_ino),
             changed,
-            fresh: now == changed,
+            fresh: may_be_shared(changed),
         }))
     }
 
@@ -461,9 +467,8 @@ impl Held {
     /// When this folder last changed, a name put in it or taken out: `None` when a change after this
     /// one could still bear the same time, so that this time doesn't yet tell the two apart.
     pub(crate) fn changed(&self) -> io::Result<Option<(i64, i64)>> {
-        let now = folders_clock();
         let changed = self.changed_at()?;
-        Ok((now != changed).then_some(changed))
+        Ok((!may_be_shared(changed)).then_some(changed))
     }
 
     /// The time this folder bears now.
@@ -782,6 +787,30 @@ mod tests {
     }
 
     /// A file is made new each time, whatever was at its name before.
+    /// A folder changed at this very moment, or by a clock that has been set back since, tells nothing yet; one from before does.
+    #[test]
+    fn a_folder_is_settled_only_once_the_clock_is_past_its_time() {
+        let (s, ns) = folders_clock();
+        assert!(may_be_shared((s + 3_600, ns)));
+        assert!(!may_be_shared((s - 1, ns)));
+        let root = tempfile_root();
+        let stamp = Stamp::of(&root).unwrap().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let later = Stamp::of(&root).unwrap().unwrap();
+        assert!(!later.fresh && later.is_still(&later));
+        assert_eq!(later.is_still(&stamp), !stamp.fresh);
+        std::fs::write(root.join("one"), b"").unwrap();
+        assert!(!Stamp::of(&root).unwrap().unwrap().is_still(&later));
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(Stamp::of(&root).unwrap(), None);
+    }
+
+    fn tempfile_root() -> std::path::PathBuf {
+        let root = std::env::temp_dir().join(format!("pai-stamp-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
     #[test]
     fn a_file_is_made_new_each_time() {
         let root = root("link");

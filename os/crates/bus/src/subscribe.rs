@@ -1650,8 +1650,9 @@ mod tests {
                 assert_eq!(had[0], had[1], "{kind:?} at step {step}");
                 let [asks, reads] = &mut subscribers;
                 let before = asks.sources_in.map(|(stamp, _)| stamp);
-                // On a slow disk one has begun later than the other: then its lease ends later, and both know.
-                let by = Instant::now() + LEASE;
+                // On a slow disk one was told later than the other, and its lease ends later. While nobody says anything more
+                // both come to the same, however long that takes there; one that has missed something never does.
+                let by = Instant::now() + Duration::from_secs(5);
                 while asks.source_gone() != reads.source_gone() || asks.declared != reads.declared {
                     assert!(Instant::now() < by, "{kind:?} at step {step}: who is there");
                     (reads.sources_in, reads.undeclared_in) = (None, None);
