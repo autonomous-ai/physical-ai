@@ -7042,6 +7042,64 @@ fn a_line_nobody_in_view_said_is_told_apart_from_one_not_known() {
     assert_eq!(told(None, true), (not_known, not_known));
 }
 
+/// For a reader, no assertion: the call of a line nobody in view said, by when her lips were read.
+#[test]
+fn shows_heard_us_by_when_the_lips_are_read() {
+    for (read_first, judged_ms) in [
+        (true, 2_100),
+        (false, 1_200),
+        (false, 1_900),
+        (false, 2_050),
+    ] {
+        let mut run = Replay::new();
+        run.presence(T0 - S, true, 0);
+        let look = |run: &mut Replay, at: u64, mouth: &str, end: u64| {
+            run.presence(at, true, 0);
+            run.feed(
+                Input::Faces,
+                "eyes",
+                at,
+                json!({ "faces": json!([lips_json("f1", 0.3, true, mouth, end)]) }),
+            );
+        };
+        for fifth in 0..=5 {
+            look(&mut run, T0 + fifth * 200 * MS, "unknown", 0);
+        }
+        let judged = T0 + judged_ms * MS;
+        let read_at = T0 + 2 * S;
+        if read_at < judged && read_first {
+            look(&mut run, read_at, "no", T0 + S);
+        }
+        let line = json!({"line": "l-1", "final": true, "called": {"open": false}, "start_us": T0 + 100 * MS,
+            "opened": "person", "words": "Hey Lamp.", "sound": {"for_ms": 700}});
+        run.feed(Input::HearingLine, "hear", judged, line);
+        run.feed(
+            Input::Verdict,
+            "mind",
+            judged,
+            verdict("l-1", true, true, judged),
+        );
+        if !read_first {
+            look(&mut run, read_at.max(judged), "no", T0 + S);
+        }
+        assert_eq!(run.counts.unreadable, 0);
+        let view = run.world.view(read_at.max(judged) + 100 * MS, false);
+        let unseen = view
+            .happened
+            .clone()
+            .unwrap()
+            .entries
+            .iter()
+            .find_map(|one| one.heard.clone())
+            .unwrap()
+            .unseen;
+        println!(
+            "SEEN lips read first {read_first}, judged at {judged_ms} ms: the line says nobody in view {unseen}, here.heard_us {:?}",
+            view.here.unwrap().heard_us.is_some()
+        );
+    }
+}
+
 /// Rebrand, #12964: nobody is said to be the one only when that is known. Not while somebody came by unread or
 /// spoke, not when the camera stopped before the line, and not once more was read that leaves it open.
 #[test]
