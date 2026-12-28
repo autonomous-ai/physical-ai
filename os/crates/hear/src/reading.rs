@@ -60,8 +60,9 @@ pub enum Told {
     Word,
     /// The settled words so far.
     Grew(String),
-    /// Every word since the lamp's name with its time, those too that may still change.
-    SinceName(Vec<Word>),
+    /// Every word of the line with its time, those too that may still change, and up to when the reader has listened, in seconds of
+    /// the line's sound.
+    SinceName(Vec<Word>, f64),
     /// What followed the lamp's name isn't heard any more.
     NotFollowed,
     /// How the reading of all that was said by the pause since then went: no words in it, and none told in time, are two
@@ -291,8 +292,8 @@ pub async fn read(
                 }
             }
             words = after_the_name(&mut since_name, &sound) => match words {
-                Some(words) if following => after=words,
-                Some(words) => told(Told::SinceName(words)),
+                Some((words, _)) if following => after=words,
+                Some((words, listened)) => told(Told::SinceName(words, listened)),
                 None => {
                     since_name = None;
                     told(Told::NotFollowed);
@@ -418,7 +419,10 @@ pub async fn whole_read(whole: &Whole, sound: &[i16]) -> (Read, Option<String>) 
 }
 
 /// The words since the lamp's name, when there are more; none when they are heard no longer. Uncalled, never.
-async fn after_the_name(since_name: &mut Option<SinceName>, sound: &[i16]) -> Option<Vec<Word>> {
+async fn after_the_name(
+    since_name: &mut Option<SinceName>,
+    sound: &[i16],
+) -> Option<(Vec<Word>, f64)> {
     match since_name {
         None => std::future::pending().await,
         Some(since_name) => since_name.said(sound).await,

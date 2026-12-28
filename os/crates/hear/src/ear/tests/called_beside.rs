@@ -174,6 +174,38 @@ impl WithRadio {
         panic!("no such line while they talked");
     }
 
+    /// Everything they said is read, and the mind has said of all of it that they have finished: the line, and how many words it has,
+    /// more than `had`.
+    fn asked_of_all(&mut self, had: usize) -> (String, usize) {
+        let (mut asked, mut since) = ((String::new(), had), Instant::now());
+        let mut quiet = 30;
+        while asked.0.is_empty() || since.elapsed() < Duration::from_millis(400) {
+            assert!(since.elapsed() < CATCHES_UP, "not asked");
+            // The question about their last words comes with the reader's next message, half a second of sound later.
+            if quiet > 0 {
+                quiet -= 1;
+                self.room.hears(20, false);
+            }
+            if let Some(message) = self.room.lines.recv(Duration::from_millis(10)).unwrap() {
+                let line: HearingLine = message.parse().unwrap();
+                let said = count(&line);
+                assert!(!line.r#final || !said.contains("call"), "cut at {said}");
+                if line.until_us.is_some() && !line.since_name && !line.r#final {
+                    // A pause, and they may speak on.
+                    self.says(&line, Finished::No, None);
+                }
+                let words = line.words.as_deref().unwrap_or_default().split(' ');
+                let first = words.clone().position(|word| word == "call");
+                let many = words.count();
+                if let Some(first) = first.filter(|_| line.since_name && many > had) {
+                    self.says(&line, Finished::Yes, Some((first as u16, many as u16)));
+                    (asked, since) = ((line.line, many), Instant::now());
+                }
+            }
+        }
+        asked
+    }
+
     /// The mind is asked whose the words are.
     fn asked(&mut self) -> HearingLine {
         self.told(|line| line.since_name)
@@ -528,6 +560,49 @@ fn a_request_before_the_name_stays_with_the_caller_when_radio_follows() {
     assert_eq!(count(&answer), "call 12");
     assert!(answer.words_before_name);
     with.radio_after(&[&answer]);
+}
+
+/// A call among people whom no reader can write: the mind says that the caller has finished with the last word there is, and somebody
+/// goes on. Theirs is a line of its own then, though no word follows it. It stood open for as long as the others talked (Echo, 28 Dec).
+#[test]
+fn a_caller_who_has_finished_is_parted_from_talk_that_nobody_can_write() {
+    let mut with = WithRadio::new("beside-done");
+    let unread = super::in_a_room::UNREAD;
+    with.speaks(unread, 3_000);
+    with.calls(CALLER, 2_000);
+    let asked = loop {
+        let asked = with.told_while(unread, |line| line.since_name);
+        if count(&asked) == "call 4" {
+            break asked;
+        }
+        with.says(&asked, Finished::No, None);
+    };
+    with.says(&asked, Finished::Yes, Some((0, 4)));
+    let theirs = with.told_while(unread, |line| line.r#final && line.line == asked.line);
+    assert_eq!(count(&theirs), "call 4");
+    // What goes on is somebody else's, and nobody's pause ends it.
+    with.radio_after(&[&theirs]);
+}
+
+/// They had finished by those words, and speak on: "What's the weather?", and then "In Hanoi?". Nothing is cut there, and the mind is
+/// asked again with the new words.
+#[test]
+fn a_caller_who_speaks_on_after_a_finished_sentence_is_not_cut() {
+    let mut with = WithRadio::new("beside-more");
+    with.speaks(RADIO, 2_000);
+    with.calls(CALLER, 2_000);
+    let (line, had) = with.asked_of_all(0);
+    // A "hm" that no reader writes, shorter than a word, and a breath.
+    with.speaks(super::in_a_room::UNREAD, 300);
+    with.room.hears(300, false);
+    thread::sleep(Duration::from_millis(100));
+    // And they go on: the same line still, with more words.
+    let more = with.told_while(CALLER, |line| {
+        let said = count(line);
+        assert!(!line.r#final || !said.contains("call"), "cut at {said}");
+        line.since_name && line.words.as_deref().unwrap().split(' ').count() > had
+    });
+    assert_eq!(more.line, line);
 }
 
 /// The reading of what follows a call broke off. The mind says once more that others follow, and it begins anew: until 28 December it

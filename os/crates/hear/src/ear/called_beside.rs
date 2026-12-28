@@ -8,7 +8,7 @@ use super::{Ear, Woke, monotonic_us};
 use crate::{
     reading::Sound,
     somebody::{self, Of},
-    words::Word,
+    words::{COVERED, Word},
 };
 use pai_msgs::{CallPause, Finished, NameHeard, NameInLine, WhoseVoice};
 
@@ -87,6 +87,12 @@ pub(super) struct Asked {
     words: Vec<Word>,
     /// Which judges were there to read it.
     judges: Vec<String>,
+}
+
+/// Whose words the caller's are, once they have finished with the last one there was.
+pub(super) struct Theirs {
+    words: Vec<Word>,
+    from: usize,
 }
 
 fn said(words: &[Word]) -> String {
@@ -206,7 +212,7 @@ impl Ear {
 
     /// Read the full line. Only the sample for comparing voices starts near the name.
     fn hears_whole(&mut self, name_us: u64) {
-        (self.called, self.asked_whose) = (true, None);
+        (self.called, self.asked_whose, self.finished) = (true, None, None);
         self.asks_of(name_us);
         self.give(Sound::Beside {
             service: (self.services.talk.as_ref())
@@ -256,7 +262,11 @@ impl Ear {
     }
 
     /// The same timed words go to the judge and are used to cut its answer out.
-    pub(super) fn since_name(&mut self, words: Vec<Word>) {
+    /// The reader has `listened` so far, in seconds of the line's sound.
+    pub(super) fn since_name(&mut self, words: Vec<Word>, listened: f64) {
+        if self.others_go_on(&words, listened) {
+            return;
+        }
         let from = self.voices.from as f64 / 16_000.0;
         let Some(first) = words.iter().position(|word| word.to > from) else {
             return;
@@ -300,6 +310,28 @@ impl Ear {
         }
     }
 
+    /// Whoever called had finished, and since then somebody has spoken for longer than any word of the line took, with the reader
+    /// listening and not one word heard: that is somebody else, in a language it wasn't told, say. Whoever speaks on has words, and then
+    /// the mind is asked again. Whether nothing is to be asked now: the line was cut there, or has no word more than the mind has answered.
+    fn others_go_on(&mut self, words: &[Word], listened: f64) -> bool {
+        let Some(last) = (self.finished.as_ref()).and_then(|theirs| theirs.words.last()) else {
+            return false;
+        };
+        let theirs_until = last.to;
+        if (words.last()).is_none_or(|word| word.to > theirs_until + COVERED) {
+            self.finished = None;
+            return false;
+        }
+        let longest = (words.iter().map(|word| word.to - word.from)).fold(0.0, f64::max);
+        let (from_us, until_us) = (self.at_us(theirs_until), self.at_us(listened));
+        if self.turn.spoken_us(from_us, until_us) > (longest * 1e6) as u64
+            && let Some(Theirs { words, from }) = self.finished.take()
+        {
+            self.cut(&words, from, words.len());
+        }
+        true
+    }
+
     /// Whether `answer` is about those words. Theirs are cut out, once others' follow.
     pub(super) fn whose_words(&mut self, answer: &CallPause) -> bool {
         let asked = (self.asked_whose).take_if(|asked| asked.until_us == answer.until_us);
@@ -309,8 +341,12 @@ impl Ear {
         if let Some((from, to)) = answer.theirs {
             let (from, to) = (usize::from(from), usize::from(to));
             // The judge saw both sides of the call, even when neither voice was known.
-            if from < to && to <= asked.words.len() {
+            if from < to && to < asked.words.len() {
                 self.cut(&asked.words, from, to);
+            } else if from < to && to == asked.words.len() {
+                // They may speak on: only what is heard from here on says whether that is somebody else.
+                let words = asked.words;
+                self.finished = Some(Theirs { words, from });
             }
         } else if answer.finished == Finished::No
             && let Some(next_us) = self.calls.get(1).map(|call| call.began_us)

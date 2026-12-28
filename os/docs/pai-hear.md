@@ -107,6 +107,9 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
    whatever is known of the first and latest voice compared to the caller's ([0.412](contract/0.412.md)).
 3. **The mind gives both ends** (`call/pause` with `theirs`). Hearing cuts the same timed words
    there ([called_beside.rs](../crates/hear/src/ear/called_beside.rs)), even without a voice match.
+   *Where no word follows theirs* the caller may speak on, or somebody whom no reader can write does. It is the
+   second once there was speech behind them for longer than the longest word in the line, listened to by the reader, and no word
+   in it; then it is cut there too ([0.542](contract/0.542.md)).
    A whole ordinary reading, including at a pause, carries `words_before_name` when the reader
    placed words before the call. The call's own greeting is none of them, however slowly it is said, and the name counts from its first sign (`hearing`), not from where the ear was sure. A later transcript can establish that fact too.
    The mark speaks of the words it stands beside: when the last reading has its own word times and nothing in front of

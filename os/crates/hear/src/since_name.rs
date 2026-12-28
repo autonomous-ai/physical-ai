@@ -64,31 +64,38 @@ impl SinceName {
         }
     }
 
-    /// All words so far, as soon as there are more: in seconds of the line's `sound`. None when they are heard no longer.
-    pub async fn said(&mut self, sound: &[i16]) -> Option<Vec<Word>> {
+    /// All words so far, and up to when the reader has listened, as soon as it has got further: in seconds of the line's `sound`. None when
+    /// they are heard no longer.
+    pub async fn said(&mut self, sound: &[i16]) -> Option<(Vec<Word>, f64)> {
         loop {
             // Whose words the later ones are is only known beside the earlier.
             if let Some(before) = self.earlier.join_next().await {
                 self.before = before.ok()??;
+                let listened = self.from as f64 / 16_000.0;
                 (self.from, self.only_before) = meets(&self.before, self.from);
                 if self.before.is_empty() {
                     continue;
                 }
-                return Some(self.before.clone());
+                return Some((self.before.clone(), listened));
             }
             let sound = sound.get(self.from..).unwrap_or_default();
             if !heard_live(&mut self.live, &mut self.opening, &mut self.words, sound).await? {
                 continue;
             }
-            if !self.words.each().is_empty() {
+            if !(self.words.each().is_empty() && self.before.is_empty()) {
                 let began = self.from as f64 / 16_000.0;
                 let live = self.words.each().iter().map(|word| Word {
                     word: word.word.clone(),
                     from: began + word.from,
                     to: began + word.to,
                 });
-                let before = self.before[..self.only_before].iter().cloned();
-                return Some(before.chain(live).collect());
+                // The last word of the recording stands until the live reader has it too, from its beginning on.
+                let only_before = match self.words.each() {
+                    [] => self.before.len(),
+                    _ => self.only_before,
+                };
+                let before = self.before[..only_before].iter().cloned();
+                return Some((before.chain(live).collect(), began + self.words.listened()));
             }
         }
     }
@@ -249,10 +256,12 @@ mod tests {
         // They speak on meanwhile.
         sound.extend(vec![1; HALF_A_SECOND]);
         reader.hears(&sound[60 * HALF_A_SECOND..]);
-        let before = reader.said(&sound).await.unwrap();
+        let (before, listened) = reader.said(&sound).await.unwrap();
+        assert_eq!(listened, 30.0);
         assert_eq!((before.len(), before[59].word.as_str()), (60, "whole59"));
         let each = loop {
-            let each = reader.said(&sound).await.unwrap();
+            let (each, listened) = reader.said(&sound).await.unwrap();
+            assert!(listened > 29.0 && listened < 30.6, "{listened}");
             if each.len() > 60 {
                 break each;
             }

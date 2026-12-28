@@ -1776,20 +1776,22 @@ async fn until_a_slow_model_answers_it_is_said_that_it_is_asked() {
 }
 
 /// Somebody calls the lamp beside a radio, and nobody pauses. The voice is told which of the line's words are theirs once others
-/// follow, by their place in the line; that they may still be speaking; or that nobody knows. It is no pause, so nothing else
+/// follow, by their place in the line, and up to the last word where nobody else's follow yet; that they may still be speaking; or that nobody
+/// knows. It is no pause, so nothing else
 /// is asked and no talk begins.
 #[tokio::test]
 async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
     let words = "line. Hey Lamp, who wrote Hamlet? for a third day";
     let copies = [
-        "Hey Lamp, who wrote Hamlet?",
-        "line. Hey Lamp, who wrote Hamlet? for a third day",
-        "Macbeth",
+        ("Hey Lamp, who wrote Hamlet?", true),
+        ("line. Hey Lamp, who wrote Hamlet? for a third day", true),
+        ("Hey Lamp, who wrote Hamlet? for a third day", false),
+        ("Macbeth", true),
     ];
     let model = Scripted::new(
         copies
-            .map(|theirs| {
-                let answer = json!({"theirs": theirs, "finished": true});
+            .map(|(theirs, finished)| {
+                let answer = json!({"theirs": theirs, "finished": finished});
                 Turn::says(&[&answer.to_string()])
             })
             .to_vec(),
@@ -1798,7 +1800,7 @@ async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
     let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
     let mut said = Vec::new();
     // Without a timed position, do not guess what part of the line was sent.
-    for positioned in [true, true, true, false] {
+    for positioned in [true, true, true, true, false] {
         lamp.room();
         let until_us = monotonic_us();
         let mut line = json!({"line": "l-1", "final": false, "called": {"open": false}, "start_us": until_us - 9_000_000,
@@ -1824,13 +1826,14 @@ async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
         said,
         [
             (Finished::Yes, Some((1, 6))),
+            (Finished::Yes, Some((0, 10))),
             (Finished::No, None),
             (Finished::NotKnown, None),
             (Finished::NotKnown, None)
         ]
     );
     let asked = model.asked();
-    assert_eq!(asked.len(), 3, "nothing but whose words they are");
+    assert_eq!(asked.len(), 4, "nothing but whose words they are");
     assert!(asked[0].words.contains("the latest voice is different"));
     assert!(asked[1].words.contains("the latest voice is unknown"));
     assert!(asked.iter().all(|ask| ask.words.contains(words)));

@@ -1621,7 +1621,8 @@ pub struct CallPause {
     pub until_us: u64,
     pub finished: Finished,
     /// Of a line told with [`HearingLine::since_name`]: which of its `words` whoever called the lamp said, from the first of
-    /// them up to, not with, the second number. Only with a `yes`: they have finished, and others' words follow.
+    /// them up to, not with, the second number. Only with a `yes`: they have finished. Up to the last word, nobody else's follow
+    /// yet, and only what is heard from there on says whether somebody goes on (contract 0.542).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theirs: Option<(u16, u16)>,
     /// Whether the line's words so far were said to somebody else, or by a radio (contract 0.389): said as that becomes

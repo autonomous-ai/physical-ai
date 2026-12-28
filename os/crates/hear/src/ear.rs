@@ -232,6 +232,8 @@ struct Ear {
     /// The lamp was called in the open line while somebody else spoke, and whose words the mind is asked about.
     called: bool,
     asked_whose: Option<called_beside::Asked>,
+    /// Whoever called has finished with the last word there was, and nobody has said another since.
+    finished: Option<called_beside::Theirs>,
     /// By their sound, who called and who speaks since.
     voices: called_beside::Voices,
     bus: Bus,
@@ -303,6 +305,7 @@ impl Ear {
     /// No line is open any more.
     fn over(&mut self) {
         (self.sound, self.called, self.asked_whose) = (None, false, None);
+        self.finished = None;
         self.calls.clear();
         (self.no_word_us, self.middle_us) = (None, None);
         self.another = false;
@@ -691,6 +694,7 @@ impl Ear {
         } else {
             OpenedBy::Person
         };
+        self.finished = None;
         (self.called, self.asked_whose) = (false, None);
         // Of a line that was cut, what others said since may hold a call too.
         self.calls.retain(|call| call.began_us > spoke_us);
@@ -744,9 +748,9 @@ impl Ear {
                         self.say_line(&line);
                     }
                 }
-                Heard::First(Told::SinceName(words)) => {
+                Heard::First(Told::SinceName(words, listened)) => {
                     if self.lines.open() == Some(line.as_str()) {
-                        self.since_name(words);
+                        self.since_name(words, listened);
                     }
                 }
                 Heard::First(Told::NotFollowed) => {
@@ -1150,6 +1154,7 @@ pub fn serve(
         middle_us: None,
         called: false,
         asked_whose: None,
+        finished: None,
         voices: called_beside::Voices::default(),
         bus: bus.clone(),
         topics,

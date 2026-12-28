@@ -205,6 +205,16 @@ impl Turn {
         })
     }
 
+    /// For how long somebody spoke in the open line from `from_us` until `until_us`.
+    pub fn spoken_us(&self, from_us: u64, until_us: u64) -> u64 {
+        self.open.as_ref().map_or(0, |open| {
+            let block = |at_us: u64| (at_us.saturating_sub(open.from_us) / BLOCK_US) as usize;
+            let (from, until) = (block(from_us), block(until_us));
+            let speaks = (open.speaks.iter().take(until).skip(from)).filter(|speaks| **speaks);
+            speaks.count() as u64 * BLOCK_US
+        })
+    }
+
     /// Since when the open line's sound is kept.
     pub fn from_us(&self) -> Option<u64> {
         self.open.as_ref().map(|open| open.from_us)

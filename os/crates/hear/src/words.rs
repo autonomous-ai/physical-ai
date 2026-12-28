@@ -177,6 +177,11 @@ impl Words {
         (!words.is_empty()).then(|| words.join(" "))
     }
 
+    /// How far any result went, in seconds: what was said until then and has no word here is speech it could make nothing of.
+    pub fn listened(&self) -> f64 {
+        self.listened
+    }
+
     /// Whether no word is under way.
     pub fn is_settled(&self) -> bool {
         self.open.is_empty()
