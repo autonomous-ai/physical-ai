@@ -2661,6 +2661,7 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
 # The pages list what a program really gets: a type's fields that the bridge doesn't send are left out here.
 LEFT_OUT: dict[str, list[str]] = {
     "LightShow": ["chosen"],
+    "Rules": ["no_start"],
 }
 
 

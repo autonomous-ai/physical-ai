@@ -16,8 +16,8 @@ The hops, each from the end of the one before:
   read     -> pai-mind asks its model (world, time and memory read: "model 1: asked at")
   model    -> the model's first piece, words or an act ("begun at")
   acts     -> the mind's first words: near 0 but when it acted first and was asked again ("first words")
-  piece    -> the voice has a first piece to say, a clause or a few words ("first piece to the voice", or
-              for the mind's answers, which don't write that, when it was sent to be spoken: "piece 1: ... sent")
+  piece    -> the voice sends its first piece to be spoken, a clause or a few words ("piece 1: ... sent"; before
+              24 Dec 2026 it also wrote "first piece to the voice", which a copy of such a journal still has)
   speech   -> the first sound of the answer ("first answer audio")
 
 Counted: a line whose answer was asked of the mind's model and heard, with every hop in the

@@ -1261,6 +1261,9 @@ impl GateSenses {
     pub const LASTS: Duration = Duration::from_millis(1_500);
     /// Said again this often while nothing changes, and at once on a change.
     pub const EVERY: Duration = Duration::from_millis(500);
+    /// `why` while the ears are open on a lamp that somebody sent to sleep, as a hand has just touched it. The sleep still
+    /// stands (`gate/muted`), so the eyes stay shut ([`Self::may_see`]).
+    pub const TOUCHED: &str = "touched";
     /// `why` as the gate is stopped on purpose: nobody reads the slide or a
     /// person's mute from then on.
     pub const STOPPING: &str = "gate_stopping";
@@ -1276,6 +1279,19 @@ impl GateSenses {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
             .every(Self::EVERY)
             .lasting(Self::LASTS)
+    }
+
+    /// Whether the camera may look: a hand on a sleeping lamp opens its ears alone.
+    pub fn may_see(&self) -> bool {
+        self.open && self.why.as_deref() != Some(Self::TOUCHED)
+    }
+
+    /// Whether it sleeps because somebody sent it to sleep, also while a hand has opened its ears.
+    pub fn asleep(&self) -> bool {
+        matches!(
+            self.why.as_deref(),
+            Some(Self::PUT_TO_SLEEP | Self::TOUCHED)
+        )
     }
 
     pub fn check(&self) -> Result<(), Invalid> {

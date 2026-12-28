@@ -49,22 +49,27 @@ pub const QUIET_FROM_MINUTE: u16 = 22 * 60;
 pub const QUIET_TO_MINUTE: u16 = 7 * 60;
 
 /// The owner's quiet hours, set in the app (`quiet.set`, kept by setup's
-/// change helper): one line, `HH:MM-HH:MM`, root's, 0644, there only while
-/// they are on. Absent, or anything else, and the lamp has none. A reset
-/// wipes it.
+/// change helper): one line, `HH:MM-HH:MM`, or `off` once they switched them
+/// off, root's, 0644. Absent, they never set it ([`quiet_setting`]); either way, and
+/// for anything else, the lamp has none. A reset wipes it.
 pub const QUIET_HOURS_FILE: &str = "/etc/pai/setup/quiet-hours";
 
 /// The most a kept window's file is read: one short line.
 const QUIET_FILE_MOST: u64 = 64;
 
 /// The owner's quiet hours kept in `path`: the window while they are on,
-/// none while off (no file) and for a file that does not hold one window.
+/// none while off, before they set any (no file), and for a file that does not hold one window.
 pub fn quiet_window_in(path: &Path) -> Option<QuietWindow> {
+    quiet_setting_in(path).flatten()
+}
+
+/// What the owner set in `path`, `Some(None)` for off. None: nothing, or a line that is no setting.
+pub fn quiet_setting_in(path: &Path) -> Option<Option<QuietWindow>> {
     let mut text = String::new();
     File::open(path)
         .and_then(|file| file.take(QUIET_FILE_MOST).read_to_string(&mut text))
         .ok()?;
-    QuietWindow::parse(&text).ok().flatten()
+    QuietWindow::parse(&text).ok()
 }
 
 std::thread_local! {
@@ -79,6 +84,20 @@ std::thread_local! {
 pub fn quiet_window() -> Option<QuietWindow> {
     HELD.with(std::cell::Cell::get)
         .unwrap_or_else(|| quiet_window_in(Path::new(QUIET_HOURS_FILE)))
+}
+
+/// When a lamp's light and voice are low though its owner never set a night. It still speaks first then.
+pub const UNSET_NIGHT: QuietWindow = QuietWindow {
+    from: 21 * 60,
+    to: 6 * 60,
+};
+
+/// What the owner set as the lamp's quiet hours, `Some(None)` once they switched them off. None: they never did either.
+pub fn quiet_setting() -> Option<Option<QuietWindow>> {
+    match HELD.with(std::cell::Cell::get) {
+        Some(held) => Some(held),
+        None => quiet_setting_in(Path::new(QUIET_HOURS_FILE)),
+    }
 }
 
 /// Whether the local `minute_of_day` (0 to 1439) is in the lamp's quiet

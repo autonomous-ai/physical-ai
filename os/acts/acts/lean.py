@@ -7,7 +7,7 @@ from pai_act.flow import Flow, breathe, glow
 
 
 async def lean(robot, size=1.0, speed=1.0):
-    """Leans in toward them, tips its head and stays close a moment, its light warming: I'm with you."""
+    """Leans in and tilts its head, curious."""
     side = random.choice((-1, 1))
     # Forward and down to the person's own height. The turn goes against the tilt, so the face stays with them.
     near = {"shoulder": 21, "elbow": -9, "nod": 16, "turn": 9 * side, "tilt": -23 * side}

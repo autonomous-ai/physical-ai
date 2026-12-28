@@ -133,9 +133,6 @@ pub struct Heard {
     /// only once it is over, and whoever goes on with it behind its last word looked like somebody nobody had spoken to
     /// (#13006, 27 Dec).
     pub so_far: Option<String>,
-    /// Nobody has said anything since, for so long: told only as the model is asked once more of a line that it took for
-    /// somebody else's.
-    pub unanswered: Option<Duration>,
 }
 
 /// Room evidence for a provisional verdict. Keep neither the words of earlier
@@ -343,7 +340,6 @@ impl Heard {
             saying: None,
             asking: false,
             so_far: None,
-            unanswered: None,
         })
     }
 }
@@ -579,13 +575,6 @@ pub fn told(heard: &Heard) -> String {
             quoted(own)
         ),
     };
-    if let Some(quiet) = heard.unanswered {
-        let _ = write!(
-            text,
-            "\nNobody has answered it, for {:.0} s.",
-            quiet.as_secs_f32()
-        );
-    }
     text
 }
 
@@ -965,7 +954,6 @@ mod tests {
             saying: None,
             asking: false,
             so_far: None,
-            unanswered: None,
         }
     }
 
@@ -977,24 +965,6 @@ mod tests {
                 assert_eq!(question.matches(as_ever).count(), 1, "{as_ever}");
             }
         }
-    }
-
-    /// Asked once more, it is told what is new, behind the line and before what the ears say of it.
-    #[test]
-    fn that_nobody_has_answered_is_told_behind_the_line() {
-        let heard = Heard {
-            person_sure: Some(3),
-            unanswered: Some(Duration::from_millis(3_410)),
-            ..logo()
-        };
-        let asked = ask_of(&heard).messages[1]["content"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        assert!(
-            asked.contains("said: \"The one on the box.\"\nNobody has answered it, for 3 s.\nBy the sound alone you are 97 of 100 sure that nobody spoke"),
-            "{asked}"
-        );
     }
 
     /// The caller's words are found by their letters, wherever they begin. Words that weren't heard, or none, are no answer.
@@ -1457,7 +1427,6 @@ mod tests {
             saying: None,
             asking: false,
             so_far: None,
-            unanswered: None,
         };
         assert_eq!(
             told(&heard),

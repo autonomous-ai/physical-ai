@@ -761,10 +761,51 @@ pub struct Listed {
     /// `when`, the sentence the thinking goes by, this left out what another program starts, and a person's own words
     /// were nowhere in it: "for bed" was "that the day is ending".
     pub by_itself: Vec<(String, String)>,
+    /// Of the parts of a skill, by the name of their switch: the facts that tell them, where nothing else does (contract 0.520).
+    told_by: Vec<(String, Vec<String>)>,
     pub(crate) states: Vec<SkillState>,
 }
 
+/// What [`Listed::by_itself_now`] says beside a part whose fact isn't there.
+const NO_READING: &str =
+    "Just now you have no reading that would tell you of it, so it doesn't come.";
+
+/// Each switch of a skill with kinds: its name, what it does for somebody, and how it stands.
+fn switches_of(listed: &pai_msgs::SkillListed) -> Vec<(String, String, pai_msgs::SkillTurn)> {
+    let mut switches: Vec<(String, String, _)> = Vec::new();
+    for kind in &listed.kinds {
+        let named = || format!("Its {}.", kind.kind.replace('_', " "));
+        let does = kind.does.clone().unwrap_or_else(named);
+        match switches.iter_mut().find(|(name, ..)| *name == kind.skill) {
+            Some((_, all, _)) => all.push_str(&format!(" {does}")),
+            None => {
+                let does = format!("A part of {}. {does}", listed.skill);
+                switches.push((kind.skill.clone(), does, kind.turned));
+            }
+        }
+    }
+    switches
+}
+
 impl Listed {
+    /// [`Self::by_itself`] while `world` is so. A part that only a fact tells can't come without it, and is on all the same: asked "do
+    /// you tell me when I slouch?", the lamp could only say yes, where nothing reads how they sit (Look-up on #13038).
+    pub fn by_itself_now(&self, world: Option<&Value>) -> Vec<(String, String)> {
+        let there = |path: &String| {
+            let path = format!("/{}", path.replace('.', "/"));
+            world.is_some_and(|world| world.pointer(&path).is_some_and(|fact| !fact.is_null()))
+        };
+        let blind = |name: &str| {
+            let mut told_by = self.told_by.iter();
+            told_by.any(|(its, facts)| its == name && !facts.iter().any(there))
+        };
+        let told = |(name, does): &(String, String)| match blind(name) {
+            true => (name.clone(), format!("{does} {NO_READING}")),
+            false => (name.clone(), does.clone()),
+        };
+        self.by_itself.iter().map(told).collect()
+    }
+
     /// Only active pauses need the local zone. Read it on the same blocking worker as the list.
     pub(crate) fn pause_clock(&self) -> Option<PauseClock> {
         if !self.states.iter().any(|state| state.rest.is_some()) {
@@ -839,19 +880,56 @@ impl Listed {
                         camera_waits: row.camera_waits,
                     })
                 })
+                .chain(
+                    (listed.iter().flat_map(switches_of))
+                        .filter(|(_, _, turned)| *turned != pai_msgs::SkillTurn::On)
+                        .map(|(name, _, switch)| SkillState {
+                            name,
+                            switch,
+                            rest: None,
+                            camera_waits: false,
+                        }),
+                )
                 .collect(),
             by_itself: (listed.iter())
                 .filter_map(|row| {
                     let does = row.by_itself.clone()?;
+                    let parts = switches_of(row);
                     let does = match row.turned {
-                        Some(_) => does,
                         None => format!("{does} {PART_OF_YOU}"),
+                        // Read as one of its own parts, its name turned off all of them where one was meant (28 Dec).
+                        Some(_) if !parts.is_empty() => {
+                            let names: Vec<_> = parts.iter().map(|(name, ..)| name.as_str()).collect();
+                            format!(
+                                "{does} This name is all of it. Its parts can each be off or on by themselves: {}.",
+                                names.join(", ")
+                            )
+                        }
+                        Some(_) => does,
                     };
-                    Some((row.skill.clone(), does))
+                    let parts = parts.into_iter().map(|(name, does, _)| (name, does));
+                    Some(std::iter::once((row.skill.clone(), does)).chain(parts))
+                })
+                .flatten()
+                .collect(),
+            told_by: (listed.iter())
+                .flat_map(|row| {
+                    let names: std::collections::BTreeSet<&String> =
+                        row.kinds.iter().map(|kind| &kind.skill).collect();
+                    names.into_iter().filter_map(|name| {
+                        let its = row.kinds.iter().filter(|kind| kind.skill == *name);
+                        let facts: Option<Vec<String>> = its.map(|kind| kind.seen.clone()).collect();
+                        Some((name.clone(), facts?))
+                    })
                 })
                 .collect(),
             turnable: (listed.into_iter().filter(|listed| listed.turned.is_some()))
-                .map(|listed| (listed.skill, listed.does))
+                .flat_map(|listed| {
+                    let alone: Vec<_> = (switches_of(&listed).into_iter())
+                        .map(|(name, does, _)| (name, does))
+                        .collect();
+                    std::iter::once((listed.skill, listed.does)).chain(alone)
+                })
                 .collect(),
         }
     }

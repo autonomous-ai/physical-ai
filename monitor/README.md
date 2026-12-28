@@ -6,7 +6,7 @@ See how a robot works: each moment of its thought, whole, as it happens.
 pai monitor lamp-XXXX
 ```
 
-Run it in a checkout of this repository, with the name `pai robots` gives your robot. It opens one page,
+Run it in a checkout of this repository, the whole of it (it reads `os/` beside its own folder), with the name `pai robots` gives your robot. It opens one page,
 `http://127.0.0.1:8770/`, on your computer alone. Ctrl-C ends it. Without the `pai` command it is
 `python3 monitor/serve.py lamp-XXXX --open`; Python 3 is all it needs, here and on the robot.
 
@@ -72,6 +72,8 @@ latency measured beside it is measured with it there.
 - **A shared lamp is taken in turns** (`os/docs/joining.md`, "Sharing a lamp"). While another holds it under
   [`lamp-lock.sh`](../os/tools/lamp-lock.sh) the page waits and says so. `--beside-the-lock` watches anyway: only where
   the PM said so.
+
+**If it doesn't connect,** the page says why at the top, and keeps it there while it tries again.
 
 **How it reaches the robot:** as `lamp-lock.sh` does, by `PAI_SSH`, `PAI_SSH_OPTS` (such as `-J <host>`), `PAI_USER`
 (default `orangepi`) and `<robot>.local`. Or give the whole command: `--ssh "ssh ... user@host"`. The login needs

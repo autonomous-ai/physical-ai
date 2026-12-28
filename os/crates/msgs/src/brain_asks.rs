@@ -604,15 +604,16 @@ impl DrawnMove {
     /// How long one there-and-back of the move is, by the joint that goes the furthest in all. None for a move that doesn't go
     /// there and back at least twice: a sinking or a bow has no beat.
     pub fn beat_ms(&self) -> Option<u32> {
-        let steps = u32::try_from(self.beat_steps()?).ok()?;
+        let steps = u32::try_from(self.beat_steps()?.0).ok()?;
         Some(steps * u32::from(self.step_ms))
     }
 
-    /// Its beat ([`Self::beat_ms`]), and how long after it begins the head is first high in it, both in ms. The elbow lifts the
+    /// Its beat ([`Self::beat_ms`]), how long after it begins the head is first high in it, and how long it goes on: to half a
+    /// beat after its last turn, though the move may take longer to come to rest. All in ms. The elbow lifts the
     /// head and a nod its face: between them they say when it is high, on the 3D lamp to a twentieth of a beat for every
     /// recording in which that can be seen.
-    pub fn beat(&self) -> Option<(u32, u32)> {
-        let steps = self.beat_steps()?;
+    pub fn beat(&self) -> Option<(u32, u32, u32)> {
+        let (steps, last) = self.beat_steps()?;
         let high = |frame: &[i16; 5]| f32::from(frame[4]) - f32::from(frame[0]);
         // How it goes by itself, a slow rise or sinking of the whole left out.
         let mean =
@@ -628,11 +629,13 @@ impl DrawnMove {
         }
         let part = (across.atan2(along) / std::f32::consts::TAU).rem_euclid(1.0);
         let every_ms = self.beat_ms()?;
-        Some((every_ms, (part * every_ms as f32) as u32))
+        let over = (last + steps / 2).min(self.frames.len());
+        let over_ms = u32::try_from(over).ok()? * u32::from(self.step_ms);
+        Some((every_ms, (part * every_ms as f32) as u32, over_ms))
     }
 
-    /// One there-and-back in steps ([`Self::beat_ms`]).
-    fn beat_steps(&self) -> Option<usize> {
+    /// One there-and-back in steps ([`Self::beat_ms`]), and the step in which it turns for the last time.
+    fn beat_steps(&self) -> Option<(usize, usize)> {
         let way = |joint: usize| -> u32 {
             let steps = self.frames.windows(2);
             steps
@@ -673,7 +676,8 @@ impl DrawnMove {
             return None;
         }
         spans.sort_unstable();
-        Some(spans[spans.len() / 2]).filter(|steps| *steps > 0)
+        let steps = spans[spans.len() / 2];
+        Some((steps, *turns.last()?)).filter(|_| steps > 0)
     }
 }
 
@@ -986,12 +990,45 @@ pub struct SkillListed {
     /// Current pause, more precise than the switch alone. No pause on older lists is reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rest: Option<SkillRest>,
+    /// Its kinds by name, for `skills/run` `args.on`: those that aren't off.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,
+    /// Its kinds with a switch of their own (contract 0.520), also those that are off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kinds: Vec<SkillKindListed>,
     /// What `skills/run` takes in `args` for it, checked there as listed
     /// here; none for a skill that takes nothing.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub takes: Vec<SkillTakes>,
+}
+
+/// One kind of a skill that can be off by itself (contract 0.520).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillKindListed {
+    /// Its name among the skill's steps.
+    pub kind: String,
+    /// The name `skills/turn` takes for it alone: what it was called as a skill of its own, or the skill's own name with
+    /// [`Self::ALONE`]. Several kinds may be turned by one.
+    pub skill: String,
+    pub turned: crate::SkillTurn,
+    /// The fact that tells it is so: a path in `world/state` that says this kind's name then. Whoever picks a kind
+    /// leaves it out without that. Absent for one that no such fact tells.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<String>,
+    /// What it does for somebody, in the words a person would use for it. One line of at most
+    /// [`SkillsBriefReply::BRIEF_MOST`] bytes. Absent where its author says nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub does: Option<String>,
+}
+
+impl SkillKindListed {
+    /// Whether `does` is a line of [`Self::does`].
+    pub fn fits(does: &str) -> bool {
+        one_line(does, SkillsBriefReply::BRIEF_MOST)
+    }
+
+    /// Behind a skill's own name, what it was before it had kinds, without the others: its name by itself is all of it.
+    pub const ALONE: &str = "-alone";
 }
 
 /// One way a skill starts, as far as its file says it in numbers (contract 0.489).
@@ -1113,7 +1150,15 @@ impl SkillListed {
                 Self::WHEN_MOST
             ));
         }
-        if self.on.iter().any(|on| !one_line(on, 64)) {
+        for kind in &self.kinds {
+            check_skill(&kind.skill)?;
+            if !kind.does.as_deref().is_none_or(SkillKindListed::fits) {
+                return invalid(format!("{}: what a kind does is one line", kind.skill));
+            }
+        }
+        if (self.kinds.iter()).any(|kind| !one_line(&kind.kind, 64))
+            || self.on.iter().any(|on| !one_line(on, 64))
+        {
             return invalid(format!(
                 "{}: a step's name is 1 to 64 bytes, one line",
                 self.skill

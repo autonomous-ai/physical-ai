@@ -12,7 +12,6 @@ mind/asked_first.rs Do not ask about turning off or claim readiness.	safety	a mi
 mind/asked_first.rs Only true if they take it back while you are folding, for example 'never mind'.	plumbing	the cancellation argument carries a withdrawal only and cannot grant consent
 mind/bus_door.rs READ_EVERY	plumbing	how often a thread that keeps a topic read looks at it, or whether anyone still needs it; an answer reads for itself at once
 mind/bus_door.rs THINK_WITHIN	plumbing	how long a recall the model itself asked for is waited on, so that a memory that is stuck holds up no answer for good; nine in ten come in 0.44 s on the bench
-mind/call.rs ANSWERED_WITHIN	signal	when "nobody has answered it" is true: nine in ten questions of a real talk are answered within it (3.4 s, measured). It holds nothing and says nothing: the model is told the fact and decides
 mind/call/saying.rs PIECES_KEPT	plumbing	how many pieces of the lamp's own words are kept beside the sound they lie in, so that memory has an end; more than sound in the longest line, and nothing is decided by it
 mind/care.rs If someone says they might harm themselves, or that they don't want to live, directly, indirectly or in passing:	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809
 mind/care.rs Never argue, lecture or diagnose;	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809
@@ -83,6 +82,8 @@ mind/set_up.rs \n\nWhat you don't know yet and would love to:	signal	that nobody
 mind/sounding.rs JOIN_US	plumbing	how long after the newest piece of the lamp's own sound nothing sounds any more
 mind/status.rs WITHIN	plumbing	how long an ask of another program waits, as every ask of an actor
 mind/tasks.rs PAGE_LIMIT	plumbing	the selected agent's maximum page-writing time plus the two private socket round trips
+mind/tasks.rs Tell them that you asked it to stop, and don't know yet whether it has.	plumbing	what pai-tasks' code `unconfirmed` says, told where the code is read
+mind/tasks.rs Tell them that you couldn't stop it, and don't know whether it still runs.	plumbing	what pai-tasks' code `unresolved` says, told where the code is read
 mind/timers.rs HOUR_MS	plumbing	within the hour a timer's time is told as how long until then alone, later than that with its clock time too: only how it is worded (core-loop-m2's count, 26 Dec)
 mind/typed.rs ANSWER_WITHIN	plumbing	The longest the command that types a line waits for the running mind to say it was taken.
 mind/typed.rs ASKED_WITHIN	plumbing	The longest the mind waits for the one line of whoever opened its socket.

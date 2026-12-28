@@ -35,8 +35,8 @@ use crate::feeds::GateFrom;
 use pai_bus::{Bus, Kind, Message, Subscriber};
 use pai_msgs::{
     ActNow, ActRequest, ActTurn, AppCall, GateHold, HearingLine, HearingTurn, LightShow, LineBy,
-    LineSource, MindCause, MindDecision, MindMomentReply, OwnLine, ReadAgain, SaidLine, Speech,
-    SpokeKind, TalkingTo, VoiceNow, VoiceState, WorldEvent, WorldState,
+    LineSource, MindCause, MindDecision, MindMomentReply, OwnLine, ReadAgain, Rules, SaidLine,
+    Speech, SpokeKind, TalkingTo, VoiceNow, VoiceState, WorldEvent, WorldState,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -70,7 +70,7 @@ const SAID_BY: &[pai_bus::Writer] = &[
 /// one: no program is told them. A hold names no line either. `hear2/turn` is the hearing part's while
 /// it runs beside the old voice.
 /// An object left with nothing in it goes too: that it is there would say the same.
-const NOT_TOLD: [(&str, &str); 16] = [
+const NOT_TOLD: [(&str, &str); 17] = [
     (HearingTurn::TOPIC, "words"),
     ("hear2/turn", "words"),
     ("voice/stt", "used"),
@@ -87,6 +87,7 @@ const NOT_TOLD: [(&str, &str); 16] = [
     (WorldState::TOPIC, "self.light.asked_by"),
     // The light as the lamp chose it stays on the lamp.
     (LightShow::TOPIC, "chosen"),
+    (Rules::TOPIC, "no_start"),
     // Which models the lamp asks is its own matter.
     (MindDecision::TOPIC, "models"),
 ];

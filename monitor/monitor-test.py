@@ -77,6 +77,11 @@ class Reaching(unittest.TestCase):
         with self.assertRaises(ValueError):
             serve.remote_command()
 
+    def test_its_folder_alone_says_what_is_missing(self):
+        self.assertEqual(serve.missing(os.path.join(HERE, "..")), [])
+        with tempfile.TemporaryDirectory() as alone:
+            self.assertIn("os/crates/msgs/src", serve.missing(alone))
+
     def test_the_stays_list_is_pai_msgs_own_and_whole(self):
         """Read from this checkout's pai_msgs: every entry resolved to a topic (the crates' stay-home tests keep
         those names out of tool files, so this test checks shape and count, not names)."""
@@ -187,6 +192,18 @@ class TenMinutes(unittest.TestCase):
             self.assertEqual(self.held(d), ["x"])
             hub.line({"k": "m", "w": [["thought/step", t + 5010, {}, 7]]})
             self.assertEqual(self.held(d), ["x", "thought/step"])
+        finally:
+            serve.KEPT = old
+
+    def test_why_it_failed_stays_until_the_robot_answers(self):
+        old, serve.KEPT = serve.KEPT, kept.Kept()
+        try:
+            hub = serve.Hub()
+            told = []
+            for state, why in (("connecting", None), ("down", "timed out"), ("connecting", None), ("live", None), ("connecting", None)):
+                hub.set_conn(state, error=why)
+                told.append(hub.conn["error"])
+            self.assertEqual(told, [None, "timed out", "timed out", None, None])
         finally:
             serve.KEPT = old
 

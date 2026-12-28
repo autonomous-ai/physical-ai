@@ -94,6 +94,14 @@ A step can do one of these:
 | a script | `run = "scripts/main.py"`, run on the robot | top-level `grants` |
 | a task for the agent | `task = { task = "…", run = "scripts/main.py" }` | top-level `grants` |
 
+A skill's own sound is a quiet one, heard close to the lamp: 16-bit mono WAV at 24 kHz, at most 3 seconds, no 10 ms
+louder than -30 dBFS RMS and no peak past -12 dBFS. A louder file is refused, not turned down. For something people
+must notice from across the room, use `say` or `light` instead. This makes a file that fits:
+
+```bash
+ffmpeg -i my-sound.wav -t 3 -af "aresample=24000,aformat=channel_layouts=mono,alimiter=limit=0.0625:level=false,volume=-6.2dB" -c:a pcm_s16le sounds/chime.wav
+```
+
 Every rule: [the skill format](../../../../os/docs/skill-format.md).
 
 Next → [Proactive Skills](03-proactive-skills.md)
