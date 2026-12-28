@@ -32,6 +32,17 @@ class Words(unittest.TestCase):
                                  ("soft15-2-10", "Hey Lamp, what time is it?", "a soft voice"), ("soft15-2-00", "Hey Lamp, what time is it?", "a call at rest"), ("vi-1", "mấy giờ rồi", "another language"), ("x", "Hey Lamp", "its bare name")]:
             self.assertEqual(w.kind(None, said, 60_000, False, case), kind, case)
 
+    def test_words_that_came_behind_the_pause(self):
+        case = {"id": "1", "said": [{"from": 100_000, "to": 102_000, "words": "I saw him yesterday.", "voice": "Moira"}], "events": [
+            line(102_300, "a", "I saw him yesterday.", until_us=1), line(103_000, "a", "I saw him yesterday. Yeah.", final=True)]}
+        with tempfile.TemporaryDirectory() as folder:
+            with open(folder + "/cases.jsonl", "w") as out:
+                out.write(json.dumps(case))
+            told = io.StringIO()
+            with redirect_stdout(told):
+                w.main([folder])
+        self.assertIn("right at a pause and longer at the end: 1, too long at the pause already: 0, never told before the end: 0", told.getvalue())
+
     def test_what_was_too_many(self):
         self.assertEqual(list(w.extra("Hey Lamp, what time what time is it?", "Hey Lamp, what time is it?")), ["in front, played words again, 2"])
         self.assertEqual(list(w.extra("Hey Lamp, what time is it? Yes.", "Hey Lamp, what time is it?")), ["behind, other words, 1"])

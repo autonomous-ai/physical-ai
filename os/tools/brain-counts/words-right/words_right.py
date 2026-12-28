@@ -164,6 +164,8 @@ def played(list_name, file):
             yield dict(list=list_name, id=case.get("id"), voice=s.get("voice"), at=begin, said=words, kind=kind(s, words, begin - before, state == "speaking", str(case.get("id"))),
                        as_stop=any(v.get("kind") in ("stop", "pause") for v in verdicts), cut="cut" in ends, answered=bool({"cut", "whole"} & set(ends)),
                        lines=len(mine), unknown=any(e["b"].get("words_unknown") for e in told),
+                       # The same line as it was told before its end, whoever had read it by then.
+                       before=[e["b"]["words"] for e in told if e["b"].get("words") and not e["b"].get("final")] if len(mine) == 1 else [],
                        ends=put(lambda b: b.get("again") != "coming"),
                        parakeet=put(lambda b: by(b) == "parakeet"), nova=put(lambda b: by(b) == "nova"))
 
@@ -210,6 +212,13 @@ def main(arguments):
     show("pai-hear, the words that count", plays, "ends", True)
     show("Parakeet, the first words", plays, "parakeet", False)
     show("Nova, the better words", plays, "nova", False)
+    quick = [p for p in plays if p["ends"][0] and not p["nova"][0]]
+    more = [p for p in quick if judge(p["ends"][0], p["said"])[0] == "more words" and p["lines"] == 1]
+    then = [p for p in more if any(judge(words, p["said"])[0] == "right" for words in p["before"])]
+    print(f"\nread by the quick reader alone: {len(quick)} lines, right {sum(judge(p['ends'][0], p['said'])[0] == 'right' for p in quick)}; "
+          f"by the good one: {len(plays) - len(quick)}, right {sum(judge(p['ends'][0], p['said'])[0] == 'right' for p in plays if p not in quick)}")
+    print(f"of the quick one's, one line each and only words too many: {len(more)}; right at a pause and longer at the end: {len(then)}, too long at the pause already: "
+          f"{sum(p not in then and any(judge(w, p['said'])[0] == 'more words' for w in p['before']) for p in more)}, never told before the end: {sum(not p['before'] for p in more)}")
     calls = [p for p in plays if CALL.match(p["said"])]
     print(f"\nof {len(calls)} calls by name: judged a stop or a wait {sum(p['as_stop'] for p in calls)}, answered aloud {sum(p['answered'] for p in calls)}, that answer broken off {sum(p['cut'] for p in calls)}")
     both = [p for p in plays if p["parakeet"][0] and p["nova"][0]]
