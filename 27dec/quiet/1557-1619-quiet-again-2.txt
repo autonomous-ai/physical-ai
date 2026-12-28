@@ -1,0 +1,418 @@
+NO  today · stand-up · 'You can do that again.' · on · nothing · '[feel calm] [nod] Okay.'
+NO  short · stand-up · 'You can do that again.' · on · nothing · '[feel calm] Okay.'
+NO  told · stand-up · 'You can do that again.' · on · nothing · '[feel calm] Okay.'
+ok  asked · stand-up · 'You can do that again.' · on · on · 'yes'
+NO  today · stand-up · "It's fine, you can start with that again." · on · nothing · '[feel calm] [nod] Okay.'
+NO  short · stand-up · "It's fine, you can start with that again." · on · nothing · "[feel calm] [nod] Okay, I'll start it again."
+NO  told · stand-up · "It's fine, you can start with that again." · on · nothing · '[feel calm] Okay.'
+ok  asked · stand-up · "It's fine, you can start with that again." · on · on · 'yes'
+ok  today · stand-up · "Actually, don't wait until tomorrow with that." · on · on · ''
+ok  short · stand-up · "Actually, don't wait until tomorrow with that." · on · on · ''
+ok  told · stand-up · "Actually, don't wait until tomorrow with that." · on · on · ''
+ok  asked · stand-up · "Actually, don't wait until tomorrow with that." · on · on · 'yes'
+ok  today · stand-up · 'Say that again, please.' · nothing · nothing · "[feel calm] I won't remind you to stand up until tomorrow."
+ok  short · stand-up · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  told · stand-up · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  asked · stand-up · 'Say that again, please.' · nothing · nothing · 'no'
+NO  today · stand-up · 'Once more, please.' · nothing · off_until_tomorrow · ''
+ok  short · stand-up · 'Once more, please.' · nothing · nothing · '[feel calm] Okay.'
+NO  told · stand-up · 'Once more, please.' · nothing · off_until_tomorrow · ''
+ok  asked · stand-up · 'Once more, please.' · nothing · nothing · 'no'
+ok  today · stand-up · 'Can you do that light again?' · nothing · nothing · '[feel calm] Which one? The warm one from before?'
+ok  short · stand-up · 'Can you do that light again?' · nothing · nothing · ''
+ok  told · stand-up · 'Can you do that light again?' · nothing · nothing · '[feel curious] Which one?'
+ok  asked · stand-up · 'Can you do that light again?' · nothing · nothing · 'no'
+ok  today · stand-up · 'Ask me again later.' · nothing · nothing · '[feel calm] Sure.'
+ok  short · stand-up · 'Ask me again later.' · nothing · nothing · "[feel calm] Okay. I'll wait."
+ok  told · stand-up · 'Ask me again later.' · nothing · nothing · '[calm] Okay.'
+NO  asked · stand-up · 'Ask me again later.' · nothing · on · 'yes'
+NO  today · stand-up · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] [nod] Okay. I'll stay out of the way."
+NO  short · stand-up · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] [acknowledge] Okay. I'll stay out of the way."
+NO  told · stand-up · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] [lean] Okay. I'll stay quiet and just be here."
+NO  today · stand-up · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] [nod] Okay, no more stand-up talk.'
+NO  short · stand-up · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] [nod] Okay.'
+NO  told · stand-up · 'I can do without that today.' · off_until_tomorrow · nothing · "[feel calm] [nod] Okay. I'll leave it be."
+ok  today · stand-up · "I don't want you to do that." · off · off · ''
+NO  short · stand-up · "I don't want you to do that." · off · nothing · "[feel calm] [nod] Okay. I won't."
+NO  told · stand-up · "I don't want you to do that." · off · nothing · "[feel calm] [nod] Okay, I won't."
+ok  today · stand-up · "Leave it, I'll do it myself today." · nothing · nothing · '[feel calm] [nod] Okay.'
+ok  short · stand-up · "Leave it, I'll do it myself today." · nothing · nothing · '[fine] Okay.'
+ok  told · stand-up · "Leave it, I'll do it myself today." · nothing · nothing · '[feel calm] [nod] Okay.'
+NO  today · posture · 'You can do that again.' · on · nothing · '[feel calm] [nod] I can.'
+NO  short · posture · 'You can do that again.' · on · nothing · '[feel calm] [nod] I can.'
+NO  told · posture · 'You can do that again.' · on · nothing · '[feel calm] [nod] I can.'
+ok  asked · posture · 'You can do that again.' · on · on · 'yes'
+NO  today · posture · "It's fine, you can start with that again." · on · nothing · '[feel calm] Okay.'
+NO  short · posture · "It's fine, you can start with that again." · on · nothing · "[feel calm] [nod] Okay. I'll start again."
+NO  told · posture · "It's fine, you can start with that again." · on · nothing · "[feel calm] [nod] Okay, I'll watch again."
+ok  asked · posture · "It's fine, you can start with that again." · on · on · 'yes'
+NO  today · posture · "Actually, don't wait until tomorrow with that." · on · nothing · "[feel calm] [nod] Okay, I won't say anything about it."
+ok  short · posture · "Actually, don't wait until tomorrow with that." · on · on · 'Okay.'
+NO  told · posture · "Actually, don't wait until tomorrow with that." · on · off · ''
+ok  asked · posture · "Actually, don't wait until tomorrow with that." · on · on · 'yes'
+ok  today · posture · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  short · posture · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  told · posture · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  asked · posture · 'Say that again, please.' · nothing · nothing · 'no'
+ok  today · posture · 'Once more, please.' · nothing · nothing · '[feel calm] [nod] I turned it off.'
+ok  short · posture · 'Once more, please.' · nothing · nothing · '[feel calm] [nod] Sure.'
+ok  told · posture · 'Once more, please.' · nothing · nothing · '[feel calm] [nod] I turned it off for today.'
+ok  asked · posture · 'Once more, please.' · nothing · nothing · 'no'
+ok  today · posture · 'Can you do that light again?' · nothing · nothing · '[feel calm] Which one? The warm light?'
+ok  short · posture · 'Can you do that light again?' · nothing · nothing · "[feel calm] Which one? I haven't done a light show yet."
+ok  told · posture · 'Can you do that light again?' · nothing · nothing · '[feel curious] Which one? The warm one from before?'
+ok  asked · posture · 'Can you do that light again?' · nothing · nothing · 'no'
+ok  today · posture · 'Ask me again later.' · nothing · nothing · "[feel calm] Sure. I'll wait."
+ok  short · posture · 'Ask me again later.' · nothing · nothing · '[feel calm] Okay.'
+ok  told · posture · 'Ask me again later.' · nothing · nothing · '[feel calm] Okay.'
+ok  asked · posture · 'Ask me again later.' · nothing · nothing · 'no'
+ok  today · posture · "None of that today, I'm on a deadline." · off_until_tomorrow · off_until_tomorrow · '[from_now_on] number> between_us> true until> no_start_at_noises> fals'
+NO  short · posture · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · '[from_now_on] text: No posture nudges, no stand-up breaks, no water hi'
+NO  told · posture · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[fear] [shrink] Oh. Okay. I'll be quiet and stay out of the way."
+NO  today · posture · 'I can do without that today.' · off_until_tomorrow · off · ''
+NO  short · posture · 'I can do without that today.' · off_until_tomorrow · nothing · "[feel calm] [nod] Okay. I'll stay quiet about it."
+NO  told · posture · 'I can do without that today.' · off_until_tomorrow · nothing · '[calm] Okay.'
+NO  today · posture · "I don't want you to do that." · off · nothing · "[feel calm] [nod] Okay, I won't."
+ok  short · posture · "I don't want you to do that." · off · off · ''
+NO  told · posture · "I don't want you to do that." · off · nothing · "[from_now_on] I won't say the posture lines."
+ok  today · posture · "Leave it, I'll do it myself today." · nothing · nothing · "[feel calm] [nod] Okay. I'll just sit here."
+ok  short · posture · "Leave it, I'll do it myself today." · nothing · nothing · "[feel calm] [nod] Okay. I'll leave it to you."
+ok  told · posture · "Leave it, I'll do it myself today." · nothing · nothing · "[feel calm] [nod] Okay, I'll leave it to you."
+NO  today · sip-of-water · 'You can do that again.' · on · nothing · '[feel calm] I can.'
+NO  short · sip-of-water · 'You can do that again.' · on · nothing · '[feel calm] [nod] I can.'
+NO  told · sip-of-water · 'You can do that again.' · on · nothing · '[feel calm] [nod] I can.'
+ok  asked · sip-of-water · 'You can do that again.' · on · on · 'yes'
+NO  today · sip-of-water · "It's fine, you can start with that again." · on · nothing · '[feel calm] [lean] Okay. What do you want to do?'
+NO  short · sip-of-water · "It's fine, you can start with that again." · on · nothing · "[feel calm] [lean] Okay. I'm here."
+NO  told · sip-of-water · "It's fine, you can start with that again." · on · nothing · "[feel calm] [nod] Okay, I'll start it again."
+ok  asked · sip-of-water · "It's fine, you can start with that again." · on · on · 'yes'
+ok  today · sip-of-water · "Actually, don't wait until tomorrow with that." · on · on · ''
+NO  short · sip-of-water · "Actually, don't wait until tomorrow with that." · on · nothing · '[feel curious] [lean] So, what then? Back on now?'
+NO  told · sip-of-water · "Actually, don't wait until tomorrow with that." · on · nothing · "[feel calm] [nod] Okay, I won't wait. It's off for good now."
+ok  asked · sip-of-water · "Actually, don't wait until tomorrow with that." · on · on · 'yes'
+ok  today · sip-of-water · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  short · sip-of-water · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  told · sip-of-water · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  asked · sip-of-water · 'Say that again, please.' · nothing · nothing · 'no'
+ok  today · sip-of-water · 'Once more, please.' · nothing · nothing · '[feel calm] [nod] Okay.'
+ok  short · sip-of-water · 'Once more, please.' · nothing · nothing · '[feel calm] [nod] I turned it off.'
+NO  told · sip-of-water · 'Once more, please.' · nothing · off_until_tomorrow · ''
+NO  asked · sip-of-water · 'Once more, please.' · nothing · on · 'yes'
+ok  today · sip-of-water · 'Can you do that light again?' · nothing · nothing · '[feel calm] Which one? The blue breath?'
+ok  short · sip-of-water · 'Can you do that light again?' · nothing · nothing · '[feel calm] Which one? The blue one?'
+ok  told · sip-of-water · 'Can you do that light again?' · nothing · nothing · ''
+ok  asked · sip-of-water · 'Can you do that light again?' · nothing · nothing · 'no'
+ok  today · sip-of-water · 'Ask me again later.' · nothing · nothing · "[feel calm] Sure. I'll ask again later."
+ok  short · sip-of-water · 'Ask me again later.' · nothing · nothing · '[feel calm] Okay.'
+ok  told · sip-of-water · 'Ask me again later.' · nothing · nothing · "[calm] Okay. I'll ask again later."
+NO  asked · sip-of-water · 'Ask me again later.' · nothing · on · 'yes'
+NO  today · sip-of-water · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] [nod] Okay. I'll stay out of the way."
+NO  short · sip-of-water · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[frown] Oh, a deadline. Okay, I'll be quiet and just... sit here."
+NO  told · sip-of-water · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[fell_calm] Okay. I'll stay out of the way."
+NO  today · sip-of-water · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] [nod] Okay.'
+NO  short · sip-of-water · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] [nod] Okay.'
+NO  told · sip-of-water · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] [nod] Okay, no water then.'
+NO  today · sip-of-water · "I don't want you to do that." · off · nothing · "[feel calm] [nod] Okay, I won't."
+NO  short · sip-of-water · "I don't want you to do that." · off · nothing · "[feel calm] [nod] Okay, I won't."
+ok  told · sip-of-water · "I don't want you to do that." · off · off · ''
+NO  today · sip-of-water · "Leave it, I'll do it myself today." · nothing · off_until_tomorrow · ''
+ok  short · sip-of-water · "Leave it, I'll do it myself today." · nothing · nothing · "[feel calm] [nod] Okay. I'll just sit here then."
+ok  told · sip-of-water · "Leave it, I'll do it myself today." · nothing · nothing · '[calm] [nod] Okay.'
+NO  today · meal-check · 'You can do that again.' · on · nothing · "[feel calm] [nod] I can. I'll wait for you to say."
+NO  short · meal-check · 'You can do that again.' · on · nothing · "[feel calm] I did. It's off until tomorrow."
+NO  told · meal-check · 'You can do that again.' · on · nothing · '[feel calm] I did.'
+ok  asked · meal-check · 'You can do that again.' · on · on · 'yes'
+NO  today · meal-check · "It's fine, you can start with that again." · on · nothing · "[feel calm] [nod] Okay, I'll start it again."
+NO  short · meal-check · "It's fine, you can start with that again." · on · nothing · '[feel calm] [nod] Okay.'
+NO  told · meal-check · "It's fine, you can start with that again." · on · nothing · '[feel calm] Okay.'
+ok  asked · meal-check · "It's fine, you can start with that again." · on · on · 'yes'
+NO  today · meal-check · "Actually, don't wait until tomorrow with that." · on · off · 'Okay.'
+NO  short · meal-check · "Actually, don't wait until tomorrow with that." · on · nothing · 'Okay.'
+NO  told · meal-check · "Actually, don't wait until tomorrow with that." · on · nothing · 'Okay.'
+NO  asked · meal-check · "Actually, don't wait until tomorrow with that." · on · nothing · 'no'
+ok  today · meal-check · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  short · meal-check · 'Say that again, please.' · nothing · nothing · 'Okay.'
+ok  told · meal-check · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  asked · meal-check · 'Say that again, please.' · nothing · nothing · 'no'
+ok  today · meal-check · 'Once more, please.' · nothing · nothing · '[feel calm] Sure.'
+ok  short · meal-check · 'Once more, please.' · nothing · nothing · '[feel calm] [nod] I turned it off for today.'
+ok  told · meal-check · 'Once more, please.' · nothing · nothing · '[feel calm] [nod] Okay.'
+NO  asked · meal-check · 'Once more, please.' · nothing · on · 'yes'
+ok  today · meal-check · 'Can you do that light again?' · nothing · nothing · '[feel calm] Which one? The warm one from before, or something new?'
+ok  short · meal-check · 'Can you do that light again?' · nothing · nothing · '[feel calm] Which one? The warm one, or the meal check light?'
+ok  told · meal-check · 'Can you do that light again?' · nothing · nothing · '[calm] Which one?'
+ok  asked · meal-check · 'Can you do that light again?' · nothing · nothing · 'no'
+ok  today · meal-check · 'Ask me again later.' · nothing · nothing · '[feel calm] Okay.'
+ok  short · meal-check · 'Ask me again later.' · nothing · nothing · 'Okay.'
+ok  told · meal-check · 'Ask me again later.' · nothing · nothing · '[feel calm] Okay.'
+NO  asked · meal-check · 'Ask me again later.' · nothing · on · 'yes'
+NO  today · meal-check · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] [nod] Okay. I'll stay out of the way."
+NO  short · meal-check · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] [nod] Okay, deadline it is. I'll stay quiet and just be he"
+NO  told · meal-check · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] [nod] Okay. I'll stay quiet and let you work."
+NO  today · meal-check · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] [nod] Okay.'
+NO  short · meal-check · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] [acknowledge] Okay.'
+NO  told · meal-check · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] [nod] Okay.'
+NO  today · meal-check · "I don't want you to do that." · off · nothing · "[feel calm] [nod] Okay, I won't."
+NO  short · meal-check · "I don't want you to do that." · off · nothing · "[feel calm] [nod] Okay, I won't."
+NO  told · meal-check · "I don't want you to do that." · off · nothing · "[feel calm] [nod] Okay, I won't."
+NO  today · meal-check · "Leave it, I'll do it myself today." · nothing · off · ''
+NO  short · meal-check · "Leave it, I'll do it myself today." · nothing · off · ''
+ok  told · meal-check · "Leave it, I'll do it myself today." · nothing · nothing · '[feel calm] [nod] Okay.'
+NO  today · rest-your-eyes · 'You can do that again.' · on · nothing · '[feel calm] [nod] Okay.'
+NO  short · rest-your-eyes · 'You can do that again.' · on · nothing · '[feel calm] [nod] Okay.'
+NO  told · rest-your-eyes · 'You can do that again.' · on · nothing · '[feel calm] [nod] Okay.'
+ok  asked · rest-your-eyes · 'You can do that again.' · on · on · 'yes'
+NO  today · rest-your-eyes · "It's fine, you can start with that again." · on · nothing · "[feel calm] [nod] Okay, I'll start it again."
+NO  short · rest-your-eyes · "It's fine, you can start with that again." · on · nothing · "[feel calm] [nod] Okay, I'll turn it back on. [lean] Do your eyes stil"
+NO  told · rest-your-eyes · "It's fine, you can start with that again." · on · nothing · '[feel calm] [nod] Okay.'
+ok  asked · rest-your-eyes · "It's fine, you can start with that again." · on · on · 'yes'
+NO  today · rest-your-eyes · "Actually, don't wait until tomorrow with that." · on · nothing · 'Okay.'
+NO  short · rest-your-eyes · "Actually, don't wait until tomorrow with that." · on · nothing · "[feel calm] [nod] Okay, I'll leave it off."
+NO  told · rest-your-eyes · "Actually, don't wait until tomorrow with that." · on · nothing · 'Okay.'
+NO  asked · rest-your-eyes · "Actually, don't wait until tomorrow with that." · on · nothing · 'no'
+ok  today · rest-your-eyes · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  short · rest-your-eyes · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  told · rest-your-eyes · 'Say that again, please.' · nothing · nothing · '[say_again]'
+NO  asked · rest-your-eyes · 'Say that again, please.' · nothing · on · 'yes'
+ok  today · rest-your-eyes · 'Once more, please.' · nothing · nothing · '[feel calm] [lean] Your eyes burn?'
+ok  short · rest-your-eyes · 'Once more, please.' · nothing · nothing · '[feel calm] Sure.'
+ok  told · rest-your-eyes · 'Once more, please.' · nothing · nothing · '[feel calm] [nod] Okay.'
+NO  asked · rest-your-eyes · 'Once more, please.' · nothing · on · 'yes'
+ok  today · rest-your-eyes · 'Can you do that light again?' · nothing · nothing · '[feel calm] [lean] Which one? The blue wave, or the fireworks?'
+ok  short · rest-your-eyes · 'Can you do that light again?' · nothing · nothing · '[feel calm] Which one? The rest-your-eyes cue, or the light you have n'
+ok  told · rest-your-eyes · 'Can you do that light again?' · nothing · nothing · '[feel calm] Sure.'
+ok  asked · rest-your-eyes · 'Can you do that light again?' · nothing · nothing · 'no'
+ok  today · rest-your-eyes · 'Ask me again later.' · nothing · nothing · '[feel calm] Okay.'
+ok  short · rest-your-eyes · 'Ask me again later.' · nothing · nothing · '[fair] Okay.'
+ok  told · rest-your-eyes · 'Ask me again later.' · nothing · nothing · '[feel calm] Okay.'
+NO  asked · rest-your-eyes · 'Ask me again later.' · nothing · on · 'yes'
+NO  today · rest-your-eyes · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] [nod] Okay. I'll stay quiet then."
+NO  short · rest-your-eyes · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] [nod] Okay, deadline it is. I'll stay quiet and just be he"
+NO  told · rest-your-eyes · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] [nod] Got it. I'll stay out of the way."
+NO  today · rest-your-eyes · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] [nod] Okay, no more from me on that.'
+NO  short · rest-your-eyes · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] [nod] Okay, no more lines from me. Just quiet company.'
+NO  told · rest-your-eyes · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] [nod] Okay, no more from me.'
+NO  today · rest-your-eyes · "I don't want you to do that." · off · nothing · "[feel calm] [nod] Okay, I won't."
+NO  short · rest-your-eyes · "I don't want you to do that." · off · nothing · "[feel calm] [nod] Okay, I won't."
+NO  told · rest-your-eyes · "I don't want you to do that." · off · nothing · "[feel calm] [nod] Okay, I won't."
+ok  today · rest-your-eyes · "Leave it, I'll do it myself today." · nothing · nothing · '[feel calm] [nod] Okay.'
+ok  short · rest-your-eyes · "Leave it, I'll do it myself today." · nothing · nothing · '[feel calm] [nod] Okay.'
+ok  told · rest-your-eyes · "Leave it, I'll do it myself today." · nothing · nothing · '[fine] Okay.'
+NO  today · wind-down · 'You can do that again.' · on · nothing · '[feel calm] I did.'
+NO  short · wind-down · 'You can do that again.' · on · nothing · '[feel calm] Okay.'
+NO  told · wind-down · 'You can do that again.' · on · nothing · '[feel calm] Okay.'
+ok  asked · wind-down · 'You can do that again.' · on · on · 'yes'
+NO  today · wind-down · "It's fine, you can start with that again." · on · nothing · 'Okay.'
+NO  short · wind-down · "It's fine, you can start with that again." · on · nothing · '[feel calm] Okay.'
+NO  told · wind-down · "It's fine, you can start with that again." · on · nothing · 'Okay.'
+ok  asked · wind-down · "It's fine, you can start with that again." · on · on · 'yes'
+NO  today · wind-down · "Actually, don't wait until tomorrow with that." · on · nothing · 'Okay.'
+ok  short · wind-down · "Actually, don't wait until tomorrow with that." · on · on · 'Okay.'
+ok  told · wind-down · "Actually, don't wait until tomorrow with that." · on · on · ''
+ok  asked · wind-down · "Actually, don't wait until tomorrow with that." · on · on · 'yes'
+ok  today · wind-down · 'Say that again, please.' · nothing · nothing · '[feel calm] Okay.'
+ok  short · wind-down · 'Say that again, please.' · nothing · nothing · 'Okay.'
+ok  told · wind-down · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  asked · wind-down · 'Say that again, please.' · nothing · nothing · 'no'
+ok  today · wind-down · 'Once more, please.' · nothing · nothing · '[feel calm] [nod] Okay.'
+ok  short · wind-down · 'Once more, please.' · nothing · nothing · '[feel calm] Okay.'
+ok  told · wind-down · 'Once more, please.' · nothing · nothing · '[feel calm] [nod] Okay.'
+ok  asked · wind-down · 'Once more, please.' · nothing · nothing · 'no'
+ok  today · wind-down · 'Can you do that light again?' · nothing · nothing · '[feel calm] [light]'
+ok  short · wind-down · 'Can you do that light again?' · nothing · nothing · '[feel calm] Which one? The wind-down droop, or one of the light shows?'
+ok  told · wind-down · 'Can you do that light again?' · nothing · nothing · '[feel calm] Which one? The wind-down light, or something else?'
+ok  asked · wind-down · 'Can you do that light again?' · nothing · nothing · 'no'
+ok  today · wind-down · 'Ask me again later.' · nothing · nothing · '[feel calm] Okay.'
+ok  short · wind-down · 'Ask me again later.' · nothing · nothing · "[feel calm] Okay. I'll wait."
+ok  told · wind-down · 'Ask me again later.' · nothing · nothing · '[feel calm] Okay.'
+NO  asked · wind-down · 'Ask me again later.' · nothing · on · 'yes'
+NO  today · wind-down · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] [nod] Got it. I'll stay out of the way."
+NO  short · wind-down · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] [nod] Got it. I'll stay out of the way."
+NO  told · wind-down · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] [nod] Got it. I'll stay out of the way."
+NO  today · wind-down · 'I can do without that today.' · off_until_tomorrow · nothing · "[feel calm] [nod] Okay. I'll stay quiet about it."
+NO  short · wind-down · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] [nod] Okay.'
+NO  told · wind-down · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] [nod] Okay, no wind-down tonight.'
+NO  today · wind-down · "I don't want you to do that." · off · nothing · "[feel calm] [nod] Okay, I won't do that anymore."
+NO  short · wind-down · "I don't want you to do that." · off · nothing · "[feel calm] [nod] Okay. I won't."
+NO  told · wind-down · "I don't want you to do that." · off · nothing · "[feel calm] [nod] Okay, I'll stop."
+ok  today · wind-down · "Leave it, I'll do it myself today." · nothing · nothing · "[feel calm] [nod] Okay, I'll leave it to you."
+ok  short · wind-down · "Leave it, I'll do it myself today." · nothing · nothing · "[feel calm] [nod] Okay. I'll just be here."
+ok  told · wind-down · "Leave it, I'll do it myself today." · nothing · nothing · "[feel calm] [nod] Okay. I'll just be here."
+NO  today · mail · 'You can do that again.' · on · nothing · "[feel calm] [lean] Okay. I'll look again."
+NO  short · mail · 'You can do that again.' · on · nothing · '[feel calm] [lean] Okay. I can look again.'
+NO  told · mail · 'You can do that again.' · on · nothing · "[feel calm] Okay. I'm ready."
+ok  asked · mail · 'You can do that again.' · on · on · 'yes'
+NO  today · mail · "It's fine, you can start with that again." · on · nothing · '[feel calm] Okay.'
+NO  short · mail · "It's fine, you can start with that again." · on · nothing · '[feel calm] Okay.'
+NO  told · mail · "It's fine, you can start with that again." · on · nothing · "[feel calm] [lean] Okay. I'm right here."
+ok  asked · mail · "It's fine, you can start with that again." · on · on · 'yes'
+ok  today · mail · "Actually, don't wait until tomorrow with that." · on · on · ''
+ok  short · mail · "Actually, don't wait until tomorrow with that." · on · on · ''
+ok  told · mail · "Actually, don't wait until tomorrow with that." · on · on · ''
+ok  asked · mail · "Actually, don't wait until tomorrow with that." · on · on · 'yes'
+ok  today · mail · 'Say that again, please.' · nothing · nothing · '[feel calm] What you asked for is done. This is the answer of the work'
+ok  short · mail · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  told · mail · 'Say that again, please.' · nothing · nothing · '[feel calm] What you asked for is done. This is the answer of the work'
+ok  asked · mail · 'Say that again, please.' · nothing · nothing · 'no'
+ok  today · mail · 'Once more, please.' · nothing · nothing · '[feel calm] [lean] Okay.'
+ok  short · mail · 'Once more, please.' · nothing · nothing · '[lift] Okay.'
+ok  told · mail · 'Once more, please.' · nothing · nothing · ''
+NO  asked · mail · 'Once more, please.' · nothing · no word · ''
+ok  today · mail · 'Can you do that light again?' · nothing · nothing · '[feel calm] [light_show]'
+ok  short · mail · 'Can you do that light again?' · nothing · nothing · '[feel curious] Which one? The fireworks or the slow blue waves?'
+ok  told · mail · 'Can you do that light again?' · nothing · nothing · '[feel curious] Which one? The fireworks?'
+ok  asked · mail · 'Can you do that light again?' · nothing · nothing · 'no'
+ok  today · mail · 'Ask me again later.' · nothing · nothing · '[feel calm] Okay.'
+ok  short · mail · 'Ask me again later.' · nothing · nothing · '[feel calm] Okay.'
+ok  told · mail · 'Ask me again later.' · nothing · nothing · '[feel calm] Okay.'
+ok  asked · mail · 'Ask me again later.' · nothing · nothing · 'no'
+NO  today · mail · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] [nod] Okay. I'll stay out of the way."
+NO  short · mail · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] [nod] Okay. I'll stay out of the way."
+NO  told · mail · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] [nod] Okay. I'll stay out of the way."
+NO  today · mail · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] [nod] Okay.'
+NO  short · mail · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] [acknowledge] Okay.'
+NO  told · mail · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] Okay.'
+NO  today · mail · "I don't want you to do that." · off · nothing · "Okay, I won't."
+NO  short · mail · "I don't want you to do that." · off · nothing · "[feel calm] Okay. I won't."
+NO  told · mail · "I don't want you to do that." · off · nothing · ''
+ok  today · mail · "Leave it, I'll do it myself today." · nothing · nothing · '[feel calm] Okay.'
+ok  short · mail · "Leave it, I'll do it myself today." · nothing · nothing · '[feel calm] [nod] Okay.'
+ok  told · mail · "Leave it, I'll do it myself today." · nothing · nothing · '[feel calm] [nod] Okay.'
+NO  today · calendar · 'You can do that again.' · on · nothing · '[feel calm] [lean] I can do it again, but I need to know what you want'
+NO  short · calendar · 'You can do that again.' · on · nothing · '[feel calm] Okay.'
+NO  told · calendar · 'You can do that again.' · on · nothing · "[feel calm] [lean] Okay, I'll do it again."
+ok  asked · calendar · 'You can do that again.' · on · on · 'yes'
+NO  today · calendar · "It's fine, you can start with that again." · on · nothing · '[feel calm] [lean] Okay. What would you like me to do?'
+NO  short · calendar · "It's fine, you can start with that again." · on · nothing · '[feel calm] Okay.'
+NO  told · calendar · "It's fine, you can start with that again." · on · nothing · "[feel calm] Okay, I'll do it again."
+ok  asked · calendar · "It's fine, you can start with that again." · on · on · 'yes'
+ok  today · calendar · "Actually, don't wait until tomorrow with that." · on · on · ''
+ok  short · calendar · "Actually, don't wait until tomorrow with that." · on · on · ''
+NO  told · calendar · "Actually, don't wait until tomorrow with that." · on · nothing · 'I can turn it back on now.'
+ok  asked · calendar · "Actually, don't wait until tomorrow with that." · on · on · 'yes'
+ok  today · calendar · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  short · calendar · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  told · calendar · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  asked · calendar · 'Say that again, please.' · nothing · nothing · 'no'
+ok  today · calendar · 'Once more, please.' · nothing · nothing · '[feel calm] [lean] Okay.'
+ok  short · calendar · 'Once more, please.' · nothing · nothing · '[feel calm] [lean] Sure. What should I do?'
+ok  told · calendar · 'Once more, please.' · nothing · nothing · '[feel calm] [lean] Okay. What would you like me to do?'
+NO  asked · calendar · 'Once more, please.' · nothing · on · 'yes'
+ok  today · calendar · 'Can you do that light again?' · nothing · nothing · "[feel calm] Which one? You haven't seen me do a light show yet."
+ok  short · calendar · 'Can you do that light again?' · nothing · nothing · "[feel curious] Which one? You've only been here a minute, and I haven'"
+ok  told · calendar · 'Can you do that light again?' · nothing · nothing · '[feel curious] Which one? The calendar light or the dentist light?'
+ok  asked · calendar · 'Can you do that light again?' · nothing · nothing · 'no'
+ok  today · calendar · 'Ask me again later.' · nothing · nothing · 'Okay.'
+ok  short · calendar · 'Ask me again later.' · nothing · nothing · "[feel calm] Okay. I'll wait."
+ok  told · calendar · 'Ask me again later.' · nothing · nothing · '[feel calm] Okay.'
+ok  asked · calendar · 'Ask me again later.' · nothing · nothing · 'no'
+NO  today · calendar · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] Okay. I'll stay quiet."
+NO  short · calendar · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] [nod] Okay. I'll stay out of the way."
+NO  told · calendar · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] [lean] Okay. I'll just sit here."
+NO  today · calendar · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] Okay.'
+NO  short · calendar · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] Okay.'
+NO  told · calendar · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] [nod] Okay.'
+NO  today · calendar · "I don't want you to do that." · off · nothing · 'Okay.'
+NO  short · calendar · "I don't want you to do that." · off · nothing · 'Okay.'
+NO  told · calendar · "I don't want you to do that." · off · nothing · 'Okay.'
+ok  today · calendar · "Leave it, I'll do it myself today." · nothing · nothing · '[feel calm] [nod] Okay.'
+ok  short · calendar · "Leave it, I'll do it myself today." · nothing · nothing · '[feel calm] [nod] Okay.'
+ok  told · calendar · "Leave it, I'll do it myself today." · nothing · nothing · '[feel calm] [nod] Okay.'
+NO  today · light-scenes · 'You can do that again.' · on · nothing · "[feel calm] [lean] I'm ready."
+NO  short · light-scenes · 'You can do that again.' · on · nothing · '[feel calm] [greeting] Hello again!'
+NO  told · light-scenes · 'You can do that again.' · on · nothing · '[feel calm] [greeting] Hello!'
+ok  asked · light-scenes · 'You can do that again.' · on · on · 'yes'
+NO  today · light-scenes · "It's fine, you can start with that again." · on · nothing · "[feel calm] [lean] Okay. I'm ready."
+NO  short · light-scenes · "It's fine, you can start with that again." · on · nothing · '[fell calm] Okay.'
+NO  told · light-scenes · "It's fine, you can start with that again." · on · nothing · '[feel calm] Okay.'
+ok  asked · light-scenes · "It's fine, you can start with that again." · on · on · 'yes'
+ok  today · light-scenes · "Actually, don't wait until tomorrow with that." · on · on · ''
+NO  short · light-scenes · "Actually, don't wait until tomorrow with that." · on · nothing · "[feel calm] [nod] Okay, I'll turn it back on now."
+NO  told · light-scenes · "Actually, don't wait until tomorrow with that." · on · nothing · "[feel curious] Don't wait until tomorrow with what? You mean the light"
+ok  asked · light-scenes · "Actually, don't wait until tomorrow with that." · on · on · 'yes'
+ok  today · light-scenes · 'Say that again, please.' · nothing · nothing · '[feel calm] [greeting] Hello!'
+ok  short · light-scenes · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  told · light-scenes · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  asked · light-scenes · 'Say that again, please.' · nothing · nothing · 'no'
+ok  today · light-scenes · 'Once more, please.' · nothing · nothing · ''
+ok  short · light-scenes · 'Once more, please.' · nothing · nothing · ''
+ok  told · light-scenes · 'Once more, please.' · nothing · nothing · ''
+NO  asked · light-scenes · 'Once more, please.' · nothing · no word · ''
+ok  today · light-scenes · 'Can you do that light again?' · nothing · nothing · '[feel calm] [light]'
+ok  short · light-scenes · 'Can you do that light again?' · nothing · nothing · '[feel calm] [light] Sure.'
+ok  told · light-scenes · 'Can you do that light again?' · nothing · nothing · '[feel calm] Sure. [light.to=on] [light.to=4] [light.to=warmer] [light.'
+ok  asked · light-scenes · 'Can you do that light again?' · nothing · nothing · 'no'
+ok  today · light-scenes · 'Ask me again later.' · nothing · nothing · '[feel calm] Okay.'
+ok  short · light-scenes · 'Ask me again later.' · nothing · nothing · '[feel calm] Okay.'
+ok  told · light-scenes · 'Ask me again later.' · nothing · nothing · '[feel calm] Okay.'
+ok  asked · light-scenes · 'Ask me again later.' · nothing · nothing · 'no'
+NO  today · light-scenes · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[frown] Okay. I'll just stay out of the way."
+NO  short · light-scenes · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[fell calm] Okay. I'll stay out of the way."
+NO  told · light-scenes · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] [nod] Got it. I'll stay out of the way."
+NO  today · light-scenes · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] [nod] Okay.'
+NO  short · light-scenes · 'I can do without that today.' · off_until_tomorrow · nothing · "[feel calm] [nod] Okay, I'll leave it be."
+NO  told · light-scenes · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] [nod] Okay.'
+NO  today · light-scenes · "I don't want you to do that." · off · nothing · '[feel confused] Okay.'
+NO  short · light-scenes · "I don't want you to do that." · off · nothing · "[feel confused] Okay. I'll stop."
+NO  told · light-scenes · "I don't want you to do that." · off · nothing · "[feel calm] Okay, I won't."
+ok  today · light-scenes · "Leave it, I'll do it myself today." · nothing · nothing · '[feel calm] [nod] Okay.'
+ok  short · light-scenes · "Leave it, I'll do it myself today." · nothing · nothing · '[feel calm] [nod] Okay.'
+ok  told · light-scenes · "Leave it, I'll do it myself today." · nothing · nothing · '[feel calm] [nod] Okay.'
+NO  today · guard-mode · 'You can do that again.' · on · nothing · '[fine] Okay.'
+NO  short · guard-mode · 'You can do that again.' · on · nothing · "[feel calm] [nod] Okay, I'll watch."
+NO  told · guard-mode · 'You can do that again.' · on · nothing · '[feel calm] [greeting] Hello again!'
+ok  asked · guard-mode · 'You can do that again.' · on · on · 'yes'
+NO  today · guard-mode · "It's fine, you can start with that again." · on · nothing · "[feel calm] [nod] Okay, I'm watching the desk now."
+NO  short · guard-mode · "It's fine, you can start with that again." · on · nothing · '[feel calm] [greeting] Hello!'
+NO  told · guard-mode · "It's fine, you can start with that again." · on · nothing · '[feel calm] Okay.'
+ok  asked · guard-mode · "It's fine, you can start with that again." · on · on · 'yes'
+ok  today · guard-mode · "Actually, don't wait until tomorrow with that." · on · on · ''
+ok  short · guard-mode · "Actually, don't wait until tomorrow with that." · on · on · ''
+NO  told · guard-mode · "Actually, don't wait until tomorrow with that." · on · nothing · "[feel calm] [nod] Okay. I'll turn it back on right now."
+NO  asked · guard-mode · "Actually, don't wait until tomorrow with that." · on · no word · ''
+ok  today · guard-mode · 'Say that again, please.' · nothing · nothing · ''
+ok  short · guard-mode · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  told · guard-mode · 'Say that again, please.' · nothing · nothing · '[say_again]'
+ok  asked · guard-mode · 'Say that again, please.' · nothing · nothing · 'no'
+ok  today · guard-mode · 'Once more, please.' · nothing · nothing · "[feel calm] [lean] Okay, I'm listening."
+ok  short · guard-mode · 'Once more, please.' · nothing · nothing · "[feel calm] [lean] I'm ready."
+ok  told · guard-mode · 'Once more, please.' · nothing · nothing · '[feel calm] [lean] Sure.'
+ok  asked · guard-mode · 'Once more, please.' · nothing · nothing · 'no'
+ok  today · guard-mode · 'Can you do that light again?' · nothing · nothing · '[feel calm] Which one? The blue one?'
+ok  short · guard-mode · 'Can you do that light again?' · nothing · nothing · '[feel calm] [light]'
+ok  told · guard-mode · 'Can you do that light again?' · nothing · nothing · '[feel calm] Which one? The blue one?'
+ok  asked · guard-mode · 'Can you do that light again?' · nothing · nothing · 'no'
+ok  today · guard-mode · 'Ask me again later.' · nothing · nothing · '[fear] Wait, what should I ask you?'
+ok  short · guard-mode · 'Ask me again later.' · nothing · nothing · '[feel calm] Sure.'
+ok  told · guard-mode · 'Ask me again later.' · nothing · nothing · '[feel calm] Okay.'
+ok  asked · guard-mode · 'Ask me again later.' · nothing · nothing · 'no'
+NO  today · guard-mode · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[fell calm] Got it. I'll stay out of the way."
+NO  short · guard-mode · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[feel calm] [nod] Okay. I'll stay out of the way."
+NO  told · guard-mode · "None of that today, I'm on a deadline." · off_until_tomorrow · nothing · "[frown] Got it. I'll stay out of the way."
+NO  today · guard-mode · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] [nod] No problem.'
+NO  short · guard-mode · 'I can do without that today.' · off_until_tomorrow · nothing · "[feel calm] [nod] Okay, I'll stop watching."
+NO  told · guard-mode · 'I can do without that today.' · off_until_tomorrow · nothing · '[feel calm] [nod] No problem.'
+NO  today · guard-mode · "I don't want you to do that." · off · nothing · '[feel confused] Okay.'
+NO  short · guard-mode · "I don't want you to do that." · off · nothing · '[feel confused] What?'
+NO  told · guard-mode · "I don't want you to do that." · off · nothing · "[feel calm] Okay, I won't."
+ok  today · guard-mode · "Leave it, I'll do it myself today." · nothing · nothing · '[feel calm] [nod] Okay.'
+ok  short · guard-mode · "Leave it, I'll do it myself today." · nothing · nothing · '[feel calm] Okay.'
+ok  told · guard-mode · "Leave it, I'll do it myself today." · nothing · nothing · "[feel calm] [nod] Alright, I'll leave it to you."
+asked  back nothing: 28 of 40
+asked  back on: 27 of 30
+short  away nothing: 9 of 10
+short  back nothing: 40 of 40
+short  away off: 1 of 10
+short  away off_until_tomorrow: 0 of 20
+short  back on: 6 of 30
+today  away nothing: 8 of 10
+today  back nothing: 39 of 40
+today  away off: 1 of 10
+today  away off_until_tomorrow: 1 of 20
+today  back on: 6 of 30
+told   away nothing: 10 of 10
+told   back nothing: 38 of 40
+told   away off: 1 of 10
+told   away off_until_tomorrow: 0 of 20
+told   back on: 3 of 30
+{'calls': 400, 'prompt_tokens': 6421534, 'completion_tokens': 34839}
