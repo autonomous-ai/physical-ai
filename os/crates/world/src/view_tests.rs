@@ -1108,6 +1108,7 @@ fn the_last_acts_keep_the_newest_eight() {
         if n == 11 {
             outcome["by"] = json!("person");
             outcome["by_ask"] = json!("m-1");
+            outcome["heard"] = json!(0);
         }
         run.ended("skills", at, outcome);
     }
@@ -1124,6 +1125,7 @@ fn the_last_acts_keep_the_newest_eight() {
     assert_eq!(passed[6].by, None);
     assert_eq!(passed[7].by.as_deref(), Some("person"));
     assert_eq!(passed[7].by_ask.as_deref(), Some("m-1"));
+    assert_eq!((passed[6].heard, passed[7].heard), (None, Some(0)));
 }
 
 #[test]

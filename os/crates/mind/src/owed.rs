@@ -1002,7 +1002,9 @@ impl Owed {
     /// `at_act`: the asks `pai-act` still has.
     fn before(mut self, world: &Value, at_act: &[String]) -> Self {
         for end in kept(world, &self.begins) {
-            if !self.said {
+            // It rang without a word, and `pai-schedule` has noted that: nothing was told, and nothing went wrong.
+            let its_ring = self.item["rang"] == true && end.heard == Some(0);
+            if !self.said && !its_ring {
                 self.ended(&end);
             }
         }
@@ -5323,6 +5325,48 @@ mod tests {
             mind.due(&one(1));
             assert_eq!(acks(&room), 1);
         }
+    }
+
+    /// Another falls due and rings in the same call. The first is taken up anew after it, and its ring is still no telling.
+    #[tokio::test]
+    async fn a_reminder_that_rang_in_a_call_is_told_after_it_whatever_else_rang() {
+        let (room, mind, model) = lamp(vec![Turn::says(&["Call Ana."])]);
+        room.no_call.store(false, Ordering::SeqCst);
+        let mut last = Vec::new();
+        for due in [one(1), several(5, 2)] {
+            mind.due(&due);
+            let ask = room.asked.lock().unwrap().last().unwrap().clone();
+            assert!(worded(&mind, &ask).await.said);
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+            *room.heard.lock().unwrap() = Some(0);
+            mind.due(&due);
+            last.push(json!({"ask": ask.id, "cause": ask.id, "act": "talk", "outcome": "did", "heard": 0}));
+            *room.world.lock().unwrap() = json!({"self": {"last": last}});
+        }
+        assert_eq!(room.alerts.load(Ordering::SeqCst), 2);
+        *room.end.lock().unwrap() = None;
+        *room.heard.lock().unwrap() = None;
+        mind.due(&one(1));
+        assert_eq!(acks(&room), 0, "a ring told them nothing");
+        assert_eq!(
+            room.asked.lock().unwrap().len(),
+            2,
+            "they are still on the phone"
+        );
+
+        room.no_call.store(true, Ordering::SeqCst);
+        mind.due(&one(1));
+        let told = room.asked.lock().unwrap().last().unwrap().clone();
+        assert!(worded(&mind, &told).await.said);
+        assert_eq!(
+            model.asked().len(),
+            1,
+            "the model words it, as it does after one ring"
+        );
+        assert_eq!(room.alerts.load(Ordering::SeqCst), 2);
+        *room.end.lock().unwrap() = Some((Went::Did, None));
+        mind.due(&one(1));
+        assert_eq!(acks(&room), 1);
     }
 
     #[tokio::test]
