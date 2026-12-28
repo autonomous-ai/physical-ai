@@ -2433,11 +2433,17 @@ PROSE_TS = {
 }
 
 
-# Names of a released `api.d.ts` that no topic uses now, as they were released: a program that names one still compiles.
-RELEASED_TYPES: dict[str, str] = {
-    "Felt": "{ kind: FeltKind; until_us: number }",
-    "FeltKind": '"glad" | "lively" | "low"',
+# A field that a type had in a released `api.d.ts` and no message has now, with what is said of it.
+RELEASED_FIELDS: dict[tuple[str, str], tuple[str, str]] = {
+    ("ExpressionBody", "gaze"): (
+        "ExpressionGaze | null", "No value comes any more. It was the face that the robot itself was to turn to, with its "
+        "place in the picture; nothing replaces it."),
 }
+
+
+def names_in(shape: str) -> set[str]:
+    """The names a type's shape may use, never those within its values."""
+    return set(re.findall(r"\b[A-Za-z]\w*", re.sub(r'"[^"]*"', "", shape)))
 
 
 class TsTypes:
@@ -2549,8 +2555,29 @@ class TsTypes:
                       f"  readonly {api_name(name)}: Topic<{json.dumps(name)}, {self.topics.get(name, 'unknown')}>;"]
             if name in OLD_NAMES:
                 lines.append(lines[-1].replace(api_name(name), api_name(OLD_NAMES[name]), 1))
+        # A name of a released `api.d.ts` that no message uses now stays as it was released: a program that names it, or
+        # reads a topic that is gone, still compiles.
+        released = json.loads((HERE / "released.json").read_text())
+        why: dict[str, str] = {}
+
+        def stays(shape: str, said: str) -> None:
+            for used in sorted(names_in(shape) & released["types"].keys() - self.named.keys() - why.keys()):
+                why[used] = said
+                stays(released["types"][used], said)
+
         for name, said in gone_names(catalog):
-            lines += [js_doc(said), f"  readonly {api_name(name)}: Topic<{json.dumps(name)}, unknown>;"]
+            was = released["topic_types"].get(name, "unknown")
+            lines += [js_doc(f"@deprecated {said}"), f"  readonly {api_name(name)}: Topic<{json.dumps(name)}, {was}>;"]
+            stays(was, said)
+        for (name, had), (shape, said) in RELEASED_FIELDS.items():
+            declared = self.named.get(name)
+            need(declared is not None and f" {had}?: " not in declared[1], f"look at gen.py's RELEASED_FIELDS: {name}.{had}")
+            self.named[name] = (f"{declared[0]} `{had}` is deprecated: {said}".strip(),
+                                declared[1].removesuffix(" };") + f"; {had}?: {shape} }};")
+            stays(shape, said)
+        stays(" ".join(released["types"]), "No robot sends this any more.")
+        for name, said in why.items():
+            self.named[name] = (f"@deprecated {said}", f"export type {name} = {released['types'][name]};")
         lines += ["};", "", "export declare const services: {"]
         for name in sorted(catalog["services"]):
             spec = catalog["services"][name]
@@ -2565,9 +2592,6 @@ class TsTypes:
             if name in OLD_NAMES:
                 lines.append(lines[-1].replace(api_name(name), api_name(OLD_NAMES[name]), 1))
         lines.append("};")
-        for name, body in RELEASED_TYPES.items():
-            need(name not in self.named, f"a topic uses {name}: take it out of gen.py's RELEASED_TYPES")
-            self.named[name] = ("No lamp sends this.", f"export type {name} = {body};")
         for name in sorted(self.named):
             declared = self.named[name]
             need(declared is not None, f"api.d.ts: {name} was named and never declared")

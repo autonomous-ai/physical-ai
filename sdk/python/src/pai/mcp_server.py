@@ -69,6 +69,8 @@ PRIVATE_SERVICES = frozenset({"apps/logs", "eyes/who", "robot/socket", "schedule
 # actions/call's functions that answer with nothing of a person's. Any other (one newer than
 # this kit) needs --allow-private too.
 PLAIN_FUNCTIONS = ("light_", "volume_")
+# Deprecated: pai mcp does not read it any more. It stays for a program that imports it.
+PLAIN_FUNCTION_NAMES = frozenset({"set_reminder", "set_timer"})
 # Cannot be undone by another call.
 DESTRUCTIVE_SERVICES = frozenset({"apps/deploy", "apps/remove", "robot/socket", "skills/push", "skills/remove"})
 
