@@ -146,6 +146,11 @@ def count(program, names, ends, reasons):
         for what, n in way.did.most_common():
             print(f"- {what}: {n}")
         print()
+    if reasons == "left":
+        reach, its = why(again, ByReach())
+        near(*why(again), reach, its)
+        print("\n**What is still handed on, with only somebody within reach taking it:**")
+        return handed(reach, its)
     if reasons == "handed":
         return handed(*why(again))
     if reasons == "near":
@@ -191,14 +196,15 @@ class Why(ws.ByNumber):
 
 
 class ByReach(Why):
-    """`Why`, where only somebody within reach takes a sitting from whoever has it: another number further off is passed over, as if nobody were in view."""
+    """`Why`, where only somebody within reach takes a sitting from whoever has it: another number further off is passed over, as if nobody were in view.
+    Never the very face it was last on, whatever number that has now (`sitting_of` in `watch.rs`)."""
     def __init__(self):
         super().__init__()
         self.passed = 0
 
     def step(self, now, faces, closed, whose):
         if self.whose:
-            at_the_lamp = [face for face in faces if whose.get(face["id"], self.whose) == self.whose or face["id"] in getattr(whose, "near", ())]
+            at_the_lamp = [face for face in faces if whose.get(face["id"], self.whose) == self.whose or face["id"] == self.face or face["id"] in getattr(whose, "near", ())]
             self.passed += len(at_the_lamp) < len(faces)
             closed, faces = closed or not at_the_lamp, at_the_lamp
         super().step(now, faces, closed, whose)
@@ -346,6 +352,18 @@ def test_why():
     assert by_reach([sits, sits, gone, gone, far, far, gone, (*again, ["f3"])]) == (2, 0), "somebody at the back of the room takes nobody's place"
     assert by_reach([sits, sits, gone, gone, takes, takes]) == (1, 1), "whoever comes to the lamp does"
     assert by_reach([sits, sits, gone, gone, (*again, []), (*again, [])]) == (0, 0), "whoever sits there may lean back"
+    beside = ([face("f1"), face("f2")], {"f1": "a", "f2": "b"})
+
+    def left(close):
+        rows = []
+        for n, (seen, names) in enumerate([a, a, beside, (b[0], beside[1]), (b[0], beside[1])]):
+            at, whose_ = 1_000_000 + n * 1000, Whose(names)
+            whose_.near = frozenset(close)
+            rows += [(at, ws.PRESENCE, {"someone": True, "nobody_s": 0}), (at + 1, ws.WORLD, whose_), (at + 2, ws.FACES, {"faces": seen})]
+        return len(why(rows, ByReach())[0].handed)
+    assert (left(["f1"]), left(["f1", "f2"])) == (0, 1), "handed on to nobody at the back of the room, and still to whoever is at the lamp"
+    known = ([face("f1")], {"f1": "earlier"}, [])
+    assert by_reach([sits, sits, known, known, gone, gone, known])[1] == by_reach([sits, sits, known, known, gone, gone, known])[0], "the very face is never passed over"
     print("test of why: green")
 
 
@@ -372,6 +390,7 @@ def main():
     ask.add_argument("--why", action="store_true", help="what the sittings begun anew for another number are")
     ask.add_argument("--near", action="store_const", const="near", dest="why", help="and what comes of it if only somebody within reach takes the sitting")
     ask.add_argument("--handed", action="store_const", const="handed", dest="why", help="how often it goes on for somebody else without beginning anew")
+    ask.add_argument("--left", action="store_const", const="left", dest="why", help="`--near`, and how often it is still handed on then")
     ask.add_argument("--from", dest="since")
     ask.add_argument("--to")
     ask.add_argument("--day")
