@@ -5,6 +5,8 @@
     python3 -B -I promised.py --judge judge.jsonl                the judge on 60 pairs of which the answer is known, 60 short calls
     python3 -B -I promised.py --out missed.jsonl [--from HH:MM] [--to HH:MM] [--most N] RECORD...
                                                                  every answer of the record, two short questions each, one at a time
+    python3 -B -I promised.py --again missed.jsonl --out more.jsonl
+                                                                 those of an earlier run that the judge had no word for, once more
 RECORD: a folder with day.*.jsonl[.gz] or bus.jsonl[.gz], or such a file; {"t": topic, "at": unix ms, "b": body} a line. It wants
 `hearing/line`, `voice/line`, `mind/decision`, `call/verdict`. The model: LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY, TALK.
 
@@ -44,6 +46,10 @@ What it called for that: {did}
 Go by the lamp's answer alone. Does it say, however shortly, that something is done, is being done, will be done, or has ended, for which it called nothing that fits? Talking, joking, telling what it knows or feels, and doing something in words alone, like a story, need no function. What it only asks or offers isn't said to be done. What was called counts as done, also if the words tell it otherwise.
 Your whole answer is one word: the name of the function that is missing, or none."""
 USED = collections.Counter()
+# It thought until its answer was cut off: that is neither a yes nor a no, and never a promise that was missed.
+NO_WORD = "no-answer"
+# These leave no act in `mind/decision`: they only bring something, or keep it in memory. Missing there proves nothing.
+UNSEEN = ("see", "web_search", "recall", "list_reminders", "status", "the_time", "the_calendar", "remember", "correct", "forget", "from_now_on", "not_any_more", "remind_when")
 
 
 def rows(name):
@@ -97,25 +103,25 @@ def pairs(told):
 
 
 def ask(text):
-    body = {"model": os.environ["TALK"], "messages": [{"role": "user", "content": text}], "stream": False, "max_tokens": 3000, **json.loads(os.environ.get("EXTRA", "{}"))}
+    body = {"model": os.environ["TALK"], "messages": [{"role": "user", "content": text}], "stream": False, "max_tokens": 8000, **json.loads(os.environ.get("EXTRA", "{}"))}
     # As the lamp asks its own question: of the model that thinks first. Without it the judge knew 15 of the 20 promises (28 Dec).
     body["chat_template_kwargs"] = {"enable_thinking": True}
     request = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(), {
         "Content-Type": "application/json", "User-Agent": "count", "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
-    with urllib.request.urlopen(request, timeout=90) as reply:
+    with urllib.request.urlopen(request, timeout=180) as reply:
         answer = json.load(reply)
     usage = answer.get("usage") or {}
     USED.update({"calls": 1, "tokens in": usage.get("prompt_tokens", 0), "tokens out": usage.get("completion_tokens", 0)})
     word = re.findall(r"[a-z_]+", (answer["choices"][0]["message"].get("content") or "").lower())
-    return word[-1] if word else "nothing"
+    return word[-1] if word else NO_WORD
 
 
 quoted = lambda words: '"' + " ".join(words.replace('"', "'").split()) + '"'
 
 
 def missing(they, lamp, did):
-    told = {"{can}": CAN, "{they}": quoted(they), "{lamp}": quoted(lamp), "{did}": ", ".join(did) or "nothing"}
-    word = ask(re.sub(r"\{(?:can|they|lamp|did)\}", lambda place: told[place[0]], JUDGE))
+    places = {"{can}": CAN, "{they}": quoted(they), "{lamp}": quoted(lamp), "{did}": ", ".join(did) or "nothing"}
+    word = ask(re.sub(r"\{(?:can|they|lamp|did)\}", lambda place: places[place[0]], JUDGE))
     # What was called isn't missing: it had named that in two of twenty.
     return "none" if any(word in name.split() for name in did) else word
 
@@ -159,7 +165,17 @@ def record(some, out):
                 missed.append(one)
             file.write(json.dumps(one, ensure_ascii=False) + "\n")
             file.flush()
-    print(f"\n{len(some)} answers judged, said and not done: {len(missed)}\n\n| time | missing | called with it | its look back did | counts on it? | the next line for it, s after | line |\n|---|---|---|---|---|---:|---|")
+    told(some, missed)
+
+
+def told(some, missed):
+    """The table of what was said and not done, without what the record or the judge can't say."""
+    unknown = [one for one in missed if one["missing"] == NO_WORD]
+    unseen = [one for one in missed if one["missing"] in UNSEEN]
+    missed = [one for one in missed if one not in unknown and one not in unseen]
+    print(f"\nthe judge had no answer: {len(unknown)}. It names one that leaves no act in the record, so nobody can tell: {len(unseen)}, "
+          + (", ".join(f"{name} {count}" for name, count in collections.Counter(one["missing"] for one in unseen).most_common()) or "none"))
+    print(f"\n{len(some) - len(unknown) - len(unseen)} answers judged, said and not done: {len(missed)}\n\n| time | missing | called with it | its look back did | counts on it? | the next line for it, s after | line |\n|---|---|---|---|---|---:|---|")
     for one in missed:
         at = datetime.datetime.fromtimestamp(one["at"] / 1000, ZONE).strftime("%d %H:%M:%S")
         print(f"| {at} | {one['missing']} | {', '.join(one['with']) or '–'} | {', '.join(one['back']) or '–'} | {one['asked']} | {'–' if one['next_s'] is None else one['next_s']} | {one['line'][-18:]} |")
@@ -167,11 +183,25 @@ def record(some, out):
         print(f"\n{what}: " + ", ".join(f"{name} {count}" for name, count in collections.Counter(one[what] for one in missed).most_common()))
 
 
+def again(kept, out):
+    """The answers of an earlier run the judge had no word for, asked once more, and the whole told anew."""
+    some = [json.loads(text) for text in open(kept, encoding="utf-8")]
+    for one in some:
+        if one["missing"] in ("nothing", NO_WORD):
+            one["missing"] = missing(one["they"], one["lamp"], one["with"] + one["back"])
+            if one["missing"] != "none":
+                one["asked"] = counted_on(one["they"], one["lamp"])
+    with open(out, "w", encoding="utf-8") as file:
+        file.writelines(json.dumps(one, ensure_ascii=False) + "\n" for one in some)
+    told(some, [one for one in some if one["missing"] != "none"])
+
+
 def main():
     asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     asks.add_argument("--facts", action="store_true")
     asks.add_argument("--judge")
     asks.add_argument("--out")
+    asks.add_argument("--again", help="the --out of an earlier run")
     asks.add_argument("--from", dest="begins", default="00:00")
     asks.add_argument("--to", dest="ends", default="24:00")
     asks.add_argument("--most", type=int, default=400, help="the newest so many answers")
@@ -179,6 +209,8 @@ def main():
     args = asks.parse_args()
     if args.judge:
         judge(args.judge)
+    elif args.again:
+        again(args.again, args.out or args.again + ".again")
     else:
         some = [one for one in pairs(row for name in args.records for row in rows(name))
                 if args.begins <= datetime.datetime.fromtimestamp(one["at"] / 1000, ZONE).strftime("%H:%M") < args.ends]
