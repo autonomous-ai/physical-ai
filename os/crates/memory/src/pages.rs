@@ -1091,7 +1091,7 @@ impl Pages {
             let kept: Vec<&str> = page
                 .lines()
                 .filter(|line| {
-                    !line.starts_with("- ") || !crate::subjects::about_any(subjects, line)
+                    !line.starts_with("- ") || !crate::subjects::about_any(subjects, noted(line))
                 })
                 .collect();
             let went = page.lines().count() - kept.len();
@@ -1287,6 +1287,23 @@ fn timed(since: &str, until: &str, times: u64, text: &str) -> String {
         _ if since == until => format!("- {since}, {times} times: {text}\n"),
         _ => format!("- {since} to {until}, {times} times: {text}\n"),
     }
+}
+
+/// What somebody noted in a `line` of a page: without the "times" that [`timed`] writes there itself,
+/// or whoever has "the time" forgotten loses each line that says how often.
+fn noted(line: &str) -> &str {
+    let times = |rest: &str| -> Option<usize> {
+        let when = rest.strip_prefix("- ")?;
+        let (count, _) = when.split_once(" times: ")?;
+        let (_, last) = count.rsplit_once(", ")?;
+        last.parse::<u64>().ok()?;
+        Some("- ".len() + count.len() + " times: ".len())
+    };
+    let Some(text) = times(line).and_then(|at| line.get(at..)) else {
+        return line;
+    };
+    let itself = last_says(&format!("{line}\n"), text).is_some();
+    if itself { text } else { line }
 }
 
 /// When the last line of a day's `page` says `text`, as [`timed`] writes it: the page before that

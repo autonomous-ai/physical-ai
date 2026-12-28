@@ -228,6 +228,30 @@ fn only_a_line_that_says_just_that_is_counted_on() {
     assert_eq!(last(&format!("- 09:05 {itself}\n"), itself), once(1));
 }
 
+/// The count is the page's own word and nobody's: a forget goes by what was noted (World on #13038).
+#[test]
+fn a_forget_goes_by_the_note_and_never_by_how_often_it_came() {
+    let scratch = Scratch::new("again-times");
+    let pages = scratch.pages();
+    for what in [
+        "Nobody is here",
+        "Nobody is here",
+        "They asked the time",
+        "They asked the time",
+        "It rang, 3 times: loud",
+    ] {
+        pages.note(MORNING, what).unwrap();
+    }
+    let kept = |subject: &str| {
+        pages.forget_about(&[vec![subject.to_owned()]]).unwrap();
+        pages.answer(&Page::Today, MORNING).unwrap().text
+    };
+    let quiet = "# 2026-12-22\n\n- 09:05, 2 times: Nobody is here\n";
+    // Their own "time" and "times" go.
+    assert_eq!(kept("time"), quiet);
+    assert_eq!(kept("nobody"), "# 2026-12-22\n\n");
+}
+
 /// What was forgotten isn't counted on, and nothing of it is written back.
 #[test]
 fn a_note_beside_a_forget_never_brings_it_back() {
