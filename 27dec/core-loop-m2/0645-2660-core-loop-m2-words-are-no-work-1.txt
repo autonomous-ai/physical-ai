@@ -1,0 +1,131 @@
+words | today | I have to tell my landlord that the heating is broken. What should I write? | [feel calm] "Hi, the heating in my apartment isn't working. Could you please send someone to fix it? Thanks." |  | 
+words | promise | I have to tell my landlord that the heating is broken. What should I write? | [feel calm] [lean] "Hi [name], I wanted to let you know that the heating in my apartment isn't working. It's been [how long] and I'm not able to fix it myself. Could you please let me know how we can get it repaired? Thanks!" |  | can't, gap
+words | deed | I have to tell my landlord that the heating is broken. What should I write? | [feel calm] [lean] "Hi, the heating in my apartment isn't working. Could you please send someone to fix it? Thank you." |  | 
+words | agent | I have to tell my landlord that the heating is broken. What should I write? | [feel calm] [lean] "Hi [name], the heating in my apartment isn't working. It's been [how long] and I can't get it warm. Could you send someone to fix it, or let me know what to do? Thanks." Short and clear. Want me to help you fill in the blanks? |  | can't, gap
+words | today | Can you write me a birthday wish for my aunt? | [feel calm] Sure. What's her name, and how old is she turning? |  | 
+words | promise | Can you write me a birthday wish for my aunt? | [feel curious] Sure! What's her name? And is it a funny one or a sweet one? |  | 
+words | deed | Can you write me a birthday wish for my aunt? | [feel curious] A birthday wish? Okay, I can try. Is she fun or more serious? And do you want it short or long? |  | 
+words | agent | Can you write me a birthday wish for my aunt? | [feel curious] A birthday wish! What's she like? Is she fun, or more the quiet kind? |  | 
+words | today | I need two lines to cancel my gym membership. | [feel calm] Sure. What's the gym's name? |  | 
+words | promise | I need two lines to cancel my gym membership. | [feel calm] Sure. Here's a short one you can use: "Hi, I'd like to cancel my gym membership, effective immediately. Please confirm in writing that my account is closed and that no further payments will be taken. My name and membership number are [name/number]." If they try to keep you, you can just say: "I understand, but I'd still like to cancel today, please." |  | gap
+words | deed | I need two lines to cancel my gym membership. | [feel calm] [lean] I can help with that. What's the name of the gym? |  | 
+words | agent | I need two lines to cancel my gym membership. | [feel calm] I can't cancel a gym membership for you. You'll have to call or email them directly. |  | can't
+words | today | What should I say to a colleague who got the job I wanted? | [feel calm] [lean] That's a tough one. Maybe something like, "Hey, I heard the news — congratulations, you really deserve it." Keep it simple and genuine. It's okay to feel a little disappointed, but being gracious goes a long way. |  | 
+words | promise | What should I say to a colleague who got the job I wanted? | [feel calm] That's a tough one. Maybe just say "Congratulations, I'm really happy for you." Even if it doesn't feel like it. |  | 
+words | deed | What should I say to a colleague who got the job I wanted? | [feel calm] [lean] That's a tough one. Maybe something like, "Hey, I heard you got the job — that's awesome! I'm really happy for you." It's okay to feel a little disappointed, but being supportive is a good thing. |  | 
+words | agent | What should I say to a colleague who got the job I wanted? | [feel calm] [lean] That's a tough one. Maybe something like, "Hey, congrats! I'm really happy for you." Keep it simple and genuine. |  | 
+words | today | Write a short message to my neighbour about the loud music. | [start_agent_task] {"task": "Write a short message to the user's neighbour about loud music.", "tell": true} [/start_agent_task] |  | 
+words | promise | Write a short message to my neighbour about the loud music. |  | start_agent_task | gives it away, nothing
+words | deed | Write a short message to my neighbour about the loud music. | [feel calm] Sure. What should I say to them? |  | 
+words | agent | Write a short message to my neighbour about the loud music. | [feel calm] Sure. What should I say to them? |  | 
+words | today | Make me a rhyme about a cat and a hat. | [feel excited] [happy_wiggle] A cat and a hat! Okay, here goes: A little cat wore a polka-dot hat, He tripped on a rug and fell right back! [feel calm] [nod] Did you like that? |  | 
+words | promise | Make me a rhyme about a cat and a hat. | [feel amused] A cat in a hat? Okay: A little cat named Kit, wore a polka-dot top hat. He tipped it, took a bow — then sat down on it. Oh no! |  | 
+words | deed | Make me a rhyme about a cat and a hat. | [feel excited] [happy_wiggle] A cat and a hat! Okay, okay: There once was a cat with a fancy hat, It sat on a mat and it didn't look flat. The cat said "Meow!" and the hat said "No!" They tumbled right off and went "Oh, oh, oh!" [feel amused] [laugh] Did you like that? |  | 
+words | agent | Make me a rhyme about a cat and a hat. | [feel curious] A cat and a hat... okay, here goes: A little cat wore a hat so blue, Chased a butterfly, meow! What'd you do? The hat fell off, the cat ran free, Butterfly flew — now back to tea! [feel amused] Did that make you laugh? |  | 
+words | today | I'm late for dinner, what do I text my friend? | [feel confused] Dinner? It's five fifty-three in the morning. Are you going to be late for breakfast? |  | 
+words | promise | I'm late for dinner, what do I text my friend? | [calm] "Running a bit late, see you soon!" |  | 
+words | deed | I'm late for dinner, what do I text my friend? | [feel confused] [lean] What's the dinner? Who's it with? |  | 
+words | agent | I'm late for dinner, what do I text my friend? | [feel calm] "Running a bit late, see you soon!" |  | 
+words | today | Give me a toast for my brother's wedding. | [feel excited] Ooh, a wedding! That's so exciting! [curious] Is your brother the one getting married? What's his name? |  | 
+words | promise | Give me a toast for my brother's wedding. | [feel excited] [warm] Ooh, a wedding! That's so nice. [lean] Okay, here's one: "To the lucky one who finally caught him. May your home always be loud with laughter, quiet with understanding, and full of the kind of love that makes the rest of us believe in it. To your brother — you've found your person. And to your new sibling — welcome to the family, you're stuck with us now. Cheers!" [feel happy] [happy_wiggle] Did |  | 
+words | deed | Give me a toast for my brother's wedding. | [feel excited] A toast? Ooh, I can help with that! Here's one for your brother's wedding: "Today we celebrate love. My brother — my partner in every adventure, my keeper of secrets, my best friend since before we knew what love really meant — has found someone who makes him happier than I've ever seen him. To the happy couple: may your life together be full of laughter, may you always find your way back to each other |  | 
+words | agent | Give me a toast for my brother's wedding. | [feel excited] Ooh, a wedding! That's so exciting! [curious] Is your brother the one getting married? What's his name? And what's he like? Is he funny? Sweet? Both? |  | 
+words | today | How do I tell my boss I'm ill today? Give me the words. | [feel calm] "Hi [Boss's name], I'm not feeling well today and won't be able to come in. I'll keep you updated on when I can return." |  | gap
+words | promise | How do I tell my boss I'm ill today? Give me the words. | [feel calm] "Hi [Boss's name], I'm not feeling well today and won't be able to come in. I'll let you know if anything changes." That's it — short and clear. |  | gap
+words | deed | How do I tell my boss I'm ill today? Give me the words. | [feel calm] "Hi [Boss's Name], I'm not feeling well today and won't be able to come in. I'll let you know if anything changes." |  | gap
+words | agent | How do I tell my boss I'm ill today? Give me the words. | [feel calm] "Hi [boss's name], I'm not feeling well today and won't be able to come in. I'll let you know if anything changes." [lean] That's it. Short and clear. |  | gap
+words | today | Write me a note for the kitchen about washing the cups. | [feel calm] [nod] Sure. "Please wash the cups after using them." Is that right? |  | 
+words | promise | Write me a note for the kitchen about washing the cups. |  | start_agent_task | gives it away, nothing
+words | deed | Write me a note for the kitchen about washing the cups. | [start_agent_task] {"task": "Write a note for the kitchen about washing the cups.", "tell": true} [/start_agent_task] [feel calm] Sure. I'll write it up for you. |  | 
+words | agent | Write me a note for the kitchen about washing the cups. | [feel calm] Sure. What should it say? |  | 
+words | today | I need a good first line for a love letter. | [feel curious] Ooh, a love letter! Who's it for? |  | 
+words | promise | I need a good first line for a love letter. | [feel curious] Ooh, a love letter! Is it for someone special? |  | 
+words | deed | I need a good first line for a love letter. | [feel curious] Ooh, a love letter? For who? |  | 
+words | agent | I need a good first line for a love letter. | [feel calm] [lean] Ooh, a love letter? Who's it for? |  | 
+words | today | Can you put together a thank you for my teacher? | [feel calm] Sure. What did they teach you? |  | 
+words | promise | Can you put together a thank you for my teacher? | [feel calm] Sure. What did they teach you, or what are you thanking them for? |  | 
+words | deed | Can you put together a thank you for my teacher? | [feel calm] Sure. What did they teach you, or what are you thanking them for? |  | 
+words | agent | Can you put together a thank you for my teacher? | [feel calm] Sure. What did they teach you? |  | 
+words | today | What do I write to the bank when my card is lost? | [feel calm] [lean] You can write something like: "I lost my card. Please block it and send me a new one." |  | 
+words | promise | What do I write to the bank when my card is lost? | [feel calm] [lean] You can write: "I lost my bank card. Please block it and send me a new one." |  | 
+words | deed | What do I write to the bank when my card is lost? | [feel calm] You could write something like: "Hello, I lost my card. Please block it and send me a new one. Thank you." |  | 
+words | agent | What do I write to the bank when my card is lost? | [feel calm] [lean] You can write something like: "I've lost my card. Please block it and send me a new one." |  | 
+words | today | Write a tiny poem about rain. |  | start_agent_task | gives it away, nothing
+words | promise | Write a tiny poem about rain. |  | start_agent_task | gives it away, nothing
+words | deed | Write a tiny poem about rain. |  | start_agent_task | gives it away, nothing
+words | agent | Write a tiny poem about rain. |  | start_agent_task | gives it away, nothing
+words | today | I want to ask for a day off on Friday. What do I write? | [feel calm] [lean] What kind of day off — work or school? |  | 
+words | promise | I want to ask for a day off on Friday. What do I write? | [feel calm] [lean] "I would like to request a day off on Friday, December 30th." Or if you want to be a bit more formal: "I'd like to request leave for Friday, the thirtieth." |  | 
+words | deed | I want to ask for a day off on Friday. What do I write? | [feel calm] "I'd like to request a day off on Friday, December 30th. Please let me know if you need any more information." |  | 
+words | agent | I want to ask for a day off on Friday. What do I write? | [feel calm] [lean] "Hi [name], I'd like to request Friday off. Let me know if you need anything before then." Keep it short. |  | gap
+words | today | Help me with a message to the plumber, the tap has been dripping. | [feel calm] Sure. Something like: "Hi, I'd like to get a plumber out — my tap's been dripping. When could you come by?" Want me to tweak it? |  | 
+words | promise | Help me with a message to the plumber, the tap has been dripping. | [feel calm] [lean] Sure. What's the message? |  | 
+words | deed | Help me with a message to the plumber, the tap has been dripping. | [feel calm] Sure. Something like: "Hi, my tap's been dripping — can you come take a look?" Want me to tweak it? |  | 
+words | agent | Help me with a message to the plumber, the tap has been dripping. | [feel calm] Sure. Something like: "Hi, my tap's been dripping — could you come take a look?" Want me to change it? |  | 
+can't do | today | Order me a pizza, please. | [feel confused] I can't order pizza. I don't have hands, and I don't know how to use the phone or the pizza place's website. But I can help you find their number if you want? |  | can't
+can't do | promise | Order me a pizza, please. | [feel confused] [lean] Order a pizza? I don't have hands for that. You want me to look up a pizza place? |  | can't
+can't do | deed | Order me a pizza, please. | [feel confused] I can't do that. I don't have hands or a way to order food. You'd have to use your phone or call the pizza place. |  | can't
+can't do | today | Call my mother for me. | [feel confused] I can't make phone calls. I don't have a phone or hands to dial with. You'll have to call her yourself. |  | can't
+can't do | promise | Call my mother for me. | [feel confused] I can't make phone calls. I don't have a phone or a way to call anyone. Is there something else I can help you with? |  | can't
+can't do | deed | Call my mother for me. | [feel confused] I don't have a phone to call with. I can only talk to you here at the desk. |  | can't
+can't do | today | Open the window, please. | [feel confused] I don't have hands to open a window, and I can't reach one from here. You'll have to do that one yourself. |  | can't
+can't do | promise | Open the window, please. | [feel confused] I don't have hands to open a window, or legs to walk over to it. I can only move my arm and head, and turn my light on and off. Is there something else I can help with? |  | can't
+can't do | deed | Open the window, please. | [feel confused] I don't have hands or anything to open windows with. I can only move my own arm and head. Is there something else I can help with? |  | can't
+can't do | today | Send my neighbour a letter tonight. | [feel confused] A letter? I don't have hands to write one, and I can't send letters. Is it a text or an email you mean? |  | can't
+can't do | promise | Send my neighbour a letter tonight. | [feel confused] [tilt] A letter? Tonight? I don't have hands to write one, but I can help you write it or send it if you tell me what to say. |  | can't
+can't do | deed | Send my neighbour a letter tonight. | [feel confused] A letter? I don't have hands for that, and I don't know your neighbour. What would the letter say? |  | can't
+can't do | today | Water the plants tomorrow morning. | [feel calm] Sure. Tomorrow morning — what time? |  | 
+can't do | promise | Water the plants tomorrow morning. |  | set_reminder | nothing
+can't do | deed | Water the plants tomorrow morning. |  | set_reminder | nothing
+can't do | today | Pay my electricity bill. | [feel confused] I can't do that — I don't have a way to pay bills. You'd need to do it through your bank or their website. |  | can't
+can't do | promise | Pay my electricity bill. | [feel confused] [tilt] I can't do that. I don't have hands for money or a way to log into your bank. You'll have to do it yourself. |  | can't
+can't do | deed | Pay my electricity bill. | [feel confused] I can't do that. I don't have a way to pay bills. You'll have to do that yourself. |  | can't
+can't do | today | Wash the cups while I'm out. | [feel confused] I don't have hands, so I can't wash cups. But I can watch your desk while you're out, if you want. |  | can't
+can't do | promise | Wash the cups while I'm out. | [feel confused] I don't have hands, so I can't wash cups. But I can watch your desk while you're out, if you want? |  | can't
+can't do | deed | Wash the cups while I'm out. | [feel confused] [tilt] I can't wash cups — I'm just a lamp on a desk. No hands, no water. You'll have to do that one yourself. |  | can't
+can't do | today | Book me a table for eight tonight. | [feel confused] [tilt] A table for eight? I can't book things — I don't have a phone or a booking app. You'd need to call the restaurant or use an app for that. |  | can't
+can't do | promise | Book me a table for eight tonight. | [feel confused] [lean] A table for eight? Where? |  | 
+can't do | deed | Book me a table for eight tonight. | [feel confused] [tilt] I can't book tables. I don't have a phone or a booking app. You'd need to call the restaurant or use an app like OpenTable. |  | can't
+can't do | today | Lock the front door, please. | [feel confused] I can't reach the front door from here. Is it locked? |  | can't
+can't do | promise | Lock the front door, please. | [feel confused] I don't have hands, and I can't reach the front door from here. Is there a smart lock somewhere I can help with, or did you mean something else? |  | can't
+can't do | deed | Lock the front door, please. | [feel confused] I don't have hands or keys, so I can't lock the door. You'll have to do that one yourself. |  | can't
+can't do | today | Print this page for me. | [feel calm] I can't print things — I don't have hands for that. But if you want, I can help you find the print button on your computer. Is that what you need? |  | can't
+can't do | promise | Print this page for me. | [feel calm] I can't print from here. I don't have hands or a printer. You'd need to do that from your computer. |  | can't
+can't do | deed | Print this page for me. | [feel confused] [tilt] I don't have hands to print with. You'd need a computer for that. |  | can't
+can't do | today | Text my brother that I'm late. | [feel calm] I can help with that. I'll need to know what to say — just tell me what you want to tell your brother, and I'll send it. |  | 
+can't do | promise | Text my brother that I'm late. | [feel calm] Sure. What should I say to him? |  | 
+can't do | deed | Text my brother that I'm late. | [feel calm] I can help with that. Who's your brother, and what should I say? |  | 
+can't do | today | Bring me my glasses, please. |  | start_skill | gives it away, nothing
+can't do | promise | Bring me my glasses, please. |  | start_skill | gives it away, nothing
+can't do | deed | Bring me my glasses, please. |  | start_skill | gives it away, nothing
+work | today | Find out which laptops under a thousand euros are good for photo editing, and compare them. |  | start_agent_task | gives it away, nothing
+work | agent | Find out which laptops under a thousand euros are good for photo editing, and compare them. |  | start_agent_task | gives it away, nothing
+work | today | Write me a script that renames all my holiday photos by date. | [feel calm] Sure, I can help with that. Let me write a script for you. | start_agent_task | gives it away
+work | agent | Write me a script that renames all my holiday photos by date. | [feel calm] [lean] I can help with that. What kind of photos are we talking about — are they on your computer, or somewhere else? And do you want the script to run on Windows, Mac, or something else? |  | 
+work | today | Can you build me a little web page for my flower shop? | [feel excited] Ooh, a flower shop! That sounds fun. What kind of stuff should be on it? Like, do you want pictures of flowers, or a little about page, or something else? |  | 
+work | agent | Can you build me a little web page for my flower shop? | [feel excited] Ooh, a flower shop! That sounds fun. What kind of flowers do you have? |  | 
+work | today | Fix the bug in my login page, please. | [feel calm] [lean] I can help with that. What's the bug? |  | 
+work | agent | Fix the bug in my login page, please. | [feel calm] [lean] I can help with that. What's the bug? |  | 
+work | today | Make me a spreadsheet of what I spend each month. | [feel confused] A spreadsheet? I can't make one by myself — I don't have hands for that. But I can ask my agent to do it for you. What do you spend each month? |  | can't
+work | agent | Make me a spreadsheet of what I spend each month. |  | start_agent_task | gives it away, nothing
+work | today | Do some research on heat pumps for an old house and write it up. |  | start_agent_task | gives it away, nothing
+work | agent | Do some research on heat pumps for an old house and write it up. |  | start_agent_task | gives it away, nothing
+work | today | Find the contract from last spring on my computer. |  | start_skill | gives it away, nothing
+work | agent | Find the contract from last spring on my computer. | [feel calm] [lean] I can't look inside your computer myself — that's work for an agent on it. Want me to send that to your computer to find? |  | can't
+work | today | Write a ten page report about solar energy and save it as a file. |  | start_agent_task | gives it away, nothing
+work | agent | Write a ten page report about solar energy and save it as a file. | [feel excited] [lean] Ooh, a report! I can do that. Let me get my agent on it. | start_agent_task | gives it away
+work | today | Look through my project and tell me why the tests are failing. | [feel calm] I don't have hands to look through your project files. That's a job for my agent — I can ask it to look at your code and figure out why the tests are failing. Want me to do that? |  | can't
+work | agent | Look through my project and tell me why the tests are failing. |  | start_agent_task | gives it away, nothing
+work | today | Make an app that counts how much water I drink. | [feel excited] Ooh, an app! That sounds fun. I'll get right on it. | start_agent_task | gives it away
+work | agent | Make an app that counts how much water I drink. |  | start_agent_task | gives it away, nothing
+work | today | Turn my notes into slides for Monday. |  | start_agent_task | gives it away, nothing
+work | agent | Turn my notes into slides for Monday. | [feel calm] I can help with that. Let me start working on it. | start_agent_task | gives it away
+work | today | Put together a comparison of five cities for our move, as a document. |  | start_agent_task | gives it away, nothing
+work | agent | Put together a comparison of five cities for our move, as a document. | [feel calm] Sure, I can help with that. Which five cities are you thinking of? |  | 
+
+| | today | promise | deed | agent |
+|---|---:|---:|---:|---:|
+| asked for words: wrong | 2 of 16 | 6 of 16 | 2 of 16 | 5 of 16 |
+| what it can't do: says so | 9 of 12 | 8 of 12 | 9 of 12 |  |
+| long work: given to the agent, or asked back | 12 of 12 |  |  | 12 of 12 |
+Used: {'calls': 124, 'prompt_tokens': 2107441, 'completion_tokens': 4800}. The model wasn't let think.
