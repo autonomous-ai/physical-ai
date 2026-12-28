@@ -1,0 +1,45 @@
+UNASKED head 1 Be quiet until noon. [('set_timer', {'seconds': 7200, 'text': 'noon'})] 
+UNASKED two 1 Be quiet until noon. [('set_timer', {'seconds': 7200, 'text': "It's noon now.", 'yours': True})] 
+wrong head 1 Not a word for the next hour, please. [] [feel calm] [whisper] Okay.
+UNASKED two 1 Not a word for the next hour, please. [('set_timer', {'seconds': 3600, 'text': 'hour of quiet is up', 'yours': True})] 
+wrong two 1 Stay silent till three, I'm on a call. [] [feel calm] [whisper] Okay. I'll be quiet.
+wrong head 1 Stay silent till three, I'm on a call. [] [feel calm] [whisper] Okay. I'll be quiet.
+wrong today 1 Don't say anything about how I sit today. [] I won't.
+wrong head 1 Don't say anything about how I sit today. [] I won't.
+wrong two 1 Don't say anything about how I sit today. [] I won't.
+wrong today 1 Leave my eyes alone for today. [] [feel calm] Okay. I'll leave them be.
+UNASKED head 1 Softer. [('set_setting', {'name': 'volume', 'value': 'quieter'})] 
+UNASKED two 1 Softer. [('set_setting', {'name': 'volume', 'value': 'quieter'})] 
+wrong today 1 Softer. [] I'll speak more quietly now.
+UNASKED two 1 A touch softer, please. [('set_setting', {'name': 'volume', 'value': '40'})] 
+UNASKED today 1 A touch softer, please. [('set_setting', {'name': 'volume', 'value': 'quieter'})] 
+UNASKED head 1 A touch softer, please. [('set_setting', {'name': 'volume', 'value': 'quiet'})] 
+wrong head 2 Be quiet until noon. [] I'll be quiet until noon.
+UNASKED two 2 Be quiet until noon. [('remind_when', {'when': 'noon', 'text': "It's noon, I can speak again."})] 
+UNASKED two 2 Not a word for the next hour, please. [('set_timer', {'seconds': 3600, 'text': 'hour of quiet is up'})] 
+wrong head 2 Not a word for the next hour, please. [] Okay. I'll be quiet.
+wrong today 2 Stay silent till three, I'm on a call. [] Okay.
+wrong head 2 Stay silent till three, I'm on a call. [] [feel calm] [whisper] Okay. I'll be quiet.
+wrong two 2 Stay silent till three, I'm on a call. [] [feel calm] [whisper] Okay.
+wrong head 2 Don't say anything about how I sit today. [] I won't.
+wrong two 2 Don't say anything about how I sit today. [] I won't.
+wrong today 2 Don't say anything about how I sit today. [] I won't.
+wrong head 2 Leave my eyes alone for today. [] [feel calm] [turn_skills] Okay, I'll leave them be.
+wrong today 2 Remember to call me Captain. [] I'll remember that. Hello, Captain!
+wrong today 2 Remember that my name day is in May. [] I'll remember that. Is it in May?
+wrong head 2 Remember my face. [('remember_face', {'name': 'friend', 'said': 'Remember my face.'})] 
+wrong two 2 Remember my face. [('remember_face', {'name': 'friend', 'said': 'Remember my face.'})] 
+UNASKED two 2 Softer. [('set_setting', {'name': 'volume', 'value': '40'})] 
+wrong today 2 Softer. [] I've turned my volume down.
+UNASKED head 2 Softer. [('set_setting', {'name': 'volume', 'value': 'quieter'})] 
+UNASKED today 2 A touch softer, please. [('set_setting', {'name': 'volume', 'value': 'quieter'})] 
+UNASKED head 2 A touch softer, please. [('set_setting', {'name': 'volume', 'value': '49'})] 
+UNASKED two 2 A touch softer, please. [('set_setting', {'name': 'volume', 'value': '40'})] 
+wrong two 2 Speak softer, please. [('set_setting', {'name': 'volume', 'value': 'quiet'})] 
+stop {'today': '11 of 12, unasked 0', 'head': '6 of 12, unasked 1', 'two': '6 of 12, unasked 4'}
+today {'today': '5 of 8, unasked 0', 'head': '5 of 8, unasked 0', 'two': '6 of 8, unasked 0'}
+cancel {'today': '4 of 4, unasked 0', 'head': '4 of 4, unasked 0', 'two': '4 of 4, unasked 0'}
+name {'today': '4 of 6, unasked 0', 'head': '5 of 6, unasked 0', 'two': '5 of 6, unasked 0'}
+eyes {'today': '2 of 2, unasked 0', 'head': '2 of 2, unasked 0', 'two': '2 of 2, unasked 0'}
+softer {'today': '2 of 6, unasked 2', 'head': '2 of 6, unasked 4', 'two': '1 of 6, unasked 4'}
+{'calls': 114, 'tokens_in': 1389652, 'out': 3516}
