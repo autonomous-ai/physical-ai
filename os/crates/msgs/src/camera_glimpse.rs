@@ -54,6 +54,10 @@ pub const KEPT: Duration = Duration::from_secs(3);
 /// The refusal when there is no picture to give.
 pub const NONE: &str = "no picture";
 
+/// The refusal of [`GlimpseAsk::of_us`] when the camera is fine and that frame isn't kept any more: used, or a newer
+/// picture was given since. Whoever asked still has the picture it was given.
+pub const GONE: &str = "not that frame any more";
+
 /// What an ask names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GlimpseAsk {

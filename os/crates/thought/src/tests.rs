@@ -5849,6 +5849,30 @@ async fn what_happened_begins_its_moment_at_once_after_the_wait_for_its_larger_p
     assert!(words.contains(&crate::stream::base64(b"large")));
 }
 
+/// sim-2's hard case: a larger picture that isn't to be had, with the camera fine, leaves the moment its small ones.
+/// Only a shut camera, or a yes taken back, takes them too.
+#[test]
+fn a_refused_larger_picture_is_no_shut_camera() {
+    use crate::glimpse::{Given, answered};
+    use pai_msgs::camera_glimpse::{GONE, NONE};
+    let refused = |why: &str| Err(std::io::Error::other(why.to_owned()));
+    let picture = |at_us: u64| {
+        let said = json!({"width": 800, "height": 600, "at_us": at_us, "at_unix_ms": 2});
+        Ok((said, Some(b"large".to_vec())))
+    };
+    assert_eq!(answered(refused(GONE), Some(7)), Given::Larger(7, None));
+    let late = std::io::ErrorKind::TimedOut.into();
+    assert_eq!(answered(Err(late), Some(7)), Given::Larger(7, None));
+    assert_eq!(answered(picture(8), Some(7)), Given::Larger(7, None));
+    assert_eq!(
+        answered(picture(7), Some(7)),
+        Given::Larger(7, Some(b"large".to_vec()))
+    );
+    assert_eq!(answered(refused(NONE), Some(7)), Given::NoPicture);
+    assert_eq!(answered(refused(NONE), None), Given::NoPicture);
+    assert_eq!(answered(refused("busy"), None), Given::Failed);
+}
+
 /// The size asked is one `camera/glimpse` takes: within its bounds, below its default.
 #[test]
 fn the_picture_is_asked_small() {

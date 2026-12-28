@@ -3251,7 +3251,9 @@ agent at its work that asks to `see` or `look` (contract 0.204), and `pai-mind`,
   frame of the picture it was given last, by that picture's `at_us`. The eyes keep that one frame as the camera made it
   (`Shelf::keep`), in memory only, and let it go when it was used, at the next picture, when the camera shuts or its
   permission changes hands, when the yes to being looked at is taken back, and after `camera_glimpse::KEPT` = 3 s, as the
-  thinking shows no older picture. Nobody else has a frame kept or may ask so.
+  thinking shows no older picture. Nobody else has a frame kept or may ask so. While one is kept, the serving thread looks at the
+  permission and the yes four times a second (`ConsentFollow::WAIT`), asked or not. A frame that is gone while the camera is
+  fine is refused `not that frame any more`, and nothing else goes with it.
 - **Both sizes are one frame** (`larger: {width, height, from}`): the larger JPEG begins at byte `from` of the one
   attachment. So its time, its place and its `changed_pct` are true of both.
 - **`pose` says how the lamp stood** as the frame was taken, each of the five joints in radians (`head_settle::Pose`), so

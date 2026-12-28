@@ -211,6 +211,17 @@ impl Shelf {
             .take_if(|kept| held != Some(kept.hold) || now_us.saturating_sub(kept.at_us) > most);
     }
 
+    /// Whether the camera is open, under the permission's hold now.
+    fn open_under(&self, held: Option<u64>) -> bool {
+        let newest = self.newest.lock().unwrap_or_else(PoisonError::into_inner);
+        newest.at_us > 0 && held == Some(newest.hold)
+    }
+
+    fn keeps(&self) -> bool {
+        let newest = self.newest.lock().unwrap_or_else(PoisonError::into_inner);
+        newest.kept.is_some()
+    }
+
     fn none_kept(&self) {
         self.newest.lock().unwrap_or_else(PoisonError::into_inner).kept = None;
     }
@@ -274,7 +285,12 @@ pub fn serve(
     // picture itself.
     let mut before: Option<(u64, Cells)> = None;
     loop {
-        let call = match server.recv(Duration::from_secs(1)) {
+        // While a frame is kept, looked at as often as the yes itself is: it goes with it, not at the next ask.
+        let wait = match shelf.keeps() {
+            true => pai_msgs::ConsentFollow::WAIT,
+            false => Duration::from_secs(1),
+        };
+        let call = match server.recv(wait) {
             Ok(call) => call,
             Err(error) => {
                 eprintln!(
@@ -296,7 +312,7 @@ pub fn serve(
             told = Told::default();
             told_at = Instant::now();
         }
-        shelf.let_go_of_kept((shelf.now_us)(), held());
+        shelf.let_go_of_kept((shelf.now_us)(), held().filter(|_| watches()));
         let Some(call) = call else { continue };
         let began = Instant::now();
         let stream = is_the_stream(call.caller.unit.as_deref());
@@ -309,7 +325,11 @@ pub fn serve(
                 let (now_us, hold) = ((shelf.now_us)(), held());
                 let frame = match ask.of_us {
                     Some(at_us) if stream => {
-                        (shelf.kept(at_us, now_us, hold)).map(|jpeg| (jpeg, at_us))
+                        let kept = shelf.kept(at_us, now_us, hold).map(|jpeg| (jpeg, at_us));
+                        if kept.is_none() && shelf.open_under(hold) {
+                            return Err(camera_glimpse::GONE.to_owned());
+                        }
+                        kept
                     }
                     Some(_) => None,
                     None => shelf.fresh(now_us, hold),
@@ -349,6 +369,11 @@ pub fn serve(
                 told.bytes += picture.len();
                 let body = serde_json::to_value(&said).unwrap_or_default();
                 let _ = server.reply_attached(call, Ok(body), Some(picture.as_slice()));
+            }
+            // The camera is fine and the thinking has its picture still: nothing goes with that.
+            Err(why) if why == camera_glimpse::GONE => {
+                told.none += 1;
+                let _ = server.reply(call, Err(why));
             }
             Err(why) => {
                 // A shut camera takes the frame, and what is kept of its light goes with it. So does a taken
@@ -742,10 +767,22 @@ mod tests {
                     Some((said, picture, larger))
                 }
                 Err(error) => {
-                    assert!(error.to_string().contains(camera_glimpse::NONE), "{error}");
+                    let why = error.to_string();
+                    let known = [camera_glimpse::NONE, camera_glimpse::GONE];
+                    assert!(known.contains(&why.as_str()), "{why}");
                     None
                 }
             }
+        }
+
+        /// The word an ask is refused by.
+        fn refused(&mut self, body: serde_json::Value) -> String {
+            self.asks += 1;
+            let (most, within) = (camera_glimpse::MOST_BYTES, Duration::from_secs(5));
+            (self.client)
+                .call_attached(&format!("ask-{}", self.asks), &body, None, most, within)
+                .expect_err("a picture")
+                .to_string()
         }
     }
 
@@ -915,6 +952,54 @@ mod tests {
             assert!(began.elapsed() < Duration::from_secs(5), "still kept");
             std::thread::sleep(Duration::from_millis(20));
         }
+    }
+
+    /// sim-2's hard cases. An ask for a frame that isn't kept any more, with the camera fine, is refused by a word of
+    /// its own, so that nobody takes it for a shut camera, and costs the thinking nothing it still has.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_frame_that_is_gone_is_no_shut_camera_and_takes_nothing_with_it() {
+        let mut eyes = Answering::start("gone");
+        let ask = |of_us: u64| serde_json::json!({"longest": 800, "of_us": of_us});
+        for wrong in [1, u64::MAX / 2] {
+            let good = eyes.given();
+            assert_eq!(eyes.refused(ask(wrong)), camera_glimpse::GONE);
+            assert!(eyes.ask(good).is_some(), "asked for {wrong}, the good one is gone");
+        }
+        // A newer small one was made and never came to the thinking, which asks for the older.
+        let older = eyes.given();
+        let (newer, ..) = eyes.ask(serde_json::json!({"longest": 320})).unwrap();
+        assert_eq!(eyes.refused(older), camera_glimpse::GONE);
+        assert!(eyes.ask(ask(newer.at_us)).is_some());
+        // Given, and never came: asked for again.
+        let once = eyes.given();
+        assert!(eyes.ask(once.clone()).is_some());
+        assert_eq!(eyes.refused(once), camera_glimpse::GONE);
+        // With the camera shut, or its permission taken back, it is no picture, as every ask is.
+        let shut = eyes.given();
+        eyes.shelf.closed();
+        assert_eq!(eyes.refused(shut), camera_glimpse::NONE);
+        let taken_back = eyes.given();
+        eyes.hold(0);
+        assert_eq!(eyes.refused(taken_back), camera_glimpse::NONE);
+    }
+
+    /// sim-2's: the yes to being looked at goes, with nobody asking, and comes back. The kept frame went with it.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_kept_frame_goes_when_the_yes_goes_and_not_at_the_next_ask() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let mut eyes = Answering::start("yes");
+        eyes.given();
+        let large = eyes.given();
+        eyes.watched.store(0, SeqCst);
+        let began = Instant::now();
+        while eyes.shelf.kept_bytes() > 0 {
+            assert!(began.elapsed() < Duration::from_millis(600), "still kept");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        eyes.watched.store(1, SeqCst);
+        assert!(eyes.ask(large).is_none(), "given once the yes is back");
     }
 
     /// Nobody but the thinking has a frame kept for them, nor is given the one kept for it.

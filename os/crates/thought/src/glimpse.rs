@@ -6,8 +6,8 @@
 //! asked and given, once a minute.
 use crate::stream::Frame;
 use pai_bus::Bus;
-use pai_bus::service::Client;
-use pai_msgs::camera_glimpse::{Glimpse, MOST_BYTES, NONE, SERVER, SERVICE, TYPE};
+use pai_bus::service::{Attached, Client};
+use pai_msgs::camera_glimpse::{GONE, Glimpse, MOST_BYTES, NONE, SERVER, SERVICE, TYPE};
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
@@ -92,23 +92,13 @@ impl Glimpses {
                     None => json!({ "longest": LONGEST }),
                     Some(at_us) => json!({"longest": NEWEST, "of_us": at_us}),
                 };
-                match open.call_attached(&format!("glimpse-{n}"), &ask, None, MOST_BYTES, WAIT) {
-                    Ok((answer, attached)) => match (given_of(&answer, attached), of_us) {
-                        (Given::Picture(frame), Some(at_us)) => {
-                            let of_it = frame.at_us == at_us;
-                            Given::Larger(at_us, of_it.then_some(frame.jpeg))
-                        }
-                        (_, Some(_)) => failed,
-                        (given, None) => given,
-                    },
-                    // Also for a larger one: the camera has shut since, or they asked not to be looked at.
-                    Err(error) if error.to_string().contains(NONE) => Given::NoPicture,
-                    Err(_) => {
-                        // Opened afresh at the next ask.
-                        client = None;
-                        failed
-                    }
+                let id = format!("glimpse-{n}");
+                let answer = open.call_attached(&id, &ask, None, MOST_BYTES, WAIT);
+                if answer.as_ref().is_err_and(|error| !refused(error)) {
+                    // Opened afresh at the next ask.
+                    client = None;
                 }
+                answered(answer, of_us)
             });
         })
     }
@@ -265,6 +255,28 @@ impl Calls {
                 said = Instant::now();
             }
         }
+    }
+}
+
+/// Whether the eyes answered, with a refusal: the call itself went through.
+fn refused(error: &std::io::Error) -> bool {
+    let why = error.to_string();
+    why.contains(NONE) || why.contains(GONE)
+}
+
+/// What came of an ask for the newest picture, or for the larger one of the picture taken at `of_us`. With the camera
+/// shut, or a person's yes to being looked at taken back, every picture goes, whatever was asked for. A larger one
+/// that isn't to be had otherwise ([`GONE`], no answer in time) costs the moment nothing but its size.
+pub fn answered(answer: std::io::Result<Attached>, of_us: Option<u64>) -> Given {
+    match (answer, of_us) {
+        (Err(error), _) if error.to_string().contains(NONE) => Given::NoPicture,
+        (Ok((said, attached)), None) => given_of(&said, attached),
+        (Err(_), None) => Given::Failed,
+        (Ok((said, attached)), Some(at_us)) => match given_of(&said, attached) {
+            Given::Picture(frame) if frame.at_us == at_us => Given::Larger(at_us, Some(frame.jpeg)),
+            _ => Given::Larger(at_us, None),
+        },
+        (Err(_), Some(at_us)) => Given::Larger(at_us, None),
     }
 }
 
