@@ -637,7 +637,7 @@ struct Wording<'a> {
     /// Its rows of the day's record.
     telling: crate::record::Telling,
     /// Who it tells what was looked up, when it does: it may look again for them.
-    again: Option<crate::looked::AskedFor>,
+    again: Option<crate::looked::Again>,
     /// Only written now, and kept for the turn that tells it ([`Mind::word_ahead`]).
     ahead: bool,
     /// The feeling the lamp holds as it is asked.
@@ -1465,7 +1465,8 @@ impl Mind {
             }
             None => {
                 if ids.iter().any(|id| self.tells_found(id)) {
-                    self.found_late(&ids, again, ahead, async move {
+                    let asked = again.map(|again| again.asked);
+                    self.found_late(&ids, asked, ahead, async move {
                         let mut rest = Vec::new();
                         let whole = rest_of(
                             &mut pieces,
@@ -1736,7 +1737,7 @@ impl Mind {
                 }),
             );
             decision.acts.extend(acts);
-            self.look_again(&ids, again, &calls, "");
+            self.look_again(&ids, again.map(|again| again.asked), &calls, "");
             return self.quiet(reply, kept, decision).await;
         }
         let within = by.saturating_duration_since(Instant::now());
@@ -1873,7 +1874,7 @@ impl Mind {
             whole = false;
         }
         if !rest_waits {
-            self.look_again(&ids, again, &calls, &sent);
+            self.keeps_its_word(&ids, again, &calls, &sent, &system);
         }
         let mut decision = decide(true, None);
         decision.acts.extend(acts);

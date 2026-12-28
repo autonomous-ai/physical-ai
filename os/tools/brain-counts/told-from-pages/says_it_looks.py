@@ -19,10 +19,9 @@ import sys
 
 import promised
 
-QUESTION = (promised.HERE / "says_it_looks.md").read_text(encoding="utf-8")
+QUESTION = (promised.MIND / "says_it_looks.md").read_text(encoding="utf-8")
 MADE = json.loads((promised.HERE / "made-up.json").read_text(encoding="utf-8"))
-promised.FACT = ("You have looked once, and these words are what you told them of it. With them you called nothing, so no other look has begun. If you said that you look once more now, "
-                 "do it now, by its function, without a word. If you only told, asked or offered something, answer: nothing.")
+promised.FACT = promised.constant("ONE_LOOK")
 
 
 def judged(one):

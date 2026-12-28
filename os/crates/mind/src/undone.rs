@@ -22,6 +22,16 @@ use serde_json::{Value, json};
 /// Whether they count on what the answer said, filled with their words and its own.
 const COUNTS_ON: &str = include_str!("counts_on.md");
 
+/// Whether an answer that tells what was looked up ends with it saying that it looks once more, filled the same way. Whoever asked for a
+/// look counts on one whatever comes: by [`COUNTS_ON`] that was a yes to 81 of 123 answers that promised nothing.
+/// By this, to none of 165, 42 of them made up to be hard, and all 48 promises are kept (29 Dec, #13080,
+/// `tools/brain-counts/told-from-pages`).
+const SAYS_IT_LOOKS: &str = include_str!("says_it_looks.md");
+/// What is done by then, and what the look back is for. Without the question before it the same model looked on after 71 of those 165.
+const ONE_LOOK: &str = "You have looked once, and these words are what you told them of it. With them you called nothing, so no other \
+look has begun. If you said that you look once more now, do it now, by its function, without a word. If you only told, asked or \
+offered something, answer: nothing.";
+
 /// What the lamp has done with a line so far, where it called nothing and where it did: facts alone.
 const NOTHING: &str =
     "What you have done with this so far: nothing. Your words have set, changed and ended nothing:";
@@ -89,12 +99,29 @@ pub(crate) fn told(
 
 /// The question whether they who said `they` count on it, having heard `lamp`, that the lamp did or does something.
 pub(crate) fn counts_on(they: &str, lamp: &str) -> Ask {
+    filled(COUNTS_ON, they, lamp)
+}
+
+/// The question whether the lamp, asked `they`, says in `lamp`, which tells what it found, that it looks once more.
+pub(crate) fn says_it_looks(they: &str, lamp: &str) -> Ask {
+    filled(SAYS_IT_LOOKS, they, lamp)
+}
+
+/// What it is shown behind a yes to that: the words it `said`, and that no other look has begun.
+pub(crate) fn looked_once(said: &str) -> [Value; 2] {
+    [
+        json!({"role": "assistant", "content": said.trim()}),
+        json!({"role": "user", "content": ONE_LOOK}),
+    ]
+}
+
+fn filled(question: &str, they: &str, lamp: &str) -> Ask {
     let quoted = |words: &str| {
         let words = words.trim().replace('"', "'").replace(['\n', '\r'], " ");
         format!("\"{words}\"")
     };
     // Each place is filled once: words that look like one stay words.
-    let (before, after) = COUNTS_ON.split_once("{lamp}").unwrap_or((COUNTS_ON, ""));
+    let (before, after) = question.split_once("{lamp}").unwrap_or((question, ""));
     let text = before.replacen("{they}", &quoted(they), 1) + &quoted(lamp) + after.trim_end();
     Ask {
         messages: vec![json!({"role": "user", "content": text})],
@@ -104,7 +131,16 @@ pub(crate) fn counts_on(they: &str, lamp: &str) -> Ask {
 
 /// Whether an ask is that question.
 pub fn is_counts_on(ask: &Ask) -> bool {
-    let end = COUNTS_ON.rsplit("{lamp}").next().unwrap_or_default();
+    ends_as(ask, COUNTS_ON)
+}
+
+/// Whether an ask is the question whether it says that it looks once more.
+pub fn is_says_it_looks(ask: &Ask) -> bool {
+    ends_as(ask, SAYS_IT_LOOKS)
+}
+
+fn ends_as(ask: &Ask, question: &str) -> bool {
+    let end = question.rsplit("{lamp}").next().unwrap_or_default();
     let last = ask
         .messages
         .last()
@@ -118,7 +154,7 @@ pub fn is_shown(ask: &Ask) -> bool {
         .messages
         .last()
         .and_then(|last| last["content"].as_str());
-    last.is_some_and(|last| last.ends_with(LOOK))
+    last.is_some_and(|last| last.ends_with(LOOK) || last.ends_with(ONE_LOOK))
 }
 
 /// Whether a look back may call a function: any but a stop, which is found as the line comes, and an act. An act is the
@@ -257,6 +293,25 @@ mod tests {
         assert!(text.contains("The lamp answered: \"Shall I?\"\n"));
         assert!(text.ends_with("yes or no.") && !text.contains("{they}"));
         assert!(is_counts_on(&ask) && !is_shown(&ask));
+    }
+
+    #[test]
+    fn whether_it_says_that_it_looks_once_more_is_asked_of_its_words() {
+        let ask = says_it_looks(
+            "is it {lamp} raining?",
+            " Two \"pages\".\nLet me try again. ",
+        );
+        let text = ask.messages[0]["content"].as_str().unwrap();
+        assert!(text.contains("They asked: \"is it {lamp} raining?\"\nThe lamp says: \"Two 'pages'. Let me try again.\"\n"), "{text}");
+        assert!(text.ends_with("Answer with one word: yes or no."));
+        assert!(is_says_it_looks(&ask) && !is_counts_on(&ask) && !is_shown(&ask));
+        let [own, fact] = looked_once(" Let me try again. ");
+        assert_eq!(own["content"], "Let me try again.");
+        let shown = Ask {
+            messages: vec![own, fact],
+            ..Ask::default()
+        };
+        assert!(is_shown(&shown) && !is_says_it_looks(&shown));
     }
 
     #[test]
