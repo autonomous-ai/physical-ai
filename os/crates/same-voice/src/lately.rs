@@ -16,6 +16,15 @@ const KEPT: usize = pai_msgs::WorldHappened::ENTRIES_MOST;
 const APART: f64 = 0.000_706;
 const AROUND: f64 = 0.001_14;
 const FREE: f64 = 101.0;
+/// The less speech a print is of, the further it lies from its voice, and the less of that voice is in it: seconds of speech, how
+/// much of the voice, and how far the print lies round that. Measured as [`AROUND`], on lines of 0.3 s and more.
+const BY_LENGTH: [[f64; 3]; 5] = [
+    [0.39, 0.35, 0.001_84],
+    [0.64, 0.56, 0.001_69],
+    [0.97, 0.74, 0.001_47],
+    [1.38, 0.92, 0.001_23],
+    [1.78, 1.03, 0.001_02],
+];
 /// How readily one more voice is taken to be there, before anything is heard of it: a talk of twenty lines has about two.
 const ANOTHER: f64 = 0.25;
 /// Two people at once give a print, too, and it is no muddled one of either: it lies between their two voices, and is shorter
@@ -101,6 +110,42 @@ impl Lately {
             }
         }
         whose
+    }
+
+    /// The number of the voice that `print`, of only so many `seconds` of speech, is likelier of than of all others held and of
+    /// somebody new. It is kept for nobody: put in groups with the others, prints like it bring two people together.
+    pub fn like(&self, mut print: Vec<f32>, seconds: f64) -> Option<u64> {
+        let long = print.iter().map(|x| x * x).sum::<f32>().sqrt();
+        let first = self.heard.front()?;
+        if !(long.is_finite() && long > 0.0 && first.print.len() == print.len()) {
+            return None;
+        }
+        print.iter_mut().for_each(|x| *x /= long);
+        let (part, around) = by_length(seconds);
+        let likely = |lies: f64, sum: &[f64], sure: f64, ways: f64| {
+            let wide = around + part * part * sure;
+            let far = (print.iter().zip(sum))
+                .map(|(one, all)| (f64::from(*one) - part * lies * all).powi(2));
+            ways.ln() - 0.5 * FREE * (wide.ln() + far.sum::<f64>() / wide / print.len() as f64)
+        };
+        let groups = grouped(&self.heard);
+        let odds: Vec<f64> = (groups.iter())
+            .map(|group| {
+                let voice = self.voice_of(group);
+                let (lies, sure) = voice.lies();
+                likely(lies, &voice.sum, sure, voice.lines)
+            })
+            .collect();
+        let new = likely(0.0, &vec![0.0; print.len()], APART, ANOTHER);
+        let (at, best) =
+            (odds.iter().copied().enumerate()).max_by(|one, two| one.1.total_cmp(&two.1))?;
+        // Added up from the best on, as each alone may be too much for a number: that one is 1.
+        let all: f64 = odds
+            .iter()
+            .chain([&new])
+            .map(|one| (one - best).exp())
+            .sum();
+        self.heard[groups[at][0]].voice.filter(|_| all < 2.0)
     }
 
     /// The numbers of those of `voices` that are in the line `at`, too, which is of the voice `own`. None if that has none.
@@ -226,6 +271,23 @@ impl Heard {
     }
 }
 
+/// How much of its voice is in a print of so many `seconds` of speech, and how far it lies round that.
+fn by_length(seconds: f64) -> (f64, f64) {
+    let [least, .., most] = BY_LENGTH;
+    let seconds = seconds.clamp(least[0], most[0]);
+    let between = BY_LENGTH.windows(2).find(|two| seconds <= two[1][0]);
+    let [one, two] = between.map_or([most, most], |two| [two[0], two[1]]);
+    let on = if two[0] > one[0] {
+        (seconds - one[0]) / (two[0] - one[0])
+    } else {
+        0.0
+    };
+    (
+        one[1] + on * (two[1] - one[1]),
+        one[2] + on * (two[2] - one[2]),
+    )
+}
+
 /// Which of `heard` are one voice's: two groups are put together as long as they fit one voice better than two, the best
 /// fitting first.
 fn grouped(heard: &VecDeque<Heard>) -> Vec<Vec<usize>> {
@@ -311,6 +373,45 @@ mod tests {
         (print[1], print[2]) = (long * 0.11_f32.sqrt(), long * 0.4_f32.sqrt());
         print[100 + line] = long * 0.49_f32.sqrt();
         print
+    }
+
+    /// "Eight." has too little speech to begin a voice by. Of one that is known it has the number, and nobody is told anew by it.
+    /// Like nobody, or as like the one as the other, it has none.
+    #[test]
+    fn a_short_word_has_the_number_of_a_voice_that_is_known() {
+        let mut lately = Lately::default();
+        assert_eq!(lately.like(said(1, 50, 0.3), 0.6), None, "nobody was heard");
+        for line in 0..6 {
+            let at = 100 + line as u64;
+            lately.hear(&line.to_string(), said(1 + line % 2, line, 0.45), at);
+        }
+        let told = |lately: &Lately| -> Vec<Option<u64>> {
+            lately.heard.iter().map(|one| one.voice).collect()
+        };
+        let before = told(&lately);
+        assert_eq!(lately.like(said(1, 50, 0.16), 0.6), Some(102));
+        assert_eq!(lately.like(said(2, 50, 0.16), 0.6), Some(103));
+        assert_eq!(lately.like(said(3, 50, 0.16), 0.6), None, "somebody new");
+        let mut both = said(1, 50, 0.1);
+        both[2] = both[1];
+        assert_eq!(lately.like(both, 0.6), None, "either's");
+        // Twice the same somebody new begins no voice: that takes a line that is long enough.
+        assert_eq!(lately.like(said(3, 51, 0.16), 0.6), None);
+        assert_eq!((told(&lately), lately.voices()), (before, 2));
+        assert_eq!(lately.like(vec![1.0; 3], 0.6), None);
+        assert_eq!(lately.like(vec![0.0; LONG], 0.6), None);
+    }
+
+    #[test]
+    fn how_far_a_print_lies_goes_by_how_much_was_said() {
+        assert_eq!(by_length(0.1), (0.35, 0.001_84));
+        assert_eq!(by_length(1.78), (1.03, 0.001_02));
+        assert_eq!(by_length(9.0), (1.03, 0.001_02));
+        let (part, around) = by_length(0.805);
+        assert!(
+            (part - 0.65).abs() < 1e-6 && (around - 0.001_58).abs() < 1e-9,
+            "{part} {around}"
+        );
     }
 
     /// A caller known for some lines, somebody else known for some, and then the two at once: the line has the other's number,

@@ -521,7 +521,7 @@ impl Ear {
                 spoke_us,
                 sound,
             } => {
-                (self.began_us, self.whose_asked) = (at_us, false);
+                (self.began_us, self.whose_asked, self.asked_samples) = (at_us, false, 0);
                 let from = self.before.len().saturating_sub(sound.len() / BLOCK);
                 let read = self.before.range(from..).flatten().copied().collect();
                 self.began(spoke_us, read);
@@ -553,7 +553,7 @@ impl Ear {
     fn paused(&mut self, since_us: u64) {
         self.pauses(true, since_us);
         self.asks_the_ears(since_us);
-        self.asks_whose(WhoseVoice::LEAST_SAMPLES);
+        self.asks_whose(WhoseVoice::LIKE_SAMPLES);
         // Of another's line nobody waits for whether they have finished: how it sounded ends it.
         if !self.another && !self.judges().is_empty() {
             self.turn.ask(since_us);
@@ -621,17 +621,19 @@ impl Ear {
     }
 
     /// Whose voice the open line is said in, asked once, when so much of it has been spoken. Not of one the lamp sounded in: what
-    /// it left is in the sound, too.
+    /// it left is in the sound, too. A shorter one is asked about at its pause as well, and anew once more of it has been said:
+    /// "Eight." may be all there is.
     fn asks_whose(&mut self, least: usize) {
         if self.whose_asked {
             return;
         }
         let sound = self.turn.spoken(WhoseVoice::ASKED_SAMPLES);
-        if sound.len() < least {
+        if sound.len() < least || sound.len() <= self.asked_samples {
             return;
         }
         if let Some(line) = self.lines.open() {
-            (self.whose_asked, self.asked_samples) = (true, sound.len());
+            self.whose_asked = sound.len() >= WhoseVoice::LEAST_SAMPLES;
+            self.asked_samples = sound.len();
             if self.lamp_us <= self.began_us {
                 self.whose.ask(Asked {
                     line: line.to_owned(),

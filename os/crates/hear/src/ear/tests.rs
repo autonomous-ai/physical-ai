@@ -1427,7 +1427,21 @@ fn whose_voice_it_is_goes_with_the_line() {
     });
     assert_eq!(line, Some([Some(77); 2]), "at its pause, and at its end");
 
+    // A short word is asked about at its pause. Said on after it, the line is asked about once more, with all of it.
     room.hears(600, true);
+    room.hears(400, false);
+    let sent = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(
+        (WhoseVoice::LIKE_SAMPLES..WhoseVoice::LEAST_SAMPLES).contains(&sent),
+        "{sent}"
+    );
+    room.hears(2_000, true);
+    let sent = asked.recv_timeout(Duration::from_secs(5));
+    assert_eq!(sent, Ok(WhoseVoice::ASKED_SAMPLES), "all of it");
+    room.hears(2_000, false);
+    room.over();
+    assert!(asked.try_recv().is_err(), "and no third time");
+    room.hears(300, true);
     room.hears(2_000, false);
     assert_eq!(room.over().sound.unwrap().voice, None, "too short");
     let now_us = room.clock.unwrap();

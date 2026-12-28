@@ -1170,6 +1170,10 @@ impl WhoseVoice {
     /// The least speech in a line that is judged, in samples: 1.2 s. It was 1.5 s of sound, 0.3 s of them the quiet before
     /// the first word.
     pub const LEAST_SAMPLES: usize = 19_200;
+    /// A line with less than that but this much speech in it, 0.5 s, is only held against the voices known already: it gets the
+    /// number of one it is likelier of than of all others and of somebody new, and is kept for no later one. An older server
+    /// has none for it.
+    pub const LIKE_SAMPLES: usize = 8_000;
     /// What is judged of a longer one: the first 1.8 s of speech in it. They told the voices apart no worse than 3 s, and
     /// are there before the line is over (`docs/same-voice.md`).
     pub const ASKED_SAMPLES: usize = 28_800;
