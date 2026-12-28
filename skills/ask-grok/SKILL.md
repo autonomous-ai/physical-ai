@@ -13,8 +13,9 @@ account just posted, and it asks Grok, the X chatbot, with its web and X
 searches on, then tells you in two or three sentences, saying where it
 comes from ("Reuters says...", "people on X say..."), never reading out a
 link. You don't have to say "Grok": "Hey Lamp, what's the AI news today?"
-is enough, and "ask Grok..." works too. A follow-up in the same
-conversation, "tell me more about the second one", needs no "Hey Lamp".
+is enough, and "ask Grok..." works too. For a follow-up, name the subject again.
+Grok receives your current question, including words on either side of
+a pause. Earlier answers stay out of the request.
 
 It uses your own xAI API key, linked in the Autonomous app as Ask Grok:
 you pay xAI, and the key stays on the lamp and goes only to xAI

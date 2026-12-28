@@ -8,6 +8,8 @@
 //! A change is asked for twice: for what it would do, and then with that, once the person said yes to it
 //! ([`Services::change`]).
 //!
+//! Only the mind can ask services/ask_grok, for a person who called the optional skill.
+//!
 //! In a private room whoever speaks is the owner (`PAI_PRIVATE_ROOM`). Without it nobody can say yet
 //! whose line it is, so nothing is read or changed.
 use crate::{
@@ -23,8 +25,8 @@ use pai_bus::{
     service::{Request, Server},
 };
 use pai_msgs::{
-    ServicesChangeReply, ServicesChangeRequest, ServicesLinkedReply, ServicesReadReply,
-    ServicesReadRequest,
+    ServicesChangeReply, ServicesChangeRequest, ServicesGrokReply, ServicesGrokRequest,
+    ServicesLinkedReply, ServicesReadReply, ServicesReadRequest,
 };
 use serde_json::{Value, json};
 use std::{io, rc::Rc, sync::Arc, thread, time::Duration};
@@ -45,11 +47,13 @@ type Doing = JoinSet<(Request, Value)>;
 enum What {
     Read,
     Change,
+    Grok,
 }
 
 impl What {
     fn service(self) -> (&'static str, &'static str) {
         match self {
+            Self::Grok => (ServicesGrokRequest::SERVICE, ServicesGrokRequest::STEM),
             Self::Read => (ServicesReadRequest::SERVICE, ServicesReadRequest::STEM),
             Self::Change => (ServicesChangeRequest::SERVICE, ServicesChangeRequest::STEM),
         }
@@ -62,7 +66,7 @@ where
     H: Http + Send + Sync + 'static,
     M: Mail + Send + Sync + 'static,
 {
-    for what in [What::Read, What::Change] {
+    for what in [What::Read, What::Change, What::Grok] {
         start_one(what, services.clone(), private_room);
     }
 }
@@ -75,7 +79,11 @@ where
     thread::spawn(move || {
         let mut told = false;
         loop {
-            let callers = ServicesReadRequest::CALLERS;
+            let callers = match what {
+                What::Grok => ServicesGrokRequest::CALLERS,
+                What::Read => ServicesReadRequest::CALLERS,
+                What::Change => ServicesChangeRequest::CALLERS,
+            };
             let served = Bus::from_environment()
                 .and_then(|bus| serve(&bus, what, callers, private_room, services.clone()));
             if let Err(error) = served
@@ -124,6 +132,7 @@ where
                 let services = services.clone();
                 doing.spawn_local(async move {
                     let answer = match what {
+                        What::Grok => grok(&ask.body, private_room, &services).await,
                         What::Read => answered(&ask.body, private_room, &services).await,
                         What::Change => changed(&ask.body, private_room, &services).await,
                     };
@@ -137,6 +146,26 @@ where
             }
         }
     })
+}
+
+/// The same owner read as the old voice, with both the connector and operation fixed here.
+/// No made skill or agent gets a free-form account read.
+pub(crate) async fn grok<H: Http, M: Mail>(
+    body: &Value,
+    private_room: bool,
+    services: &Services<H, M>,
+) -> Value {
+    let refuse = |why: &str| json!(ServicesGrokReply::Refused(why.to_owned()));
+    if !private_room {
+        return refuse(ServicesLinkedReply::NOT_THE_OWNER);
+    }
+    let Some(ask) = serde_json::from_value::<ServicesGrokRequest>(body.clone())
+        .ok()
+        .filter(|ask| ask.check().is_ok())
+    else {
+        return refuse("bad_request");
+    };
+    json!(services.ask_grok(&ask.question).await)
 }
 
 async fn answered<H: Http, M: Mail>(

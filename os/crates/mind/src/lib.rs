@@ -29,6 +29,7 @@ pub mod clock;
 pub mod door;
 pub mod for_me;
 pub mod forget_me;
+mod grok;
 mod guest;
 pub mod held;
 pub mod http;
@@ -945,6 +946,13 @@ pub trait Senses: Send + Sync + 'static {
     /// on (0.296), from one `skills/brief`: none by default, or while `pai-skills` doesn't answer.
     fn skills_listed(&self) -> acts::Listed {
         acts::Listed::default()
+    }
+    /// The optional Ask Grok skill, on the person's own link. No answer by default.
+    fn ask_grok(
+        &self,
+        _ask: &pai_msgs::ServicesGrokRequest,
+    ) -> Option<pai_msgs::ServicesGrokReply> {
+        None
     }
     /// What a web search finds for `query` (`web_search`, [`search`]), as the model is told it,
     /// or why it found nothing: pai-cloud's search on the lamp; none by default.
@@ -2653,6 +2661,7 @@ impl Mind {
         self.talk_knows(&line.line, answer.telling.known());
         let (settings, skills, apps, paged) =
             (first.settings, first.skills, first.apps, first.paged);
+        let mut grok = grok::Asked::default();
         answer.person = first.person.map(|person| (person, first.forgot_us));
         answer.several = first.several;
         answer.kept = first.kept;
@@ -2821,7 +2830,7 @@ impl Mind {
             }
             self.whole_so_far(answer, told).await;
             let before = answer.acts.len();
-            let results = self
+            let mut results = self
                 .act(
                     turn,
                     line,
@@ -2830,6 +2839,15 @@ impl Mind {
                     answer,
                 )
                 .await;
+            for ((chosen, run), result) in asked.iter().zip(&calls).zip(&mut results) {
+                if grok::completed(run, result) {
+                    let current = answer.stopped.is_none()
+                        && !answer.out.is_closed()
+                        && self.newest.load(Ordering::SeqCst) == turn
+                        && !self.at_its_time(&line.line);
+                    *result = grok.finish(&self.senses, line, current, chosen).await;
+                }
+            }
             if answer.forgot {
                 self.withhold_reply(answer, Withheld::Forgot);
             }

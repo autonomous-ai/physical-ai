@@ -19,9 +19,10 @@
 //! kept here too, and `pai-tasks.service` may ask for a run's
 //! ([`skill_secrets`]).
 //!
-//! On the bus it serves two things: `services/linked`, which services are linked, by name alone, for
+//! On the bus it serves `services/linked`, which services are linked, by name alone, for
 //! `pai-mind` and `pai-control` ([`linked_asked`]), and `services/read` and `services/change`, a
 //! read and a change for the lamp's agent at its work, asked by `pai-control` ([`read_asked`]).
+//! Only `pai-mind` can send a spoken question to `services/ask_grok` for the optional skill.
 pub mod catalog;
 pub mod linked_asked;
 pub mod mail;

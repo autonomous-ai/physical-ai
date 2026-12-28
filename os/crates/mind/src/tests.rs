@@ -4120,6 +4120,149 @@ async fn an_installed_skills_call_is_told_back_by_the_name_it_was_offered() {
     assert!(told["content"].is_null(), "it said nothing as it called");
 }
 
+/// One private request even if the model repeats itself. A refusal ends the attempt too.
+#[tokio::test]
+async fn ask_grok_sends_the_speakers_two_pieces_once_and_keeps_a_refusal() {
+    use pai_msgs::{CalledWhy, ServicesGrokRequest as Ask};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses: Arc<dyn Senses> = Arc::new(bus_door::BusSenses::new(bus.clone()));
+    let callers = [pai_bus::Writer::same_user()];
+    let mut services =
+        pai_bus::service::Server::bind_private(&bus, Ask::SERVICE, Ask::STEM, "services", &callers)
+            .unwrap();
+    let serving = std::thread::spawn(move || {
+        let ask = services.recv(search::WITHIN).unwrap().unwrap();
+        let body = ask.body.clone();
+        services
+            .reply(ask, Ok(json!({"refused":"not_the_owner"})))
+            .unwrap();
+        body
+    });
+    let earlier = |id, words, voice, why| {
+        EarlierLine::of(&Line {
+            why: Some(why),
+            voice: Some(voice),
+            ..line(id, words)
+        })
+    };
+    let line = Line {
+        why: Some(CalledWhy::Window),
+        voice: Some(1),
+        earlier: vec![
+            earlier("l-0", "Someone else's words.", 2, CalledWhy::Name),
+            earlier("l-1", "Typed text.", 1, CalledWhy::Typed),
+            earlier("l-2", "Ask Grok who won", 1, CalledWhy::Name),
+        ],
+        ..line("l-3", "the match last night?")
+    };
+    let call = Call {
+        id: "q-1".into(),
+        name: "ask_grok".into(),
+        args: json!({}),
+    };
+    let mut asked = grok::Asked::default();
+    let cut = asked.finish(&senses, &line, false, &call).await;
+    assert_eq!(cut["why"], "not_asked");
+    let direct = Call {
+        name: acts::RUN_SKILL.into(),
+        args: json!({"skill":"ask-grok"}),
+        ..call.clone()
+    };
+    assert!(!grok::completed(&direct, &json!({"ok":false, "why":"off"})));
+    assert!(!grok::completed(
+        &direct,
+        &json!({"ok":true, "state":"asked","next":"wait"})
+    ));
+    assert_eq!(
+        asked.finish(&senses, &line, true, &direct).await["why"],
+        "not_asked"
+    );
+    let first = asked.finish(&senses, &line, true, &call).await;
+    assert_eq!(first["why"], "not_the_owner");
+    assert_eq!(
+        serving.join().unwrap(),
+        json!({"line":"l-3","question":"Ask Grok who won the match last night?"})
+    );
+    assert_eq!(first, asked.finish(&senses, &line, true, &call).await);
+}
+
+#[tokio::test]
+async fn ask_grok_only_for_the_installed_skill_on_a_spoken_line() {
+    use pai_msgs::{CalledWhy, ServicesGrokReply, ServicesGrokRequest};
+    #[derive(Default)]
+    struct Grok(Mutex<Vec<ServicesGrokRequest>>);
+    impl Senses for Grok {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            vec![]
+        }
+        fn ask_grok(&self, ask: &ServicesGrokRequest) -> Option<ServicesGrokReply> {
+            self.0.lock().unwrap().push(ask.clone());
+            Some(ServicesGrokReply::Summary("The home team won.".into()))
+        }
+    }
+
+    let spoken = || Line {
+        why: Some(CalledWhy::Name),
+        ..line("l-72", "Ask Grok who won.")
+    };
+    for (question, args, allowed) in [
+        (spoken(), json!({}), true),
+        (spoken(), json!({"query":"from the model"}), false),
+        (note("l-72", "Ask Grok who won."), json!({}), false),
+        (
+            Line {
+                why: Some(CalledWhy::Typed),
+                ..spoken()
+            },
+            json!({}),
+            false,
+        ),
+        (line("l-72", "Ask Grok who won."), json!({}), false),
+    ] {
+        let stage = Stage {
+            skills: json!({
+                "tools": [{"name": "ask_grok", "description": "Ask Grok."}],
+                "skills": {"ask_grok": "ask-grok"},
+            }),
+            ..Stage::default()
+        }
+        .answering(
+            SKILLS_RUN,
+            Ok(json!({"accepted": true, "next": "Now call service_read"})),
+        )
+        .ending(SKILLS_RUN, Duration::ZERO, Went::Did, None);
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling("ask_grok", args),
+            Turn::says(&["All done."]),
+        ]);
+        let heard = Arc::new(Grok::default());
+        let mind = Mind::new(
+            model.clone(),
+            heard.clone(),
+            Arc::new(Kept::default()),
+            Arc::new(stage),
+        );
+        hear(&mind, question).await;
+        let asks = heard.0.lock().unwrap();
+        let rounds = model.asked();
+        let last = rounds.last().unwrap().messages.last().unwrap().to_string();
+        assert!(!last.contains("service_read"), "{last}");
+        assert_eq!(asks.len(), usize::from(allowed), "{last}");
+        if allowed {
+            assert_eq!(asks[0].line, "l-72");
+            assert_eq!(asks[0].question, "Ask Grok who won.");
+            assert!(
+                last.contains("The home team won.") && last.contains("quoted"),
+                "{last}"
+            );
+        }
+    }
+}
+
 /// A skill whose answer is its note ("what can you do?") gives the note back, and it is worded
 /// even after a first word was heard and the run is done: that word was not the answer.
 #[tokio::test]

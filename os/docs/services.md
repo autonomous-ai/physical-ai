@@ -177,7 +177,7 @@ switch, and the voice then declares no services' functions.
 | `pai-cloud` (`crates/cloud/src/services.rs`) | `pai` | Takes the app's kinds, fetches a link's data from the backend and hands it on; wipes on sign-out |
 | `pai-voice` (`crates/voice/src/services.rs`) | root | Declares the three functions to the model and holds the send gate |
 
-On the bus `pai-services` answers three things. `services/linked`: which services are linked, by name alone, asked by `pai-mind` for a person's line ([0.191](contract/0.191.md)) and by `pai-thought` for whether the moment of a skill that reads one has come ([0.326](contract/0.326.md)). `services/read`: one read, with the limits of a made skill's (no security mail, no whole text but a mail for the lamp's own `mail` skill, `lamps_own`), asked by `pai-control` for the lamp's agent, when the skill it works by names the service in its own file ([0.311](contract/0.311.md)). A calendar's `events` take `day` too: `today`, `tomorrow` or a date, the lamp's own. `services/change`: one change, a mail or an event, asked by `pai-control` too, when that file says `"write"` ([0.328](contract/0.328.md)). First it says all of what it would do and does nothing; asked again with that, once the person said yes, it does it if it is still that. In the private room whoever speaks is answered; without it nobody is.
+On the bus `pai-services` answers four things. `services/linked`: which services are linked, by name alone, asked by `pai-mind` for a person's line ([0.191](contract/0.191.md)) and by `pai-thought` for whether the moment of a skill that reads one has come ([0.326](contract/0.326.md)). `services/read`: one read, with the limits of a made skill's (no security mail, no whole text but a mail for the lamp's own `mail` skill, `lamps_own`), asked by `pai-control` for the lamp's agent, when the skill it works by names the service in its own file ([0.311](contract/0.311.md)). A calendar's `events` take `day` too: `today`, `tomorrow` or a date, the lamp's own. `services/change`: one change, a mail or an event, asked by `pai-control` too, when that file says `"write"` ([0.328](contract/0.328.md)). First it says all of what it would do and does nothing; asked again with that, once the person said yes, it does it if it is still that. `services/ask_grok` takes only the current spoken question from `pai-mind` for the [optional Ask Grok skill](#ask-grok-the-persons-own-xai-key-11312). In the private room whoever speaks is answered. Outside it nobody is.
 
 `pai-services` has two doors under `/run/pai-services`
 (`RuntimeDirectory=`, `root:pai` 0750). Each takes one JSON line and
@@ -371,6 +371,15 @@ any key: `connector.set.grokbot` with `{"connector": "grokbot",
 Gmail's app password is, never ends by time, and goes only to `api.x.ai`
 (as `Authorization: Bearer`). `connector.remove.grokbot` deletes it.
 
+When the optional skill finishes for the talk, `pai-mind` asks
+`services/ask_grok` privately with the latest line id and the speaker’s
+unanswered words across pauses, joined with spaces.
+An older installed copy may still return a note for the former voice to call
+`service_read`. The talk replaces that note with the quoted summary or the
+reason the read failed. The model gets no general account function.
+An indirect question such as “what about the second one?” reaches xAI
+without previous exchanges or other context.
+
 Its one read, `ask {query}` (the question, one line of at most 300
 characters), is one `POST https://api.x.ai/v1/responses`: model
 `grok-4.7`, tools `web_search` and `x_search` on, `include:
@@ -389,8 +398,8 @@ every source its search came across, used or not, so none is passed on,
 and no link is there to read out. `summary` is one of the keys the voice keeps when
 someone else may be here: it is the web's news, not the owner's mail.
 
-`ask` is a free-form read (`spoken::FREE_FORM`): the model writes the
-question and the answer is any text from the web, so a made skill's read
+`ask` is a free-form read (`spoken::FREE_FORM`): the question is open
+and the answer can contain any text from the web, so a made skill's read
 step never reads it, and a skill can't list `grokbot` in `[permissions]
 services`. Not linked, a read says "Ask Grok isn't linked to this lamp
 yet. It can be linked in the app: …"; a refused key (xAI's 400 that names the API key,
