@@ -3,6 +3,8 @@
 # 1. A servo that loses its 12 V for a moment fails a factory run (kyle-aus, 28 Dec: "count as fail, need replace, since they not
 #    stable"), and nothing else is taken for it. The real cut is lamp-a024's of 24 Dec: servos 3 and 5 from 12 V to 5 V in 40 ms,
 #    about a second of silence, then back with their torque off.
+# 3. The benchmark at full speed with the arm still (SERVO_STRESS_TALL=hold): base, wrist and head go all the way, and the head goes down only while the
+#    arm is at the high stand, also when the run is stopped in the middle of a nod.
 # 2. How hard each joint normally pushes is recorded from the test's own moves, and one push by a hand does not change it.
 #
 #   python3 servo-stress-sim-test.py
@@ -19,6 +21,7 @@ def run(kind, minutes="3", env={}, at=60):
     mod = types.SimpleNamespace(time=lambda: clk.t, monotonic=lambda: clk.t, sleep=lambda s: setattr(clk, "t", clk.t + s),
                                 strftime=lambda f, *a: real.strftime(f, real.localtime(clk.t)))
     pos, torq, goal, lost, hits = dict(HOME), {i: 0 for i in HOME}, {}, set(), {}
+    speed, run.track = {}, []
     folding = [False]
 
     def cut(s):
@@ -41,8 +44,10 @@ def run(kind, minutes="3", env={}, at=60):
         return 12.1
 
     def now(s):
+        if kind == "jam" and s == 1 and clk.t - t0 >= at and not folding[0]:
+            return pos[s]     # the base meets something and stands still
         if s in goal and torq[s]:
-            g, at, p = goal[s]; d = min(abs(g - p), 600 * (clk.t - at)); pos[s] = int(p + (d if g > p else -d))
+            g, since, p = goal[s]; d = min(abs(g - p), max(600, speed.get(s, 600)) * (clk.t - since)); pos[s] = int(p + (d if g > p else -d))
         return pos[s]
 
     def load(s):
@@ -52,6 +57,8 @@ def run(kind, minutes="3", env={}, at=60):
             return 0
         up = {1: 220, 2: 350, 3: 300, 4: 210, 5: 200}; other = {1: 230, 2: 210, 3: 280, 4: 200, 5: 250}; still = {1: 10, 2: 120, 3: 90, 4: 0, 5: 40}
         v = up[s] if way > 25 else other[s] if way < -25 else 20 if abs(pos[s] - HOME[s]) < 30 else still[s]
+        if kind == "jam" and s == 1 and clk.t - t0 >= at and not folding[0]:
+            return 900
         if kind == "hand" and s == 2 and 60 <= clk.t - t0 < 63:
             v = 480   # somebody leans on it for three seconds
         return v
@@ -61,6 +68,7 @@ def run(kind, minutes="3", env={}, at=60):
         if cut(s) is None:
             return
         if a == 42:
+            speed[s] = d[4] | d[5] << 8 if len(d) > 5 else 600
             now(s); goal[s] = (d[0] | d[1] << 8, clk.t, pos[s]); torq[s] = 1   # a goal switches the torque on, as on the real ones
         if a == 40:
             if kind == "lost write" and d[0] and s == 2 and clk.t - t0 > at and not hits.get(s):
@@ -77,6 +85,9 @@ def run(kind, minutes="3", env={}, at=60):
                     or (kind == "cut twice" and s in (3, 5) and folding[0] and 0.5 <= clk.t - folding[0] < 1.2):
                 clk.t += .1; cut(s); return None
         if a == 56:
+            for i in pos:
+                now(i)
+            run.track.append((clk.t - t0, dict(pos)))
             v = load(s); return bytes([pos[s] & 255, pos[s] >> 8, 0, 0, v & 255, v >> 8])
         if a == 62:
             v = cut(s); return None if v is None else bytes([round(v * 10), 38])
@@ -166,6 +177,22 @@ check("   its normal push: the elbow lies still when it gets up to the lower sta
 rc, out, torq, pos = run("cut", "7", V2, at=360)
 check("   no normal push of a lamp that failed", said(out, "MOVE") is None, said(out, "MOVE"))
 check("   cut while the lower stand is held: fails", rc == 1 and "change the servo and its cable" in verdict(out) and down(torq, pos), (verdict(out), torq, pos))
+# at full speed with the arm still: the head's way down is free only with the arm at the high stand (elbow open, or it meets the lower arm)
+FASTEST = {"SERVO_STRESS_ALL": "1", "SERVO_STRESS_SPEED": "3400", "SERVO_STRESS_ACCEL": "50", "SERVO_STRESS_TALL": "hold", "SERVO_STRESS_FULL": "1,4,5", **V2}
+low_head = lambda: [p for _, p in run.track if p[5] > HOME[5] - 216 + 30 and not (p[2] >= HOME[2] + 640 and p[3] >= HOME[3] + 280) and p[3] > HOME[3] + 5]
+rc, out, torq, pos = run("none", "6", FASTEST)
+ends = {s: (min(p[s] for _, p in run.track), max(p[s] for _, p in run.track)) for s in (1, 4, 5)}
+check("full speed, the arm still: passes", rc == 0 and "0 power cuts" in out and "the arm still at the high stand" in out, verdict(out))
+check("   base, wrist and head go all the way", all(lo <= 672 + 20 and hi >= 3524 - 20 for lo, hi in ends.values()), ends)
+check("   the arm never leaves the high stand while the head is low", not low_head(), low_head()[:2])
+check("   and it is up again before it folds", down(torq, pos), (torq, pos))
+rc, out, torq, pos = run("none", "6", {**FASTEST, "SERVO_STRESS_TALL": "straight"})
+top = [p for _, p in run.track if abs(p[2] - HOME[2] - 1064) < 40 and abs(p[3] - HOME[3] - 1239) < 40]
+check("   with the arm too: straight up, then the tall pose, and folded at the end", rc == 0 and len(top) > 200 and max(p[3] for _, p in run.track) >= HOME[3] + 1830 and down(torq, pos), (verdict(out), len(top)))
+for at in (95, 97, 99):      # the head is at another place of its nod each time
+    rc, out, torq, pos = run("jam", "6", FASTEST, at=at)
+    check(f"   the base meets something at {at} s: stops, folded and let go", rc == 1 and "on a full-range swing" in verdict(out) and down(torq, pos), (verdict(out), torq, pos))
+    check("      the head came up first", not low_head(), low_head()[:2])
 rc, out, torq, pos = run("cut", env={"SERVO_STRESS_FULL": "1,4,5", **V2})
 check("the benchmark ends on it as before", rc == 1 and "power lost" in verdict(out) and "its wire or plug" in verdict(out), verdict(out))
 print("PASS" if ok else "FAILED")

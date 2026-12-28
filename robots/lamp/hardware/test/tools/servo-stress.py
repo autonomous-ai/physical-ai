@@ -77,6 +77,9 @@
 # way too, keeps 28 mm between all parts, and the arm never comes near its stops at speed. Every ALL_SECS it
 # goes to the lower stand, folds and lets go for clean temperatures. By the lamp's mass model a lamp without its
 # base plate stays on its feet at 600, but not much over it (800 comes within 5 mm of tipping): clamp the base or put 3 kg on it first.
+# SERVO_STRESS_TALL=hold (kyle-aus, 28 Dec: "max speed and max range, suggest value of resting time for each servo"): the arm goes up to the high stand and
+# stays there, and yaw, roll and the head's whole nod swing without a break. By the mass model that keeps an unclamped lamp on its feet at full
+# speed: the pressure point comes to 25 mm of the 76 to the edge; the same model gives 45 for all five at 600, and 120 for the arm at full speed.
 # SERVO_STRESS_CSV=FILE logs every goal, read, clean temperature and torque change of all five
 # (position, speed, load, volt, temperature, current), for the servo life estimate.
 # Prints RECORD KEY=value lines for factory-run.sh. Run as root, with
@@ -113,12 +116,17 @@ FAST = ALL and ALL_SPEED > SPEED; STUCK_SECS, RAMP_SECS, RAMP_VOLT = 0.5, 20.0, 
 # shoulder, elbow over the fold: low, high stand, full height, the pose kyle-aus set by hand on 24 Dec (+1406/+1890,
 # the lamp stood there by itself; 40 counts short of it, so nothing presses on a stop), and back
 ALL_ARM = ((150, 150) if FAST else (60, 60), (701, 342), (881, 1100), (1366, 1850), (881, 1100), (701, 342))
-ALL_TOP = 3
+ALL_TOP = {3}
 ALL_STILL = {int(x) for x in os.environ.get("SERVO_STRESS_STILL", "").split(",") if x}   # of 1, 4, 5: held at home, for a wire that opens when it turns
 if ALL_STILL - {1, 4, 5}:
     sys.exit("servo-stress: SERVO_STRESS_STILL is for servos 1, 4 and 5 only")
 if os.environ.get("SERVO_STRESS_TALL", "1") == "0":   # the arm no higher than the high stand: the elbow opens 30 degrees at most
-    ALL_ARM, ALL_TOP = ALL_ARM[:2], 1
+    ALL_ARM, ALL_TOP = ALL_ARM[:2], {1}
+elif os.environ.get("SERVO_STRESS_TALL") == "straight":   # both arms upright, the highest the camera gets: its head 50 cm over the desk (kyle-aus, 28 Dec: "missing movement of standing up straight"), 2 s there, then the pose set by hand
+    ALL_ARM, ALL_TOP = (ALL_ARM[0], (701, 342), (1064, 1239), (1366, 1850), (1064, 1239), (701, 342)), {2, 3}
+ARM_STILL = ALL and os.environ.get("SERVO_STRESS_TALL", "1") == "hold"
+if ARM_STILL:   # one step of the lift, the high stand, sent again and again: it stays there
+    ALL_ARM, ALL_TOP = ((701, 342),), {0}
 if ALL and not (set(FULL) == {1, 4, 5} and os.environ.get("BODY_V2", "no") == "yes" and 100 <= ALL_SPEED <= 3400 and 1 <= ALL_ACCEL <= 254):
     sys.exit("servo-stress: SERVO_STRESS_ALL needs SERVO_STRESS_FULL=1,4,5, BODY_V2=yes, a speed of 100-3400 and an acceleration of 1-254")
 if any(sid not in (1, 4, 5) for sid in FULL):
@@ -730,6 +738,10 @@ def fold_and_release(reason):
             still(); say("NOT folded: all stand still, torque left on so the arm does not drop")
             return
         # A factory run lets all five go right after this, and the arm would come down all at once: those that answer fold, slowly.
+    if ARM_STILL:      # the head may be all the way down in its nod: up first, or it meets the lower arm on the way down
+        up, end = V2_STANDS[1][5], time.time() + 4.0; goal(5, up, SPEED)
+        while time.time() < end and (state(5) or (9999,))[0] > up + NEAR[5]:
+            time.sleep(0.02)
     for sid in FOLD:
         goal(sid, FOLD[sid], 300)
     fatal[0], why = None, fatal[0]  # let watch run while the arm folds
@@ -872,7 +884,7 @@ ramp_was = [ramp[0]]
 def all_at_once(secs):
     """All five at the same time: yaw, roll and nod each turn round as they arrive; the shoulder and
     elbow go up and down together, one step of ALL_ARM when both are there."""
-    span = {1: SPAN[1], 4: SPAN[4], 5: (SPAN[5][0], FOLD[5] - LOW_NOD)}
+    span = {1: SPAN[1], 4: SPAN[4], 5: SPAN[5] if ARM_STILL else (SPAN[5][0], FOLD[5] - LOW_NOD)}
     span = {sid: ends for sid, ends in span.items() if sid not in ALL_STILL}
     to, since, was = {}, {}, {}
     step, there = [0], {}
@@ -886,6 +898,8 @@ def all_at_once(secs):
     def turn(sid):
         lo, hi = span[sid]; to[sid] = lo if to.get(sid) == hi else hi
         goal(sid, to[sid], ramp[0], ALL_ACCEL); since[sid] = time.time(); was[sid] = (None, 0.0)
+    if ARM_STILL and 5 in span:    # up first: the way down is long, and the arm is at the high stand already
+        to[5] = span[5][1]
     if cyc[0] % 2 and 1 in span:   # every other round the base starts to the other side, so the arm is up on both
         to[1] = span[1][1]
     for sid in span:
@@ -916,7 +930,7 @@ def all_at_once(secs):
                     turn(sid)
                 else:
                     there.setdefault(sid, time.time())
-                    if len(there) == 2 and time.time() - max(there.values()) >= (ALL_TALL_HOLD if step[0] == ALL_TOP else 0.0):
+                    if len(there) == 2 and time.time() - max(there.values()) >= (ALL_TALL_HOLD if step[0] in ALL_TOP else 0.0):
                         lift()
             elif time.time() - since[sid] > max(MOVE_TIMEOUT, 2400 / ramp[0] + 5) and not fatal[0]:
                 fatal[0] = f"servo {sid}: stopped at {last_pos.get(sid)} on its way to {to[sid]} with all five moving"
@@ -956,12 +970,13 @@ if folded:
 MOVE_MIN = min(MINUTES, V2_MOVE_MIN) if BODY_V2 and not ALL else MINUTES
 if ALL:
     say(f"all five at once: speed {ALL_SPEED} counts a second, acceleration {ALL_ACCEL}")
-    record(ALL=f"all five at once, speed {ALL_SPEED}, acceleration {ALL_ACCEL}" + ("" if len(ALL_ARM) > 2 else ", no higher than the high stand") + (f", servo {', '.join(map(str, sorted(ALL_STILL)))} held still" if ALL_STILL else ""))
+    record(ALL=f"all five at once, speed {ALL_SPEED}, acceleration {ALL_ACCEL}" + (", the arm still at the high stand" if ARM_STILL else "" if len(ALL_ARM) > 2 else ", no higher than the high stand") + (", straight up on the way" if len(ALL_TOP) > 1 else "") + (f", servo {', '.join(map(str, sorted(ALL_STILL)))} held still" if ALL_STILL else ""))
 while not fatal[0] and time.time() - t0 < MOVE_MIN * 60:
     push_from("move")
     if ALL:
         low = V2_STANDS[0]
-        for pose, name in ((low, "lower"), (None, "all"), (low, "lower")):
+        high = V2_STANDS[1]        # the head's whole nod is for the high stand only: it is there before the first nod, and the head is up again before it leaves
+        for pose, name in ((low, "lower"), (high, "high"), (None, "all"), (high, "high"), (low, "lower")) if ARM_STILL else ((low, "lower"), (None, "all"), (low, "lower")):
             if fatal[0]:
                 break
             phase[0] = name
