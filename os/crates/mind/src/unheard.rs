@@ -10,7 +10,8 @@
 //! Nobody waits for it. A yes before the talk's first word goes first: the act is asked, and the answer begun meanwhile is
 //! let go ([`Mind::unheard_first`]). A yes that comes later breaks that answer off: 13 of 34 such answers asked them something
 //! and fell asleep, or never said how to wake it ([`Mind::good_night_late`]). Either way they hear one line, the same each
-//! time ([`GOOD_NIGHT`]), at once. The talk is asked behind it for what else they wanted, and heard only where that failed.
+//! time ([`GOOD_NIGHT`]), at once. The talk answers behind it what else they asked in the
+//! same breath: a timer is set, or they hear that it isn't. It knows then that it said good night and hears no answer.
 //! No answer is held back for the question: in a tenth of them the first sound comes 0.36 s after the first word, and
 //! the question takes longer (29 Dec). With no answer to the question nothing is done, as before.
 //!
@@ -22,7 +23,7 @@
 
 use crate::model::{A_WORD, Ask, Call, Model, Piece};
 use crate::{Line, Mind, PROMISED_WITHIN, acts, for_me};
-use pai_msgs::word_for_word::in_language;
+use pai_msgs::{trouble, word_for_word::in_language};
 use serde_json::json;
 use std::sync::Arc;
 use tokio::sync::{mpsc, watch};
@@ -81,9 +82,11 @@ fn ask(they: &str) -> Ask {
 pub(crate) const GOOD_NIGHT: &str =
     "I'll sleep now and only listen for my name; say it, and I'm awake.";
 
-/// What the talk is told then: they have heard it, and what it writes beside it is said to nobody.
-pub(crate) const SAID: &str = "They hear this from you now: \"{said}\" Call what else they asked for in the same breath, if anything, and \
-    leave your voice, your volume and your ears as they are. Write nothing beside it. Should it fail, tell them so in one short sentence.";
+/// What the talk is told then: it answers behind that what else they asked, and its sign for silence is never said.
+pub(crate) const SAID: &str = "You have just told them good night, and they hear it now: \"{said}\" After these words you are asleep and don't \
+    hear an answer. Your ears are seen to; your voice and your volume stay as they are. If they asked for something else in the same \
+    breath, that is still open: call it, or answer it in one short sentence. What you couldn't do without asking them isn't done: tell \
+    them so, and that they call you for it. If they asked for nothing else, write only [quiet]";
 
 const WHAT: &str = "whether they want not to be heard";
 
@@ -111,9 +114,17 @@ impl Mind {
     /// [`GOOD_NIGHT`] in the language `line` was spoken in, where its reader told it: in a home with two it reads each in both.
     /// Else in the lamp's own.
     pub(crate) fn good_night(&self, line: &str) -> String {
+        in_language(GOOD_NIGHT, &self.spoken_in(line)).into_owned()
+    }
+
+    /// What they hear in the same language where the talk fails behind that: no question, as nobody would hear the answer.
+    pub(crate) fn not_done_either(&self, line: &str) -> String {
+        trouble::in_language(trouble::SLOW, &self.spoken_in(line)).to_owned()
+    }
+
+    fn spoken_in(&self, line: &str) -> String {
         let theirs = (self.senses.heard_line(line)).and_then(|heard| heard.language);
-        let language = theirs.unwrap_or_else(|| self.senses.place().1);
-        in_language(GOOD_NIGHT, &language).into_owned()
+        theirs.unwrap_or_else(|| self.senses.place().1)
     }
 
     /// The mind's own call for `line`.

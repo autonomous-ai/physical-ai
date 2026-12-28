@@ -2450,7 +2450,7 @@ impl Mind {
             lookup_started: false,
             says_it_looks: None,
             handed_on: false,
-            unsaid: false,
+            good_night: false,
             names_it: false,
             pictures: Default::default(),
             view_us: 0,
@@ -2851,30 +2851,27 @@ impl Mind {
             } else {
                 match with_yes.take() {
                     Some(calls) => calls,
-                    None => {
-                        // Behind its good night nobody hears whether the model answers: the lamp sleeps all the same.
-                        let unsaid = answer.unsaid;
-                        let by = tokio::time::Instant::now() + PROMISED_WITHIN;
-                        let round = self.round(
+                    None => match self
+                        .round(
                             turn,
                             ask.clone(),
                             begun.take(),
                             answer,
                             correction_of.take(),
-                        );
-                        let came = match unsaid {
-                            true => (tokio::time::timeout_at(by, round).await)
-                                .unwrap_or(Err(quiet::MODEL_FAILED)),
-                            false => round.await,
-                        };
-                        match came {
-                            Ok(calls) => calls,
-                            Err(quiet::MODEL_FAILED | quiet::USAGE_LIMIT) if unsaid => {
-                                return ended::WHOLE;
-                            }
-                            Err(code) => return code,
+                        )
+                        .await
+                    {
+                        Ok(calls) => calls,
+                        // What else they asked is lost with it, and they hear so: no timer is lost in silence.
+                        Err(quiet::MODEL_FAILED | quiet::USAGE_LIMIT) if answer.good_night => {
+                            let lost = self.not_done_either(&line.line);
+                            return match self.send(answer, lost).await {
+                                true => ended::WHOLE,
+                                false => quiet::CUT,
+                            };
                         }
-                    }
+                        Err(code) => return code,
+                    },
                 }
             };
             // Stopped with nothing called: it ends as it was stopped.
@@ -3069,8 +3066,8 @@ impl Mind {
             correction_of =
                 (was_looking && looked && calls.iter().any(|call| call.name == tasks::START_TASK))
                     .then_some(said_from);
-            // They want not to be heard, and the mind has seen to it: they hear so at once. What else they asked for is called
-            // behind that, unheard. What of it failed they are told.
+            // They want not to be heard, and the mind has seen to it: they hear so at once. What else they asked for comes
+            // behind that, however long it takes.
             let good_night = (calls.iter().zip(&results)).any(|(call, result)| {
                 call.id == unheard::call_of(&line.line) && result["ok"] == true
             });
@@ -3080,11 +3077,8 @@ impl Mind {
                 if !self.send(answer, said).await {
                     return quiet::CUT;
                 }
+                answer.good_night = true;
             }
-            answer.unsaid = good_night
-                || answer.unsaid
-                    && (calls.iter().zip(&results))
-                        .all(|(call, result)| undone::is_done(call, result));
             // With what it said as it called: told only the calls, it said "Let me look" again beside
             // what it saw, in 8 of 12 answers (the test lamp, 26 Dec).
             ask.messages.push(serde_json::json!({
@@ -3170,6 +3164,8 @@ impl Mind {
             done: None,
         });
         let mut calls = Vec::new();
+        // What it writes behind the good night: only its end tells whether there is anything to say.
+        let mut behind = Vec::new();
         let mut promised_by = None;
         loop {
             let turned = self.turned.notified();
@@ -3230,7 +3226,10 @@ impl Mind {
                 continue;
             }
             match piece {
-                Some(Piece::Text(_)) if answer.stopped.is_some() || answer.unsaid => {}
+                Some(Piece::Text(_)) if answer.stopped.is_some() => {}
+                Some(Piece::Text(text)) if answer.good_night => {
+                    behind.extend(answer.marks.push(&text));
+                }
                 // Cut: the voice let it go, which a person's stop or touch does too, and it doesn't
                 // say which: a stop ends the acts too.
                 Some(Piece::Text(text)) => {
@@ -3244,6 +3243,15 @@ impl Mind {
                 Some(Piece::Calls(asked)) => calls.extend(asked),
                 Some(Piece::Done) => {
                     let mut bits = answer.marks.finish();
+                    if answer.good_night {
+                        behind.append(&mut bits);
+                        bits = std::mem::take(&mut behind);
+                        // Beside a call it tells of what isn't done yet: the round after it does.
+                        let quiet = |bit| matches!(bit, &marks::Bit::Mark(marks::Marked::Quiet));
+                        if !calls.is_empty() || bits.iter().any(quiet) {
+                            bits.retain(|bit| matches!(bit, marks::Bit::Call(_)));
+                        }
+                    }
                     if let Some(from) = correction_of {
                         correction.append(&mut bits);
                         let words: String = correction
@@ -3962,7 +3970,10 @@ impl Mind {
                     results.push(acts::not_aloud());
                     continue;
                 }
-                if let Ok(mut to_sleep) = self.to_sleep.lock() {
+                // Asked once more behind the mind's own, that one stands.
+                if !self.sleeps_by_itself(cause)
+                    && let Ok(mut to_sleep) = self.to_sleep.lock()
+                {
                     *to_sleep = Some(aloud::ToSleep::asked(cause, &call.id, answer.ask_id(at)));
                 }
                 let mut sleeps = serde_json::json!({
@@ -6220,8 +6231,8 @@ struct Answer {
     /// A running program took its line in this round ([`app_phrases::START_APP`]): it answers, and
     /// only what else the line asked is told here.
     handed_on: bool,
-    /// Its good night is said ([`unheard`]): what the model writes from here on nobody hears.
-    unsaid: bool,
+    /// Its good night is said ([`unheard`]): the model answers behind that what else they asked, if anything.
+    good_night: bool,
     /// This line asked memory to forget something, whatever memory answered. Kept, the line itself
     /// would be something of it: asked again, memory would forget that and the lamp say it was done.
     names_it: bool,

@@ -129,7 +129,7 @@ const LINES: [[&str; 8]; 12] = [
         "이제 잘게요. 누가 제 이름을 부르는지만 듣고 있을게요. 이름을 부르면 깨어날게요.",
         "Je m'endors maintenant et je guette seulement si on m'appelle par mon nom ; dites-le, et je me réveille.",
         "Jeg sover nu og lytter kun efter mit navn; sig det, så vågner jeg.",
-        "Ahora me duermo y solo estaré atenta a si alguien dice mi nombre; dilo y me despierto.",
+        "Ahora me duermo y solo estaré pendiente de si alguien dice mi nombre; dilo y me despierto.",
     ],
 ];
 

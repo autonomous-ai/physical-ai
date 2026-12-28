@@ -6400,7 +6400,7 @@ fn an_answer(out: mpsc::Sender<String>) -> Answer {
         lookup_started: false,
         says_it_looks: None,
         handed_on: false,
-        unsaid: false,
+        good_night: false,
         before: Vec::new(),
         context_forgot_us: 0,
         work_privacy: Default::default(),
@@ -20824,9 +20824,8 @@ async fn a_late_yes_says_good_night_and_leaves_nothing_behind() {
         ),
     ] {
         let mut turns = vec![Turn::says(&["Okay. Ears shut."]).calling(first.0, first.1)];
-        // What the talk writes behind the good night is said to nobody.
         if judge == "yes" {
-            turns.push(Turn::says(&["Shall I do anything else?"]));
+            turns.push(Turn::says(&["[quiet]"]));
         }
         let changed =
             json!({"name": "volume", "value": now, "thing": "your volume", "was": 55, "now": now});
@@ -20872,13 +20871,11 @@ async fn a_late_yes_says_good_night_and_leaves_nothing_behind() {
     }
 }
 
-/// The talk calls the sleep itself while the question is still out: its answer says it, a yes behind that breaks nothing off,
-/// and the lamp sleeps once.
 /// The good night to who wants not to be heard is the lamp's own line, in their language, and goes out before the talk says a
-/// word: what else they asked for is called behind it. They hear of that only what failed, and a talk that hangs keeps
-/// nobody's ears open.
+/// word. What else they asked for is called behind it however long the talk takes, and where it fails they hear so: no
+/// timer is lost in silence (sim-2's, 29 Dec).
 #[tokio::test]
-async fn the_good_night_is_the_lamps_own_line_and_what_else_they_asked_is_done_behind_it() {
+async fn the_good_night_is_the_lamps_own_line_and_nothing_else_they_asked_is_lost_behind_it() {
     use crate::model::End;
     // The language the lamp is set to, and the one the line was read in, where that is told.
     struct Speaks(&'static str, Option<&'static str>);
@@ -20907,7 +20904,7 @@ async fn the_good_night_is_the_lamps_own_line_and_what_else_they_asked_is_done_b
             "first",
             true,
             ("en", None),
-            vec![Turn::says(&["Okay?"])],
+            vec![Turn::says(&["[quiet]"])],
             true,
             None,
         ),
@@ -20915,7 +20912,7 @@ async fn the_good_night_is_the_lamps_own_line_and_what_else_they_asked_is_done_b
             "late",
             false,
             ("en", None),
-            vec![Turn::says(&["Okay?"])],
+            vec![Turn::says(&["[quiet]"])],
             true,
             None,
         ),
@@ -20923,7 +20920,7 @@ async fn the_good_night_is_the_lamps_own_line_and_what_else_they_asked_is_done_b
             "the lamp's",
             true,
             ("vi", None),
-            vec![Turn::says(&["Okay?"])],
+            vec![Turn::says(&["[quiet]"])],
             true,
             None,
         ),
@@ -20931,7 +20928,7 @@ async fn the_good_night_is_the_lamps_own_line_and_what_else_they_asked_is_done_b
             "theirs",
             true,
             ("en", Some("vi")),
-            vec![Turn::says(&["Okay?"])],
+            vec![Turn::says(&["[quiet]"])],
             true,
             None,
         ),
@@ -20939,9 +20936,33 @@ async fn the_good_night_is_the_lamps_own_line_and_what_else_they_asked_is_done_b
             "theirs, late",
             false,
             ("vi", Some("en")),
-            vec![Turn::says(&["Okay?"])],
+            vec![Turn::says(&["[quiet]"])],
             true,
             None,
+        ),
+        (
+            "an empty answer",
+            true,
+            ("en", None),
+            vec![Turn::says(&[])],
+            true,
+            None,
+        ),
+        (
+            "a word beside its silence",
+            true,
+            ("en", None),
+            vec![Turn::says(&["Không có gì. ", "[quiet]"])],
+            true,
+            None,
+        ),
+        (
+            "and a question",
+            true,
+            ("en", None),
+            vec![Turn::says(&["It's ", "four."])],
+            true,
+            Some("It's four."),
         ),
         (
             "and a wish",
@@ -20949,7 +20970,31 @@ async fn the_good_night_is_the_lamps_own_line_and_what_else_they_asked_is_done_b
             ("en", None),
             vec![
                 Turn::says(&["Kept."]).calling("from_now_on", wish()),
-                Turn::says(&["Anything else?"]),
+                Turn::says(&["I'll speak slowly."]),
+            ],
+            true,
+            Some("I'll speak slowly."),
+        ),
+        (
+            "and a wish, late",
+            false,
+            ("en", None),
+            vec![
+                Turn::says(&["Kept."]).calling("from_now_on", wish()),
+                Turn::says(&["[quiet]"]),
+            ],
+            true,
+            None,
+        ),
+        (
+            "and a wish that takes long",
+            true,
+            ("en", None),
+            vec![
+                Turn::says(&["Let me", " see."])
+                    .every(Duration::from_secs(2))
+                    .calling("from_now_on", wish()),
+                Turn::says(&["[quiet]"]),
             ],
             true,
             None,
@@ -20966,20 +21011,12 @@ async fn the_good_night_is_the_lamps_own_line_and_what_else_they_asked_is_done_b
             Some(failed),
         ),
         (
-            "and a talk that hangs",
-            true,
-            ("en", None),
-            vec![Turn::says(&[]).ending(End::Hang)],
-            true,
-            None,
-        ),
-        (
             "and a talk that fails",
             true,
             ("en", None),
             vec![Turn::says(&[]).ending(End::Failed)],
             true,
-            None,
+            Some(pai_msgs::trouble::SLOW),
         ),
     ] {
         let kept = match works {
@@ -21026,6 +21063,8 @@ async fn the_good_night_is_the_lamps_own_line_and_what_else_they_asked_is_done_b
     }
 }
 
+/// The talk calls the sleep itself while the question is still out: its answer says it, a yes behind that breaks nothing off,
+/// and the lamp sleeps once.
 #[tokio::test]
 async fn a_late_yes_leaves_an_answer_that_sleeps_by_itself() {
     let turns = vec![
