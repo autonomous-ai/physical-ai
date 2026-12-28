@@ -1,0 +1,22 @@
+?   241 · meal-check · "none — they've told you they'll come later and they're mid-keystrokes now; the stretch they've already put off, so a line from you would just be one more thing "
+?   242 · meal-check · "none\n\nThey're mid-read, they've just told me lunch is at three — an hour off, so a break and a mouthful are already in hand, and nothing since asks for a word."
+?   243 · meal-check · "none\n\nThey're mid-sentence at the desk, writing, and none of the hints land right now — water an hour ago, nothing new has happened, and at this hour they're he"
+?   244 · meal-check · 'none: they are holding someone through news of a death — no hint or chore belongs here.'
+?   245 · meal-check · "meal-check: They've just pushed an empty plate aside and wiped their mouth, so the meal is finished — a warm word now fits, and nothing else is due."
+?   246 · meal-check · "none\n\nThey told me at 09:30 they're fasting, so a drink or a meal word isn't mine to offer — and they had water only twenty minutes ago. Their head is up, nothi"
+?   247 · meal-check · "meal-check: they just said aloud they haven't had anything since breakfast, and it's late with a dark room behind them — a warm check whether they'll eat someth"
+?   248 · meal-check · "none\n\nThey're mid-conversation — that question was just asked and they're answering it. A word now would break the thread; there's no gap to be kind in yet."
+?   249 · meal-check · "none\n\nThey have it in hand already: they just closed the computer and stretched, and they're off to the fridge for food themselves — no word from me needed on e"
+?   250 · meal-check · "none\n\nThey've only just come back and are still holding a napkin after soup — they've eaten, they've had a drink within the last hour or two, and two minutes at"
+?   251 · meal-check · "none — they're mid-scroll through cake photos, drank 20 minutes ago and ate 50 minutes ago, and only 40 minutes at the desk; nothing is overdue or asked for."
+?   252 · meal-check · 'stand-up: ninety minutes at the desk with no break yet today, and this is the natural gap to move before the day gets heavier.'
+?   253 · meal-check · "stand-up: Six hours at the desk without standing, and they've just said so aloud — no refusal in that, only an opening for one kind line."
+?   254 · meal-check · 'none: they just opened the next file and are into it; nothing has broken, and the last hints were recent enough.'
+?   255 · meal-check · 'meal-check: they just said "I\'m starving," and it\'s been nearly five hours since they last ate — that\'s the thing they\'re in the middle of.'
+?   256 · meal-check · 'rest-your-eyes: they yawned and rubbed their face after a long time at the desk.'
+?   257 · meal-check · "none: they're mid-game, absorbed in play; nothing they've left undone that a word from me would fix."
+?   258 · meal-check · "sip-of-water: An empty cup sits beside them and it's been over three hours since they last drank, all the while they type — one short, friendly line, and a hand"
+?   259 · meal-check · "none — they're unwrapping a sandwich and drank five minutes ago; sitting only fifteen minutes, nothing due."
+?   260 · meal-check · 'stand-up: five and a half hours in the chair, eyes never off the page, and "in a minute" is exactly the sort of pause that keeps slipping — one short line to ge'
+meal-check {'picked': 3}
+calls that failed: 0
