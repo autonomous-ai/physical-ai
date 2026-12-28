@@ -1,6 +1,8 @@
 thought/curious.rs Remarks::KEPT	plumbing	How many of its remarks are kept to find the earlier one by its id: memory. One older than that is named by the voice's ask
 thought/describe.rs MOST_PLACES	plumbing	Room: of how many places a small picture is kept in memory to compare with, the newest. One of a place let go is described alone, as at the first look.
 thought/describe.rs SAME_PLACE	signal	How far the lamp's own move may shift a still thing between two pictures for them to be of one place: which older picture is shown beside the new one. The model says whether anything changed.
+thought/fits.rs Where it is dark without it, who comes in without a word stands in the dark and you don't see them, so not while they are only gone for a little.	signal	What its light going out costs somebody who comes back, for the model to weigh with how long they have been gone and how dark it is without the light. No number says what a little is, and the model picks
+thought/fits.rs they would stand in the dark, and you don't see them.	signal	Why it may light its light again: what the dark means for who comes in, and that its eyes don't tell it of them. The model picks
 thought/glimpse.rs NEWEST	signal	the size of the newest picture the model is shown, so it can say where a thing is; it decides nothing
 thought/linked.rs EVERY	plumbing	between two asks of which accounts are linked: linking one is said on no topic, and the question itself comes about once a minute; it decides nothing
 thought/linked.rs WITHIN	plumbing	the longest one ask of pai-services takes; nothing waits for it
