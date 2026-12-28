@@ -1,0 +1,61 @@
+name: Moved timer on the virtual lamp
+on:
+  push:
+    branches: [devsh/moved-ten]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  calls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    strategy:
+      fail-fast: false
+      matrix:
+        first: [1, 6]
+    env:
+      BUILD: "52316124711"
+      SOURCE: "e23eea439b0ea8fcacfde6e1b2fdcb45a7241edd"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the prebuilt simulator
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" |
+            jq -e --arg sha "$SOURCE" --arg repo "$GITHUB_REPOSITORY" '
+              .head_sha == $sha and .head_repository.full_name == $repo and
+              .path == ".github/workflows/lampos-brain-v3-scenes.yml"'
+          echo "Virtual lamp from $SOURCE, run $BUILD"
+      - uses: actions/download-artifact@v4
+        with:
+          name: brain-v3-virtual-lamp
+          path: ${{ runner.temp }}
+          run-id: ${{ env.BUILD }}
+          github-token: ${{ github.token }}
+      - name: Check the old and new deadlines
+        working-directory: os
+        run: |
+          mkdir -p target/release
+          tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C target/release
+          if ldd target/release/pai-sim | grep "libasound.*not found"; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends libasound2t64
+          fi
+          set -o pipefail
+          failed=0
+          for seed in $(seq ${{ matrix.first }} $((${{ matrix.first }} + 4))); do
+            root="$HOME/.p$seed"
+            mkdir -m 700 -p "$root"
+            echo "Timer seed $seed"
+            rc=0
+            timeout 160 python3 -BI tools/brain-v3-acceptance/run-scene.py made-timer-moved --seed "$seed" --root "$root" --no-build || rc=$?
+            grep -hE "^(PASS|FAIL) (moved-once|replacement|last-seconds|worded-twice|new-due-only|old-silent|fresh-once|on-time):" "$root"/rs-*/check.log || rc=2
+            echo "Timer result $seed code $rc"
+            if [[ $rc != 0 ]]; then failed=1; fi
+          done
+          exit "$failed"
