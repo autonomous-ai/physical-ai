@@ -6379,7 +6379,9 @@ def scene_made_timer_moved(messages, report, args, requests):
     quiet = [m for m in on(messages, "voice/state") if old - 500_000 <= m.at_us < new]
     report.check(bool(quiet) and not any(m.payload.get("state") == "speaking" for m in quiet),
                  "old-silent", f"{len(quiet)} voice states around and after the old deadline")
-    lines = [m for m in lines_of_its_own(messages) if m.at_us >= old - 500_000 or case["old"] in m.payload["text"]]
+    # Count either announcement even before the old time. The two "Okay." replies are acknowledgements.
+    lines = [m for m in lines_of_its_own(messages)
+             if m.at_us >= old - 500_000 or any(case[key] in m.payload["text"] for key in ("old", "new"))]
     report.check(len(lines) == 1 and really_said(messages, lines[0]) == case["new"] and not lines[0].payload.get("cut"),
                  "fresh-once", f"words {[m.payload['text'] for m in lines]}")
     start = words_began(messages, lines[0]) if lines else None
