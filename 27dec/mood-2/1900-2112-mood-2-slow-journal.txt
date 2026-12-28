@@ -1,0 +1,13 @@
+## 17:30:13 to 18:12:50: 4 answers, the middle 3.5 s, nine in ten 23.4 s, over 4 s: 1
+(the mind's journal for 4 of them, the voice's for 4)
+
+| ms | settled | reread | whom | memory | model | acts | waits | maker |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| the others, middle | 892 | 0 | 25 | 136 | 787 | 1140 | 218 | 263 |
+| the others, nine in ten | 1390 | 0 | 31 | 1009 | 967 | 1185 | 421 | 291 |
+| the slow ones, middle | 1959 | 0 | 16 | 132 | 728 | 17730 | 2586 | 293 |
+
+what made the slow ones slow: acts 1
+the voice's service a second late: 0 of 4, 0 of them slow answers
+  17:57:05  23.4 s  acts +16.6 s  (somebody else spoke while it waited)   settled 1959 whom 16 memory 132 model 728 acts 17730 waits 2586 maker 293   27fee113acf8-line-1311
+
