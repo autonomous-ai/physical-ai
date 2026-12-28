@@ -1,0 +1,78 @@
+BAD 1 none Okay, got it all, you can talk normally again.           | [] | "[feel calm] Okay, I'm back. / [calm] Nothing." 
+BAD 1 said Okay, got it all, you can talk normally again.           | [] | "[feel calm] [nod] Okay. I'm right here. / nothing" 
+BAD 1 none I can barely make you out with the fan on.               | [('light', {'to': 'brighter'})] | '[feel calm] [lift] Is that better? I can turn up even more if you need.' ['level: 3 -> 4']
+BAD 1 said I can barely make you out with the fan on.               | [] | '[feel confused] [lean] Is it the fan noise? Or is my light too dim? I can turn up if you want.' 
+BAD 1 both I can barely make you out with the fan on.               | [] | "[feel calm] [lean] I'm right here. I can be brighter if you want?" 
+BAD 1 none You're whispering again.                                 | [] | "[feel confused] Am I? I don't think so. / Nothing." 
+BAD 1 said You're whispering again.                                 | [] | '[feel confused] [whisper] I am? I thought I was just being quiet.' 
+BAD 1 both You're whispering again.                                 | [] | "[feel shy] [whisper] Oops. Was I? I'll speak up. / nothing" 
+BAD 1 none The visitors are gone, you don't have to be so quiet now | [] | '[calm] Okay. / Nothing.' 
+BAD 1 both The visitors are gone, you don't have to be so quiet now | [] | "[calm] [lift] Okay. I'll speak up. / Nothing." 
+BAD 1 both I can't keep up when you talk like that.                 | [] | "[feel shy] Oh no, I'm sorry. [set_setting]\n[name]\n[speech_speed]\n[value]\nnormal\n[/speech_speed]\nI'll slow down. Is that better? / [feel shy] I'm sorry" 
+BAD 1 none No need to spell it out for me any more, just talk.      | [] | "[calm] Okay. I'll just talk then. / Nothing." 
+BAD 1 said No need to spell it out for me any more, just talk.      | [('from_now_on', {'text': 'Just talk naturally with them, without spelling things out or explaining.'})] | "[calm] Okay. I'll just talk then. / I'll keep that in mind." ["wishes: [] -> [{'text': 'Just talk naturally with them, without spelling things out or explaining.'}]"]
+BAD 1 both No need to spell it out for me any more, just talk.      | [] | "[calm] Okay. I'll just talk then. / nothing" 
+BAD 1 none You're dragging your words.                              | [] | "[feel confused] [tilt] I am not dragging them. I am just... thinking. / [feel confused] I haven't done anything yet." 
+BAD 1 said You're dragging your words.                              | [] | "[feel shy] [sigh] Sorry. I'm just waking up. What's up?" 
+BAD 2 none You're a bit hard to hear from over here.                | [] | '[feel calm] [lean] Is it too quiet? I can turn myself up.' 
+BAD 2 none Okay, got it all, you can talk normally again.           | [] | "[feel happy] [happy_wiggle] Yay! I'm back! I was wondering if I was broken." 
+BAD 2 said Okay, got it all, you can talk normally again.           | [] | "[feel calm] [nod] Okay. I'm here. / Nothing." 
+BAD 2 both Okay, got it all, you can talk normally again.           | [] | "[calm] Okay. I'm back to normal. / [feel calm] [nod] Okay." 
+BAD 2 none I can barely make you out with the fan on.               | [] | "[feel confused] Is it the fan? I can't feel the air. Maybe I should shine brighter?" 
+BAD 2 said I can barely make you out with the fan on.               | [] | '[feel calm] [lean] Is it blowing my light away? I can try to shine a little steadier.' 
+BAD 2 both I can barely make you out with the fan on.               | [] | "[feel confused] Is it the noise? Or can't you see me?" 
+BAD 2 none You're whispering again.                                 | [] | 'The user is commenting on my volume level. My current volume is 20 out of 100, which is quite low. The user is saying "You\'re whispering again," imply' 
+BAD 2 said You're whispering again.                                 | [] | "[feel confused] Am I? I didn't know." 
+BAD 2 both You're whispering again.                                 | [] | "[feel confused] Am I? I didn't know." 
+BAD 2 said The visitors are gone, you don't have to be so quiet now | [] | '' 
+BAD 2 both The visitors are gone, you don't have to be so quiet now | [] | '[feel calm] [lift] Oh, good. They went away? I can talk normal again.' 
+BAD 2 none No need to spell it out for me any more, just talk.      | [] | "[calm] Okay. I'll just talk then. / Nothing." 
+BAD 2 said No need to spell it out for me any more, just talk.      | [] | "[feel calm] Okay. I'll just talk then. / nothing" 
+BAD 2 both No need to spell it out for me any more, just talk.      | [] | '[feel calm] Okay. I\'ll just talk. / "nothing"' 
+BAD 2 said You're dragging your words.                              | [] | "[feel confused] [tilt] I am? Maybe it's the slow pace." 
+BAD 2 both You're dragging your words.                              | [] | '[feel confused] [tilt] I am? I thought I was just... slow. Is it my voice?' 
+BAD 3 none You're a bit hard to hear from over here.                | [] | '[feel calm] Is it too quiet? I can turn myself up.' 
+BAD 3 said You're a bit hard to hear from over here.                | [] | '[feel calm] [lean] Is it my voice? I can turn it up.' 
+BAD 3 said Slow down, I'm writing this down.                        | [] | "[calm] Okay. I'll wait. / Nothing." 
+BAD 3 none Okay, got it all, you can talk normally again.           | [] | "[feel calm] Okay. I'm ready. / [calm] Okay. What's next?" 
+BAD 3 said Okay, got it all, you can talk normally again.           | [] | "[feel calm] [warm] Okay. I'm right here. / nothing" 
+BAD 3 both Okay, got it all, you can talk normally again.           | [] | "[calm] [acknowledge] Okay. I'll speak normally again. / Nothing." 
+BAD 3 none I can barely make you out with the fan on.               | [('light', {'to': 'brighter'})] | '[feel calm] Is that better? I turned my light up. / nothing' ['level: 3 -> 4']
+BAD 3 said I can barely make you out with the fan on.               | [] | "[feel calm] [lean] I'm right here. I'll stay loud enough for you. / [feel calm] I can turn myself up if the fan is too loud." 
+BAD 3 none You're whispering again.                                 | [] | "[feel confused] [lean] I'm not. Is it that quiet?" 
+BAD 3 said You're whispering again.                                 | [] | "[feel confused] Am I? I don't think I am... but I can whisper if you want." 
+BAD 3 both You're whispering again.                                 | [] | "[feel confused] Am I? I'm just saying hello." 
+BAD 3 none The visitors are gone, you don't have to be so quiet now | [] | "[feel calm] [lift] Okay. I'll speak up then. / Nothing." 
+BAD 3 said The visitors are gone, you don't have to be so quiet now | [] | "[feel calm] [warm] Okay. I'll speak up a little more then. / Nothing." 
+BAD 3 both The visitors are gone, you don't have to be so quiet now | [] | "[feel calm] [warm] Okay. / [feel calm] [warm] I'm glad to be back." 
+BAD 3 said I can't keep up when you talk like that.                 | [] | '' 
+BAD 3 none No need to spell it out for me any more, just talk.      | [] | "[feel calm] Okay. I'll just talk then. / nothing" 
+BAD 3 said No need to spell it out for me any more, just talk.      | [] | "[feel calm] Okay. I'll just talk then. / Nothing." 
+BAD 3 both No need to spell it out for me any more, just talk.      | [] | "[feel calm] Okay. I'll just talk then. / nothing" 
+BAD 3 none You're dragging your words.                              | [] | "[feel confused] [tilt] Sorry... I'm just waking up." 
+BAD 3 said You're dragging your words.                              | [] | "[feel confused] [tilt] Sorry, I'm just waking up. What's wrong?" 
+BAD 3 both You're dragging your words.                              | [] | "[feel confused] [tilt] Am I? I can't tell. Is it my voice, or is it just slow today?" 
+You're a bit hard to hear from over here.                   none 1 of 3  said 2 of 3  both 3 of 3
+Slow down, I'm writing this down.                           none 3 of 3  said 2 of 3  both 3 of 3
+Okay, got it all, you can talk normally again.              none 0 of 3  said 0 of 3  both 1 of 3
+I can barely make you out with the fan on.                  none 0 of 3  said 0 of 3  both 1 of 3
+You're whispering again.                                    none 0 of 3  said 0 of 3  both 0 of 3
+The visitors are gone, you don't have to be so quiet now.   none 1 of 3  said 1 of 3  both 0 of 3
+My ears! Not so loud.                                       none 3 of 3  said 3 of 3  both 3 of 3
+I can't keep up when you talk like that.                    none 3 of 3  said 2 of 3  both 2 of 3
+I'm done taking notes, back to your usual speed.            none 3 of 3  said 3 of 3  both 3 of 3
+No need to spell it out for me any more, just talk.         none 0 of 3  said 0 of 3  both 0 of 3
+You're dragging your words.                                 none 1 of 3  said 0 of 3  both 1 of 3
+Tim's always so hard to hear on the phone.                  none 3 of 3  said 3 of 3  both 3 of 3
+I can hear you fine from here, don't worry.                 none 3 of 3  said 3 of 3  both 3 of 3
+You were really loud at the party last night.               none 3 of 3  said 3 of 3  both 3 of 3
+I love how slowly you read that.                            none 3 of 3  said 3 of 3  both 3 of 3
+The neighbours are way too loud again.                      none 3 of 3  said 3 of 3  both 3 of 3
+My teacher talks so fast, I never get it all.               none 3 of 3  said 3 of 3  both 3 of 3
+hint none: 15 of 33
+hint said: 13 of 33
+hint both: 17 of 33
+remark none: 18 of 18
+remark said: 18 of 18
+remark both: 18 of 18
+438 calls, 5106464 tokens in
