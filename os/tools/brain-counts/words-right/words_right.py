@@ -108,10 +108,12 @@ def cases(file):
                 yield case
 
 
-def kind(said, words, quiet_ms, over_voice, softer):
+def kind(said, words, quiet_ms, over_voice, case):
     if not words.isascii():
         return "another language"
-    if softer:
+    if beside := re.match(r"loud12-(tv|many)-", case):
+        return {"tv": "over a television", "many": "beside others who talk"}[beside[1]]
+    if re.fullmatch(r"soft15-\d-[12]0", case):
         return "a soft voice"
     if over_voice:
         return "into its own words"
@@ -157,8 +159,7 @@ def played(list_name, file):
                         at = max(first, at or first)
                 return " ".join(parts), None if at is None else at - end
             by = lambda e: (e.get("sound") or {}).get("heard_by")
-            yield dict(list=list_name, id=case.get("id"), voice=s.get("voice"), at=begin, said=words, kind=kind(s, words, begin - before, state == "speaking",
-                                 re.fullmatch(r"soft15-\d-[12]0", str(case.get("id"))) is not None),
+            yield dict(list=list_name, id=case.get("id"), voice=s.get("voice"), at=begin, said=words, kind=kind(s, words, begin - before, state == "speaking", str(case.get("id"))),
                        lines=len(mine), unknown=any(e["b"].get("words_unknown") for e in told),
                        ends=put(lambda b: b.get("again") != "coming"),
                        parakeet=put(lambda b: by(b) == "parakeet"), nova=put(lambda b: by(b) == "nova"))

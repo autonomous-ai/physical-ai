@@ -27,6 +27,11 @@ class Words(unittest.TestCase):
             got = w.judge(heard, said)
             self.assertEqual((got[0], got[3]), (why, named), (heard, said))
 
+    def test_the_kinds_that_a_list_names(self):
+        for case, said, kind in [("loud12-tv-01", "Hey Lamp, how far away is the moon?", "over a television"), ("loud12-many-12", "Hey Lamp, how far away is the moon?", "beside others who talk"),
+                                 ("soft15-2-10", "Hey Lamp, what time is it?", "a soft voice"), ("soft15-2-00", "Hey Lamp, what time is it?", "a call at rest"), ("vi-1", "mấy giờ rồi", "another language"), ("x", "Hey Lamp", "its bare name")]:
+            self.assertEqual(w.kind(None, said, 60_000, False, case), kind, case)
+
     def test_what_was_too_many(self):
         self.assertEqual(list(w.extra("Hey Lamp, what time what time is it?", "Hey Lamp, what time is it?")), ["in front, played words again, 2"])
         self.assertEqual(list(w.extra("Hey Lamp, what time is it? Yes.", "Hey Lamp, what time is it?")), ["behind, other words, 1"])
