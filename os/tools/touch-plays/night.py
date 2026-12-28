@@ -107,6 +107,7 @@ def main():
                 right.setdefault(name, []).append(not bad)
     for name, each in right.items():
         print(f"| {name} | {sum(each)} of {len(each)} |")
+    row.show_felt(args.folder)
 
 
 if __name__ == "__main__":

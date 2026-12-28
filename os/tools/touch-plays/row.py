@@ -30,7 +30,7 @@ THOUGHT = {"model": "lamp-stream", "turns": [
 class Lamp:
     def __init__(self, folder, programs, seed):
         self.folder, self.programs, self.draw = folder, programs, random.Random(seed)
-        self.running, self.cases = [], []
+        self.running, self.cases, self.hands = [], [], []
         self.env = dict(os.environ, PAI_SIM_SPEAKER="silent", PATH=programs + os.pathsep + os.environ.get("PATH", ""))
         self.env.pop("XDG_RUNTIME_DIR", None)
 
@@ -72,14 +72,16 @@ class Lamp:
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
-        json.dump({"load": os.getloadavg()[0], "cases": self.cases}, open(os.path.join(self.folder, "cases.json"), "w"), indent=1)
+        json.dump({"load": os.getloadavg()[0], "cases": self.cases, "hands": self.hands}, open(os.path.join(self.folder, "cases.json"), "w"), indent=1)
 
     def pads(self, *names):
         new = os.path.join(self.folder, "pads.new")
         with open(new, "w") as out:
             out.write(" ".join(names) or "none")
+        at = time.time() * 1000
         os.rename(new, os.path.join(self.folder, "pads"))
-        return time.time() * 1000
+        self.hands.append((at, list(names)))
+        return at
 
     def lay(self, seconds, *names):
         at = self.pads(*names)
@@ -192,6 +194,42 @@ def load(folder):
     return rows, asked
 
 
+def felt(folder):
+    """Each hand that was laid, by its place: how long after it the lamp was told of it, None if never; and what was told with no hand there.
+    Contacts less than the pads' gap apart are one hand (`HEAD_GAP_US`); one in which the computer lost the pads is left out and counted."""
+    rows, _ = load(folder)
+    hands = json.load(open(os.path.join(folder, "cases.json")))["hands"]
+    told, lost = {}, []
+    for t, topic, b in rows:
+        if topic == "controls/touch" and b:
+            told.setdefault((b["session_id"], b["source"], b["contact_id"]), t)
+        elif topic == "controls/touch_state" and b and any(s.get("fault") for s in b.get("sources") or []):
+            lost.append(t)
+    laid = []
+    for place in ("primary", "head"):
+        on = None
+        for at, names in hands + [(float("inf"), [])]:
+            here = any((name == "primary") == (place == "primary") for name in names)
+            if here and on is None:
+                on = [at, at]
+                if laid and laid[-1][0] == place and at - laid[-1][2] < 200:
+                    on = laid.pop()[1:]
+            elif not here and on is not None:
+                laid.append([place, on[0], min(at, rows[-1][0])])
+                on = None
+    out, away, left = [], 0, dict(told)
+    for place, at, off in laid:
+        first = min(((t, key) for key, t in told.items() if key[1] == place and at - 5 <= t < off + 400), default=None)
+        for key, t in told.items():
+            if key[1] == place and at - 5 <= t < off + 400:
+                left.pop(key, None)
+        if any(at - 500 <= t < off + 500 for t in lost):
+            away += 1
+        else:
+            out.append((place, None if first is None else first[0] - at))
+    return out, away, len(left)
+
+
 def judge(folder):
     rows, asked = load(folder)
     out = []
@@ -215,7 +253,7 @@ def judge(folder):
         stand = [b.get("stand") for _, b in on("body/posture")]
         does = {x for _, b in on("expression/state") for x in b.get("behaviours") or []}
         told = next((line for line in asked["model"] if case.get("words") and case["words"] in line.lower()), "")
-        bad = []
+        bad, seen_ms = [], {}
 
         def want(yes, what):
             if not yes:
@@ -253,6 +291,7 @@ def judge(folder):
             want(before == ["speaking"], f"it wasn't speaking ({before})")
             want(len(stops) == 1, f"{len(stops)} stops")
             rest = [t for t, b in on("voice/state") if b.get("state") == "resting"]
+            seen_ms = {"stop asked after ms": round(stops[0][0] - at) if stops else None, "voice quiet after ms": round(rest[0] - at) if rest else None}
             want(rest and rest[0] - at < 1500, f"quiet after {rest[0] - at:.0f} ms" if rest else "it talked on")
             want(not named("hm"), "hm into its answer"); want(not asleep, "it fell asleep")
         if name.endswith("puts it to sleep"):
@@ -279,8 +318,22 @@ def judge(folder):
                        for source in b.get("sources") or [] if source.get("fault")})
         if lost and not name.startswith(("a dance", "pushed", "a hand in")):
             bad = None
-        out.append((name, bad, {"pads": lost, "touch": said, "acts": [b["action"].get("what") for _, b in acts], "stops": len(stops)}))
+        out.append((name, bad, {"pads": lost, "touch": said, "acts": [b["action"].get("what") for _, b in acts], "stops": len(stops), **seen_ms}))
     return out
+
+
+def show_felt(folders):
+    each, away, none_there = [], 0, 0
+    for folder in folders:
+        some, lost, extra = felt(folder)
+        each, away, none_there = each + some, away + lost, none_there + extra
+    for place in ("head", "primary"):
+        here = [ms for at, ms in each if at == place]
+        ms = sorted(x for x in here if x is not None)
+        if here:
+            print(f"FELT {place}: {len(ms)} of {len(here)} hands told; the middle {ms[len(ms) // 2]:.0f} ms, nine in ten {ms[len(ms) * 9 // 10]:.0f}, longest {ms[-1]:.0f}; "
+                  f"within 200 ms {sum(x <= 200 for x in ms)}" if ms else f"FELT {place}: none of {len(here)} hands told")
+    print(f"FELT with no hand there: {none_there}; hands left out as the computer lost the pads: {away}")
 
 
 def main():
@@ -310,6 +363,7 @@ def main():
             print(f"CASE {'bad' if bad else 'ok'} {name}: {'; '.join(bad) or 'right'} | {json.dumps(seen)}")
     for name, each in right.items():
         print(f"| {name} | {sum(each)} of {len(each)} |")
+    show_felt(args.folder)
 
 
 if __name__ == "__main__":
