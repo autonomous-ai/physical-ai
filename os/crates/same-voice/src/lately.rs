@@ -25,8 +25,9 @@ const BY_LENGTH: [[f64; 3]; 5] = [
     [1.38, 0.92, 0.001_23],
     [1.78, 1.03, 0.001_02],
 ];
-/// How readily one more voice is taken to be there, before anything is heard of it: a talk of twenty lines has about two.
-const ANOTHER: f64 = 0.25;
+/// How readily one more voice is taken to be there, before anything is heard of it: at [`KEPT`] lines about four have been heard then,
+/// as many as sat at those meetings.
+const ANOTHER: f64 = 1.0;
 /// Two people at once give a print, too, and it is no muddled one of either: it lies between their two voices, and is shorter
 /// than one of a voice alone. Measured on 48 people two at a time, with one piece in four taken to have two in it, and counted
 /// on a lamp's `mic2` with six other voices (`docs/same-voice.md`): how the odds of that go with the print's length, as a
@@ -366,12 +367,12 @@ mod tests {
         print
     }
 
-    /// The voices 1 and 2 at once, the second the likelier, and as `long` a print. Of the first there is as much in it as of
-    /// one who is as loud, by [`PARTS`]: 0.43 of a voice that is 0.6 of its lines.
+    /// The voices 1 and 2 at once, the second 6 dB the louder, and as `long` a print: by [`PARTS`], of voices that are 0.6 of their
+    /// lines.
     fn both(line: usize, long: f32) -> Vec<f32> {
         let mut print = vec![0.0; LONG];
-        (print[1], print[2]) = (long * 0.11_f32.sqrt(), long * 0.4_f32.sqrt());
-        print[100 + line] = long * 0.49_f32.sqrt();
+        (print[1], print[2]) = (long * 0.025_f32.sqrt(), long * 0.277_f32.sqrt());
+        print[100 + line] = long * 0.698_f32.sqrt();
         print
     }
 

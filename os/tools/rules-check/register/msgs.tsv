@@ -48,7 +48,8 @@ msgs/brain_v3.rs HearingHeard::LASTS	plumbing	how long a message is good for onc
 msgs/brain_v3.rs StopSettled::EVERY	plumbing	how often it is said again with nothing new, so that one lost message holds nobody
 msgs/brain_v3.rs StopSettled::LASTS	plumbing	three periods: a mind that is gone lets nothing go on
 msgs/brain_v3.rs WhoseVoice::ASKED_SAMPLES	signal	how much of a line's start a voice print is made of: 1.8 s told voices apart no worse than 3 s on lamp-4ace's recordings, and is there before the line is over
-msgs/brain_v3.rs WhoseVoice::LEAST_SAMPLES	signal	under 1.5 s the model takes one voice for two too often (7.7% on lamp-4ace), so no print is made: the line goes without a number
+msgs/brain_v3.rs WhoseVoice::LEAST_SAMPLES	signal	under 1.5 s the model takes one voice for two too often (7.7% on lamp-4ace), so a shorter line begins no voice and changes none
+msgs/brain_v3.rs WhoseVoice::LIKE_SAMPLES	signal	under half a second of speech a print is as like another's voice as its own in a loud room (28 Dec, people's meetings, docs/same-voice.md), so none is made
 msgs/brain_world.rs GateHold::EVERY	plumbing	How often a hold is said again, so that a reader that starts late has it; as before, now with its name.
 msgs/brain_world.rs GateHold::LASTS	safety	How long a hold counts after it was last said, so that a gate that dies holds nothing for ever; as before, now with its name.
 msgs/brain_world.rs GateSenses::EVERY	plumbing	How often the gate's word is said again: three times within the 1.5 s it is good for, the pace the voice's own permission had.

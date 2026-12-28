@@ -89,8 +89,8 @@ voice go when the gate says that the senses are shut, or says nothing any more.
 
 **How they are grouped.** Each print begins alone, and the two groups go together that gain most by it, as long as they fit one
 voice better than two. What that is measured by: how far one voice's lines lie round it (0.00114 a number of the print), how far
-voices lie apart (0.000706), how many numbers there really are, as they go together (101 of the 512), and that a talk of twenty lines
-has about two voices (0.25). The first three are of 34 people at their meetings (below). No number says from where on two
+voices lie apart (0.000706), how many numbers there really are, as they go together (101 of the 512), and that about four voices are
+in the 64 lines it holds (1.0). All four are of 34 people at their meetings (below). No number says from where on two
 lines are alike. Before, there were two such bars, 0.30 and 0.45, and a line kept the number it got at first.
 
 **Whose spreads** (28 December 2026). Until then the first three were of six computer voices, near and clear (0.000758, 0.00119, 78). A
@@ -110,6 +110,38 @@ With those of one half of the meetings, counted on the other, as loud as the roo
 to 6.8 and 1.2 to 5.9 are two people under one. In noise the prints lie further round their voice still (0.00136 at 5 dB, 0.00148 as
 loud). With the spreads of 5 dB more of one person's lines go together where they are as loud as the room, and more of two people's
 (9 to 16 in 100, in a run of the whole ear), so they aren't taken.
+
+**What is told as a line is heard,** and not only what is known at the end of a talk. Each line against the ten before it, with the numbers
+they have at that moment:
+
+| People louder than the room by | One person, one number: before | now | Two people under one: before | now | A person's very first line under another's number: before | now |
+|---|---:|---:|---:|---:|---:|---:|
+| 20 dB | 91% | **96%** | **0.3%** | 1.2% | **6 of 26** | 10 |
+| 10 dB | 78% | **95%** | **1.1%** | 3.6% | **7 of 27** | 14 |
+| as loud | 46% | **79%** | **2.2%** | 7.7% | **5 of 26** | 12 |
+
+**The first line of somebody new is a guess,** and mostly put right by their second one. Held against one line of one other person alone,
+15 to 19 of 100 are taken for that one's (before, 1 to 2). So after a single line "the same voice" is no reason for anything. That somebody
+new is likelier than was thought (about two voices in twenty lines, 0.25, had been a guess) helps a little: 46, 70 and 54 of 100
+became 38, 52 and 46. That all prints have a part in common (their mean is 0.28 long) isn't it: without it, 5.2 instead of 1.4 of 100
+were wrong at 20 dB.
+
+**A short word** (28 December 2026). Most lines among people are under a second, and none of them had a number. The less speech a
+print is of, the further it lies from its voice: 0.00184 at 0.4 s, 0.00169 at 0.6, 0.00147 at 1, 0.00102 at 1.8, by either half of the
+meetings nearly alike (`BY_LENGTH`). In the groups such prints bring two people together, even with that known: 13 to 46 of 100 lines were
+under another's number. So from half a second of speech to 1.2 s a line is only held against the voices that are known. It gets the number of the
+one it is likelier of than of all others and of somebody new. It begins no voice, and nobody is told anew by it. By the program, of those whose voice was
+heard in the ten lines before:
+
+| Louder than the room by | 0.5 to 0.8 s: their own number | another's | none | 0.8 to 1.2 s: their own | another's | none |
+|---|---:|---:|---:|---:|---:|---:|
+| 20 dB | **86%** | 8% | 6% | **95%** | 3% | 2% |
+| 10 dB | **84%** | 8% | 8% | **89%** | 5% | 6% |
+| 5 dB | **82%** | 9% | 9% | **84%** | 7% | 9% |
+| as loud | **63%** | 15% | 22% | **65%** | 11% | 24% |
+
+Of those who hadn't been heard there, 28 to 41 of 100 have another's. The spreads are those at 20 dB, also for the other rows. Under half a second it is told too
+often what isn't so: of another's lines, up to 48 of 100.
 
 *What follows, up to the next bold line, was counted with those bars.*
 
@@ -192,7 +224,7 @@ counted on the lamp's own `mic2` with six computer voices that weren't among the
 - **A piece can be as short as 1.2 s,** where the line pauses, and a shorter one gives a longer print (24.8 in the middle, 23.8 at 1.8 s). Those
   people with a next line of 1.2 s: 36.1 → 19.4 beside one as loud, 92.4 → 80.1 found. With the time of the piece reckoned in it would be 16.3 and
   74.4, so it isn't.
-- **A short word from the next person counts as the caller's.** A number needs 1.2 s of speech where the line pauses, else 1.8 s, and "Louder." has
+- **A short word from the next person counted as the caller's** (since then a word of half a second may have its number, above). A number needed 1.2 s of speech where the line pauses, else 1.8 s, and "Louder." has
   a third of a second. Said into a conversation by somebody else, it is taken as the caller going on: that it is louder or softer than the call
   doesn't part two people, and that the caller had gone quiet is so before every line of their own as well. What can tell is a face: with somebody
   in view, the lamp is told when nobody it sees said the line.
