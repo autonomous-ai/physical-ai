@@ -665,6 +665,8 @@ mod tests {
     #[derive(Clone, Copy, PartialEq)]
     enum Then {
         Stays,
+        /// As it does, and each answer takes 0.3 s.
+        Slow,
         Closes,
         Hangs,
     }
@@ -695,9 +697,12 @@ mod tests {
                         let Some(words) = answers.next() else {
                             match then {
                                 Then::Closes => return,
-                                Then::Stays | Then::Hangs => continue,
+                                Then::Stays | Then::Slow | Then::Hangs => continue,
                             }
                         };
+                        if then == Then::Slow {
+                            tokio::time::sleep(Duration::from_millis(300)).await;
+                        }
                         // As Nova does: 0.06 s short of what it was sent, or far behind.
                         let behind = if words.ends_with('…') { 9_000 } else { 960 };
                         let to = f64::from(u32::try_from(samples - behind).unwrap()) / 16_000.0;
@@ -1271,7 +1276,7 @@ mod tests {
                 "200 OK",
                 0,
                 LIVE,
-                Then::Stays,
+                Then::Slow,
                 false,
                 &["Hey Lamp,", all],
                 words(all),
@@ -1281,7 +1286,7 @@ mod tests {
                 "200 OK",
                 0,
                 LIVE,
-                Then::Stays,
+                Then::Slow,
                 true,
                 &["Hey Lamp,"],
                 words(all),
