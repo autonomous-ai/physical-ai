@@ -756,6 +756,13 @@ impl Ear {
 
     fn tells(&mut self) {
         while let Ok((line, told)) = self.told.try_recv() {
+            let told = match told {
+                Heard::First(told) => match self.services.asleep.may_tell(told) {
+                    Some(told) => Heard::First(told),
+                    None => continue,
+                },
+                other => other,
+            };
             match told {
                 Heard::First(Told::Grew(words)) => {
                     // Only the open line grows: one that is over has its words with its end.

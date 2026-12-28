@@ -51,6 +51,9 @@ const OVER_ITS_VOICE: u8 = 3;
 /// A chair, twice: in pieces speech to text makes a word of each time, and in one piece none.
 const A_CHAIR: u8 = 7;
 
+/// The room's own reader has the lamp's name in this.
+const ITS_NAME: u8 = 12;
+
 /// Asked at a pause it is "words", as everything; left alone, speech to text settles it in the quiet as "ice cream".
 const ICE_CREAM: u8 = 9;
 
@@ -228,6 +231,7 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
                         let words = match to - from > 0.6 {
                             true if all_from(OVER_ITS_VOICE) => "words over its voice",
                             true if all_from(A_CHAIR) && to - from > 3.0 => "",
+                            true if all_from(ITS_NAME) => "Hey Lamp, what now?",
                             true => "words",
                             false => "",
                         };

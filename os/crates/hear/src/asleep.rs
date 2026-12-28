@@ -3,10 +3,12 @@
 //! Until a line was for the lamp, only the room's own reader hears it: no sound of it leaves for a reader outside.
 use crate::{
     ear::{NAME, log},
+    line::Read,
+    reading::Told,
     turn::BLOCK,
 };
 use pai_bus::{Bus, Message, Writer, service::Server};
-use pai_msgs::{HearingHeard, HearingItsName, NameHeard};
+use pai_msgs::{HearingHeard, HearingItsName, NameHeard, address::has_name};
 use std::{
     io,
     time::{Duration, Instant},
@@ -28,6 +30,8 @@ pub struct Asleep {
     opened_by_it: bool,
     /// A line since then was for the lamp.
     spoken_to: bool,
+    /// Its name was in what was said since then: surely heard, or written by the room's own reader.
+    named: bool,
 }
 
 impl Asleep {
@@ -46,6 +50,7 @@ impl Asleep {
             name: None,
             opened_by_it: false,
             spoken_to: false,
+            named: false,
         }
     }
 
@@ -57,6 +62,7 @@ impl Asleep {
         }
         self.spoken_to &= by_it;
         if just {
+            self.named = false;
             self.waits = Some((Instant::now(), Vec::new()));
         }
         just
@@ -70,6 +76,55 @@ impl Asleep {
     /// A line was for the lamp: it is awake, and that line is read as any.
     pub fn spoken_to(&mut self) {
         self.spoken_to = self.opened_by_it;
+    }
+
+    /// What a reading of a line tells, as far as it may go on from here. **Whoever sent the lamp to sleep was told that it listens for its
+    /// name alone.** So until its name was in it no word of a line is told to anybody: the judge asks a model with the words, and the memory
+    /// keeps them (the PM on #13038, 28 Dec). Such a line is over as one without words.
+    pub fn may_tell(&mut self, told: Told) -> Option<Told> {
+        if !self.stays_here() {
+            return Some(told);
+        }
+        let words = match &told {
+            Told::Grew(words) | Told::InOne(_, words, _) | Told::Better(_, words, _) => Some(words),
+            Told::Paused(_, read, _) | Told::Read(read, _) | Told::Whole(read, _) => match read {
+                Read::Words(words) | Read::Early(words) => Some(words),
+                Read::Nothing | Read::Failed => None,
+            },
+            Told::Word
+            | Told::NoWord(_)
+            | Told::SinceName(_)
+            | Told::NotFollowed
+            | Told::Broke(_) => None,
+        };
+        let sure = self
+            .name
+            .is_some_and(|(name, _)| name.score >= NameHeard::ITS_NAME);
+        self.named |= sure || words.is_some_and(|words| has_name(words));
+        if self.named {
+            return Some(told);
+        }
+        match told {
+            // They may go on, and say it: that there is no word so far isn't known.
+            Told::Paused(since_us, Read::Words(_) | Read::Early(_), _) => {
+                Some(Told::Paused(since_us, Read::Failed, None))
+            }
+            Told::Read(Read::Words(_) | Read::Early(_), _) => Some(Told::Read(Read::Nothing, None)),
+            Told::Whole(Read::Words(_) | Read::Early(_), _) => {
+                Some(Told::Whole(Read::Nothing, None))
+            }
+            Told::Word
+            | Told::Grew(_)
+            | Told::InOne(..)
+            | Told::Better(..)
+            | Told::SinceName(_) => None,
+            Told::Paused(..)
+            | Told::Read(..)
+            | Told::Whole(..)
+            | Told::NoWord(_)
+            | Told::NotFollowed
+            | Told::Broke(_) => Some(told),
+        }
     }
 
     /// `message` of the microphone's sound, unless what was said before it is still to come.

@@ -169,3 +169,49 @@ fn an_ear_that_is_given_nothing_hears_what_there_is() {
         .unwrap_err();
     assert!(refused.to_string().contains("shut"), "{refused}");
 }
+
+/// People talk near a sleeping lamp, and something in it sounded a little like its name. No word of theirs is told to anybody: not at a
+/// pause, not at the end, and the line is over as one without words, by which the gate shuts the ears again. With its name in the words,
+/// or surely heard, the line is told whole.
+#[test]
+fn asleep_no_word_is_told_unless_its_name_was_in_it() {
+    for (name, voice, score, told) in [
+        ("name-none", called_beside::RADIO, 0.7, false),
+        ("name-sure", called_beside::RADIO, 0.95, true),
+        ("name-read", ITS_NAME, 0.7, true),
+    ] {
+        let (mut room, _says) = asleep(name);
+        room.voice = voice;
+        let until_us = room.pricks_up(score);
+        room.slept_through(until_us, &[(None, 900), (Some(voice), 1_100)])
+            .unwrap();
+        room.hears(900, true);
+        room.hears(300, false);
+        thread::sleep(Duration::from_millis(100));
+        room.hears(900, true);
+        room.hears(1_000, false);
+        let mut words = 0;
+        loop {
+            let line = room.line().expect("it is over");
+            words += usize::from(line.words.is_some());
+            assert!(told || !line.words_unknown || !line.r#final, "{line:?}");
+            if line.r#final {
+                assert_eq!(line.words.is_some(), told, "{name}: {line:?}");
+                break;
+            }
+        }
+        assert_eq!(words > 0, told, "{name}");
+        let mut last = None;
+        while let Some(message) = room.turns.recv(Duration::from_millis(200)).unwrap() {
+            let turn: HearingTurn = message.parse().unwrap();
+            assert!(told || turn.words != Some(true), "{name}: {turn:?}");
+            last = Some(turn);
+        }
+        let last = last.expect("a turn");
+        assert_eq!(
+            (last.state, last.words),
+            (TurnState::Ended, Some(told)),
+            "{name}"
+        );
+    }
+}
