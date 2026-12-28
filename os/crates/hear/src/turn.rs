@@ -8,9 +8,9 @@
 //! the mind says of a pause ([`Turn::judged`]) comes before all of these, also that it is asking: for as long as it says so
 //! the line waits for the answer (contract 0.377). A mind that says nothing at all holds a pause no longer than the sound
 //! does that is least sure, 1.5 s.
+use crate::speech::{Said, Speech};
 use pai_msgs::{CallPause, Finished};
 use pai_turn_end_wire::{Classifier, Submit, Token};
-use sonora_agc2::vad_wrapper::VoiceActivityDetectorWrapper;
 use std::collections::VecDeque;
 
 /// Samples in a block: 10 ms at 16 kHz.
@@ -21,9 +21,6 @@ pub const BLOCK_US: u64 = 10_000;
 pub(crate) const LEAD: usize = 30;
 /// Speech blocks that begin a line.
 const BEGINS: u32 = 6;
-/// A block scored this is speech; scored [`SURE`], surely so.
-const SPEECH: f32 = 0.35;
-const SURE: f32 = 0.80;
 
 /// Quiet blocks after which Smart Turn is asked.
 const ASKED_AT: u16 = 20;
@@ -45,27 +42,12 @@ const ASKS_FOR: u16 = (CallPause::LASTS.as_micros() as u64 / BLOCK_US) as u16;
 /// The longest line kept, in samples: two minutes. Sound that never pauses goes on as the next line.
 const LONGEST: usize = 12_000 * BLOCK;
 
-/// Whether somebody speaks in the last 300 ms, by their scores. A soft syllable or a gap between two doesn't begin the
-/// count again.
-fn speaks(scores: impl DoubleEndedIterator<Item = f32> + Clone) -> bool {
-    let speech = scores.clone().filter(|score| *score >= SPEECH).count();
-    let sure = scores.rev().take_while(|score| *score >= SURE).count();
-    speech.max(sure) as u32 >= BEGINS
-}
-
-fn detector() -> VoiceActivityDetectorWrapper {
-    VoiceActivityDetectorWrapper::new(sonora_simd::detect_backend(), 16_000)
-}
-
-fn score(vad: &mut VoiceActivityDetectorWrapper, block: &[i16; BLOCK]) -> f32 {
-    // The detector takes samples at their 16-bit size, not from -1 to 1.
-    let score = vad.analyze(&block.map(f32::from));
-    // A test's tone is no speech to the detector: there loud is.
-    if cfg!(test) {
-        f32::from(u8::from(block[0] != 0))
-    } else {
-        score
-    }
+/// Whether somebody begins to speak in the last 300 ms: each of the two has heard enough of them, not both in the same moment. A soft
+/// syllable or a gap between two doesn't begin the count again.
+fn speaks(said: impl Iterator<Item = Said> + Clone) -> bool {
+    let older = said.clone().filter(|said| said.older).count() as u32;
+    let begins = said.filter(|said| said.begins).count() as u32;
+    older.min(begins) >= BEGINS
 }
 
 /// What a block of sound changed.
@@ -140,9 +122,9 @@ struct Open {
 
 /// One microphone's turns.
 pub struct Turn {
-    vad: VoiceActivityDetectorWrapper,
+    speech: Speech,
     judge: Box<dyn Classifier>,
-    before: VecDeque<(u64, [i16; BLOCK], f32)>,
+    before: VecDeque<(u64, [i16; BLOCK], Said)>,
     open: Option<Open>,
     /// How much of the newest line's sound had come by its last speech.
     spoke: usize,
@@ -151,9 +133,9 @@ pub struct Turn {
 }
 
 impl Turn {
-    pub fn new(judge: Box<dyn Classifier>) -> Self {
+    pub fn new(judge: Box<dyn Classifier>, speech: Speech) -> Self {
         Self {
-            vad: detector(),
+            speech,
             judge,
             before: VecDeque::with_capacity(LEAD),
             open: None,
@@ -255,10 +237,10 @@ impl Turn {
     /// isn't known whose it is, it isn't known that anybody spoke: that begins no line either, but one that is open
     /// goes on by it, as whoever speaks in it may still do so.
     pub fn hear(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) -> Step {
-        let score = score(&mut self.vad, block);
+        let said = self.speech.of(block);
         let nobodys = own == Some(true) || own.is_none() && self.open.is_none();
-        let score = if nobodys { 0.0 } else { score };
-        self.scored(at_us, block, score)
+        let said = if nobodys { Said::default() } else { said };
+        self.said(at_us, block, said)
     }
 
     /// Before the block heard from `at_us` on: the lamp itself sounded until `lamp_us`, in a line that a voice goes on with
@@ -347,32 +329,32 @@ impl Turn {
     pub fn forget(&mut self) -> Option<u64> {
         self.judge.cancel();
         self.before.clear();
-        self.vad = detector();
+        self.speech.forget();
         self.open.take().map(|open| open.spoke_us)
     }
 
-    fn scored(&mut self, at_us: u64, block: &[i16; BLOCK], score: f32) -> Step {
+    fn said(&mut self, at_us: u64, block: &[i16; BLOCK], said: Said) -> Step {
         if self.open.is_some() {
-            self.goes(at_us, block, score)
+            self.goes(at_us, block, said.goes_on)
         } else {
-            self.waits(at_us, block, score)
+            self.waits(at_us, block, said)
         }
     }
 
-    fn waits(&mut self, at_us: u64, block: &[i16; BLOCK], score: f32) -> Step {
+    fn waits(&mut self, at_us: u64, block: &[i16; BLOCK], said: Said) -> Step {
         if self.before.len() == LEAD {
             self.before.pop_front();
         }
-        self.before.push_back((at_us, *block, score));
-        let scores = self.before.iter().map(|(_, _, score)| *score);
-        if !speaks(scores.clone()) {
+        self.before.push_back((at_us, *block, said));
+        let said = self.before.iter().map(|(_, _, said)| *said);
+        if !speaks(said.clone()) {
             return Step::Quiet;
         }
-        let speaks: Vec<bool> = scores.map(|score| score >= SPEECH).collect();
+        let speaks: Vec<bool> = said.map(|said| said.older).collect();
         let speech = speaks.iter().filter(|speaks| **speaks).count();
         self.utterance += 1;
         let began_us = self.before.front().map_or(at_us, |(at_us, ..)| *at_us);
-        let first = self.before.iter().find(|(_, _, score)| *score >= SPEECH);
+        let first = self.before.iter().find(|(_, _, said)| said.older);
         let first_us = first.map_or(at_us, |(at_us, ..)| *at_us);
         let sound: Vec<i16> = (self.before.drain(..))
             .flat_map(|(_, block, _)| block)
@@ -396,19 +378,19 @@ impl Turn {
         }
     }
 
-    fn goes(&mut self, at_us: u64, block: &[i16; BLOCK], score: f32) -> Step {
+    fn goes(&mut self, at_us: u64, block: &[i16; BLOCK], speaks: bool) -> Step {
         let Some(open) = self.open.as_mut() else {
             return Step::Quiet;
         };
         open.sound.extend_from_slice(block);
-        open.speaks.push(score >= SPEECH);
+        open.speaks.push(speaks);
         while let Some(outcome) = self.judge.poll() {
             if open.judged == Judged::Asked(outcome.token) {
                 open.judged = (outcome.result)
                     .map_or(Judged::Cannot, |verdict| Judged::Heard(verdict.probability));
             }
         }
-        if score >= SPEECH {
+        if speaks {
             let paused = std::mem::take(&mut open.paused);
             open.speech = open.speech.saturating_add(1);
             open.quiet = 0;
@@ -530,7 +512,7 @@ mod tests {
             let judge = Judge::default();
             judge.0.lock().unwrap().done = done;
             Self {
-                turn: Turn::new(Box::new(judge.clone())),
+                turn: Turn::new(Box::new(judge.clone()), Speech::older()),
                 judge,
                 at: 0,
             }
@@ -540,7 +522,9 @@ mod tests {
         fn hears(&mut self, blocks: usize, score: f32) -> Vec<(usize, Step)> {
             let mut steps = Vec::new();
             for block in 1..=blocks {
-                let step = self.turn.scored(self.at * BLOCK_US, &[1; BLOCK], score);
+                let step =
+                    self.turn
+                        .said(self.at * BLOCK_US, &[1; BLOCK], Said::by_all(score >= 0.35));
                 self.at += 1;
                 if !matches!(step, Step::Quiet | Step::Goes) {
                     steps.push((block, step));
@@ -558,6 +542,44 @@ mod tests {
             };
             *at
         }
+    }
+
+    /// Music is a voice to the older detector alone, and a voice that has ended rings on in the room for Silero alone. Neither by itself
+    /// begins a line or keeps it open.
+    #[test]
+    fn a_line_begins_and_goes_on_where_both_hear_somebody() {
+        let music = Said {
+            older: true,
+            ..Said::default()
+        };
+        let rings = Said {
+            begins: true,
+            ..Said::default()
+        };
+        let mut room = Heard::new(Some(1.0));
+        let mut of = |blocks: usize, said: Said| {
+            let mut steps = Vec::new();
+            for _ in 0..blocks {
+                steps.push(room.turn.said(room.at * BLOCK_US, &[1; BLOCK], said));
+                room.at += 1;
+            }
+            steps
+        };
+        let began = |steps: &[Step]| steps.iter().any(|step| matches!(step, Step::Began { .. }));
+        assert!(!began(&of(200, music)), "music");
+        assert!(!began(&of(200, Said::default())));
+        assert!(!began(&of(200, rings)), "what rings on");
+        assert!(!began(&of(200, Said::default())));
+        // Not in the same moment: Silero says so a little later.
+        let mut both = of(BEGINS as usize, music);
+        both.extend(of(BEGINS as usize, rings));
+        assert!(began(&both), "both");
+        of(50, Said::by_all(true));
+        let ended = |steps: &[Step]| steps.iter().any(|step| matches!(step, Step::Ended { .. }));
+        assert!(
+            ended(&of(200, music)),
+            "they have finished, and music goes on"
+        );
     }
 
     #[test]
