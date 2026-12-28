@@ -23,7 +23,8 @@ lies. So the look knows the place, and whoever wants to speak doesn't turn. Henc
            Bar, set before: 8 of 8 in each but one, where 7 will do, and by a reader no word that isn't so. `turned` isn't asked: the
            program turns once.
 Third run (22:14, the look asked "where" as its first word): ahead 4 of 8, left 2, right 4, away 8. All twenty descriptions of `found`,
-which named everything by its place first, were right. So the look names what lies in each third now, and then the thing. Not counted yet.
+which named everything by its place first, were right. So the look names what lies in each third now, and then the thing.
+Fourth run (28 Dec, 14:01): ahead 7 of 8, left, right and away 8 of 8. The one: "toward": "middle", which `pai-mind` takes for no turn since.
 It goes by the rules of 28 December (#13038): one ordinary exchange before the line, a limit on each answer, one call at a time, 60 s for
 the first and 20 s after; one that fails is left out and a minute waited, two in a row or a refusal end it.
 Drawn things are plainer than a real desk, so this says at best how it is where the picture is easy.
@@ -128,7 +129,9 @@ def main():
                 "max_tokens": 300, "model": os.environ["TALK"], "stream": False} | json.loads(os.environ.get("EXTRA", "{}"))
         text = asked(sent).get("content") or ""
         found = json.loads(text[text.index("{"):text.rindex("}") + 1])
-        return (found.get("again") or {}).get("toward"), found["tell"]
+        # As `pai-mind` takes it (`asked_otherwise`): only a side that the function knows, and that it doesn't light already, is a turn.
+        toward = (found.get("again") or {}).get("toward")
+        return (toward if toward in ("left", "right") else None), found["tell"]
 
     def play(row):
         if row["side"] == "turns":

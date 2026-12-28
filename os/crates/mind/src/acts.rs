@@ -1027,7 +1027,8 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
                 .and_then(|given| given.remove(SAY));
             let mut args = json!({"skill": found.skill, "args": given});
             if let Some(first) = &found.looks {
-                args[LOOKS] = json!({"first": first});
+                let takes = &found.declared["function"]["parameters"]["properties"];
+                args[LOOKS] = json!({"first": first, "takes": takes});
                 args[SAY] = say.unwrap_or_default();
             }
             if let Some(whether) = &found.asks_then {
@@ -1057,10 +1058,19 @@ pub const LOOKS: &str = "looks";
 pub(crate) fn has_a_look(call: &Call) -> bool {
     call.args[LOOKS].is_object()
 }
-/// Whether `args` ask for anything that `call`, a skill's run, wasn't given.
-pub(crate) fn runs_otherwise(call: &Call, args: &serde_json::Map<String, Value>) -> bool {
-    args.iter()
-        .any(|(name, value)| call.args["args"][name] != *value)
+/// What a look's `again` asks of `call`, the skill's run it came of: only what its function takes, and isn't given already. A book
+/// right under the light was "toward": "middle", or null, in the shape it was shown: refused, it was told as off to the side
+/// (Look-up, and 1 of 32 in the count of 28 Dec).
+pub(crate) fn asked_otherwise(
+    call: &Call,
+    mut again: serde_json::Map<String, Value>,
+) -> Option<serde_json::Map<String, Value>> {
+    let takes = &call.args[LOOKS]["takes"];
+    again.retain(|name, value| {
+        let one_of = takes[name]["enum"].as_array();
+        one_of.is_some_and(|known| known.contains(value)) && call.args["args"][name] != *value
+    });
+    (!again.is_empty()).then_some(again)
 }
 /// `call`, a skill's run, as it is made once more with `args` over its own.
 pub(crate) fn once_more(call: &Call, args: serde_json::Map<String, Value>) -> Call {

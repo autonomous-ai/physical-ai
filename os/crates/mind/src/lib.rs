@@ -4051,11 +4051,10 @@ impl Mind {
                         let again = self
                             .look_for_it((turn, line), &calls[at], &mut result, answer)
                             .await;
-                        // Taken back while it looked, the head goes nowhere for them any more. Nor does it for a look that
-                        // asks for just what runs already.
+                        // Taken back while it looked, the head goes nowhere for them any more.
                         let again = again
                             .filter(|_| !self.taken_back(turn) && !answer.out.is_closed())
-                            .filter(|again| acts::runs_otherwise(&calls[at], again));
+                            .and_then(|again| acts::asked_otherwise(&calls[at], again));
                         if let Some((again, (settings, because))) = again.zip(once_more) {
                             let id = format!("{}-again", answer.ask_id(at));
                             let call = acts::once_more(&calls[at], again);

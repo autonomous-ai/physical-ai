@@ -32382,6 +32382,12 @@ async fn a_look_that_finds_it_off_to_the_side_turns_before_a_word_is_said() {
         ),
         ("ahead", look(Value::Null), false, vec!["ahead"]),
         (
+            "ahead, by a word of its own",
+            look(json!({"toward": "middle"})),
+            false,
+            vec!["ahead"],
+        ),
+        (
             "ahead, by its word",
             look(json!({"toward": "ahead"})),
             false,
@@ -32397,7 +32403,7 @@ async fn a_look_that_finds_it_off_to_the_side_turns_before_a_word_is_said() {
             "a yes of its own",
             look(json!({"said_yes": true})),
             false,
-            vec!["ahead", "ahead"],
+            vec!["ahead"],
         ),
     ] {
         let stage = Stage {
