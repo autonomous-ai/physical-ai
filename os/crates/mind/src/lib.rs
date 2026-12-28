@@ -3155,6 +3155,10 @@ impl Mind {
                 &["yes", "no"],
             )
             .await?;
+        eprintln!(
+            "pai-mind: line {}: they count on the answer: {word}",
+            line.line
+        );
         Some(word == "yes")
     }
 
@@ -3270,24 +3274,33 @@ impl Mind {
         answer.telling.goes_on_from(talk);
         let by = tokio::time::Instant::now() + PROMISED_WITHIN;
         let mut calls = Vec::new();
-        loop {
+        let ended = loop {
             let turned = self.turned.notified();
             if self.newest.load(Ordering::SeqCst) != turn {
-                return None;
+                break Err("ended by a newer line");
             }
             let piece = tokio::select! {
                 biased;
-                () = answer.out.closed() => return None,
-                () = turned => return None,
+                () = answer.out.closed() => break Err("let go with its words"),
+                () = turned => break Err("ended by a newer line"),
                 piece = tokio::time::timeout_at(by, pieces.recv()) => piece,
             };
             match piece {
                 Ok(Some(Piece::Calls(asked))) => calls.extend(asked),
                 Ok(Some(Piece::Text(_))) => {}
-                Ok(Some(Piece::Done)) => return Some(calls),
-                _ => return None,
+                Ok(Some(Piece::Done)) => break Ok(calls),
+                Ok(_) => break Err("the model gave no answer"),
+                Err(_) => break Err("not in time"),
             }
-        }
+        };
+        // Names of functions and codes alone. Nobody else hears how it went: five times in 345 answers a promise they counted
+        // on was followed by nothing, and no record said why (28 Dec, #13038).
+        eprintln!(
+            "pai-mind: line {}: the look back: {}",
+            line.line,
+            undone::told(&ended)
+        );
+        ended.ok()
     }
 
     /// Whether a line after `turn`'s took back what was asked before it ([`repair::takes_back`]).

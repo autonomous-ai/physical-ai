@@ -60,6 +60,27 @@ pub(crate) fn shown(own: Option<&str>, called: bool) -> Vec<Value> {
     .collect()
 }
 
+/// How a look back ended, for the journal: what it called, by name, or why it has no answer.
+pub(crate) fn told(ended: &Result<Vec<Call>, &'static str>) -> String {
+    match ended {
+        Err(why) => (*why).to_owned(),
+        Ok(calls) if calls.is_empty() => "nothing left to do".to_owned(),
+        Ok(calls) => {
+            // A name is the model's own writing: one that is none of ours could be any words.
+            let name = |call: &Call| {
+                let ours = pai_msgs::is_code(&call.name);
+                if ours {
+                    call.name.clone()
+                } else {
+                    "no function".to_owned()
+                }
+            };
+            let names: Vec<String> = calls.iter().map(name).collect();
+            format!("called {}", names.join(", "))
+        }
+    }
+}
+
 /// The question whether they who said `they` count on it, having heard `lamp`, that the lamp did or does something.
 pub(crate) fn counts_on(they: &str, lamp: &str) -> Ask {
     let quoted = |words: &str| {
@@ -155,6 +176,23 @@ mod tests {
             name: name.into(),
             args,
         }
+    }
+
+    #[test]
+    fn the_journal_says_how_a_look_ended_and_no_word_of_anybody() {
+        let calls = |names: &[&str]| {
+            Ok(names
+                .iter()
+                .map(|name| call(name, json!({"text": "a secret"})))
+                .collect())
+        };
+        assert_eq!(told(&Err("not in time")), "not in time");
+        assert_eq!(told(&calls(&[])), "nothing left to do");
+        assert_eq!(
+            told(&calls(&["light", "set_reminder"])),
+            "called light, set_reminder"
+        );
+        assert_eq!(told(&calls(&["I'll tell Ana"])), "called no function");
     }
 
     #[test]
