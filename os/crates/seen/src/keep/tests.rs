@@ -954,10 +954,10 @@ fn whoever_takes_the_place_has_their_own_times_and_the_first_one_keeps_theirs() 
     }
 }
 
-/// The picture was empty in between: the first one's is theirs again all the same. A stand-up leaves nobody's aside, and it counts from the arrival.
+/// The picture was empty in between: the first one's is theirs again all the same. A stand-up leaves nobody's aside.
 #[test]
 fn what_is_set_aside_goes_with_a_stand_up() {
-    for (stood_up, drank_s_ago) in [(None, 40), (Some(40 * S), 50)] {
+    for (stood_up, drank_s_ago) in [(None, 40), (Some(40 * S), 0)] {
         let mut scene = Scene::owner_at(0);
         let mut seat = Seat::default();
         let mut last = 0;
@@ -968,6 +968,7 @@ fn what_is_set_aside_goes_with_a_stand_up() {
             (30, "f2"),
             (31, "f2"),
             (40, "f2"),
+            (41, "f2"),
             (50, "f3"),
         ] {
             if face.is_empty() {
