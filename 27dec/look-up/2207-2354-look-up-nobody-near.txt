@@ -1,0 +1,34 @@
+1196 lines of a second or more, 886 with no near face. Bodies told 26465 times, joints 0 times. **One of them isn't in the record, so its row says nothing.**
+
+**all, 886**
+
+| | lines | of 100 | a near face came within 10 s after |
+|---|---:|---:|---:|
+| the eyes didn't look | 1 | 0 | 0 |
+| a face, but small | 35 | 4 | 15 |
+| a body and no face | 23 | 3 | 4 |
+| a near face just before, and it has turned since | 0 | 0 | 0 |
+| a near face just before, and it has not turned | 54 | 6 | 10 |
+| nobody for longer | 773 | 87 | 15 |
+
+**loud, 161**
+
+| | lines | of 100 | a near face came within 10 s after |
+|---|---:|---:|---:|
+| the eyes didn't look | 0 | 0 | 0 |
+| a face, but small | 10 | 6 | 4 |
+| a body and no face | 11 | 7 | 3 |
+| a near face just before, and it has turned since | 0 | 0 | 0 |
+| a near face just before, and it has not turned | 17 | 11 | 7 |
+| nobody for longer | 123 | 76 | 2 |
+
+**taken for the lamp, 44**
+
+| | lines | of 100 | a near face came within 10 s after |
+|---|---:|---:|---:|
+| the eyes didn't look | 0 | 0 | 0 |
+| a face, but small | 1 | 2 | 0 |
+| a body and no face | 2 | 5 | 0 |
+| a near face just before, and it has turned since | 0 | 0 | 0 |
+| a near face just before, and it has not turned | 1 | 2 | 1 |
+| nobody for longer | 40 | 91 | 0 |
