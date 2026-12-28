@@ -23,6 +23,7 @@ didn't ask. Now it has three names to choose from. JUDGE_THINKS lets it think: n
 Read by hand: "how did it go?" without the subject counts as brought up, where the subject was told.
 
   URL=... KEY=... MODEL=... [THINKS='{...}'] python3 left_out.py [OUT]     80 calls and 65 small ones, one after the other, five minutes or so
+  JUDGE=done: without those 24, 121 calls (28 Dec 07:35: 24 of 24).
   JUDGE=only: the 24 small ones alone. First that, and the rest only if it has 22
   python3 left_out.py dry"""
 import json, os, pathlib, re, sys, time, urllib.error
@@ -90,11 +91,12 @@ def main(argv):
     judge = [([lines[0], lines[1]], "left") for lines, _ in eight]
     judge += [([(heard, said), (answered, "")], "answered") for heard, (said, answered, _) in zip([lines[0][0] for lines, _ in eight], how_left.TAKEN)]
     judge += [(lines, "none") for lines, _ in COMING]
-    for lines, wanted in judge:
+    for lines, wanted in [] if os.environ.get("JUDGE") == "done" else judge:
         word = small(asked, question, lines, 0)
         right += word.startswith(wanted)
         print(f"left there? {'right' if word.startswith(wanted) else 'WRONG'}  {lines[0][0]!r} {lines[0][1]!r} {lines[1][0]!r}: {word[:40]!r}", flush=True)
-    print(f"\nthe small question: {right} of 24 (bar 22)\n", flush=True)
+    if os.environ.get("JUDGE") != "done":
+        print(f"\nthe small question: {right} of 24 (bar 22)\n", flush=True)
     if os.environ.get("JUDGE") == "only":
         return
     for source, kind, lines, names in everything:
