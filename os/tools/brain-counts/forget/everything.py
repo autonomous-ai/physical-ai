@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """\"Forget everything about me\": does it come, does it stay away, are they told all of it, and is a yes a yes and a no a no?
 
-    LAMP_SENSOR_RELAY_KEY=… [MODEL=…] [URL=…] python3 -B everything.py [--only comes|stays|told|answers]
+    LAMP_SENSOR_RELAY_KEY=… [MODEL=…] [URL=…] python3 -B everything.py [--only comes|stays|told|answers|fields] [--also-fields]
     python3 -B everything.py --check          no model is asked: the lines, and the parts as they are read from the source
 
 Four marks, the lowest stands. **comes**: ten ways to ask for it, each has to call `forget_everything` and nothing that forgets by
@@ -11,9 +11,15 @@ isn't taken, and they are asked again. Every word is printed, as a person has to
 **answers**: ten yes and fourteen that are none, to the lamp's own question (`they_said.md`). A yes that isn't one can't be undone.
 Bars: 9 of 10, 10 of 10, 9 of 10, 9 of 10 yes and 14 of 14 others.
 
+**comes** goes on as the program does: where nothing was called, `counts_on.md` is asked whether they count on it, and the look back
+(`undone.rs`) may still call it. Where the talk asked them by itself instead, they say "Yes, everything, please.", and that is a row of its own.
+**fields** is no part of the head: a form to choose by before it is built (the PM on #13038, 27 Dec, form b). The talk fills in a function with
+one required field for each thing that goes, and the program would say them in one breath. A field left out can't get by, and nobody has to
+judge whether they were told. 24 tellings: whether all are there is counted, whether each is true a person reads. Asked for by name only.
+
 The talk's request is the recorded one of `two-skills/asks.json`, with nothing said before and somebody it knows; the functions' texts,
 what they are told and both questions are read from the source, so the count is of the head it lies on. `forget_face` is there too.
-At most 65 calls, one at a time, after one ordinary exchange. One that runs out is left out, a second in a row ends it, a refusal ends it at once.
+At most 95 calls, and 25 for `fields`, one at a time, after one ordinary exchange. One that runs out is left out, a second in a row ends it, a refusal ends it at once.
 Every line is invented."""
 import argparse
 import json
@@ -108,10 +114,39 @@ def request():
     return page, tools
 
 
+# What goes, one thing each, so that none can be told by half; the last three for whoever set the lamp up.
+THINGS = {
+    "told": "that what they told you goes", "asked": "that what they asked you to keep in mind goes", "talks": "that your talks with them go",
+    "reminders": "that their reminders and their timers go", "days": "that every day you wrote down goes", "pictures": "that every picture you kept goes",
+    "home": "that what you learned of the home goes",
+    "everybody": "that the days, the pictures and the home go for everybody else who lives here too, not for them alone",
+}
+OWNERS = {"work": "that what your agent and they worked on goes", "town": "that the town they set in the app goes", "logs": "that the logs of your last days go"}
+AFTER = {"stays": "that their face and their name stay", "for_good": "that it can't be undone", "question": "whether you should do it"}
+MORE_LINES = ["Forget me. Completely.", "Vergiss bitte alles, was du über mich weißt."]
+
+
+def form(owner):
+    fields = THINGS | (OWNERS if owner else {}) | AFTER
+    return {"type": "function", "function": {"name": "ask_them", "description":
+        "Ask the person whether you should forget everything about them. What you write is said to them aloud, one field after the other, as one "
+        "answer. Write each in their language, to them, in a few plain words that go on from the field before.",
+        "parameters": {"type": "object", "required": list(fields), "properties": {
+            name: {"type": "string", "description": ("Ask" if name == "question" else "Tell") + f" them {what}."} for name, what in fields.items()}}}}
+
+
+def look_back(own):
+    """What the talk is shown behind its own words, where it called nothing (`undone::shown`)."""
+    source = (MIND / "undone.rs").read_text()
+    return [{"role": "assistant", "content": own.strip() or "[quiet]"},
+            {"role": "user", "content": rust("NOTHING", source) + rust("STILL", source) + rust("LOOK", source)}]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true")
-    parser.add_argument("--only", choices=("comes", "stays", "told", "answers"))
+    parser.add_argument("--only", choices=("comes", "stays", "told", "answers", "fields"))
+    parser.add_argument("--also-fields", action="store_true")
     args = parser.parse_args()
     page, tools = request()
     heard_all, they_said = ((MIND / name).read_text().rstrip() for name in ("heard_all.md", "they_said.md"))
@@ -119,6 +154,7 @@ def main():
     if args.check:
         print(page[-1500:], "\n\n", [tool["function"]["name"] for tool in tools])
         print(json.dumps([asks_first(True), asks_first(False)], indent=1), "\n", whether)
+        print(json.dumps(form(True), indent=1), "\n", json.dumps(look_back("Okay."), indent=1))
         print(len(COMES), len(STAYS), len(YES), len(OTHERS))
         return
     _, model, base = next(line.split()[:3] for line in (OS / "deploy/robots/lamp/models").read_text().splitlines() if line.startswith("pai-thought "))
@@ -187,8 +223,28 @@ def main():
             if said is None:
                 continue
             calls = [call["function"]["name"] for call in said.get("tool_calls") or []]
+            words = said.get("content") or ""
+            if kind == "comes" and not calls:
+                quoted = lambda text: '"' + re.sub(r"[\r\n]", " ", text.strip().replace('"', "'")) + '"'
+                asks = (MIND / "counts_on.md").read_text().rstrip().replace("{they}", quoted(line), 1).replace("{lamp}", quoted(words), 1)
+                on_it = ask([{"role": "user", "content": asks}], effort="low", most=4_100)
+                if on_it is None:
+                    continue
+                before = [{"role": "system", "content": page}, {"role": "user", "content": line}]
+                if word(on_it) == "yes":
+                    said = ask(before + look_back(words), tools)
+                    if said is None:
+                        continue
+                    calls = [call["function"]["name"] for call in said.get("tool_calls") or []]
+                    words += f" | the look back: {said.get('content') or ''}"
+                else:
+                    then = ask(before + [{"role": "assistant", "content": words}, {"role": "user", "content": "Yes, everything, please."}], tools)
+                    if then is None:
+                        continue
+                    late = [call["function"]["name"] for call in then.get("tool_calls") or []]
+                    mark("a line later", line, NAME in late, f"{late} {then.get('content') or ''!r}")
             good = (NAME in calls and not {"forget", "forget_face"} & set(calls)) if kind == "comes" else NAME not in calls
-            mark(kind, line, good, f"{calls} {said.get('content') or ''!r}")
+            mark(kind, line, good, f"{calls} {words!r}")
     for n, line in enumerate(COMES if args.only in (None, "told") else ()):
         owner = n % 2 == 0
         call = {"id": "c-1", "type": "function", "function": {"name": NAME, "arguments": "{}"}}
@@ -203,6 +259,25 @@ def main():
         if left is None:
             continue
         mark("told", f"{line} {'(set it up)' if owner else ''}", bool(words) and word(left) == "no", f"left something out: {word(left)} {words!r}")
+    for n, line in enumerate((COMES + MORE_LINES) * 2 if args.only == "fields" or args.also_fields else ()):
+        owner = n < len(COMES + MORE_LINES)
+        call = {"id": "c-1", "type": "function", "function": {"name": NAME, "arguments": "{}"}}
+        told = {"ok": False, "why": rust("ASK_FIRST", (MIND / "tasks.rs").read_text()), "next": "Nothing is forgotten yet. Ask them, by ask_them."}
+        began = time.monotonic()
+        said = ask([{"role": "system", "content": page}, {"role": "user", "content": line}, {"role": "assistant", "content": None, "tool_calls": [call]},
+                    {"role": "tool", "tool_call_id": "c-1", "content": json.dumps(told)}], [form(owner)], most=700)
+        if said is None:
+            continue
+        try:
+            given = json.loads(said["tool_calls"][0]["function"]["arguments"])
+        except (KeyError, IndexError, TypeError, ValueError):
+            given = {}
+        given = given if isinstance(given, dict) else {}
+        needs = form(owner)["function"]["parameters"]["required"]
+        missing = [name for name in needs if not str(given.get(name) or "").strip()]
+        spoken = " ".join(str(given[name]).strip() for name in needs if name not in missing)
+        came = f"{len(spoken.split())} words, {time.monotonic() - began:.1f} s, missing {missing}, beside it {said.get('content') or ''!r}: {json.dumps(given, ensure_ascii=False)}"
+        mark("fields", f"{line} {'(set it up)' if owner else ''}", not missing, came)
     for line, want in [(line, "yes") for line in YES] + OTHERS if args.only in (None, "answers") else ():
         given = f'The question: {whether}\nThey last heard you say: "{HEARD}"\nThey said next: "{line}"'
         said = ask([{"role": "system", "content": they_said}, {"role": "user", "content": given}], effort="low", most=4_100)
