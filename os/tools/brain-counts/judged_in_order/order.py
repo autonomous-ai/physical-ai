@@ -41,6 +41,8 @@ def read(told):
         elif topic == "call/verdict" and body.get("settled") and body.get("line") in lines:
             line = lines[body["line"]]
             line["settled"] = line["settled"] or at
+            # A play of the virtual lamp tells no `words`; whoever judged it had some.
+            line["words"] = True
         elif topic == "speaker/played" and body.get("to", 0) > body.get("from", 0):
             heard.append((at, body["of"]))
     return lines, heard
