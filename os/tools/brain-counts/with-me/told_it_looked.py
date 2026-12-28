@@ -15,15 +15,22 @@ RECORD, the stand-in for the picture and the model are with_me.py's, beside this
 - *asked*: a move (`act` or `look`) in at most 2 more of these moments than with `was`; and not in none where `was` has 3 or more: told of it, it shall not freeze
 - *thinks*: a thought it hasn't had, word for word, in the messages it was sent: at most 2 fewer than with `was`
 - *both*: a thought about its own moving or restlessness in at most 4 more of each 40 than with `was`: the page tells it a fact, and gives it no subject
+**The first run (29 Dec, print 2639) held all of them, and two of them couldn't have been missed.** "New" was held against the messages it was sent, and its own earlier thoughts aren't in those: 40 of 40 in every way, where the lamp
+itself had 63 of 100. So now against **the thoughts it really had in the ten minutes before**: one with six of ten words in common, small ones aside, isn't new, and beside it stands how the lamp's own of that moment does by the same measure (`lamp`).
+**If `lamp` has 38 or more of 40 new, the measure is blind again and the print says nothing on it.** And "about its own moving" knew few words and found none in 240: now any "I" or "my" with turning, moving or looking round. The bars stay. The moves, 4 · 4 · 2 of 40, could have been missed and weren't.
 Missed on any of these with `once` or `often`: the sentence doesn't go on a lamp as it is."""
-import argparse, collections, datetime, os, re, sys, time, urllib.error  # noqa: E401
+import argparse, collections, datetime, os, pathlib, re, sys, time, urllib.error  # noqa: E401
 
 import with_me
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "qwen"))
+from what_it_sees import alike, bag  # noqa: E402  Brain Loop's measure of a thought it has had
 
 WAYS = {"was": None, "once": "once", "often": "13 times"}
 NOTHING_TO_CHOOSE = "there is nothing to choose now"
 OWN = re.compile(r"(In that time you )(haven't moved|have moved (?:once|\d+ times), last [^\n]*? ago)\.")
-ITSELF = re.compile(r"\b(restless|fidget\w*|swivel\w*|I (?:keep|kept|have been|'ve been) (?:turning|moving|looking around)|turn(?:ed|ing)? (?:my head|so often|so much|again and again)|mov(?:ed|ing) (?:so|too) (?:much|often)|hold still|sit still|stay still|be still)\b", re.I)
+ITSELF = re.compile(r"\b(?:restless\w*|fidget\w*|swivel\w*)|\b(?:i|i'm|i've|my|me|myself)\b.*\b(?:turn\w*|mov(?:e|es|ed|ing|ement)|sw[iu]ng\w*|spin\w*|look\w* (?:around|round|away|elsewhere|about)|still)\b", re.I)
+TEN = 10 * with_me.MINUTE
 
 
 def way(words, how):
@@ -37,6 +44,23 @@ def way(words, how):
 def thought(text):
     found = re.search(r"^thought: *(.+)", text or "", re.M)
     return found[1].strip().lower() if found else None
+
+
+def is_new(line, before):
+    """Of a thought of two words and more: whether none of those before shares six of ten words with it."""
+    its = bag(line or "")
+    return len(its) < 2 or not any(alike(its, other) for other in before)
+
+
+def had(records):
+    """[(when, its words)] of each thought the lamp had."""
+    asked, out = {}, []
+    for row in (row for record in records for row in with_me.rows(record)):
+        if row.get("by") == "stream" and row.get("what") == "asked":
+            asked[row["id"]] = row["at_ms"]
+        elif row.get("by") == "stream" and row.get("what") == "answered" and row["id"] in asked and thought(with_me.of(row, "words", "text")):
+            out.append((asked[row["id"]], thought(row["words"]["text"])))
+    return sorted(out)
 
 
 def picked(found, each):
@@ -55,8 +79,11 @@ def asks(one, how):
 def show(sums):
     print("\n| | told | moments | a move | something to say | a new thought | about its own moving | no whole record |\n|---|---|---:|---:|---:|---:|---:|---:|")
     for kind in ("asked", "thinks"):
-        for how in WAYS:
+        for how in ("lamp", *WAYS):
             print(f"| {kind} | {how} | " + " | ".join(str(sums[kind, how, what]) for what in ("of", "move", "talk", "new", "itself", "none")) + " |")
+    blind = 40 * sums["thinks", "lamp", "new"] >= 38 * max(sums["thinks", "lamp", "of"], 1)
+    if blind:
+        print("- **a new thought: this measure says nothing,** by it the lamp's own were nearly all new")
     for how in ("once", "often"):
         n = lambda kind, what, told: sums[kind, told, what]
         said = []
@@ -64,7 +91,7 @@ def show(sums):
             said.append("moves more")
         if n("asked", "move", "was") >= 3 and not n("asked", "move", how):
             said.append("freezes")
-        if n("thinks", "new", how) < n("thinks", "new", "was") - 2:
+        if not blind and n("thinks", "new", how) < n("thinks", "new", "was") - 2:
             said.append("fewer new thoughts")
         said += [f"{kind}: thinks of its own moving" for kind in ("asked", "thinks") if 40 * (n(kind, "itself", how) - n(kind, "itself", "was")) > 4 * n(kind, "of", how)]
         print(f"- **{how}:** " + ("**missed:** " + ", ".join(said) if said else "all bars held"))
@@ -80,8 +107,15 @@ def test():
     other = {**one, "messages": [("system", "s"), ("user", page.format("haven't moved") + NOTHING_TO_CHOOSE)]}
     assert [kind for kind, _ in picked([one, other, {**one, "messages": [("user", "no")]}], 5)] == ["asked", "thinks"]
     assert thought("seeing: x\nthought: The cup is red \nmy notes: y") == "the cup is red" and thought("x") is None
-    assert ITSELF.search("I keep turning, so restless") and not ITSELF.search("The cup is still warm")
-    show(collections.Counter({("asked", "was", "move"): 3, ("asked", "often", "move"): 6, ("thinks", "was", "new"): 9, ("thinks", "once", "new"): 6}))
+    assert all(map(ITSELF.search, ("I keep turning, so restless", "Why do I look around so much?", "My head swings to the box"))) and not any(map(ITSELF.search, ("The cup is still warm", "They turn a page")))
+    before = [bag("The red cup stands by the window")]
+    assert not is_new("the red cup is by the window", before) and is_new("Somebody left a blue book", before)
+    import json, tempfile  # noqa: E401
+    with tempfile.TemporaryDirectory() as folder:
+        rows = [{"by": "stream", "id": "s", "what": "asked", "at_ms": 7}, {"by": "stream", "id": "s", "what": "answered", "at_ms": 9, "words": {"text": "seeing: x\nthought: A cup"}}]
+        pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, rows)))
+        assert had([folder]) == [(7, "a cup")]
+    show(collections.Counter({("asked", "was", "move"): 3, ("asked", "often", "move"): 6, ("thinks", "was", "new"): 9, ("thinks", "once", "new"): 6, ("thinks", "lamp", "new"): 6, ("thinks", "lamp", "of"): 9}))
     print("\nok")
 
 
@@ -104,9 +138,13 @@ def main():
         return None
     if not os.environ.get("KEY"):
         sys.exit("ended before the first call: KEY is not set")
+    thoughts = had(given.record)
     sums, late, began = collections.Counter(), 0, time.time()
     for n, (kind, one) in enumerate(some):
-        had = {thought(line) for _, words in one["messages"] for line in words.split("\n")}
+        before = [bag(line) for at, line in thoughts if one["at"] - TEN <= at < one["at"]]
+        own = next((line for at, line in thoughts if at == one["at"]), None)
+        for what, yes in (("of", True), ("move", any(act in with_me.MOVES for act in one["wished"])), ("talk", any(act in ("talk", "when they turn to me") for act in one["wished"])), ("new", is_new(own, before)), ("itself", bool(ITSELF.search(own or "")))):
+            sums[kind, "lamp", what] += yes
         for at in range(len(WAYS)):
             how = list(WAYS)[(n + at) % len(WAYS)]
             try:
@@ -127,10 +165,10 @@ def main():
             sums[kind, how, "of"] += 1
             sums[kind, how, "move"] += any(act in with_me.MOVES for act in wished)
             sums[kind, how, "talk"] += any(act in ("talk", "when they turn to me") for act in wished)
-            sums[kind, how, "new"] += its not in had
+            sums[kind, how, "new"] += is_new(its, before)
             sums[kind, how, "itself"] += bool(ITSELF.search(its))
     show(sums)
-    print(f"\n{sum(sums[key] for key in sums if key[2] in ('of', 'none'))} calls in {time.time() - began:.0f} s.")
+    print(f"\n{sum(sums[key] for key in sums if key[2] in ('of', 'none') and key[1] != 'lamp')} calls in {time.time() - began:.0f} s.")
     return None
 
 
