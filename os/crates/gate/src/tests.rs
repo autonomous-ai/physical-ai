@@ -1402,6 +1402,14 @@ fn it_may_answer_whoever_speaks_to_it_after_a_touch() {
             assert_eq!(gate.may_say(12 * S).unwrap(), slept, "{ends}");
         }
     }
+    // The slide's reading goes in the middle of a line.
+    let mut deaf = touched_asleep();
+    deaf.turn(&turn("l-1", "speaking", None), 11 * S);
+    deaf.controls(&pressed(1, true), 11 * S);
+    assert_eq!(may(&mut deaf, 11 * S), MaySay::All);
+    let gone = 11 * S + CONTROLS_GONE_US;
+    assert!(!deaf.senses(gone).open);
+    assert_eq!(may(&mut deaf, gone), MaySay::Set, "nobody is heard");
     let mut both = touched_asleep();
     both.muted(Mute::PutToSleepAndMuted);
     both.turn(&turn("l-1", "speaking", None), 11 * S);

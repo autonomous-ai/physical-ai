@@ -483,8 +483,11 @@ impl Gate {
         // Somebody is speaking to it after a touch in its sleep: it may answer them, however soon its answer is there. Waiting
         // for the word that this wakes it, an answer that is quicker than that was passed over for good (Sounds, Pipeline: one
         // in twelve is there within 150 ms of the settled word, the first after 2). A cough takes it back, and the sleep is as
-        // old as it was, so that nothing that rings meanwhile ends by it.
-        if self.mute == Some(Mute::PutToSleep) && wanted == MaySay::Set && self.spoken_to_asleep() {
+        // old as it was, so that nothing that rings meanwhile ends by it. With its ears shut by a fault it answers nobody.
+        if self.mute == Some(Mute::PutToSleep)
+            && self.spoken_to_asleep()
+            && self.senses(now_us).open
+        {
             return Some(GateMaySay::of(MaySay::All));
         }
         let deaf = wanted == MaySay::All && !self.senses(now_us).open;
