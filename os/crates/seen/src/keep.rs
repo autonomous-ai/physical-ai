@@ -252,6 +252,8 @@ pub struct Away {
     carries: bool,
     /// This step's journal detail: a carry, or why another face wiped it.
     detail: Option<String>,
+    /// Kept since a new face took the place without the picture ever being empty, until the world says whose it is.
+    in_place: bool,
 }
 
 impl Away {
@@ -305,6 +307,7 @@ impl Away {
             {
                 return Step::Kept;
             }
+            let in_place = std::mem::take(&mut self.in_place);
             if let Some(since) = self.since_us.take() {
                 if again == Again::Yes {
                     let theirs = self.whose.as_deref().and_then(|whose| seen.theirs(whose));
@@ -322,7 +325,10 @@ impl Away {
                 }
                 if again != Again::ByIdAlone {
                     self.detail = Some("by the world it is somebody else".to_owned());
-                    return Step::Wiped(Why::OtherFace);
+                    return Step::Wiped(match in_place {
+                        true => Why::HandedOn,
+                        false => Why::OtherFace,
+                    });
                 }
                 if !self.carries {
                     return Step::Wiped(Why::OtherFace);
@@ -347,8 +353,14 @@ impl Away {
                 return Step::Wiped(Why::OtherFace);
             }
             let number = face.and_then(|face| seen.number(&face.id));
+            let another = face.is_some_and(|face| id.is_some_and(|id| id != face.id));
+            // The picture is a moment ahead of the world: whose the new face is, it says with its next word (Rooms 16 on #13080, 29 Dec).
+            if another && again == Again::NotYet {
+                (self.since_us, self.in_place) = (Some(now_us), true);
+                return Step::Began;
+            }
             let handed_on = self.carries
-                && face.is_some_and(|face| id.is_some_and(|id| id != face.id))
+                && another
                 && (number.zip(self.whose.as_deref())).is_some_and(|(new, old)| new != old);
             if face.is_some() {
                 self.belongs_to(face, seen);
@@ -620,6 +632,12 @@ impl Seat {
             {
                 self.aside.push((whose, self.open_us, sitting));
             }
+        }
+        // Known again only a moment after they sat down: what was set aside for them is theirs, and not what began meanwhile.
+        if let Some(at) =
+            (self.aside.iter()).position(|(whose, ..)| Some(whose.as_str()) == self.whose())
+        {
+            self.sitting = Some(self.aside.swap_remove(at).2);
         }
         if now.desk.is_ok() && self.sitting.is_none() {
             let there = (now.seen.track.as_ref()).and_then(|face| now.seen.number(&face.id));

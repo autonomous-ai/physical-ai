@@ -923,7 +923,10 @@ up to 120 s (`keep.rs`, `KEEP_US`):
   begin their own, from then on. The first one's timers are set aside in
   memory, unsaid (`keep::Seat`), and are theirs again if they are alone there
   within the 120 s; a stand-up or a forget clears all of them. Posture's window
-  isn't set aside: it begins anew.
+  isn't set aside: it begins anew. The picture is a moment ahead of the
+  world: until it says whose a new face is, all is kept and unsaid here too,
+  and whoever is known again only after they sat down has what was set aside
+  for them, not what began meanwhile.
   Whoever sits there may be as far off as they like, also while the world
   still gives their face another number, and with no sitting under
   way anybody in view begins one. Only

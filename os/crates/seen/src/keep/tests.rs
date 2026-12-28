@@ -992,3 +992,56 @@ fn what_is_set_aside_goes_with_a_stand_up() {
         assert_eq!(last, drank_s_ago, "{stood_up:?}");
     }
 }
+
+/// The picture is ahead of the world by a second or more. `a` drank at 10 s; at 20 s `b` is there alone, and the world still names `a`; at 40 s `a` is back
+/// under a new face, whose number comes late, or is that face's own at first. Each has their own all the same, and nothing is said until it's known
+/// whose it is (Rooms 16 on #13080, 29 Dec).
+#[test]
+fn a_number_that_comes_late_gives_nobody_anothers_times() {
+    for late in [0, 1, 3] {
+        for itself_first in [false, true] {
+            let mut scene = Scene::owner_at(0);
+            let mut seat = Seat::default();
+            let mut drank = [0; 60];
+            for at in 1..60 {
+                let (face, whose) = match at {
+                    1..20 => ("f1", Some("a")),
+                    20..40 => ("f2", (at >= 20 + late).then_some("b")),
+                    _ => (
+                        "f3",
+                        match at >= 40 + late {
+                            true => Some("a"),
+                            false => itself_first.then_some("f3"),
+                        },
+                    ),
+                };
+                scene.faces(&[(face, 0.4)], at * S);
+                scene.people(
+                    &[(
+                        if whose.is_some() { face } else { "gone" },
+                        whose.unwrap_or("a"),
+                        true,
+                    )],
+                    at * S,
+                );
+                let plan = seat_step(&mut scene, &mut seat, at * S, None, &[]);
+                assert!(whose.is_some() || plan.sitting.holds(), "{at}: {plan:?}");
+                if at == 10 {
+                    let drank = pai_msgs::DoingSeen {
+                        what: pai_msgs::Doing::Drinking,
+                        confidence: 0.9,
+                    };
+                    seat.sitting_mut().unwrap().saw(&[drank], at * S);
+                }
+                drank[at as usize] = timers(&seat, at * S).1;
+            }
+            let case = format!("{late} s late, itself first {itself_first}");
+            assert!(
+                drank[25] <= 5,
+                "b has nothing of a's, {case}: {}",
+                drank[25]
+            );
+            assert_eq!(drank[50], 40, "a has their own again, {case}");
+        }
+    }
+}
