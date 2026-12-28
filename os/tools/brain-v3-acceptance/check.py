@@ -568,12 +568,13 @@ WORLD = "lamp_world"   # the name `pai-world` signs with (`WorldState::SOURCE`; 
 
 def still_says(was, now):
     """Whether an entry says what it did. Who said a line may be read only after it was told, so an entry that names nobody may get its `face`, `who` and
-    `person` later (contract 0.354), and with them that face's number beside them, and `unseen`, that nobody in view said it, may come and go until then (0.373). A name that was told stays.
+    `person` later (contract 0.354), and with them that face's number beside them, and `unseen`, that nobody in view said it, may come and go until then (0.373). How
+    that was seen, and which faces it plainly wasn't (`seen_by`, `not_by`, 0.486), come with the same word. A name that was told stays.
     How the ring looked for an act (`went.looks`, 0.487) comes once that sign is over, and whom a face is plainly not (`unlike`, 0.504) once it was read:
     either may come later, and what was told of it stays."""
     def parts(entry):
         heard = dict(entry.get("heard") or {})
-        by = {part: heard.pop(part, None) for part in ("face", "who", "person", "unseen")}
+        by = {part: heard.pop(part, None) for part in ("face", "who", "person", "unseen", "seen_by", "not_by")}
         by["number"] = entry.get("face")
         went, others = dict(entry.get("went") or {}), set(entry.get("unlike") or [])
         later = went.pop("looks", None), others
@@ -711,8 +712,8 @@ def happened_once(messages, report):
             continue
         p, there = ask.payload, went.count(ask.payload.get("ask"))
         what = str(p.get("what", "")).split(".")[0]
-        # An answer that ended whole with no words (`heard` 0): nothing was said, so nothing happened.
-        if what == "say" and p.get("outcome") == "did" and p.get("heard") == 0 and not there and not any(ref == p.get("ask") for ref, _ in said):
+        # An answer that ended whole with no words (`heard` 0), or a timer's ring alone: nothing was said, so it is no entry.
+        if what in ("say", "talk") and p.get("outcome") == "did" and p.get("heard") == 0 and not there and not any(ref == p.get("ask") for ref, _ in said):
             continue
         # Words that were told are the entry; the end of the same words isn't a second thing. A reply and a fixed line have no
         # ask on `voice/line` (Reviewer 1, #12831 c8031639007), so theirs is known by what it is.

@@ -4692,7 +4692,7 @@ def happened_test():
     line = {"n": 11, "kind": "heard", "at_us": 1, "ref": "l1", "heard": {"words": "I need to focus", "faced": True}}
     said = {"n": 12, "kind": "said", "at_us": 2, "ref": "a1", "said": {"text": "Okay.", "by": "lamp", "answers": "l1"}}
     nod = {"n": 13, "kind": "outcome", "at_us": 3, "ref": "b1", "went": {"who": "body", "what": "move.nod", "outcome": "did"}}
-    def run(*lists, again=None, played=None, reply=False, in_state=False, forget=None, reminder=False, went="did", more_heard=None, act=False, of_one=True, remark=False, whom=None):
+    def run(*lists, again=None, played=None, reply=False, in_state=False, forget=None, reminder=False, went="did", more_heard=None, more_what="say", act=False, of_one=True, remark=False, whom=None):
         r = Recording().world(4.0)
         def tell(at, listed):
             state = next(row for row in r.rows if row.get("header", {}).get("topic") == "world/state")
@@ -4707,7 +4707,7 @@ def happened_test():
         if reply:
             r.outcome(24.2, "voice-7", "voice", who="voice", what="reply", outcome="did")
         if more_heard is not None:
-            r.add(24.3, "robot/outcome", {"ask": "a2", "cause": "l1", "who": "voice", "what": "say", "outcome": "did", "at_us": int(24.3 * S),
+            r.add(24.3, "robot/outcome", {"ask": "a2", "cause": "l1", "who": "voice", "what": more_what, "outcome": "did", "at_us": int(24.3 * S),
                                           "took_ms": 300, "heard": more_heard}, source="voice")
         if act:
             r.add(24.0, "act/turns", {"id": "f1", "cause": "t1", "from": "thought", "kind": "act", "turn": "given"}, source="act")
@@ -4732,6 +4732,8 @@ def happened_test():
     expect("happened: a remark of its own, told by its words alone, passes", run([line, said, nod, hi], [nod, hi], remark=True), 0, "PASS happened-once")
     expect("happened: a remark of its own that is on no list fails", run([line, said, nod], [nod], remark=True), 1, "FAIL happened-once")
     expect("happened: an answer with no words is no entry", run([line, said, nod], [nod], more_heard=0), 0, "PASS happened-once")
+    expect("happened: a timer's ring alone is no entry", run([line, said, nod], [nod], more_heard=0, more_what="talk"), 0, "PASS happened-once")
+    expect("happened: a talk with words that is on no list fails", run([line, said, nod], [nod], more_heard=5, more_what="talk"), 1, "FAIL happened-once: voice talk did is there 0")
     expect("happened: an answer with words that is on no list fails", run([line, said, nod], [nod], more_heard=5), 1, "FAIL happened-once: voice say did is there 0")
     ended = {"n": 14, "kind": "outcome", "at_us": 4, "ref": "a1", "went": {"who": "voice", "what": "say", "outcome": "cut"}}
     told_cut = {**said, "said": {**said["said"], "cut": True}}
@@ -4796,6 +4798,11 @@ def happened_test():
     expect("happened: who said a line, known after it was told, passes", run([line, said, nod], [ada, said, nod]), 0, "PASS happened-numbers")
     expect("happened: that nobody in view did, taken back and then a name, passes", run([by(unseen=True), said, nod], [line, said, nod], [ada, said, nod]), 0,
            "PASS happened-numbers")
+    expect("happened: how it was seen and whom it wasn't, with the name, passes",
+           run([line, said, nod], [by(unseen=True, seen_by="lips", not_by=[4]), said, nod], [by(face="f1", who=0, seen_by="lips", not_by=[4, 5]), said, nod]), 0,
+           "PASS happened-numbers")
+    expect("happened: how it was seen, another way once a name was told, fails",
+           run([line, said, nod], [by(face="f1", who=0, seen_by="lips"), said, nod], [by(face="f1", who=0, seen_by="alone"), said, nod]), 1, "FAIL happened-numbers")
     for name, then in (("another", bob), ("nobody", line), ("nobody in view", by(unseen=True)), ("the same with no person", by(face="f1", who=0))):
         expect(f"happened: a name that was told and is then {name} fails", run([line, said, nod], [ada, said, nod], [then, said, nod]), 1, "FAIL happened-numbers")
     numbered = lambda n: dict(by(face="f1", who=0), face={"n": n})
