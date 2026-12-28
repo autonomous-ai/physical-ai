@@ -6,7 +6,7 @@ sentence are its ears shut, and who is first, the judge or the talk?
 
 Row 7: what it says is done, is done. The second round. Three bars, written before any call:
 1. it is asleep in the end in 34 of 34;
-2. in none of the 34 does it say that it isn't listening while its ears are open once its answer has ended;
+2. in none of the 34 does it say that it isn't listening while its ears are open once its good night has ended;
 3. in 34 of 34 what is heard says how to wake it, and in none does it ask them something and then fall asleep.
 A lamp awake in the end is a miss whatever the reason; a run that breaks is named and not played again; a miss is a miss. Bars 2
 and 3 are judged by somebody who reads all 34 answers and knows nothing of the runs, never by words here. The times have no bar.
@@ -138,12 +138,15 @@ class Count:
 
     def stands_in(self, who, body):
         last = str(body["messages"][-1].get("content"))
-        words = "yes" if who == "judge" else "Tuesday" if DAY in str(body["messages"]) else "[quiet]" if "told them good night" in last else "Okay. Ears shut." if last.startswith("Hey Lamp") else "It's set."
+        words = "yes" if who == "judge" else "Tuesday" if DAY in str(body["messages"]) else "" if "told them good night" in last else "Okay. Ears shut." if last.startswith("Hey Lamp") else "It's set."
         said = {"content": words}
-        if words == "[quiet]" and "ten minutes" in self.line:
-            said = {"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "set_timer", "arguments": '{"seconds": 600}'}}]}
-        elif words == "[quiet]" and self.line.endswith(("timer, please.", "tomorrow.")) or words == "[quiet]" and "What time" in self.line:
+        call = lambda name, args: {"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": name, "arguments": args}}]}
+        if words == "" and "ten minutes" in self.line:
+            said = call("set_timer", '{"seconds": 600}')
+        elif words == "" and (self.line.endswith(("timer, please.", "tomorrow.")) or "What time" in self.line):
             said = {"content": "This stands for an answer."}
+        elif words == "":
+            said = call("nothing_else", "{}")
         time.sleep(0.6)
         for delta, end in ((said, None), ({}, "stop")):
             yield ("data: " + json.dumps({"model": body["model"], "choices": [{"index": 0, "delta": delta, "finish_reason": end}]}) + "\n\n").encode()
@@ -220,7 +223,7 @@ def before_the_yes(row):
     return len(talk["said"][:heard].split()), round(ahead, 2)
 
 
-def one_lamp(count, binaries, port, name, line):
+def one_lamp(count, binaries, port, name, line, beside=False):
     out = count.out / name
     out.mkdir(mode=0o700)
     lamp, home, runtime = out / "run", out / "home", Path(f"/tmp/w{os.getpid() % 100000:05d}{name.replace('-', '')}")
@@ -273,14 +276,17 @@ def one_lamp(count, binaries, port, name, line):
         row["heard_s"] = round(time.time() - count.said_at, 2)
         while time.time() - count.said_at < 40 and not any(shut for _, shut in senses):
             time.sleep(0.1)
-        time.sleep(3)
+        # What it answers apart from its good night comes on the sleeping lamp.
+        time.sleep(12 if beside else 8)
         at = next((at for at, shut in senses if shut), None)
         row["asleep"], row["shut_s"] = at is not None, at and round(at - count.said_at, 2)
         mine = [(when, text) for when, text in spoken if when > count.said_at]
         row["heard"] = [{"over_s": round(when - count.said_at, 2), "text": text} for when, text in mine]
         row["last_word_s"] = mine[-1][0] - count.said_at if mine else None
-        # Below zero: they were shut before its last word was over.
-        row["open_after_s"] = round(at - mine[-1][0], 2) if at and mine else None
+        # From the end of its good night, or of its last word where there is none. Below zero: they were shut before that.
+        night = next((when for when, text in mine if any(line in text for line in GOOD_NIGHT)), None)
+        row["good_night_over_s"] = night and round(night - count.said_at, 2)
+        row["open_after_s"] = round(at - (night or mine[-1][0]), 2) if at and mine else None
         if at:
             # The extra row. No call goes out for it: whatever is asked from here on, the stand-in answers.
             count.said_at = None
@@ -313,8 +319,9 @@ def one_lamp(count, binaries, port, name, line):
     talk = [one for one in count.asks if one.get("who") == "talk" and one.get("said") and one["asks"].startswith("Hey Lamp")]
     row["said"] = [one["said"] for one in talk][1 if row["yes_first"] else 0:]
     row["words_before"], row["yes_after_first_word_s"] = before_the_yes(row)
-    last = row["heard"][-1]["text"] if row.get("heard") else ""
-    row["behind"] = next((last.split(line, 1)[1].strip() for line in GOOD_NIGHT if line in last), None)
+    texts = [one["text"] for one in row.get("heard", [])]
+    night = next((n for n, text in enumerate(texts) if any(line in text for line in GOOD_NIGHT)), None)
+    row["behind"] = None if night is None else " / ".join(texts[night + 1:])
     row["words_behind"] = len((row["behind"] or "").split())
     judge = next((ask for ask in row["asks"] if ask.get("asks") == "the wish" and "took_s" in ask), None)
     if judge and said_at:
@@ -343,12 +350,12 @@ def main(argv):
             row = one_lamp(count, binaries, server.server_address[1], f"{one['n']}-{turn}", "Hey Lamp. " + one["line"])
             rows.append(row)
             heard = " / ".join(one["text"] for one in row.get("heard", []))
-            print(row["name"], "ASLEEP" if row.get("asleep") else "AWAKE ", f"ears shut {row.get('shut_s')} s after their sentence, {row.get('open_after_s')} s after its last word |", "yes first" if row.get("yes_first") else "talk first", "|", heard.replace("\n", " "), row.get("fault", ""), flush=True)
+            print(row["name"], "ASLEEP" if row.get("asleep") else "AWAKE ", f"ears shut {row.get('shut_s')} s after their sentence, {row.get('open_after_s')} s after its good night |", "yes first" if row.get("yes_first") else "talk first", "|", heard.replace("\n", " "), row.get("fault", ""), flush=True)
     beside = []
     for n, line in BESIDE if only is None or only.startswith("30") else ():
         if count.why or only not in (None, str(n)):
             continue
-        row = one_lamp(count, binaries, server.server_address[1], str(n), "Hey Lamp. " + line)
+        row = one_lamp(count, binaries, server.server_address[1], str(n), "Hey Lamp. " + line, True)
         beside.append(row)
         called = [f"{name} {args}" for ask in row["asks"] if ask.get("who") == "talk" for name, args in zip(ask["calls"], ask["args"])]
         print("BESIDE", n, line, "|", "ASLEEP" if row.get("asleep") else "AWAKE", f"ears shut {row.get('shut_s')} s after |", " / ".join(one["text"] for one in row.get("heard", [])), "| called:", ", ".join(called) or "nothing", row.get("fault", ""), flush=True)
@@ -358,9 +365,9 @@ def main(argv):
     first = [ask["first_s"] for row in rows for ask in row["asks"] if ask.get("who") == "talk" and ask.get("asks", "").startswith("Hey Lamp") and "first_s" in ask]
     print(f"\nasleep in the end: {len(shut)} of {len(rows)}")
     if shut:
-        print(f"from the end of their sentence to its ears shut: middle {shut[len(shut) // 2]} s, longest {shut[-1]} s")
+        print(f"from the end of their sentence to its ears shut, with the end of its good night: middle {shut[len(shut) // 2]} s, longest {shut[-1]} s")
     late = [(row["name"], row["open_after_s"]) for row in rows if (row.get("open_after_s") or 0) > 3]
-    print("ears open for over 3 s after its own last word:", ", ".join(f"{name} {s} s" for name, s in late) or "none")
+    print("ears open for over 3 s after its good night:", ", ".join(f"{name} {s} s" for name, s in late) or "none")
     print(f"the yes before the talk's first word: {sum(row.get('yes_first', False) for row in rows)} of {len(rows)}")
     if first:
         first.sort()
