@@ -57,6 +57,7 @@ jobs:
           name: nine-sentence-bench
           path: ${{ runner.temp }}/out
       - name: The real model test, and the branch's own
+        if: always()
         run: |
           export CARGO_TARGET_DIR="$RUNNER_TEMP/target-branch"
           cd os

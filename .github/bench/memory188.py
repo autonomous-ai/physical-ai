@@ -132,6 +132,9 @@ stamp = lambda n: now - (len(ev) - n) * 1000 * 60 * 15
 def run(label, binary, model, semantic=True):
     folder = tempfile.mkdtemp()
     m = Memory(binary, model, folder, semantic)
+    asking = time.perf_counter()
+    m.ask(op="search", person=KEPT, query="ready", fused=True)
+    m.start_ms += (time.perf_counter() - asking) * 1000
     start = m.held()
     ids = {}
     for n, k in enumerate(kept):
@@ -169,7 +172,7 @@ def run(label, binary, model, semantic=True):
     held = m.held()
     took.sort()
     m.stop()
-    print(f"{label}: start {m.start_ms:.0f} ms; vector model {list(tags(folder))}")
+    print(f"{label}: up and first answer {m.start_ms:.0f} ms; vector model {list(tags(folder))}")
     print(f"{label}: kept by meaning first {other_hits[1]} among3 {other_hits[3]} among6 {other_hits[6]} of {len(other)}; "
           f"month, fused search, first {hits[1]} among3 {hits[3]} among6 {hits[6]} of {len(month)}; "
           f"search p50 {took[len(took) // 2]:.1f} ms p90 {took[len(took) * 9 // 10]:.1f} ms; held at start {start['VmRSS']} MB, "
@@ -260,6 +263,9 @@ shutil.rmtree(copy)
 shutil.copytree(folder, copy, ignore=shutil.ignore_patterns("*.sock"))
 m = Memory(new_bin, new_model, copy)
 time.sleep(10)
+m.s = socket.socket(socket.AF_UNIX)
+m.s.connect(m.path)
+m.f = m.s.makefile("rb")
 m.s.sendall(json.dumps(dict(op="recall", person=MONTH, with_room=True, fused=True, query=query)).encode() + b"\n")
 m.p.kill()
 m.p.wait(30)
