@@ -1,0 +1,28 @@
+#### t1229b-tv30
+03:29:41 to 04:09:32, 39.9 min; lines that can't be read: 0
+never said in it: controls/touch, controls/pet
+the pads were read 100.0 of 100 s, bar 99: held
+states of the pads kept: 9.9 a second
+touches told: 0, bar 0: held
+stops by a touch: 0, bar 0: held
+a sleeping lamp's ears opened by a touch: 0
+the pads said something and no touch came of it: 0
+beside it, not judged: the arm felt a hand 2 times 03:36:25 03:53:11
+ROW | quarters of an hour with nobody there, no touch told | 2 of 2 | virtual 0, lamp 2
+#### t1229b-alone40
+04:09:58 to 04:52:19, 42.4 min; lines that can't be read: 0
+never said in it: controls/touch, controls/pet
+the pads were read 100.0 of 100 s, bar 99: held
+states of the pads kept: 9.9 a second
+touches told: 0, bar 0: held
+stops by a touch: 0, bar 0: held
+a sleeping lamp's ears opened by a touch: 0
+the pads said something and no touch came of it: 0
+beside it, not judged: the arm felt a hand 2 times 04:36:13 04:36:17
+ROW | quarters of an hour with nobody there, no touch told | 2 of 2 | virtual 0, lamp 2
+#### t1228-tv60c
+nothing of it in these files at that time
+#### t1228-alone60
+nothing of it in these files at that time
+#### loud-0048 (27 Dec), the check of the script itself
+nothing of it in these files at that time
