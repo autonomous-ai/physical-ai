@@ -258,7 +258,7 @@ def alone(day):
 
 def still(day):
     """The longest time with nobody there in which it wished nothing, in minutes, and when it began. A gap of over a minute between two steps ends it."""
-    longest, since, last = (0, None), None, None
+    longest, since, last = (0, 0), None, None
     for at_ms, cause, question, text in day:
         if cause not in ("clock", "change"):
             continue
