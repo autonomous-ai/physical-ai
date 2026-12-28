@@ -17,6 +17,8 @@ jobs:
       - run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev pkg-config >/dev/null
           rustup toolchain install 1.96.0 --profile minimal -c clippy
+          (cd os && cargo fetch --locked)
+          (cd sdk/bridge && cargo +1.96.0 fetch --locked)
           python -B sdk/reference/gen.py
           git diff --binary > gen.patch
           git diff --stat
