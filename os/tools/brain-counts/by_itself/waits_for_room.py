@@ -5,7 +5,7 @@
     waits_for_room.py --test
 
 It plays `Stream::skill_for_room` over what happened: a pick (`act/request`, `…-fits-0`) whose run ended with "others are talking" or "on a call" waits. It is let go as the lamp is spoken to, as the
-lamp speaks, as nobody is there any more, or as the air is neither stale nor dusty. It is asked for again once nobody speaks (`hearing/turn`) and no line has come (`hearing/line`) for longer than
+lamp speaks, as nobody is there any more, neither at the lamp nor in view (`View::nobody_here`), or as the air is neither stale nor dusty. It is asked for again once nobody speaks (`hearing/turn`) and no line has come (`hearing/line`) for longer than
 the quiet in which it was refused. While one waits, the same skill isn't picked again, so its later picks fall away.
 Topics: act/request act/progress robot/outcome hearing/turn hearing/line speaker/played call/verdict world/state
 
@@ -49,7 +49,7 @@ def told(files):
                 if b.get("settled") and of(b, ("called", "open")):
                     out.append((at, "to it", None))
             else:
-                out.append((at, "world", (of(b, ("here", "someone")), str(of(b, ("air", "feel"))), str(of(b, ("air", "dust"))))))
+                out.append((at, "world", (of(b, ("here", "someone")) is not False or bool(b.get("people_in_view")), str(of(b, ("air", "feel"))), str(of(b, ("air", "dust"))))))
     return sorted(out, key=lambda one: one[0])
 
 
