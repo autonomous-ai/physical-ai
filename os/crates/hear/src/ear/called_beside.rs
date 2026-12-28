@@ -206,7 +206,6 @@ impl Ear {
         (self.called, self.asked_whose) = (true, None);
         self.asks_of(name_us);
         self.give(Sound::Beside {
-            from: 0,
             service: (self.services.talk.as_ref())
                 .unwrap_or(&self.services.live)
                 .clone(),
