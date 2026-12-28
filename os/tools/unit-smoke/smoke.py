@@ -205,6 +205,17 @@ def completed(row):
             and int(row.get("ExecMainStartTimestampMonotonic", "0")) > 0)
 
 
+def count(names):
+    """Leaves for report.py how many units systemd really started, and how many the build has."""
+    rows = snapshot(names)
+    started = sum(row.get("ActiveState") == "active"
+                  or int(row.get("ExecMainStartTimestampMonotonic") or "0") > 0
+                  for row in rows.values())
+    built = sum(path.suffix in (".service", ".socket") for path in PRODUCT.iterdir())
+    (ROOT / "count").write_text(f"{started} {built}\n")
+    print("STARTED", started, "of", built, "service and socket units", flush=True)
+
+
 def main():
     services, once, sockets, skip = inventory(PRODUCT)
     for name, reason in sorted(skip.items()):
@@ -226,7 +237,10 @@ def main():
         else:
             print("PASS", unit, "expected clean exit" if clean_exit else "oneshot")
     names = sockets + services
-    start = subprocess.run(["systemctl", "start", *services], timeout=60)
+    try:
+        start = subprocess.run(["systemctl", "start", *services], timeout=60)
+    finally:
+        count(names + once)
     failed.update(monitor(names))
     for name in sorted(failed):
         subprocess.run(["journalctl", "-b", "-u", name, "-n", "100", "--no-pager"], timeout=10)

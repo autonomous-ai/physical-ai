@@ -30,6 +30,10 @@ enabling a blocking step in the ARM64 release job.
 
 ## Rollout
 
+A smoke that started no unit (its own test failed, no guest came up) fails the job, whatever the
+date. A smoke that ran and found a unit not staying up follows the dates below. The report says
+how many of the build's service and socket units were started.
+
 The release job runs this after export and before recording TREE or uploading
 the artifact. A reused push inherits its train's test. While the first train
 is unverified, even guest setup failures produce a warning and a job summary
