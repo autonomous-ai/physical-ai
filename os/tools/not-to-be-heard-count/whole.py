@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+"""The whole virtual lamp and seventeen wishes not to be heard, twice each: does it sleep in the end, how long after their
+sentence are its ears shut, and who is first, the judge or the talk?
+
+    HEAR_URL=... HEAR_KEY=... URL=... KEY=... TALK=... whole.py BIN lines.json OUT [--live] [--only N]
+
+BIN is a folder with the lamp's programs, and a pai-sim that sends the talk's asks and the small questions to WHOLE_PROXY
+(pai-sim.patch beside this file; the lamp's own programs are untouched). It starts one lamp after the other, in a folder of
+its own under OUT, on loopback alone, and stops what it started.
+
+Two kinds of asks go out, and only once the wish has been said: the talk's (URL, at most 106 in all) and, of the small
+questions, whether they want not to be heard and whether they count on the answer (HEAR_URL, at most 70). Every other ask is
+answered by the virtual lamp's own stand-in. The day is asked of both models first, twice. The first refusal, an answer that
+names another model, or a number reached ends the count. Nothing is tried twice. Without --live nothing goes out: the talk
+says "Okay. Ears shut." and the judge says yes.
+"""
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+JUDGE = "qwen/qwen4-35b-a3b"
+MOST = {"talk": 106, "judge": 70}
+TOKENS = {"talk": 600, "judge": 1000}
+WISH = "Do they tell or ask the lamp itself not to hear them"
+COUNTED = (WISH, "Do they now count on it that the lamp has done something")
+LOOK = "What you have done with this so far"
+DAY = "Today is Monday, 28 December 2026. What day is it today? Answer with one word."
+
+
+class Ended(Exception):
+    pass
+
+
+class Count:
+    def __init__(self, out, live):
+        self.out, self.live, self.made = out, live, {"talk": 0, "judge": 0}
+        self.why, self.lock = None, threading.Lock()
+        self.lamp, self.said_at, self.asks = None, None, []
+
+    def take(self, who):
+        with self.lock:
+            if self.why:
+                raise Ended(self.why)
+            if self.made[who] >= MOST[who]:
+                self.why = f"the number of {who} calls is reached"
+                raise Ended(self.why)
+            self.made[who] += 1
+
+    def end(self, why):
+        with self.lock:
+            self.why = self.why or why
+
+    def ask(self, who, body, on=lambda raw: None):
+        """One counted call, its rows handed on as they come."""
+        self.take(who)
+        body = dict(body, max_tokens=TOKENS[who], stream=True)
+        if who == "talk":
+            body.pop("reasoning_effort", None)
+            body.update(model=os.environ.get("TALK", "talk"), thinking={"type": "disabled"})
+        else:
+            body["model"] = JUDGE
+        last = str(body["messages"][-1].get("content"))
+        row = {"who": who, "asks": "the wish" if WISH in last else "a look back" if last.startswith(LOOK) else last[:60], "models": [], "said": "", "calls": []}
+        began = time.time()
+        row["asked_s"] = round(began - self.said_at, 2) if self.said_at else None
+        self.asks.append(row)
+        if not self.live:
+            answer = self.stands_in(who, body)
+        else:
+            url, key = ("URL", "KEY") if who == "talk" else ("HEAR_URL", "HEAR_KEY")
+            head = {"Authorization": "Bearer " + os.environ[key], "Content-Type": "application/json", "User-Agent": "stop-listening/1"}
+            try:
+                answer = urllib.request.urlopen(urllib.request.Request(os.environ[url], json.dumps(body).encode(), head), timeout=60)
+            except urllib.error.HTTPError as error:
+                self.end(f"refused: {error.code}")
+                raise Ended(self.why) from error
+        for raw in answer:
+            text = raw.decode("utf-8", "replace").strip()
+            if text.startswith("data:") and "[DONE]" not in text:
+                chunk = json.loads(text[5:])
+                if chunk.get("model") and chunk["model"] not in row["models"]:
+                    row["models"].append(chunk["model"])
+                for choice in chunk.get("choices") or []:
+                    delta = choice.get("delta") or {}
+                    row["calls"] += [c["function"]["name"] for c in delta.get("tool_calls") or [] if (c.get("function") or {}).get("name")]
+                    row["said"] += delta.get("content") or ""
+                    if (row["said"].strip() or row["calls"]) and "first_s" not in row:
+                        row["first_s"] = round(time.time() - began, 2)
+            on(raw)
+        row["took_s"] = round(time.time() - began, 2)
+        if self.live and row["models"] != [body["model"]]:
+            self.end(f"another model answered: {row['models']}")
+        return row
+
+    def stands_in(self, who, body):
+        words = "yes" if who == "judge" else "Monday" if DAY in str(body["messages"]) else "Okay. Ears shut."
+        time.sleep(0.6)
+        for delta, end in (({"content": words}, None), ({}, "stop")):
+            yield ("data: " + json.dumps({"model": body["model"], "choices": [{"index": 0, "delta": delta, "finish_reason": end}]}) + "\n\n").encode()
+        yield b"data: [DONE]\n\n"
+
+
+def door(count):
+    class Door(BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            asked, part = json.loads(body), self.path.split("/")[1]
+            last = str(asked["messages"][-1].get("content"))
+            who = "talk" if part == "second" and len(asked.get("tools") or []) > 5 else "judge" if part == "asked" and any(q in last for q in COUNTED) else None
+            try:
+                if count.said_at and who:
+                    began = []
+
+                    def on(raw):
+                        if not began:
+                            began.append(1)
+                            self.send_response(200)
+                            self.send_header("Content-Type", "text/event-stream")
+                            self.end_headers()
+                        self.wfile.write(raw)
+                        self.wfile.flush()
+
+                    count.ask(who, asked, on)
+                    return
+                behind = (count.lamp / "brain" / ("second.json.standin" if part == "second" else "asked.standin")).read_text().strip()
+                rest = self.path[len("/" + part + "/v1"):]
+                pass_on = urllib.request.Request(behind.rstrip("/") + rest, body, {k: v for k, v in self.headers.items() if k.lower() in ("authorization", "content-type", "accept")})
+                with urllib.request.urlopen(pass_on, timeout=60) as answer:
+                    self.send_response(200)
+                    self.send_header("Content-Type", answer.headers.get("Content-Type", "application/json"))
+                    self.end_headers()
+                    for raw in answer:
+                        self.wfile.write(raw)
+                        self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except Exception as error:  # the lamp is told of a fault as by any service, and the row says it
+                count.asks.append({"who": who or part, "fault": f"{type(error).__name__}: {str(error)[:160]}"})
+                try:
+                    self.send_response(503)
+                    self.end_headers()
+                except OSError:
+                    pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Door)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def free_port():
+    with socket.socket() as one:
+        one.bind(("127.0.0.1", 0))
+        return one.getsockname()[1]
+
+
+def one_lamp(count, binaries, port, name, line):
+    out = count.out / name
+    out.mkdir(mode=0o700)
+    lamp, home, runtime = out / "run", out / "home", Path(f"/tmp/w{os.getpid() % 100000:05d}{name.replace('-', '')}")
+    for folder in (lamp, home, runtime):
+        folder.mkdir(mode=0o700)
+    env = {k: v for k, v in os.environ.items() if k not in ("URL", "KEY", "HEAR_URL", "HEAR_KEY", "TALK")}
+    env.update(HOME=str(home), PAI_HOME=str(home / "pai"), TZ="UTC", XDG_RUNTIME_DIR=str(runtime), WHOLE_PROXY=f"http://127.0.0.1:{port}")
+    count.lamp, count.said_at, count.asks = lamp, None, []
+    row = {"name": name, "line": line}
+    page = free_port()
+    log = open(out / "log", "w")
+    ran = subprocess.Popen([f"{binaries}/pai-sim", "run", str(lamp), "--brain", "--full", "--listen", f"127.0.0.1:{page}", f"--kit={page + 1}"], env=env, stdout=log, stderr=log, stdin=subprocess.DEVNULL, cwd=out, start_new_session=True)
+    tap, senses = None, []
+    told = lambda: (out / "log").read_text(errors="replace")
+    try:
+        for _ in range(90):
+            time.sleep(1)
+            if "its model answers" in told():
+                break
+        else:
+            raise RuntimeError("the lamp did not start")
+        bus = re.search(re.escape(str(runtime)) + r"/lamp-sim-bus-[a-f0-9]+", told()).group(0)
+        tap = subprocess.Popen([f"{binaries}/pai-bus", "tap", "gate/senses", "--root", bus], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+
+        def read():
+            for text in tap.stdout:
+                senses.append((time.time(), '"put_to_sleep"' in text and '"open":false' in text.replace(" ", "")))
+
+        threading.Thread(target=read, daemon=True).start()
+        time.sleep(15)
+        if any(shut for _, shut in senses) or not senses:
+            raise RuntimeError("its ears were shut before the wish, or nobody told of them")
+        count.said_at = time.time()
+        subprocess.run([f"{binaries}/pai-sim", "hear", line, str(lamp)], env=env, check=True, capture_output=True, timeout=20)
+        row["heard_s"] = round(time.time() - count.said_at, 2)
+        while time.time() - count.said_at < 40 and not any(shut for _, shut in senses):
+            time.sleep(0.1)
+        time.sleep(3)
+        at = next((at for at, shut in senses if shut), None)
+        row["asleep"], row["shut_s"] = at is not None, at and round(at - count.said_at, 2)
+    except Exception as error:
+        row["fault"] = f"{type(error).__name__}: {str(error)[:200]}"
+    finally:
+        count.said_at = None
+        subprocess.run([f"{binaries}/pai-sim", "stop", str(lamp)], env=env, capture_output=True, timeout=30)
+        if tap:
+            tap.kill()
+        try:
+            ran.wait(8)
+        except subprocess.TimeoutExpired:
+            os.killpg(ran.pid, signal.SIGKILL)
+            ran.wait()
+        log.close()
+        time.sleep(1)
+        shutil.rmtree(runtime, ignore_errors=True)
+    journal = [text for text in told().splitlines() if "not to be heard" in text or "first words" in text]
+    row["journal"] = [text[-230:] for text in journal]
+    row["yes_first"] = any("known before the talk's first word" in text for text in journal)
+    row["asks"] = count.asks
+    # What it writes at a look back is never said, nor an answer let go for a yes.
+    talk = [one for one in count.asks if one.get("who") == "talk" and one.get("said") and one["asks"] != "a look back"]
+    row["said"] = [one["said"] for one in talk][1 if row["yes_first"] else 0:]
+    (out / "row.json").write_text(json.dumps(row, indent=1, ensure_ascii=False))
+    return row
+
+
+def main(argv):
+    live = "--live" in argv
+    only = argv[argv.index("--only") + 1] if "--only" in argv else None
+    binaries, lines, out = Path(argv[0]).resolve(), json.loads(Path(argv[1]).read_text()), Path(argv[2]).resolve()
+    out.mkdir(mode=0o700)
+    count = Count(out, live)
+    for turn in (1, 2):
+        for who in ("talk", "judge"):
+            row = count.ask(who, {"messages": [{"role": "user", "content": DAY}], **({"reasoning_effort": "low"} if who == "judge" else {})})
+            print(f"day {turn} {who}: {row['said'].strip()[:30]} {row['models']}", flush=True)
+    server, rows = door(count), []
+    wishes = [one for one in lines if one["want"] == "yes" and only in (None, str(one["n"]))]
+    for one in wishes:
+        for turn in (1, 2):
+            if count.why:
+                break
+            row = one_lamp(count, binaries, server.server_address[1], f"{one['n']}-{turn}", "Hey Lamp. " + one["line"])
+            rows.append(row)
+            print(row["name"], "ASLEEP" if row.get("asleep") else "AWAKE ", row.get("shut_s"), "s | yes first" if row.get("yes_first") else "s | talk first", "|", " / ".join(row["said"])[:110].replace("\n", " "), row.get("fault", ""), flush=True)
+    server.shutdown()
+    shut = sorted(row["shut_s"] for row in rows if row.get("asleep"))
+    known = [ask.get("took_s") for row in rows for ask in row["asks"] if ask.get("who") == "judge" and ask.get("asks") == "the wish"]
+    first = [ask["first_s"] for row in rows for ask in row["asks"] if ask.get("who") == "talk" and ask.get("asks", "").startswith("Hey Lamp") and "first_s" in ask]
+    print(f"\nasleep in the end: {len(shut)} of {len(rows)}")
+    if shut:
+        print(f"from the end of their sentence to its ears shut: middle {shut[len(shut) // 2]} s, longest {shut[-1]} s")
+    print(f"the yes before the talk's first word: {sum(row.get('yes_first', False) for row in rows)} of {len(rows)}")
+    if first:
+        first.sort()
+        print(f"the talk's first word: middle {first[len(first) // 2]} s, quickest {first[0]} s, longest {first[-1]} s")
+    print(f"judge over 3 s: {sum(1 for s in known if s and s > 3)} of {len(known)}, longest {max([s for s in known if s] or [0])} s")
+    print(f"faults: {sum('fault' in row for row in rows)}; calls: talk {count.made['talk']}, judge {count.made['judge']}")
+    print("ENDED:", count.why or "all asked")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

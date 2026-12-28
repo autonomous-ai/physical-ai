@@ -1,0 +1,41 @@
+--- a/os/crates/sim/src/brain.rs
++++ b/os/crates/sim/src/brain.rs
+@@ -275,7 +275,14 @@
+     if let Some(clock) = clock {
+         standin.follow_clock(clock.to_owned())?;
+     }
+-    let door = format!("{THOUGHT_PROGRAM} {name} {}\n", standin.base_url());
++    let base = match std::env::var("WHOLE_PROXY") {
++        Ok(proxy) => {
++            write_private(&folder.join("asked.standin"), &standin.base_url())?;
++            format!("{proxy}/asked/v1")
++        }
++        Err(_) => standin.base_url(),
++    };
++    let door = format!("{THOUGHT_PROGRAM} {name} {base}\n");
+     model.asked = Some(write_private(&folder.join("asked.models"), &door)?);
+     model._asked = Some(standin);
+     Ok(model)
+@@ -359,12 +366,20 @@
+     if let Some(clock) = clock {
+         standin.follow_clock(clock.to_owned())?;
+     }
++    // Count rig: the talk and the small questions go through the counting proxy, which passes on to this stand-in whatever it doesn't count.
++    let base = match std::env::var("WHOLE_PROXY") {
++        Ok(proxy) if files.settings != "thought.json" => {
++            write_private(&folder.join(format!("{}.standin", files.settings)), &standin.base_url())?;
++            format!("{proxy}/{}/v1", files.settings.trim_end_matches(".json"))
++        }
++        _ => standin.base_url(),
++    };
+     let settings = json!({
+-        "llm_base_url": standin.base_url(),
++        "llm_base_url": base,
+         "llm_model": model,
+         "llm_credential_file": token_file,
+     });
+-    let scripted = Some((model.clone(), standin.base_url()));
++    let scripted = Some((model.clone(), base.clone()));
+     let second_config = write_private(&folder.join(files.settings), &settings.to_string())?;
+     Ok(Model {
+         second_config,
