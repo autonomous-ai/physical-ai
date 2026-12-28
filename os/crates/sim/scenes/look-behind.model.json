@@ -2,10 +2,33 @@
   "model": "lamp-mind",
   "turns": [
     {
-      "when": "You looked something up on the web",
+      "when": "You looked something up on the web for the person: \"quick",
+      "again": true,
+      "first_ms": 450,
+      "every_ms": 15,
+      "say": "Rain until six, and then it stays dry."
+    },
+    {
+      "when": "You looked something up on the web for the person: \"long",
+      "again": true,
+      "first_ms": 600,
+      "every_ms": 30,
+      "say": "Rain until six, and then it stays dry for the rest of the evening, with some wind from the sea and around twenty two degrees by nightfall."
+    },
+    {
+      "when": "how is the weather in Hue",
       "again": true,
       "first_ms": 700,
-      "say": "Rain until six, and then it stays dry."
+      "calls": [
+        {
+          "name": "web_search",
+          "arguments": {
+            "query": "quick weather in Hue",
+            "here": false,
+            "say": "Let me have a look."
+          }
+        }
+      ]
     },
     {
       "when": "in Hue",
@@ -15,9 +38,9 @@
         {
           "name": "web_search",
           "arguments": {
-            "query": "weather in Hue",
+            "query": "long weather in Hue",
             "here": false,
-            "say": "Let me look."
+            "say": "Let me have a look."
           }
         }
       ]
