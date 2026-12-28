@@ -46,7 +46,7 @@ impl Witness {
     }
 
     /// `service` reads a whole recording, and is told the lamp's name beforehand as for a line. Without that it had the name in
-    /// none of 24 calls, and with it in 20 (hear-m2 on #13038, 28 Dec); how often it then writes it where nobody called is counted.
+    /// 1 of 141 calls streamed to it, and with it in 86 (hear-m2 on #13038, 28 Dec); how often it then writes it where nobody called is counted.
     pub fn new(bus: &Bus, asks: Server, service: &Service) -> io::Result<Self> {
         let declared = HearingNamed::declaration();
         Ok(Self {

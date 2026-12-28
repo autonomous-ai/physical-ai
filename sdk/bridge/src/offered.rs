@@ -258,19 +258,20 @@ pub const ACTIONS: [&str; 2] = ["tasks/run", "voice/say"];
 
 /// The lamp's topics that somebody has looked at and that programs aren't offered, beside those that
 /// stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`).
-pub const NOT_OFFERED: [&str; 17] = [
+pub const NOT_OFFERED: [&str; 18] = [
     // An agent's step names no ask, so whose line it came of can't be told.
     "agent/step",
     // What an installed skill's owner is asked by the lamp, and their yes or no.
     "control/skill_yes",
     // Between the lamp's own parts: whether a person speaks in a sound, whether the lamp may say
-    // something, up to where the hearing has decided and the line that is open, the next line for a
+    // something, up to where the hearing has decided and the line that is open, the sound a sleeping lamp was called in, the next line for a
     // paired computer, what people said on days that are over, where the lamp's own services are asked,
     // the lamp's words before they are said, what an agent reads or changes in somebody's account, what it
     // asks them and what they said, the words of a piece of work, and whose voice a sound is.
     "ears/somebody",
     "gate/may_say",
     "hearing/heard",
+    "hearing/its_name",
     "hearing/open",
     // Why the ring shows a sign, and of which ask: with that an answer to a line shows that the line was there.
     "light/sign",
