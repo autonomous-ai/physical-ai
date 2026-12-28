@@ -178,6 +178,7 @@ outside ASCII can pass the schema and still be too long on the lamp.
 | `[seen]` | a step's name (`on`) = a path in `world/state` | the fact that tells the step is so: it says the step's name then, alone or behind a word that makes it stronger (`very_stuffy`). Without it the step isn't offered |
 | `[does]` | a step's name (`on`) = one line of 1 to 300 bytes | what the step does for somebody, in a person's words: the talk is told it beside the step's switch |
 | `most_a_day` | 1 to 24 | the most runs it starts itself in a local day |
+| `quiet_night` | `"without_words"` | in the quiet night its owner set, a pick makes its move and its light without its line, once until the morning (contract 0.NNN). Without it, a skill that speaks in all it does isn't begun then |
 | `[permissions]` | table | what it may read and do: see "Permissions" |
 | `[trigger]`, `[[trigger]]` | table, or a list of them | when it starts itself |
 | `[[while]]` | list | conditions that must hold for a trigger to start it |

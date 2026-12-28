@@ -12,6 +12,9 @@ Late in the evening, if you are still at your desk, the lamp gives one slow, sle
 droop, its light goes a shade dimmer, and it says one short, gentle line: a hint that the day is
 ending. Then the light is as it was.
 
+In the quiet night that you set, it says nothing: it droops and dims once that evening, and leaves
+it at that.
+
 The lamp decides by itself when it fits, from what it knows of the moment and the sentence
 above (`when`). No timer or trigger starts it.
 

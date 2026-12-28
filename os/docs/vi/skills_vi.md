@@ -8848,6 +8848,12 @@ Trong lúc câu đó còn chờ, **nếu một người yêu cầu đúng kỹ n
 
 Done của nó ghi `a person's stop`. Cảnh báo (`gate::WARNINGS`) vẫn tiếp tục. Việc đã giao cho `pai-tasks` cũng tiếp tục: "stop" kết thúc việc đó bằng yêu cầu riêng của giọng nói, gọi theo tên kỹ năng (`cancel_run`).
 
+## Trong đêm yên tĩnh (`quiet_night`, contract 0.NNN)
+
+Trong đêm yên tĩnh mà chủ đèn đặt, đèn không tự nói gì. Kỹ năng nào làm việc gì cũng kèm câu nói thì lúc đó không được chọn: danh sách ghi `quiet_night: "away"`. `wind-down` có `quiet_night = "without_words"` trong `skill.toml`: đèn cúi xuống và giảm sáng một lần, không nói câu nào (`args.say = false`), rồi thôi cho đến 06:00. Kỹ năng không có câu nói (như `light-out`) vẫn như trước.
+
+Test: `in_the_quiet_night_wind_down_goes_once_without_its_line`, `in_the_quiet_night_a_skill_goes_without_its_words_or_not_at_all`.
+
 ## Những gì bên khác hỏi `pai-skills`
 
 - **`skills/brief`** (riêng tư, chỉ `pai-mind` hỏi; contract 0.7): `{skill}` trả về `{brief}`, dòng `brief` trong manifest của kỹ năng như đang nạp, hoặc `{"brief": null}` nếu kỹ năng không có. Mỗi `brief` là một dòng từ 1 đến 300 byte, không ký tự điều khiển; dài hơn thì kỹ năng không nạp được. Bốn phản ứng khi thấy có `brief`, cùng quy tắc với `say` của chúng. Nhật ký chỉ ghi tên kỹ năng, không bao giờ ghi nội dung `brief`.

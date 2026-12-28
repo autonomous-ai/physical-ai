@@ -256,6 +256,9 @@
       "minimum": 1,
       "maximum": 24
     },
+    "quiet_night": {
+      "const": "without_words"
+    },
     "quiet": {
       "$ref": "#/$defs/window"
     },

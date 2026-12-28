@@ -3324,6 +3324,7 @@ fn skill(name: &str, when: &str, steps: &[&str], page: bool) -> crate::fits::Ski
         page,
         did_ms: None,
         did_parts: Vec::new(),
+        quiet_night: None,
     }
 }
 
@@ -4500,6 +4501,51 @@ async fn whether_a_skill_fits_is_not_asked_asleep_or_with_no_skill_on() {
             .is_empty()
     );
     assert!(model.asked().is_empty(), "{:?}", model.asked());
+}
+
+/// In the quiet night a skill whose line would be passed over isn't asked about, and one that can do without its line is
+/// told so and begun without it. By day both are as ever.
+#[tokio::test]
+async fn in_the_quiet_night_a_skill_goes_without_its_words_or_not_at_all() {
+    use pai_msgs::SkillQuietNight::{Away, WithoutWords};
+    let as_listed = |name: &str, quiet_night| crate::fits::Skill {
+        quiet_night,
+        ..skill(name, "A hint.", &[], false)
+    };
+    let skills = [
+        as_listed("rest-your-eyes", Some(Away)),
+        as_listed("light-out", None),
+        as_listed("wind-down", Some(WithoutWords)),
+    ];
+    for (quiet, offered, args) in [
+        (
+            true,
+            vec!["light-out", "wind-down"],
+            json!({"why": "late", "say": false}),
+        ),
+        (
+            false,
+            vec!["rest-your-eyes", "light-out", "wind-down"],
+            json!({"why": "late"}),
+        ),
+    ] {
+        let mut view = awake();
+        view.world["quiet_hours"] = json!(quiet);
+        let (model, mut stream) = Picks::stream(&["wind-down: late"], &skills);
+        let picks = picked(&mut stream, 60_000_000, &view, Fresh::default()).await;
+        let asked = model.asked().concat();
+        for one in &skills {
+            let is = asked.contains(&format!("- {}: ", one.name));
+            assert_eq!(
+                is,
+                offered.contains(&one.name.as_str()),
+                "{}: {asked}",
+                one.name
+            );
+        }
+        assert_eq!(asked.contains("without a word"), quiet, "{asked}");
+        assert_eq!(json!(picks[0].act_request().unwrap().action.args), args);
+    }
 }
 
 /// A pick runs as a step's own does, by `act/request`; it is told as under way, so it isn't picked

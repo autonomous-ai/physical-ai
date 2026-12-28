@@ -3135,6 +3135,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             when,
             by_itself,
             starts: pai_skills::moment::starts(skill),
+            quiet_night: engine.quiet_night(skill, now_us),
             asked: skill.tool.is_some(),
             page: skill.page,
             rest: engine.skill_rest(skill, now_us),
@@ -15387,6 +15388,83 @@ mod tests {
         assert_eq!(on.turned, Some(SkillTurn::On));
         assert!(on.rest.is_none());
         assert!(json!(on).get("rest").is_none());
+    }
+
+    /// The lamp's own files: in the quiet night a skill that speaks in all it does is away, and Wind down goes without its
+    /// line, once until the morning. A try that was dropped leaves it its turn.
+    #[test]
+    fn in_the_quiet_night_wind_down_goes_once_without_its_line() {
+        use pai_msgs::SkillQuietNight::{Away, WithoutWords};
+        use pai_msgs::{DidWhat, Went};
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
+        let names = ["wind-down", "rest-your-eyes", "stuffy-air", "light-out"];
+        let mut engine = Engine::new(names.map(load).to_vec());
+        let now_us = clock::now_us();
+        let night = |engine: &Engine, name: &str| {
+            let list = listed(engine);
+            list.iter()
+                .find(|one| one.skill == name)
+                .unwrap()
+                .quiet_night
+        };
+        // 23:30 in Vietnam.
+        let at = |hour: u64, minute: u64| {
+            1_766_880_000_000 + (hour * 60 + minute) * 60_000 - 7 * 3_600_000
+        };
+        engine.clock(7 * 60, now_us, at(23, 30));
+        assert_eq!(night(&engine, "wind-down"), Some(WithoutWords));
+        assert_eq!(night(&engine, "rest-your-eyes"), Some(Away));
+        assert_eq!(
+            night(&engine, "stuffy-air"),
+            Some(Away),
+            "each of its kinds speaks"
+        );
+        assert_eq!(night(&engine, "light-out"), None);
+
+        let droop = |went| vec![(DidWhat::Moved, went)];
+        engine
+            .did("wind-down", at(23, 20), droop(Went::Dropped))
+            .unwrap();
+        assert_eq!(
+            night(&engine, "wind-down"),
+            Some(WithoutWords),
+            "nobody saw it"
+        );
+        engine
+            .did("wind-down", at(23, 20), droop(Went::Did))
+            .unwrap();
+        assert_eq!(night(&engine, "wind-down"), Some(Away), "once that evening");
+        engine.clock(7 * 60, now_us, at(24 + 2, 0));
+        assert_eq!(
+            night(&engine, "wind-down"),
+            Some(Away),
+            "past midnight it is that evening still"
+        );
+        engine.clock(7 * 60, now_us, at(24 + 22, 0));
+        assert_eq!(
+            night(&engine, "wind-down"),
+            Some(WithoutWords),
+            "the next evening"
+        );
+
+        // Begun so, it makes its move and its light and has no line.
+        let mut calls = engine.run_now_on("wind-down", None, now_us).unwrap().calls;
+        leave_out_the_say(&json!({"args": {"say": false}}), &mut calls);
+        assert!(
+            calls.iter().any(|call| matches!(call, Call::Gesture(_))),
+            "{calls:?}"
+        );
+        assert!(
+            calls
+                .iter()
+                .any(|call| matches!(call, Call::Light { .. } | Call::Dim { .. })),
+            "{calls:?}"
+        );
+        assert!(
+            !calls.iter().any(|call| matches!(call, Call::Say(_))),
+            "{calls:?}"
+        );
     }
 
     /// The stream's list says what a skill takes in `args`, and each thing it says is taken: a

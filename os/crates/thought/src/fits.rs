@@ -6,6 +6,7 @@
 //! the lamp's own words it named the right one in 16 of 18 moments so, and in 13 of 24 without.
 use crate::stream::Call;
 use pai_mind::model::{Ask, Model};
+use pai_msgs::SkillQuietNight;
 use serde_json::json;
 use std::sync::Arc;
 
@@ -15,6 +16,9 @@ const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/fits.md")
 const STEP: &str = include_str!("../../../deploy/robots/lamp/thought/fits-step.md");
 /// Its answer when no skill fits.
 const NONE: &str = "none";
+
+/// Told behind what a skill does, where its line is left out: its own sentence promises one.
+const WITHOUT_WORDS: &str = "Now, in their quiet night, it does it without a word.";
 
 /// A skill that is on, as `skills/brief` lists it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -35,13 +39,20 @@ pub struct Skill {
     /// When it last ran, by the wall clock.
     pub did_ms: Option<u64>,
     pub did_parts: Vec<(pai_msgs::DidWhat, pai_msgs::Went)>,
+    /// How it is begun in the quiet night (contract 0.NNN); as offered, only what it is now.
+    pub quiet_night: Option<SkillQuietNight>,
 }
 
 impl Skill {
     /// The skill as it may be picked while the `world` is so: without the kinds that a fact tells of, where that fact doesn't.
     /// Asked which of its kinds is right, the model can't answer "none", and it named one that nobody had seen. None where
     /// no kind is left.
+    /// None as well for one that is away in the quiet night, when it is that.
     pub fn as_it_is(&self, world: &serde_json::Value) -> Option<Self> {
+        let quiet_night = (self.quiet_night).filter(|_| world["quiet_hours"] == true);
+        if quiet_night == Some(SkillQuietNight::Away) {
+            return None;
+        }
         // "very_stuffy" says that it is stuffy as well.
         let says = |said: &str, kind: &str| {
             let stronger = said.strip_suffix(kind).is_some_and(|by| by.ends_with('_'));
@@ -57,6 +68,11 @@ impl Skill {
         let steps: Vec<String> = self.steps.iter().filter(|kind| so(kind)).cloned().collect();
         (self.steps.is_empty() || !steps.is_empty()).then(|| Self {
             steps,
+            quiet_night,
+            when: match quiet_night {
+                Some(_) => format!("{} {WITHOUT_WORDS}", self.when),
+                None => self.when.clone(),
+            },
             ..self.clone()
         })
     }
@@ -93,6 +109,7 @@ pub fn skills(reply: &serde_json::Value) -> Vec<Skill> {
                 page: listed.page,
                 did_ms: listed.did_ms,
                 did_parts: listed.did_parts,
+                quiet_night: listed.quiet_night,
             })
         })
         .collect()

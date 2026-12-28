@@ -362,6 +362,8 @@ struct SkillFile {
     quiet: Option<QuietFile>,
     /// The most runs it starts itself a local day (#1685's nudges).
     most_a_day: Option<u32>,
+    /// `"without_words"`: in the quiet night its owner set, what goes with its line goes without it, once.
+    quiet_night: Option<pai_msgs::SkillQuietNight>,
     /// Local hours when alone it may start itself: `[quiet]`'s opposite.
     active: Option<QuietFile>,
     /// A budget of runs an hour, shared by every skill of its group.
@@ -2625,6 +2627,8 @@ pub struct Skill {
     quiet: Option<(u16, u16)>,
     /// The most runs it starts itself a local day.
     pub most_a_day: Option<u32>,
+    /// `quiet_night = "without_words"`: its move and its light go without its line in the quiet night.
+    without_words_at_night: bool,
     /// Local minutes of the day, from and to, when alone it may start itself.
     active: Option<(u16, u16)>,
     /// Its group and that group's runs an hour, as this skill names them.
@@ -2889,6 +2893,29 @@ impl Skill {
             new
         });
         reads
+    }
+
+    /// Whether a line goes with whatever it does, by whichever name it is begun.
+    fn always_speaks(&self) -> bool {
+        let speaks = |on: Option<&str>| {
+            self.steps.iter().any(|(only, step)| {
+                let made = match only {
+                    None => true,
+                    Some(Only::Trigger(name)) => on == Some(name),
+                    Some(Only::Choice(_)) => false,
+                };
+                let line = matches!(
+                    step,
+                    Step::Lines(_) | Step::Call(Call::Say(_) | Call::Words(_))
+                );
+                made && line
+            })
+        };
+        let names = self.step_names();
+        match names.is_empty() {
+            true => speaks(None),
+            false => names.into_iter().all(|on| speaks(Some(on))),
+        }
     }
 
     /// Its steps by name, for a run that is to make one of them: its triggers' names, or in a skill with
@@ -5272,6 +5299,9 @@ fn manifest(
     {
         return Err(format!("most_a_day is 1 to {MOST_A_DAY_AT_MOST}"));
     }
+    if file.quiet_night == Some(pai_msgs::SkillQuietNight::Away) {
+        return Err("quiet_night: only \"without_words\"".into());
+    }
     let active = match file.active {
         None => None,
         Some(active) => {
@@ -6394,6 +6424,7 @@ fn manifest(
         knowledge,
         quiet,
         most_a_day: file.most_a_day,
+        without_words_at_night: file.quiet_night.is_some(),
         active,
         budget,
         budget_gap_us,
@@ -9882,6 +9913,32 @@ impl Engine {
 
     pub fn did_parts(&self, skill: &str) -> &[(pai_msgs::DidWhat, pai_msgs::Went)] {
         self.last_did.parts(skill)
+    }
+
+    /// What `skill` is in the quiet night (contract 0.NNN): `pai-act` passes over a line nobody asked for then, and what
+    /// goes with it stays undone.
+    pub fn quiet_night(&self, skill: &Skill, now_us: u64) -> Option<pai_msgs::SkillQuietNight> {
+        use pai_msgs::SkillQuietNight::{Away, WithoutWords};
+        let again = skill.without_words_at_night && !self.did_since_morning(&skill.name, now_us);
+        (skill.always_speaks()).then_some(if again { WithoutWords } else { Away })
+    }
+
+    /// Whether `skill` did any of it since the last morning, the one a snooze lasts until.
+    fn did_since_morning(&self, skill: &str, now_us: u64) -> bool {
+        let (Some((_, at_us, unix_ms)), Some(did_ms)) = (self.clock, self.did_ms(skill)) else {
+            return false;
+        };
+        let parts = self.did_parts(skill);
+        if !parts.is_empty()
+            && parts
+                .iter()
+                .all(|(_, went)| *went == pai_msgs::Went::Dropped)
+        {
+            return false;
+        }
+        let now_ms = i128::from(unix_ms) + (i128::from(now_us) - i128::from(at_us)) / 1_000;
+        let next_ms = now_ms + i128::from(next_morning_us(self.clock, now_us) - now_us) / 1_000;
+        i128::from(did_ms) >= next_ms - 86_400_000
     }
 
     /// When `skill` last ran, by the wall clock, whoever asked for it.

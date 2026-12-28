@@ -917,6 +917,17 @@ pub enum SkillRestReason {
     Unnoticed,
 }
 
+/// What a skill is in the night its owner set as quiet (`world/state`'s `quiet_hours`), when the lamp says nothing by
+/// itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkillQuietNight {
+    /// Its move and its light go without its line, once until the morning.
+    WithoutWords,
+    /// It isn't begun: all it does goes with a line, or its one time without words has been.
+    Away,
+}
+
 /// Presentation only. The position is across the whole list, even if only
 /// some skills are installed. A section never grants access or changes a switch.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -962,6 +973,10 @@ pub struct SkillListed {
     /// for what no number says.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub starts: Vec<SkillStart>,
+    /// How it is begun unasked in the quiet night. Absent for one that says nothing in some of what it does: the night
+    /// changes nothing for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quiet_night: Option<SkillQuietNight>,
     /// A person can request it through its own function. The moment
     /// picker uses `when` independently. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

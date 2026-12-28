@@ -1244,6 +1244,7 @@ impl Fit {
     pub fn act_request(&self) -> Option<pai_msgs::ActRequest> {
         let on = self.step.iter().map(|step| ("on".to_owned(), json!(step)));
         let why = (self.why.iter()).map(|why| (pai_msgs::MindTalk::WHY.to_owned(), json!(why)));
+        let quiet = (self.skill.quiet_night.iter()).map(|_| ("say".to_owned(), json!(false)));
         (!self.skill.page).then(|| pai_msgs::ActRequest {
             id: self.ask(),
             at_us: self.asked_us,
@@ -1253,7 +1254,7 @@ impl Fit {
                 kind: ActionKind::Skill,
                 what: self.skill.name.clone(),
                 answers: None,
-                args: on.chain(why).collect(),
+                args: on.chain(why).chain(quiet).collect(),
             },
             when: None,
             asked_by: None,

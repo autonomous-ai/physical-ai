@@ -3,7 +3,9 @@
 # (docs/skills.md).
 needs = ["eyes", "body", "light", "voice"]
 kind = "installable"
-version = "1.1.0"
+version = "1.2.0"
+# In the quiet night its owner set, it droops and dims once, without its line.
+quiet_night = "without_words"
 
 # What it may read and use, and nothing more.
 [permissions]

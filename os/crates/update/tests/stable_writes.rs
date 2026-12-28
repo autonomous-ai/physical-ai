@@ -556,9 +556,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.328: a skill done by its page may have `"write"` in an account.
         // #13038: `[was]`, `[seen]` and `[does]`, a skill's kinds with a switch, a fact and a line each.
         // #13038: a watch asks for no words any more, only that somebody asked aloud, and says how it stands; a record of the room says where it begins.
+        // #13038: `quiet_night`, a skill that goes without its line in the quiet night.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "1402882685966626c91a94616ee58e02c36323b4b5d89f6271da1dd43347c00e",
+            "1db488ef5449b69b0ba2b75e769bea0cbd8f8a58c0a58bbd58f5a1d7d947a5c7",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
