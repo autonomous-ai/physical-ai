@@ -449,6 +449,8 @@ impl Marks {
         let Some(inside) = self.open.strip_prefix(['[', '<']) else {
             return false;
         };
+        // "[ set_timer(…) ]" is one too (Rebrand, 28 Dec, #13038).
+        let inside = inside.trim_start();
         let name = inside.split(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | '-')));
         let name = name.into_iter().next().unwrap_or_default();
         self.functions.iter().any(|known| known == name)
@@ -566,11 +568,12 @@ impl Marks {
             // `[nod]`, as the talker is taught to write them; any other is a direction where a sentence begins or is over, and
             // dropped. Inside one it is a blank, and dropped it left a hole: "I noticed it on . Could you" (the PM, 28 Dec,
             // #13038). Of 3,357 answers three had one there, and none a direction.
-            if !self.begins() && Marked::named(&inside, &self.acts, false).is_none() {
+            let inside = inside.trim();
+            if !self.begins() && Marked::named(inside, &self.acts, false).is_none() {
                 inside.chars().for_each(|c| self.text(out, c));
                 return;
             }
-            out.extend(Marked::named(&inside, &self.acts, self.care).map(Bit::Mark));
+            out.extend(Marked::named(inside, &self.acts, self.care).map(Bit::Mark));
         }
         self.marked = true;
     }
@@ -955,6 +958,9 @@ mod tests {
                 "Hm.",
             ),
             ("Okay. [recall".into(), "Okay. "),
+            ("Okay [ recall(words=Mira) ] now.".into(), "Okay now."),
+            ("Okay [ recall words: Mira ] now.".into(), "Okay now."),
+            ("Okay [ recall".into(), "Okay "),
         ] {
             assert_eq!(read(&text), said, "{text}");
         }
@@ -1065,6 +1071,7 @@ mod tests {
                 "I saw [nod] that, and [dance_529] this.",
                 "I saw that, and this.",
             ),
+            ("I saw [ nod ] that on [ day ].", "I saw that on day."),
         ] {
             for care in [false, true] {
                 assert_eq!(super::split_as(text, &todays(), care).0, said, "{care}");
