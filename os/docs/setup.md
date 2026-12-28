@@ -157,7 +157,8 @@ person's light kept across a restart `/var/lib/pai/light` (emptied)
 `/var/lib/pai-journal`, a first-time setup's and the last two boots' (#5144,
 #5358, install.md), the
 voice's software mute and sleep from the head (`/var/lib/pai/voice/mute`,
-`--controls-mute`, #711), the
+`--controls-mute`, #711) and the same mute as the gate keeps it
+(`/var/lib/pai-gate`, brain-v3-contract.md 0.19), the
 policy's log `/var/lib/pai-policy`, the person's parts of Harness under
 the tasks part's home (`/var/lib/pai-tasks/.harness/` `auth`,
 `connections`, `computer-id`, `cli/data`, `agent-messages`, `hook-routes`
