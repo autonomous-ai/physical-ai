@@ -18,6 +18,7 @@ pub mod lookup;
 pub mod moment;
 pub mod needed;
 pub mod once;
+pub mod own_light;
 pub mod people;
 pub mod record;
 pub mod seen;

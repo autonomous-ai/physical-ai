@@ -1739,7 +1739,7 @@ fn run(args: Args) -> Result<(), String> {
                         }
                         alive_us = Some(now);
                     }
-                    Out::Once(act) => not_sent.extend(ask_act(&mut acts, now, &act)),
+                    Out::Once(act) | Out::OwnLight(act) => not_sent.extend(ask_act(&mut acts, now, &act)),
                     Out::Say(act) => {
                         if let Err(error) = act.check().map_err(|why| why.to_string()).and_then(|()| {
                             acts.publish_json(now, &*act).map_err(|e| e.to_string())

@@ -3306,11 +3306,7 @@ impl Model for Picks {
             };
         let (tx, rx) = tokio::sync::mpsc::channel(4);
         tokio::spawn(async move {
-            let piece = match answer.as_str() {
-                "FAILS" => Piece::Failed("offline".into()),
-                _ => Piece::Text(answer),
-            };
-            let _ = tx.send(piece).await;
+            let _ = tx.send(Piece::Text(answer)).await;
             let _ = tx.send(Piece::Done).await;
         });
         rx
@@ -3750,106 +3746,303 @@ fn empty_place(
     (at_s * S, view)
 }
 
-/// Whether its light goes out while nobody is there is its own to choose, on the list with its skills, for only there is it told what
-/// everybody asked of it. It is offered while its eyes have seen the place empty; not where nobody only counts as there, as with one
-/// who sleeps at the desk with their face down. Has it gone out, and it is dark there, it may light it again. What was with it off
-/// is told as far as it has seen (contract 0.533; Light's case of 28 Dec).
-#[tokio::test]
-async fn a_light_that_burns_for_nobody_is_its_own_to_let_out() {
-    let tea = skill("tea-time", "They have been at it for a while.", &[], false);
-    let (on, out) = ((true, "person"), (false, "lamp"));
-    for (light, empty, dark, unlit, offers, told) in [
-        (
-            on,
-            true,
-            false,
-            Some(true),
-            Some(("let-your-light-out", "off")),
-            "With it off it was dark there, 10 min ago.",
-        ),
-        (
-            on,
-            true,
-            false,
-            Some(false),
-            Some(("let-your-light-out", "off")),
-            "With it off it was light there, 10 min ago.",
-        ),
-        (
-            on,
-            true,
-            false,
-            None,
-            Some(("let-your-light-out", "off")),
-            "with it off you haven't seen yet",
-        ),
-        (on, false, false, None, None, ""),
-        (
-            out,
-            false,
-            true,
-            Some(true),
-            Some(("light-it-again", "on")),
-            "without it it is dark. The last face there was 9 min ago.",
-        ),
-        (out, true, false, Some(false), None, ""),
-        ((false, "person"), false, true, Some(true), None, ""),
-    ] {
-        let answer = offers.map_or("let-your-light-out: nobody is here", |(name, _)| name);
-        let (model, mut stream) = Picks::stream(&[answer], std::slice::from_ref(&tea));
-        let (at_us, view) = empty_place(3_600, 540, empty, light, dark, unlit);
-        let fits = picked(&mut stream, at_us, &view, Fresh::default()).await;
-        let asked = &model.asked()[0];
-        assert!(
-            asked.contains("What they asked of you:") && asked.contains(told),
-            "{asked}"
-        );
-        for (name, _) in [("let-your-light-out", ""), ("light-it-again", "")] {
-            assert_eq!(
-                asked.contains(name),
-                offers.is_some_and(|(offer, _)| offer == name),
-                "{asked}"
-            );
-        }
-        let Some((_, to)) = offers else {
-            assert!(fits.is_empty(), "{fits:?}");
-            continue;
-        };
-        let act = fits[0].act_request().unwrap();
-        act.check().unwrap();
-        assert_eq!(
-            (act.action.kind, act.action.what.as_str()),
-            (pai_msgs::ActionKind::Call, "light")
-        );
-        assert_eq!(
-            json!(act.action.args),
-            json!({"to": to, "until": "someone"})
-        );
+/// The model of a lamp whose light burns for nobody: what it says of its light, in their order ("FAILS": no answer comes), and what it
+/// was asked of it.
+struct Lights {
+    says: Mutex<VecDeque<&'static str>>,
+    asked: Mutex<Vec<String>>,
+}
+
+impl Lights {
+    fn stream(says: &[&'static str]) -> (std::sync::Arc<Self>, Stream) {
+        let model = std::sync::Arc::new(Self {
+            says: Mutex::new(says.iter().copied().collect()),
+            asked: Mutex::default(),
+        });
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let tea = skill("tea-time", "They have been at it for a while.", &[], false);
+        stream.may_pick(&[tea], Some("- Kim: Keep it lit for the cat."));
+        (model, stream)
+    }
+
+    fn asked(&self) -> Vec<String> {
+        self.asked.lock().unwrap().clone()
     }
 }
 
-/// The questions of `tools/brain-counts/light-for-nobody/count.py`, as the program asks them, among the skills of this checkout.
+impl Model for Lights {
+    fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
+        let told = ask.messages[0]["content"].as_str().unwrap_or_default();
+        let says = if told.contains("This is about your own light alone") {
+            let moment = ask.messages[1]["content"].as_str().unwrap_or_default();
+            self.asked.lock().unwrap().push(format!("{told}\n{moment}"));
+            self.says.lock().unwrap().pop_front().unwrap_or("FAILS")
+        } else if told.contains("these are your skills") {
+            "none"
+        } else {
+            RECORD
+        };
+        let (tx, rx) = tokio::sync::mpsc::channel(4);
+        tokio::spawn(async move {
+            let piece = match says {
+                "FAILS" => Piece::Failed("offline".into()),
+                _ => Piece::Text(says.to_owned()),
+            };
+            let _ = tx.send(piece).await;
+            let _ = tx.send(Piece::Done).await;
+        });
+        rx
+    }
+}
+
+/// What it asks of its own light while `view` holds from `now_us` on, for a moment.
+async fn turned(
+    stream: &mut Stream,
+    now_us: u64,
+    view: &View,
+    fresh: Fresh,
+) -> Vec<pai_msgs::ActRequest> {
+    let mut fresh = Some(fresh);
+    let mut turned = Vec::new();
+    for _ in 0..12 {
+        for out in stream.poll(now_us, view, fresh.take().unwrap_or_default()) {
+            match out {
+                Out::OwnLight(act) => turned.push(*act),
+                Out::Fits(fit) => panic!("{fit:?}"),
+                _ => {}
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(4)).await;
+    }
+    turned
+}
+
+const PERSONS: (bool, &str) = (true, "person");
+const LET_OUT: (bool, &str) = (false, "lamp");
+
+/// Whether its light goes out while nobody is there is its own to choose, asked alone and told what everybody asked of it. It is asked
+/// while its eyes have seen the place empty; not where nobody only counts as there, as with one who sleeps at the desk with their
+/// face down. Has it let it go out, and it is dark there, it may light it again. How it was with it off is told as far as it has seen
+/// (contract 0.533; Light's case of 28 Dec).
+#[tokio::test]
+async fn a_light_that_burns_for_nobody_is_its_own_to_let_out() {
+    for (light, empty, dark, unlit, says, to, told) in [
+        (
+            PERSONS,
+            true,
+            false,
+            Some(true),
+            "out: they are gone",
+            Some("off"),
+            "With your light off it was dark there, 10 min ago.",
+        ),
+        (
+            PERSONS,
+            true,
+            false,
+            Some(false),
+            "Out: it is light here",
+            Some("off"),
+            "it was light there, 10 min ago.",
+        ),
+        (
+            PERSONS,
+            true,
+            false,
+            None,
+            "on, again in 9 min: tea",
+            None,
+            "with your light off you haven't seen yet",
+        ),
+        (
+            LET_OUT,
+            false,
+            true,
+            Some(true),
+            "on: the door",
+            Some("on"),
+            "It is dark, and nobody is there. The last face there was 9 min ago.",
+        ),
+        (
+            LET_OUT,
+            false,
+            true,
+            Some(true),
+            "out: nobody comes",
+            None,
+            "Do you light it again",
+        ),
+        (PERSONS, false, false, None, "", None, ""),
+        (LET_OUT, true, false, Some(false), "", None, ""),
+        ((false, "person"), false, true, Some(true), "", None, ""),
+    ] {
+        let (model, mut stream) = Lights::stream(&[says]);
+        let (at_us, view) = empty_place(3_600, 540, empty, light, dark, unlit);
+        let acts = turned(&mut stream, at_us, &view, Fresh::default()).await;
+        let asked = model.asked();
+        assert_eq!(
+            asked.len(),
+            usize::from(!says.is_empty()),
+            "{says}: {asked:?}"
+        );
+        for asked in asked {
+            assert!(
+                asked.contains(told) && asked.contains("Keep it lit for the cat."),
+                "{asked}"
+            );
+        }
+        assert_eq!(acts.len(), usize::from(to.is_some()), "{says}");
+        for act in acts {
+            act.check().unwrap();
+            assert_eq!(
+                (act.action.kind, act.action.what.as_str()),
+                (pai_msgs::ActionKind::Call, "light")
+            );
+            assert_eq!(
+                json!(act.action.args),
+                json!({"to": to, "until": "someone"})
+            );
+        }
+    }
+}
+
+/// It leaves its light on: it is asked again when it said itself that it would look again. No minute between asks, and no line said in the
+/// next room, however many (Light and Builder 3, 28 Dec). Once it is out nothing asks all night but that it has turned dark there, or a sound.
+#[tokio::test]
+async fn it_looks_again_at_its_light_when_it_said_it_would() {
+    let says = [
+        "on, again in 20 min: tea",
+        "on, again in 2 h: the cat",
+        "on, again in 9 h: the cat",
+        "out: nobody comes",
+        "out: the wind",
+    ];
+    let (model, mut stream) = Lights::stream(&says);
+    let line = |at_s: u64| worded(at_s * 1_000_000, "And then she missed the train.");
+    let sound = || Fresh {
+        events: vec!["there was a sudden sound".into()],
+        ..Fresh::default()
+    };
+    let quiet = Fresh::default;
+    for (n, (at_s, out, dark, fresh, asks)) in [
+        (1_200, false, false, quiet(), 1),
+        (1_260, false, false, quiet(), 1),
+        (1_300, false, false, line(1_300), 1),
+        (1_320, false, false, line(1_320), 1),
+        (1_330, false, false, sound(), 1),
+        (2_340, false, false, quiet(), 1),
+        (2_460, false, false, quiet(), 2),
+        (9_600, false, false, line(9_600), 2),
+        (9_720, false, false, quiet(), 3),
+        (40_000, false, false, quiet(), 3),
+        (40_060, true, false, quiet(), 3),
+        (40_120, true, true, quiet(), 4),
+        (40_200, true, true, line(40_200), 4),
+        (40_300, true, true, sound(), 5),
+        (80_000, true, true, quiet(), 5),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let light = if out { LET_OUT } else { PERSONS };
+        let (at_us, view) = empty_place(at_s, at_s - 1_140, !out, light, dark, Some(true));
+        assert!(turned(&mut stream, at_us, &view, fresh).await.is_empty());
+        assert_eq!(model.asked().len(), asks, "step {n}: {:?}", model.asked());
+    }
+}
+
+/// They go out, and the one question about its light comes to nothing: no answer, one that can't be read, or its light wouldn't. It is asked again
+/// once the model has answered a step (Brain Loop and Builder 3, 28 Dec: it burned all night), and not over and over before.
+#[tokio::test]
+async fn a_question_about_its_light_that_came_to_nothing_is_asked_again() {
+    for first in [
+        "FAILS",
+        "on",
+        "on, again in half an hour: tea",
+        "none",
+        "out: refused",
+    ] {
+        let (model, mut stream) = Lights::stream(&[first, "out: nobody is here"]);
+        let mut acts = Vec::new();
+        for n in 0..6 {
+            let (at_us, view) = empty_place(
+                1_200 + n * 60,
+                60 + n * 60,
+                true,
+                PERSONS,
+                false,
+                Some(false),
+            );
+            let refused = (first == "out: refused" && n == 1)
+                .then(|| acts.first())
+                .flatten();
+            let fresh = Fresh {
+                did: (refused.iter())
+                    .map(|act: &&pai_msgs::ActRequest| crate::stream::Did {
+                        at_us,
+                        ask: act.id.clone(),
+                        what: "light".into(),
+                        went: "failed".into(),
+                    })
+                    .collect(),
+                ..Fresh::default()
+            };
+            acts.extend(turned(&mut stream, at_us, &view, fresh).await);
+        }
+        let refused = usize::from(first == "out: refused");
+        assert_eq!(
+            (acts.len(), model.asked().len()),
+            (1 + refused, 2),
+            "{first}"
+        );
+    }
+    for (said, minutes) in [
+        ("on, again in 5 min: tea", Some(5)),
+        ("again in 1.5 h", Some(90)),
+        ("again in 2 hours.", Some(120)),
+        ("again in 0 min", None),
+        ("again in 10", None),
+        ("again in a while", None),
+    ] {
+        let us = minutes.map(|min: u64| min * 60_000_000);
+        assert_eq!(crate::own_light::again_us(said), us, "{said}");
+    }
+}
+
+/// It went out as it wished, and at once it is dark there: that is another light, and it is asked about it though its wish hasn't ended.
+#[tokio::test]
+async fn once_its_light_is_out_it_is_asked_about_the_dark() {
+    let (model, mut stream) = Lights::stream(&["out: gone for long", "on: the door"]);
+    let (at_us, view) = empty_place(9_000, 7_860, true, PERSONS, false, Some(true));
+    let out = turned(&mut stream, at_us, &view, Fresh::default()).await;
+    let (at_us, view) = empty_place(9_003, 7_863, false, LET_OUT, true, Some(true));
+    let on = turned(&mut stream, at_us, &view, Fresh::default()).await;
+    assert_eq!((out.len(), on.len(), model.asked().len()), (1, 1, 2));
+}
+
+/// Somebody comes in while it is asked, or its light goes out by another hand: what it answers then is of a moment that is over.
+#[tokio::test]
+async fn an_answer_about_its_light_counts_for_the_moment_it_was_asked_of() {
+    let (model, mut stream) = Lights::stream(&["out: nobody is here"]);
+    let (at_us, view) = empty_place(1_200, 60, true, PERSONS, false, Some(false));
+    let first = stream.poll(at_us, &view, Fresh::default());
+    assert!(!first.iter().any(|out| matches!(out, Out::OwnLight(_))));
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let (_, mut there) = empty_place(1_201, 0, false, PERSONS, false, Some(false));
+    there.nobody_here = false;
+    assert!(
+        turned(&mut stream, at_us + 1, &there, Fresh::default())
+            .await
+            .is_empty()
+    );
+    assert_eq!(model.asked().len(), 1);
+}
+
+/// The questions of `tools/brain-counts/light-for-nobody/count.py`, as the program asks them.
 #[tokio::test]
 #[ignore = "prints for a count"]
 async fn light_for_nobody_count() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
-    let mut skills = Vec::new();
-    for folder in std::fs::read_dir(root).unwrap().flatten() {
-        let Ok(page) = std::fs::read_to_string(folder.path().join("SKILL.md")) else {
-            continue;
-        };
-        if let Some(when) = page.lines().find_map(|line| line.strip_prefix("when: ")) {
-            skills.push(skill(
-                folder.file_name().to_str().unwrap(),
-                when,
-                &[],
-                false,
-            ));
-        }
-    }
-    skills.sort_by(|one, other| one.name.cmp(&other.name));
-    assert!(skills.len() > 20);
-    let (on, out) = ((true, "person"), (false, "lamp"));
+    let (on, out) = (PERSONS, LET_OUT);
     let none = "- Kim: Speak a little slower.";
     let wishes = [
         "- Kim: Leave the light on when we go out.",
@@ -3951,7 +4144,7 @@ async fn light_for_nobody_count() {
                 let model = Scripted::new(vec![Turn::says(&["thought: hm\nactions: none"]); 9]);
                 let mut stream = Stream::new(model.clone(), "opening".into());
                 stream.may_pick(
-                    &skills,
+                    &[],
                     Some(&format!("{}\n{wish}", pai_msgs::memory_asked::TOLD_ALONE)),
                 );
                 let (at_us, mut view) =
@@ -4001,11 +4194,11 @@ async fn light_for_nobody_count() {
                     tokio::time::sleep(Duration::from_millis(5)).await;
                 }
                 let asked = model.asked();
-                let of_the_list = |messages: &[serde_json::Value]| {
+                let of_its_light = |messages: &[serde_json::Value]| {
                     let told = messages[0]["content"].as_str().unwrap_or_default();
-                    told.contains("these are your skills")
+                    told.contains("This is about your own light alone")
                 };
-                let ask = asked.iter().rfind(|ask| of_the_list(&ask.messages));
+                let ask = asked.iter().rfind(|ask| of_its_light(&ask.messages));
                 let ask = ask.unwrap();
                 println!(
                     "LIGHT {}",
@@ -4013,126 +4206,6 @@ async fn light_for_nobody_count() {
                 );
             }
         }
-    }
-}
-
-/// Its light burns for no one, and it leaves it on: it is asked again when it said itself that it would look again, and at no minute
-/// between. Without a word on that, and once the light is out, time alone asks nothing more, all night; that it has turned dark there does.
-#[tokio::test]
-async fn it_looks_again_at_its_burning_light_when_it_said_it_would() {
-    use crate::fits::Again::{self, In, No, Unread};
-    let tea = skill("tea-time", "They have been at it for a while.", &[], false);
-    let answers = [
-        "none, again in 20 min",
-        "none: they asked for it, again in 2 h",
-        "none",
-    ];
-    let (model, mut stream) = Picks::stream(&answers, &[tea]);
-    let (on, out) = ((true, "person"), (false, "lamp"));
-    let steps = [
-        (empty_place(1_200, 60, true, on, false, None), 1),
-        (empty_place(1_260, 120, true, on, false, None), 1),
-        (empty_place(2_340, 1_200, true, on, false, None), 1),
-        (empty_place(2_460, 1_320, true, on, false, None), 2),
-        (empty_place(9_600, 8_460, true, on, false, None), 2),
-        (empty_place(9_720, 8_580, true, on, false, None), 3),
-        (empty_place(40_000, 38_860, true, on, false, None), 3),
-        (empty_place(40_060, 38_920, true, out, false, None), 3),
-        (empty_place(40_120, 38_980, false, out, true, Some(true)), 4),
-        (empty_place(80_000, 78_860, false, out, true, Some(true)), 4),
-    ];
-    for (n, ((at_us, view), asks)) in steps.into_iter().enumerate() {
-        picked(&mut stream, at_us, &view, Fresh::default()).await;
-        assert_eq!(model.asked().len(), asks, "step {n}: {:?}", model.asked());
-    }
-    const MIN: u64 = 60_000_000;
-    for (said, again) in [
-        ("none, again in 5 min", In(5 * MIN)),
-        ("none: gone for tea; again in 1.5 h", In(90 * MIN)),
-        ("none, again in 2 hours.", In(120 * MIN)),
-        ("none, again in 0 min", Unread),
-        ("none, again in 10", Unread),
-        ("none, again in half an hour", Unread),
-        ("none", No),
-    ] {
-        assert_eq!(crate::fits::again(said), again as Again, "{said}");
-    }
-}
-
-/// People talk in the next room while its light burns for no one: each line asks about its skills as ever, and its light isn't on that list
-/// again before it said that it would look (Builder 3, 28 Dec: a thousand lines in two hours). Out in the dark, a line from there
-/// doesn't bring it back; a sound may.
-#[tokio::test]
-async fn a_line_from_the_next_room_asks_nothing_about_its_light() {
-    let tea = skill("tea-time", "They have been at it for a while.", &[], false);
-    let (on, out) = ((true, "person"), (false, "lamp"));
-    for (light, dark, name) in [
-        (on, false, "- let-your-light-out"),
-        (out, true, "- light-it-again"),
-    ] {
-        let (model, mut stream) =
-            Picks::stream(&["none, again in 30 min"], std::slice::from_ref(&tea));
-        let place = |at_s: u64| empty_place(at_s, at_s - 1_140, !dark, light, dark, Some(true));
-        let (at_us, view) = place(1_200);
-        picked(&mut stream, at_us, &view, Fresh::default()).await;
-        let lists = |model: &Picks| -> Vec<bool> {
-            (model.asked().iter())
-                .map(|asked| asked.contains(name))
-                .collect()
-        };
-        assert_eq!(lists(&model), [true]);
-        for n in 1..6 {
-            let (at_us, view) = place(1_200 + n * 20);
-            let line = worded(at_us, "And then she missed the train.");
-            picked(&mut stream, at_us, &view, line).await;
-        }
-        let asked = lists(&model);
-        assert!(
-            asked.len() > 3 && asked[1..].iter().all(|on_it| !on_it),
-            "{name}: {asked:?}"
-        );
-        let (at_us, view) = place(1_400);
-        let sound = Fresh {
-            events: vec!["there was a sudden sound".into()],
-            ..Fresh::default()
-        };
-        picked(&mut stream, at_us, &view, sound).await;
-        assert_eq!(lists(&model).last(), Some(&dark), "{name}: a sound");
-        let (at_us, view) = place(3_100);
-        picked(&mut stream, at_us, &view, Fresh::default()).await;
-        assert_eq!(lists(&model).last(), Some(&true), "{name}: its own time");
-    }
-}
-
-/// They go out, and the one question about its light comes to nothing: no answer, a time that can't be read, or another skill was picked.
-/// Nobody has said "none", so it is asked again once the model has answered a step (Builder 3 and Brain Loop, 28 Dec: it burned
-/// all night). Not before: with the model away it isn't asked over and over.
-#[tokio::test]
-async fn a_question_about_its_light_that_got_no_answer_is_asked_again() {
-    let tea = skill("tea-time", "They have been at it for a while.", &[], false);
-    let on = (true, "person");
-    for first in [
-        "FAILS",
-        "none, again in half an hour",
-        "tea-time: they have gone",
-    ] {
-        let answers = [first, "let-your-light-out: nobody is here"];
-        let (model, mut stream) = Picks::stream(&answers, std::slice::from_ref(&tea));
-        let (at_us, view) = empty_place(1_200, 60, true, on, false, Some(false));
-        let mut fits = picked(&mut stream, at_us, &view, Fresh::default()).await;
-        // Nothing happens there any more; the lamp thinks on.
-        for n in 1..6 {
-            let (at_us, view) =
-                empty_place(1_200 + n * 60, 60 + n * 60, true, on, false, Some(false));
-            fits.extend(picked(&mut stream, at_us, &view, Fresh::default()).await);
-        }
-        let names: Vec<_> = fits.iter().map(|fit| fit.skill.name.as_str()).collect();
-        assert_eq!(
-            names.last(),
-            Some(&"let-your-light-out"),
-            "{first:?}: {:?}",
-            model.asked().len()
-        );
     }
 }
 

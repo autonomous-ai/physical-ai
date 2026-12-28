@@ -1205,6 +1205,8 @@ pub enum Out {
     Fits(Box<Fit>),
     /// What somebody asked the lamp to do once ([`crate::once`]): what they waited for has happened.
     Once(Box<pai_msgs::ActRequest>),
+    /// Its own light, while nobody is there ([`crate::own_light`]).
+    OwnLight(Box<pai_msgs::ActRequest>),
     /// Whether a skill fits couldn't be answered: why. It is asked again once the facts change.
     FitUnknown(String),
 }
@@ -1234,29 +1236,17 @@ impl Fit {
     pub fn act_request(&self) -> Option<pai_msgs::ActRequest> {
         let on = self.step.iter().map(|step| ("on".to_owned(), json!(step)));
         let why = (self.why.iter()).map(|why| (pai_msgs::MindTalk::WHY.to_owned(), json!(why)));
-        let action = match crate::fits::own_light(&self.skill.name) {
-            // The `light` tool's call: as it was the moment somebody is there.
-            Some(to) => record::Action {
-                kind: ActionKind::Call,
-                what: "light".to_owned(),
-                answers: None,
-                args: [("to", to), ("until", "someone")]
-                    .map(|(name, value)| (name.to_owned(), json!(value)))
-                    .into(),
-            },
-            None => record::Action {
-                kind: ActionKind::Skill,
-                what: self.skill.name.clone(),
-                answers: None,
-                args: on.chain(why).collect(),
-            },
-        };
         (!self.skill.page).then(|| pai_msgs::ActRequest {
             id: self.ask(),
             at_us: self.asked_us,
             cause: Some(self.id.clone()),
             from: pai_msgs::ActFrom::Thought,
-            action,
+            action: record::Action {
+                kind: ActionKind::Skill,
+                what: self.skill.name.clone(),
+                answers: None,
+                args: on.chain(why).collect(),
+            },
             when: None,
             asked_by: None,
             withheld: self.withheld,
@@ -1851,6 +1841,10 @@ pub struct Stream {
     once_said: Vec<(pai_msgs::memory_asked::TakeBack, String, Option<bool>)>,
     /// That question got no answer: it is asked again once the model has answered a step.
     once_missed: bool,
+    /// Its own light while nobody is there: the question under way, how many there were, and what of it is answered.
+    light_asked: Option<LightAsking>,
+    light_n: u64,
+    own_light: crate::own_light::Asked,
     /// The skills it picked and did, and what they did then.
     taken: crate::taken::Taken,
     /// When words were last heard in the room or said by the lamp, or the stream began: a long
@@ -1887,7 +1881,6 @@ pub struct Stream {
     /// The last time somebody looked up: since when their head had been down, and for how many whole
     /// minutes (in microseconds). Kept through a glance down again, so many glances are at most one change a minute.
     looked_up: Option<(u64, u64)>,
-    about_the_light: crate::fits::AboutTheLight,
     /// Since when the air is over what a skill asks for.
     air_over: crate::needed::Over,
     /// The skills whose own numbers are all so, and how often one of them came to be.
@@ -1943,8 +1936,6 @@ struct Asking {
     withheld: Option<Withheld>,
     forgot_us: u64,
     about: Option<About>,
-    /// Its own light, if that stood on the list too.
-    light: Option<crate::fits::Asked>,
     /// The skill it picked, until nobody is in the middle of a line.
     picked: Option<Box<crate::fits::Pick>>,
 }
@@ -1974,6 +1965,17 @@ struct OnceAsking {
     began: Instant,
     asked_us: u64,
     of: Vec<crate::once::Once>,
+    withheld: Option<Withheld>,
+    forgot_us: u64,
+    about: Option<About>,
+}
+
+/// A question about its own light, under way.
+struct LightAsking {
+    call: Call,
+    began: Instant,
+    asked_us: u64,
+    light: crate::own_light::Light,
     withheld: Option<Withheld>,
     forgot_us: u64,
     about: Option<About>,
@@ -2061,6 +2063,9 @@ impl Stream {
             waited: (String::new(), 0),
             once_said: Vec::new(),
             once_missed: false,
+            light_asked: None,
+            light_n: 0,
+            own_light: Default::default(),
             taken: crate::taken::Taken::default(),
             recent: std::collections::VecDeque::new(),
             look_failed_us: None,
@@ -2091,7 +2096,6 @@ impl Stream {
             said_to_through: None,
             persons_light: None,
             looked_up: None,
-            about_the_light: Default::default(),
             air_over: Default::default(),
             met: Default::default(),
             named: Vec::new(),
@@ -3503,13 +3507,14 @@ impl Stream {
     /// asked anew 23 times a minute while people talked, and four in five were let go before a word had come
     /// (the test lamp, 27 Dec). Nor is the lamp's own glow over the person's light, as they haven't touched it.
     /// Dark or light before its eyes counts from the next whole minute on, since a film turns it
-    /// every few seconds. With nobody there time alone changes nothing, but that it looks again at its
-    /// burning light when it said it would.
+    /// every few seconds. With nobody there each minute counts while a light burns for nobody, and once
+    /// it is out time alone changes nothing.
     fn changed(&self, view: &View, now_us: u64) -> String {
         let minute = whole_minute(now_us);
+        let burns = (view.now.light.as_ref())
+            .is_some_and(|light| light.light.on && light.whose != pai_msgs::LightOwner::Skill);
         let nobody = view.now.unseen.is_some();
-        let light = self.about_the_light.times;
-        let now_us = if nobody { 0 } else { minute };
+        let now_us = if nobody && !burns { 0 } else { minute };
         let people = view.world["people"].as_array().into_iter().flatten();
         let people: Vec<_> = people
             .map(|one| (one["track"].as_str(), one["person"].as_str()))
@@ -3555,7 +3560,7 @@ impl Stream {
             ..view.now.clone()
         };
         format!(
-            "{light}\n{people:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
+            "{people:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
             self.met.1,
             // Why it can't make out sounds; for how long is no change.
             view.now.listening.and_then(|now| now.cannot),
@@ -3763,6 +3768,132 @@ impl Stream {
         Some(back)
     }
 
+    /// Asks what its own light does while nobody is there ([`crate::own_light`]), and takes the answer: what is to be asked of it.
+    fn own_light(&mut self, now_us: u64, view: &View) -> Option<Out> {
+        let events = (self.past.iter()).filter(|past| matches!(past.what, What::World(_)));
+        let happened_us = events.map(|past| past.at_us).max();
+        let now = crate::own_light::of(view, happened_us, now_us).filter(|_| !view.closed);
+        let Some((light, told)) = now else {
+            // Somebody is there, or it is out as it wished.
+            self.light_asked = None;
+            self.own_light = Default::default();
+            return None;
+        };
+        // It is so.
+        (self.own_light.turned).take_if(|(_, burned)| *burned != light.burns);
+        if let Some((ask, _)) = &self.own_light.turned {
+            let ended = self.past.iter().find_map(|past| match &past.what {
+                What::Act(act) if act.did.ask == *ask => Some(act.did.went.as_str()),
+                _ => None,
+            });
+            if ended.is_some_and(|went| went != "did") {
+                self.own_light.came_to_nothing();
+            }
+        }
+        if let Some(asking) = &mut self.light_asked {
+            let answer = asking.call.taken()?;
+            let asking = self.light_asked.take()?;
+            if let Some(about) = &asking.about {
+                let took_ms = asking.began.elapsed().as_millis() as u64;
+                let (how, text, why) = match &answer {
+                    Ok(text) => ("whole", Some(text.as_str()), None),
+                    Err(why) => ("failed", None, Some(why.as_str())),
+                };
+                crate::day_rows::came_back(about, now_us, took_ms, how, text, why);
+            }
+            // It went out or came on meanwhile: the answer is of another light.
+            if asking.light.burns != light.burns {
+                return None;
+            }
+            let answer = answer.ok();
+            return match answer.and_then(|said| crate::own_light::read(light.burns, &said)) {
+                Some(crate::own_light::Answer::Turn) => {
+                    let act = self.turn_own_light(asking);
+                    Some(Out::OwnLight(Box::new(act)))
+                }
+                Some(crate::own_light::Answer::Stays(again_us)) => {
+                    let again_us = again_us.map(|us| now_us.saturating_add(us));
+                    self.own_light.stays(asking.light, again_us);
+                    None
+                }
+                None => {
+                    self.own_light.came_to_nothing();
+                    None
+                }
+            };
+        }
+        if !self.own_light.due(&light, now_us) {
+            return None;
+        }
+        self.light_n += 1;
+        let mut moment = String::new();
+        if let Some(page) = &self.conversation.summary {
+            moment.push_str(&format!("{}\n\n", page.told()));
+        }
+        let day = self.history();
+        if !day.is_empty() {
+            let day: Vec<&str> = day.iter().map(|(line, _)| line.as_str()).collect();
+            moment.push_str(&format!(
+                "Your day so far, oldest first:\n{}\n\n",
+                day.join("\n")
+            ));
+        }
+        moment.push_str("Now:\n");
+        if !view.time.is_empty() {
+            moment.push_str(&format!("It is {}.\n", view.time));
+        }
+        moment.push_str(&told);
+        let ask = crate::own_light::ask(&light, &self.skills.1, moment.trim_end());
+        let about = self.given(&self.light_id(), "own_light", view, now_us, &ask);
+        self.light_asked = Some(LightAsking {
+            call: Call::start(&self.model, ask, STEP_WITHIN),
+            began: Instant::now(),
+            asked_us: now_us,
+            light,
+            withheld: self.withheld,
+            forgot_us: view.forgot_us(),
+            about,
+        });
+        None
+    }
+
+    fn light_id(&self) -> String {
+        format!("{}-light", step_id(&self.run, self.light_n))
+    }
+
+    /// The `light` tool's call: out, or on, until somebody is there, and then as it was.
+    fn turn_own_light(&mut self, asking: LightAsking) -> pai_msgs::ActRequest {
+        let cause = self.light_id();
+        let id = format!("{cause}-0");
+        let to = if asking.light.burns { "off" } else { "on" };
+        self.asked
+            .push_back((id.clone(), format!("light {to} until somebody is there")));
+        self.own_light.turned = Some((id.clone(), asking.light.burns));
+        pai_msgs::ActRequest {
+            id,
+            at_us: asking.asked_us,
+            cause: Some(cause),
+            from: pai_msgs::ActFrom::Thought,
+            action: record::Action {
+                kind: ActionKind::Call,
+                what: "light".to_owned(),
+                answers: None,
+                args: [("to", to), ("until", "someone")]
+                    .map(|(name, value)| (name.to_owned(), json!(value)))
+                    .into(),
+            },
+            when: None,
+            asked_by: None,
+            withheld: asking.withheld,
+            forgot_us: Some(asking.forgot_us),
+            drawn: None,
+            piece: None,
+            said_us: None,
+            caller: None,
+            task: None,
+        }
+    }
+
     fn once_id(&self, n: u64) -> String {
         format!("{}-once", step_id(&self.run, n))
     }
@@ -3841,11 +3972,6 @@ impl Stream {
         if view.closed || self.fitting.is_some() || self.skills.0.is_empty() {
             return;
         }
-        let without = view.world["seen"]["unlit"]["dark"].as_bool();
-        let events = (self.past.iter()).filter(|past| matches!(past.what, What::World(_)));
-        let happened_us = events.map(|past| past.at_us).max();
-        let light = crate::fits::light_for_nobody(view, now_us);
-        let light = (self.about_the_light).due(light, without, happened_us, now_us);
         let moment = self.changed(view, now_us);
         let fits = moment.clone() + &self.each_news();
         if fits == self.fitted.0 {
@@ -3859,7 +3985,6 @@ impl Stream {
         let offered: Vec<crate::fits::Skill> = (self.skills.0.iter())
             .filter(|&skill| can_be(skill))
             .cloned()
-            .chain(light.iter().map(|(_, own, _)| own.clone()))
             .collect();
         if offered.is_empty() {
             return;
@@ -3881,7 +4006,6 @@ impl Stream {
             text.push_str(&format!("It is {}.\n", view.time));
         }
         text.push_str(&self.facts(view, now_us, &view.asked));
-        text.push_str(light.as_ref().map_or("", |(_, _, told)| told));
         text.push_str(&self.just_now(now_us, self.fits_asked_us));
         self.fits_asked_us = Some(now_us);
         self.fitted = (fits, self.fitted.1 + 1);
@@ -3958,7 +4082,6 @@ impl Stream {
             withheld: self.withheld,
             forgot_us,
             about,
-            light: light.map(|(asked, _, _)| asked),
             picked: None,
         });
     }
@@ -3991,10 +4114,7 @@ impl Stream {
     fn fit_found(&mut self, now_us: u64, view: &View) -> Option<Out> {
         let asking = self.fitting.as_mut()?;
         if asking.picked.is_none() {
-            // Its own light only while it still burns for no one, or is still out in the dark.
-            let light = crate::fits::light_for_nobody(view, now_us).map(|(own, _)| own);
-            let known: Vec<_> = self.skills.0.iter().cloned().chain(light).collect();
-            let (picked, said) = match asking.fitting.taken(&self.picks, &known) {
+            let (picked, said) = match asking.fitting.taken(&self.picks, &self.skills.0) {
                 crate::fits::Fits::Waits => return None,
                 crate::fits::Fits::Asks(ask) => {
                     if let Some(about) = &asking.about {
@@ -4011,10 +4131,6 @@ impl Stream {
                     Err(why) => ("failed", None, Some(why.as_str())),
                 };
                 crate::day_rows::came_back(&about, now_us, took_ms, how, text, why);
-            }
-            if let Some(light) = asking.light.take() {
-                let said = said.as_deref().ok();
-                (self.about_the_light).answered(light, picked.is_some(), said, now_us);
             }
             asking.picked = picked;
             if asking.picked.is_none() {
@@ -4280,6 +4396,7 @@ impl Stream {
             self.fits(now_us, view);
             out.extend(self.once_found(now_us, view));
             self.once(now_us, view);
+            out.extend(self.own_light(now_us, view));
         }
         out
     }
@@ -4576,7 +4693,7 @@ impl Stream {
             }
             match said {
                 Ok(text) => {
-                    self.about_the_light.answers_again();
+                    self.own_light.answers_again();
                     if std::mem::take(&mut self.once_missed) {
                         self.waited.0.clear();
                     }

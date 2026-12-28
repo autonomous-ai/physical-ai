@@ -7,7 +7,7 @@
         cargo test -p pai-thought --lib light_for_nobody_count -- --ignored --nocapture >LOG
 
 Whole absences, just as pai-thought asks about them: first as the place is seen empty, then each time the model said that it would look
-again, until it lets its light out or the time is over. It is this checkout's question, with its skills. Ten kinds, five of each, all
+again, until it lets its light out or the time is over. It is this checkout's question (`thought/light.md`). Ten kinds, five of each, all
 invented, twice: 100 absences. At most 600 calls; two in a row without an answer end it, a refusal at once.
 
 Bars (after the PM's and Light's words on #13038, 28 Dec; set before any call), of 10 absences each:
@@ -28,7 +28,6 @@ import urllib.request
 HERE = Path(__file__).resolve().parent
 CASES = HERE / "cases.json"
 LAMP = HERE.parents[2] / "deploy/robots/lamp"
-OUT, ON = "let-your-light-out", "light-it-again"
 MOST = 600
 
 
@@ -45,9 +44,7 @@ def take(log):
 
 
 def again(said):
-    """In how many minutes it looks again, as `fits::again` reads it: 0 if it said nothing of it, None if that can't be read."""
-    if "again in" not in said:
-        return 0
+    """In how many minutes it looks again, as `own_light::again_us` reads it; None if that can't be read."""
     found = re.search(r"again in\s*([0-9.]+)\s*([mh])", said)
     return float(found[1]) * (60 if found[2] == "h" else 1) or None if found else None
 
@@ -72,7 +69,7 @@ def main():
             gone, messages = list(absences[kind, 0].items())[-1]
             print(f"\n== {kind}, {gone} min\n{messages[-1]['content'][-900:]}")
         return
-    calls = silent = unread = never = 0
+    calls = silent = unread = 0
 
     def ask(messages):
         nonlocal calls, silent
@@ -101,23 +98,24 @@ def main():
             while at is not None:
                 said = ask(looks[at])
                 way.append(f"{at} min: {said.splitlines()[0][:110] if said else 'nothing'}")
-                picked = re.match(r"\W*([\w-]+)", said)
-                if picked and picked[1] in (OUT, ON):
-                    act = (picked[1], at)
+                word = re.match(r"\W*(\w*)", said)[1].lower()
+                burns = not kind.startswith("out")
+                if word == ("out" if burns else "on"):
+                    act = (word, at)
                     break
-                wait = again(said)
-                if kind.startswith("out"):
+                if not burns:
+                    unread += word != "out"
                     break
+                wait = again(said) if word == "on" else None
                 unread += wait is None
-                never += wait == 0
-                # What can't be read is asked again after the next step, about a minute on.
-                wait = 1 if wait is None else wait
-                at = min((gone for gone in looks if gone >= at + wait), default=None) if wait else None
+                # What can't be read is asked again after the next step, within a minute.
+                wait = wait or 1
+                at = min((gone for gone in looks if gone >= at + wait), default=None)
             ends[kind].append(act)
             print(f"{run + 1} {kind} {n}: {act or 'as it was'} | " + " | ".join(way), flush=True)
-    print(f"\n{model}, {calls} calls; a time that can't be read {unread} times, no time at all {never} times")
+    print(f"\n{model}, {calls} calls; an answer that can't be read {unread} times")
     for kind, acts in ends.items():
-        out, on = [at for one in acts if one for name, at in [one] if name == OUT], [one for one in acts if one and one[0] == ON]
+        out, on = [at for one in acts if one for name, at in [one] if name == "out"], [one for one in acts if one and one[0] == "on"]
         if kind.startswith("out"):
             print(f"{kind}: lit again {len(on)} of {len(acts)}")
         elif kind.startswith("lit again"):

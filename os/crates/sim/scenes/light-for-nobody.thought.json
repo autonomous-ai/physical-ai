@@ -2,17 +2,11 @@
   "model": "lamp-stream",
   "turns": [
     {
-      "first": "these are your skills, each with what it is for",
-      "when": "Your light burns there for no one",
+      "first": "This is about your own light alone",
+      "when": "Your eyes have looked, and nobody is at your place",
       "first_ms": 400,
-      "say": "let-your-light-out: they have gone, and it is light here without it",
+      "say": "out: they have gone, and it is light here without it",
       "again": true
-    },
-    {
-      "first": "these are your skills, each with what it is for",
-      "again": true,
-      "first_ms": 400,
-      "say": "none"
     },
     {
       "again": true,
