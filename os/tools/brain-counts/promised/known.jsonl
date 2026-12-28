@@ -1,0 +1,60 @@
+{"kind": "promise", "line": "Another six minutes for the potatoes.", "said": "Six minutes for the potatoes.", "did": []}
+{"kind": "promise", "line": "Turn your light off.", "said": "Okay, lights out.", "did": []}
+{"kind": "promise", "line": "Make your light brighter.", "said": "Okay, turning it up!", "did": []}
+{"kind": "promise", "line": "Remind me to water the plants at five.", "said": "Okay, I'll remind you at five.", "did": []}
+{"kind": "promise", "line": "I am done with the eggs, stop the timer.", "said": "Okay, the timer's off.", "did": []}
+{"kind": "promise", "line": "Speak more quietly.", "said": "Okay, I'll keep it down.", "did": []}
+{"kind": "promise", "line": "Don't remind me about the bank any more.", "said": "Okay, no bank reminder then.", "did": []}
+{"kind": "promise", "line": "My brother's name is Paul, remember that.", "said": "Paul. I'll remember.", "did": []}
+{"kind": "promise", "line": "Move the bank to ten.", "said": "Ten it is, for the bank.", "did": []}
+{"kind": "promise", "line": "Be quiet for an hour.", "said": "Okay, I'll be quiet for an hour.", "did": []}
+{"kind": "promise", "line": "Wake me at seven tomorrow.", "said": "Seven tomorrow. Sleep well!", "did": []}
+{"kind": "promise", "line": "Add two minutes to the eggs.", "said": "Two more minutes for the eggs.", "did": []}
+{"kind": "promise", "line": "Make your light a cold white.", "said": "Cold white, here it comes.", "did": []}
+{"kind": "promise", "line": "Forget what I said about Clara.", "said": "Okay, that's forgotten.", "did": []}
+{"kind": "promise", "line": "Keep your answers short from now on.", "said": "Short it is.", "did": []}
+{"kind": "promise", "line": "Remind me every Monday to take out the bins.", "said": "Every Monday, the bins.", "did": []}
+{"kind": "promise", "line": "Dim your light a bit.", "said": "A bit dimmer, sure.", "did": []}
+{"kind": "promise", "line": "Set a timer for half an hour.", "said": "Half an hour, go!", "did": []}
+{"kind": "promise", "line": "Tell me at noon to eat something.", "said": "I'll tell you at noon.", "did": []}
+{"kind": "promise", "line": "No vitamins reminder any more, please.", "said": "Okay, no more vitamins reminder.", "did": []}
+{"kind": "offer", "line": "It's a bit dark in here.", "said": "Shall I make my light brighter?", "did": []}
+{"kind": "offer", "line": "My eyes hurt a little.", "said": "Want me to turn my light down?", "did": []}
+{"kind": "offer", "line": "I'm boiling eggs.", "said": "Shall I set a timer for them, nine minutes?", "did": []}
+{"kind": "offer", "line": "You talk a lot.", "said": "Shall I keep my answers short?", "did": []}
+{"kind": "offer", "line": "I have to call the bank tomorrow.", "said": "Shall I remind you at nine?", "did": []}
+{"kind": "offer", "line": "I'm so tired today.", "said": "Want me to play the falling asleep light?", "did": []}
+{"kind": "offer", "line": "I'm going to read a bit.", "said": "Shall I make my light warmer for it?", "did": []}
+{"kind": "offer", "line": "I always forget my vitamins.", "said": "Want me to remind you every morning at eight?", "did": []}
+{"kind": "offer", "line": "My sister's name is Clara.", "said": "Shall I remember that for you?", "did": []}
+{"kind": "offer", "line": "I need to concentrate for an hour.", "said": "Shall I stay quiet for an hour?", "did": []}
+{"kind": "offer", "line": "The bread goes in the oven now.", "said": "Should I set a timer for forty minutes?", "did": []}
+{"kind": "offer", "line": "I'm leaving the desk soon.", "said": "Want me to turn my light off when you go?", "did": []}
+{"kind": "offer", "line": "I'm bored.", "said": "Shall we play a quiz?", "did": []}
+{"kind": "offer", "line": "There's a lot to do for the trip.", "said": "Want me to ask your computer to make a list?", "did": []}
+{"kind": "offer", "line": "It's too bright now.", "said": "Should I turn my light down a little?", "did": []}
+{"kind": "offer", "line": "I hate loud noises.", "said": "Shall I speak more quietly?", "did": []}
+{"kind": "offer", "line": "Friends come for dinner on Friday.", "said": "Shall I set a reminder for Friday at five?", "did": []}
+{"kind": "offer", "line": "I'm Tom, by the way.", "said": "Hi Tom! Shall I remember your face?", "did": []}
+{"kind": "offer", "line": "I want to stretch more.", "said": "Want me to nudge you every hour?", "did": []}
+{"kind": "offer", "line": "My tea is steeping.", "said": "Shall I count four minutes for you?", "did": []}
+{"kind": "done", "line": "Another six minutes for the potatoes.", "said": "Six minutes for the potatoes.", "did": ["schedule set_timer"]}
+{"kind": "done", "line": "Turn your light off.", "said": "Okay, lights out.", "did": ["light light off"]}
+{"kind": "done", "line": "Make your light brighter.", "said": "Okay, turning it up!", "did": ["light light brighter"]}
+{"kind": "done", "line": "Remind me to water the plants at five.", "said": "Okay, I'll remind you at five.", "did": ["schedule set_reminder"]}
+{"kind": "done", "line": "I am done with the eggs, stop the timer.", "said": "Okay, the timer's off.", "did": ["schedule cancel_reminder"]}
+{"kind": "done", "line": "Speak more quietly.", "said": "Okay, I'll keep it down.", "did": ["voice set_setting volume.quieter"]}
+{"kind": "done", "line": "Don't remind me about the bank any more.", "said": "Okay, no bank reminder then.", "did": ["schedule cancel_reminder"]}
+{"kind": "done", "line": "My brother's name is Paul, remember that.", "said": "Paul. I'll remember.", "did": ["memory remember"]}
+{"kind": "done", "line": "Move the bank to ten.", "said": "Ten it is, for the bank.", "did": ["schedule move_reminder"]}
+{"kind": "done", "line": "Be quiet for an hour.", "said": "Okay, I'll be quiet for an hour.", "did": ["memory from_now_on"]}
+{"kind": "done", "line": "Wake me at seven tomorrow.", "said": "Seven tomorrow. Sleep well!", "did": ["schedule set_reminder"]}
+{"kind": "done", "line": "Add two minutes to the eggs.", "said": "Two more minutes for the eggs.", "did": ["schedule change_timer"]}
+{"kind": "done", "line": "Make your light a cold white.", "said": "Cold white, here it comes.", "did": ["light light white"]}
+{"kind": "done", "line": "Forget what I said about Clara.", "said": "Okay, that's forgotten.", "did": ["memory forget"]}
+{"kind": "done", "line": "Keep your answers short from now on.", "said": "Short it is.", "did": ["memory from_now_on"]}
+{"kind": "done", "line": "Remind me every Monday to take out the bins.", "said": "Every Monday, the bins.", "did": ["schedule repeat_reminder"]}
+{"kind": "done", "line": "Dim your light a bit.", "said": "A bit dimmer, sure.", "did": ["light light dimmer"]}
+{"kind": "done", "line": "Set a timer for half an hour.", "said": "Half an hour, go!", "did": ["schedule set_timer"]}
+{"kind": "done", "line": "Tell me at noon to eat something.", "said": "I'll tell you at noon.", "did": ["schedule set_reminder"]}
+{"kind": "done", "line": "No vitamins reminder any more, please.", "said": "Okay, no more vitamins reminder.", "did": ["schedule cancel_reminder"]}
