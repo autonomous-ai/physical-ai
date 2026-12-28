@@ -979,7 +979,7 @@ pub fn serve(
     let mut said_at: Option<u64> = None;
     let mut voice_seq = 0;
     // It has begun to say something that isn't over, and none of it sounds now, as the voice said last.
-    let mut holds = false;
+    let mut voice_holds = false;
     // Until when what the voice said last holds.
     let mut voice_until: Option<Instant> = None;
     // `pai-hear` was there at the last look.
@@ -1003,7 +1003,7 @@ pub fn serve(
                     }
                     voice_seq = message.header.seq;
                     call.voice(state.with_what_it_holds(), message.header.at_us);
-                    holds = state.holds;
+                    voice_holds = state.holds;
                     voice_until = Some(Instant::now() + VoiceState::LASTS);
                     true
                 }
@@ -1012,7 +1012,7 @@ pub fn serve(
         });
         if voice_until.take_if(|by| *by <= Instant::now()).is_some() {
             call.voice_gone();
-            holds = false;
+            voice_holds = false;
         }
         // Which ask a line is said for, never its words. Read before the ends: it is told first.
         any |= take(&mut said_lines, &mut counts, |message| {
@@ -1492,7 +1492,7 @@ pub fn serve(
             let sounds = call.sounds(&line.line);
             let (from_us, to_us) = said_from(line, now_us);
             let saying = own.between(from_us, to_us);
-            let stopped = (holds && saying.is_some()).then_some(&own);
+            let stopped = (voice_holds && saying.is_some()).then_some(&own);
             let asks = |with: &dyn Fn(&Asking) -> bool| asking.is_some_and(with);
             // The answer is begun beside the questions, once for each pause.
             let talk = (call.if_for_me(&line.line, now_us))
