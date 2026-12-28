@@ -384,6 +384,7 @@ fn seat_step(
     hold_notes: &[crate::hold::Note],
 ) -> Plan {
     scene.renew(at);
+    scene.readings.sitting_of(seat.whose());
     let inputs = scene.readings.inputs(scene.opted_in, true, at);
     let seen = scene.readings.on_track(at);
     let gate = crate::gate::may_request(&inputs);
@@ -780,4 +781,78 @@ fn a_number_the_world_takes_back_was_somebody_else() {
             assert_eq!(step(20 * S, "earlier"), Step::Open, "known again");
         }
     }
+}
+
+/// They drink at 10 s and turn away at 20 s. Somebody else is alone in view from 23 s on, and at 30 s they are back, under another passing id.
+/// Was that one only at the back of the room, it is still theirs, and nothing was theirs who passed. Did they come to the lamp, it was theirs, as
+/// before; and a world that doesn't say how far anybody is has nobody passed over.
+#[test]
+fn only_somebody_within_reach_takes_the_sitting() {
+    for (near, gap, drank_s_ago) in [
+        (Some(false), true, 20),
+        // They go while the other is in view already: nothing closes in between.
+        (Some(false), false, 20),
+        (Some(true), true, 30),
+        (None, true, 30),
+    ] {
+        let mut scene = Scene::owner_at(0);
+        let mut seat = Seat::default();
+        let mut step = |at: u64, faces: &[(&str, f32)]| {
+            scene.faces(faces, at);
+            match near {
+                Some(near) => scene.people(
+                    &[("f1", "a", true), ("f2", "b", near), ("f3", "a", false)],
+                    at,
+                ),
+                None => scene.numbers(&[("f1", "a"), ("f2", "b"), ("f3", "a")], at),
+            }
+            let plan = seat_step(&mut scene, &mut seat, at, None, &[]);
+            if at == 10 * S {
+                let drank = pai_msgs::DoingSeen {
+                    what: pai_msgs::Doing::Drinking,
+                    confidence: 0.9,
+                };
+                seat.sitting_mut().unwrap().saw(&[drank], at);
+            }
+            (plan.sitting, timers(&seat, at).1)
+        };
+        step(S, &[("f1", 0.4)]);
+        step(10 * S, &[("f1", 0.4)]);
+        if gap {
+            assert_eq!(step(20 * S, &[]).0, Step::Began);
+        } else {
+            assert_eq!(step(20 * S, &[("f1", 0.4), ("f2", 0.7)]).0, Step::Open);
+        }
+        for at in 23..30 {
+            let passes = step(at * S, &[("f2", 0.7)]).0;
+            if near == Some(false) {
+                assert!(passes.holds(), "{at}: {passes:?} is said of the sitter");
+            }
+        }
+        let back = step(30 * S, &[("f3", 0.4)]);
+        assert_eq!(back.1, drank_s_ago, "{near:?} {gap} {back:?}");
+    }
+}
+
+/// Whoever sits there may lean as far back as they like; and at the back of the room somebody has a sitting where nobody else has one.
+#[test]
+fn out_of_reach_is_no_matter_without_somebody_elses_sitting() {
+    let mut scene = Scene::owner_at(0);
+    let mut seat = Seat::default();
+    for at in 1..200 {
+        scene.faces(&[("f1", 0.4)], at * S);
+        scene.people(&[("f1", "a", false)], at * S);
+        let plan = seat_step(&mut scene, &mut seat, at * S, None, &[]);
+        assert_eq!(plan.sitting, Step::Open, "{at}");
+    }
+    assert_eq!(seat.whose(), Some("a"));
+    // They go for good, and the other stays where they are: 120 s later it is that one's.
+    let mut had = None;
+    for at in 200..330 {
+        scene.faces(&[("f2", 0.7)], at * S);
+        scene.people(&[("f2", "b", false)], at * S);
+        seat_step(&mut scene, &mut seat, at * S, None, &[]);
+        had = had.or((seat.whose() == Some("b")).then_some(at));
+    }
+    assert!(had.is_some_and(|at| (320..=322).contains(&at)), "{had:?}");
 }

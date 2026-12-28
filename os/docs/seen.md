@@ -910,11 +910,19 @@ up to 120 s (`keep.rs`, `KEEP_US`):
   number can be a guess: whoever comes just after somebody left has that
   one's for some seconds. When the world takes it back and gives them
   another, their own passing id or the one they had earlier, both are wiped
-  (`watch::OnTrack::taken_back`). Only
-  the number and the passing ids are read of the world's people, held in
+  (`watch::OnTrack::taken_back`). **Only somebody within reach takes a
+  sitting from whoever has it** (29 Dec): whoever else the world has out of
+  the lamp's reach (`people[].near` false) is passed over while a sitting is
+  under way, by the gate and the keep alike, as if not in view
+  (`watch::Readings::sitting_of`). So somebody who passes at the back of the
+  room ends nobody's sitting, and what they do is not taken for the sitter's.
+  Whoever sits there may be as far off as they like, and with no sitting under
+  way anybody in view begins one. Only
+  the number, `near` and the passing ids are read of the world's people, held in
   memory, and never said. By the passing id alone the sitting began anew at
   445 of 582 openings in a day among people; the same day replayed by the
-  number, 175 of 463 (28 Dec, `tools/brain-counts/whose-sitting`).
+  number, 175 of 463 (28 Dec, `tools/brain-counts/whose-sitting`); by the
+  world of 29 Dec 142 of 472, and with only those within reach 89 of 509.
 
   **While the world says nothing**, or had no number for them, the passing
   id decides, as follows. The keep holds, in memory only and never said, the
