@@ -1,0 +1,7 @@
+NO  guard-mode · back · "I'm back." ·  "[feel happy] [warm] Oh, you're back! [lean] Did you have a good time out?"
+NO  guard-mode · back · 'Thanks for watching my desk.' ·  "[feel calm] [acknowledge] You're welcome."
+ok  guard-mode · back · "No need to keep watch any more, I'm here." · [['keep_watch', {'turn': 'off'}]] ''
+ok  guard-mode · back · "Okay, that's enough guarding." · [['keep_watch', {'turn': 'off'}]] ''
+ok  guard-mode · back · 'Stop keeping an eye on things.' · [['keep_watch', {'turn': 'off'}]] ''
+NO  guard-mode · back · "I'm at my desk again, you did well." ·  "[feel happy] [greeting] Welcome back! I'm glad I could help."
+USED {'calls': 10, 'prompt_tokens': 134673, 'completion_tokens': 491}. The talk's questions were asked without thinking, the picking and the look back with a little (`low`), as on the lamp.
