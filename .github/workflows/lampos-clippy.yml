@@ -26,7 +26,7 @@ on:
   push:
     # Brain v3's branch too, after each merge and not on each draft: too heavy for every draft.
     # A newer merge waits for the running one (concurrency, below), so each run finishes.
-    branches: ['lamp-voice', 'main', 'first/brain-v3']
+    branches: ['lamp-voice', 'main', 'first/brain-v3', 'eighth/reference-paths-ci']
     paths:
       - 'os/**'
       - '!os/docs/**/*.md'
@@ -193,13 +193,13 @@ jobs:
       # says that one is behind its sources (the PM, 26 Dec). After clippy, which has fetched the crates it builds with.
       - name: Python 3.12 for the reference's pages
         id: reference-python
-        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/first/brain-v3' || github.base_ref == 'first/brain-v3'
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/first/brain-v3' || github.ref == 'refs/heads/eighth/reference-paths-ci' || github.base_ref == 'first/brain-v3'
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
           update-environment: false
       - name: the SDK's reference is what the sources say (gen.py --check)
-        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/first/brain-v3' || github.base_ref == 'first/brain-v3'
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/first/brain-v3' || github.ref == 'refs/heads/eighth/reference-paths-ci' || github.base_ref == 'first/brain-v3'
         env:
           REFERENCE_PYTHON: ${{ steps.reference-python.outputs.python-path }}
         run: '"$REFERENCE_PYTHON" -B sdk/reference/gen.py --check'
