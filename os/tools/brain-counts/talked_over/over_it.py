@@ -18,6 +18,8 @@ spec = importlib.util.spec_from_file_location("slow", os.path.join(os.path.dirna
 S = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(S)
 S.WANTED = ("speaker/played", "hearing/line", "hearing/turn", "name/heard", "stop/heard", "call/verdict", "act/progress")
+# From the first sign of its name to the line it still counts for (`NameHeard::BEFORE_US`), and how far a later one is looked for.
+WITH_ITS_NAME, LATER = 1_500, 4_000
 LENGTHS = ((0, 1_000, "under 1 s"), (1_000, 2_000, "1 to 2 s"), (2_000, 10 ** 9, "2 s and more"))
 
 
@@ -34,7 +36,7 @@ def read(told):
         some = sorted(clock for _, clock in clocks[max(0, here - 10):here + 10])
         return (us + some[len(some) // 2]) / 1000
 
-    sound, begun, over, names, stops = [], {}, {}, {}, set()
+    sound, begun, over, names, stops, verdicts = [], {}, {}, {}, set(), {}
     for at, topic, body in told:
         if topic == "speaker/played" and body.get("level", 0) > 0:
             sound.append((wall(body["start_us"], at), wall(body["end_us"], at)))
@@ -46,6 +48,8 @@ def read(told):
             names[body["hearing"]] = (wall(body["hearing"], at), max(names.get(body["hearing"], (0, 0))[1], body.get("score") or 0))
         elif topic == "stop/heard":
             stops.add(at)
+        elif topic == "call/verdict" and body.get("settled") and body.get("line"):
+            verdicts[body["line"]] = body["called"]
     # A second telling and the next piece are one sound with it.
     whole = []
     for a, b in sorted(sound):
@@ -53,7 +57,7 @@ def read(told):
             whole[-1][1] = max(whole[-1][1], b)
         else:
             whole.append([a, b])
-    return {"sound": whole, "begun": begun, "over": over, "names": list(names.values()), "stops": sorted(stops)}
+    return {"sound": whole, "begun": begun, "over": over, "names": list(names.values()), "stops": sorted(stops), "verdicts": verdicts}
 
 
 def sounds(sound, a, b):
@@ -95,7 +99,15 @@ def about(heard):
             if a <= at <= b:
                 out["names"] += score >= 0.5
                 out["sure"] += score >= 0.9
-                out["sure, no line"] += score >= 0.9 and not any(start - 1_500 <= at <= heard["over"].get(name, start) + 300 for name, start in heard["begun"].items())
+                if score < 0.9:
+                    continue
+                if any(start - WITH_ITS_NAME <= at <= heard["over"].get(name, start) + 300 for name, start in heard["begun"].items()):
+                    continue
+                out["sure, no line"] += 1
+                # Whoever calls over its voice can be heard as a line only later, and then the name is too long ago to be that line's.
+                later = sorted((start, name) for name, start in heard["begun"].items() if WITH_ITS_NAME < start - at <= LATER)
+                called = heard["verdicts"].get(later[0][1]) if later else None
+                out["later: " + ("none within 4 s" if not later else "not settled" if called is None else f"called by {called.get('why')}" if called["open"] else "not called")] += 1
         out["stops"] += count(heard["stops"], a, b)
     out["times"] = len(heard["sound"])
     return out
@@ -138,6 +150,7 @@ def main():
     print(f"\nit sounded {total['times']} times, {total['ms'] / 1000:.0f} s in all; a line was open already as it began {total['open']} times")
     print(f"lines that began in its sound: {total['lines']}; in the ten seconds before and behind it, without the line it answers, one begins {rate:.1f} times a minute, so {rate * minutes:.1f} would be expected if nobody minded its talking")
     print(f"heard in its sound: something like its name {total['names']} times, surely {total['sure']}, of these with no line {total['sure, no line']}; something like a stop {total['stops']}")
+    print("of those with no line, what began between 1.5 and 4 s after the name: " + (", ".join(f"{name[7:]} {many}" for name, many in total.most_common() if str(name).startswith("later: ")) or "-"))
 
 
 if __name__ == "__main__":

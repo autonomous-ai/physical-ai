@@ -14,10 +14,13 @@ def night():
     out[0] = (1, "call/verdict", {"line": "x", "at_us": 1_000})
     for a, b in ((10_000, 20_000), (40_000, 45_000)):
         out += [(ms + 20, "speaker/played", {"start_us": us(ms), "end_us": us(ms + 20), "level": 0.4}) for ms in range(a, b, 20)]
-    for n, (start, ms) in enumerate(((12_300, 900), (30_100, 1_900), (38_000, 6_500))):
+    for n, (start, ms) in enumerate(((12_300, 900), (30_100, 1_900), (38_000, 2_500))):
         out.append((start + ms + 500, "hearing/line", {"line": f"l-{n}", "start_us": us(start), "sound": {"for_ms": ms}, "final": True}))
     out.append((15_600, "name/heard", {"hearing": us(15_500), "score": 0.95}))
-    said = [(12_000, 13_100), (15_000, 15_800), (42_000, 43_500), (30_000, 32_000)]
+    # Called at 41 s; the line begins 2.2 s later and isn't taken for a call.
+    out += [(41_100, "name/heard", {"hearing": us(41_000), "score": 0.95}), (45_500, "hearing/line", {"line": "l-9", "start_us": us(43_200), "sound": {"for_ms": 900}, "final": True}),
+            (45_900, "call/verdict", {"line": "l-9", "settled": True, "called": {"open": False}, "at_us": us(45_900)})]
+    said = [(12_000, 13_100), (15_000, 15_800), (40_200, 41_900), (30_000, 32_000)]
     return [(WALL + at, topic, body) for at, topic, body in out], [(WALL + a, WALL + b) for a, b in said]
 
 
@@ -29,7 +32,8 @@ class Over(unittest.TestCase):
         self.assertEqual([(one["into"], one["late"] and round(one["late"]), one["open"]) for one in O.played(heard, said)],
                          [(True, 300, False), (True, None, False), (True, None, True), (False, 100, False)])
         total = O.about(heard)
-        self.assertEqual((total["lines"], total["open"], total["sure"], total["sure, no line"], total["times"], total["ms"]), (1, 1, 1, 1, 2, 15_000))
+        self.assertEqual((total["lines"], total["open"], total["sure"], total["sure, no line"], total["times"], total["ms"]), (2, 1, 2, 2, 2, 15_000))
+        self.assertEqual({name: many for name, many in total.items() if str(name).startswith("later")}, {"later: none within 4 s": 1, "later: not called": 1})
 
     def test_through_the_door(self):
         told, said = night()
