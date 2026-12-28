@@ -1,0 +1,11 @@
+39 runs found no room. Kept, they are 37 waits, and 3 later picks of the same fall away.
+
+| how a wait ended | of 37 | after, s: the middle, the longest |
+|---|---:|---|
+| a pause | 24 | 3, 75 |
+| nobody was there | 11 | 1, 41 |
+| somebody spoke to the lamp | 2 | 76, 76 |
+
+The pause it would have spoken in had lasted 0.4 s at least, 9.8 in the middle; longer than 3 s in 20 of 24.
+When: 10:06:00 10:55:25 11:09:28 11:52:12 13:01:21 13:57:02 15:34:45 15:51:35 16:00:03 16:00:21 16:02:36 17:01:01 17:05:18 17:11:27 17:24:22 17:24:41 17:26:55 17:27:15 17:33:03 17:36:57 17:37:28 17:40:30 17:40:35 17:42:39
+**Bars:** a pause for 24 of 37 (half), MISSED.
