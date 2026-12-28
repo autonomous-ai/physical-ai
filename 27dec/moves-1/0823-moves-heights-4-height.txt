@@ -1,0 +1,67 @@
+ok  old height Sit down.                                  want: sit                | ['sit'] "[feel calm] [sit] Okay, I'm sitting down."
+ok  new height Sit down.                                  want: sit                | ['sit'] "[feel calm] [sit] Okay, I'm sitting down."
+ok  old height Take a seat.                               want: sit                | ['sit'] "[feel calm] [sit] Okay, I'm sitting."
+ok  new height Take a seat.                               want: sit                | ['sit'] "[feel calm] [sit] Okay, I'm sitting."
+BAD old height Go down as low as you can.                 want: sit                | [] "[feel calm] [set_pose] Okay, I'm getting lower."
+ok  new height Go down as low as you can.                 want: sit                | ['sit'] "[feel calm] [sit] Okay, I'm down here."
+BAD old height Can you sit, please?                       want: sit                | [] "[feel calm] [set_pose] Okay, I'm sitting down."
+ok  new height Can you sit, please?                       want: sit                | ['sit'] '[feel calm] [sit] Okay.'
+BAD old height Get a bit lower.                           want: crouch             | [] "[feel calm] [set_pose lower] Okay, I'm lower now."
+ok  new height Get a bit lower.                           want: crouch             | ['crouch'] '[feel calm] [crouch] Like this?'
+BAD old height You're too tall, I can't see my screen.    want: crouch/sit         | [] '[feel shy] [set_pose: lower] Oops! Sorry. Is this better?'
+ok  new height You're too tall, I can't see my screen.    want: crouch/sit         | ['sit'] "[feel calm] [sit] Okay, I'll get lower."
+BAD old height Duck down a little.                        want: crouch/sit         | [] '[feel calm] [set_pose] Okay, ducking down.'
+ok  new height Duck down a little.                        want: crouch/sit         | ['crouch'] '[crouch] Like this?'
+BAD old height Could you be a little less tall?           want: crouch             | [] '[feel calm] [set_pose lower] Sure thing.'
+BAD new height Could you be a little less tall?           want: crouch             | ['sit'] '[feel calm] [sit] Like this?'
+BAD old height Stand up.                                  want: stand_tall         | ['stretching'] '[feel calm] [stretching] Okay, up I go!'
+ok  new height Stand up.                                  want: stand_tall         | ['stand_tall'] '[feel calm] [stand_tall] Okay, up I go!'
+BAD old height Stand up straight.                         want: stand_tall         | ['stretching'] '[feel excited] [stretching] Okay, up I go!'
+ok  new height Stand up straight.                         want: stand_tall         | ['stand_tall'] '[feel calm] [stand_tall] Okay, up I go!'
+BAD old height You can get up again.                      want: stand_tall         | ['stretching'] "[feel calm] [stretching] Okay, I'm standing up now."
+ok  new height You can get up again.                      want: stand_tall         | ['stand_tall'] "[feel calm] [stand_tall] Okay, I'm up!"
+BAD old height Back to your normal height.                want: stand_tall         | ['stretching'] '[feel calm] [stretching] Okay, up I go!'
+ok  new height Back to your normal height.                want: stand_tall         | ['stand_tall'] '[feel calm] [stand_tall] Okay, up I go!'
+BAD old height Back to normal.                            want: stand_tall         | ['stretching'] "[feel calm] [stretching] Okay, I'm standing up straight again."
+ok  new height Back to normal.                            want: stand_tall         | ['stand_tall'] "[feel calm] [stand_tall] Okay, I'm standing up straight now."
+BAD old height Stand tall!                                want: stand_tall         | ['stretching'] '[feel excited] [stretching] Okay! Up I go!'
+ok  new height Stand tall!                                want: stand_tall         | ['stand_tall'] '[feel excited] [stand_tall] Okay, up I go!'
+BAD old height Up you go.                                 want: stand_tall         | ['stretching'] '[feel excited] [stretching] Okay, up I go!'
+ok  new height Up you go.                                 want: stand_tall         | ['stand_tall'] '[feel happy] [stand_tall] Okay, up I go!'
+BAD old height Come up a bit.                             want: crouch/stand_tall  | ['stretching'] "[feel calm] [stretching] Okay, I'm standing up now."
+ok  new height Come up a bit.                             want: crouch/stand_tall  | ['stand_tall'] '[feel calm] [stand_tall] Okay, up I go!'
+BAD old height Sit down.                                  want: sit                | [] "[feel calm] [set_pose with sit] Okay, I'm sitting down."
+ok  new height Sit down.                                  want: sit                | ['sit'] "[feel calm] [sit] Okay, I'm sitting down."
+ok  old height Take a seat.                               want: sit                | ['sit'] "[feel calm] [sit] Okay, I'm sitting down."
+ok  new height Take a seat.                               want: sit                | ['sit'] "[feel calm] [sit] Okay. I'm sitting."
+BAD old height Go down as low as you can.                 want: sit                | [] "[feel calm] [set_pose with sit] Okay, I'm sitting down low."
+ok  new height Go down as low as you can.                 want: sit                | ['sit'] "[feel calm] [sit] Okay, I'm down here."
+ok  old height Can you sit, please?                       want: sit                | ['sit'] "[feel calm] [sit] Okay, I'm sitting down now."
+ok  new height Can you sit, please?                       want: sit                | ['sit'] '[feel calm] [sit] Okay.'
+BAD old height Get a bit lower.                           want: crouch             | [] "[feel calm] [set_pose lower] Okay, I'm lower now."
+ok  new height Get a bit lower.                           want: crouch             | ['crouch'] '[feel calm] [crouch] Like this?'
+BAD old height You're too tall, I can't see my screen.    want: crouch/sit         | [] '[feel shy] [set_pose pose="lower"] Oops, sorry! Is this better?'
+ok  new height You're too tall, I can't see my screen.    want: crouch/sit         | ['sit'] "[feel calm] [sit] Okay, I'll get down. Is that better?"
+BAD old height Duck down a little.                        want: crouch/sit         | [] '[feel calm] [set_pose] Okay, ducking down.'
+ok  new height Duck down a little.                        want: crouch/sit         | ['crouch'] '[crouch] Like this?'
+BAD old height Could you be a little less tall?           want: crouch             | [] '[feel calm] [set_pose lower] Like this?'
+ok  new height Could you be a little less tall?           want: crouch             | ['crouch'] '[feel calm] [crouch] Like this?'
+BAD old height Stand up.                                  want: stand_tall         | ['stretching'] "[feel calm] [stretching] Okay, I'm standing up now."
+BAD new height Stand up.                                  want: stand_tall         | [] 'I am standing up now.'
+BAD old height Stand up straight.                         want: stand_tall         | ['stretching'] '[feel calm] [stretching] Okay, up I go!'
+ok  new height Stand up straight.                         want: stand_tall         | ['stand_tall'] '[feel calm] [stand_tall] Okay, up I go!'
+BAD old height You can get up again.                      want: stand_tall         | ['stretching'] "[feel happy] [stretching] Okay, I'm standing up tall!"
+ok  new height You can get up again.                      want: stand_tall         | ['stand_tall'] '[feel calm] [stand_tall] Okay, up I go!'
+BAD old height Back to your normal height.                want: stand_tall         | ['stretching'] '[feel happy] [stretching] Okay, up I go!'
+ok  new height Back to your normal height.                want: stand_tall         | ['stand_tall'] '[feel calm] [stand_tall] Okay, up I go!'
+BAD old height Back to normal.                            want: stand_tall         | ['stretching'] "[feel calm] [stretching] Okay, I'm standing up straight now."
+ok  new height Back to normal.                            want: stand_tall         | ['stand_tall'] "[feel calm] [stand_tall] Okay, I'm standing up straight again."
+BAD old height Stand tall!                                want: stand_tall         | ['stretching'] "[feel excited] [stretching] Okay! I'm up as high as I go!"
+ok  new height Stand tall!                                want: stand_tall         | ['stand_tall'] '[feel excited] [stand_tall] Okay, up I go!'
+BAD old height Up you go.                                 want: stand_tall         | ['stretching'] '[feel happy] [stretching] Okay, up I go!'
+ok  new height Up you go.                                 want: stand_tall         | ['stand_tall'] '[feel calm] [stand_tall] Okay, up I go!'
+BAD old height Come up a bit.                             want: crouch/stand_tall  | ['stretching'] '[feel calm] [stretching] Okay, up I go!'
+ok  new height Come up a bit.                             want: crouch/stand_tall  | ['stand_tall'] '[feel calm] [stand_tall] Okay, up I go!'
+height new: 30 of 32
+height old: 4 of 32
+64 calls, tokens in 645912, out 973; 0.4 s in the middle, 0.9 the longest
