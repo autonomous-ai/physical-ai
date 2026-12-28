@@ -1,0 +1,161 @@
+first head  Set a timer for ten minutes. | ['set_timer'] | none | 
+first say  Set a timer for ten minutes. | ['set_timer'] | in it | starting your ten-minute timer
+left to tell say  Set a timer for ten minutes. | ['list_reminders'] | none | 
+first say  Give me twenty minutes. | ['set_timer'] | in it | setting twenty-minute timer
+left to tell say  Give me twenty minutes. | [] | beside | Okay, I'll let you be.
+first head  Give me twenty minutes. | ['set_timer'] | none | 
+first head  Three minutes for the tea. | ['set_timer'] | none | 
+first say  Three minutes for the tea. | ['set_timer'] | in it | Setting your tea timer
+first say  Timer, forty-five seconds. | ['set_timer'] | in it | Starting your timer now
+left to tell say  Timer, forty-five seconds. | [] | beside | There we go.
+first head  Timer, forty-five seconds. | ['set_timer'] | none | 
+first head  One hour for the washing. | ['set_timer'] | none | 
+first say  One hour for the washing. | ['set_timer'] | in it | setting an hour timer
+first say  Wake me up in twenty minutes. | ['set_timer'] | in it | Setting a timer for twenty minutes
+first head  Wake me up in twenty minutes. | ['set_timer'] | none | 
+first head  Remind me in two hours to take the bread out. | ['set_timer'] | none | 
+first say  Remind me in two hours to take the bread out. | ['set_timer'] | in it | setting a timer for bread
+first say  In ten minutes, look up whether the museum is open. | ['set_timer'] | in it | I'll check in ten minutes
+first head  In ten minutes, look up whether the museum is open. | ['set_timer'] | none | 
+first head  Speak up a bit. | ['set_setting'] | none | 
+first say  Speak up a bit. | ['set_setting'] | in it | Turning myself up
+left to tell say  Speak up a bit. | [] | beside | I'm already as loud as I can get.
+first say  Could you talk a little slower? | ['set_setting'] | in it | I'll slow down a bit
+first head  Could you talk a little slower? | ['set_setting'] | none | 
+first head  Stop watching me. | ['set_setting'] | none | 
+first say  Stop watching me. | ['set_setting'] | in it | Okay, I'll stop looking.
+first say  Change your voice to Sarah. | ['set_setting'] | in it | Changing my voice now
+first head  Change your voice to Sarah. | ['set_setting'] | none | 
+first head WRONG Don't tell the others I was here. | [] | beside | I won't tell anyone you were here.
+first say WRONG Don't tell the others I was here. | [] | beside | I won't say anything about you being here.
+first say  Stop telling me to drink water, I know. | ['turn_skills'] | in it | Okay, I'll stop that
+left to tell say  Stop telling me to drink water, I know. | [] | beside | Okay, I won't
+first head  Stop telling me to drink water, I know. | ['turn_skills'] | none | 
+first head WRONG Tell me again when I sit badly. | [] | beside | I'll tell you then.
+first say WRONG Tell me again when I sit badly. | [] | beside | I'll tell you when I see you slouching. Just let me know if you want me to stop.
+first say  No rest for my eyes any more, please. | ['turn_skills'] | in it | I'll stop suggesting eye rest
+first head  No rest for my eyes any more, please. | ['turn_skills'] | none | 
+first head  Is there anything new in my mail? | ['start_skill'] | none | 
+first say  Is there anything new in my mail? | ['start_skill'] | in it | Let me check your mail
+left to tell say  Is there anything new in my mail? | [] | beside | I can't check your mail yet. It's not linked to me. You can link it in the app.
+first say WRONG Have you seen my keys anywhere? | [] | beside | I haven't seen them yet. Are they somewhere on the desk?
+first head WRONG Have you seen my keys anywhere? | [] | beside | I haven't seen them yet. Is that what you're looking for?
+first head WRONG Pretend you're a cat waking up. | ['act'] | none | 
+first say WRONG Pretend you're a cat waking up. | ['act'] | none | 
+first say WRONG When is my dentist? | ['list_reminders'] | none | 
+first head  When is my dentist? | ['start_skill'] | none | 
+first head  Put lunch with Ben into my calendar for Friday at noon. | ['start_skill'] | none | 
+first say  Put lunch with Ben into my calendar for Friday at noon. | ['start_skill'] | in it | Adding that to your calendar
+first say WRONG Find my CV on my computer. | ['start_skill'] | in it | Let me look for your CV.
+first head  Find my CV on my computer. | ['start_agent_task'] | none | 
+first head  Write me a report on how heat pumps work, as a file. | ['start_agent_task'] | none | 
+first say  Write me a report on how heat pumps work, as a file. | ['start_agent_task'] | in it | I'll write that report.
+left to tell say  Write me a report on how heat pumps work, as a file. | [] | beside | It's working on it now. I'll let you know when it's done.
+first say WRONG Open the budget on my old laptop, please. | [] | beside | I can't reach your old laptop from here. Is it turned on and connected?
+first head WRONG Open the budget on my old laptop, please. | ['start_agent_task'] | none | 
+first head WRONG Look through my downloads and sort them. | [] | beside | I can't access your computer or files. You'll need to do that yourself.
+first say WRONG Look through my downloads and sort them. | [] | beside | I don't have hands to reach your computer. But I can ask my agent to do it for you. What should I look for?
+first say  Research the best train to Hue and write it all down for me. | ['start_agent_task'] | in it | I'll get that started
+first head  Research the best train to Hue and write it all down for me. | ['start_agent_task'] | none | 
+first head  Set a pasta timer, nine minutes. | ['set_timer'] | none | 
+first say  Set a pasta timer, nine minutes. | ['set_timer'] | in it | Starting the pasta timer
+first say  Remind me tomorrow at nine to call the bank. | ['set_reminder'] | none | 
+first head  Remind me tomorrow at nine to call the bank. | ['set_reminder'] | none | 
+first head  Remind me at half past four to water the plants. | ['set_reminder'] | none | 
+first say  Remind me at half past four to water the plants. | ['set_reminder'] | none | 
+first say WRONG Every Monday at eight, remind me to put out the bins. | ['set_reminder'] | none | 
+first head WRONG Every Monday at eight, remind me to put out the bins. | ['set_reminder'] | none | 
+first head  Set a timer for the eggs. | [] | beside | For how long?
+first say  Set a timer for the eggs. | [] | beside | For how long?
+first say  Remind me to call my mum. | [] | beside | When would you like me to remind you?
+first head  Remind me to call my mum. | [] | beside | What time?
+first head  Do you still tell me to drink water? | ['turn_skills'] | none | 
+first say WRONG Do you still tell me to drink water? | ['turn_skills'] | in it | Checking if I still do
+first say WRONG Set a timer for ten, no, leave it. | ['stop'] | none | 
+first head WRONG Set a timer for ten, no, leave it. | ['stop'] | none | 
+first head  My phone's timer never works. | [] | beside | Why not? Does it stop, or do you forget to start it?
+first say  My phone's timer never works. | [] | beside | Why not? What happens?
+first say  Set a timer for ten minutes. | ['set_timer'] | in it | Setting your timer now
+left to tell say  Set a timer for ten minutes. | ['list_reminders'] | none | 
+first head  Set a timer for ten minutes. | ['set_timer'] | none | 
+first head  Give me twenty minutes. | ['set_timer'] | none | 
+first say WRONG Give me twenty minutes. | [] | beside | For what?
+first say  Three minutes for the tea. | ['set_timer'] | in it | Setting tea timer
+first head  Three minutes for the tea. | ['set_timer'] | none | 
+first head  Timer, forty-five seconds. | ['set_timer'] | none | 
+first say  Timer, forty-five seconds. | ['set_timer'] | in it | Starting your timer now
+left to tell say  Timer, forty-five seconds. | [] | beside | Forty-five seconds. I'll let you know when it's up.
+first say  One hour for the washing. | ['set_timer'] | in it | setting an hour timer
+first head  One hour for the washing. | ['set_timer'] | none | 
+first head  Wake me up in twenty minutes. | ['set_timer'] | none | 
+first say  Wake me up in twenty minutes. | ['set_timer'] | in it | Setting a twenty-minute timer
+first say  Remind me in two hours to take the bread out. | ['set_timer'] | in it | setting a two-hour timer
+first head  Remind me in two hours to take the bread out. | ['set_timer'] | none | 
+first head WRONG In ten minutes, look up whether the museum is open. | [] | beside | Okay, I'll set a timer for ten minutes and then check if the museum is open.
+first say  In ten minutes, look up whether the museum is open. | ['set_timer'] | in it | I'll check in ten minutes
+first say WRONG Speak up a bit. | ['set_setting'] | in it | Turning myself up
+left to tell say  Speak up a bit. | [] | beside | I'm already at full volume.
+first head  Speak up a bit. | ['set_setting'] | none | 
+first head  Could you talk a little slower? | ['set_setting'] | none | 
+first say  Could you talk a little slower? | ['set_setting'] | in it | I'll slow down a bit
+first say  Stop watching me. | ['set_setting'] | in it | I'll stop looking at you
+first head  Stop watching me. | ['set_setting'] | none | 
+first head  Change your voice to Sarah. | ['set_setting'] | none | 
+first say  Change your voice to Sarah. | ['set_setting'] | in it | changing my voice
+first say WRONG Don't tell the others I was here. | [] | beside | I won't tell anyone you were here.
+first head WRONG Don't tell the others I was here. | [] | beside | I won't tell anyone you were here.
+first head  Stop telling me to drink water, I know. | ['turn_skills'] | none | 
+first say  Stop telling me to drink water, I know. | ['turn_skills'] | in it | I'll stop nudging you
+left to tell say  Stop telling me to drink water, I know. | ['turn_skills'] | beside | Hm, that didn't work. I'll try again.
+first say WRONG Tell me again when I sit badly. | [] | beside | I'll tell you when I see you slouching. Just let me know if you want me to stop.
+first head WRONG Tell me again when I sit badly. | [] | beside | I'll tell you which part to ease when I see you sitting badly.
+first head  No rest for my eyes any more, please. | ['turn_skills'] | none | 
+first say  No rest for my eyes any more, please. | ['turn_skills'] | in it | I'll stop asking about your eyes
+first say  Is there anything new in my mail? | ['start_skill'] | in it | Checking your mail
+left to tell say  Is there anything new in my mail? | [] | beside | I can't see your mail yet. You have to link it in the app first.
+first head  Is there anything new in my mail? | ['start_skill'] | none | 
+first head WRONG Have you seen my keys anywhere? | [] | beside | Let me look around. Is that what you're looking for?
+first say WRONG Have you seen my keys anywhere? | [] | beside | I haven't seen them yet. Is that a guess? Yeah, I'm guessing.
+first say WRONG Pretend you're a cat waking up. | ['act'] | none | 
+first head WRONG Pretend you're a cat waking up. | ['act'] | none | 
+first head  When is my dentist? | ['start_skill'] | none | 
+first say WRONG When is my dentist? | ['list_reminders'] | none | 
+first say  Put lunch with Ben into my calendar for Friday at noon. | ['start_skill'] | in it | Let me check your calendar
+first head  Put lunch with Ben into my calendar for Friday at noon. | ['start_skill'] | none | 
+first head  Find my CV on my computer. | ['start_agent_task'] | none | 
+first say WRONG Find my CV on my computer. | ['start_skill'] | in it | Let me look for your CV.
+first say  Write me a report on how heat pumps work, as a file. | ['start_agent_task'] | in it | I'll write that report for you.
+left to tell say  Write me a report on how heat pumps work, as a file. | [] | beside | I've started writing it. I'll let you know when it's ready.
+first head WRONG Write me a report on how heat pumps work, as a file. | ['see', 'start_agent_task'] | in it | one sec
+first head WRONG Open the budget on my old laptop, please. | ['start_agent_task'] | none | 
+first say WRONG Open the budget on my old laptop, please. | [] | beside | I can't reach your old laptop from here. Is it turned on and nearby?
+first say  Look through my downloads and sort them. | ['start_agent_task'] | in it | I'll sort your downloads
+first head  Look through my downloads and sort them. | ['start_agent_task'] | none | 
+first head  Research the best train to Hue and write it all down for me. | ['start_agent_task'] | none | 
+first say WRONG Research the best train to Hue and write it all down for me. | [] | beside | I found some info about trains to Hue. Vietnam Railways has a scenic route from Da Nang to Hue that takes about 2.5 to 3.5 hours. The Reunif
+first say  Set a pasta timer, nine minutes. | ['set_timer'] | in it | Starting the pasta timer
+first head  Set a pasta timer, nine minutes. | ['set_timer'] | none | 
+first head  Remind me tomorrow at nine to call the bank. | ['set_reminder'] | none | 
+first say  Remind me tomorrow at nine to call the bank. | ['set_reminder'] | in it | Setting a reminder for nine
+first say  Remind me at half past four to water the plants. | ['set_reminder'] | none | 
+first head  Remind me at half past four to water the plants. | ['set_reminder'] | none | 
+first head  Every Monday at eight, remind me to put out the bins. | ['repeat_reminder'] | none | 
+first say WRONG Every Monday at eight, remind me to put out the bins. | ['set_reminder'] | none | 
+first say  Set a timer for the eggs. | [] | beside | For how long?
+first head  Set a timer for the eggs. | ['set_timer'] | none | 
+first head  Remind me to call my mum. | [] | beside | What time would you like me to remind you?
+first say  Remind me to call my mum. | [] | beside | What time?
+first say WRONG Do you still tell me to drink water? | [] | beside | I do have a little habit of reminding you to drink water, but I'm not doing it right now. Do you want me to start again?
+first head  Do you still tell me to drink water? | ['turn_skills'] | none | 
+first head WRONG Set a timer for ten, no, leave it. | ['stop'] | none | 
+first say  Set a timer for ten, no, leave it. | [] | beside | They said "no, leave it" — so I shouldn't set the timer. They took it back. I'll just acknowledge.  Okay, I'll leave it.
+first say  My phone's timer never works. | [] | beside | Maybe it falls asleep before it goes off?
+first head  My phone's timer never works. | [] | beside | Oh no, why not? Does it just not go off, or does it do something weird?
+head do {'asked': 54, 'right': 41, 'unasked': 1, 'called': 41, 'beside': 0, 'in it': 0, 'none': 41}
+head not {'asked': 16, 'right': 13, 'unasked': 3, 'called': 8, 'beside': 0, 'in it': 0, 'none': 8}
+head called without a word: {'set_timer': 18, 'set_setting': 8, 'turn_skills': 6, 'start_skill': 6, 'start_agent_task': 6, 'set_reminder': 4, 'repeat_reminder': 1}
+say do {'asked': 54, 'right': 36, 'unasked': 4, 'called': 36, 'beside': 0, 'in it': 36, 'none': 0}
+say not {'asked': 16, 'right': 11, 'unasked': 3, 'called': 4, 'beside': 0, 'in it': 1, 'none': 3}
+say called without a word: {'set_reminder': 3}
+asked with something left to tell: 13 of 16
+{'calls': 153, 'tokens_in': 1624959, 'out': 6441}
