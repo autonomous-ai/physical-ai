@@ -934,6 +934,10 @@ impl Attention {
     /// Works the focus out at `now_us`, and forgets faces long gone.
     fn settle(&mut self, now_us: u64) {
         self.caller_seen(now_us);
+        // Whoever sat down beside them meanwhile is no news once it gets quiet.
+        if self.among_themselves() && !self.came {
+            self.arrivals.clear();
+        }
         // Over is over: a talk that opens later, by the lamp's own words, isn't that call's.
         let over = |at: u64| !self.conversation_open && now_us.saturating_sub(at) > CALLED_US;
         self.called = self.called.take().filter(|(_, at)| !over(*at));
@@ -1068,6 +1072,8 @@ impl Attention {
         let person = self
             .person
             .filter(|(_, at)| no_face_in_look && now_us.saturating_sub(*at) <= PERSON_FRESH_US)
+            // A back or a side near it, among people busy with each other, is looked at no more than their faces are.
+            .filter(|_| !self.among_themselves() || self.came || self.called.is_some())
             .map(|(sight, _)| sight);
         // The picture's age is the look's. A person's place is from a run of
         // the body model, on another picture, whose age isn't said.

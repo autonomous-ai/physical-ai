@@ -12,6 +12,10 @@ FILE: `bus.jsonl` ({"t", "at", "b"} a line) or `pai-bus record` ({"header", "pay
 *To and fro*: the turn before went to somebody else, and the one before that to this one, both within five seconds. *Came*: `here.someone` turned true in
 the three seconds before. *Turned to it*: `people[].facing` of whom it turned to. A turn's line is *for the lamp* by the last settled word on it.
 
+First run (28 Dec, 19:14, of 16:00 to 18:17): 668 turns, 434 of them in the busy room and 209 in an open talk with it. With the first way 335 go, 6 of
+them for the lamp, and 146 an hour are left: missed. Of 510 settled lines 25 were for the lamp. So the second way goes by the person and not by the room:
+whoever last spoke to somebody else does so again until it is known better.
+
 Bars, before any run:
 - turns in the busy room, of those that aren't for a call or somebody who came: at least half of all, else this is not the cause
 - of the turns that would go, at most 1 in 20 was for a line that was for the lamp and that nobody turned to otherwise within two seconds of its verdict
@@ -104,6 +108,17 @@ def stays(turn):
     return not turn["busy"] or turn["why"] == "called" or turn["came"] or turn["facing"]
 
 
+def others_talk(turns, to_it):
+    """Of each turn, whether the last line of theirs that was settled by then was for somebody else, by the lines it had turned to them for."""
+    lines, found = collections.defaultdict(list), []
+    for one in turns:
+        known = [(at, was) for was, at in (to_it[line] for line in lines[one["to"]] if line in to_it) if at < one["at"]]
+        found.append(bool(known) and not max(known)[1])
+        if one["line"]:
+            lines[one["to"]].append(one["line"])
+    return found
+
+
 def show(turns, to_it, bad, hours):
     print(f"{len(turns)} turns in {hours:.1f} h, {len(turns) / hours:.0f} an hour; {bad} messages not read\n")
     how = lambda one: "a talk with it is open" if one["open"] else "busy with each other" if one["busy"] else "neither"  # noqa: E731
@@ -117,17 +132,27 @@ def show(turns, to_it, bad, hours):
     print(f"\n- to and fro within five seconds: {fro} of {len(turns)}")
     lines = [to_it[one["line"]][0] for one in turns if one["line"] in to_it]
     print(f"- turns with a line that was settled: {len(lines)}, for the lamp {sum(lines)}")
-    goes = [one for one in turns if not stays(one)]
-    left = [one for one in turns if stays(one)]
-    lost = 0
-    for one in goes:
-        was_for_it, at = to_it.get(one["line"], (False, 0))
-        lost += was_for_it and not any(at - 1000 <= other["at"] <= at + 2000 for other in left)
     bar = lambda ok: "held" if ok else "**missed**"  # noqa: E731
-    print(f"\nWith who calls, comes or is turned to it alone, in a busy room:\n- goes: {len(goes)} of {len(turns)} · bar at least half: {bar(len(goes) * 2 >= len(turns))}")
-    print(f"- of these for a line to the lamp, with no other turn near its verdict: {lost} · bar at most 1 in 20: {bar(lost * 20 <= len(goes))}")
-    print(f"- left: {len(left)}, {len(left) / hours:.0f} an hour · bar at most 60: {bar(len(left) <= 60 * hours)}")
-    print(f"- of these to and fro: {to_and_fro(left)} · bar at most 1 in 10: {bar(to_and_fro(left) * 10 <= len(left))}")
+    talks = others_talk(turns, to_it)
+    sound = [one["why"] in ("heard", "speaking") for one in turns]
+    ways = {
+        "in a busy room only who calls, comes or is turned to it": [stays(one) for one in turns],
+        "and nobody for a line, in any room, whose last one was for somebody else, unless turned to it": [
+            stays(one) and not (one_sound and talk and not one["facing"]) for one, one_sound, talk in zip(turns, sound, talks)],
+        "the same, turned to it or not": [stays(one) and not (one_sound and talk) for one, one_sound, talk in zip(turns, sound, talks)],
+    }
+    for way, keep in ways.items():
+        goes = [one for one, kept in zip(turns, keep) if not kept]
+        left = [one for one, kept in zip(turns, keep) if kept]
+        lost = 0
+        for one in goes:
+            was_for_it, at = to_it.get(one["line"], (False, 0))
+            lost += was_for_it and not any(at - 1000 <= other["at"] <= at + 2000 for other in left)
+        print(f"\n**{way}**\n- goes: {len(goes)} of {len(turns)} · bar at least half: {bar(len(goes) * 2 >= len(turns))}")
+        print(f"- of these for a line to the lamp, with no other turn near its verdict: {lost} · bar at most 1 in 20: {bar(lost * 20 <= len(goes))}")
+        print(f"- left: {len(left)}, {len(left) / hours:.0f} an hour · bar at most 60: {bar(len(left) <= 60 * hours)}")
+        print(f"- of these to and fro: {to_and_fro(left)} · bar at most 1 in 10: {bar(to_and_fro(left) * 10 <= len(left))}")
+        print("- left by reason: " + ", ".join(f"{why} {n}" for why, n in collections.Counter(one["why"] for one in left).most_common()))
 
 
 def test():
@@ -146,6 +171,11 @@ def test():
     assert world(text) == world_of("busy", True, True, "a")
     busy = [(0, WORLD, world_of("busy", False, True, "b")), (9000, FOCUS, {"track": "a"}), (9001, ASK, ask("heard")), (9900, FOCUS, {"track": "b"}), (9901, ASK, ask("heard"))]
     assert [stays(one) for one in read(busy)[0]] == [False, True]
+    talk = [(0, WORLD, world_of("quiet", True, True))]
+    for n in range(4):
+        talk += [(n * 5000 + 1, FOCUS, {"track": "a"}), (n * 5000 + 2, ASK, ask("heard", f"t-{n}")), (n * 5000 + 3000, VERDICT, say(f"t-{n}", n == 2))]
+    turns_of, words, _ = read(talk)
+    assert others_talk(turns_of, words) == [False, True, True, False]
     show(turns, to_it, bad, 1.0)
 
 

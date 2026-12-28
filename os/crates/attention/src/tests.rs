@@ -668,6 +668,57 @@ fn people_who_talk_with_each_other_are_left_alone() {
     assert_eq!(focus(&mut attention, turned + S), on("a9", Why::Speaking));
 }
 
+/// Somebody sits down beside another while the room is busy: no turn, and none minutes later when it gets quiet.
+#[test]
+fn who_sat_down_in_a_busy_room_is_no_news_once_it_is_quiet() {
+    for busy in [false, true] {
+        let mut attention = Attention::new();
+        attention.here(Some(true));
+        let mut turns = Vec::new();
+        for s in 0..=600 {
+            let now = T0 + s * S;
+            attention.room_busy(busy && (1..540).contains(&s));
+            let mut faces = vec![face("sat", 0.2, 0.3)];
+            if s >= 10 {
+                faces.push(face("new", 0.8, 0.4));
+            }
+            let there = |id: &str, since: u64| -> WorldPerson {
+                serde_json::from_value(
+                    json!({ "track": id, "ids": [id], "known": false, "near": true,
+                    "facing": false, "speaking": false, "here_s": s - since }),
+                )
+                .unwrap()
+            };
+            let mut people = vec![there("sat", 0)];
+            people.extend((s >= 10).then(|| there("new", 10)));
+            attention.people(&people, now);
+            look(&mut attention, now, faces);
+            if attention.ask(now, "boot").is_some() {
+                turns.push(s);
+            }
+        }
+        assert_eq!(turns.iter().any(|s| *s >= 10), !busy, "{turns:?}");
+    }
+}
+
+/// Only a back is in the picture, near it. In a busy room the head isn't aimed at that either, until its owner calls.
+#[test]
+fn a_back_near_it_in_a_busy_room_is_not_followed() {
+    let mut attention = Attention::new();
+    attention.here(Some(true));
+    let back = body(&[(LEFT_SHOULDER, 0.75, 0.15), (RIGHT_SHOULDER, 0.3, 0.15)]);
+    let aims = |attention: &mut Attention, now: u64| {
+        bodies(attention, &back, now);
+        look(attention, now, vec![]);
+        aimed(attention, now).is_some()
+    };
+    assert!(aims(&mut attention, T0));
+    attention.room_busy(true);
+    assert!(!aims(&mut attention, T0 + S));
+    attention.conversation(true);
+    assert!(aims(&mut attention, T0 + 2 * S));
+}
+
 /// Somebody comes to a lamp with nobody at it, in a room that is busy: they have come, and are turned to.
 #[test]
 fn who_comes_to_it_in_a_busy_room_is_turned_to() {

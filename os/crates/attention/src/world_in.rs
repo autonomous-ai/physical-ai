@@ -570,6 +570,21 @@ mod tests {
         }
     }
 
+    /// The world's word that the room is busy is what leaves people alone.
+    #[test]
+    fn a_busy_room_is_taken_from_the_world() {
+        for room in ["quiet", "busy"] {
+            let (mut world, mut attention) = (WorldIn::default(), Attention::new());
+            let mut view = picture(json!({}));
+            view.state.room = serde_json::from_value(json!(room)).unwrap();
+            let face = json!({ "faces": [{ "id": "a", "xmin": 0.2, "ymin": 0.3, "xmax": 0.4, "ymax": 0.6,
+                "confidence": 0.9, "speaking": { "state": "yes", "score": 0.05 } }] });
+            attention.faces(&serde_json::from_value(face).unwrap(), T0);
+            world.feed(&mut attention, &view, T0);
+            assert_eq!(attention.focus(T0).why.is_some(), room == "quiet");
+        }
+    }
+
     /// Who said a line that called is told by its own entry, late or early: nobody in view, and who was turned to is let
     /// go of; somebody else, and it is theirs; them after all, and they are turned to again. Another line of the same
     /// talk takes nothing from who called, and where nobody can tell the guess stays.
