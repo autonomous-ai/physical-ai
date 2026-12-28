@@ -510,8 +510,12 @@ async fn say(root: &Path, request: Map<String, Value>) -> Result<Value, String> 
         | io::ErrorKind::ConnectionRefused => "the voice is not on the bus".to_owned(),
         _ => format!("asking for the voice on the bus: {fault}"),
     })?;
+    // `pai-act` has no other voice (`voice`) for one line: the line is said in the usual one.
+    let other = request.get("voice").filter(|voice| {
+        !voice.is_null() && voice.as_str().is_none_or(|name| !name.trim().is_empty())
+    });
     let why = ended.why.as_deref();
-    Ok(match ended.outcome {
+    let mut said = match ended.outcome {
         Ended::SPOKEN => json!({"outcome": "spoken"}),
         "expired" => json!({"outcome": "expired"}),
         Ended::NOT_YET => return Err(format!("no outcome within {} s", within.as_secs())),
@@ -526,7 +530,15 @@ async fn say(root: &Path, request: Map<String, Value>) -> Result<Value, String> 
         "refused" => json!({"outcome": "refused", "why": why}),
         _ if ended.begun => json!({"outcome": "dropped", "why": why}),
         _ => json!({"outcome": "unsaid", "why": why}),
-    })
+    };
+    // Said, whole or in part, and not in the voice asked for: the answer says so.
+    if let Some(asked) = other
+        && matches!(said["outcome"].as_str(), Some("spoken" | "dropped"))
+    {
+        said["voice"] = json!("usual");
+        said["asked"] = asked.clone();
+    }
+    Ok(said)
 }
 
 /// `body/mood`, `body/gaze`: the request as one datagram.

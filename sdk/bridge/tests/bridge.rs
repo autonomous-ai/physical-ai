@@ -1998,6 +1998,46 @@ fn fake_stream(
     told
 }
 
+/// Through `pai-act` there is no other voice for one line: the line is said, in the usual voice, and the answer says
+/// so, so that no program takes it for the voice it asked for.
+#[tokio::test]
+async fn a_line_asked_in_another_voice_says_it_was_said_in_the_usual_one() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut ends = ["spoken", "spoken", "spoken", "refused:shut"].into_iter();
+    let asks = pai_ipc::speak::fake_act(&lamp.bus, "pai-bridge.service", move |_| {
+        ends.next().unwrap()
+    });
+    let mut client = Client::connect(&lamp).await;
+    let asked = || asks.recv_timeout(WAIT).unwrap();
+
+    let other = json!({"text": "Hello", "voice": "Rachel"});
+    assert_eq!(
+        client.call("voice/say", other.clone()).await,
+        Ok(json!({"outcome": "spoken", "voice": "usual", "asked": "Rachel"}))
+    );
+    assert_eq!(asked().piece.unwrap().text, "Hello", "the line is said");
+    // No voice asked: the answer is as released programs know it.
+    assert_eq!(
+        client
+            .call("voice/say", json!({"text": "Hello", "voice": ""}))
+            .await,
+        Ok(json!({"outcome": "spoken"}))
+    );
+    asked();
+    // A line a program gives `robot/socket` itself goes the same way.
+    let line = json!({"path": Sockets::under(&lamp.run).say, "line": other});
+    assert_eq!(
+        client.call("robot/socket", line).await,
+        Ok(json!({"lines": [{"outcome": "spoken", "voice": "usual", "asked": "Rachel"}]}))
+    );
+    asked();
+    // A line not said was said in no voice.
+    assert_eq!(
+        client.call("voice/say", other).await,
+        Ok(json!({"outcome": "refused", "why": "the lamp is muted"}))
+    );
+}
+
 /// A program's words are asked of `pai-act`, in the program's own name and as they are written; each end comes back
 /// in the words released programs know. Whoever listens where the old voice did is asked nothing.
 #[tokio::test]
