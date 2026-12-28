@@ -511,10 +511,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // written entries and pictures are kept.
         // #13006: a failed fold warns people to keep their hands clear in prepare-unplug.
         // #13006: bedtime-morning holds the light at two fifths of the day's.
-        // #13038: quiet-focus is no longer a separate skill in the FAQ.
+        // #13038: the FAQ says what the lamp can observe at the desk, without promising praise.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "6d13abe8ed73bb78f6bdc521892c9fea5bc5cd67b9fedd0a36484c1c4aea75d9",
+            "4b4bfed37620e2b1ad0f0791d22f0145a9e66be65680492950d2f5d6b09608a0",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
