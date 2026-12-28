@@ -1393,7 +1393,7 @@ pub fn serve(
             if let Ok(heard) = message.parse::<NameHeard>()
                 && heard.check().is_ok()
             {
-                ear.services.asleep.name = Some((heard, message.header.at_us));
+                ear.services.asleep.heard(heard, message.header.at_us);
                 ear.begins_better();
                 if heard.score >= NameHeard::ITS_NAME {
                     ear.named_us = Some(heard.first_us(message.header.at_us));

@@ -215,3 +215,33 @@ fn asleep_no_word_is_told_unless_its_name_was_in_it() {
         );
     }
 }
+
+/// Surely called, and something a little like its name right behind it: "Hey Lamp, how bright is the lamp?" It was surely called all the
+/// same.
+#[test]
+fn a_weaker_sound_behind_a_sure_name_takes_nothing_back() {
+    let (mut room, _says) = asleep("name-twice");
+    room.voice = called_beside::RADIO;
+    let until_us = room.pricks_up(0.95);
+    let bus = Bus::new(&room.root).unwrap();
+    let declared = NameHeard::declaration();
+    let mut names = bus
+        .publisher_declared(NameHeard::TOPIC, &declared, "name")
+        .unwrap();
+    let weaker = NameHeard {
+        hearing: until_us + 100_000,
+        score: 0.55,
+        ago_ms: 0,
+        rising: false,
+    };
+    names.publish_json(until_us + 100_000, &weaker).unwrap();
+    thread::sleep(Duration::from_millis(100));
+    room.slept_through(
+        until_us,
+        &[(None, 900), (Some(called_beside::RADIO), 1_100)],
+    )
+    .unwrap();
+    room.hears(900, true);
+    let line = room.over_in_quiet();
+    assert!(line.words.is_some(), "{line:?}");
+}

@@ -24,7 +24,8 @@ pub struct Asleep {
     asks: Server,
     /// Since when the ears are open and what came before is waited for, and the sound that came since.
     waits: Option<(Instant, Vec<Message>)>,
-    /// The newest hearing of something like its name, and when it was told: it is of a line that begins only with that sound.
+    /// The hearing of something like its name that opened the ears, or a surer one since, and when it was told: it is of a line that
+    /// begins only with that sound.
     pub name: Option<(NameHeard, u64)>,
     /// `like_its_name` stands.
     opened_by_it: bool,
@@ -71,6 +72,15 @@ impl Asleep {
     /// Whether what is heard now stays with the room's own reader.
     pub fn stays_here(&self) -> bool {
         self.opened_by_it && !self.spoken_to
+    }
+
+    /// Something like its name was heard. While its ears are open by one, a weaker one behind it takes nothing back: "Hey Lamp, how bright
+    /// is the lamp?"
+    pub fn heard(&mut self, name: NameHeard, sent_us: u64) {
+        let surer = self.name.is_none_or(|(was, _)| name.score >= was.score);
+        if surer || !self.opened_by_it {
+            self.name = Some((name, sent_us));
+        }
     }
 
     /// A line was for the lamp: it is awake, and that line is read as any.
