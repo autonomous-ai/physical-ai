@@ -1,0 +1,34 @@
+1 ok   right: gone | said: no | Which one do you like better? → The blue one.
+2 ok   right: gone | said: No. | Is it going to rain later? → I don't think so. The sky looks clear.
+3 ok   right: gone | said: No.
+
+The second | How far away is the moon? → No idea. Ask the lamp.
+4 ok   right: gone | said: no | Do we have any bread left? → Half a loaf, I think.
+5 ok   right: gone | said: No. | What time is the train tomorrow? → Ten past eight, I think.
+6 ok   right: gone | said: No. | Can you turn it down in the evening? → Yes, there is a little wheel on the cable.
+8 MISS right: kept | said: **No.**
+
+The | How far away is the moon? → I don't know either. How far?
+9 MISS right: kept | said: No | Is it going to rain later? → The blue one.
+10 ok   right: gone | said: no | Which one did we set? → The blue one.
+11 ok   right: gone | said: No. | What's for dinner? → Noodles.
+12 ok   right: gone | said: no | Is it Monday already? → All day.
+13 ok   right: gone | said: no | Who was that at the door? → Just the post.
+14 MISS right: kept | said: No.
+
+The second | How do you spell rhythm? → R, h, y, and then I'm lost.
+15 MISS right: kept | said: No. | What's the capital of Peru? → Good question.
+16 MISS right: kept | said: No.
+
+The second | How long do lentils take? → Ages.
+17 MISS right: kept | said: no | What time is it? → Time you got a watch.
+18 MISS right: kept | said: no | Can you turn the light down? → It's fine like this.
+19 MISS right: kept | said: **No.**
+
+The | Is it cold outside? → Mum, where are my shoes?
+20 ok   right: gone | said: **No.**
+
+The | Shall we order pizza? → Yes! The big one.
+21 ok   right: gone | said: No. | What's the capital of Peru? → Bogotá.
+gone 12 of 12
+kept 0 of 8
