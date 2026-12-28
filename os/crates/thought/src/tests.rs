@@ -3699,6 +3699,60 @@ async fn a_second_skill_due_in_the_same_moment_has_its_turn() {
     }
 }
 
+/// Two are due and each is refused at once, as while they are on the phone. One that was let go was never done, so it is
+/// still due as the other is picked: each has its one turn in this moment, and then the question rests.
+#[tokio::test]
+async fn two_that_are_let_go_at_once_are_not_picked_in_a_circle() {
+    const S: u64 = 1_000_000;
+    let due = ["blue-light", "watch"].map(|name| {
+        let mut skill = skill(name, "For the empty room.", &[], false);
+        skill.starts = vec![pai_msgs::SkillStart {
+            needs: vec![pai_msgs::SkillNeed::Gone { for_s: 60 }],
+            ..Default::default()
+        }];
+        skill
+    });
+    let view = |air: &str| {
+        let world = json!({"here": {"someone": false, "since_us": 600 * S}, "air": {"feel": air}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        }
+    };
+    let answers = ["blue-light: they left", "watch: nobody is here"].repeat(6);
+    let (model, mut stream) = Picks::stream(&answers, &due);
+    let (mut picks, mut did) = (Vec::new(), Vec::new());
+    let mut plays = async |stream: &mut Stream, air: &str, from_s: u64| {
+        for n in 0..80 {
+            let now_us = from_s * S + n * 100_000;
+            let fresh = Fresh {
+                did: std::mem::take(&mut did),
+                ..Fresh::default()
+            };
+            for out in stream.poll(now_us, &view(air), fresh) {
+                if let Out::Fits(fit) = out {
+                    did.push(crate::stream::Did {
+                        at_us: now_us,
+                        ask: fit.act_request().unwrap().id,
+                        what: "run".into(),
+                        went: "dropped, busy, your ask".into(),
+                    });
+                    picks.push(fit.skill.name.clone());
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        picks.clone()
+    };
+    let first = plays(&mut stream, "fine", 700).await;
+    assert_eq!(first, ["blue-light", "watch"]);
+    assert_eq!(model.asked().len(), 2);
+    // Something else is so in the room: that is another moment, and each may come again.
+    let then = plays(&mut stream, "stuffy", 720).await;
+    assert_eq!(then.len(), 4, "{then:?}");
+}
+
 /// One without numbers stays among them while it runs, told as that, and not with the parts of the run before.
 #[tokio::test]
 async fn a_skill_under_way_is_told_as_that() {

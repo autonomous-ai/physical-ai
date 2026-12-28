@@ -1830,6 +1830,8 @@ pub struct Stream {
     fitting: Option<Asking>,
     /// The facts it was last asked with, and how many times it was asked.
     fitted: (String, u64),
+    /// Those facts, and the skills picked while nothing else was so: each has one turn in a moment.
+    had: (String, Vec<String>),
     /// When the last of each question beside the steps was asked: whether a skill fits, and what somebody waits for.
     fits_asked_us: Option<u64>,
     once_asked_us: Option<u64>,
@@ -2043,6 +2045,7 @@ impl Stream {
             asked_skill: std::collections::HashMap::new(),
             fitting: None,
             fitted: (String::new(), 0),
+            had: (String::new(), Vec::new()),
             fits_asked_us: None,
             once_asked_us: None,
             waiting: None,
@@ -2414,6 +2417,7 @@ impl Stream {
         self.finding = None;
         self.let_fitting_go("fresh_start");
         self.fitted.0.clear();
+        self.had.1.clear();
         self.waiting = None;
         self.waited.0.clear();
         self.conversation = Conversation::new(opening);
@@ -3886,6 +3890,9 @@ impl Stream {
         if fits == self.fitted.0 {
             return;
         }
+        if fits != self.had.0 {
+            self.had = (fits.clone(), Vec::new());
+        }
         // One whose maker's own numbers aren't met isn't asked about: that was said already.
         let own: std::collections::BTreeMap<String, (u64, bool)> = (self.skills.0.iter())
             .filter_map(|skill| Some((skill.name.clone(), self.own_run(skill, view, now_us)?)))
@@ -3899,7 +3906,7 @@ impl Stream {
         let facts = self.needed(view, now_us);
         let can_be = |skill: &crate::fits::Skill| facts.can_be(&skill.starts, did_s(skill));
         let offered: Vec<crate::fits::Skill> = (self.skills.0.iter())
-            .filter(|&skill| can_be(skill))
+            .filter(|&skill| can_be(skill) && !self.had.1.contains(&skill.name))
             .cloned()
             .map(|mut skill| {
                 // What `pai-skills` tells of the parts is of the run before this one.
@@ -4158,16 +4165,18 @@ impl Stream {
         }
         // One answer takes one skill. With another due in the same moment the question isn't answered yet: once
         // somebody has gone nothing else changes, and that one was never asked about again.
-        if self.another_due(&fit.skill.name, view, now_us) {
+        self.had.1.push(fit.skill.name.clone());
+        if self.another_due(view, now_us) {
             self.fitted.0.clear();
         }
         Some(Out::Fits(Box::new(fit)))
     }
 
-    /// Whether a skill beside `picked` has its own numbers met now, and isn't under way already.
-    fn another_due(&self, picked: &str, view: &View, now_us: u64) -> bool {
+    /// Whether a skill that had no turn in this moment yet has its own numbers met now, and isn't under way already. One
+    /// that was let go at once is still due: asked about again for the other's pick, the two were picked in a circle.
+    fn another_due(&self, view: &View, now_us: u64) -> bool {
         self.skills.0.iter().any(|skill| {
-            skill.name != picked
+            !self.had.1.contains(&skill.name)
                 && self.met.0.contains(&skill.name)
                 && !matches!(self.own_run(skill, view, now_us), Some((_, true)))
         })
