@@ -5039,6 +5039,8 @@ impl Stream {
             self.pending |= changed;
             // Turned to it by now, they needn't turn a second time.
             self.turned_first |= turned && self.to_say.is_some();
+            // Nor is a picture waited for: with the moment gone it would be asked for at every look.
+            self.larger = None;
             return out;
         }
         out.extend(self.kept_until_turned(view, turned, now_us));

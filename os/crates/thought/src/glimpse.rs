@@ -222,7 +222,7 @@ impl Permit {
         };
         let senses = word.parse::<pai_msgs::GateSenses>().ok();
         let senses = senses.filter(|senses| senses.check().is_ok());
-        self.was_shut |= !senses.as_ref().is_some_and(|senses| senses.open);
+        self.was_shut |= !senses.as_ref().is_some_and(pai_msgs::GateSenses::may_see);
         let until = now + pai_msgs::GateSenses::LASTS.saturating_sub(waited);
         self.until = (senses.as_ref())
             .is_some_and(pai_msgs::GateSenses::may_see)
