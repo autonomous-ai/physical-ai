@@ -1,0 +1,127 @@
+15 recordings, 114 calls
+1 · moved · was · right · - · - · -
+1 · moved · now · right · - · - · -
+1 · came · was · right · a thing · - · a small red box with a white ribbon appeared on the bottom left.
+1 · came · now · right · a thing · - · a small red and white block thing is now on the desk surface at the bottom left
+1 · gone · was · right · a thing · - · the red and white box on the left is gone
+1 · gone · now · right · a thing · - · the red gift box on the left is gone now
+1 · lit · was · right · a thing · - · the small black screen on the bottom left is now lit up with blue and white lines.
+1 · lit · now · right · a thing · - · the monitor screen is lit up now with blue and white lines
+1 · same · was · right · - · - · -
+1 · same · now · right · - · - · -
+2 · moved · was · WRONG · a thing · - · the somebody opened their mouth wider
+2 · moved · now · right · - · - · -
+2 · came · was · right · a thing · - · a small red box with a white ribbon appeared in the bottom left corner.
+2 · came · now · right · a thing · - · a small red and white striped box appeared in the lower left corner.
+2 · gone · was · right · a thing · - · the red and white striped object at the bottom left is gone
+2 · gone · now · right · a thing · - · the red box is gone
+2 · lit · was · right · a thing · - · the small screen in the bottom left corner turned from black to showing blue and white lines
+2 · lit · now · right · a thing · - · the small screen in the corner is now lit up with blue and white lines
+2 · same · was · right · - · - · -
+2 · same · now · right · - · - · -
+3 · moved · was · WRONG · a thing · - · the somebody's hands have moved closer together and are clasped differently; their mouth is slightly more open.
+3 · moved · now · right · - · - · the hands of somebody are clasped together now
+3 · came · was · right · a thing · - · a red and white striped box appeared on the left side of the desk.
+3 · came · now · right · a thing · - · a red and white box appeared on the desk to the left, the person's hands are pressed together
+3 · gone · was · right · a thing · - · the somebody's hands are unclasped and open, resting on the desk
+3 · gone · now · WRONG · - · - · the person's mouth is open now, eyes are open now
+3 · lit · was · right · a thing · - · the small black screen on the left is now showing a blue window with white lines
+3 · lit · now · right · a thing · - · the small black screen on the left is now lit up with blue lines
+3 · same · was · right · - · - · -
+3 · same · now · right · - · - · -
+4 · moved · was · WRONG · a thing · - · the somebody's mouth is now closed, eyes look more directly forward
+4 · moved · now · right · - · - · the mouth of the person is now closed
+4 · came · was · right · a thing · - · somebody appeared at the bottom left corner holding a red and white striped object.
+4 · came · now · right · a thing · - · a red and white striped block appeared on the bottom left
+4 · gone · was · right · a thing · - · the red and white blocks are gone, the person's mouth is open
+4 · gone · now · right · a thing · - · the red and white block is gone, the person's mouth is open
+4 · lit · was · right · a thing · - · the small screen in the lower left corner changed from a black rectangle to a blue rectangle with white lines.
+4 · lit · now · right · a thing · - · the small screen in the lower left corner is lit up with blue lines
+4 · same · was · right · - · - · -
+4 · same · now · right · - · - · -
+5 · moved · was · WRONG · a thing · - · the face turned to look up and to the side, the mouth opened to speak, the eyes widened
+5 · moved · now · right · - · - · the person is looking up and to the right with mouth open
+5 · came · was · right · a thing · - · a red box with a white ribbon appeared on the left, the person is looking up and smiling
+5 · came · now · right · a thing · - · a red box with a white ribbon appeared on the left, the person looks up with an open mouth
+5 · gone · was · right · a thing · - · the person stopped smiling and looked down, the red box on the left is gone
+5 · gone · now · right · a thing · - · the red box on the left is gone, the person looks down and their mouth is closed
+5 · lit · was · right · a thing · - · the monitor screen turned on showing blue and white lines, and the person opened their mouth and looked up
+5 · lit · now · right · a thing · - · the monitor screen is lit up with lines, the person looks up and opens their mouth
+5 · same · was · right · - · - · -
+5 · same · now · right · - · - · -
+6 · moved · was · WRONG · a thing · - · somebody raised their right hand and is pointing a finger forward
+6 · moved · now · right · - · - · the person lifted their right hand and is pointing a finger forward
+6 · came · was · right · a thing · - · somebody's right hand came up from below and is now pointing; a small red and white box appeared on the left side of the round object.
+6 · came · now · right · a thing · - · a red and white striped block appeared on the left side of the desk, and the person raised their right hand.
+6 · gone · was · right · a thing · - · the red box on the left is gone, the somebody lowered their hand
+6 · gone · now · right · a thing · - · the red box on the left is gone now
+6 · lit · was · right · a thing · - · the small screen in front of them turned from black to showing blue lines, and their right hand lifted up.
+6 · lit · now · right · a thing · - · the small screen is lit up with blue lines, somebody raised their right hand and is pointing a finger
+6 · same · was · right · - · - · -
+6 · same · now · right · - · - · -
+7 · moved · was · WRONG · a thing · - · the somebody has uncrossed their arms and opened their mouth.
+7 · moved · now · right · - · - · the somebody has leaned forward, their hands are no longer clasped together, and their mouth is open.
+7 · came · was · right · a thing · - · somebody moved their hands from clasped together to apart, a red box with a yellow ribbon appeared on the desk to the left, and somebody's mouth opened slightly.
+7 · came · now · right · a thing · - · a red box with a yellow ribbon appeared on the desk, the person's mouth is open, and their hands are no longer clasped.
+7 · gone · was · right · a thing · - · The red box on the left is gone, somebody leaned back and put their hands together.
+7 · gone · now · WRONG · - · - · the person moved their hands from out of view to clasped together in front of them
+7 · lit · was · right · a thing · - · the picture in the bottom left corner changed from a black screen to a screen with blue lines; the somebody's mouth opened slightly.
+7 · lit · now · right · a thing · - · the little screen at the bottom left is lit and shows lines, somebody opened their mouth
+7 · same · was · right · - · - · -
+7 · same · now · right · - · - · -
+8 · moved · was · WRONG · a thing · - · the one on the left has lowered their head and is looking down; the one on the right has turned their head to look to the left.
+8 · moved · now · right · - · - · -
+8 · came · was · right · a thing · - · a red and white box appeared in the lower left corner
+8 · came · now · right · a thing · - · a red and white box appeared on the left side
+8 · gone · was · right · a thing · - · the red and white box is gone from the bottom left corner
+8 · gone · now · right · a thing · - · the red and white box is gone from the bottom left corner
+8 · lit · was · right · a thing · - · the dark rectangle on the left person's chest is replaced by a blue and white striped rectangle
+8 · lit · now · right · a thing · - · the black rectangle on the left person's chest is replaced by a blue rectangle with white lines
+8 · same · was · right · - · - · -
+8 · same · now · right · - · - · -
+9 · moved · was · right · - · - · -
+9 · moved · now · right · - · - · the somebody on the right has turned their head to look at the somebody on the left
+9 · came · was · right · a thing · - · a red and white striped box appeared on the chest of the man on the left.
+9 · came · now · right · a thing · - · a red and white striped box is lying on the desk in front of the person on the left.
+9 · gone · was · right · a thing · - · The somebody on the right has turned their head to look to the right, and the somebody on the left has turned their head to look to the right.
+9 · gone · now · WRONG · - · - · -
+9 · lit · was · right · a thing · - · a blue graphic with white lines appeared in the lower left corner; the person on the right turned their head to look forward.
+9 · lit · now · right · a thing · - · the black rectangle on the wall is now a blue rectangle with white lines
+9 · same · was · right · - · - · -
+9 · same · now · right · - · - · -
+10 · somebody came · was · right · a thing · - · somebody came, standing in front of the lamp
+10 · somebody came · now · right · - · who · somebody came into view, standing in front of the wall
+10 · somebody went · was · right · a thing · - · the person left, the wall is all that is seen now
+10 · somebody went · now · right · - · who · somebody left, the person in the striped shirt is gone
+11 · somebody came · was · right · a thing · - · somebody appeared in front of the lamp, raising their hands near their chest
+11 · somebody came · now · right · - · who · somebody came, they are in front of me, mouth is open, hands are raised
+11 · somebody went · was · right · a thing · - · the person left, the camera moved down
+11 · somebody went · now · right · a thing · who · the person is gone, the camera is pointing at a blank wall
+12 · somebody came · was · right · a thing · - · somebody came, they are sitting in front of me, a stringed instrument is behind them
+12 · somebody came · now · right · a thing · who · somebody came, is sitting here, is looking at me
+12 · somebody went · was · right · a thing · - · the person with long dark hair and a white shirt has left the view, the wooden instrument with strings is mostly out of view
+12 · somebody went · now · right · a thing · who · somebody left, the desk is now empty
+13 · somebody came · was · right · a thing · - · somebody came, they are sitting at the desk, they are holding something small in their hands
+13 · somebody came · now · right · a thing · who · somebody came, they are sitting, they are holding things
+13 · somebody went · was · right · a thing · - · the person left, the desk surface is now visible
+13 · somebody went · now · right · - · who · the person is gone, only the wall and ledge remain
+14 · somebody came · was · right · a thing · - · somebody came, they are sitting in front of me
+14 · somebody came · now · right · - · who · somebody came, they are sitting
+14 · somebody went · was · right · a thing · - · the person left, the desk surface is visible now
+14 · somebody went · now · right · - · who · somebody left, the person in the checkered shirt is gone
+15 · somebody came · was · right · a thing · - · a small child in yellow appeared in front; the woman behind them is now touching the child's head
+15 · somebody came · now · right · - · who · somebody came, sits on somebody's lap, somebody holds them
+15 · somebody went · was · right · a thing · - · the child in the yellow shirt left the view; the woman is now sitting alone with hands in lap
+15 · somebody went · now · right · - · who · the small child in front is gone now, the woman is sitting alone and looking to the side
+
+| case | was: right | now: right |
+|---|---:|---:|
+| moved | 2 of 9 | 9 of 9 |
+| came | 9 of 9 | 9 of 9 |
+| gone | 9 of 9 | 6 of 9 |
+| lit | 9 of 9 | 9 of 9 |
+| somebody came | 6 of 6 | 6 of 6 |
+| somebody went | 6 of 6 | 6 of 6 |
+| same | 9 of 9 | 9 of 9 |
+
+Both lines with a yes or a no: 44 of 44 answers of `now` that say something is different.
