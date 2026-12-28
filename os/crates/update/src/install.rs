@@ -352,9 +352,7 @@ pub const PRODUCT_SKILLS: &[&str] = &[
 pub const OFF_LINE: &str = "# Installed off until its lamp check (lamp-update's install::PRODUCT_SKILLS_OFF).\nenabled = false\n";
 
 /// The skills of `skills/` a lamp does not get yet, each with why.
-/// A product session's functions are 31 of the 32 it takes
-/// (`tests/functions.rs`): the two tools of Desk tutor and its marks would
-/// put the last of them past it, left out without a word.
+/// `tests/functions.rs` checks that all product functions fit in a session.
 pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
     (
         "posture",
