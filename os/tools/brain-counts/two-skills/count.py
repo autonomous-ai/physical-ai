@@ -76,9 +76,10 @@ def main():
     p.add_argument("--words", choices=("lamp", "plain"), default="lamp", help="the moments as the real stream tells them, or in plain words")
     p.add_argument("--when", choices=("today", "new"), default="today", help="the two skills' own sentences on when they are for")
     p.add_argument("--without", default="", help="a skill that isn't there to pick")
-    p.add_argument("--after", choices=("", "no", "nothing", "drank", "dry", "break", "straight"), default="",
-                   help="nine moments in which it came: with a \"Not today, thanks.\" to it earlier that day, or without; or six for water: they had told the lamp of a drink, or not; or eight: a stretch came an hour before, or not")
+    p.add_argument("--after", choices=("", "no", "nothing", "drank", "long", "dry", "break", "straight"), default="",
+                   help="nine moments in which it came: with a \"Not today, thanks.\" to it earlier that day, or without; or six for water: they had told the lamp of a drink, just now or three hours ago, or not; or eight: a stretch came an hour before, or not")
     p.add_argument("--four", action="store_true", help="with --only comes: 47 other moments, for the meal, the eyes and the end of the day (`four_words.py`)")
+    p.add_argument("--meal", action="store_true", help="with --only comes: twenty moments for the meal; what is right is told by whoever wrote them, after it")
     p.add_argument("--since", action="store_true", help="with --four: what it saw before is told with since when it has seen the same, which the lamp doesn't tell today")
     p.add_argument("--fits", choices=("today", "need", "more"), default="today",
                    help="need: with the sentence that a need goes before a kind word; more: with a moment for a meal, for the eyes and for the end of the day")
@@ -121,9 +122,9 @@ def main():
     lamp = {row["n"]: row for row in rows("lamp.jsonl")}
     assert set(lamp) == set(key)
     if args.after:
-        after = {row["n"]: row for row in rows("lamp-after-no.jsonl" if args.after in ("no", "nothing") else "lamp-after-drank.jsonl" if args.after in ("drank", "dry") else "lamp-after-break.jsonl")}
+        after = {row["n"]: row for row in rows("lamp-after-no.jsonl" if args.after in ("no", "nothing") else "lamp-after-drank-long.jsonl" if args.after == "long" else "lamp-after-drank.jsonl" if args.after in ("drank", "dry") else "lamp-after-break.jsonl")}
         moments = [m for m in moments if m["n"] in after]
-        lamp = after if args.after in ("no", "drank", "break") else lamp
+        lamp = after if args.after in ("no", "drank", "long", "break") else lamp
     if args.four:
         moments = rows("key-four.jsonl")
         key, lamp = {row["n"]: row for row in moments}, {row["n"]: row for row in rows("lamp-four.jsonl")}
@@ -134,6 +135,11 @@ def main():
                 long = " ".join(f"{much} {of}" for much, of in zip(divmod(so, 60), ("h", "min")) if much)
                 lamp[n]["told"], once = re.subn(r"(What you saw before, 1 min ago)(: .*)", rf"\1, and the same for {long} now\2", lamp[n]["told"])
                 assert once == 1, n
+    if args.meal:
+        from four_words import MEAL
+        moments, lamp = [{"n": n, "clock": row[0]} for n, row in MEAL.items()], {row["n"]: row for row in rows("lamp-meal.jsonl")}
+        key = {n: {"about": "meal", "right": None, "others": [], "why": "not told yet"} for n in MEAL}
+        assert set(key) == set(lamp)
     if args.fits == "need":
         place = "What they have in hand already, or can't do now, needs no word from you."
         assert opening.count(place) == 1
@@ -205,6 +211,10 @@ def main():
             if answer is None:
                 continue
             word = re.match(r"\W*([\w-]*)", answer[0])[1]
+            if right is None:
+                sums[skill]["picked"] += word == skill
+                print(f"?   {m['n']} · {skill} · {answer[0][:160]!r}", flush=True)
+                continue
             fellow = any(word in FELLOWS.get(other, {other.replace(" ", "-")}) for other in its["others"])
             good = word == skill if right else word != skill
             if word == "meal-check" and right:

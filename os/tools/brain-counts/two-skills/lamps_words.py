@@ -2,7 +2,8 @@
 
     python3 lamps_words.py > MOMENTS.json; cd os && cargo run -p pai-thought --example moment_asked -- MOMENTS.json > ASKED.jsonl
     python3 lamps_words.py ASKED.jsonl        keeps of each question what is told of now, and when a skill was last done: lamp.jsonl
-    … the same with --after-no, both times: lamp-after-no.jsonl; or with --after-drank, somebody told the lamp of a drink that nobody saw: lamp-after-drank.jsonl;
+    … the same with --after-no, both times: lamp-after-no.jsonl; or with --after-drank, somebody told the lamp of a drink that nobody saw: lamp-after-drank.jsonl
+    (and --long-ago: three hours before);
     or with --after-break, a stretch came an hour or so before and they were glad of it: lamp-after-break.jsonl
 
 The numbers are read off `moments.jsonl` by hand; nothing is added. What stands on the desk goes into what it sees."""
@@ -49,9 +50,11 @@ def keep(asked, file):
 def main():
     after_no, after_drank = "--after-no" in sys.argv, "--after-drank" in sys.argv
     after_break = "--after-break" in sys.argv
+    # Told of the drink three hours ago: does the water come again?
+    long_ago = "--long-ago" in sys.argv
     files = [name for name in sys.argv[1:] if not name.startswith("--")]
     if files:
-        return keep(files[0], "lamp-after-no.jsonl" if after_no else "lamp-after-drank.jsonl" if after_drank else
+        return keep(files[0], "lamp-after-no.jsonl" if after_no else "lamp-after-drank-long.jsonl" if long_ago else "lamp-after-drank.jsonl" if after_drank else
                     "lamp-after-break.jsonl" if after_break else "lamp.jsonl")
     moments = []
     for m in rows("moments.jsonl"):
@@ -73,7 +76,7 @@ def main():
         moments.append({"n": m["n"], "clock": 60 * int(time[:2]) + int(time[3:]), "day": next(d for d in DAYS if d.startswith(day)), "sat": sat, "people": people,
                         "drank": drank, "ate": ate, "sees": seen, "heard": heard or None,
                         "own": {"words": before[0], "ago": before[1]} if before else None, "did": {before[2]: before[1]} if len(before) > 2 else {}, "no": {"words": "Not today, thanks.", "ago": before[1]} if after_no else
-                        {"words": DRANK, "ago": AFTER_DRANK[m["n"]]} if after_drank else {"words": GLAD, "ago": before[1]} if after_break else None})
+                        {"words": DRANK, "ago": 180 if long_ago else AFTER_DRANK[m["n"]]} if after_drank else {"words": GLAD, "ago": before[1]} if after_break else None})
     skills = [{"skill": name, "does": when, "when": when, "turned": "on"} for name, when in whens().items()]
     json.dump({"skills": skills, "moments": moments}, sys.stdout, ensure_ascii=False)
 

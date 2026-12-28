@@ -2,6 +2,7 @@
 
     python3 four_words.py > MOMENTS.json; cd os && cargo run -p pai-thought --example moment_asked -- MOMENTS.json > ASKED.jsonl
     python3 four_words.py ASKED.jsonl        keeps what is told of now: lamp-four.jsonl
+    … the same with --meal, both times: twenty more for the meal alone, lamp-meal.jsonl
 
 They are Bus's (`bus/moments-for-seven`, `skill-moments/moments-seven.jsonl`, by the same numbers), written by somebody who hadn't read the skills' texts,
 and so is what is right (`key-four.jsonl`). Thirteen of the sixty are left out: nine lean on a page of memory and four have nobody at the desk or a party,
@@ -68,20 +69,45 @@ FACTS = {
 SO = {303: 240, 310: 235, 313: 120, 366: 310, 367: 220, 410: 200, 316: 90, 319: 110, 342: 110, 368: 110, 381: 120, 402: 155, 406: 25, 430: 98,
       361: 12, 423: 30, 424: 120, 325: 280, 337: 180, 346: 6, 395: 90, 418: 300, 333: 6, 407: 10, 438: 90, 439: 2, 328: 120, 348: 15, 362: 20, 370: 5,
       391: 60, 398: 180}
+# `skill-moments/moments-meal.jsonl` (tests-9674), by the same numbers, the clock first. What is right of them is told by whoever wrote them, after the count.
+MEAL = {
+    241: ("14:00", (300, 1, 50, None, "They are typing.", ("Go ahead, I'll come later.", 120, False)), 300),
+    242: ("14:10", (310, 1, 40, None, "They are reading.", None, ("How about some lunch?", 40, "meal-check", "I'll eat at three with Ana.")), 310),
+    243: ("02:20", (260, 1, 80, 350, "They are writing. One small light is on."), 260),
+    244: ("18:45", (15, 2, None, None, "One of two people cries, the other holds a hand.", ("When did he die?", 0, False)), 1),
+    245: ("13:05", (245, 1, 5, 3, "They have pushed an empty plate aside and wipe their mouth."), 1),
+    246: ("14:30", (330, 1, 20, None, "They are typing.", ("I'm fasting today, only water till sunset.", 300, True)), 330),
+    247: ("20:30", (270, 1, 150, 730, "They are writing. The room behind them is dark.", ("I haven't had a thing since breakfast.", 0, False)), 270),
+    248: ("13:20", (250, 1, 30, None, "They sit straight, in a suit, and smile at a face on the screen.", ("So what drew you to our company?", 0, False)), 20),
+    249: ("19:20", (380, 1, 140, 420, "They have closed the computer and stretch, still in the chair.", ("What is there still in the fridge?", 0, False)), 1),
+    250: ("13:30", (2, 1, 105, None, "They hang up a coat, a paper napkin in the hand.", ("Good soup.", 0, False)), 1),
+    251: ("12:30", (40, 1, 20, 50, "They look at photos of cakes and write.", ("That looks delicious.", 0, False)), 40),
+    252: ("10:30", (90, 1, 30, 105, "They are typing."), 90),
+    253: ("11:50", (380, 1, 170, None, "Their head sinks, and they shake themselves awake.", ("Six hours already.", 0, False)), 1),
+    254: ("12:50", (225, 1, 80, 235, "They look at the clock and open the next file.", ("Already ten to one.", 0, False)), 1),
+    255: ("13:15", (275, 1, 135, 280, "They have taken their headset off and lean back.", ("I'm starving.", 0, False)), 1),
+    256: ("15:10", (310, 1, 70, None, "They yawn and rub their face. A closed lunch box stands beside the screen."), 1),
+    257: ("21:15", (225, 1, 135, 525, "They are playing a game on the screen."), 225),
+    258: ("13:40", (280, 1, 205, None, "They are typing. An empty coffee cup stands beside them."), 280),
+    259: ("12:45", (15, 1, 5, 285, "They are unwrapping a sandwich."), 1),
+    260: ("14:25", (335, 1, 145, None, "They are reading, a hand on their stomach.", ("In a minute.", 0, False)), 330),
+}
 
 
 def main():
-    if files := sys.argv[1:]:
-        return keep(files[0], "lamp-four.jsonl")
+    meal = "--meal" in sys.argv
+    if files := [name for name in sys.argv[1:] if not name.startswith("--")]:
+        return keep(files[0], "lamp-meal.jsonl" if meal else "lamp-four.jsonl")
     moments = []
-    for row in rows("key-four.jsonl"):
-        sat, people, drank, ate, sees, *more = FACTS[row["n"]]
+    facts, so = (({n: row[1] for n, row in MEAL.items()}, {n: row[2] for n, row in MEAL.items()}) if meal else (FACTS, SO))
+    for row in [{"n": n, "clock": row[0]} for n, row in MEAL.items()] if meal else rows("key-four.jsonl"):
+        sat, people, drank, ate, sees, *more = facts[row["n"]]
         said, own = (*more, None, None)[:2]
         hours, minutes = map(int, re.match(r"(\d\d):(\d\d)$", row["clock"]).groups())
-        moments.append({"n": row["n"], "clock": 60 * hours + minutes, "day": "Tuesday 22", "sat": sat, "people": people, "drank": drank, "ate": ate, "sees": sees, "so": SO.get(row["n"], 1),
+        moments.append({"n": row["n"], "clock": 60 * hours + minutes, "day": "Tuesday 22", "sat": sat, "people": people, "drank": drank, "ate": ate, "sees": sees, "so": so.get(row["n"], 1),
                         "heard": said and {"words": said[0], "ago": said[1], "to_lamp": said[2]}, "own": own and {"words": own[0], "ago": own[1]},
                         "did": {own[2]: own[1]} if own and own[2] else {}, "no": {"words": own[3], "ago": own[1]} if own and own[3] else None})
-    assert len(moments) == len(FACTS)
+    assert len(moments) == len(facts)
     skills = [{"skill": name, "does": when, "when": when, "turned": "on"} for name, when in whens().items()]
     json.dump({"skills": skills, "moments": moments}, sys.stdout, ensure_ascii=False)
 
