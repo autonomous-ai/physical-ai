@@ -746,6 +746,32 @@ async fn the_stream_is_told_what_came_of_a_moment_it_kept() {
     ));
 }
 
+/// That its body doesn't work stands in each moment for as long as it is so and in none after it, which is why it has
+/// no place on the page of what was (`page.md`): there it stood as true for seven hours (28 Dec).
+#[tokio::test]
+async fn a_part_that_does_not_work_stands_in_the_moment_for_as_long_as_it_is_so() {
+    let broken =
+        json!([{"part": "body", "level": "error", "says": "no motors", "since_us": 1_000_000}]);
+    for (unwell, told) in [(broken, true), (json!([]), false)] {
+        let model = Scripted::new(vec![Turn::says(&[RECORD])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let world = json!({"self": {"unwell": unwell}});
+        let view = View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        };
+        stream.poll(61_000_000, &view, Fresh::default());
+        until_said(&mut stream, 62_000_000, &view).await;
+        let moment = json!(model.asked()[0].messages.last().unwrap()).to_string();
+        assert_eq!(
+            moment.contains("Not working in you now: body, for 1 min"),
+            told,
+            "{moment}"
+        );
+    }
+}
+
 /// What was asked of the lamp from then on stands last in the moment, while it holds, and is not in
 /// what the stream keeps of a moment gone by: taken back, or over by the clock, it is nowhere.
 #[tokio::test]

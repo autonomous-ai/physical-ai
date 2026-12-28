@@ -667,6 +667,8 @@ quiet moment, with no step running and no change waiting, and what it holds is t
 summary is asked again only once the history has grown by another entry. After that, the opening is followed by
 the page and the entries since.
 
+**What happened belongs on it, and how things are doesn't** (`deploy/robots/lamp/thought/page.md`): whether its body works, its light and who is there now, each moment tells anew. A page is written from the one before, so nothing takes such a thing off again: "the body still does not work" was so for two minutes at a switch, and stood on 51 of a day's 186 pages. **Owed** is what the lamp has promised somebody, or somebody has asked it for and hasn't had yet; its own questions that nobody answered were on 169 of them (28 December, #13038).
+
 **The page says from when to when it is** ("Your page of what was, from 08:01 on Monday 21 December 2026 to 00:14 on Tuesday 22 December 2026"), and in it
 each thing has its day by name, also in place of "tomorrow". Called "the day so far" it was still that on the next
 morning: the day's calendar was taken for read in 9 of 30, against 0 of 30 now, and "the dentist tomorrow" stayed
