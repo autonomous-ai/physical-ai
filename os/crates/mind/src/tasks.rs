@@ -165,7 +165,7 @@ fn what_a_stop_means(code: &str) -> &'static str {
             "Ask which of these they mean, and call this again with its number or queued ID."
         }
         "no_such_work" | "not_found" => {
-            "There is no such work: nothing has stopped. Ask which they mean."
+            "Tell them that nothing has stopped, as there is no such work, and ask which they mean."
         }
         _ => "Tell them that you couldn't ask it to stop, and that it may still be going.",
     }
