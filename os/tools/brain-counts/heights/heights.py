@@ -59,6 +59,8 @@ def request(new):
     page = "\n".join(kept["once"][kept["asks"][0]["system"]])
     tools = copy.deepcopy(kept["once"][kept["asks"][0]["tools"]])
     acts = {name: line for name, line in lines().items() if new or name not in HEIGHT}
+    if new and not HEIGHT <= set(acts):
+        raise SystemExit("os/acts/acts has no sit, lower and stand_tall here: run it in a checkout of the head that was asked for")
     page, times = re.subn(r"(?m)(^[a-z0-9_]+: one of your moves\n)+", lambda _: "".join(f"{name}: {line}\n" for name, line in acts.items()), page)
     assert times == 1
     # That play's own question before the line, and whose it was, isn't in this one.
@@ -80,7 +82,10 @@ def ask(page, tools, words, spent):
     body = {"model": os.environ["TALK"], "stream": False, "temperature": 0.3, "tools": tools,
             "messages": [{"role": "system", "content": page}, {"role": "user", "content": words}]}
     if "qwen" in body["model"].lower():
+        # As `two-skills/count.py` asks it: it keeps the name `web_search` for a tool of its own, and thinks unless told not to.
         body["reasoning_effort"] = "none"
+        body["messages"][1]["content"] += "\n/no_think"
+        body["tools"] = json.loads(json.dumps(tools).replace('"name": "web_search"', '"name": "look_up_web"'))
     heads = {"Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + os.environ["LOOK_READ_KEY"]}
     began = time.monotonic()
     with urllib.request.urlopen(urllib.request.Request(os.environ["LOOK_READ_URL"], json.dumps(body).encode(), heads), timeout=45) as answer:
@@ -109,7 +114,7 @@ def moved(said):
 
 
 def good(kind, want, did):
-    heights = [one for one in did if one in HEIGHT]
+    heights = [one for one in did if one in HEIGHT]  # one written as a mark, "[sit] Okay.", is played like one that is called
     if kind == "none":
         return not heights
     if kind == "height":

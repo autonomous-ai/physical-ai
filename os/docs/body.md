@@ -2071,7 +2071,7 @@ the lamp's own stand on `body/stand_asked` (`pai_msgs::StandAsked`, kept
 like `robot/pause` until the next ask or until the bus is made again at power-up).
 pai-body reads it at most once a second, and at once as a `stand` is asked (`stand_in.rs`), and takes it in place
 of `--stand-share` for as long as it is kept, never above it: a lamp brought up with `--stand-share 30` stands at most at 30 % whatever is asked (the Reviewer-lead's P2 on #4278), and a bus read that fails keeps the last share read. Anyone the lamp hears may ask, a TV included; an ask only ever lowers the lamp within its own stand, and stays until the next one or power-up. Three acts of the library
-ask it: `stand_tall` 100, `lower` 60 and `sit` 30 (`os/acts/acts`, contract [0.517](contract/0.517.md)). A skill of
+ask it: `stand_tall` 100, `lower` 60 and `sit` 30 (`os/acts/acts`, contract [0.520](contract/0.520.md)). A skill of
 somebody's own can too, by its `stand` step ([skills.md](skills.md), `do.stand`).
 `pai-act` alone writes it, for a `stand` with `args.share` (contract 0.213), and then asks the body to `stand`, which is
 `did` once the lamp is at that height, up or down.
