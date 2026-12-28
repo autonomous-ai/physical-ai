@@ -61,6 +61,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::runtime::Handle;
 
+/// The list of what is to come has a time to the second where it is told on another clock than the schedule's own: so much sooner
+/// than it says there something may have left it for being due.
+const LIST_TO_MS: i64 = 1_000;
+
 /// What the ask of `pai-act` says of it: that there is one, and none of the person's words.
 const WHAT: &str = "tell the person that what they asked to be told of is due";
 /// The model's ask, before the reminder itself.
@@ -249,8 +253,25 @@ struct Draft {
 impl Draft {
     /// Whether its words are as good for whoever is in the `room` now, in a stay in which the lamp may still say `hello`.
     fn is_for(&self, room: &Value, hello: Option<u64>) -> bool {
-        self.room == *room && (self.hello.is_none() || self.hello == hello)
+        self.isnt_for(room, hello).is_none()
     }
+
+    /// Why they aren't, for the journal.
+    fn isnt_for(&self, room: &Value, hello: Option<u64>) -> Option<&'static str> {
+        if self.room != *room {
+            Some("others are there than they were written for")
+        } else if self.hello.is_some() && self.hello != hello {
+            Some("a hello may be in them, and none is due any more")
+        } else {
+            None
+        }
+    }
+}
+
+/// Tells the journal why words that were written ahead aren't said, by the ask they were for and never what they were. Without it
+/// nobody could tell from a record what a timer had waited for (the PM on #13080, 29 Dec).
+fn let_go(begins: &str, why: &str) {
+    eprintln!("pai-mind: {begins}: the words written ahead are let go: {why}");
 }
 
 /// All that words are to tell, by how the asks of each begin.
@@ -1697,6 +1718,16 @@ impl Mind {
         let draft = (all.iter().filter_map(|one| one.draft.as_ref()))
             .find(|draft| draft.of == of && draft.is_for(&room, hello) && !(draft.early && late))
             .map(|draft| draft.words.clone());
+        // Written ahead, and worded once more all the same: at its time that is heard as a wait.
+        let ahead = primary.draft.as_ref().filter(|draft| draft.early);
+        if let (None, Some(ahead)) = (&draft, ahead) {
+            let why = if ahead.of != of {
+                "they were to tell something else"
+            } else {
+                (ahead.isnt_for(&room, hello)).unwrap_or("its turn comes long after its time")
+            };
+            let_go(&primary.begins, why);
+        }
         let writing = draft == Some(Drafted::Writing);
         let written = match draft {
             Some(Drafted::Written(words)) => Some(words),
@@ -2357,13 +2388,21 @@ impl Mind {
         };
         coming.retain(|one| {
             let left = left_ms(one.item["due_unix_ms"].as_i64().unwrap_or_default());
-            // Past its time it has left the list, and `schedule/due` takes it.
-            left > -ahead_ms
-                && (left <= 0
+            // Past its time it has left the list, and `schedule/due` takes it: not at once where another is still being told.
+            let stays = left > -ahead_ms
+                && (left <= LIST_TO_MS
                     || one.all().iter().all(|one| {
                         soon.iter()
                             .any(|item| known(one, item) && one["text"] == item.text)
-                    }))
+                    }));
+            if !stays && one.draft.is_some() {
+                let why = match left > -ahead_ms {
+                    true => "it is called off, or another by now",
+                    false => "its time is long past, and nobody named it as due",
+                };
+                let_go(&one.begins, why);
+            }
+            stays
         });
         // While they are on the phone it only rings, and without a voice no words of a model can be said.
         if soon.is_empty()
@@ -2381,12 +2420,17 @@ impl Mind {
         };
         for one in coming.iter_mut() {
             let (_, room, hello) = company(&world, one.item["person"].as_str(), &own);
-            let stale = one.draft.as_ref().is_some_and(|draft| {
-                matches!(draft.words, Drafted::Written(_))
-                    && (!draft.is_for(&room, hello) || draft.began_us <= forgot_us)
+            let written =
+                (one.draft.as_ref()).filter(|draft| matches!(draft.words, Drafted::Written(_)));
+            let stale = written.and_then(|draft| match draft.began_us <= forgot_us {
+                true => Some("something was forgotten since"),
+                false => draft.isnt_for(&room, hello),
             });
             // Written for somebody else's ears: anew, if there is time for it.
-            if stale && left_ms(one.item["due_unix_ms"].as_i64().unwrap_or_default()) > 0 {
+            if let Some(why) = stale
+                && left_ms(one.item["due_unix_ms"].as_i64().unwrap_or_default()) > 0
+            {
+                let_go(&one.begins, why);
                 one.draft = None;
                 to_word.push(one.begins.clone());
             }
@@ -3203,19 +3247,19 @@ impl Mind {
         self.settle(owed, world, None);
     }
 
-    /// The telling `ask` was said to its end just now: so `pai-schedule` hears, and names who is next, at once and not at its
+    /// A telling was said to its `end` just now: so `pai-schedule` hears, and names who is next, at once and not at its
     /// next beat, which `due` was the last of. A second one behind it waited for that up to a second for nothing (#13080,
     /// 29 Dec). One that was cut or failed is offered again at the beat, as ever.
-    pub(crate) fn said_to_its_end(&self, ask: &str, due: &ScheduleDue) {
+    pub(crate) fn said_to_its_end(&self, end: &RobotOutcome, due: &ScheduleDue) {
         let world = self.senses.world().unwrap_or_default();
         if let Ok(mut owed) = self.owed.lock() {
-            self.settle(&mut owed, &world, Some(ask));
+            self.settle(&mut owed, &world, Some(end));
         }
         self.due(due);
     }
 
-    /// `ended`: this ask's end was told, and whoever keeps the ends for the mind has it at any moment.
-    fn settle(&self, owed: &mut [Owed], world: &Value, ended: Option<&str>) {
+    /// `told`: an end that was heard just now, and that whoever keeps the ends for the mind may not have yet.
+    fn settle(&self, owed: &mut [Owed], world: &Value, told: Option<&RobotOutcome>) {
         let forgot = self.senses.forgot_us();
         for index in 0..owed.len() {
             let one = &mut owed[index];
@@ -3224,11 +3268,8 @@ impl Mind {
                 continue;
             }
             let ask = &one.request.id;
-            let mut until = Instant::now();
-            if ended == Some(ask.as_str()) {
-                until += READ_EVERY;
-            }
-            let end = self.actors.outcome(ask, until);
+            let told = told.filter(|end| end.ask == *ask).cloned();
+            let end = told.or_else(|| self.actors.outcome(ask, Instant::now()));
             let Some(end) = end.or_else(|| end_of(world, &one.begins, ask)) else {
                 continue;
             };
@@ -3426,7 +3467,7 @@ pub fn serve(bus: &Bus, mind: &Arc<Mind>, on: &Handle, stop: &AtomicBool) -> io:
                 let end = act.and_then(|act| act.end());
                 let end = end.filter(|end| end.outcome == Went::Did && mind.tells_owed(&end.ask));
                 if let Some((end, due)) = end.zip(last.as_ref()) {
-                    mind.said_to_its_end(&end.ask, due);
+                    mind.said_to_its_end(&end, due);
                 }
             }
             match dues.recv(Duration::ZERO) {
@@ -4185,6 +4226,24 @@ mod tests {
             stop.store(true, Ordering::SeqCst);
             serving.join().unwrap().unwrap();
         }
+    }
+
+    /// It is due while another is still being told, and has left the list: that has it to the second, so by the list it may be still
+    /// to come. It wasn't called off, and what was written for it is said.
+    #[tokio::test]
+    async fn one_that_waits_for_another_to_be_told_keeps_its_words() {
+        let (room, mind, model) = lamp(vec![Turn::says(&["Time to call Ana."])]);
+        let on = Handle::current();
+        comes(&room, &[4], 400);
+        mind.word_coming(&on);
+        drafted(&mind, true).await;
+        comes(&room, &[], 400);
+        mind.word_coming(&on);
+        mind.due(&one(1));
+        let ask = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &ask).await.said);
+        assert_eq!(said(&room), ["Time to call Ana."]);
+        assert_eq!(model.asked().len(), 1);
     }
 
     /// Two less than a second apart are the same second in the list. Each falls due by itself, and has its own words by then.
