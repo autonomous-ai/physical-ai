@@ -1,4 +1,6 @@
 ---
+group: Air and smoke
+position: 20
 name: stuffy-air
 description: When the air at the desk has turned stuffy, the lamp droops sleepily once, dims its light a shade as it speaks, and says one short line about it, with at most one suggestion such as some fresh air.
 when: Droops sleepily and says in one short line that the air has turned stuffy, for somebody who sits in it and hasn't noticed.

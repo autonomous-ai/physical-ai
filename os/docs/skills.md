@@ -737,7 +737,10 @@ skills".)
   where that user is (`catalog::SKILLS_CATALOG_SERVER`). `{"op": "list"}`
   gives `{"skills": N}` and the N entries as one JSON array in the reply's
   attachment (`bus.md`, "Attachments"), so a lamp of many skills is never
-  past one message's 60,000 bytes: `--dir`'s folders by name, then
+  past one message's 60,000 bytes. Pages with [a section](skill-format.md)
+  come first by position. The same sections appear on `skills/brief`
+  in the order the thinking already uses. Other catalog pages follow
+  in the previous order, `--dir`'s folders by name, then
   `--dev-dir`'s, each a real folder with its `.pushed.json`, loaded together
   as this program runs them (`load_each_with`, under its own unit's
   switches: a pushed skill held to its refusals, never a lamp skill's name

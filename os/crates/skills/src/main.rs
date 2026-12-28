@@ -3106,6 +3106,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
         };
         let listed = pai_msgs::SkillListed {
             skill: skill.name.clone(),
+            section: skill.section.clone(),
             does,
             when,
             by_itself,
@@ -3142,6 +3143,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             list.push(listed);
         }
     }
+    // The thinking reads this order. Only the catalog and the app sort by section.
     list
 }
 
@@ -15218,6 +15220,54 @@ mod tests {
         // Another part's impulse goes by the skill's steps (`run_now`), never as a person's call:
         // Pose has none, so it is refused, and its args choose no height.
         assert!(made_for(&mut engine, "pose", Some("i-1"), &json!({"pose": "sit"}), 1).is_err());
+    }
+
+    #[test]
+    fn the_lamp_and_the_page_have_the_same_sections_without_changing_the_running_order() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let catalog = pai_skills::catalog::entries(&root, None).unwrap();
+        let (mut skills, _) = pai_skills::load_all(&root);
+        skills.reverse();
+        let engine = Engine::new(skills);
+        let before: Vec<_> = engine.skills().iter().map(|s| &s.name).collect();
+        let brief = listed(&engine);
+        let rows: std::collections::BTreeMap<_, _> = brief
+            .iter()
+            .filter_map(|s| Some((&s.skill, s.section.as_ref()?)))
+            .collect();
+        let cards: Vec<_> = catalog
+            .iter()
+            .filter_map(|s| Some((&s.name, s.section.as_ref()?)))
+            .collect();
+        assert_eq!(rows.len(), 21);
+        assert_eq!(cards.len(), rows.len());
+        assert_eq!(rows, cards.iter().copied().collect());
+        let in_brief = brief
+            .iter()
+            .filter(|s| s.section.is_some())
+            .map(|s| &s.skill);
+        assert!(
+            in_brief.eq(before
+                .iter()
+                .copied()
+                .filter(|name| rows.contains_key(name)))
+        );
+        let mut group = "";
+        let mut index = String::new();
+        for (i, (name, section)) in cards.into_iter().enumerate() {
+            assert_eq!(usize::from(section.order.get()), i + 1);
+            if group != section.group {
+                group = &section.group;
+                index.push_str(&format!("\n## {group}\n\n"));
+            }
+            index.push_str(&format!("- [{name}]({name}/SKILL.md)\n"));
+        }
+        let page = std::fs::read_to_string(root.join("GROUPS.md")).unwrap();
+        assert!(
+            page.ends_with(&index),
+            "Update skills/GROUPS.md with {index}"
+        );
+        assert!(engine.skills().iter().map(|s| &s.name).eq(before));
     }
 
     /// The voice receives the full tool description. The shorter brief
