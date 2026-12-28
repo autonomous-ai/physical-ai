@@ -19,7 +19,9 @@ that, so the two would agree in every mistake. The two clocks are laid on each o
 | somebody last spoke, nothing said for so long, somebody speaks now | `hearing/line`, `hearing/turn`, `speaker/played` |
 | the body, the light (and whose, in what and for how long another one), that it speaks now | `body/posture`, `light/drawn`, or the light chosen while a feeling breathes in it (`light/show`), `speaker/played` |
 | it can't make out sounds, by its reason | shut, or nothing from the microphone: `gate/senses` and `ears/level`; only just beginning: `ears/classes`, no window read since the gate opened |
-| a part doesn't work | that part's own topic, coming all the while |
+| a part doesn't work | that part's own topic, come since it was told as down |
+| it has the time to itself, and since when | no line settled as said to it since, no near face turned to it for three seconds; "on your own": no near face |
+| somebody is turned to it or talking with it | a face turned to it within 10 s, a word to it or of its own within 30 s, or a hand; by a face under 0.14 alone it counts as right and has a row of its own |
 | nobody has answered what it said | a line settled as said to it since |
 
 A line is *wrong* only where the sensor plainly says otherwise, with a second and a half to either side; where it says nothing the line isn't checked, and that is counted. Air, the time of
@@ -77,6 +79,10 @@ class Bus:
             at = one["header"]["at_unix_ms"] if "header" in one else one["at"]
         except (ValueError, KeyError, TypeError):
             return
+        if found[1] == "humans/faces/tracked":        # each face: whether it is near, and whether it is near and turned to the lamp
+            size = [((one.get("ymax") or 0) - (one.get("ymin") or 0) >= 0.14, one.get("facing") is True) for one in body.get("faces") or []]
+            self.at["faces near"].append(at)
+            self.what["faces near"].append(size)
         value = self.cut(found[1], body)
         if value is not None:
             self.at[found[1]].append(at)
@@ -147,6 +153,13 @@ def why_down(part, told, says, at, bus):
     while since > 0 and times[since] - times[since - 1] <= 5_000:
         since -= 1
     return f"| {part} | {told} | {re.sub(r'[0-9]+', 'N', says or '')} | {ago(own)} | {ago(whole)} | {(at - times[since]) / 1000:.0f} s |"
+
+
+def works(bus, topic, told, at):
+    """Whether a part told as down for `told` was at work: its own topic came since then. What it sent before it stopped shows nothing; a restart was taken for a wrong line by that."""
+    begun = at - max(span(told)[0], 500) + 500
+    since = [one for one in bus.at[topic][bisect.bisect_right(bus.at[topic], begun):] if one <= at + NEAR_MS]
+    return len(since) >= 2
 
 
 def last(times, at):
@@ -285,9 +298,23 @@ def check(page, at, bus):
         say("that it can't make out sounds", None if not gates else "" if not all(gates) else no_ears(ears[4], span(ears.groups())[0], at, bus))
     broken = find(r"Not working in you now: (.*)")
     if broken:
-        for part in re.findall(r"(?:^|; )([a-z_ ]+), for ", broken[1]):
+        for part, *told in re.findall(r"(?:^|; )([a-z_ ]+), for " + LONG, broken[1]):
             topic = PART.get(part)
-            say(f"that a part doesn't work: {part}" if topic else "that a part doesn't work: another", None if not topic or not bus.at[topic] else "it was at work" if bus.comes(topic, at) else "")
+            say(f"that a part doesn't work: {part}" if topic else "that a part doesn't work: another", None if not topic or not bus.at[topic] else "it was at work" if works(bus, topic, told, at) else "")
+    alone = find(r"You have the time to yourself: (.*), for (?:at least )?" + LONG + r" now\. In that time")
+    if alone:
+        low, _ = span(alone.groups()[1:])
+        spoken_to = [one for one in bus.to_it if at - low + 2_000 < one < at - 1_000]
+        near = [any(tall for tall, _ in one) for one in bus.around("faces near", at)]
+        turned = [any(near and facing for near, facing in one) for one in bus.around("faces near", at, 3_000)]
+        say("that it has the time to itself", None if not bus.at["call/verdict"] or not turned else "somebody had spoken to it" if spoken_to else
+            "somebody near was turned to it, for 3 s" if all(turned) else "told as on its own: a face was near" if alone[1] == "you are on your own" and near and all(near) else "")
+    if find(r"Somebody is turned to you or talking with you now\."):
+        seen = [one for faces_then in bus.around("faces near", at, 10_000) for one in faces_then if one[1]]
+        close = any(near for near, _ in seen) or bus.around("speaker/played", at, 30_000) or bus.around("controls/touch", at, 10_000) or any(at - 30_000 < one <= at + 300 for one in bus.to_it)
+        say("that somebody is turned to it or talking with it", None if not faces else "" if close or seen else "no face turned to it for 10 s, no word to it or of its own for 30 s, no hand")
+        if seen and not close:        # true, but how much is it worth?
+            say("the same, by a face across the room alone", "")
     waits = find(r"You spoke last, " + LONG + r" ago, and nobody has answered yet")
     if waits:
         low, high = span(waits.groups(), coarse=True)
@@ -303,7 +330,7 @@ def check(page, at, bus):
 def downs(page, at, bus):
     line = next((one for one in page.split("\n") if one.startswith("Not working in you now: ")), "")
     for part, told, says in re.findall(r"(?:: |; )([a-z_]+), for (\d+ (?:s|min|h)(?: \d+ min)?)(?:: ([^;]*?))?(?=;|\.?$)", line):
-        if part in PART and bus.at[PART[part]] and bus.comes(PART[part], at):
+        if part in PART and bus.at[PART[part]] and works(bus, PART[part], re.match(LONG, told).groups(), at):
             yield why_down(part, told, says, at, bus)
 
 
@@ -419,6 +446,15 @@ def test():
     bus.settle()
     down = list(downs("x\nNot working in you now: memory, for 1 h: gone; body, for 5 min: not heard from for 12 s; eyes, for 2 s.\ny", t + 1_100_000, bus))
     assert down == ["| body | 5 min | not heard from for N s | ok, 5.0 s before | stale, 1.0 s before | 1100 s |", "| eyes | 2 s |  | never heard | not in it, 1.0 s before | 1100 s |"], down
+    # A restart: it was there until a moment ago, and is told as down since then. That is right.
+    begun, still = 1202, 'Not working in you now: body, for 3 s: stopped.'
+    assert told(begun, still) == {"that a part doesn't work: body": ""} and told(1100, still) == {"that a part doesn't work: body": "it was at work"}
+    alone = "You have the time to yourself: {}, for 5 min now. In that time you have moved 3 times, last 9 s ago."
+    assert told(1100, alone.format("you are on your own")) == {"that it has the time to itself": ""}
+    assert told(400, alone.format("the people here are busy without you, none of them turned to you or talking with you")) == {"that it has the time to itself": "somebody had spoken to it"}
+    assert told(290, alone.format("you are on your own").replace("5 min", "9 s")) == {"that it has the time to itself": "told as on its own: a face was near"}
+    turned = "Somebody is turned to you or talking with you now."
+    assert told(202, turned) == {"that somebody is turned to it or talking with it": ""} and told(1100, turned)["that somebody is turned to it or talking with it"], told(202, turned)
     show("a test", [(t + 1_100_000, "r-1", "A new moment (clock).\nSomeone has been here with you for 18 min.")] * 60, bus, 0)
     print("\nok")
 
