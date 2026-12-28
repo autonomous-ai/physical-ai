@@ -46,3 +46,52 @@ contrary samples. The seat still carries the drink at the end.
   publisher's cadence and transport. It measures neither messages actually
   emitted nor recognition on video. The no-print control has no identity
   evidence. Keep field restart counts and false carryovers separate.
+
+## What if the box stays put?
+
+This is a test of evidence only. The lamp's programs are unchanged.
+When an established face stays under one id, `Ids::printed` leaves a
+reading below `HOLD_LIKENESS` out of its sum. It still keeps the
+timestamped reading for speech. `Ids::unlike` only compares separate ids.
+
+In the lab we give two successive rejected samples their own box for
+comparison. Does `Ids::print_of` agree that they go together, and does
+`Ids::unlike` say the preceding box belonged to somebody else? We do
+not give World that answer. A true result only tells us the evidence
+exists. The check uses the existing bars in Eyes.
+
+```sh
+cargo test --bin box-proof -- --nocapture
+python3 controls.py /path/to/Gesture-Recognition-Dataset/val /path/to/models
+```
+
+* For the controls use [the 100 validation folders](https://github.com/imsparsh/Gesture-Recognition-Dataset/tree/0ab9ba7f24ffbfd250e6df7f53a13a0ebc26aaac),
+  the YuNet 2023mar and SFace 2021dec ONNX files pinned in
+  `os/deploy/product/models.json`, OpenCV 4.11.0 and NumPy 1.26.4.
+  Run Cargo first. The Python script feeds only a local child over a
+  pipe, without writing pictures or face vectors.
+* Count a series once if the comparison fires anywhere. Require four
+  eligible pictures, with just one detected face at least a tenth of
+  the picture height in each. Try every eligible picture, then remove
+  pixel duplicates within the series. The stable subset also requires
+  that `Ids::of` on the detected boxes returns one id throughout,
+  advancing 250 ms per original frame index. This is a stress test.
+  The source has no frame rate, labels gestures rather than people,
+  and provides no ground truth for identity changes.
+
+The four synthetic misses still have the same camera id in all 32
+runs. The alternative comparison is positive in 32/32, at a next look
+2.25–4 seconds after the return, and in 0/32 each for a steady sitter
+and one bad sample. Two mutually inconsistent readings also fail it.
+
+| Control | Eligible | One rejection | Adjoining rejections | Pair agrees and differs from earlier face |
+|---|---:|---:|---:|---:|
+| All series | 95/100 | 19 | 7 | 5 |
+| Pixel duplicates removed | 95/100 | 19 | 7 | 5 |
+| One camera id throughout | 91/93 | 15 | 5 | 4 |
+| One id, duplicates removed | 91/93 | 15 | 5 | 4 |
+
+Four apparently continuous tracks give the same signal. This is a
+reason to keep the comparison off the live path until tested with
+labelled departures, returns and handovers at the lamp's cadence.
+No measured improvement to the 26/30 result is claimed.
