@@ -2419,6 +2419,14 @@ fn mutes(events: &[Event]) -> bool {
     events.iter().any(|event| matches!(event.act, Act::Mute(_)))
 }
 
+/// Whether somebody says the lamp's name where it is heard as that (`say`, `speak`).
+fn says_its_name(events: &[Event]) -> bool {
+    events.iter().any(|event| match &event.act {
+        Act::Say(words) | Act::Name(words) => calls_the_lamp(words),
+        _ => false,
+    })
+}
+
 /// Whether the scene has a camera (`camera open`, `camera shut`).
 fn uses_the_camera(events: &[Event]) -> bool {
     events
@@ -2460,6 +2468,12 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
     if mutes(&events) {
         let button = &GateMuteRequest::CALLERS[0];
         crate::units::standing_in_too(&fs::canonicalize(&root)?, button.unit, button.user)?;
+    }
+    // `name/heard` is read from pai-name alone: refused, its name never woke a lamp that somebody had sent to sleep.
+    if says_its_name(&events) {
+        for writer in NameHeard::WRITERS {
+            crate::units::standing_in_too(&fs::canonicalize(&root)?, writer.unit, writer.user)?;
+        }
     }
     // `stop/heard` is read from pai-stop alone: a scene with a stop sound says it as that part too.
     if events
@@ -3656,6 +3670,17 @@ mod tests {
         assert!(calls_the_lamp("lamp: lights off"));
         assert!(!calls_the_lamp("I need a new lamp"));
         assert!(!calls_the_lamp("hey you"));
+        // Such a scene says it as pai-name, from which alone the gate takes what wakes a sleeping lamp.
+        for (scene, says) in [
+            ("0:01 say Lamp?\n0:02 end\n", true),
+            (
+                "0:01 speak 0:03 Hey Lamp, what's on today?\n0:04 end\n",
+                true,
+            ),
+            ("0:01 say I need a new lamp\n0:02 end\n", false),
+        ] {
+            assert_eq!(says_its_name(&parse(scene).unwrap()), says, "{scene}");
+        }
     }
 
     #[test]
