@@ -1588,13 +1588,15 @@ impl Model for Scripted {
         // And what they told it of a skill: nothing. Nor do they want not to be heard.
         let of_a_skill = crate::a_no::is_asked(&ask);
         let unheard = crate::unheard::is_asked(&ask);
+        // And whether it is a danger, once somebody may be hurt: it is.
+        let a_danger = ask.what == crate::guest::A_DANGER;
         let next_is = (self.turns.lock()).is_ok_and(|turns| {
             let its = |turn: &Turn| if unheard { turn.unheard } else { turn.undone };
             turns.front().is_some_and(its)
         });
-        if (undone || counted || of_a_skill || unheard) && !next_is {
+        if (undone || counted || of_a_skill || unheard || a_danger) && !next_is {
             let (tx, rx) = mpsc::channel(2);
-            if counted {
+            if counted || a_danger {
                 let _ = tx.try_send(Piece::Text("yes".into()));
             }
             if of_a_skill {

@@ -29,7 +29,8 @@
 //!   decides, whether anything since is a reason to say them once more: "Welcome back!" is right at nine and at two. It is
 //!   asked too where somebody may be hurt: a "yes" to that, of a bag, let every repeat out (#13006, 27 Dec).
 //! - **Only a known repeat is reported as one.** An unanswered last check keeps the remark quiet for
-//!   lack of an answer. Where somebody may be hurt it is asked as often as the lamp likes.
+//!   lack of an answer. Where somebody may be hurt, and it can't wait or is a danger by itself, it is asked as often as the lamp
+//!   likes.
 use crate::for_me::quoted;
 use crate::model::{A_WORD, Ask, Piece};
 use crate::{Mind, Own, Sayer, ago};
@@ -254,6 +255,8 @@ struct Comparison {
 
 /// Two independent reasons to check the final words of a remark.
 pub(crate) struct Open {
+    /// Somebody may be hurt, and it is no danger: only as a repeat is it left unsaid.
+    pub(crate) worry: bool,
     /// The one it is about, open or not. For who hears of the decision: nothing here goes by it.
     about: Option<About>,
     /// The last complete line when nothing has been heard or happened since.
@@ -299,6 +302,8 @@ impl Open {
 /// What [`Mind::judged`] says of a wish, as [`Open`] has it.
 #[derive(Default)]
 struct Judged {
+    /// Somebody may be hurt, and it is no danger.
+    worry: bool,
     about: Option<About>,
     exact: Option<String>,
     unknown: bool,
@@ -409,6 +414,9 @@ fn which(answer: &str) -> Option<(&str, usize)> {
     Some((thing.trim(), first(line)?.parse().ok()?))
 }
 
+/// In the place of "somebody may be hurt?": somebody may, and it is no danger.
+const A_WORRY: &str = "a worry";
+
 impl Mind {
     /// Keep the same boundary for long-held remarks and the recent lines
     /// that may contain a second copy of them.
@@ -473,6 +481,7 @@ impl Mind {
             unknown: judged.unknown,
             subject: judged.subject,
             early: judged.early,
+            worry: judged.worry,
             danger,
             before,
         }
@@ -548,14 +557,25 @@ impl Mind {
             };
             Ok(Some((line, taken, about)))
         };
-        // On a clear yes, let the words through without waiting for the subject.
-        let danger = self.may_be_hurt(&before.lately, wish, until);
+        // On a clear yes, let the words through without waiting for the subject. A small worry is asked about once: about the
+        // stuffy air a lamp asked three times in 28 s, and nobody had answered (28 Dec, #13038).
+        let danger = async {
+            match self.may_be_hurt(&before.lately, wish, until).await {
+                Err(Warning) if !self.is_danger(&before.lately, wish, until).await => {
+                    Ok(Some(A_WORRY.to_owned()))
+                }
+                hurt => hurt,
+            }
+        };
         let (matched, hurt) = tokio::try_join!(async { Ok(subject.await) }, danger)?;
         // A remark waits where nobody could tell, and a warning goes out. Without a word on "hurt?" it may be one, unless it
         // is known to be said already and left open: the first warning of a thing always goes.
         let waits = hurt.as_deref() == Some("no");
+        // A small worry is held back only as a repeat of what they left open. All else of it goes as a warning does.
+        check.worry = hurt.as_deref() == Some(A_WORRY);
         let (line, taken, about) = match matched {
             Ok(Some(matched)) => matched,
+            _ if check.worry => return Err(Warning),
             Ok(None) => return Ok(check),
             Err(()) => {
                 check.unknown = waits;
@@ -565,6 +585,9 @@ impl Mind {
         let is = |word: &Option<String>, what: &str| word.as_deref() == Some(what);
         let open = is(&about, "yes") && is(&taken, "no");
         let clear = is(&about, "no") || is(&taken, "yes");
+        if check.worry && !open {
+            return Err(Warning);
+        }
         check.unknown = waits && !open && !clear;
         eprintln!(
             "pai-mind: it wishes to bring up what it said {}: about the same thing: {about:?}, taken up since: {taken:?}, somebody may be hurt: {hurt:?}",
