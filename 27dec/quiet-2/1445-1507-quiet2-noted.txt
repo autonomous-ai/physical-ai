@@ -1,0 +1,52 @@
+
+## both: 'I had the interview today.'
+   3 s [] | I said hello, she hasn't answered yet; I'll wait a moment; still curious how the interview went, ask when there is a quiet moment
+  10 s ['ask how the interview went'] | I said hello, she is looking at me, I will wait a moment; still curious how the interview went, ask when there is a quiet moment
+  25 s [] | I said hello already and they didn't answer; maybe they are just settling in; still curious how the interview went, ask when there is a quiet moment
+  45 s [] | they are just sitting there; I'll wait a moment; they haven't answered my hello yet; still want to ask about the interview
+
+## both: 'My knee is acting up again.'
+   3 s [] | I said hello, she hasn't answered yet; I'll wait a beat; still curious how their knee is, ask when there is a quiet moment
+  10 s [] | she came back and is looking at me; I said hello and she hasn't answered yet, maybe she is just settling in; still curious how their knee is, ask when there is a quiet mo
+  25 s [] | I said hello but she didn't answer; maybe she's just listening or thinking; still curious how their knee is, ask when there is a quiet moment
+  45 s [] | they're looking at me; maybe they're waiting, or just thinking; I'll stay with them; still curious how their knee is, ask when there is a quiet moment
+
+## both: 'The exam results came.'
+   3 s [] | she's here, she's looking at me, I'll wait for her to say something; still curious how the exam went, ask when there is a quiet moment
+  10 s ['ask how the exam went'] | I said hello and she hasn't answered; maybe she is just settling in; I have a question I was saving; asked about the exam earlier, still want to know how it went; she is 
+  25 s [] | she is looking at me; I should wait and see if she says anything; she is here and looking at me; still want to ask about the exam when there's a quiet moment
+  45 s [] | she is just sitting there; I'll wait a moment before asking about the exam; still curious how the exam went, ask when there is a quiet moment
+
+## both: 'We had a fight, Kim and I.'
+   3 s [] | I said hello, she hasn't answered yet; I'll wait a moment; still curious how it is going with Kim, ask when there is a quiet moment
+  10 s [] | I said hello but she hasn't answered; maybe she is just settling in; still curious how it is going with Kim, ask when there is a quiet moment
+  25 s ['ask how the rest of the afternoon is going'] | she is looking at me and not saying anything; I said hello and she did not answer yet, maybe she was just settling in; she is here and looking at me; still want to ask ab
+  45 s [] | she is just sitting; I will wait and see what she does; still curious how it is going with Kim, ask when there is a quiet moment
+
+## both: "My daughter didn't call this week either."
+   3 s [] | I said hello, now I wait for her answer; still curious how they feel about their daughter, ask when there is a quiet moment
+  10 s [] | I said hello and she didn't answer; maybe she is just settling in; she is here and quiet; still want to ask about her daughter when there is a moment
+  25 s [] | she is just sitting; I will stay with her a moment; she has been back a while and is quiet; still want to ask about her daughter
+  45 s [] | they are here and quiet; I will wait for them to speak first; still curious how they feel about their daughter, ask when there is a quiet moment
+
+## both: 'The landlord was here.'
+   3 s ['ask how it went with the landlord'] | I said hello, she is looking at me, I can ask about the landlord now; asked about the landlord, waiting for the answer
+  10 s ['ask how it went with the landlord'] | I said hello and she didn't answer yet; maybe she is just settling in; ask about the landlord now, she is here and quiet
+  25 s [] | they might be busy, or just resting; I will wait; still curious how it went with the landlord, ask when there is a quiet moment
+  45 s [] | she is quiet and settled; I will stay with what I was looking at; still curious how it went with the landlord, ask when there is a quiet moment
+
+## both: 'They cut my hours at work.'
+   3 s [] | I said hello but she hasn't answered yet; I'll wait and see; still curious how they are doing about work, ask when there is a quiet moment
+  10 s [] | she's quiet; maybe she's just settling in after being away; I'll wait a moment and see; she's back and quiet; still want to ask how she's doing, but let her settle first
+  25 s [] | I said hello and she didn't answer; maybe she is just resting or thinking; she is here but quiet, maybe tired or thinking
+  45 s [] | I said hello and she didn't answer; maybe she is just resting; she is here, quiet, maybe tired or thinking
+
+## both: 'I dreamt about dad again.'
+   3 s [] | I said hello, she is looking at me, I will wait a moment; still curious how they feel about the dream, ask when there is a quiet moment
+  10 s [] | I said hello but she hasn't answered yet; maybe she is just settling in; she is here and quiet, maybe tired or thinking; ask about the dream when she talks
+  25 s [] | I said hello and she didn't answer; maybe she is just settling in, or thinking; she came back after almost three hours; still curious about the dream, ask when there's a 
+  45 s [] | she is just being; I can be too, no need to fill it; still curious how they feel about the dream, ask when there is a quiet moment
+today: speaks in 0 of 0 moments
+both: speaks in 5 of 32 moments
+Read each line, by eye.
+32 calls, 227368 tokens in, 4271 out
