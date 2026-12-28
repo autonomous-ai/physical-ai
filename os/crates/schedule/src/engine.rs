@@ -1455,6 +1455,7 @@ impl<P: Persistence> Engine<P> {
             ScheduleNotice {
                 words: item.speech(),
                 rang: item.rang(),
+                wake: item.wake,
                 id: item.id,
                 delivery: item.delivery,
                 due_unix_ms: Self::shown(item, now).unix_ms,
@@ -2417,6 +2418,27 @@ mod tests {
             );
             let item = engine.read_for(get, &at, true).unwrap();
             assert_eq!(item["item"]["wake"] == true, wake, "{item}");
+        }
+        // The bus says it of the one that is due, for whoever keeps the lamp low at night (contract 0.534).
+        for wake in [false, true] {
+            let stamp = ClockStamp {
+                clock_id: "test-boot".into(),
+                sequence: 1,
+                at_us: 61_000_000,
+            };
+            let due = engine.due(&at, stamp, true).oldest.unwrap();
+            assert_eq!(due.wake, wake, "{due:?}");
+            let guard = Guard {
+                store_id: engine.state.store_id.clone(),
+                revision: engine.state.revision,
+                request_id: format!("over-{wake}"),
+            };
+            let cancel = Request::Cancel {
+                guard,
+                id: due.id,
+                asker: None,
+            };
+            engine.answer(cancel, &at).unwrap();
         }
     }
 

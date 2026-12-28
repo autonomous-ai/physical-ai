@@ -7063,6 +7063,25 @@ fn the_moment_says_that_it_was_told_to_wait() {
     assert_eq!(words(json!({})), "");
 }
 
+/// In the quiet night its owner set, each moment says so and until when: told only that it began, an hour later it would
+/// know nothing of it.
+#[test]
+fn the_moment_says_that_it_is_their_quiet_night() {
+    use crate::stream::Now;
+    let window = pai_local_time::QuietWindow::parse("23:00-08:00").unwrap();
+    let _held = pai_local_time::hold_quiet_window(window);
+    let words = |quiet: bool| Now::of(&json!({"self": {}, "quiet_hours": quiet})).words(1);
+    let told = words(true);
+    assert!(
+        told.starts_with(
+            "It is the quiet night the person you live with set for you, until 08:00."
+        ),
+        "{told}"
+    );
+    assert!(told.contains("say nothing by yourself"), "{told}");
+    assert_eq!(words(false), "");
+}
+
 /// Who had the lamp fold is told beside the posture, so its next thought doesn't undo what a
 /// person asked for not knowing it. The arm settling a little lower since is no other reason.
 #[test]
