@@ -205,6 +205,7 @@ mod tests {
                 let open = GateSenses {
                     open: true,
                     why: None,
+                    name: false,
                 };
                 senses.publish_json(monotonic_us(), &open).unwrap();
                 let header = Audio {

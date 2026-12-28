@@ -858,7 +858,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 | [`mic1/audio`](#topic-mic1-audio) | `pai_msgs/Audio` | event | at least every 20 ms | not seen on the lamp read | A block's header: sample rate, channels, sample format, the block's count. |
 | [`mic2/audio`](#topic-mic2-audio) | `pai_msgs/Audio` | event | at least every 20 ms | 49 a second | A block's header: sample rate, channels, sample format, the block's count. |
 | [`mic2/over_voice`](#topic-mic2-over_voice) | `pai_msgs/Audio` | event | at least every 20 ms | not seen on the lamp read | Microphone 2 at the same moment as `mic2/audio`, block for block, cleaned so that a person who speaks while the lamp does is kept. |
-| [`mic2/sleep_audio`](#topic-mic2-sleep_audio) | `pai_msgs/Audio` | event | at least every 20 ms | off on a product lamp | Legacy audio topic. |
+| [`mic2/sleep_audio`](#topic-mic2-sleep_audio) | `pai_msgs/Audio` | event | at least every 20 ms | off on a product lamp | Microphone 2 of a lamp put to sleep, from `pai-sound` to `pai-name` alone, for its name (0.521). |
 | [`name/heard`](#topic-name-heard) | `pai_msgs/NameHeard` | event | as it happens | none in 4 s | Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this w… |
 | [`stop/heard`](#topic-stop-heard) | `pai_msgs/StopHeard` | event | as it happens | off on a product lamp | A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, `word_us` (0.338), when that was o… |
 | [`stop/settled`](#topic-stop-settled) | `pai_msgs/StopSettled` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Up to which stop word `pai-mind`, its one writer (`WRITERS`), knows what each was (0.338): `until_us`, a `StopHeard.word_us`; 0 before any. |
@@ -1678,7 +1678,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/Audio` v1 · **Kind** event · **Rate** at least every 20 ms · **Seen** off on a product lamp: reserved for compatibility, with no sleep capture publisher
 
-Legacy audio topic. Current voice and name services neither publish nor consume it.
+Microphone 2 of a lamp put to sleep, from `pai-sound` to `pai-name` alone, for its name (0.521). With another listener there nothing is said.
 
 Fields of `Audio` (`crates/msgs/src/lib.rs`):
 
@@ -3121,7 +3121,7 @@ Fields of `VoiceMute` (`crates/msgs/src/lib.rs`):
 | `reason` | one of `sleep` (may be absent) | — | Only while muted; absent is the mute's present meaning. |
 | `muted_by` | one of `sleep`, `button`, `restart_guard`, `unreadable` (may be absent) | — | Only while muted: who or what muted it (#4332). |
 | `control` | boolean (may be absent) | — | Only while muted: a paired computer holds a mute through pai-control (`listen.set false`, `docs/control.md`), alone or under the person's. |
-| `hears_name` | boolean (may be absent) | — | Legacy sleep status. |
+| `hears_name` | boolean (may be absent) | — | Put to sleep, it listens for its name alone (`gate/senses`' `name`). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7576,7 +7576,7 @@ Fields of `VoiceMute` (`crates/msgs/src/lib.rs`):
 | `reason` | one of `sleep` (may be absent) | — | Only while muted; absent is the mute's present meaning. |
 | `muted_by` | one of `sleep`, `button`, `restart_guard`, `unreadable` (may be absent) | — | Only while muted: who or what muted it (#4332). |
 | `control` | boolean (may be absent) | — | Only while muted: a paired computer holds a mute through pai-control (`listen.set false`, `docs/control.md`), alone or under the person's. |
-| `hears_name` | boolean (may be absent) | — | Legacy sleep status. |
+| `hears_name` | boolean (may be absent) | — | Put to sleep, it listens for its name alone (`gate/senses`' `name`). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7604,13 +7604,15 @@ Fields of `GateSenses` (`crates/msgs/src/brain_world.rs`):
 |---|---|---|---|
 | `open` | boolean | — | — |
 | `why` | string (may be absent) | — | Why, as a short code; always given when shut. |
+| `name` | boolean (may be absent) | — | Shut, but its own name may be listened for: a lamp put to sleep, by a word or a hand. |
 
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
   "open": true,
-  "why": "example"
+  "why": "example",
+  "name": true
 }
 ```
 

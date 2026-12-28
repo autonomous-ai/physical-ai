@@ -16797,6 +16797,7 @@ fn what_is_set_up_is_read_from_the_bus() {
     let open = GateSenses {
         open: true,
         why: None,
+        name: false,
     };
     gate.publish_json(pai_bus::monotonic_us(), &open).unwrap();
     assert_eq!(senses.status(status::SETTINGS)["camera"], "open");

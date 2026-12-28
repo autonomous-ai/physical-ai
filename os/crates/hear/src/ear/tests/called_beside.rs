@@ -663,3 +663,93 @@ fn a_second_call_can_finish_before_the_first_is_cut_out() {
     with.speaks(RADIO, 1_000);
     with.radio_after(&[&one, &two]);
 }
+
+/// A television talks on without a pause as the lamp wakes: what it says is no line, but whoever calls the lamp then is heard
+/// (Hear 2, 28 Dec: called and lit, it was deaf to everybody for two minutes).
+#[test]
+fn called_beside_a_radio_that_talked_on_as_it_woke_is_a_line() {
+    let mut with = WithRadio::new("woke-radio");
+    with.room.senses.lock().unwrap().2 = true;
+    with.room.senses(false);
+    thread::sleep(Duration::from_millis(100));
+    with.room.senses(true);
+    with.speaks(RADIO, 5_000);
+    let quiet = with.room.lines.recv(Duration::from_millis(200)).unwrap();
+    assert!(quiet.is_none(), "nobody called it");
+    with.calls(CALLER, 3_000);
+    let line = with.told(|line| {
+        line.words
+            .as_deref()
+            .is_some_and(|words| words.contains("call"))
+    });
+    assert!(
+        !line.words.unwrap().starts_with("news news"),
+        "not what the radio said before"
+    );
+}
+
+/// "Hey Lamp. Hey Lamp?", with a television behind them: the second call falls into the waking, and nobody spoke before it. It is a
+/// line of their own as well as one that comes later, and the last report of the call that woke it begins none.
+#[test]
+fn who_calls_it_again_as_it_wakes_is_heard() {
+    for before_ms in [4_000, 0] {
+        let mut with = WithRadio::new(&format!("woke-beside-{before_ms}"));
+        with.room.senses.lock().unwrap().2 = true;
+        with.room.senses(false);
+        let woke_us = with.room.clock.unwrap() - 300_000;
+        thread::sleep(Duration::from_millis(100));
+        with.room.senses(true);
+        with.speaks(RADIO, before_ms / 2);
+        with.name(woke_us, false);
+        with.speaks(RADIO, before_ms / 2);
+        let told = with.room.lines.recv(Duration::from_millis(200)).unwrap();
+        assert!(told.is_none(), "the television's");
+        with.speaks(CALLER, 1_000);
+        let said_us = with.room.clock.unwrap() - 500_000;
+        with.name(said_us, true);
+        with.speaks(CALLER, 2_000);
+        let asked = loop {
+            let asked = with.asked();
+            if with.reads(&asked) == Finished::Yes {
+                break asked;
+            }
+        };
+        assert!(count(&asked).starts_with("call "), "{}", count(&asked));
+        let theirs = with.told(|line| line.r#final && line.line == asked.line);
+        assert_eq!(count(&theirs), "call 6", "{before_ms}");
+        assert!(theirs.start_us.abs_diff(said_us - 500_000) <= 50_000);
+        // And the television goes on, as beside any call.
+        with.radio_after(&[&theirs]);
+    }
+}
+
+/// The name is told before its own sound is read here, as the ear is behind: what is open then is the television's, and stays
+/// nobody's line. Told once more as it is over, it is a call.
+#[test]
+fn a_name_told_ahead_of_its_sound_does_not_give_the_televisions_words() {
+    let mut with = WithRadio::new("woke-ahead");
+    with.room.senses.lock().unwrap().2 = true;
+    with.room.senses(false);
+    thread::sleep(Duration::from_millis(100));
+    with.room.senses(true);
+    with.speaks(RADIO, 4_000);
+    let now_us = with.room.clock.unwrap();
+    let ahead = NameHeard {
+        hearing: now_us + 1_000_000,
+        score: 0.95,
+        ago_ms: 0,
+        rising: true,
+    };
+    (with.names.publish_json(now_us + 1_000_000, &ahead)).unwrap();
+    with.speaks(RADIO, 200);
+    let told = with.room.lines.recv(Duration::from_millis(300)).unwrap();
+    assert!(told.is_none(), "the television's");
+    with.speaks(CALLER, 2_000);
+    with.name(now_us + 1_000_000, false);
+    let line = with.told(|line| {
+        line.words
+            .as_deref()
+            .is_some_and(|words| words.contains("call"))
+    });
+    assert!(!line.words.unwrap().starts_with("news news news"));
+}

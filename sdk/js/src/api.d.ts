@@ -219,7 +219,7 @@ export declare const topics: {
   readonly mic2_audio: Topic<"mic2/audio", { audio: Audio; pcm_b64: string }>;
   /** Microphone 2 at the same moment as `mic2/audio`, block for block, cleaned so that a person who speaks while the lamp does is kept. */
   readonly mic2_over_voice: Topic<"mic2/over_voice", { audio: Audio; pcm_b64: string }>;
-  /** Legacy audio topic. */
+  /** Microphone 2 of a lamp put to sleep, from `pai-sound` to `pai-name` alone, for its name (0.521). */
   readonly mic2_sleep_audio: Topic<"mic2/sleep_audio", { audio: Audio; pcm_b64: string }>;
   /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`… */
   readonly mind_decision: Topic<"mind/decision", MindDecision>;
@@ -884,7 +884,7 @@ export type GateMuteReply = { muted: boolean; kept: boolean };
 export type GateMuteRequest = { muted: boolean; reason?: MuteReason | null; muted_by?: MutedBy | null; by: GateMuteBy };
 
 /** Whether the senses may take anything in (`gate/senses`). */
-export type GateSenses = { open: boolean; why?: string | null };
+export type GateSenses = { open: boolean; why?: string | null; name?: boolean };
 
 export type Gesture = "tap" | "double_tap" | "multi_tap" | "long_press" | "pet";
 

@@ -1237,7 +1237,15 @@ fn a_closed_switch_reads_from_the_last_word_of_the_gate() {
         (false, None, true),
     ]) {
         let why = why.map(str::to_owned);
-        out.publish_json(at, &GateSenses { open, why }).unwrap();
+        out.publish_json(
+            at,
+            &GateSenses {
+                open,
+                why,
+                name: false,
+            },
+        )
+        .unwrap();
         assert_eq!(runtime::privacy_muted_in(latest()), closed, "{at}");
     }
     // Closed, and nothing said since for longer than it lasts: still closed.
@@ -1252,6 +1260,7 @@ fn slide(closed: bool) -> GateSenses {
     GateSenses {
         open: !closed,
         why: closed.then(|| "slide".to_owned()),
+        name: false,
     }
 }
 

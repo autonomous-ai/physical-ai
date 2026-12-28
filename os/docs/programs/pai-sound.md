@@ -32,6 +32,7 @@ Word recognition belongs to [hearing](pai-hear.md). Permission to capture comes 
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `mic2/audio` | – | `pai-eyes`, `pai-hear`, `pai-name`, `pai-selftest` |
 | `mic2/over_voice` | – | `pai-hear`, `pai-stop` |
+| `mic2/sleep_audio` | – | `pai-name` |
 | `output/caps` | – | `pai-light`, `pai-sound` |
 | `selftest/speaker` | – | `pai-selftest` |
 | `speaker/played` | – | `pai-cloud`, `pai-ears`, `pai-expression`, `pai-hear`, `pai-light`, `pai-mind`, `pai-name`, `pai-speak`, `pai-world` |

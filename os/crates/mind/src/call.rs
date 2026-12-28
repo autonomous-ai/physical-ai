@@ -414,6 +414,8 @@ pub struct Call {
     hearing: u64,
     /// When each tap that calls was let go.
     taps: VecDeque<u64>,
+    /// When its name, called while it slept, woke it last.
+    woke_us: Option<u64>,
     /// When what the gate last asked to stop for was: a stop said, or the hand that asked it.
     stopped_us: Option<u64>,
     /// Where the lamp's words last ended, played to their end or cut, by the voice's own clock.
@@ -1770,6 +1772,12 @@ impl Call {
         !stopped && self.asks_to_listen(released_us, now_us)
     }
 
+    /// Put to sleep, it woke at its name, sure of it at `at_us` (contract 0.521). It listens then, and who the next line is for
+    /// is asked as of any: a hand is somebody at the lamp, a name may have been called beside a television.
+    pub fn woken_by_its_name(&mut self, at_us: u64) {
+        self.woke_us = Some(at_us);
+    }
+
     /// The main button, pressed and let go under its hold, as [`Self::tapped`]. The gate asks a stop for
     /// every press of it, so it is told by whether the lamp was speaking as it was pressed.
     pub fn pressed(&mut self, began_us: u64, released_us: u64, now_us: u64) -> bool {
@@ -1789,10 +1797,15 @@ impl Call {
 
     /// Until when a line may begin that the newest tap calls, if it still may at `now_us`.
     pub fn open(&self, now_us: u64) -> Option<EarOpen> {
-        let since_us = *self.taps.back()?;
+        let tapped = self.taps.back().map(|&at_us| (at_us, CalledWhy::Touch));
+        let woke = self.woke_us.map(|at_us| (at_us, CalledWhy::Name));
+        let (since_us, why) = tapped
+            .into_iter()
+            .chain(woke)
+            .max_by_key(|(at_us, _)| *at_us)?;
         let until_us = since_us.saturating_add(TAPPED_BEFORE_US);
         (now_us < until_us).then_some(EarOpen {
-            why: CalledWhy::Touch,
+            why,
             since_us,
             until_us,
         })
@@ -2033,8 +2046,14 @@ impl Call {
     /// was reported over later. A name before any speech belongs to the first
     /// line that begins in time for it.
     fn best_hearing(&self, line: &Line) -> Option<(u64, f32)> {
+        // The name that woke it did that, and calls no line: who the next one is for is asked.
+        let woke = |at: u64| {
+            self.woke_us
+                .is_some_and(|woke_us| at <= woke_us && line.start_us > woke_us)
+        };
         self.hearings
             .iter()
+            .filter(|&&(at, _)| !woke(at))
             .filter(|&&(at, _)| {
                 self.lines
                     .iter()
