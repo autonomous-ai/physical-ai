@@ -6339,12 +6339,26 @@ def scene_made_timers(messages, report, args, requests):
     """Each timer asked for is kept with its own length, and told once by its name: not early, and within ten seconds of its time or of the
     pause after it. One that was called off is gone, and is never told."""
     nexts, lines, spans = on(messages, "schedule/next"), lines_of_its_own(messages), speaking_spans(messages)
-    late = []
-    for case in the_cases(report, args):
+    late, behind, dues, cases = [], [], due_times(messages), list(the_cases(report, args))
+    text = lambda m: m.payload["text"].lower().strip(" .")
+
+    def tells(name):
+        # One that somebody spoke over before a letter of it was heard told nobody anything: it is owed still.
+        # In the model's words, or in the lamp's own where those aren't there in time: with its ring the name alone.
+        its = (f"your {name} timer is done", f"your timer is done. {name}")
+        return [m for m in lines if (alone(m, name) or any(words in text(m) for words in its)) and really_said(messages, m)]
+    # The mind has it said word for word, as a skill does: an app that says the same word tells nobody of a timer.
+    alone = lambda m, name: text(m) == name and m.payload.get("app") in (None, "mind")
+    due_of = {}
+    for case in cases:
+        first = next(((m, item) for m in nexts for item in m.payload.get("items") or [] if item.get("text") == case["timer"]), None)
+        if first:
+            due_of[case["timer"]] = dues.get(first[1].get("id"), first[0].at_us + case["seconds"] * 1_000_000)
+    said = [(case["timer"], *said_from_to(messages, m), due_of.get(case["timer"], float("inf"))) for case in cases for m in tells(case["timer"])]
+    for case in cases:
         name, wrong = case["timer"], never_begun_again(messages, case)
         kept = [(m, item) for m in nexts for item in m.payload.get("items") or [] if item.get("text") == name]
-        # One that somebody spoke over before a letter of it was heard told nobody anything: it is owed still.
-        told = [m for m in lines if f"your {name} timer is done" in m.payload["text"].lower() and really_said(messages, m)]
+        told = tells(name)
         if not kept:
             one_case(report, name, [f"never set; told {len(told)} time(s)"], "")
             continue
@@ -6353,7 +6367,7 @@ def scene_made_timers(messages, report, args, requests):
         length = (item.get("due_unix_ms", 0) - item.get("set_unix_ms", 0)) / 1000
         if abs(length - case["seconds"]) > 1:
             wrong.append(f"set for {length:g} s, not {case['seconds']}")
-        due_us = first.at_us + case["seconds"] * 1_000_000
+        due_us = due_of[name]
         if case["off"]:
             if kept[-1][0].at_us > due_us - 2_000_000:
                 wrong.append("called off, and it ran on to its end")
@@ -6363,37 +6377,84 @@ def scene_made_timers(messages, report, args, requests):
             continue
         if len(told) != 1:
             wrong.append(f"told {len(told)} time(s)")
-        if told:
+        in_part = bool(told) and alone(told[0], name) and really_said(messages, told[0]).lower().strip(" .") != name
+        if in_part:
+            wrong.append("only a part of its name was heard")
+        elif told:
             begun = began_us(messages, told[0])
             pause = next((end for start, end in spans if start <= due_us < end), due_us)
             after = (begun - due_us) / 1e6
-            late.append((begun - pause) / 1e6)
+            waited = behind_another(said, name, begun, due_us)
+            pause = max(pause, waited or 0)
+            took = (begun - pause) / 1e6
+            (late if waited is None else behind).append(took)
             if after < -1.5:
                 wrong.append(f"told {-after:.1f} s early")
             if begun - pause > TIMER_TOLD_WITHIN_US:
-                wrong.append(f"told {late[-1]:.1f} s after its time" + (" and their pause" if pause != due_us else ""))
-        one_case(report, name, wrong, f"told once, {late[-1]:.1f} s after its time" if told else "")
+                wrong.append(f"told {took:.1f} s after its time" + (" and the one before it" if waited else " and their pause" if pause != due_us else ""))
+        one_case(report, name, wrong, f"told once, {took:.1f} s after " + ("the one before it" if waited else "its time") if told and not in_part else "")
     if late:
-        report.say("INFO", "told-after", f"middle {sorted(late)[len(late) // 2]:.1f} s, longest {max(late):.1f} s")
+        on_time = sum(s <= TOLD_ON_THE_SECOND_US / 1e6 for s in late)
+        report.say("INFO", "told-after", f"middle {sorted(late)[len(late) // 2]:.1f} s, longest {max(late):.1f} s, {on_time} of {len(late)} within 0.3 s")
+    if behind:
+        soon = sum(s <= TOLD_BEHIND_ANOTHER_US / 1e6 for s in behind)
+        report.say("INFO", "told-behind", f"right behind another timer: longest {max(behind):.2f} s after its end, {soon} of {len(behind)} within 0.5 s")
 
 
 TOLD_ON_THE_SECOND_US = 300_000
+# One that falls due while another is told waits for that one's end, and has its own bar from there.
+TOLD_BEHIND_ANOTHER_US = 500_000
+
+
+def due_times(messages):
+    """When each timer was due, by the schedule's own word of how late it is: `schedule/next` comes once a second only."""
+    dues = {}
+    for m in on(messages, "schedule/due"):
+        notice = m.payload.get("oldest") or {}
+        if notice.get("late_by_ms") is not None:
+            dues.setdefault(notice["id"], m.at_us - notice["late_by_ms"] * 1000)
+    return dues
+
+
+def said_from_to(messages, line):
+    """When the voice began a `voice/line` and when it ended."""
+    end = next((m for m in on(messages, "act/progress") if m.payload.get("id") == line.payload.get("ask") and m.payload.get("status") in ("done", "stopped")), None)
+    return began_us(messages, line), line.at_us if line.payload.get("ask") is None or end is None else end.payload["at_us"]
+
+
+def behind_another(said, name, begun, due_us):
+    """The end of the other timers' words this one had to wait for, if there were any: of one that was being told as it fell due, and of
+    each that was due before it and was itself told in time. One that came late, with the voice free, excuses nobody."""
+    until, waited = due_us, None
+    for other, start, end, other_due in sorted(said, key=lambda one: one[1]):
+        # Of words with no recorded end nobody can say that another waited for them.
+        if other == name or start >= end or not until < end <= begun:
+            continue
+        if start <= until or (other_due <= due_us and told_in_time(said, other, start, other_due)):
+            until = waited = end
+    return waited
+
+
+def told_in_time(said, name, begun, due_us):
+    """Whether a timer's words began within its own bar: of its time, or of the end of what it had to wait for."""
+    waited = behind_another(said, name, begun, due_us)
+    return begun - (waited or due_us) <= (TOLD_BEHIND_ANOTHER_US if waited else TOLD_ON_THE_SECOND_US)
 
 
 def scene_made_timers_prompt(messages, report, args, requests):
     """Each timer is told once and at its time: its words begin within 0.3 s. In the model's own words where it answers at all, and asked of it once.
     Called off in the last seconds, it is never told."""
-    lines, late, dues = lines_of_its_own(messages), [], {}
+    lines, late, behind, dues = lines_of_its_own(messages), [], [], due_times(messages)
     nexts = [(m, item) for m in on(messages, "schedule/next") for item in m.payload.get("items") or []]
-    for m in on(messages, "schedule/due"):
-        notice = m.payload.get("oldest") or {}
-        if notice.get("late_by_ms") is not None:
-            dues.setdefault(notice["id"], m.at_us - notice["late_by_ms"] * 1000)
     asked_of = [request_text(r).replace('\\"', '"') for r in requests or []]
-    for case in the_cases(report, args):
+    cases = list(the_cases(report, args))
+    tells = lambda name: [m for m in lines if name in m.payload["text"].lower() and really_said(messages, m)]
+    due_of = {item.get("text"): dues[item["id"]] for _, item in reversed(nexts) if item["id"] in dues}
+    said = [(case["timer"], *said_from_to(messages, m), due_of.get(case["timer"], float("inf"))) for case in cases for m in tells(case["timer"])]
+    for case in cases:
         name, wrong = case["timer"], []
         kept = [item["id"] for _, item in nexts if item.get("text") == name]
-        told = [m for m in lines if name in m.payload["text"].lower() and really_said(messages, m)]
+        told = tells(name)
         if not kept:
             one_case(report, name, ["never set"], "")
             continue
@@ -6409,18 +6470,22 @@ def scene_made_timers_prompt(messages, report, args, requests):
         if due_us is None or len(told) != 1:
             wrong.append(f"told {len(told)} time(s)" if due_us else "never due")
         if told and due_us:
-            words, after = told[0].payload["text"], (began_us(messages, told[0]) - due_us) / 1e6
-            late.append(after)
-            if not 0 <= after * 1e6 <= TOLD_ON_THE_SECOND_US:
-                wrong.append(f"told {after:.2f} s after its time")
+            words, begun = told[0].payload["text"], began_us(messages, told[0])
+            waited = behind_another(said, name, begun, due_us)
+            after, since = (begun - (waited or due_us)) / 1e6, "the one before it" if waited else "its time"
+            (behind if waited else late).append(after)
+            if not 0 <= after * 1e6 <= (TOLD_BEHIND_ANOTHER_US if waited else TOLD_ON_THE_SECOND_US):
+                wrong.append(f"told {after:.2f} s after {since}")
             if case["answers"] and f"your {name} timer is done" not in words.lower():
                 wrong.append(f"not in the model's words: {words!r}")
             times = sum(f'"text":"{name}"' in text and "is due now" in text for text in asked_of)
             if case["answers"] and times != 1:
                 wrong.append(f"the model was asked {times} time(s) for its words")
-        one_case(report, name, wrong, f"told {late[-1]:.2f} s after its time: {told[0].payload['text']!r}" if told and late else "")
+        one_case(report, name, wrong, f"told {after:.2f} s after {since}: {words!r}" if told and due_us else "")
     if late:
         report.say("INFO", "told-after", f"middle {sorted(late)[len(late) // 2]:.2f} s, longest {max(late):.2f} s")
+    if behind:
+        report.say("INFO", "told-behind", f"right behind another timer: longest {max(behind):.2f} s after its end, {len(behind)} of them")
 
 
 def began_us(messages, line):
