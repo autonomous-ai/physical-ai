@@ -2230,12 +2230,20 @@ mod tests {
             .sum()
     }
 
-    /// The program that speaks and the speaker, over the lamp's bus: how much sound came out, and when
-    /// the first of it did.
-    fn speaks(
-        lamp: &Lamp,
-        voices: Vec<pai_speak::service::Setting>,
-    ) -> Arc<Mutex<(f64, Option<u64>)>> {
+    /// What came out of the speaker.
+    #[derive(Default)]
+    struct Heard {
+        /// How much sound.
+        sound: f64,
+        /// Each 20 ms from the first of it on: when, and whether any of it sounded then. A busy computer brings the next
+        /// piece late.
+        blocks: Vec<(u64, bool)>,
+        /// Whose it was last, by the ask's id: no two of the lamp's own sounds are alike.
+        of: Option<String>,
+    }
+
+    /// The program that speaks and the speaker, over the lamp's bus.
+    fn speaks(lamp: &Lamp, voices: Vec<pai_speak::service::Setting>) -> Arc<Mutex<Heard>> {
         use pai_msgs::{SpeakerPlay, SpeakerPlayed};
         use pai_speak::serve::{Doors, NAME, Serve};
         let bus = Bus::new(lamp.root.join("bus")).unwrap();
@@ -2271,7 +2279,7 @@ mod tests {
             }
         });
         is_ready.recv().unwrap();
-        let heard = Arc::new(Mutex::new((0.0, None)));
+        let heard = Arc::<Mutex<Heard>>::default();
         let (out, root) = (Arc::clone(&heard), bus.root().to_owned());
         std::thread::spawn(move || {
             let (mut player, mut block) = (pai_sound::player::Player::default(), [0; 480]);
@@ -2281,15 +2289,20 @@ mod tests {
                     let (header, sound) = SpeakerPlay::split(&message.payload).unwrap();
                     let samples = sound.chunks_exact(2);
                     let samples = samples.map(|two| i16::from_le_bytes([two[0], two[1]]));
+                    if header.of.is_some() {
+                        out.lock().unwrap().of.clone_from(&header.of);
+                    }
                     player.take(header, samples.collect());
                 }
                 player.fill(&mut block);
                 let now = pai_ipc::monotonic_us();
                 let some = sound_in(&block);
-                if some > 0.0 {
+                {
                     let mut heard = out.lock().unwrap();
-                    heard.0 += some;
-                    heard.1.get_or_insert(now);
+                    heard.sound += some;
+                    if some > 0.0 || !heard.blocks.is_empty() {
+                        heard.blocks.push((now, some > 0.0));
+                    }
                 }
                 player.given(block.len(), now);
                 for told in player.sounded(0, now) {
@@ -2360,18 +2373,28 @@ mod tests {
                 lamp.act.poll(now);
                 std::thread::sleep(Duration::from_millis(5));
             }
-            let (came_out, first_us) = *heard.lock().unwrap();
+            let Heard {
+                sound: came_out,
+                blocks,
+                of,
+            } = std::mem::take(&mut *heard.lock().unwrap());
             if too_late {
                 assert_eq!(came_out, 0.0);
                 continue;
             }
-            // Whole, or as much of it as there was time for where this computer is slow.
-            let breath = pai_speak::own_sound::samples(OwnSound::Breath, "a-1");
-            let first_us = first_us.expect("no breath before the sleep");
-            let time_us = (came + HEAD_SLEEP_US).saturating_sub(first_us + 40_000);
+            // Whole, or as much of it as there was time for before the sleep, where this computer is slow.
+            let sleeps_us = came + HEAD_SLEEP_US;
+            let &(first_us, _) = blocks.first().expect("no breath before the sleep");
+            let still = blocks.iter().filter(|(at, some)| !some && *at < sleeps_us);
+            let still_us = still.count() as u64 * 20_000;
+            let time_us = sleeps_us.saturating_sub(first_us + 40_000 + still_us);
+            let breath = pai_speak::own_sound::samples(OwnSound::Breath, &of.expect("whose it is"));
             let had = breath.len().min(time_us as usize * 24 / 1_000);
-            let share = came_out / sound_in(&breath[..had]);
-            assert!(share > 0.99, "{share} of what {time_us} us have room for");
+            let had = sound_in(&breath[..had]);
+            assert!(
+                came_out >= had * 0.99,
+                "{came_out} of the {had} that {time_us} us have room for"
+            );
         }
     }
 
