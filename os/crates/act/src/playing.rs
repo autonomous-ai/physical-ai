@@ -1861,6 +1861,31 @@ mod tests {
             vec![own, lamp.root.join("added")],
         ));
         lamp.until("the list", |lamp| lamp.act.library.has("dance_529"));
+        for name in [
+            "music_hiphop",
+            "music_groove",
+            "dance_long",
+            "excited",
+            "laugh",
+            "recoil",
+            "goodbye",
+        ] {
+            assert!(lamp.act.library.has(name), "{name}");
+        }
+        let later = include_str!("../../../acts/later.json");
+        let later: std::collections::BTreeMap<String, String> =
+            serde_json::from_str(later).unwrap();
+        for name in later.keys() {
+            assert!(!lamp.act.library.has(name), "{name}");
+            lamp.ask(name, "act", name);
+            lamp.until("refused", |lamp| !lamp.end_of(name).is_empty());
+            assert_eq!(
+                lamp.end_of(name),
+                [(Went::Dropped, Some("unknown_act".into()))],
+                "{name}"
+            );
+        }
+        assert_eq!(lamp.moves(), 0);
         lamp.ask("a1", "act", "dance_529");
         lamp.until("its first move", |lamp| lamp.moves() == 1);
         let first = lamp.moves.lock().unwrap()[0].clone();

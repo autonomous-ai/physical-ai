@@ -239,7 +239,7 @@ def make(artifact, root, take=(), leave=None):
     return plan(artifact, root, take, leave)[0]
 
 
-def plan(artifact, root, take=(), leave=None):
+def plan(artifact, root, take=(), leave=None, *, home=False):
     """The switch script, its input files and the models the lamp must have."""
     texts, kept = units(root, list(take), dict(leave or {}))
     of, parts = programs(texts)
@@ -268,6 +268,7 @@ def plan(artifact, root, take=(), leave=None):
         "@STOP@": " ".join(stop),
         "@READERS@": " ".join([n[:-len(".service")] for n in of if reads_skills(n[:-len(".service")], texts[n])] + GATEWAYS),
         "@GATEWAYS@": " ".join(GATEWAYS),
+        "@HOME@": "1" if home else "0",
         "@ASKED@": " ".join(ASKED),
         "@PARTS@": " ".join("%s:%s" % (p, ",".join(sorted(parts[p]))) for p in sorted(parts)),
         "@SUMS@": "\n".join(listed + ["%s  %s" % (sha256(carried), CARRIED)]),
