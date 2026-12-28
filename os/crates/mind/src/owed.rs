@@ -744,12 +744,16 @@ fn heard_unseen(world: &Value) -> bool {
     nobody_seen && world["here"]["someone"] == true && world["here"]["heard_us"].is_u64()
 }
 
-/// The voice heard last, among those with a number.
+/// The voice heard last, among those with a number: none where that one isn't known for sure, for it may be somebody else.
 fn heard_last(world: &Value) -> Option<u64> {
     let lines = world["happened"]["entries"].as_array()?.iter().rev();
     lines
-        .filter_map(|one| one["heard"]["sound"]["voice"].as_u64())
-        .next()
+        .map(|one| &one["heard"]["sound"])
+        .find_map(|sound| Some((sound["voice"].as_u64()?, sound["sure"].as_u64())))
+        .and_then(|(voice, sure)| {
+            let sure = sure.and_then(|sure| u8::try_from(sure).ok());
+            pai_msgs::HeardSound::surely(Some(voice), sure)
+        })
 }
 
 pub(crate) fn answerer(
@@ -7170,9 +7174,9 @@ mod tests {
             ..works(Some(3)).tasks.remove(0)
         };
         let heard = |voices: &[Option<u64>], people: Value, someone: bool| {
-            let entries = voices
-                .iter()
-                .map(|voice| json!({"kind": "heard", "heard": {"sound": {"voice": voice}}}));
+            let entries = voices.iter().map(
+                |voice| json!({"kind": "heard", "heard": {"sound": {"voice": voice, "sure": 99}}}),
+            );
             json!({"people": people, "here": {"someone": someone, "heard_us": 9},
                 "happened": {"task_voices": {"mail": 7}, "entries": entries.collect::<Vec<_>>()}})
         };
@@ -7238,6 +7242,13 @@ mod tests {
                 assert_eq!(whose(by, private), None);
             }
         }
+        // Less than sure whose it is, nobody is told the question by it, and what was known before says nothing of who is there now
+        // (contract 0.548).
+        for (last, sure) in [(7, json!(98)), (7, json!(null)), (8, json!(60))] {
+            let mut guess = heard(&[Some(7), Some(last)], json!([]), true);
+            guess["happened"]["entries"][1]["heard"]["sound"]["sure"] = sure;
+            assert_eq!(told_to(&work(None), &guess, true), Some(false));
+        }
         // A face that is known to have given it, or one alone in view, is asked as before.
         let seen = json!({"people": stranger, "happened": {"task_voices": {"mail": 7}}});
         assert_eq!(told_to(&work(None), &seen, true), Some(true));
@@ -7256,7 +7267,7 @@ mod tests {
         let hears = |voice: u64| {
             *room.world.lock().unwrap() = json!({"people": [], "here": {"someone": true, "heard_us": 9},
                 "happened": {"task_voices": {"l-0": 7},
-                    "entries": [{"kind": "heard", "heard": {"sound": {"voice": voice}}}]}});
+                    "entries": [{"kind": "heard", "heard": {"sound": {"voice": voice, "sure": 99}}}]}});
         };
         let mut now = works(Some(3));
         now.tasks[0].asks = Some(3);

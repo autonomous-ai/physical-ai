@@ -90,6 +90,9 @@ const ITS_NAME: u8 = 12;
 /// Asked at a pause it is "words", as everything; left alone, speech to text settles it in the quiet as "ice cream".
 const ICE_CREAM: u8 = 9;
 
+/// "words" as everything, but asked at a pause it takes as long as the real one.
+const TAKES_ITS_TIME: u8 = 23;
+
 /// The word a loud block of this byte is part of, for voices that are told apart by their words: one each half second.
 fn word_of(byte: u8) -> Option<&'static str> {
     match byte {
@@ -261,6 +264,9 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
                         }
                     }
                     Frame::Text(text) if text.contains("Finalize") => {
+                        if speech.contains(&TAKES_ITS_TIME) {
+                            tokio::time::sleep(Duration::from_millis(150)).await;
+                        }
                         let to = f64::from(samples) / 16_000.0;
                         // With the 300 ms before it and the pause after it, a knock is shorter.
                         let all_from = |one: u8| speech.iter().all(|byte| *byte == one);
@@ -1611,6 +1617,184 @@ fn a_computer_that_is_gone_opens_nothing() {
     assert_eq!(room.over().opened, Some(OpenedBy::Person));
 }
 
+/// By a short word somebody was taken for a voice that is known. They speak on, and by all of it they are like nobody's: then the line has
+/// no number, and not the guess from before.
+#[test]
+fn a_guess_by_a_short_word_goes_when_more_of_it_is_like_nobodys() {
+    let mut room = Room::new("whose-short");
+    let bus = Bus::new(&room.root).unwrap();
+    let caller = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some("pai-hear.service".into()),
+    };
+    let allowed = &[Writer::new("pai-hear.service", "root")];
+    let (service, of) = (WhoseVoice::SERVICE, WhoseVoice::TYPE);
+    let knows = Server::bind_private_for_test(&bus, service, of, "test", allowed, caller);
+    let mut knows = knows.unwrap();
+    let (asks, asked) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        while let Ok(request) = knows.recv(Duration::from_millis(20)) {
+            let Some(mut request) = request else { continue };
+            let short =
+                request.attachment(1 << 20).unwrap().unwrap().len() / 2 < WhoseVoice::LEAST_SAMPLES;
+            let answer = if short {
+                serde_json::json!({"voice": 77, "sure": 80})
+            } else {
+                serde_json::json!({})
+            };
+            knows.reply(request, Ok(answer)).unwrap();
+            if asks.send(short).is_err() {
+                return;
+            }
+        }
+    });
+    room.clock = Some(monotonic_us());
+    room.senses(true);
+    room.hears(700, true);
+    room.hears(300, false);
+    assert_eq!(asked.recv_timeout(Duration::from_secs(5)), Ok(true));
+    thread::sleep(Duration::from_millis(200));
+    room.hears(2_000, true);
+    assert_eq!(asked.recv_timeout(Duration::from_secs(5)), Ok(false));
+    thread::sleep(Duration::from_millis(200));
+    room.hears(2_000, false);
+    let sound = room.over().sound.unwrap();
+    assert_eq!((sound.voice, sound.sure), (None, None));
+}
+
+/// The guess comes after the words at the pause, and whom the line is for is being judged by then (Radio, 29 Dec 2026). The line says no
+/// other speaker at its end than at its pause, or that would be asked anew: the next one tells whose voice it was. In time, it is there at both.
+#[test]
+fn a_guess_that_comes_after_its_pause_goes_with_the_next_line() {
+    let mut room = Room::new("whose-late");
+    let bus = Bus::new(&room.root).unwrap();
+    let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+    let caller = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some("pai-hear.service".into()),
+    };
+    let allowed = &[Writer::new("pai-hear.service", "root")];
+    let (service, of) = (WhoseVoice::SERVICE, WhoseVoice::TYPE);
+    let knows = Server::bind_private_for_test(&bus, service, of, "test", allowed, caller);
+    let mut knows = knows.unwrap();
+    let (says, said) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        while let Ok(request) = knows.recv(Duration::from_millis(20)) {
+            let Some(request) = request else { continue };
+            let Ok(voice) = said.recv() else { return };
+            let answer = serde_json::json!({ "voice": voice, "sure": 80 });
+            knows.reply(request, Ok(answer)).unwrap();
+        }
+    });
+    room.clock = Some(monotonic_us());
+    room.senses(true);
+    let paused = |room: &mut Room| loop {
+        let line = room.line().expect("the words at the pause");
+        if line.until_us.is_some() {
+            break line;
+        }
+    };
+    room.hears(700, true);
+    room.hears(1_000, false);
+    let late = paused(&mut room);
+    assert_eq!(late.sound.unwrap().voice, None);
+    says.send(77).unwrap();
+    thread::sleep(Duration::from_millis(200));
+    room.hears(2_000, false);
+    let over = room.over();
+    assert_eq!((over.sound.unwrap().voice, over.voices.len()), (None, 0));
+
+    says.send(78).unwrap();
+    room.hears(700, true);
+    room.hears(200, false);
+    // Its answer is there before its words are asked for a second time.
+    thread::sleep(Duration::from_millis(200));
+    room.hears(2_000, false);
+    let mut told = Vec::new();
+    let next = loop {
+        let line = room.line().expect("the next line");
+        told.extend(line.voices.clone());
+        if line.r#final {
+            break line;
+        }
+    };
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(
+        (told[0].of.as_str(), told[0].voice, told[0].sure),
+        (over.line.as_str(), Some(77), Some(80))
+    );
+    // In time, the line itself says how sure it is.
+    let sound = next.sound.unwrap();
+    assert_eq!(sound.sure, sound.voice.map(|_| 80));
+    assert_ne!(next.line, over.line);
+}
+
+/// Guessed in time at one pause. They say a little more, and of all of it they are like nobody's, but that comes after the next pause was
+/// told: this line keeps who spoke in it, and the next one takes the guess back.
+#[test]
+fn a_guess_is_taken_back_with_the_next_line_when_more_was_like_nobodys() {
+    let mut room = Room::new("whose-back");
+    let bus = Bus::new(&room.root).unwrap();
+    let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+    let caller = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some("pai-hear.service".into()),
+    };
+    let allowed = &[Writer::new("pai-hear.service", "root")];
+    let (service, of) = (WhoseVoice::SERVICE, WhoseVoice::TYPE);
+    let knows = Server::bind_private_for_test(&bus, service, of, "test", allowed, caller);
+    let mut knows = knows.unwrap();
+    let (says, said) = std::sync::mpsc::channel::<Option<u64>>();
+    thread::spawn(move || {
+        while let Ok(request) = knows.recv(Duration::from_millis(20)) {
+            let Some(request) = request else { continue };
+            let Ok(voice) = said.recv() else { return };
+            let answer = serde_json::json!({ "voice": voice });
+            knows.reply(request, Ok(answer)).unwrap();
+        }
+    });
+    room.clock = Some(monotonic_us());
+    room.senses(true);
+    room.voice = TAKES_ITS_TIME;
+    let paused = |room: &mut Room| loop {
+        let line = room.line().expect("the words at the pause");
+        if line.until_us.is_some() {
+            break line;
+        }
+    };
+    says.send(Some(77)).unwrap();
+    room.hears(600, true);
+    room.hears(200, false);
+    thread::sleep(Duration::from_millis(200));
+    room.hears(300, false);
+    assert_eq!(paused(&mut room).sound.unwrap().voice, Some(77));
+    room.hears(300, true);
+    room.hears(700, false);
+    while paused(&mut room).sound.unwrap().voice != Some(77) {}
+    says.send(None).unwrap();
+    thread::sleep(Duration::from_millis(200));
+    room.hears(2_000, false);
+    let over = room.over();
+    assert_eq!(over.sound.unwrap().voice, Some(77), "as at its pause");
+
+    says.send(Some(78)).unwrap();
+    room.hears(2_000, true);
+    room.hears(2_000, false);
+    let mut told = Vec::new();
+    loop {
+        let line = room.line().expect("the next line");
+        told.extend(line.voices.clone());
+        if line.r#final {
+            break;
+        }
+    }
+    let back = told.iter().find(|known| known.of == over.line);
+    assert_eq!(back.map(|known| known.voice), Some(None), "{told:?}");
+}
+
 /// Whose voice said a line is asked once, of its own start, and goes with its words. Not of a line too short to tell, nor
 /// of one the lamp itself sounded in.
 #[test]
@@ -1663,7 +1847,21 @@ fn whose_voice_it_is_goes_with_the_line() {
     });
     assert_eq!(line, Some([Some(77); 2]), "at its pause, and at its end");
 
+    // A short word is asked about at its pause. Said on after it, the line is asked about once more, with all of it.
     room.hears(600, true);
+    room.hears(400, false);
+    let sent = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(
+        (WhoseVoice::LIKE_SAMPLES..WhoseVoice::LEAST_SAMPLES).contains(&sent),
+        "{sent}"
+    );
+    room.hears(2_000, true);
+    let sent = asked.recv_timeout(Duration::from_secs(5));
+    assert_eq!(sent, Ok(WhoseVoice::ASKED_SAMPLES), "all of it");
+    room.hears(2_000, false);
+    room.over();
+    assert!(asked.try_recv().is_err(), "and no third time");
+    room.hears(300, true);
     room.hears(2_000, false);
     assert_eq!(room.over().sound.unwrap().voice, None, "too short");
     let now_us = room.clock.unwrap();
@@ -1765,7 +1963,14 @@ fn whose_voice_an_earlier_line_is_goes_with_the_next_one() {
     let (_, voice, known) = says();
     assert_eq!(voice, Some(5));
     let voice = Some(5);
-    assert_eq!(known, [VoiceOf { of: first, voice }]);
+    assert_eq!(
+        known,
+        [VoiceOf {
+            of: first,
+            voice,
+            sure: None
+        }]
+    );
 }
 
 /// Up to where it has listened: whoever heard a word in the same sound knows by it whether a line has that word, or

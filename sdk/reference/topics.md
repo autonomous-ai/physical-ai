@@ -7730,12 +7730,14 @@ Example values (made up from the type, not from a lamp):
     "heard_by": "nova",
     "early": true,
     "voice": 1,
-    "finished": 1
+    "finished": 1,
+    "sure": 1
   },
   "voices": [
     {
       "of": "example",
-      "voice": 1
+      "voice": 1,
+      "sure": 1
     }
   ],
   "person_sure": 1,
@@ -9240,6 +9242,7 @@ How a line sounded, as numbers: never the sound.
 | `early` | boolean (may be absent) | — | Its words are those speech to text had while the line was being said: its reading of the whole line came back empty, so some may be wrong or missing (contract 0.133). |
 | `voice` | integer (may be absent) | µs | Whose voice it was, among those heard lately (contract 0.215): the same number for each line of one voice. |
 | `finished` | integer (may be absent) | — | How sure the ear is, by the melody of their voice alone and not by the words, that they had finished as they stopped, in hundredths (contract 0.546). |
+| `sure` | integer (may be absent) | — | How sure `voice` is, as `WhoseVoice::sure` (contract 0.548). |
 
 <a id="type-impulse"></a>
 
@@ -10219,6 +10222,7 @@ Whose voice something heard before is, as it is known now (contract 0.512).
 |---|---|---|---|
 | `of` | string | — | A line's id. |
 | `voice` | integer (may be absent) | — | As `HeardSound::voice`. |
+| `sure` | integer (may be absent) | — | As `HeardSound::sure`: of a number that came too late for its own line. |
 
 <a id="type-voiceplayout"></a>
 

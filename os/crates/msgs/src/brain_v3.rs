@@ -1152,6 +1152,25 @@ pub struct HeardSound {
     /// sounds like an end. At a pause alone, absent when it couldn't say in time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finished: Option<u8>,
+    /// How sure `voice` is, as [`WhoseVoice::sure`] (contract 0.548). Whoever only tells the number needs none of it; whoever lets
+    /// somebody's yes go by it takes [`Self::surely`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sure: Option<u8>,
+}
+
+impl HeardSound {
+    /// From here on a number counts as known. Where it is less, 20 to 50 of 100 were another's at people's meetings, with it 1 to 7.
+    pub const SURE: u8 = 99;
+
+    /// The number of the voice where it is known, and no guess: what a yes may go by.
+    pub fn surely(voice: Option<u64>, sure: Option<u8>) -> Option<u64> {
+        voice.filter(|_| sure.is_some_and(|sure| sure >= Self::SURE))
+    }
+
+    /// Whether it is known that the number is a guess. That nobody can say how sure it is isn't that.
+    pub fn a_guess(sure: Option<u8>) -> bool {
+        sure.is_some_and(|sure| sure < Self::SURE)
+    }
 }
 
 /// What `voices/whose` answers (contract 0.332): `pai-hear` attaches the first speech in a line, from the cleaned microphone
@@ -1163,6 +1182,11 @@ pub struct WhoseVoice {
     /// line with less than 1.2 s of speech.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u64>,
+    /// How sure `voice` is, in hundredths, rounded down: against all others known by then and somebody new together. Absent where it was no
+    /// voice's yet that had a number before this line, and from an older server: then nobody knows (contract 0.549). At people's meetings 1 to 7 of 100
+    /// with 99 were another's, and 20 to 50 of 100 of the others (`docs/same-voice.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sure: Option<u8>,
     /// Of what was asked about before, by what the asker called it (`of` in the ask): whose voice that is by all that has been
     /// heard since, where another number was told of it, or none (contract 0.512).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1192,6 +1216,9 @@ pub struct VoiceOf {
     /// As [`HeardSound::voice`]. Absent when it is like nobody's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u64>,
+    /// As [`HeardSound::sure`]: of a number that came too late for its own line. Absent for one that lines since have put right.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sure: Option<u8>,
 }
 
 impl WhoseVoice {
@@ -1203,6 +1230,10 @@ impl WhoseVoice {
     /// The least speech in a line that is judged, in samples: 1.2 s. It was 1.5 s of sound, 0.3 s of them the quiet before
     /// the first word.
     pub const LEAST_SAMPLES: usize = 19_200;
+    /// A line with less than that but this much speech in it, 0.5 s, is only held against the voices known already: it gets the
+    /// number of one it is likelier of than of all others and of somebody new, and is kept for no later one. An older server
+    /// has none for it.
+    pub const LIKE_SAMPLES: usize = 8_000;
     /// What is judged of a longer one: the first 1.8 s of speech in it. They told the voices apart no worse than 3 s, and
     /// are there before the line is over (`docs/same-voice.md`).
     pub const ASKED_SAMPLES: usize = 28_800;
@@ -1526,6 +1557,9 @@ impl HearingLine {
         let known = known.filter(|known| known.is_object());
         if let Some((sound, known)) = self.sound.as_mut().zip(known) {
             sound.voice = known["voice"].as_u64();
+            sound.sure = known["sure"]
+                .as_u64()
+                .and_then(|sure| u8::try_from(sure).ok());
         }
         self
     }
