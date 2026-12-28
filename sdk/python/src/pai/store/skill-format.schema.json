@@ -623,8 +623,6 @@
       "additionalProperties": false,
       "required": [
         "every",
-        "asked_within",
-        "if_heard",
         "most",
         "mark"
       ],
@@ -634,9 +632,11 @@
           "$ref": "#/$defs/duration"
         },
         "asked_within": {
+          "description": "Of files from before 28 December 2026: read, and gone by no more.",
           "$ref": "#/$defs/duration"
         },
         "if_heard": {
+          "description": "As asked_within.",
           "type": "array",
           "minItems": 1,
           "maxItems": 16,

@@ -552,9 +552,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.341 lets an agent page declare its own local [schedule], and 0.358 any skill on its chosen days.
         // Contract 0.383: each linked service by its one name.
         // Contract 0.328: a skill done by its page may have `"write"` in an account.
+        // #13038: a watch asks for no words any more, only that somebody asked aloud.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "3b99dd832a80b740955efdd88f4e8dec7239ac61ae11118477f181503eaaba73",
+            "d8f289394b50c2a74cf4304b4594ec0d69276ba2de59c8b446b43154cdcfc96d",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).

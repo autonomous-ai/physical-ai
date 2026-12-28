@@ -11198,6 +11198,8 @@ fn guard_visit(through_act: bool) {
         clock.skip(Duration::ZERO);
         let by_text = run("guard-typed");
         assert_eq!(by_text["accepted"], false, "{by_text}");
+        let told = by_text["next"].as_str().unwrap();
+        assert!(told.contains("out loud, at the lamp"), "{by_text}");
     }
     // Asked by a text: nothing heard at the lamp, refused, no mark.
     let refused = call("on");

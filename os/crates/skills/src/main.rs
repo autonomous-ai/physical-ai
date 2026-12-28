@@ -2650,9 +2650,10 @@ impl ImpulseSide {
                 .is_some_and(|line| runner.watching.borrow().watches.was_aloud(line));
             let answer = match turn_watch(tool, &args, aloud, out, runner) {
                 Ok(answer) => answer,
+                // Why, in the skill's own words: that the camera is shut is something they can change.
                 Err(why) => {
                     eprintln!("pai-skills: {skill} not turned: {why}");
-                    return refuse("not_runnable");
+                    return json!({"accepted": false, "why": "not_runnable", "next": why});
                 }
             };
             self.running.insert(skill.to_owned(), Asked::of(body, id));
