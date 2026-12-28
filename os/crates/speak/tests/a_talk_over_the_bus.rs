@@ -1557,3 +1557,68 @@ fn a_call_that_another_mind_knows_nothing_of_holds_only_up_to_its_first_word() {
     assert_eq!(end.outcome, pai_msgs::Went::Did);
     assert_eq!(*lamp.heard.lock().unwrap(), [2, 4]);
 }
+
+/// A try that prints: `FULL_DISK=/a/small/disk TMPDIR=/a/small/disk cargo test … try_a_full_disk -- --nocapture`. That disk is filled to
+/// its last block while the voice says something, and it is asked again; then there is room.
+#[test]
+fn try_a_full_disk() {
+    let Ok(disk) = std::env::var("FULL_DISK") else {
+        return;
+    };
+    let filler = Path::new(&disk).join("filler");
+    let mut lamp = Lamp::new();
+    println!("TRY root {:?}", lamp.bus.root().starts_with(&disk));
+    lamp.goal("c-1", talk(1, "Hello.", json!({"ended": "whole"})))
+        .unwrap();
+    // Full, to the last block.
+    let mut file = std::fs::File::create(&filler).unwrap();
+    let mut size = 1 << 20;
+    while size > 0 {
+        while file.write_all(&vec![7; size]).is_ok() {}
+        size /= 2;
+    }
+    let _ = file.sync_all();
+    println!(
+        "TRY a file can be written: {}",
+        std::fs::write(Path::new(&disk).join("x"), vec![1; 4096]).is_ok()
+    );
+    let gone = |lamp: &Lamp| lamp.speak.as_ref().unwrap().is_finished();
+    let by = Instant::now() + Duration::from_secs(4);
+    while Instant::now() < by && !gone(&lamp) {
+        thread::sleep(Duration::from_millis(20));
+    }
+    println!(
+        "TRY full for 4 s: the program is {}",
+        if gone(&lamp) { "GONE" } else { "there" }
+    );
+    if !gone(&lamp) {
+        println!(
+            "TRY asked while full: {:?}",
+            lamp.goal("c-2", talk(1, "Yes.", json!({"ended": "whole"})))
+        );
+    }
+    drop(file);
+    std::fs::remove_file(&filler).unwrap();
+    let _ = std::fs::remove_file(Path::new(&disk).join("x"));
+    thread::sleep(Duration::from_millis(1_500));
+    if !gone(&lamp) {
+        println!(
+            "TRY there is room again: {:?}",
+            lamp.goal("c-3", talk(1, "Here I am.", json!({"ended": "whole"})))
+        );
+        let by = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < by {
+            if let Some(message) = lamp.outcomes.recv(Duration::from_millis(100)).unwrap() {
+                let end = format!("{message:?}");
+                println!("TRY an end: {}", &end[..end.len().min(230)]);
+                if end.contains("c-3") {
+                    break;
+                }
+            }
+        }
+    }
+    println!(
+        "TRY at the end the program is {}",
+        if gone(&lamp) { "GONE" } else { "there" }
+    );
+}
