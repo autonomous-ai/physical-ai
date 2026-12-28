@@ -1,0 +1,866 @@
+[
+ {
+  "id": "look-weather-01",
+  "row": "You ask it to look something up",
+  "kind": "weather",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how warm is it in Lisbon right now?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-prices-01",
+  "row": "You ask it to look something up",
+  "kind": "prices",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what does an ounce of silver cost right now?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-news-01",
+  "row": "You ask it to look something up",
+  "kind": "news",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what happened in Japan today?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-sport-01",
+  "row": "You ask it to look something up",
+  "kind": "sport",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, who is leading the Bundesliga?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-opening-hours-01",
+  "row": "You ask it to look something up",
+  "kind": "opening hours",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, when does the Eiffel Tower close today?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-people-in-office-01",
+  "row": "You ask it to look something up",
+  "kind": "people in office",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, who is the prime minister of Italy?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-travel-01",
+  "row": "You ask it to look something up",
+  "kind": "travel",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how long is the flight from Saigon to Singapore?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-recipes-01",
+  "row": "You ask it to look something up",
+  "kind": "recipes",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, look up how long to cook a soft polenta."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-weather-02",
+  "row": "You ask it to look something up",
+  "kind": "weather",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, is it raining in Singapore?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-prices-02",
+  "row": "You ask it to look something up",
+  "kind": "prices",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how many yen do I get for a euro?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-news-02",
+  "row": "You ask it to look something up",
+  "kind": "news",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, is there anything new about the Mars rover?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-sport-02",
+  "row": "You ask it to look something up",
+  "kind": "sport",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how did Liverpool's last game end?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-opening-hours-02",
+  "row": "You ask it to look something up",
+  "kind": "opening hours",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, is the Louvre open on Tuesdays?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-people-in-office-02",
+  "row": "You ask it to look something up",
+  "kind": "people in office",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, who is the president of Brazil?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-travel-02",
+  "row": "You ask it to look something up",
+  "kind": "travel",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how long does the train from Hanoi to Hue take?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-recipes-02",
+  "row": "You ask it to look something up",
+  "kind": "recipes",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, find out how much salt goes into a kilo of bread dough."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-weather-03",
+  "row": "You ask it to look something up",
+  "kind": "weather",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, will it freeze in Berlin tonight?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-prices-03",
+  "row": "You ask it to look something up",
+  "kind": "prices",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how much is one ether right now?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-news-03",
+  "row": "You ask it to look something up",
+  "kind": "news",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's the latest on the Panama Canal?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-sport-03",
+  "row": "You ask it to look something up",
+  "kind": "sport",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, who won the Giro d'Italia this year?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-opening-hours-03",
+  "row": "You ask it to look something up",
+  "kind": "opening hours",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what time does the Tokyo Skytree open?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-people-in-office-03",
+  "row": "You ask it to look something up",
+  "kind": "people in office",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, who is the mayor of London?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-travel-03",
+  "row": "You ask it to look something up",
+  "kind": "travel",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, do Germans need a visa for Vietnam?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-recipes-03",
+  "row": "You ask it to look something up",
+  "kind": "recipes",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, look up what goes into a green papaya salad."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-weather-04",
+  "row": "You ask it to look something up",
+  "kind": "weather",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's the weather in Da Nang tomorrow?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-prices-04",
+  "row": "You ask it to look something up",
+  "kind": "prices",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what does a barrel of Brent oil cost?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-news-04",
+  "row": "You ask it to look something up",
+  "kind": "news",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what are people talking about in football today?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-sport-04",
+  "row": "You ask it to look something up",
+  "kind": "sport",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, who won the women's singles at Wimbledon this year?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-opening-hours-04",
+  "row": "You ask it to look something up",
+  "kind": "opening hours",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, is the Vatican Museum open on Sundays?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-people-in-office-04",
+  "row": "You ask it to look something up",
+  "kind": "people in office",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, who is the prime minister of Australia?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-travel-04",
+  "row": "You ask it to look something up",
+  "kind": "travel",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how do I get from Changi airport into town?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-recipes-04",
+  "row": "You ask it to look something up",
+  "kind": "recipes",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how long do I roast a sweet potato? Look it up."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-weather-05",
+  "row": "You ask it to look something up",
+  "kind": "weather",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how windy is it in Chicago today?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-prices-05",
+  "row": "You ask it to look something up",
+  "kind": "prices",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's Nvidia's share price?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-news-05",
+  "row": "You ask it to look something up",
+  "kind": "news",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, any news about SpaceX this week?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-sport-05",
+  "row": "You ask it to look something up",
+  "kind": "sport",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, when do the Boston Celtics play next?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-opening-hours-05",
+  "row": "You ask it to look something up",
+  "kind": "opening hours",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, when does the Temple of Literature in Hanoi open?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-people-in-office-05",
+  "row": "You ask it to look something up",
+  "kind": "people in office",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, who runs the European Commission?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-travel-05",
+  "row": "You ask it to look something up",
+  "kind": "travel",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how far is Ha Long Bay from Hanoi?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-recipes-05",
+  "row": "You ask it to look something up",
+  "kind": "recipes",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, find me a simple recipe for hummus."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-weather-06",
+  "row": "You ask it to look something up",
+  "kind": "weather",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, is there snow in Sapporo at the moment?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-prices-06",
+  "row": "You ask it to look something up",
+  "kind": "prices",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how much is a PlayStation 5 in the US?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-news-06",
+  "row": "You ask it to look something up",
+  "kind": "news",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's new in Vietnam's economy?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-sport-06",
+  "row": "You ask it to look something up",
+  "kind": "sport",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, who is top of La Liga?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-opening-hours-06",
+  "row": "You ask it to look something up",
+  "kind": "opening hours",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, until when is the Empire State Building open?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-people-in-office-06",
+  "row": "You ask it to look something up",
+  "kind": "people in office",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, who is the president of South Korea?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-travel-06",
+  "row": "You ask it to look something up",
+  "kind": "travel",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, is there a direct flight from Da Nang to Seoul?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-recipes-06",
+  "row": "You ask it to look something up",
+  "kind": "recipes",
+  "want": "looked up once and answered",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, look up how to make lemon curd."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ }
+]
