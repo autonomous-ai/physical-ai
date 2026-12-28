@@ -13,8 +13,8 @@ pub const BOTH: u8 = 5;
 /// The radio, and that it is alone in it is told only with the next piece.
 pub const NOT_SAID: u8 = 6;
 
-struct WithRadio {
-    room: Room,
+pub struct WithRadio {
+    pub room: Room,
     bus: Bus,
     names: Publisher,
     judge: Option<Subscriber>,
@@ -78,7 +78,11 @@ const CATCHES_UP: Duration = Duration::from_secs(30);
 
 impl WithRadio {
     fn new(name: &str) -> Self {
-        let mut room = Room::new(name);
+        Self::with_readers(name, false)
+    }
+
+    pub fn with_readers(name: &str, slow: bool) -> Self {
+        let mut room = Room::with_readers(name, FOR_THE_LAMP, slow);
         let bus = Bus::new(&room.root).unwrap();
         let judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
         let heard = bus.subscribe_typed(HearingHeard::TOPIC, "test", HearingHeard::TYPE);
@@ -131,7 +135,7 @@ impl WithRadio {
     }
 
     /// The same at once: the name that woke the lamp was said while this ear was shut, which never hears as far as that.
-    fn name_told(&mut self, said_us: u64, rising: bool) {
+    pub fn name_told(&mut self, said_us: u64, rising: bool) {
         let now_us = self.room.clock.unwrap();
         let name = NameHeard {
             hearing: said_us,
@@ -176,7 +180,7 @@ impl WithRadio {
     }
 
     /// The mind has read them: those that say "call" are the caller's, once others follow.
-    fn reads(&mut self, asked: &HearingLine) -> Finished {
+    pub fn reads(&mut self, asked: &HearingLine) -> Finished {
         let words = asked.words.as_deref().unwrap();
         let theirs = |word: &&str| *word == "call";
         let words: Vec<&str> = words.split(' ').collect();
