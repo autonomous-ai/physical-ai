@@ -833,12 +833,33 @@ pub enum SkillRestReason {
     Unnoticed,
 }
 
+/// Presentation only. The position is across the whole list, even if only
+/// some skills are installed. A section never grants access or changes a switch.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillSection {
+    pub group: String,
+    pub order: std::num::NonZeroU16,
+}
+
+impl SkillSection {
+    pub fn valid(&self) -> bool {
+        one_line(&self.group, 80)
+    }
+
+    /// Ordered pages first. A stable sort keeps the previous order for other pages.
+    pub fn position(section: Option<&Self>) -> u32 {
+        section.map_or(u32::MAX, |s| u32::from(s.order.get()))
+    }
+}
+
 /// One skill in the stream's list: its name, what it does, the steps a
 /// `skills/run` may name in `args.on` (none for a skill of one), and what
 /// else it takes in `args` (contract 0.118).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillListed {
     pub skill: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<SkillSection>,
     /// One line of at most [`SkillsBriefReply::BRIEF_MOST`] bytes.
     pub does: String,
     /// When it is for, for whoever picks its moment (contract 0.326): its author's own line, else what
@@ -963,6 +984,13 @@ impl SkillListed {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_skill(&self.skill)?;
+        if self
+            .section
+            .as_ref()
+            .is_some_and(|section| !section.valid())
+        {
+            return invalid("a skill group is one line of up to 80 bytes".into());
+        }
         if let Some(rest) = &self.rest {
             if rest.until_us == 0 || self.turned == Some(crate::SkillTurn::Off) {
                 return invalid("a resting skill needs a deadline and cannot be off".into());

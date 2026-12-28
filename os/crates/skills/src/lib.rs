@@ -2546,6 +2546,7 @@ pub fn version_ok(version: &str) -> bool {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Skill {
     pub name: String,
+    pub section: Option<pai_msgs::SkillSection>,
     pub description: String,
     /// `SKILL.md`'s `when`, if it has one (#6218): when to call its tool and
     /// when not, in short, at most [`WHEN_MOST_BYTES`]. Without a tool, the
@@ -6281,6 +6282,7 @@ fn manifest(
     let brief = brief.or_else(|| note_brief(&steps));
     let mut skill = Skill {
         name,
+        section: catalog::section(description_text),
         description,
         when,
         pushed_by: None,
@@ -7348,6 +7350,7 @@ pub fn load_each_among(
                         ));
                     }
                     skill.pushed_by = Some(pushed_by(&folder));
+                    skill.section = None;
                     // Held off for the owner's yes: a push never grants the
                     // picture (#3859's split, #3869). A kit push's yes was
                     // the kit turned on, kept by its install.

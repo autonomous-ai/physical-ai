@@ -4182,8 +4182,9 @@ fn an_installable_skill_goes_on_and_off_a_running_lamp_with_nothing_restarted() 
         listed,
         [
             ["NAME", "KIND", "VERSION"],
-            ["curtsy", "core", "1.0.0"],
-            ["desk-tutor", "installable", "1.0.0"]
+            // The desk page has a section. The older curtsy card follows it.
+            ["desk-tutor", "installable", "1.0.0"],
+            ["curtsy", "core", "1.0.0"]
         ]
     );
     // A core skill stays, and says why.

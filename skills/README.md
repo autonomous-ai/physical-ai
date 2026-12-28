@@ -1,5 +1,7 @@
 # Make a lamp skill in an hour
 
+[Browse the lamp skills by group](GROUPS.md) or build your own below.
+
 An **act** is one expression, like a nod. A **skill** is a job the lamp
 knows when and how to do. It can use several acts or just the light.
 Here you'll build a team skill with a page, a plan and two tests. Asking
