@@ -64,6 +64,13 @@ impl Address {
         self.0.name.set(offset_us).is_ok()
     }
 
+    /// Whether any word of a reading is kept here.
+    #[cfg(test)]
+    pub fn keeps_words(&self) -> bool {
+        let each = self.0.each.lock().unwrap_or_else(PoisonError::into_inner);
+        each.iter().any(|each| !each.is_empty())
+    }
+
     /// What the whole reading has.
     pub fn write(&self, text: &str, each: &[Word]) -> String {
         self.keeps(1, each);

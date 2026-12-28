@@ -2,6 +2,7 @@
 //! alone has the sound, and gives the two seconds in which it surely heard the name. They are read once, by themselves, and
 //! `hearing/named` says whether the name stands in them. Nothing of the sound is kept, and its words are told to nobody.
 use crate::{
+    address::Address,
     ear::{NAME, log},
     line::Read,
     reading::whole_read,
@@ -121,7 +122,9 @@ impl Witness {
             {
                 let pairs = sound.as_chunks::<2>().0.iter();
                 let sound: Vec<i16> = pairs.map(|pair| i16::from_le_bytes(*pair)).collect();
-                let whole = self.whole.clone();
+                // With an address of its own, which goes with the reading: it keeps the words, for a line that is told with them.
+                let mut whole = self.whole.clone();
+                whole.address = Address::default();
                 self.reads.push(Reads {
                     hearing,
                     since: Instant::now(),
@@ -177,7 +180,8 @@ mod tests {
                 let (status, body) = match words {
                     Some(words) => (
                         "200 OK",
-                        serde_json::json!({"results": {"channels": [{"alternatives": [{"transcript": words}]}]}})
+                        serde_json::json!({"results": {"channels": [{"alternatives": [{"transcript": words,
+                            "words": [{"word": "damp", "start": 0.1, "end": 0.4}]}]}]}})
                             .to_string(),
                     ),
                     None => ("500 Broken", String::new()),
@@ -253,6 +257,7 @@ mod tests {
             };
             given.join().unwrap().unwrap();
             assert_eq!(said, HearingNamed { hearing, named });
+            assert!(!witness.whole.address.keeps_words(), "no word stays");
             assert!(!asked.recv().unwrap().contains("keyterm"));
         }
         let given = gives(5);
