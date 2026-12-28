@@ -6423,7 +6423,8 @@ def behind_another(said, name, begun, due_us):
     each that was due before it and was itself told in time. One that came late, with the voice free, excuses nobody."""
     until, waited = due_us, None
     for other, start, end, other_due in sorted(said, key=lambda one: one[1]):
-        if other == name or not until < end <= begun:
+        # Of words with no recorded end nobody can say that another waited for them.
+        if other == name or start >= end or not until < end <= begun:
             continue
         if start <= until or (other_due <= due_us and told_in_time(said, other, start, other_due)):
             until = waited = end

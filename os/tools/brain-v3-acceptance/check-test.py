@@ -3515,6 +3515,27 @@ def made_timers_behind_test():
     expect("made-timers-prompt: alone it keeps its own bar", run("made-timers-prompt", 37.6, cake_due=37.2), 1, "CASE bad cake: told 0.40 s after its time")
 
 
+def made_timers_shared_test():
+    """Two due at the same moment and told in one line, whose end may be missing."""
+    def run(scene, ended):
+        r = Recording().world(4.0)
+        for n in range(14, 70):
+            items = [{"id": i, "text": name, "set_unix_ms": 0, "due_unix_ms": took * 1000} for i, name, at, took in ((1, "tea", 14, 40), (2, "cake", 29, 25)) if at <= n < 54]
+            r.add(float(n), "schedule/next", {"items": items, "more": 0})
+        for i in (1, 2):
+            r.add(54.0, "schedule/due", {"pending": 2, "revision": i, "oldest": {"id": i, "late_by_ms": 0}})
+        line = {"text": "Your tea timer is done. Your cake timer is done.", "by": "lamp"}
+        r.add(54.2, "voice/line", dict(line, ask="d-1") if ended is not None else line)
+        if ended:
+            r.add(54.2, "act/progress", {"id": "d-1", "status": "done", "kind": "speech", "what": "say", "at_us": int(54.2 * S), "took_ms": 100}, source="voice")
+        r.files = {"cases.json": json.dumps({"cases": [{"timer": "tea", "seconds": 40, "set_s": 14, "off": False, "answers": False},
+                                                       {"timer": "cake", "seconds": 25, "set_s": 29, "off": False, "answers": False}]})}
+        return r.world(69.0).run(scene, "--cases", "{dir}/cases.json")
+    for scene in ("made-timers", "made-timers-prompt"):
+        for what, ended in (("with its end", True), ("its end missing", False), ("with no ask", None)):
+            expect(f"{scene}: two told in one line, {what}", run(scene, ended), 0, "CASE ok cake: told")
+
+
 def made_stories_test():
     def run(when="one", told=(37.0,), tail=45.0, unmute=None, head=True, timers=("tea",), heard=24):
         r = Recording().world(4.0).add(14.0, "hearing/line", {"id": "h-1", "text": "Hey Lamp, set a timer of fifteen seconds for the tea."})
@@ -5555,6 +5576,7 @@ def main():
     power_gone_test()
     made_timers_test()
     made_timers_behind_test()
+    made_timers_shared_test()
     made_stories_test()
     made_company_test()
     made_timers_steps_test()
