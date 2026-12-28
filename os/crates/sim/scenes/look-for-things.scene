@@ -1,0 +1,10 @@
+# "Find my keys", played whole (the skill `look-for-things`, done by the lamp's agent). The stand-in for the agent looks as the page says: at the
+# desk, then to one side, and there they are: it stops there. Its answer says where. Then he asks for his glasses, and has them himself while it
+# still looks: it is done. What the camera sees, and whether an agent finds a thing in it, isn't in here. Run it with `run-scene.py look-for-things`,
+# which puts the skill on with its owner's yes to the camera, and starts look-for.py beside it.
+0:05 arrive
+0:08 sit
+0:12 say Hey Lamp, can you find my keys?
+1:00 say Hey Lamp, can you find my glasses?
+1:07 say Never mind, I've got them.
+1:50 end

@@ -457,6 +457,9 @@ SCENES = {
     "skill-dance-mind-gone": dict(file="skill-dance-mind-gone.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_DANCE),
     "skill-start": dict(file="skill-start.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_START),
     "skill-start-stop": dict(file="skill-start-stop.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_START),
+    "look-for-things": dict(file="look-for-things.scene", at="10:00", speed=1, puts_on=("look-for-things",), camera=("look-for-things",), beside=("look-for.py",),
+                            run=("--brain", "--tasks", "--tasks-for", "25", "--tasks-answer", os.path.join(SCENE_FILES, "look-for-things.answer.txt"),
+                                 "--mind-script", os.path.join(SCENE_FILES, "look-for-things.model.json"))),
     "skill-look": dict(file="skill-look.scene", at="10:00", speed=1, beside=SKILL_LOOK_MOVES, run=SKILL_LOOK),
     "cut-then-go-on": dict(file="cut-then-go-on.scene", at="10:00", speed=1, run=("--brain", "--mind-script", CUT_THEN_GO_ON)),
     "living-heard": dict(file="living-heard.scene", at="10:00", speed=1, run=("--brain", "--thought-script", LIVING_HEARD)),
@@ -823,6 +826,11 @@ def run(arguments):
         # One of the repository's own that no lamp has from the product, as if its owner had put it on.
         shutil.copytree(os.path.join(os.path.dirname(OS), "skills", skill), os.path.join(folder, "skills", skill),
                         ignore=shutil.ignore_patterns("tests"))
+    if spec.get("camera"):
+        # Its owner's yes to the camera for these skills, as the app keeps it.
+        os.makedirs(os.path.join(folder, "skills-state"), mode=0o700, exist_ok=True)
+        with open(os.path.join(folder, "skills-state", "camera"), "w") as out:
+            out.write("".join(name + "\n" for name in spec["camera"]))
     environment = child_environment(release_dir) | spec.get("env", {})
     recording = os.path.join(folder, "rec.jsonl")
     pids = Pids(folder)

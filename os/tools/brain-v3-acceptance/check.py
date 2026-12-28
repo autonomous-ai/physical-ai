@@ -69,6 +69,7 @@ SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("due-no-model", "made-unnamed")
 SCENES += ("skill-light-scenes", "skill-light-out")
+SCENES += ("look-for-things",)
 SCENES += ("made-one-gone", "made-world-gap")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
@@ -4770,6 +4771,39 @@ def scene_skill_look(messages, report, args, requests):
         hows = [how for _, _, name, how in made if name == look]
         report.check(hows == ["did"], look.replace("_", "-"), "looked there" if hows == ["did"]
                      else f"{hows[0]}: {whys.get(look)}" if hows else "never asked")
+
+
+def scene_look_for_things(messages, report, args, requests):
+    """"Find my keys", whole: it says that it looks, looks at one place after the other, stops where the thing is, and tells where once, with its
+    head still on it. "I've got them" ends the next search: no other look, and nothing told of it."""
+    lines, said = heard_lines(messages), [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text")]
+    if not report.check(len(lines) == 3, "the-lines", f"{len(lines)} line(s) of his were heard, of three"):
+        return
+    keys, glasses, got = lines
+    asks = [m for m in on(messages, "tasks/request") if m.payload.get("skill") == "look-for-things"]
+    report.check(len(asks) == 2, "begun", f"the skill was begun {len(asks)} time(s) for two things")
+    looks = [(m.at_us, str(m.payload["ask"]), m.payload.get("outcome"), m.payload.get("why")) for m in on(messages, "robot/outcome") if str(m.payload.get("ask")).startswith("skill-moves-")]
+    first, second = [[one for one in looks if one[1].startswith(f"skill-moves-{n}-")] for n in (0, 1)]
+    told = [f"{ask[14:]} {how}{f' ({why})' if why else ''}" for _, ask, how, why in first]
+    report.check(told == ["aim_desk did", "aim_left did"], "place-by-place", f"for the keys: {', '.join(told) or 'no look'}")
+    begins = [m.at_us for m in said if keys.at_us <= m.at_us < glasses.at_us and "let me look" in m.payload["text"].lower()]
+    report.check(len(begins) == 1, "says-it-looks", f"'let me look' {len(begins)} time(s), over {(begins[0] - keys.at_us) / 1e6 if begins else 0:.1f} s after his line")
+    where = [m for m in said if "by the mug" in m.payload["text"].lower()]
+    report.check(len(where) == 1 and where[0].at_us < glasses.at_us, "tells-where", f"where they are was told {len(where)} time(s)"
+                 + (f", over {(where[0].at_us - keys.at_us) / 1e6:.1f} s after he asked" if where else ""))
+    # Its head when the look had it there, and when it tells: the body's stamps are of another clock, so by the order they came in.
+    yaw = lambda n: next(((m.payload.get("position") or m.payload.get("positions"))[0] for m in reversed(on(messages, "body/joint_states")) if m.n <= n), None)
+    there = next((m.n for m in on(messages, "robot/outcome") if m.payload.get("ask") == "skill-moves-0-aim_left"), None)
+    tells = next((m.n for m in on(messages, "act/progress") if where and m.payload.get("status") == "started" and m.payload.get("kind") == "speech"
+                  and m.payload.get("id") == where[0].payload.get("ask")), None)
+    then, now = there and yaw(there), tells and yaw(tells)
+    report.check(None not in (then, now) and abs(then - now) < 0.1, "head-on-it", f"its head was {then} rad to the side when it had found them, and {now} as it began to tell")
+    after = [one for one in second if one[0] > got.at_us + STOP_WITHIN_US]
+    report.check(bool(second) and not [one for one in after if one[2] == "did"], "done-looking", f"{len(second)} look(s) for the glasses; ended after he had them: "
+                 + (", ".join(f"{ask[14:]} {how} {(at - got.at_us) / 1e6:.1f} s" for at, ask, how, _ in after) or "none"))
+    ends = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "tasks" and m.payload.get("what") == "run"]
+    report.check([m.payload.get("outcome") for m in ends] == ["did", "cut"], "work-ends", f"the two works ended {[m.payload.get('outcome') for m in ends]}")
+    report.say("INFO", "said", " | ".join(f"{(m.at_us - keys.at_us) / 1e6:.1f} s {m.payload['text'].strip()}" for m in said))
 
 
 def act_run(messages, report, name):
