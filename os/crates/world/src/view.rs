@@ -2303,7 +2303,10 @@ impl World {
                 .filter(|felt| *felt >= here.since_us),
             unseen_since_us: self.unseen_since,
             last_sign_us,
-            last_heard_us: (unseen.filter(|_| !here.someone)).and_then(|unseen| unseen.heard_us()),
+            // From when they are no longer taken to be there: the stay goes on for a minute more, and in that minute "people
+            // have talked, not to you" was told without what they had said to it (Builder 3 on #13038).
+            last_heard_us: (unseen.filter(|_| last_sign_us.is_some() || !here.someone))
+                .and_then(|unseen| unseen.heard_us()),
             seen_empty: self.seen_empty,
             ..here
         });

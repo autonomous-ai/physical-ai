@@ -7205,6 +7205,11 @@ fn when_somebody_unseen_last_spoke_to_it_is_told_once_nobody_is_there() {
         "they are there"
     );
     let gone: Vec<_> = (3..150).map(|second| see(&mut run, second)).collect();
+    // One of the two is told at every moment, and never both.
+    for (here, second) in gone.iter().zip(3..) {
+        let told = (here.heard_us.is_some(), here.last_heard_us.is_some());
+        assert_eq!(told, (second < 21, second >= 21), "{second} s: {here:?}");
+    }
     let here = gone.last().unwrap();
     assert_eq!((here.someone, here.heard_us), (false, None));
     assert_eq!(here.last_heard_us, Some(T0 + S));

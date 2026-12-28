@@ -14182,6 +14182,12 @@ fn with_nobody_with_it_the_talk_is_told_since_when_and_that_the_others_talk_to_e
         (json!(null), theirs.clone(), others.to_owned()),
         (json!(5_870 * S), theirs.clone(), format!("{said} {others}")),
         (json!(5_870 * S), json!([]), said.to_owned()),
+        // They talked before that was said, and nobody since.
+        (
+            json!(5_995 * S),
+            theirs.clone(),
+            said.replace("2 min", "5 s"),
+        ),
         // Said before it last saw them, it is no news of them.
         (json!(900 * S), json!([]), String::new()),
         (

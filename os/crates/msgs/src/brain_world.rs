@@ -659,7 +659,8 @@ pub struct WorldHere {
     /// an empty desk goes by this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_sign_us: Option<u64>,
-    /// With nobody here: when somebody the eyes didn't see last said something to the lamp (contract 0.537). It says for how
+    /// With nobody in view, once whoever spoke is no longer taken to be there (then it is `heard_us`): when somebody the eyes
+    /// didn't see last said something to the lamp (contract 0.537). It says for how
     /// long nobody has spoken to it, never that somebody may still be there, as `heard_us` does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_heard_us: Option<u64>,

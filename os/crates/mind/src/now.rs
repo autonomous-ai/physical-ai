@@ -826,6 +826,8 @@ impl LastWith {
         let seen_us = at(&world["seen"]["face_ms_ago"]).max(at(&world["touch"]["ms_ago"]));
         // Not when its name was heard: most of what is said to it in a talk is without, and a name can be somebody else's.
         let said_us = (here["last_heard_us"].as_u64()).filter(|said| Some(*said) > seen_us);
+        // "Since then" is told right behind the later of the two.
+        let since_us = seen_us.max(said_us);
         let others = |list: pai_msgs::WorldHappened| {
             let said_to = |entry: &pai_msgs::Happened| {
                 let of = entry.r#ref.as_ref()?;
@@ -837,7 +839,7 @@ impl LastWith {
             let mut lines = list.entries.iter();
             lines.any(|entry| {
                 entry.heard.is_some()
-                    && Some(entry.at_us) > seen_us
+                    && Some(entry.at_us) > since_us
                     && matches!(said_to(entry), Some(SaidTo::Person | SaidTo::Phone))
             })
         };
