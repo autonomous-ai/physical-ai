@@ -707,6 +707,19 @@ fn reply_deadline(accepted: Instant, request_deadline: Duration) -> Instant {
     accepted + request_deadline.max(CLIENT_DEADLINE)
 }
 
+/// The scene's wall clock as far from the host's as it was at the last report, `apart`. The two are read one after the other, so how far
+/// they are apart is some milliseconds more or less each time: rounded to the second, a timer nobody had touched was due a second later
+/// and then sooner again, and the words written ahead for it were let go each time (dev.sh on #13080, 29 Dec). A scene that jumps is
+/// further off than that.
+fn in_step(apart: &mut Option<i64>, wall_ms: u64, host_ms: i64) -> Option<u64> {
+    let now = i64::try_from(wall_ms).ok()?.checked_sub(host_ms)?;
+    let kept = match *apart {
+        Some(kept) if now.abs_diff(kept) < 1_000 => kept,
+        _ => *apart.insert(now),
+    };
+    u64::try_from(host_ms.checked_add(kept)?).ok()
+}
+
 /// `ahead` with its times on the scene's wall clock, `wall_ms`, for the minds that run on it: to the
 /// whole second, so the same list stays the same. The host's own without one.
 fn on_the_topics_clock(
@@ -792,6 +805,7 @@ fn serve_bound<C: Clock>(
     // One store per publisher. Keep just the scene timestamps of deliveries
     // still in the bounded history, including across a temporary withdrawal.
     let mut said_on_scene = std::collections::BTreeMap::new();
+    let mut apart = None;
     let server = bind_calls(&bus)?;
     let (owner_tx, owner_rx) = mpsc::sync_channel(REQUEST_QUEUE);
     let _stop_on_drop = StopOnDrop(stop.clone());
@@ -908,7 +922,9 @@ fn serve_bound<C: Clock>(
                 publish(&mut due, at_us, &state, &mut publish_errors);
                 // Said only while it is known: an old list would be told as today's.
                 if ready {
-                    let ahead = on_the_topics_clock(report.next, wall, report.sample.unix_ms);
+                    let host_ms = report.sample.unix_ms;
+                    let wall = wall.and_then(|ms| in_step(&mut apart, ms, host_ms));
+                    let ahead = on_the_topics_clock(report.next, wall, host_ms);
                     publish(&mut next, at_us, &ahead, &mut publish_errors);
                 }
                 // A folder that can't be listed says nothing rather than
@@ -1031,6 +1047,50 @@ fn serve_bound<C: Clock>(
 mod tests {
     use super::*;
     use std::cell::RefCell;
+
+    #[test]
+    fn a_timer_nobody_touched_stays_due_at_the_same_time_on_a_scenes_clock() {
+        let host_ms = 1_798_000_000_000;
+        // Half a second past the whole one on the scene's clock, where a millisecond decides.
+        let (wall_ms, due_ms) = (1_700_000_000_000, host_ms + 60_500);
+        let mut apart = None;
+        let mut due = |wall_ms: u64, host_ms: i64, due_ms: i64| {
+            let item = pai_msgs::ScheduledItem {
+                id: 1,
+                kind: pai_msgs::ScheduledKind::Timer,
+                text: "tea".into(),
+                person: None,
+                first_set_unix_ms: None,
+                set_unix_ms: host_ms,
+                due_unix_ms: due_ms,
+                due_local: "2026-12-29T10:01".into(),
+                left_out: Vec::new(),
+                again: false,
+                yours: false,
+            };
+            let ahead = ScheduleNext {
+                items: vec![item],
+                more: 0,
+            };
+            let wall_ms = in_step(&mut apart, wall_ms, host_ms);
+            on_the_topics_clock(ahead, wall_ms, host_ms).items[0].due_unix_ms
+        };
+        let first = due(wall_ms, host_ms, due_ms);
+        assert_eq!(first, 1_700_000_061_000);
+        // The host is read some milliseconds before or after the scene, report by report.
+        for (n, late) in [(1, 0), (2, 7), (3, -9), (4, 40), (5, -120)] {
+            let wall_ms = (1_700_000_000_000 + n * 1_000 + late) as u64;
+            assert_eq!(due(wall_ms, host_ms + n * 1_000, due_ms), first, "{n}");
+        }
+        // Put off by somebody, it is due that much later.
+        assert_eq!(
+            due(wall_ms + 6_000, host_ms + 6_000, due_ms + 30_000),
+            first + 30_000
+        );
+        // The scene goes on to the next morning: as long as it was still to run, it runs on from there.
+        let morning = wall_ms + 36_000_000;
+        assert_eq!(due(morning, host_ms + 7_000, due_ms), 1_700_036_054_000);
+    }
 
     #[test]
     fn answered_timer_requests_report_what_changed_for_people_and_programs() {
