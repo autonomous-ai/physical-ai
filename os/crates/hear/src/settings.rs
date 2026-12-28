@@ -29,8 +29,8 @@ pub struct Settings {
     /// Live, by the model the room's lines go to.
     pub live: Service,
     pub by: HeardBy,
-    /// Live, by the better one, for a talk's lines and for what follows the lamp's name while somebody else talks: where the
-    /// room's go to another (the product owner's split).
+    /// Live, by the better one, for a talk's lines, for a called line of the room as it is said, and for what follows the lamp's
+    /// name while somebody else talks: where the room's go to another (the product owner's split).
     pub talk: Option<Service>,
     /// For a whole line.
     pub whole: Service,
