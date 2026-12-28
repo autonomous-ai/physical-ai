@@ -4,7 +4,7 @@
     python3 -B -I restless.py --from 10:00 [--to 18:17] [--at 13:55] [--day YYYY-MM-DD] FILE_OR_FOLDER...
     python3 -B -I restless.py --test
 
-FILE: `bus.jsonl`, {"t", "at", "b"} a line, packed or not, or a folder of them. Topics: `act/request`, `act/progress`, `attention/focus`, `light/show`, `speaker/played`.
+FILE: `bus.jsonl`, {"t", "at", "b"} a line, packed or not, or a folder of them. Topics: `act/request`, `act/progress`, `attention/focus`, `light/show`, `speaker/played`, `thought/step`, `world/state`.
 It prints counts, seconds and times of day, and the names of the lamp's own acts: no word, no id, and an act that isn't in this repository is "one of somebody's own".
 
 - **Seen or heard** is what began: a move, a light, a line, by `act/progress`. What was let go before it began isn't counted.
@@ -12,6 +12,8 @@ It prints counts, seconds and times of day, and the names of the lamp's own acts
   (`from` of `act/request`), or the body's own reflex.
 - **Unasked** is all but the first two. A minute is *still* when nothing unasked began in it and nothing unasked went on. It breathes and drifts all the same, by design never still
   for over 6 s: that has no ask, isn't in this record, and isn't counted here.
+- **Where people were** (`world/state`): *with it*, a talk is open or somebody near is in view (a tenth of the picture tall) · *in the room*, no more than a face across it, a
+  voice or a hand in the last 2 min · *nobody*. It was decided on 28 December that alone it is a cat on a windowsill and with somebody there stays as it is; the middle one has no word yet.
 - **The head's turns to somebody** are `attention/focus` going from one face, or nobody, to another face. *To and fro* is back at the one before within 5 s.
 
 **Bars, written before any run.** They are my first guess at a calm colleague, and somebody who sat beside it has the last word. For each hour in which people were there:
@@ -20,13 +22,27 @@ It prints counts, seconds and times of day, and the names of the lamp's own acts
 import argparse, collections, datetime, gzip, json, os, pathlib, re, sys  # noqa: E401
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
-TOPICS = ("act/request", "act/progress", "attention/focus", "light/show", "speaker/played")
+TOPICS = ("act/request", "act/progress", "attention/focus", "light/show", "speaker/played", "thought/step", "world/state")
 TOPIC, AT = re.compile(r'"t"\s*:\s*"([^"]+)"'), re.compile(r'"at"\s*:\s*(\d+)')
 PERSON, ANSWER = "a person", "its answer"
 KINDS = {"move": "moves", "light": "lights", "speech": "lines"}
 BARS = {"moves": 20, "lights": 12, "lines": 4}
 REPO = pathlib.Path(__file__).resolve().parents[4]
 MINUTE = 60_000
+
+
+STATE = {"open": re.compile(r'"conversation_open"\s*:\s*true'), "near": re.compile(r'"near"\s*:\s*true'), "seen": re.compile(r'"people_in_view"\s*:\s*[1-9]'),
+         "someone": re.compile(r'"here"\s*:\s*\{[^{}]*"someone"\s*:\s*true')}
+SPOKE = re.compile(r'"spoke_ms_ago"\s*:\s*(\d+)')
+
+
+def where(text):
+    """Of a whole `world/state` where people are by it, without reading the rest: it comes some twice a second."""
+    if STATE["open"].search(text) or STATE["near"].search(text):
+        return "with it"
+    spoke = SPOKE.search(text)
+    voice = spoke and int(spoke[1]) < 120_000
+    return "in the room" if voice or STATE["seen"].search(text) or STATE["someone"].search(text) else "nobody"
 
 
 def rows(file):
@@ -43,6 +59,9 @@ def rows(file):
             topic = TOPIC.search(text[:300]) or TOPIC.search(text[-300:])
             if topic and topic[1] in TOPICS:
                 try:
+                    if topic[1] == "world/state":
+                        yield int((AT.search(text[:200]) or AT.search(text[-200:]))[1]), topic[1], where(text)
+                        continue
                     row = json.loads(text)
                     yield int(row["at"]), topic[1], row["b"]
                 except (ValueError, TypeError, KeyError):
@@ -51,7 +70,7 @@ def rows(file):
 
 def ours():
     """The names of acts and moves that stand in this repository."""
-    names = {path.stem for path in (REPO / "os/acts").rglob("*.py")} | {"idle", "tilt_left", "tilt_right", "look_up", "dip", "settle"}
+    names = {path.stem for path in (REPO / "os/acts").rglob("*.py")} | {"idle", "tilt_left", "tilt_right", "look_up", "dip", "settle", "custom"}
     for path in (REPO / "os/crates/body/src/gesture.rs", REPO / "os/crates/msgs/src/brain_v3.rs", REPO / "os/crates/body/src/clips.rs"):
         if path.is_file():
             names |= set(re.findall(r'"([a-z][a-z0-9_]{2,40})"', path.read_text(encoding="utf-8")))
@@ -123,6 +142,24 @@ def clock(ms):
     return datetime.datetime.fromtimestamp(ms / 1000, ZONE).strftime("%H:%M")
 
 
+def places(found, shown):
+    """For each of the three: its hours, the thoughts, and the thinking's own moves in it. A voice holds the room for 2 min, as `here` does for a face."""
+    now, spans, thoughts, moves = None, collections.Counter(), collections.Counter(), collections.Counter()
+    began = sorted(one[0] for one in shown if one[2] == "moves" and one[3] == "thought")
+    at_move, last = 0, None
+    for at, topic, body in found:
+        while at_move < len(began) and began[at_move] <= at:
+            moves[now] += 1
+            at_move += 1
+        if topic == "thought/step":
+            thoughts[now] += 1
+        elif topic == "world/state":
+            if last is not None and at - last < 10_000:
+                spans[now] += at - last
+            now, last = body, at
+    return [(place, spans[place] / 3_600_000, thoughts[place], moves[place]) for place in ("with it", "in the room", "nobody") if spans[place]]
+
+
 def show(name, found, begin, end, known):
     shown, turns, lights, sound = count(found)
     hours = (end - begin) / 3_600_000
@@ -131,6 +168,12 @@ def show(name, found, begin, end, known):
     long = collections.Counter()
     for since, until, kind, by, _ in shown:
         long[by, kind] += (until - since) / 1000
+    split = places(found, shown)
+    if split:
+        print("| where people were | minutes | thoughts an hour | the thinking's own moves an hour | moves of 100 thoughts |\n|---|---:|---:|---:|---:|")
+        for place, its, thoughts, moves in split:
+            print(f"| {place} | {its * 60:.0f} | {thoughts / its:.0f} | {moves / its:.0f} | {100 * moves / thoughts if thoughts else 0:.0f} |")
+        print()
     print("| an hour, by who asked | moves | their seconds | lights | lines |\n|---|---:|---:|---:|---:|")
     for by in sorted({by for by, _ in who}, key=lambda by: (by not in (PERSON, ANSWER), -sum(n for (one, _), n in who.items() if one == by))):
         print(f"| {by} | {who[by, 'moves'] / hours:.1f} | {long[by, 'moves'] / hours:.0f} | {who[by, 'lights'] / hours:.1f} | {who[by, 'lines'] / hours:.1f} |")
@@ -167,6 +210,11 @@ def test():
              (31_000, "speaker/played", {"start_us": 0, "end_us": 2_000_000, "level": 0.2}), (32_000, *ask("g", "expression")), (32_000, *told("g", "started")), (40_000, *told("s", "done", kind="speech", cause="x-line-4")), (41_000, *told("v", "done", kind="speech", cause="d"))]
     shown, turns, lights, sound = count(found)
     assert [(one[2], one[3]) for one in shown] == [("moves", PERSON), ("moves", "thought"), ("moves", "a reflex"), ("lights", ANSWER), ("moves", "expression"), ("lines", ANSWER), ("lines", "thought")], shown
+    text = json.dumps({"conversation_open": False, "people_in_view": 1, "here": {"someone": True}, "people": [{"near": False}]})
+    assert (where(text), where(text.replace("false", "true")), where('{"people_in_view": 0, "here": {"someone": false}}')) == ("in the room", "with it", "nobody")
+    assert [where('{"people_in_view": 0, "heard": {"spoke_ms_ago": %d}}' % ms) for ms in (5_000, 500_000)] == ["in the room", "nobody"]
+    split = places([(0, "world/state", "nobody"), (4_000, "world/state", "with it"), (4_500, "thought/step", {}), (6_000, "world/state", "with it")], [(3_000, 0, "moves", "thought"), (5_000, 0, "moves", "thought")])
+    assert [(place, round(its * 3600), thoughts, moves) for place, its, thoughts, moves in split] == [("with it", 2, 1, 1), ("nobody", 4, 0, 1)], split
     assert [one[:2] for one in shown[:3]] == [(10, 2_010), (3_000, 4_000), (4_500, 5_000)] and [fro for _, fro in turns] == [False, True, False] and sound == 2, (shown, turns, sound)
     show("a made-up hour", found, 0, 3_600_000, {"look_up"})
 
