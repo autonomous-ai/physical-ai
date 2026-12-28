@@ -349,7 +349,6 @@ fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
     let root = tempfile::tempdir().unwrap();
     let names = [
         "comfort-break",
-        "dusty-air",
         "rest-your-eyes",
         "sip-of-water",
         "stand-up",
@@ -450,8 +449,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "pose",
             "posture",
             "prepare-unplug",
-            "room-humidity",
-            "room-temperature",
             "sit-back",
             "smoky-air",
             "startle"
@@ -464,7 +461,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "comfort-break",
             "desk-tutor",
             "desk-tutor-marks",
-            "dusty-air",
             "guard-mode",
             "look-for-things",
             "meal-check",
@@ -486,13 +482,12 @@ fn every_skill_folder_says_its_kind_and_version() {
     for skill in &skills {
         let version = match skill.name.as_str() {
             "meal-check" => "1.3.0",
-            "quiet-focus" | "dusty-air" | "smoky-air" => "1.2.0",
+            "quiet-focus" | "stuffy-air" | "smoky-air" => "1.2.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
             "comfort-break" | "light-out" | "morning-agenda" | "morning-mail"
-            | "not-feeling-well" | "posture" | "rest-your-eyes" | "room-humidity"
-            | "room-temperature" | "sip-of-water" | "sit-back" | "stand-up" | "stretch-break"
-            | "stuffy-air" | "tomorrows-plan" | "wind-down" => "1.1.0",
+            | "not-feeling-well" | "posture" | "rest-your-eyes" | "sip-of-water" | "sit-back"
+            | "stand-up" | "stretch-break" | "tomorrows-plan" | "wind-down" => "1.1.0",
             _ => "1.0.0",
         };
         assert_eq!(skill.version.as_deref(), Some(version), "{}", skill.name);
@@ -15266,11 +15261,13 @@ fn a_when_over_its_bound_is_left_out() {
     assert_eq!(stop.when, None);
 }
 
+/// Dust is a part of stuffy air now, with its own words and neither the droop nor the dimmer light.
 #[test]
-fn dusty_air_waits_for_a_pick_and_speaks_once_when_picked() {
-    let skill = load(&skills_root().join("dusty-air")).unwrap();
+fn dust_waits_for_a_pick_and_is_said_once_when_picked() {
+    let skill = load(&skills_root().join("stuffy-air")).unwrap();
     assert!(skill.triggers.is_empty() && skill.apart.is_none());
     assert!(!skill.unpicked());
+    assert_eq!(skill.step_names(), ["stuffy", "dusty"]);
     assert!(matches!(
         pai_skills::moment::told(&skill),
         Some(pai_skills::moment::Told::Authors(_))
@@ -15281,12 +15278,50 @@ fn dusty_air_waits_for_a_pick_and_speaks_once_when_picked() {
             .observe("air/state", 1, br#"{"dust":"dusty"}"#, None)
             .is_empty()
     );
-    let picked = engine.run_now("dusty-air", 2).unwrap();
+    let picked = engine.run_now_on("stuffy-air", Some("dusty"), 2).unwrap();
     assert!(
-        matches!(picked.calls.as_slice(), [Call::Words(_)]),
+        matches!(picked.calls.as_slice(), [Call::Words(_) | Call::Say(_)]),
         "{:?}",
         picked.calls
     );
+    let stuffy = engine.run_now_on("stuffy-air", Some("stuffy"), 3).unwrap();
+    assert_eq!(stuffy.calls.len(), 3, "{:?}", stuffy.calls);
+}
+
+/// A lamp that was set up before: what is a part of another skill now isn't loaded from its old folder, installed by hand or
+/// not, and whoever had turned it off has the other one off, until they turn that on.
+#[test]
+fn a_skill_that_became_part_of_another_keeps_its_switch() {
+    let (dir, state) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    copy(
+        &skills_root().join("stuffy-air"),
+        &dir.path().join("stuffy-air"),
+    );
+    for (was, kind) in [("dusty-air", "installable"), ("room-humidity", "core")] {
+        let old = dir.path().join(was);
+        fs::create_dir(&old).unwrap();
+        fs::write(old.join("skill.toml"), format!("kind = \"{kind}\"\n")).unwrap();
+    }
+    let (skills, errors) = pai_skills::load_all(dir.path());
+    assert!(errors.is_empty(), "{errors:?}");
+    let names: Vec<_> = skills.iter().map(|skill| skill.name.as_str()).collect();
+    assert_eq!(names, ["stuffy-air"]);
+    let file = state.path().join(pai_skills::OFF_FILE);
+    fs::write(&file, "dusty-air\nroom-humidity\n").unwrap();
+    let start = || {
+        let mut engine = Engine::new(skills.clone());
+        engine.keep_off_in(state.path()).unwrap();
+        engine
+    };
+    let mut engine = start();
+    assert_eq!(engine.turned("stuffy-air", 1), pai_msgs::SkillTurn::Off);
+    assert_eq!(fs::read_to_string(&file).unwrap(), "stuffy-air\n");
+    let on = pai_msgs::SkillsTurnRequest {
+        skills: vec!["stuffy-air".into()],
+        to: Some(pai_msgs::SkillTurn::On),
+    };
+    engine.turn(&on, 2).unwrap();
+    assert_eq!(start().turned("stuffy-air", 1), pai_msgs::SkillTurn::On);
 }
 
 /// A skill the lamp picks names its steps by itself, gives its light back with its words, and puts the light

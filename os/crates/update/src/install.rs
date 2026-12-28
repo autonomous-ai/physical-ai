@@ -370,18 +370,9 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
         "Uncalibrated against steam, toast, candles and matches (#1684).",
     ),
     (
-        "room-temperature",
-        "The sensor reads base heat at 33–44 °C (#9608).",
-    ),
-    (
-        "room-humidity",
-        "Base heating depresses relative humidity (#9608).",
-    ),
-    (
         "comfort-break",
         "optional nudge, installed by choice (#10573)",
     ),
-    ("dusty-air", "optional nudge, installed by choice (#10573)"),
     (
         "rest-your-eyes",
         "optional nudge, installed by choice (#10573)",

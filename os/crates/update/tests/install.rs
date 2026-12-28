@@ -3568,8 +3568,6 @@ const PARKED: &[&str] = &[
     "posture",
     "light-out",
     "smoky-air",
-    "room-temperature",
-    "room-humidity",
 ];
 
 #[test]
