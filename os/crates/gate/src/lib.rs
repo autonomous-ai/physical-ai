@@ -46,7 +46,7 @@ use pai_msgs::{
     CallKind, CallOpen, CallVerdict, CalledWhy, ControlIntent, ControlsState, GateAskStopRequest,
     GateHold, GateMaySay, GateScope, GateSenses, GateStop, HearingHeard, HearingTurn, MaySay,
     NameHeard, StopBy, StopHeard, StopSettled, ToldToWait, TouchEvent, TouchGesture, TouchIntent,
-    TouchSource, Voice, VoiceState,
+    TouchSource, TurnState, Voice, VoiceState,
 };
 
 pub mod mute;
@@ -144,7 +144,8 @@ enum OpenedAsleep {
     Hand,
     /// Until the ear has listened past this moment, the hearing's end by `pai-name`'s stamp, and nobody spoke; then no longer
     /// than their one line.
-    Name { over_us: u64 },
+    /// `sure`: as sure as a call has to be.
+    Name { over_us: u64, sure: bool },
 }
 
 impl Gate {
@@ -386,9 +387,14 @@ impl Gate {
         };
         if turn.may_ask() && may_begin {
             ajar.line = Some(turn.line.clone());
-        } else if turn.words == Some(false)
-            && ajar.line.take_if(|line| *line == turn.line).is_some()
-        {
+        } else if turn.words == Some(false) && ajar.line.as_ref() == Some(&turn.line) {
+            let sure = matches!(ajar.by, OpenedAsleep::Name { sure: true, .. });
+            // "Lamp?" and no more: surely heard, and no reader made a word of it. They may go on; once it is over, it was a call.
+            if sure && turn.state != TurnState::Ended {
+                return;
+            }
+            self.spoken_awake |= sure;
+            ajar.line = None;
             self.name_alone_shuts();
         }
     }
@@ -399,7 +405,7 @@ impl Gate {
         let new = !self.ear_there(now_us);
         self.ear_us = Some(now_us);
         let nobody = |ajar: &mut Ajar| {
-            let OpenedAsleep::Name { over_us } = ajar.by else {
+            let OpenedAsleep::Name { over_us, .. } = ajar.by else {
                 return false;
             };
             let none_begun = ajar.line.is_none() && said.line.is_none();
@@ -538,7 +544,10 @@ impl Gate {
         }
         if !heard.rising {
             self.ajar = Some(Ajar {
-                by: OpenedAsleep::Name { over_us: sent_us },
+                by: OpenedAsleep::Name {
+                    over_us: sent_us,
+                    sure: heard.score >= NameHeard::ITS_NAME,
+                },
                 line: None,
             });
         }
