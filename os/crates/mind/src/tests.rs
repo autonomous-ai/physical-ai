@@ -16506,7 +16506,8 @@ async fn the_talk_says_that_it_looks() {
 }
 
 /// "Let me look. One second.": what the pages say comes at its break, and then nothing of it is left to say. It came 22 s later,
-/// behind the whole answer (Reviewer 1, 29 Dec, #13080). An answer that says more than that it looks goes on to its end.
+/// behind the whole answer (Reviewer 1, 29 Dec, #13080). Also where a second look found it, and where the turn that tells it looks
+/// once more meanwhile. An answer that says more than that it looks goes on to its end.
 #[tokio::test]
 async fn a_bridge_ends_as_what_it_bridged_is_told() {
     struct Web;
@@ -16522,36 +16523,69 @@ async fn a_bridge_ends_as_what_it_bridged_is_told() {
                 {"title": "Hue", "url": "https://w.invalid/hue", "content": "Rain until six."}]})))
         }
     }
-    let looks = |words: &str| {
-        let args = json!({"query": "rain in Hue", "say": "Let me look. One second."});
+    let looks = |words: &str, query: &str| {
+        let args = json!({"query": query, "say": "Let me look. One second."});
         Turn::says(&[words]).calling(search::NAME, args)
     };
-    for (first, bridges) in [("", true), ("Your tea is ready. I'll look. ", false)] {
+    let tells = || Turn::says(&["It rains until six."]);
+    for (what, first, then, bridges) in [
+        ("one look", "", vec![tells()], true),
+        (
+            "a second look",
+            "",
+            vec![looks("", "Hue hourly"), tells()],
+            true,
+        ),
+        (
+            "looks while it tells",
+            "",
+            vec![
+                looks("", "Hue hourly"),
+                looks("It rains until six.", "Hue tomorrow"),
+                tells(),
+            ],
+            true,
+        ),
+        (
+            "it says more",
+            "Your tea is ready. I'll look. ",
+            vec![tells()],
+            false,
+        ),
+    ] {
         let stage = Arc::new(Stage {
             first_is_long: true,
             ..Stage::default()
         });
-        let model = Scripted::new(vec![
-            looks(first),
-            Turn::says(&["It rains until six."]),
-            Turn::says(&["It rains until six."]),
-        ]);
+        let mut turns = vec![looks(first, "rain in Hue")];
+        turns.extend(then);
         let kept = Arc::new(Kept::default());
-        let mind = Mind::new(model, Arc::new(Web), kept, stage.clone());
+        let mind = Mind::new(Scripted::new(turns), Arc::new(Web), kept, stage.clone());
         let begins = async {
-            let found = loop {
+            let mut worded: Vec<String> = Vec::new();
+            // As `pai-act` has it: each turn asked for is granted and worded, and the first with words is heard after that.
+            let heard = loop {
                 mind.tell_found();
                 let asked = stage.requests.lock().unwrap().clone();
-                let found = asked.into_iter().find(|ask| ask.id.starts_with("found-"));
-                if let Some(found) = found {
-                    break found.id;
+                let next = asked
+                    .into_iter()
+                    .find(|ask| ask.id.starts_with("found-") && !worded.contains(&ask.id));
+                let Some(next) = next else {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                    continue;
+                };
+                worded.push(next.id.clone());
+                let talk = serde_json::from_value(json!({"id": next.id, "what": next.action.what}))
+                    .unwrap();
+                let by = std::time::Instant::now() + Duration::from_secs(3);
+                if mind.talk_by(mind.talk_of(&talk), by, |_| {}).await.said {
+                    break next.id;
                 }
-                tokio::time::sleep(Duration::from_millis(5)).await;
             };
-            // Its turn alone ends nothing: the bridge still sounds, up to its next break.
+            // Granted and worded, it isn't heard yet: the bridge still sounds, up to its next break.
             tokio::time::sleep(aloud::LOOK_EVERY * 3).await;
-            assert!(stage.unsaid.lock().unwrap().is_empty(), "{first}");
-            let sounds = json!({"id": moment::say_id(&found, 1), "status": "started", "kind": "speech", "what": "say",
+            assert!(stage.unsaid.lock().unwrap().is_empty(), "{what}");
+            let sounds = json!({"id": heard, "status": "started", "kind": "speech", "what": "say",
                 "who": "voice", "at_us": 1, "took_ms": 1});
             stage.outcomes.goes(serde_json::from_value(sounds).unwrap());
             std::future::pending::<()>().await;
@@ -16559,10 +16593,15 @@ async fn a_bridge_ends_as_what_it_bridged_is_told() {
         let answered = tokio::select! {
             heard = mind.hear_aloud(line("l-1", "will it rain in Hue?")) => heard.is_some(),
             () = begins => false,
-            () = tokio::time::sleep(Duration::from_secs(2)) => false,
+            () = tokio::time::sleep(Duration::from_secs(3)) => false,
         };
-        assert_eq!(answered, bridges, "{first}");
-        assert_eq!(stage.unsaid.lock().unwrap().len(), usize::from(bridges));
+        assert_eq!(answered, bridges, "{what}");
+        let taken_back = stage.unsaid.lock().unwrap().clone();
+        assert_eq!(
+            taken_back.len(),
+            usize::from(bridges),
+            "{what}: {taken_back:?}"
+        );
         assert!(mind.held.rests().is_empty(), "nothing of it is owed");
     }
 }

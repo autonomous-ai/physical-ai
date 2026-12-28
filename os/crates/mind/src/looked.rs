@@ -114,8 +114,6 @@ pub(crate) struct Looked {
     request: Option<ActRequest>,
     /// The last line whose answer was made knowing of it, until that answer is over.
     told_in: Option<String>,
-    /// The line whose answer is no more than that the lamp looks ([`Mind::said_only_that_it_looks`]).
-    bridge: Option<String>,
     next: Next,
     /// What the turn that tells it gave to the voice so far, without its marks.
     said: String,
@@ -138,6 +136,15 @@ enum Next {
     Say(String),
     /// The model failed: the lamp's own line ([`pai_msgs::TURN_LOST`]).
     Lost,
+}
+
+/// The newest line whose answer was no more than that the lamp looks ([`Mind::said_only_that_it_looks`]), and every ask for a
+/// turn to tell what was found for it. Kept by the line and not by one look: the find may come of a second one, and a turn that
+/// looks once more while it tells is done with its look before its first sound.
+#[derive(Debug, Default)]
+pub(crate) struct Bridge {
+    line: String,
+    told: Vec<String>,
 }
 
 /// Every look-up not told yet.
@@ -558,7 +565,6 @@ impl Mind {
                 found: Some(json!({"ok": false, "why": search::why::FAILED})),
                 request,
                 told_in: None,
-                bridge: None,
                 next: Next::Lost,
                 said: String::new(),
                 knew: Vec::new(),
@@ -584,7 +590,6 @@ impl Mind {
             found: None,
             request: None,
             told_in,
-            bridge: None,
             next: Next::Word,
             said: String::new(),
             knew: Vec::new(),
@@ -753,31 +758,24 @@ impl Mind {
     /// found needn't wait for its end: `pai-act` grants it the next break, and the voice says it right behind. Waiting for that
     /// end, the find was told a second after it, though it had been there a second before (the lamp, 27 Dec, 11 of 11).
     pub(crate) fn said_only_that_it_looks(&self, line: &str) {
-        if let Ok(mut looked) = self.looked.lock() {
-            for one in looked.iter_mut() {
-                one.bridge = one.told_in.clone().filter(|told_in| told_in == line);
-            }
+        if let Ok(mut bridge) = self.bridge.lock() {
+            *bridge = Bridge {
+                line: line.to_owned(),
+                told: Vec::new(),
+            };
         }
         self.looked_answered(line);
         self.find_soon();
     }
 
-    /// Returns once the voice has begun what was found for `line`, if its answer was no more than that the lamp looks. What is
+    /// Returns once something of what was found for `line` is heard, if its answer was no more than that the lamp looks. What is
     /// left of that has nothing to bridge any more: "Let me look.", 22 s of what the pages say, and then "One second." (Reviewer
-    /// 1, 29 Dec, #13080).
+    /// 1, 29 Dec, #13080). `pai-act` tells a talk as begun with its first sound, by the id it was asked under.
     pub(crate) async fn is_crossed(&self, line: &str) {
-        let begun = |one: &Looked| {
-            let ask = one
-                .request
-                .as_ref()
-                .filter(|_| one.bridge.as_deref() == Some(line));
-            ask.is_some_and(|ask| self.actors.has_begun(&crate::moment::say_id(&ask.id, 1)))
+        let heard = |bridge: &Bridge| {
+            bridge.line == line && bridge.told.iter().any(|ask| self.actors.has_begun(ask))
         };
-        while !self
-            .looked
-            .lock()
-            .is_ok_and(|looked| looked.iter().any(begun))
-        {
+        while !self.bridge.lock().is_ok_and(|bridge| heard(&bridge)) {
             tokio::time::sleep(crate::aloud::LOOK_EVERY).await;
         }
     }
@@ -872,6 +870,12 @@ impl Mind {
                 let request = one
                     .request
                     .get_or_insert_with(|| request_for(&one.begins, WHAT));
+                if let Ok(mut bridge) = self.bridge.lock()
+                    && bridge.line == one.asked.line
+                    && !bridge.told.contains(&request.id)
+                {
+                    bridge.told.push(request.id.clone());
+                }
                 self.actors.request(request);
             }
             true

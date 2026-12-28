@@ -823,8 +823,9 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
 - **Right behind "let me look":** when those words of the call's are all the answer says, what came doesn't wait for
   their end. Its turn is asked for as soon as it is worded, `pai-act` grants it the next break, and the voice makes its
   sound while they are still heard. An answer with words of the model's own is heard to its end first, as those may be
-  the answer. Before, a silent second lay between the two (the lamp, 27 Dec, 11 of 11). Once the voice has begun what
-  came, the mind takes back what is left of those words (`is_crossed`): they have nothing to bridge any more. "One second."
+  the answer. Before, a silent second lay between the two (the lamp, 27 Dec, 11 of 11). Once anything of what
+  came is heard, of a second look too, the mind takes back what is left of those words (`is_crossed`): they have nothing to
+  bridge any more. "One second."
   had come 22 s later, behind the whole answer (29 Dec).
 - **Asked for once more meanwhile**, by the same person and with the same query, it is one look: no second search, and
   what comes is told once, as the answer to their newer line. Another person's question, another query, one after a stop,
