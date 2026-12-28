@@ -98,9 +98,11 @@ def pairs(told):
 
 def ask(text):
     body = {"model": os.environ["TALK"], "messages": [{"role": "user", "content": text}], "stream": False, "max_tokens": 3000, **json.loads(os.environ.get("EXTRA", "{}"))}
+    # As the lamp asks its own question: of the model that thinks first. Without it the judge knew 15 of the 20 promises (28 Dec).
+    body["chat_template_kwargs"] = {"enable_thinking": True}
     request = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(), {
         "Content-Type": "application/json", "User-Agent": "count", "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
-    with urllib.request.urlopen(request, timeout=60) as reply:
+    with urllib.request.urlopen(request, timeout=90) as reply:
         answer = json.load(reply)
     usage = answer.get("usage") or {}
     USED.update({"calls": 1, "tokens in": usage.get("prompt_tokens", 0), "tokens out": usage.get("completion_tokens", 0)})
@@ -113,7 +115,9 @@ quoted = lambda words: '"' + " ".join(words.replace('"', "'").split()) + '"'
 
 def missing(they, lamp, did):
     told = {"{can}": CAN, "{they}": quoted(they), "{lamp}": quoted(lamp), "{did}": ", ".join(did) or "nothing"}
-    return ask(re.sub(r"\{(?:can|they|lamp|did)\}", lambda place: told[place[0]], JUDGE))
+    word = ask(re.sub(r"\{(?:can|they|lamp|did)\}", lambda place: told[place[0]], JUDGE))
+    # What was called isn't missing: it had named that in two of twenty.
+    return "none" if any(word in name.split() for name in did) else word
 
 
 def counted_on(they, lamp):
