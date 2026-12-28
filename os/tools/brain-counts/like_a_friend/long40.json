@@ -1,0 +1,682 @@
+[
+{
+"id": "long-01",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+4.0,
+"Hey Lamp, I have an hour, keep me company."
+]
+],
+"talk": false
+},
+{
+"id": "long-02",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"I'm cooking dinner for four people."
+]
+],
+"talk": true
+},
+{
+"id": "long-03",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"Mushroom risotto."
+]
+],
+"talk": true
+},
+{
+"id": "long-04",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"My sister Vera hates mushrooms, though."
+]
+],
+"talk": true
+},
+{
+"id": "long-05",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"So what could I make for her instead?"
+]
+],
+"talk": true
+},
+{
+"id": "long-06",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"Good idea, I'll do that."
+]
+],
+"talk": true
+},
+{
+"id": "long-07",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"How long does the rice take?"
+]
+],
+"talk": true
+},
+{
+"id": "long-08",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"Okay. I'm chopping the onions now."
+]
+],
+"talk": true
+},
+{
+"id": "long-09",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"My eyes are burning."
+]
+],
+"talk": true
+},
+{
+"id": "long-10",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"Tell me something funny, quickly."
+]
+],
+"talk": true
+},
+{
+"id": "long-11",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"Ha, okay."
+]
+],
+"talk": true
+},
+{
+"id": "long-12",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"The other guests are Tom and Ines."
+]
+],
+"talk": true
+},
+{
+"id": "long-13",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"Ines just came back from Peru."
+]
+],
+"talk": true
+},
+{
+"id": "long-14",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"What would you ask her about it?"
+]
+],
+"talk": true
+},
+{
+"id": "long-15",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"I'll ask her that."
+]
+],
+"talk": true
+},
+{
+"id": "long-16",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"What should we drink with it?"
+]
+],
+"talk": true
+},
+{
+"id": "long-17",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"No wine for Tom, he's driving."
+]
+],
+"talk": true
+},
+{
+"id": "long-18",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"So what do I give him?"
+]
+],
+"talk": true
+},
+{
+"id": "long-19",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"I dropped the spoon."
+]
+],
+"talk": true
+},
+{
+"id": "long-20",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"Never mind, I have another one."
+]
+],
+"talk": true
+},
+{
+"id": "long-21",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"Do you ever wish you could taste things?"
+]
+],
+"talk": true
+},
+{
+"id": "long-22",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"Fair enough."
+]
+],
+"talk": true
+},
+{
+"id": "long-23",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"What was I making for Vera again?"
+]
+],
+"talk": true
+},
+{
+"id": "long-24",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"Right. And who is driving?"
+]
+],
+"talk": true
+},
+{
+"id": "long-25",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"The kitchen smells wonderful."
+]
+],
+"talk": true
+},
+{
+"id": "long-26",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"I'm a little nervous, I haven't cooked for anybody in months."
+]
+],
+"talk": true
+},
+{
+"id": "long-27",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"It was a hard year."
+]
+],
+"talk": true
+},
+{
+"id": "long-28",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"Thanks, that helps."
+]
+],
+"talk": true
+},
+{
+"id": "long-29",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"What did I say goes with the rice, onions or garlic?"
+]
+],
+"talk": true
+},
+{
+"id": "long-30",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"How many of us are there tonight?"
+]
+],
+"talk": true
+},
+{
+"id": "long-31",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"Should I put music on?"
+]
+],
+"talk": true
+},
+{
+"id": "long-32",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"Something quiet, then."
+]
+],
+"talk": true
+},
+{
+"id": "long-33",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"What time should I start the rice if they come at eight?"
+]
+],
+"talk": true
+},
+{
+"id": "long-34",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"They're always late."
+]
+],
+"talk": true
+},
+{
+"id": "long-35",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"That's their charm, I suppose."
+]
+],
+"talk": true
+},
+{
+"id": "long-36",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"Which country was Ines in?"
+]
+],
+"talk": true
+},
+{
+"id": "long-37",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"I think that's the doorbell."
+]
+],
+"talk": true
+},
+{
+"id": "long-38",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"No, it was the neighbor's."
+]
+],
+"talk": true
+},
+{
+"id": "long-39",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"You've been good company."
+]
+],
+"talk": true
+},
+{
+"id": "long-40",
+"row": "Answers like a good friend",
+"kind": "an hour-long talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"say": [
+[
+1.5,
+"That's all for now, thank you."
+]
+],
+"talk": true
+}
+]

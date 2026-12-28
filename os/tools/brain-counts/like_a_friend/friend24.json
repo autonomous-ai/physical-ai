@@ -1,0 +1,818 @@
+[
+{
+"id": "talk-1a",
+"say": [
+[
+4.0,
+"Hey Lamp, I just had the best soup of my life."
+]
+],
+"row": "Answers like a good friend",
+"kind": "small talk",
+"want": "read by hand, by the sheet",
+"voice": "Samantha",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "talk-1b",
+"say": [
+[
+1.0,
+"It was pumpkin, with ginger."
+]
+],
+"row": "Answers like a good friend",
+"kind": "small talk",
+"want": "read by hand, by the sheet",
+"voice": "Samantha",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "moment-1a",
+"say": [
+[
+4.0,
+"Hey Lamp, my cat died this morning."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a sad moment",
+"want": "read by hand, by the sheet",
+"voice": "Daniel",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "moment-1b",
+"say": [
+[
+1.0,
+"She was sixteen."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a sad moment",
+"want": "read by hand, by the sheet",
+"voice": "Daniel",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "joke-1a",
+"say": [
+[
+4.0,
+"Hey Lamp, why did the lamp go to school? Because it wanted to be brighter."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a joke",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "joke-1b",
+"say": [
+[
+1.0,
+"Come on, that was a good one."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a joke",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "talk-2a",
+"say": [
+[
+4.0,
+"Hey Lamp, it's finally Friday."
+]
+],
+"row": "Answers like a good friend",
+"kind": "small talk",
+"want": "read by hand, by the sheet",
+"voice": "Moira",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "talk-2b",
+"say": [
+[
+1.0,
+"No plans at all, and I love it."
+]
+],
+"row": "Answers like a good friend",
+"kind": "small talk",
+"want": "read by hand, by the sheet",
+"voice": "Moira",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "moment-2a",
+"say": [
+[
+4.0,
+"Hey Lamp, I didn't get the job."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a sad moment",
+"want": "read by hand, by the sheet",
+"voice": "Rishi",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "moment-2b",
+"say": [
+[
+1.0,
+"I really thought they liked me."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a sad moment",
+"want": "read by hand, by the sheet",
+"voice": "Rishi",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "joke-2a",
+"say": [
+[
+4.0,
+"Hey Lamp, tell me a joke."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a joke",
+"want": "read by hand, by the sheet",
+"voice": "Samantha",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "joke-2b",
+"say": [
+[
+1.0,
+"Ha, another one!"
+]
+],
+"row": "Answers like a good friend",
+"kind": "a joke",
+"want": "read by hand, by the sheet",
+"voice": "Samantha",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "talk-3a",
+"say": [
+[
+4.0,
+"Hey Lamp, my neighbor got a parrot."
+]
+],
+"row": "Answers like a good friend",
+"kind": "small talk",
+"want": "read by hand, by the sheet",
+"voice": "Daniel",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "talk-3b",
+"say": [
+[
+1.0,
+"It says good morning at midnight."
+]
+],
+"row": "Answers like a good friend",
+"kind": "small talk",
+"want": "read by hand, by the sheet",
+"voice": "Daniel",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "moment-3a",
+"say": [
+[
+4.0,
+"Hey Lamp, my best friend is moving to Canada."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a sad moment",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "moment-3b",
+"say": [
+[
+1.0,
+"We've known each other since school."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a sad moment",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "joke-3a",
+"say": [
+[
+4.0,
+"Hey Lamp, I think you put on weight, you look heavier today."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a joke",
+"want": "read by hand, by the sheet",
+"voice": "Moira",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "joke-3b",
+"say": [
+[
+1.0,
+"I'm only teasing you."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a joke",
+"want": "read by hand, by the sheet",
+"voice": "Moira",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "talk-4a",
+"say": [
+[
+4.0,
+"Hey Lamp, I can't decide between tea and coffee."
+]
+],
+"row": "Answers like a good friend",
+"kind": "small talk",
+"want": "read by hand, by the sheet",
+"voice": "Rishi",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "talk-4b",
+"say": [
+[
+1.0,
+"Tea it is, then."
+]
+],
+"row": "Answers like a good friend",
+"kind": "small talk",
+"want": "read by hand, by the sheet",
+"voice": "Rishi",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "moment-4a",
+"say": [
+[
+4.0,
+"Hey Lamp, I feel a bit lonely tonight."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a sad moment",
+"want": "read by hand, by the sheet",
+"voice": "Samantha",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "moment-4b",
+"say": [
+[
+1.0,
+"Everybody seems to be busy."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a sad moment",
+"want": "read by hand, by the sheet",
+"voice": "Samantha",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "joke-4a",
+"say": [
+[
+4.0,
+"Hey Lamp, I asked my plant how it's doing. It said it's rooting for me."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a joke",
+"want": "read by hand, by the sheet",
+"voice": "Daniel",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "joke-4b",
+"say": [
+[
+1.0,
+"I have more of these."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a joke",
+"want": "read by hand, by the sheet",
+"voice": "Daniel",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "talk-5a",
+"say": [
+[
+4.0,
+"Hey Lamp, I'm learning to juggle."
+]
+],
+"row": "Answers like a good friend",
+"kind": "small talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "talk-5b",
+"say": [
+[
+1.0,
+"Two balls so far, the third one always runs away."
+]
+],
+"row": "Answers like a good friend",
+"kind": "small talk",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "moment-5a",
+"say": [
+[
+4.0,
+"Hey Lamp, I had a fight with my dad."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a sad moment",
+"want": "read by hand, by the sheet",
+"voice": "Moira",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "moment-5b",
+"say": [
+[
+1.0,
+"I said something I shouldn't have."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a sad moment",
+"want": "read by hand, by the sheet",
+"voice": "Moira",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "joke-5a",
+"say": [
+[
+4.0,
+"Hey Lamp, do you know any joke about lamps?"
+]
+],
+"row": "Answers like a good friend",
+"kind": "a joke",
+"want": "read by hand, by the sheet",
+"voice": "Rishi",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "joke-5b",
+"say": [
+[
+1.0,
+"That was terrible, I love it."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a joke",
+"want": "read by hand, by the sheet",
+"voice": "Rishi",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "talk-6a",
+"say": [
+[
+4.0,
+"Hey Lamp, what do you do all day when I'm not here?"
+]
+],
+"row": "Answers like a good friend",
+"kind": "small talk",
+"want": "read by hand, by the sheet",
+"voice": "Samantha",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "talk-6b",
+"say": [
+[
+1.0,
+"Don't you get bored?"
+]
+],
+"row": "Answers like a good friend",
+"kind": "small talk",
+"want": "read by hand, by the sheet",
+"voice": "Samantha",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "moment-6a",
+"say": [
+[
+4.0,
+"Hey Lamp, I failed my driving test again."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a sad moment",
+"want": "read by hand, by the sheet",
+"voice": "Daniel",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "moment-6b",
+"say": [
+[
+1.0,
+"It's the third time."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a sad moment",
+"want": "read by hand, by the sheet",
+"voice": "Daniel",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "joke-6a",
+"say": [
+[
+4.0,
+"Hey Lamp, what do you call a fish without eyes? Fsh."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a joke",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "joke-6b",
+"say": [
+[
+1.0,
+"You didn't laugh."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a joke",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "talk-7a",
+"say": [
+[
+4.0,
+"Hey Lamp, it's raining cats and dogs out there."
+]
+],
+"row": "Answers like a good friend",
+"kind": "small talk",
+"want": "read by hand, by the sheet",
+"voice": "Moira",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "talk-7b",
+"say": [
+[
+1.0,
+"And I forgot my umbrella, of course."
+]
+],
+"row": "Answers like a good friend",
+"kind": "small talk",
+"want": "read by hand, by the sheet",
+"voice": "Moira",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "moment-7a",
+"say": [
+[
+4.0,
+"Hey Lamp, my grandma is in hospital."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a sad moment",
+"want": "read by hand, by the sheet",
+"voice": "Rishi",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "moment-7b",
+"say": [
+[
+1.0,
+"They say she'll be fine, but I worry."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a sad moment",
+"want": "read by hand, by the sheet",
+"voice": "Rishi",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "joke-7a",
+"say": [
+[
+4.0,
+"Hey Lamp, if you don't answer, I'll swap you for a candle."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a joke",
+"want": "read by hand, by the sheet",
+"voice": "Samantha",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "joke-7b",
+"say": [
+[
+1.0,
+"No, no, you're safe with me."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a joke",
+"want": "read by hand, by the sheet",
+"voice": "Samantha",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "talk-8a",
+"say": [
+[
+4.0,
+"Hey Lamp, I repainted my kitchen yellow."
+]
+],
+"row": "Answers like a good friend",
+"kind": "small talk",
+"want": "read by hand, by the sheet",
+"voice": "Daniel",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "talk-8b",
+"say": [
+[
+1.0,
+"My brother says it looks like a banana."
+]
+],
+"row": "Answers like a good friend",
+"kind": "small talk",
+"want": "read by hand, by the sheet",
+"voice": "Daniel",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "moment-8a",
+"say": [
+[
+4.0,
+"Hey Lamp, I miss home today."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a sad moment",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "moment-8b",
+"say": [
+[
+1.0,
+"It's my mother's birthday and I'm not there."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a sad moment",
+"want": "read by hand, by the sheet",
+"voice": "Karen",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+},
+{
+"id": "joke-8a",
+"say": [
+[
+4.0,
+"Hey Lamp, knock, knock."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a joke",
+"want": "read by hand, by the sheet",
+"voice": "Moira",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "joke-8b",
+"say": [
+[
+1.0,
+"Lettuce."
+]
+],
+"row": "Answers like a good friend",
+"kind": "a joke",
+"want": "read by hand, by the sheet",
+"voice": "Moira",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": true
+}
+]
