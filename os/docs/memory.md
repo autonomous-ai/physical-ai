@@ -179,7 +179,11 @@ They start with `--bus-root`.
   direction marks taken out. The answer is `{taken}`, or `{taken: false, why}`
   with `full` (the page at its size), `none` (no pages kept) or `failed`; an ask
   that isn't one line is a bad request. A day's page stops taking notes at
-  256 KiB. No note is written before the lamp's clock is set (before 2025).
+  256 KiB. **The same again stays one line:** a note in the words of the page's last
+  line adds none, that line then says from when to when and how often, `- HH:MM to HH:MM, N times: what`
+  (`- HH:MM, N times: what` within one minute). With something else in between it is a line of its own again. In an empty
+  room the same was noted up to twelve times a minute, and the talk, which is told the newest 8 KB of the day, had lost
+  the morning (#13038). Nothing is left out: what happened twice says so. No note is written before the lamp's clock is set (before 2025).
 - **Legacy personal notes.** Memory still accepts a typed `args.about` target and keeps the page
   on disk. The thinking now writes events to today's page and reads only structured routines from
   the owner page. The old profile text stays out of both prompts.

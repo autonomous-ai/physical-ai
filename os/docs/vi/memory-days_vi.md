@@ -2536,7 +2536,8 @@ phán đoán ý nghĩa, không có danh sách từ.
 
 Khi có `--bus-root`, pai-memory báo những gì nó giữ để tâm trí của đèn có sẵn
 trước mắt (contract [0.150](../contract/0.150.md), `src/told.rs`), mỗi chủ đề khi
-nó thay đổi: `memory/today` (trang của hôm nay và điều căn phòng dặn đèn),
+nó thay đổi: `memory/today` (trang của hôm nay và điều căn phòng dặn đèn; một ghi chú
+lặp lại đúng lời của dòng cuối thì vẫn là một dòng, `- HH:MM to HH:MM, N times: ...`),
 `memory/week` (các trang của bảy ngày trước) và `memory/people/<person>`
 (`about` của một người, tuần mới nhất của họ do ban đêm viết, và điều họ dặn).
 
