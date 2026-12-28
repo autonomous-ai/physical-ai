@@ -777,6 +777,12 @@ impl Attention {
             .attends
             .as_ref()
             .filter(|was| was.step == said.step && was.to == said.to && was.held(now_us));
+        // A thing it hasn't found yet is no thing let go of: until its place is known the head stays where the last one was. Each thought may
+        // name one thing in other words, and between two names the head went home and out again (29 Dec, #13080).
+        let last = (self.attends.as_ref())
+            .filter(|last| last.to == AttendsTo::Thing && last.held(now_us))
+            .and_then(|last| last.at)
+            .filter(|_| said.to == AttendsTo::Thing);
         self.attends = Some(Attends {
             to: said.to,
             step: said.step.clone(),
@@ -795,7 +801,7 @@ impl Attention {
                         self.things = self.things.wrapping_add(1);
                         Some((at, now_us.saturating_sub(age), self.things))
                     }),
-                None => None,
+                None => last,
             },
             picture: said.seen_at_us,
         });
