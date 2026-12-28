@@ -124,10 +124,10 @@ use pai_msgs::known::KnownAnswer;
 use pai_msgs::{
     ActAskReply, ActProgress, ActRequest, ActStatus, Activity, AirState, BodyLimits, CallKind,
     DeskWork, Doing, DoingsSeen, EyesNear, Face, Faces, FacesAged, GateMuteBy, GateMuteRequest,
-    HeadPet, HumanDoing, HumanDoingMore, JointLimits, JointState, LipsRead, MusicStyle, MutedBy,
-    NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SoundClasses, SoundScores,
-    SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, SuddenSound,
-    TouchEvent, TouchState, UpdateRound, UpdateStatus, Voice, VoiceState,
+    HeadPet, HearingNamed, HumanDoing, HumanDoingMore, JointLimits, JointState, LipsRead,
+    MusicStyle, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SoundClasses,
+    SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard,
+    SuddenSound, TouchEvent, TouchState, UpdateRound, UpdateStatus, Voice, VoiceState,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -686,10 +686,12 @@ fn time_of(word: &str) -> Option<Duration> {
     (seconds.is_finite() && seconds >= 0.0).then(|| Duration::from_secs_f64(seconds))
 }
 
-/// The sound of the lamp's name, as the name's own model tells it.
-fn name_heard() -> NameHeard {
+/// The sound of the lamp's name, as the name's own model tells it, told at `now_us`.
+fn name_heard(now_us: u64) -> NameHeard {
     NameHeard {
-        hearing: 0,
+        hearing: now_us
+            .saturating_sub(u64::from(NAME_TOLD_AFTER_MS) * 1_000)
+            .max(1),
         score: 0.95,
         ago_ms: NAME_TOLD_AFTER_MS,
         rising: false,
@@ -1013,6 +1015,8 @@ struct Out {
     stood: Publisher,
     heard: Publisher,
     name: Publisher,
+    /// What the ear says of a sleeping lamp's name: whoever says it in a scene did.
+    named: Publisher,
     /// The body's, made at the first `lamp` word: `body/joint_states`, `body/limits`.
     body: Option<(Publisher, Publisher)>,
     /// The ears' room sound, said while someone talks.
@@ -1118,6 +1122,18 @@ impl Telling {
 }
 
 impl Out {
+    /// The lamp is called by its name, in the sound and in the words of it.
+    fn calls(&mut self, now_us: u64) -> io::Result<()> {
+        let name = name_heard(now_us);
+        self.name.publish_json(now_us, &name)?;
+        let named = HearingNamed {
+            hearing: name.hearing,
+            named: Some(true),
+        };
+        self.named.publish_json(now_us, &named)?;
+        Ok(())
+    }
+
     fn on(bus: &Bus) -> io::Result<Self> {
         let mut presence = stamped(bus.publisher_declared(
             RoomPresence::TOPIC,
@@ -1160,6 +1176,11 @@ impl Out {
                 NameHeard::TOPIC,
                 &NameHeard::declaration(),
                 "name",
+            ))?,
+            named: stamped(bus.publisher_declared(
+                HearingNamed::TOPIC,
+                &HearingNamed::declaration(),
+                "hear",
             ))?,
             body: None,
             mute: None,
@@ -1742,7 +1763,7 @@ fn play_paced(
                 // With the slide closed no sound reaches the name's model.
                 Act::Name(_) if clock.slide() == Slide::Closed => {}
                 Act::Name(text) => {
-                    out.name.publish_json(now_us, &name_heard())?;
+                    out.calls(now_us)?;
                     played.names += 1;
                     named = Some(text.clone());
                 }
@@ -1750,7 +1771,7 @@ fn play_paced(
                     // Of a line with a length the name was heard while it was said.
                     let told = named.take().as_ref() == Some(text);
                     if calls_the_lamp(text) && !told && clock.slide() != Slide::Closed {
-                        out.name.publish_json(now_us, &name_heard())?;
+                        out.calls(now_us)?;
                         played.names += 1;
                     }
                     let line = Speech {

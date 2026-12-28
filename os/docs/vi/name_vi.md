@@ -55,7 +55,7 @@ từ lưới khác).
 
 Khi được bảo đi ngủ, bằng lời hay bằng tay, đèn chỉ còn nghe tên của mình ([0.521](../contract/0.521.md)). Lúc đó `pai-sound` phát
 âm thanh của micrô trên `mic2/sleep_audio`, chỉ cho riêng `pai-name`, và không phát gì trên `mic2/audio`. `pai-name` nghe cả hai, với
-cùng mô hình và cùng ngưỡng. Khi nghe đủ chắc tên được gọi sau lúc đi ngủ, `pai-gate` đánh thức đèn. Khi thanh trượt đóng hoặc có
+cùng mô hình và cùng ngưỡng. Khi nghe đủ chắc tên được gọi sau lúc đi ngủ, và trong lời cũng có tên đó, `pai-gate` đánh thức đèn. Khi thanh trượt đóng hoặc có
 người tắt tiếng đèn, không có âm thanh nào ở cả hai nơi.
 
 Âm thanh giống tên đèn có thể nằm trong câu chuyện của người khác, và lúc ngủ không ai khác nghe thấy. Vì vậy, mỗi lần nghe đủ chắc,
