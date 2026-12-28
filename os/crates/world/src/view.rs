@@ -344,7 +344,7 @@ pub(crate) struct Grown {
     /// When a short sudden sound was last heard.
     sudden_at: Option<u64>,
     /// When a person's words were last heard (`hearing/line`), said to the lamp or not.
-    spoke_at: Option<u64>,
+    said: crate::said::Said,
     /// The latest change the eyes or touch attributed to somebody, even between two views.
     stirred_at: Option<u64>,
     /// The same without what was only heard: a radio talks and laughs too.
@@ -376,11 +376,6 @@ pub(crate) struct Grown {
 }
 
 impl Grown {
-    /// A person's words heard at `at_us`.
-    pub(crate) fn spoke(&mut self, at_us: u64) {
-        self.spoke_at = self.spoke_at.max(Some(at_us));
-    }
-
     /// What changed in the last [`NEWS_US`], oldest first, in one line.
     fn news(&self, now_us: u64) -> Option<String> {
         let told: Vec<String> = self
@@ -1999,7 +1994,7 @@ impl World {
             return;
         }
         if line.worded {
-            self.grown.spoke(at_us);
+            self.grown.said.heard(&line.line, at_us);
         }
         if line.r#final && line.faced && pai_msgs::is_id(&line.line) {
             self.grown
@@ -2050,7 +2045,7 @@ impl World {
         signals.listening = self.grown.ears.at(now_us);
         signals.stirred_us = self.grown.seen_to_stir;
         signals.gone = self.grown.gone(self.same_body.now(), now_us);
-        let last = self.grown.stirred_at.max(self.grown.spoke_at);
+        let last = self.grown.stirred_at.max(self.grown.said.last_us());
         signals.rang = signals
             .rang
             .filter(|rang| rang.at_us >= begun_us && last.is_none_or(|at| at < rang.at_us));
@@ -2178,6 +2173,9 @@ impl World {
 
     /// `call/verdict`: whether a line was for the lamp, once it is settled.
     pub fn verdict(&mut self, verdict: &pai_msgs::CallVerdict, at_us: u64) {
+        for said in [&mut self.heard, &mut self.line_heard, &mut self.grown.said] {
+            said.judged(verdict);
+        }
         // One said again for the line's second reading: another line may have been judged since. By its better words it can say
         // something else than it did.
         if verdict.again.is_some() {
@@ -2491,7 +2489,7 @@ impl World {
                 .laughed_at
                 .filter(|at| fresh(*at, WorldHeard::LAUGH_KEPT_MS * 1_000))
                 .map(ago),
-            spoke_ms_ago: grown.spoke_at.map(ago),
+            spoke_ms_ago: grown.said.last_us().map(ago),
             called_ms_ago: grown.called_at.map(ago),
             music_playing_s: music.map(|music| now_us.saturating_sub(music.since) / 1_000_000),
             music_stopped_ms_ago: grown.music_stopped_at.filter(|_| sound_known).map(ago),
