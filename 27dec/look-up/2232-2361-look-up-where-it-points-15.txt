@@ -1,0 +1,6 @@
+6232 looks and 302 lines with the joints known. It stood in 10 sectors of 10°, near faces were seen in 0 of them.
+
+- of all looks it pointed where people are in 0 of 6232; a near face was in view in 0 of those, and in 86 of the 6232 others
+- lines with no near face: it pointed there in 0 of 291 · **it looks the wrong way**
+- lines with one: it pointed there in 0 of 11
+- taken for the lamp, no near face: it pointed there in 0 of 8
