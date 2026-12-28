@@ -474,7 +474,7 @@ fn always(first: &str, say: &str) -> pai_model_standin::Turn {
 }
 
 /// The small questions of the mind: each whole, the words that only it says, and its plain answer.
-const SMALL_QUESTIONS: [(&str, &str, &str); 16] = [
+const SMALL_QUESTIONS: [(&str, &str, &str); 17] = [
     (
         include_str!("../../mind/src/waits_new.md"),
         "Is something open between you now that can't go on until they do their part",
@@ -554,6 +554,11 @@ const SMALL_QUESTIONS: [(&str, &str, &str); 16] = [
         include_str!("../../mind/src/asked_for.md"),
         "you are about to keep something for good, as what somebody asked of you",
         "yes",
+    ),
+    (
+        include_str!("../../mind/src/answers.md"),
+        "Decide whether that is their answer to you",
+        "no",
     ),
 ];
 
