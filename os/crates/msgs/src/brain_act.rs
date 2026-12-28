@@ -273,6 +273,10 @@ pub struct NamedAct {
     /// mind is offered it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reflex: bool,
+    /// Its file says that the lamp stays as the act leaves it, how tall it stands (contract 0.526): a mind that answers
+    /// somebody is offered it as something to call, never as a move that goes with its words.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stays: bool,
 }
 
 /// The name an act's own sound is asked of the voice under (`voice/say`'s `skill`, contract 0.256).

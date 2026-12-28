@@ -13348,7 +13348,8 @@ fn every_setting_fits_an_act() {
     }
 }
 
-/// A person's height is an act of the library, asked of `pai-act` by its name as theirs, and no skill's run.
+/// A person's height is an act of the library, asked of `pai-act` by its name as theirs, and no skill's run. Written as a
+/// mark, which has nobody who asked, it is a call that wasn't made: the model is told so, and calls.
 #[tokio::test]
 async fn a_persons_height_is_an_act_asked_as_theirs() {
     for (words, name) in [
@@ -13357,25 +13358,30 @@ async fn a_persons_height_is_an_act_asked_as_theirs() {
         ("get a bit lower", "crouch"),
         ("sit down", "sit"),
     ] {
-        let (mind, model, _, stage) = acting(
-            vec![
+        let marked = format!("[feel calm] [{name}] Okay, like this.");
+        for marks in [false, true] {
+            let marked: &[&str] = &[&marked];
+            let mut turns = vec![
                 Turn::says(&[]).calling(acts::ACT, json!({"name": name})),
                 Turn::says(&["Okay."]),
-            ],
-            Stage::default(),
-        );
-        hear(&mind, line("l-170", words)).await;
-        let asked = stage.asked();
-        assert_eq!(asked.len(), 1, "{words}");
-        let (_, _, body) = &asked[0];
-        assert_eq!(
-            (&body["action"]["kind"], &body["action"]["what"]),
-            (&json!("act"), &json!(name)),
-            "{words}"
-        );
-        assert_eq!(body["asked_by"], "l-170", "a person asked");
-        let tools = &model.asked()[0].tools;
-        assert!(!tools.iter().any(|n| n == "set_pose"), "{tools:?}");
+            ];
+            if marks {
+                turns.insert(0, Turn::says(marked));
+            }
+            let (mind, model, _, stage) = acting(turns, Stage::default());
+            hear(&mind, line("l-170", words)).await;
+            let asked = stage.asked();
+            assert_eq!(asked.len(), 1, "{words}");
+            let (_, _, body) = &asked[0];
+            assert_eq!(
+                (&body["action"]["kind"], &body["action"]["what"]),
+                (&json!("act"), &json!(name)),
+                "{words}"
+            );
+            assert_eq!(body["asked_by"], "l-170", "a person asked");
+            let tools = &model.asked()[0].tools;
+            assert!(!tools.iter().any(|n| n == "set_pose"), "{tools:?}");
+        }
     }
 }
 
@@ -15928,22 +15934,30 @@ async fn after_a_picture_a_forget_and_an_app_wait_for_the_persons_word() {
     }
 }
 
-/// "What's on your left?": a turn and a picture in one answer. The picture is one taken after the
-/// turn has ended, however soon the model asked for it, and also when the turn failed: then the model
+/// "What's on your left?", "stand up and tell me what you see": a turn or a height, and a picture, in one answer. The
+/// picture is one taken after the turn has ended, however soon the model asked for it, and also when the turn failed: then the model
 /// is told so of the turn. The room's word that the body moves, older than its end, doesn't count.
 #[tokio::test]
 async fn a_picture_asked_with_a_turn_is_taken_once_the_head_is_there() {
     const TURN: Duration = Duration::from_millis(1_700);
-    for (went, told) in [
-        (Went::Did, json!({"ok": true, "state": "done"})),
+    let left = (acts::LOOK, json!({"at": "left"}));
+    let done = json!({"ok": true, "state": "done"});
+    for ((name, args), went, told) in [
+        (left.clone(), Went::Did, done.clone()),
         (
+            (acts::ACT, json!({"name": "stand_tall"})),
+            Went::Did,
+            done.clone(),
+        ),
+        (
+            left,
             Went::Failed,
             json!({"ok": false, "state": "failed", "why": "blocked"}),
         ),
     ] {
         let model = Scripted::new(vec![
             Turn::says(&[])
-                .calling(acts::LOOK, json!({"at": "left"}))
+                .calling(name, args)
                 .calling(see::NAME, json!({})),
             Turn::says(&["A plant."]),
         ]);
@@ -15966,7 +15980,8 @@ async fn a_picture_asked_with_a_turn_is_taken_once_the_head_is_there() {
         let (_, out) = hear(&mind, line("l-left", "what's on your left?")).await;
         assert_eq!(out.concat(), "A plant. ");
         let since_us = senses.2.load(Ordering::SeqCst);
-        assert!(since_us >= began_us + TURN.as_micros() as u64, "{went:?}");
+        let turned_us = began_us + TURN.as_micros() as u64;
+        assert!(since_us >= turned_us, "{name}: {went:?}");
         let asked = model.asked();
         let [.., turn, picture] = asked[1].messages.as_slice() else {
             panic!("two answers")

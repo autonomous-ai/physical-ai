@@ -73,11 +73,27 @@ impl Library {
     }
 }
 
-/// The list as a model is told it, one line an act. None for none.
+/// The list as a model is told it for what it does by its own idea, one line an act. None for none. One the lamp stays
+/// as ([`standing`]) isn't on it: how tall it stands is asked for by somebody, and is then theirs.
 pub fn told(library: &ActLibrary) -> Option<String> {
+    lines(library.acts.iter().filter(|act| !act.stays))
+}
+
+/// The same of the acts the lamp stays as (contract 0.526), which the talk calls for whoever asks.
+pub fn standing(library: &ActLibrary) -> Option<String> {
+    lines(library.acts.iter().filter(|act| act.stays))
+}
+
+fn lines<'a>(acts: impl Iterator<Item = &'a pai_msgs::NamedAct>) -> Option<String> {
     let line = |act: &pai_msgs::NamedAct| format!("{}: {}", act.name, act.line.trim());
-    let lines: Vec<String> = library.acts.iter().map(line).collect();
+    let lines: Vec<String> = acts.map(line).collect();
     (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+/// Whether `call` asks for an act that the lamp stays as.
+pub fn stays(library: &ActLibrary, call: &crate::Call) -> bool {
+    call.name == crate::acts::ACT
+        && (library.acts.iter()).any(|act| act.stays && call.args["name"] == act.name.as_str())
 }
 
 /// The acts there are today, as a library, for the tests that aren't about the list.
@@ -97,10 +113,15 @@ pub(crate) fn todays() -> Arc<ActLibrary> {
         })
         .collect();
     names.sort();
-    let acts: Vec<(&str, &str)> = (names.iter())
+    let there: Vec<(&str, &str)> = (names.iter())
         .map(|name| (name.as_str(), "one of your moves"))
         .collect();
-    of(&acts)
+    let mut library = (*of(&there)).clone();
+    for act in &mut library.acts {
+        let file = std::fs::read_to_string(format!("{acts}/{}.py", act.name)).unwrap();
+        act.stays = file.contains("STAYS = True\n");
+    }
+    Arc::new(library)
 }
 
 #[cfg(test)]
@@ -114,6 +135,7 @@ pub(crate) fn of(acts: &[(&str, &str)]) -> Arc<ActLibrary> {
         voice_only: false,
         says: Vec::new(),
         reflex: false,
+        stays: false,
     });
     let library = ActLibrary {
         acts: acts.collect(),
@@ -125,6 +147,31 @@ pub(crate) fn of(acts: &[(&str, &str)]) -> Arc<ActLibrary> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// How tall it stands is told apart from what it does by its own idea.
+    #[test]
+    fn an_act_it_stays_as_is_for_whoever_asks() {
+        let acts = todays();
+        let named = |told: Option<String>| -> Vec<String> {
+            let told = told.unwrap();
+            let names = told.lines().filter_map(|line| line.split_once(": "));
+            names.map(|(name, _)| name.to_owned()).collect()
+        };
+        assert_eq!(named(standing(&acts)), ["crouch", "sit", "stand_tall"]);
+        let own = named(told(&acts));
+        assert!(own.iter().any(|name| name == "nod") && !own.iter().any(|name| name == "sit"));
+        let call = |name: &str, args| crate::Call {
+            id: String::new(),
+            name: name.into(),
+            args,
+        };
+        let act = |name: &str| call(crate::acts::ACT, serde_json::json!({"name": name}));
+        assert!(stays(&acts, &act("sit")) && !stays(&acts, &act("nod")));
+        assert!(!stays(
+            &acts,
+            &call("look", serde_json::json!({"name": "sit"}))
+        ));
+    }
 
     #[test]
     fn an_act_added_on_the_lamp_is_told_with_no_restart() {

@@ -191,14 +191,15 @@ pub fn goes_on(name: &str) -> bool {
     matches!(name, ACT | LOOK | "run_skill" | crate::search::NAME)
 }
 
-/// Whether a call turns the head to stay where it goes, so that a picture asked after it is of there.
-pub fn turns_the_head(name: &str) -> bool {
-    name == LOOK
+/// Whether a call takes the head where it stays, so that a picture asked after it is of there: a look, and how tall the
+/// lamp stands.
+pub fn turns_the_head(acts: &ActLibrary, call: &Call) -> bool {
+    call.name == LOOK || crate::library::stays(acts, call)
 }
 
 /// Whether a call changes what a picture asked after it shows: where the head looks, or the light it looks by.
-pub fn changes_the_view(name: &str) -> bool {
-    turns_the_head(name) || name == LIGHT
+pub fn changes_the_view(acts: &ActLibrary, call: &Call) -> bool {
+    turns_the_head(acts, call) || call.name == LIGHT
 }
 
 /// Whether the words the person already heard are the whole answer to a round's acts: each did
@@ -1044,14 +1045,22 @@ fn or_for_an_occasion(mut reminder: Value) -> Value {
 /// none known, `run_skill`), then the settings on offer.
 pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
     let names: Vec<&str> = acts.acts.iter().map(|act| act.name.as_str()).collect();
+    let stand = crate::library::standing(acts).map(|acts| {
+        format!(
+            "\nHow tall you stand is one too, for when someone asks. The moment's line on your body says how far up you \
+             stand now: 100% is your full height, and \"back to normal\" at 100% means what was changed last, such as the \
+             light. These are its names:\n{acts}"
+        )
+    });
+    let act = format!(
+        "Do one of your acts, by its name in the list of them. When someone asks you for one, do the one they name or \
+         the nearest to it. On your own, do one when it fits what was said: a nod for yes, a headshake for no.{}",
+        stand.unwrap_or_default()
+    );
     let mut tools = vec![
         function(
             ACT,
-            "Do one of your acts, by its name in the list of them. When someone asks you for one, \
-             do the one they name or the nearest to it. How tall you stand is one too, and the \
-             moment's line on your body says how far up you stand now: 100% is your full height, and \
-             \"back to normal\" at 100% means what was changed last, such as the light. On your own, do one when it fits what was \
-             said: a nod for yes, a headshake for no.",
+            &act,
             json!({"type": "object", "properties": {"name": {"type": "string", "enum": names}},
                    "required": ["name"]}),
         ),

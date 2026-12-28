@@ -2703,7 +2703,9 @@ impl Mind {
                     // A skill's own function by its name there, "run_skill".
                     Some(calls) => (calls.into_iter())
                         .filter(|call| {
-                            undone::may_follow(&acts::as_run(call.clone(), &skills).name)
+                            let call = acts::as_run(call.clone(), &skills);
+                            undone::may_follow(&call.name)
+                                || library::stays(answer.marks.acts(), &call)
                         })
                         .collect(),
                     None => return ended::WHOLE,
@@ -2829,7 +2831,9 @@ impl Mind {
             }
             // As the model asked them: so the next lines are told of them ([`Mind::deeds`]).
             let lasting = (calls.iter().zip(asked.iter().zip(&results)).enumerate())
-                .filter(|(_, (call, _))| undone::lasts(&call.name))
+                .filter(|(_, (call, _))| {
+                    undone::lasts(&call.name) || library::stays(answer.marks.acts(), call)
+                })
                 .map(|(at, (call, (asked, result)))| {
                     let mut kept = acts::kept_for_later(result.clone());
                     if call.name == tasks::START_TASK && result["state"].is_string() {
@@ -3566,12 +3570,12 @@ impl Mind {
                 let (mut before, rest): (Vec<_>, _) = std::mem::take(&mut awaited)
                     .into_iter()
                     .partition(|act: &(usize, String, Duration)| {
-                        acts::changes_the_view(&calls[act.0].name)
+                        acts::changes_the_view(answer.marks.acts(), &calls[act.0])
                     });
                 awaited = rest;
                 if !before.is_empty() {
                     let turns = |act: &&mut (usize, String, Duration)| {
-                        acts::turns_the_head(&calls[act.0].name)
+                        acts::turns_the_head(answer.marks.acts(), &calls[act.0])
                     };
                     let turned = before.iter_mut().filter(turns).map(|turn| {
                         turn.2 = see::ARRIVED;
@@ -3995,7 +3999,8 @@ impl Mind {
         if answer.stopped.is_some() {
             return results;
         }
-        let changed = (awaited.iter()).any(|act| acts::changes_the_view(&calls[act.0].name));
+        let changed =
+            (awaited.iter()).any(|act| acts::changes_the_view(answer.marks.acts(), &calls[act.0]));
         self.came_to(awaited, &mut results).await;
         if changed {
             answer.view_us = clock::now_us();

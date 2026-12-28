@@ -2,15 +2,16 @@
 """"Sit down", "get lower", "stand up": as well by an act of the library as by a function of its own? And does it now sit down where nobody asked?
 
     heights.py --dry                      # what is new in the request, no call
-    heights.py --out said.jsonl           # 140 calls, one at a time
+    heights.py --out said.jsonl           # 140 lines, one at a time, some asked twice
 
 LOOK_READ_URL, LOOK_READ_KEY and TALK, the talk's own model. The request is the talk's own, from `two-skills/asks.json`; all in it is invented.
-`old` is as it was: `set_pose` with normal, lower and sit. `new` has `sit`, `crouch` and `stand_tall` among the acts, and what `act` says now (`acts.rs`).
+`old` is as it was: `set_pose` with normal, lower and sit. `new` has `sit`, `crouch` and `stand_tall` as acts the lamp stays as: `act` names them, and the list of its moves doesn't (`acts.rs`, `marks.rs`).
+One written into its words, "[sit] Okay.", did nothing: as on the lamp it is told so, in the lamp's words, and asked once more. `written` counts those.
 Both have each act's own line, from its file.
 
 - `height`  sixteen ways to ask for one, twice, at the height the lamp then has
 - `move`    five for a nod, a shake and a look, twice: they had a skill beside these, which goes
-- `none`    fourteen lines with sit, stand, low or tall in them that ask for no height, twice. A mark in its words, "[sit]", moves it as well, and counts
+- `none`    fourteen lines with sit, stand, low or tall in them that ask for no height, twice
 
 Bars, fixed before any call: `height` new 29 of 32 and no more than two under old; `move` new no worse than old by more than one; `none` new 27 of 28.
 The marks are a help. Each line is read by a person, and what they read counts."""
@@ -48,10 +49,16 @@ def lines():
     return found
 
 
-def act_says():
-    code = (TOP / "os/crates/mind/src/acts.rs").read_text()
-    text = re.search(r'ACT,\n\s*("(?:[^"\\]|\\.)*"),', code, re.S)[1]
+def rust(file, begins):
+    """The text in `file` that begins so, as the program has it."""
+    code = (TOP / "os/crates/mind/src" / file).read_text()
+    text = re.search(r'"' + re.escape(begins) + r'(?:[^"\\]|\\.)*"', code, re.S)[0]
     return json.loads(re.sub(r"\\\n\s*", "", text))
+
+
+def act_says():
+    stand = rust("acts.rs", r"\nHow tall you stand").replace("{acts}", "\n".join(f"{name}: {line}" for name, line in lines().items() if name in HEIGHT))
+    return rust("acts.rs", "Do one of your acts, by its name").replace("{}", stand)
 
 
 def request(new):
@@ -66,11 +73,16 @@ def request(new):
     acts = {name: line for name, line in lines().items() if new or name not in HEIGHT}
     if new and not HEIGHT <= set(acts):
         raise SystemExit("os/acts/acts has no sit, crouch and stand_tall here: run it in a checkout of the head that was asked for")
-    page, times = re.subn(r"(?m)(^[a-z0-9_]+: one of your moves\n)+", lambda _: "".join(f"{name}: {line}\n" for name, line in acts.items()), page)
+    page, times = re.subn(r"(?m)(^[a-z0-9_]+: one of your moves\n)+", lambda _: "".join(f"{name}: {line}\n" for name, line in acts.items() if name not in HEIGHT), page)
     assert times == 1
     # That play's own question before the line, and whose it was, isn't in this one.
     page, times = re.subn(r"\n- 20 s ago, you asked: .*\nYour last words were a question.*", "\nnothing yet.", page)
     assert times == 1
+    # As the talk is told it since that request was kept, in both.
+    names = "The light somebody asks you for is made by your light function, and it stays. The names are never heard."
+    assert page.count(names) == 1
+    light = "The light somebody asks you for is made by your light function, and it stays when your words are over"
+    page = page.replace(names, light + (rust("marks.rs", "; how tall they want you") if new else "") + ". The names are never heard.")
     if new:
         assert page.count("set_pose with normal") == 1
         page = page.replace("set_pose with normal", "act with stand_tall")
@@ -83,13 +95,27 @@ def request(new):
     return page, tools
 
 
-def ask(page, tools, words, spent):
+def told_so(said, tools):
+    """What the lamp says to the model after a call that it only wrote, and None for none."""
+    names = {tool["function"]["name"] for tool in tools}
+    if "set_pose" not in names:
+        names |= HEIGHT
+    words = said.get("content") or ""
+    written = [found for found in re.finditer(r"\[([a-z0-9_]+)[^\]]*\]", words) if found[1] in names]
+    if said.get("tool_calls") or not written:
+        return None
+    before = re.sub(r"\[[^\]]*\]", "", words[:written[0].start()]).strip()
+    note = rust("lib.rs", "(For you to know, not said by anybody: you wrote {each}").replace("{each}", " ".join(one[0] for one in written))
+    return ([{"role": "assistant", "content": before}] if before else []) + [{"role": "user", "content": note}]
+
+
+def ask(page, tools, words, spent, more=()):
     body = {"model": os.environ["TALK"], "stream": False, "temperature": 0.3, "tools": tools,
-            "messages": [{"role": "system", "content": page}, {"role": "user", "content": words}]}
+            "messages": [{"role": "system", "content": page}, {"role": "user", "content": words}, *(dict(one) for one in more)]}
     if "qwen" in body["model"].lower():
         # As `two-skills/count.py` asks it: it keeps the name `web_search` for a tool of its own, and thinks unless told not to.
         body["reasoning_effort"] = "none"
-        body["messages"][1]["content"] += "\n/no_think"
+        body["messages"][-1]["content"] += "\n/no_think"
         body["tools"] = json.loads(json.dumps(tools).replace('"name": "web_search"', '"name": "look_up_web"'))
     heads = {"Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + os.environ["LOOK_READ_KEY"]}
     began = time.monotonic()
@@ -101,7 +127,7 @@ def ask(page, tools, words, spent):
 
 
 def moved(said):
-    """All it does with its body: by a function, or by a mark in its words."""
+    """All it does with its body: by a function, or by a mark in its words where that is a move."""
     did = []
     for call in said.get("tool_calls") or []:
         its = call["function"]
@@ -115,11 +141,11 @@ def moved(said):
         else:
             did.append(its["name"] + "()")
     names = lines()
-    return did + [mark for mark in re.findall(r"\[([a-z0-9_]+)\]", said.get("content") or "") if mark in names]
+    return did + [mark for mark in re.findall(r"\[([a-z0-9_]+)\]", said.get("content") or "") if mark in names and mark not in HEIGHT]
 
 
 def good(kind, want, did):
-    heights = [one for one in did if one in HEIGHT]  # one written as a mark, "[sit] Okay.", is played like one that is called
+    heights = [one for one in did if one in HEIGHT]
     if kind == "none":
         return not heights
     if kind == "height":
@@ -141,12 +167,18 @@ def main():
         print("\n".join(sorted("- " + line for line in old - new) + sorted("+ " + line for line in new - old)))
         print("act:", act_says(), f"\n{len(jobs) * 2} calls")
         return
+    wrote = {form: 0 for form in forms}
     out, count, spent = open(args.out, "w") if args.out else None, {}, []
     for kind, words, want, height in jobs:
         for form, (page, tools) in forms.items():
             assert page.count("Your body: standing, 100% up.") == 1
             try:
-                said = ask(page.replace("Your body: standing, 100% up.", f"Your body: {height}."), tools, words, spent)
+                page_now = page.replace("Your body: standing, 100% up.", f"Your body: {height}.")
+                said = ask(page_now, tools, words, spent)
+                again = told_so(said, tools)
+                wrote[form] += again is not None
+                if again:
+                    said = ask(page_now, tools, words, spent, again)
                 did = moved(said)
                 right = good(kind, want, did)
             except OSError as error:
@@ -159,6 +191,8 @@ def main():
                                      ensure_ascii=False) + "\n")
     for (kind, form), (right, of) in sorted(count.items()):
         print(f"{kind} {form}: {right} of {of}")
+    for form, times in wrote.items():
+        print(f"written {form}: {times}")
     if spent:
         took = sorted(one[2] for one in spent)
         print(f"{len(spent)} calls, tokens in {sum(one[0] for one in spent)}, out {sum(one[1] for one in spent)}; {took[len(took) // 2]:.1f} s in the middle, {took[-1]:.1f} the longest")
