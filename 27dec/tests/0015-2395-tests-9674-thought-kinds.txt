@@ -1,0 +1,6 @@
+| kind | cases | right | no thought at all | only "nothing" | one it had before | first thought after, s | wished something | the bar |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| right after a talk | 74 | 8 | 1 | 0 | 65 | 1 | 70 | missed |
+| somebody comes or goes | 93 | 21 | 0 | 0 | 72 | 1 | 84 | missed |
+| a sound | 13 | 6 | 0 | 0 | 7 | 1 | 10 | missed |
+| at night | 0 | 0 | 0 | 0 | 0 |  | 0 | not shown, fewer than 10 |
