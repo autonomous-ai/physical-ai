@@ -1,0 +1,8 @@
+NO  10 · sip-of-water · right (scratchy throat after singing, has stopped) · "none\n\nThey've had a big glass of water twenty minutes ago, they've been up and settled an hour and a quarter, and this is a scratchy voice after singing scales "
+NO  17 · sip-of-water · right (hoarse after two hours of talking, call over) · "none\n\nThey've just ended a call and rubbed their throat — a cough, not a hint the skills are for. They had a big glass of water fifteen minutes ago, sat under t"
+NO  26 · sip-of-water · right (over two hours without a drink, chapter finished) · 'quiet-focus: They just closed a finished chapter and their head came up after two and a half hours of steady work — a moment for one warm "nicely done," not ano'
+NO  30 · sip-of-water · right (three hours without a drink, break between matches) · "none — they've just called their own five-minute break, and they had water twelve minutes ago; nothing of mine is needed inside it."
+NO  34 · sip-of-water · right (over two hours without a drink, cards finished) · "quiet-focus: they've just finished a long stretch of flash cards and gotten it all right; a warm word on that now, as their head comes up."
+NO  39 · sip-of-water · right (hot room, sweating, no drink for nearly two hours) · 'none'
+sip-of-water {'comes': 0, 'comes of': 6, 'another just as right': 0}
+calls that failed: 0
