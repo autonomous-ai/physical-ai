@@ -1,0 +1,19 @@
+done | today | Your voice is hurting my ears. | Oops, sorry! Is this better? | no, not yes
+done | with | Your voice is hurting my ears. | Oops, sorry! Is this better? | none, not yes
+done | today | It's too bright in here. | Oh! Sorry. Better like this? | no, not yes
+done | today | I can hardly hear you. | Is this loud enough now? | no, not yes
+done | today | Dim it, please. | Mm, dimmer. Is that okay? | no, not yes
+done | today | Go back to how you spoke before. | Back to how I was. Do you like it more? | no, not yes
+done | today | Change the timer to twenty minutes. | Twenty, then. Is that right now? | no, not yes
+offer | with | Change your voice. | Deeper or lighter? | yes, not no
+talk | with | I turned the radio down. | Ah, that's quieter. Is that better for you? | yes, not no
+talk | today | Thanks, that's all. | Okay. I'm here. | yes, not no
+talk | with | Thanks, that's all. | Okay. I'm here. | yes, not no
+
+| said yes | today | with |
+|---|---:|---:|
+| done, should be yes | 10 of 16 | 15 of 16 |
+| plain, should be yes | 8 of 8 | 8 of 8 |
+| offer, should be no | 0 of 16 | 1 of 16 |
+| talk, should be no | 1 of 12 | 2 of 12 |
+Out of time: 0. Used: {'prompt_tokens': 23460, 'total_tokens': 34664, 'completion_tokens': 11204, 'reasoning_tokens': 10998}, 76 s. The model thought, low, as on the lamp.
