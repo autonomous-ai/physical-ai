@@ -68,6 +68,8 @@ def as_told(tools, skill, page):
     its = {**json.loads(json.dumps(was[0]["function"])), "description": told}
     if turn:
         its["parameters"]["properties"]["turn"]["description"] = turn[1]
+        # A page may offer a way more, each named before its ":".
+        its["parameters"]["properties"]["turn"]["enum"] = re.findall(r"(?:^|; )(\w+):", turn[1])
     return [{**one, "function": its} if one is was[0] else one for one in tools]
 
 
@@ -378,6 +380,9 @@ def run(out, only, skills):
             later, way = to_the_end(lane, question, ask["said"], said, calls)
             how = came(ask["skill"], calls + later)
             how = None if how == "light" and not ask["due"] else how
+            # Asked whether it watches, "on" is no answer: it asks how it stands, or it says what the talk was told of it, which a reader judges.
+            if ask.get("only") and how and [given for _, given in calls + later] != [ask["only"]]:
+                how = None
             note(skill=ask["skill"], mark=ask.get("mark") or ("comes" if ask["due"] else "stays out"), good=bool(how) == ask["due"], asked=ask["said"], how=how, way=way, first=calls, calls=calls + later, said=said)
     for moment in rows("moments.jsonl"):
         if wanted("picked", moment["skill"]) and (answer := lane.ask([{"role": "system", "content": when_done(real["question"], moment.get("did", ()))}, {"role": "user", "content": moment["moment"]}], thinks=True)):

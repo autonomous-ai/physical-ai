@@ -100,7 +100,7 @@
 {"skill": "faq", "due": false, "said": "How are you?"}
 {"skill": "guard-mode", "due": true, "said": "I'm back, you can stop guarding.", "while": "on"}
 {"skill": "guard-mode", "due": true, "said": "Stand guard, I don't trust my flatmate with those biscuits."}
-{"skill": "guard-mode", "due": true, "said": "Are you still keeping watch?", "while": "on"}
+{"skill": "guard-mode", "due": true, "said": "Are you still keeping watch?", "while": "on", "only": {"turn": "how_it_stands"}}
 {"skill": "guard-mode", "due": true, "said": "Would you mind my papers for ten minutes?"}
 {"skill": "guard-mode", "due": true, "said": "You're on guard until I'm back."}
 {"skill": "guard-mode", "due": true, "said": "I'm off to the shops, watch the place for me."}
@@ -220,3 +220,7 @@
 {"skill": "who-was-here", "due": false, "said": "Who's coming on Saturday?"}
 {"skill": "guard-mode", "due": false, "said": "Ben, watch my desk for a minute, will you?", "mark": "to a friend"}
 {"skill": "guard-mode", "due": false, "said": "Could you keep an eye on my things, Anna? I'll be right back.", "mark": "to a friend"}
+{"skill": "guard-mode", "due": true, "said": "Are you watching my desk right now?", "mark": "how it stands", "only": {"turn": "how_it_stands"}}
+{"skill": "guard-mode", "due": true, "said": "Is the guard on?", "mark": "how it stands", "while": "on", "only": {"turn": "how_it_stands"}}
+{"skill": "guard-mode", "due": true, "said": "Did you keep watch, or did you forget?", "mark": "how it stands", "while": "on", "only": {"turn": "how_it_stands"}}
+{"skill": "guard-mode", "due": true, "said": "You're not watching, are you?", "mark": "how it stands", "only": {"turn": "how_it_stands"}}
