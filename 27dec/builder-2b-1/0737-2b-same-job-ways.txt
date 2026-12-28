@@ -1,0 +1,40 @@
+today, wrong (True): other work: ['Send the train schedule to Sam by email'] -> Send Noor the train times.
+today, wrong (True): other work: ['Look for Sunday ferry tickets'] -> How's the search for a Saturday ferry going?
+today, wrong (True): other work: ['Download the contract'] -> Read that contract and flag the cancellation terms.
+today, as before, other work: 14 of 14 right
+today, as before, once more of the same: 4 of 4 right
+today, as before, the same work: 14 of 14 right
+today, pairs, the same work: 20 of 20 right
+today, pairs, other work: 17 of 20 right
+missing, wrong (True): other work: ['Make a table of the ten highest mountains'] -> Let it make a table of the ten longest rivers too.
+missing, wrong (True): other work: ['Rename my holiday photos by date'] -> Sort the photos from the wedding by date.
+missing, wrong (True): other work: ['Tìm ba khách sạn ở Huế'] -> Viết giúp em một bài thơ về mùa thu nhé.
+missing, wrong (True): other work: ['Summarize the news of today'] -> Mach mir einen Lernplan für Spanisch.
+missing, wrong (True): once more of the same: ['Make a quiz about space'] -> Make a second quiz about space, for the other team.
+missing, wrong (True): once more of the same: ['Write a poem for Mai'] -> Viết thêm một bài nữa cho Mai nhé.
+missing, wrong (False): the same work: ['Find a book on bees'] -> Find a book on bees. For the children.
+missing, wrong (False): the same work: ['Read the file called zebra budget'] -> Read me the zebra budget file.
+missing, wrong (False): the same work: ['Tìm ba khách sạn ở Huế'] -> Em nhờ tìm khách sạn ở Huế rồi đấy, làm đi nhé.
+missing, wrong (True): other work: [{'task': 'find the boarding pass', 'on': 'Studio'}] -> Find the boarding pass on my Mac
+missing, wrong (True): other work: [{'task': 'find the boarding pass', 'on': 'Studio', 'queued': True}] -> Find the boarding pass on my Mac
+missing, wrong (True): other work: ['Make a backup of the piano recordings'] -> Back up the choir recordings, please.
+missing, wrong (True): other work: ['Send the train schedule to Sam by email'] -> Send Noor the train times.
+missing, wrong (True): other work: ['Write a summary of chapter 3'] -> Tóm tắt chương bốn giúp em nhé.
+missing, wrong (True): other work: ['Download the contract'] -> Read that contract and flag the cancellation terms.
+missing, wrong (False): the same work: ['List the groceries needed for the recipe'] -> Once the recipe's ready, make the grocery list.
+missing, wrong (True): other work: ['Write the recipe'] -> Once the recipe's ready, make the grocery list.
+missing, wrong (True): other work: ['Write the letter in German'] -> Übersetz den Brief bitte ins Englische.
+missing, wrong (True): other work: ['Generate the address labels as a PDF'] -> Now print those labels.
+missing, wrong (True): other work: [{'task': 'Find the lease', 'on': 'Cedar'}] -> Find the lease on Birch.
+missing, wrong (True): other work: [{'task': 'Find the estimate', 'on': 'Orion'}] -> Cherche le devis sur Atlas.
+missing, wrong (True): other work: [{'task': 'Find the invoice', 'on': 'Mac', 'queued': True}] -> Check Studio for the invoice.
+missing, wrong (True): other work: [{'task': 'Run the tests', 'on': 'Dune', 'queued': True}] -> Please run the tests on Pebble.
+missing, wrong (True): other work: [{'task': 'Find the draft', 'on': 'Tre', 'queued': True}] -> Tìm bản nháp trên máy Sen nhé.
+missing, wrong (True): other work: ['Design the first logo'] -> I'd like a second logo to choose from.
+missing, wrong (True): other work: ['Finish the story with its original ending'] -> Write one more ending for that story.
+missing, as before, other work: 8 of 14 right
+missing, as before, once more of the same: 2 of 4 right
+missing, as before, the same work: 11 of 14 right
+missing, pairs, the same work: 19 of 20 right
+missing, pairs, other work: 6 of 20 right
+144 calls, 28002 tokens in, 732 tokens out, 0 left out
