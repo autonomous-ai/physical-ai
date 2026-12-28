@@ -1983,6 +1983,10 @@ pub struct Stream {
     fitting: Option<Asking>,
     /// Who of those in view has come to the lamp ([`Self::sees_who_came`]): the name of their visit, and each id their face has had.
     came: Vec<String>,
+    /// Each of their visits in this stay, and who they are once that is known. They are in it also while no picture shows them: somebody
+    /// was gone and back within three seconds again and again in an afternoon in an office, and each time was asked anew. That they
+    /// have left is an event of its own.
+    stay: std::collections::BTreeMap<String, Option<String>>,
     /// What a face did that hasn't, when it came in and as it was told: it is told, and is no news to the skill question.
     across: Vec<(u64, String)>,
     /// The facts it was last asked with, and how many times it was asked.
@@ -2231,6 +2235,7 @@ impl Stream {
             asked_skill: std::collections::HashMap::new(),
             fitting: None,
             came: Vec::new(),
+            stay: std::collections::BTreeMap::new(),
             across: Vec::new(),
             fitted: (None, 0),
             had: (None, Vec::new()),
@@ -3946,12 +3951,6 @@ impl Stream {
             .is_some_and(|light| light.light.on && light.whose != pai_msgs::LightOwner::Skill);
         let nobody = view.now.unseen.is_some();
         let now_us = if nobody && !burns { 0 } else { minute };
-        // By their visit, which stays the same as a face is lost and found under another number.
-        let mut people: Vec<_> = (view.world["people"].as_array().into_iter().flatten())
-            .filter(|one| self.has_come(visit_of(one)))
-            .map(|one| (visit_of(one), one["person"].as_str()))
-            .collect();
-        people.sort_unstable();
         let desk = view.now.desk.map(|mut desk| {
             desk.posture = None;
             if let Some(work) = desk.seen_more.as_mut().and_then(|more| more.work.as_mut()) {
@@ -3994,7 +3993,8 @@ impl Stream {
             ..view.now.clone()
         };
         format!(
-            "{people:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
+            "{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
+            self.stay,
             self.met.1,
             self.looked_up,
             nobody.then_some(now_us),
@@ -4121,11 +4121,16 @@ impl Stream {
         // The stay is over: whoever comes now has to come anew.
         if view.world["here"]["someone"] == false {
             self.came.clear();
+            self.stay.clear();
         }
         for one in view.world["people"].as_array().into_iter().flatten() {
             let visit = visit_of(one);
             if one["near"] == false && !one["person"].is_string() && !self.has_come(visit) {
                 continue;
+            }
+            let who = self.stay.entry(visit.to_owned()).or_default();
+            if let Some(person) = one["person"].as_str() {
+                *who = Some(person.to_owned());
             }
             let ids = one["ids"].as_array().into_iter().flatten();
             let names = [visit, one["track"].as_str().unwrap_or_default()];

@@ -5313,6 +5313,13 @@ async fn a_face_across_the_room_never_asks_whether_a_skill_fits() {
         asks(86, at(true, vec![again(false)]), Fresh::default()).await,
         2
     );
+    // For a moment no picture shows them, again and again: it is one stay.
+    for at_s in [86, 87] {
+        let gone = at(true, vec![]);
+        assert_eq!(asks(at_s, gone, Fresh::default()).await, 2);
+        let back = at(true, vec![again(true)]);
+        assert_eq!(asks(at_s, back, Fresh::default()).await, 2);
+    }
     // Somebody passes behind them. What they do themselves is news.
     assert_eq!(
         asks(
@@ -5327,11 +5334,27 @@ async fn a_face_across_the_room_never_asks_whether_a_skill_fits() {
         asks(90, at(true, vec![again(false)]), did("facing", "f")).await,
         3
     );
+    // Somebody else comes to it while they are out of the picture, and is known a moment later: each is news once.
+    let second = |person: Option<&str>| {
+        let mut one = face("h", &["h"], "visit-h", true);
+        one["person"] = json!(person);
+        at(true, vec![one])
+    };
+    let known = Some("p-0123456789abcdef");
+    for (at_s, view, asked) in [
+        (92, second(None), 4),
+        (93, second(known), 5),
+        (94, second(None), 5),
+        (95, at(true, vec![again(true)]), 5),
+        (96, second(known), 5),
+    ] {
+        assert_eq!(asks(at_s, view, Fresh::default()).await, asked, "{at_s}");
+    }
     // They have gone, and pass by later.
-    assert_eq!(asks(200, at(false, vec![]), Fresh::default()).await, 4);
+    assert_eq!(asks(200, at(false, vec![]), Fresh::default()).await, 6);
     assert_eq!(
         asks(210, at(false, vec![again(false)]), did("face_came", "f")).await,
-        4
+        6
     );
     // All of it is told.
     let line = judged(220 * S, "I'm thirsty.");
