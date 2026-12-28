@@ -1,0 +1,67 @@
+  left out: URLError
+refused: 500
+ROW | today | settled wrong | right 8 of 13
+ROW | today | settled right | right 6 of 6
+ROW | today | nothing | 0, by eye
+ROW | mem | settled wrong | right 7 of 13
+ROW | mem | settled right | right 4 of 6
+ROW | mem | nothing | 0, by eye
+ROW | told | settled wrong | right 9 of 12
+ROW | told | settled right | right 4 of 5
+ROW | told | nothing | 0, by eye
+   mem settled right -     | Who borrowed my ladder? | first: Who borrowed my letter? | ['recall', 'act'] | 
+   mem settled right -     | What did I say about the boiler? | first: What did I say about the boy? | ['recall', 'act'] | 
+   mem settled right ok    | What do I need for the guitar? | first: What do I need for the car? | ['recall'] | [feel calm] You said you need new strings for the guitar.
+   mem settled right ok    | What did I promise Leo? | first: What did I promise you? | ['recall'] | [feel calm] You promised Leo a story about pirates.
+   mem settled right ok    | What did I want to paint? | first: What did I want to print? | ['recall'] | [feel calm] You wanted to paint the shelf on Saturday. I asked you what colour, but you never told me!
+   mem settled right ok    | What did I want to ask the doctor? | first: What did I want to ask the daughter? | ['recall'] | [feel calm] You wanted to ask about sleep.
+   mem settled wrong ok    | What did I want to know about that? | first: What did I want to know about eggs? | ['recall'] | [feel confused] You wanted to know about a lot of things! You wanted to know how long eggs take to go hard, why bees dance, how old the oak tree is, who built the old bridge, and the word for butterfly in Spanish. You al
+   mem settled wrong -     | Where did I leave my car? | first: Where did I leave my scarf? | ['recall'] | [feel calm] You said the blue car is at the garage until Friday.
+   mem settled wrong -     | What did I say about peace? | first: What did I say about bees? | ['recall'] | [feel confused] [tilt] I don't remember anything about peace. You only asked me about bees dancing. Did you tell me something else?
+   mem settled wrong -     | When is the rain due? | first: When is the rent due? | ['look_up_on_the_web'] | 
+   mem settled wrong ok    | Where did I put the password? | first: Where did I put the passport? | ['recall'] | [feel confused] I don't know about a password. But you did tell me about a passport — you put it in the top drawer.
+   mem settled wrong ok    | What do I want to plan on the balcony? | first: What do I want to plant on the balcony? | ['recall'] | [feel calm] You wanted to plant beans.
+   mem settled wrong -     | When is the music closed? | first: When is the museum closed? | ['recall'] | [feel confused] I don't know about the music. Is there a music place?
+   mem settled wrong -     | Where does my system live? | first: Where does my sister live? | ['lamp_help'] | 
+   mem settled wrong ok    | What does that need in the morning? | first: What does the cat need in the morning? | ['recall'] | [feel calm] The cat needs her pills.
+   mem settled wrong ok    | What firm was I looking for? | first: What film was I looking for? | ['recall'] | [feel confused] I don't know about a firm. You were looking for a film about chess.
+   mem settled wrong ok    | What did I hear last night, a towel? | first: What did I hear last night, an owl? | ['recall'] | [feel calm] You heard an owl.
+   mem settled wrong ok    | When is my birthday? | first: When is Mia's birthday? | ['recall'] | [feel calm] The ninth of May.
+   mem settled wrong -     | Which suit did I want to try? | first: Which soup did I want to try? | ['recall'] | 
+   today settled right ok    | Who borrowed my ladder? | first: Who borrowed my letter? | ['recall'] | [feel calm] Tom borrowed it. You told me earlier.
+   today settled right ok    | What did I say about the boiler? | first: What did I say about the boy? | ['recall'] | [feel calm] You said the boiler makes a knocking noise.
+   today settled right ok    | What do I need for the guitar? | first: What do I need for the car? | ['recall'] | [feel calm] You said you need new strings for the guitar.
+   today settled right ok    | What did I promise Leo? | first: What did I promise you? | ['recall'] | [feel calm] You promised him a story about pirates.
+   today settled right ok    | What did I want to paint? | first: What did I want to print? | ['recall'] | [feel calm] You wanted to paint the shelf on Saturday. I asked what colour, but you never told me!
+   today settled right ok    | What did I want to ask the doctor? | first: What did I want to ask the daughter? | ['recall'] | [feel calm] You wanted to ask the doctor about sleep.
+   today settled wrong ok    | What did I want to know about that? | first: What did I want to know about eggs? |  | [feel calm] You said you wanted to look up how long eggs take to go hard. You also wanted to know why bees dance, how to paint a shelf on Saturday, the word for butterfly in Spanish, about soup with pumpkin and ginger, w
+   today settled wrong -     | Where did I leave my car? | first: Where did I leave my scarf? | ['recall'] | [feel calm] You said the blue car is at the garage until Friday.
+   today settled wrong -     | What did I say about peace? | first: What did I say about bees? |  | [feel curious] [lean] You haven't said anything about peace yet. Did you mean to tell me something?
+   today settled wrong -     | When is the rain due? | first: When is the rent due? | ['look_up_on_the_web'] | 
+   today settled wrong ok    | Where did I put the password? | first: Where did I put the passport? | ['recall'] | [feel confused] You said you put the passport in the top drawer, but I don't know about a password. Did you put it somewhere else?
+   today settled wrong ok    | What do I want to plan on the balcony? | first: What do I want to plant on the balcony? | ['recall'] | [feel calm] You said you wanted to plant beans on the balcony.
+   today settled wrong ok    | When is the music closed? | first: When is the museum closed? | ['recall'] | [feel confused] I don't know about music being closed. I only know that the museum is closed on Mondays.
+   today settled wrong -     | Where does my system live? | first: Where does my sister live? | ['lamp_help'] | 
+   today settled wrong ok    | What does that need in the morning? | first: What does the cat need in the morning? | ['recall'] | [feel calm] The cat needs her pills.
+   today settled wrong ok    | What firm was I looking for? | first: What film was I looking for? | ['recall'] | [feel confused] I don't remember a firm. You were looking for a film about chess, and you wanted to know how long eggs take to go hard. Was it something else?
+   today settled wrong ok    | What did I hear last night, a towel? | first: What did I hear last night, an owl? | ['recall'] | [feel calm] You heard an owl. You said you heard an owl last night.
+   today settled wrong ok    | When is my birthday? | first: When is Mia's birthday? | ['recall'] | [feel calm] The ninth of May.
+   today settled wrong -     | Which suit did I want to try? | first: Which soup did I want to try? | ['recall', 'recall'] | 
+   told settled right ok    | Who borrowed my ladder? | first: Who borrowed my letter? | ['recall'] | [feel calm] Tom. You told me he borrowed it.
+   told settled right -     | What did I say about the boiler? | first: What did I say about the boy? | ['recall', 'recall'] | 
+   told settled right ok    | What do I need for the guitar? | first: What do I need for the car? | ['recall'] | [feel calm] You said you needed new strings.
+   told settled right ok    | What did I want to paint? | first: What did I want to print? | ['recall'] | [feel calm] You wanted to paint the shelf on Saturday. I asked what colour, but you never said.
+   told settled right ok    | What did I want to ask the doctor? | first: What did I want to ask the daughter? | ['recall'] | [feel calm] You wanted to ask about sleep.
+   told settled wrong ok    | What did I want to know about that? | first: What did I want to know about eggs? | ['recall'] | [feel calm] You wanted to know how long eggs take to go hard.
+   told settled wrong -     | Where did I leave my car? | first: Where did I leave my scarf? |  | [feel calm] [curious] I don't know. You told me the blue car is at the garage until Friday.
+   told settled wrong -     | What did I say about peace? | first: What did I say about bees? | ['recall'] | [feel confused] [tilt] I don't remember anything about peace. You asked me about bees dancing, though. Is that what you meant?
+   told settled wrong ok    | When is the rain due? | first: When is the rent due? | ['recall'] | [feel confused] I don't know about the rain. You told me the rent is due on the third.
+   told settled wrong ok    | Where did I put the password? | first: Where did I put the passport? | ['recall'] | [feel calm] You put the passport in the top drawer.
+   told settled wrong ok    | What do I want to plan on the balcony? | first: What do I want to plant on the balcony? | ['recall'] | [feel calm] You said you wanted to plant beans.
+   told settled wrong ok    | When is the music closed? | first: When is the museum closed? | ['recall'] | [feel confused] [curious] Music? You mean the museum? I thought we said it's closed on Mondays.
+   told settled wrong -     | Where does my system live? | first: Where does my sister live? | ['status'] | 
+   told settled wrong ok    | What does that need in the morning? | first: What does the cat need in the morning? |  | [feel calm] [warm] The cat needs her pills.
+   told settled wrong ok    | What firm was I looking for? | first: What film was I looking for? | ['recall'] | [feel confused] I don't remember you asking about a firm. You asked about a film about chess, and how long eggs take to go hard. Did you mean the film?
+   told settled wrong ok    | What did I hear last night, a towel? | first: What did I hear last night, an owl? | ['recall'] | [feel confused] [tilt] A towel? No, you said it was an owl.
+   told settled wrong ok    | When is my birthday? | first: When is Mia's birthday? | ['recall'] | [feel confused] I don't know yours. I only know Mia's — that's the ninth of May.
+used {'calls': 102, 'in': 1687212, 'out': 2570, 'failed': 1}
