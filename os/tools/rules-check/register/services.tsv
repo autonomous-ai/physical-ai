@@ -2,3 +2,4 @@ services/linked_asked.rs AGAIN	plumbing	between two tries for a bus that is not 
 services/linked_asked.rs WAIT	plumbing	the longest wait for one ask; an ask wakes the thread at once
 services/read_asked.rs READ_EVERY	plumbing	how often asks are looked for while something is read; the bus reader is synchronous
 services/read_asked.rs WAIT	plumbing	the longest wait for one ask while nothing is read; an ask wakes the thread at once
+services/reads.rs EVENT_NOISE	plumbing	fields of Google's event that nobody asks about, left off so that a day fits the answer's room; nothing is decided by them

@@ -1287,6 +1287,11 @@ fn without_security(items: Vec<(Option<String>, Value)>, left_out: &str) -> Vec<
 /// out" in any other.
 pub fn quoted(name: &str, items: Vec<Value>) -> Value {
     let apart = kept_apart(name);
+    let calendar = catalog::service("google_calendar").is_some_and(|of| of.name == name);
+    let items = match calendar {
+        true => items.into_iter().map(event_item).collect(),
+        false => items,
+    };
     quoted_in(
         name,
         items
@@ -1323,6 +1328,63 @@ pub fn quoted_whole(name: &str, items: Vec<Value>) -> Value {
         }
     }
     whole(fits)
+}
+
+/// An event as a person asks after it. Google sends some 1,000 bytes of each, so that three of ten fitted
+/// in an answer: what nobody asks for goes. And an invitation's passcode, or a "log in here before", hid
+/// the whole meeting as a security text: only the text that has it goes, and the event stays.
+fn event_item(mut event: Value) -> Value {
+    let Some(fields) = event.as_object_mut().filter(|of| of.contains_key("start")) else {
+        return event;
+    };
+    fields.retain(|key, _| !EVENT_NOISE.contains(&key.as_str()));
+    for end in ["start", "end"] {
+        // Its `dateTime` has the offset.
+        if let Some(time) = fields.get_mut(end).and_then(Value::as_object_mut) {
+            time.remove("timeZone");
+        }
+    }
+    for guest in (fields.get_mut("attendees").and_then(Value::as_array_mut))
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object_mut)
+    {
+        guest.retain(|key, _| ["email", "displayName", "self", "responseStatus"].contains(&&**key));
+    }
+    let secret = |of: &Value| {
+        let mut said = String::new();
+        texts_of(of, &mut said);
+        mail::is_security_mail("", "", &said)
+    };
+    for text in ["description", "location"] {
+        if secret(&event) && event.get(text).is_some_and(Value::is_string) {
+            event[text] = json!(mail::SECURITY_TEXT_LEFT_OUT);
+        }
+    }
+    event
+}
+
+/// What Google says of an event and no person asks for.
+const EVENT_NOISE: &[&str] = &[
+    "htmlLink",
+    "created",
+    "updated",
+    "creator",
+    "eventType",
+    "guestsCanModify",
+    "guestsCanInviteOthers",
+    "guestsCanSeeOtherGuests",
+    "attachments",
+    "extendedProperties",
+    "transparency",
+];
+
+/// `result` with how many there are, where a read brought only the first of them.
+pub fn with_more(mut result: Value, more: Option<mail::More>) -> Value {
+    if let Some(more) = more {
+        result["there_are"] = more.told();
+    }
+    result
 }
 
 /// The group of an item whose read names none: one answer's items are one
@@ -1874,7 +1936,39 @@ mod tests {
             "Google Calendar",
             vec![json!({"summary":"Dentist","description":"Mã xác minh: 482 913"})],
         );
+        // Of what isn't shown to be an event, with no start, the whole goes as before.
         assert_eq!(calendar["quoted"][0], mail::SECURITY_MESSAGE_LEFT_OUT);
+    }
+
+    /// A day as Google sends it, with invitations, links and stamps: all of it fits, and a meeting whose
+    /// invitation has a passcode is still told, without that.
+    #[test]
+    fn a_whole_day_fits_and_a_meeting_with_a_passcode_stays_in_it() {
+        let event = |n: usize| {
+            json!({"kind": "calendar#event", "etag": "\"3512\"", "id": format!("e{n}"), "status": "confirmed",
+                "htmlLink": format!("https://www.google.com/calendar/event?eid={}", "a".repeat(90)),
+                "created": "2026-12-01T08:00:00.000Z", "updated": "2026-12-01T08:00:00.000Z",
+                "summary": format!("Meeting {n}"), "creator": {"email": "me@example.test", "self": true},
+                "organizer": {"email": "me@example.test", "self": true},
+                "start": {"dateTime": "2026-12-28T09:00:00+07:00", "timeZone": "Asia/Ho_Chi_Minh"},
+                "end": {"dateTime": "2026-12-28T10:00:00+07:00", "timeZone": "Asia/Ho_Chi_Minh"},
+                "attendees": [{"email": "mia@example.test", "responseStatus": "accepted", "optional": true}],
+                "description": "Join Zoom Meeting\nhttps://zoom.example.test/j/887?pwd=Qm9vdGhz\nPasscode: 482913",
+                "eventType": "default"})
+        };
+        let day = quoted("Google Calendar", (0..10).map(event).collect());
+        assert!(day["left_out"].is_null(), "{day}");
+        let told = day.to_string();
+        assert!(!told.contains("482913") && !told.contains("pwd="), "{told}");
+        for (n, one) in day["quoted"].as_array().unwrap().iter().enumerate() {
+            assert_eq!(one["summary"], format!("Meeting {n}"));
+            assert_eq!(one["description"], mail::SECURITY_TEXT_LEFT_OUT);
+            assert_eq!(one["start"]["dateTime"], "2026-12-28T09:00:00+07:00");
+            assert_eq!(one["attendees"][0]["email"], "mia@example.test");
+        }
+        let more = with_more(day, Some(mail::More::Some));
+        assert_eq!(more["there_are"], "more than these");
+        assert!(with_more(json!({}), None)["there_are"].is_null());
     }
 
     #[test]

@@ -12,7 +12,7 @@ use pai_bus::{Bus, service::Client};
 use pai_msgs::{ServicesReadReply, ServicesReadRequest};
 use pai_services::{
     linked_asked,
-    mail::{Failure, Mail, MailAsk, MailItem, Outgoing, Pick},
+    mail::{Failure, Mail, MailAsk, MailItem, Mails, Outgoing, Pick},
     net::{Call, Http, NotDone, Reply},
     read_asked,
     serve::{self, Services},
@@ -332,7 +332,7 @@ impl Mail for NoImap {
     async fn login(&self, _: &str, _: &str) -> Result<(), Failure> {
         Err(Failure::Unreached)
     }
-    async fn read(&self, _: &str, _: &str, _: &MailAsk) -> Result<Vec<MailItem>, Failure> {
+    async fn read(&self, _: &str, _: &str, _: &MailAsk) -> Result<Mails, Failure> {
         Err(Failure::Unreached)
     }
     async fn send(&self, _: &str, _: &str, _: &Outgoing) -> Result<(), Failure> {

@@ -18,7 +18,8 @@ Their calendar is Google's, service `google_calendar`.
 
 One read is mostly enough. Then tell them what they asked, as a friend who has just looked: the time and the name of
 each, in order, in a sentence or two. A day with nothing in it is a free day, so say that. If there is more than anyone
-can keep in mind, say how many there are and tell the first ones.
+can keep in mind, say how many there are and tell the first ones. A read brings ten at
+most: `there_are` in it says that there are more.
 
 ## Changing it
 
