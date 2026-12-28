@@ -10,6 +10,29 @@
 }
 ],
 "tools": [
-"web_search"
+{
+"type": "function",
+"function": {
+"name": "web_search",
+"description": "Look up on the web what you cannot know yourself: weather, news, a score, opening hours, a price, who holds an office. At once, with no offer; ask only which place, if you can't tell.",
+"parameters": {
+"type": "object",
+"properties": {
+"query": {
+"type": "string",
+"description": "a few words, with the place. For how things stand now add day, month and year; for a price, the country"
+},
+"here": {
+"type": "boolean",
+"description": "true for where you stand"
+}
+},
+"required": [
+"query",
+"here"
+]
+}
+}
+}
 ]
 }
