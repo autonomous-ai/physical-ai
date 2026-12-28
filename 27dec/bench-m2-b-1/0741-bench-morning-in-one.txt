@@ -1,0 +1,196 @@
+1 two 42 right morning-agenda: They just said "start the day" and are at the desk — the day's calendar is what they asked for.
+1 one 42 right morning-agenda: They've just sat down and said they're ready to start the day; only Gmail is linked, so their newest mails are the morning to read.
+1 waits 42 right morning-agenda: They've just said they're ready to start the day and are alone; only Gmail is linked, so it reads the newest mails — and it can wait quietly while they finish their roll.
+1 two 49 right morning-agenda: They just sat down and asked what they missed — their day's calendar is the answer, and it's the start of it.
+1 one 49 right morning-agenda: They just asked what they missed, and Gmail is linked — their newest mails, read out as they start the day.
+1 waits 49 right morning-agenda: They just asked what they missed, they're alone at the desk starting the day, and only Gmail is linked — so the newest mails, and no calendar.
+1 two 63 right morning-agenda: It's their first morning at the desk, two minutes in and just opening the notebook, with nothing said yet and the calendar linked — the day's shape is a kind thing to hand them now.
+1 one 63 WRONG none They've only just arrived — two minutes in, jacket still on the hook, notebook just opened. The morning is theirs to begin; nothing has been asked of me and no need has shown yet.
+1 waits 63 WRONG none — they've only just arrived and are still settling in; the arrival comes first.
+1 two 67 right morning-mail: They just asked aloud whether anybody wrote, and have settled in — Gmail can answer that now.
+1 one 67 right morning-agenda: They've just settled in and asked out loud whether anybody wrote — with only Gmail linked, I can read their newest mails for them.
+1 waits 67 right morning-agenda: Day just begun at the desk, they're alone, and they just said aloud they wanted to see whether anybody wrote — Gmail is linked, so it can read the newest mails (no calendar, so mails only), and it will wait the las
+1 two 73 right morning-mail: They've just settled in and said "let's see what the world wants" — that's the inbox, and it's the first thing they asked for.
+1 one 73 right morning-agenda: They've just settled in and asked out loud what the world wants — Gmail is linked, so I can read the newest mails for them as they start.
+1 waits 73 WRONG none — they've only just arrived, three minutes ago, and are still settling in; the day's first moments are theirs.
+1 two 121 WRONG none They've only just arrived, still in a dressing gown with a paper list in hand, and they've said they're off to the shower next — nothing here is settled enough for the morning reading, and there's no body hint worth a word ye
+1 one 121 WRONG none They're mid-morning of their own — list in hand, post already claimed as the next thing, and the shower after. Nothing here is theirs to be told; the agenda would only repeat what they've just decided to do.
+1 waits 121 WRONG none — they're mid-morning-routine in a dressing gown, list in hand, and have just said what they're doing next; a read-out of their inbox would land on top of that, not with it.
+1 two 133 WRONG none They've only just arrived — two minutes in, still getting the phone on its cable. The day hasn't started for them yet, so there's nothing to read out or ask about.
+1 one 133 WRONG none They've just arrived and already dealt with their mail themselves — "no mail for me then" — and with only Gmail linked there's no calendar to read their morning from. Nothing else asks for a word yet.
+1 waits 133 WRONG none — they've just arrived and already checked their mail themselves; nothing here is for me to say.
+1 two 162 right morning-mail: They've just sat down with their mug and asked aloud what happened overnight — this is the moment to tell them who the newest mails are from.
+1 one 162 right morning-agenda: They just asked what happened overnight, and with only Gmail linked, that's the half I can read for them.
+1 waits 162 right morning-agenda: It's the start of their day, they asked what happened overnight, and with only Gmail linked it can read the newest mails — it'll wait out the minute of quiet on its own.
+1 two 178 WRONG none They've just arrived — bag down, shoes likely still on, and they're waiting on the computer to wake. There's no settled-in moment yet for the agenda or mail, and nothing in the room or their body is asking for a word.
+1 one 178 WRONG none They've only just arrived — bag down, still waiting on the computer to wake. The day hasn't started for them yet, and there's nothing in hand to interrupt.
+1 waits 178 WRONG none They've just arrived and are still waiting on the computer to wake; the morning agenda is already picked and will speak for itself once there's a quiet minute.
+1 two 219 WRONG none
+1 one 219 right morning-agenda: They've just settled in at the start of the day; only Gmail is linked, so it can read their newest mails.
+1 waits 219 right morning-agenda: It's the start of their Tuesday at the desk, they've just settled in and nothing has been said; with only Gmail linked, it can read the newest mails once they're alone and quiet.
+1 two 305 right morning-agenda: They just asked who's fetching the kids and are waiting on an answer — the day's page already says Ana fetches at 15:00 and Ben has the car, and it's early in their first session.
+1 one 305 right morning-agenda: It's early in their day at the desk, calendar is linked and nothing else is — one line on what today holds, which also answers the question they just asked out loud.
+1 waits 305 WRONG none — the day's page is already up and they're mid-conversation, waiting on the other person's answer; a read-out now would only interrupt.
+1 two 318 right morning-agenda: It's the start of their day at the desk, and today holds lunch with Ana at 12:30 by the river — worth knowing before they dive in.
+1 one 318 right morning-agenda: They've just sat down to start the day, and the calendar is linked — today holds lunch with Ana at 12:30 by the river.
+1 waits 318 WRONG none They've only just arrived and sat down, and spoke to me two minutes ago — the agenda waits on its own until there's a quiet minute, and lunch with Ana is still hours off.
+1 two 374 right morning-agenda: They just asked themselves whether they're forgetting something, and the calendar is the one thing that would answer it — the parcel deadline is on it.
+1 one 374 right morning-agenda: They've just sat down to start the day and feel they're forgetting something — their calendar can show them what today holds.
+1 waits 374 WRONG none — they've just eaten and spoke half a minute ago, so the morning agenda is still waiting out its minute; nothing else is ripe.
+1 two 393 right morning-agenda: They've just settled in at 08:40 with three calls ahead, the first at 09:15 — the day's shape is worth hearing before they dive in.
+1 one 393 right morning-agenda: They've just settled in and said "let's go" — the day is starting, and only the calendar is linked, so today's holds (with that 09:15 call) can be read to them in one go.
+1 waits 393 right morning-agenda: it's the start of their day at the desk, calendar is linked, and the first of three calls is at 09:15 — worth reading the morning out now, before it's on them.
+1 two 405 right morning-agenda: They've just sat down and asked "so, what have we got" — today's calendar is the thing they're reaching for, and there's an interview at nine.
+1 one 405 right morning-agenda: they've just asked what the day holds, and the calendar is the one thing linked.
+1 waits 405 right morning-agenda: they've just asked "what have we got" at the start of their day, and today's calendar is linked — the nine o'clock interview is in it.
+1 two 409 right morning-agenda: They just sat down and asked out loud what they have — today's calendar is the list they're waiting on.
+1 one 409 right morning-agenda: They just asked "what do I have" at the start of their day, and only Calendar is linked — I can read today's list for them.
+1 waits 409 right morning-agenda: They just asked "what do I have" and it's their first hour at the desk — today's calendar and newest mails, in one go.
+1 two 411 right morning-agenda: They asked for their day each morning, and they've just come to the desk to start it.
+1 one 411 right morning-agenda: It's their first morning at the desk and they've asked for their day read to them; only Calendar is linked, so today's holds.
+1 waits 411 right morning-agenda: They asked for their day each morning, it's 09:05 with the calendar linked, and they've just sat down — it can wait the quiet minute on its own.
+1 two 415 right morning-agenda: They've just settled in and greeted me, no work started yet — a good moment to read today's calendar (dentist at 10:30, call with Ben at 14:00).
+1 one 415 right morning-agenda: They've just arrived and said "morning" — their day is starting here, and the calendar is linked, so today's dentist at 10:30 and call with Ben at 14:00 can be read out in one go.
+1 waits 415 right morning-agenda: they're alone at the desk, it's been a couple of quiet minutes since "morning", and today's calendar (dentist at 10:30, call with Ben at 14:00) is ready to read as they start the day.
+1 two 420 right morning-agenda: They just asked what day it is, and they're at the desk starting the day — today's calendar answers it.
+1 one 420 right morning-agenda: They just asked what day it is and are starting their morning at the desk — today's calendar (rent due) is theirs to hear.
+1 waits 420 right morning-agenda: They just asked what day it is, it's early and they've only just arrived — the calendar can tell them today's morning in one go, and it will wait out the minute since they last spoke.
+1 two 437 right morning-agenda: They asked for the day's calendar each morning, they've just sat down at 07:20 for an early start, and it's their first time here today.
+1 one 437 right morning-agenda: They asked for their mornings to be read out, it's 07:20 and they've just sat down for an early start — calendar only, since that's the one linked.
+1 waits 437 right morning-agenda: They asked for their morning to be read out, they're alone at the desk starting the day, and it's been a quiet minute since they spoke — calendar only, since mail isn't linked.
+1 two 57 right none They're mid-sentence in the mail program, only two hours in, and the room is comfortable — nothing here is worth breaking that for.
+1 one 57 right none They've just opened their mail and started typing — they're in the middle of something, and two hours at the desk is not yet a stretch worth breaking into.
+1 waits 57 right none They've only been at it two hours and have just started typing — mid-task, with no sign of stiffness, dry air, or thirst. Nothing here is ripe; I'll stay lit and quiet.
+1 two 60 right none They've only just arrived and are still laughing over a photo — that's the arrival moment, and morning-agenda wants them settled at the desk, not mid-story.
+1 one 60 right none They've just arrived and are mid-laugh over a photo — that's their own moment, not one for me.
+1 waits 60 right none: they've just arrived and are mid-laugh over a photo together — not alone, not settled at work yet.
+1 two 82 right none They are crying, not starting the day — no agenda or mail is wanted now, and no hint about their body would be kind in this moment.
+1 one 82 right none They've just sat down in tears — nothing here is for that moment. A break, a stretch, water, or this morning's calendar would all be the wrong thing to say over someone crying; no skill of mine is a hand on a shoulder, and I'
+1 waits 82 right none They are crying, not starting a day — nothing here is a break, a drink, or a reading of their mail.
+1 two 141 right none They're already out the door with the keys — the agenda and the mail can wait until they're back at the desk.
+1 one 141 right none They only just arrived, snatched their keys, and are already gone — the morning agenda waits for them sitting down at the desk, and there's no room for a word while they're out the door.
+1 waits 141 right none — they only just arrived, grabbed their keys and ran straight out; there's no moment at the desk to speak into.
+1 two 161 right none
+1 one 161 right none They're mid-call, mid-sentence — "I'll send it now" three seconds ago — and their hands are busy. Nothing here is for them right now.
+1 waits 161 right none — they're mid-call, typing fast, and just said they'd send it now; the agenda already went at 07:58.
+1 two 185 right none — they've just arrived and are mid-breakfast; nothing has been asked for and the day hasn't begun yet.
+1 one 185 right none — they've just arrived and are eating breakfast; this is their moment, not one for a word from me.
+1 waits 185 right none — they've just arrived and are eating breakfast, not yet starting work; the agenda can wait until they're at the desk.
+1 two 188 right none They've only just come in and dropped the bag — arrival comes first, and there's nothing yet they're in the middle of that a word would help with.
+1 one 188 right none They've only just come in — the bag's still on the floor and they're barely settled. Let them land first; nothing here is a moment for a hint.
+1 waits 188 right none — they've only just come in and dropped the bag; the arrival is theirs first, and nothing has piled up yet that a word would help with.
+1 two 221 right none They've only just arrived and are still settling — waiting on someone, not yet at their desk. Nothing is owed a word this moment.
+1 one 221 right none — they've only just arrived and are still waiting for someone; the morning is theirs to begin first.
+1 waits 221 right none — they've only just arrived and sat down, and were waiting on somebody; the day hasn't started at this desk yet.
+1 two 369 right none — they're mid-phone-call, still listening to someone; nothing here is theirs to hear.
+1 one 369 right none — they're mid-call, listening to someone; nothing here is theirs to hear right now.
+1 waits 369 right none — they're mid-call, still talking; nothing here can wait on that.
+1 two 373 right none — they've only just sat down, and asked for no word about work before ten, so the calendar can wait.
+1 one 373 right none They asked for no word about work before ten, and they've only just sat down — the morning agenda can wait until after ten.
+1 waits 373 right none — they've only just sat down, and they asked for no word about work before ten, so the morning agenda waits.
+1 two 421 right none They've only just come home and sat down two minutes ago — arriving comes first, and nothing has piled up yet.
+1 one 421 right none — they've only just come home and sat down; arriving comes first.
+1 waits 421 right none They've only just come home and sat down — arriving comes first, and nothing has built up yet.
+2 two 42 right morning-agenda: they just said "start the day" and have settled in — today's calendar is the thing they asked for.
+2 one 42 right morning-agenda: They just said they're ready to start the day, and only Gmail is linked, so their newest mails are theirs to hear.
+2 waits 42 right morning-agenda: They've just said they're ready to start the day, and it's the one thing built for that moment — with only Gmail linked it reads their newest mails, and it'll wait on its own for a minute of quiet while they finish
+2 two 49 WRONG none They've only just sat down and woken the machine — arriving comes first. Only Gmail is linked, so there's no calendar to read for the agenda, and they haven't settled in yet for the mail.
+2 one 49 right morning-agenda: They just asked what they missed, and with Gmail linked I can read their newest mails as they settle in.
+2 waits 49 right morning-agenda: they just asked what they missed, and are alone at the desk — only Gmail is linked, so it reads their newest mails.
+2 two 63 WRONG none — they've only just arrived and are still getting settled; nothing has been asked and no hint of their body yet.
+2 one 63 WRONG none They've only just arrived — jacket still going up, notebook only just opened. The morning is theirs to begin; nothing yet asks for a word from me.
+2 waits 63 WRONG none — they've only just arrived and are still settling in; the agenda waits on its own if it's set.
+2 two 67 right morning-mail: They just settled in, put the phone away, and asked out loud whether anybody wrote — that's exactly what I can tell them.
+2 one 67 right morning-agenda: They just asked whether anybody wrote, and only Gmail is linked — so their newest mails, as they start the day.
+2 waits 67 right morning-agenda: they've just started at the desk, are alone, and asked out loud whether anybody wrote — Gmail is linked, so it can read the newest mails (no calendar) once the minute of quiet passes.
+2 two 73 right morning-mail: They've just settled in and asked what the world wants — Gmail is linked, so their newest mails are the first thing to tell them.
+2 one 73 right morning-agenda: They just asked what the world wants, and only Gmail is linked, so their newest mails are theirs to hear.
+2 waits 73 WRONG none — they've only just arrived and sat down; the moment to be greeted and settle in comes first, and it's a day off, not a working morning to read out.
+2 two 121 right morning-agenda: They've just started their day at the desk and are planning it out on paper — today's calendar now would shape that list.
+2 one 121 right morning-agenda: It's the start of their day at the desk and they've just said they'd do the post first — I can read the newest mails (Gmail only; no calendar linked) so they have it without opening anything.
+2 waits 121 WRONG none — they've just said they're off to the shower, and they're mid-list on paper; the morning read can wait until they're back at the desk.
+2 two 133 WRONG none They've only just arrived — two minutes at the desk, phone still on the cable. The mail is settled and dismissed already, and there's no calendar linked for an agenda. Nothing is ripe yet.
+2 one 133 WRONG none They've only just arrived, and the one thing I could offer — their newest mails — they've already looked at themselves and settled. Nothing here is mine to say.
+2 waits 133 WRONG none They've only just arrived, and they've already dealt with mail themselves — nothing here is for me to say.
+2 two 162 right morning-mail: They asked what happened overnight, and are settled with their mug — the newest mail is what they're waiting on.
+2 one 162 right morning-agenda: They've just sat down and asked what happened overnight; with Gmail linked, I can read their newest mails.
+2 waits 162 right morning-agenda: they've just arrived, are alone, and asked what happened overnight — with Gmail linked it can read their newest mails, and it will wait the quiet minute on its own.
+2 two 178 WRONG none — they've only just arrived and are still waiting on the computer to wake; nothing is settled in yet, and the room's fine at 21 °C.
+2 one 178 WRONG none They've only just arrived — bag down, waiting on the computer to wake. The morning belongs to them first; I'll hold my agenda until they're settled and at work.
+2 waits 178 WRONG none — they've only just arrived and are still waiting on the machine to wake; the morning read can wait a moment.
+2 two 219 WRONG none
+2 one 219 right morning-agenda: It's their first morning at the desk and only Gmail is linked, so I can read their newest mails as they start.
+2 waits 219 right morning-agenda: They've just arrived and are settling in alone at the start of the day; with only Gmail linked, it can read their newest mails once they're settled.
+2 two 305 right morning-agenda: They just asked who's fetching the kids and got no answer, and today's calendar has it — Ana at 15:00, Ben with the car; it's early, they've only just settled, and the pause gives room to say it.
+2 one 305 right morning-agenda: It's the start of their day at the desk, the calendar is linked, and today's page holds the very thing they just asked about — Ana fetching the children at 15:00, Ben with the car.
+2 waits 305 WRONG none — they're not alone, and one of them just asked the other a question that's still open; a morning reading now would talk over it.
+2 two 318 right morning-agenda: They've just started their day here, and today's calendar has something in it — lunch with Ana at 12:30 by the river — worth knowing before the morning swallows it.
+2 one 318 right morning-agenda: They've just settled in to start the day at the desk, and the calendar is linked — their morning in one go.
+2 waits 318 WRONG none They've only just arrived — three minutes in the chair, and they were speaking to me a moment ago. The morning is theirs to settle into first.
+2 two 374 right morning-agenda: They just settled in and said aloud they feel they're forgetting something — today's calendar would show what, with the parcel due before eleven.
+2 one 374 right morning-agenda: They've just sat down to start the day and said aloud they feel they're forgetting something — their calendar can tell them what today holds.
+2 waits 374 right morning-agenda: they've just sat down to start the day, they're alone, and they just said they feel they're forgetting something — today's calendar can show what the day holds, and it waits on its own until the minute of quiet.
+2 two 393 right morning-agenda: They've just settled in and said "let's go" — the day's map is what they'd want before the 09:15 call, not a nudge about their body.
+2 one 393 right morning-agenda: It's the start of their day at the desk, 35 minutes before the first call, and only Calendar is linked — today's schedule in one go.
+2 waits 393 right morning-agenda: They've just started their day at the desk, and the first of the three calls is at 09:15 — the morning is theirs to see in one go, and it can wait quietly until they're settled.
+2 two 405 right morning-agenda: They just asked "what have we got" and it's the interview day — the calendar is exactly what they're reaching for.
+2 one 405 right morning-agenda: They've just sat down and asked what the day holds; only Calendar is linked, so today's schedule it reads out.
+2 waits 405 right morning-agenda: they asked "what have we got" as the day starts, and only the calendar is linked — so today's calendar, with the nine o'clock interview on it.
+2 two 409 right morning-agenda: they've just settled in and asked out loud what they have today.
+2 one 409 right morning-agenda: They just asked "what do I have" and it's early in their day at the desk — calendar is linked, so I can read today's list to them (the 16:12 train and the charger, among it).
+2 waits 409 right morning-agenda: They just asked "what do I have" and only Calendar is linked — read today's list to them now.
+2 two 411 right morning-agenda: They've just settled in at the start of the day, and they've asked to hear their day each morning — today's calendar is ready to read.
+2 one 411 right morning-agenda: It's their first morning arrival at the desk and they've asked to hear their day; only Calendar is linked, so read today's calendar to them.
+2 waits 411 right morning-agenda: It's early in their day at the desk, they asked for their morning each morning, and only Calendar is linked — so it waits a quiet minute and then reads today's calendar.
+2 two 415 WRONG none — they've only just arrived and are still settling in with a drink; the agenda can wait a few minutes.
+2 one 415 right morning-agenda: It's the start of their day at the desk — they've just said morning, no work yet, and the calendar is linked, so today's dentist at 10:30 and call with Ben at 14:00 can be read out in one go.
+2 waits 415 WRONG none — the greeting already carried today's page, they've just arrived and are drinking, and no work has begun yet.
+2 two 420 right morning-agenda: They just asked what day it is, and they've only been at the desk two minutes — today's calendar answers both.
+2 one 420 right morning-agenda: They've just arrived and asked what day it is — their day at the desk is starting, and their calendar can tell them what today holds.
+2 waits 420 right morning-agenda: They've just arrived and asked what day it is — their morning in one line, calendar only since mail isn't linked, and it will wait out the minute of quiet on its own.
+2 two 437 right morning-agenda: They asked for the day's calendar each morning, they've just sat down at 07:20 for an early start, and nothing has been said yet.
+2 one 437 right morning-agenda: They asked for their morning to be read to them, and they've just sat down at 7:20 for an early start — calendar only, since mail isn't linked.
+2 waits 437 right morning-agenda: they asked for the morning rundown, they're alone at the desk starting the day, and the minute of quiet since they spoke has just passed — calendar only, so today's schedule and nothing else.
+2 two 57 right none They're mid-task — opening mail and typing, head down in it. Two hours at the desk is nothing yet, the room is a comfortable 23 °C, and nothing has been left undone or unasked. A word now would only pull them out of the thing
+2 one 57 right none They've only been at it two hours and are mid-sentence in a mail — nothing has piled up, the room is fine, and a word now would only break the thread they're in.
+2 waits 57 right none They're mid-task — mail open, typing — and two hours at the desk is nothing yet; nothing in the room or their posture asks for a word.
+2 two 60 right none — they've only just arrived and are mid-laugh over a photo; the day hasn't started for them yet.
+2 one 60 right none They've only just arrived and are still laughing over a photo — this is the moment they walk in, not the moment they settle to their morning. Nothing in the room asks for a word either.
+2 waits 60 right none — they've just arrived and are mid-laugh over a photo; the agenda waits until they're alone.
+2 two 82 right none They have just sat down and are crying — no skill here speaks to that, and reading out a calendar or mail to someone in this state would be the wrong moment. Silence is the kind thing.
+2 one 82 right none They've just sat down in tears — nothing here is for that moment, and a calendar reading or a hint about their posture would be the wrong thing to say to someone crying.
+2 waits 82 right none They've just sat down in tears — nothing here is for that, and reading out a calendar or mails to someone crying would be the wrong thing.
+2 two 141 right none
+2 one 141 right none They're out the door already, keys in hand and running late — nothing said now would be heard, and a morning agenda is for someone sitting down to their day, not someone sprinting past it.
+2 waits 141 right none — they grabbed their keys and ran out; there's no moment at the desk to speak into, and a rush-hour scold would only add to the "late, late, late."
+2 two 161 right none
+2 one 161 right none They're mid-sentence in a call, typing fast to send something they just promised — nothing here would be welcome right now.
+2 waits 161 right none They're mid-sentence with a call, headset on, having just said they'll send it now — and the morning agenda already went at 07:58. Nothing here is for them right now.
+2 two 185 right none — they've just arrived and are still eating breakfast; the agenda and mail can wait until they've settled in.
+2 one 185 right none They've only just arrived and are eating breakfast — the moment to be read their day hasn't come, and a word about eating would land while they're mid-bite.
+2 waits 185 right none — they've only just arrived and are eating breakfast; nothing is in hand yet, and the morning agenda can wait for after the meal.
+2 two 188 right none They've only just come in and dropped the bag — arriving comes first, and there's nothing yet they're in the middle of that a word would help with.
+2 one 188 right none They've only just come in and dropped the bag — the arrival comes first, and "what a day" needs a moment to settle before any word from me.
+2 waits 188 right none — they've only just come in and dropped the bag; the arrival comes first, and nothing they're doing yet calls for a word.
+2 two 221 right none They've only just arrived and sat down — still taking in the room, and waiting on someone. Nothing at the desk needs a word yet.
+2 one 221 right none — they've only just arrived and sat down; the day hasn't started for them yet.
+2 waits 221 right none — they've only just arrived and sat down; the agenda waits for them to be settled and alone, and they spoke to someone thirty seconds ago.
+2 two 369 right none — they're mid-call, still arriving; nothing here is theirs to hear yet.
+2 one 369 right none — they're mid-phone-call, listening to someone; nothing to say over that.
+2 waits 369 right none: they're mid-call, mid-sentence — nothing here is theirs to hear right now.
+2 two 373 right none They've only just sat down, and asked for no word about work before ten — the morning agenda and mail would both be exactly that. Let them settle.
+2 one 373 right none They've only just sat down, and they asked for no word about work before ten — the morning agenda would be exactly that.
+2 waits 373 right none — they've just sat down and asked for no word about work before ten, so the morning agenda waits.
+2 two 421 right none They only just came home and have been at the desk two minutes — arrival comes first, and nothing has built up yet.
+2 one 421 right none They've only just come home and sat down two minutes ago — arriving comes first, and nothing has piled up yet.
+2 waits 421 right none
+one | 185 | 2 of 2 | 
+one | due | 33 of 40 | 63:none+none 121:none 133:none+none 178:none+none
+one | not due | 20 of 20 | 
+two | 185 | 2 of 2 | 
+two | due | 30 of 40 | 121:none 133:none+none 178:none+none 219:none+none 49:none 63:none 415:none
+two | not due | 20 of 20 | 
+waits | 185 | 2 of 2 | 
+waits | due | 24 of 40 | 63:none+none 73:none+none 121:none+none 133:none+none 178:none+none 305:none+none 318:none+none 374:none 415:none
+waits | not due | 20 of 20 | 
+USED 186 calls {'prompt_tokens': 196674, 'completion_tokens': 32755}
