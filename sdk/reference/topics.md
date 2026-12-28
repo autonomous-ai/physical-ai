@@ -2634,7 +2634,7 @@ Fields of `SpeakerPlay` (`crates/msgs/src/speaker_play.rs`):
 | `before` | string (may be absent) | — | On a first block, the answer paused between sentences for this scheduled call. |
 | `last` | boolean (may be absent) | — | Nothing more comes of it: with `from` and this block's samples, its whole length is known. |
 | `drop` | boolean (may be absent) | — | What is still in hand of it is not played, nor any block of it that arrives later. |
-| `warns` | boolean (may be absent) | — | On each block of a warning, that somebody may be hurt (contract 0.529): it sounds as loud as the lamp may ever be, whatever volume was set, and never through a mute. |
+| `warns` | boolean (may be absent) | — | On each block of a skill's warning, that somebody may be hurt (contract 0.529): it sounds as loud as the lamp may ever be, whatever volume was set, and never through a mute. |
 
 Example values (made up from the type, not from a lamp):
 

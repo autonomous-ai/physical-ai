@@ -14,6 +14,7 @@ fn ask(id: &str) -> Ask {
         asked_us: S,
         rings: false,
         warns: false,
+        loud: false,
         between: false,
         by_us: 5 * S,
         waits: false,
@@ -2505,6 +2506,31 @@ fn an_answer_that_a_line_leaves_alone_is_said_to_its_end() {
         let told = room.steps(400).join(", ");
         assert_eq!(told.contains("a: Did"), said, "{stays:?}: {told}");
         assert_eq!(told.contains("user_interrupted"), !said, "{told}");
+    }
+}
+
+/// The air reads like smoke: that is said at the top of the control. A danger the thinking names by itself is a warning in all
+/// else, and said at the volume that was set: its judge takes a film's fire for one here (12 of 12, 28 Dec 2026).
+#[test]
+fn only_what_a_skill_warns_of_is_said_at_the_top() {
+    for (unit, loud) in [("pai-act.service", true), ("pai-mind.service", false)] {
+        let mut desk = Desk::default();
+        let mut body = json!({"text": "The pan is burning!", "exact": true, "expires_in_ms": 2000});
+        if unit == "pai-act.service" {
+            body["skill"] = json!("smoky-air");
+        }
+        body[pai_msgs::ActRequest::WARNS] = json!(true);
+        let Ok(crate::door::Read::First(ask, piece)) = crate::door::of(&body, unit, "smoke-1", S)
+        else {
+            panic!("{unit}")
+        };
+        assert!(ask.warns, "{unit}");
+        desk.ask(*ask, piece).unwrap();
+        let talk = desk.sounding().unwrap();
+        let (nth, _) = talk.to_ask().unwrap();
+        talk.sound(nth, &[9; 1600]);
+        talk.sounded(nth);
+        assert_eq!(talk.way.due().unwrap().header.warns, loud, "{unit}");
     }
 }
 

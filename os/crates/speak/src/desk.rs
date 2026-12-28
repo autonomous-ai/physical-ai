@@ -44,6 +44,9 @@ pub struct Ask {
     pub ring: Option<Ring>,
     /// A warning: somebody may be hurt. It waits for nobody, neither for people who talk nor for the lamp's own words.
     pub warns: bool,
+    /// Said at the top of the speaker's control. Not what the mind warns of by itself: its judge takes a film's fire for one
+    /// here (12 of 12 on 28 Dec 2026), and that is said at the volume that was set.
+    pub loud: bool,
     /// Granted a turn between sentences by the actor or owed to somebody by the mind.
     pub between: bool,
     /// Not for a sound of the lamp's own with no words: a hand that comes while it sounds stops nothing.
@@ -275,7 +278,7 @@ impl Desk {
     }
 
     fn takes(&mut self, ask: Ask, talk: String, mut words: Talk) {
-        words.way.warns = ask.warns;
+        words.way.loud = ask.loud;
         let at = self.asks.iter().position(|one| one.stands_behind(&ask));
         let at = at.unwrap_or(self.asks.len());
         let source = ask.source.clone();

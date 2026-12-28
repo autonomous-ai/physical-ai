@@ -58,6 +58,9 @@ it, plays the warning, puts it back and only then goes on. It is no change of th
 person's own level meanwhile, and what they choose meanwhile holds afterwards. A mute is silent at once. The person's level is
 noted in `volume-under-a-warning`, beside `kept-volume`, before the control goes up, so a program that dies in the middle of
 a warning puts it back at its next start, before anything sounds. If the raise fails, the warning is said at the level there is.
+Only a skill's warning goes to the top, which is Smoky air's. A danger the thinking names by itself (a pan it sees) is said at once and
+into any talk, but at the volume that was set: the judge that lets it through takes a film's fire for one in the room (12 of 12 on
+28 Dec 2026).
 
 ## What others read
 
