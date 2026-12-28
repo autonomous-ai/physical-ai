@@ -476,6 +476,13 @@ def told_answers(messages):
     return told
 
 
+def had_their_turn(messages):
+    """What each part of the lamp was doing as the recording began, by the `act/now` before the first turn in it: its turn came before."""
+    turns = on(messages, "act/turns")
+    at_first = [m for m in on(messages, "act/now") if not turns or (m.recv_us, m.n) < (turns[0].recv_us, turns[0].n)][:1]
+    return [slot["now"] for m in at_first for slot in m.payload.values() if isinstance(slot, dict) and slot.get("now")]
+
+
 def turnless(messages):
     """Of those, the ones `pai-act` gave no turn: neither the act's own ask nor what caused it is on `act/turns` as `given`
     or `follows` (the stage 1 seam: `pai-act` the only turn-giver), but for the body's reflexes, work and its stop (a start moves nothing, 0.217, and a stop is a reflex too) and the answers told. Words the
@@ -484,6 +491,7 @@ def turnless(messages):
     told = {id(m) for m in told_answers(messages)}
     before = {id(m) for m in acts_done(messages) if m.recv_us - (m.payload.get("took_ms") or 0) * 1_000 < messages[0].recv_us}
     turned = {m.payload.get("id") for m in on(messages, "act/turns") if m.payload.get("turn") in ("given", "follows")}
+    turned |= {act.get("id") for act in had_their_turn(messages)}
     turned |= {m.payload.get("id") for m in on(messages, "mind/decision") if m.payload.get("cause_id") in turned}
     return [m for m in acts_done(messages) if id(m) not in told | before and not {m.payload.get("ask"), m.payload.get("cause")} & turned
             and not (m.payload.get("who") == "body" and m.payload.get("what") in BODY_REFLEXES)
@@ -682,6 +690,7 @@ def happened_once(messages, report):
         p.get("what") == "say.reminders" and s.get("own") == "reminder")
     # What the lamp did is the act, never its pieces, whose ends carry the act's id as their `cause` (contract 0.197).
     acts = {m.payload.get("id") for m in on(messages, "act/turns") if m.payload.get("kind") == "act"}
+    acts |= {act.get("id") for act in had_their_turn(messages) if act.get("kind") == "act"}
     # A skill's run ends under the ask that started it. When the talk words its line, the end of that talk is the entry (contract 0.326).
     lines_of = {}
     for m in on(messages, "act/turns"):

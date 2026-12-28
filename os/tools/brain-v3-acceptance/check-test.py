@@ -2977,6 +2977,11 @@ def giver_test():
     r.outcome(5.5, "s0-1", "s0", who="light", what="light.warm", took_ms=1_300)
     expect("all-through-act: one begun in the recording is judged, and named by its ask", run(r), 1,
            "done with no turn: light light.warm 1 (light.warm is ask s0-1, cause s0)")
+    def nodding(at):
+        r = giver_scene().add(at, "act/now", {"head": {"now": {"id": "s0-1", "from": "thought", "kind": "act", "cause": "s0", "what": "nod"}, "waiting": []}}, source="act")
+        return r.outcome(16.0, "s0-1", "s0", who="body", what="act.nod")
+    expect("all-through-act: a nod under way as the recording began had its turn before it", run(nodding(0.0)), 0, "PASS all-through-act")
+    expect("all-through-act: what `act/now` says after the first turn is no turn of its own", run(nodding(15.5)), 1, "done with no turn: body act.nod 1")
     expect("all-through-act: words with no turn are no act of the body", run(giver_scene(free=("d1-a1",))), 1, "PASS all-through-act")
     r = giver_scene()
     r.add(20.0, "light/request", {"id": "l-1"}, source="act").add(21.0, "light/request", {"id": "l-2"}, source="skills")
