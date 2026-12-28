@@ -13,6 +13,7 @@ mod listening;
 mod open_line;
 pub mod read;
 pub mod replay;
+mod same_body;
 mod signals;
 mod speaker;
 mod talk;
@@ -113,6 +114,8 @@ pub struct World {
     /// Somebody the eyes see has come to the lamp since nobody was there: near it, or they said something to it or
     /// laid a hand on it. A face across the room alone hasn't (contract 0.539).
     came_to_it: bool,
+    /// The one body in view, while it is seen without a break.
+    same_body: same_body::SameBody,
     /// Somebody who said something to the lamp and wasn't seen saying it, or had a hand on it with
     /// nobody in view.
     unseen_here: Option<here::Unseen>,
@@ -139,6 +142,8 @@ pub struct World {
     line_heard_at: Option<u64>,
     /// The lines said aloud that nobody has judged yet.
     pending: VecDeque<String>,
+    /// The newest lines settled as said to the lamp, and when: who said one may be known only after that.
+    to_it: VecDeque<(String, u64)>,
     /// The line somebody is saying, and those whose judgment the talk waits for.
     open_lines: open_line::OpenLines,
     /// The mouths the eyes saw, and who said each of the newest lines by them.
@@ -200,11 +205,12 @@ impl World {
             self.came_to_it = true;
             self.who_is_here(at_us);
         }
-        self.grown.faces(faces, at_us);
+        (self.same_body).looked(at_us, self.signals.moved_us(at_us));
+        self.grown.faces(faces, at_us, &self.same_body);
         self.grown.named(&self.known_faces);
         self.mouths.look(faces, self.grown.mouths(), at_us);
         self.who_speaks(at_us);
-        self.told_late();
+        self.told_late(at_us);
         // Nobody in view: whoever the eyes recognised has gone, and a face
         // that comes next is someone to recognise again (#9161).
         if faces.faces.is_empty() {
@@ -270,8 +276,8 @@ impl World {
     }
 
     /// Somebody in the room whom the eyes didn't see said something to the lamp.
-    fn somebody_heard(&mut self, at_us: u64) {
-        self.unseen_here = Some(here::Unseen::heard(self.unseen_here, at_us));
+    fn somebody_heard(&mut self, heard_us: u64, at_us: u64) {
+        self.unseen_here = Some(here::Unseen::heard(self.unseen_here, heard_us));
         self.who_is_here(at_us);
     }
 
@@ -293,9 +299,19 @@ impl World {
         }
     }
 
+    /// How the lamp's own head is: when it moved last, and where it points since.
+    fn head(&self, at_us: u64) -> same_body::Head {
+        let moved_us = self.signals.moved_us(at_us);
+        let known = self.grown.posture_since(moved_us, at_us);
+        let aim = known.filter(|is| !is.moving).map(|is| is.aim);
+        same_body::Head { moved_us, aim }
+    }
+
     /// A sure body is in view. The eyes tell of one at most: with somebody there by their word, it is
     /// theirs.
-    pub fn body_seen(&mut self, at_us: u64) {
+    pub fn body_seen(&mut self, body: &pai_msgs::Body, at_us: u64) {
+        let head = self.head(at_us);
+        self.same_body.seen(body, at_us, head);
         let sees_nobody = (self.seen_here).is_some_and(|(_, unseen_since)| unseen_since.is_some());
         if let Some(unseen) = self.unseen_here.as_mut().filter(|_| sees_nobody) {
             unseen.body(at_us);
@@ -455,6 +471,14 @@ impl World {
             || (self.called_at).is_some_and(|at| now_us.saturating_sub(at) <= CALL_CARRIES_US)
     }
 
+    /// Whether it is known that nobody in view said `line`.
+    fn said_unseen(&self, line: &str) -> bool {
+        matches!(
+            self.mouths.said_by(line),
+            Some(speaker::SaidBy::Unseen(_) | speaker::SaidBy::NotLooked)
+        )
+    }
+
     /// Whom a line said aloud was for (`call/verdict`), once that is settled.
     fn judged(&mut self, verdict: &CallVerdict, at_us: u64) {
         if verdict.settled {
@@ -467,13 +491,15 @@ impl World {
         self.pending.remove(line);
         // Whoever was seen saying it is the eyes' to follow, also as they leave. So is somebody in view
         // of whom it can't be told.
-        let by = self.mouths.said_by(&verdict.line);
-        let unseen = matches!(
-            by,
-            Some(speaker::SaidBy::Unseen(_) | speaker::SaidBy::NotLooked)
-        );
+        let unseen = self.said_unseen(&verdict.line);
+        if to_it {
+            if self.to_it.len() == PENDING_MOST {
+                self.to_it.pop_front();
+            }
+            self.to_it.push_back((verdict.line.clone(), at_us));
+        }
         if to_it && unseen {
-            self.somebody_heard(at_us);
+            self.somebody_heard(at_us, at_us);
         } else if to_it && !self.came_to_it {
             // Nor were they at the lamp until now, if they were across the room. Who has turned away since is there, and was seen.
             self.came_to_it = true;

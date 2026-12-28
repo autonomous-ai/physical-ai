@@ -476,7 +476,7 @@ fn always(first: &str, say: &str) -> pai_model_standin::Turn {
 }
 
 /// The small questions of the mind: each whole, the words that only it says, and its plain answer.
-const SMALL_QUESTIONS: [(&str, &str, &str); 19] = [
+const SMALL_QUESTIONS: [(&str, &str, &str); 21] = [
     (
         include_str!("../../mind/src/waits_new.md"),
         "Is something open between you now that can't go on until they do their part",
@@ -570,6 +570,16 @@ const SMALL_QUESTIONS: [(&str, &str, &str); 19] = [
     (
         include_str!("../../mind/src/harm.md"),
         "does somebody get hurt, or does something burn, flood or break",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/answers.md"),
+        "Decide whether that is their answer to you",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/taken_back.md"),
+        "Nobody has told them that it isn't done.",
         "no",
     ),
 ];
@@ -1144,6 +1154,8 @@ pub fn heard_line(
         cut_answer: false,
         words_unknown: false,
         again: None,
+        language: None,
+        other_reading: None,
     }
 }
 

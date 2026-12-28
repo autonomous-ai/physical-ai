@@ -809,7 +809,7 @@ fn a_sleeping_lamp_wakes_at_its_name_and_not_at_the_one_before() {
 /// alone, which no test is (`a_sound_like_its_name_opens_its_ears_and_what_was_said_decides`).
 #[test]
 fn a_sleeping_lamp_pricks_up_its_ears_until_the_ear_knows_that_nobody_spoke_to_it() {
-    use pai_msgs::{HearingHeard, HearingTurn, NameHeard, OpenLine};
+    use pai_msgs::{HearingHeard, HearingTurn, NameHeard, OpenLine, StopSettled};
     let root = root("gp");
     let state = root.path().join("state");
     std::fs::create_dir(&state).unwrap();
@@ -822,6 +822,8 @@ fn a_sleeping_lamp_pricks_up_its_ears_until_the_ear_knows_that_nobody_spoke_to_i
     let mut controls = publisher(ControlsState::TOPIC, ControlsState::declaration()).unwrap();
     let mut names = publisher(NameHeard::TOPIC, NameHeard::declaration()).unwrap();
     let mut turns = publisher(HearingTurn::TOPIC, HearingTurn::declaration()).unwrap();
+    // Somebody is there to judge a line, though nobody is told anything here.
+    let mut mind = publisher(StopSettled::TOPIC, StopSettled::declaration()).unwrap();
     let mut listened = publisher(HearingHeard::TOPIC, HearingHeard::declaration()).unwrap();
     let _gate = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-gate"))
@@ -849,6 +851,7 @@ fn a_sleeping_lamp_pricks_up_its_ears_until_the_ear_knows_that_nobody_spoke_to_i
             });
             let heard = HearingHeard { until_us, line };
             listened.publish_json(now, &heard).unwrap();
+            let _ = mind.alive();
             let said = senses.recv(Duration::from_millis(50)).unwrap();
             let said = said.and_then(|said| said.parse::<GateSenses>().ok());
             if (said.as_ref()).is_some_and(|said| (said.open, said.why.as_deref()) == want) {
@@ -859,7 +862,11 @@ fn a_sleeping_lamp_pricks_up_its_ears_until_the_ear_knows_that_nobody_spoke_to_i
     };
     let asleep = (false, Some(GateSenses::PUT_TO_SLEEP));
     let listens = (true, Some(GateSenses::LIKE_ITS_NAME));
-    says(1, None, asleep);
+    // It has slept for a while, and nobody spoke: `hearing/turn` is said only in a line, so by now it looks as if nobody gave it.
+    let slept = Instant::now();
+    while slept.elapsed() < Duration::from_millis(3_500) {
+        says(1, None, asleep);
+    }
     let mut heard = |score: f32| {
         let at = pai_bus::monotonic_us();
         let name = NameHeard {

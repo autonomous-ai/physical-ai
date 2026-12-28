@@ -433,13 +433,14 @@ impl Gate {
         self.ajar.as_ref().is_some_and(open)
     }
 
-    /// Nobody hears now: a line begun will not be told as over. One that hasn't begun may still begin.
+    /// Nobody tells of a line now: one begun after a touch will not be told as over. One that hasn't begun may still begin. Ears that a
+    /// sound like its name opened go by `hearing/heard`, which is said in the quiet too: a line is told of only while somebody speaks.
     pub fn deaf(&mut self) {
-        if let Some(ajar) = &mut self.ajar {
+        if let Some(ajar) = &mut self.ajar
+            && ajar.by == OpenedAsleep::Hand
+        {
             ajar.line = None;
         }
-        self.name_alone_shuts();
-        self.ear_us = None;
     }
 
     /// Whether somebody has spoken to the sleeping lamp since this was last asked: the sleep is over.

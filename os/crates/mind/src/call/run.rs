@@ -425,6 +425,8 @@ fn as_said(word: &HearingWord) -> HearingLine {
         cut_answer: false,
         words_unknown: false,
         again: None,
+        language: None,
+        other_reading: None,
     }
 }
 
@@ -508,13 +510,13 @@ impl Asking {
         let world = room_now(bus)?;
         let heard = Heard::of(line, now_us, &world)?;
         let better = beside.better;
+        let so_far = (beside.own).so_far(world.happened.as_ref(), now_us, line.start_us);
         let heard = Heard {
             sounds: beside.sounds,
             saying: beside.saying,
             asking: beside.asking,
-            so_far: beside
-                .own
-                .so_far(world.happened.as_ref(), now_us, line.start_us),
+            waits: for_me::waits(line, now_us, &world, so_far.as_deref()),
+            so_far,
             ..heard
         };
         let room = heard.room(&world);
@@ -564,7 +566,9 @@ impl Asking {
                                 said => said,
                             }
                         };
-                        // Beside it, whether it heard its own voice. A stop's question has that in it already.
+                        // Beside it, whether they answer what the lamp asked, if it waits for that.
+                        let whom = for_me::whom_or_answers(whom, for_me::answers_it(&*model, &heard));
+                        // And whether it heard its own voice. A stop's question has that in it already.
                         let own = async { !heard.sounds.stop && for_me::own_words(&*judge, &heard).await };
                         Ok(match for_me::whom_and(whom, own).await? {
                             (_, true) => for_me::To::Own,
@@ -1181,6 +1185,9 @@ pub fn serve(
                         let (from, to) = said_from(&seen, now_us);
                         heard.saying = own.between(from, to);
                         heard.sounds = sounds;
+                        // As it was asked at the pause, or what was said there counts for nothing.
+                        let so_far = own.so_far(world.happened.as_ref(), now_us, seen.start_us);
+                        heard.waits = for_me::waits(&seen, now_us, &world, so_far.as_deref());
                         Some(heard.room(&world))
                     });
                     // The other reading's words change nothing in it.

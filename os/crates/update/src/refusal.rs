@@ -344,6 +344,34 @@ pub(crate) fn put_back(why: &str) -> &'static str {
     name(why)
 }
 
+/// What the job writes as it ends after putting the move back: its
+/// `lamp-update: ` prefix, the opening of the failure, and its close
+/// (`migration::job::switch::forward`, then `main`).
+const PUT_BACK_OPENS: &str = "lamp-update: migration failed (";
+const PUT_BACK_CLOSES: &str = "), old product restored";
+
+/// Why the job last put a move back, read off its own last such journal
+/// line in `journal` (`journalctl -o json` lines, of [`crate::migration::
+/// job::JOB_UNIT`] only), by the same names as [`put_back`]; `unknown`
+/// when no line of the job says so. For a `migration-reversed.json` from
+/// a return that keeps no failure. The line's text never leaves
+/// here: only its name.
+pub(crate) fn put_back_in_journal(journal: &str) -> &'static str {
+    journal
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|entry| entry["_SYSTEMD_UNIT"] == crate::migration::job::JOB_UNIT)
+        .filter_map(|entry| {
+            let message = entry["MESSAGE"].as_str()?;
+            message
+                .strip_prefix(PUT_BACK_OPENS)?
+                .strip_suffix(PUT_BACK_CLOSES)
+                .map(name)
+        })
+        .next_back()
+        .unwrap_or("unknown")
+}
+
 /// The old product's units that no list of its files names: the profiles
 /// Harness's agents bring.
 const GENERATED: [&str; 3] = [
@@ -577,5 +605,47 @@ mod tests {
         ] {
             assert_eq!(name(line), want, "{line}");
         }
+    }
+
+    /// Why the job put a move back, read off its own last such line in its
+    /// journal, by its fixed name only; another unit's line, another kind
+    /// of end or nothing at all is `unknown`.
+    #[test]
+    fn the_jobs_journal_names_why_it_put_a_move_back() {
+        let unit = crate::migration::job::JOB_UNIT;
+        let line = |unit: &str, message: &str| {
+            serde_json::json!({"_SYSTEMD_UNIT": unit, "MESSAGE": message}).to_string()
+        };
+        let failed =
+            |why: &str| format!("lamp-update: migration failed ({why}), old product restored");
+        let journal = [
+            line(unit, &failed("waiting for a signed rollout grant")),
+            line(unit, "lamp-update: returned with Body queued: x"),
+            line(unit, &failed("no fresh product health (part (x))")),
+            line("lamp-update.service", &failed("installed unit changed")),
+            line(
+                unit,
+                "lamp-update: migration failed (x), recovery incomplete (y), preserve all store data and migration records",
+            ),
+            "not json".into(),
+            serde_json::json!({"_SYSTEMD_UNIT": unit, "MESSAGE": [1, 2]}).to_string(),
+        ]
+        .join("\n");
+        assert_eq!(put_back_in_journal(&journal), "health_missing");
+        assert_eq!(
+            put_back_in_journal(&line(unit, &failed("/home/somebody did something new"))),
+            "other"
+        );
+        assert_eq!(put_back_in_journal(""), "unknown");
+        assert_eq!(
+            put_back_in_journal(&line("other.service", &failed("no fresh product health"))),
+            "unknown"
+        );
+        // The format this reads is the one the job writes.
+        assert!(
+            include_str!("migration/job/switch.rs")
+                .contains("\"migration failed ({why}), old product restored\"")
+        );
+        assert!(include_str!("main.rs").contains("eprintln!(\"lamp-update: {why}\")"));
     }
 }

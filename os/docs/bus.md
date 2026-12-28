@@ -877,6 +877,7 @@ lamp too (#11774). The open PR that moves a caller is given beside it.
 | `ears/somebody` | pai-ears, `pai` | pai-hear as `pai` | pai-hear, at each pause of a line, with the line's own sound ([contract 0.306](contract/0.306.md)) | none: it is new |
 | `voices/whose` | pai-same-voice, `pai` | pai-hear as `pai` | pai-hear, once for each line, with the start of its sound ([contract 0.332](contract/0.332.md)) | the old voice's own child, `pai-same-voice serve` |
 | `hearing/open` | pai-hear, `pai` | pai-control as `pai` | pai-control, when a paired computer asks for a turn ([contract 0.316](contract/0.316.md)) | `turn: start` on the old voice's `say.sock`, once `pai-control` asks here |
+| `hearing/its_name` | pai-hear, `pai` | pai-name as `pai` | pai-name, as something like its name opened a sleeping lamp's ears ([contract 0.543](contract/0.543.md)) | none: it is new |
 | `camera/reauthorize` | pai-eyes-camera-helper, root | pai-eyes as `pai` | pai-eyes | none: `camera.sock` is gone (#11729) |
 
 A test's servers (`bind_private_for_test`) and the virtual lamp's stand-ins
@@ -1122,7 +1123,11 @@ link it to `/run/lampos-bus`, the real directory the updater still uses.
 Its owner and group are `root:pai` and its mode is 2770. The set-group-ID
 bit makes new entries inherit the group. Use `pai-bus` to inspect topics.
 A unit with `ProtectSystem=strict` needs `ReadWritePaths=/run/pai-bus`
-to publish or subscribe.
+to publish or subscribe. It can't have `RestrictSUIDSGID=yes`: systemd then
+refuses every `chmod` with that bit. `pai-services` had it until 28 Dec 2026, so
+its folders stayed 0700 and none of its services could be bound or reached. A
+folder of a program's own that its group can't enter is opened as the program
+next starts (`files::make_folders`); any other that is there is left as it is.
 
 The first time two users used one root, it failed: a topic made by root
 could not be entered by the other user, and a kept value written by root

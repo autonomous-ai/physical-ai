@@ -23,10 +23,13 @@ pai-msgs = { path = "../msgs" }
 tract-onnx = { version = "=0.23.8", default-features = false }
 # The stop model's pinned SHA-256, checked as it loads (`hear::STOP_SHA256`).
 sha2.workspace = true
+# What is said beside the sound that is given to the ear (`asleep.rs`).
+serde_json.workspace = true
 
 [dev-dependencies]
-# `stop_words_replay` reads a replay's `operations.jsonl`.
-serde_json.workspace = true
+pai-bus = { path = "../bus", features = ["test-seam"] }
+# `stop_words_replay` reads a replay's `operations.jsonl`, by `serde_json` above.
+tempfile = "3"
 
 # Offline, run only when named: played stops scored on each canceller
 # stage (#828, docs/stop-word.md). Its tests run with the crate's.

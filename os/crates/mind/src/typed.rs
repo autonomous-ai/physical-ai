@@ -113,6 +113,8 @@ fn line_of(words: String, at_us: u64) -> HearingLine {
         cut_answer: false,
         words_unknown: false,
         again: None,
+        language: None,
+        other_reading: None,
     }
 }
 

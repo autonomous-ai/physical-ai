@@ -208,17 +208,24 @@ pub fn changes_the_view(name: &str) -> bool {
     turns_the_head(name) || name == LIGHT
 }
 
+/// Whether an actor gave something to be worded with its act: `next`, a skill's note or the answer the person asked for, or
+/// what the schedule has them told ([`pai_schedule::tools::TELL_THEM`]): "Ten minutes!" was said, and nobody heard that
+/// another timer with the same words was still set (28 Dec). A `next` inside a `result` is none: the light's says how to
+/// speak of a change that is done.
+pub(crate) fn has_more_to_tell(result: &Value) -> bool {
+    !result["next"].is_null() || !result["result"][pai_schedule::tools::TELL_THEM].is_null()
+}
+
 /// Whether the words the person already heard are the whole answer to a round's acts: each did
 /// what was asked ([`all_did`]), or it is under way: a motion ([`goes_on`]), or work the agent has begun, whose
 /// end is told as a line of its own. A second call could only say the same again ("Like this!", then "I'm
 /// wiggling!"; a job announced twice in one breath, 3 of the 3 with words before the call, 26 Dec). Never when the
-/// actor gave something to be worded (`next`: a skill's note, the answer the person asked for), nor when more may be
-/// meant ([`CLOSEST`]).
+/// actor gave something to be worded ([`has_more_to_tell`]), nor when more may be meant ([`CLOSEST`]).
 pub fn said_already(calls: &[Call], results: &[Value]) -> bool {
     !results.is_empty()
         && calls.len() == results.len()
         && calls.iter().zip(results).all(|(call, result)| {
-            result["next"].is_null()
+            !has_more_to_tell(result)
                 && result[CLOSEST].is_null()
                 && (all_did(std::slice::from_ref(result))
                     || crate::tasks::is_preparing(&call.name, result)

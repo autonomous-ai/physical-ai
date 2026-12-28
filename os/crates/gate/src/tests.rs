@@ -1541,9 +1541,26 @@ fn with_no_ear_there_its_name_alone_wakes_it() {
     gate.listened(&listened(12 * S, None), 12 * S);
     let senses = gate.senses(12 * S);
     assert!(!senses.open && senses.name, "{senses:?}");
-    let mut gone = pricks_up_its_ears(0.97);
-    gone.deaf();
-    assert!(!gone.senses(10 * S + 600_000).open);
+}
+
+/// Lines are told of only while somebody speaks. In the quiet before one, and while it is judged, the ear is there all the same.
+#[test]
+fn ears_a_sound_opened_go_by_the_ear_and_not_by_whether_a_line_is_told_of() {
+    let mut gate = pricks_up_its_ears(0.6);
+    gate.deaf();
+    gate.turn(&turn("l-1", "speaking", None), 11 * S);
+    gate.listened(&listened(11 * S, Some("l-1")), 11 * S);
+    gate.turn(&turn("l-1", "ended", Some(true)), 11 * S);
+    gate.controls(&pressed(1, true), 11 * S);
+    gate.deaf();
+    assert!(
+        gate.senses(11 * S).open,
+        "nobody has said yet whom it was for"
+    );
+    let mut verdict = judged("l-1", None, 11 * S);
+    (verdict.called.open, verdict.settled) = (true, true);
+    gate.verdict(&verdict, 11 * S);
+    assert!(gate.spoken_awake());
 }
 
 /// Muted, by the slide, a person or a paired computer, or awake: such a sound opens nothing. A touch while the ears are open is a touch.

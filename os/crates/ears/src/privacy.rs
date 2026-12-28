@@ -62,6 +62,13 @@ impl PublicationGate {
         self.fence.load(Ordering::Acquire)
     }
 
+    /// Which opening the microphones are in at `now`, none while shut: another after every shut,
+    /// by its fence or by the gate's new epoch.
+    pub fn opening(&self, now: u64) -> Option<(u64, u64)> {
+        let opening = (self.generation(), self.epoch.load(Ordering::Acquire));
+        self.live(now).then_some(opening)
+    }
+
     pub fn update(&self, permit: Option<Permit>, generation: u64) {
         self.until_us.store(0, Ordering::Release);
         if generation != self.generation() || generation == u64::MAX {

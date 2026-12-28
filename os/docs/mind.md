@@ -68,7 +68,7 @@ the line after that one: they look at the lamp, say it again, and it is still th
 
 | Ask | Of | For | Carries |
 |---|---|---|---|
-| `act/ask`, kind `act` (private) | `pai-act`, which plays it | one of the lamp's acts by its name (contract 0.197), with the function `act`: when someone asks for one, the one they name or the nearest to it. Its names are those of `act/library`, `pai-act`'s own list, read as it changes (`library.rs`), so a file added on the lamp can be asked for in the next answer. The list stands once in the prompt, each name with what it shows, for the function and for the marks. Which acts there are is `pai-act`'s to say: a name it lacks is refused, `unknown_act`, and the model is told. An example of a mark is told only while the lamp has the act it marks. Before the list has come no act is offered, and nothing is said of marks | `{id, cause, asked_by, from: talk, action: {kind: act, what: name}}` |
+| `act/ask`, kind `act` (private) | `pai-act`, which plays it | one of the lamp's acts by its name (contract 0.197), with the function `act`: when someone asks for one, the one they name or the nearest to it. Its names are those of `act/library`, `pai-act`'s own list, read as it changes (`library.rs`), so a file added on the lamp can be asked for in the next answer. The list stands once in the prompt, each name with what it shows, for the function and for the marks. Which acts there are is `pai-act`'s to say: a name it lacks is refused, `unknown_act`, and the model is told; where it is the name of a function or a skill, that too, so that it can be started. An example of a mark is told only while the lamp has the act it marks. Before the list has come no act is offered, and nothing is said of marks | `{id, cause, asked_by, from: talk, action: {kind: act, what: name}}` |
 | `act/ask`, kind `call` (private) | `pai-act`, which asks `pai-sound` for the volume, `pai-light` for the light, `pai-schedule` for a timer or a reminder, `pai-cloud` to stop the reports, `pai-voice` for its language, its voice and whether it looks at people, `pai-eyes` to learn or forget the face of the person who asks and whether others are told they were here (0.202), and to keep or drop their face from a photo (0.268), `pai-skills` to turn a skill off or on, or to say how it stands (0.296), and `pai-tasks` for where work goes | the lamp's own settings: `set_setting {name, value}` (volume, usage_reports, watching_desk, language, voice, work_goes_to, tell_others_i_was_here), `remember_face`, `forget_face`, `turn_skills {skills, to?}`, its light, its timers and reminders | `{id, cause, asked_by, from: talk, action: {kind: call, what: name, args}}` |
 | `schedule/call` (private) | `pai-schedule` | the list of timers and reminders (`list_reminders`), a read answered in the same turn, with no outcome to wait for. So is `turn_skills` without `to` 
 | `tasks/request` | `pai-tasks`, told on `tasks/progress` | longer work for an agent (`start_agent_task`), and a skill done by its page (`start_skill`): started on the person's asking (contract [0
@@ -223,7 +223,8 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
   it is answered at once, and worded as a line is, by a talk under the note's id. With `again` it is the end
   of a heard line's second reading (the speech split), and that line is answered then, by the better words.
   With `none_heard` it found none in the sound: a line only the stream took as for the lamp is then none
-  (0.232), unless it is of a care turn; any other keeps its first words.
+  (0.232), unless it is of a care turn; any other keeps its first words. Where the ears have a person in it likelier than a
+  noise, somebody spoke whom nobody could read (0.540): it is answered as a call with no words is, by what is known of the sound.
 - **`mind/moment`** (private, `pai-act.service` as `pai`; off Linux and in the virtual lamp's container also the mind's own user): `{talk, opening, deadline_ms}` gives
   `{taken, said}`. See "Moments" and "The stream's talk".
 - **`mind/decision`** (event): `{id, cause, cause_id, acts, said, quiet}`, the contract's
@@ -303,13 +304,14 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    nothing. A next line of the same person that comes before that is known is asked together with it, and only that
    answer counts ("No, wait, not yet."): the one before is closed at the model too, and so is any as something is forgotten, here or on another device. "Later" ends nothing yet, and words before the lamp's name are left out, as they may have been for somebody else. A wish kept with
    `from_now_on` is asked about beside the answer, which waits for nothing: did anybody ask that of the lamp (`asked_for.rs`)? The question is told what the judge is told of the line: whose voice it was, what the lamp was saying just then, what was said before. On a no, or no word, the wish is taken back, and once it is the lamp's turn it asks whoever said it whether they meant it, from now on; their yes keeps it. One that takes another's place isn't asked about, nor one between the two of them, nor a typed line. Of eleven wishes kept in two days three were nobody's (28 Dec, #13006). `remind_when` ("remind me to call the bank when I'm back") is kept as a wish to be done once (contract 0.433): it is on their list with its number, and no line lets the lamp off it but by `not_any_more`. `pai-thought` has it said when its occasion comes, and has memory take it back once somebody heard that. Each act of an answer has its own id, counted through its
+   Where somebody's stop came before a call that lasts was done ("stop watching my desk", and a word like "stop" right behind it), nothing of it is done, as with any stop. Beside that it is asked whether they still want it (`taken_back.rs`), with what they asked and what was heard for the stop, once that line's words are there. Unless they took it back, it is owed (`owed.rs`): the lamp asks them whether it still should, and their yes makes just that call. Not after a stop by hand, nor for what is between the two of them. Before, it said nothing and they took it for done (28 Dec, #13038).
    rounds. From an app's answer on, no round has functions: what an app says can never make a call. After a
    picture or a `recall` no work is handed over and no computer signed in (`tasks::hands_over`): the lamp asks first. What
    a round said is whole when it ends with a call: a space goes after it before the call is made, since the voice begins
    a sentence at the space after it ("Let me look." waited for the answer to the picture, 1.3 s). Every other piece stays as written. The next
    round goes when this round's words reached the voice before its acts and every act did
    what was asked (`ok`, its outcome `done`, and not `already`), or is a move, a stand or a skill's run
-   still under way: those words were the answer (the Dec 22 build), and the move isn't spoken of twice. A read or a search has no outcome, so each is always worded.
+   still under way: those words were the answer (the Dec 22 build), and the move isn't spoken of twice. Not where the program has something left to tell (`next`, or the schedule's `tell_them`): a timer beside another with the same words, or set while the lamp has no clock, is worded. A read or a search has no outcome, so each is always worded.
    Work the agent has begun is under way too: said as it was handed over, it isn't announced again, and its end is told by itself. Handed over
    with nothing said, or refused, it is worded.
    What it keeps, a thing or a wish, is over with memory's reply, so that is told `done` too, unless one it was to take the place of
@@ -649,7 +651,10 @@ Whether a line was said to the lamp is a short question of its own to the stream
 no name and no hand called, once the line is over ([call.md](call.md)). The talk's model is asked the same of the words so far,
 while they still speak, for the light alone ([contract 0.399](contract/0.399.md)). It is told who is in view, how the one who spoke stood to the lamp, what
 was said before, the lamp's own words too, and the line, with what the lamp itself was saying as it was heard
-(`voice/saying`, [contract 0.356](contract/0.356.md)). When the start of the line sounded nearly like the
+(`voice/saying`, [contract 0.356](contract/0.356.md)). While the lamp waits for an answer (its last words were a question,
+said to the end, and nobody has said anything since), the stream's model is asked beside it whether the line answers that (`answers.md`), with its question and how long ago it was. Whoever speaks next has answered, or has gone on with something else. A yes
+makes it the lamp's, whoever else it was taken to be for; what is taken for the lamp's waits for nothing. Among six to choose from the
+talk's model gave 16 of 40 such answers to somebody else (28 Dec). When the start of the line sounded nearly like the
 lamp's name (`name/heard`, under 0.9), it is told how near, and that a name at the start of the words may be its own, written down wrong, or somebody's name like it.
 When the stop model heard a stop in the line (`stop/heard`) and its words name none, it is told that the
 sound was much like "stop" or "wait", that the lamp went still for it, and that the words may be written
