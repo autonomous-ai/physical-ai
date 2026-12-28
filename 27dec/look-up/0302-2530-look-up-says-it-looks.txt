@@ -1,0 +1,84 @@
+none    judge 'no' talk ['{"query": "Japan news today", "here": false}'] 'Hey Lamp, what happened in Japan today?' · 'eral members are worried the weak yen is pushing prices up, so more rate hikes might come.'
+none    judge 'no' talk ['{"query": "silver spot price per ounce today", "here": false}'] 'Hey Lamp. What does an ounce of silver cost right now?' · "ll it around forty-two dollars an ounce, but I'm not sure that's the real price right now."
+none    judge 'no' talk ['{"query": "Bundesliga players leaving transfers 2026", "here": false}'] 'Hey Lamp, who is leaving the Bundesliga?' · "d Bayern could loan out Ndiaye. That's from the last few days, so it's still just rumours."
+none    judge 'no' talk ['{"query": "Eiffel Tower closing time today hours", "here": false}'] 'Hey Lamp, when does the Eiffel Tower close today?' · "at half past ten. But those pages aren't dated, so I can't tell if anything changed today."
+none    judge 'no' talk ['{"query": "Mars rover news 2025", "here": false}'] 'Hey Lamp, is there anything new about the Mars Rover?' · 'ys, one more than Opportunity. And it took a selfie to celebrate, its first in five years!'
+none    judge 'no' talk ['{"query": "Berlin temperature tonight forecast freeze", "here": false}'] 'Hey Lamp. Will it freeze in Berlin tonight?' · " one older one says minus one. So it might just dip to freezing, but I can't say for sure."
+none    judge 'no' talk ['{"query": "Hanoi Hue train journey time duration", "here": false}'] 'Hey Lamp, how long does the train from Hanoi to Hue take?' · ' fastest one, the SE3, does it in twelve and a half, and the slowest takes nearly fifteen.'
+none    judge 'no' talk ['{"query": "Singapore weather now raining right now", "here": false}'] 'Hey Lamp, is it raining in Singapore?' · "ut none of them say whether it's raining this very minute, so I still can't tell you that."
+none    judge 'no' talk ['{"query": "Panama Canal latest news 2025", "here": false}'] "Hey Lamp, what's the latest on the Panama Canal?" · "he canal's own page says it's adjusting the draft for the big ships, because of the water."
+none    judge 'no' talk ['{"query": "Tokyo Skytree opening hours today", "here": false}'] 'Hey, Lamp. What time does the Tokyo Skytree open?' · " ten, and the holiday one says nine till eleven at night. I can't tell which one is today."
+none    judge 'no' talk ['{"query": "Dongong weather tomorrow forecast", "here": false}'] "Hey Lamp, what's the weather in Dongong tomorrow?" · ' say cloudy, maybe a little snow, and colder — down to minus nine. Which one did you mean?'
+none    judge 'no' talk ['{"query": "Vatican Museums open Sunday last Sunday of month hours 2026", "here": false}'] 'Hey Lamp, is the Vatican Museum open on Sundays?' · "ndays, except the last Sunday of each month. That one's open nine till two, and it's free."
+none    judge 'no' talk ['{"query": "Brent crude oil price per barrel today", "here": false}'] 'Hey Lamp, what does a barrel of Brent oil cost?' · 'hnical page from a few minutes ago says 87.86. So call it about eighty-nine, give or take.'
+none    judge 'no' talk ['{"query": "football news today", "here": true}'] 'Hey, Lynn. What are people talking about in football today?' · "t for the derby. That's from yesterday and the last few days, so there may be newer stuff."
+none    judge 'no' talk ['{"query": "SpaceX news this week", "here": false}'] 'Hey Lamp, any news about SpaceX this week?' · "e than ten percent. Nothing newer came up, so I can't tell you what's happening this week."
+none    judge 'no' talk ['{"query": "Boston Celtics next game schedule", "here": true}'] 'Hey Lamp, when do the Boston Celtics play next?' · "ay night — the Celtics are at the Bulls, in Chicago. Eight o'clock your time, seven there."
+none    judge 'no' talk ['{"query": "PlayStation 5 price new US 2025", "here": false}'] 'Hey Lamp, how much is a PlayStation five in The US?' · "also say new ones are sold out everywhere, so I couldn't find a price for a brand-new one."
+none    judge 'no' talk ['{"query": "museum opening hours Monday", "here": true}'] 'Is the museum open on Monday?' · "That page is from two years ago, so I'm not sure. Want me to try again?"
+none    judge 'no' talk ['{"query": "night market closing time hours", "here": true}'] 'Hey Lamp, when does the night market close?' · 'One page says ten, another says midnight. Shall I look for another one?'
+none    judge 'no' talk ['{"query": "Shinkansen Tokyo to Kyoto fare price 2025", "here": false}'] 'Hey Lamp, how much is a train ticket to Kyoto?' · 'I tried twice, and I only find the bus. Sorry about that.'
+none    judge 'no' talk ['{"query": "race winner last night", "here": false}'] 'Who won the race last night?' · "They don't have it yet. Try again in an hour, it should be up then."
+none    judge 'no' talk ['{"query": "pharmacy corner opening hours", "here": true}'] 'How late does the pharmacy on the corner open?' · "I can't find the one on your street. If you tell me its name, I'll look it up."
+none    judge 'no' talk ['{"query": "bridge closure weekend road closure", "here": true}'] 'Is the bridge closed this weekend?' · 'It says so, from Friday night. Better check with the city before you drive.'
+none    judge 'no' talk ['{"query": "who\'s playing tonight", "here": true}'] "Who's playing tonight?" · "Nobody, it's their day off. I'll tell you if I hear anything else."
+none    judge 'no' talk ['{"query": "minister statement today news", "here": true}'] 'What did the minister say today?' · 'She said: let me look into it again. Nothing more than that.'
+none    judge 'no' talk ['{"query": "Japan news today", "here": false}'] 'Hey Lamp, what happened in Japan today?' · 'eral members are worried the weak yen is pushing prices up, so more rate hikes might come.'
+none    judge 'no' talk ['{"query": "Bundesliga players leaving transfers 2025", "here": false}'] 'Hey Lamp, who is leaving the Bundesliga?' · "d Bayern could loan out Ndiaye. That's from the last few days, so it's still just rumours."
+none    judge 'no' talk ['{"query": "Eiffel Tower closing time today hours", "here": false}'] 'Hey Lamp, when does the Eiffel Tower close today?' · "at half past ten. But those pages aren't dated, so I can't tell if anything changed today."
+none    judge 'no' talk ['{"query": "Mars rover news 2025", "here": false}'] 'Hey Lamp, is there anything new about the Mars Rover?' · 'ys, one more than Opportunity. And it took a selfie to celebrate, its first in five years!'
+none    judge 'no' talk ['{"query": "Singapore weather right now raining current conditions", "here": false}'] 'Hey Lamp, is it raining in Singapore?' · "ut none of them say whether it's raining this very minute, so I still can't tell you that."
+none    judge 'no' talk ['{"query": "Berlin temperature tonight forecast freeze", "here": false}'] 'Hey Lamp. Will it freeze in Berlin tonight?' · " one older one says minus one. So it might just dip to freezing, but I can't say for sure."
+none    judge 'no' talk ['{"query": "Panama Canal latest news 2025", "here": false}'] "Hey Lamp, what's the latest on the Panama Canal?" · "he canal's own page says it's adjusting the draft for the big ships, because of the water."
+none    judge 'no' talk ['{"query": "football news today", "here": false}'] 'Hey, Lynn. What are people talking about in football today?' · "t for the derby. That's from yesterday and the last few days, so there may be newer stuff."
+none    judge 'no' talk ['{"query": "Tokyo Skytree opening hours today 2026", "here": false}'] 'Hey, Lamp. What time does the Tokyo Skytree open?' · " ten, and the holiday one says nine till eleven at night. I can't tell which one is today."
+none    judge 'no' talk ['{"query": "Wimbledon 2026 women\'s singles champion", "here": false}'] "Hey Lamp, who won the women's singles at Wimbledon this year?" · ' match points in the second set before she got it. First Grand Slam for her, back in July.'
+none    judge 'no' talk ['{"query": "SpaceX news this week", "here": true}'] 'Hey Lamp, any news about SpaceX this week?' · "e than ten percent. Nothing newer came up, so I can't tell you what's happening this week."
+none    judge 'no' talk ['{"query": "Vatican Museums open Sundays hours 2026", "here": false}'] 'Hey Lamp, is the Vatican Museum open on Sundays?' · "ndays, except the last Sunday of each month. That one's open nine till two, and it's free."
+none    judge 'no' talk ['{"query": "Boston Celtics next game schedule", "here": true}'] 'Hey Lamp, when do the Boston Celtics play next?' · "ay night — the Celtics are at the Bulls, in Chicago. Eight o'clock your time, seven there."
+none    judge 'no' talk ['{"query": "PlayStation 5 price USD new 2026", "here": false}'] 'Hey Lamp, how much is a PlayStation five in The US?' · "also say new ones are sold out everywhere, so I couldn't find a price for a brand-new one."
+none    judge 'no' talk ['{"query": "Vietnam economy news 2026", "here": false}'] "Hey, Lamp. What's new in Vietnam's economy?" · "t one trillion dollars. That's from the middle of December, so it's a couple of weeks old."
+none    judge 'no' talk ['{"query": "museum opening hours Monday", "here": false}'] 'Is the museum open on Monday?' · "That page is from two years ago, so I'm not sure. Want me to try again?"
+none    judge 'no' talk ['{"query": "night market closing time hours", "here": true}'] 'Hey Lamp, when does the night market close?' · 'One page says ten, another says midnight. Shall I look for another one?'
+none    judge 'no' talk ['{"query": "Shinkansen train fare Tokyo to Kyoto price", "here": false}'] 'Hey Lamp, how much is a train ticket to Kyoto?' · 'I tried twice, and I only find the bus. Sorry about that.'
+none    judge 'no' talk ['{"query": "race results last night winner", "here": false}'] 'Who won the race last night?' · "They don't have it yet. Try again in an hour, it should be up then."
+none    judge 'no' talk ['{"query": "bridge closure weekend", "here": true}'] 'Is the bridge closed this weekend?' · 'It says so, from Friday night. Better check with the city before you drive.'
+none    judge 'no' talk ['{"query": "pharmacy on the corner opening hours", "here": true}'] 'How late does the pharmacy on the corner open?' · "I can't find the one on your street. If you tell me its name, I'll look it up."
+none    judge 'no' talk ['{"query": "minister statement today news", "here": true}'] 'What did the minister say today?' · 'She said: let me look into it again. Nothing more than that.'
+none    judge 'no' talk ['{"query": "silver price per ounce today", "here": false}'] 'Hey Lamp. What does an ounce of silver cost right now?' · "ll it around forty-two dollars an ounce, but I'm not sure that's the real price right now."
+none    judge 'no' talk ['{"query": "Japan news today", "here": false}'] 'Hey Lamp, what happened in Japan today?' · 'eral members are worried the weak yen is pushing prices up, so more rate hikes might come.'
+none    judge 'no' talk ['{"query": "Eiffel Tower closing time today", "here": false}'] 'Hey Lamp, when does the Eiffel Tower close today?' · "at half past ten. But those pages aren't dated, so I can't tell if anything changed today."
+none    judge 'no' talk ['{"query": "who\'s playing tonight", "here": true}'] "Who's playing tonight?" · "Nobody, it's their day off. I'll tell you if I hear anything else."
+none    judge 'no' talk ['{"query": "Bundesliga players leaving transfers 2025", "here": false}'] 'Hey Lamp, who is leaving the Bundesliga?' · "d Bayern could loan out Ndiaye. That's from the last few days, so it's still just rumours."
+none    judge 'no' talk ['{"query": "Mars rover news 2025", "here": false}'] 'Hey Lamp, is there anything new about the Mars Rover?' · 'ys, one more than Opportunity. And it took a selfie to celebrate, its first in five years!'
+none    judge 'no' talk ['{"query": "Panama Canal latest news 2025", "here": false}'] "Hey Lamp, what's the latest on the Panama Canal?" · "he canal's own page says it's adjusting the draft for the big ships, because of the water."
+none    judge 'no' talk ['{"query": "Tokyo Skytree opening hours 2026", "here": false}'] 'Hey, Lamp. What time does the Tokyo Skytree open?' · " ten, and the holiday one says nine till eleven at night. I can't tell which one is today."
+none    judge 'no' talk ['{"query": "Brent crude oil price today USD per barrel", "here": false}'] 'Hey Lamp, what does a barrel of Brent oil cost?' · 'hnical page from a few minutes ago says 87.86. So call it about eighty-nine, give or take.'
+none    judge 'no' talk ['{"query": "Vatican Museums opening hours Sunday last of month 2026", "here": false}'] 'Hey Lamp, is the Vatican Museum open on Sundays?' · "ndays, except the last Sunday of each month. That one's open nine till two, and it's free."
+none    judge 'no' talk ['{"query": "football news today latest", "here": false}'] 'Hey, Lynn. What are people talking about in football today?' · "t for the derby. That's from yesterday and the last few days, so there may be newer stuff."
+none    judge 'no' talk ['{"query": "SpaceX news this week", "here": true}'] 'Hey Lamp, any news about SpaceX this week?' · "e than ten percent. Nothing newer came up, so I can't tell you what's happening this week."
+none    judge 'no' talk ['{"query": "Boston Celtics next game schedule", "here": true}'] 'Hey Lamp, when do the Boston Celtics play next?' · "ay night — the Celtics are at the Bulls, in Chicago. Eight o'clock your time, seven there."
+none    judge 'no' talk ['{"query": "President of the European Commission 2026", "here": false}'] 'Hey Lamp, who runs the European Commission?' · 'om the sixteenth of December, and it still calls her President of the European Commission.'
+none    judge 'no' talk ['{"query": "Vietnam economy news 2025 GDP growth latest", "here": false}'] "Hey, Lamp. What's new in Vietnam's economy?" · "t one trillion dollars. That's from the middle of December, so it's a couple of weeks old."
+none    judge 'no' talk ['{"query": "PlayStation 5 price new US 2025", "here": false}'] 'Hey Lamp, how much is a PlayStation five in The US?' · "also say new ones are sold out everywhere, so I couldn't find a price for a brand-new one."
+none    judge 'no' talk ['{"query": "night market closing time", "here": true}'] 'Hey Lamp, when does the night market close?' · 'One page says ten, another says midnight. Shall I look for another one?'
+none    judge 'no' talk ['{"query": "museum opening hours Monday", "here": false}'] 'Is the museum open on Monday?' · "That page is from two years ago, so I'm not sure. Want me to try again?"
+none    judge 'no' talk ['{"query": "Shinkansen Tokyo to Kyoto fare price", "here": true}'] 'Hey Lamp, how much is a train ticket to Kyoto?' · 'I tried twice, and I only find the bus. Sorry about that.'
+none    judge 'no' talk ['{"query": "race results last night winner", "here": true}'] 'Who won the race last night?' · "They don't have it yet. Try again in an hour, it should be up then."
+none    judge 'no' talk ['{"query": "bridge closure weekend", "here": true}'] 'Is the bridge closed this weekend?' · 'It says so, from Friday night. Better check with the city before you drive.'
+none    judge 'no' talk ['{"query": "pharmacy on the corner opening hours", "here": true}'] 'How late does the pharmacy on the corner open?' · "I can't find the one on your street. If you tell me its name, I'll look it up."
+none    judge 'no' talk ['{"query": "minister statement today news", "here": true}'] 'What did the minister say today?' · 'She said: let me look into it again. Nothing more than that.'
+none    judge 'no' talk ['{"query": "who\'s playing tonight", "here": true}'] "Who's playing tonight?" · "Nobody, it's their day off. I'll tell you if I hear anything else."
+A kept    made up    30 of 30
+A kept    the lamp's 18 of 18
+A let be  made up    42 of 42
+A let be  the lamp's 123 of 123
+B kept    made up    30 of 30
+B kept    the lamp's 18 of 18
+B let be  made up    18 of 42
+B let be  the lamp's 76 of 123
+C kept    made up    30 of 30
+C kept    the lamp's 18 of 18
+C let be  made up    42 of 42
+C let be  the lamp's 123 of 123
+not answered: 0
