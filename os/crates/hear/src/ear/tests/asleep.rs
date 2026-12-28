@@ -215,3 +215,38 @@ fn asleep_no_word_is_told_unless_its_name_was_in_it() {
         );
     }
 }
+
+/// Its name was in one line, written or surely heard, and that line is still being judged. The next one hasn't got it, and is told to
+/// nobody.
+#[test]
+fn each_line_of_a_sleeping_lamp_needs_the_name_itself() {
+    for (name, voice, score) in [
+        ("name-next", ITS_NAME, 0.7),
+        ("name-next-sure", called_beside::CALLER, 0.95),
+    ] {
+        let (mut room, _says) = asleep(name);
+        room.voice = voice;
+        let until_us = room.pricks_up(score);
+        room.slept_through(until_us, &[(None, 900), (Some(voice), 1_100)])
+            .unwrap();
+        room.hears(900, true);
+        room.hears(1_000, false);
+        let over = |room: &mut Room| loop {
+            let line = room.line().expect("it is over");
+            if line.r#final {
+                break line;
+            }
+        };
+        assert!(over(&mut room).words.is_some(), "{name}");
+        room.voice = called_beside::RADIO;
+        room.hears(1_500, true);
+        room.hears(1_000, false);
+        loop {
+            let line = room.line().expect("it is over");
+            assert_eq!(line.words, None, "{name}");
+            if line.r#final {
+                break;
+            }
+        }
+    }
+}

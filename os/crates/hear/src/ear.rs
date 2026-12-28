@@ -754,13 +754,26 @@ impl Ear {
         self.ready();
     }
 
+    /// Whether the newest sure hearing of its name while it slept was in `line`: the last one that had begun by then.
+    fn its_name_is_in(&self, line: &str) -> bool {
+        let Some(name_us) = self.services.asleep.sure_us() else {
+            return false;
+        };
+        let begun = |one: &OpenLine| one.start_us <= name_us + NameHeard::SAID_BEFORE_US;
+        let of = self.lines.untold().filter(begun).last();
+        of.is_some_and(|of| of.id == line)
+    }
+
     fn tells(&mut self) {
         while let Ok((line, told)) = self.told.try_recv() {
             let told = match told {
-                Heard::First(told) => match self.services.asleep.may_tell(told) {
-                    Some(told) => Heard::First(told),
-                    None => continue,
-                },
+                Heard::First(told) => {
+                    let sure = self.its_name_is_in(&line);
+                    match self.services.asleep.may_tell(&line, sure, told) {
+                        Some(told) => Heard::First(told),
+                        None => continue,
+                    }
+                }
                 other => other,
             };
             match told {

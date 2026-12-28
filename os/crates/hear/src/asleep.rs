@@ -30,8 +30,8 @@ pub struct Asleep {
     opened_by_it: bool,
     /// A line since then was for the lamp.
     spoken_to: bool,
-    /// Its name was in what was said since then: surely heard, or written by the room's own reader.
-    named: bool,
+    /// The lines since then that its name was in: surely heard, or written by the room's own reader.
+    named: Vec<String>,
 }
 
 impl Asleep {
@@ -50,7 +50,7 @@ impl Asleep {
             name: None,
             opened_by_it: false,
             spoken_to: false,
-            named: false,
+            named: Vec::new(),
         }
     }
 
@@ -62,7 +62,7 @@ impl Asleep {
         }
         self.spoken_to &= by_it;
         if just {
-            self.named = false;
+            self.named.clear();
             self.waits = Some((Instant::now(), Vec::new()));
         }
         just
@@ -78,10 +78,17 @@ impl Asleep {
         self.spoken_to = self.opened_by_it;
     }
 
-    /// What a reading of a line tells, as far as it may go on from here. **Whoever sent the lamp to sleep was told that it listens for its
+    /// When its name was surely heard, at the newest: since its first sign.
+    pub fn sure_us(&self) -> Option<u64> {
+        let (name, at_us) = self.name.as_ref()?;
+        (name.score >= NameHeard::ITS_NAME).then(|| name.first_us(*at_us))
+    }
+
+    /// What a reading of `line` tells, as far as it may go on from here. **Whoever sent the lamp to sleep was told that it listens for its
     /// name alone.** So until its name was in it no word of a line is told to anybody: the judge asks a model with the words, and the memory
-    /// keeps them (the PM on #13038, 28 Dec). Such a line is over as one without words.
-    pub fn may_tell(&mut self, told: Told) -> Option<Told> {
+    /// keeps them (the PM on #13038, 28 Dec). Such a line is over as one without words. Each line for itself: while one with its name is
+    /// being judged, others go on talking. `sure`: its name was surely heard in this one.
+    pub fn may_tell(&mut self, line: &str, sure: bool, told: Told) -> Option<Told> {
         if !self.stays_here() {
             return Some(told);
         }
@@ -97,11 +104,11 @@ impl Asleep {
             | Told::NotFollowed
             | Told::Broke(_) => None,
         };
-        let sure = self
-            .name
-            .is_some_and(|(name, _)| name.score >= NameHeard::ITS_NAME);
-        self.named |= sure || words.is_some_and(|words| has_name(words));
-        if self.named {
+        let named = self.named.iter().any(|known| known == line);
+        if named || sure || words.is_some_and(|words| has_name(words)) {
+            if !named {
+                self.named.push(line.to_owned());
+            }
             return Some(told);
         }
         match told {
