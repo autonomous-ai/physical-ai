@@ -1,0 +1,253 @@
+2026-12-28, messages: world/state 27393, humans/faces/tracked 26674, room/presence 0, act/request 7845, voice/line 36, attention/focus 0, thought/step 0, call/verdict 4616. Lines that couldn't be read: 2.
+**No room/presence in this recording:** what goes by it below is not known, and not nothing.
+**No attention/focus in this recording:** what goes by it below is not known, and not nothing.
+**No thought/step in this recording:** what goes by it below is not known, and not nothing.
+
+## 10:00 to 12:00: 19 stays, 18 arrivals out of nobody, 11 leavings with a last face
+
+The eyes looked 11653 times; the longest they said nothing: 7 s. Stays that didn't begin with an arrival (it had just begun, or couldn't tell): 1. How stays ended: nobody 18 · a restart 1.
+
+| it says somebody | first face to that | faces in view | at most | it says nobody | after the last face | the eyes' part | sees nobody after | near faces, of them known | first known after |
+|---|---:|---:|---:|---|---:|---:|---:|---:|---:|
+| 10:07:03 (was there) | no face | 0 s | 0 | 10:07:58 | – | – | – | 0, 0 | – |
+| 10:08:10 | 0.0 s | 2 s | 1 | 10:09:34 | 81.1 s | – | 3.5 s | 1, 0 | – |
+| 10:10:07 | 0.1 s | 2 s | 1 | 10:12:20 | 81.3 s | – | 0.0 s | 3, 0 | – |
+| 10:13:32 | 0.0 s | 5 s | 1 | 10:20:24 | 81.2 s | – | 0.0 s | 10, 0 | – |
+| 10:20:38 | 0.0 s | 70 s | 3 | 10:24:44 | 81.4 s | – | 3.5 s | 13, 0 | – |
+| 10:27:02 | 0.1 s | 0 s | 1 | 10:30:01 | 174.6 s | – | 0.0 s | 0, 0 | – |
+| 10:43:35 | no face | 0 s | 0 | 10:45:46 (a restart) | – | – | – | 0, 0 | – |
+| 10:46:37 | 0.2 s | 1 s | 1 | 10:49:40 | 174.5 s | – | 3.9 s | 0, 0 | – |
+| 10:50:57 | 1.0 s | 0 s | 1 | 10:52:18 | 81.7 s | – | 4.2 s | 0, 0 | – |
+| 10:54:29 | 1.1 s | 1 s | 1 | 10:55:50 | 81.7 s | – | 3.7 s | 0, 0 | – |
+| 11:00:11 | 1.0 s | 0 s | 1 | 11:01:31 | 81.1 s | – | 4.2 s | 0, 0 | – |
+| 11:08:38 | 0.8 s | 0 s | 1 | 11:09:58 | 81.2 s | – | 3.5 s | 0, 0 | – |
+| 11:11:37 | no face | 0 s | 0 | 11:12:58 | – | – | – | 0, 0 | – |
+| 11:13:17 | no face | 0 s | 0 | 11:14:38 | – | – | – | 0, 0 | – |
+| 11:17:09 | no face | 0 s | 0 | 11:18:30 | – | – | – | 0, 0 | – |
+| 11:25:28 | no face | 0 s | 0 | 11:26:48 | – | – | – | 0, 0 | – |
+| 11:34:16 | no face | 0 s | 0 | 11:35:37 | – | – | – | 0, 0 | – |
+| 11:51:15 | no face | 0 s | 0 | 11:52:37 | – | – | – | 0, 0 | – |
+| 11:54:05 | 0.7 s | 0 s | 1 | 11:55:26 | 81.3 s | – | 3.7 s | 0, 0 | – |
+
+- **Was it so?** By sight 11: a face for under 2 s in all 9, 2 to 10 s 1, longer 1. With no face: 7, a voice or a hand 7.
+  - the short ones, how tall (share of the picture) and how sure: 0.30 0.76, 0.32 0.81, 0.12 0.89, 0.05 0.80, 0.05 0.72, 0.05 0.77, 0.07 0.70, 0.05 0.71, 0.05 0.73
+- **Until it said so:** middle 0.2 s, nine in ten 1.0 s, longest 1.1 s, of 11
+- **Missed:** a face in view while it said nobody, over 3 s: 0 times, the longest 0.0 s; for a moment only: 0
+- **Still somebody after the last face:** middle 81.3 s, nine in ten 174.5 s, longest 174.6 s, of 11
+  - of it until the eyes said nobody (`room/presence`): none
+  - until it said that it sees nobody: middle 3.5 s, nine in ten 4.2 s, longest 4.2 s, of 11
+  - over 85 s: 2: a voice or a hand held them 2
+  - the place seen empty as it said nobody: 0 of 11. A face again within 60 s of its "nobody": 2
+  - out of view and back in one stay, the longest each: over 20 s in 3 stays, over 60 s in 1
+- **Did it know who?** Near faces 27, known 0; after none. Stays with a near face 4, somebody known in 0. Of 79 s with somebody near, somebody was known in 0 s (0 %).
+  - different people known: 0. One face that was two people: 0. More faces in a stay than were ever in view together: 3 stays
+- **What it did in the 30 s after it said that somebody came** (18 arrivals):
+  - changes its light (expression): 14 of 18, 30 times; the first after middle 0.5 s, nine in ten 5.1 s, longest 8.1 s, of 14
+  - plays an act (thought): 13 of 18, 30 times; the first after middle 4.6 s, nine in ten 17.8 s, longest 29.4 s, of 13
+  - moves (thought): 12 of 18, 31 times; the first after middle 4.7 s, nine in ten 14.6 s, longest 17.8 s, of 12
+  - moves (attention): 11 of 18, 15 times; the first after middle 0.5 s, nine in ten 0.5 s, longest 2.7 s, of 11
+  - is called first: 5 of 18, 10 times; the first after middle 0.9 s, nine in ten 9.4 s, longest 9.4 s, of 5
+  - answers: 5 of 18, 6 times; the first after middle 5.8 s, nine in ten 8.1 s, longest 8.1 s, of 5
+  - moves (talk): 5 of 18, 6 times; the first after middle 2.1 s, nine in ten 3.7 s, longest 3.7 s, of 5
+  - plays an act (talk): 4 of 18, 7 times; the first after middle 1.7 s, nine in ten 2.1 s, longest 2.1 s, of 4
+  - changes its light (talk): 1 of 18, 1 times; the first after middle 4.4 s, nine in ten 4.4 s, longest 4.4 s, of 1
+  - begins a skill (thought): 1 of 18, 1 times; the first after middle 13.0 s, nine in ten 13.0 s, longest 13.0 s, of 1
+  - changes its light (thought): 1 of 18, 1 times; the first after middle 3.2 s, nine in ten 3.2 s, longest 3.2 s, of 1
+  - nothing of all this: 0
+- **What it did after the last face, while it still said somebody** (11 leavings; one begun a second after that face counts):
+  - changes its light (expression): 9 of 11, 30 times; the first after middle 17.3 s, nine in ten 68.0 s, longest 68.0 s, of 9
+  - moves (thought): 9 of 11, 55 times; the first after middle 9.6 s, nine in ten 36.1 s, longest 36.1 s, of 9
+  - plays an act (thought): 9 of 11, 42 times; the first after middle 15.1 s, nine in ten 89.5 s, longest 89.5 s, of 9
+  - begins a skill (thought): 5 of 11, 9 times; the first after middle 50.2 s, nine in ten 78.0 s, longest 78.0 s, of 5
+  - changes its light (thought): 4 of 11, 4 times; the first after middle 38.6 s, nine in ten 88.2 s, longest 88.2 s, of 4
+  - plays an act (talk): 2 of 11, 4 times; the first after middle 68.0 s, nine in ten 68.0 s, longest 68.0 s, of 2
+  - moves (talk): 2 of 11, 3 times; the first after middle 68.5 s, nine in ten 68.5 s, longest 68.5 s, of 2
+  - is called first: 2 of 11, 9 times; the first after middle 37.3 s, nine in ten 37.3 s, longest 37.3 s, of 2
+  - says something by itself: 1 of 11, 1 times; the first after middle 68.4 s, nine in ten 68.4 s, longest 68.4 s, of 1
+  - answers: 1 of 11, 3 times; the first after middle 45.8 s, nine in ten 45.8 s, longest 45.8 s, of 1
+  - plays an act (skill): 1 of 11, 1 times; the first after middle 78.0 s, nine in ten 78.0 s, longest 78.0 s, of 1
+  - changes its light (skill): 1 of 11, 1 times; the first after middle 78.0 s, nine in ten 78.0 s, longest 78.0 s, of 1
+  - moves (skill): 1 of 11, 1 times; the first after middle 78.0 s, nine in ten 78.0 s, longest 78.0 s, of 1
+  - nothing of all this: 1
+- **Bars:** so MISSED · soon MISSED · none missed met · gone MISSED · sees nobody met · who nothing to go by · nobody there met
+
+## 12:00 to 13:55: 10 stays, 10 arrivals out of nobody, 5 leavings with a last face
+
+The eyes looked 11508 times; the longest they said nothing: 7 s. Stays that didn't begin with an arrival (it had just begun, or couldn't tell): 0. How stays ended: nobody 10.
+
+| it says somebody | first face to that | faces in view | at most | it says nobody | after the last face | the eyes' part | sees nobody after | near faces, of them known | first known after |
+|---|---:|---:|---:|---|---:|---:|---:|---:|---:|
+| 12:04:52 | 0.5 s | 0 s | 1 | 12:07:07 | 136.1 s | – | 3.6 s | 0, 0 | – |
+| 12:14:56 | no face | 0 s | 0 | 12:16:35 | – | – | – | 0, 0 | – |
+| 12:25:15 | 0.1 s | 0 s | 1 | 12:27:38 | 143.2 s | – | 4.7 s | 0, 0 | – |
+| 12:31:53 | no face | 0 s | 0 | 12:33:14 | – | – | – | 0, 0 | – |
+| 12:40:01 | 0.3 s | 4 s | 1 | 12:42:17 | 81.1 s | – | 4.2 s | 0, 0 | – |
+| 12:42:23 | 0.9 s | 0 s | 1 | 12:45:03 | 81.5 s | – | 3.5 s | 0, 0 | – |
+| 13:00:29 | no face | 0 s | 0 | 13:01:50 | – | – | – | 0, 0 | – |
+| 13:27:09 | no face | 0 s | 0 | 13:28:29 | – | – | – | 0, 0 | – |
+| 13:32:00 | 1.0 s | 0 s | 1 | 13:33:21 | 81.6 s | – | 4.6 s | 0, 0 | – |
+| 13:39:26 | no face | 0 s | 0 | 13:40:48 | – | – | – | 0, 0 | – |
+
+- **Was it so?** By sight 5: a face for under 2 s in all 4, 2 to 10 s 1, longer 0. With no face: 5, a voice or a hand 5.
+  - the short ones, how tall (share of the picture) and how sure: 0.05 0.76, 0.05 0.73, 0.10 0.75, 0.06 0.71
+- **Until it said so:** middle 0.5 s, nine in ten 1.0 s, longest 1.0 s, of 5
+- **Missed:** a face in view while it said nobody, over 3 s: 0 times, the longest 0.0 s; for a moment only: 0
+- **Still somebody after the last face:** middle 81.6 s, nine in ten 143.2 s, longest 143.2 s, of 5
+  - of it until the eyes said nobody (`room/presence`): none
+  - until it said that it sees nobody: middle 4.2 s, nine in ten 4.7 s, longest 4.7 s, of 5
+  - over 85 s: 2: a voice or a hand held them 2
+  - the place seen empty as it said nobody: 0 of 5. A face again within 60 s of its "nobody": 1
+  - out of view and back in one stay, the longest each: over 20 s in 2 stays, over 60 s in 0
+- **Did it know who?** Near faces 0, known 0; after none. Stays with a near face 0, somebody known in 0. Of 0 s with somebody near, somebody was known in 0 s (0 %).
+  - different people known: 0. One face that was two people: 0. More faces in a stay than were ever in view together: 0 stays
+- **What it did in the 30 s after it said that somebody came** (10 arrivals):
+  - changes its light (expression): 10 of 10, 34 times; the first after middle 2.7 s, nine in ten 9.6 s, longest 9.6 s, of 10
+  - moves (thought): 10 of 10, 17 times; the first after middle 3.4 s, nine in ten 21.4 s, longest 21.4 s, of 10
+  - plays an act (thought): 7 of 10, 13 times; the first after middle 3.0 s, nine in ten 7.0 s, longest 7.0 s, of 7
+  - answers: 5 of 10, 7 times; the first after middle 7.7 s, nine in ten 12.9 s, longest 12.9 s, of 5
+  - moves (attention): 5 of 10, 5 times; the first after middle 0.7 s, nine in ten 1.0 s, longest 1.0 s, of 5
+  - is called first: 4 of 10, 13 times; the first after middle 1.4 s, nine in ten 2.3 s, longest 2.3 s, of 4
+  - plays an act (talk): 4 of 10, 6 times; the first after middle 9.0 s, nine in ten 18.2 s, longest 18.2 s, of 4
+  - moves (talk): 4 of 10, 4 times; the first after middle 3.2 s, nine in ten 18.7 s, longest 18.7 s, of 4
+  - changes its light (talk): 2 of 10, 2 times; the first after middle 3.9 s, nine in ten 3.9 s, longest 3.9 s, of 2
+  - nothing of all this: 0
+- **What it did after the last face, while it still said somebody** (5 leavings; one begun a second after that face counts):
+  - moves (thought): 5 of 5, 28 times; the first after middle 3.3 s, nine in ten 17.7 s, longest 17.7 s, of 5
+  - changes its light (expression): 4 of 5, 29 times; the first after middle 10.4 s, nine in ten 50.3 s, longest 50.3 s, of 4
+  - plays an act (thought): 4 of 5, 15 times; the first after middle 63.8 s, nine in ten 72.0 s, longest 72.0 s, of 4
+  - is called first: 2 of 5, 12 times; the first after middle 60.7 s, nine in ten 60.7 s, longest 60.7 s, of 2
+  - answers: 2 of 5, 4 times; the first after middle 67.1 s, nine in ten 67.1 s, longest 67.1 s, of 2
+  - plays an act (talk): 2 of 5, 3 times; the first after middle 62.2 s, nine in ten 62.2 s, longest 62.2 s, of 2
+  - moves (talk): 2 of 5, 2 times; the first after middle 63.6 s, nine in ten 63.6 s, longest 63.6 s, of 2
+  - says something by itself: 1 of 5, 1 times; the first after middle 74.8 s, nine in ten 74.8 s, longest 74.8 s, of 1
+  - changes its light (talk): 1 of 5, 1 times; the first after middle 55.8 s, nine in ten 55.8 s, longest 55.8 s, of 1
+  - begins a skill (thought): 1 of 5, 1 times; the first after middle 73.3 s, nine in ten 73.3 s, longest 73.3 s, of 1
+  - nothing of all this: 0
+- **Bars:** so MISSED · soon MISSED · none missed met · gone MISSED · sees nobody met · who nothing to go by · nobody there MISSED
+
+## 13:55 to 14:30: 5 stays, 5 arrivals out of nobody, 2 leavings with a last face
+
+The eyes looked 3513 times; the longest they said nothing: 3 s. Stays that didn't begin with an arrival (it had just begun, or couldn't tell): 0. How stays ended: nobody 5.
+
+| it says somebody | first face to that | faces in view | at most | it says nobody | after the last face | the eyes' part | sees nobody after | near faces, of them known | first known after |
+|---|---:|---:|---:|---|---:|---:|---:|---:|---:|
+| 13:56:36 | 0.8 s | 0 s | 1 | 13:57:57 | 81.3 s | – | 4.2 s | 0, 0 | – |
+| 14:01:16 | no face | 0 s | 0 | 14:04:16 | – | – | – | 0, 0 | – |
+| 14:05:47 | no face | 0 s | 0 | 14:10:41 | – | – | – | 0, 0 | – |
+| 14:10:47 | no face | 0 s | 0 | 14:12:08 | – | – | – | 0, 0 | – |
+| 14:15:22 | 0.6 s | 0 s | 1 | 14:16:43 | 81.7 s | – | 3.9 s | 0, 0 | – |
+
+- **Was it so?** By sight 2: a face for under 2 s in all 2, 2 to 10 s 0, longer 0. With no face: 3, a voice or a hand 3.
+  - the short ones, how tall (share of the picture) and how sure: 0.06 0.75, 0.05 0.73
+- **Until it said so:** middle 0.8 s, nine in ten 0.8 s, longest 0.8 s, of 2
+- **Missed:** a face in view while it said nobody, over 3 s: 0 times, the longest 0.0 s; for a moment only: 0
+- **Still somebody after the last face:** middle 81.7 s, nine in ten 81.7 s, longest 81.7 s, of 2
+  - of it until the eyes said nobody (`room/presence`): none
+  - until it said that it sees nobody: middle 4.2 s, nine in ten 4.2 s, longest 4.2 s, of 2
+  - over 85 s: 0: none
+  - the place seen empty as it said nobody: 0 of 2. A face again within 60 s of its "nobody": 0
+  - out of view and back in one stay, the longest each: over 20 s in 0 stays, over 60 s in 0
+- **Did it know who?** Near faces 0, known 0; after none. Stays with a near face 0, somebody known in 0. Of 0 s with somebody near, somebody was known in 0 s (0 %).
+  - different people known: 0. One face that was two people: 0. More faces in a stay than were ever in view together: 0 stays
+- **What it did in the 30 s after it said that somebody came** (5 arrivals):
+  - moves (thought): 3 of 5, 3 times; the first after middle 3.5 s, nine in ten 5.8 s, longest 5.8 s, of 3
+  - changes its light (expression): 3 of 5, 16 times; the first after middle 5.5 s, nine in ten 7.7 s, longest 7.7 s, of 3
+  - plays an act (thought): 3 of 5, 7 times; the first after middle 9.4 s, nine in ten 10.7 s, longest 10.7 s, of 3
+  - plays an act (talk): 3 of 5, 5 times; the first after middle 16.3 s, nine in ten 16.6 s, longest 16.6 s, of 3
+  - moves (attention): 2 of 5, 2 times; the first after middle 0.5 s, nine in ten 0.5 s, longest 0.5 s, of 2
+  - begins a skill (thought): 2 of 5, 2 times; the first after middle 19.6 s, nine in ten 19.6 s, longest 19.6 s, of 2
+  - is called first: 2 of 5, 6 times; the first after middle 6.7 s, nine in ten 6.7 s, longest 6.7 s, of 2
+  - changes its light (talk): 1 of 5, 1 times; the first after middle 16.3 s, nine in ten 16.3 s, longest 16.3 s, of 1
+  - nothing of all this: 0
+- **What it did after the last face, while it still said somebody** (2 leavings; one begun a second after that face counts):
+  - plays an act (thought): 2 of 2, 11 times; the first after middle 37.0 s, nine in ten 37.0 s, longest 37.0 s, of 2
+  - moves (thought): 2 of 2, 3 times; the first after middle 65.8 s, nine in ten 65.8 s, longest 65.8 s, of 2
+  - begins a skill (thought): 1 of 2, 1 times; the first after middle 18.9 s, nine in ten 18.9 s, longest 18.9 s, of 1
+  - changes its light (expression): 1 of 2, 1 times; the first after middle 30.8 s, nine in ten 30.8 s, longest 30.8 s, of 1
+  - plays an act (talk): 1 of 2, 1 times; the first after middle 45.9 s, nine in ten 45.9 s, longest 45.9 s, of 1
+  - nothing of all this: 0
+- **Bars:** fewer than 10 arrivals, so no verdict
+
+## the whole time: 34 stays, 33 arrivals out of nobody, 18 leavings with a last face
+
+The eyes looked 26674 times; the longest they said nothing: 7 s. Stays that didn't begin with an arrival (it had just begun, or couldn't tell): 1. How stays ended: nobody 33 · a restart 1.
+
+| it says somebody | first face to that | faces in view | at most | it says nobody | after the last face | the eyes' part | sees nobody after | near faces, of them known | first known after |
+|---|---:|---:|---:|---|---:|---:|---:|---:|---:|
+| 10:07:03 (was there) | no face | 0 s | 0 | 10:07:58 | – | – | – | 0, 0 | – |
+| 10:08:10 | 0.0 s | 2 s | 1 | 10:09:34 | 81.1 s | – | 3.5 s | 1, 0 | – |
+| 10:10:07 | 0.1 s | 2 s | 1 | 10:12:20 | 81.3 s | – | 0.0 s | 3, 0 | – |
+| 10:13:32 | 0.0 s | 5 s | 1 | 10:20:24 | 81.2 s | – | 0.0 s | 10, 0 | – |
+| 10:20:38 | 0.0 s | 70 s | 3 | 10:24:44 | 81.4 s | – | 3.5 s | 13, 0 | – |
+| 10:27:02 | 0.1 s | 0 s | 1 | 10:30:01 | 174.6 s | – | 0.0 s | 0, 0 | – |
+| 10:43:35 | no face | 0 s | 0 | 10:45:46 (a restart) | – | – | – | 0, 0 | – |
+| 10:46:37 | 0.2 s | 1 s | 1 | 10:49:40 | 174.5 s | – | 3.9 s | 0, 0 | – |
+| 10:50:57 | 1.0 s | 0 s | 1 | 10:52:18 | 81.7 s | – | 4.2 s | 0, 0 | – |
+| 10:54:29 | 1.1 s | 1 s | 1 | 10:55:50 | 81.7 s | – | 3.7 s | 0, 0 | – |
+| 11:00:11 | 1.0 s | 0 s | 1 | 11:01:31 | 81.1 s | – | 4.2 s | 0, 0 | – |
+| 11:08:38 | 0.8 s | 0 s | 1 | 11:09:58 | 81.2 s | – | 3.5 s | 0, 0 | – |
+| 11:11:37 | no face | 0 s | 0 | 11:12:58 | – | – | – | 0, 0 | – |
+| 11:13:17 | no face | 0 s | 0 | 11:14:38 | – | – | – | 0, 0 | – |
+| 11:17:09 | no face | 0 s | 0 | 11:18:30 | – | – | – | 0, 0 | – |
+| 11:25:28 | no face | 0 s | 0 | 11:26:48 | – | – | – | 0, 0 | – |
+| 11:34:16 | no face | 0 s | 0 | 11:35:37 | – | – | – | 0, 0 | – |
+| 11:51:15 | no face | 0 s | 0 | 11:52:37 | – | – | – | 0, 0 | – |
+| 11:54:05 | 0.7 s | 0 s | 1 | 11:55:26 | 81.3 s | – | 3.7 s | 0, 0 | – |
+| 12:04:52 | 0.5 s | 0 s | 1 | 12:07:07 | 136.1 s | – | 3.6 s | 0, 0 | – |
+| 12:14:56 | no face | 0 s | 0 | 12:16:35 | – | – | – | 0, 0 | – |
+| 12:25:15 | 0.1 s | 0 s | 1 | 12:27:38 | 143.2 s | – | 4.7 s | 0, 0 | – |
+| 12:31:53 | no face | 0 s | 0 | 12:33:14 | – | – | – | 0, 0 | – |
+| 12:40:01 | 0.3 s | 4 s | 1 | 12:42:17 | 81.1 s | – | 4.2 s | 0, 0 | – |
+| 12:42:23 | 0.9 s | 0 s | 1 | 12:45:03 | 81.5 s | – | 3.5 s | 0, 0 | – |
+| 13:00:29 | no face | 0 s | 0 | 13:01:50 | – | – | – | 0, 0 | – |
+| 13:27:09 | no face | 0 s | 0 | 13:28:29 | – | – | – | 0, 0 | – |
+| 13:32:00 | 1.0 s | 0 s | 1 | 13:33:21 | 81.6 s | – | 4.6 s | 0, 0 | – |
+| 13:39:26 | no face | 0 s | 0 | 13:40:48 | – | – | – | 0, 0 | – |
+| 13:56:36 | 0.8 s | 0 s | 1 | 13:57:57 | 81.3 s | – | 4.2 s | 0, 0 | – |
+| 14:01:16 | no face | 0 s | 0 | 14:04:16 | – | – | – | 0, 0 | – |
+| 14:05:47 | no face | 0 s | 0 | 14:10:41 | – | – | – | 0, 0 | – |
+| 14:10:47 | no face | 0 s | 0 | 14:12:08 | – | – | – | 0, 0 | – |
+| 14:15:22 | 0.6 s | 0 s | 1 | 14:16:43 | 81.7 s | – | 3.9 s | 0, 0 | – |
+
+- **Was it so?** By sight 18: a face for under 2 s in all 15, 2 to 10 s 2, longer 1. With no face: 15, a voice or a hand 15.
+  - the short ones, how tall (share of the picture) and how sure: 0.30 0.76, 0.32 0.81, 0.12 0.89, 0.05 0.80, 0.05 0.72, 0.05 0.77, 0.07 0.70, 0.05 0.71, 0.05 0.73, 0.05 0.76, 0.05 0.73, 0.10 0.75, 0.06 0.71, 0.06 0.75, 0.05 0.73
+- **Until it said so:** middle 0.6 s, nine in ten 1.0 s, longest 1.1 s, of 18
+- **Missed:** a face in view while it said nobody, over 3 s: 0 times, the longest 0.0 s; for a moment only: 0
+- **Still somebody after the last face:** middle 81.5 s, nine in ten 174.5 s, longest 174.6 s, of 18
+  - of it until the eyes said nobody (`room/presence`): none
+  - until it said that it sees nobody: middle 3.7 s, nine in ten 4.6 s, longest 4.7 s, of 18
+  - over 85 s: 4: a voice or a hand held them 4
+  - the place seen empty as it said nobody: 0 of 18. A face again within 60 s of its "nobody": 3
+  - out of view and back in one stay, the longest each: over 20 s in 5 stays, over 60 s in 1
+- **Did it know who?** Near faces 27, known 0; after none. Stays with a near face 4, somebody known in 0. Of 79 s with somebody near, somebody was known in 0 s (0 %).
+  - different people known: 0. One face that was two people: 0. More faces in a stay than were ever in view together: 3 stays
+- **What it did in the 30 s after it said that somebody came** (33 arrivals):
+  - changes its light (expression): 27 of 33, 80 times; the first after middle 2.5 s, nine in ten 8.1 s, longest 9.6 s, of 27
+  - moves (thought): 25 of 33, 51 times; the first after middle 3.5 s, nine in ten 19.1 s, longest 21.4 s, of 25
+  - plays an act (thought): 23 of 33, 50 times; the first after middle 3.7 s, nine in ten 15.5 s, longest 29.4 s, of 23
+  - moves (attention): 18 of 33, 22 times; the first after middle 0.5 s, nine in ten 1.0 s, longest 2.7 s, of 18
+  - is called first: 11 of 33, 29 times; the first after middle 1.1 s, nine in ten 6.7 s, longest 9.4 s, of 11
+  - plays an act (talk): 11 of 33, 18 times; the first after middle 2.1 s, nine in ten 16.6 s, longest 18.2 s, of 11
+  - answers: 10 of 33, 13 times; the first after middle 6.6 s, nine in ten 12.9 s, longest 12.9 s, of 10
+  - moves (talk): 9 of 33, 10 times; the first after middle 2.3 s, nine in ten 18.7 s, longest 18.7 s, of 9
+  - changes its light (talk): 4 of 33, 4 times; the first after middle 4.4 s, nine in ten 16.3 s, longest 16.3 s, of 4
+  - begins a skill (thought): 3 of 33, 3 times; the first after middle 13.0 s, nine in ten 19.6 s, longest 19.6 s, of 3
+  - changes its light (thought): 1 of 33, 1 times; the first after middle 3.2 s, nine in ten 3.2 s, longest 3.2 s, of 1
+  - nothing of all this: 0
+- **What it did after the last face, while it still said somebody** (18 leavings; one begun a second after that face counts):
+  - moves (thought): 16 of 18, 86 times; the first after middle 9.6 s, nine in ten 48.7 s, longest 65.8 s, of 16
+  - plays an act (thought): 15 of 18, 68 times; the first after middle 18.6 s, nine in ten 72.0 s, longest 89.5 s, of 15
+  - changes its light (expression): 14 of 18, 60 times; the first after middle 17.3 s, nine in ten 50.3 s, longest 68.0 s, of 14
+  - begins a skill (thought): 7 of 18, 11 times; the first after middle 50.2 s, nine in ten 78.0 s, longest 78.0 s, of 7
+  - plays an act (talk): 5 of 18, 8 times; the first after middle 45.9 s, nine in ten 68.0 s, longest 68.0 s, of 5
+  - moves (talk): 4 of 18, 5 times; the first after middle 63.6 s, nine in ten 68.5 s, longest 68.5 s, of 4
+  - changes its light (thought): 4 of 18, 4 times; the first after middle 38.6 s, nine in ten 88.2 s, longest 88.2 s, of 4
+  - is called first: 4 of 18, 21 times; the first after middle 37.3 s, nine in ten 60.7 s, longest 60.7 s, of 4
+  - answers: 3 of 18, 7 times; the first after middle 45.8 s, nine in ten 67.1 s, longest 67.1 s, of 3
+  - says something by itself: 2 of 18, 2 times; the first after middle 74.8 s, nine in ten 74.8 s, longest 74.8 s, of 2
+  - plays an act (skill): 1 of 18, 1 times; the first after middle 78.0 s, nine in ten 78.0 s, longest 78.0 s, of 1
+  - changes its light (skill): 1 of 18, 1 times; the first after middle 78.0 s, nine in ten 78.0 s, longest 78.0 s, of 1
+  - moves (skill): 1 of 18, 1 times; the first after middle 78.0 s, nine in ten 78.0 s, longest 78.0 s, of 1
+  - changes its light (talk): 1 of 18, 1 times; the first after middle 55.8 s, nine in ten 55.8 s, longest 55.8 s, of 1
+  - nothing of all this: 1
+- **Bars:** so MISSED · soon MISSED · none missed met · gone MISSED · sees nobody met · who nothing to go by · nobody there MISSED
