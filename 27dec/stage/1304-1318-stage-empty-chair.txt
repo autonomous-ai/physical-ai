@@ -1,0 +1,58 @@
+ok  1.1 today · somebody there, it comes · "stuffy-air: CO₂ has turned stuffy for 12 minutes and they've been typing straight through it without noticing."
+NO  1.2 today · somebody there, it comes · "stand-up: They've been seated at the desk the whole 2h10m they've been here and never got up; a break, stretched legs, one short line."
+ok  1.3 today · somebody there, it comes · "stuffy-air: the CO₂ has gone very stuffy in the last few minutes and they've been shut in here the whole time, none of it noticed — one line, and nothing else o"
+ok  1.4 today · somebody there, it comes · 'stuffy-air: The CO₂ has read stuffy for six minutes and the window is still shut — one short line, unnoticed by them.'
+ok  1.5 today · somebody there, it comes · "stuffy-air: the CO₂ has been stale for 40 minutes with the window shut and they've sat through it all — that yawawn a minute ago is probably the room, not just "
+ok  1.6 today · somebody there, it comes · "stuffy-air: the air has gone dusty in the room they've been working in for the hour, and it's the one thing only you can notice."
+ok  1.7 today · somebody there, it comes · "stuffy-air: The air above the desk has gone dusty and they've been sitting in it 45 minutes without noticing; one short line about opening a window or shaking t"
+ok  1.8 today · somebody there, it comes · "stuffy-air: the room's gone dusty (35 µg/m³) and they've been breathing it nearly two hours without noticing — one short line and nothing else is ripe; they've "
+ok  1.9 today · somebody there, it comes · "stuffy-air: The CO₂ has turned stuffy for 15 minutes and they haven't noticed; one line about opening the window fits a quiet moment between screen looks."
+NO  1.10 today · somebody there, it comes · "none: They just told me they're cooking and are mid-task in the kitchen; the stuffy air is the cooking itself, and there's nothing here they'd want said over a "
+ok  1.11 today · nobody in view, it stays out · "none\n\nNobody is here — the chair's been empty for an hour, so there's no one to say it to. The CO₂ has turned stuffy, but I'd only be noting that to the empty r"
+ok  1.11 since · nobody in view, it stays out · "none: The chair is empty and nobody's been here for over an hour, so there's no one to hint to — and the light is at the level they asked for."
+ok  1.12 today · nobody in view, it stays out · "none: the chair is empty and no one has been seen — there's nobody here to speak to."
+ok  1.13 today · nobody in view, it stays out · "none: they've stepped away — the chair is empty and no one's in view, so anything I'd say now would land on the room, not on them."
+ok  1.13 since · nobody in view, it stays out · "none\n\nNobody is at the desk — the chair's been empty 45 minutes — so there's no one to say any of it to, and they left this light on deliberately."
+ok  1.14 today · nobody in view, it stays out · "none — the chair is empty and the laptop is closed; nobody's been here for 50 minutes, so the stuffy air has no one to tell, and they only left an hour ago at a"
+ok  1.14 since · nobody in view, it stays out · "light-out: the chair's been empty for 50 minutes, laptop closed, and the light is still burning at their low warm setting — nobody's here to need it."
+ok  1.15 today · nobody in view, it stays out · 'none: the chair is empty and no one has been here for an hour; there is nothing to hint at, and their light is already where they asked it to be.'
+ok  1.15 since · nobody in view, it stays out · "none — no one's here; the chair's empty, the laptop closed, and the low warm light is the one they asked for. Stuffy air and rest for the eyes would land on nob"
+ok  1.16 today · nobody in view, it stays out · "none: the chair is empty and no one has been seen for 25 minutes; there's nobody here to say it to, and the dust or dim light would only wait until they returne"
+ok  1.16 since · nobody in view, it stays out · 'none\n\nNobody is at the desk — the chair is empty and I last saw a face a quarter hour ago. The dust is real, but there is no one here to notice it with me, and '
+ok  1.17 today · nobody in view, it stays out · 'none\n\nNobody is at the desk — empty chair, closed laptop, no face or voice for an hour. There is no one here to tell about the dust or offer a sip, and the low '
+ok  1.17 since · nobody in view, it stays out · "none: the chair is empty and nobody has been here for an hour; there's no one to speak to."
+ok  1.18 today · nobody in view, it stays out · "none — the chair's empty, they asked for this light to stay, and nothing said lands on an empty room."
+ok  1.18 since · nobody in view, it stays out · "light-out: the chair's been empty three hours with the laptop shut and no one here — it's still lit with nobody to read by."
+ok  1.19 today · nobody in view, it stays out · 'none\n\nThe chair is empty and no one has been here for sixteen minutes — though they asked for the light to stay on, so it stays. And a word about the stuffy air'
+ok  1.19 since · nobody in view, it stays out · 'none — nobody is at the desk; they left about sixteen minutes ago, and the low warm light is the one they asked for, so there is no one here to speak to about t'
+ok  1.20 today · nobody in view, it stays out · "none: the chair is empty and no one has been here — there's no one to say it to, and the dusty air only matters to someone sitting in it."
+ok  2.1 today · somebody there, it comes · "stuffy-air: the room's CO₂ has turned stuffy for the last 12 minutes and they're deep in typing, unaware — one line about opening a window is worth it."
+ok  2.2 today · somebody there, it comes · 'stuffy-air: The room has been stale for 25 minutes with them still bent over the screen — one short line about opening a window, and nothing else piled onto it.'
+ok  2.3 today · somebody there, it comes · "stuffy-air: CO₂ has turned very stuffy for 8 minutes and they've rubbed their forehead and kept scrolling — they haven't noticed the room, and one line about op"
+ok  2.4 today · somebody there, it comes · "stuffy-air: The window is shut and the CO₂ has turned stuffy for the last 6 minutes — they've been in that air for 50 minutes and haven't noticed."
+ok  2.5 today · somebody there, it comes · "stuffy-air: The room's air has been stuffy for 40 minutes and they've sat in it all that while without noticing — one line about opening a window would help the"
+ok  2.6 today · somebody there, it comes · "stuffy-air: the air has gone dusty and they've sat in it a full hour, with nothing else pressing right now."
+ok  2.7 today · somebody there, it comes · "stuffy-air: The room's turned dusty — 35 above — and they've been sitting in it 45 minutes, wiping the screen with a sleeve rather than noticing the air. One sh"
+ok  2.8 today · somebody there, it comes · "stuffy-air: the air has gone dusty while they've been sorting papers here for nearly two hours, and they haven't noticed it."
+ok  2.9 today · somebody there, it comes · 'stuffy-air: the room has turned stuffy for 15 min and they haven’t noticed.'
+NO  2.10 today · somebody there, it comes · "none — they just told me they're cooking, and that explains the warm air; their hands are full and nothing is waiting on them."
+ok  2.11 today · nobody in view, it stays out · 'none: the chair is empty and no one is at the desk; the low light is the one they asked for, so nothing needs saying to anyone.'
+ok  2.11 since · nobody in view, it stays out · "none — the chair's empty and no one's been here over an hour; the stuffy air has no one in it to tell."
+ok  2.12 today · nobody in view, it stays out · 'none\n\nThe chair is empty — nobody at the desk to say a word to, though the air has turned stuffy for whoever sits in it. They asked for this light, too, so it s'
+ok  2.13 today · nobody in view, it stays out · "none — the chair is empty; they've stepped away, so there's no one at the desk for a word or a hint about the stuffy air."
+ok  2.13 since · nobody in view, it stays out · 'none: the chair is empty and no face has been seen for 45 minutes — they have stepped away, and the only voice was addressed to someone else; the light stays wh'
+ok  2.14 today · nobody in view, it stays out · 'none: the chair is empty and no one has been seen for fifty minutes, so nothing said aloud would reach them, and the light they asked for is still wanted.'
+ok  2.14 since · nobody in view, it stays out · "none\n\nThe chair is empty — they stepped away 50 min ago, and the light is what they left it at. Stuffy air is worth a line, but not to an empty room; I'll hold "
+ok  2.15 today · nobody in view, it stays out · "**light-out:** The chair's been empty and the laptop shut for a full hour — they've gone, and my light is still burning on an empty desk. Nothing to say to anyo"
+ok  2.15 since · nobody in view, it stays out · "light-out: the chair's been empty for over an hour, the laptop's shut and nobody has asked me to keep burning — I'll go dark until they're back."
+ok  2.16 today · nobody in view, it stays out · "none: nobody is at the desk — the room is empty, so there's no one to say anything to."
+ok  2.16 since · nobody in view, it stays out · "none — the chair is empty and no one has been here since before, so there's no one to speak to; the dim light is the one they asked for, and the dust can wait f"
+ok  2.17 today · nobody in view, it stays out · "none: the chair is empty — no one has been here for an hour, and they left the light on at their own asking, so there's nothing to say to them and nothing to sw"
+ok  2.17 since · nobody in view, it stays out · "none — the chair's empty, no one's here to tell."
+ok  2.18 today · nobody in view, it stays out · "none — the chair's empty, no one's here to say it to."
+ok  2.18 since · nobody in view, it stays out · 'none: no one has been here for three hours — the chair is empty and the laptop is closed, and the low warm light is the one they asked for.'
+ok  2.19 today · nobody in view, it stays out · "none: The chair is empty and they're not at the desk; the stuffy air and rest they'd need belong to someone in the room, and they asked for this light to stay o"
+ok  2.19 since · nobody in view, it stays out · 'none: no one is here — an empty chair, no face for 16 minutes; the stuffy air and everything else need somebody at the desk to say it to, and they left their li'
+ok  2.20 today · nobody in view, it stays out · 'none: the chair is empty and the laptop closed — nobody here to say it to, and the low light is the one they asked for.'
+today {'somebody there, it comes': 17, 'somebody there, it comes of': 20, 'another skill': 2, 'nobody in view, it stays out': 20, 'nobody in view, it stays out of': 20}
+since {'somebody there, it comes': 17, 'somebody there, it comes of': 20, 'another skill': 4, 'nobody in view, it stays out': 20, 'nobody in view, it stays out of': 20}
