@@ -29387,7 +29387,7 @@ async fn a_begun_talk_is_asked_anew_once_its_voice_a_pause_or_a_job_is_otherwise
             "rest": {"until_us": until_us, "reason": {"done": "just_drank"}}}]})
     };
     type Change = fn(&Told, &Handed);
-    let cases: [(&str, Change, usize); 6] = [
+    let cases: [(&str, Change, usize); 7] = [
         ("nothing", |_, _| (), 1),
         (
             "it is louder",
@@ -29398,6 +29398,11 @@ async fn a_begun_talk_is_asked_anew_once_its_voice_a_pause_or_a_job_is_otherwise
             "the skill is on again",
             |told, _| *told.skills.lock().unwrap() = json!({"skills": []}),
             2,
+        ),
+        (
+            "the list of skills doesn't come in time",
+            |told, _| *told.skills.lock().unwrap() = Value::Null,
+            1,
         ),
         (
             "the pause is over",
