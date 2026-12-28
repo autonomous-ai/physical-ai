@@ -1,4 +1,4 @@
-name: lampOS run, keeps its word
+name: lampOS run, a name may go
 on:
   push:
     branches: ['mirror/run-asked*']
@@ -12,7 +12,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: 0eab78a58ace23820225311e7c4c6cb4581987bd
+          ref: 0a056f775f898b1fa98fc1009777cc974350dbe3
+          fetch-depth: 0
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -23,15 +24,14 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config clang libclang-dev libasound2-dev >/dev/null
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - name: as it is, then with the mend
+      - name: before and after
         working-directory: os
         env:
           CARGO_INCREMENTAL: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
         run: |
-          python3 ../extra/add.py
-          F='KW |FAILED|failed|test result|panicked|^error|^ *-->'
-          for n in 1 2 3; do echo "== as it is $n"; cargo test --locked -p pai-mind --lib kw_ -- --nocapture 2>&1 | grep -E "$F" | tail -20; done
-          python3 ../extra/mend.py
-          for n in 1 2 3; do echo "== mended $n"; cargo test --locked -p pai-mind --lib kw_ -- --nocapture 2>&1 | grep -E "$F" | tail -20; done
-          echo "== the whole, mended"; cargo test --locked -p pai-mind 2>&1 | grep -E "$F" | tail -20
+          F='FAILED|failed|test result|panicked|left:|right:|^error|^ *-->|^warning: unus'
+          git checkout -q 603038c9fb74f37d8784e51fd2ee692f8ba97414 -- crates/world/src/speaker.rs crates/world/src/happened.rs crates/world/src/view.rs
+          echo "== without the mend"; cargo test --locked -p pai-world --lib a_listener_named 2>&1 | grep -E "$F" | tail -20
+          git checkout -q HEAD -- crates/world/src
+          echo "== with it, all of pai-world"; cargo test --locked -p pai-world 2>&1 | grep -E "$F" | tail -30
