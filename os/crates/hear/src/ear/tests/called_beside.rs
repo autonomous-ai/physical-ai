@@ -78,11 +78,11 @@ const CATCHES_UP: Duration = Duration::from_secs(30);
 
 impl WithRadio {
     fn new(name: &str) -> Self {
-        Self::with_readers(name, false)
+        Self::with_readers(name, Readers::AtOnce)
     }
 
-    pub fn with_readers(name: &str, slow: bool) -> Self {
-        let mut room = Room::with_readers(name, FOR_THE_LAMP, slow);
+    pub fn with_readers(name: &str, readers: Readers) -> Self {
+        let mut room = Room::with_readers(name, FOR_THE_LAMP, readers);
         let bus = Bus::new(&room.root).unwrap();
         let judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
         let heard = bus.subscribe_typed(HearingHeard::TOPIC, "test", HearingHeard::TYPE);
@@ -195,7 +195,7 @@ impl WithRadio {
         }
     }
 
-    fn says(&mut self, line: &HearingLine, finished: Finished, theirs: Option<(u16, u16)>) {
+    pub fn says(&mut self, line: &HearingLine, finished: Finished, theirs: Option<(u16, u16)>) {
         let answer = CallPause {
             line: line.line.clone(),
             until_us: line.until_us.unwrap(),

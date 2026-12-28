@@ -42,7 +42,7 @@ type Before = &'static [(u8, u64)];
 /// Each stretch before the call, who speaks and for how long; then "Hey Lamp", 1 s that sounds as `called`, and what they want, 2 s;
 /// then `after` talks on for `on`.
 fn called_in_a_room(name: &str, before: Before, called: u8, after: u8, on: Duration) -> Told {
-    let mut with = WithRadio::with_readers(name, true);
+    let mut with = WithRadio::with_readers(name, Readers::Slow);
     // The clock of the room is the real one here.
     with.room.clock = Some(monotonic_us());
     for (voice, ms) in before {
