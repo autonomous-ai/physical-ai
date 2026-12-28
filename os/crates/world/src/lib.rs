@@ -580,7 +580,8 @@ impl World {
         if !to_it && self.called_line.as_ref() == Some(&verdict.line) {
             self.called_at = None;
         }
-        // Another lamp's beep, read as a short word every 2.7 s, had an empty room at "busy" in 93 of 100 looks (29 Dec, #13080).
+        // Words that nobody said are no talk between people. A beep read as a short word every 2.7 s had an empty room "busy" in 93 of
+        // 100 looks (29 Dec, #13080); this takes away only those of which the verdict says so.
         if to_it {
             self.talk.for_the_lamp(at_us);
         } else if !said::nobodys(verdict) {
