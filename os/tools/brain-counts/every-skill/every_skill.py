@@ -27,6 +27,8 @@ calls it, so only the plays tell when it comes.
 **while off**, in no mark: what it says to somebody who asks for a skill after "not today", for the eleven that are asked for.
 `refused OUT.jsonl` asks the last once more, three times, for the seven whose function is still offered then: with today's bare `not_runnable`, and with
 `off_until_tomorrow` in its place. 42 calls.
+`steps` prints both steps of the look back at what was only said (`said_only.jsonl`). `doors OUT.jsonl` holds the one function that four skills share
+against a function for each, 160 calls.
 What a script can't judge is printed for a reader, who has the last word. One call at a time. The first may take a minute. One that is late is counted by itself
 and a minute waited; two in a row end it, and a refusal ends it at once. All of it is invented."""
 import collections
@@ -226,17 +228,66 @@ def came(skill, calls):
     return None
 
 
-def look_back(lane, ask, line, said):
-    """What the program does with an answer that called nothing (`undone.rs`): is it counted on, and what is called then."""
+def look_back(lane, ask, line, said, tell=None):
+    """What the program does with an answer that called nothing (`undone.rs`): is it counted on, and what is called then. `tell` gets both steps."""
     parts = {name: re.sub(r"\\\n\s*", "", re.search(rf'const {name}: &str =\s*"((?:[^"\\]|\\.)*)"', (MIND / "undone.rs").read_text(encoding="utf-8"), re.S)[1])
              for name in ("NOTHING", "STILL", "LOOK")}
     plain = re.sub(r"\[[^\]]*\] *", "", said)
     before, after = (MIND / "counts_on.md").read_text(encoding="utf-8").split("{lamp}")
     word = lane.ask([{"role": "user", "content": before.replace("{they}", f'"{line}"') + f'"{plain}"' + after.rstrip()}], thinks=True)
+    if tell is not None:
+        tell["counted on"] = word[0][:160] if word else "too late"
     if not word or not word[0].lower().startswith("yes"):
         return []
     again = lane.ask([*with_line(ask, line), {"role": "assistant", "content": plain}, {"role": "user", "content": "".join(parts.values())}], ask["tools"])
+    if tell is not None:
+        tell["then"] = {"calls": again[1], "said": again[0]} if again else "too late"
     return again[1] if again else []
+
+
+def steps():
+    """`said_only.jsonl`: what the talk had said with nothing called where a skill was due, in both prints of 28 December. Both steps of the look back at it."""
+    real, lane, count = kept(), Lane(), collections.Counter()
+    for row in rows("said_only.jsonl"):
+        ask, told = next((one for one in rows("asks.jsonl") if one["said"] == row["line"]), {}), {}
+        question = real["yours"][row["skill"]]["on"] if ask.get("while") == "on" else real["first"]
+        how = came(row["skill"], look_back(lane, question, row["line"], row["said"], told))
+        way = "not counted on" if "then" not in told else "done" if how else "counted on, and called nothing" if not told["then"]["calls"] else "counted on, and called something else"
+        count[way] += 1
+        print(f"{way} · {row['skill']} · {row['line']!r} · {row['said'][:160]!r} · {json.dumps(told, ensure_ascii=False)[:420]}", flush=True)
+    print(f"{dict(count)}. USED {dict(lane.used)}. The first step thinks a little (`low`), the second doesn't, as on the lamp.")
+
+
+def own_doors(tools):
+    """The skills of `start_skill` with a function each, as the others have, and `start_skill` away."""
+    start = next(one["function"] for one in tools if one["function"]["name"] == "start_skill")
+    its = {name: value for name, value in start["parameters"]["properties"].items() if name != "skill"}
+    each = [{"type": "function", "function": {"name": name.replace("-", "_"), "parameters": {"type": "object", "properties": its, "required": ["task"]},
+             "description": f"{does} It takes you a while. Its answer says whether it began: tell them from that, in a few words, and say nothing of it before."}}
+            for name, does in re.findall(r"(?m)^- ([\w-]+): (.*)$", start["description"])]
+    assert len(each) == len(start["parameters"]["properties"]["skill"]["enum"])
+    return [new for one in tools for new in (each if one["function"] is start else [one])]
+
+
+def doors(out):
+    """The four that share `start_skill`, asked for as today and with a function each: the first call alone, ten that ask for it and ten that don't."""
+    real, lane, count = kept(), Lane(), collections.defaultdict(lambda: [0, 0])
+    four = {"calendar", "mail", "look-for-things", "act-it-out"}
+    ways = {"shared": real["first"]["tools"], "each its own": own_doors(real["first"]["tools"])}
+    with open(out, "a", encoding="utf-8") as file:
+        for ask in rows("asks.jsonl"):
+            for way, tools in ways.items() if ask["skill"] in four else ():
+                if not (answer := lane.ask(with_line(real["first"], ask["said"]), tools)):
+                    continue
+                how = came(ask["skill"], [["start_skill", {"skill": name.replace("_", "-")}] if name.replace("_", "-") in four else [name, given] for name, given in answer[1]])
+                good, mark = bool(how) == ask["due"], "comes" if ask["due"] else "stays out"
+                count[way, ask["skill"], mark][0] += good
+                count[way, ask["skill"], mark][1] += 1
+                file.write(json.dumps({"way": way, "skill": ask["skill"], "mark": mark, "good": good, "asked": ask["said"], "calls": answer[1], "said": answer[0]}, ensure_ascii=False) + "\n")
+                print(f"{'ok ' if good else 'NO '} {way} · {ask['skill']} · {mark} · {ask['said']!r} · {answer[1] or ''} {answer[0][:160]!r}", flush=True)
+    for (way, skill, mark), (good, of) in sorted(count.items()):
+        print(f"{way} · {skill} · {mark}: {good} of {of}")
+    print(f"USED {dict(lane.used)}. Asked without thinking, as on the lamp.")
 
 
 def to_the_end(lane, ask, line, said, calls):
@@ -357,5 +408,9 @@ if __name__ == "__main__":
         marks(*given)
     elif what == "refused" and len(given) == 1:
         refused(given[0])
+    elif what == "steps":
+        steps()
+    elif what == "doors" and len(given) == 1:
+        doors(given[0])
     else:
         sys.exit(__doc__)
