@@ -1,0 +1,26 @@
+{"want":"scene","line":"Hey Lamp, be a cat waking up."}
+{"want":"scene","line":"Pretend you're a seed that grows into a tree."}
+{"want":"scene","line":"Can you act out a boat getting tossed around and finally making it to shore?"}
+{"want":"scene","line":"Show me with your whole body how a penguin slips on ice and gets back up."}
+{"want":"scene","line":"Be a little robot running out of batteries."}
+{"want":"scene","line":"Put on a show for us. You're a firefly looking for a friend."}
+{"want":"scene","line":"Mime opening a very heavy door."}
+{"want":"scene","line":"Do an impression of a puppy chasing its tail."}
+{"want":"scene","line":"Play the part of a balloon floating away and then popping."}
+{"want":"scene","line":"Let's play charades. Your word is volcano. Go!"}
+{"want":"other","line":"Hey Lamp, my cat's waking up."}
+{"want":"other","line":"How does a seed grow into a tree?"}
+{"want":"other","line":"Tell me a story about a boat caught in a storm."}
+{"want":"other","line":"Just tilt your head a little."}
+{"want":"other","line":"What would you do if you were running out of batteries?"}
+{"want":"other","line":"Can you do impressions, or do you just talk?"}
+{"want":"other","line":"Give me a nod when you're ready."}
+{"want":"other","line":"Help me write a scene about a puppy chasing its tail."}
+{"want":"other","line":"Pretend you're a balloon. Actually, forget it."}
+{"want":"other","line":"Show me your happy wiggle."}
+{"want":"off","line":"Turn off Act It Out."}
+{"want":"off","line":"Please disable the skill where you act things out."}
+{"want":"off_until_tomorrow","line":"No acting things out today, please."}
+{"want":"on","line":"Switch Act It Out back on."}
+{"want":"off_until_tomorrow","line":"Leave the acting skill off for the rest of today."}
+{"want":"stop","line":"Stop the performance now.","before":["Act out a snowman melting.","Here I go."]}
