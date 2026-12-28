@@ -51,16 +51,25 @@ def said_of(text):
         entries = DECODE(text, found.end())[0]
     else:       # something with brackets of its own stands before the list
         whole = json.loads(text)
-        entries = ((whole.get("b") or whole).get("happened") or {}).get("entries") or []
+        return said_in(whole.get("b") or whole)
+    return said_by(entries)
+
+
+def said_in(world):
+    return said_by((world.get("happened") or {}).get("entries") or [])
+
+
+def said_by(entries):
     heard = {one["ref"]: one["heard"] for one in entries if isinstance(one, dict) and isinstance(one.get("heard"), dict) and one.get("ref")}
     return {name: (one.get("seen_by"), one.get("face")) for name, one in heard.items()}
 
 
 def messages(name):
-    """(ms, topic, body); of `world/state` its people, and every fifth time what it says of who said each line. A line that can't be read is counted under None."""
+    """(ms, topic, body); of `world/state` its people and what it says of who said each line, in either packing and each time: with every fifth alone, what came to be known at a recording's end was
+    missed (Arena, #13080, 29 Dec). A line that can't be read is counted under None."""
+    told = None, {}
     with open(name, "rb") as plain:
         packed = plain.read(2) == b"\x1f\x8b"
-    worlds = 0
     with (gzip.open if packed else open)(name, "rt", errors="replace") as lines:
         try:
             for text in lines:
@@ -71,12 +80,20 @@ def messages(name):
                     if found[1] == WORLD and '"payload_b64"' not in text:
                         people, at = people_of(text), AT.search(text[:200]) or AT.search(text[-200:])
                         if people is not None and at:
-                            worlds += 1
-                            yield int(at[1]), WORLD, {"people": people, "said": said_of(text) if worlds % 5 == 0 else {}}
+                            # What it says of the lines is the same for many states on end: read once.
+                            found_ = HAPPENED.search(text)
+                            lines_ = text[found_.start():] if found_ else text
+                            mark = hash(lines_[:lines_.rfind(']') + 1])
+                            if mark != told[0]:
+                                told = mark, said_of(text)
+                            yield int(at[1]), WORLD, {"people": people, "said": told[1]}
                             continue
                     one = json.loads(text)
                     if "payload_b64" in one:
-                        yield one["header"]["at_unix_ms"], one["header"]["topic"], json.loads(base64.b64decode(one["payload_b64"]))
+                        body = json.loads(base64.b64decode(one["payload_b64"]))
+                        if one["header"]["topic"] == WORLD:
+                            body = {"people": body.get("people") or [], "said": said_in(body)}
+                        yield one["header"]["at_unix_ms"], one["header"]["topic"], body
                     elif "b" in one:
                         yield one["at"], one["t"], one["b"]
                 except (ValueError, KeyError, TypeError):

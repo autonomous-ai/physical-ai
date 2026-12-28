@@ -8,7 +8,7 @@ From the bus's record; no model is asked, nothing is written down. It prints cou
 
 Each line with words that was taken as said to it, by why (`call/verdict`), into one row by the world's last word on who said it, and into one column by whom the eyes had in view from its
 beginning to its end: *nobody* · *small faces alone* (under a tenth of the picture tall: no lips are read) · *a near one, turned away* (over 30 degrees) · *a near one, turned to it*.
-A line shorter than two looks has whoever stood there in the second before.
+One with no look of its own has whoever stood there in the second before, and is told apart: *(before it)*.
 
 **What follows, said before any run, of the calls by name with "nobody in view said it":**
 - *nobody* in view in two thirds or more: it's true, they stood outside the picture; only a camera that sees more, or a head that has turned to them before, mends it
@@ -23,6 +23,7 @@ import re
 import three_models as day_of
 
 SEEN = ("nobody", "small faces alone", "a near one, turned away", "a near one, turned to it")
+EARLIER = " (before it)"
 WORDS = {"nobody_in_view": "nobody in view said it", "not_looked": "it didn't look"}
 WRITTEN = re.compile(r"(?i)\b(lamp|lam)\b")
 
@@ -37,7 +38,9 @@ def read(rows):
     lines, why, said, looks, offset = {}, {}, {}, [], []
     for at, topic, body in rows:
         if topic == day_of.LINE and body.get("final") and body.get("words"):
-            lines.setdefault(body["line"], (body["start_us"], (body.get("sound") or {}).get("for_ms") or 1000, bool(WRITTEN.search(body["words"]))))
+            first = lines.get(body["line"], (body["start_us"], (body.get("sound") or {}).get("for_ms") or 1000))
+            # The better words of a second reading count, and when it was said is the first's.
+            lines[body["line"]] = (*first[:2], bool(WRITTEN.search(body["words"])))
         elif topic == day_of.VERDICT:
             if body.get("settled", True):
                 called = body.get("called") or {}
@@ -57,17 +60,18 @@ def read(rows):
             continue
         begin = (start_us + offset) / 1000
         own = [seen for at, seen in looks if begin <= at <= begin + ms]
-        if len(own) < 2:
-            own = [seen for at, seen in looks if begin - 1000 <= at <= begin + ms]
+        earlier = not own
+        if earlier:
+            own = [seen for at, seen in looks if begin - 1000 <= at <= begin]
         reason = why[name] if why[name] != "name" else "its name, written too" if written else "its name, by the sound"
         by = said.get(name)
         word = "not in the record" if by is None else "a face" if by[0] == "face" or by[1] else WORDS.get(by[0], "it can't tell")
-        found[reason, word, SEEN[max(own)] if own else "no look"] += 1
+        found[reason, word, (SEEN[max(own)] + EARLIER * earlier) if own else "no look"] += 1
     return found
 
 
 def show(found):
-    seen = (*SEEN, "no look")
+    seen = (*SEEN, *(one + EARLIER for one in SEEN if any(where == one + EARLIER for *_, where in found)), "no look")
     print("| taken by | the world says | " + " | ".join(seen) + " | together |\n|---|---|" + "---:|" * (len(seen) + 1))
     for reason, word in sorted({(reason, word) for reason, word, _ in found}):
         row = [found[reason, word, one] for one in seen]
