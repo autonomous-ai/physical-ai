@@ -25294,6 +25294,182 @@ async fn it_knows_for_a_whole_visit_what_they_answered() {
     }
 }
 
+/// The thinking wishes to say something, and nobody is with it by the world's own word. Whether there is somebody here it is for is
+/// asked by itself, before it is put into words: with no, or no answer, it stays unsaid and isn't worded at all. A danger is said.
+/// With somebody there, seen or heard, while the eyes can't tell, or for what somebody wished to be told, nobody asks.
+#[tokio::test]
+async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
+    struct ByQuestion {
+        is_for: Option<&'static str>,
+        danger: &'static str,
+        asked: std::sync::Mutex<Vec<model::Ask>>,
+    }
+    impl model::Model for ByQuestion {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let told = ask.messages[0]["content"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
+            self.asked.lock().unwrap().push(ask);
+            let answer = if told.contains("Is there somebody here it is for?") {
+                self.is_for
+            } else if told.contains("something in the room is dangerous") {
+                Some(self.danger)
+            } else if told.contains("Answer with one word") {
+                Some("no")
+            } else {
+                Some("Where did it go?")
+            };
+            let (tx, rx) = mpsc::channel(2);
+            tokio::spawn(async move {
+                match answer {
+                    Some(answer) => {
+                        let _ = tx.send(model::Piece::Text(answer.to_owned())).await;
+                        let _ = tx.send(model::Piece::Done).await;
+                    }
+                    None => tokio::time::sleep(Duration::from_secs(60)).await,
+                }
+            });
+            rx
+        }
+    }
+    let nobody = json!({"someone": false, "since_us": 1});
+    let there = json!({"someone": true, "since_us": 1, "heard_us": 1});
+    let chosen = json!({"chosen_us": 1});
+    let unsaid = Some(moment::quiet::NOBODY);
+    for (what, here, args, is_for, danger, asks, quiet) in [
+        (
+            "nobody",
+            nobody.clone(),
+            &chosen,
+            Some("no"),
+            "no",
+            true,
+            unsaid,
+        ),
+        (
+            "somebody it is for",
+            nobody.clone(),
+            &chosen,
+            Some("Yes."),
+            "no",
+            true,
+            None,
+        ),
+        (
+            "a danger",
+            nobody.clone(),
+            &chosen,
+            Some("no"),
+            "yes",
+            true,
+            None,
+        ),
+        (
+            "no answer",
+            nobody.clone(),
+            &chosen,
+            None,
+            "no",
+            true,
+            unsaid,
+        ),
+        (
+            "somebody behind it",
+            there,
+            &chosen,
+            Some("no"),
+            "no",
+            false,
+            None,
+        ),
+        (
+            "its eyes are shut",
+            json!(null),
+            &chosen,
+            Some("no"),
+            "no",
+            false,
+            None,
+        ),
+        (
+            "not the thinking's",
+            nobody.clone(),
+            &json!({}),
+            Some("no"),
+            "no",
+            false,
+            None,
+        ),
+        (
+            "what somebody wished to be told",
+            nobody.clone(),
+            &json!({"chosen_us": 1, "asked": pai_msgs::memory_asked::TakeBack::of(None, 1)}),
+            Some("no"),
+            "no",
+            false,
+            None,
+        ),
+    ] {
+        let model = Arc::new(ByQuestion {
+            is_for,
+            danger,
+            asked: Default::default(),
+        });
+        let room = Arc::new(Room::default());
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let mind = Mind::new(
+            model.clone(),
+            room.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        *room.world.lock().unwrap() =
+            Some(json!({"at_ms": 100_000, "here": here, "people_in_view": 0,
+            "seen": {"face_ms_ago": 90_000}, "heard": {"spoke_ms_ago": 9_000}}));
+        let talk = json!({"id": "s-7-1", "what": "ask where it went", "args": args});
+        let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
+        let by = std::time::Instant::now() + Duration::from_millis(2_600);
+        let decision = mind.talk_by(mind.talk_of(&talk), by, |_| ()).await;
+        assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+        let asked = model.asked.lock().unwrap();
+        let of = |words: &str| {
+            let of = |ask: &&model::Ask| {
+                ask.messages
+                    .iter()
+                    .any(|one| one.to_string().contains(words))
+            };
+            asked.iter().find(of)
+        };
+        assert_eq!(
+            of("Is there somebody here it is for?").is_some(),
+            asks,
+            "{what}"
+        );
+        assert_eq!(
+            of("What to say: ask where it went").is_some(),
+            quiet.is_none(),
+            "{what}: worded"
+        );
+        assert_eq!(
+            stage.said.lock().unwrap().is_empty(),
+            quiet.is_some(),
+            "{what}"
+        );
+        if let Some(ask) = of("Is there somebody here it is for?") {
+            let told = ask.messages[1]["content"].as_str().unwrap();
+            assert_eq!(
+                told,
+                "Who is with it:\nYou see no face now. The last one you saw was 1 min ago. Someone last spoke here 9 s ago.\n\
+                 What was said lately, oldest first:\n- nothing\nIt wishes to say: ask where it went"
+            );
+        }
+    }
+}
+
 /// Two people talk to each other, or one is on the phone, and the thinking chose a remark before anybody
 /// knew that the line wasn't for the lamp. The model is asked whether their talk goes on during
 /// wording, along with whether the thinking's wish can wait. One that goes on

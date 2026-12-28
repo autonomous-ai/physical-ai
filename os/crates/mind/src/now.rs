@@ -851,6 +851,14 @@ impl LastWith {
     }
 }
 
+/// With nobody at the desk, how long ago that was so, and what was said here since and to whom: a line each. Without the touch's.
+pub(crate) fn nobody_with_it(world: &Value) -> String {
+    let now_us = world["at_ms"].as_u64().unwrap_or(0).saturating_mul(1_000);
+    let unseen = crate::not_seen(world).map_or(String::new(), |line| line + "\n");
+    let since = LastWith::of(world).map_or(String::new(), |last| last.words(now_us));
+    unseen + &since
+}
+
 /// What is known of a sitting begun at `since`, after how long it has lasted: whether it is the first
 /// today, how long nobody had sat there, and what they were last seen doing in it. The eyes look now
 /// and then, so it says what was seen, never that they didn't.

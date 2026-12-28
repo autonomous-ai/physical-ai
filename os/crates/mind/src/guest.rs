@@ -23,7 +23,7 @@ const CANT_WAIT: &str = include_str!("guest-wait.md");
 /// Beside somebody in need (contract 0.339): whether its words are of a danger in the room, and whether they
 /// tell how somebody is or what they said. "Can't it wait?" alone took a secret for as urgent as a fire, 22 of
 /// 24 times; the two together were right in 80 of 80 (Bench M2 (b) on #12992, 26 Dec).
-const IN_DANGER: &str = include_str!("need-danger.md");
+pub(crate) const IN_DANGER: &str = include_str!("need-danger.md");
 const ABOUT_SOMEBODY: &str = include_str!("need-somebody.md");
 
 /// Whom a line was said to, as the question is told it. None of what no person said.
