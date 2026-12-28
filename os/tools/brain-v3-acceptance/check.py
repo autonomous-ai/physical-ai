@@ -2766,35 +2766,32 @@ def scene_due_no_model(messages, report, args, requests):
 
 
 def scene_rings_on_the_phone(messages, report, args, requests):
-    """Three fall due while they are on the phone. Nothing is said of them until the call is over: only the sound comes. Then what they wanted
-    to be told of is told, once each, whether they had said a length of time or a time of day. A timer is done with its sound."""
+    """A wish to be told of something in fifty seconds and a timer fall due while they are on the phone. Each rings once then, and no word is said
+    of it. After the call the first is told, once: a sound didn't tell them what it was for. The timer was done with its sound."""
     doing = on(messages, "world/doing")
     began = next((m for m in doing if m.payload.get("kind") == "on_a_call"), None)
     over = next((m for m in doing if began and m.n > began.n and m.payload.get("kind") != "on_a_call"), None)
     if not report.check(bool(over), "case-phone", "the world says that they are on a call, and when it is over" if over else "no call begins and ends on `world/doing`"):
         return
-    dues, seen = [], 0
-    for m in on(messages, "schedule/due"):
-        now = m.payload.get("oldest") or {}
-        key = (now.get("id"), now.get("delivery"))
-        if m.payload.get("pending") and key != seen:
-            dues.append(m)
-        seen = key if m.payload.get("pending") else 0
-    inside_it = [m for m in dues if began.n < m.n < over.n]
-    if not report.check(len(inside_it) >= 3, "case-due", f"{len(inside_it)} came to the front in the call"):
-        return
+    # What rang: a turn for something due, `due-STORE-ID-DELIVERY-…`, that ended whole.
+    rang = {}
+    for m in on(messages, "robot/outcome"):
+        ask = str(m.payload.get("ask"))
+        if ask.startswith("due-") and m.payload.get("outcome") == "did" and began.n < m.n < over.n:
+            rang.setdefault(tuple(ask.split("-")[1:4]), []).append(m)
+    times = sorted(len(those) for those in rang.values())
+    report.check(times == [1, 1], "rings-in-the-call", "each of the two rang once in the call" if times == [1, 1] else f"rang in the call, each: {times}, wanted twice one")
     said = [m for m in on(messages, "voice/line") if m.payload.get("by") in ("lamp", "skill") and m.payload.get("text") and m.n > began.n]
     low = lambda m: m.payload["text"].lower()
-    named = {"by length": "anna", "by the clock": "pills", "timer": "rice"}
-    early = [m for m in said if m.n < over.n and any(word in low(m) for word in named.values())]
+    early = [m for m in said if m.n < over.n and ("anna" in low(m) or "rice" in low(m))]
     report.check(not early, "only-the-sound", "no word of it during the call" if not early else f"{len(early)} said in the call ({ns(early)})")
-    told = {name: [m for m in said if m.n > over.n and word in low(m)] for name, word in named.items()}
-    for name in ("by length", "by the clock"):
-        n = len(told[name])
-        report.check(n == 1, f"told-after-{name.replace(' ', '-')}", f"told {n} time(s)" + (f", {(told[name][0].at_us - over.at_us) / 1e6:.1f} s after the call" if n else ""))
-    report.check(not told["timer"], "timer-done", "the timer was done with its sound" if not told["timer"] else "the timer was told after the call")
-    last = on(messages, "schedule/due")[-1]
-    report.check(last.payload.get("pending") == 0, "done-in-the-schedule", f"{last.payload.get('pending')} still due at the end")
+    after = {word: [m for m in said if m.n > over.n and word in low(m)] for word in ("anna", "rice")}
+    n = len(after["anna"])
+    report.check(n == 1, "told-after", f"what they wanted to be told of was told {n} time(s)" + (f", {(after['anna'][0].at_us - over.at_us) / 1e6:.1f} s after the call" if n else ""))
+    report.check(not after["rice"], "timer-done", "the timer was done with its sound" if not after["rice"] else "the timer was told after the call")
+    last = on(messages, "schedule/due")
+    left = last[-1].payload.get("pending") if last else None
+    report.check(left == 0, "done-in-the-schedule", f"{left} still due at the end")
 
 
 def scene_first_stop(messages, report, args, requests):

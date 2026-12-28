@@ -328,14 +328,14 @@ impl Item {
     /// Set for a duration from now (`set_timer`'s `After`), the only one
     /// whose deadline keeps an elapsed clock. A snooze never changes the
     /// original deadline, so a snoozed timer stays a timer (#1595).
-    fn from_now(&self) -> bool {
+    fn is_from_now(&self) -> bool {
         self.text.spoken() && self.deadline.elapsed.is_some()
     }
 
     /// A timer: a length of time to be counted, done once it has rung. "Remind me in ten minutes to call Ana" is a reminder:
     /// it is done once its words were heard.
     fn timer(&self) -> bool {
-        self.from_now() && !self.remind
+        self.is_from_now() && !self.remind
     }
 
     /// A timer the room hears ([`visible`]): set with nobody sure, for at
@@ -347,7 +347,7 @@ impl Item {
     /// A timer set for at most [`ROOM_TIMER_MS`]: a kitchen timer's, not a
     /// relative reminder's ("in three weeks, renew my prescription").
     fn short_timer(&self) -> bool {
-        self.from_now()
+        self.is_from_now()
             && self.deadline.unix_ms.saturating_sub(self.created_unix_ms) <= ROOM_TIMER_MS
     }
 }
@@ -1387,7 +1387,7 @@ impl<P: Persistence> Engine<P> {
         if item.text.yours() {
             view["you_do_it"] = json!(true);
         }
-        if item.remind && item.from_now() {
+        if item.remind && item.is_from_now() {
             view["from_now"] = json!(true);
         }
         view
