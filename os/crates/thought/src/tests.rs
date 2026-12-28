@@ -8879,6 +8879,7 @@ fn piecemeal(listening: &str, actions: &str) -> Turn {
         every: Duration::from_millis(150),
         end: End::Done,
         undone: false,
+        unheard: false,
     }
 }
 

@@ -423,6 +423,10 @@ pub(crate) struct ToSleep {
     awake: bool,
     /// Somebody waits for the moment to do it ([`Mind::sleep_soon`]).
     watched: bool,
+    /// Whether they want it at all, while the question is still out ([`crate::unheard`]), with the mind's own call for a yes.
+    wanted: Option<(crate::unheard::Asking, crate::model::Call, u64)>,
+    /// The mind's own call ([`crate::unheard`]), or one it makes with a yes.
+    own: bool,
 }
 
 impl ToSleep {
@@ -437,7 +441,28 @@ impl ToSleep {
             open_line: None,
             awake: false,
             watched: false,
+            wanted: None,
+            own: call == crate::unheard::call_of(line),
         }
+    }
+
+    /// One nobody has asked for yet: `call`, under `ask`, is made with a yes to `asking`.
+    pub(crate) fn if_wanted(
+        line: &Line,
+        call: crate::model::Call,
+        ask: String,
+        asking: crate::unheard::Asking,
+    ) -> Self {
+        let sleep = Self::asked(&line.line, &call.id, ask);
+        Self {
+            wanted: Some((asking, call, line.said_us())),
+            ..sleep
+        }
+    }
+
+    /// Whether nobody wants it, as the answer to that question is no.
+    pub(crate) fn unwanted(&self) -> bool {
+        (self.wanted.as_ref()).is_some_and(|(asking, ..)| asking.over() == Some(false))
     }
 }
 
@@ -1193,6 +1218,10 @@ impl Mind {
         let Ok(mut to_sleep) = self.to_sleep.lock() else {
             return;
         };
+        to_sleep.take_if(|sleep| sleep.unwanted());
+        if let Some(sleep) = to_sleep.as_mut() {
+            self.is_wanted(sleep);
+        }
         let Some(sleep) =
             (to_sleep.as_mut()).filter(|sleep| sleep.line != line.line && !line.is_note())
         else {
@@ -1215,6 +1244,51 @@ impl Mind {
             .collect();
         sleep.still = self.ask_still_sleep(&words.join("\n"));
         sleep.awake = false;
+    }
+
+    /// Whether the mind itself puts the lamp to sleep for `line`, by what is known now. There is nothing to look back at then:
+    /// the look turned the voice off after "Mute your microphone now", twice of 34, for when it is awake again (28 Dec).
+    pub(crate) fn sleeps_by_itself(&self, line: &str) -> bool {
+        self.to_sleep.lock().is_ok_and(|sleep| {
+            let its = sleep
+                .as_ref()
+                .filter(|sleep| sleep.own && sleep.line == line);
+            its.is_some_and(|sleep| {
+                let wanted = sleep.wanted.as_ref();
+                wanted.is_none_or(|(asking, ..)| asking.over() == Some(true))
+            })
+        })
+    }
+
+    /// The same once the question is over, where it is still out: for what is done after the words, when nobody waits.
+    pub(crate) async fn will_sleep_by_itself(&self, line: &str) -> bool {
+        let told = self.to_sleep.lock().ok().and_then(|sleep| {
+            let its = (sleep.as_ref()).filter(|sleep| sleep.own && sleep.line == line)?;
+            Some((its.wanted.as_ref()?).0.told())
+        });
+        if let Some(mut told) = told {
+            let _ = told.wait_for(Option::is_some).await;
+        }
+        self.sleeps_by_itself(line)
+    }
+
+    /// With a yes to whether they want it ([`ToSleep::wanted`]) it is a call like any other: what the next lines are told of
+    /// it goes by that.
+    fn is_wanted(&self, sleep: &mut ToSleep) {
+        let yes = sleep
+            .wanted
+            .take_if(|(asking, ..)| asking.over() == Some(true));
+        if let Some((_, call, said_us)) = yes {
+            let act = format!("{} {}", call.name, call.args);
+            (self.held).acted(&sleep.line, (call.id.as_str(), sleep.ask.clone()), act);
+            let result =
+                serde_json::json!({"ok": true, "state": "you sleep once that answer is over"});
+            (self.held).did(
+                &sleep.line,
+                said_us,
+                vec![(sleep.ask.clone(), call, result)],
+            );
+        }
     }
 
     /// Asks whether they still want it asleep after `since`; none where no model thinks first.
@@ -1300,9 +1374,13 @@ impl Mind {
     /// still awake.
     async fn sleeps(&self) {
         let sleep = loop {
-            let line = (self.to_sleep.lock().ok()).and_then(|sleep| {
-                let sleep = sleep.as_ref()?;
-                let asking = (sleep.still.as_ref()).is_some_and(|still| still.over().is_none());
+            let line = (self.to_sleep.lock().ok()).and_then(|mut sleep| {
+                // Nobody asked for it after all.
+                sleep.take_if(|sleep| sleep.unwanted());
+                let sleep = sleep.as_mut()?;
+                self.is_wanted(sleep);
+                let asking = sleep.wanted.is_some()
+                    || (sleep.still.as_ref()).is_some_and(|still| still.over().is_none());
                 Some((sleep.line.clone(), asking))
             });
             let Some((line, asking)) = line else {

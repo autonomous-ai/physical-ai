@@ -73,6 +73,7 @@ pub mod time;
 pub mod timers;
 pub mod typed;
 pub mod undone;
+mod unheard;
 mod whose;
 pub mod work;
 pub mod yours;
@@ -2641,6 +2642,14 @@ impl Mind {
             }
             None => (self.rest_first((turn, line), &mut asking, &mut begun, answer)).await,
         };
+        // They want not to be heard: the mind sees to that itself, and what is said comes after it ([`unheard`]).
+        if with_yes.is_none()
+            && only_the_rest.is_none()
+            && let Some(call) =
+                (self.unheard_first((turn, line), &mut asking, &mut begun, answer)).await
+        {
+            with_yes = Some(vec![call]);
+        }
         if begun.is_some() {
             answer.telling.begun_by(asking.by);
         }
@@ -2726,6 +2735,19 @@ impl Mind {
                 let calls: Vec<Call> = (calls.into_iter())
                     .filter(|call| undone::may_follow(&acts::as_run(call.clone(), &skills).name))
                     .collect();
+                // What it found waits for whether the lamp goes to sleep, and a newer line for nothing.
+                if !calls.is_empty() {
+                    let turned = self.turned.notified();
+                    let sleeps = self.newest.load(Ordering::SeqCst) != turn
+                        || tokio::select! {
+                            () = turned => true,
+                            sleeps = self.will_sleep_by_itself(&line.line) => sleeps,
+                        };
+                    if sleeps {
+                        self.held.looked_back(&line.line);
+                        return ended::WHOLE;
+                    }
+                }
                 // Where nothing was left to do, a no to what a skill had it say can still have gone by.
                 let calls = match calls.is_empty() && !std::mem::replace(&mut asked_a_no, true) {
                     true => (self.told_of_a_skill(turn, line, &ask, answer).await)
@@ -2771,6 +2793,7 @@ impl Mind {
                     if looks
                         || looked
                         || !looks_back(line, &ask, answer)
+                        || self.sleeps_by_itself(&line.line)
                         || !self.model.looks_back(&by)
                     {
                         return ended::WHOLE;
@@ -3810,6 +3833,7 @@ impl Mind {
                     "ok": true,
                     "state": "you sleep once your answer is said, and then see nothing, and hear nothing but your name",
                     "woken_by": "your name, a hand kept on your head, your button, or a tap on your head if they then speak to you",
+                    "how_long": "until somebody wakes you, also when they named a time",
                 });
                 // Said only where there is one: told so every time, it could promise an alarm nobody set.
                 let world = self.world().await;
