@@ -16,7 +16,7 @@
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
     Diagnostic, DoingSeen, ExpressionState, Faces, GateSenses, HumanDoing, HumanDoingMore,
-    HumanPosture, Level, MemoryForgot, RoomActivity, RoomPresence, StoodUp,
+    HumanPosture, Level, MemoryForgot, RoomActivity, RoomPresence, StoodUp, WorldState,
 };
 use pai_seen::{
     BUS_NAME, HEALTH_NAME,
@@ -33,7 +33,7 @@ use pai_seen::{
     said_back::{self, ActSays, SaidBack},
     sitting::BREAK_IS_STANDING,
     switched_on,
-    watch::Readings,
+    watch::{Numbers, Readings},
 };
 use std::{
     io,
@@ -45,7 +45,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-const USAGE: &str = "usage: pai-seen serve [--bus-root ABSOLUTE_PATH] [--state-folder ABSOLUTE_PATH] [--say-socket ABSOLUTE_PATH] [--camera-image ABSOLUTE_PATH] [--account ABSOLUTE_PATH --key ABSOLUTE_PATH [--public-key-file ABSOLUTE_PATH]] [--run-for-ms N]\n\nIt reads the bus\n(gate/senses, room/presence, humans/faces/tracked, expression/state,\nmemory/forgot, room/activity, room/stood_up) and the owner's opt-in (consent/state's seen_activity,\ntaken only from pai-setup-settings.service, each message good for 3 s: none, run out or a no is off;\nthe consent folder is never read, and --opt-in-folder, which units from before pass, is taken and ignored),\nsays on diagnostics whether a frame may be asked for, and says the sitting's timers on humans/doing every 30 s\nwhile someone sits at the desk (no stranger check). With --camera-image (the eyes' folder for\ncamera/image's file, /run/pai-eyes-image in the product) a frame is the file the newest good\ncamera/image message names, read there and kept only if it is still that file and the message\nstill good once read (#10152), and\na frame is asked for only while the gate is open (the slide open and capture not muted, the opt-in, someone there). With --account (setup's\nbackend.json) and --key (the account key) too, one burst of 8 frames a minute goes to the\nperception service's activity socket, encrypted, on a socket closed after each burst, and\nwhat was seen goes on humans/doing and humans/doing_seen (#6543 phase 2); without them each\ncopy is dropped at once. No frame is asked for before the on line for the kept yes has\nbegun. The opt-in is said back once each way, on and off (a forget included; an on line not\nbegun is withdrawn), on the voice's voice/say\nbus action (--say-socket, which units from before pass, is taken and ignored), and what was said back is\nkept in --state-folder (default /var/lib/pai-seen). memory/forgot turns the opt-in off\nuntil the voice removes the kept yes or a later yes is given. With PAI_SEEN_POSTURE=on and the account too, one frame every 30 s goes, encrypted,\nto the pose model on a socket closed after it, and humans/posture is said every 30 s while\nsomeone sits (#6543 phase 3).\nWhether the opt-in stands (the kept yes, not undone by a forget since) is said on seen/opt_in\nonce a second and at once when it changes, and no as it stops: the eyes count visits\n(humans/familiar) only while it says yes.";
+const USAGE: &str = "usage: pai-seen serve [--bus-root ABSOLUTE_PATH] [--state-folder ABSOLUTE_PATH] [--say-socket ABSOLUTE_PATH] [--camera-image ABSOLUTE_PATH] [--account ABSOLUTE_PATH --key ABSOLUTE_PATH [--public-key-file ABSOLUTE_PATH]] [--run-for-ms N]\n\nIt reads the bus\n(gate/senses, room/presence, humans/faces/tracked, world/state, expression/state,\nmemory/forgot, room/activity, room/stood_up) and the owner's opt-in (consent/state's seen_activity,\ntaken only from pai-setup-settings.service, each message good for 3 s: none, run out or a no is off;\nthe consent folder is never read, and --opt-in-folder, which units from before pass, is taken and ignored),\nsays on diagnostics whether a frame may be asked for, and says the sitting's timers on humans/doing every 30 s\nwhile someone sits at the desk (no stranger check). With --camera-image (the eyes' folder for\ncamera/image's file, /run/pai-eyes-image in the product) a frame is the file the newest good\ncamera/image message names, read there and kept only if it is still that file and the message\nstill good once read (#10152), and\na frame is asked for only while the gate is open (the slide open and capture not muted, the opt-in, someone there). With --account (setup's\nbackend.json) and --key (the account key) too, one burst of 8 frames a minute goes to the\nperception service's activity socket, encrypted, on a socket closed after each burst, and\nwhat was seen goes on humans/doing and humans/doing_seen (#6543 phase 2); without them each\ncopy is dropped at once. No frame is asked for before the on line for the kept yes has\nbegun. The opt-in is said back once each way, on and off (a forget included; an on line not\nbegun is withdrawn), on the voice's voice/say\nbus action (--say-socket, which units from before pass, is taken and ignored), and what was said back is\nkept in --state-folder (default /var/lib/pai-seen). memory/forgot turns the opt-in off\nuntil the voice removes the kept yes or a later yes is given. With PAI_SEEN_POSTURE=on and the account too, one frame every 30 s goes, encrypted,\nto the pose model on a socket closed after it, and humans/posture is said every 30 s while\nsomeone sits (#6543 phase 3).\nWhether the opt-in stands (the kept yes, not undone by a forget since) is said on seen/opt_in\nonce a second and at once when it changes, and no as it stops: the eyes count visits\n(humans/familiar) only while it says yes.";
 
 /// One step of the loop.
 const TICK: Duration = Duration::from_millis(100);
@@ -220,6 +220,7 @@ struct Inputs {
     privacy: Subscriber,
     presence: Subscriber,
     faces: Subscriber,
+    world: Subscriber,
     expression: Subscriber,
     forgot: Subscriber,
     activity: Subscriber,
@@ -251,6 +252,7 @@ impl Inputs {
             privacy: subscribe_senses(bus)?,
             presence: typed(RoomPresence::TOPIC, RoomPresence::TYPE)?,
             faces: typed(Faces::TOPIC, Faces::TYPE)?,
+            world: typed(WorldState::TOPIC, WorldState::TYPE)?,
             expression: typed(ExpressionState::TOPIC, ExpressionState::TYPE)?,
             forgot: typed(MemoryForgot::TOPIC, MemoryForgot::TYPE)?,
             activity: typed(RoomActivity::TOPIC, RoomActivity::TYPE)?,
@@ -282,6 +284,9 @@ impl Inputs {
         }
         if let Some(faces) = newest::<Faces>(&mut self.faces) {
             readings.faces(&faces, now);
+        }
+        if let Some(numbers) = newest::<Numbers>(&mut self.world) {
+            readings.numbers(numbers, now);
         }
         if let Some(state) = newest::<ExpressionState>(&mut self.expression) {
             readings.expression(&state, now);
@@ -632,6 +637,7 @@ fn serve_following(
                 recent_answer,
                 posture: posture_frames,
                 face: on_track.track.as_ref().map(|track| track.id.as_str()),
+                seen: &on_track,
             },
         );
         let notes = holds.as_mut().map(hold::Hold::notes).unwrap_or_default();
@@ -848,6 +854,27 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The world's number for a face comes from `world/state`, as the world says it, and nothing of it is needed but that.
+    #[test]
+    fn whose_a_face_is_is_read_from_the_world() {
+        let root = std::env::temp_dir().join(format!("seen-w-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let mut inputs = Inputs::subscribe(&bus).unwrap();
+        let mut world = bus
+            .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+            .unwrap();
+        let state = serde_json::json!({"people_in_view": 1, "people": [
+            {"track": "a", "ids": ["f1", "f2"], "person": "p-1", "known": true, "near": true}
+        ]});
+        world.publish_json(monotonic_us(), &state).unwrap();
+        let mut readings = Readings::default();
+        inputs.read(&mut readings);
+        let seen = readings.on_track(monotonic_us());
+        assert_eq!((seen.number("f2"), seen.number("f3")), (Some("a"), None));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     /// #7401: a count an answer raised is said in that tick, not at the
     /// next 30 s; without one, the 30 s beat stands, and goes on from it.
