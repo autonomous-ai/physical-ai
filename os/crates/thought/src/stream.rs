@@ -1047,6 +1047,16 @@ fn how_the_air_is(air: &pai_msgs::WorldAir, now_us: u64) -> String {
     text
 }
 
+/// Whether anybody speaks just now, somebody in the room or the lamp itself. Somebody who has paused in the middle of a line isn't through.
+fn speaks(now: &pai_mind::now::Now) -> bool {
+    let line = now
+        .turn
+        .is_some_and(|(state, _)| state != pai_msgs::TurnState::Ended);
+    let its_own =
+        |(who, what, ..): &(String, String, u64, bool)| who == "voice" && what == "speaking";
+    line || now.doing.iter().any(its_own)
+}
+
 /// The minute a time is in, for comparison only.
 fn whole_minute(at_us: u64) -> u64 {
     const MINUTE: u64 = 60_000_000;
@@ -4764,6 +4774,12 @@ impl Stream {
             self.words_us = Some(self.words_us.map_or(said, |words| words.max(said)));
         }
         self.words_us.get_or_insert(now_us);
+        // A quiet begins when the last who spoke has stopped: counted from when a line began, or from the last one that was read,
+        // the page said "Someone is speaking, for 40 s" and right below "Nothing has been said for 10 s", 590 of 752 times in an
+        // afternoon among people (28 Dec).
+        if speaks(&view.now) {
+            self.words_us = Some(now_us);
+        }
         self.lines
             .extend(fresh.lines.into_iter().map(|line| (now_us, line)));
         self.line_ids.extend(fresh.line_ids);
