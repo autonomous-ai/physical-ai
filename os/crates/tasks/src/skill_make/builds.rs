@@ -1124,13 +1124,27 @@ mod tests {
             stream
                 .set_read_timeout(Some(Duration::from_secs(10)))
                 .unwrap();
-            writeln!(stream, "{line}").unwrap();
+            // A caller not let in may be closed before its line is written.
+            if let Err(e) = writeln!(stream, "{line}") {
+                assert!(
+                    matches!(
+                        e.kind(),
+                        std::io::ErrorKind::BrokenPipe | std::io::ErrorKind::ConnectionReset
+                    ),
+                    "{e}"
+                );
+            }
             stream
         };
+        // Closed with no answer: an EOF, or on Linux a reset, as the line
+        // it never read is still in its buffer.
         let whole = |mut stream: UnixStream| {
             let mut text = String::new();
-            stream.read_to_string(&mut text).unwrap();
-            text
+            match stream.read_to_string(&mut text) {
+                Ok(_) => text,
+                Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => text,
+                Err(e) => panic!("{e}"),
+            }
         };
         let one =
             |stream: UnixStream| -> Value { serde_json::from_str(whole(stream).trim()).unwrap() };
