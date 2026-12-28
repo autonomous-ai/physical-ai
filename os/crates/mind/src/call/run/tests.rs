@@ -235,6 +235,41 @@ async fn the_talks_model_is_asked_once() {
     }
 }
 
+/// The lamp asked something by itself, and a real person's short answers went to somebody else, twice (#13038, 28 Dec). Whether it
+/// was answered is asked beside whom the line was said to, of the judge's own model. A no leaves the line where it was, and once
+/// somebody has answered nobody asks any more.
+#[tokio::test]
+async fn an_answer_to_what_the_lamp_asked_by_itself_is_for_it() {
+    let at = monotonic_us() - 9_000_000;
+    let asked = json!({"kind":"said", "n":1, "at_us":at, "since_us":at, "ref":"d-1-s0",
+        "said":{"by":"lamp", "text":"Which tale would you like, a funny one or a sad one?"}});
+    let answered = json!({"kind":"heard", "n":2, "at_us":at + 1_000_000, "since_us":at, "ref":"l-0",
+        "heard":{"faced":false, "words":"A sad one.", "called":{"open":true, "why":"for_me"}}});
+    for (name, entries, says, called, asks) in [
+        ("waits-yes", vec![asked.clone()], "yes", true, 1),
+        ("waits-no", vec![asked.clone()], "no", false, 1),
+        ("waits-over", vec![asked, answered], "yes", false, 0),
+    ] {
+        let own = Scripted::new(vec![Turn::says(&[says])]);
+        let talks = Scripted::new(vec![Turn::says(&["person"])]);
+        let (model, first) = (
+            Some(own.clone() as Arc<dyn Model>),
+            Some(talks.clone() as Arc<dyn Model>),
+        );
+        let mut lamp = Lamp::judged_by(name, model, first, None);
+        lamp.room_after(Some(json!({"n":entries.len(), "entries":entries})));
+        lamp.says("l-1", "No tale now.");
+        let verdict = lamp.settled("l-1").await;
+        assert_eq!(verdict.called.open, called, "{name}: {verdict:?}");
+        let own = own.asked();
+        assert_eq!((talks.asked().len(), own.len()), (1, asks), "{name}");
+        for one in own {
+            assert_eq!(one.system, crate::for_me::ANSWERS.trim_end());
+            assert!(one.words.contains("a funny one or a sad one?"));
+        }
+    }
+}
+
 /// The talk's model gives no answer: the judge's own is asked the same at once, in the words counted for that one, whom the line
 /// was said to and whether they have finished.
 #[tokio::test]
@@ -1262,8 +1297,12 @@ struct AtAPause {
 
 impl Model for AtAPause {
     fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
-        use crate::for_me::{AT_A_LONGER_PAUSE, AT_A_PAUSE, AT_A_PAUSE_YOURS};
+        use crate::for_me::{ANSWERS, AT_A_LONGER_PAUSE, AT_A_PAUSE, AT_A_PAUSE_YOURS};
         let asks = |question: &str| ask.messages[0]["content"] == question.trim_end();
+        // Where the lamp waits for an answer: none of these lines is one.
+        if asks(ANSWERS) {
+            return Scripted::new(vec![Turn::says(&["no"])]).ask(ask);
+        }
         let of_the_pause = [AT_A_PAUSE, AT_A_PAUSE_YOURS, AT_A_LONGER_PAUSE]
             .into_iter()
             .any(asks);
