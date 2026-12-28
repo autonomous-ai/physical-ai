@@ -2,6 +2,7 @@
 //! under /var/lib/pai/selftest/, publishes it on `robot/selftest`, and
 //! prints one line a part (docs/selftest.md).
 mod compliance;
+mod private_voice;
 
 use pai_bus::Bus;
 use pai_msgs::{Occasion, SelfTest, Verdict};
@@ -14,13 +15,16 @@ use std::{
     time::Instant,
 };
 
-const USAGE: &str = "usage: pai-selftest [--occasion factory|first-boot|on-demand] [--dir ABSOLUTE] [--bus-root ABSOLUTE]\n       pai-selftest --check-parts [--bus-root ABSOLUTE]";
+const USAGE: &str = "usage: pai-selftest [--occasion factory|first-boot|on-demand] [--dir ABSOLUTE] [--bus-root ABSOLUTE]\n       pai-selftest --check-parts [--bus-root ABSOLUTE]\n       pai-selftest --private-question BUILD ATTEMPT";
 const HELP: &str = "Checks each part of the lamp within two minutes and says pass, fail,
 not fitted or not checked for each, with one reason. The report is kept in
 --dir (default /var/lib/pai/selftest) and published on robot/selftest.
 
 --check-parts only compares installed parts with robot/health and running
 services. It prints the result without touching hardware or replacing the report.
+
+--private-question is reserved for the updater’s isolated guest. It exits
+with 0 only after the complete spoken answer is verified.
 
 Exit status: 0 every part passed or is not fitted, 1 a part failed,
 3 a part could not be checked, 2 the run could not be made (the arguments
@@ -95,6 +99,14 @@ fn main() -> ExitCode {
     // Its log lines never block it or end it (`pai_ipc::log_relay`).
     let _log = pai_ipc::log_relay::guard();
     let given: Vec<String> = std::env::args().skip(1).collect();
+    if let [flag, sequence, attempt] = given.as_slice()
+        && flag == "--private-question"
+    {
+        return match (sequence.parse(), attempt.parse()) {
+            (Ok(build), Ok(id)) if private_voice::run(build, id).is_ok() => ExitCode::SUCCESS,
+            _ => ExitCode::from(COULD_NOT_RUN),
+        };
+    }
     let arguments = match parse(&given) {
         Ok(Some(arguments)) => arguments,
         Ok(None) => {
