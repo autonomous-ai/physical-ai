@@ -24,12 +24,20 @@ pub struct Talk {
     second: Reader,
 }
 
+/// `service` told that it hears `language`.
+fn told(service: &Service, language: &str) -> Service {
+    Service {
+        language: language.to_owned(),
+        ..service.clone()
+    }
+}
+
 impl Talk {
     /// Opens them, unless they are there.
     pub async fn ready(&self, service: &Service, also: Option<&str>) {
         let second = async {
             if let Some(also) = also {
-                self.second.ready(&service.told(also)).await;
+                self.second.ready(&told(service, also)).await;
             }
         };
         tokio::join!(
@@ -43,7 +51,7 @@ impl Talk {
     pub async fn line(&self, service: &Service, also: Option<&str>) -> Live {
         // Not waited for: the line is read in the first language, whatever becomes of the second.
         let second = also.map(|also| {
-            let (reader, service) = (self.second.clone(), service.told(also));
+            let (reader, service) = (self.second.clone(), told(service, also));
             Second::new(also.to_owned(), async move { reader.line(&service).await })
         });
         let (at_pauses, in_one) =
@@ -52,7 +60,6 @@ impl Talk {
             at_pauses,
             in_one,
             second,
-            better: None,
         }
     }
 }

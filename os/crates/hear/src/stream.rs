@@ -75,14 +75,6 @@ impl std::fmt::Debug for Service {
 }
 
 impl Service {
-    /// The same, told that it hears `language`.
-    pub fn told(&self, language: &str) -> Self {
-        Self {
-            language: language.to_owned(),
-            ..self.clone()
-        }
-    }
-
     /// The same service at the nearer server, while one is named that hasn't failed.
     pub fn nearer(&self) -> Option<(Self, Nearer)> {
         let base = self.near.now()?;
