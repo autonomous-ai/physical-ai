@@ -1,4 +1,4 @@
-"""Among people: every line taken as the lamp's, and every line whose words have the name, in numbers and, with -v, in words for this Mac alone. real_calls.py HOUR.jsonl [-v]"""
+"""Among people: every line taken as the lamp's, and every line whose words have the name, in numbers and, with -v, in words for this Mac alone. real_calls.py HOUR.jsonl [-v] [--from HH:MM:SS]"""
 import sys,re,datetime,collections
 from lines import messages
 T=lambda a:datetime.datetime.fromtimestamp(a/1000).strftime('%H:%M:%S'); L={}; N={}; o=None
@@ -8,7 +8,7 @@ for at,t,b in messages(sys.argv[1],('hearing/line','call/verdict','name/heard'))
         if b.get('words') and (b.get('final') or not x['w']): x['w'].append(b['words'])
     elif t=='name/heard': N[b.get('hearing')]=max(N.get(b.get('hearing'),0),b.get('score') or 0)
     elif b.get('settled') and b.get('line') in L: L[b['line']]['v']=(b['called'].get('open'),b['called'].get('why'),b.get('score'))
-n=0
+A0=sys.argv[sys.argv.index('--from')+1] if '--from' in sys.argv else '00:00:00'; L={k:x for k,x in L.items() if T(x['at'])>=A0}; n=0
 for k,x in sorted(L.items(),key=lambda a:a[1]['at']):
     name=any(re.search(r'\b(lamp|lamb|lam)\b',w,re.I) for w in x['w']); took=(x['v'] or (0,))[0]
     if not(name or took): continue
