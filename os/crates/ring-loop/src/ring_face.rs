@@ -446,10 +446,13 @@ struct Came {
 }
 
 /// The light as last drawn, and what is left of the light before in it as an act's beat begins or ends: the breath and the
-/// beat are at two heights then, and the light goes from one to the other in place of a jump.
+/// beat are at two heights then, and the light goes from one to the other in place of a jump. Another light is an answer to
+/// somebody, and waits for nothing.
 #[derive(Clone, Copy, Debug)]
 struct Drawn {
     mood: Mood,
+    /// The light it was, and whether it was the feeling's own. The voice's face shows neither.
+    of: Option<(Lit, bool)>,
     /// The act's beat, by its length and its beginning.
     act: Option<(u32, u64)>,
     light: [[f32; 3]; PIXEL_COUNT],
@@ -1032,11 +1035,13 @@ impl Face {
         let beat = self
             .pattern
             .and_then(|(pattern, since)| Some((pattern.beat_ms?, since)));
-        let before = last.filter(|drawn| drawn.mood == mood);
+        let of = (mood != Mood::Speaking).then_some((self.lit, self.feeling));
+        let before = last.filter(|drawn| drawn.mood == mood && drawn.of == of);
         let turned = before.is_some_and(|drawn| drawn.act != beat);
         let stays = 1.0 - follow(step_us, FEELS_EASE_US);
         let mut drawn = Drawn {
             mood,
+            of,
             act: beat,
             light: [[0.0; 3]; PIXEL_COUNT],
             left: [[0.0; 3]; PIXEL_COUNT],
@@ -2153,6 +2158,54 @@ mod tests {
                 assert!(
                     over * 10 <= in_the_beat * 11,
                     "{mood:?} {kind:?}: {over}, {in_the_beat}"
+                );
+            }
+        }
+    }
+
+    /// Somebody calls it or asks for another light in the middle of a beating act, or as the light goes over to it: the new light
+    /// comes as soon as with no act at all (Light's find, 28 Dec: 0.6 s later).
+    #[test]
+    fn an_answer_to_somebody_does_not_wait_for_the_beat() {
+        for (colour, level) in [("warm", 5), ("blue", 3), ("green", 5)] {
+            for moment in 0..40_u64 {
+                let half = |beat_ms: Option<u32>| {
+                    let mut face = Face::new();
+                    face.light(Lit::of(true, "warm", 3).unwrap());
+                    face.feels(Some(FeltKind::Happy.dials()));
+                    face.feeling(true);
+                    let pattern = |beat_ms| LightPattern {
+                        kind: PatternKind::Breathe,
+                        period_ms: 5_200,
+                        low: 1,
+                        beat_ms,
+                    };
+                    face.pattern(Some((pattern(None), 0)));
+                    play(&mut face, Mood::Resting, 0, 0, 200);
+                    face.pattern(Some((pattern(beat_ms), 0)));
+                    let asked = 200 + moment * 4;
+                    let film = play(&mut face, Mood::Resting, 0, 4_000_000, asked - 200);
+                    let sums = |pixels: &[Rgb; PIXEL_COUNT]| {
+                        let sum = |of: fn(&Rgb) -> u8| {
+                            pixels.iter().map(|p| i64::from(of(p))).sum::<i64>()
+                        };
+                        [sum(|p| p.red), sum(|p| p.green), sum(|p| p.blue)]
+                    };
+                    let from = film.last().map(sums);
+                    face.light(Lit::of(true, colour, level).unwrap());
+                    face.feeling(false);
+                    face.pattern(None);
+                    let film = play(&mut face, Mood::Resting, 0, asked * 20_000, 100);
+                    let from = from.unwrap_or_else(|| sums(&film[0]));
+                    let to = sums(&film[99]);
+                    let away = |now: [i64; 3]| (0..3).map(|c| (now[c] - to[c]).abs()).sum::<i64>();
+                    film.iter()
+                        .position(|frame| away(sums(frame)) * 2 <= away(from))
+                };
+                let (with, without) = (half(Some(1_300)).unwrap(), half(None).unwrap());
+                assert!(
+                    with <= without + 3 && with <= 10,
+                    "{colour} {moment}: {with}, {without}"
                 );
             }
         }
