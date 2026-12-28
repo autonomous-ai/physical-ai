@@ -72,11 +72,14 @@ struct Fake {
 thread_local! {
     /// When each device of this test began to record.
     static STARTS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+    /// How long a device of this test takes to start.
+    static START_US: Cell<u64> = const { Cell::new(0) };
 }
 
 impl Capture for Fake {
     fn start(&mut self) -> io::Result<()> {
         STARTS.with_borrow_mut(|starts| starts.push(self.clock.get()));
+        self.clock.set(self.clock.get() + START_US.get());
         Ok(())
     }
     fn read(&mut self, into: &mut [i16]) -> io::Result<usize> {
@@ -1102,4 +1105,57 @@ fn a_slow_chip_with_nothing_new_said_gives_no_block_and_stays_closed() {
     assert!(times(&fixture, Event::Read).is_empty());
     assert!(STARTS.with_borrow(Vec::is_empty), "it recorded unpermitted");
     assert!(!fixture.owner.is_open());
+}
+
+/// Nobody has measured which of the two the 200 ms are.
+#[test]
+fn a_chip_that_is_slow_to_start_is_heard() {
+    for start_us in [60_000, 200_000] {
+        START_US.set(start_us);
+        let mut fixture = Fixture::new();
+        let blocks = beside_a_slow_chip(&mut fixture, |_| Some((SESSION, 1, true)));
+        let opens = times(&fixture, Event::Open);
+        assert!(
+            !blocks.is_empty(),
+            "start of {start_us} us: not one block; opened {} times",
+            opens.len()
+        );
+        assert_eq!(opens.len(), 1, "start of {start_us} us: {opens:?}");
+    }
+}
+
+/// The chip records from its start: what falls into it must not come out.
+fn not_one_block_from_the_first_opening(said: impl Fn(u64) -> Option<(&'static str, u64, bool)>) {
+    START_US.set(200_000);
+    let mut fixture = Fixture::new();
+    beside_a_slow_chip(&mut fixture, said);
+    let events = fixture.events.borrow();
+    let first_drop = events
+        .iter()
+        .position(|(event, _)| *event == Event::Drop)
+        .expect("the first opening is let go");
+    assert!(
+        events[..first_drop]
+            .iter()
+            .all(|(event, _)| *event != Event::Read),
+        "{events:?}"
+    );
+}
+
+#[test]
+fn a_mute_while_a_slow_chip_starts_gets_not_one_block_from_that_opening() {
+    not_one_block_from_the_first_opening(|at| {
+        Some(match at {
+            0..250_000 => (SESSION, 1, true),
+            250_000..290_000 => (SESSION, 2, false),
+            _ => ("fedcba9876543210", 3, true),
+        })
+    });
+}
+
+#[test]
+fn a_silence_while_a_slow_chip_starts_gets_not_one_block_from_that_opening() {
+    not_one_block_from_the_first_opening(|at| {
+        (!(250_000..350_000).contains(&at)).then_some((SESSION, 1, true))
+    });
 }
