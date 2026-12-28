@@ -380,6 +380,7 @@ def main(argv):
         some.sort()
         if some:
             print(f"extra row: words {what}: middle {some[len(some) // 2]}, most {some[-1]}")
+    print(f"extra row: a word behind the good night where nothing else was asked: in {sum(row['words_behind'] > 0 for row in rows)} of {len(rows)}")
     if gaps:
         print(f"extra row: from the yes to the good night's words: middle {gaps[len(gaps) // 2]} s, longest {gaps[-1]} s, of {len(gaps)}")
     called = [row["called"] for row in rows if "called" in row]
