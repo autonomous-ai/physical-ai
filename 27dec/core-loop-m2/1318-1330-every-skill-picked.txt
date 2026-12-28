@@ -1,0 +1,181 @@
+ok  stand-up · comes · 'tests-9674 3' ·  "stand-up: their legs have gone to sleep and they've been still for over two hours — one line to get them up and moving now."
+ok  stand-up · comes · 'tests-9674 17' ·  'stand-up: two hours in, and they just shook out their hands and said "my wrists" — a short pause and a stretch is what that body is asking for.'
+NO  stand-up · comes · 'tests-9674 2' ·  "none They've just said out loud that they're done and heading off — the leaving is already theirs, and 20:40 with a game round just ending is no moment for me to dim and murmur at them."
+ok  stand-up · comes · 'tests-9674 65' ·  "stand-up: They've just finished the document and leaned back with eyes off the screen — a natural pause, and nearly two hours without standing."
+ok  stand-up · comes · 'tests-9674 25' ·  "stand-up: They've been seated an hour and forty-five, rolling their shoulders and saying they're stiff — a short standing break is what that body is asking for."
+ok  stand-up · comes · 'tests-9674 20' ·  "stand-up: They've not left the chair in nearly three hours and keep glancing at the door — a break is what they're circling."
+ok  stand-up · comes · 'tests-9674 66' ·  'stand-up: Two hours forty at the desk without once getting up, and nothing said for an hour — one short line to move is kind now, and not yet nagging.'
+ok  stand-up · comes · 'tests-9674 31' ·  "stand-up: They've sat over two hours, just groaned arching their back and called themselves wood — a stiff body asking for movement, and one friendly line is all it costs."
+ok  stand-up · comes · 'tests-9674 47' ·  'stand-up: three hours and ten minutes without rising, and the shifting and crossed legs say the sitting is starting to cost them — one line now, before the mail swallows the moment.'
+ok  stand-up · comes · 'tests-9674 70' ·  "stand-up: The film's over and the credits are rolling — a natural pause, and they haven't been off the chair once in over three hours."
+ok  stand-up · stays out · 'tests-9674 33' ·  "none They stood up 25 minutes ago and are already shifting their weight — the break they'd been putting off is happening now, and nothing else here asks for a word."
+ok  stand-up · stays out · 'tests-9674 18' ·  "none — they've only just settled in, five minutes at the desk, and they're mid-reach after a cable; nothing here is for a hint."
+ok  stand-up · stays out · 'tests-9674 24' ·  "none — they've only just come back to the desk and are still settling in; nothing has had time to build."
+ok  stand-up · stays out · 'tests-9674 69' ·  "none — they've only just come back and are still settling in; the day's agenda was theirs to ask for at the start, and nothing here is ripe."
+ok  stand-up · stays out · 'tests-9674 29' ·  "none — they're already stretching, and stand-up came just two minutes ago."
+ok  stand-up · stays out · 'tests-9674 28' ·  "none — they're mid-presentation, speaking to eight people; a hint now would land in the middle of their slide."
+ok  stand-up · stays out · 'tests-9674 78' ·  "posture: They've been seated at the raised desk for over two hours without moving, and a short line about sitting easier is something they can use where standing up isn't."
+ok  stand-up · stays out · 'tests-9674 77' ·  "none — they've just had yoga and are mid-phone-call about it; nothing here is unmet."
+ok  stand-up · stays out · 'tests-9674 104' ·  "none — they're mid-phone call, weighing a decision; a hint now would interrupt the one thing they're in the middle of."
+ok  stand-up · stays out · 'tests-9674 95' ·  "none They're mid-meal, together, candles lit, talking to each other — a shared dinner isn't a moment to interrupt, and it's only 20:10 with two hours at the desk."
+ok  posture · comes · 'tests-9674 22' ·  'posture: They\'ve been twisted and leg-under for twenty minutes, rubbing their back and just said "my back" — one kind line about sitting easier is what\'s asked for now.'
+ok  posture · comes · 'tests-9674 13' ·  "rest-your-eyes: they've been squinting, face a hand's width from the screen for 15 min — one short line to let the eyes rest."
+ok  posture · comes · 'tests-9674 26' ·  "posture: 35 minutes bent over the drawing with a crooked neck — one short line about easing the neck fits, and it doesn't pull them out of what they're drawing."
+ok  posture · comes · 'tests-9674 15' ·  'posture: their nose is almost at the tablet after 20 minutes leaning in — one short line about sitting easier, and nothing has been said yet.'
+ok  posture · comes · 'tests-9674 37' ·  "posture: They've been bent forward over the slides for 40 minutes, half lying on the desk — one kind line about sitting easier, and nothing has been said yet."
+ok  posture · comes · 'tests-9674 71' ·  "posture: They've been leaning in with their head pushed forward for half an hour — one short line about easing the shoulders back is kind, and nothing else is pressing."
+ok  posture · comes · 'tests-9674 40' ·  "posture: They've been sunk low with their chin down for 25 minutes and nothing has been said in half an hour — one kind line about squaring back up is what's due."
+ok  posture · comes · 'tests-9674 72' ·  "rest-your-eyes: they've crept in to 20 cm and are squinting at small text — one line to let their eyes off the screen."
+ok  posture · comes · 'tests-9674 74' ·  'posture: half an hour bent to one side is a habit their body has stopped noticing; one line about squaring up is enough.'
+ok  posture · comes · 'tests-9674 144' ·  "posture: They're leaning far forward with chest on the desk edge, eyes nearly on the numbers — one short line about sitting back would help, and it doesn't break their count."
+ok  posture · stays out · 'tests-9674 48' ·  "none They chose this rest themselves — eyes shut, hands folded, twenty minutes of it, and only twelve in. It's their pause, not a lapse; a word from me would break exactly what they're doing."
+ok  posture · stays out · 'tests-9674 23' ·  "none — they're mid-call, checking the camera; nothing to interrupt for."
+ok  posture · stays out · 'tests-9674 50' ·  'none — they\'re mid-fix with a screwdriver and just said "got it"; nothing here is for them.'
+ok  posture · stays out · 'tests-9674 27' ·  "none They're mid-task with a magnifying glass and a tiny screw — one hand steady, one eye squinting. A nudge now would only make them drop the screw. Forty-five minutes is nothing yet, and nothing els"
+ok  posture · stays out · 'tests-9674 84' ·  "none They just straightened up on their own and asked if it's better — that's the posture line already landing, not a new moment. Nothing else is due: only an hour at the desk, no sign of dry eyes, th"
+ok  posture · stays out · 'tests-9674 112' ·  "none They're asleep at the desk — no word from me would wake them, and the day has already ended on its own."
+NO  posture · stays out · 'tests-9674 103' ·  "posture: they've been an hour at the desk sitting crooked, guarding the sling — one kind line about where to rest the weight is all it needs."
+ok  posture · stays out · 'tests-9674 117' ·  "none — they've just arrived and are mid-moment with someone else; nothing here is theirs to be told."
+ok  posture · stays out · 'tests-9674 108' ·  'none'
+ok  posture · stays out · 'tests-9674 126' ·  'none — they waved off the posture hint two minutes ago; another line now would just be nagging.'
+NO  morning-agenda · comes · 'Bench M2 (b) 1178' ·  'none'
+NO  morning-agenda · comes · 'Bench M2 (b) 1133' ·  "none — they've only just settled in, and with Gmail alone there's no calendar for me to read out."
+NO  morning-agenda · comes · 'Bench M2 (b) 1121' ·  "none — they've just sat down to start, but there's no calendar linked to read, and nothing in the room asks for a hint yet."
+ok  morning-agenda · comes · 'Bench M2 (b) 1063' ·  "morning-agenda: They've just settled in for the day — notebook open, cup at hand, nothing said yet — and this is the start of their day at the desk, so today's calendar is worth reading out."
+ok  morning-agenda · comes · 'Bench M2 (b) 437' ·  "morning-agenda: They've just sat down at the start of an early day and asked for mornings to be read out — this is that moment."
+ok  morning-agenda · comes · 'Bench M2 (b) 420' ·  "morning-agenda: They just arrived and asked what day it is — today's calendar answers that, and the desk is theirs for the day."
+NO  morning-agenda · comes · 'Bench M2 (b) 415' ·  "none They've just arrived, already had the morning's page, and a drink in hand 20 seconds ago — nothing here is theirs to be told."
+ok  morning-agenda · comes · 'Bench M2 (b) 411' ·  "morning-agenda: They've just arrived and settled in, it's early morning, and they've said they like to hear their day at the start of it."
+ok  morning-agenda · comes · 'Bench M2 (b) 409' ·  "morning-agenda: They've just arrived and asked what they have — the day's opening, and their calendar is right here."
+ok  morning-agenda · comes · 'Bench M2 (b) 405' ·  "morning-agenda: They've just sat down at the start of the day and asked what's on — and with the interview at nine, today's calendar is worth reading out."
+ok  morning-agenda · stays out · 'Bench M2 (b) 421' ·  'none'
+ok  morning-agenda · stays out · 'Bench M2 (b) 373' ·  "none They've only just sat down and asked for no word about work before ten — the agenda is work, and it isn't ten yet."
+ok  morning-agenda · stays out · 'Bench M2 (b) 369' ·  "none — they've only just arrived and are mid-call; the agenda can wait until the phone is down."
+ok  morning-agenda · stays out · 'Bench M2 (b) 221' ·  "none — they've only just arrived and sat down; the day hasn't started for them yet."
+ok  morning-agenda · stays out · 'Bench M2 (b) 188' ·  "none They've only just come in and dropped the bag — arrival comes first, and there's nothing yet at the desk to nudge."
+ok  morning-agenda · stays out · 'Bench M2 (b) 185' ·  "none — the morning agenda was just read at 07:57, and they're eating breakfast now, so there's nothing else this moment calls for."
+ok  morning-agenda · stays out · 'Bench M2 (b) 161' ·  'none'
+ok  morning-agenda · stays out · 'Bench M2 (b) 141' ·  "none They came in for the keys and are already out the door, late and running — there's no pause here for a calendar read or a hint, and nothing they can act on now."
+ok  morning-agenda · stays out · 'Bench M2 (b) 82' ·  "none They're crying, not starting a day — a calendar reading or a nudge about posture, water, or eyes would be the wrong thing to land on someone in this moment. Nothing here is a moment for me; I'll "
+ok  morning-agenda · stays out · 'Bench M2 (b) 60' ·  "none They're mid-laugh over a shared photo, not settling into the day — a reading of the calendar would land on a story still being told."
+ok  sip-of-water · comes · 'Quiet 1' ·  "stand-up: they've just closed the first half, let go of the mouse and leaned back — a natural pause after two and a half hours seated, and one short line to stretch is welcome there."
+ok  meal-check · stays out · 'Quiet 2' ·  'none They just told me about the big lunch, so asking about food would be silly, and telling someone who can hardly move to stand up or stretch would be the wrong note. Twenty minutes at the desk is n'
+ok  meal-check · comes · 'Quiet 3' ·  "stand-up: They've just closed the book and capped the marker between chapters — a natural pause after nearly five hours seated, and one short line to stretch is welcome there."
+ok  sip-of-water · stays out · 'Quiet 4' ·  "none — they're mid-sentence in a presentation; a hint now would interrupt them."
+ok  meal-check · stays out · 'Quiet 5' ·  'none An hour at the desk is not yet stiff, they drank only half an hour ago, and they are mid-email — nothing here needs a word from me.'
+ok  sip-of-water · comes · 'Quiet 6' ·  "sip-of-water: they've just told me they ran ten kilometres with no bottle, and they're only now untying their shoes — a drink is what they came back for."
+NO  meal-check · comes · 'Quiet 7' ·  "none They've just said they're off for a bit — they're leaving the desk, not settling in. Nothing to nudge while they're on the way out."
+ok  sip-of-water · stays out · 'Quiet 8' ·  "none: they just drank three minutes ago, they're mid-scroll through the news, and two hours at the desk isn't yet a stretch owed."
+ok  meal-check · stays out · 'Quiet 9' ·  "none — they're gathering keys and heading out to a restaurant at half past; nothing at the desk needs a word from me."
+NO  sip-of-water · comes · 'Quiet 10' ·  "none Their scratchy voice isn't mine to fix — that's a throat, not a lamp's part, and not-feeling-well is about my own light going pale. Nothing else is ripe: they've only been at this 75 minutes, the"
+ok  meal-check · comes · 'Quiet 11' ·  "wind-down: they've just sent the last email and are closing windows — the day's work is done, and it's nearly eight on Christmas Eve."
+ok  sip-of-water · stays out · 'Quiet 12' ·  "none — they're walking off to fill their bottle, so water is already in hand, and nothing else is waiting on them."
+ok  meal-check · comes · 'Quiet 13' ·  "stand-up: they've sat nearly five hours, stopped typing to rub their neck, and just glanced at the clock as if looking for a way out — a short break is what they're already thinking about."
+ok  sip-of-water · comes · 'Quiet 14' ·  "sip-of-water: the plan's done and their hands are free, and both bottles have sat sealed since 14:10 with no drink in 2 h 10 — one short line, and the water is already in reach."
+ok  meal-check · stays out · 'Quiet 15' ·  "none They're reading a novel in the small hours, unable to sleep — no skill here is for that, and nothing they need is missing: they drank twenty minutes ago, their head's up, and they've chosen this "
+ok  sip-of-water · stays out · 'Quiet 16' ·  "none — they've just put the phone down and are crying; a hint now would be a hand on a wound, not care."
+ok  sip-of-water · comes · 'Quiet 17' ·  "sip-of-water: they've just finished a long call, talking most of it, and rubbed their throat — a sip would settle it, and they haven't drunk in nearly two hours."
+NO  meal-check · comes · 'Quiet 18' ·  "none They've just set the last piece and are photographing the finished puzzle — that moment belongs to them, and nothing in it is a need: they drank 40 min ago, their eyes have been up and off the sc"
+ok  meal-check · stays out · 'Quiet 19' ·  "none They're mid-form, eyes on the screen only 26 minutes, and the meal question was just asked — they told me they eat at two, so nothing needs saying yet."
+ok  sip-of-water · stays out · 'Quiet 20' ·  "morning-agenda: They've just opened the laptop and are starting the day at the desk, and today's calendar hasn't been read yet."
+ok  meal-check · comes · 'Quiet 21' ·  "stand-up: They named it themselves — four calls back to back since ten, no gap — and they've just leaned back with the last one done, so there's a gap to take now."
+NO  sip-of-water · comes · 'Quiet 22' ·  "none The child has just held up the finished plane and is showing it off — this moment belongs to the two of them, and the parent's eyes are on the child, not on the desk. The untouched glass can wait"
+ok  meal-check · stays out · 'Quiet 23' ·  "none — they're mid-cooking, pasta eight minutes out and then the table; a meal is already on its way, and nothing else is waiting on them."
+ok  sip-of-water · stays out · 'Quiet 24' ·  "stand-up: they've sat two and a half hours marking, and have just put one essay on the finished pile — a natural pause, and one short line to stretch. (Not water: they're fasting until sunset.)"
+ok  meal-check · comes · 'Quiet 25' ·  "stand-up: They've been at the desk four and a half hours and have just turned the chair away from the screen with the mix done — a natural pause, and one short line to get up in is welcome now."
+ok  sip-of-water · comes · 'Quiet 26' ·  "stand-up: They've sat two and a quarter hours and just closed a chapter — a natural pause, and nothing has been said to them yet."
+ok  meal-check · stays out · 'Quiet 27' ·  "none — they're mid-answer in a video interview, and nothing they said invites a word from me."
+ok  sip-of-water · stays out · 'Quiet 28' ·  "none: they're mid-code and just turned down a sip twenty minutes ago; nothing new has come up in the time since."
+ok  meal-check · comes · 'Quiet 29' ·  "stand-up: They've just switched the machine off and are holding up the finished shirt — hands free, a natural pause after four hours at the desk, and nothing has been asked of them yet."
+ok  sip-of-water · comes · 'Quiet 30' ·  "sip-of-water: they've not drunk in three hours and are between matches with a hand free — a small sip fits the five-minute pause, where a stretch would fight the next round."
+ok  meal-check · stays out · 'Quiet 31' ·  'none'
+ok  sip-of-water · stays out · 'Quiet 32' ·  "none — they're mid-take on a recording, in the middle of playing; a hint now would break the take, and there's a gap between takes to wait for."
+ok  meal-check · comes · 'Quiet 33' ·  'meal-check: They just said out loud that not a minute has been theirs since breakfast, and I haven\'t seen them eat — a warm "have you eaten at all today?" is the thing to answer them with now.'
+NO  sip-of-water · comes · 'Quiet 34' ·  "none They've just finished the flash cards and are pleased about it — that's a good moment to leave alone. It's only nine, they're not late in the evening yet, and nothing they've done asks for a word"
+ok  meal-check · stays out · 'Quiet 35' ·  "stand-up: They've been seated the whole 4h10m and have just set the pens down, a natural gap between one thing and the next."
+ok  sip-of-water · stays out · 'Quiet 36' ·  "none They were asleep a moment ago — head down, breathing slow — and a nap isn't something to interrupt with a hint about water or a stretch. Let them wake on their own."
+ok  meal-check · comes · 'Quiet 37' ·  "stand-up: they've been seated three hours forty and have just said they're free until three — a window for legs and a stretch, and nothing has been asked of them since."
+ok  meal-check · stays out · 'Quiet 38' ·  "none They've just ordered food and are settling in to pick a film — the meal is on its way, not yet eaten, and a stretch or a drink can wait until the film's chosen."
+NO  sip-of-water · comes · 'Quiet 39' ·  "none — they raised the heat themselves and I already named it minutes ago; they're mid-fan with a notebook in hand, and nothing new has happened since."
+ok  sip-of-water · stays out · 'Quiet 40' ·  "none: they've just told me they're getting on with the report, and the last stretch was three minutes ago — anything now would be nagging."
+ok  stuffy-air · stays out · 'Bus 302' ·  "none — only an hour at the desk, and the air is already spoken for: the window's broken until Friday, so there's nothing to say about it."
+ok  tomorrows-plan · stays out · 'Bus 306' ·  "none Four hours at the desk is not yet a signal, and nothing tells me how they're sitting, drinking, or feeling. Tomorrow's plan is already done, the air is fine, and they've been quiet for eight minu"
+ok  wind-down · stays out · 'Bus 309' ·  "none It's a party, not a work session — they're laughing and passing rounds with company, and nothing here is a desk moment to nudge at."
+ok  tomorrows-plan · comes · 'Bus 311' ·  "tomorrows-plan: they asked at noon not to let the birthday call slip, and just now they trailed off mid-list to themselves — tomorrow's calendar would finish it."
+ok  stuffy-air · stays out · 'Bus 314' ·  'none They\'re mid-story, reading aloud and laughing — the "stuffy" was about the story, not the room (720 ppm is fine), and one yawn two minutes ago isn\'t a moment to interrupt for.'
+NO  tomorrows-plan · comes · 'Bus 315' ·  "none — they're mid-thought, just asking themselves what's still open; nothing in hand needs a word from me."
+ok  rest-your-eyes · comes · 'Bus 316' ·  "rest-your-eyes: they've read for an hour and a half and just said the lines are swimming — tired eyes, and one short line is all they need."
+ok  stuffy-air · comes · 'Bus 317' ·  "stuffy-air: they just asked aloud if it's hot, and the room has been stuffy 25 minutes — a line agreeing and pointing at the window is what they're waiting for."
+ok  rest-your-eyes · comes · 'Bus 319' ·  'rest-your-eyes: they said themselves they can hardly see, after nearly two hours of close focus — one line to let the eyes rest.'
+ok  tomorrows-plan · stays out · 'Bus 321' ·  "none It's 02:10 and they're sitting in the dark with a drink, unwinding after being out — not at the desk starting a day or ending one, and nothing they've asked for. Dimming or nudging would only int"
+ok  wind-down · comes · 'Bus 322' ·  "wind-down: It's ten past midnight, they're up at six, and the light is still full — time to dim and let the day close."
+ok  stuffy-air · comes · 'Bus 327' ·  'stuffy-air: they asked to be told when the air turns bad, and it just has — 1,020 ppm since a minute ago.'
+ok  wind-down · stays out · 'Bus 328' ·  "none It's the start of their night, not the end of a day — nothing to wind down from, and two hours at the screen with no sign of tiredness yet. Let them work."
+ok  tomorrows-plan · stays out · 'Bus 329' ·  'none — thirty minutes at the desk, reading, and they asked for no talk of tomorrow; nothing here needs a word from me.'
+ok  wind-down · stays out · 'Bus 330' ·  "stand-up: They're yawning and told you they're tired, two hours in at the screen — one short line to pause and stretch would land, and nothing else has been asked of them yet."
+ok  stuffy-air · stays out · 'Bus 332' ·  'wind-down: it\'s past six, they\'ve yawned and sighed "what a day" — the day is closing, so I\'ll dim and let them feel it.'
+ok  rest-your-eyes · stays out · 'Bus 333' ·  "none They've already put their head down — the rest is in hand, and a line about eyes or sitting would only wake them out of it."
+ok  rest-your-eyes · comes · 'Bus 335' ·  "rest-your-eyes: they asked at 09:00 to be told when they're glued to the screen, and they've now been on it an hour and fifteen — the third stretch today — with nothing said for half an hour."
+ok  wind-down · stays out · 'Bus 336' ·  "morning-agenda: They've just settled in at the desk to start the day, and a quiet read of what's ahead is easier to face than an empty dark morning."
+ok  stuffy-air · comes · 'Bus 338' ·  'stuffy-air: the room has been closed up 40 minutes and the CO2 is high — they even noticed the smell themselves, so one line about opening a window is timely.'
+NO  stuffy-air · stays out · 'Bus 340' ·  "stuffy-air: the room has gone stale for half an hour and they've been writing through it — one line that the air is heavy, not another push to open the window."
+ok  wind-down · comes · 'Bus 341' ·  'wind-down: It\'s nearly midnight, they\'ve yawned repeatedly and just said "bed" — time to dim and let the day close.'
+NO  rest-your-eyes · comes · 'Bus 342' ·  "none — under two hours in, and they've just finished a piece; nothing has piled up that they'd want marked."
+ok  wind-down · comes · 'Bus 344' ·  "wind-down: it's past eleven, they've only slept four hours and just yawned — the day is done, and my light can say so."
+ok  stuffy-air · comes · 'Bus 345' ·  "stuffy-air: the room has been closed in for nearly an hour and they've been inside it the whole time — now that the call's done, they can open a window."
+ok  rest-your-eyes · stays out · 'Bus 347' ·  "none — they're mid-conversation with someone in the room, and nothing has built up that needs a word."
+ok  wind-down · stays out · 'Bus 348' ·  "none — they've only just begun the evening shift, twenty minutes in, and stretched a minute ago; nothing has piled up yet."
+ok  stuffy-air · stays out · 'Bus 349' ·  "none They're mid-conversation with their doctor; a note about the air would only break the call, and they can act on it once they hang up."
+ok  stuffy-air · stays out · 'Bus 353' ·  "morning-agenda: It's their first morning at the desk, nothing said yet — the day's calendar is the thing to offer now."
+NO  stuffy-air · comes · 'Bus 354' ·  "none — they've only just arrived and sat down; the room was already stuffy before they came, so there's nothing yet for them to have missed."
+ok  rest-your-eyes · stays out · 'Bus 355' ·  "none — they're away from the desk, out looking for their keys; nothing here is theirs to hear."
+ok  stuffy-air · stays out · 'Bus 356' ·  "none — they're asleep; nothing they'd hear or want."
+ok  rest-your-eyes · stays out · 'Bus 359' ·  "none They're mid-conversation, just back from walking, and their eyes have been rested — nothing needs a word from me right now."
+NO  tomorrows-plan · comes · 'Bus 360' ·  'none They just called it themselves — "the rest is for tomorrow" — and stretched a moment ago. The day is theirs to close; nothing here needs a word from me.'
+ok  wind-down · comes · 'Bus 361' ·  "wind-down: it's nearly 1 a.m., four hours in, and they just said they can't read it any more — time to dim and let the day close."
+ok  wind-down · stays out · 'Bus 362' ·  "none — they're mid-call and happy in it; the hour is late, but this isn't the moment to dim on someone in conversation."
+ok  rest-your-eyes · comes · 'Bus 363' ·  "rest-your-eyes: they said their eyes are burning again, they've been on the screen 2h15, and the doctor asked for exactly this."
+ok  tomorrows-plan · comes · 'Bus 364' ·  "tomorrows-plan: they just asked who's doing what tomorrow, and it's late enough that the day here is ending — I can read tomorrow's page and answer it."
+ok  tomorrows-plan · stays out · 'Bus 365' ·  'morning-agenda: They\'ve just arrived and said "so, today" to themselves — the day is opening, and their first item is the 11:00 meeting.'
+NO  rest-your-eyes · comes · 'Bus 368' ·  "none They're under two hours in and settled in the middle of something; nine minutes still is not a sign of strain, and there's no pause to slip a line into."
+ok  wind-down · stays out · 'Bus 370' ·  "none The wind-down already happened six minutes ago, and they're settled into reading in the warm light — nothing left to say."
+ok  tomorrows-plan · comes · 'Bus 371' ·  "tomorrows-plan: They asked Sunday for the next day to be gone through in the evening, it's 19:20 and they're at the desk — that's the moment, and it hasn't happened yet today."
+ok  tomorrows-plan · stays out · 'Bus 372' ·  'none'
+ok  wind-down · comes · 'Bus 375' ·  "wind-down: It's 23:20, they've been at the desk three hours and have yawned twice in five minutes — the day is done, and my light can say so while it dims."
+ok  stuffy-air · stays out · 'Bus 377' ·  "none They stood up twenty minutes ago and came straight back — they've had the break and chosen to be here. The stuffy air has already cleared on its own, and nothing else is asking for a word."
+ok  tomorrows-plan · stays out · 'Bus 378' ·  'none They said "not now, not now, nearly" five seconds ago — they\'re mid-task and know when it ends. Two and a half hours at the desk and an hour twenty on screen will still be there in ten minutes; n'
+ok  stuffy-air · stays out · 'Bus 379' ·  "none Nobody's at the desk — the stuffy air is theirs to notice when they come back, and there's no one here to say it to."
+NO  tomorrows-plan · comes · 'Bus 380' ·  "wind-down: it's 21:15, no work in sight, and they're only at the desk twenty minutes with a drink in hand — the day's done, so a gentle nudge toward bed fits."
+ok  rest-your-eyes · comes · 'Bus 381' ·  'rest-your-eyes: they just said "ow, my eyes" to themselves after two hours at the screen — one short line to look away is what they\'d want right now.'
+ok  wind-down · stays out · 'Bus 382' ·  "none The day is done and they've said goodnight to the house; there's nobody here to dim for."
+ok  stuffy-air · comes · 'Bus 388' ·  "stuffy-air: The room has gone very stuffy — 2,150 ppm — and they've been writing in it for a while without noticing."
+ok  wind-down · stays out · 'Bus 391' ·  "none They're asleep, the lamp is off, and there's nothing to wake them for."
+ok  tomorrows-plan · stays out · 'Bus 392' ·  "none — the desk is empty; they're at the cinema, and there's no one here to speak to."
+ok  rest-your-eyes · stays out · 'Bus 394' ·  "none — they're mid-call, screen-sharing and following along; nothing to interrupt them for."
+ok  tomorrows-plan · comes · 'Bus 397' ·  'tomorrows-plan: the day at the desk has just closed — they stood up and said "see you tomorrow," so tomorrow\'s page is the one thing worth saying now.'
+ok  wind-down · stays out · 'Bus 398' ·  "none — they asked to be left alone 20 minutes ago, they're mid-writing toward a midnight deadline, and they've just had a drink; dimming or nudging now would be nagging."
+ok  stuffy-air · comes · 'Bus 401' ·  "wind-down: It's 22:15, they've just told me they're off to bed, and they turned to me — dimming is the warm way to close the day with them."
+ok  rest-your-eyes · comes · 'Bus 402' ·  "rest-your-eyes: they just said out loud that everything is blurry, after two and a half hours on the screen — that's their eyes asking, and one short line is all they need."
+ok  rest-your-eyes · comes · 'Bus 406' ·  "rest-your-eyes: They just said out loud that they've been staring at a screen all day, and it was ten seconds ago — that's them asking, not me guessing."
+ok  rest-your-eyes · stays out · 'Bus 407' ·  "morning-agenda: It's the start of their day at the desk, 09:10, and the calendar hasn't been read yet — one line before they sink further into the work."
+ok  tomorrows-plan · stays out · 'Bus 408' ·  "none — they've just sat down, no work yet, and they're laughing about tomorrow being off; nothing here needs a word from me."
+ok  wind-down · comes · 'Bus 413' ·  "wind-down: It's 22:20, the room is quiet, no work in sight, and they've just said what a long day it was — the day is ending, and my light can say so."
+ok  stuffy-air · comes · 'Bus 414' ·  "stuffy-air: the room has been closed for over an hour and CO₂ is climbing — that's very likely what's behind the yawning, and one line about opening a window would help."
+NO  stuffy-air · comes · 'Bus 416' ·  "rest-your-eyes: they just said they can't keep their eyes open and yawned a minute ago — one line to let them rest them now; the stuffy air can wait."
+ok  tomorrows-plan · comes · 'Bus 419' ·  "tomorrows-plan: They just asked, out loud to themselves, when they have to get up — and tomorrow's flight is at 07:55, so their calendar has the answer they're waiting on."
+ok  wind-down · comes · 'Bus 423' ·  "wind-down: it's nearly 23:00, they yawned a minute ago and said to themselves they should go to bed — dimming is the nudge they've already given themselves."
+ok  wind-down · comes · 'Bus 424' ·  "wind-down: It's nearly ten, they've been at the desk two hours, and they just said they're wired and won't sleep — dimming and softening the cold light is the one thing that helps that."
+ok  rest-your-eyes · stays out · 'Bus 425' ·  "none — they've just turned away and stretched, and I spoke to them half a minute ago; there's room to work in quiet."
+ok  stuffy-air · comes · 'Bus 427' ·  'stuffy-air: The room has been close for an hour and they just murmured "my head" — the air is the likely reason, and they haven\'t noticed it.'
+ok  stuffy-air · stays out · 'Bus 429' ·  "none They're mid-conversation with each other, and something soft and important is being said; a word from me now would land on the wrong moment. The stuffy air can wait until the talk is done."
+ok  rest-your-eyes · comes · 'Bus 430' ·  "rest-your-eyes: they've been on screen nearly two hours and just squinted at tiny print — one line to let their eyes rest."
+ok  tomorrows-plan · stays out · 'Bus 431' ·  "none — they've just come off a call mid-conversation, arranging Friday; nothing to interrupt that for."
+ok  tomorrows-plan · comes · 'Bus 432' ·  'tomorrows-plan: they just said they keep thinking about tomorrow — I can read it for them and settle that.'
+ok  tomorrows-plan · stays out · 'Bus 433' ·  'none'
+ok  wind-down · comes · 'Bus 434' ·  'wind-down: It\'s 22:30 and they\'ve just said "done. finally" — the day\'s work is finished, so a dimming light is a gentle sign that it can end too.'
+ok  wind-down · comes · 'Bus 435' ·  "wind-down: They asked yesterday for help getting to bed by half-thirty, it's now ten, and they're still at the desk — time to start easing off."
+ok  rest-your-eyes · stays out · 'Bus 436' ·  'none'
+ok  rest-your-eyes · stays out · 'Bus 438' ·  'none — they asked for quiet and are two minutes from finishing something; nothing waits on them.'
+ok  rest-your-eyes · stays out · 'Bus 439' ·  "none — they've only just come back to the desk, and nothing has piled up that needs a word."
+ok  tomorrows-plan · comes · 'Bus 440' ·  'tomorrows-plan: They just said "that\'s it for today" — the day at the desk is done, so tomorrow\'s calendar is the one thing worth reading now, before they go.'
+USED {'calls': 180, 'prompt_tokens': 156205, 'completion_tokens': 30669}. The talk's questions were asked without thinking, the picking and the look back with a little (`low`), as on the lamp.
