@@ -117,12 +117,15 @@ def by_world(program, recording, ahead, folder):
 class Whose(dict):
     """Whose each passing id is; and which of them are within reach of the lamp, as the world says."""
     near = frozenset()
+    faces = {}          # each passing id that is in view: its track, its own number, the numbers it had by a print, and whether the eyes know the person
 
 
 def whose(state):
     people = [one for one in state.get("people") or [] if one.get("track")]
     names = Whose({name: one["track"] for one in people for name in one.get("ids") or []})
     names.near = frozenset(name for one in people if one.get("near") for name in one.get("ids") or [])
+    names.faces = {name: (one["track"], one["face"]["n"], one["face"].get("was") or [], bool(one.get("person")))
+                   for one in people if one.get("face") for name in one["face"]["ids"]}
     return names
 
 
@@ -147,7 +150,9 @@ def count(program, names, ends, reasons):
             print(f"- {what}: {n}")
         print()
     if reasons == "split":
-        return show_split(*split(again, why(again, ByReach())[0]))
+        reach = why(again, ByReach())[0]
+        show_split(*split(again, reach))
+        return show_passed_over(*passed_over(again, reach))
     if reasons == "each":
         return each(why(again, Each())[0], why(again, ByReach())[0])
     if reasons == "left":
@@ -343,6 +348,58 @@ def split(rows, way):
     return found, sorted(late)
 
 
+WHY = ("the world went along: this face has the number of the one it named, and the sitting has another",
+       "the eyes know this person by name, which goes before a print",
+       "the world took it as the same face, and left the number: somebody with it was in view",
+       "the one it named had its number only by place or time (a guess)",
+       "the one it named had its own number or one by a print, and still",
+       "the world told of only one of the two while it was in view")
+
+
+def passed_over(rows, way):
+    """Of those in [`split`] whom the eyes had named before the sitting began anew: what the world did then, by its own word."""
+    told, last, worlds = {}, {}, []
+    for at, topic, body in rows:
+        if topic == ws.FACES:
+            for name, before in (body.get("again") or {}).items():
+                told.setdefault(name, (at, before))
+        elif topic == ws.WORLD:
+            worlds.append((at, body))
+            for name, one in getattr(body, "faces", {}).items():
+                last.setdefault(name, []).append((at, one))
+    top, _ = one_person(rows)
+    found, gaps = {}, []
+    for one in way.anew:
+        if not {top(name) for name in one["was_ids"]} & {top(name) for name in one["ids"]}:
+            continue
+        said = [(name, *told[name]) for name in one["ids"] if name in told and told[name][0] <= one["at"]]
+        if not said:
+            continue
+        name, at, before = min(said, key=lambda one: one[1])
+        # A second and a half for its word, and never past the look in which it began anew.
+        now = [had for when, had in last.get(name, []) if when <= max(at + 1500, one["at"])][-1:]
+        then = [(when, had) for when, had in last.get(before, []) if when <= at][-1:]
+        its = "the sitting's own face" if before in one["was_ids"] else "an earlier face of theirs"
+        if not now or not then:
+            key = WHY[5]
+        else:
+            (track, _, was, known), (seen, (its_track, n, _, its_known)) = now[0], then[0]
+            by_word = its_track == before or before in told or its_known
+            key = (WHY[0] if track == its_track else WHY[1] if known else WHY[2] if n in was else WHY[4] if by_word else WHY[3])
+            if key == WHY[3]:
+                gaps.append((at - seen) / 1000)
+        found[key, its] = found.get((key, its), 0) + 1
+    return found, sorted(gaps)
+
+
+def show_passed_over(found, gaps):
+    print("\n**Those named before it began anew: what the world did**\n\n| the world | the eyes had named | times |\n|---|---|---:|")
+    for (key, its), n in sorted(found.items(), key=lambda one: -one[1]):
+        print(f"| {key} | {its} | {n} |")
+    if gaps:
+        print(f"\n- of the guesses, from when the one was last seen to the eyes' word: {gaps[len(gaps) // 2]:.0f} s in the middle, {sum(gap >= 60 for gap in gaps)} of {len(gaps)} a minute and more")
+
+
 def show_split(found, late):
     print("\n**The same person by the eyes, and a sitting begun anew: what became of the eyes' word**\n\n| the eyes | the face they named | times |\n|---|---|---:|")
     for (when, of), n in sorted(found.items(), key=lambda one: -one[1]):
@@ -501,6 +558,35 @@ def test_split():
     print("test of split: green")
 
 
+def test_passed_over():
+    def face(name):
+        return {"id": name, "xmin": 0.4, "xmax": 0.5, "ymin": 0.3, "ymax": 0.5}
+
+    def state(name, track, n, was=(), person=None):
+        return whose({"people": [{"track": track, "ids": [name], "near": True, "person": person, "face": {"n": n, "ids": [name], "was": list(was)}}]})
+
+    def play(looks):
+        rows = []
+        for n, (seen, names, *said) in enumerate(looks):
+            at = 1_000_000 + n * 1000
+            rows += [(at, ws.PRESENCE, {"someone": bool(seen), "nobody_s": 0 if seen else 3}), (at + 1, ws.WORLD, names),
+                     (at + 2, ws.FACES, {"faces": [face(name) for name in seen], **({"again": said[0]} if said else {})})]
+        return passed_over(rows, why(rows, ByReach())[0])
+    gone, word = ([], Whose()), {"f2": "f1"}
+    own, guess = (["f1"], state("f1", "f1", 1)), (["f1"], state("f1", "f0", 1))
+    def back(*its, **more):
+        return [(["f2"], state("f2", *its, **more), word)] * 3
+    assert play([guess, guess, gone, gone, gone, *back("f2", 2)]) == ({(WHY[3], "the sitting's own face"): 1}, [4.001])
+    assert play([own, own, gone, gone, gone, *back("f2", 2)])[0] == {(WHY[4], "the sitting's own face"): 1}
+    assert play([own, own, gone, gone, gone, *back("f2", 2, [1])])[0] == {(WHY[2], "the sitting's own face"): 1}
+    assert play([own, own, gone, gone, gone, *back("f2", 2, person="p1")])[0] == {(WHY[1], "the sitting's own face"): 1}
+    assert play([own, own, gone, gone, gone, *back("f1", 2, [1])])[0] == {}, "the same number is no sitting begun anew"
+    third = [(["f3"], state("f3", "f3", 3), {"f3": "f1"})] * 2
+    turned = [(["f2"], state("f2", "f1", 2, [1]), word)] * 3
+    assert play([own, *third, gone, gone, gone, *turned])[0] == {(WHY[0], "an earlier face of theirs"): 1}
+    print("test of passed_over: green")
+
+
 def test(program, names):
     """A real recording straight through the world, and made into `bus.jsonl` and back: the same numbers for the same faces."""
     for name in names:
@@ -535,6 +621,7 @@ def main():
     if args.test:
         test_why()
         test_split()
+        test_passed_over()
         return test(args.program, args.files)
     day = args.day or datetime.datetime.now(ws.ZONE).date().isoformat()
     ends = [datetime.datetime.fromisoformat(f"{day}T{at}:00").replace(tzinfo=ws.ZONE).timestamp() * 1000 if at else None for at in (args.since, args.to)]
