@@ -7641,7 +7641,7 @@ async fn the_lamp_is_told_it_spoke_last() {
 #[tokio::test]
 async fn while_it_speaks_it_didnt_speak_last_some_time_ago() {
     use crate::stream::Said;
-    let model = Scripted::new((0..4).map(|_| Turn::says(&[RECORD])).collect());
+    let model = Scripted::new((0..7).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let mut told = async |now_us: u64, speaks: bool, said: Option<u64>| {
         let doing = json!([{"who": "voice", "what": "speaking", "since_us": 20_000_000}]);
@@ -7679,6 +7679,14 @@ async fn while_it_speaks_it_didnt_speak_last_some_time_ago() {
     assert_eq!(
         last.as_deref(),
         Some("You spoke last, 2 s ago, and nobody has answered yet.")
+    );
+    // A skill's line is told as it begins, and goes on: it spoke last as it was silent again.
+    assert_eq!(told(60_000_000, true, Some(60_000_000)).await, None);
+    assert_eq!(told(67_000_000, true, None).await, None);
+    let last = told(72_000_000, false, None).await;
+    assert_eq!(
+        last.as_deref(),
+        Some("You spoke last, 5 s ago, and nobody has answered yet.")
     );
 }
 

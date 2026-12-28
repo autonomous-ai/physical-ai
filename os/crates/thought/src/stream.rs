@@ -2025,6 +2025,8 @@ pub struct Stream {
     words_us: Option<u64>,
     /// When the lamp's own words were last said: known also once the page of the day has them.
     spoke_us: Option<u64>,
+    /// When its voice was last out. A skill's line and a timer's are told as they begin, and may last for seven seconds more.
+    voice_us: Option<u64>,
     /// Whether those words were its own ([`Said::own`]).
     spoke_own: bool,
     /// The scheduled call that nobody has answered, as this look has it ([`Stream::unanswered`]): a sleeper hasn't been told.
@@ -2267,6 +2269,7 @@ impl Stream {
             look_failed_us: None,
             words_us: None,
             spoke_us: None,
+            voice_us: None,
             spoke_own: false,
             unanswered_call: None,
             called_again_us: 0,
@@ -3697,7 +3700,9 @@ impl Stream {
             && self.no_answer_since(said)
             && !its_voice_speaks(&view.now)
         {
-            let when = ago(now_us.saturating_sub(said));
+            // From when it was silent again: some lines are told as they begin.
+            let until = self.voice_us.map_or(said, |out| out.max(said));
+            let when = ago(now_us.saturating_sub(until));
             let last = self.heard_us.is_none_or(|heard| heard < said);
             // Nobody owes an answer to a timer's line or to one a computer had it read out.
             let own = self.spoke_own || self.unanswered_call == Some(said);
@@ -4909,6 +4914,9 @@ impl Stream {
         let mut out = Vec::new();
         // The lamp's own lines are kept awake or not (it answers its name asleep too).
         let mut fresh = fresh;
+        if its_voice_speaks(&view.now) {
+            self.voice_us = Some(now_us);
+        }
         for mut said in std::mem::take(&mut fresh.said) {
             said.due &= !view.nobody_here;
             // Called once more, a sleeper hadn't had the call before.
