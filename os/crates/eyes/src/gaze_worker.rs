@@ -122,6 +122,8 @@ pub struct Counts {
     pub late: u64,
     pub patches_late: u64,
     pub small: u64,
+    /// Read in a picture too soft for the irises, where the head has a say ([`gaze::SOFT_FROM`]).
+    pub soft: u64,
     /// From the offer taken to the angle read.
     pub times: Vec<Duration>,
     pub failures: BTreeMap<String, u64>,
@@ -139,6 +141,7 @@ impl Counts {
         self.late += other.late;
         self.patches_late += other.patches_late;
         self.small += other.small;
+        self.soft += other.soft;
         self.times.extend(other.times);
         for (why, count) in other.failures {
             *self.failures.entry(why).or_default() += count;
@@ -165,7 +168,7 @@ impl Counts {
             format!("{:.1}", times[index].as_secs_f64() * 1e3)
         };
         format!(
-            "gaze, last minute: {} crops meshed by the NPU, {} not answered ({} over its budget); {} patches read by the gaze model, {} not answered, {} not cut while it doesn't answer; {} offers too late, {} patches past the deadline, {} faces too small; a gaze p50 {} p95 {} ms; NPU failed: {failures}",
+            "gaze, last minute: {} crops meshed by the NPU, {} not answered ({} over its budget); {} patches read by the gaze model, {} not answered, {} not cut while it doesn't answer; {} offers too late, {} patches past the deadline, {} faces too small, {} pictures too soft for the irises; a gaze p50 {} p95 {} ms; NPU failed: {failures}",
             self.crops,
             self.crops_unanswered,
             self.crops_rate,
@@ -175,6 +178,7 @@ impl Counts {
             self.late,
             self.patches_late,
             self.small,
+            self.soft,
             at(0.5),
             at(0.95)
         )
@@ -243,7 +247,8 @@ impl Gazer {
             counts.small += 1;
             return None;
         }
-        let crop = npu::crop_bytes(&mesh::crop_full(&offer.frame, &offer.face)?);
+        let cut = mesh::crop_full(&offer.frame, &offer.face)?;
+        let crop = npu::crop_bytes(&cut);
         let Some(wait) = left(offer, (self.now)()) else {
             counts.late += 1;
             return None;
@@ -349,10 +354,20 @@ impl Gazer {
             frame: &offer.frame,
             model: angles,
         })?;
+        // In a soft picture the mesh still has the head right, and puts the irises anywhere: then the reader says of nearly
+        // everybody that they look elsewhere. So where the irises don't show, the head may say that they look at it, too.
+        let soft = angles.is_none()
+            && gaze::iris_blur(&cut, &landmarks).is_none_or(|blur| blur > gaze::SOFT_FROM);
+        counts.soft += u64::from(soft);
+        let eyes = reading.angle_deg();
+        let angle_deg = match soft {
+            true => eyes.min(gaze::head_angle_deg(&features)),
+            false => eyes,
+        };
         Some(gaze::Read {
             id: offer.id,
             at_us: offer.at_us,
-            angle_deg: reading.angle_deg(),
+            angle_deg,
         })
     }
 }
@@ -733,6 +748,42 @@ mod tests {
         assert!(counts.line().contains(
             "4 patches read by the gaze model, 5 not answered, 6 not cut while it doesn't answer;"
         ));
+    }
+
+    /// The irises stand far to one side and the head is straight, in a picture with nothing sharp in it: the head has a say. With
+    /// the gaze model's answer, which reads the face itself, the eyes' word stays.
+    #[test]
+    fn in_a_soft_picture_the_head_has_a_say_too() {
+        for model in [false, true] {
+            let points = points();
+            let mesh: MeshAsk = Box::new(move |_, _| {
+                Ok(MeshAnswer {
+                    landmarks: points.clone(),
+                    took: Duration::ZERO,
+                })
+            });
+            let answers: Option<ModelAsk> = model.then(|| {
+                let answer: ModelAsk = Box::new(|_, _| {
+                    Ok(GazeAnswer {
+                        angles: [0.0, 0.0],
+                        took: Duration::ZERO,
+                    })
+                });
+                answer
+            });
+            let mut gazer = Gazer::new(mesh, answers);
+            let read = gazer.read(&offer(Instant::now())).unwrap();
+            let features = gaze::features(&super::tests::points()).unwrap();
+            let head = gaze::head_angle_deg(&features);
+            let counts = gazer.counts.lock().unwrap();
+            assert_eq!(counts.soft, u64::from(!model));
+            assert!(model || read.angle_deg <= head);
+            assert!(
+                counts
+                    .line()
+                    .contains(&format!("{} pictures too soft", counts.soft))
+            );
+        }
     }
 
     #[test]

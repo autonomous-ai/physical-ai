@@ -4397,7 +4397,7 @@ and it is never said.
   guards a hung pai-npu). Each minute the journal says `gaze, last
   minute: N crops meshed by the NPU, M not answered (R over its budget); P
   patches read by the gaze model, Q not answered, W not cut while it doesn't
-  answer; L offers too late, D patches past the deadline, S faces too small;
+  answer; L offers too late, D patches past the deadline, S faces too small, T pictures too soft for the irises;
   a gaze p50 A p95 B ms; NPU failed: …`. A linear map, fitted on MPIIFaceGaze, gives the fused gaze's
   angle from the ray to the camera, and another the mesh's alone; the eyes'
   reader (`gaze::Blend`) says 0.4 of the fused angle and 0.6 of the mesh's
@@ -4423,6 +4423,16 @@ and it is never said.
 
   Nine people who look and nine who don't, sharp photos in good light, the same photo at several sizes: not a dim room, a head
   on the move or the edge of the lamp's wide lens. More faces read are more asks of pai-npu, within `gaze_mesh`'s own budget.
+- **A soft picture** (28 Dec 2026, #13038). Where the picture is soft or the person moves, the mesh keeps the head right and
+  puts the irises anywhere, and the map then says "elsewhere" of nearly everybody: among people by day the eyes were on the
+  lamp in 22 of 32 looks with a large face straight to it, and in 20 of 87 with a smaller one. So the crop is asked whether
+  the irises show at all (`gaze::iris_blur`: how wide the edge between iris and white is, by the steepest step of brightness
+  against all of it, as a share of the iris). From half an iris on (`SOFT_FROM`), and with no answer of the gaze model, the
+  head alone may say that they look at it, by the same 16 degrees (`head_angle_deg`). "Looks at it" of the eyes always
+  stands. Known looks put soft and in motion (`os/tools/brain-counts/looks/soft_looks.py`, 15 people): looking into the
+  camera read right in 85 of 119 (before 48), elsewhere in 66 of 77 (75); sharp ones as before. *Not* the detector's
+  `facing` in its place: that allows 60 degrees, and with it 104 and 15 were right. The journal's minute says how many
+  pictures were too soft.
 - **The vote.** Each passing id keeps its gaze angles, each at its own
   look's time (`gaze::Votes`, in memory, forgotten with the id), and each
   look says the median's call over the second before it: `true` at 16
