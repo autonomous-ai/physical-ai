@@ -515,7 +515,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: the night is the lamp's own, by its owner's quiet hours. The skill that had it leaves the bundle.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "03e3b86ad64f0faf510b53da3ff555a0ad5b2f9d02d5a26e12c37ea718890fa5",
+            "2e87cf8d0c03f37b9bf53654bf36da351d54780059e19ff8aa42f66603a380bb",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
