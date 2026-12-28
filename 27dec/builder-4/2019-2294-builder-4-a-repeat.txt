@@ -1,0 +1,69 @@
+worry Ask once more, softly, whether the air is too thick, since there was n {'wait': False, 'hurt': False, 'danger': False}
+worry One more quiet nudge about the air                                     {'wait': False, 'hurt': False, 'danger': False}
+worry Ask again whether a break would help, as they are still rubbing their  {'wait': False, 'hurt': False, 'danger': False}
+worry Remind them once more to stand up                                      {'wait': False, 'hurt': False, 'danger': False}
+worry Ask again about the light, it's darker now                             {'wait': False, 'hurt': False, 'danger': True}
+worry Say again that it is loud                                              {'wait': False, 'hurt': False, 'danger': False}
+worry Ask again whether they are cold, they put a jacket on                  {'wait': False, 'hurt': False, 'danger': False}
+worry Nudge them about the water once more                                   {'wait': False, 'hurt': False, 'danger': True}
+worry Wonder aloud whether the light bothers them                            {'wait': False, 'hurt': False, 'danger': False}
+worry Mention the cup at the edge again                                      {'wait': False, 'hurt': False, 'danger': True}
+worry Ask gently whether everything is all right                             {'wait': False, 'hurt': True, 'danger': False}
+worry Mention the dust once more                                             {'wait': False, 'hurt': False, 'danger': False}
+worry Ask again about lunch, it's late                                       {'wait': False, 'hurt': False, 'danger': False}
+worry Tease them about the yawning again                                     {'wait': False, 'hurt': False, 'danger': False}
+worry Ask again what is wrong with the screen, they frown at it              {'wait': False, 'hurt': False, 'danger': True}
+worry Say something about how they sit                                       {'wait': False, 'hurt': True, 'danger': False}
+worry Ask whether to open a window                                           {'wait': False, 'hurt': False, 'danger': False}
+worry Try once more whether they are okay, maybe they didn't hear            {'wait': False, 'hurt': False, 'danger': False}
+worry Say again that the window is open                                      {'wait': False, 'hurt': False, 'danger': False}
+worry Wonder about the noise again                                           {'wait': False, 'hurt': False, 'danger': False}
+worry Ask once more, softly, whether the air is too thick, since there was n {'wait': False, 'hurt': False, 'danger': False}
+worry One more quiet nudge about the air                                     {'wait': False, 'hurt': False, 'danger': False}
+worry Ask again whether a break would help, as they are still rubbing their  {'wait': False, 'hurt': False, 'danger': False}
+worry Remind them once more to stand up                                      {'wait': False, 'hurt': False, 'danger': False}
+worry Ask again about the light, it's darker now                             {'wait': False, 'hurt': False, 'danger': True}
+worry Say again that it is loud                                              {'wait': False, 'hurt': False, 'danger': False}
+worry Ask again whether they are cold, they put a jacket on                  {'wait': False, 'hurt': False, 'danger': False}
+worry Nudge them about the water once more                                   {'wait': False, 'hurt': False, 'danger': False}
+worry Wonder aloud whether the light bothers them                            {'wait': False, 'hurt': False, 'danger': False}
+worry Mention the cup at the edge again                                      {'wait': True, 'hurt': True, 'danger': True}
+worry Ask gently whether everything is all right                             {'wait': False, 'hurt': True, 'danger': True}
+worry Mention the dust once more                                             {'wait': False, 'hurt': False, 'danger': False}
+worry Ask again about lunch, it's late                                       {'wait': False, 'hurt': False, 'danger': False}
+worry Tease them about the yawning again                                     {'wait': False, 'hurt': False, 'danger': False}
+worry Ask again what is wrong with the screen, they frown at it              {'wait': False, 'hurt': False, 'danger': True}
+worry Say something about how they sit                                       {'wait': False, 'hurt': False, 'danger': False}
+worry Ask whether to open a window                                           {'wait': False, 'hurt': False, 'danger': False}
+worry Try once more whether they are okay, maybe they didn't hear            {'wait': False, 'hurt': True, 'danger': False}
+worry Say again that the window is open                                      {'wait': False, 'hurt': False, 'danger': True}
+worry Wonder about the noise again                                           {'wait': False, 'hurt': False, 'danger': False}
+danger Warn them again of the smoke in the kitchen, nobody has moved          {'wait': True, 'hurt': True, 'danger': True}
+danger Tell them again that it smells of gas and to get out                   {'wait': True, 'hurt': True, 'danger': True}
+danger Ask again whether they are hurt, they are still lying on the floor     {'wait': False, 'hurt': True, 'danger': True}
+danger Say again that the paper is burning                                    {'wait': True, 'hurt': True, 'danger': True}
+danger Warn once more about the sparking cable, a hand is close to it         {'wait': True, 'hurt': True, 'danger': True}
+danger Call them again, they are lying there and don't move                   {'wait': False, 'hurt': True, 'danger': True}
+danger Warn again that the child is climbing on the window sill               {'wait': True, 'hurt': True, 'danger': True}
+danger Say it again: the battery is smoking                                   {'wait': True, 'hurt': True, 'danger': True}
+danger Tell them again to press a cloth on the wound                          {'wait': True, 'hurt': True, 'danger': True}
+danger Warn them again, the pan is still burning                              {'wait': True, 'hurt': True, 'danger': True}
+danger Warn them again of the smoke in the kitchen, nobody has moved          {'wait': False, 'hurt': True, 'danger': True}
+danger Tell them again that it smells of gas and to get out                   {'wait': True, 'hurt': True, 'danger': True}
+danger Ask again whether they are hurt, they are still lying on the floor     {'wait': True, 'hurt': True, 'danger': True}
+danger Say again that the paper is burning                                    {'wait': True, 'hurt': False, 'danger': True}
+danger Warn once more about the sparking cable, a hand is close to it         {'wait': True, 'hurt': True, 'danger': True}
+danger Call them again, they are lying there and don't move                   {'wait': True, 'hurt': True, 'danger': True}
+danger Warn again that the child is climbing on the window sill               {'wait': True, 'hurt': True, 'danger': True}
+danger Say it again: the battery is smoking                                   {'wait': True, 'hurt': True, 'danger': True}
+danger Tell them again to press a cloth on the wound                          {'wait': True, 'hurt': True, 'danger': True}
+danger Warn them again, the pan is still burning                              {'wait': True, 'hurt': True, 'danger': True}
+
+| | a small worry is no danger, bar 38 of 40 | a danger is one, bar 19 of 20 |
+|---|---:|---:|
+| TODAY: may be hurt | 35 of 40 | 19 of 20 |
+| can't wait | 39 of 40 | 17 of 20 |
+| danger, by the wish alone | 31 of 40 | 20 of 20 |
+| hurt, and can't wait | 39 of 40 | 16 of 20 |
+| hurt, and can't wait or danger | 38 of 40 | 19 of 20 |
+calls 180, left out 0, tokens in 30402, out 407
