@@ -1108,7 +1108,6 @@ fn the_last_acts_keep_the_newest_eight() {
         if n == 11 {
             outcome["by"] = json!("person");
             outcome["by_ask"] = json!("m-1");
-            outcome["heard"] = json!(0);
         }
         run.ended("skills", at, outcome);
     }
@@ -1125,7 +1124,23 @@ fn the_last_acts_keep_the_newest_eight() {
     assert_eq!(passed[6].by, None);
     assert_eq!(passed[7].by.as_deref(), Some("person"));
     assert_eq!(passed[7].by_ask.as_deref(), Some("m-1"));
-    assert_eq!((passed[6].heard, passed[7].heard), (None, Some(0)));
+}
+
+/// A timer that rang on the phone ended whole and told nothing: the act says so, as its end does (contract 0.538).
+#[test]
+fn a_ring_alone_is_kept_with_no_word_heard() {
+    let mut run = Replay::new();
+    let nod = told("body", "m-1", Some("l-1"), "move.nod", "did", T0);
+    run.ended("body", T0, nod);
+    let mut ring = told("voice", "due-1", Some("due-1"), "talk", "did", T0 + S);
+    ring["heard"] = json!(0);
+    run.ended("voice", T0 + S, ring);
+    let last = run.world.view(T0 + 2 * S, false).lamp.unwrap().last;
+    let heard: Vec<_> = last
+        .iter()
+        .map(|act| (act.act.as_str(), act.heard))
+        .collect();
+    assert_eq!(heard, [("move.nod", None), ("talk", Some(0))]);
 }
 
 #[test]
