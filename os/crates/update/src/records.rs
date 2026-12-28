@@ -395,6 +395,9 @@ pub struct WayBack {
     pub settings: BTreeMap<String, String>,
     /// The build folders of the new voice's parts, to ask them again.
     pub programs: BTreeMap<String, String>,
+    /// The links the switch takes away, each with its unit.
+    #[serde(default)]
+    pub links: Vec<(String, String)>,
 }
 
 const WAY_BACK: &str = "way-back.json";
