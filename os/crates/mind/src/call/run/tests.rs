@@ -2332,6 +2332,58 @@ async fn a_second_reading_brings_no_words_back_that_were_forgotten() {
     assert_eq!((words("l-1"), words("l-2")), (None, None));
 }
 
+/// "And then?" into its story, and it goes still for that: whether they have finished is asked with what it had said so far
+/// and that it stopped for them. A voice that has said all it had holds nothing, and then the question is as ever (28 Dec, #13038).
+#[tokio::test]
+async fn whether_they_have_finished_is_asked_with_the_story_it_went_still_in() {
+    for (name, holds) in [("into-story", true), ("behind-story", false)] {
+        let finished = Scripted::new(vec![Turn::says(&["done"])]);
+        let model = Arc::new(AtAPause {
+            to_whom: Scripted::new(vec![Turn::says(&["lamp"])]),
+            finished: finished.clone(),
+        });
+        let mut lamp = Lamp::new(name, Some(model));
+        lamp.room();
+        let bus = lamp.bus.clone();
+        let says = |topic: &str, of: &pai_bus::Declaration, who: &str| {
+            bus.publisher_declared(topic, of, who).unwrap()
+        };
+        let mut voice = says(VoiceState::TOPIC, &VoiceState::declaration(), "voice");
+        let mut saying = says(VoiceSaying::TOPIC, &VoiceSaying::declaration(), "speak");
+        let mut played = says(SpeakerPlayed::TOPIC, &SpeakerPlayed::declaration(), "sound");
+        // Its last sound lies in their line, which begins 900 ms before its pause.
+        let now_us = monotonic_us();
+        let piece = json!({"of": "say-1", "at": 0, "words": "and then the little fox", "from": 0, "to": 48_000});
+        saying.publish_json(now_us, &piece).unwrap();
+        let sound = SpeakerPlayed {
+            of: Some("say-1".into()),
+            from: 0,
+            to: 48_000,
+            start_us: now_us - 2_000_000,
+            end_us: now_us,
+            level: 0.5,
+            coming: Vec::new(),
+            ended: None,
+        };
+        played.publish_json(now_us, &sound).unwrap();
+        let state = VoiceState {
+            holds,
+            ..VoiceState::of(pai_msgs::Voice::Listening)
+        };
+        voice.publish_json(now_us, &state).unwrap();
+        // Read first in each look: 100 ms is ten of them.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        paused(&mut lamp, &mut pauses).await;
+        let asked = finished.asked();
+        let words = &asked[0].words;
+        assert_eq!(words.contains("went still as they spoke"), holds, "{words}");
+        let so_far = "- just now, you said: \"and then the little fox\"";
+        assert_eq!(words.contains(so_far), holds, "{words}");
+        assert!(!words.contains("while you yourself"), "{words}");
+    }
+}
+
 /// At a pause as well the sound near its name is told with whom the line was said to. Whether they
 /// have finished has nothing to do with it (hear-m2, #12964, 26 Dec: told there too, it made two of
 /// 80 whole questions look cut).

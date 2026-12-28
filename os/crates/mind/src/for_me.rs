@@ -146,6 +146,10 @@ pub struct Heard {
     pub so_far: Option<String>,
     /// What the lamp asked and nobody has answered yet ([`waits`]). Only for the question whom a line was said to.
     pub waits: Option<Waits>,
+    /// It was telling something as they spoke, went still for them in the middle of it, and nothing has sounded since. Only
+    /// for the question whether they have finished: a short word said into its answer looked like half a sentence there,
+    /// behind a request made long before (28 Dec, #13038: 7 of 8, and at rest 1 of 9).
+    pub went_still: bool,
 }
 
 /// Room evidence for a provisional verdict. Keep neither the words of earlier
@@ -357,6 +361,7 @@ impl Heard {
             asking: false,
             so_far: None,
             waits: None,
+            went_still: false,
         })
     }
 }
@@ -649,11 +654,19 @@ pub struct Quiet {
     pub sound: Option<Duration>,
 }
 
+/// Right behind their words, where it went still for them ([`Heard::went_still`]). With what it had said so far before them,
+/// 35 of 40 short words were done at the first asking and not 29, and 39 of 40 beginnings stayed in the middle (our Qwen,
+/// 28 Dec, `brain-counts/into_its_story/finished.py`).
+const WENT_STILL: &str = "\nYou were in the middle of telling them something and went still as they spoke. Since then neither of you has said anything.";
+
 /// The same at a pause, and, once the model has waited, each time it did and how long the silence is
 /// now. A length alone moved its answer little, and told at the first ask it made whole sentences
 /// look cut (hear-m2, #12964, 25 Dec).
 pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Quiet) -> String {
     let mut text = told(heard);
+    if heard.went_still {
+        text.push_str(WENT_STILL);
+    }
     if waited.is_empty() {
         return text;
     }
@@ -1071,6 +1084,7 @@ mod tests {
             asking: false,
             so_far: None,
             waits: None,
+            went_still: false,
         }
     }
 
@@ -1674,6 +1688,7 @@ mod tests {
             asking: false,
             so_far: None,
             waits: None,
+            went_still: false,
         };
         assert_eq!(
             told(&heard),
@@ -2121,6 +2136,26 @@ mod tests {
             assert_eq!(asked.words, told(&logo()) + silence);
             assert!(asked.tools.is_empty());
         }
+    }
+
+    /// That it went still for them stands right behind their words, and before the silence.
+    #[test]
+    fn that_it_went_still_for_them_is_told_at_a_pause_alone() {
+        let heard = Heard {
+            so_far: Some("You let it".to_owned()),
+            went_still: true,
+            ..logo()
+        };
+        let quiet = Quiet {
+            word: Duration::from_millis(1_100),
+            sound: None,
+        };
+        let at_first = told_at_a_pause(&heard, &[], quiet);
+        assert_eq!(at_first, told(&heard) + WENT_STILL);
+        assert!(at_first.contains("- just now, you said: \"You let it\"\nJust now, voice"));
+        let then = told_at_a_pause(&heard, &[Duration::from_millis(500)], quiet);
+        assert!(then.starts_with(&(at_first + "\nThen silence. After 0.5 s")));
+        assert!(!told(&heard).contains("went still"));
     }
 
     #[tokio::test]

@@ -281,7 +281,8 @@ The voice says the words so far of a line still open when whoever began it pause
 `until_us`). The judge then asks two short questions at once: have they finished (`at_a_pause.md`),
 and whom did they say it to (`for_me.md`; not of a line its name or a hand has called). The first
 answer goes to the voice on `call/pause`: the line ends there, or stays open. Until it is there, `call/pause` says
-`asked`, at once and each half second, and the line waits for it. Of words said to nobody here "no" isn't said: how it sounded decides. It says "another" where a radio, or
+`asked`, at once and each half second, and the line waits for it. Of words said to nobody here "no" isn't said: how it sounded decides. Where the lamp was telling something and went still for them (`voice/state` says that it holds the rest), the question says so, and
+what it had said so far: "And then" into a story is whole, and looked like half a sentence behind a request made long before. It says "another" where a radio, or
 somebody who talks to others, has spoken on after whoever called: the voice is told "no" with `others_follow`, and has the
 caller's words cut out ([pai-hear.md](pai-hear.md), contract 0.450). After a "no" it is asked
 again while they stay quiet, and told how often it has waited and how long that has been. That is told of the words it was said of: read better meanwhile, with others for the same sound, they get the first question. A sound without a word is no

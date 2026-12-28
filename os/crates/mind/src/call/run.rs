@@ -740,16 +740,27 @@ impl Asking {
     }
 
     /// Asks whether whoever stands at `pause` has finished; the answer goes to `questions`. False when
-    /// there is nothing to ask with. It isn't told what the lamp was saying: whose voice it was says nothing of that, and
-    /// told so, it let go of 11 of 12 that were cut in the middle (hear-m2's count on #12964, 26 Dec).
+    /// there is nothing to ask with. Where the lamp went still for them (`stopped`), it is told that, and what it had said so
+    /// far. The words that sounded into their line it isn't told: whose voice it was says nothing of that, and told so, it
+    /// let go of 11 of 12 that were cut in the middle (hear-m2's count on #12964, 26 Dec).
     fn ask_if_finished(
         &self,
         bus: &Bus,
         pause: &AtAPause,
         now_us: u64,
         questions: &Questions,
+        stopped: Option<&Saying>,
     ) -> bool {
-        let Some(heard) = heard_in_the_room(bus, &pause.line, now_us) else {
+        let world = room_now(bus);
+        let heard = world.and_then(|world| {
+            let happened = world.happened.as_ref();
+            Some(Heard {
+                so_far: stopped.and_then(|own| own.so_far(happened, now_us, now_us)),
+                went_still: stopped.is_some(),
+                ..Heard::of(&pause.line, now_us, &world)?
+            })
+        });
+        let Some(heard) = heard else {
             return false;
         };
         // With the room's earlier lines before it, `model` took whole questions for the middle of a sentence, and then went
@@ -938,6 +949,8 @@ pub fn serve(
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
     let mut voice_seq = 0;
+    // It has begun to say something that isn't over, and none of it sounds now, as the voice said last.
+    let mut holds = false;
     // Until when what the voice said last holds.
     let mut voice_until: Option<Instant> = None;
     // `pai-hear` was there at the last look.
@@ -961,6 +974,7 @@ pub fn serve(
                     }
                     voice_seq = message.header.seq;
                     call.voice(state.with_what_it_holds(), message.header.at_us);
+                    holds = state.holds;
                     voice_until = Some(Instant::now() + VoiceState::LASTS);
                     true
                 }
@@ -969,6 +983,7 @@ pub fn serve(
         });
         if voice_until.take_if(|by| *by <= Instant::now()).is_some() {
             call.voice_gone();
+            holds = false;
         }
         // Which ask a line is said for, never its words. Read before the ends: it is told first.
         any |= take(&mut said_lines, &mut counts, |message| {
@@ -1448,6 +1463,7 @@ pub fn serve(
             let sounds = call.sounds(&line.line);
             let (from_us, to_us) = said_from(line, now_us);
             let saying = own.between(from_us, to_us);
+            let stopped = (holds && saying.is_some()).then_some(&own);
             let asks = |with: &dyn Fn(&Asking) -> bool| asking.is_some_and(with);
             // The answer is begun beside the questions, once for each pause.
             let talk = (call.if_for_me(&line.line, now_us))
@@ -1493,7 +1509,8 @@ pub fn serve(
                 }
                 continue;
             }
-            let asked = asks(&|asking| asking.ask_if_finished(bus, &pause, now_us, &questions));
+            let asked =
+                asks(&|asking| asking.ask_if_finished(bus, &pause, now_us, &questions, stopped));
             // The voice waits for what is said of a pause. A model that gave no answer the last time
             // is asked all the same, and what it says still counts.
             let said = if !asked {
