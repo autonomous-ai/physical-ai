@@ -1,0 +1,59 @@
+58 lines with a sure name in them: 28 parted among others, 30 not
+
+| of the parted ones | how many | middle | nine in ten |
+|---|---:|---:|---:|
+| whose words: first asked | 13 | 17.9 s | 51.2 s |
+| the ear can say whose the newest voice is | 4 | 49.2 s | 76.8 s |
+| and says that it's another's | 4 | 49.2 s | 76.8 s |
+| the mind says which words are the caller's | 28 | 2.3 s | 18.9 s |
+| the line is over | 24 | 25.0 s | 97.1 s |
+| answered | 7 | 22.0 s | 39.9 s |
+
+what it said first of the newest voice: the caller's 0, another's 4, never 24
+the caller had three words or fewer in 1 of 2: then the 1.8 s by which they are known hold somebody else
+
+| dB from the name to what follows, a quarter under / middle / a quarter over (how many) | |
+|---|---:|
+| parted among others | 1 / 4 / 6 (20) |
+| not | -3 / 1 / 3 (10) |
+| of 100 pairs the parted one drops more in | 80 |
+
+| the end of the line without a new word | lines | 2 s and more | 5 s and more | middle | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| parted among others | 24 | 6 | 2 | 1.4 s | 4.6 s |
+| not | 17 | 4 | 3 | 0.5 s | 17.1 s |
+
+| somebody spoke before the name, by the sound | lines | no reader wrote it | of these never asked whose words | the voice before it, middle |
+|---|---:|---:|---:|---:|
+| parted among others | 26 of 28 | 0 | 0 | - |
+| not | 16 of 30 | 0 | 0 | - |
+
+the parted ones:
+  10:22:41  asked -  voice - (-), another's -  before -  parted -19039  over -  answered -  words - of 1, 84 at most in 38 s, none new for the last -  number yes  dB - then -   55cbc0a250222-line-119
+  10:27:03  asked 9188  voice - (-), another's -  before -  parted 89830  over -  answered -  words - of 1, 201 at most in 99 s, none new for the last -  number no  dB - then -   55cbc0a250222-line-142
+  10:45:12  asked -  voice - (-), another's -  before -  parted -6963  over -  answered -  words - of 4, 46 at most in 22 s, none new for the last -  number no  dB - then -   55cbc0a250222-line-253
+  10:47:23  asked -  voice - (-), another's -  before -  parted 2326  over -  answered -  words - of 7, 7 at most in 3 s, none new for the last -  number yes  dB - then -   517bbd417f0d86-line-21
+  15:05:40  asked -  voice - (-), another's -  before -  parted 708  over 6823  answered 8105  words - of 2, 21 at most in 9 s, none new for the last 922  number no  dB - then -   2bf53447b83b1-line-426
+  15:06:46  asked -  voice - (-), another's -  before -  parted -4377  over 6722  answered -  words - of 1, 37 at most in 15 s, none new for the last 1600  number yes  dB - then -   2bf53447b83b1-line-440
+  15:13:26  asked 7108  voice - (-), another's -  before yes  parted 2354  over 8463  answered 13218  words - of 7, 24 at most in 15 s, none new for the last 1079  number yes  dB - then -   b727fee113acf8-line-55
+  15:31:16  asked -  voice - (-), another's -  before -  parted 5396  over 11797  answered 13578  words - of 1, 42 at most in 20 s, none new for the last 423  number yes  dB - then -   727fee113acf8-line-237
+  16:19:27  asked 17926  voice - (-), another's -  before yes  parted 6694  over 102425  answered -  words - of 15, 280 at most in 120 s, none new for the last 160  number yes  dB 11 then 8   727fee113acf8-line-662
+  16:26:23  asked -  voice - (-), another's -  before -  parted -5919  over 25025  answered -  words - of 7, 61 at most in 34 s, none new for the last 13124  number yes  dB 14 then 10   727fee113acf8-line-695
+  16:29:26  asked 21825  voice - (-), another's -  before yes  parted -13618  over 97145  answered -  words - of 3, 231 at most in 120 s, none new for the last 1387  number yes  dB 21 then 16   727fee113acf8-line-699
+  16:33:19  asked 2634  voice 21238 (yes), another's 21238  before no  parted 18908  over 21861  answered 24303  words 1 of 3, 68 at most in 23 s, none new for the last 244  number yes  dB 24 then 16   727fee113acf8-line-707
+  16:34:41  asked 54232  voice 76841 (yes), another's 76841  before no  parted 7941  over 102834  answered -  words - of 15, 200 at most in 120 s, none new for the last 2009  number yes  dB 15 then 15   727fee113acf8-line-712
+  16:40:56  asked 51224  voice - (-), another's -  before no  parted -15379  over 94462  answered -  words - of 16, 283 at most in 120 s, none new for the last 466  number yes  dB 13 then 9   727fee113acf8-line-733
+  16:43:10  asked -  voice - (-), another's -  before -  parted 6038  over 12722  answered 22042  words - of 3, 44 at most in 14 s, none new for the last 879  number yes  dB 13 then 9   727fee113acf8-line-738
+  16:44:23  asked 51168  voice - (-), another's -  before -  parted 3009  over 56511  answered -  words - of 3, 164 at most in 77 s, none new for the last 2604  number no  dB 17 then 10   727fee113acf8-line-749
+  16:47:21  asked -  voice - (-), another's -  before -  parted 22902  over 56715  answered -  words - of 3, 160 at most in 78 s, none new for the last 862  number yes  dB 12 then 6   727fee113acf8-line-768
+  16:49:34  asked -  voice - (-), another's -  before -  parted -17040  over 53538  answered -  words - of 2, 198 at most in 80 s, none new for the last 1069  number yes  dB 12 then 11   727fee113acf8-line-782
+  16:53:12  asked 15629  voice - (-), another's -  before -  parted -634  over 27207  answered -  words - of 4, 63 at most in 41 s, none new for the last 1881  number yes  dB 8 then 8   727fee113acf8-line-809
+  16:54:46  asked -  voice - (-), another's -  before -  parted -32912  over 24728  answered 38864  words - of 1, 121 at most in 71 s, none new for the last 930  number yes  dB 17 then 8   727fee113acf8-line-819
+  16:55:58  asked -  voice - (-), another's -  before -  parted 3436  over 11619  answered -  words - of 2, 2 at most in 13 s, none new for the last 11644  number yes  dB 8 then 8   727fee113acf8-line-820
+  17:00:01  asked 31651  voice - (-), another's -  before -  parted 312  over 36148  answered -  words - of 4, 83 at most in 50 s, none new for the last 2575  number no  dB 6 then 5   727fee113acf8-line-848
+  17:42:14  asked -  voice - (-), another's -  before -  parted 788  over 2270  answered -  words - of 4, 26 at most in 15 s, none new for the last 1884  number no  dB 6 then 2   27fee113acf8-line-1217
+  17:46:12  asked -  voice - (-), another's -  before -  parted 2321  over 2650  answered -  words - of 3, 7 at most in 3 s, none new for the last 1781  number no  dB 5 then 2   27fee113acf8-line-1247
+  17:46:35  asked 4131  voice - (-), another's -  before no  parted 6972  over 8497  answered -  words - of 10, 22 at most in 10 s, none new for the last 1919  number yes  dB 23 then 10   27fee113acf8-line-1250
+  17:50:53  asked 3958  voice 6284 (yes), another's 6284  before no  parted 3753  over 37935  answered -  words 6 of 14, 85 at most in 39 s, none new for the last 165  number yes  dB 6 then 6   27fee113acf8-line-1287
+  17:56:48  asked -  voice - (-), another's -  before -  parted 3843  over 18196  answered 39895  words - of 1, 32 at most in 19 s, none new for the last 4594  number yes  dB 14 then 13   27fee113acf8-line-1311
+  17:59:56  asked 35292  voice 49213 (yes), another's 49213  before yes  parted -9306  over 64650  answered -  words - of 9, 189 at most in 75 s, none new for the last 1179  number yes  dB 19 then 16   27fee113acf8-line-1325
