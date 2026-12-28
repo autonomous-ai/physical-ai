@@ -1,0 +1,70 @@
+{
+ "today": {
+  "comfort-break": "One short, light line that it's a good moment for a break, for somebody who has sat for a long while.",
+  "dusty-air": "Says in one short line that the air at the desk has turned dusty, for somebody who sits in it and hasn't noticed.",
+  "meal-check": "Asks warmly whether they've eaten, for somebody who has worked through a meal.",
+  "morning-agenda": "Reads the person it lives with today's Google Calendar, as they start their day at the desk.",
+  "morning-mail": "Tells the person it lives with who their newest mails are from, once they have settled in for the day.",
+  "posture": "Says in one short, kind line which part of the body to ease and how, for somebody who sits in a way that is bad for them.",
+  "rest-your-eyes": "Suggests in one short line to rest the eyes, for somebody who has looked at a screen for a long while, or whose eyes are tired.",
+  "sip-of-water": "Suggests a sip of water in one short, friendly line, for somebody who hasn't drunk for a long while.",
+  "sit-back": "Says in one short, kind line to sit back, for somebody who has been leaned in close to the desk for a while.",
+  "stand-up": "Invites them in one short, friendly line to stand and move, for somebody who has sat for very long without getting up.",
+  "stretch-break": "Stretches once and invites them to do the same, for somebody who has sat for a long while.",
+  "stuffy-air": "Droops sleepily and says in one short line that the air has turned stuffy, for somebody who sits in it and hasn't noticed.",
+  "tomorrows-plan": "Reads the person it lives with tomorrow's Google Calendar, as their day at the desk comes to its end.",
+  "wind-down": "Dims its light and hints in one gentle line that the day is ending, for somebody still at the desk late in the evening."
+ },
+ "joined": {
+  "meal-check": "Asks warmly whether they've eaten, for somebody who has worked through a meal.",
+  "morning-agenda": "Once each morning when the owner settles at the desk alone, give them their day and recent mail together, or just the one they have linked for reading.",
+  "posture": "Says in one short, kind line how to sit easier, for somebody who sits in a way that is bad for them, or has been leaned in close to the desk for a while.",
+  "rest-your-eyes": "Suggests in one short line to rest the eyes, for somebody who has looked at a screen for a long while, or whose eyes are tired.",
+  "sip-of-water": "Suggests a sip of water in one short, friendly line, for somebody who hasn't drunk for a long while.",
+  "stand-up": "Invites them in one short, friendly line to a break: to stand up and move, to stretch, or just to pause, for somebody who has sat for a long while, is stiff, or keeps putting a break off.",
+  "stuffy-air": "Says in one short line that the air has turned stuffy or dusty, for somebody who sits in it and hasn't noticed.",
+  "tomorrows-plan": "Reads the person it lives with tomorrow's Google Calendar, as their day at the desk comes to its end.",
+  "wind-down": "Dims its light and hints in one gentle line that the day is ending, for somebody still at the desk late in the evening."
+ },
+ "kinds": {
+  "stand-up": [
+   "stand_up",
+   "stretch",
+   "pause"
+  ],
+  "posture": [
+   "leaning_in",
+   "neck",
+   "trunk",
+   "upper_arm",
+   "lower_arm",
+   "general"
+  ],
+  "stuffy-air": [
+   "stuffy",
+   "dusty"
+  ]
+ },
+ "was": {
+  "stretch-break": [
+   "stand-up",
+   "stretch"
+  ],
+  "comfort-break": [
+   "stand-up",
+   "pause"
+  ],
+  "sit-back": [
+   "posture",
+   "leaning_in"
+  ],
+  "morning-mail": [
+   "morning-agenda",
+   null
+  ],
+  "dusty-air": [
+   "stuffy-air",
+   "dusty"
+  ]
+ }
+}
