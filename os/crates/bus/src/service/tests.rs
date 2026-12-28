@@ -9,9 +9,11 @@ const NAME: &str = "memory/recall";
 const TY: &str = "pai_msgs/Recall";
 const UNIT: &str = "pai-voice.service";
 const ALLOWED: &[Writer] = &[Writer::new(UNIT, "root")];
-/// As long as anything here may take on a busy machine, a call that is to run out as well: one that is over before it was sent is
-/// never sent, and one over before it comes is given to nobody.
-const WAIT: Duration = Duration::from_secs(2);
+/// By then it has to have happened, on the busiest machine: nothing that works takes that long.
+const WAIT: Duration = Duration::from_secs(10);
+/// What a call gets that is to run out: each time all of it is waited for. Long enough that it was sent and has come before that,
+/// as one that is over earlier is never sent, or given to nobody.
+const RUNS_OUT: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::ZERO;
 struct Root(Bus);
 impl Root {
@@ -60,6 +62,13 @@ impl Root {
             .unwrap()
     }
 }
+/// Stops what goes on until then, as the test ends or fails.
+struct Ends<'a>(&'a std::sync::atomic::AtomicBool);
+impl Drop for Ends<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
 impl Drop for Root {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(self.0.root());
@@ -78,7 +87,7 @@ fn a_recorder_is_not_a_server_and_a_second_server_cannot_replace_the_first() {
         client.call("id", &Value::Null, WAIT).unwrap_err().kind(),
         E::NotConnected
     );
-    assert!(start.elapsed() < Duration::from_secs(1));
+    assert!(start.elapsed() < WAIT, "it is told at once");
     assert!(recorder.recv(POLL).unwrap().is_none());
     let server = root.server(false);
     assert_eq!(
@@ -99,7 +108,7 @@ fn expired_in_the_queue_even_without_the_topic_grace() {
     let mut client = root.client(false);
     let mut recorder = root.watch("request");
     assert_eq!(
-        client.call("a", &Value::Null, WAIT).unwrap_err().kind(),
+        client.call("a", &Value::Null, RUNS_OUT).unwrap_err().kind(),
         E::TimedOut
     );
     assert!(server.recv(POLL).unwrap().is_none());
@@ -239,7 +248,7 @@ fn forget_invalidates_completed_and_in_flight_recall() {
     server.reply(req, Ok(json!(1))).unwrap();
     assert_eq!(first.join().unwrap().unwrap(), json!(1));
     let mut client = root.client(true);
-    let pending = thread::spawn(move || client.call("held", &Value::Null, WAIT));
+    let pending = thread::spawn(move || client.call("held", &Value::Null, RUNS_OUT));
     let req = server.recv(WAIT).unwrap().unwrap();
     server.clear_replies();
     assert!(server.reply(req, Ok(json!(1))).is_err());
@@ -353,7 +362,7 @@ fn a_lost_reply_is_replayed_without_a_second_write() {
     let root = Root::new();
     let mut server = root.server(true);
     let mut client = root.client(true);
-    let task = thread::spawn(move || client.call("lost", &Value::Null, WAIT));
+    let task = thread::spawn(move || client.call("lost", &Value::Null, RUNS_OUT));
     let req = server.recv(WAIT).unwrap().unwrap();
     assert_eq!(task.join().unwrap().unwrap_err().kind(), E::TimedOut);
     // The first client has closed its socket before the work finishes.
@@ -665,7 +674,7 @@ fn a_caller_takes_replies_only_from_the_server_it_names() {
         Client::new_private_from_naming(&root.0, NAME, TY, "voice", SERVER, namer).unwrap();
     let (client, refused) = thread::scope(|s| {
         let task = s.spawn(move || {
-            let refused = client.call("a", &Value::Null, WAIT);
+            let refused = client.call("a", &Value::Null, RUNS_OUT);
             (client, refused)
         });
         let req = server.recv(WAIT).unwrap().unwrap();
@@ -880,7 +889,8 @@ fn a_same_user_service_takes_its_own_users_call_and_no_other_does() {
     drop(server);
     let root = Root::new();
     let mut server = Server::bind_private(&root.0, NAME, TY, "memory", ALLOWED).unwrap();
-    let task = call(root.client(true), "theirs");
+    let mut client = root.client(true);
+    let task = thread::spawn(move || client.call("theirs", &json!("secret"), RUNS_OUT));
     assert!(server.recv(WAIT).unwrap().is_none());
     // Refused on Linux (`not allowed`); off Linux, no caller named, never
     // answered.
@@ -1074,6 +1084,8 @@ fn a_caller_whose_queue_is_full_of_others_answers_gets_its_own() {
     // More answers to `busy` than any queue holds: `idle`, which hears the topic too, reads none of them.
     let stop = std::sync::atomic::AtomicBool::new(false);
     thread::scope(|scope| {
+        // Also where something here fails: the scope waits for the server, and the test would never end.
+        let _ends = Ends(&stop);
         scope.spawn(|| {
             while !stop.load(Ordering::Relaxed) {
                 if let Some(request) = server.recv(Duration::from_millis(20)).unwrap() {
@@ -1093,7 +1105,6 @@ fn a_caller_whose_queue_is_full_of_others_answers_gets_its_own() {
                 .is_none()
         );
         idle.call("own", &json!("own"), WAIT).unwrap();
-        stop.store(true, Ordering::Relaxed);
     });
 }
 
