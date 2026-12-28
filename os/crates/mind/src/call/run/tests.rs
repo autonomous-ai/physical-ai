@@ -1274,6 +1274,8 @@ async fn other_words_of_a_line_that_is_settled_are_asked_about_before_they_are_a
         ("I will be on time.", Some("person"), 2),
         ("What dime is it?", Some("lamp"), 2),
         ("what time is it?", None, 1),
+        // The better words have the lamp's name: nobody is asked whose they are.
+        ("Hey, Lamp. What time is it?", None, 1),
     ]
     .into_iter()
     .enumerate()

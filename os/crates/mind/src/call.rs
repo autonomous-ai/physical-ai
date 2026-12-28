@@ -1629,9 +1629,9 @@ impl Call {
             (None, None) => line.opening = asked::opening_at(words, heard.words_before_name),
         }
         if let Some(first) = named_first
-            && line.asked.is_none()
+            && self.lines[index].asked.is_none()
         {
-            line.opening = first;
+            self.lines[index].opening = first;
         }
         self.was_another_name(index);
         self.nobody_can_say(index, now_us);
@@ -1659,12 +1659,16 @@ impl Call {
         let line = &mut self.lines[index];
         line.better_comes = false;
         line.better_known = false;
-        if let Some((over, _)) = &mut line.over
-            && same_words(over.words.as_deref().unwrap_or_default(), words)
-        {
-            *over = heard.clone();
-            // The better reader may know better what was said before the name.
-            line.opening = asked::opening_at(words, heard.words_before_name);
+        // The better reader may also know better what was said before the name.
+        line.opening = asked::opening_at(words, heard.words_before_name);
+        let same = (line.over.as_ref())
+            .is_some_and(|(over, _)| same_words(over.words.as_deref().unwrap_or_default(), words));
+        let named = self.is_named(&self.lines[index]);
+        let line = &mut self.lines[index];
+        if same && !named {
+            if let Some((over, _)) = &mut line.over {
+                *over = heard.clone();
+            }
             return true;
         }
         line.answer = None;
@@ -1672,22 +1676,28 @@ impl Call {
         line.others = Answered::NotLookedFor;
         line.waits = false;
         line.wordless = false;
+        self.to_ask.retain(|id| *id != heard.line);
         false
     }
 
     /// Whether `heard` has other words than those the model settled its line by, as the lamp's: it is asked about these too,
-    /// once. A line called by its name or a hand is the lamp's whatever its words are.
+    /// once. A line called by its name or a hand is the lamp's whatever its words are, also where only the better ones have
+    /// the name.
     pub fn has_others(&mut self, heard: &HearingLine) -> bool {
-        let line = self.lines.iter_mut().find(|known| known.id == heard.line);
-        let Some(line) = line.filter(|line| line.settled) else {
+        let known = |line: &Line| line.id == heard.line && line.settled;
+        let Some(index) = self.lines.iter().position(known) else {
             return false;
         };
+        let line = &mut self.lines[index];
         let Some((over, _)) = line.over.take() else {
             return false;
         };
-        let words = |line: &HearingLine| line.words.clone().unwrap_or_default();
-        line.better = !same_words(&words(&over), &words(heard));
-        line.better
+        let words = heard.words.as_deref().unwrap_or_default();
+        line.opening = asked::opening_at(words, heard.words_before_name);
+        let same = same_words(over.words.as_deref().unwrap_or_default(), words);
+        let others = !same && !self.is_named(&self.lines[index]);
+        self.lines[index].better = others;
+        others
     }
 
     /// No better words come for `line`: its first ones are all there is.

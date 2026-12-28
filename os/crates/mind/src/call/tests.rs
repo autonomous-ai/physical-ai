@@ -815,15 +815,28 @@ fn a_name_the_first_reader_had_at_the_last_pause_stands() {
 /// clearly heard.
 #[test]
 fn the_same_words_with_nothing_before_the_name_are_called_by_it() {
-    let mut call = Call::new();
-    begun(&mut call, "l-1", 100 * S);
-    call.heard(0.95, 100 * S, 0);
     let words = "Look to your left, please.";
-    read_as(&mut call, words, true, ReadAgain::Coming);
-    assert!(call.take(102 * S).iter().all(|said| !said.settled));
-    read_as(&mut call, words, false, ReadAgain::Better);
-    let told = settled_of(&mut call, 102 * S);
-    assert_eq!(told.called.why, Some(CalledWhy::Name));
+    // The question about the first ones is still to be sent, on its way, or answered.
+    for asked in ["queued", "sent", "answered"] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(0.95, 100 * S, 0);
+        read_as(&mut call, words, true, ReadAgain::Coming);
+        assert!(call.take(102 * S).iter().all(|said| !said.settled));
+        if asked != "queued" {
+            assert_eq!(call.to_ask(), ["l-1"]);
+        }
+        if asked == "answered" {
+            call.answered("l-1", Answer::NotForIt);
+            assert!(call.take(102 * S).iter().all(|said| !said.settled));
+        }
+        read_as(&mut call, words, false, ReadAgain::Better);
+        // An answer that comes now is of no use to anybody.
+        assert!(!call.still_asks("l-1", Question::Whom { better: false }));
+        let told = settled_of(&mut call, 102 * S);
+        assert_eq!(told.called.why, Some(CalledWhy::Name), "{asked}");
+        assert!(call.to_ask().is_empty(), "{asked}");
+    }
 }
 
 /// The better words were there at the pause the line ended at: nobody is asked about the first ones again, unless whoever
