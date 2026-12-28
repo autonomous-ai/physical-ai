@@ -754,7 +754,8 @@ fn another_voice_than_that_of_whoever_is_owed_an_answer_goes_on_beside_them() {
     // Somebody else, and nobody has asked the lamp in it.
     answers(Some(&first.line));
     with.speaks(RADIO, 1_000);
-    assert_eq!(with.turn().state, TurnState::Speaking, "not known yet");
+    // Not known yet.
+    with.comes(TurnState::Speaking);
     with.speaks(RADIO, 1_500);
     with.comes(TurnState::GoesOn);
     // The answer is over: whoever speaks now may be asking.
