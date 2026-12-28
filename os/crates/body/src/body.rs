@@ -2644,6 +2644,10 @@ pub struct BodyReport {
     /// from, cut, and the last such with why ([`crate::blend`]).
     pub blends: crate::blend::Blends,
     pub stop: Stop,
+    /// The line that decided `stop`, when it was a refusal at start: for
+    /// the stop note (`pai_ipc::stop_note`), never in the printed report.
+    #[serde(skip)]
+    pub stop_at: Option<pai_ipc::stop_note::Site>,
 }
 
 /// One time it let go under a hand or an overload: the joint and load that tripped
@@ -7140,14 +7144,22 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         tipping: Tipping::default(),
         blends: crate::blend::Blends::default(),
         stop: Stop::Cancelled,
+        stop_at: None,
     };
     let refused = |why: String| Stop::Refused { why };
+    // A refusal, and the line that refused (`stop_at`), for the stop note.
+    macro_rules! refuse {
+        ($report:ident, $why:expr) => {{
+            $report.stop = refused($why);
+            $report.stop_at = Some(pai_ipc::site!());
+        }};
+    }
 
     // What is there, before anything is written.
     let mut found = match first_read(bus, &mut report.first_read_tries) {
         Ok(found) => found,
         Err(Some(detail)) => {
-            report.stop = refused(format!("first read: {detail}"));
+            refuse!(report, format!("first read: {detail}"));
             return report;
         }
         // Asked to stop while the servos had not answered: nothing written.
@@ -7250,7 +7262,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         let why =
                             format!("temperature unreadable at start: {joint} reads {temperature}");
                         if !(arm_judged && standing.is_some_and(|up| found_up(up, &found))) {
-                            report.stop = refused(why);
+                            refuse!(report, why);
                             return report;
                         }
                         // Folding, these joints' temperatures are not judged.
@@ -7274,7 +7286,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     break;
                 }
                 (Err(detail), None) => {
-                    report.stop = refused(format!("first read: {detail}"));
+                    refuse!(report, format!("first read: {detail}"));
                     return report;
                 }
             };
@@ -7306,7 +7318,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut profiles = match bus.profiles() {
         Ok(profiles) => profiles,
         Err(detail) => {
-            report.stop = refused(format!("first read: {detail}"));
+            refuse!(report, format!("first read: {detail}"));
             return report;
         }
     };
@@ -7320,13 +7332,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         match read {
             Ok((min, max)) if min <= low && high <= max => {}
             Ok((min, max)) => {
-                report.stop = refused(format!(
-                    "pitch window {low}..={high} is outside the head pitch servo's own {min}..={max}"
-                ));
+                refuse!(
+                    report,
+                    format!(
+                        "pitch window {low}..={high} is outside the head pitch servo's own {min}..={max}"
+                    )
+                );
                 return report;
             }
             Err(detail) => {
-                report.stop = refused(format!("first read: {detail}"));
+                refuse!(report, format!("first read: {detail}"));
                 return report;
             }
         }
@@ -7351,7 +7366,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     ..limits
                 },
                 Err(why) => {
-                    report.stop = refused(why);
+                    refuse!(report, why);
                     return report;
                 }
             }
@@ -7383,14 +7398,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             match read {
                 Ok(range) => ranges[joint.index()] = range,
                 Err(detail) => {
-                    report.stop = refused(format!("first read: {detail}"));
+                    refuse!(report, format!("first read: {detail}"));
                     return report;
                 }
             }
         }
         report.own_ranges = Some(ranges);
         if let Some(why) = outside_own_ranges(&ranges, home, limits.pitch_window, standing) {
-            report.stop = refused(why);
+            refuse!(report, why);
             return report;
         }
         bus.windows = ranges.map(own_window);
@@ -7525,7 +7540,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                 }
                 Err(detail) => {
-                    report.stop = refused(format!("first read: {detail}"));
+                    refuse!(report, format!("first read: {detail}"));
                     return report;
                 }
             }
@@ -7551,9 +7566,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         follow_arm: false,
                         follow_force: None,
                     });
-                    report.stop = refused(format!(
-                        "{arm} found without torque at {goal}, outside its window"
-                    ));
+                    refuse!(
+                        report,
+                        format!("{arm} found without torque at {goal}, outside its window")
+                    );
                     return report;
                 }
                 Err(stop) => {
@@ -7565,7 +7581,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             profiles = match bus.profiles() {
                 Ok(profiles) => profiles,
                 Err(detail) => {
-                    report.stop = refused(format!("first read: {detail}"));
+                    refuse!(report, format!("first read: {detail}"));
                     return report;
                 }
             };
@@ -7613,7 +7629,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 refusal.get_or_insert(why);
                 continue;
             }
-            report.stop = refused(why);
+            refuse!(report, why);
             return report;
         }
     }
@@ -7633,7 +7649,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         arm_profiles = match bus.arm_profiles() {
             Ok(profiles) => profiles,
             Err(detail) => {
-                report.stop = refused(format!("first read: {detail}"));
+                refuse!(report, format!("first read: {detail}"));
                 return report;
             }
         };
@@ -7707,7 +7723,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             });
             bus.after_arm_wait = true;
             report.kept_holding = !rests;
-            report.stop = refused(format!("the arm is not folded: {why}"));
+            refuse!(report, format!("the arm is not folded: {why}"));
             return report;
         }
         // An arm joint round past the end of its range (#5693): no goal can
@@ -7747,7 +7763,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             });
             bus.after_arm_wait = true;
             report.kept_holding = true;
-            report.stop = refused(format!("the arm is not folded: {why}"));
+            refuse!(report, format!("the arm is not folded: {why}"));
             return report;
         }
         if let Some(Ok(mut fold)) = plan {
@@ -7861,10 +7877,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                                 follow_force: None,
                             });
                             bus.after_arm_wait = true;
-                            report.stop = refused(format!(
-                                "the {} stopped short of folded while lowered: {stop:?}",
-                                arm_part(joint)
-                            ));
+                            refuse!(
+                                report,
+                                format!(
+                                    "the {} stopped short of folded while lowered: {stop:?}",
+                                    arm_part(joint)
+                                )
+                            );
                             return report;
                         }
                         // An arm that rests ends the run held, as before: the
@@ -7890,7 +7909,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         });
                         bus.after_arm_wait = true;
                         report.kept_holding = true;
-                        report.stop = refused(format!("held where the fold stopped: {stop:?}"));
+                        refuse!(report, format!("held where the fold stopped: {stop:?}"));
                         return report;
                     }
                 }
@@ -7956,7 +7975,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 report.stand_ask = Some(ask);
                 // An arm that cannot be folded: refused as before.
                 if let Some(why) = refusal.take() {
-                    report.stop = refused(why);
+                    refuse!(report, why);
                     return report;
                 }
             }
@@ -8074,7 +8093,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 report.stop = Stop::Cancelled;
                 return report;
             }
-            report.stop = refused(why);
+            refuse!(report, why);
             return report;
         }
     }
@@ -8095,9 +8114,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // inside one turn by their own stored limits; this is the guard if
         // they did not).
         if may_wake && apart > 2_048.0 {
-            report.stop = refused(format!(
-                "{joint} is {apart:.0} counts from its home, more than half a turn: not woken across the seam"
-            ));
+            refuse!(
+                report,
+                format!(
+                    "{joint} is {apart:.0} counts from its home, more than half a turn: not woken across the seam"
+                )
+            );
             return report;
         }
         if may_wake && apart > f32::from(allowed.max(wake_reach)) {
@@ -8123,15 +8145,21 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 report.home = Some(home);
                 continue;
             }
-            report.stop = refused(format!(
-                "{joint} is {apart:.0} counts from its home, more than waking brings back ({wake_reach})"
-            ));
+            refuse!(
+                report,
+                format!(
+                    "{joint} is {apart:.0} counts from its home, more than waking brings back ({wake_reach})"
+                )
+            );
             return report;
         }
         if may_wake && apart > f32::from(allowed) {
             to_wake = true;
         } else if apart > f32::from(allowed) {
-            report.stop = refused(format!("{joint} is {apart:.0} counts from its home"));
+            refuse!(
+                report,
+                format!("{joint} is {apart:.0} counts from its home")
+            );
             return report;
         }
     }
@@ -8216,7 +8244,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     if standing.is_none()
         && let Some(why) = refusal.take()
     {
-        report.stop = refused(why);
+        refuse!(report, why);
         return report;
     }
 
@@ -8444,7 +8472,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     });
                     bus.after_arm_wait = true;
                     report.kept_holding = true;
-                    report.stop = refused(format!("held where the wake stopped: {stop:?}"));
+                    refuse!(report, format!("held where the wake stopped: {stop:?}"));
                     return report;
                 }
                 // Held as it is: a resting arm is nothing to let go of.
