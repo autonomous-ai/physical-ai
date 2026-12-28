@@ -63,7 +63,7 @@ If the first command cannot find `pai-bus`, stop the lamp and rebuild from `firs
 4. **A conversation** (real voice). Give it an invented fact, talk about something else, then ask about the first thing.
 5. **Why did it do that?** Look at `act/progress` for the outcome of a request. For the timer, follow its cause to `mind/decision`. An action the lamp started itself can lead to `thought/step`. A turn or light with cause `attention` or `called` can be a direct reaction with no line or thought step to find.
 
-If something breaks, describe the action, expected result and observed result on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006). Keep raw messages private. They can contain people's words, names and other personal details.
+If something breaks, describe the action, expected result and observed result on [#13080](https://github.com/autonomous-ai/physical-ai/issues/13080). Keep raw messages private. They can contain people's words, names and other personal details.
 
 ## What runs
 
