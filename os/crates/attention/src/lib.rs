@@ -920,8 +920,16 @@ impl Attention {
 
     /// The face with the best reason now: of equals, the largest.
     fn best(&self, now_us: u64) -> Option<(String, Why)> {
+        self.best_by(now_us, |id, seen| self.reason(id, seen, now_us))
+    }
+
+    fn best_by(
+        &self,
+        now_us: u64,
+        reason: impl Fn(&str, &Seen) -> Option<Why>,
+    ) -> Option<(String, Why)> {
         self.in_view(now_us)
-            .filter_map(|(id, seen)| self.reason(id, seen, now_us).map(|why| (id, seen, why)))
+            .filter_map(|(id, seen)| reason(id, seen).map(|why| (id, seen, why)))
             .min_by(|(a_id, a, a_why), (b_id, b, b_why)| {
                 a_why
                     .cmp(b_why)
@@ -1052,10 +1060,23 @@ impl Attention {
     /// let go of whoever it is.
     pub fn aim(&mut self, now_us: u64) -> Gaze {
         self.settle(now_us);
-        let face = self
+        // People who are busy with each other aren't followed, and they are there all the same: for a look the lamp is asked for,
+        // as it speaks to one of them. Told as nobody, "Stand up" was said to a face it didn't look at (28 Dec, #13080).
+        let left_alone = self.among_themselves() && !self.came && self.called.is_none();
+        let held = self
             .held
             .as_ref()
-            .and_then(|held| Some((held.why, self.seen.get(&held.track)?)))
+            .map(|held| (held.track.clone(), held.why));
+        let in_look = |seen: &Seen| Some(seen.last_us) == self.looked_us;
+        let there = || {
+            self.best_by(now_us, |id, seen| {
+                self.any_reason(id, seen, now_us).filter(|_| in_look(seen))
+            })
+        };
+        let followed = held.is_some();
+        let face = held
+            .or_else(|| left_alone.then(there).flatten())
+            .and_then(|(track, why)| Some((why, self.seen.get(&track)?)))
             .filter(|(why, seen)| {
                 Some(seen.last_us) == self.looked_us && (*why == Why::Called || seen.height >= NEAR)
             })
@@ -1072,8 +1093,6 @@ impl Attention {
         let person = self
             .person
             .filter(|(_, at)| no_face_in_look && now_us.saturating_sub(*at) <= PERSON_FRESH_US)
-            // A back or a side near it, among people busy with each other, is looked at no more than their faces are.
-            .filter(|_| !self.among_themselves() || self.came || self.called.is_some())
             .map(|(sight, _)| sight);
         // The picture's age is the look's. A person's place is from a run of
         // the body model, on another picture, whose age isn't said.
@@ -1090,7 +1109,7 @@ impl Attention {
         Gaze {
             face,
             age_ms,
-            let_go: face.is_some() && self.elsewhere(now_us),
+            let_go: face.is_some() && (self.elsewhere(now_us) || left_alone && !followed),
             thing: self.thing(now_us),
         }
     }
