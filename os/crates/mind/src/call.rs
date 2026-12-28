@@ -1773,7 +1773,7 @@ impl Call {
     }
 
     /// Put to sleep, it woke at its name, sure of it at `at_us` (contract 0.521). It listens then, and who the next line is for
-    /// is asked as of any, told of that: a hand is somebody at the lamp, a name may have been called beside a television.
+    /// is asked as of any: a hand is somebody at the lamp, a name may have been called beside a television.
     pub fn woken_by_its_name(&mut self, at_us: u64) {
         self.woke_us = Some(at_us);
     }
@@ -1920,23 +1920,9 @@ impl Call {
                 let offset = (i128::from(at) - i128::from(line.start_us)) / 1_000;
                 Some((i64::try_from(offset).ok()?, score))
             }),
-            woke: known.and_then(|line| self.woke_before(line)),
             over_words: known.is_some_and(|line| line.over_words),
             stop: known.is_some_and(|line| line.sound_open || line.reconsider.is_some()),
         }
-    }
-
-    /// How long before `line` its name woke it, in milliseconds. None once somebody has spoken to it since: that was whoever
-    /// had called.
-    fn woke_before(&self, line: &Line) -> Option<u64> {
-        let ago_us = line.start_us.checked_sub(self.woke_us?)?;
-        let since = |known: &&Line| {
-            known.id != line.id
-                && Some(known.start_us) >= self.woke_us
-                && known.start_us < line.start_us
-        };
-        let spoken_to = self.lines.iter().filter(since).any(Line::calls);
-        (!spoken_to).then_some(ago_us / 1_000)
     }
 
     /// Whether the stop or pause a model heard in `line` stands: false once its
@@ -2060,7 +2046,7 @@ impl Call {
     /// was reported over later. A name before any speech belongs to the first
     /// line that begins in time for it.
     fn best_hearing(&self, line: &Line) -> Option<(u64, f32)> {
-        // The name that woke it did that, and calls no line: who the next one is for is asked, told of it.
+        // The name that woke it did that, and calls no line: who the next one is for is asked.
         let woke = |at: u64| {
             self.woke_us
                 .is_some_and(|woke_us| at <= woke_us && line.start_us > woke_us)

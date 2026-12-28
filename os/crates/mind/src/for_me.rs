@@ -104,8 +104,6 @@ pub struct Sounds {
     /// The strongest hearing of the name: milliseconds from the first speech
     /// (negative when heard just before it) and the detector's score.
     pub name: Option<(i64, f32)>,
-    /// Its name woke it from a sleep so many milliseconds before the line, and nobody has spoken to it since.
-    pub woke: Option<u64>,
     /// It sounded like "stop" or "wait", and the lamp went still for it.
     pub stop: bool,
     /// Voice state at the start, even when no words of the lamp's are available.
@@ -523,26 +521,14 @@ pub fn told(heard: &Heard) -> String {
     text.push_str("Said before, oldest first:\n");
     let mut before: Vec<&Before> = heard.before.iter().collect();
     before.sort_by_key(|said| std::cmp::Reverse(said.ago_s));
-    let mut woke = heard.sounds.woke.map(|ms| ms / 1_000);
-    let called = |ago_s: u64| {
-        format!(
-            "- {ago_s} s ago, somebody called you by your name. You were asleep, and that woke you. What else they said then you didn't hear.\n"
-        )
-    };
     for said in &before {
-        if let Some(ago_s) = woke.take_if(|ago_s| *ago_s >= said.ago_s) {
-            text.push_str(&called(ago_s));
-        }
         let who = voices.told(&said.who);
         let words = quoted(&said.words);
         let _ = writeln!(text, "- {} s ago, {who} said: {words}", said.ago_s);
     }
-    if let Some(ago_s) = woke {
-        text.push_str(&called(ago_s));
-    }
     if let Some(own) = &heard.so_far {
         let _ = writeln!(text, "- just now, you said: {}", quoted(own));
-    } else if before.is_empty() && heard.sounds.woke.is_none() {
+    } else if before.is_empty() {
         text.push_str("- nothing\n");
     }
     if let Some((at, score)) = heard.sounds.name_heard() {
