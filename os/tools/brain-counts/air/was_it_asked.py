@@ -25,6 +25,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "with-me"))
 from with_me import lines, of, rows, told  # noqa: E402
 
 AIR = ("stuffy-air", "dusty-air", "clean-room")
+# A skill of several kinds is asked about twice, and the answer that is kept is the second: the kind. Until 01:35 on 29 December these two were left out of
+# "answered", and "stuffy-air was never chosen" was said of a day in which it was, some sixty times.
+KINDS = {"stuffy": "stuffy-air", "dusty": "stuffy-air"}
 # As `stuffiness` of `mind/src/now.rs` and `how_the_air_is` of `thought/src/stream.rs` tell it; "not stuffy" is the word for fresh.
 STALE, DUSTY = re.compile(r"Stuffiness from CO₂: (?:very )?stuffy"), re.compile(r"The air is dusty")
 TOPICS = ("act/request", "act/progress", "robot/outcome", "skills/run/request", "skills/run/reply")
@@ -45,7 +48,8 @@ def questions(record):
             at, names, air = asked.pop(row["id"])
             text = (of(row, "words", "text") or "").strip()
             named = re.match(r"[\W_]*([a-z][a-z0-9-]*)", text)
-            yield at, names, air, named[1] if named else "", of(row, "facts", "ended")
+            name = named[1] if named else ""
+            yield at, names, air, KINDS.get(name, name) if "stuffy-air" in names else name, of(row, "facts", "ended"), name
 
 
 def after(files, yeses):
@@ -87,13 +91,17 @@ def show(found, files):
         its = [one for one in found if name in one[1]]
         print(f"| {name} | {len(its)} | {sum('stale' in one[2] for one in its)} | {sum('dusty' in one[2] for one in its)} |")
     print(f"| any question | {len(found)} | {sum('stale' in one[2] for one in found)} | {sum('dusty' in one[2] for one in found)} |")
-    print("\nAnswered: " + ", ".join(f"{name or 'nothing'} {n}" for name, n in collections.Counter(one[3] for one in found if one[3] == "none" or one[3] in one[1] or not one[3]).most_common()))
+    print("\nAnswered: " + ", ".join(f"{name or 'nothing'} {n}" for name, n in collections.Counter(one[3] if one[3] == "none" or one[3] in one[1] or not one[3] else "a word that is on no list" for one in found).most_common()))
     whole = [one for one in found if one[4] == "whole" and "stuffy-air" in one[1]]
     print("With a whole answer and stuffy-air on the list, the air told as stale: " + (", ".join(f"{name} {n}" for name, n in collections.Counter(one[3] for one in whole if "stale" in one[2]).most_common(6)) or "none"))
     print("Ended: " + ", ".join(f"{how} {n}" for how, n in collections.Counter(str(one[4]) for one in found).most_common()))
     print("On the lists, all day: " + ", ".join(f"{name} {n}" for name, n in collections.Counter(name for one in found for name in one[1]).most_common()))
     yeses = [(one[0], one[3]) for one in found if one[3] in AIR]
     came = after(files, yeses)
+    ends = collections.Counter((name, how) for (_, name), hows in came.items() for how in hows.elements())
+    print("\n| the skill's acts in the two minutes after a yes, and how each ended | |\n|---|---:|")
+    for (name, how), n in ends.most_common():
+        print(f"| {name}, {how} | {n} |")
     for at, name in yeses:
         clock = datetime.datetime.fromtimestamp(at / 1000, ZONE).strftime("%H:%M:%S")
         print(f"- {clock} yes to {name}; within two minutes: " + (", ".join(f"{what} {n}" for what, n in came[at, name].items()) or "nothing of it on the bus"))
@@ -106,7 +114,7 @@ def test():
     ask = lambda n, now: [{"what": "part", "is": "p", "text": listed}, {"by": "stream", "what": "asked", "id": n, "at_ms": 1_000 * n, "facts": {"cause": "skills", "round": 1}, "words": {
         "messages": [{"role": "system", "content": {"part": "p"}}, {"role": "user", "content": f"The room was stuffy once.\nNow:\n{now}"}]}}]
     answer = lambda n, text: {"by": "stream", "what": "answered", "id": n, "facts": {"ended": "whole"}, "words": {"text": text}}
-    record = [*ask(1, "Stuffiness from CO₂: very stuffy for 2 min.\nThe air is dusty."), answer(1, "stuffy-air: they yawn"), *ask(2, "Stuffiness from CO₂: not stuffy for an hour.\nFine dust is not elevated."), answer(2, "none")]
+    record = [*ask(1, "Stuffiness from CO₂: very stuffy for 2 min.\nThe air is dusty."), answer(1, "stuffy: they yawn"), *ask(2, "Stuffiness from CO₂: not stuffy for an hour.\nFine dust is not elevated."), answer(2, "none")]
     with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as bus:
         bus.write("\n".join(json.dumps(row) for row in [
             {"t": "act/request", "at": 4_000, "b": {"id": "s-1", "action": {"kind": "talk", "args": {"source": "skill:stuffy-air"}}}}, {"t": "act/request", "at": 4_100, "b": {"id": "s-2", "action": {"kind": "move", "args": {"source": "skill:stuffy-air"}}}},
