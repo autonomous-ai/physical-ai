@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-22.04-arm
     timeout-minutes: 60
     env:
-      BASE: 3ebcfdac4f
+      BASE: 3ebcfdac4f3cc5224d19dd48999778ceb417c2db
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
