@@ -13,10 +13,16 @@ FILE is what restless.py reads, with `thought/step` and `world/events` in it. It
 - **No thought in that time** is a case too, and not right. How long the first one took stands beside it.
 - **Not shown:** whether a thought is about what is really there, and whether it is about what happened. One has to read them for that.
 
-**Bars, written before any run:** 9 of 10 cases right in each kind, and no kind is shown with fewer than 10 cases."""
+**Bars, written before any run:** 9 of 10 cases right in each kind, and no kind is shown with fewer than 10 cases.
+
+**The second table, since the first run (29 December): thought by thought.** A minute has some twenty thoughts, so one that comes again takes the whole case with it, and a day has thousands it could
+have been before. So it says how many of a kind's thoughts are new, just as Brain Loop's `qwen/what_it_sees.py` has it: not one that shares six of ten words with one of the last ten minutes, small words
+aside, and a thought of fewer than two words isn't counted. That is stricter than word for word.
+Beside them all thoughts outside of the three, so that one sees whether it is worse there. Its bar is Brain Loop's own, 90 of 100, from before this table was written. The first table and its bar stay."""
 import collections
 import datetime
 import os
+import re
 import statistics
 import sys
 
@@ -26,7 +32,8 @@ import alone_hour
 restless, EVENTS = alone_hour.restless, "world/events"
 KINDS = {"right after a talk": ({"conversation_over"}, 60_000), "somebody comes or goes": ({"arrived", "left"}, 30_000), "a sound": ({"laughed", "sudden_sound"}, 15_000)}
 NIGHT, STRETCH, FROM, TO = "at night", 600_000, 22, 7
-RIGHT, ENOUGH = 0.9, 10
+RIGHT, ENOUGH, LATELY = 0.9, 10, 600_000
+SMALL = set("a an the and or but of to in on at is are was were be it its i my me you your that this there with for as so not no do does did will would could can if what who where why how still just now".split())
 
 
 def cases(found):
@@ -82,6 +89,39 @@ def tell(found):
     return out
 
 
+def bag(text):
+    return frozenset(re.findall(r"[a-z']+", (text or "").lower())) - SMALL
+
+
+def one_by_one(found):
+    """{kind: (its thoughts, how many are new)}. `bag`, SMALL and the 0.6 are `qwen/what_it_sees.py`'s own."""
+    by_kind, late, out = cases(found), collections.deque(), collections.defaultdict(lambda: [0, 0])
+    spans, place = {kind: by_kind[kind] for kind in (*KINDS, NIGHT)}, collections.Counter()
+    for at, topic, body in found:
+        if topic != "thought/step":
+            continue
+        words, its = bag((body.get("answers") or {}).get("thought")), []
+        while late and at - late[0][0] > LATELY:
+            late.popleft()
+        if len(words) < 2:
+            continue
+        new = not any(len(words & past) >= 0.6 * len(words | past) for _, past in late)
+        late.append((at, words))
+        for kind, list_ in spans.items():
+            while place[kind] < len(list_) and list_[place[kind]][1] <= at:
+                place[kind] += 1
+            if place[kind] < len(list_) and list_[place[kind]][0] <= at:
+                its.append(kind)
+        for kind in its + ["all the rest"] * (not set(its) & set(KINDS)):
+            out[kind][0] += 1
+            out[kind][1] += new
+    print("\n| thought by thought | thoughts | new, not in the last ten minutes | of 100 | the bar |\n|---|---:|---:|---:|---|")
+    for kind in (*KINDS, NIGHT, "all the rest"):
+        n, new = out[kind]
+        print(f"| {kind} | {n} | {new} | {100 * new / n if n else 0:.0f} | {'not shown, fewer than 100' if n < 100 else 'held' if new >= RIGHT * n else 'missed'} |")
+    return {kind: tuple(pair) for kind, pair in out.items()}
+
+
 def test():
     event, step = lambda at, kind: (at, EVENTS, {"kind": kind}), lambda at, text, **more: (at, "thought/step", {"answers": {"thought": text}, **more})
     noon = int(datetime.datetime(2026, 12, 28, 12, tzinfo=restless.ZONE).timestamp() * 1000)
@@ -100,6 +140,11 @@ def test():
     assert out["somebody comes or goes"][:5] == (4, 1, 1, 1, 1), out
     assert out["a sound"][0] == 1 and out["a sound"][2] == 1, out
     assert out[NIGHT][:5] == (2, 1, 0, 0, 1), out
+    # Six of ten words the same is the same thought, also in another order; ten minutes on it is new again; one word is not counted.
+    found = [event(noon, "conversation_over"), step(noon + 1_000, "Rain on the window"), step(noon + 2_000, "the window, rain!"), step(noon + 3_000, "rain, window, a red cup"), step(noon + 4_000, "nothing"),
+             step(noon + 300_000, "the red cup"), step(noon + 700_000, "rain on the window"), (noon + 900_000, "world/state", "nobody")]
+    one = one_by_one(found)
+    assert one == {"right after a talk": (3, 2), "all the rest": (2, 2)}, one
     print("ok")
 
 
@@ -116,6 +161,7 @@ def main(argv):
     if not rows:
         sys.exit("none of the topics in it")
     tell(rows)
+    one_by_one(rows)
 
 
 if __name__ == "__main__":
