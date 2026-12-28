@@ -1,5 +1,7 @@
 # Voice development coordination
 
+> **Version note.** The `pai-voice` executable, worker options and start commands here belong to earlier builds. See [Software V3 services and diagnostics](voice-path.md).
+
 Use [Git coordination](https://github.com/autonomous-ai/physical-ai/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/README.md) for current assignments,
 requests, checkpoints and acknowledgments. The owner has authorized tests on
 two alternate Lamps; the main agent schedules exclusive device access. The

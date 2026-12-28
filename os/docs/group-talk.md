@@ -1,5 +1,21 @@
 # People talking around the lamp
 
+## Software V3
+
+[Calling beside a radio](pai-hear.md#called-beside-a-radio-or-while-others-talk)
+covers both a radio and another person talking through the call.
+`pai-hear` sends timed words on `hearing/line`. `pai-mind` can mark the
+caller's span on `call/pause` even when the room never goes quiet.
+[Voice comparisons](same-voice.md) are one source of evidence.
+
+See the [voice path](voice-path.md) for the full sequence.
+
+---
+
+> **Software V2 record.** The rest of this page describes the earlier
+> implementation and its tests. Its commands and service names apply to
+> those builds only.
+
 What the lamp does when it is not alone with one person: several people
 standing at it, or colleagues in conversation at the next desk. Status on
 2026-10-13: four measures are on lamp-4ace and each has been seen to act

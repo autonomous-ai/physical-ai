@@ -1,5 +1,7 @@
 # Microphone topology and processing qualification
 
+> **Software V3.** [`pai-sound`](programs/pai-sound.md) captures the head microphone. The `directed` and `serve` options below describe the October qualification build.
+
 Updated 2026-10-11. Kyle's layout and listening report were relayed again by the
 owner; they agree with the hardware-team information already recorded here.
 Other evidence is the pinned parts list, manufacturer material and a read-only

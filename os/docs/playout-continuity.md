@@ -1,5 +1,7 @@
 # Continuous reply playout
 
+> **Version note.** The measurements and voice worker described here predate the split into hearing and speech. See [Software V3 playback and progress reports](programs/pai-speak.md).
+
 Scope: `MAIN-042`. An opt-in start policy in `crates/audio/src/playout.rs`,
 its replay regression, and the evidence behind it. Offline only: I touched
 no device and no cloud, and nothing here is an acoustic measurement. Room

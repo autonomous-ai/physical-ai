@@ -1,5 +1,15 @@
 # No internet at home
 
+**Software V3 (our build).** A local sound can play while a network
+request fails. Check the [voice path](voice-path.md) by stage. `pai-hear`
+takes speech to text, `pai-mind` requests an answer and `pai-speak` can use
+[locally kept words](hear-and-speak.md). `pai-sound` plays the audio.
+A familiar recorded line alone tells you nothing about the model connection.
+
+**Software V2 (customer builds).** The investigation and voice recovery
+steps below describe earlier routes. The `voice/link` examples, log lines
+from `pai-voice` and `PAI_START_OFFLINE` belong to those builds.
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 Task [#830](https://github.com/autonomous-ai/physical-ai/issues/830) (the ninth

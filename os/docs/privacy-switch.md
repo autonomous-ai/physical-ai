@@ -1,5 +1,28 @@
 # Microphone privacy switch (#755)
 
+## Software V3
+
+Start with `pai-gate`. It serves `gate/mute`, publishes the mute state
+on `gate/muted` and tells the listeners what they may capture on
+`gate/senses`. A closed or unreadable slide keeps ordinary hearing shut.
+The [gate](../crates/gate/src/main.rs) reads the saved mute before it
+publishes its first state.
+
+Check [`pai-ears`](ears.md) for microphone 1 and
+[`pai-sound`](../crates/sound/src/serve.rs) for microphone 2. The latter
+distinguishes ordinary capture, listening for the name alone and a closed
+microphone. An expired permit cannot authorise capture. The old
+`pai-voice` journal messages and direct GPIO options below describe the
+earlier implementation.
+
+See the [voice path](voice-path.md) for the full sequence.
+
+---
+
+> **Software V2 record.** The rest of this page describes the earlier
+> implementation and its tests. Its commands and service names apply to
+> those builds only.
+
 This route is selected by `PAI_PRIVACY_CONTROLS=on` in **Controls, Voice and
 Ears together**. It is initially off for First's comparison minute. Once First
 accepts it on lamp-4ace, the default promotion belongs to First under

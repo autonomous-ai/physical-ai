@@ -456,7 +456,7 @@ def index(shown):
     return f"""# Lamp programs
 
 Follow a spoken exchange through [sound](pai-sound.md) → [hearing](pai-hear.md) → [mind](pai-mind.md) → [speech](pai-speak.md) → [sound](pai-sound.md).
-[Gate](pai-gate.md) controls permission to listen or speak.
+[Gate](pai-gate.md) controls permission to listen or speak. See the [Software V3 voice path](../voice-path.md) for the services behind older `pai-voice` instructions.
 
 The [package manifest](../../deploy/package-binaries.json) lists these core and optional programs, including helpers.
 Run each check from `os/` in a checkout with the pinned models. Some commands target one module or integration test.

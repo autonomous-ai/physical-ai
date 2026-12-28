@@ -13,7 +13,7 @@ events, `memory/recall/request` of type `pai_msgs/RecallRequest` and
 including the header, fits in 60,000 bytes. Refer to media by topic and seq.
 
 Service names require at least two topic tokens, such as `part/verb` or
-`voice/say/goal`. The type stem must be directly in `pai_msgs`.
+`speak/say/goal`. The type stem must be directly in `pai_msgs`.
 
 - Bind once with `Server::bind` and a list of `Writer::new(unit, user)`.
   Linux supplies the sender's pid and uid on each request. The unit comes

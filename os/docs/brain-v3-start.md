@@ -72,6 +72,8 @@ Restarting also ends the trial. Both ways keep data changes. Older software may 
 
 ## 4. Follow one question
 
+[Trace a spoken answer](voice-path.md) from the microphone to the speaker, including the names you may see in older logs.
+
 “Are you standing?” goes from `pai-hear` to `pai-mind`. The mind can answer because `pai-posture` reads the joints and `pai-world` shares the result. This shared account of who is there and what is happening is called `world/state`.
 
 ```text

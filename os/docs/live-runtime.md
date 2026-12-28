@@ -1,10 +1,10 @@
 # Directed voice integration
 
-> Gemini Live, the route this page was written for, was removed from
-> `pai-voice` on 23 December 2026. The answer now comes from the second route
-> ([second-voice.md](second-voice.md), "Second only"); what this page says of
-> the Gemini provider process and its session records the route as it was.
-> The audio, privacy, speaker and supervision parts are as described.
+**Historical integration notes for Software V2 (customer builds).**
+The Gemini Live route was retired on 23 December 2026. The directed
+runs, provider workers, build commands and session records below describe
+that earlier implementation. For Software V3 (our build), follow the
+[voice path](voice-path.md) and [try a conversation](brain-v3-start.md#2-have-a-conversation).
 
 This is the first integrated Rust audio slice, not the complete lampOS release.
 It runs a finite, explicitly directed conversation after exclusive hardware
@@ -458,6 +458,7 @@ A `directed` run takes the second route, so it needs
 `PAI_VOICE_DIRECTED_SECOND=on` in its environment.
 
 ```sh
+# Historical command from the Software V2 checkout only
 cargo build --locked --release -p pai-voice
 target/release/pai-voice directed /absolute/private/provider.json 60 /new/private/run-directory
 target/release/pai-voice directed /absolute/private/provider.json 45 /new/private/diagnostic-run --diagnostics

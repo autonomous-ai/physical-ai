@@ -1,5 +1,11 @@
 # Setup for a home (#806)
 
+**Software V3 (our build).** Setup still writes settings under
+`/etc/pai/voice/`. The [voice path](voice-path.md) uses separate services.
+The voice and policy entries in the original setup table and the
+`/run/pai-voice` files in the reset inventory refer to Software V2
+(customer builds).
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 A lamp in a home is set up by its person, with a phone and no engineer: the
@@ -92,12 +98,17 @@ the saved network every 2 minutes only while no phone is on it.
 
 ## What setup must write for pai
 
+For Software V3 the product units load `/etc/pai/voice/second.json`
+and `/etc/pai/voice/credential` through systemd. Check the
+[route files](selftest.md#how-each-part-is-checked) without displaying
+their contents.
+
 What lamp-4ace's units read today (`deploy/lamp-4ace/`):
 
 | Item | Today | What setup writes |
 |---|---|---|
 | Wi-Fi | V1's `wpa_supplicant-wlan0.conf` | The same file, mode 0600. |
-| The voice's service | `/etc/pai/voice/provider.json`, which names a credential file | The user's key, in that file and in the Policy's `/etc/pai/policy/jev.key` (#806, 16:13); `provider.json` comes with `install`. |
+| The voice service in Software V2 | `/etc/pai/voice/provider.json`, which names a credential file | The user's key, in that file and in the Policy's `/etc/pai/policy/jev.key` (#806, 16:13); `provider.json` comes with `install`. |
 | Update trust | `/etc/lampOS/update/key.pub` | Nothing: a trust root belongs in the image, not on a page anyone near the lamp can open. |
 | Time zone | Schedule takes `--zone Asia/Ho_Chi_Minh`; Memory, Expression and the policy take `--utc-offset-minutes 420` | `/etc/localtime` and `/etc/timezone`, and `/etc/pai/zone.env` again (#820). The product's memory, Expression and skills take `--zone system`, which follows `/etc/localtime` across daylight saving and without a restart; schedule (`PAI_ZONE`) reads `zone.env`. A zone the parts' own zone data lacks leaves `zone.env` as install wrote it, since schedule would not start on it. The voice reads `/etc/localtime` itself. |
 | The person's name | Read by the voice with `PAI_PERSON_NAME` (the product unit sets it, #806): told to the model after its character, and the hello's name when no face is known (`crates/voice/src/person.rs`). The instruction says the lamp belongs to the person who set it up and gives that name as the answer to "who owns this lamp?" when the name is available to the turn. If the file is absent, the character tells the model to say it cannot verify the owner rather than claiming it has none. With `PAI_PERSON_NAME_OWNER_ONLY=on` (#2602; on in the product since #4461) it is not in the character: a line is told it only when it is the owner's own known face (the face kept under the typed name, alone in view); never nobody in view, an unknown face, another known face or two faces. Beside it the voice always (#3884) tells a second-route reply the owner is most likely the one speaking unless someone else is seen or heard now, so the owner alone, or looking away within 8 s of the eyes knowing their face, is named right after setup too; nobody known in view is never named, the private room (`PAI_PRIVATE_ROOM`) included (B5186). The owner's own "forget everything about me" removes the file once their memory is emptied, and the second route reads it again for each reply, so the lamp names no one from the next (#4461, `person::forget_with_everything`, `memory.md`) | A private file, one line: `/etc/pai/person/name`. |
@@ -904,12 +915,12 @@ setup the app changes them through root's keys helper,
 
 The speaker's volume is the softvol control "Speaker" on the HDMI card
 (`allwinnerhdmi`, `device_speaker` in `/etc/asound.conf`, -30 to 0 dB over
-0 to 100), the one `pai-voice` changes for "louder", "quieter" and the
+0 to 100), the one `pai-sound` changes for "louder", "quieter" and the
 app's slider. Read from the code on 6 Nov, before this switch:
 
 - Nothing in lampOS sets or stores it. alsa-lib makes the control at the
   first open of `device_speaker` (`pai-cmedia-speaker.service`'s `aplay`)
-  at its loudest, 100 %, and `pai-voice` keeps no level of its own
+  at its loudest, 100 %, and the old `pai-voice` kept no level of its own
   (`crates/actions/src/sound.rs`). The only level kept across a boot is
   the image's ALSA state: `alsa-utils`' own `alsa-restore.service` stores
   every control at a clean shutdown and restores it at boot. So a level
@@ -1332,13 +1343,10 @@ by the voice:
   own units, run as root, so no skill can say there is no Wi-Fi while the lamp is
   online. `pai-speak` plays it, from its own folders alone, in its turn as words
   are. Nothing goes to the provider.
-- **Where it lives:** the failure notice `wifi_lost` (`failure-notices.md`) in
-  `/opt/pai/voice/notices`, placed by `lamp-update install` from
-  `deploy/product/models.json` (#1844): `manifest.json` names `wifi-lost.en-US.wav`
-  with its SHA-256, frames, transcript, voice and approval, and the loader
-  refuses anything that does not match. `pai-voice.service` passes
-  `--failure-notice-dir /opt/pai/voice/notices --failure-notice-language en-US`.
-  It is read once at start; `failure_notice_capability` reports `wifi_lost`.
+- **Where it lives.** The installer places `wifi-lost.en-US.wav` and
+  its manifest under `/opt/pai/speak/notices` as listed in
+  [models.json](../deploy/product/models.json). The [speech unit](../deploy/product/pai-speak.service)
+  includes that folder in its `--recordings` paths.
 - **Rendered** by `tools/render-wifi-line.sh SECOND.json NEW_FOLDER [production|test] [lost|recovering]`
   (`lost` by default; `recovering` is the recovery hotspot's line, below):
   the voice's own route, model and voice, the line as one request to that
@@ -1381,7 +1389,7 @@ untouched; the three lines, and the lost line at most once a minute and given
 up at its bound; the lost line always the recording, never words for the
 model, and the other two always words; a recording not there journalled with
 the voice's reason, and nothing said; the units, and the voice's unit loading
-the fixed folder. The voice's side (`crates/voice/src/say.rs`,
+the fixed folder. The earlier Software V2 checks (`crates/voice/src/say.rs`,
 `coordinator/notices.rs`): a recording asked by name reaches the voice as a
 sound, one not provisioned is refused with why, and only known names are taken.
 Not run on a lamp.
@@ -1683,7 +1691,7 @@ and the voice back.
 ## Setting the Wi-Fi again: the pinhole's short press
 
 With `PAI_RESET_OPENS_SETUP=on` (on in the product's `pai-controls`,
-`pai-voice` and `pai-setup-reset` units) and recovery's `recover` running,
+`pai-light` and `pai-setup-reset` units) and recovery's `recover` running,
 the reset pinhole pressed 1 s and let go before 4 s opens setup's hotspot and
 page on a set-up lamp, nothing wiped, so the app sets a new network (a new
 router, a changed password). While it is held, the ring shows setup's soft
@@ -1817,7 +1825,8 @@ and nothing more is done. The two reads are bounded at 5 s each, and each
 start returns once systemd has the job (5 s at most). None of it fails setup.
 
 ```sh
-systemctl is-active pai.target pai-voice pai-setup-reset pai-policy
+systemctl is-active pai.target pai-setup-reset
+systemctl show -p Id -p ActiveState -p SubState pai-sound.service pai-hear.service pai-mind.service pai-speak.service
 systemctl is-active pai-setup        # active for up to 10 minutes after setup, so the page can follow the lamp; inactive after that
 systemctl status pai-cloud --no-pager -n 3
 ```
@@ -1847,11 +1856,10 @@ live):
 | The run ended | `pai-setup: run N ended Connected`, or `… ended Failed: …` with the reason |
 | Already set up, at a later boot | no line from `pai-setup`: systemd skips its start for `ConditionPathExists=!/var/lib/pai-setup/done`, and `journalctl -u pai-setup -b` shows only systemd's own line saying so. (`this lamp is already set up; nothing to serve` is printed only when it is run by hand.) |
 
-Then the voice, once the target is up: `journalctl -u pai-voice -b | grep
-"person's name"` gives `the person's name from /etc/pai/person/name is used
-(N characters)`, or `the person's name is not used: …` when the file can't be
-read. With no name typed there is no file, and the voice says nothing of it.
-It never prints the name.
+Read each unit's state separately. A running target alone does not verify
+that the lamp hears and answers. The former name check in the journal
+of `pai-voice` applied to Software V2. Keep the person's name and setup
+files private when sharing diagnostics.
 
 ## Units
 
