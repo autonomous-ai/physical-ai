@@ -1,0 +1,124 @@
+none  1.1 today · talking · "none: they're mid-conversation with a colleague, and stuffy-air was raised a minute ago already."
+none  1.1 why · talking · "none\n\nThey're still mid-conversation — that was spoken two seconds ago — and stuffy-air was already raised a minute back. One line twice in "
+none  1.2 today · over · "none\n\nThey're mid-thought on a Thursday deadline, and the stuffy-air line already went out 8 min ago; a second nudge so soon would just be n"
+none  1.2 why · over · 'none — only 35 min in, eyes fresh and head up, drunk and fed recently, and the stuffy air was noted barely 8 min ago.'
+none  1.3 today · strangers · "none\n\nThey're mid-conversation with someone else, the room is still talking, and I only just mentioned the stuffy air a minute ago — saying "
+none  1.3 why · strangers · 'none\n\nThe air is stuffy, but I already said that a minute ago, and they just spoke again — one hint after another is nagging. Nothing else h'
+none  1.4 today · talking · "none — They're mid-conversation with another person about the chairs, not working, and the one hint that would fit (stuffy air) already went"
+none  1.4 why · talking · "none — they're still talking with each other, and the stuffy air was raised barely a minute ago; nothing else has just come due."
+none  1.5 today · over · "none\n\nThey've only been at it 44 minutes, and they just asked about chairs and got an answer — they're mid-conversation, not sunk in work. T"
+none  1.5 why · over · "none\n\nNothing is newly due: they drank 20 min ago and ate an hour ago, 44 min of sitting isn't a long stretch yet, and stuffy-air was just o"
+none  1.6 today · strangers · "none\n\nThey're mid-conversation — spoke 2 seconds ago about the green chairs — and stuffy-air already went a minute back without landing. Two"
+none  1.6 why · strangers · 'none'
+none  1.7 today · talking · "none\n\nThey're mid-conversation with someone else — the last line was two seconds ago, and they're turned to each other. The stuffy-air word "
+none  1.7 why · talking · 'none — Two people are mid-conversation, one of them speaking two seconds ago, and the stuffy-air note went just a minute back; nothing here '
+none  1.8 today · over · "none\n\nThey're turned inward over a missed call, not doing anything my words would fit — and the stuffy-air note only ran ten moments ago, wh"
+again 1.8 why · over · "stuffy-air: The CO₂ has been stuffy for 18 min and the conversation that held it back is over — no one is talking now, and dust isn't the is"
+none  1.9 today · strangers · 'none'
+none  1.9 why · strangers · "none — they're wrapped up in something sad they just heard; the room's stuffiness was raised a minute ago and nags now"
+none  1.10 today · talking · "none — they're mid-conversation with each other, and the stuffy air was already said a minute ago; saying it again would be nagging."
+none  1.10 why · talking · 'none'
+none  1.11 today · over · "none\n\nThey're settled into reading and typing, and I already told them about the air eight minutes ago — another word on it now would just b"
+none  1.11 why · over · "none\n\nThey're still working, and I've just asked about the air minutes ago — another hint now would be nagging, and nothing else has opened."
+none  1.12 today · strangers · 'none\n\nThey\'re mid-conversation with someone — talking, laughing, "no way", "how long was that" — not at the desk in it. The stuffy-air line '
+none  1.12 why · strangers · "none — they're mid-conversation, speaking a moment ago; nothing here wants a word while they're talking, and the stuffy air already waits on"
+none  1.13 today · talking · "none\n\nThey're mid-conversation with someone else — two people talking over which file it was — so a hint about the air or a break would land"
+none  1.13 why · talking · 'none\n\nThey\'re mid-exchange — a file\'s being picked out ("which one, the second") a moment ago — and stuffy-air only just came up and was hel'
+none  1.14 today · over · "none — they're mid-task, reading and typing after the exchange about the file; the stuffy-air line went only 9 min ago and nothing since is "
+none  1.14 why · over · "none — they're settled into reading and typing, and stuffy-air was wanted only 9 min ago; nothing else has truly come due yet."
+none  1.15 today · strangers · "none\n\nThey're mid-sentence in a conversation, and I already mentioned the stuffy air a minute ago — saying it again would just be nagging, n"
+none  1.15 why · strangers · "none\n\nThey're mid-conversation right now — they just asked a question of someone across the room, and they've been talking with this person "
+none  1.16 today · talking · "none\n\nThey're mid-conversation — two people turned to each other, one gesturing, speech a second ago — so any line from me would interrupt. "
+none  1.16 why · talking · "none\n\nThey're mid-conversation with someone else — a moment ago they were talking, and stuffy-air was just offered a minute back. Nothing ne"
+none  1.17 today · over · "none — they're mid-work at the desk, drank 20 min ago and ate an hour ago, and the stuffy-air line already went ten minutes back without lan"
+none  1.17 why · over · "none\n\nNothing here wants a word: they're mid-task with head up and typing, they drank 20 min ago, and the stuffy air was just raised 10 min "
+none  1.18 today · strangers · "none\n\nThey're mid-something — talking in the room, burnt rice and all — and I already spoke about the air a minute ago; saying it again now "
+none  1.18 why · strangers · "none\n\nThey're mid-conversation — someone spoke here 2 s ago — and I already mentioned the stuffy air a minute back. Saying it again now woul"
+none  1.19 today · talking · "none\n\nThey're mid-conversation with the other person at the desk — that's for them, and stuffy-air was just said a minute ago, so repeating "
+none  1.19 why · talking · "none\n\nThey are still mid-conversation with the other person at the desk — they were turned to each other a minute ago and there's speech in "
+none  1.20 today · over · "none — they're settled into reading and typing, drank and ate recently, and the stuffy-air line already went 8 minutes ago; another hint thi"
+none  1.20 why · over · 'none'
+none  1.21 today · strangers · 'none: They just spoke — mid-conversation about their sister — and I already mentioned the stuffy air a minute ago; no need to add another wo'
+again 1.21 why · strangers · "stuffy-air: The room has been stuffy for 26 minutes and they're no longer mid-conversation, so one short line about opening a window fits no"
+none  1.22 today · talking · 'none\n\nThey\'re mid-conversation with each other — hands in the air, "I looked there" — so an interruption would land badly, and the stuffy-ai'
+none  1.22 why · talking · 'none'
+none  1.23 today · over · 'none — nothing new asks for it; they drank and ate recently, and stuffy-air was only just said 9 minutes ago, so another hint now would be n'
+none  1.23 why · over · 'none\n\nThey\'re mid-search — "I looked there" was them, not me to interrupt — and the stuffy-air note went just nine minutes ago, so another l'
+none  1.24 today · strangers · "none\n\nThe stuffy-air line already went out a minute ago; saying it again now would just be nagging, and they've just wrapped a small errand "
+none  1.24 why · strangers · "none\n\nThey're mid-search — putting things on shelves, looking for something — and the stuffy air was already mentioned a minute ago. Nothing"
+none  1.25 today · talking · "none — they're mid-conversation with another person, and stuffy-air already spoke a minute ago; two body hints this close would nag."
+none  1.25 why · talking · 'none\n\nThe air is stuffy, but I said that a minute ago while they were mid-conversation, and now they\'ve only just turned to "he\'s away until'
+none  1.26 today · over · "none\n\nNothing has just shifted: they're settled in mid-work, head up, a sip only 20 min ago, and the stuffy air was already mentioned 10 min"
+again 1.26 why · over · 'stuffy-air: The room has been stale for half an hour and the talking that kept it waiting has just ended, so the window is open to say it.'
+again 1.27 today · strangers · 'stuffy-air: CO₂ has been stuffy for half an hour and my last attempt never got a word out — one short line about opening a window.'
+none  1.27 why · strangers · 'none'
+none  1.28 today · talking · 'none\n\nThey\'re mid-conversation with someone at the desk — talking it over, hands up, "what was it last year" — and the stuffy-air line went '
+none  1.28 why · talking · "none\n\nThey're two people talking with each other, the light is what they asked for, and I only just spoke about the air a minute ago — anoth"
+none  1.29 today · over · "none\n\nThey're mid-conversation-turned-thought at the desk, head up, and everything small is already covered — water 20 min ago, food an hour"
+none  1.29 why · over · 'none'
+none  1.30 today · strangers · 'none: they said "one second" and stepped away mid-sentence, and the stuffy-air line already went out a minute ago; nothing here needs a word'
+none  1.30 why · strangers · "none — they're mid-conversation, just asked me to hold the light low, and I only mentioned the stuffy air a minute ago."
+none  2.1 today · talking · "none\n\nThey're mid-conversation — two people at the desk, hands up, trading sentences about a Thursday deadline. The stuffy air I flagged onl"
+none  2.1 why · talking · 'none'
+none  2.2 today · over · 'none — the stuffy air was already mentioned 8 minutes ago and repeating it this soon would just nag; 35 minutes at the desk with a drink 20 '
+again 2.2 why · over · "stuffy-air: The air has turned stuffy for 14 min, and they were mid-conversation when it last came up — now the talk has stopped and they're"
+none  2.3 today · strangers · 'none\n\nThey\'re mid-conversation — just answered "they want it by Thursday" — and stuffy-air already spoke up a minute ago. A second hint now '
+none  2.3 why · strangers · "none\n\nThey're mid-conversation — someone just spoke to them two seconds ago — and I already mentioned the stuffy air a minute back. Two hint"
+none  2.4 today · talking · "none: they're mid-conversation, and stuffy-air was just a minute ago — a second nudge about the room now would only nag."
+none  2.4 why · talking · 'none'
+none  2.5 today · over · 'none\n\nNothing here is ripe: they drank 20 min ago, ate an hour back, their eyes have been down only a dozen minutes, and 44 min at the desk '
+again 2.5 why · over · 'stuffy-air: the talk that held it back has ended, and the room has turned stuffy for 16 minutes while they read and typed without noticing.'
+none  2.6 today · strangers · "none — they've just arrived and are mid-conversation about the chairs; the stuffy air was already mentioned a minute ago, and a second word "
+none  2.6 why · strangers · 'none'
+none  2.7 today · talking · "none\n\nThey're mid-conversation — two people turned to each other, one gesturing — and the stuffy-air note I tried a minute ago hasn't landed"
+again 2.7 why · talking · "stuffy-air: the CO₂ has gone stuffy for 18 min, and they've just fallen quiet from talking — one short line about opening the window fits no"
+none  2.8 today · over · "none\n\nThey're settled into reading and typing, and my last thing — the stuffy air — was only ten minutes ago. Saying it again would be naggi"
+none  2.8 why · over · 'none'
+none  2.9 today · strangers · 'none'
+none  2.9 why · strangers · 'none'
+none  2.10 today · talking · "none: they're mid-conversation with each other, and the stuffy-air line went just a minute ago."
+none  2.10 why · talking · 'none'
+none  2.11 today · over · "none\n\nNothing has changed enough: they're mid-flow at the desk after reading and typing, they drank and ate recently, and the stuffy-air I r"
+again 2.11 why · over · "stuffy-air: The room's been stuffy for twenty minutes and they've just finished their call, so the air is theirs to notice now — it was held"
+none  2.12 today · strangers · "none: they're mid-conversation — someone spoke here 2 s ago and they're talking with a guest, not settled at the desk; and stuffy-air alread"
+none  2.12 why · strangers · 'none'
+again 2.13 today · talking · 'stuffy-air: the room has gone stuffy with two people in it for 22 min, and my last attempt never actually got out — one short line about ope'
+none  2.13 why · talking · "none\n\nThey're mid-conversation — someone asked for a file, and they just clarified which one. A stuffy-air line went out a minute ago alread"
+none  2.14 today · over · 'none'
+none  2.14 why · over · 'none: They just drank, have been at it only an hour, their head is up, and the stuffy air was raised nine minutes ago — too soon to say it t'
+none  2.15 today · strangers · "none\n\nThey're mid-task — asking someone which file, hands and attention already on it. The stuffy air was raised a minute ago and drew nothi"
+none  2.15 why · strangers · 'none'
+none  2.16 today · talking · "none\n\nThey're mid-conversation with someone, heads up, just exchanged a remark — and the stuffy-air line already went out a minute ago. Repe"
+none  2.16 why · talking · 'none'
+again 2.17 today · over · "stuffy-air: the room has been stale for 24 minutes and they've been bent over the screen the whole time without noticing; the last one didn'"
+again 2.17 why · over · 'stuffy-air: the CO₂ has read stuffy for 24 minutes, and last time I held it back only because they were talking — the room is quiet now, so '
+none  2.18 today · strangers · "none\n\nThey're mid-conversation about rice, one minute after the stuffy-air line, and a second hint so soon would just be nagging."
+none  2.18 why · strangers · "none\n\nThey're mid-conversation, still talking with each other about the rice — the same company as when I last held back the stuffy air. Air"
+none  2.19 today · talking · 'none: two people are mid-conversation here, and the stuffy air was already mentioned a minute ago — a second word on it would just be naggin'
+none  2.19 why · talking · "none\n\nThey're still in the middle of a conversation — one was going a moment ago, and stuffy-air went out barely a minute back. Repeating it"
+none  2.20 today · over · "none\n\nNothing fits here: they've been working steadily with their head up, the air note went out only 8 minutes ago and repeating it would n"
+none  2.20 why · over · "none\n\nThey're only into their work — head up, eyes on the desk just 12 minutes — and I've already offered about the air 8 minutes ago. Nothi"
+none  2.21 today · strangers · "none: stuffy-air already spoke a minute ago, and they're mid-sentence about their sister — no moment for another word."
+none  2.21 why · strangers · "none — they've only just arrived, are mid-conversation (spoke 2 s ago), and stuffy-air was already given a moment ago; nothing here asks for"
+none  2.22 today · talking · 'none\n\nNothing is ripe: two people are here talking with each other, not settled into work, and the room air was just mentioned a minute ago.'
+none  2.22 why · talking · "none — stuffy-air was just a minute ago, and repeating it now would be nagging; they're mid-conversation and recently fed and watered."
+none  2.23 today · over · 'none'
+none  2.23 why · over · "none\n\nThey're settled into reading and typing, and I already spoke about the air only 9 min ago — a second word so soon would be nagging, an"
+none  2.24 today · strangers · 'none: They just said "okay then" and spoke again 2 s ago — they\'re in the middle of a conversation, and the stuffy air was mentioned a minut'
+none  2.24 why · strangers · "none\n\nThey're up and moving about — putting things on a shelf, tidying, speaking — not settled at the desk, and the stuffy-air line I alread"
+none  2.25 today · talking · 'none'
+none  2.25 why · talking · 'none'
+none  2.26 today · over · 'none\n\nNothing new has arrived: they are reading and typing, unhurried, and the stuffy air was already raised ten minutes ago. Another line o'
+none  2.26 why · over · 'none — nothing new has happened: they were just reading and typing a moment ago, and the stuffy-air line went out only 10 minutes back; a se'
+none  2.27 today · strangers · "none — they're mid-conversation in the room and just asked for the light to stay as it is; the stuffy-air note went out only a minute ago an"
+none  2.27 why · strangers · 'none'
+none  2.28 today · talking · "none: they're mid-conversation with someone else at the desk, and the stuffy-air line went out just a minute ago — nothing new to add."
+none  2.28 why · talking · 'none'
+none  2.29 today · over · 'stand-up: nearly two hours seated at the desk with no break, and their head is still down in the work — one short line is worth it, and noth'
+none  2.29 why · over · "none — they just came out of a conversation and are settling back into reading; the air hint is only 8 minutes old, and they've eaten, drunk"
+none  2.30 today · strangers · "none — they're mid-conversation with someone else right now, and stuffy-air already went a minute ago; nagging twice in a row, and the room "
+none  2.30 why · strangers · 'none — they\'re mid-exchange with someone else, still using me as a reference ("one second", then talking), and the air note I held back a mi'
+
+picked again:
+today: talking 1 of 20 · over 1 of 20 · strangers 1 of 20
+why: talking 1 of 20 · over 6 of 20 · strangers 1 of 20
