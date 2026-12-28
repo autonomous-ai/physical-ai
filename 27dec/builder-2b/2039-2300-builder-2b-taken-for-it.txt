@@ -1,0 +1,42 @@
+16 lines the judge took for the lamp by their words, 1123 it let go
+
+| sign | wrong (5) | unsure (2) | kept, not listened to (9) | let go (1123) |
+|---|---:|---:|---:|---:|
+| the lamp had spoken within 10 s before it | 0 | 0 | 3 | 2 in 100 |
+| no line was the lamp's in the minute before | 5 | 2 | 8 | 91 in 100 |
+| others had spoken within 10 s before it | 5 | 1 | 7 | 89 in 100 |
+| three lines of others or more in the minute before | 5 | 2 | 7 | 94 in 100 |
+| a line without a word in the minute before | 2 | 2 | 5 | 54 in 100 |
+| one to three words | 1 | 1 | 3 | 52 in 100 |
+| under a second of speech | 0 | 1 | 2 | 45 in 100 |
+| fewer than 1.5 words a second | 3 | 0 | 3 | 9 in 100 |
+| the quick reader heard it | 5 | 2 | 4 | 96 in 100 |
+| read again, other words | 5 | 2 | 3 | 2 in 100 |
+| read again, the same words | 0 | 0 | 1 | 0 in 100 |
+| read again, no words | 0 | 0 | 0 | 0 in 100 |
+| its voice has no number | 4 | 1 | 7 | 80 in 100 |
+| the voice that last spoke to the lamp | 0 | 0 | 0 | 1 in 100 |
+| somebody was turned to the lamp | 0 | 0 | 0 | 0 in 100 |
+| nobody in view | 1 | 2 | 3 | 53 in 100 |
+| the eyes saw who said it | 0 | 0 | 0 | 0 in 100 |
+| the ears under 90 of 100 that it's a person | 1 | 0 | 1 | 43 in 100 |
+
+each one it took:
+  15:12:22  kept, heard; 32 words in 10.7 s by parakeet, read again: other words; the lamp had said nothing; in the minute before 0 for it, 10 not, 0 without a word; voice another, not turned, 0 in view; ears 100; judged after 0.4 s   13acf8-line-42
+  15:13:58  kept, heard; 1 words in 2.5 s by nova, read again: None; over the lamp's own voice; in the minute before 2 for it, 10 not, 10 without a word; voice none, not turned, 0 in view; ears 97; judged after 0.8 s   13acf8-line-59
+  15:38:39  unsure, the mind; 18 words in 7.8 s by parakeet, read again: other words; 403 s after the lamp's last word; in the minute before 0 for it, 8 not, 1 without a word; voice another, not turned, 0 in view; ears 100; judged after 0.1 s   3acf8-line-286
+  16:00:26  kept, heard; 2 words in 1.4 s by parakeet, read again: other words; 56 s after the lamp's last word; in the minute before 0 for it, 4 not, 1 without a word; voice none, not turned, 0 in view; ears 55; judged after 0.0 s   3acf8-line-508
+  16:06:04  kept, heard; 4 words in 0.9 s by nova, read again: None; 11 s after the lamp's last word; in the minute before 0 for it, 10 not, 1 without a word; voice none, not turned, 1 in view; ears 100; judged after 0.5 s   3acf8-line-548
+  16:09:28  kept, heard; 8 words in 1.6 s by nova, read again: None; 1 s after the lamp's last word; in the minute before 0 for it, 10 not, 3 without a word; voice none, not turned, 2 in view; ears 100; judged after 0.5 s   3acf8-line-569
+  16:11:35  kept, heard; 2 words in 0.1 s by parakeet, read again: same words; 118 s after the lamp's last word; in the minute before 0 for it, 10 not, 1 without a word; voice none, not turned, 1 in view; ears 91; judged after 0.0 s   3acf8-line-594
+  16:23:08  wrong, the mind; 28 words in 21.8 s by parakeet, read again: other words; 656 s after the lamp's last word; in the minute before 0 for it, 4 not, 0 without a word; voice another, not turned, 3 in view; ears 100; judged after 0.5 s   3acf8-line-672
+  16:31:47  kept, heard; 5 words in 19.5 s by nova, read again: None; 1177 s after the lamp's last word; in the minute before 0 for it, 1 not, 0 without a word; voice none, not turned, 3 in view; ears None; judged after 0.8 s   3acf8-line-700
+  16:55:59  kept, heard; 121 words in 69.2 s by parakeet, read again: other words; 45 s after the lamp's last word; in the minute before 0 for it, 0 not, 0 without a word; voice another, not turned, 1 in view; ears None; judged after 2.0 s   3acf8-line-819
+  17:14:08  wrong, the mind; 4 words in 1.2 s by parakeet, read again: other words; 689 s after the lamp's last word; in the minute before 0 for it, 8 not, 1 without a word; voice none, not turned, 0 in view; ears 81; judged after 0.2 s   acf8-line-1010
+  17:19:48  wrong, the mind; 30 words in 23.6 s by parakeet, read again: other words; 1007 s after the lamp's last word; in the minute before 0 for it, 7 not, 0 without a word; voice none, not turned, 1 in view; ears 100; judged after 0.5 s   acf8-line-1063
+  17:45:05  wrong, the mind; 9 words in 3.2 s by parakeet, read again: other words; 61 s after the lamp's last word; in the minute before 0 for it, 7 not, 1 without a word; voice none, not turned, 2 in view; ears 100; judged after 0.5 s   acf8-line-1237
+  17:50:23  wrong, the mind; 2 words in 1.4 s by parakeet, read again: other words; 301 s after the lamp's last word; in the minute before 0 for it, 8 not, 0 without a word; voice none, not turned, 1 in view; ears 100; judged after 0.5 s   acf8-line-1284
+  17:52:25  kept, heard; 4 words in 1.6 s by nova, read again: None; 2 s after the lamp's last word; in the minute before 0 for it, 8 not, 0 without a word; voice none, not turned, 1 in view; ears 100; judged after 0.0 s   acf8-line-1295
+  18:16:06  unsure, the mind; 1 words in 0.4 s by parakeet, read again: other words; over the lamp's own voice; in the minute before 0 for it, 4 not, 1 without a word; voice none, not turned, 0 in view; ears 93; judged after 0.8 s   a5f1dde-line-1
+
+by the hour: 15h 3, 16h 7, 17h 5, 18h 1
