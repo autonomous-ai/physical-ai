@@ -503,7 +503,8 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
 - **Ngày nằm trong câu tra:** công cụ tìm kiếm không biết hôm nay là ngày nào, và mô hình được cho biết
   điều đó. Khi hỏi "bây giờ" mà không có ngày, nó trả về các trang của tháng 10 và tháng 11.
 - **Chờ người đã hỏi:** khi người quen đã hỏi đang ở ngoài tầm nhìn và có người khác ở đó, hoặc không có ai: người đi
-  lấy cà phê được kể khi họ trở lại trong tầm nhìn, bằng lời được viết lúc đó.
+  lấy cà phê được kể khi họ trở lại trong tầm nhìn, bằng lời được viết lúc đó. Nếu họ đi giữa hai câu của lời
+  kể, phần còn lại được kể khi họ trở lại, và không ai khác nghe thấy.
   Trong phòng riêng thì kể cho người đang có mặt. Người vừa đứng dậy còn được tính là có mặt trong 20 giây (`here.someone`):
   trong lúc đó điều tìm được vẫn được kể. Các câu khác được cho biết có điều đang chờ một người đã rời đi, không cho biết là điều gì.
 - **Có người nói trong lúc đó:** câu ấy được trả lời trước, và được cho biết lamp đang tra gì. Lời của câu
