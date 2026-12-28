@@ -1,0 +1,97 @@
+128 played lines in 1 lists; 0 with no line at all, 24 heard as two or more, 0 where a reader failed
+
+## pai-hear, the words that count: 128 of 128 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 1 | 1 (100) | 100.0 | 1 of 1 | 1 | 0.19 s, nine in ten by 0.19 |
+| a call in a talk | 29 | 23 (79) | 96.9 | 23 of 29 | 13 | 0.50 s, nine in ten by 1.65 |
+| a word or two | 9 | 2 (22) | 75.0 | 0 of 0 | 2 | 0.33 s, nine in ten by 1.70 |
+| into its own words | 6 | 3 (50) | 68.0 | 0 of 0 | 3 | 0.26 s, nine in ten by 0.42 |
+| without its name | 83 | 53 (63) | 94.1 | 0 of 0 | 49 | 0.28 s, nine in ten by 0.53 |
+| all | 128 | 82 (64) | 93.3 | 24 of 30 | 68 | 0.30 s, nine in ten by 0.75 |
+the words too many: behind, other words, 1: 5 lines; behind, other words, 2: 3 lines; behind, other words, 2, heard as two lines or more: 2 lines; behind, other words, 1, heard as two lines or more: 1 lines; behind, other words, 1 + in the middle, other words, 1: 1 lines; behind, other words, 3: 1 lines; behind, other words, 7, heard as two lines or more: 1 lines; behind, other words, 2 + in front, other words, 2, heard as two lines or more: 1 lines; in front, other words, 1: 1 lines; behind, other words, 4: 1 lines; in front, other words, 2, heard as two lines or more: 1 lines; in the middle, other words, 1: 1 lines
+what is wrong: another word 21, more words 19, words missing 4, no words 2
+
+## Parakeet, the first words: 56 of 128 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 1 | 1 (100) | 100.0 | 1 of 1 | 1 | 0.19 s, nine in ten by 0.19 |
+| a call in a talk | 11 | 6 (54) | 96.5 | 9 of 11 | 6 | 0.25 s, nine in ten by 0.49 |
+| a word or two | 3 | 0 (0) | 100.0 | 0 of 0 | 0 | 1.00 s, nine in ten by 1.71 |
+| without its name | 41 | 20 (48) | 95.4 | 0 of 0 | 20 | 0.27 s, nine in ten by 1.00 |
+| all | 56 | 27 (48) | 95.8 | 10 of 12 | 27 | 0.26 s, nine in ten by 1.00 |
+the words too many: behind, other words, 1: 6 lines; behind, other words, 2: 3 lines; behind, other words, 1, heard as two lines or more: 2 lines; behind, other words, 2, heard as two lines or more: 2 lines; in front, other words, 1: 2 lines; behind, other words, 1 + in the middle, other words, 1: 1 lines; behind, other words, 3: 1 lines; behind, other words, 7, heard as two lines or more: 1 lines; behind, other words, 4: 1 lines; in front, other words, 2, heard as two lines or more: 1 lines
+what is wrong: more words 20, another word 9
+
+## Nova, the better words: 85 of 128 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 1 | 1 (100) | 100.0 | 1 of 1 | 0 | 1.77 s, nine in ten by 1.77 |
+| a call in a talk | 29 | 23 (79) | 96.9 | 24 of 29 | 7 | 0.74 s, nine in ten by 1.85 |
+| a word or two | 5 | 2 (40) | 77.8 | 0 of 0 | 1 | 0.36 s, nine in ten by 0.69 |
+| into its own words | 5 | 3 (60) | 77.3 | 0 of 0 | 3 | 0.26 s, nine in ten by 0.42 |
+| without its name | 45 | 36 (80) | 93.5 | 0 of 0 | 29 | 0.33 s, nine in ten by 0.65 |
+| all | 85 | 65 (76) | 93.7 | 25 of 30 | 40 | 0.38 s, nine in ten by 1.50 |
+the words too many: behind, other words, 2 + in front, other words, 2, heard as two lines or more: 1 lines; in the middle, other words, 1: 1 lines
+what is wrong: another word 14, words missing 4, more words 2
+
+of 30 calls by name: judged a stop or a wait 0, answered aloud 28, that answer broken off 0
+
+both had it, 15: right both 9, Parakeet alone 1, Nova alone 3
+
+| | lines | every word right in the end |
+|---|---:|---:|
+| voice Daniel | 33 | 14 |
+| voice Karen | 31 | 27 |
+| voice Moira | 28 | 17 |
+| voice Samantha | 36 | 24 |
+| list t1229a-whom50 | 128 | 82 |
+
+| wrong in the end | voice | kind | lines | played words lost | others there | first words | better words |
+|---|---|---|---:|---|---:|---|---|
+| t1229a-whom50 whom-goes-on-01 | Samantha | without its name | 1 | and spain | 2 | - | another word |
+| t1229a-whom50 whom-answers-it-01 | Daniel | a word or two | 1 | dark | 1 | - | another word |
+| t1229a-whom50 whom-called-among-others-01 | Daniel | without its name | 1 | mine too | 2 | - | another word |
+| t1229a-whom50 whom-two-people-01 | Daniel | without its name | 2 | none | 1 | more words | - |
+| t1229a-whom50 whom-two-people-01 | Samantha | without its name | 1 | part | 1 | another word | - |
+| t1229a-whom50 whom-about-a-lamp-01 | Daniel | without its name | 1 | none | 2 | more words | - |
+| t1229a-whom50 whom-goes-on-02 | Daniel | without its name | 1 | crab | 1 | - | another word |
+| t1229a-whom50 whom-turns-to-a-person-02 | Daniel | a call in a talk | 1 | leap | 1 | - | another word |
+| t1229a-whom50 whom-two-people-02 | Daniel | without its name | 1 | are you done | 6 | another word | - |
+| t1229a-whom50 whom-two-people-02 | Daniel | a word or two | 2 | none | 2 | more words | - |
+| t1229a-whom50 whom-on-the-phone-02 | Daniel | without its name | 1 | none | 2 | more words | - |
+| t1229a-whom50 whom-on-the-phone-02 | Daniel | without its name | 1 | none | 3 | more words | - |
+| t1229a-whom50 whom-on-the-phone-02 | Daniel | without its name | 1 | none | 2 | more words | - |
+| t1229a-whom50 whom-about-a-lamp-02 | Moira | without its name | 1 | none | 1 | more words | - |
+| t1229a-whom50 whom-called-among-others-03 | Samantha | a call in a talk | 2 | hamlet | 5 | another word | another word |
+| t1229a-whom50 whom-turns-to-a-person-03 | Karen | without its name | 1 | that your | 0 | - | words missing |
+| t1229a-whom50 whom-two-people-03 | Karen | without its name | 1 | none | 1 | more words | - |
+| t1229a-whom50 whom-two-people-03 | Moira | without its name | 1 | none | 1 | more words | - |
+| t1229a-whom50 whom-on-the-phone-03 | Karen | without its name | 1 | bye | 2 | another word | - |
+| t1229a-whom50 whom-about-a-lamp-03 | Samantha | without its name | 3 | none | 7 | more words | - |
+| t1229a-whom50 whom-goes-on-04 | Moira | a call in a talk | 3 | none | 2 | right | more words |
+| t1229a-whom50 whom-answers-it-04 | Samantha | without its name | 1 | by bike | 2 | - | another word |
+| t1229a-whom50 whom-two-people-04 | Moira | without its name | 1 | none | 2 | more words | - |
+| t1229a-whom50 whom-two-people-04 | Samantha | without its name | 1 | none | 1 | more words | - |
+| t1229a-whom50 whom-two-people-04 | Moira | without its name | 2 | thanks | 3 | another word | - |
+| t1229a-whom50 whom-on-the-phone-04 | Moira | a word or two | 1 | none | 4 | more words | - |
+| t1229a-whom50 whom-on-the-phone-04 | Moira | without its name | 1 | great | 1 | another word | - |
+| t1229a-whom50 whom-about-a-lamp-04 | Daniel | without its name | 1 | none | 1 | more words | - |
+| t1229a-whom50 whom-goes-on-05 | Samantha | without its name | 1 | 8 | 0 | - | words missing |
+| t1229a-whom50 whom-called-among-others-05 | Samantha | without its name | 2 | none | 2 | more words | - |
+| t1229a-whom50 whom-called-among-others-05 | Daniel | without its name | 2 | none | 2 | more words | - |
+| t1229a-whom50 whom-turns-to-a-person-05 | Samantha | a call in a talk | 1 | sun | 2 | - | another word |
+| t1229a-whom50 whom-turns-to-a-person-05 | Daniel | without its name | 3 | here | 1 | - | another word |
+| t1229a-whom50 whom-two-people-05 | Daniel | without its name | 2 | angry | 4 | another word | - |
+| t1229a-whom50 whom-two-people-05 | Samantha | a word or two | 1 | none | 1 | more words | - |
+| t1229a-whom50 whom-on-the-phone-05 | Samantha | without its name | 2 | hey | 2 | another word | - |
+| t1229a-whom50 whom-two-people-06 | Karen | a word or two | 1 | sure sorry | 0 | - | - |
+| t1229a-whom50 whom-two-people-06 | Daniel | into its own words | 1 | that is better | 0 | - | - |
+| t1229a-whom50 whom-on-the-phone-06 | Daniel | into its own words | 1 | ah | 0 | - | words missing |
+| t1229a-whom50 whom-on-the-phone-06 | Daniel | into its own words | 2 | i will send it | 0 | - | words missing |
+| t1229a-whom50 whom-about-a-lamp-06 | Daniel | without its name | 1 | lamp asleep | 2 | - | another word |
+| t1229a-whom50 whom-answers-it-07 | Moira | a word or two | 2 | autumn | 1 | - | another word |
+| t1229a-whom50 whom-turns-to-a-person-07 | Moira | a word or two | 1 | none | 1 | - | more words |
+| t1229a-whom50 whom-two-people-07 | Moira | without its name | 1 | colours | 1 | - | another word |
+| t1229a-whom50 whom-goes-on-08 | Moira | a call in a talk | 1 | pandas | 2 | another word | another word |
+| t1229a-whom50 whom-answers-it-08 | Samantha | a call in a talk | 1 | sea | 2 | - | another word |
