@@ -372,6 +372,8 @@ def run(out, only, skills):
     for ask in rows("asks.jsonl"):
         # What only makes sense while the skill is on is asked in its own play, where it is.
         question = real["yours"][ask["skill"]]["on"] if ask.get("while") == "on" else real["first"]
+        if os.environ.get("MARK") and os.environ["MARK"] != (ask.get("mark") or ("comes" if ask["due"] else "stays out")):
+            continue
         if wanted("asked", ask["skill"]) and os.environ.get("PAGE"):
             question = {**question, "tools": as_told(question["tools"], ask["skill"], os.environ["PAGE"])}
         if wanted("asked", ask["skill"]) and (answer := lane.ask(with_line(question, ask["said"]), question["tools"])):
