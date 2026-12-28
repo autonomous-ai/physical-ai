@@ -49,7 +49,7 @@ jobs:
           set -o pipefail
           failed=0
           for seed in $(seq ${{ matrix.first }} $((${{ matrix.first }} + 4))); do
-            root="$HOME/.p$seed"
+            root=$(mktemp -d /tmp/qXXXXXX)
             mkdir -m 700 -p "$root"
             echo "Timer seed $seed"
             rc=0
