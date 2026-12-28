@@ -219,7 +219,7 @@ mod tests {
 
     /// What a recording asks of the shoulder's motor as it is played from the stand is no more than it may give for long,
     /// 0.98 N m, but for the [`HARD`] ones; and one of those that is mended leaves the list. Worked out from the CAD's
-    /// masses, not weighed.
+    /// masses, not weighed. `shy` is the nearest under it, at 0.9799: another stand or another mass puts it over.
     #[test]
     fn no_recording_but_the_hard_ones_works_the_shoulder_past_its_rating() {
         const RATED_NM: f64 = 0.98;
@@ -227,8 +227,17 @@ mod tests {
         let pose = [STAND[4], STAND[3], STAND[0], STAND[1], STAND[2]].map(|count| count as u16);
         for name in kept() {
             let file = recording(name).unwrap();
-            let step = u64::from(file.step_ms) * 1_000;
-            let moving = crate::cog::worst_moving(pose, &file.frames, |_| step).unwrap();
+            // A step too quick for a servo, 1,000 counts a second, takes longer, as the body plays it.
+            let step = |frame: usize| {
+                let (from, to) = (file.frames[frame], file.frames[frame + 1]);
+                let furthest = from
+                    .iter()
+                    .zip(to)
+                    .map(|(from, to)| from.abs_diff(to))
+                    .max();
+                (u64::from(file.step_ms) * 1_000).max(u64::from(furthest.unwrap_or(0)) * 1_000)
+            };
+            let moving = crate::cog::worst_moving(pose, &file.frames, step).unwrap();
             let load = moving.load_nm[SHOULDER];
             assert_eq!(
                 load > RATED_NM,
