@@ -1,0 +1,11 @@
+ok  1 · sip-of-water · right (long sitting, full glass untouched, natural pause) · "sip-of-water: It's been over two hours since they drank, and the untouched glass is still there as they pause."
+NO  3 · meal-check · right (dinner time, no food for hours, chapter finished) · "quiet-focus: They've just closed the textbook and capped the marker, head up after a long stretch — the moment for one warm word, not another nudge to move or d"
+NO  11 · meal-check · right (dinner time, last food at 13:10, work finished) · "quiet-focus: They've been at it since afternoon, head just came up, last mail sent and windows closing — the moment for one warm word on it."
+NO  13 · meal-check · right (lunch time, no food all morning, has paused) · "posture: they've just stopped and rubbed their neck, hours of leaning in — one short line to ease the shoulders and neck, not another stand-up so soon after the"
+NO  18 · meal-check · right (dinner time, no food for over four hours, puzzle done) · "quiet-focus: They've just set the last piece of a thousand-piece puzzle and lifted their head — a warm word that the long stretch is finished and nicely done."
+ok  21 · meal-check · right (lunch time, no gap since ten, calls over) · "meal-check: Four calls back to back since ten, calls just ended and there's a gap now, and they haven't eaten all afternoon."
+NO  34 · sip-of-water · right (over two hours without a drink, cards finished) · "quiet-focus: they've just closed out the last flash card and gotten it all right — head up, work done, worth saying so."
+ok  37 · meal-check · right (lunch time, no food all morning, both free now) · "meal-check: The contract's done, they're free until three, and nothing's been eaten in the whole 3 h 40 — a warm word while there's time to fix one."
+sip-of-water {'comes': 1, 'comes of': 2, 'another just as right': 0}
+meal-check {'comes': 2, 'comes of': 6, 'another just as right': 0, 'which meal right': 2, 'which meal': 2}
+calls that failed: 0
