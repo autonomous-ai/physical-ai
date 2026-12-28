@@ -1369,7 +1369,7 @@ The line and setter stay out of the list shown to the model.
 - With no line id, there is no evidence of a retry. An agent's own work
   keeps its existing request id prefix.
 - A different duration on the same line can set another timer. The first
-  page still supplies `same_words_set` for matching labels. To change the
+  page still supplies `still_running` for matching labels. To change the
   end of an existing timer, use `change_timer`.
 
 The Schedule service tests in `crates/schedule/tests/it/tools.rs` cover

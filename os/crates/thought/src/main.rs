@@ -1180,6 +1180,11 @@ fn run(args: Args) -> Result<(), String> {
                         fresh.stirred = true;
                         fresh.stirred_id = event.r#ref.clone().or(fresh.stirred_id);
                     }
+                    if event.kind.is_of_a_face()
+                        && let Some(track) = &event.r#ref
+                    {
+                        (fresh.of_faces).push((event_told(&event, no_start), track.clone()));
+                    }
                     if !event.kind.starts_a_step() {
                         fresh.own.push(event_told(&event, no_start));
                     } else {
