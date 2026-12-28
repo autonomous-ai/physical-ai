@@ -12,13 +12,13 @@ def rows(f):
         except Exception: pass
 def played():
     P=[]
-    for f in glob.glob(os.environ.get('CASES',HOME+'/lamp-camera/*')+'/cases.jsonl'):
-        for l in open(f,errors='replace'):
+    for f in glob.glob(os.environ.get('CASES',HOME+'/lamp-camera/*')+'/cases.jsonl*'):
+        for l in (gzip.open if f.endswith('gz') else open)(f,'rt',errors='replace'):
             try: c=json.loads(l)
             except Exception: continue
             for s in c.get('said') or []:
                 if s.get('from') and (re.search(r'lamp',s.get('words') or '',re.I) or not (s.get('words') or '').strip()): P.append((s['from'],s.get('to') or s['from']+4000))
-    for f in glob.glob(os.environ.get('PLAYLOG','')):
+    for f in glob.glob(HOME+'/lamp-camera/hour-0645/play.log'):
         for l in open(f):
             m=re.match(r'(\d\d:\d\d:\d\d) .*Hey Lamp',l)
             if m: t=datetime.datetime.combine(datetime.date(2026,12,28),datetime.time.fromisoformat(m[1])).timestamp()*1000; P.append((t,t+7000))
