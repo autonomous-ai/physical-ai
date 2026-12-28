@@ -18742,6 +18742,63 @@ async fn a_line_into_an_answer_they_hear_is_listened_to() {
     }
 }
 
+/// Somebody talks into an answer that has promised something, and wants something else. What was promised comes first, however soon
+/// the new answer begins: asked for the other way round, the older wish has the last word, and a light asked for red is blue.
+#[tokio::test]
+async fn what_an_answer_had_promised_comes_before_what_they_ask_next() {
+    let (story, newer) = ("h-1.2-3", "h-1.2-4");
+    let mut words = vec!["Once upon a time. "];
+    words.extend(["there "; 6]);
+    let turns = vec![
+        Turn::says(&words)
+            .every(Duration::from_millis(200))
+            .calling(acts::ACT, json!({"name": "nod"})),
+        Turn::says(&["Okay."]).calling(acts::ACT, json!({"name": "shake"})),
+        Turn::says(&[]),
+    ];
+    let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
+    let (stage, room) = (Arc::new(stage), Arc::new(Room::default()));
+    *room.world.lock().unwrap() = Some(json!({"here": {"someone": true}, "people": []}));
+    *room.answering.lock().unwrap() = Some(story.to_owned());
+    let mind = Mind::new(
+        Scripted::new(turns),
+        room.clone(),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let asked = || {
+        let asked = stage.asked.lock().unwrap();
+        let moves = asked
+            .iter()
+            .filter(|(service, ..)| *service == BODY_MOVE.name);
+        let what = moves.map(|(_, _, body)| body["action"]["what"].as_str().unwrap().to_owned());
+        what.collect::<Vec<_>>()
+    };
+    let talked_into = async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let stops = async {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            let ask = moment::say_id(&stage.pieces.lock().unwrap()[0].0.talk, 1);
+            let end = json!({"ask": ask, "who": "voice", "what": "say", "at_us": 1, "took_ms": 1, "outcome": "cut", "why": "user_interrupted", "heard": 12});
+            stage.outcomes.keep(serde_json::from_value(end).unwrap());
+            *room.answering.lock().unwrap() = Some(newer.to_owned());
+            for _ in 0..1_000 {
+                if asked().len() == 2 {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        tokio::select! {
+            _ = mind.hear_aloud(said_ago(newer, "Shake your head.", 0)) => {}
+            () = stops => {}
+        }
+    };
+    let first = mind.hear_aloud(said_ago(story, "Tell me a story, and nod.", 2));
+    tokio::join!(first, talked_into);
+    assert_eq!(asked(), ["nod", "shake"]);
+}
+
 /// "No, don't!" is too short for a voice's number. Whoever may have asked, a deed not done yet can be asked for again, and one
 /// done can't be taken back (core-loop-m2, 27 Dec): it isn't done. One known to be another's takes nothing back.
 #[tokio::test]
