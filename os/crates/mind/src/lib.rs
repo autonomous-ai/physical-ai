@@ -64,6 +64,7 @@ mod skill_yes;
 pub mod status;
 mod stays;
 mod still_on;
+mod taken_back;
 pub mod tasks;
 mod their_turn;
 pub mod time;
@@ -2834,6 +2835,14 @@ impl Mind {
             for (at, (call, result)) in calls.iter().zip(&results).enumerate() {
                 let ask = answer.ask_id(at);
                 answer.telling.result(&ask, &call.name, result);
+            }
+            // A stop came before they were done, and nobody has told them.
+            if answer.out.is_closed() && results.iter().any(|one| one["why"] == rules::why::CUT) {
+                let missed = (calls.iter().zip(asked.iter().zip(&results)).enumerate())
+                    .filter(|(_, (call, (_, came)))| taken_back::is_missed(call, came))
+                    .map(|(at, (_, (asked, _)))| (answer.ask_id(at), asked.clone()));
+                let missed = missed.collect();
+                self.was_it_taken_back(line, self.who_said_it(answer).await, missed);
             }
             // As the model asked them: so the next lines are told of them ([`Mind::deeds`]).
             let lasting = (calls.iter().zip(asked.iter().zip(&results)).enumerate())
