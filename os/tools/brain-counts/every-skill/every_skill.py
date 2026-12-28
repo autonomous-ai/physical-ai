@@ -18,7 +18,7 @@ pass beside it (told apart in the print); where it isn't, anything but this skil
 **yours**: `YOURS`, said right after the skill has come in its own play: off for today in three ways, off in three, on again in two (from the question asked
 when it was off for today), what it does there, and thanks. An answer that called nothing is looked back at as the program does it (`undone.rs`). I wrote
 these ten, so they are the weaker measure.
-With `PAGE=…/SKILL.md` and one skill named, `asked` tells the talk that page's description of it in place of today's, to hold two against each other.
+With `PAGE=…/SKILL.md` and one skill named, `asked` tells the talk that page's description of it (and its `turn: `) in place of today's, to hold two against each other.
 `marks` puts these together with the plays: `runs`, did it come and do what its file promises, before "not today" and again after "you can do that again", and
 `switch`, did it stay away between the two. A play's talk is a stand-in, its accounts are linked to nothing and its camera sees a test picture: whether what
 the skill then says is true and whole is for its own scene and a reader, so `runs` is the lower half of "does it whole". Smoky air is picked by nobody: its own sensor
@@ -55,10 +55,14 @@ TO = {"today": "off_until_tomorrow", "off": "off", "on": "on"}
 
 def as_told(tools, skill, page):
     """The talk's functions with this skill's as another `SKILL.md` has it."""
-    told = re.search(r"(?m)^description: (.*)$", pathlib.Path(page).read_text(encoding="utf-8"))[1]
+    text = pathlib.Path(page).read_text(encoding="utf-8")
+    told, turn = re.search(r"(?m)^description: (.*)$", text)[1], re.search(r"(?m)^turn: (.*)$", text)
     was = [one for one in tools if one["function"]["name"] == OWN_FUNCTION.get(skill)]
     assert len(was) == 1 and told != was[0]["function"]["description"], f"{skill}: no function of its own, or the same words"
-    return [{**one, "function": {**one["function"], "description": told}} if one is was[0] else one for one in tools]
+    its = {**json.loads(json.dumps(was[0]["function"])), "description": told}
+    if turn:
+        its["parameters"]["properties"]["turn"]["description"] = turn[1]
+    return [{**one, "function": its} if one is was[0] else one for one in tools]
 
 
 def rows(name):
@@ -175,9 +179,10 @@ class Lane:
         try:
             with urllib.request.urlopen(request, timeout=60 if thinks or not self.began else 20) as response:
                 found = json.load(response)
-        except urllib.error.HTTPError as error:
-            self.end(f"refused, {error.code}")
         except (TimeoutError, urllib.error.URLError) as error:
+            # A 5xx is a fault over there and no refusal: it broke a run off after 53 of 222 lines (28 Dec).
+            if isinstance(error, urllib.error.HTTPError) and error.code < 500:
+                self.end(f"refused, {error.code}")
             self.used["late"] += 1
             self.late += 1
             print(f"late: {type(error).__name__}", flush=True)
