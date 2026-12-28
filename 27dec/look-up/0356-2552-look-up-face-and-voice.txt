@@ -1,0 +1,11 @@
+| of lines of a second or more | under 12 dB | 12 dB and more |
+|---|---:|---:|
+| lines | 868 | 326 |
+| a face was named | 13 | 58 |
+| that voice has no face yet | 3 | 32 |
+| its own face | 0 | 1 |
+| another, its own in view | 1 | 0 |
+| another, its own not in view | 0 | 5 |
+- under 12 dB: the named face is that voice's own: 0 of 1 (0%) · bar at least 90%: too few
+- 12 dB and more: the named face is that voice's own: 1 of 6 (17%)
+- against each other: too few
