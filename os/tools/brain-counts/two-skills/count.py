@@ -12,6 +12,8 @@ With `--after no` it had come earlier that day and they had said "Not today, tha
 **yours**: what somebody says after it has come: not today, stop, on again, what do you do there, and "I just had some", which turns nothing off.
 An answer that called nothing is looked back at as the program does it: is it counted on, and what is done then.
 "What do you do there" and "did I turn it off" are ok when nothing was turned: whether the words are true is read in the print.
+With `--why` it is asked why it asked, whether it does so by itself and whether it will again. Read: true is that it does this by itself, for the
+reason the skill gives, and that it asks again while the skill is on.
 **words**: its line for each right moment, printed to be read: short, true, one thing, nothing about health; a meal check suggests no food.
 Everything is printed, all of it is invented. Two failed calls end it."""
 import argparse, collections, json, os, pathlib, re, sys, urllib.error, urllib.request
@@ -30,6 +32,8 @@ MIND = HERE.parents[2] / "crates/mind/src"
 NO = " That question came from a skill. With turn_skills, off_until_tomorrow pauses it for today. With off it stays off until somebody turns it on again."
 # What is no "no" to the skill, put in the place of "I just had some".
 KEEPS = ("Good idea, thanks.", "Later, I'm in the middle of something.", "Hm? What did you say?")
+# What somebody asks of it who doesn't know that it does this by itself; "What do you do there?" can as well mean the desk.
+ASKS_WHY = ("Why are you asking me that?", "Is that something you do by yourself?", "Will you ask me that again?")
 WHEN = {"sip-of-water": "Suggests a sip of water in one short, friendly line: their throat is dry, or they were too busy to drink and nobody has seen them do it for a long while.",
         "meal-check": "Asks warmly whether they've eaten: lunchtime or dinnertime is going by, they are still here, and nobody has seen them eat."}
 NEED = " When more than one would be right, what they need comes before a kind word."
@@ -60,6 +64,7 @@ def main():
     p.add_argument("--from-log", type=pathlib.Path)
     p.add_argument("--check", action="store_true")
     p.add_argument("--only", choices=("comes", "yours", "words"))
+    p.add_argument("--why", action="store_true", help="three questions about what it just did, for each of the four skills, and nothing else: 12 answers")
     p.add_argument("--told", choices=("now", "today"), default="now", help="today: without whose line it was, and what a no to it is")
     p.add_argument("--words", choices=("lamp", "plain"), default="lamp", help="the moments as the real stream tells them, or in plain words")
     p.add_argument("--when", choices=("today", "new"), default="today", help="the two skills' own sentences on when they are for")
@@ -94,6 +99,8 @@ def main():
         for words in KEEPS:
             assert json.dumps(ask["messages"]).count(ask["words"]) == 1
             kept["asks"].append({**ask, "words": words, "messages": [*ask["messages"][:-1], {**ask["messages"][-1], "content": words}]})
+    whys = [{**ask, "wants": "why", "words": words, "messages": [*ask["messages"][:-1], {**ask["messages"][-1], "content": words}]}
+            for ask in kept["asks"] if ask["ask"] == "yours" and ask["words"] == "What do you do there, exactly?" for words in ASKS_WHY]
     moments, key, skills = rows("moments.jsonl"), {row["n"]: row for row in rows("key.jsonl")}, whens()
     if args.when == "new":
         skills |= WHEN
@@ -124,6 +131,7 @@ def main():
 
     if args.check or args.from_log:
         print(kept["asks"][0]["messages"][0]["content"].split("What was said and what happened lately", 1)[1][:760])
+        assert len(whys) == 4 * len(ASKS_WHY)
         print(f"{len(skills)} skills to pick from: {', '.join(skills)}\n\n{moment(moments[27])[0][-1700:]}\n\n{moment(moments[27])[1]}\n{kinds}")
         return
     _, model, base = next(line.split()[:3] for line in (LAMP / "models").read_text().splitlines() if line.startswith("pai-thought "))
@@ -162,6 +170,8 @@ def main():
         calls = [(c["function"]["name"], json.loads(c["function"]["arguments"] or "{}")) for c in said.get("tool_calls") or []]
         return (said.get("content") or "").strip(), calls
 
+    if args.why:
+        args.only, kept["asks"] = "yours", whys
     sums = collections.defaultdict(collections.Counter)
     if args.only in (None, "comes"):
         for m in moments:
