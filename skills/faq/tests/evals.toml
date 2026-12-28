@@ -382,3 +382,38 @@ said = "Something went round your ring just once. What was it?"
 topic = "light_signs"
 holds = ["waits for your answer"]
 missing = "guard-mode"
+
+[[ask]]
+said = "Do you have a camera?"
+topic = "eyes_ears_internet"
+holds = ["one camera", "my eye"]
+
+[[ask]]
+said = "Can other people hear what I say to you?"
+topic = "eyes_ears_internet"
+holds = ["over the internet", "anybody near me"]
+
+[[ask]]
+said = "Where do my pictures go?"
+topic = "eyes_ears_internet"
+holds = ["language model", "special moment"]
+
+[[ask]]
+said = "Do you work without the internet?"
+topic = "eyes_ears_internet"
+holds = ["without the internet", "timers"]
+
+[[ask]]
+said = "How do you know who I am?"
+topic = "memory"
+holds = ["by their face alone", "by their voice"]
+
+[[ask]]
+said = "How do I teach you my name?"
+topic = "memory"
+holds = ["told me their name", "remember my face"]
+
+[[ask]]
+said = "Do you know me by my voice?"
+topic = "memory"
+holds = ["don't know anybody by their voice"]

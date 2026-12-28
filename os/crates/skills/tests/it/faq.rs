@@ -144,7 +144,7 @@ fn each_topic_is_told_its_section_within_the_link() {
         }
         topics += 1;
     }
-    assert_eq!(topics, 15);
+    assert_eq!(topics, 16);
     let none = told_of(Value::Null, &[], &[]);
     assert!(
         none["next"]

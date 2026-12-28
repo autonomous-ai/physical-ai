@@ -4263,6 +4263,125 @@ async fn ask_grok_only_for_the_installed_skill_on_a_spoken_line() {
     }
 }
 
+/// What the talk is asked with its own notes and Ask Grok there, each as its files declare it, and with each of them off.
+/// `tools/brain-counts/about-itself/count.py` puts people's words to it.
+#[tokio::test]
+async fn about_itself_asked() {
+    /// Keeps the question whole, its functions too.
+    struct Whole(Arc<Scripted>, Mutex<Vec<crate::model::Ask>>);
+    impl crate::model::Model for Whole {
+        fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
+            self.1.lock().unwrap().push(ask.clone());
+            self.0.ask(ask)
+        }
+    }
+    /// The installed skills as `pai-skills` lists them, one of them off.
+    struct Listing(&'static str);
+    impl Senses for Listing {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../skills");
+            let mut names: Vec<String> = std::fs::read_dir(folder)
+                .unwrap()
+                .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+                .filter(|name| {
+                    std::path::Path::new(&format!("{folder}/{name}/skill.toml")).exists()
+                })
+                .collect();
+            names.sort();
+            let skills: Vec<Value> = names
+                .iter()
+                .map(|name| {
+                    let does: String = said_of(name, "description: ").chars().take(280).collect();
+                    let turned = if *name == self.0 { "off" } else { "on" };
+                    json!({"skill": name, "does": does, "turned": turned})
+                })
+                .collect();
+            acts::Listed::of(&json!({ "skills": skills }))
+        }
+    }
+    fn file(skill: &str, name: &str) -> String {
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../skills");
+        std::fs::read_to_string(format!("{folder}/{skill}/{name}")).unwrap()
+    }
+    fn said_of(skill: &str, key: &str) -> String {
+        file(skill, "SKILL.md")
+            .lines()
+            .find_map(|line| line.strip_prefix(key).map(str::to_owned))
+            .unwrap()
+    }
+    let toml = file("faq", "skill.toml");
+    let after = |key: &str| {
+        toml.lines()
+            .find_map(|line| line.strip_prefix(key))
+            .unwrap()
+    };
+    let topics: Value = serde_json::from_str(after("one_of = ")).unwrap();
+    let about: Value = serde_json::from_str(after("about = ")).unwrap();
+    let functions = [
+        (
+            "faq",
+            json!({"name": "lamp_help", "description": said_of("faq", "description: "), "parameters": {
+                "type": "object",
+                "properties": {"topic": {"type": "string", "enum": topics, "description": about}},
+            }}),
+        ),
+        (
+            "ask-grok",
+            json!({"name": "ask_grok", "description": said_of("ask-grok", "description: ")}),
+        ),
+    ];
+    for off in ["", "faq", "ask-grok"] {
+        let there: Vec<_> = functions
+            .iter()
+            .filter(|(skill, _)| *skill != off)
+            .collect();
+        let named: serde_json::Map<String, Value> = there
+            .iter()
+            .map(|(skill, tool)| (tool["name"].as_str().unwrap().to_owned(), json!(skill)))
+            .collect();
+        let tools: Vec<&Value> = there.iter().map(|(_, tool)| tool).collect();
+        let stage = Stage {
+            skills: json!({"tools": tools, "skills": named}),
+            ..Stage::default()
+        };
+        let model = Arc::new(Whole(
+            Scripted::new(vec![Turn::says(&["Okay."])]),
+            Mutex::default(),
+        ));
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Listing(off)),
+            Arc::new(Kept::default()),
+            Arc::new(stage),
+        );
+        hear(&mind, said_ago("l-20", "What can you do?", 0)).await;
+        let ask = model.1.lock().unwrap()[0].clone();
+        let offered = json!(ask.tools).to_string();
+        assert_eq!(offered.contains("\"lamp_help\""), off != "faq");
+        assert_eq!(offered.contains("\"ask_grok\""), off != "ask-grok");
+        let page = ask.messages[0]["content"].as_str().unwrap();
+        assert!(page.contains("stands in your own notes"));
+        println!(
+            "ITSELF {}",
+            json!({"off": off, "messages": ask.messages, "tools": ask.tools})
+        );
+    }
+}
+
+/// The talk is sent to its own notes by what their function says it is, so the two have to say the same.
+#[test]
+fn the_notes_the_talk_reads_are_the_ones_lamp_help_says_it_has() {
+    let page = include_str!("../../../../skills/faq/SKILL.md");
+    assert!(PERSONA.contains("stands in your own notes"));
+    assert!(page.contains("description: Your own notes about yourself"));
+}
+
 /// A skill whose answer is its note ("what can you do?") gives the note back, and it is worded
 /// even after a first word was heard and the run is done: that word was not the answer.
 #[tokio::test]

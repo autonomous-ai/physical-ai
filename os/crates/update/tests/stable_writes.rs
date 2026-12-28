@@ -515,7 +515,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13006: and what each look of the ring says, how big the lamp is, its power, its Wi-Fi, the name each time.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "c697a6bfc1d8d1fdd2cd67e0c411824c12f70d052cce125f225a4d57b6fa8907",
+            "b16dfad5227b4bc397f895bd2919b3a9381429679f7a3ff7e68135f626b4ecee",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
