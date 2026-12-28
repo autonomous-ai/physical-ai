@@ -32,10 +32,13 @@ STATES = {
     "reports": ("reports/state", lambda b: "on" if b.get("share") else "off"),
 }
 up, down, same = (lambda was, now: now > was), (lambda was, now: now < was), (lambda was, now: now == was)
+# "Faster" from slow is normal, from normal fast.
+PACE = ("slow", "normal", "fast")
+quicker = lambda was, now: PACE.index(now) > PACE.index(was)
 to = lambda value: lambda was, now: now == value
 # What of the lamp each line is about, and how that is to stand afterwards.
 WANT = dict(zip((row["id"] for row in LIST), (
-    ("volume", up), ("volume", down), ("volume", same), ("pace", to("slow")), ("pace", same), ("pace", to("normal")), ("pace", to("fast")), ("pace", to("normal")),
+    ("volume", up), ("volume", down), ("volume", same), ("pace", to("slow")), ("pace", same), ("pace", to("normal")), ("pace", quicker), ("pace", to("normal")),
     ("colour", to("blue")), ("colour", to("warm")), ("level", down), ("level", up), ("looking", to("off")), ("looking", same), ("looking", to("on")),
     ("posture", to("off")), ("posture", same), ("posture", to("on")), ("watch", to("on")), ("watch", same), ("watch", to("off")), ("watch", same), ("reports", same))))
 # An act's own word for what it changed.
@@ -62,6 +65,16 @@ def as_played(heard, asked):
     return heard if len(words(heard) & words(asked)) * 3 >= len(words(asked)) else f"(another line, {len(heard.split())} words)"
 
 
+def asked_for(topic, body):
+    """What was asked for and what came of it, in short: whether the talk called the setting at all, and with what."""
+    if topic == "act/request":
+        action = {name: value for name, value in (body.get("action") or {}).items() if value not in (None, "", {}, [])}
+        return f"asked by {body.get('from')}: {json.dumps(action, ensure_ascii=False)[:200]}"
+    if topic == "robot/outcome":
+        return "came: " + " ".join(str(body[name]) for name in ("what", "outcome", "effect", "why") if body.get(name))
+    return None
+
+
 def cases(folder):
     path = pathlib.Path(folder) / "cases.jsonl"
     with (open(path) if path.exists() else gzip.open(f"{path}.gz", "rt")) as rows:
@@ -79,14 +92,14 @@ def read(folder):
     for row in LIST:
         case = played.get(row["id"])
         if case is None:
-            out.append((row, None, None, [], "", "not played"))
+            out.append((row, None, None, [], "", "not played", []))
             continue
         events = sorted((one for one in case.get("events") or [] if isinstance(one.get("b"), dict)), key=lambda one: one["at"])
         # In writing nothing is played: it begins as the line itself stands on the bus.
         typed = [one["at"] for one in events if one["t"] == "hearing/line" and one["b"].get("opened") == "typed"]
         begun = min(typed or (one["from"] for one in case.get("said") or [] if one.get("from")), default=events[0]["at"] if events else 0)
         about, _ = WANT[row["id"]]
-        else_, heard, said = [], {}, []
+        else_, heard, said, acts = [], {}, [], []
         for one in (one for one in events if one["at"] < begun):
             stands.update(of_event(one["t"], one["b"]))
         before = stands.get(about)
@@ -96,6 +109,8 @@ def read(folder):
             if before is None and about in first and one["t"] != "act/progress":
                 before = first[about]
             body = one["b"]
+            if act := asked_for(one["t"], body):
+                acts.append(act)
             if one["t"] == "act/progress" and body.get("status") == "done":
                 for change in body.get("changes") or []:
                     thing = str(change.get("thing"))
@@ -106,13 +121,13 @@ def read(folder):
                 heard[body.get("line")] = as_played(body["words"], row["say"][0][1])
             if one["t"] == "voice/line" and body.get("text") and body["text"] not in said:
                 said.append(body["text"])
-        out.append((row, before, stands.get(about), else_, " / ".join(heard.values()), " / ".join(said)))
+        out.append((row, before, stands.get(about), else_, " / ".join(heard.values()), " / ".join(said), acts))
     return out
 
 
 def told(folder):
     rows, count = read(folder), {"right": 0, "wrong": 0, "not known": 0, "not played": 0}
-    for row, before, after, else_, heard, said in rows:
+    for row, before, after, else_, heard, said, acts in rows:
         about, want = WANT[row["id"]]
         if said == "not played":
             word = "not played"
@@ -123,6 +138,8 @@ def told(folder):
         count[word] += 1
         print(f"{word.upper() if word == 'wrong' else word:10} {row['id']} {row['kind']:7} {row['say'][0][1]} | {about}: {before} -> {after} | {'ALSO ' + '; '.join(else_) if else_ else 'nothing else'}")
         print(f"           heard: {heard[:160]!r} · it said: {said[:300]!r}")
+        if row["kind"] == "pace" or word == "wrong":
+            print("           " + (" · ".join(acts) or "nothing asked for, or act/request and robot/outcome aren't in the cases"))
     print("\nby how it stands: " + ", ".join(f"{word} {many}" for word, many in count.items()) + f" · of {len(rows)}\n*Whether its words fit is read by a person, from the lines above.*")
     return count
 
@@ -144,6 +161,7 @@ def try_out():
                     events.append({"at": at + ms, "t": topic, "b": body})
             tell(0)
             events.append({"at": at + 1_500, "t": "hearing/line", "b": {"line": f"l-{n}", "final": True, "words": row["say"][0][1]}})
+            events.append({"at": at + 1_900, "t": "act/request", "b": {"from": "talk", "action": {"name": "set_setting", "args": {"n": n}, "text": None}}})
             if n in does and n not in skip:
                 now[does[n][0]] = does[n][1]
             for skill, which in ((16, "off"), (18, "on")):
@@ -175,6 +193,7 @@ def try_out():
             del one["said"]
             next(event for event in one["events"] if event["t"] == "hearing/line")["b"]["opened"] = "typed"
         assert (typed := count(written))["wrong"] == 1 and typed["right"] == 22, typed
+    assert asked_for("act/request", {"from": "talk", "action": {"name": "x", "text": None}}) == 'asked by talk: {"name": "x"}' and asked_for("robot/outcome", {"what": "x", "outcome": "did", "effect": "already"}) == "came: x did already"
     assert as_played("Hey Lamp, a little louder.", LIST[0]["say"][0][1]).startswith("Hey") and as_played("See you at eight.", LIST[0]["say"][0][1]) == "(another line, 4 words)"
     print("ok")
 
