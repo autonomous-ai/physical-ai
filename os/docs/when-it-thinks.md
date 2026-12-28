@@ -2,7 +2,7 @@
 
 As of 28 December 2026, on `first/brain-v3`.
 
-**In short:** the lamp thinks without a break, also in an empty room, and there it thinks the same thing again and again. It could say after each thought when it wants to look again. **My pick: let it do so while nobody is there, and leave everything as it is while somebody is.** What has to be right first is that anything that happens wakes it at once. Today that isn't so.
+**In short:** the lamp thinks without a break, also in an empty room, and there it thinks the same thing again and again. It could say after each thought when it wants to look again. **My pick: let it do so while nobody is there, and leave everything as it is while somebody is.** What has to be right first is that anything that happens wakes it at once. Today that isn't so. **And a second question, at the end:** alone, is it a busy kid or a cat on a windowsill?
 
 ## Today
 
@@ -17,7 +17,16 @@ In an empty room, measured on our lamp in the night of 28 December:
 | what it wrote into its day in one minute | one and the same line, 12 times |
 | what it sends in an hour | some 11 million tokens of words, beside the pictures (Quiet 2's estimate) |
 
-It is like somebody alone at a window who says "nothing" every two seconds. And with the arm on it now shows: in the first 100 seconds this morning it looked around the empty room eleven times (Pipeline; a false touch had stirred it, and whether it settles is being counted).
+It is like somebody alone at a window who says "nothing" every two seconds.
+
+**With the arm on it now shows, and thinking less often won't cure that.** Counted on the lamp's own record, only the thoughts in which nothing was new (Pipeline, 28 December, twenty minutes each):
+
+| | wants to move in | a minute |
+|---|---|---|
+| arm on | **33 of 100** thoughts, mostly a look round the whole room | 9 |
+| arm off | 9 of 100 | 3 |
+
+It doesn't move because something happened, nor because it has just moved: right after a look it is 30 of 100, five to eight thoughts later 42. So it moves because it is asked. *Few minutes, and the two rows were at different hours; nobody has checked whether somebody was in the room.* That is a question of its own, the second one below.
 
 ## What it would choose itself
 
@@ -67,6 +76,15 @@ It takes no number from us: no "every minute when empty". The lamp says how long
 2. **Count,** before any code of the pause: thirty real moments from our recordings, half of them alone. *Bar:* where somebody waits it never applies; alone it chooses half a minute or more in 13 of 15; with a timer or a plan of its own ahead it isn't late in 15 of 15.
 3. **Then the pause,** and one night on our lamp against the night before. *Bar:* all that happened is in its day, nobody who came in was greeted later than today, and fewer than 100 thoughts an hour in an empty room.
 
-## The question
+## The first question
 
 **May it rest its thoughts while it is alone, if anything that happens wakes it at once?** Yes means B. No means A, and then only the twelve lines are mended, so that it doesn't write down what stands there already.
+
+## A second question: what does it do when it is alone?
+
+Today it is told: "Most often it is a look … then find the next thing." It is also told: "While you stay with a thing, or are happy where you are, take no action." Of the two it follows the first. That isn't a fault in what it knows, it is how we wrote it, so the choice is yours:
+
+- **a kid left alone in a room,** who is always busy: as today
+- **a cat on a windowsill,** which mostly lies still and now and then looks up: *my pick.* What it wants to do with people stays as it is; only the lines about its own time change
+
+If it is the cat: new lines for its own time, counted on twenty recorded moments of an empty room and twenty with somebody there. *Bar:* alone it wants to move in at most 1 of 10 thoughts, never in none at all; with people as often as today. **This doesn't wait for the first question.** With B as well it would be asked less often, and move less each time.
