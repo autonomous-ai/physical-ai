@@ -1,0 +1,62 @@
+2026-12-28, 10:00 to 18:20. Messages: act/request 13201, mind/decision 705, voice/saying 550, act/progress 14405, hearing/line 21346, call/verdict 8783, world/state 39672. Lines that couldn't be read: 0.
+
+## 10:00 to 12:04
+
+Of 20 wishes to talk **1 ask for a name or who somebody is.** Heard 0, worded and not heard 0, not even worded 1. Other lines of the lamp's that ask for a name: 0.
+- **Why not heard:** on_a_call 1
+- None was heard, so nothing can be told of answers.
+
+## 12:04 to 13:55
+
+Of 48 wishes to talk **0 ask for a name or who somebody is.** Heard 0, worded and not heard 0, not even worded 0. Other lines of the lamp's that ask for a name: 0.
+- **Why not heard:** none
+- None was heard, so nothing can be told of answers.
+
+## 13:55 to 15:09
+
+Of 76 wishes to talk **8 ask for a name or who somebody is.** Heard 0, worded and not heard 0, not even worded 8. Other lines of the lamp's that ask for a name: 0.
+- **Why not heard:** others_are_talking 7 · their_turn 1
+- None was heard, so nothing can be told of answers.
+
+## 15:09 to 18:20
+
+Of 368 wishes to talk **64 ask for a name or who somebody is.** Heard 5, worded and not heard 3, not even worded 56. Other lines of the lamp's that ask for a name: 0.
+- **Why not heard:** others_are_talking 23 · on_a_call 18 · already_said 12 · their_turn 5 · user_interrupted 1
+
+| heard at | by itself | asks for it aloud | whole | of whom | lines to it | give a name | lines to others | give one | kept |
+|---|---|---|---|---|---:|---:|---:|---:|---|
+| 16:09:19 | yes | yes | yes | one it doesn't know | 1 | 0 | 1 | 0 | – |
+| 16:34:13 | yes | no | yes | one it doesn't know | 0 | 0 | 1 | 0 | – |
+| 16:37:15 | yes | yes | yes | one it doesn't know | 0 | 0 | 1 | 1 | – |
+| 16:39:34 | yes | yes | yes | a face across the room | 0 | 0 | 2 | 0 | – |
+| 16:45:08 | yes | yes | yes | one it doesn't know | 0 | 0 | 0 | 0 | – |
+
+- **Of whom:** one it doesn't know 4 · a face across the room 1. Of somebody asked before, within ten minutes: 0
+- **Answered:** 1 of 5; only lines taken to be for others came: 3; nobody spoke: 1
+- **Gave a name:** 0, and 1 more in a line taken to be for somebody else. Of the 0 the talk called `remember_face` for 0, wrote it down in words alone for 0
+- **How keeping ended:** none
+- **Bars:** to nobody met (0 of 5) · of one it knows met (0 of 5) · again met (0 of 5) · not lost nothing to go by (1 of 1) · kept nothing to go by (0 of 0) · the right face nothing to go by (0 of 0)
+
+## the whole time
+
+Of 512 wishes to talk **73 ask for a name or who somebody is.** Heard 5, worded and not heard 3, not even worded 65. Other lines of the lamp's that ask for a name: 0.
+- **Why not heard:** others_are_talking 30 · on_a_call 19 · already_said 12 · their_turn 6 · user_interrupted 1
+
+| heard at | by itself | asks for it aloud | whole | of whom | lines to it | give a name | lines to others | give one | kept |
+|---|---|---|---|---|---:|---:|---:|---:|---|
+| 16:09:19 | yes | yes | yes | one it doesn't know | 1 | 0 | 1 | 0 | – |
+| 16:34:13 | yes | no | yes | one it doesn't know | 0 | 0 | 1 | 0 | – |
+| 16:37:15 | yes | yes | yes | one it doesn't know | 0 | 0 | 1 | 1 | – |
+| 16:39:34 | yes | yes | yes | a face across the room | 0 | 0 | 2 | 0 | – |
+| 16:45:08 | yes | yes | yes | one it doesn't know | 0 | 0 | 0 | 0 | – |
+
+- **Of whom:** one it doesn't know 4 · a face across the room 1. Of somebody asked before, within ten minutes: 0
+- **Answered:** 1 of 5; only lines taken to be for others came: 3; nobody spoke: 1
+- **Gave a name:** 0, and 1 more in a line taken to be for somebody else. Of the 0 the talk called `remember_face` for 0, wrote it down in words alone for 0
+- **How keeping ended:** none
+- **Bars:** to nobody met (0 of 5) · of one it knows met (0 of 5) · again met (0 of 5) · not lost nothing to go by (1 of 1) · kept nothing to go by (0 of 0) · the right face nothing to go by (0 of 0)
+
+## Does it know a name now?
+
+Near faces under 168 numbers in all. **People it knew at some time: 0**. Of 2699 s with somebody near, somebody was known in 0.
+`remember_face` in the whole time, asked for or not: none.
