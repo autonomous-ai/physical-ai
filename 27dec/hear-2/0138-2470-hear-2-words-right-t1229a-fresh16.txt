@@ -1,0 +1,41 @@
+16 played lines in 1 lists; 0 with no line at all, 2 heard as two or more, 0 where a reader failed
+
+## pai-hear, the words that count: 16 of 16 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 15 | 15 (100) | 100.0 | 13 of 15 | 5 | 0.60 s, nine in ten by 1.64 |
+| a long one | 1 | 1 (100) | 100.0 | 0 of 1 | 0 | 2.87 s, nine in ten by 2.87 |
+| all | 16 | 16 (100) | 100.0 | 13 of 16 | 5 | 0.69 s, nine in ten by 2.87 |
+what is wrong: nothing
+
+## Parakeet, the first words: 15 of 16 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 14 | 9 (64) | 90.9 | 13 of 14 | 6 | 0.29 s, nine in ten by 0.58 |
+| a long one | 1 | 1 (100) | 100.0 | 0 of 1 | 1 | 0.22 s, nine in ten by 0.22 |
+| all | 15 | 10 (66) | 92.2 | 13 of 15 | 7 | 0.27 s, nine in ten by 0.58 |
+the words too many: in the middle, other words, 1: 1 lines
+what is wrong: another word 4, more words 1
+
+## Nova, the better words: 16 of 16 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 15 | 15 (100) | 100.0 | 13 of 15 | 0 | 1.21 s, nine in ten by 1.75 |
+| a long one | 1 | 1 (100) | 100.0 | 0 of 1 | 0 | 2.87 s, nine in ten by 2.87 |
+| all | 16 | 16 (100) | 100.0 | 13 of 16 | 0 | 1.24 s, nine in ten by 2.87 |
+what is wrong: nothing
+
+of 16 calls by name: judged a stop or a wait 0, answered aloud 16, that answer broken off 0
+
+both had it, 15: right both 10, Parakeet alone 0, Nova alone 5
+
+| | lines | every word right in the end |
+|---|---:|---:|
+| voice Daniel | 5 | 5 |
+| voice Karen | 4 | 4 |
+| voice Rishi | 3 | 3 |
+| voice Samantha | 4 | 4 |
+| list t1229a-fresh16 | 16 | 16 |
+
+| wrong in the end | voice | kind | lines | played words lost | others there | first words | better words |
+|---|---|---|---:|---|---:|---|---|
