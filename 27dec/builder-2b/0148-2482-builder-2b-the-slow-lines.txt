@@ -1,0 +1,33 @@
+
+## 01:13:17  b46c502e2f3da1-line-35
+whole; first words 1771 ms, the end 3265 ms after it came; 1 acts; model 1: asked at 599 ms, begun at 926 ms, done at 926 ms; model 2: asked at 952 ms, begun at 1619 ms, done at 1771 ms
+   -1779 ms  whether they have finished, told 980 bytes, functions 0, lines 747; 423 tokens, 128 known from before, 1 in the answer; headers at 174 ms, begun at 413 ms
+   -1316 ms  whether they want not to be heard, told 743 bytes, functions 0, lines 0; 199 tokens, 35 in the answer; headers at 678 ms, begun at 814 ms
+   -1293 ms  the talk, told 34915 bytes, functions 29496, lines 234; 17262 tokens, 3200 known from before, 27 in the answer; headers at 416 ms, begun at 652 ms
+    -627 ms  whether they have finished, told 980 bytes, functions 0, lines 769; 427 tokens, 128 known from before, 1 in the answer; headers at 164 ms, begun at 445 ms
+    -319 ms  whose words they are, told 881 bytes, functions 0, lines 251; 269 tokens, 27 in the answer; headers at 538 ms, begun at 539 ms
+    -295 ms  whether they want not to be heard, told 765 bytes, functions 0, lines 0; 203 tokens, 29 in the answer; headers at 566 ms, begun at 716 ms
+    -198 ms  was given up at 814 ms, without a word yet: the talk, told 34915 bytes, functions 29496, lines 256
+     -90 ms  whether they have finished, told 1147 bytes, functions 0, lines 865; 497 tokens, 256 known from before, 1 in the answer; headers at 161 ms, begun at 420 ms
+     597 ms  whether they want not to be heard, told 752 bytes, functions 0, lines 0; 202 tokens, 43 in the answer; headers at 534 ms, begun at 679 ms
+     926 ms  the talk, told 34903 bytes, functions 29496, lines 243; 17261 tokens, 11392 known from before, 44 in the answer; headers at 433 ms, begun at 945 ms
+    1768 ms  the talk, told 34903 bytes, functions 29496, lines 640; 17345 tokens, 17152 known from before, 18 in the answer; headers at 431 ms, begun at 662 ms
+    2479 ms  told 898 bytes, functions 0, lines 0; 236 tokens, 60 in the answer; headers at 550 ms, begun at 693 ms
+    3261 ms  the talk, told 35118 bytes, functions 29496, lines 1291; 17541 tokens, 16128 known from before, 1 in the answer; headers at 425 ms, begun at 709 ms
+reads for world 2 ms, time 0 ms, memory 57 ms, settings 1 ms, own lines 0 ms, learned 0 ms, names 0 ms
+
+## 01:09:47  b46c502e2f3da1-line-26
+whole; first words 309 ms, the end 3301 ms after it came; 5 acts; model 1: asked at 213 ms, begun at 213 ms, done at 901 ms
+   -2684 ms  whether they have finished, told 980 bytes, functions 0, lines 1352; 578 tokens, 128 known from before, 1 in the answer; headers at 166 ms, begun at 635 ms
+   -2631 ms  was given up at 655 ms, without a word yet: the talk, told 33046 bytes, functions 29496, lines 376
+   -2629 ms  was given up at 657 ms, without a word yet: whether they want not to be heard, told 692 bytes, functions 0, lines 0
+   -2582 ms  who a line is for, told 910 bytes, functions 0, lines 1360; 576 tokens, 384 known from before, 2 in the answer; headers at 163 ms, begun at 351 ms
+   -2126 ms  who a line is for, told 1187 bytes, functions 0, lines 1360; 640 tokens, 256 known from before, 2 in the answer; headers at 174 ms, begun at 398 ms
+   -1923 ms  whether they want not to be heard, told 700 bytes, functions 0, lines 0; 193 tokens, 35 in the answer; headers at 533 ms, begun at 633 ms
+     -90 ms  who a line is for, told 1187 bytes, functions 0, lines 1291; 618 tokens, 256 known from before, 1 in the answer; headers at 175 ms, begun at 477 ms
+     -13 ms  whether it was answered, told 670 bytes, functions 0, lines 1672; 631 tokens, 2 in the answer; headers at 553 ms, begun at 591 ms
+     210 ms  whether they want not to be heard, told 693 bytes, functions 0, lines 0; 188 tokens, 54 in the answer; headers at 551 ms, begun at 750 ms
+     900 ms  the talk, told 32951 bytes, functions 29496, lines 377; 16784 tokens, 11264 known from before, 117 in the answer; headers at 341 ms, begun at 764 ms
+    2611 ms  told 1169 bytes, functions 0, lines 0; 304 tokens, 208 in the answer; headers at 968 ms, begun at 1699 ms
+    3296 ms  the talk, told 33142 bytes, functions 29496, lines 1238; 17028 tokens, 15616 known from before, 1 in the answer; headers at 407 ms, begun at 624 ms
+reads for world 0 ms, time 3 ms, memory 34 ms, settings 2 ms, own lines 1 ms, learned 0 ms, names 0 ms
