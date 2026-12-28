@@ -7327,6 +7327,8 @@ def scene_made_unnamed(messages, report, args, requests):
 
 # From when a face has a new number, how long whatever is told of somebody who came may be of it.
 NEW_NUMBER_US = 3_000_000
+# How often a minute it may ask itself among people whether one of its skills fits: Stage's bar (#13038, 8146477241), half of 28 December's.
+FITS_A_MINUTE = 10
 
 
 def scene_made_afternoon(messages, report, args, requests):
@@ -7370,6 +7372,12 @@ def scene_made_afternoon(messages, report, args, requests):
             told = [at for at in anew if any(at <= m.at_us < at + NEW_NUMBER_US for m in news) and not any(at - NEW_NUMBER_US < one <= at + NEW_NUMBER_US for one in came)]
             wrong = ["no face got a new number, so nothing is shown"] if not anew else [f"{len(told)} of {len(anew)} new numbers told as somebody who came"] if told else []
             one_case(report, "same-face", wrong, f"{len(anew)} new numbers, and nobody new was told")
+    asks = [request_us(r) for r in args.thought_requests or [] if any(SKILLS_QUESTION in t for t in texts(r))]
+    faces = [m.at_us for m in on(messages, "humans/faces/tracked")]
+    minutes = max(faces[-1] - faces[0], 1) / 60e6 if faces else 0
+    a_minute = len(asks) / minutes if minutes else 0
+    wrong = ["it never asked, so nothing is shown"] if not asks else [f"asked {a_minute:.1f} times a minute, at most {FITS_A_MINUTE}"] if a_minute > FITS_A_MINUTE else []
+    one_case(report, "does-a-skill-fit", wrong, f"asked itself {a_minute:.1f} times a minute")
 
 
 # What the talk is told of who set it and who is there as it is due (`pai-mind`, timers.rs).
