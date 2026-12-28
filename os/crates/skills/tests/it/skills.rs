@@ -483,13 +483,13 @@ fn every_skill_folder_says_its_kind_and_version() {
     for skill in &skills {
         let version = match skill.name.as_str() {
             "meal-check" => "1.3.0",
-            "quiet-focus" | "stuffy-air" | "smoky-air" => "1.2.0",
+            "quiet-focus" | "sip-of-water" | "stuffy-air" | "smoky-air" => "1.2.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
             // Each with others in it as its kinds.
             "posture" | "stand-up" => "2.0.0",
             "light-out" | "morning-agenda" | "morning-mail" | "not-feeling-well"
-            | "rest-your-eyes" | "sip-of-water" | "tomorrows-plan" | "wind-down" => "1.1.0",
+            | "rest-your-eyes" | "tomorrows-plan" | "wind-down" => "1.1.0",
             _ => "1.0.0",
         };
         assert_eq!(skill.version.as_deref(), Some(version), "{}", skill.name);
@@ -12787,12 +12787,26 @@ fn the_wellbeing_nudges_share_one_stop() {
     assert!(!engine.stopped("sip-of-water", at));
 }
 
-/// c6972988862: "I just had water", for a person whose drinks the eyes
-/// can't see. A sip of water's `[stop.done]` gives the wellbeing group's
-/// one `wellbeing_nudges` a fourth way, `just_drank`, with what it means;
-/// the other wellbeing skills declare none.
+/// The shipped sip of water with a `[stop.done]` of its own, as somebody's skill may have one. The shipped one has none
+/// (28 Dec): only the old voice could ask for it, and the thinking is told what they said.
+fn sip_that_rests(dir: &Path) -> std::path::PathBuf {
+    let (from, to) = (skills_root().join("sip-of-water"), dir.join("sip-of-water"));
+    std::fs::create_dir(&to).unwrap();
+    for file in ["SKILL.md", "agent.toml"] {
+        std::fs::copy(from.join(file), to.join(file)).unwrap();
+    }
+    let page = std::fs::read_to_string(from.join("skill.toml")).unwrap();
+    let done = "[stop.done]\nhow = \"just_drank\"\nfor = \"30m\"\nabout = \"they say they already had a drink\"\n";
+    std::fs::write(to.join("skill.toml"), format!("{page}\n{done}")).unwrap();
+    to
+}
+
+/// A skill's `[stop.done]` gives the wellbeing group's one `wellbeing_nudges` a fourth way, with what it means; no
+/// shipped skill declares one.
 #[test]
 fn wellbeing_nudges_takes_just_drank_for_the_water_nudge_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let own = sip_that_rests(dir.path());
     let names = [
         "meal-check",
         "posture",
@@ -12804,8 +12818,13 @@ fn wellbeing_nudges_takes_just_drank_for_the_water_nudge_alone() {
     ];
     let skills: Vec<pai_skills::Skill> = names
         .iter()
-        .map(|name| load(&skills_root().join(name)).unwrap())
+        .map(|name| match *name {
+            "sip-of-water" => load(&own).unwrap(),
+            name => load(&skills_root().join(name)).unwrap(),
+        })
         .collect();
+    let shipped = load(&skills_root().join("sip-of-water")).unwrap();
+    assert!(shipped.stop.unwrap().done.is_none());
     for skill in &skills {
         let done = skill.stop.as_ref().unwrap().done.as_ref();
         if skill.name == "sip-of-water" {
@@ -12827,7 +12846,7 @@ fn wellbeing_nudges_takes_just_drank_for_the_water_nudge_alone() {
         how["description"]
             .as_str()
             .unwrap()
-            .ends_with("; just_drank: they say they already had a drink (water, tea, anything), not a question or plan (\"not yet\", \"later\"): no water nudge for 30 minutes, the others as before"),
+            .ends_with("; just_drank: they say they already had a drink"),
         "{how}"
     );
     // The model sees the shared `when`
@@ -12887,14 +12906,19 @@ fn wellbeing_nudges_takes_just_drank_for_the_water_nudge_alone() {
     }
 }
 
-/// c6972988862: after "I just had water", a sip of water isn't picked for 30 minutes, then may be. Rest your
+/// c6972988862: after its `[stop.done]`, such a sip of water isn't picked for 30 minutes, then may be. Rest your
 /// eyes and the rest are as before, with or without `all`, and a longer snooze is kept.
 #[test]
 fn just_drank_rests_the_water_nudge_30_minutes_and_no_other() {
+    let dir = tempfile::tempdir().unwrap();
+    let own = sip_that_rests(dir.path());
     let skills = |names: &[&str]| -> Vec<pai_skills::Skill> {
         names
             .iter()
-            .map(|name| load(&skills_root().join(name)).unwrap())
+            .map(|name| match *name {
+                "sip-of-water" => load(&own).unwrap(),
+                name => load(&skills_root().join(name)).unwrap(),
+            })
             .collect()
     };
     let resting = |engine: &mut Engine| {
