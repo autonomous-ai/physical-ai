@@ -2919,6 +2919,7 @@ def giver_test():
         r = giver_scene().add(at, "act/now", {"head": {"now": {"id": "s0-1", "from": "thought", "kind": "act", "cause": "s0", "what": "nod"}, "waiting": []}}, source="act")
         return r.outcome(16.0, "s0-1", "s0", who="body", what="act.nod")
     expect("all-through-act: a nod under way as the recording began had its turn before it", run(nodding(0.0)), 0, "PASS all-through-act")
+    expect("all-through-act: a nod that began inside the recording had none, also when no turn stands before it", run(nodding(4.25)), 1, "done with no turn: body act.nod 1")
     expect("all-through-act: what `act/now` says after the first turn is no turn of its own", run(nodding(15.5)), 1, "done with no turn: body act.nod 1")
     expect("all-through-act: words with no turn are no act of the body", run(giver_scene(free=("d1-a1",))), 1, "PASS all-through-act")
     r = giver_scene()
