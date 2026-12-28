@@ -1,0 +1,18 @@
+157 whole readings: given up 57, read 96, not read 4 ; second tries 1
+of those read: the middle 1.30 s, nine in ten 1.73 s, the longest 2.17 s
+
+| mean s | readings | connected | sent | answered | read |
+|---|---:|---:|---:|---:|---:|
+| under 1.2 s | 41 | 0.08 | 0.00 | 0.89 | 0.00 |
+| 1.2 s and more | 55 | 0.09 | 0.00 | 1.43 | 0.00 |
+the largest part of the 55 slow ones: {'answered': 55} ; second tries among them 0
+
+| behind | ended | long, s | how | second try | in all, s | connected | sent | answered | read |
+|---|---|---:|---|---|---:|---:|---:|---:|---:|
+| 01:09:43 | 01:09:47 | 2.4 | read | no | 1.49 | 0.20 | 0.00 | 1.29 | 0.00 |
+| 01:31:35 | 01:31:39 | 6.9 | read | no | 2.17 | 0.00 | 0.00 | 2.17 | 0.00 |
+| 01:37:19 | 01:37:23 | 3.7 | read | no | 1.60 | 0.14 | 0.00 | 1.46 | 0.00 |
+| 01:11:58 | 01:12:01 | 2.8 | read | no | 1.24 | 0.00 | 0.00 | 1.24 | 0.00 |
+| 01:53:27 | 01:53:31 | 2.6 | read | no | 1.75 | 0.13 | 0.00 | 1.62 | 0.00 |
+| 01:56:02 | 01:56:06 | 2.6 | read | no | 1.55 | 0.00 | 0.00 | 1.55 | 0.00 |
+| 01:56:02 | 01:56:09 | 2.1 | read | no | 1.03 | 0.00 | 0.00 | 1.03 | 0.00 |
