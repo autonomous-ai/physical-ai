@@ -270,7 +270,7 @@ visits file, deliberately: the eyes' visits follow the opt-in (seen.md). pai-eye
 with their comments. The test applies just those edits to the historical
 units, each found once.
 
-`pai-seen.service` is gone since 24 Dec 2026: what it did runs inside
+`pai-seen.service` is gone since 28 Dec 2026: what it did runs inside
 `pai-eyes` (seen.md, "In the eyes' process"). The installer retires the unit
 and its program, and keeps `/var/lib/pai-seen`.
 

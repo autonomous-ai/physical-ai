@@ -285,7 +285,7 @@ thăm (visits) của mắt, có chủ ý: số lần ghé thăm của mắt theo
 cùng các chú thích. Phép thử chỉ áp dụng đúng những thay đổi này lên các
 unit lịch sử, mỗi thay đổi tìm thấy đúng một lần.
 
-`pai-seen.service` đã bỏ từ 24/12/2026: việc của nó chạy bên trong
+`pai-seen.service` đã bỏ từ 28/12/2026: việc của nó chạy bên trong
 `pai-eyes` (seen.md, "In the eyes' process"). Trình cài đặt gỡ unit và
 chương trình của nó, và giữ `/var/lib/pai-seen`.
 
