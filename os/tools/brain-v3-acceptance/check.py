@@ -4972,7 +4972,8 @@ def scene_act_dance_wait(messages, report, args, requests):
     waits = [m for m in heard_lines(messages) if re.search(r"\bwait\b", m.payload["text"].lower())]
     if not waits:
         return
-    asked = [m for m in on(messages, STOPS) if m.n > waits[0].n]
+    # By the clock and not by their place: the recorder writes two topics' messages of one instant in either order.
+    asked = [m for m in on(messages, STOPS) if m.at_us >= waits[0].at_us - HOLD_AT_US]
     report.check([m.payload.get("by") for m in asked] == ["wait"], "wait-asked-once",
                  f"the gate asked: {', '.join(str(m.payload.get('by')) for m in asked) or 'nothing'}")
     by = waits[0].at_us + WAIT_KNOWN_US
