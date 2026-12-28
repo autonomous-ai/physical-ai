@@ -610,6 +610,8 @@ pub struct Fresh {
     /// [`pai_msgs::WorldEventKind::starts_a_step`]): the lamp's own (how its act went), so a
     /// step's own nod doesn't start the next step, and the many a busy room's talk brings.
     pub own: Vec<String>,
+    /// Those of `events` and `own` that are of a face alone, that it came, went or turned: as told, and the face's track.
+    pub of_faces: Vec<(String, String)>,
     /// Those of `events` and `own` that a line heard says itself (`WorldEventKind::is_of_a_line`):
     /// told as new, and not again among what has happened.
     pub once: Vec<String>,
@@ -1051,6 +1053,12 @@ fn how_the_air_is(air: &pai_msgs::WorldAir, now_us: u64) -> String {
         None => {}
     }
     text
+}
+
+/// The name of the visit of `one` of `world/state`'s people: their track from an older `pai-world`, which names none.
+fn visit_of(one: &Value) -> &str {
+    let visit = one["visit"]["id"].as_str();
+    visit.or(one["track"].as_str()).unwrap_or_default()
 }
 
 /// Whether anybody speaks just now, somebody in the room or the lamp itself. Somebody who has paused in the middle of a line isn't through.
@@ -1880,6 +1888,10 @@ pub struct Stream {
     /// Whether one of them fits, being asked ([`Self::fits`]), with what it was told that the day's
     /// record may not have, the newest forget it knows of, and its rows there.
     fitting: Option<Asking>,
+    /// Who of those in view has come to the lamp ([`Self::sees_who_came`]): the name of their visit, and each id their face has had.
+    came: Vec<String>,
+    /// What a face did that hasn't, when it came in and as it was told: it is told, and is no news to the skill question.
+    across: Vec<(u64, String)>,
     /// The facts it was last asked with, and how many times it was asked.
     fitted: (Asked, u64),
     /// Those facts, and the skills picked while nothing else was so: each has one turn in a moment.
@@ -2114,6 +2126,8 @@ impl Stream {
             skills_run: String::new(),
             asked_skill: std::collections::HashMap::new(),
             fitting: None,
+            came: Vec::new(),
+            across: Vec::new(),
             fitted: (None, 0),
             had: (None, Vec::new()),
             fits_asked_us: None,
@@ -3821,10 +3835,12 @@ impl Stream {
             .is_some_and(|light| light.light.on && light.whose != pai_msgs::LightOwner::Skill);
         let nobody = view.now.unseen.is_some();
         let now_us = if nobody && !burns { 0 } else { minute };
-        let people = view.world["people"].as_array().into_iter().flatten();
-        let people: Vec<_> = people
-            .map(|one| (one["track"].as_str(), one["person"].as_str()))
+        // By their visit, which stays the same as a face is lost and found under another number.
+        let mut people: Vec<_> = (view.world["people"].as_array().into_iter().flatten())
+            .filter(|one| self.has_come(visit_of(one)))
+            .map(|one| (visit_of(one), one["person"].as_str()))
             .collect();
+        people.sort_unstable();
         let desk = view.now.desk.map(|mut desk| {
             desk.posture = None;
             if let Some(work) = desk.seen_more.as_mut().and_then(|more| more.work.as_mut()) {
@@ -3958,7 +3974,10 @@ impl Stream {
         // An act is the lamp's own, whichever part asked for it: a skill's light, a glow while it is spoken to. So is
         // a line, whoever gave it the words.
         let own = |past: &Happening| matches!(past.what, What::Act(_) | What::Said(_));
-        let news = |past: &&Happening| past.is_news() && !own(past) && !self.not_judged_yet(past);
+        let across = |past: &Happening| matches!(&past.what, What::World(what) if self.is_across(past.at_us, what));
+        let news = |past: &&Happening| {
+            past.is_news() && !own(past) && !self.not_judged_yet(past) && !across(past)
+        };
         let each = self.past.iter().filter(news).map(|past| {
             // `pai-call`'s word on a line is news too.
             let (to_lamp, who) = match &past.what {
@@ -3980,7 +3999,40 @@ impl Stream {
     fn waiting_news(&self) -> impl Iterator<Item = &(u64, String)> {
         self.events
             .iter()
-            .filter(|(_, what)| !self.once.contains(what))
+            .filter(|(at_us, what)| !self.once.contains(what) && !self.is_across(*at_us, what))
+    }
+
+    /// Notes who of those in view has come to the lamp: whoever has been near it, or whose face it knows. They have for as long as
+    /// their visit lasts, also from across the room, as `pai-world` has it of somebody who is here (contract 0.539). Whoever only
+    /// passes at the edge of the picture hasn't, and is no reason to think of a skill: a face came or went behind nine in ten of its questions
+    /// in an afternoon in an office, and alone behind four (Echo on #13038, 28 Dec).
+    fn sees_who_came(&mut self, view: &View) {
+        // The stay is over: whoever comes now has to come anew.
+        if view.world["here"]["someone"] == false {
+            self.came.clear();
+        }
+        for one in view.world["people"].as_array().into_iter().flatten() {
+            let visit = visit_of(one);
+            if one["near"] == false && !one["person"].is_string() && !self.has_come(visit) {
+                continue;
+            }
+            let ids = one["ids"].as_array().into_iter().flatten();
+            let names = [visit, one["track"].as_str().unwrap_or_default()];
+            for name in ids.filter_map(Value::as_str).chain(names) {
+                if !name.is_empty() && !self.has_come(name) {
+                    self.came.push(name.to_owned());
+                }
+            }
+        }
+    }
+
+    fn has_come(&self, name: &str) -> bool {
+        self.came.iter().any(|came| came == name)
+    }
+
+    /// Whether what happened at `at_us`, told as `what`, is of a face alone that hasn't come to the lamp.
+    fn is_across(&self, at_us: u64, what: &str) -> bool {
+        (self.across.iter()).any(|(at, told)| *at == at_us && told == what)
     }
 
     /// Whether it is a line of which nobody has said yet whom it was for. The skill question is asked of it once that is
@@ -4368,7 +4420,11 @@ impl Stream {
                 Some("over_somebody_spoke")
             }
             // Told while it waited for a step, it is on the list with the same time.
-            What::World(_) if !asking.events.contains(&past.at_us) => Some("over_it_happened"),
+            What::World(ref what)
+                if !asking.events.contains(&past.at_us) && !self.is_across(past.at_us, what) =>
+            {
+                Some("over_it_happened")
+            }
             _ => None,
         });
         let waits = |(at_us, _): &(u64, String)| !asking.events.contains(at_us);
@@ -4687,6 +4743,7 @@ impl Stream {
         let starts = self.skills.0.iter().flat_map(|skill| &skill.starts);
         self.air_over.seen(starts, &view.world, now_us);
         self.numbers_met(view, now_us);
+        self.sees_who_came(view);
         let mut out = self.step(now_us, view, fresh);
         if view.awake {
             self.fit_passed(view);
@@ -4912,6 +4969,22 @@ impl Stream {
         if changed && fresh.cause_id.is_some() {
             self.cause_id = fresh.cause_id;
         }
+        // Kept for as long as it is told of.
+        let told = |(at_us, told): &(u64, String)| {
+            let waits = self
+                .events
+                .iter()
+                .any(|(at, what)| at == at_us && what == told);
+            let listed = |past: &Happening| {
+                past.at_us == *at_us && matches!(&past.what, What::World(what) if what == told)
+            };
+            waits || self.past.iter().any(listed)
+        };
+        let mut across = std::mem::take(&mut self.across);
+        across.retain(told);
+        let far = (fresh.of_faces.into_iter()).filter(|(_, track)| !self.has_come(track));
+        across.extend(far.map(|(told, _)| (now_us, told)));
+        self.across = across;
         self.events
             .extend(fresh.events.into_iter().map(|event| (now_us, event)));
         self.events

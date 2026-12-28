@@ -5142,6 +5142,104 @@ async fn one_thing_that_happens_asks_once_whether_a_skill_fits() {
     assert!(!told.contains("talking (track"), "{told}");
 }
 
+/// Who passes at the edge of the picture is no reason to think of a skill: they are told of, and neither ask nor end a question. Whoever
+/// has come to the lamp is one, once, also as their face is lost and found under another number or as they step back.
+#[tokio::test]
+async fn a_face_across_the_room_never_asks_whether_a_skill_fits() {
+    const S: u64 = 1_000_000;
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], &[water]);
+    let face = |track: &str, ids: &[&str], visit: &str, near: bool| json!({"track": track, "ids": ids, "near": near, "visit": {"id": visit}});
+    let at = |someone: bool, people: Vec<serde_json::Value>| View {
+        world: json!({"here": {"someone": someone, "since_us": 1}, "people": people}),
+        ..awake()
+    };
+    let did = |kind: &str, track: &str| {
+        let told = format!("{kind} ({track})");
+        Fresh {
+            own: vec![told.clone()],
+            of_faces: vec![(told, track.into())],
+            ..Fresh::default()
+        }
+    };
+    let mut asks = async |at_s: u64, view: View, fresh: Fresh| {
+        picked(&mut stream, at_s * S, &view, fresh).await;
+        // A step takes what happened, and it is on the list.
+        picked(&mut stream, at_s * S + 700_000, &view, Fresh::default()).await;
+        model.asked().len()
+    };
+    assert_eq!(asks(60, at(false, vec![]), Fresh::default()).await, 1);
+    let far = |track: &str| face(track, &[track], &format!("visit-{track}"), false);
+    // Four who pass, one behind the other, each with a number of their own.
+    for (n, track) in ["a", "b", "c", "d"].into_iter().enumerate() {
+        let at_s = 62 + 4 * n as u64;
+        assert_eq!(
+            asks(at_s, at(false, vec![far(track)]), did("face_came", track)).await,
+            1
+        );
+        assert_eq!(
+            asks(at_s + 1, at(false, vec![far(track)]), did("facing", track)).await,
+            1
+        );
+        assert_eq!(
+            asks(at_s + 2, at(false, vec![]), did("face_gone", track)).await,
+            1
+        );
+    }
+    // One of them comes to it.
+    let near = face("e", &["e"], "visit-e", true);
+    assert_eq!(
+        asks(80, at(false, vec![far("e")]), did("face_came", "e")).await,
+        1
+    );
+    assert_eq!(
+        asks(81, at(true, vec![near.clone()]), Fresh::default()).await,
+        2
+    );
+    // Their face has another number, and they step back: the same one, who is here.
+    let again = |near: bool| face("f", &["e", "f"], "visit-e", near);
+    assert_eq!(
+        asks(84, at(true, vec![again(true)]), Fresh::default()).await,
+        2
+    );
+    assert_eq!(
+        asks(86, at(true, vec![again(false)]), Fresh::default()).await,
+        2
+    );
+    // Somebody passes behind them. What they do themselves is news.
+    assert_eq!(
+        asks(
+            88,
+            at(true, vec![again(false), far("g")]),
+            did("face_came", "g")
+        )
+        .await,
+        2
+    );
+    assert_eq!(
+        asks(90, at(true, vec![again(false)]), did("facing", "f")).await,
+        3
+    );
+    // They have gone, and pass by later.
+    assert_eq!(asks(200, at(false, vec![]), Fresh::default()).await, 4);
+    assert_eq!(
+        asks(210, at(false, vec![again(false)]), did("face_came", "f")).await,
+        4
+    );
+    // All of it is told.
+    let line = judged(220 * S, "I'm thirsty.");
+    asks(220, at(false, vec![]), line).await;
+    let told = model.asked().pop().unwrap();
+    for what in [
+        "face_came (a)",
+        "facing (d)",
+        "face_gone (d)",
+        "face_came (g)",
+    ] {
+        assert!(told.contains(what), "{what}: {told}");
+    }
+}
+
 /// Which of the three ended a question stands in the day's record: 3,431 of 6,811 had ended as "moment_over", and nobody could tell what
 /// they had died of (28 Dec).
 #[tokio::test]
