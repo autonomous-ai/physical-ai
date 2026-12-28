@@ -3101,6 +3101,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
                 .collect(),
         };
         let kinds = (skill.was.iter())
+            .filter(|(_, old)| !engine.taken(skill, old))
             .map(|(on, old)| {
                 let alone = format!("{old}{}", pai_msgs::SkillKindListed::ALONE);
                 let its = if *old == skill.name { &alone } else { old };

@@ -203,7 +203,9 @@ a second question.
   before, without the others, is `stand-up-alone` there.
 - **A kind is offered only where its fact is** (`[seen]`): Posture's neck, back, shoulders and forearms by `desk.posture.region`,
   which says the kind's name. Without that reading only leaning in is left, and with that off Posture isn't asked about.
-- **The old folder gives way** where the new skill is on the lamp too, and stays where it isn't: nobody loses what they put on.
+- **The old folder gives way** where the new skill is on the lamp too, and stays where it isn't: nobody loses what they put on. One
+  that somebody made themselves under that name stays too, with its own switch, and the kind leaves the moment to it.
+- **A kind that comes with an update** to a skill that was off, and wasn't on the lamp before, begins off.
 
 A stop said before Posture was its own skill is carried to it once (the
 Reviewer-lead's P2 on #8377): until then "posture" and "slouch" were Sit

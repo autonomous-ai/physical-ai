@@ -2878,6 +2878,33 @@ fn put_in(
     }
 }
 
+/// A kind that comes with an update to a skill somebody had turned off, and wasn't on the lamp before, begins as that skill
+/// stands: off. In the list of what is off alone "off, and the stretch kept" and "off, and there was no stretch" look the same; which it
+/// was shows now, by whether the old skill's folder is there. One that was there keeps its own switch.
+fn new_kinds_stay_off(
+    skills: &Path,
+    target: &Path,
+    state: Option<&Path>,
+    skill: &Skill,
+) -> Result<(), String> {
+    let had = load(target).map(|old| old.was).unwrap_or_default();
+    let new: Vec<&String> = (skill.was.values())
+        .filter(|old| **old != skill.name && !had.values().any(|had| had == *old))
+        .filter(|old| !super::task::lamp_has_skill_named(skills, old.as_str()))
+        .collect();
+    let Some(state) = state.filter(|_| !new.is_empty()) else {
+        return Ok(());
+    };
+    let file = state.join(super::OFF_FILE);
+    let failed = |error: io::Error| format!("not installed: {}: {error}", file.display());
+    let mut off = super::read_names(&file).map_err(failed)?;
+    if off.contains(&skill.name) {
+        off.extend(new.into_iter().cloned());
+        super::keep_names(&file, &off).map_err(failed)?;
+    }
+    Ok(())
+}
+
 /// The skill put together in `folder` loaded, checked against what it
 /// replaces, and moved into `skills`.
 fn moved_in(
@@ -2988,6 +3015,9 @@ fn moved_in(
         if !from_store {
             forget_seen_more(state, name).map_err(|why| format!("not installed: {why}"))?;
         }
+    }
+    if replaced.is_some() {
+        new_kinds_stay_off(skills, &target, state, &skill)?;
     }
     let failed = |error: io::Error| format!("not installed: {}: {error}", target.display());
     match &replaced {

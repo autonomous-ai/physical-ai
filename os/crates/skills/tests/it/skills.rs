@@ -10215,6 +10215,93 @@ fn what_was_on_beside_a_skill_that_was_off_still_comes() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
+/// All of it on again, where one kind was on already: that one was so, the others are changed, and the answer says which.
+#[test]
+fn turning_all_the_kinds_says_which_of_them_it_changed() {
+    use pai_msgs::{Effect, SkillTurn, SkillsTurnRequest};
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    let state = tempfile::tempdir().unwrap();
+    fs::write(
+        state.path().join(pai_skills::OFF_FILE),
+        "stand-up\nstretch-break\n",
+    )
+    .unwrap();
+    let mut engine = Engine::new(vec![load(&shipped.join("stand-up")).unwrap()]);
+    engine.keep_off_in(state.path()).unwrap();
+    let mut turn = |to| {
+        let skills = vec!["stand-up".to_owned()];
+        let told = engine
+            .turn(
+                &SkillsTurnRequest {
+                    skills,
+                    to: Some(to),
+                },
+                1,
+            )
+            .unwrap();
+        let changes = told.changes.into_iter();
+        let changed = changes
+            .filter(|one| one.was != one.now)
+            .map(|one| one.thing);
+        (
+            told.skills["stand-up"],
+            told.effect,
+            changed.collect::<Vec<_>>(),
+        )
+    };
+    let (stand, stretch) = (
+        "stand-up skill (stand up)".to_owned(),
+        "stand-up skill (stretch)".to_owned(),
+    );
+    assert_eq!(
+        turn(SkillTurn::On),
+        (SkillTurn::On, Some(Effect::Partly), vec![stand, stretch])
+    );
+    assert_eq!(
+        turn(SkillTurn::On),
+        (SkillTurn::On, Some(Effect::Already), vec![])
+    );
+    let (stands, effect, changed) = turn(SkillTurn::Off);
+    assert_eq!(
+        (stands, effect, changed.len()),
+        (SkillTurn::Off, Some(Effect::Changed), 3)
+    );
+}
+
+/// Somebody had the lamp make a skill of their own and it happens to be called as one of ours was: it stays, its switch is its own, and
+/// the kind leaves the moment to it.
+#[test]
+fn a_skill_of_somebodys_own_keeps_its_name() {
+    use pai_msgs::{SkillTurn, SkillsTurnRequest};
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    let root = tempfile::tempdir().unwrap();
+    copy(&shipped.join("stand-up"), &root.path().join("stand-up"));
+    let own = root.path().join("stretch-break");
+    copy(&shipped.join("sip-of-water"), &own);
+    let card = fs::read_to_string(own.join("SKILL.md")).unwrap();
+    let card = card.replacen("name: sip-of-water", "name: stretch-break\nmade: here", 1);
+    fs::write(own.join("SKILL.md"), card).unwrap();
+    let (skills, errors) = pai_skills::load_all(root.path());
+    assert!(errors.is_empty(), "{errors:?}");
+    let mut engine = Engine::new(skills);
+    let comes = |engine: &Engine| {
+        let skill = engine
+            .skills()
+            .iter()
+            .find(|skill| skill.name == "stand-up");
+        engine.kinds_on(skill.unwrap(), 1).join(" ")
+    };
+    assert!(engine.run_now("stretch-break", 1).is_ok());
+    assert_eq!(comes(&engine), "stand_up pause");
+    let skills = vec!["stand-up".to_owned()];
+    let off = Some(SkillTurn::Off);
+    engine
+        .turn(&SkillsTurnRequest { skills, to: off }, 1)
+        .unwrap();
+    assert_eq!(engine.turned("stand-up", 1), SkillTurn::Off);
+    assert_eq!(engine.turned("stretch-break", 1), SkillTurn::On);
+}
+
 /// In the app a skill with kinds is one switch: off, each of them is, and with one of them on it is on.
 #[test]
 fn the_app_turns_all_the_kinds_of_a_skill() {

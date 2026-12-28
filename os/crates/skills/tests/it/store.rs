@@ -410,6 +410,42 @@ fn a_skill_that_was_off_brings_no_new_kind_with_an_update() {
         come.is_empty(),
         "off, and after the update these come: {come:?}"
     );
+    // Turned on since, all of it stays so when it is put on again.
+    package::turn(&skills, &state, "stand-up", false, wait).unwrap();
+    package::install(&skills, Some(&state), &skills_root().join("stand-up")).unwrap();
+    assert!(
+        pai_skills::read_names(&state.join(pai_skills::OFF_FILE))
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// Whoever had the stretch beside it keeps the stretch.
+#[test]
+fn a_skill_that_was_off_leaves_what_was_on_beside_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let skills = skills(dir.path());
+    let state = skills.with_extension("state");
+    for name in ["stand-up", "stretch-break"] {
+        let before = dir.path().join("src").join(name);
+        fs::create_dir_all(&before).unwrap();
+        let card = format!(
+            "---\nname: {name}\ndescription: Suggests it.\nwhen: They have sat for long.\n---\n"
+        );
+        fs::write(before.join("SKILL.md"), card).unwrap();
+        fs::write(
+            before.join("skill.toml"),
+            "kind = \"installable\"\nversion = \"1.1.0\"\n[permissions]\nspeak = true\n[[do]]\nsay = \"Suggest it.\"\n",
+        )
+        .unwrap();
+        package::install(&skills, Some(&state), &before).unwrap();
+    }
+    package::turn(&skills, &state, "stand-up", true, Duration::from_secs(5)).unwrap();
+    package::install(&skills, Some(&state), &skills_root().join("stand-up")).unwrap();
+    let mut engine = pai_skills::Engine::new(pai_skills::load_all(&skills).0);
+    engine.keep_off_in(&state).unwrap();
+    let now = engine.skills().iter().find(|one| one.name == "stand-up");
+    assert_eq!(engine.kinds_on(now.unwrap(), 1), ["stretch"]);
 }
 
 #[test]
