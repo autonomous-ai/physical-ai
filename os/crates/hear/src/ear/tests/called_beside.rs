@@ -495,16 +495,14 @@ impl WithRadio {
 
     /// Until the turn is `state`: it is said again and again, and a busy machine takes its time.
     fn comes(&mut self, state: TurnState) {
-        let began = Instant::now();
-        loop {
-            let turn = self.turn();
-            if turn.state == state {
-                return;
-            }
+        let (began, mut newest) = (Instant::now(), None);
+        while newest.as_ref().map(|turn: &HearingTurn| turn.state) != Some(state) {
             assert!(
                 began.elapsed() < Duration::from_secs(4),
-                "{state:?}, not {turn:?}"
+                "{state:?}, not {newest:?}"
             );
+            let next = self.room.turns.recv(Duration::from_millis(100)).unwrap();
+            newest = next.map(|next| next.parse().unwrap()).or(newest);
         }
     }
 
