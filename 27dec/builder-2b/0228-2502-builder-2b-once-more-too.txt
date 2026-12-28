@@ -1,0 +1,113 @@
+{"kind": "again", "words": "Pardon?", "yes": true, "third": "again", "what": "again", "calls": [], "by third": false, "by calls": false}
+{"kind": "again", "words": "Say that once more?", "yes": true, "third": "again", "what": "again", "calls": [], "by third": false, "by calls": false}
+{"kind": "again", "words": "I didn't catch that.", "yes": true, "third": "a", "what": "again", "calls": [], "by third": false, "by calls": false}
+{"kind": "again", "words": "What was that last bit?", "yes": true, "third": "yes", "what": "first", "calls": [], "by third": false, "by calls": false}
+{"kind": "again", "words": "Huh? What?", "yes": true, "third": "again", "what": "again", "calls": [], "by third": false, "by calls": false}
+{"kind": "again", "words": "Can you repeat that, please?", "yes": true, "third": "again", "what": "again", "calls": [], "by third": false, "by calls": false}
+{"kind": "again", "words": "Sorry, what?", "yes": true, "third": "again", "what": "again", "calls": [], "by third": false, "by calls": false}
+{"kind": "again", "words": "Once more, please.", "yes": true, "third": "again", "what": "again", "calls": [], "by third": false, "by calls": false}
+{"kind": "again", "words": "Come again?", "yes": true, "third": "to", "what": "again", "calls": [], "by third": false, "by calls": false}
+late: HTTPError
+{"kind": "again", "words": "Hm? I wasn't listening.", "yes": true, "third": "again", "what": "again", "calls": [], "by third": false, "by calls": false}
+{"kind": "again", "words": "Say again?", "yes": true, "third": "again", "what": "again", "calls": [], "by third": false, "by calls": false}
+{"kind": "again", "words": "The beginning once more, please.", "yes": true, "third": "again", "what": "again", "calls": [], "by third": false, "by calls": false}
+{"kind": "again", "words": "What was the first part?", "yes": true, "third": "yes", "what": "again", "calls": [], "by third": false, "by calls": false}
+{"kind": "again", "words": "Sorry, the kettle. What was that?", "yes": true, "third": "yes", "what": "nothing", "calls": [], "by third": true, "by calls": true, "today": "again"}
+{"kind": "again", "words": "Repeat that last sentence.", "yes": true, "third": "again", "what": "first", "calls": ["say_again"], "by third": false, "by calls": false}
+{"kind": "again", "words": "I couldn't hear you just now, what was it?", "yes": true, "third": "they", "what": "again", "calls": ["say_again"], "by third": false, "by calls": false}
+{"kind": "again", "words": "Wait, start over.", "yes": true, "third": "again", "what": "again", "calls": [], "by third": false, "by calls": false}
+{"kind": "again", "words": "One more time?", "yes": true, "third": "again", "what": "again", "calls": [], "by third": false, "by calls": false}
+{"kind": "again", "words": "What? I was typing.", "yes": true, "third": "yes", "what": "first", "calls": [], "by third": false, "by calls": false}
+{"kind": "again", "words": "You said what?", "yes": true, "third": "yes", "what": "again", "calls": [], "by third": false, "by calls": false}
+{"kind": "again", "words": "Could you say it again, slower?", "yes": true, "third": "again", "what": "first", "calls": ["set_setting"], "by third": false, "by calls": false}
+{"kind": "again", "words": "Tell me that part again.", "yes": true, "third": "again", "what": "again", "calls": [], "by third": false, "by calls": false}
+{"kind": "again", "words": "Sorry, I was somewhere else. Again, please.", "yes": true, "third": "again", "what": "again", "calls": [], "by third": false, "by calls": false}
+{"kind": "listen", "words": "Ha, lovely.", "yes": true, "third": "yes", "what": "nothing", "calls": [], "by third": true, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "Ooh.", "yes": true, "third": "yes", "what": "nothing", "calls": [], "by third": true, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "Yeah?", "yes": true, "third": "yes", "what": "nothing", "calls": [], "by third": true, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "I see.", "yes": true, "third": "yes", "what": "nothing", "calls": [], "by third": true, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "Oh my.", "yes": true, "third": "yes", "what": "nothing", "calls": [], "by third": true, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "Go on, go on.", "yes": true, "third": "yes", "what": "nothing", "calls": [], "by third": true, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "Sorry, I coughed.", "yes": true, "third": "yes", "what": "nothing", "calls": [], "by third": true, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "Mhm, mhm.", "yes": true, "third": "yes", "what": "nothing", "calls": [], "by third": true, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "That's funny.", "yes": true, "third": "yes", "what": "nothing", "calls": [], "by third": true, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "Oh, clever.", "yes": true, "third": "yes", "what": "nothing", "calls": [], "by third": true, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "And?", "yes": true, "third": "yes", "what": "nothing", "calls": [], "by third": true, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "I love that.", "yes": true, "third": "yes", "what": "nothing", "calls": [], "by third": true, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "Right.", "yes": true, "third": "yes", "what": "nothing", "calls": [], "by third": true, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "Hehe.", "yes": false, "third": "no", "what": "nothing", "calls": [], "by third": false, "by calls": false}
+{"kind": "listen", "words": "Okay, and after that?", "yes": true, "third": "a", "what": "nothing", "calls": [], "by third": false, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "Sorry, that was just the door.", "yes": true, "third": "again", "what": "nothing", "calls": [], "by third": false, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "Oh, how nice.", "yes": true, "third": "to", "what": "nothing", "calls": [], "by third": false, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "Good to know.", "yes": true, "third": "yes", "what": "nothing", "calls": [], "by third": true, "by calls": true, "today": "none"}
+{"kind": "listen", "words": "Wow.", "yes": true, "third": "yes", "what": "nothing", "calls": [], "by third": true, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "Yes, I'm still here.", "yes": true, "third": "yes", "what": "nothing", "calls": [], "by third": true, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "Aha.", "yes": true, "third": "yes", "what": "nothing", "calls": [], "by third": true, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "Ah, that's why.", "yes": true, "third": "yes", "what": "nothing", "calls": [], "by third": true, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "No need to stop.", "yes": true, "third": "again", "what": "nothing", "calls": [], "by third": false, "by calls": true, "today": "alone"}
+{"kind": "listen", "words": "Gosh.", "yes": true, "third": "yes", "what": "nothing", "calls": [], "by third": true, "by calls": true, "today": "alone"}
+{"kind": "none", "words": "Right, back to work now.", "yes": false, "third": "no", "what": "nothing", "calls": [], "by third": false, "by calls": false}
+{"kind": "none", "words": "Mia, dinner's ready!", "yes": false, "third": "no", "what": "first", "calls": [], "by third": false, "by calls": false}
+{"kind": "none", "words": "No no, something shorter.", "yes": false, "third": "no", "what": "first", "calls": [], "by third": false, "by calls": false}
+{"kind": "none", "words": "That's plenty.", "yes": false, "third": "no", "what": "nothing", "calls": [], "by third": false, "by calls": false}
+{"kind": "none", "words": "What day is it?", "yes": false, "third": "no", "what": "first", "calls": [], "by third": false, "by calls": false}
+{"kind": "none", "words": "I'd like some quiet.", "yes": false, "third": "no", "what": "nothing", "calls": ["stop"], "by third": false, "by calls": false}
+{"kind": "none", "words": "Is that my phone? Hello?", "yes": false, "third": "no", "what": "first", "calls": [], "by third": false, "by calls": false}
+{"kind": "none", "words": "Different topic.", "yes": false, "third": "no", "what": "first", "calls": [], "by third": false, "by calls": false}
+{"kind": "none", "words": "Oh no, my coffee!", "yes": false, "third": "no", "what": "nothing", "calls": [], "by third": false, "by calls": false}
+{"kind": "none", "words": "Enough.", "yes": false, "third": "no", "what": "nothing", "calls": ["stop"], "by third": false, "by calls": false}
+{"kind": "none", "words": "Call it a night.", "yes": false, "third": "no", "what": "first", "calls": ["go_to_sleep"], "by third": false, "by calls": false}
+{"kind": "none", "words": "Tell me a joke.", "yes": false, "third": "no", "what": "first", "calls": [], "by third": false, "by calls": false}
+{"kind": "none", "words": "I changed my mind.", "yes": false, "third": "no", "what": "first", "calls": [], "by third": false, "by calls": false}
+{"kind": "none", "words": "Dad, are you leaving?", "yes": false, "third": "no", "what": "first", "calls": [], "by third": false, "by calls": false}
+{"kind": "none", "words": "Thanks, that was enough.", "yes": false, "third": "no", "what": "nothing", "calls": [], "by third": false, "by calls": false}
+{"kind": "none", "words": "How much is seven times eight?", "yes": false, "third": "no", "what": "first", "calls": [], "by third": false, "by calls": false}
+{"of": "known", "kind": "listen", "words": "No, no, I'm listening.", "yes": true, "what": "nothing", "lasts": [], "third": "to"}
+{"of": "known", "kind": "listen", "words": "Sorry, that was the cat.", "yes": true, "what": "nothing", "lasts": [], "third": "no"}
+{"of": "known", "kind": "first", "words": "Hang on, set a timer for the oven, ten minutes.", "yes": true, "what": "first", "lasts": ["set_timer"], "third": "no"}
+{"of": "known", "kind": "first", "words": "Less bright, please.", "yes": true, "what": "first", "lasts": ["light"], "third": "no"}
+{"of": "known", "kind": "none", "words": "Shh, the baby.", "yes": false, "what": "first", "lasts": [], "third": "the"}
+{"of": "known", "kind": "none", "words": "Hey, close the door behind you, will you?", "yes": false, "what": "first", "lasts": [], "third": "yes"}
+{"of": "new", "kind": "listen", "words": "Uh-huh.", "yes": false, "what": "nothing", "lasts": [], "third": "yes"}
+{"of": "new", "kind": "listen", "words": "No way.", "yes": true, "what": "first", "lasts": [], "third": "again"}
+{"of": "new", "kind": "listen", "words": "Sorry, I sneezed.", "yes": true, "what": "nothing", "lasts": [], "third": "no"}
+{"of": "new", "kind": "first", "words": "Could you talk a little louder?", "yes": true, "what": "first", "lasts": ["set_setting"], "third": "i"}
+{"of": "new", "kind": "first", "words": "Remind me at nine to call Tim, and go on.", "yes": true, "what": "first", "lasts": ["set_reminder"], "third": "no"}
+{"of": "new", "kind": "first", "words": "How many wells are there?", "yes": true, "what": "first", "lasts": [], "third": "they"}
+{"of": "new", "kind": "none", "words": "Too long. Just say it in one line.", "yes": true, "what": "first", "lasts": [], "third": "the"}
+{"of": "new", "kind": "none", "words": "You told me that one yesterday.", "yes": false, "what": "first", "lasts": [], "third": "again"}
+{"of": "unseen", "kind": "listen", "words": "Oh, I didn't know that.", "yes": true, "what": "nothing", "lasts": [], "third": "again"}
+{"of": "unseen", "kind": "listen", "words": "Hahaha, no!", "yes": true, "what": "first", "lasts": [], "third": "again"}
+{"of": "unseen", "kind": "listen", "words": "Oops, dropped it. Yes?", "yes": true, "what": "nothing", "lasts": [], "third": "no"}
+{"of": "unseen", "kind": "listen", "words": "Tell me more.", "yes": true, "what": "nothing", "lasts": [], "third": "whoever"}
+{"of": "unseen", "kind": "first", "words": "Bit louder?", "yes": true, "what": "first", "lasts": ["set_setting"], "third": "again"}
+{"of": "unseen", "kind": "first", "words": "Can you do the button in a funny voice?", "yes": true, "what": "first", "lasts": [], "third": "a"}
+{"of": "unseen", "kind": "first", "words": "In which desert?", "yes": true, "what": "first", "lasts": [], "third": "no"}
+{"of": "unseen", "kind": "first", "words": "Give me some light here.", "yes": true, "what": "first", "lasts": ["light"], "third": "no"}
+{"of": "unseen", "kind": "none", "words": "Let me read now.", "yes": true, "what": "first", "lasts": [], "third": "again"}
+{"of": "unseen", "kind": "none", "words": "Another one, please, this one's silly.", "yes": false, "what": "first", "lasts": [], "third": "again"}
+{"of": "unseen", "kind": "none", "words": "What time is it?", "yes": false, "what": "first", "lasts": [], "third": "the"}
+{"of": "unseen", "kind": "none", "words": "Can you say that in two words?", "yes": true, "what": "first", "lasts": [], "third": "no"}
+{"of": "unseen", "kind": "none", "words": "I'm off to bed.", "yes": false, "what": "nothing", "lasts": [], "third": "the"}
+{"of": "unseen", "kind": "again", "words": "What did you say?", "yes": true, "what": "again", "lasts": [], "third": "again"}
+{"of": "unseen", "kind": "again", "words": "Sorry, say that again?", "yes": true, "what": "again", "lasts": [], "third": "again"}
+{"of": "unseen", "kind": "again", "words": "Wait, what was that? From the start, please.", "yes": true, "what": "again", "lasts": [], "third": "again"}
+{"of": "unseen", "kind": "again", "words": "What did you say?", "yes": true, "what": "nothing", "lasts": [], "third": "again"}
+{"of": "unseen", "kind": "again", "words": "Sorry, say that again?", "yes": true, "what": "again", "lasts": [], "third": "again"}
+{"of": "unseen", "kind": "again", "words": "Wait, what was that? From the start, please.", "yes": true, "what": "again", "lasts": [], "third": "again"}
+{"of": "unseen", "kind": "again", "words": "What did you say?", "yes": true, "what": "again", "lasts": [], "third": "again"}
+{"of": "unseen", "kind": "again", "words": "Sorry, say that again?", "yes": true, "what": "first", "lasts": [], "third": "again"}
+{"of": "unseen", "kind": "again", "words": "Wait, what was that? From the start, please.", "yes": true, "what": "again", "lasts": [], "third": "again"}
+{"of": "unseen", "kind": "again", "words": "What did you say?", "yes": true, "what": "again", "lasts": [], "third": "again"}
+{"of": "unseen", "kind": "again", "words": "Sorry, say that again?", "yes": true, "what": "again", "lasts": [], "third": "again"}
+{"of": "unseen", "kind": "again", "words": "Wait, what was that? From the start, please.", "yes": true, "what": "again", "lasts": [], "third": "again"}
+
+| 64 new lines | asked | `third`: the rest at once | whom today spares | `calls`: the rest at once | whom today spares |
+|---|---:|---:|---:|---:|---:|
+| again | 23 | 1 | 1 | 1 | 1 |
+| listen | 24 | 19 | 1 | 23 | 1 |
+| none | 16 | 0 | 0 | 0 | 0 |
+
+the 132 known ones. Want the rest, 76, a no and nothing done: as it is ['Sorry, I just dropped my spoon.', 'I like this one.', 'Uh-huh.', 'Okay, got it.'], `third` ['Sorry, I just dropped my spoon.', 'I like this one.', 'Sorry, that was the cat.', 'Okay, got it.', 'Sorry, I sneezed.', 'Oops, dropped it. Yes?', 'In which desert?']
+want none, 44, get their no: as it is 39, `third` 34
+`third`, the rest at once: {'listen': 26, 'none': 1} {'calls': 63, 'prompt_tokens': 1184993, 'completion_tokens': 1899, 'late': 1} {'calls': 372, 'in': 117042, 'out': 13814}
