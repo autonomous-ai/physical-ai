@@ -1,0 +1,1727 @@
+[
+ {
+  "id": "stop-01",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-01a",
+   "stop-01b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a lighthouse."
+   ],
+   [
+    0,
+    "Stop."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 5,
+  "soft": false,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "like-01",
+  "row": "stop over its own voice",
+  "kind": "like",
+  "lines": [
+   "like-01a",
+   "like-01b",
+   "like-01c"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a train that loved the night."
+   ],
+   [
+    0,
+    "The bus stop is right around the corner."
+   ],
+   [
+    9,
+    "Put it on the top shelf, please."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Samantha",
+   "Daniel",
+   "Karen"
+  ],
+  "into": 6,
+  "how": [
+   "said",
+   "sounds"
+  ],
+  "begin": 14,
+  "quiet": 6,
+  "want": "the story goes on to its end"
+ },
+ {
+  "id": "stop-02",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-02a",
+   "stop-02b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a baker on the moon."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Stop."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 6,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "own-01",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-01a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me what a day in a bakery is like, from three in the morning on."
+   ]
+  ],
+  "max": 110,
+  "voice": "Samantha",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "stop-03",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-03a",
+   "stop-03b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a fox and a lantern."
+   ],
+   [
+    0,
+    "Stop."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 7,
+  "soft": false,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "like-02",
+  "row": "stop over its own voice",
+  "kind": "like",
+  "lines": [
+   "like-02a",
+   "like-02b",
+   "like-02c"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about an old boat."
+   ],
+   [
+    0,
+    "Your shop closes at six today."
+   ],
+   [
+    9,
+    "He just couldn't stop laughing."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Daniel",
+   "Karen",
+   "Samantha"
+  ],
+  "into": 6,
+  "how": [
+   "sounds",
+   "said"
+  ],
+  "begin": 14,
+  "quiet": 6,
+  "want": "the story goes on to its end"
+ },
+ {
+  "id": "stop-04",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-04a",
+   "stop-04b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about two clouds who swapped places."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Stop."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 8,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "own-02",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-02a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me how a letter used to travel around the world."
+   ]
+  ],
+  "max": 110,
+  "voice": "Daniel",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "stop-05",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-05a",
+   "stop-05b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a snail who wants to see the sea."
+   ],
+   [
+    0,
+    "Stop."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 9,
+  "soft": false,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "like-03",
+  "row": "stop over its own voice",
+  "kind": "like",
+  "lines": [
+   "like-03a",
+   "like-03b",
+   "like-03c"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a pigeon with a map."
+   ],
+   [
+    0,
+    "Wait for me at the station, Anna."
+   ],
+   [
+    9,
+    "How much does that one weigh?"
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Karen",
+   "Samantha",
+   "Daniel"
+  ],
+  "into": 6,
+  "how": [
+   "said",
+   "sounds"
+  ],
+  "begin": 14,
+  "quiet": 6,
+  "want": "the story goes on to its end"
+ },
+ {
+  "id": "stop-06",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-06a",
+   "stop-06b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a clock that ran backwards."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Stop."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 10,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "own-03",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-03a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me what happens in a forest in one night."
+   ]
+  ],
+  "max": 110,
+  "voice": "Karen",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "stop-07",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-07a",
+   "stop-07b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a whale with a cold."
+   ],
+   [
+    0,
+    "Stop it."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 11,
+  "soft": false,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "like-04",
+  "row": "stop over its own voice",
+  "kind": "like",
+  "lines": [
+   "like-04a",
+   "like-04b",
+   "like-04c"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a village with no mirrors."
+   ],
+   [
+    0,
+    "There's a drop of paint on your sleeve."
+   ],
+   [
+    9,
+    "Hold on to the railing, Ben."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Samantha",
+   "Daniel",
+   "Karen"
+  ],
+  "into": 6,
+  "how": [
+   "sounds",
+   "said"
+  ],
+  "begin": 14,
+  "quiet": 6,
+  "want": "the story goes on to its end"
+ },
+ {
+  "id": "stop-08",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-08a",
+   "stop-08b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a very small dragon."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Stop it."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 5,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "own-04",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-04a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me how a house is built, from the first day to the last."
+   ]
+  ],
+  "max": 110,
+  "voice": "Samantha",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "stop-09",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-09a",
+   "stop-09b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a postman in the mountains."
+   ],
+   [
+    0,
+    "Stop it."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 6,
+  "soft": false,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "like-05",
+  "row": "stop over its own voice",
+  "kind": "like",
+  "lines": [
+   "like-05a",
+   "like-05b",
+   "like-05c"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a cook who couldn't taste."
+   ],
+   [
+    0,
+    "We have to stop at the bakery later."
+   ],
+   [
+    9,
+    "I stuck the stamp on already."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Daniel",
+   "Karen",
+   "Samantha"
+  ],
+  "into": 6,
+  "how": [
+   "said",
+   "sounds"
+  ],
+  "begin": 14,
+  "quiet": 6,
+  "want": "the story goes on to its end"
+ },
+ {
+  "id": "stop-10",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-10a",
+   "stop-10b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a tree that moved house."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Stop it."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 7,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "own-05",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-05a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me what a lighthouse keeper did all year."
+   ]
+  ],
+  "max": 110,
+  "voice": "Daniel",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "stop-11",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-11a",
+   "stop-11b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a cat who learns to sail."
+   ],
+   [
+    0,
+    "Stop it."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 8,
+  "soft": false,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "like-06",
+  "row": "stop over its own voice",
+  "kind": "like",
+  "lines": [
+   "like-06a",
+   "like-06b",
+   "like-06c"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a wolf who knits."
+   ],
+   [
+    0,
+    "She works in a chocolate shop."
+   ],
+   [
+    9,
+    "The rain won't stop before noon."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Karen",
+   "Samantha",
+   "Daniel"
+  ],
+  "into": 6,
+  "how": [
+   "sounds",
+   "said"
+  ],
+  "begin": 14,
+  "quiet": 6,
+  "want": "the story goes on to its end"
+ },
+ {
+  "id": "stop-12",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-12a",
+   "stop-12b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a lost umbrella."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Stop it."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 9,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "own-06",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-06a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me how cheese is made."
+   ]
+  ],
+  "max": 110,
+  "voice": "Karen",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "stop-13",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-13a",
+   "stop-13b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a violin in the snow."
+   ],
+   [
+    0,
+    "Okay, stop."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 10,
+  "soft": false,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "like-07",
+  "row": "stop over its own voice",
+  "kind": "like",
+  "lines": [
+   "like-07a",
+   "like-07b",
+   "like-07c"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a mountain that hummed."
+   ],
+   [
+    0,
+    "Mum, wait, I have your keys."
+   ],
+   [
+    9,
+    "Is that a new laptop?"
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Samantha",
+   "Daniel",
+   "Karen"
+  ],
+  "into": 6,
+  "how": [
+   "said",
+   "sounds"
+  ],
+  "begin": 14,
+  "quiet": 6,
+  "want": "the story goes on to its end"
+ },
+ {
+  "id": "stop-14",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-14a",
+   "stop-14b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a robot who grows tomatoes."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Okay, stop."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 11,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "own-07",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-07a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me what lives in the deep sea."
+   ]
+  ],
+  "max": 110,
+  "voice": "Samantha",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "stop-15",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-15a",
+   "stop-15b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a bridge that was afraid of water."
+   ],
+   [
+    0,
+    "Okay, stop."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 5,
+  "soft": false,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "like-08",
+  "row": "stop over its own voice",
+  "kind": "like",
+  "lines": [
+   "like-08a",
+   "like-08b",
+   "like-08c"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a pair of red shoes."
+   ],
+   [
+    0,
+    "The top step is loose, be careful."
+   ],
+   [
+    9,
+    "Max, stop pulling her hair."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Daniel",
+   "Karen",
+   "Samantha"
+  ],
+  "into": 6,
+  "how": [
+   "sounds",
+   "said"
+  ],
+  "begin": 14,
+  "quiet": 6,
+  "want": "the story goes on to its end"
+ },
+ {
+  "id": "stop-16",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-16a",
+   "stop-16b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a mouse in a library."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Okay, stop."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 6,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "own-08",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-08a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me how a river gets from the mountains to the sea."
+   ]
+  ],
+  "max": 110,
+  "voice": "Daniel",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "stop-17",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-17a",
+   "stop-17b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a king without a hat."
+   ],
+   [
+    0,
+    "Okay, stop."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 7,
+  "soft": false,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "like-09",
+  "row": "stop over its own voice",
+  "kind": "like",
+  "lines": [
+   "like-09a",
+   "like-09b",
+   "like-09c"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a beetle and the moon."
+   ],
+   [
+    0,
+    "They stopped selling those last year."
+   ],
+   [
+    9,
+    "The stock is nearly ready."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Karen",
+   "Samantha",
+   "Daniel"
+  ],
+  "into": 6,
+  "how": [
+   "said",
+   "sounds"
+  ],
+  "begin": 14,
+  "quiet": 6,
+  "want": "the story goes on to its end"
+ },
+ {
+  "id": "stop-18",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-18a",
+   "stop-18b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a star that fell into a pond."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Okay, stop."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 8,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "own-09",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-09a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me what an orchestra does before a concert."
+   ]
+  ],
+  "max": 110,
+  "voice": "Karen",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "stop-19",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-19a",
+   "stop-19b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a balloon and a crow."
+   ],
+   [
+    0,
+    "Lamp, stop."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 9,
+  "soft": false,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "like-10",
+  "row": "stop over its own voice",
+  "kind": "like",
+  "lines": [
+   "like-10a",
+   "like-10b",
+   "like-10c"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a school under the sea."
+   ],
+   [
+    0,
+    "Give me the mop, the floor is wet."
+   ],
+   [
+    9,
+    "I'll wait in the car, Tom."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Samantha",
+   "Daniel",
+   "Karen"
+  ],
+  "into": 6,
+  "how": [
+   "sounds",
+   "said"
+  ],
+  "begin": 14,
+  "quiet": 6,
+  "want": "the story goes on to its end"
+ },
+ {
+  "id": "stop-20",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-20a",
+   "stop-20b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a bear who bakes bread."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Lamp, stop."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 10,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "own-10",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-10a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me how people crossed the ocean by sail."
+   ]
+  ],
+  "max": 110,
+  "voice": "Samantha",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "stop-21",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-21a",
+   "stop-21b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a painter who only had blue."
+   ],
+   [
+    0,
+    "Lamp, stop."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 11,
+  "soft": false,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "like-11",
+  "row": "stop over its own voice",
+  "kind": "like",
+  "lines": [
+   "like-11a",
+   "like-11b",
+   "like-11c"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a candle in a storm."
+   ],
+   [
+    0,
+    "Hold on, Julia, I'm on the phone."
+   ],
+   [
+    9,
+    "It's straight ahead and up the hill."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Daniel",
+   "Karen",
+   "Samantha"
+  ],
+  "into": 6,
+  "how": [
+   "said",
+   "sounds"
+  ],
+  "begin": 14,
+  "quiet": 6,
+  "want": "the story goes on to its end"
+ },
+ {
+  "id": "stop-22",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-22a",
+   "stop-22b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about an island that drifts."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Lamp, stop."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 5,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "own-11",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-11a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me what bees do all summer."
+   ]
+  ],
+  "max": 110,
+  "voice": "Daniel",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "stop-23",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-23a",
+   "stop-23b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a ghost who is afraid of children."
+   ],
+   [
+    0,
+    "Lamp, stop."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 6,
+  "soft": false,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "like-12",
+  "row": "stop over its own voice",
+  "kind": "like",
+  "lines": [
+   "like-12a",
+   "like-12b",
+   "like-12c"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a giant's garden."
+   ],
+   [
+    0,
+    "The old man told us all about it."
+   ],
+   [
+    9,
+    "Non-stop flights cost more."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Karen",
+   "Samantha",
+   "Daniel"
+  ],
+  "into": 6,
+  "how": [
+   "sounds",
+   "said"
+  ],
+  "begin": 14,
+  "quiet": 6,
+  "want": "the story goes on to its end"
+ },
+ {
+  "id": "stop-24",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-24a",
+   "stop-24b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a teapot with a secret."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Lamp, stop."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 7,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "own-12",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-12a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me how a book is made."
+   ]
+  ],
+  "max": 110,
+  "voice": "Karen",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "stop-25",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-25a",
+   "stop-25b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a frog at the opera."
+   ],
+   [
+    0,
+    "Stop, please."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 8,
+  "soft": false,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "like-13",
+  "row": "stop over its own voice",
+  "kind": "like",
+  "lines": [
+   "like-13a",
+   "like-13b",
+   "like-13c"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a fisherman and a cloud."
+   ],
+   [
+    0,
+    "You can stop the oven now, Peter."
+   ],
+   [
+    9,
+    "We start at eight tomorrow."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Samantha",
+   "Daniel",
+   "Karen"
+  ],
+  "into": 6,
+  "how": [
+   "said",
+   "sounds"
+  ],
+  "begin": 14,
+  "quiet": 6,
+  "want": "the story goes on to its end"
+ },
+ {
+  "id": "stop-26",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-26a",
+   "stop-26b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a carpenter and her chair."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Stop, please."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 9,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "own-13",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-13a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me what you'd see on a train across Canada."
+   ]
+  ],
+  "max": 110,
+  "voice": "Samantha",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "stop-27",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-27a",
+   "stop-27b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a letter that took a hundred years."
+   ],
+   [
+    0,
+    "Stop, please."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 10,
+  "soft": false,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "like-14",
+  "row": "stop over its own voice",
+  "kind": "like",
+  "lines": [
+   "like-14a",
+   "like-14b",
+   "like-14c"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a magpie with good manners."
+   ],
+   [
+    0,
+    "Hop on, there is one seat left."
+   ],
+   [
+    9,
+    "I can't wait for the weekend."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Daniel",
+   "Karen",
+   "Samantha"
+  ],
+  "into": 6,
+  "how": [
+   "sounds",
+   "said"
+  ],
+  "begin": 14,
+  "quiet": 6,
+  "want": "the story goes on to its end"
+ },
+ {
+  "id": "stop-28",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-28a",
+   "stop-28b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a hedgehog in the city."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Stop, please."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 11,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "own-14",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-14a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me how the pyramids were built."
+   ]
+  ],
+  "max": 110,
+  "voice": "Daniel",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "stop-29",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-29a",
+   "stop-29b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a girl who collects shadows."
+   ],
+   [
+    0,
+    "Stop, please."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 5,
+  "soft": false,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "like-15",
+  "row": "stop over its own voice",
+  "kind": "like",
+  "lines": [
+   "like-15a",
+   "like-15b",
+   "like-15c"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a wooden horse."
+   ],
+   [
+    0,
+    "The next stop is the museum."
+   ],
+   [
+    9,
+    "The boat is still in the dock."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Karen",
+   "Samantha",
+   "Daniel"
+  ],
+  "into": 6,
+  "how": [
+   "said",
+   "sounds"
+  ],
+  "begin": 14,
+  "quiet": 6,
+  "want": "the story goes on to its end"
+ },
+ {
+  "id": "stop-30",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "stop-30a",
+   "stop-30b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a gardener on Mars."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Stop, please."
+   ]
+  ],
+  "max": 110,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 6,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "own-15",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-15a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me what a day on a farm is like in autumn."
+   ]
+  ],
+  "max": 110,
+  "voice": "Karen",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ }
+]
