@@ -137,9 +137,8 @@ fn first_two(words: &[String]) -> (Option<&str>, Option<&str>) {
             .get(at)
             .is_some_and(|word| GREETINGS.contains(&word.as_str()))
     };
-    let named = words
-        .get(2)
-        .is_some_and(|word| NAMES.contains(&word.as_str()));
+    // As it is written, and not nearly: "Hello? Hi Lam, it's me." is how one picks up a telephone.
+    let named = words.get(2).is_some_and(|word| word == "lamp");
     let from = usize::from(greets(0) && greets(1) && named);
     let word = |at: usize| words.get(at).map(String::as_str);
     (word(from), word(from + 1))
@@ -298,6 +297,7 @@ mod tests {
             ("Hello? Hello?", "a greeting and another word"),
             ("Hi. Hey Max, look.", "a greeting and another word"),
             ("Hello. Hey Lap.", "a greeting and another word"),
+            ("Hello? Hi Lam, it's me.", "a greeting and another word"),
             ("Lamp, what time is it?", "the name with no greeting"),
             ("What time is it?", "another word"),
         ] {
