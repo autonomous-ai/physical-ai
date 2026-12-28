@@ -511,6 +511,9 @@ pub struct View {
     pub asked: Vec<String>,
     /// What it is to do once, when something happens ([`crate::once`]).
     pub once: Vec<crate::once::Once>,
+    /// Memory forgot, and hasn't given the day's pages again: what they asked of the lamp isn't known, which
+    /// is not that they asked for nothing. What comes is taken, and nothing begins until it is known.
+    pub pages_out: bool,
     /// Who is in view, and what is remembered of them ([`crate::who`]).
     pub who: Vec<String>,
     /// The accounts that are linked, by name ([`crate::linked`]); none while that isn't known.
@@ -649,6 +652,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         due: Vec::new(),
         asked: Vec::new(),
         once: Vec::new(),
+        pages_out: false,
         choices: Default::default(),
         who: Vec::new(),
         linked: None,
@@ -4837,7 +4841,7 @@ impl Stream {
         self.numbers_met(view, now_us);
         self.sees_who_came(view);
         let mut out = self.step(now_us, view, fresh);
-        if view.awake {
+        if view.awake && !view.pages_out {
             self.fit_passed(view);
             out.extend(self.fit_found(now_us, view));
             self.fits(now_us, view);
@@ -5569,8 +5573,9 @@ impl Stream {
         let stepped = matches!(out.last(), Some(Out::Step(..)));
         // One turned to the lamp as the step ends has what it keeps at once.
         let turned = turned || !kept_before && view.faced;
-        if !view.awake {
-            // Nothing new is begun without facts, or without a model. What came is told with the first step after.
+        if !view.awake || view.pages_out {
+            // Nothing new is begun without facts, without a model, or without what they asked of it. What came is
+            // told with the first step after.
             self.pending |= changed;
             // Turned to it by now, they needn't turn a second time.
             self.turned_first |= turned && self.to_say.is_some();

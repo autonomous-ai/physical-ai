@@ -133,7 +133,10 @@ fn opening(files: &[PathBuf]) -> Result<String, String> {
 /// `opening` with the day's parts memory gives now (piece 13), said in the journal by which
 /// parts it holds, never their words.
 fn opening_with_day(bus: &Bus, opening: &str) -> (String, pai_thought::day::Day) {
-    let day = pai_thought::day::ask(bus, SOURCE, &mut |line| eprintln!("pai-thought: {line}"));
+    let within = pai_thought::day::WAIT;
+    let day = pai_thought::day::ask(bus, SOURCE, within, &mut |line| {
+        eprintln!("pai-thought: {line}");
+    });
     told_day(&day);
     (
         pai_thought::day::with_day(opening, day.told().as_deref()),
@@ -728,9 +731,19 @@ fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
 }
 
 type ReadingPages = (
-    pai_thought::day::PagesMark,
+    Option<pai_thought::day::PagesMark>,
     tokio::task::JoinHandle<pai_thought::day::Day>,
 );
+
+/// Asks memory for the day's pages beside the loop, each for as long as `within`.
+fn read_pages(bus: &Bus, within: Duration) -> tokio::task::JoinHandle<pai_thought::day::Day> {
+    let on = bus.clone();
+    tokio::task::spawn_blocking(move || {
+        pai_thought::day::ask(&on, SOURCE, within, &mut |line| {
+            eprintln!("pai-thought: {line}");
+        })
+    })
+}
 
 /// The periodic mark can be the only evidence of a forget. It applies even
 /// without a picture journal. Drop the handle before collecting any result,
@@ -1008,6 +1021,8 @@ fn run(args: Args) -> Result<(), String> {
     let mut learned = pai_thought::people::Learned::new(&asks);
     let mut ready_for_jobs = false;
     let mut asking: Option<ReadingPages> = None;
+    // A forget took the pages out, and the ask for the new ones is under way.
+    let mut pages_out = false;
     let mut last_forget: Option<String> = None;
     // Already applied private revisions, never their subjects. A burst can
     // overtake its own page count or its notice on the other subscription.
@@ -1409,9 +1424,9 @@ fn run(args: Args) -> Result<(), String> {
                 }
                 lines_heard.forget();
                 while !take(&mut said).is_empty() {}
-                // The old pages go at once, and the background page reader below fills in the new
-                // opening. Memory is still busy forgetting: asked here, it held this loop up to
-                // 1.6 s, and whatever somebody said meanwhile (#13080, 15 of 30 forgets).
+                // The old pages go at once, and the new ones are read beside the loop. Memory is still
+                // busy forgetting: asked here, it held this loop up to 1.6 s, and whatever somebody
+                // said meanwhile (#13080, 15 of 30 forgets). Until they are there nothing begins.
                 let opening = base_opening.clone();
                 let day = pai_thought::day::Day {
                     today: newest_day.today,
@@ -1426,6 +1441,9 @@ fn run(args: Args) -> Result<(), String> {
                 if let Some((_, old)) = asking.take() {
                     old.abort();
                 }
+                let mark = memory_pages.map(pai_thought::day::pages_mark);
+                asking = Some((mark, read_pages(&asks, pai_thought::day::WAIT_FORGETTING)));
+                pages_out = true;
                 let cut = if let Some(change) = scope {
                     let gone = lookups.forget_about(change);
                     stream.forget_about(opening, change, &mut fresh, now, &gone)
@@ -1473,19 +1491,20 @@ fn run(args: Args) -> Result<(), String> {
                 && needs_pages(&pages_had, pages, ready_for_jobs, asked_ends)
             {
                 ready_for_jobs = false;
-                let on = asks.clone();
-                let ask = tokio::task::spawn_blocking(move || {
-                    pai_thought::day::ask(&on, SOURCE, &mut |line| eprintln!("pai-thought: {line}"))
-                });
-                asking = Some((pai_thought::day::pages_mark(pages), ask));
+                let mark = pai_thought::day::pages_mark(pages);
+                asking = Some((Some(mark), read_pages(&asks, pai_thought::day::WAIT)));
             }
             if asking.as_ref().is_some_and(|(_, ask)| ask.is_finished()) {
                 let (mark, finished) = asking.take().expect("an ask was under way");
+                pages_out = false;
                 if let Ok(mut day) = finished.await {
                     day.today = newest_day.today;
                     if day.answered {
-                        ready_for_jobs = true;
-                        pages_had.has(mark);
+                        // Asked before memory said how many pages it has, they are asked for once more then.
+                        if let Some(mark) = mark {
+                            ready_for_jobs = true;
+                            pages_had.has(mark);
+                        }
                         newest_day.clone_from(&day);
                         routines.clone_from(&day.routines);
                     }
@@ -1640,6 +1659,8 @@ fn run(args: Args) -> Result<(), String> {
             }
             let wall = view.wall_ms;
             let asked = newest_day.asked_beside(&view.world);
+            // Let go of without an answer, there is nothing to wait for.
+            view.pages_out = pages_out && asking.is_some();
             view.asked = pai_thought::day::holds(&asked, zone.as_ref(), wall);
             let once = newest_day.once();
             view.once = pai_thought::once::waiting(once, &view.world, zone.as_ref(), wall);
@@ -1893,7 +1914,7 @@ mod tests {
         let read = tokio::spawn(async { pai_thought::day::Day::default() });
         tokio::task::yield_now().await;
         assert!(read.is_finished());
-        asking = Some((("same".into(), 1, 1, 1), read));
+        asking = Some((Some(("same".into(), 1, 1, 1)), read));
         assert!(!room_after_mark(
             &mut last,
             "22",
