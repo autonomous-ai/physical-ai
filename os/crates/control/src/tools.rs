@@ -1216,6 +1216,7 @@ pub(crate) mod tests {
                         voice_only: name == "whisper",
                         says: Vec::new(),
                         reflex: false,
+                        stays: false,
                     })
                     .into(),
             };

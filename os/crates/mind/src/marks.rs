@@ -165,7 +165,7 @@ impl Marked {
         // In a care turn the lamp answers in its own words: a named act is dropped like any
         // unknown direction, never danced.
         (!care)
-            .then(|| (acts.acts.iter()).find(|act| act.name == name))
+            .then(|| (acts.acts.iter()).find(|act| act.name == name && !act.stays))
             .flatten()
             .map(|act| Self::Act(act.name.clone()))
             .or_else(|| light().map(Self::Light))
@@ -303,6 +303,11 @@ impl Marks {
                 continue;
             }
             self.functions.push(name.to_owned());
+            // How tall it stands is called and never marked: written as a mark, "[sit] Okay.", it is such a call.
+            if name == crate::acts::ACT {
+                let stays = self.acts.acts.iter().filter(|act| act.stays);
+                self.functions.extend(stays.map(|act| act.name.clone()));
+            }
             // A setting is sometimes written by its own name, e.g. "[volume louder]".
             // Take those names from the same offer the model saw.
             if name == pai_msgs::SET_SETTING
@@ -636,9 +641,13 @@ second sentence begins with a move or a light that acts out what happens in it, 
 one. {} What somebody follows with their own hands or eyes while you speak, like steps or a text to copy, needs \
 your voice alone, one thing at a time. What you say your body does, its mark does. A light you mark is an idea of your own that \
 goes with your words, and half a minute later it goes back by itself: \"[dim] Shh. Listen to the \
-rain.\" The light somebody asks you for is made by your light function, and it stays when your words are over. The names are \
+rain.\" The light somebody asks you for is made by your light function, and it stays when your words are over{}. The names are \
 never heard. The lights: {}. Your acts, by name, and what each shows:\n{list}\n\n{}",
         story.join(" "),
+        match crate::library::standing(acts) {
+            Some(_) => "; how tall they want you to stand, by your function act, in the same way",
+            None => "",
+        },
         LIGHTS.join(", "),
         moments.join("\n")
     )
@@ -732,9 +741,26 @@ mod tests {
     fn a_light_somebody_asks_for_is_the_functions() {
         let note = note();
         assert!(note.contains(
-            "The light somebody asks you for is made by your light function, and it stays when your words are over."
+            "The light somebody asks you for is made by your light function, and it stays when your words are over"
         ));
         assert!(!note.contains("turn my light down"), "{note}");
+    }
+
+    /// How tall it stands is somebody's, and a mark is nobody's: written as one, it is a call that wasn't made.
+    #[test]
+    fn a_height_is_called_and_never_marked() {
+        let acts = todays();
+        for name in ["sit", "crouch", "stand_tall"] {
+            assert_eq!(Marked::named(name, &acts, false), None, "{name}");
+            assert!(!note().contains(&format!("\n{name}: ")), "{name}");
+            let mut marks = Marks::of(acts.clone(), false);
+            marks.offered(&crate::acts::tools(&acts, &[], &[]));
+            let written = marks.push(&format!("[{name}] Okay."));
+            assert_eq!(written[0], Bit::Call(format!("[{name}]")));
+        }
+        assert!(note().contains("how tall they want you to stand, by your function act"));
+        let none = super::note(&crate::library::of(&[("nod", "Nods.")]));
+        assert!(none.contains("when your words are over. The names"));
     }
 
     #[test]

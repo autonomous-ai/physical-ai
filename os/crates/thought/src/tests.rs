@@ -6984,6 +6984,7 @@ fn the_examples_do_only_acts_there_are() {
             voice_only: false,
             says: Vec::new(),
             reflex: false,
+            stays: false,
         });
         let acts = pai_msgs::ActLibrary {
             acts: acts.collect(),
@@ -7026,6 +7027,7 @@ fn every_act_a_mind_is_taught_by_name_is_one_the_lamp_has() {
                 voice_only: false,
                 says: Vec::new(),
                 reflex: false,
+                stays: false,
             })
             .collect(),
     };

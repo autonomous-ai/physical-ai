@@ -90,6 +90,7 @@ mod tests {
             voice_only: false,
             says: says.iter().map(|&said| said.to_owned()).collect(),
             reflex: false,
+            stays: false,
         };
         let library = ActLibrary {
             acts: vec![

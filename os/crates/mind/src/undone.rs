@@ -102,6 +102,7 @@ pub fn is_shown(ask: &Ask) -> bool {
 /// 3 times of 10; asked once more the model called `see` in 24 of 24, in 12 of 24 that had guessed, and in none of 24
 /// that needed no picture (Qwen, 27 Dec), and it was thrown away here. So was "Let me check. It's three twenty-four in
 /// the morning in New York", with no clock asked: it was half past eight in the evening there (the lamp, 27 Dec).
+/// How tall it stands isn't such an idea: somebody asked for it ([`crate::library::stays`]), and it may.
 pub(crate) fn may_follow(name: &str) -> bool {
     // Its last words again would be said twice.
     ![crate::acts::STOP, crate::acts::ACT, crate::say_again::NAME].contains(&name)
