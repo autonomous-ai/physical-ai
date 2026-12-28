@@ -263,17 +263,7 @@ impl SystemClock {
 }
 impl Clock for SystemClock {
     fn sample(&self) -> io::Result<ClockSample> {
-        #[cfg(target_os = "linux")]
-        let id = rustix::time::ClockId::Boottime;
-        #[cfg(not(target_os = "linux"))]
-        let id = rustix::time::ClockId::Monotonic;
-        let now = rustix::time::clock_gettime(id);
-        let seconds = u64::try_from(now.tv_sec).map_err(|_| invalid("negative boot clock"))?;
-        let nanos = u64::try_from(now.tv_nsec).map_err(|_| invalid("negative boot clock"))?;
-        let monotonic_ms = seconds
-            .checked_mul(1000)
-            .and_then(|s| s.checked_add(nanos / 1_000_000))
-            .ok_or_else(|| invalid("boot clock overflow"))?;
+        let monotonic_ms = pai_msgs::task_boot_ms().ok_or_else(|| invalid("invalid boot clock"))?;
         Ok(ClockSample {
             boot_id: self.boot_id.clone(),
             monotonic_ms,

@@ -982,6 +982,7 @@ pub fn heard_line(
         start_us: at_us.max(1),
         words: Some(words.trim().to_owned()),
         until_us: None,
+        voices: Vec::new(),
         person_sure: None,
         sound: None,
         opened: Some(OpenedBy::Person),
