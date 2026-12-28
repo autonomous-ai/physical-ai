@@ -16556,10 +16556,17 @@ async fn a_bridge_ends_as_what_it_bridged_is_told() {
         ),
         (
             "it says more",
-            "Your tea is ready. I'll look. ",
+            "Ooh. Your tea is ready. I'll look. ",
             vec![tells()],
             false,
             Some("yes"),
+        ),
+        (
+            "one sentence, heard to its end whatever comes",
+            "Your tea is ready and I'll look. ",
+            vec![tells()],
+            true,
+            None,
         ),
         (
             "its own words only look",

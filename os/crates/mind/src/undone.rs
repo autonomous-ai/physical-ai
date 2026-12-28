@@ -22,9 +22,10 @@ use serde_json::{Value, json};
 /// Whether they count on what the answer said, filled with their words and its own.
 const COUNTS_ON: &str = include_str!("counts_on.md");
 
-/// Whether what the lamp says while it looks something up is more than that it looks. "Ooh, Berlin. Let me look. One second." takes 4.5 s,
-/// and what was found, there after 4.0, was heard after 7.1 for it (46 look-ups, the lamp, 29 Dec, #13080). "Your tea is ready. I'll look." is
-/// heard to its end.
+/// Whether what the lamp would say next, while it looks something up, is more than that it looks. "Ooh, Berlin. Let me look. One second."
+/// takes 4.5 s, and what was found, there after 4.0, was heard after 7.1 for it (46 look-ups, the lamp, 29 Dec, #13080). The voice lets it in
+/// behind a whole sentence alone, so what stands behind the first is all that can go unheard: asked about all of it, 5 of 72 lost what
+/// the first had said, which they hear anyway.
 const ONLY_LOOKS: &str = include_str!("only_looks.md");
 
 /// Whether an answer that tells what was looked up ends with it saying that it looks once more, filled the same way. Whoever asked for a
@@ -113,10 +114,28 @@ pub(crate) fn says_it_looks(they: &str, lamp: &str) -> Ask {
     filled(SAYS_IT_LOOKS, they, lamp)
 }
 
-/// The question whether they who said `they` would miss something of `lamp`, said while the lamp looks that up, if the find came before
-/// its end and the rest were left unsaid.
-pub(crate) fn would_miss(they: &str, lamp: &str) -> Ask {
-    filled(ONLY_LOOKS, they, lamp)
+/// The question whether they who said `they` would miss something of `next`, what the lamp would say while it looks that up, if they have
+/// `heard` the sentence before it and the find came at once.
+pub(crate) fn would_miss(they: &str, heard: &str, next: &str) -> Ask {
+    let (before, after) = ONLY_LOOKS.split_once("{heard}").unwrap_or((ONLY_LOOKS, ""));
+    let mut ask = filled(after, "", next);
+    let text = before.replacen("{they}", &quoted(they), 1) + &quoted(heard);
+    let after = ask.messages[0]["content"].as_str().unwrap_or_default();
+    ask.messages[0]["content"] = (text + after).into();
+    ask
+}
+
+/// The first sentence of `words` and what is behind it, as the voice cuts them (`pai_speak::cut`): it ends at the space after its mark.
+pub(crate) fn first_sentence(words: &str) -> (&str, &str) {
+    let mut chars = words.char_indices().peekable();
+    while let Some((_, c)) = chars.next() {
+        if matches!(c, '.' | '!' | '?' | '。' | '！' | '？')
+            && let Some((at, _)) = chars.next_if(|(_, next)| next.is_whitespace())
+        {
+            return (&words[..at], words[at..].trim());
+        }
+    }
+    (words, "")
 }
 
 /// What it is shown behind a yes to that: the words it `said`, that it has looked `times` by then, and that no other look has begun.
@@ -132,11 +151,12 @@ pub(crate) fn looked(times: usize, said: &str) -> [Value; 2] {
     ]
 }
 
+fn quoted(words: &str) -> String {
+    let words = words.trim().replace('"', "'").replace(['\n', '\r'], " ");
+    format!("\"{words}\"")
+}
+
 fn filled(question: &str, they: &str, lamp: &str) -> Ask {
-    let quoted = |words: &str| {
-        let words = words.trim().replace('"', "'").replace(['\n', '\r'], " ");
-        format!("\"{words}\"")
-    };
     // Each place is filled once: words that look like one stay words.
     let (before, after) = question.split_once("{lamp}").unwrap_or((question, ""));
     let text = before.replacen("{they}", &quoted(they), 1) + &quoted(lamp) + after.trim_end();
@@ -316,6 +336,50 @@ mod tests {
         assert!(text.contains("The lamp answered: \"Shall I?\"\n"));
         assert!(text.ends_with("yes or no.") && !text.contains("{they}"));
         assert!(is_counts_on(&ask) && !is_shown(&ask));
+    }
+
+    /// What they have heard is told, and only what is behind it is asked about.
+    #[test]
+    fn whether_they_would_miss_what_it_says_next_is_asked_of_that_alone() {
+        let said = "Ooh, {lamp}! Your tea is ready. I'll look.";
+        let (heard, next) = first_sentence(said);
+        let ask = would_miss("is it {heard} raining?", heard, next);
+        let text = ask.messages[0]["content"].as_str().unwrap();
+        for part in [
+            "They asked: \"is it {heard} raining?\"\n",
+            "from the lamp already: \"Ooh, {lamp}!\"\n",
+            "say next: \"Your tea is ready. I'll look.\"\n",
+        ] {
+            assert!(text.contains(part), "{part}: {text}");
+        }
+        assert!(text.ends_with("Answer with one word: yes or no."));
+        assert!(is_would_miss(&ask) && !is_says_it_looks(&ask) && !is_counts_on(&ask));
+    }
+
+    /// The voice's own cut: what they have heard ends where one of its pieces does, and at no sentence's end before.
+    #[test]
+    fn the_first_sentence_is_the_voices() {
+        for words in [
+            "Ooh, Berlin. Let me look. One second.",
+            "It is 3.5 degrees in Hue. I'll look.",
+            "Checking the train to Hue",
+            "Really?! Hm.",
+            "你好。 今天很暖和。",
+            "One. ",
+        ] {
+            let (heard, next) = first_sentence(words);
+            let mut cut = pai_speak::cut::Cut::default();
+            let mut pieces = cut.words(words);
+            pieces.extend(cut.rest());
+            let mut so_far = String::new();
+            let end = pieces.iter().find_map(|piece| {
+                so_far.push_str(piece);
+                let whole = so_far.trim_end().ends_with(['.', '!', '?', '。']);
+                whole.then(|| so_far.trim_end().to_owned())
+            });
+            assert_eq!(heard, end.as_deref().unwrap_or(words), "{words}");
+            assert_eq!(next, words[heard.len()..].trim());
+        }
     }
 
     #[test]

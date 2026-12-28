@@ -864,16 +864,22 @@ impl Mind {
     }
 
     /// Whether what the lamp has `said` beside the call that looks something up for `line` only says that it looks, asked while the web is:
-    /// nobody waits for this. Without a plain no to whether they'd miss something of it, it may be more.
+    /// nobody waits for this. The first sentence is heard to its end whatever comes, so one alone is no matter to ask about. Without a
+    /// plain no to whether they'd miss something of the others, they may be more.
     pub(crate) fn only_looks(&self, line: &Line, said: &str) -> Option<oneshot::Receiver<()>> {
         let words = self.line_words(&line.line).unwrap_or_default();
         // The words of a care turn go to no other question.
         if line.care || words.trim().is_empty() || said.trim().is_empty() {
             return None;
         }
-        let asked = crate::undone::would_miss(&words, said);
-        let first = self.thinks_first.get().unwrap_or(&self.model).clone();
         let (known, only) = oneshot::channel();
+        let (heard, next) = crate::undone::first_sentence(said.trim());
+        if next.is_empty() {
+            let _ = known.send(());
+            return Some(only);
+        }
+        let asked = crate::undone::would_miss(&words, heard, next);
+        let first = self.thinks_first.get().unwrap_or(&self.model).clone();
         tokio::spawn(async move {
             let word = crate::for_me::one_word(&*first, asked);
             let word = tokio::time::timeout(crate::PROMISED_WITHIN, word).await;
@@ -1852,8 +1858,8 @@ mod tests {
     }
 
     /// "Let me look" is the search's own, and all the answer says: what is found is asked for and given to the voice while
-    /// that still sounds. An answer with words of the model's is heard to its end first, as those may be the answer. After a
-    /// stop nothing comes.
+    /// that still sounds. So it is with one sentence of the model's beside the call, which the voice says to its end before it lets
+    /// anything in. More of them are heard to their end first, as those may be the answer. After a stop nothing comes.
     #[tokio::test]
     async fn what_is_found_goes_to_the_voice_while_it_still_says_that_it_looks() {
         let search = |says: &[&str]| {
@@ -1865,8 +1871,13 @@ mod tests {
             ("its own words alone", vec![search(&[]), find()], true),
             ("found late", vec![search(&[]), find()], true),
             (
-                "words beside the call",
+                "a sentence beside the call",
                 vec![search(&["It often does. "]), find()],
+                true,
+            ),
+            (
+                "words beside the call",
+                vec![search(&["Hm. It often does. "]), find()],
                 false,
             ),
             (
@@ -1884,7 +1895,7 @@ mod tests {
                 web.send(Ok(rain())).unwrap();
             }
             let (_, said) = asked(&mind).await;
-            let begins = ["Let me look.", "It often does."];
+            let begins = ["Let me look.", "It often does.", "Hm. It often does."];
             assert!(
                 begins.iter().any(|one| said.starts_with(one)),
                 "{case}: {said}"
