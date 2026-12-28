@@ -24,6 +24,8 @@ const CANT_WAIT: &str = include_str!("guest-wait.md");
 /// tell how somebody is or what they said. "Can't it wait?" alone took a secret for as urgent as a fire, 22 of
 /// 24 times; the two together were right in 80 of 80 (Bench M2 (b) on #12992, 26 Dec).
 const IN_DANGER: &str = include_str!("need-danger.md");
+/// What the two of [`Mind::is_danger`] are called.
+pub(crate) const A_DANGER: &str = "whether it is a danger";
 const ABOUT_SOMEBODY: &str = include_str!("need-somebody.md");
 
 /// Whom a line was said to, as the question is told it. None of what no person said.
@@ -303,6 +305,28 @@ impl Mind {
         !tokio::time::timeout_at(until.into(), can_wait)
             .await
             .unwrap_or(false)
+    }
+
+    /// Somebody may be hurt, as another question has it, by what was `said` and what the lamp wishes to say. Whether that is such
+    /// a danger that it is said once more to whoever left it open: it can't wait, or the `wish` tells of one by itself. "Is everything
+    /// all right?" is none. That question alone called 5 of 40 small worries one; with these beside it 2 were, and 19 of 20 dangers
+    /// (28 Dec, #13038). Without an answer by `until` it is a danger.
+    pub(crate) async fn is_danger(&self, said: &str, wish: &str, until: Instant) -> bool {
+        let means = format!("The lamp means to say: {}", quoted(wish));
+        let wait = format!("Said:\n{said}\n{means}");
+        let danger = !both(
+            self.is_no_danger(CANT_WAIT, wait, until),
+            self.is_no_danger(IN_DANGER, means, until),
+        )
+        .await;
+        eprintln!("pai-mind: somebody may be hurt, and it is a danger: {danger}");
+        danger
+    }
+
+    async fn is_no_danger(&self, question: &str, asked: String, until: Instant) -> bool {
+        let ask = Ask::line(question.trim_end(), &asked, Vec::new()).of(A_DANGER, A_WORD);
+        let word = Self::guest_word(self.model.ask(ask), until).await;
+        word.as_deref() == Some("no")
     }
 
     /// The other way round: they can't wait. Over what others say goes only what may hurt somebody as well, by the finished

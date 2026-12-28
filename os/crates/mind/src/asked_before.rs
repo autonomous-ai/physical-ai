@@ -29,7 +29,8 @@
 //!   decides, whether anything since is a reason to say them once more: "Welcome back!" is right at nine and at two. It is
 //!   asked too where somebody may be hurt: a "yes" to that, of a bag, let every repeat out (#13006, 27 Dec).
 //! - **Only a known repeat is reported as one.** An unanswered last check keeps the remark quiet for
-//!   lack of an answer. Where somebody may be hurt it is asked as often as the lamp likes.
+//!   lack of an answer. Where somebody may be hurt, and it can't wait or is a danger by itself, it is asked as often as the lamp
+//!   likes.
 use crate::for_me::quoted;
 use crate::model::{A_WORD, Ask, Piece};
 use crate::{Mind, Own, Sayer, ago};
@@ -548,8 +549,16 @@ impl Mind {
             };
             Ok(Some((line, taken, about)))
         };
-        // On a clear yes, let the words through without waiting for the subject.
-        let danger = self.may_be_hurt(&before.lately, wish, until);
+        // On a clear yes, let the words through without waiting for the subject. A small worry is asked about once: about the
+        // stuffy air a lamp asked three times in 28 s, and nobody had answered (28 Dec, #13038).
+        let danger = async {
+            match self.may_be_hurt(&before.lately, wish, until).await {
+                Err(Warning) if !self.is_danger(&before.lately, wish, until).await => {
+                    Ok(Some("no".to_owned()))
+                }
+                hurt => hurt,
+            }
+        };
         let (matched, hurt) = tokio::try_join!(async { Ok(subject.await) }, danger)?;
         // A remark waits where nobody could tell, and a warning goes out. Without a word on "hurt?" it may be one, unless it
         // is known to be said already and left open: the first warning of a thing always goes.

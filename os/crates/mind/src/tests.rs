@@ -25068,6 +25068,73 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
     }
 }
 
+/// It asked about the air, nobody answered, and it wishes to ask again. "Somebody may be hurt" is said of that too, but it can wait
+/// and is no danger: it stays unsaid, as anything they left open. Is one of the two so, or without an answer, it is said again.
+#[tokio::test]
+async fn a_small_worry_they_left_open_is_not_asked_again() {
+    struct ByQuestion([&'static str; 2]);
+    impl model::Model for ByQuestion {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let asked = ask.messages[0]["content"].as_str().unwrap_or_default();
+            let is = |question: &str| asked == question.trim_end();
+            let answer = if is(include_str!("guest-wait.md")) {
+                self.0[0]
+            } else if is(include_str!("need-danger.md")) {
+                self.0[1]
+            } else if is(include_str!("may_be_hurt.md")) || is(include_str!("same_thing.md")) {
+                "yes"
+            } else if is(include_str!("same_again.md")) {
+                "the air: 1"
+            } else {
+                "no"
+            };
+            let (tx, rx) = mpsc::channel(2);
+            for piece in [model::Piece::Text(answer.into()), model::Piece::Done] {
+                let _ = tx.try_send(piece);
+            }
+            rx
+        }
+    }
+    for (can_wait, danger, again) in [
+        ("no", "no", true),
+        ("yes", "no", false),
+        ("no", "yes", false),
+        ("", "no", false),
+        ("no", "", false),
+    ] {
+        let own = Own {
+            ago: Duration::from_secs(12),
+            theirs: false,
+            by: Sayer::default(),
+            text: "Is it the air? It feels stuffy in here.".into(),
+            cut: false,
+            as_is: false,
+            of: vec!["s-1".into()],
+            unheard: String::new(),
+        };
+        let before =
+            crate::asked_before::before(&[own], &[], &Sayer::default(), "", None, Duration::MAX);
+        let mind = Mind::new(
+            Arc::new(ByQuestion([can_wait, danger])),
+            Arc::new(Remembers::default()),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let draft = tokio::sync::oneshot::channel().1;
+        let mut open = (mind.left_open(before.unwrap(), draft, "ask once more, softly", by)).await;
+        let case = format!("can't wait: {can_wait:?}, a danger: {danger:?}");
+        assert_eq!(open.danger, !again, "{case}");
+        let words = "The air feels thick in here. Is that okay?";
+        let are = mind.words_are(&mut open, words, by).await;
+        let expected = match again {
+            true => crate::asked_before::Words::Again,
+            false => crate::asked_before::Words::New,
+        };
+        assert_eq!(are, expected, "{case}");
+    }
+}
+
 /// A change in the room can make the same words timely again even without speech.
 #[tokio::test]
 async fn a_room_event_breaks_an_exact_repeat_only_after_the_remark() {
