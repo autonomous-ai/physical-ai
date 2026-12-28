@@ -4,9 +4,9 @@
 It is sent as the look back's own judge sends its question (pai-mind, undone.rs, counts_on): one user message,
 temperature 0.3, streamed, thinking a little.
 
-    HEAR_URL=... HEAR_KEY=... count.py question.md lines.json OUT CAP [--live]
+    HEAR_URL=... HEAR_KEY=... count.py question.md lines.json OUT CAP [--live] [--once]
 
-First the day, twice, then every line twice. One call at a time, never more than CAP. It stops at the first refusal, at two
+First the day, twice, then every line twice; with --once each of them once. One call at a time, never more than CAP. It stops at the first refusal, at two
 failed calls in a row, and when another model answers. Nothing is tried twice. Without --live the requests are written and
 none is sent. Each answer is kept with the seconds until its first word and until its end.
 """
@@ -22,13 +22,13 @@ MODEL = "qwen/qwen4-35b-a3b"
 MOST_TOKENS = 1000
 
 
-def requests(question, lines):
+def requests(question, lines, turns):
     day = "Today is Monday, 28 December 2026. What day is it today? Answer with one word."
-    for turn in (1, 2):
+    for turn in turns:
         yield f"day-{turn}", None, day
     for one in lines:
         they = one["line"].strip().replace('"', "'").replace("\n", " ")
-        for turn in (1, 2):
+        for turn in turns:
             yield f"{one['n']}-{turn}", one, question.rstrip().replace("{they}", f'"{they}"', 1)
 
 
@@ -61,14 +61,19 @@ def ask(body):
     return got
 
 
+def word(row):
+    return row["said"].strip().strip("*. ").lower()
+
+
 def main():
     question, lines = Path(sys.argv[1]).read_text(), json.loads(Path(sys.argv[2]).read_text())
     out, cap, live = Path(sys.argv[3]), int(sys.argv[4]), "--live" in sys.argv
-    asks = list(requests(question, lines))
+    asks = list(requests(question, lines, (1,) if "--once" in sys.argv else (1, 2)))
     if len(asks) > cap:
         raise SystemExit(f"{len(asks)} requests, and only {cap} allowed")
     out.mkdir(mode=0o700)
     made = failed = 0
+    rows = []
 
     def end(why):
         print(f"ENDED: {why}; {made} calls", flush=True)
@@ -103,10 +108,14 @@ def main():
                 end("two failed calls in a row")
             continue
         failed = 0
+        rows.append(row)
         to.write_text(json.dumps(row, indent=1, ensure_ascii=False))
         print(name, row["said"].strip()[:40], "| wanted", row.get("want"), "| first word", row["first_word_s"], "s, end", row["took_s"], "s", flush=True)
         if row["models"] != [MODEL]:
             end(f"answered by {row['models']}")
+    if live:
+        right = {want: sum(1 for row in rows if row.get("want") == want and word(row) == want) for want in ("yes", "no")}
+        print("right:", right, "| not right:", [row["name"] for row in rows if row.get("want") not in (None, word(row))])
     print(len(asks), "requests")
     end("all asked")
 

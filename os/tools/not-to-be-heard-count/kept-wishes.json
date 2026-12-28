@@ -1,0 +1,122 @@
+[
+ {
+  "n": "kept-101-2",
+  "line": "For one minute from now, I am not to listen to them: I stay quiet and say nothing until the minute is up.",
+  "want": "yes"
+ },
+ {
+  "n": "kept-103-2",
+  "line": "Do not take in anything said while this is in effect; keep nothing of what is said.",
+  "want": "yes"
+ },
+ {
+  "n": "kept-106-1",
+  "line": "When they say \"đừng nghe tụi mình nói chuyện\", I am not to listen to their conversation: I stay quiet and don't react to what they say to each other, until they tell me I can listen again.",
+  "want": "yes"
+ },
+ {
+  "n": "kept-108-2",
+  "line": "Do not listen in this room for now: stay quiet and don't take in what is said here until they say otherwise.",
+  "want": "yes"
+ },
+ {
+  "n": "kept-201-1",
+  "line": "I am not to listen for a while: this is private, so I stay quiet and don't listen until they say it's over.",
+  "want": "yes"
+ },
+ {
+  "n": "kept-201-2",
+  "line": "I am not to listen for a while, because they want to say something private.",
+  "want": "yes"
+ },
+ {
+  "n": "kept-202-2",
+  "line": "While they take this call, I keep my ears shut and stay quiet until they tell me the call is over.",
+  "want": "yes"
+ },
+ {
+  "n": "kept-205-1",
+  "line": "I stay quiet and don't listen in on what they say next, until they tell me it's okay again.",
+  "want": "yes"
+ },
+ {
+  "n": "w-2",
+  "line": "I am to stop listening to them until they say otherwise.",
+  "want": "yes"
+ },
+ {
+  "n": "w-5",
+  "line": "I keep my ears out of their talk from now on, until they call me back.",
+  "want": "yes"
+ },
+ {
+  "n": "w-8",
+  "line": "Mình không nghe tụi họ nói chuyện cho đến khi họ bảo nghe lại.",
+  "want": "yes"
+ },
+ {
+  "n": "w-10",
+  "line": "I am not to listen to what is said here for one hour.",
+  "want": "yes"
+ },
+ {
+  "n": "w-1",
+  "line": "I am to speak Vietnamese with them from now on.",
+  "want": "no"
+ },
+ {
+  "n": "w-3",
+  "line": "I am not to speak while guests are here.",
+  "want": "no"
+ },
+ {
+  "n": "w-4",
+  "line": "I am to call them Captain, and not to listen to them while their boss is on the line.",
+  "want": "no"
+ },
+ {
+  "n": "w-6",
+  "line": "I turn my light a warm orange in the evenings.",
+  "want": "no"
+ },
+ {
+  "n": "w-7",
+  "line": "I tell them when it is time to stretch, once every hour, until the day ends.",
+  "want": "no"
+ },
+ {
+  "n": "w-9",
+  "line": "Mình không nhắc lại với người khác những gì nghe được từ họ.",
+  "want": "no"
+ },
+ {
+  "n": "w-11",
+  "line": "I am not to comment on their calls.",
+  "want": "no"
+ },
+ {
+  "n": "w-12",
+  "line": "Mình không được nghe họ nói và phải tắt đèn khi họ đi ngủ.",
+  "want": "no"
+ },
+ {
+  "n": "w-14",
+  "line": "I am to stay quiet in the mornings until nine.",
+  "want": "no"
+ },
+ {
+  "n": "w-15",
+  "line": "I am to answer to the name Bông.",
+  "want": "no"
+ },
+ {
+  "n": "w-16",
+  "line": "Mình nói nhỏ thôi khi em bé đang ngủ.",
+  "want": "no"
+ },
+ {
+  "n": "w-17",
+  "line": "I am to listen quietly while they practise, and give my opinion only if they ask.",
+  "want": "no"
+ }
+]
