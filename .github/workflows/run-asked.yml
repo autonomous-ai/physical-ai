@@ -1,40 +1,21 @@
-name: lampOS run, the count goes through the program
+name: lampOS read, when the feeling ended
 on:
   push:
     branches: ['mirror/run-asked*']
 permissions:
   contents: read
+  actions: read
 jobs:
   asks:
     runs-on: ubuntu-22.04
-    timeout-minutes: 40
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: 63dd59aead822160629384472dd046780b8c7047
-          fetch-depth: 0
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          path: extra
-      - name: system packages and Rust
-        run: |
-          sudo timeout -k 10 180 apt-get update >/dev/null
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config clang libclang-dev libasound2-dev >/dev/null
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal -c clippy --default-toolchain 1.96.0
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - name: the script through the program, before and after
-        working-directory: os
+      - name: read
         env:
-          CARGO_INCREMENTAL: '0'
-          CARGO_PROFILE_DEV_DEBUG: '0'
-          CARGO_PROFILE_TEST_DEBUG: '0'
+          GH_TOKEN: ${{ github.token }}
         run: |
-          S=tools/brain-counts/whose-sitting/named_to_the_end.py
-          git checkout -q 603038c9fb74f37d8784e51fd2ee692f8ba97414 -- crates/world/src/speaker.rs crates/world/src/happened.rs crates/world/src/view.rs
-          echo "== the world without the mend"; cargo build --locked -p pai-world 2>&1 | grep -E '^error|^ *-->' || true
-          python3 -B -I $S --test target/debug/pai-world 2>&1 | tail -14 || true
-          git checkout -q HEAD -- crates/world/src
-          echo "== with it"; cargo build --locked -p pai-world 2>&1 | grep -E '^error|^ *-->' || true
-          python3 -B -I $S --test target/debug/pai-world 2>&1 | tail -14
+          for r in 52383008769 52384879286 52381081939; do (gh run download $r -R "$GITHUB_REPOSITORY" -p 'brain-v3-scenes-[0-9]' -D $r || echo "$r: some not there") & done; wait
+          python3 -B -I mood.py 52383008769 52384879286 52381081939
