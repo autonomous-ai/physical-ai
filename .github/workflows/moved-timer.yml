@@ -1,7 +1,7 @@
-name: Timer deadlines across virtual restarts
+name: Timer deadlines with and without virtual restarts
 on:
   push:
-    branches: [devsh/timer-restarts-29]
+    branches: [devsh/timer-paired-29]
 
 permissions:
   actions: read
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        first: [1, 7, 13]
+        seed: [1, 3, 4]
     env:
       BUILD: "52345016822"
       SOURCE: "7a7553ed6bbe01f34e892eb807a7599d3ffc2d20"
@@ -37,7 +37,7 @@ jobs:
           path: ${{ runner.temp }}
           run-id: ${{ env.BUILD }}
           github-token: ${{ github.token }}
-      - name: Measure six deadlines through two simulated restarts per seed
+      - name: Replay each seed twice with only restart events varied
         working-directory: os
         run: |
           mkdir -p target/release
@@ -48,14 +48,21 @@ jobs:
           fi
           set -o pipefail
           failed=0
-          for seed in $(seq ${{ matrix.first }} $((${{ matrix.first }} + 5))); do
-            root="$HOME/.$((seed % 10))"
+          seed=${{ matrix.seed }}
+          for control in 0 1; do
+            root="$HOME/.$control"
+            scene=tools/brain-v3-acceptance
+            if [[ $control == 1 ]]; then
+              cp -R "$scene" tools/paired-acceptance
+              scene=tools/paired-acceptance
+              python3 -BI ../.github/workflows/timer_restart.py --without-restarts "$scene/made-scene.py"
+            fi
             mkdir -m 700 -p "$root"
             echo "Timer seed $seed"
             rc=0
-            timeout 230 python3 -BI tools/brain-v3-acceptance/run-scene.py made-timers-restarted --seed "$seed" --root "$root" --no-build || rc=$?
-            python3 -BI ../.github/workflows/timer_restart.py "$root"/rs-* || rc=2
-            echo "Timer result $seed code $rc"
+            timeout 230 python3 -BI "$scene"/run-scene.py made-timers-restarted --seed "$seed" --root "$root" --no-build || rc=$?
+            python3 -BI ../.github/workflows/timer_restart.py "$root"/rs-* "$control" || rc=2
+            echo "Timer result $seed control $control code $rc"
             if [[ $rc != 0 ]]; then failed=1; fi
           done
           exit "$failed"

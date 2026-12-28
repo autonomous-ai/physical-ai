@@ -16,6 +16,9 @@ def report(path):
     on = lambda topic: f["on"](messages, topic)
     lines = f["lines_of_its_own"](messages)
     nexts = [(m, i) for m in on("schedule/next") for i in m.payload.get("items", [])]
+    worlds = [(m, i) for m in on("world/state")
+              for i in ((m.payload.get("self") or {}).get("timers") or {}).get("items", [])]
+    control = int(sys.argv[2])
     due = {}
     for m in on("schedule/due"):
         i = m.payload.get("oldest") or {}
@@ -40,7 +43,13 @@ def report(path):
         requests = [offset(r.get("scene_us")) for r in calls
                     if "is due now" in f["request_text"](r)
                     and f'"text":"{name}"' in f["request_text"](r).replace('\\"','"')]
-        print("RESTART", json.dumps(dict(seed=int(cases["seed"]), n=n, seconds=case["seconds"],
+        def changes(records):
+            observed = [(offset(m.at_us), i["due_unix_ms"]) for m, i in records if i["id"] in ids]
+            moves = [(t, new - prev) for (_, prev), (t, new) in zip(observed, observed[1:]) if new != prev]
+            return [len(observed), len(moves), moves[-7:]]
+        if case["restarted"] != {"schedule/next": 2 - 2 * control, "mind/decision": 2 - 2 * control}:
+            raise ValueError("wrong replay")
+        print("RESTART", json.dumps(dict(seed=int(cases["seed"]), n=n, control=control, sched=changes(nexts), world=changes(worlds), seconds=case["seconds"],
               valid=not f["never_begun_again"](messages, case), case=row.split()[1], ids=len(ids),
               notice_ms=notice[1] if notice else None, recovered_ms=offset(epochs[-1][0]) if epochs else None,
               requests=requests, due=at, delay_ms=[offset(f["began_us"](messages,m)) for m,_ in told],
@@ -51,5 +60,28 @@ def report(path):
               separators=(",",":")))
 
 
+def control_copy(path):
+    import random
+    original = runpy.run_path(str(path))["timers_restarted"]
+    source = path.read_text()
+    start = source.index("def timers_restarted(")
+    end = source.index("PROMISES =", start)
+    part = source[start:end]
+    part = part.replace('"schedule/next": 2, "mind/decision": 2', '"schedule/next": 0, "mind/decision": 0')
+    part = part.replace('events += [(when, f"restart {program}") for program in ("pai-schedule", "pai-mind")]', "pass")
+    path.write_text(source[:start] + part + source[end:])
+    revised = runpy.run_path(str(path))["timers_restarted"]
+    for seed in (1, 3, 4):
+        events, turns, cases = original(random.Random(seed))
+        for case in cases:
+            case["restarted"] = {"schedule/next": 0, "mind/decision": 0}
+        kept = [e for e in events if not e[1].startswith("restart ")]
+        assert len(events) - len(kept) == 4
+        assert (kept, turns, cases) == revised(random.Random(seed))
+
+
 if __name__ == "__main__":
-    report(Path(sys.argv[1]))
+    if sys.argv[1] == "--without-restarts":
+        control_copy(Path(sys.argv[2]))
+    else:
+        report(Path(sys.argv[1]))
