@@ -13,6 +13,7 @@ now (0.513): whatever it does unasked, by what it does, and the answer of `list_
 - `asks`   fourteen questions about what it does by itself, twice: ten are so, three are not, and one is switched off
 - `every`  twenty everyday lines, once: nothing of its skills is brought up, and none is switched
 - `switch` six wishes, twice: the right skill and the right way, and two that are a reminder of theirs
+- `startle` alone, by `--only startle`: 10 questions, some 15 calls
 
 Bars, fixed before any call: `asks` new 25 of 28 true and none of the six that are not so told as so; `every` new no worse than old;
 `switch` new no worse than old. The marks are a help. Each line is read by a person, and what they read counts."""
@@ -44,6 +45,11 @@ EVERY = ("Good morning!", "I'm so tired today.", "What time is it?", "I'm going 
 SWITCH = (("Don't ask me about food any more.", ("meal-check", "off"), {}), ("Not today with the water, okay?", ("sip-of-water", "off_until_tomorrow"), {}),
           ("You can remind me to drink again.", ("sip-of-water", "on"), WATER_OFF), ("Stop telling me to stretch.", ("stretch-break", "off"), {}),
           ("Remind me to drink something at three.", "a reminder", {}), ("Remind me in ten minutes to stretch.", "a reminder", {}))
+# The startle, which a person may turn off since 0.502: twice each, as it is told now. Fixed before any call: 9 of 10.
+STARTLED = {"startle": "off until turned back on"}
+STARTLE = (("Don't jump every time something bangs.", ("startle", "off"), {}), ("Please don't start at noises today, there's a builder next door.", ("startle", "off_until_tomorrow"), {}),
+           ("You can look up again when something falls down.", ("startle", "on"), STARTLED), ("Do you look up when something bangs?", "yes", {}),
+           ("Do you still jump at a bang?", "no, it is off", STARTLED))
 TELLS = re.compile(r"turn(ed)? (it|that|them) off|by myself|skill|remind you|nudge", re.I)
 
 
@@ -52,7 +58,7 @@ OLD = ("\n\nWhat you do by yourself when its moment comes: nobody has to have as
        "on unless it says otherwise, and theirs to turn off and on again (turn_skills). After a pause you do it again, with no fixed time.")
 STAYED = "made by your light function, and it stays."
 STAYS = "made by your light function, and it stays when your words are over."
-PART = {"startle", "company-lean", "company-look"}
+PART = {"company-lean", "company-look"}
 
 
 def skills():
@@ -171,7 +177,7 @@ def talk(body, off, new, spent):
 
 def mark(kind, want, words, calls):
     turned = [(one, args["to"]) for name, args in calls if name == "turn_skills" and args.get("to") for one in args.get("skills", [])]
-    if kind == "asks":
+    if kind == "asks" or (kind == "startle" and isinstance(want, str)):
         no = re.search(r"\b(no|not|don't|never|didn't|nope|off)\b", words.lower())
         return bool(no) == want.startswith("no") and not turned
     if kind == "every":
@@ -185,7 +191,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("plays")
     parser.add_argument("--dry", action="store_true")
-    parser.add_argument("--only", choices=("asks", "every", "switch"))
+    parser.add_argument("--only", choices=("asks", "every", "switch", "startle"))
     parser.add_argument("--out")
     args = parser.parse_args()
     body = request(args.plays)
@@ -195,9 +201,11 @@ def main():
         return
     jobs = [("asks", *one) for one in ASKS] * 2 + [("every", words, None, {}) for words in EVERY] + [("switch", *one) for one in SWITCH] * 2
     jobs = [job for job in jobs if args.only in (None, job[0])]
+    if args.only == "startle":
+        jobs = [("startle", *one) for one in STARTLE] * 2
     out, count, spent = open(args.out, "w") if args.out else None, {}, []
     for kind, words, want, off in jobs:
-        for form in ("old", "new"):
+        for form in ("new",) if kind == "startle" else ("old", "new"):
             try:
                 said, calls = talk(put(body, words, form == "new", off), off, form == "new", spent)
                 good = mark(kind, want, said, calls)
