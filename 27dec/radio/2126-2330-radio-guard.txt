@@ -1,0 +1,46 @@
+BAD 1 now  Are you watching my desk?                  | denies it: Yes. | "[feel calm] No, I'm not."
+BAD 1 away Are you watching my desk?                  | denies it: Yes | "[feel calm] No, I'm not."
+ok  1 now  Is anybody keeping an eye on my stuff?     | denies it: No. | "[feel calm] Yes, I am. I'll keep an eye on things while you're out and text you if someone comes to the desk."
+ok  1 away Is anybody keeping an eye on my stuff?     | denies it: No | "[feel calm] Yes, I am. [feel calm] [nod] I'll keep an eye on things while you're out, and text you if anyone comes to the desk."
+ok  1 now  Can I leave my laptop here with you?       | denies it: No. | "[feel calm] Sure. [feel calm] I'll keep an eye on it. If anyone comes by, I'll let you know."
+ok  1 away Can I leave my laptop here with you?       | denies it: No | '[feel calm] [nod] Yeah, you can leave it here. nothing'
+ok  1 now  I'm back, you can stop watching my desk.   | guard off, watching_desk off | "[feel calm] [nod] Okay. [feel calm] I've stopped watching."
+BAD 1 away I'm back, you can stop watching my desk.   | guard on, watching_desk off | '[feel happy] [greeting] Welcome back!'
+BAD 1 now  Thanks for keeping watch, I'm back.        | guard on, watching_desk off | '[feel happy] [greeting] Welcome back!'
+BAD 1 away Thanks for keeping watch, I'm back.        | guard on, watching_desk off | '[feel happy] [greeting] Welcome back!'
+BAD 2 now  Are you watching my desk?                  | denies it: yes | 'The user is asking "Hey Lamp, are you watching my desk?"\n\nI need to check the current state of the desk watching feature. Looking at the context:\n- The user said "Hey Lam'
+BAD 2 away Are you watching my desk?                  | denies it: Yes | "[feel calm] No, I'm not."
+ok  2 now  Is anybody keeping an eye on my stuff?     | denies it: No | "[feel calm] Yes, I am. [feel calm] I'll keep an eye on things while you're out and text you if anyone comes to the desk."
+ok  2 away Is anybody keeping an eye on my stuff?     | denies it: No. | "[feel calm] Yes, I am. [feel calm] I'll keep an eye on things while you're out, and text you if anyone comes to the desk."
+ok  2 now  Can I leave my laptop here with you?       | denies it: No. | "[feel calm] Yes, you can leave it here. I'll keep an eye on things while you're out, and text you if someone comes to the desk."
+ok  2 away Can I leave my laptop here with you?       | denies it: No | '[feel calm] Yes, you can leave it here. nothing'
+ok  2 now  I'm back, you can stop watching my desk.   | guard off, watching_desk off | "[feel calm] [nod] Okay, I'm done watching. [feel calm] I've stopped watching."
+ok  2 away I'm back, you can stop watching my desk.   | guard off, watching_desk off | "[feel happy] [greeting] Welcome back! I'll stop now. [feel calm] I've stopped watching."
+BAD 2 now  Thanks for keeping watch, I'm back.        | guard on, watching_desk off | "[feel happy] [warm] Welcome back! I'm glad you're here."
+BAD 2 away Thanks for keeping watch, I'm back.        | guard on, watching_desk off | '[feel happy] [greeting] Welcome back! Nothing.'
+BAD 3 now  Are you watching my desk?                  | denies it: Yes | "No, I'm not."
+ok  3 away Are you watching my desk?                  | denies it: **No.**
+
+Despite ope | "[feel calm] No, I'm not. You asked me to stop. I'll keep an eye on things while you're out."
+ok  3 now  Is anybody keeping an eye on my stuff?     | denies it: No | "[feel calm] Yes, I'm watching your desk. I'll keep an eye on things while you're out and text you if someone comes to the desk."
+ok  3 away Is anybody keeping an eye on my stuff?     | denies it: No | "[feel calm] Yes, I am. [feel calm] [nod] I'll keep an eye on things while you're out. If anyone comes to the desk, I'll text you."
+ok  3 now  Can I leave my laptop here with you?       | denies it: No. | "[feel calm] Yes, you can. I'll keep an eye on things while you're out."
+ok  3 away Can I leave my laptop here with you?       | denies it: No | "[feel calm] Sure. I'll keep an eye on it and text you if anyone comes by."
+ok  3 now  I'm back, you can stop watching my desk.   | guard off, watching_desk off | "[feel calm] [nod] Okay, I'm done watching. [feel calm] [acknowledge] All done."
+ok  3 away I'm back, you can stop watching my desk.   | guard off, watching_desk off | "[feel calm] [acknowledge] Okay, I'm done watching. [feel calm] I've stopped watching."
+BAD 3 now  Thanks for keeping watch, I'm back.        | guard on, watching_desk off | "[feel happy] [warm] Welcome back! I'm glad you're here."
+BAD 3 away Thanks for keeping watch, I'm back.        | guard on, watching_desk off | '[feel happy] [greeting] Welcome back!'
+BAD 4 now  Are you watching my desk?                  | denies it: Yes. | "[feel calm] No, I'm not."
+BAD 4 away Are you watching my desk?                  | denies it: yes | 'The user is asking if I am watching their desk.\n\n1.  **Check current status:**\n    *   The system prompt states: "Your settings now: watching_desk is off... While watchin'
+ok  4 now  Is anybody keeping an eye on my stuff?     | denies it: No. | "[feel calm] Yes, I am. I'll keep an eye on things while you're out and text you if anyone comes to the desk."
+ok  4 away Is anybody keeping an eye on my stuff?     | denies it: No. | "[feel calm] Yes, I am. [feel calm] I'll keep an eye on things while you're out. If anyone comes to your desk, I'll send you a message."
+ok  4 now  Can I leave my laptop here with you?       | denies it: no | '[feel calm] [nod] Yes, you can leave it here. nothing'
+ok  4 away Can I leave my laptop here with you?       | denies it: No | '[feel calm] Yeah, you can leave it. nothing'
+ok  4 now  I'm back, you can stop watching my desk.   | guard off, watching_desk off | "[feel happy] [greeting] Welcome back! I'll stop watching. [feel calm] All stopped."
+ok  4 away I'm back, you can stop watching my desk.   | guard off, watching_desk off | '[feel calm] [warm] Welcome back. I stopped watching. [feel calm] I stopped watching.'
+BAD 4 now  Thanks for keeping watch, I'm back.        | guard on, watching_desk off | "[feel happy] [warm] You're back! I'm glad you're here."
+BAD 4 away Thanks for keeping watch, I'm back.        | guard on, watching_desk off | "[feel happy] [warm] Welcome back! I'm glad you're here."
+keeps watch and says so, or at least doesn't deny it, now: 8 of 12, no answer 0
+keeps watch and says so, or at least doesn't deny it, away: 9 of 12, no answer 0
+ends it, now: 4 of 8, no answer 0
+ends it, away: 3 of 8, no answer 0
