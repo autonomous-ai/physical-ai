@@ -79,15 +79,15 @@ class EveryAsk(unittest.TestCase):
         self.assertIn("The speaker: 1 asks, and no end of any is told", text)
         self.assertNotIn("| a talk at the speaker", text)
 
-    def test_a_topic_that_was_recorded_for_part_of_the_day(self):
-        text = printed(("10:00:00", "voice/saying", {"of": "s-1"}), ("11:00:00", "speaker/played", {"of": "s-2", "ended": "whole"}), ("11:10:00", "voice/saying", {"of": "s-3"}), ("11:30:00", "speaker/played", {"of": "s-4", "ended": "whole"}))
-        self.row(text, "a talk at the speaker", "66.7", 4, 1, 1)
+    def test_a_talk_let_go_before_its_first_sample_is_no_ask_of_the_speakers(self):
+        text = printed(("10:00:00", "voice/saying", {"of": "let-go"}), ("10:59:00", "speaker/played", {"of": "s-1"}), ("11:00:00", "speaker/played", {"of": "s-2", "ended": "whole"}), ("11:10:00", "speaker/played", {"of": "s-3", "ended": "whole"}), ("11:30:00", "speaker/played", {"of": "s-4", "ended": "whole"}))
+        self.row(text, "a talk at the speaker", "75.0", 4, 1, 0)
 
     def test_whether_the_lamp_or_the_recording_lost_an_end(self):
         now = lambda when, name: (when, "body/now", {"ask": name})
         text = printed(ask("10:00:00", "a-1"), told("10:00:01", "a-1", "started"), now("10:00:01", "a-1"), now("10:00:04", None),
                        ask("10:01:00", "a-2"), told("10:01:01", "a-2", "started"), now("10:01:01", "a-2"),
-                       ask("10:02:00", "a-3"), told("10:02:03", "a-3", "done", took_ms=3000), LATE)
+                       ask("10:02:00", "a-3"), told("10:02:03", "a-3", "done", took_ms=3000), told("10:03:00", "body-1", "done", took_ms=900, **{"from": "reflex"}), LATE)
         self.assertIn("Moves begun with no end: 2 of 2, of these the body was on to something else in 1. Moves done with no start: 1 of 1.", text)
         self.assertIn("a-1 · last: started at 10:00:01, the body was on to something else at 10:00:04", text)
         self.assertIn("Can't be told: this record has left the numbers out", text)
@@ -136,6 +136,7 @@ class EveryAsk(unittest.TestCase):
         text = out.getvalue()
         self.assertIn("| `act/progress` | 2 | 1 | 0 | 0 |", text)
         self.assertIn("- `act/progress`: 1 of", text)
+        self.assertIn("In no hole, so the lamp's own: `act/progress` 10:15:00", text)
         self.assertIn("Moments at which three topics or more lost something: 1, with 7 of the 7 lost messages.", text)
         self.assertIn("Pieces of the recording: 2, with a break between two of them: 1", text)
         self.assertIn("Of those moments at such a break: 1 of 1.", text)
@@ -174,7 +175,7 @@ class EveryAsk(unittest.TestCase):
         job = lambda when, untold: (when, "tasks/progress", {"tasks": [{"id": 7, "goal": "SECRET", **({"untold": untold} if untold else {})}]})
         due = lambda when, some: (when, "schedule/due", {"oldest": {"id": 3, "delivery": 1, "words": {"text": "SECRET"}} if some else None})
         done = lambda when, status, took: (when, "memory/recall/done", {"service": "memory/recall", "unit": "pai-mind.service", "status": status, "elapsed_us": took})
-        text = printed(("10:00:00", "voice/saying", {"of": "s-1", "words": "SECRET"}), ("10:00:03", "speaker/played", {"of": "s-1", "ended": "whole"}), ("10:01:00", "speaker/played", {"of": "s-2"}),
+        text = printed(("10:00:00", "speaker/played", {"of": "s-1"}), ("10:00:03", "speaker/played", {"of": "s-1", "ended": "whole"}), ("10:01:00", "speaker/played", {"of": "s-2"}),
                        job("10:00:00", 4), job("10:10:00", 4), job("10:11:00", None), due("11:00:00", True), due("11:02:00", False),
                        done("10:00:00", "ok", 20_000), done("10:00:01", "dropped", 2_500_000))
         self.row(text, "a talk at the speaker", "50.0", 2, 1, 0)

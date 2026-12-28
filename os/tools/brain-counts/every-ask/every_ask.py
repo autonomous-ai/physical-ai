@@ -8,7 +8,8 @@ It prints topics, programs, codes, ids, counts and times. Never a word: what a t
 
 What an end is, by the contract. An act (`act/request`) has one end on `act/progress` under its id: done, failed or stopped. None by
 contract: note, feel, withdraw, stop, intention, search, and the light of a feeling. A line that is over is settled on `call/verdict`.
-A line that calls gets a decision, and an answer that was said is told as over. A talk handed to the speaker is told as ended there."""
+A line that calls gets a decision, and an answer that was said is told as over. A talk that sounded at the speaker is told as ended there;
+one let go before its first sample never gets there."""
 import base64, collections, datetime, gzip, json, os, re, sys
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
@@ -132,6 +133,10 @@ class Table:
             print("whose: " + ", ".join(f"{name} {n}" for name, n in of.most_common(10)))
             for at, who, more in sorted(without, key=lambda one: -one[2][0])[: self.show]:
                 print(f"  {clock(at)}  {who} · {more[1]}")
+
+
+def ends_alone(end):
+    return end.get("from") is not None
 
 
 def short(one):
@@ -261,20 +266,12 @@ def judged(rows, day, show):
 
     # 3. What was given to the speaker.
     first, done = {}, {}
-    for at, one in by["voice/saying"]:
-        first.setdefault(one.get("of"), at)
     for at, one in by["speaker/played"]:
         if one.get("of"):
             first.setdefault(one["of"], at)
             if one.get("ended"):
                 done.setdefault(one["of"], at)
-    sounded = {one.get("of") for _, one in by["speaker/played"]}
-
-    def sound(ask):
-        end = (progress.get(ask) or [(0, {})])[-1][1].get("status") or "nothing"
-        return "pai-sound", f"{short(ask)} · {'it began there' if ask in sounded else 'nothing of it there at all'}, on act/progress: {end}", None
-
-    faults, others = apart(first, done, sound, "speaker/played")
+    faults, others = apart(first, done, lambda ask: ("pai-sound", short(ask), None), "speaker/played")
     if done or not first:
         out.add("a talk at the speaker (`speaker/played`)", "100", len(first), faults, others)
     out.told()
@@ -284,7 +281,8 @@ def judged(rows, day, show):
     print(f"\nTwo ends that differ: **{len(twice)}**, bar 0")
     for at, kind, (after, what) in sorted(twice, key=lambda one: -one[2][0])[:show]:
         print(f"  {clock(at)}  {what}, {after:.1f} s apart")
-    whole = {ask: ends for ask, ends in ended.items() if ends and ends[0][1].get("kind") == "move" and ends[0][1]["status"] == "done" and (ends[0][1].get("took_ms") or 0) > 100}
+    # What nobody asked for by an id, as the look on its name, is told by its end alone.
+    whole = {ask: ends for ask, ends in ended.items() if ends and ends[0][1].get("kind") == "move" and not ends_alone(ends[0][1]) and ends[0][1]["status"] == "done" and (ends[0][1].get("took_ms") or 0) > 100}
     bare = [ask for ask in whole if not any(one.get("status") == "started" for _, one in progress[ask])]
     moves = [ask for ask, told in progress.items() if told[0][1].get("kind") == "move" and any(one.get("status") == "started" for _, one in told)]
     endless = [ask for ask in moves if ask not in ended_at]
@@ -331,9 +329,12 @@ def lost(numbers, missed, pieces):
 
     print("\n**Of the ends that are missing, how many have a hole in their topic's numbers just there** (from the last word of it, until the body was on "
           f"to something else or for {FAIR_S} s), and by chance:\n\n| topic | no end | in a hole | ten minutes earlier | ten minutes later |\n|---|---:|---:|---:|---:|")
+    outside = [(topic, a) for topic, a, b in missed if not any(hole[0] == topic and hole[2] <= b and hole[3] >= a for hole in holes)]
     here, before, after = in_a_hole(0), in_a_hole(-600), in_a_hole(600)
     for topic, many in collections.Counter(topic for topic, _, _ in missed).most_common():
         print(f"| `{topic}` | {many} | {here[topic]} | {before[topic]} | {after[topic]} |")
+
+    print("\nIn no hole, so the lamp's own: " + (", ".join(f"`{topic}` {clock(at)}" for topic, at in outside) or "none"))
 
     # Do all topics lose at the same moments, and is that where one piece of the recording ends and the next begins?
     narrow, moments = [hole for hole in holes if hole[3] - hole[2] <= 10], []
