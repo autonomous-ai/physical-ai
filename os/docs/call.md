@@ -105,6 +105,8 @@ A line is called, in this order:
    lamp is one, if the name scores 0.8. The verdict's `kind` is `start`, and
    so is that of a line called by a tap with the name in it: the
    lamp turns to who said it.
+   **Asleep** ([0.543](contract/0.543.md)) the ears tell only a line in which the name is written, there or in the piece up to it. One that had
+   words and is told without them is no call, however sure the sound, and no model is asked. No word at all behind a sure sound is "Lamp?".
 
 3. **`for_me`**, any other line: a model is asked, once, when the line's words are in, or at the pause
    that had the same words ("At a pause", below) ([mind.md](mind.md),

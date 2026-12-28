@@ -94,8 +94,11 @@ fn what_was_said_before_its_ears_opened_begins_the_line_and_stays_here() {
         listened.line.is_none() && listened.until_us < until_us - 600_000,
         "{listened:?}"
     );
-    room.slept_through(until_us, &[(None, 900), (Some(1), 1_100)])
-        .unwrap();
+    room.slept_through(
+        until_us,
+        &[(None, 900), (Some(ITS_NAME), 650), (Some(1), 450)],
+    )
+    .unwrap();
     room.hears(700, true);
     let begun = room.line().unwrap();
     assert!(
@@ -221,21 +224,30 @@ fn an_ear_that_is_given_nothing_hears_what_there_is() {
     assert!(refused.to_string().contains("shut"), "{refused}");
 }
 
-/// People talk near a sleeping lamp, and something in it sounded a little like its name. No word of theirs is told to anybody: not at a
-/// pause, not at the end, and the line is over as one without words, by which the gate shuts the ears again. With its name in the words,
-/// or surely heard, the line is told whole.
+/// Something near a sleeping lamp sounded surely like its name. Where the name isn't written, neither in the line nor in the piece up to it,
+/// no word is told to anybody: not at a pause, not at the end. That it had words is said, as the gate wakes for "Lamp?" that no reader could
+/// write. Where the name is written in either, the line is told whole.
 #[test]
 fn asleep_no_word_is_told_unless_its_name_was_in_it() {
-    for (name, voice, score, told) in [
-        ("name-none", called_beside::RADIO, 0.7, false),
-        ("name-sure", called_beside::RADIO, 0.95, true),
-        ("name-read", ITS_NAME, 0.7, true),
+    // The first is what was said up to the name, by itself.
+    for (name, first, voice, told) in [
+        (
+            "name-none",
+            called_beside::RADIO,
+            called_beside::RADIO,
+            false,
+        ),
+        ("name-first", ITS_NAME, called_beside::RADIO, true),
+        ("name-read", ITS_NAME, ITS_NAME, true),
     ] {
         let (mut room, _says) = asleep(name);
         room.voice = voice;
-        let until_us = room.pricks_up(score);
-        room.slept_through(until_us, &[(None, 900), (Some(voice), 1_100)])
-            .unwrap();
+        let until_us = room.pricks_up(0.95);
+        room.slept_through(
+            until_us,
+            &[(None, 900), (Some(first), 650), (Some(voice), 450)],
+        )
+        .unwrap();
         room.hears(900, true);
         room.hears(300, false);
         thread::sleep(Duration::from_millis(100));
@@ -255,13 +267,14 @@ fn asleep_no_word_is_told_unless_its_name_was_in_it() {
         let mut last = None;
         while let Some(message) = room.turns.recv(Duration::from_millis(200)).unwrap() {
             let turn: HearingTurn = message.parse().unwrap();
-            assert!(told || turn.words != Some(true), "{name}: {turn:?}");
+            let over = turn.state == TurnState::Ended;
+            assert!(told || over || turn.words != Some(true), "{name}: {turn:?}");
             last = Some(turn);
         }
         let last = last.expect("a turn");
         assert_eq!(
             (last.state, last.words),
-            (TurnState::Ended, Some(told)),
+            (TurnState::Ended, Some(true)),
             "{name}"
         );
     }
@@ -278,8 +291,11 @@ fn each_line_of_a_sleeping_lamp_needs_the_name_itself() {
         let (mut room, _says) = asleep(name);
         room.voice = voice;
         let until_us = room.pricks_up(score);
-        room.slept_through(until_us, &[(None, 900), (Some(voice), 1_100)])
-            .unwrap();
+        room.slept_through(
+            until_us,
+            &[(None, 900), (Some(ITS_NAME), 650), (Some(voice), 450)],
+        )
+        .unwrap();
         room.hears(900, true);
         room.hears(1_000, false);
         let over = |room: &mut Room| loop {
@@ -332,7 +348,11 @@ fn a_weaker_sound_behind_a_sure_name_takes_nothing_back() {
     thread::sleep(Duration::from_millis(100));
     room.slept_through(
         until_us,
-        &[(None, 900), (Some(called_beside::RADIO), 1_100)],
+        &[
+            (None, 900),
+            (Some(ITS_NAME), 650),
+            (Some(called_beside::RADIO), 450),
+        ],
     )
     .unwrap();
     room.hears(900, true);
@@ -340,15 +360,17 @@ fn a_weaker_sound_behind_a_sure_name_takes_nothing_back() {
     assert!(line.words.is_some(), "{line:?}");
 }
 
-/// Somebody calls once more while the first line is still being judged, not quite as surely, and no reader wrote either name. Each line had
-/// one, and is told.
+/// Somebody calls once more while the first line is still being judged: that one has the name as well, and waits for nobody.
 #[test]
-fn a_second_sure_name_is_the_second_lines() {
+fn a_second_name_is_the_second_lines() {
     let (mut room, _says) = asleep("name-again");
     room.voice = called_beside::RADIO;
     let until_us = room.pricks_up(0.97);
-    room.slept_through(until_us, &[(None, 900), (Some(1), 1_100)])
-        .unwrap();
+    room.slept_through(
+        until_us,
+        &[(None, 900), (Some(ITS_NAME), 650), (Some(1), 450)],
+    )
+    .unwrap();
     room.hears(900, true);
     room.hears(1_000, false);
     let over = |room: &mut Room| loop {
@@ -358,6 +380,7 @@ fn a_second_sure_name_is_the_second_lines() {
         }
     };
     assert!(over(&mut room).words.is_some());
+    room.voice = ITS_NAME;
     room.hears(500, true);
     let bus = Bus::new(&room.root).unwrap();
     let declared = NameHeard::declaration();
@@ -385,8 +408,11 @@ fn ears_its_name_opened_once_hear_everybody_when_it_is_awake() {
     for by_name in [true, false] {
         let (mut room, _says) = asleep(if by_name { "after-name" } else { "after-hand" });
         let until_us = room.pricks_up(0.95);
-        room.slept_through(until_us, &[(None, 900), (Some(1), 1_100)])
-            .unwrap();
+        room.slept_through(
+            until_us,
+            &[(None, 900), (Some(ITS_NAME), 650), (Some(1), 450)],
+        )
+        .unwrap();
         room.hears(300, true);
         room.hears(1_000, false);
         let first = room.over();
@@ -414,8 +440,11 @@ fn ears_its_name_opened_once_hear_everybody_when_it_is_awake() {
         };
         assert!(next.words.is_some(), "by its name {by_name}: {next:?}");
         let until_us = room.pricks_up(0.95);
-        (room.slept_through(until_us, &[(None, 900), (Some(1), 1_100)]))
-            .expect("what was said before its ears opened is taken again");
+        (room.slept_through(
+            until_us,
+            &[(None, 900), (Some(ITS_NAME), 650), (Some(1), 450)],
+        ))
+        .expect("what was said before its ears opened is taken again");
     }
 }
 
@@ -427,8 +456,11 @@ fn what_follows_the_name_after_a_breath_waits_for_whom_the_name_was_for() {
         let (mut room, _says) = asleep(name);
         room.voice = called_beside::RADIO;
         let until_us = room.pricks_up(0.95);
-        room.slept_through(until_us, &[(None, 900), (Some(1), 1_100)])
-            .unwrap();
+        room.slept_through(
+            until_us,
+            &[(None, 900), (Some(ITS_NAME), 650), (Some(1), 450)],
+        )
+        .unwrap();
         room.hears(300, true);
         room.hears(1_000, false);
         let first = room.over();
@@ -455,4 +487,18 @@ fn what_follows_the_name_after_a_breath_waits_for_whom_the_name_was_for() {
         };
         assert_eq!(second.words.is_some(), for_the_lamp, "{name}: {second:?}");
     }
+}
+
+/// Surely called, and no reader makes a word of it: "Lamp?" That it had none is said, unlike of talk without the name.
+#[test]
+fn asleep_a_name_that_nobody_can_write_is_told_as_no_word_at_all() {
+    let (mut room, _says) = asleep("name-bare");
+    room.voice = A_CHAIR;
+    let until_us = room.pricks_up(0.95);
+    room.slept_through(until_us, &[(None, 900), (Some(A_CHAIR), 1_100)])
+        .unwrap();
+    room.hears(3_000, true);
+    let line = room.over_in_quiet();
+    assert!(line.words.is_none() && !line.words_unknown, "{line:?}");
+    room.turn_is(TurnState::Ended, Some(false));
 }
