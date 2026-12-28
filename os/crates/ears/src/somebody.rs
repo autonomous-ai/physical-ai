@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use std::{io, time::Duration};
 
 /// Keep what is quiet audible to the log-mel frontend, which hears how loud a sound is and not only what it is: people's
-/// sentences at -65 dBFS were a noise to the model in 134 of 160, and in none once they were louder (#13080, 29 Dec 2026).
+/// sentences at -65 dBFS were a noise to the model in 74 of 80, and in 5 lifted as here (#13080, 29 Dec 2026).
 /// Aim for -54 dBFS RMS (64 in S16), however soft it is. Leave normal levels and full-scale peaks alone.
 fn input_gain(sound: &[i16]) -> f32 {
     let mut power = 0_u64;

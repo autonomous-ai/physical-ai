@@ -30,7 +30,7 @@ loudest sample: each patch by its own loudness, and a sound shorter than a patch
 by its own, before the silence around it. Silence and louder patches keep their
 level. The model hears how loud a sound is and not only what it is: with 6 dB of
 lift at most, as it was until 29 Dec 2026, people's sentences at −65 dBFS were a
-noise to it in 134 of 160, and with the same sound louder in none. It changes
+noise to it in 74 of 80, and lifted as here in 5. It changes
 neither the transcription, nor the room scores, nor the number of passes.
 Speech from a television is speech too. This score cannot say who called the lamp.
 
