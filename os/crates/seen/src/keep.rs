@@ -40,6 +40,14 @@
 //!   builder took for a timer on #6543. Past [`KEEP_US`] closed, both are
 //!   wiped as before.
 //!   The posture window's samples older than its `KEPT_US` (2 min) still age out.
+//! - **Whose it is, by the world's number for them** (28 Dec, #13038), where
+//!   the world says one: then it goes on for them under any passing id, after
+//!   any closing within [`KEEP_US`], and with somebody beside them; and not
+//!   for another number, in the same place either. A face the world has no
+//!   number for yet is waited for, unsaid. If the world takes the number
+//!   back from the face it went on for, it was somebody else all along, and
+//!   it is wiped then. The rule by the passing id above
+//!   is what is left while the world says nothing.
 //! - **Timers only.** The keep holds posture's window and the sitting's
 //!   timers (break, drink, eating, desk time and the counts), never a
 //!   name, an identity, a memory or a record about a person. Only an
@@ -63,7 +71,7 @@
 use crate::gate::{Closed, Inputs};
 use crate::hold;
 use crate::sitting::Sitting;
-use crate::watch::{OnTrack, Track};
+use crate::watch::{Again, OnTrack, Track};
 
 /// The longest a closing keeps the sitting's windows.
 pub const KEEP_US: u64 = 120_000_000;
@@ -233,6 +241,8 @@ impl Step {
 pub struct Away {
     since_us: Option<u64>,
     face: Option<Track>,
+    /// The world's number for whoever that was, if it had one.
+    whose: Option<String>,
     /// A timer: carried onto a new id in the same place.
     carries: bool,
     /// This step's journal detail: a carry, or why another face wiped it.
@@ -257,38 +267,57 @@ impl Away {
     }
 
     /// One step at `now_us`: whether its gate is `closed`, a closing that
-    /// wipes at once, whether there is anything to keep, the one face in
-    /// view (its passing id and box), if one is, and how many faces are in
-    /// view (the gate's `faces`).
+    /// wipes at once, whether there is anything to keep, who is in view, and
+    /// how many faces are (the gate's `faces`).
     pub fn step(
         &mut self,
         now_us: u64,
         closed: bool,
         hard: Option<Hard>,
         holding: bool,
-        face: Option<&Track>,
+        seen: &OnTrack,
         faces: Option<usize>,
     ) -> Step {
+        let face = seen.track.as_ref();
         self.detail = None;
         if !holding {
             self.since_us = None;
-            self.face = None;
+            self.belongs_to(None, seen);
             return Step::Open;
         }
         if let Some(hard) = hard {
             self.since_us = None;
-            self.face = None;
+            self.belongs_to(None, seen);
             return Step::Wiped(Why::Hard(hard));
         }
         if !closed {
+            // What is kept about a person goes on for the very same passing id alone, whatever the world says.
+            let whose = self.whose.as_deref().filter(|_| self.carries);
+            let again = seen.again(whose);
+            if let Some(since) = self.since_us
+                && again == Again::NotYet
+                && now_us.saturating_sub(since) < KEEP_US
+            {
+                return Step::Kept;
+            }
             if let Some(since) = self.since_us.take() {
+                if again == Again::Yes {
+                    let theirs = self.whose.as_deref().and_then(|whose| seen.theirs(whose));
+                    self.belongs_to(theirs, seen);
+                    return Step::Resumed;
+                }
+                self.whose = None;
                 let kept = self.face.take();
                 // Goes on for the face it was kept for.
                 if let (Some(new), Some(old)) = (face, kept.as_ref())
                     && new.id == old.id
                 {
-                    self.face = kept;
+                    self.belongs_to(face, seen);
                     return Step::Resumed;
+                }
+                if again != Again::ByIdAlone {
+                    self.detail = Some("by the world it is somebody else".to_owned());
+                    return Step::Wiped(Why::OtherFace);
                 }
                 if !self.carries {
                     return Step::Wiped(Why::OtherFace);
@@ -296,7 +325,7 @@ impl Away {
                 let gap_us = now_us.saturating_sub(since);
                 return match carry(kept.as_ref(), face, faces, gap_us) {
                     Ok(detail) => {
-                        self.face = face.cloned();
+                        self.belongs_to(face, seen);
                         self.detail = Some(detail);
                         Step::Carried
                     }
@@ -306,8 +335,14 @@ impl Away {
                     }
                 };
             }
-            if let Some(face) = face {
-                self.face = Some(face.clone());
+            let id = self.face.as_ref().map(|face| face.id.as_str());
+            if self.carries && seen.taken_back(id, self.whose.as_deref()) {
+                self.belongs_to(face, seen);
+                self.detail = Some("the world took their number back".to_owned());
+                return Step::Wiped(Why::OtherFace);
+            }
+            if face.is_some() {
+                self.belongs_to(face, seen);
             }
             return Step::Open;
         }
@@ -373,12 +408,23 @@ fn carry(
 }
 
 impl Away {
+    /// It is kept for `face` from here on, whoever the world says that is.
+    fn belongs_to(&mut self, face: Option<&Track>, seen: &OnTrack) {
+        let number = face.and_then(|face| seen.number(&face.id));
+        let same = face.is_some_and(|face| self.face.as_ref().is_some_and(|was| was.id == face.id));
+        // The world may fall silent for a moment, and the same face is still theirs.
+        if number.is_some() || !same {
+            self.whose = number.map(str::to_owned);
+        }
+        self.face = face.cloned();
+    }
+
     /// A held sitting ended on another face ([`Keep::step`]): wiped
     /// as [`Why::OtherFace`], and kept from now for `face`, the one in
     /// view.
-    fn other_face(&mut self, face: Option<&Track>) -> Step {
+    fn other_face(&mut self, seen: &OnTrack) -> Step {
         self.since_us = None;
-        self.face = face.cloned();
+        self.belongs_to(seen.track.as_ref(), seen);
         self.detail = None;
         Step::Wiped(Why::OtherFace)
     }
@@ -437,27 +483,26 @@ impl Keep {
     /// [`Why::OtherFace`].
     pub fn step(&mut self, now: &Now<'_>, sitting: bool, other_face: bool) -> Plan {
         let hard = hard(now);
-        let face = now.seen.track.as_ref();
-        let faces = now.inputs.faces;
+        let (seen, faces) = (now.seen, now.inputs.faces);
         let posture_closed = now.posture_gate.is_err();
         let posture = if other_face && now.watching {
-            self.posture.other_face(face)
+            self.posture.other_face(seen)
         } else {
             self.posture
-                .step(now.now_us, posture_closed, hard, now.watching, face, faces)
+                .step(now.now_us, posture_closed, hard, now.watching, seen, faces)
         };
         // The sitting ends, as before, only on the desk's own line (nobody).
         let sitting_closed = matches!(now.desk, Err(Closed::Nobody));
         let sitting_hard = hard.filter(|hard| hard.ends_sitting());
         let sitting = if other_face && sitting {
-            self.sitting.other_face(face)
+            self.sitting.other_face(seen)
         } else {
             self.sitting.step(
                 now.now_us,
                 sitting_closed,
                 sitting_hard,
                 sitting,
-                face,
+                seen,
                 faces,
             )
         };
