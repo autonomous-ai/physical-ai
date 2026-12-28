@@ -9,7 +9,7 @@ act/progress and humans/faces/tracked. It prints counts, seconds and shares: no 
 
 **lines**: how many a minute, how long, of how many words, the quiet between two; how many had the lamp's name surely (0.9), were for the lamp, held another's
 words too, and were answered; how long a line with the name stayed open.
-**faces**: how many near ones at once (a tenth of the picture tall); how long one number lasts; and each new number: did it come where another had gone less than
+**faces**: how tall each ever was, also those from across the room; how many near ones at once (a tenth of the picture tall); how long one number lasts; and each new number: did it come where another had gone less than
 3 s before (within one face's width: the same face again, most likely), or anywhere else."""
 import argparse, collections, datetime, gzip, json, os, re, sys, tempfile  # noqa: E401
 
@@ -41,6 +41,7 @@ class Hour:
         self.lines, self.names, self.answered, self.spoken = {}, {}, set(), 0
         self.faces, self.gone, self.kept, self.new, self.looks = {}, [], [], collections.Counter(), collections.Counter()
         self.last_look, self.watched, self.first, self.last = None, 0.0, None, None
+        self.all = {}
 
     def take(self, at, topic, body):
         self.first, self.last = self.first or at, at
@@ -72,6 +73,10 @@ class Hour:
         return None
 
     def look(self, at, faces):
+        # Every face the eyes tell of, also from across the room: by its number, how tall it ever was, and for how long it was told.
+        for one in faces:
+            tall, began, _ = self.all.get(one["id"], (0, at, at))
+            self.all[one["id"]] = (max(tall, one["ymax"] - one["ymin"]), began, at)
         near = {one["id"]: ((one["xmin"] + one["xmax"]) / 2, one["ymax"] - one["ymin"]) for one in faces if one["ymax"] - one["ymin"] >= NEAR}
         if self.last_look is not None and at - self.last_look > HOLE_S:
             # A hole in the recording ends every number without saying anything of it.
@@ -114,6 +119,11 @@ class Hour:
         spread("open with the name in it, s", [line["over"] - line["from"] for line in named if line["over"]])
         spread("open without, s", [line["over"] - line["from"] for line in said if line["over"] and line not in named])
         spread("one face number lasts, s", self.kept)
+        spread("every face, how tall at most, hundredths of the picture", [100 * tall for tall, _, _ in self.all.values()])
+        spread("every face, told for, s", [until - since for _, since, until in self.all.values()])
+        for bar in (10, 15, 20, 25, 30):
+            some = [until - since for tall, since, until in self.all.values() if 100 * tall >= bar]
+            print(f"| at least {bar} tall once: {len(some)} of {len(self.all)}, {len(some) / minutes:.1f} a minute | | | | | |")
         print("\n| near faces at once | share of the time |\n|---|---:|")
         for many, seconds in sorted(self.looks.items()):
             print(f"| {many} | {100 * seconds / max(self.watched, 1):.0f} of 100 |")
