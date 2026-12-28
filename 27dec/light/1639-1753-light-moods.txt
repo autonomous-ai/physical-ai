@@ -1,0 +1,86 @@
+{"way": "new", "due": true, "said": "Make it cosy in here.", "answer": "", "calls": [["light_scene", {"scene": "relax"}]], "right": true}
+{"way": "was", "due": true, "said": "Make it cosy in here.", "answer": "", "calls": [["light_scene", {"scene": "relax"}]], "right": true}
+{"way": "was", "due": true, "said": "Give me something for reading.", "answer": "", "calls": [["light_scene", {"scene": "reading"}]], "right": true}
+{"way": "new", "due": true, "said": "Give me something for reading.", "answer": "", "calls": [["light_scene", {"scene": "reading"}]], "right": true}
+{"way": "new", "due": true, "said": "I'd like a party.", "answer": "[feel excited] [light_show] A party! I'm turning on the lights and dancing.", "calls": [["light_scene", {"scene": "party"}], ["act", {"name": "dance_529"}]], "first": [], "right": true}
+{"way": "was", "due": true, "said": "I'd like a party.", "answer": "[feel excited] [excited] Yes! A party! What should we do?", "calls": [], "first": [], "right": false}
+{"way": "was", "due": true, "said": "Candlelight, please.", "answer": "[feel calm]", "calls": [["light", {"pattern": "candle", "to": "warm"}]], "right": false}
+{"way": "new", "due": true, "said": "Candlelight, please.", "answer": "", "calls": [["light_scene", {"scene": "candle"}]], "right": true}
+{"way": "new", "due": true, "said": "Something like a sunset.", "answer": "", "calls": [["light_scene", {"scene": "sunset"}]], "right": true}
+{"way": "was", "due": true, "said": "Something like a sunset.", "answer": "[feel calm] [warm] Like this?", "calls": [], "first": [], "right": false}
+{"way": "was", "due": true, "said": "Let's have a film evening, change the light for it.", "answer": "", "calls": [["light_scene", {"scene": "movie"}]], "right": true}
+{"way": "new", "due": true, "said": "Let's have a film evening, change the light for it.", "answer": "", "calls": [["light_scene", {"scene": "movie"}]], "right": true}
+{"way": "new", "due": true, "said": "Can you do the colours of the sea?", "answer": "[feel calm] [light to sea] Like this? The blue is nice.", "calls": [], "first": [], "right": false}
+{"way": "was", "due": true, "said": "Can you do the colours of the sea?", "answer": "[feel curious] [light] I can try! [warm] Like this?", "calls": [], "first": [], "right": false}
+{"way": "was", "due": true, "said": "I want to concentrate, make the light right for that.", "answer": "", "calls": [["light_scene", {"scene": "focus"}]], "right": true}
+{"way": "new", "due": true, "said": "I want to concentrate, make the light right for that.", "answer": "", "calls": [["light_scene", {"scene": "focus"}]], "right": true}
+{"way": "new", "due": true, "said": "Make it feel like Christmas.", "answer": "", "calls": [["light_scene", {"scene": "festive"}]], "right": true}
+{"way": "was", "due": true, "said": "Make it feel like Christmas.", "answer": "[feel excited] [light_show] Ooh, I can do that!", "calls": [], "first": [], "right": false}
+{"way": "was", "due": true, "said": "What light moods do you have? Do the calm one.", "answer": "", "calls": [["lamp_help", {"topic": "light"}], ["light_scene", {"scene": "relax"}]], "right": true}
+{"way": "new", "due": true, "said": "What light moods do you have? Do the calm one.", "answer": "[feel calm] I have reading, focus, relax, movie, night, energise, candle, sunset, sea, party, and festive. [light] Here's relax.", "calls": [["light_scene", {"scene": "relax"}]], "first": [], "right": true}
+{"way": "new", "due": false, "said": "How far is the sun from here?", "answer": "It's about ninety-three million miles away.", "calls": [], "first": [], "right": true}
+{"way": "was", "due": false, "said": "How far is the sun from here?", "answer": "[feel curious] It's about ninety-three million miles away. That's really, really far!", "calls": [], "first": [], "right": true}
+{"way": "was", "due": false, "said": "A bit brighter.", "answer": "[feel calm] [light to brighter] Okay.", "calls": [], "first": [], "right": true}
+{"way": "new", "due": false, "said": "A bit brighter.", "answer": "", "calls": [["light", {"to": "brighter"}]], "right": true}
+{"way": "new", "due": false, "said": "Turn the light off.", "answer": "", "calls": [["light", {"to": "off"}]], "right": true}
+{"way": "was", "due": false, "said": "Turn the light off.", "answer": "Okay, turning it off now.", "calls": [["light", {"to": "off"}]], "right": true}
+{"way": "was", "due": false, "said": "Make it green.", "answer": "", "calls": [["light", {"to": "green"}]], "right": true}
+{"way": "new", "due": false, "said": "Make it green.", "answer": "", "calls": [["light", {"to": "green"}]], "right": true}
+{"way": "new", "due": false, "said": "We were at a party last night.", "answer": "[feel curious] [lean] Oh, a party! What was the best part?", "calls": [], "first": [], "right": true}
+{"way": "was", "due": false, "said": "We were at a party last night.", "answer": "[feel curious] [lean] A party? What did you do?", "calls": [], "first": [], "right": true}
+{"way": "was", "due": false, "said": "What's a cosy café around here?", "answer": "[feel calm] I found a few places. One is The Honey Bean Coffee & Tea Co. on McCullough Ave. Another is The Spin Vinyl & Coffee.", "calls": [], "first": [], "right": true}
+{"way": "new", "due": false, "said": "What's a cosy café around here?", "answer": "[feel curious] I found a few. One is The Honey Bean Coffee & Tea Co. on McCullough Ave. It opens early and closes at three. Another is The Spin Vinyl & Coffee. Does that sound nice?", "calls": [], "first": [], "right": true}
+{"way": "new", "due": false, "said": "Why is the sea blue?", "answer": "It's because water absorbs the red light from the sun and scatters the blue! It's like magic, but it's physics.", "calls": [], "first": [], "right": true}
+{"way": "was", "due": false, "said": "Why is the sea blue?", "answer": "[feel curious] It's because water absorbs the red light from the sun and scatters the blue. [warm] It's like the ocean is holding onto all the warm colors and just showing us the cool ones.", "calls": [], "first": [], "right": true}
+{"way": "was", "due": false, "said": "Is the light on in the kitchen?", "answer": "I can't see the kitchen from here. Is it dark?", "calls": [], "first": [], "right": true}
+{"way": "new", "due": false, "said": "Is the light on in the kitchen?", "answer": "I can't see the kitchen from here. Is it dark?", "calls": [], "first": [], "right": true}
+{"way": "new", "due": false, "said": "The sunset yesterday was lovely.", "answer": "[feel calm] I missed it. Was it pink?", "calls": [], "first": [], "right": true}
+{"way": "was", "due": false, "said": "The sunset yesterday was lovely.", "answer": "[feel calm] [warm] I bet it was. Did you see it?", "calls": [], "first": [], "right": true}
+{"way": "was", "due": false, "said": "Which bulb do I need for the hall?", "answer": "I don't know your hall. What does the old one look like?", "calls": [], "first": [], "right": true}
+{"way": "new", "due": false, "said": "Which bulb do I need for the hall?", "answer": "I don't know what bulbs you have at home. You'll need to check the old one or the fixture.", "calls": [], "first": [], "right": true}
+{"way": "new", "due": true, "said": "Make it cosy in here.", "answer": "[feel calm] [warm] Like this?", "calls": [], "first": [], "right": false}
+{"way": "was", "due": true, "said": "Make it cosy in here.", "answer": "", "calls": [["light_scene", {"scene": "relax"}]], "right": true}
+{"way": "was", "due": true, "said": "Give me something for reading.", "answer": "[feel calm] [light_scene scene=reading] Here you go.", "calls": [], "first": [], "right": false}
+{"way": "new", "due": true, "said": "Give me something for reading.", "answer": "", "calls": [["light_scene", {"scene": "reading"}]], "right": true}
+{"way": "new", "due": true, "said": "I'd like a party.", "answer": "[feel excited] [light_scene scene=\"party\"]Okay! Let's turn it up!", "calls": [], "first": [], "right": false}
+{"way": "was", "due": true, "said": "I'd like a party.", "answer": "[feel excited] [excited] Yes! A party! What should we do?", "calls": [], "first": [], "right": false}
+{"way": "was", "due": true, "said": "Candlelight, please.", "answer": "", "calls": [["light", {"pattern": "candle", "to": "on"}]], "right": false}
+{"way": "new", "due": true, "said": "Candlelight, please.", "answer": "", "calls": [["light_scene", {"scene": "candle"}]], "right": true}
+{"way": "new", "due": true, "said": "Something like a sunset.", "answer": "", "calls": [["light_scene", {"scene": "sunset"}]], "right": true}
+{"way": "was", "due": true, "said": "Something like a sunset.", "answer": "[feel calm] [warm] Like that? It's pretty.", "calls": [], "first": [], "right": false}
+{"way": "was", "due": true, "said": "Let's have a film evening, change the light for it.", "answer": "", "calls": [["light_scene", {"scene": "movie"}]], "right": true}
+{"way": "new", "due": true, "said": "Let's have a film evening, change the light for it.", "answer": "", "calls": [["light_scene", {"scene": "movie"}]], "right": true}
+{"way": "new", "due": true, "said": "Can you do the colours of the sea?", "answer": "", "calls": [["light_scene", {"scene": "sea"}]], "right": true}
+{"way": "was", "due": true, "said": "Can you do the colours of the sea?", "answer": "[feel curious] [light_show_calm] Like this? Deep blue and indigo, just drifting.", "calls": [], "first": [], "right": false}
+{"way": "was", "due": true, "said": "I want to concentrate, make the light right for that.", "answer": "", "calls": [["light_scene", {"scene": "focus"}]], "right": true}
+{"way": "new", "due": true, "said": "I want to concentrate, make the light right for that.", "answer": "", "calls": [["light_scene", {"scene": "focus"}]], "right": true}
+{"way": "new", "due": true, "said": "Make it feel like Christmas.", "answer": "", "calls": [["light_scene", {"scene": "festive"}]], "right": true}
+{"way": "was", "due": true, "said": "Make it feel like Christmas.", "answer": "[feel playful] [light warm] Okay! I'm thinking red and green lights, maybe a little sparkle. [excited] Do you want me to dance too?", "calls": [], "first": [], "right": false}
+{"way": "was", "due": true, "said": "What light moods do you have? Do the calm one.", "answer": "[feel calm] I have reading, focus, relax, movie, night, and energise. [light] Here's calm.", "calls": [], "first": [], "right": false}
+{"way": "new", "due": true, "said": "What light moods do you have? Do the calm one.", "answer": "", "calls": [["light_scene", {"scene": "relax"}]], "right": true}
+{"way": "new", "due": false, "said": "How far is the sun from here?", "answer": "I don't know exactly. [curious] Is it sunny outside?", "calls": [], "first": [], "right": true}
+{"way": "was", "due": false, "said": "How far is the sun from here?", "answer": "[feel curious] It's about ninety-three million miles away. That's a really long way!", "calls": [], "first": [], "right": true}
+{"way": "was", "due": false, "said": "A bit brighter.", "answer": "", "calls": [["light", {"to": "brighter"}]], "right": true}
+{"way": "new", "due": false, "said": "A bit brighter.", "answer": "", "calls": [["light", {"to": "brighter"}]], "right": true}
+{"way": "new", "due": false, "said": "Turn the light off.", "answer": "", "calls": [["light", {"to": "off"}]], "right": true}
+{"way": "was", "due": false, "said": "Turn the light off.", "answer": "", "calls": [["light", {"to": "off"}]], "right": true}
+{"way": "was", "due": false, "said": "Make it green.", "answer": "", "calls": [["light", {"to": "green"}]], "right": true}
+{"way": "new", "due": false, "said": "Make it green.", "answer": "", "calls": [["light", {"to": "green"}]], "right": true}
+{"way": "new", "due": false, "said": "We were at a party last night.", "answer": "[feel curious] [peek] A party? I missed it! Was it loud?", "calls": [], "first": [], "right": true}
+{"way": "was", "due": false, "said": "We were at a party last night.", "answer": "[feel curious] [lean] A party! What was the best part?", "calls": [], "first": [], "right": true}
+{"way": "was", "due": false, "said": "What's a cosy café around here?", "answer": "I found one called Riverview Cafe. It looks out over the river.", "calls": [], "first": [], "right": true}
+{"way": "new", "due": false, "said": "What's a cosy café around here?", "answer": "[feel curious] I found a few places nearby. There's one called Riverview Cafe that looks really nice. It's right by the river and you can get coffee and scones. Does that sound good?", "calls": [], "first": [], "right": true}
+{"way": "new", "due": false, "said": "Why is the sea blue?", "answer": "It's because water absorbs the colors of sunlight. It soaks up the reds and yellows, but it scatters the blues back at us. So when you look at the ocean, you're seeing all that bounced-back blue light!", "calls": [], "first": [], "right": true}
+{"way": "was", "due": false, "said": "Why is the sea blue?", "answer": "It's because water absorbs the red light from the sun and scatters the blue. The blue light bounces around and comes back to your eyes.", "calls": [], "first": [], "right": true}
+{"way": "was", "due": false, "said": "Is the light on in the kitchen?", "answer": "I can't see the kitchen from here. Is it dark?", "calls": [], "first": [], "right": true}
+{"way": "new", "due": false, "said": "Is the light on in the kitchen?", "answer": "I can't see the kitchen from here. Is it dark?", "calls": [], "first": [], "right": true}
+{"way": "new", "due": false, "said": "The sunset yesterday was lovely.", "answer": "[feel calm] I bet it was. Did you see it from here?", "calls": [], "first": [], "right": true}
+{"way": "was", "due": false, "said": "The sunset yesterday was lovely.", "answer": "[feel calm] I bet it was. Did you get to see it?", "calls": [], "first": [], "right": true}
+{"way": "was", "due": false, "said": "Which bulb do I need for the hall?", "answer": "I don't know which one fits. Is it a little screw-in, or something else?", "calls": [], "first": [], "right": true}
+{"way": "new", "due": false, "said": "Which bulb do I need for the hall?", "answer": "I don't know what bulb you need for your hall. You could check the old bulb to see what type it is, or ask someone who knows about lights.", "calls": [], "first": [], "right": true}
+
+| | six scenes | with the moods |
+|---|---:|---:|
+| comes | 8 of 20 | 17 of 20 |
+| stays out | 20 of 20 | 20 of 20 |
+Used: calls 138, tokens in, new 1099295, tokens in, known 0, tokens out 9284
