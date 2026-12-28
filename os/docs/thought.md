@@ -274,6 +274,9 @@ thought of the clock's. With the same before it, what it chose last still stands
   quiet. Beside that what its eyes tell as different where it looked before, what it looked up, a routine as it falls due, and a
   voice where nobody is, until the room is `busy`: that nobody is there says only that nobody is at the lamp, and it was so for two thirds
   of a day in an office full of voices. **Never what it did itself**, nor a face that came or went by its number alone.
+- **What somebody is seen to do is new too,** once each time: a yawn, a stretch, a cheer, a drink, a bite, a hand that lets go of its head, and
+  music that begins or ends. The world tells these as facts that change and with no event (`Deeds`). A fact that is gone for a moment and there
+  again is of the same time, and music nobody can make out just now hasn't ended.
 - **It stays new until a step that was asked about it has answered.** One that failed has weighed nothing.
 - **Asked** in its own time, the moment says `Something is new since you last chose what to do.`, and the cat's lines have it lift its head for that.
 - **Not asked,** the moment says `You have weighed all that came, and what you chose stands: …`, and what the step writes to do with its
