@@ -5,12 +5,16 @@
 
 stop_in_two.py's count, 29 Dec, blind, the ears right: 31 of 32 real ones and 1 of 32 of the lamp's own voice, both within their bars, and 9 of 32 said to
 others, bar 2. "What did they want of the lamp?" takes for granted that they wanted something of it. So whose stop it is stands by itself now
-(`whose_stop.md`), by their words alone; and one shared "the" no longer cuts their sentence in two (`differs.py`).
+(`whose_stop.md`, beside this script), by their words alone; and one shared "the" no longer cuts their sentence in two (`differs.py`).
 It ends the talk when they wanted a stop or a wait, it is the lamp's, and it wasn't the lamp's own voice.
 `blind_three.py` was written by somebody who saw no line and no question; **the bars go by it alone,** the ears right: a real stop or wait ends it 36 of 40
 or more, its own voice at most 1 of 32, a word to somebody else at most 3 of 40.
-Some 1,000 calls of one word, one after the other, six minutes. Two late in a row, or a refusal, end it."""
+Some 1,000 calls of one word, one after the other, six minutes. Two late in a row, or a refusal, end it.
+
+**It came to** (29 Dec, 01:06, blind, the ears right): with whose it is 32 of 40, 0 of 32, 0 of 40; **without it 39 of 40, 0 of 32, 0 of 40.** So the lamp asks two
+questions, over their sentence whole, and not the third: "Hold on a second." was "other", as if they themselves held on."""
 import json
+import pathlib
 import time
 import urllib.error
 
@@ -32,7 +36,8 @@ def ends(said, noticed):
 
 
 def main():
-    own, want, whose = ((first.MIND / f"{name}.md").read_text() for name in ("own_word", "stop_word", "whose_stop"))
+    own, want = ((first.MIND / f"{name}.md").read_text() for name in ("own_word", "stop_word"))
+    whose = pathlib.Path(__file__).with_name("whose_stop.md").read_text()
     rows, took, lates = [], [], 0
     for kind, moments in KINDS:
         for saying, heard in moments:
