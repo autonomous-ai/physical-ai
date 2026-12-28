@@ -3612,6 +3612,215 @@ async fn a_skill_isnt_picked_again_while_its_run_goes_on_or_has_just_ended() {
     }
 }
 
+/// The page of the day is written while a skill runs: it is under way still, and isn't offered. Once
+/// `pai-skills` has begun anew, nobody will tell how it ended, and it may come again.
+#[tokio::test]
+async fn a_run_under_way_outlasts_the_page_of_the_day_but_no_new_start_of_the_skills() {
+    const S: u64 = 1_000_000;
+    let mut blue = skill("empty-room", "A blue light for the empty room.", &[], false);
+    blue.starts = vec![pai_msgs::SkillStart {
+        needs: vec![pai_msgs::SkillNeed::Gone { for_s: 90 }],
+        ..Default::default()
+    }];
+    let tea = skill("tea-time", "A word when the tea is ready.", &[], false);
+    let view = |air: &str| {
+        let world = json!({"here": {"someone": false, "since_us": 600 * S}, "air": {"feel": air}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        }
+    };
+    let (model, mut stream) = Picks::stream(&["empty-room: they left."], &[blue, tea]);
+    stream.skills_run("run-1");
+    let offers = |model: &Picks| {
+        let asked = model.asked().pop().unwrap();
+        asked.matches("- empty-room: A blue light").count()
+    };
+    let first = picked(&mut stream, 700 * S, &view("fine"), Fresh::default()).await;
+    assert_eq!(first.len(), 1, "{:?}", model.asked());
+    stream.paged(702 * S);
+    // The same start, said each second, ends nothing.
+    stream.skills_run("run-1");
+    picked(&mut stream, 704 * S, &view("stuffy"), Fresh::default()).await;
+    assert_eq!((model.asked().len(), offers(&model)), (2, 0));
+    stream.skills_run("run-2");
+    picked(&mut stream, 706 * S, &view("fine"), Fresh::default()).await;
+    assert_eq!((model.asked().len(), offers(&model)), (3, 1));
+}
+
+/// Two skills due in one moment: the one that isn't picked is asked about right after, though nothing in the
+/// room changes any more. With none due beside it, or no wish for that one, the question rests.
+#[tokio::test]
+async fn a_second_skill_due_in_the_same_moment_has_its_turn() {
+    const S: u64 = 1_000_000;
+    let gone = |name: &str, for_s: u32| {
+        let mut skill = skill(name, "For the empty room.", &[], false);
+        skill.starts = vec![pai_msgs::SkillStart {
+            needs: vec![pai_msgs::SkillNeed::Gone { for_s }],
+            ..Default::default()
+        }];
+        skill
+    };
+    let words = || skill("tea-time", "A word when the tea is ready.", &[], false);
+    let world = json!({"here": {"someone": false, "since_us": 600 * S}, "air": {"feel": "fine"}});
+    let view = View {
+        now: pai_mind::now::Now::of(&world),
+        world,
+        ..awake()
+    };
+    let (both, one) = (
+        ["blue-light: they left", "watch: nobody is here"],
+        ["blue-light: they left", "none"],
+    );
+    for (answers, skills, picks, asked) in [
+        (both, vec![gone("blue-light", 90), gone("watch", 60)], 2, 2),
+        (one, vec![gone("blue-light", 90), gone("watch", 60)], 1, 2),
+        // Its time hasn't come yet, and one told in words alone is due by no number.
+        (both, vec![gone("blue-light", 90), gone("watch", 900)], 1, 1),
+        (both, vec![gone("blue-light", 90), words()], 1, 1),
+    ] {
+        let (model, mut stream) = Picks::stream(&answers, &skills);
+        let mut got = picked(&mut stream, 700 * S, &view, Fresh::default()).await;
+        got.extend(picked(&mut stream, 702 * S, &view, Fresh::default()).await);
+        let names: Vec<_> = got.iter().map(|fit| fit.skill.name.as_str()).collect();
+        let last = skills.last().unwrap();
+        assert_eq!(
+            (names.len(), model.asked().len()),
+            (picks, asked),
+            "{names:?}, beside {}: {:?}",
+            last.name,
+            model.asked()
+        );
+        if asked == 2 {
+            let second = model.asked().pop().unwrap();
+            assert!(!second.contains("- blue-light: For"), "{second}");
+            assert!(second.contains("- watch: For"), "{second}");
+        }
+    }
+}
+
+/// One whose kinds are each told by a fact, and none is so now, can't be picked: it isn't due beside another, and no second
+/// question goes out for it.
+#[tokio::test]
+async fn one_with_no_kind_that_is_so_is_not_due_beside_another() {
+    const S: u64 = 1_000_000;
+    let due = |name: &str, steps: &[&str]| {
+        let mut skill = skill(name, "For the empty room.", steps, false);
+        skill.starts = vec![pai_msgs::SkillStart {
+            needs: vec![pai_msgs::SkillNeed::Gone { for_s: 60 }],
+            ..Default::default()
+        }];
+        skill
+    };
+    for (feel, asks) in [("fine", 1), ("stuffy", 2)] {
+        let mut air = due("air", &["stuffy"]);
+        air.seen = vec![("stuffy".to_owned(), "air.feel".to_owned())];
+        let words = skill("tea-time", "A word when the tea is ready.", &[], false);
+        let skills = [due("blue-light", &[]), air, words];
+        let (model, mut stream) = Picks::stream(&["blue-light: they left", "none"], &skills);
+        let world = json!({"here": {"someone": false, "since_us": 600 * S}, "air": {"feel": feel}});
+        let view = View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        };
+        for at_s in [700, 702] {
+            picked(&mut stream, at_s * S, &view, Fresh::default()).await;
+        }
+        assert_eq!(model.asked().len(), asks, "{feel}: {:?}", model.asked());
+    }
+}
+
+/// Two are due and each is refused at once, as while they are on the phone. One that was let go was never done, so it is
+/// still due as the other is picked: each has its one turn in this moment, and then the question rests.
+#[tokio::test]
+async fn two_that_are_let_go_at_once_are_not_picked_in_a_circle() {
+    const S: u64 = 1_000_000;
+    let due = ["blue-light", "watch"].map(|name| {
+        let mut skill = skill(name, "For the empty room.", &[], false);
+        skill.starts = vec![pai_msgs::SkillStart {
+            needs: vec![pai_msgs::SkillNeed::Gone { for_s: 60 }],
+            ..Default::default()
+        }];
+        skill
+    });
+    let view = |air: &str| {
+        let world = json!({"here": {"someone": false, "since_us": 600 * S}, "air": {"feel": air}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        }
+    };
+    let answers = ["blue-light: they left", "watch: nobody is here"].repeat(6);
+    let (model, mut stream) = Picks::stream(&answers, &due);
+    let (mut picks, mut did) = (Vec::new(), Vec::new());
+    let mut plays = async |stream: &mut Stream, air: &str, from_s: u64| {
+        for n in 0..80 {
+            let now_us = from_s * S + n * 100_000;
+            let fresh = Fresh {
+                did: std::mem::take(&mut did),
+                ..Fresh::default()
+            };
+            for out in stream.poll(now_us, &view(air), fresh) {
+                if let Out::Fits(fit) = out {
+                    did.push(crate::stream::Did {
+                        at_us: now_us,
+                        ask: fit.act_request().unwrap().id,
+                        what: "run".into(),
+                        went: "dropped, busy, your ask".into(),
+                    });
+                    picks.push(fit.skill.name.clone());
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        picks.clone()
+    };
+    let first = plays(&mut stream, "fine", 700).await;
+    assert_eq!(first, ["blue-light", "watch"]);
+    assert_eq!(model.asked().len(), 2);
+    // Something else is so in the room: that is another moment, and each may come again.
+    let then = plays(&mut stream, "stuffy", 720).await;
+    assert_eq!(then.len(), 4, "{then:?}");
+}
+
+/// One told in words alone is due by no number. Picked beside another that is due, it has its one turn too.
+#[tokio::test]
+async fn one_in_words_alone_has_one_turn_beside_another_that_is_due() {
+    const S: u64 = 1_000_000;
+    let mut watch = skill("watch", "For the empty room.", &[], false);
+    watch.starts = vec![pai_msgs::SkillStart {
+        needs: vec![pai_msgs::SkillNeed::Gone { for_s: 60 }],
+        ..Default::default()
+    }];
+    let tea = skill("tea-time", "A word when the tea is ready.", &[], false);
+    let world = json!({"here": {"someone": false, "since_us": 600 * S}, "air": {"feel": "fine"}});
+    let view = View {
+        now: pai_mind::now::Now::of(&world),
+        world,
+        ..awake()
+    };
+    let (model, mut stream) = Picks::stream(&["tea-time: it is ready"; 12], &[watch, tea]);
+    let mut got = picked(&mut stream, 700 * S, &view, Fresh::default()).await;
+    // Let go at once, as they were on the phone, it is on offer again just so.
+    let dropped = Fresh {
+        did: vec![crate::stream::Did {
+            at_us: 701 * S,
+            ask: got[0].act_request().unwrap().id,
+            what: "tea-time".into(),
+            went: "dropped, busy, your ask".into(),
+        }],
+        ..Fresh::default()
+    };
+    got.extend(picked(&mut stream, 701 * S, &view, dropped).await);
+    // The second question offers the other alone.
+    assert_eq!((got.len(), model.asked().len()), (1, 2));
+    let second = model.asked().pop().unwrap();
+    assert!(!second.contains("- tea-time: A word"), "{second}");
+}
+
 /// One without numbers stays among them while it runs, told as that, and not with the parts of the run before.
 #[tokio::test]
 async fn a_skill_under_way_is_told_as_that() {

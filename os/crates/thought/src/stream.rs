@@ -1831,6 +1831,8 @@ pub struct Stream {
     picks: Arc<dyn Model>,
     /// The skills that are on, and what memory gives of the day, told beside them.
     skills: (Vec<crate::fits::Skill>, String),
+    /// The start of `pai-skills` last heard of ([`Self::skills_run`]).
+    skills_run: String,
     /// Last request for each page, separate from what the agent actually did.
     asked_skill: std::collections::HashMap<String, crate::fits::Request>,
     /// Whether one of them fits, being asked ([`Self::fits`]), with what it was told that the day's
@@ -1838,6 +1840,8 @@ pub struct Stream {
     fitting: Option<Asking>,
     /// The facts it was last asked with, and how many times it was asked.
     fitted: (String, u64),
+    /// Those facts, and the skills picked while nothing else was so: each has one turn in a moment.
+    had: (String, Vec<String>),
     /// When the last of each question beside the steps was asked: whether a skill fits, and what somebody waits for.
     fits_asked_us: Option<u64>,
     once_asked_us: Option<u64>,
@@ -2051,9 +2055,11 @@ impl Stream {
             attended: std::collections::VecDeque::new(),
             finding: None,
             skills: (Vec::new(), String::new()),
+            skills_run: String::new(),
             asked_skill: std::collections::HashMap::new(),
             fitting: None,
             fitted: (String::new(), 0),
+            had: (String::new(), Vec::new()),
             fits_asked_us: None,
             once_asked_us: None,
             waiting: None,
@@ -2427,6 +2433,7 @@ impl Stream {
         self.finding = None;
         self.let_fitting_go("fresh_start");
         self.fitted.0.clear();
+        self.had.1.clear();
         self.waiting = None;
         self.waited.0.clear();
         self.conversation = Conversation::new(opening);
@@ -3099,8 +3106,9 @@ impl Stream {
             .sum()
     }
 
-    /// Lets go of what happened by `until_us`, once the page of the day has it.
-    fn paged(&mut self, until_us: u64) {
+    /// Lets go of what happened by `until_us`, once the page of the day has it. A skill's run still under way
+    /// stays: let go, it was offered again while it ran, and its end found no pick to be told of.
+    pub(crate) fn paged(&mut self, until_us: u64) {
         // A line from before a fresh conversation is in this one's page now, told for as long as it
         // lasts: what was withheld for it stays withheld (Reviewer 4).
         if let Some(carried) = self.carried_us
@@ -3108,7 +3116,10 @@ impl Stream {
         {
             self.carried_us = None;
         }
-        self.past.retain(|past| past.came_us > until_us);
+        self.past.retain(|past| {
+            let under_way = matches!(&past.what, What::Act(act) if act.did.went == PICKED);
+            past.came_us > until_us || under_way
+        });
     }
 
     /// The newest line it had been told by `at_us`, by its `hearing/line` id: the one a step means that
@@ -3481,6 +3492,23 @@ impl Stream {
         }
         if self.skills.1 != page {
             page.clone_into(&mut self.skills.1);
+        }
+    }
+
+    /// `run` is this start of `pai-skills` (`skills/changed`). What it had under way before it began anew has no
+    /// end that anybody will tell.
+    pub fn skills_run(&mut self, run: &str) {
+        if self.skills_run == run {
+            return;
+        }
+        if !std::mem::replace(&mut self.skills_run, run.to_owned()).is_empty() {
+            for past in &mut self.past {
+                if let What::Act(act) = &mut past.what
+                    && act.did.went == PICKED
+                {
+                    act.did.went = "outcome unknown after a restart, your ask".to_owned();
+                }
+            }
         }
     }
 
@@ -3929,6 +3957,9 @@ impl Stream {
         if fits == self.fitted.0 {
             return;
         }
+        if fits != self.had.0 {
+            self.had = (fits.clone(), Vec::new());
+        }
         // One whose maker's own numbers aren't met isn't asked about: that was said already.
         let own: std::collections::BTreeMap<String, (u64, bool)> = (self.skills.0.iter())
             .filter_map(|skill| Some((skill.name.clone(), self.own_run(skill, view, now_us)?)))
@@ -3942,7 +3973,7 @@ impl Stream {
         let facts = self.needed(view, now_us);
         let can_be = |skill: &crate::fits::Skill| facts.can_be(&skill.starts, did_s(skill));
         let offered: Vec<crate::fits::Skill> = (self.skills.0.iter())
-            .filter(|&skill| can_be(skill))
+            .filter(|&skill| can_be(skill) && !self.had.1.contains(&skill.name))
             .filter_map(|skill| skill.as_it_is(&view.world))
             .map(|mut skill| {
                 // What `pai-skills` tells of the parts is of the run before this one.
@@ -4202,7 +4233,25 @@ impl Stream {
             };
             self.happens(now_us, now_us, What::Act(act));
         }
+        // One answer takes one skill. With another due in the same moment the question isn't answered yet: once
+        // somebody has gone nothing else changes, and that one was never asked about again.
+        self.had.1.push(fit.skill.name.clone());
+        if self.another_due(view, now_us) {
+            self.fitted.0.clear();
+        }
         Some(Out::Fits(Box::new(fit)))
+    }
+
+    /// Whether a skill that had no turn in this moment yet has its own numbers met now, can be picked as things are, and
+    /// isn't under way already. One that was let go at once is still due: asked about again for the other's pick, the two were
+    /// picked in a circle.
+    fn another_due(&self, view: &View, now_us: u64) -> bool {
+        self.skills.0.iter().any(|skill| {
+            !self.had.1.contains(&skill.name)
+                && self.met.0.contains(&skill.name)
+                && skill.as_it_is(&view.world).is_some()
+                && !matches!(self.own_run(skill, view, now_us), Some((_, true)))
+        })
     }
 
     /// Lets a question whether a skill fits go, for `why`: what it was told no longer holds.
