@@ -142,7 +142,7 @@ class Count:
         said = {"content": words}
         call = lambda name, args: {"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": name, "arguments": args}}]}
         if words == "" and "ten minutes" in self.line:
-            said = call("set_timer", '{"seconds": 600}')
+            said = call("set_timer", '{"text": "timer", "seconds": 600}')
         elif words == "" and (self.line.endswith(("timer, please.", "tomorrow.")) or "What time" in self.line):
             said = {"content": "This stands for an answer."}
         elif words == "":
