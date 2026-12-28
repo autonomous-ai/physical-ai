@@ -1,0 +1,85 @@
+146 played lines in 8 lists; 1 with no line at all, 16 heard as two or more, 0 where a reader failed
+
+## pai-hear, the words that count: 146 of 146 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 34 | 30 (88) | 99.0 | 25 of 34 | 13 | 0.58 s, nine in ten by 3.58 |
+| a call in a talk | 58 | 53 (91) | 98.3 | 53 of 58 | 42 | 0.30 s, nine in ten by 0.66 |
+| a long one | 2 | 2 (100) | 100.0 | 2 of 2 | 2 | 0.04 s, nine in ten by 0.06 |
+| a soft voice | 10 | 6 (60) | 77.5 | 4 of 10 | 1 | 1.84 s, nine in ten by 2.28 |
+| a word or two | 2 | 2 (100) | 100.0 | 2 of 2 | 0 | 0.65 s, nine in ten by 0.66 |
+| into its own words | 12 | 6 (50) | 71.4 | 1 of 2 | 6 | 0.29 s, nine in ten by 0.34 |
+| without its name | 28 | 26 (92) | 97.7 | 0 of 0 | 25 | 0.20 s, nine in ten by 0.45 |
+| all | 146 | 125 (85) | 96.4 | 87 of 108 | 89 | 0.30 s, nine in ten by 1.85 |
+the words too many: behind, other words, 1, heard as two lines or more: 1 lines; behind, other words, 4 + in front, other words, 1, heard as two lines or more: 1 lines; behind, other words, 1 + in front, other words, 1, heard as two lines or more: 1 lines
+what is wrong: another word 15, more words 3, no words 2, words missing 1
+
+## Parakeet, the first words: 43 of 146 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 27 | 13 (48) | 98.1 | 22 of 27 | 12 | 0.30 s, nine in ten by 1.54 |
+| a call in a talk | 3 | 0 (0) | 100.0 | 3 of 3 | 0 | 0.67 s, nine in ten by 1.56 |
+| a soft voice | 10 | 3 (30) | 67.5 | 3 of 10 | 3 | 0.28 s, nine in ten by 1.10 |
+| without its name | 3 | 0 (0) | 84.2 | 0 of 0 | 0 | 0.49 s, nine in ten by 0.73 |
+| all | 43 | 16 (37) | 92.1 | 28 of 40 | 15 | 0.31 s, nine in ten by 1.48 |
+the words too many: behind, other words, 1: 5 lines; behind, other words, 1 + in front, other words, 1: 3 lines; behind, other words, 2: 2 lines; in front, other words, 2: 1 lines; behind, other words, 2 + in the middle, other words, 1: 1 lines; behind, other words, 2 + in front, other words, 6, heard as two lines or more: 1 lines; in the middle, other words, 2: 1 lines; behind, other words, 1 + in front, other words, 2: 1 lines; behind, other words, 4 + in front, other words, 2, heard as two lines or more: 1 lines; behind, other words, 1 + in front, other words, 3, heard as two lines or more: 1 lines
+what is wrong: more words 17, another word 10
+
+## Nova, the better words: 140 of 146 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 34 | 31 (91) | 99.0 | 25 of 34 | 2 | 1.19 s, nine in ten by 2.80 |
+| a call in a talk | 58 | 53 (91) | 98.3 | 53 of 58 | 40 | 0.31 s, nine in ten by 0.66 |
+| a long one | 2 | 2 (100) | 100.0 | 2 of 2 | 1 | 0.31 s, nine in ten by 0.60 |
+| a soft voice | 8 | 6 (75) | 87.5 | 4 of 8 | 0 | 1.99 s, nine in ten by 7.04 |
+| a word or two | 2 | 2 (100) | 100.0 | 2 of 2 | 0 | 0.65 s, nine in ten by 0.66 |
+| into its own words | 10 | 6 (60) | 80.0 | 1 of 2 | 6 | 0.29 s, nine in ten by 0.34 |
+| without its name | 26 | 26 (100) | 100.0 | 0 of 0 | 24 | 0.20 s, nine in ten by 0.48 |
+| all | 140 | 126 (90) | 97.8 | 87 of 106 | 73 | 0.39 s, nine in ten by 1.85 |
+the words too many: behind, other words, 1, heard as two lines or more: 1 lines; behind, other words, 1 + in front, other words, 1, heard as two lines or more: 1 lines
+what is wrong: another word 11, more words 2, words missing 1
+
+of 108 calls by name: judged a stop or a wait 0, answered aloud 101, that answer broken off 8
+
+both had it, 39: right both 16, Parakeet alone 0, Nova alone 18
+
+| | lines | every word right in the end |
+|---|---:|---:|
+| voice Daniel | 63 | 52 |
+| voice Karen | 26 | 22 |
+| voice Moira | 18 | 15 |
+| voice Rishi | 13 | 12 |
+| voice Samantha | 18 | 16 |
+| voice Tessa | 8 | 8 |
+| list t1228-desk | 2 | 2 |
+| list t1228-lang | 3 | 3 |
+| list t1228-pm-evening | 32 | 28 |
+| list t1228-quiet12 | 12 | 12 |
+| list t1228-short | 20 | 13 |
+| list t1228-skills | 44 | 42 |
+| list t1228-soft15 | 15 | 11 |
+| list t1228-timers | 18 | 14 |
+
+| wrong in the end | voice | kind | lines | played words lost | others there | first words | better words |
+|---|---|---|---:|---|---:|---|---|
+| t1228-pm-evening 22-messed | Daniel | a call at rest | 3 | none | 1 | - | more words |
+| t1228-pm-evening 24-phone1 | Daniel | without its name | 1 | at 8 | 2 | another word | - |
+| t1228-pm-evening 25-phone2 | Daniel | without its name | 1 | at | 3 | another word | - |
+| t1228-pm-evening 26-sister | Daniel | a call in a talk | 1 | fourth of | 1 | more words | another word |
+| t1228-short short-01 | Daniel | a call at rest | 1 | do | 1 | another word | another word |
+| t1228-short short-01 | Daniel | into its own words | 1 | what else | 1 | - | another word |
+| t1228-short short-02 | Karen | into its own words | 1 | louder | 3 | - | another word |
+| t1228-short short-03 | Samantha | into its own words | 1 | and you | 0 | - | - |
+| t1228-short short-04 | Moira | into its own words | 0 | why | 0 | - | - |
+| t1228-short short-06 | Daniel | into its own words | 1 | slower | 0 | - | words missing |
+| t1228-short short-10 | Rishi | into its own words | 1 | stop | 1 | - | another word |
+| t1228-skills wind-down-three | Daniel | a call in a talk | 1 | hints | 1 | - | another word |
+| t1228-skills mail-2 | Moira | a call in a talk | 1 | polite no | 3 | - | another word |
+| t1228-soft15 soft15-2-10 | Daniel | a soft voice | 1 | it | 1 | another word | another word |
+| t1228-soft15 soft15-3-20 | Karen | a soft voice | 1 | what is it | 3 | another word | - |
+| t1228-soft15 soft15-1-20 | Samantha | a soft voice | 1 | what time | 4 | another word | - |
+| t1228-soft15 soft15-4-20 | Moira | a soft voice | 1 | time is it | 3 | another word | another word |
+| t1228-timers two-01 | Daniel | a call at rest | 1 | seconds | 1 | another word | another word |
+| t1228-timers cancel-02 | Karen | a call at rest | 2 | none | 4 | more words | right |
+| t1228-timers talking-01 | Daniel | a call in a talk | 2 | whale | 1 | - | another word |
+| t1228-timers talking-02 | Karen | a call in a talk | 2 | none | 1 | - | more words |
