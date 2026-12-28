@@ -94,7 +94,8 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
 [0.331](contract/0.331.md)).
 
 1. **`name/heard` while somebody is already speaking.** The room reader had words before the call,
-   even if still tentative, or the voice beside a previous caller is still going. The age of the line
+   even if still tentative, or there was speech before the name's first sign that no reader could write,
+   or the voice beside a previous caller is still going. The age of the line
    says nothing about who called. Nova hears the whole line with the time of each word
    ([since_name.rs](../crates/hear/src/since_name.rs)).
    *What was said until then is read as one recording, and what comes from then on live,* from the end of that
