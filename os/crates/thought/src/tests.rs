@@ -669,6 +669,18 @@ fn worded(at_us: u64, words: &str) -> Fresh {
     }
 }
 
+/// The same with the word on whom it was for: somebody else there.
+fn judged(at_us: u64, words: &str) -> Fresh {
+    let not_for_it = pai_msgs::Called {
+        open: false,
+        why: None,
+    };
+    Fresh {
+        called: vec![(format!("line-{at_us}"), not_for_it)],
+        ..worded(at_us, words)
+    }
+}
+
 /// "Hey Helen" was "Hey Lamp", written down wrong: the mind says so with its verdict, and from then on the
 /// line has the lamp's name wherever the stream tells it. Said of no line, the words stay as they are, and so
 /// does a line that was written right.
@@ -3378,7 +3390,7 @@ async fn whether_a_skill_fits_is_asked_once_for_each_change() {
     assert!(asked.contains("No word on how I sit."), "{asked}");
     assert!(asked.contains("- 09:30 mon-fri: coffee"), "{asked}");
     // Something was said: it is asked again, and is told it.
-    let line = worded(80_000_000, "I'm so thirsty.");
+    let line = judged(80_000_000, "I'm so thirsty.");
     assert!(
         picked(&mut stream, 80_000_000, &view, line)
             .await
@@ -4319,7 +4331,7 @@ async fn a_skill_that_fits_is_asked_for_once_and_told_with_what_became_of_it() {
     let told = stream.history();
     let told: Vec<&str> = told.iter().map(|(words, _)| words.as_str()).collect();
     let told = told.join("\n") + model.asked().last().unwrap();
-    let line = worded(61_000_000, "Hm.");
+    let line = judged(61_000_000, "Hm.");
     let ended = Fresh {
         did: vec![crate::stream::Did {
             at_us: 62_000_000,
@@ -4622,6 +4634,14 @@ async fn what_was_said_since_it_was_asked_takes_a_pick_back() {
     let stop = worded(61_000_000, "Stop. Leave me alone.");
     let picks = picked(&mut stream, 61_000_000, &view, stop).await;
     assert!(picks.is_empty(), "{picks:?}");
+    // Whom it was for isn't known yet: the pick waits for that, and nothing is asked before.
+    assert_eq!(model.asked().len(), 1, "{:?}", model.asked());
+    let whom = Fresh {
+        called: judged(61_000_000, "").called,
+        ..Fresh::default()
+    };
+    let picks = picked(&mut stream, 61_500_000, &view, whom).await;
+    assert!(picks.is_empty(), "{picks:?}");
     let asked = model.asked();
     assert_eq!(asked.len(), 2, "{asked:?}");
     assert!(asked[1].contains("Leave me alone"), "{asked:?}");
@@ -4633,37 +4653,97 @@ async fn what_was_said_since_it_was_asked_takes_a_pick_back() {
     assert_eq!(picks[0].act_request().unwrap().at_us, 60_000_000);
 }
 
-/// A pat while an older question is still thought about: that one goes, and it is asked anew with the pat. A
-/// skill for a pat waited until the model had thought to its end, up to half a minute.
+/// A pat while an older question is still thought about: that one goes, and it is asked anew with the pat, at once and
+/// not when a step has taken it. A skill for a pat waited until the model had thought to its end, up to half a minute.
 #[tokio::test]
 async fn what_happens_in_the_room_ends_the_question_asked_before_it() {
     let pats = skill("purr", "Purrs, for somebody who pats its head.", &[], false);
     let (model, mut stream) = Picks::stream(&["none", "purr"], &[pats]);
-    // The pat goes to a step, and the question is asked beside it, without the pat.
+    let _ = stream.poll(60_000_000, &awake(), Fresh::default());
     let pat = Fresh {
         events: vec!["petted (head)".into()],
         ..Fresh::default()
     };
-    let _ = stream.poll(60_000_000, &awake(), pat);
-    // The question goes out in a task of its own, so it may not have reached the model yet.
-    for _ in 0..200 {
-        if !model.asked().is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    let picks = picked(&mut stream, 61_000_000, &awake(), pat).await;
     let asked = model.asked();
+    assert_eq!((picks.len(), asked.len()), (1, 2), "{asked:?}");
     assert!(
-        asked.len() == 1 && !asked[0].contains("petted"),
+        !asked[0].contains("petted") && asked[1].matches("petted (head)").count() == 1,
         "{asked:?}"
     );
-    tokio::time::sleep(Duration::from_millis(20)).await;
-    // The step has taken it, and the question's answer, "none", knew nothing of it.
-    let picks = picked(&mut stream, 61_000_000, &awake(), Fresh::default()).await;
-    let asked = model.asked();
-    assert_eq!(picks.len(), 1, "{asked:?}");
-    assert_eq!(asked.len(), 2, "{asked:?}");
-    assert!(asked[1].contains("petted (head)"), "{asked:?}");
+    // A step has taken it since, and a second pat asks again.
+    picked(&mut stream, 64_000_000, &awake(), Fresh::default()).await;
+    assert_eq!(model.asked().len(), 2, "{:?}", model.asked());
+    let pat = Fresh {
+        events: vec!["petted (head)".into()],
+        ..Fresh::default()
+    };
+    picked(&mut stream, 70_000_000, &awake(), pat).await;
+    assert_eq!(model.asked().len(), 3, "{:?}", model.asked());
+}
+
+/// One thing that happens asks once. In an office it was asked every second and a half, 2,882 times in 141 minutes, a third of
+/// them with nothing new, and half were let go before their answer (28 Dec): somebody who comes was a change, and once more when a step had
+/// taken it; a sentence was one as it was heard and once more as it was known whom it was for; its own words were one, and so was an
+/// entry that left the list.
+#[tokio::test]
+async fn one_thing_that_happens_asks_once_whether_a_skill_fits() {
+    const S: u64 = 1_000_000;
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], &[water]);
+    let asks = |model: &Picks| model.asked().len();
+    picked(&mut stream, 60 * S, &awake(), Fresh::default()).await;
+    assert_eq!(asks(&model), 1);
+    // Somebody comes: the world is another, and says so.
+    let view = View {
+        world: json!({"people": [{"track": "t1"}]}),
+        ..awake()
+    };
+    let comes = Fresh {
+        events: vec!["arrived".into(), "face_came (scene0)".into()],
+        ..Fresh::default()
+    };
+    picked(&mut stream, 61 * S, &view, comes).await;
+    for at_s in [63, 65, 67] {
+        picked(&mut stream, at_s * S, &view, Fresh::default()).await;
+    }
+    assert_eq!(asks(&model), 2, "{:?}", model.asked());
+    let told = model.asked().pop().unwrap();
+    assert!(told.contains("arrived"), "{told}");
+    // A sentence, and a second later whom it was for.
+    picked(&mut stream, 70 * S, &view, worded(70 * S, "I'm thirsty.")).await;
+    assert_eq!(asks(&model), 2, "{:?}", model.asked());
+    let whom = Fresh {
+        called: judged(70 * S, "").called,
+        ..Fresh::default()
+    };
+    picked(&mut stream, 71 * S, &view, whom).await;
+    assert_eq!(asks(&model), 3, "{:?}", model.asked());
+    assert!(model.asked()[2].contains("I'm thirsty."));
+    // A line of its own, whoever gave it the words.
+    let said = Fresh {
+        said: vec![crate::stream::Said {
+            at_us: 75 * S,
+            text: "The air is stuffy.".into(),
+            cut: false,
+            heard: None,
+            ask: None,
+            own: false,
+            due: false,
+            answers: None,
+        }],
+        ..Fresh::default()
+    };
+    picked(&mut stream, 75 * S, &view, said).await;
+    picked(&mut stream, 77 * S, &view, Fresh::default()).await;
+    assert_eq!(asks(&model), 3, "{:?}", model.asked());
+    // The page of the day takes all of it.
+    stream.paged(76 * S);
+    picked(&mut stream, 80 * S, &view, Fresh::default()).await;
+    assert_eq!(asks(&model), 3, "{:?}", model.asked());
+    // What is new after that asks as ever, and is told what it said.
+    picked(&mut stream, 85 * S, &view, judged(85 * S, "And hungry.")).await;
+    assert_eq!(asks(&model), 4, "{:?}", model.asked());
 }
 
 /// An answer that takes long counts for as long as the moment it was asked for lasts, and no longer:
