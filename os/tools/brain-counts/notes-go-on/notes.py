@@ -12,6 +12,12 @@ go together are one run. Which words count is a list of this script's (COMMON le
 For each: how long · in how many of its steps it is told of the thing elsewhere too (its time so far, the moment), and where not, it had it from its own note alone, or from its picture ·
 how often it wished to say it · how it ended: as it was said, as something new came, or by itself.
 
+Read, 28 Dec 15:42, 7,609 steps of our lamp: the note was word for word the one before 4,850 times, and yet nothing lasted ten minutes, eight at the most. So bar 3: nothing is built.
+But "told elsewhere" had its own echo in it: what it wished and couldn't say stands in its time so far ("your act: talk ... (not said: they are talking)"), and what it said. So what comes from
+outside, what is its own doing there and what is its own note are told apart now, and `wishes` puts Brain Loop's question (8144372236, 3): a thing it wished to say again and again, where did it have
+it from each time? Written before that run: of the wishes that came five times or more, *in its note* in nine of ten and from outside in fewer than half: the note drives it. From outside in
+half or more: it is told of it, and the note is no cause. Neither: its own unsaid wish, as it stands in the time so far, is what is left.
+
 Written before any run (Brain Loop builds nothing on the notes before this, 8143557296, 4):
   1  it is a fault of its own if, of the runs of ten minutes or more, half or more are told of nowhere else in most of their steps. Then what is in a note needs an end that isn't "until said"
   2  "it comes back to the same" goes with it if in those runs it wished to say the thing three times or more in one of three
@@ -27,7 +33,9 @@ today morning afternoon evening night nice calm awake busy around away next near
 too let see saw got get say ask way day sit own our new put yes went here off isn don doesn hasn wasn won didn they've she's he's it's i'm i'll""".split())
 SAYS = re.compile(r"^- (?:talk|when they turn to me|say)[^:]*:\s*(.+)$", re.M | re.I)
 NOTES = re.compile(r"^(?:my )?notes:[ \t]*(.*)$", re.M | re.I)
-OWN = re.compile(r'\n?Your notes from your last step: "[^\n]*"')
+OWN = re.compile(r'\n?Your notes from your last step: "([^\n]*)"')
+# A line of what happened that is the lamp's own doing: its acts, its words, its wishes that came to nothing.
+ITS_OWN = re.compile(r"^\s*- (?:[^,\n]{1,24} ago, )?your? .*$", re.M)
 LEAST, GAP, LONG_S = 10, 2, 600
 
 
@@ -60,13 +68,16 @@ def text_of(content, parts):
 
 
 def told_words(messages, parts, known={}):
-    """The words of what a step was told, its own notes left out. A long part comes in hundreds of steps: read once."""
-    found = set()
+    """The words of what a step was told: from outside, of its own doing, and by its own note. A long part comes in hundreds of steps: read once."""
+    found = [set(), set(), set()]
     for text in (text_of(one.get("content"), parts) for one in messages):
         key = hash(text)
         if key not in known:
-            known[key] = frozenset(map(sys.intern, words(OWN.sub("", text))))
-        found |= known[key]
+            rest = OWN.sub("", text)
+            split = (ITS_OWN.sub("", rest), "\n".join(ITS_OWN.findall(rest)), "\n".join(OWN.findall(text)))
+            known[key] = [frozenset(map(sys.intern, words(one))) for one in split]
+        for whole, some in zip(found, known[key]):
+            whole |= some
     return found
 
 
@@ -92,7 +103,8 @@ def steps(paths):
                     continue
                 told, news, picture = asked.pop(row["id"])
                 note = NOTES.search(answer)
-                found.append((row["at_ms"] / 1000, note[1].strip() if note else "", " ".join(SAYS.findall(answer)), told, news, picture))
+                outside, own, noted = told
+                found.append((row["at_ms"] / 1000, note[1].strip() if note else "", " ".join(SAYS.findall(answer)), outside, news, picture, own, noted))
     return sorted(found, key=lambda step: step[0])
 
 
@@ -142,6 +154,40 @@ def told_of(run, all_steps):
     return {"seconds": span[-1][0] - span[0][0], "steps": len(has), "elsewhere": elsewhere, "picture": alone_with_picture, "wished": len(wished), "end": end, "at": span[0][0]}
 
 
+def wishes(all_steps):
+    """What it wished to say again and again, and where it had it from each time."""
+    things = []
+    for at, step in enumerate(all_steps):
+        its = words(step[2])
+        if not its:
+            continue
+        for thing in reversed(things):
+            last = thing[-1]
+            both = its & words(all_steps[last][2])
+            if step[0] - all_steps[last][0] < 1800 and len(both) * 2 >= min(len(its), len(words(all_steps[last][2]))):
+                thing.append(at)
+                break
+        else:
+            things.append([at])
+    print(f"\n## Wishes\n\n{sum(map(len, things))} wishes to say something, of {len(things)} things\n")
+    print("| wished | in min | in the note it was given | told from outside | its own doing in the time so far | from the note alone | none of the three, with a picture | none, without |\n|---:|---:|---:|---:|---:|---:|---:|---:|")
+    total = collections.Counter()
+    for thing in sorted(things, key=len, reverse=True):
+        if len(thing) < 5:
+            break
+        row = collections.Counter()
+        for at in thing:
+            its, step = words(all_steps[at][2]), all_steps[at]
+            # The most telling half of it: one word alone is there by chance.
+            has = [len(its & where) * 2 >= len(its) for where in (step[7], step[3], step[6])]
+            row.update({"note": has[0], "outside": has[1], "own": has[2], "note alone": has == [True, False, False], "picture": not any(has) and step[5], "none": not any(has) and not step[5]})
+        total.update(row)
+        total["all"] += len(thing)
+        print(f"| {len(thing)} | {(all_steps[thing[-1]][0] - all_steps[thing[0]][0]) / 60:.0f} | {row['note']} | {row['outside']} | {row['own']} | {row['note alone']} | {row['picture']} | {row['none']} |")
+    print(f"\nOf the {total['all']} wishes that came five times or more: in its note {total['note']}, from outside {total['outside']}, its own doing {total['own']}, from the note alone {total['note alone']}")
+    return total
+
+
 def report(all_steps):
     if len(all_steps) < 2:
         print("no steps in it")
@@ -151,19 +197,19 @@ def report(all_steps):
     found = [told_of(run, all_steps) for run in runs(all_steps)]
     print(f"{len(all_steps)} steps, {len(noted)} with a note; word for word the one before: {same}")
     print(f"{len(found)} things carried on for {LEAST} steps or more, in {sum(one['steps'] for one in found)} steps\n")
-    print("| it lasts | things | told of nowhere else in most steps | of those, with a picture | wished to say it 3 times or more | ended: said | news | by itself |\n|---|---:|---:|---:|---:|---:|---:|---:|")
+    print("| it lasts | things | not told of from outside in most steps | of those, with a picture | wished to say it 3 times or more | ended: said | news | by itself |\n|---|---:|---:|---:|---:|---:|---:|---:|")
     for name, low, high in (("under 1 min", 0, 60), ("1 to 10 min", 60, LONG_S), ("10 to 60 min", LONG_S, 3600), ("an hour or more", 3600, 1e12)):
         some = [one for one in found if low <= one["seconds"] < high]
         alone = [one for one in some if one["elsewhere"] * 2 < one["steps"]]
         ends = collections.Counter(one["end"] for one in some)
         print(f"| {name} | {len(some)} | {len(alone)} | {sum(one['picture'] * 2 > one['steps'] - one['elsewhere'] for one in alone)} | {sum(one['wished'] >= 3 for one in some)} "
               f"| {ends['said']} | {ends['news']} | {ends['by itself']} |")
-    print("\nThe fifteen longest:\n\n| from | min | steps | told of elsewhere | with a picture alone | wished to say it | ended |\n|---|---:|---:|---:|---:|---:|---|")
+    print("\nThe fifteen longest:\n\n| from | min | steps | told of from outside | with a picture alone | wished to say it | ended |\n|---|---:|---:|---:|---:|---:|---|")
     for one in sorted(found, key=lambda one: -one["seconds"])[:15]:
         print(f"| {datetime.datetime.fromtimestamp(one['at']):%H:%M} | {one['seconds'] / 60:.0f} | {one['steps']} | {one['elsewhere']} | {one['picture']} | {one['wished']} | {one['end']} |")
     long = [one for one in found if one["seconds"] >= LONG_S]
     alone = sum(one["elsewhere"] * 2 < one["steps"] for one in long)
-    print(f"\nBar 1: of {len(long)} of ten minutes or more, {alone} are told of nowhere else in most of their steps (half or more: a fault of its own)")
+    print(f"\nBar 1: of {len(long)} of ten minutes or more, {alone} are not told of from outside in most of their steps (half or more: a fault of its own)")
     print(f"Bar 2: in {sum(one['wished'] >= 3 for one in long)} of {len(long)} it wished to say it three times or more (one in three)")
     return found
 
@@ -172,15 +218,19 @@ def test():
     made = []
     # A knee it was never told of again, said three times; a cup that stands in the moment; then something new.
     for n in range(400):
-        say = "ask about the knee" if n in (100, 200, 300) else ""
-        made.append((n * 2.0, "still curious about their knee" if n < 398 else "nothing", say, words("It is quiet."), False, False))
+        say = "ask about the knee" if n in (100, 200, 300, 310, 320) else ""
+        made.append((n * 2.0, "still curious about their knee" if n < 398 else "nothing", say, words("It is quiet."), False, False, words("ask knee") if n > 100 else set(), words("still curious about their knee")))
     for n in range(400, 460):
-        made.append((n * 2.0, f"the red cup, {n}", "", words("They said: \"my cup\""), False, True))
-    made += [(920.0, "nothing", "", set(), True, False), (922.0, "nothing", "", set(), False, False)]
+        made.append((n * 2.0, f"the red cup, {n}", "", words("They said: \"my cup\""), False, True, set(), set()))
+    made += [(920.0, "nothing", "", set(), True, False, set(), set()), (922.0, "nothing", "", set(), False, False, set(), set())]
     found = sorted(report(made), key=lambda one: one["at"])
-    assert [(one["steps"], one["elsewhere"], one["wished"], one["end"]) for one in found] == [(398, 0, 3, "by itself"), (60, 60, 0, "news")], found
+    assert [(one["steps"], one["elsewhere"], one["wished"], one["end"]) for one in found] == [(398, 0, 5, "by itself"), (60, 60, 0, "news")], found
     assert found[0]["seconds"] == 794
     assert OWN.sub("", 'a\nYour notes from your last step: "the knee"\nb') == "a\nb"
+    total = wishes(made)
+    assert (total["all"], total["note"], total["outside"], total["own"], total["note alone"]) == (5, 5, 0, 4, 1), total
+    split = told_words([{"content": "- they said: \"the cup\"\n  - your act: talk ask the knee (not said: they are talking)\n  - 3 s ago, you said: \"hum\"\nYour notes from your last step: \"the dog\""}], {})
+    assert [sorted(one) for one in split] == [["cup"], ["act", "ago", "hum", "knee"], ["dog"]], split
     print("\nthe test: as it should be")
 
 
@@ -193,7 +243,9 @@ def main(argv):
     if not argv:
         sys.exit(__doc__)
     some = steps(argv)
-    report([step for step in some if bounds["--since"] <= f"{datetime.datetime.fromtimestamp(step[0]):%H:%M}" < bounds["--until"]])
+    some = [step for step in some if bounds["--since"] <= f"{datetime.datetime.fromtimestamp(step[0]):%H:%M}" < bounds["--until"]]
+    report(some)
+    wishes(some)
 
 
 if __name__ == "__main__":
