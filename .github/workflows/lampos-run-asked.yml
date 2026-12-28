@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: fcce38b20911514eb494ed3e6de25b202f64e1f4
+          ref: 13e29456f7a4bc346b529b43a1cd70cc32404c77
           fetch-depth: 40
       - name: system packages and Rust
         run: |
@@ -20,27 +20,35 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config clang libclang-dev libasound2-dev >/dev/null
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - name: before the change, with it, and with the mend
+      - name: my test, unchanged, over the new head
         working-directory: os
         env:
           CARGO_INCREMENTAL: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
         run: |
-          F=crates/mind/src/asked_before.rs
-          T=who_was_taken_for_ana
-          one() { if cargo test -q --locked -p pai-mind --lib $T > one.log 2>&1; then echo "$1 green"; else echo "$1 red"; fi; grep -E "panicked|left:|right:|test result|^error" one.log | head; }
-          git show HEAD~1:os/$F > /tmp/with-test.rs
-          git show HEAD~3:os/$F > $F
+          set -o pipefail
+          cat > /tmp/ana.rs <<'RS'
+              /// Ana leaves, and somebody the lamp doesn't know is taken for her for some seconds. Her name isn't theirs once the world has
+              /// taken that back, and when she is there again she has heard all she had heard before.
+              #[test]
+              fn who_was_taken_for_ana_doesnt_keep_her_name_from_her() {
+                  let ana = |age: u64| json!({"face":{"n":1},"track":"f1","here_s":age,"person":ANA});
+                  let other = |t: &str, age: u64| json!({"face":{"n":2},"track":t,"here_s":age});
+                  let mut company = Company::default();
+                  company.observe(&json!({"people":[ana(0)]}), 10 * S, 0);
+                  company.observe(&json!({"people":[ana(90)]}), 100 * S, 0);
+                  company.observe(&json!({"people":[]}), 101 * S, 0);
+                  company.observe(&json!({"people":[other("f1", 92)]}), 102 * S, 0);
+                  company.observe(&json!({"people":[other("f2", 6)]}), 108 * S, 0);
+                  company.observe(&json!({"people":[ana(0), other("f2", 12)]}), 114 * S, 0);
+                  assert_eq!(company.since_us, 10 * S, "she can still hear a repeat");
+              }
+
+          RS
           python3 - <<'PY'
-          new = open('/tmp/with-test.rs').read(); f = 'crates/mind/src/asked_before.rs'; old = open(f).read()
-          a = new.index("    /// Ana leaves, and somebody the lamp doesn't know"); b = new.index("    #[test]\n    fn the_eyes_recognize_somebody_back")
+          f = 'crates/mind/src/asked_before.rs'; old = open(f).read()
           mark = "    #[test]\n    fn the_eyes_recognize_somebody_back"
           assert old.count(mark) == 1
-          open(f, 'w').write(old.replace(mark, new[a:b] + mark))
+          open(f, 'w').write(old.replace(mark, open('/tmp/ana.rs').read() + mark))
           PY
-          one "BASE"
-          cp /tmp/with-test.rs $F
-          one "WITH-THE-CHANGE"
-          git checkout $F
-          one "WITH-THE-MEND"
-          cargo test -q --locked -p pai-mind --lib 2>&1 | tail -30
+          cargo test --locked -p pai-mind --lib asked_before 2>&1 | grep -E "^test |test result|panicked|left:|right:|^error" | tail -60
