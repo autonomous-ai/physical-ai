@@ -1,0 +1,16 @@
+| | "done" | where the sound is right | where it is wrong |
+|---|---:|---:|---:|
+| whole, today | 77 of 80 | 66 of 69 | 11 of 11 |
+| whole, with its sound | 78 of 80 | 69 of 69 | 9 of 11 |
+| broken off, today | 19 of 80 | 18 of 76 | 1 of 4 |
+| broken off, with its sound | 9 of 80 | 6 of 76 | 3 of 4 |
+
+wrong, whole, with its sound: It was better than I thought it would be. (middle, 10) · The left one. (middle, 30)
+
+wrong, whole, today: Hey Lamp, tell Anna that I'll be ten minutes late. (another) · Hey Lamp, who was the first woman in space? (another) · Hey Lamp, how do you fold a paper boat? (another)
+
+wrong, broken off, today: I was wondering whether you could. (done) · Tell me the difference between a crocodile and. (done) · My sister and I were going to. (done) · Hey Lamp, I need. (done) · Remind me on Thursday that I have to. (done) · Before you go to sleep I want you to. (done) · Turn the light to a kind of. (done) · Hey Lamp, send a message to my brother and tell him that. (done) · We should go to the lake at the weekend, unless. (done) · Is it all right to freeze. (done) · Maybe we could. (done) · Switch the light off when. (done) · Tell me when it's. (done) · Hey Lamp, cancel the timer that I. (done) · Hey Lamp, put on the list that we need. (done) · Let me know as soon as. (done) · Hey Lamp, how do you say in Japanese that you. (done) · Remind me every Monday that. (done) · I don't think it's what he. (done)
+
+wrong, broken off, with its sound: Do you know the song that goes. (done, 93) · Remind me on Thursday that I have to. (done, 24) · Hey Lamp, send a message to my brother and tell him that. (done, 15) · Is it all right to freeze. (done, 18) · Hey Lamp, put on the list that we need. (done, 16) · Actually, could you. (done, 90) · Let me know as soon as. (done, 4) · Hey Lamp, how do you say in Japanese that you. (done, 94) · Remind me every Monday that. (done, 11)
+
+320 calls
