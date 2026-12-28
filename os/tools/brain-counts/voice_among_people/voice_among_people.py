@@ -28,9 +28,10 @@ bare = lambda text: re.findall(r"\w+", text.lower())
 
 
 def rows(name):
-    names = [name]
+    names, seen = [name], set()
     if os.path.isdir(name):
-        names = sorted(glob.glob(os.path.join(name, "bus.jsonl*"))) or sorted(glob.glob(os.path.join(name, "day.*.jsonl*")))
+        # All of it: beside a `bus.jsonl` some topics may lie in files of their own, and what lies in both is one message.
+        names = sorted(glob.glob(os.path.join(name, "**", "*.jsonl*"), recursive=True))
     for name in names:
         with (gzip.open if name.endswith(".gz") else open)(name, "rt", encoding="utf-8", errors="replace") as file:
             for text in file:
@@ -44,7 +45,11 @@ def rows(name):
                     else:
                         topic, at, body = one["t"], one["at"], one["b"]
                     if topic in TOPICS and isinstance(body, dict):
-                        yield at, topic, body
+                        # Two records may stamp it a little apart; its own words and times are the same.
+                        same = (topic, at // 1000, json.dumps(body, sort_keys=True))
+                        if same not in seen and (topic, at // 1000 - 1, same[2]) not in seen and (topic, at // 1000 + 1, same[2]) not in seen:
+                            seen.add(same)
+                            yield at, topic, body
                 except (ValueError, KeyError, TypeError):
                     continue
 

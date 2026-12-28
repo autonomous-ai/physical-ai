@@ -93,7 +93,9 @@ def read(told):
                 why = "nothing"
             spent[why] += step / 1000
             moment += step
-        out.append({"at": at, "id": body["id"], "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "its": its, "spent": spent,
+        # Whoever hears the lamp already waits for no first word.
+        behind = any(ask != body["id"] and span[0] < given and span[1] > given - 300_000 for ask, span in sounds.items())
+        out.append({"at": at, "id": body["id"], "behind": behind, "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "its": its, "spent": spent,
                     "whose": {("no words" if worded.get(line) is False else "never judged" if line not in settled else "for the lamp" if settled[line][1] else "for somebody else"): ms for line, ms in whose.items()}})
     return out
 
@@ -103,6 +105,10 @@ def tell(found):
     print(f"{len(found)} answers heard, {len(have)} of them with the moment their sound came")
     if not have:
         return
+    late = [one for one in have if one["maker"] + one["waits"] > 1000]
+    behind = [one for one in late if one["behind"]]
+    print(f"heard over a second after the ask: {len(late)} of {len(have)}; {len(behind)} of these while or right after (0.3 s) another line of the lamp's own sounded, "
+          f"so {len(late) - len(behind)} of {len(have) - sum(bool(one['behind']) for one in have)} where nothing of its own did")
     print(f"from the ask until its sound is here: the middle {middle([one['maker'] for one in have]):.0f} ms, nine in ten {middle([one['maker'] for one in have], 0.9):.0f}")
     print(f"from there until it is heard: the middle {middle([one['waits'] for one in have]):.0f} ms, nine in ten {middle([one['waits'] for one in have], 0.9):.0f}\n")
     print("| waits for | in how many over 0.2 s | over 0.5 s | mean of all, ms | the longest |\n|---|---:|---:|---:|---:|")
@@ -118,7 +124,7 @@ def tell(found):
     for one in sorted(have, key=lambda one: -one["waits"])[:14]:
         clock = datetime.datetime.fromtimestamp(one["at"] / 1000, V.ZONE).strftime("%H:%M:%S")
         print(f"  {clock}  {one['maker']:.0f} + {one['waits']:.0f} ms: " + ", ".join(f"{why} {ms:.0f}" for why, ms in one["spent"].most_common() if ms >= 50)
-              + (f"  ({', '.join(one['whose'])})" if one["whose"] else "") + f"  {one['id'][-20:]}")
+              + (f"  ({', '.join(one['whose'])})" if one["whose"] else "") + ("  behind its own" if one["behind"] else "") + f"  {one['id'][-20:]}")
 
 
 def main():
@@ -128,7 +134,9 @@ def main():
     asks.add_argument("runs", nargs="+")
     args = asks.parse_args()
     clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M")
-    tell(read([row for run in args.runs for row in V.rows(run) if args.begins <= clock(row[0]) < args.ends]))
+    rows = [row for run in args.runs for row in V.rows(run) if args.begins <= clock(row[0]) < args.ends]
+    print("in it: " + (", ".join(f"{topic} {count}" for topic, count in sorted(collections.Counter(topic for _, topic, _ in rows).items())) or "nothing"))
+    tell(read(rows))
 
 
 if __name__ == "__main__":
