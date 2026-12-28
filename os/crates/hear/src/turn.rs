@@ -8,9 +8,9 @@
 //! the mind says of a pause ([`Turn::judged`]) comes before all of these, also that it is asking: for as long as it says so
 //! the line waits for the answer (contract 0.377). A mind that says nothing at all holds a pause no longer than the sound
 //! does that is least sure, 1.5 s.
+use crate::speech::Speech;
 use pai_msgs::{CallPause, Finished};
 use pai_turn_end_wire::{Classifier, Submit, Token};
-use sonora_agc2::vad_wrapper::VoiceActivityDetectorWrapper;
 use std::collections::VecDeque;
 
 /// Samples in a block: 10 ms at 16 kHz.
@@ -21,9 +21,8 @@ pub const BLOCK_US: u64 = 10_000;
 pub(crate) const LEAD: usize = 30;
 /// Speech blocks that begin a line.
 const BEGINS: u32 = 6;
-/// A block scored this is speech; scored [`SURE`], surely so.
-const SPEECH: f32 = 0.35;
-const SURE: f32 = 0.80;
+/// A block scored this is speech.
+pub(crate) const SPEECH: f32 = 0.35;
 
 /// Quiet blocks after which Smart Turn is asked.
 const ASKED_AT: u16 = 20;
@@ -45,27 +44,10 @@ const ASKS_FOR: u16 = (CallPause::LASTS.as_micros() as u64 / BLOCK_US) as u16;
 /// The longest line kept, in samples: two minutes. Sound that never pauses goes on as the next line.
 const LONGEST: usize = 12_000 * BLOCK;
 
-/// Whether somebody speaks in the last 300 ms, by their scores. A soft syllable or a gap between two doesn't begin the
-/// count again.
-fn speaks(scores: impl DoubleEndedIterator<Item = f32> + Clone) -> bool {
-    let speech = scores.clone().filter(|score| *score >= SPEECH).count();
-    let sure = scores.rev().take_while(|score| *score >= SURE).count();
-    speech.max(sure) as u32 >= BEGINS
-}
-
-fn detector() -> VoiceActivityDetectorWrapper {
-    VoiceActivityDetectorWrapper::new(sonora_simd::detect_backend(), 16_000)
-}
-
-fn score(vad: &mut VoiceActivityDetectorWrapper, block: &[i16; BLOCK]) -> f32 {
-    // The detector takes samples at their 16-bit size, not from -1 to 1.
-    let score = vad.analyze(&block.map(f32::from));
-    // A test's tone is no speech to the detector: there loud is.
-    if cfg!(test) {
-        f32::from(u8::from(block[0] != 0))
-    } else {
-        score
-    }
+/// Whether somebody begins to speak in the last 300 ms, by their scores: enough of them are `begins` or more. A soft syllable or a gap
+/// between two doesn't begin the count again.
+fn speaks(scores: impl Iterator<Item = f32>, begins: f32) -> bool {
+    scores.filter(|score| *score >= begins).count() as u32 >= BEGINS
 }
 
 /// What a block of sound changed.
@@ -140,7 +122,7 @@ struct Open {
 
 /// One microphone's turns.
 pub struct Turn {
-    vad: VoiceActivityDetectorWrapper,
+    speech: Speech,
     judge: Box<dyn Classifier>,
     before: VecDeque<(u64, [i16; BLOCK], f32)>,
     open: Option<Open>,
@@ -151,9 +133,9 @@ pub struct Turn {
 }
 
 impl Turn {
-    pub fn new(judge: Box<dyn Classifier>) -> Self {
+    pub fn new(judge: Box<dyn Classifier>, speech: Speech) -> Self {
         Self {
-            vad: detector(),
+            speech,
             judge,
             before: VecDeque::with_capacity(LEAD),
             open: None,
@@ -255,7 +237,7 @@ impl Turn {
     /// isn't known whose it is, it isn't known that anybody spoke: that begins no line either, but one that is open
     /// goes on by it, as whoever speaks in it may still do so.
     pub fn hear(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) -> Step {
-        let score = score(&mut self.vad, block);
+        let score = self.speech.score(block);
         let nobodys = own == Some(true) || own.is_none() && self.open.is_none();
         let score = if nobodys { 0.0 } else { score };
         self.scored(at_us, block, score)
@@ -347,7 +329,7 @@ impl Turn {
     pub fn forget(&mut self) -> Option<u64> {
         self.judge.cancel();
         self.before.clear();
-        self.vad = detector();
+        self.speech.forget();
         self.open.take().map(|open| open.spoke_us)
     }
 
@@ -365,7 +347,7 @@ impl Turn {
         }
         self.before.push_back((at_us, *block, score));
         let scores = self.before.iter().map(|(_, _, score)| *score);
-        if !speaks(scores.clone()) {
+        if !speaks(scores.clone(), self.speech.begins()) {
             return Step::Quiet;
         }
         let speaks: Vec<bool> = scores.map(|score| score >= SPEECH).collect();
@@ -530,7 +512,7 @@ mod tests {
             let judge = Judge::default();
             judge.0.lock().unwrap().done = done;
             Self {
-                turn: Turn::new(Box::new(judge.clone())),
+                turn: Turn::new(Box::new(judge.clone()), Speech::sonora()),
                 judge,
                 at: 0,
             }
