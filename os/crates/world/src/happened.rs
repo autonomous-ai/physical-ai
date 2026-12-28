@@ -378,7 +378,8 @@ impl List {
         });
     }
 
-    /// The line `verdict` is on shows that somebody there heard the lamp's warning, where it says so.
+    /// The line `verdict` is on shows that somebody there heard the lamp's warning, where it says so. It has been so since
+    /// the line began: one of an older warning, judged late, says nothing of a newer one.
     pub(crate) fn heard_a_warning(&mut self, verdict: &CallVerdict) {
         if verdict.again == Some(AgainHad::HeardAWarning) {
             self.new.push(Happened {
@@ -388,7 +389,7 @@ impl List {
                 ..entry(
                     WorldEventKind::Judged,
                     verdict.at_us,
-                    verdict.at_us,
+                    (verdict.at_us).saturating_sub(u64::from(verdict.waited_ms) * 1_000),
                     Some(verdict.line.clone()),
                 )
             });

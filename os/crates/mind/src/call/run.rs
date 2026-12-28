@@ -1289,6 +1289,10 @@ pub fn serve(
                     let said = CallVerdict {
                         again: Some(AgainHad::HeardAWarning),
                         at_us: now_us,
+                        // From the line's start still, so that whoever reads it knows which warning the line came after.
+                        waited_ms: verdict
+                            .waited_ms
+                            .saturating_add((now_us.saturating_sub(verdict.at_us) / 1_000) as u32),
                         ..verdict
                     };
                     let _ = out.publish_json(now_us, &said);

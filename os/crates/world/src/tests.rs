@@ -470,13 +470,17 @@ fn that_somebody_heard_a_warning_is_told_of_a_verdict_said_again() {
         let verdict = pai_msgs::CallVerdict {
             again: Some(again),
             at_us: T0 + 2 * S,
+            waited_ms: 1_500,
             ..judged(1, false)
         };
         world.verdict(&verdict, T0 + 2 * S);
         let list = world.happened();
         let heard = list.entries.iter().filter(|entry| entry.heard_a_warning);
-        let heard: Vec<_> = heard.map(|entry| entry.r#ref.as_deref()).collect();
-        assert_eq!(heard, vec![Some("l-1"); told], "{again:?}");
+        let heard: Vec<_> = heard
+            .map(|entry| (entry.r#ref.as_deref(), entry.since_us))
+            .collect();
+        let began_us = T0 + S / 2;
+        assert_eq!(heard, vec![(Some("l-1"), began_us); told], "{again:?}");
     }
 }
 

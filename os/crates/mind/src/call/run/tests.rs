@@ -309,7 +309,7 @@ async fn a_line_after_a_warning_tells_whether_somebody_heard_it() {
         ("l-4", "I know, I know.", "said to you", true),
     ] {
         lamp.says(line, words);
-        lamp.settled(line).await;
+        let settled = lamp.settled(line).await;
         let until = Instant::now() + Duration::from_millis(500);
         let mut told = None;
         while Instant::now() < until && told.is_none() {
@@ -321,6 +321,11 @@ async fn a_line_after_a_warning_tells_whether_somebody_heard_it() {
         let again = told.as_ref().map(|told| (told.line.as_str(), told.again));
         let heard = (line, Some(pai_msgs::AgainHad::HeardAWarning));
         assert_eq!(again, shows.then_some(heard), "{line}");
+        // It is told from the line's start on, however long the answer took.
+        let began = |of: &CallVerdict| of.at_us / 1_000 - u64::from(of.waited_ms);
+        if let Some(told) = &told {
+            assert!(began(told).abs_diff(began(&settled)) < 3, "{line}");
+        }
         let asked = &model.asked().pop().unwrap().words;
         for has in ["Your warning: \"It smells of smoke.\"", words, whom] {
             assert!(asked.contains(has), "{has}: {asked}");

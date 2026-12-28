@@ -44,7 +44,7 @@ use std::{
     process::ExitCode,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
     time::{Duration, Instant, SystemTime},
@@ -6515,7 +6515,6 @@ fn perform(
     (made, end): (mpsc::Sender<()>, Option<mpsc::Receiver<()>>),
 ) -> RunSaid {
     let stops = Stops::for_run(skill, sockets.may.said_us);
-    let began_us = clock::stamp_us();
     if calls == [Call::PrepareUnplug] {
         let _ = made.send(());
         let (words, went) = prepare_unplug(skill, sockets, bus);
@@ -6623,8 +6622,12 @@ fn perform(
             };
             let mut was_begun = false;
             let waits = WaitingLine::of(skill, stops);
+            // When the first of a warning's calls began to sound: nobody has heard it before.
+            let sounded = AtomicU64::new(u64::MAX);
+            let sounds = || sounded.fetch_min(clock::stamp_us(), Ordering::AcqRel);
             let mut on_begun = || {
                 was_begun = true;
+                sounds();
                 played.goes_with(waits.line.ask.id());
                 act(
                     &first,
@@ -6645,15 +6648,21 @@ fn perform(
                 step.words
             };
             let again = over.is_some().then(|| asking.clone());
-            let mut outcome = words_of(say_with(
-                &sockets.mouth(),
-                what,
-                skill,
-                asking,
-                rest_permits,
-                &mut on_begun,
-                Some(&waits.line.ask),
-            ));
+            let first_said = || {
+                say_with(
+                    &sockets.mouth(),
+                    what,
+                    skill,
+                    asking,
+                    rest_permits,
+                    &mut on_begun,
+                    Some(&waits.line.ask),
+                )
+            };
+            let mut outcome = words_of(match again {
+                Some(_) => unless_heard(bus, &sounded, &waits.line.ask, first_said),
+                None => first_said(),
+            });
             // A person asked for the skill while the line waited: theirs is made instead.
             if waits.gave_way() {
                 gave_way = true;
@@ -6678,6 +6687,7 @@ fn perform(
                     let its = SayHandle::default();
                     let mut lifts = || {
                         begins = true;
+                        sounds();
                         // A move that was held back at one call holds back none at the next.
                         (played.last, played.stopped) = (None, None);
                         played.goes_with(its.id());
@@ -6698,15 +6708,17 @@ fn perform(
                             let _ = made.send(());
                         }
                     };
-                    let step = say_with(
-                        &sockets.mouth(),
-                        what,
-                        skill,
-                        again.clone(),
-                        rest_permits,
-                        &mut lifts,
-                        Some(&its),
-                    );
+                    let step = unless_heard(bus, &sounded, &its, || {
+                        say_with(
+                            &sockets.mouth(),
+                            what,
+                            skill,
+                            again.clone(),
+                            rest_permits,
+                            &mut lifts,
+                            Some(&its),
+                        )
+                    });
                     // One said to its end stands, and until there is one, the last that was heard to begin: somebody
                     // who answers often talks into it.
                     let whole = step.undone.is_none();
@@ -6726,7 +6738,7 @@ fn perform(
                 let breath = breath.unwrap_or(pai_msgs::LightPattern::BREATHE_DEFAULT_MS);
                 heeded = Some(until_heeded(
                     bus,
-                    began_us,
+                    &sounded,
                     Duration::from_millis(breath.into()),
                     &over,
                     first_went,
@@ -6859,7 +6871,7 @@ fn perform(
 /// stop, wants no sound, or the air is well again: which of these it was.
 fn until_heeded(
     bus: &Bus,
-    began_us: u64,
+    sounded: &AtomicU64,
     breath: Duration,
     over: &mpsc::Receiver<()>,
     // How the call before went, if it wasn't done.
@@ -6868,11 +6880,7 @@ fn until_heeded(
 ) -> &'static str {
     // A stop ends no warning, but whoever says one has heard it.
     let stops = Stops::said_since();
-    let shown = || {
-        let world = bus.latest(pai_msgs::WorldState::TOPIC).ok().flatten();
-        let world = world.and_then(|told| told.parse::<pai_msgs::WorldView>().ok());
-        stops.came() || world.is_some_and(|world| pai_skills::heeded::heeded(&world, began_us))
-    };
+    let shown = || stops.came() || somebody_heard(bus, sounded);
     loop {
         // Shut by nobody, the gate is at fault: nothing sounds, and it calls again until the gate answers.
         match (last.as_ref()).map(|undone| (undone.why.as_str(), undone.by.as_deref())) {
@@ -6895,6 +6903,38 @@ fn until_heeded(
         }
         last = call().undone;
     }
+}
+
+/// Whether somebody has shown that they heard a warning that began to sound at `sounded`.
+fn somebody_heard(bus: &Bus, sounded: &AtomicU64) -> bool {
+    let world = bus.latest(pai_msgs::WorldState::TOPIC).ok().flatten();
+    let world = world.and_then(|told| told.parse::<pai_msgs::WorldView>().ok());
+    let since_us = sounded.load(Ordering::Acquire);
+    world.is_some_and(|world| pai_skills::heeded::heeded(&world, since_us))
+}
+
+/// `say`, a warning's call as `line`, which ends as soon as somebody shows that they heard the warning: whoever has just said
+/// "that's the toast" isn't called at any longer, also where that is known only once the next call has begun.
+fn unless_heard(
+    bus: &Bus,
+    sounded: &AtomicU64,
+    line: &SayHandle,
+    say: impl FnOnce() -> Step,
+) -> Step {
+    std::thread::scope(|scope| {
+        let (said, over) = mpsc::channel::<()>();
+        scope.spawn(move || {
+            let goes_on = Err(mpsc::RecvTimeoutError::Timeout);
+            while over.recv_timeout(WaitingLine::STOPS_WITHIN) == goes_on {
+                if somebody_heard(bus, sounded) {
+                    return line.end();
+                }
+            }
+        });
+        let step = say();
+        drop(said);
+        step
+    })
 }
 
 /// `call` as a step the skill may not make, if it may not.
@@ -8872,6 +8912,18 @@ impl SayHandle {
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
             .taken_back
+    }
+
+    /// The line isn't wanted any more, also in the middle of a word: one that waits is taken back, and one that is being said
+    /// ends. Its asker says why that is right.
+    fn end(&self) {
+        if self.take_back(|| {}) {
+            return;
+        }
+        let held = self.0.lock().unwrap_or_else(|poison| poison.into_inner());
+        if let Some((acts, id)) = held.act.as_ref() {
+            take_back_of_act(acts, id);
+        }
     }
 
     /// [`Self::take_back_unless_begun`], `first` called before the voice is told: whether it is
@@ -12734,6 +12786,108 @@ mod tests {
         }
     }
 
+    /// Somebody shows that they heard it while a call sounds, as their line is judged only then: that call ends at once, and none
+    /// comes after it. A line that shows nothing, and one of an older spell of smoke, cut nothing.
+    #[test]
+    fn a_call_ends_as_soon_as_somebody_shows_that_they_heard_it() {
+        let spoken = "spoken";
+        for (at, shows, older, ends) in [
+            (0, true, false, vec!["ended"]),
+            (1, true, false, vec![spoken, "ended"]),
+            (1, false, false, vec![spoken; 3]),
+            (1, true, true, vec![spoken; 3]),
+        ] {
+            let dir = tempfile::Builder::new()
+                .prefix("eh")
+                .tempdir_in("/tmp")
+                .unwrap();
+            let bus = Bus::new(dir.path().join("bus")).unwrap();
+            let may = Permissions {
+                light: true,
+                speak: true,
+                ..Permissions::default()
+            };
+            let mut sockets = nowhere(dir.path(), may);
+            let voice = UnixListener::bind(&sockets.say).unwrap();
+            let (clear, over) = mpsc::channel();
+            let mut world = bus
+                .publisher(pai_msgs::WorldState::TOPIC, pai_bus::Kind::Latest, "w")
+                .unwrap();
+            let before_us = clock::stamp_us();
+            let went = Arc::new(Mutex::new(Vec::new()));
+            let told = Arc::clone(&went);
+            std::thread::spawn(move || {
+                for call in 0..3 {
+                    let (mut stream, _) = voice.accept().unwrap();
+                    let mut asked = BufReader::new(stream.try_clone().unwrap());
+                    asked.read_line(&mut String::new()).unwrap();
+                    writeln!(stream, "{}", json!({"event": "begun"})).unwrap();
+                    std::thread::sleep(Duration::from_millis(100));
+                    if call == at {
+                        let us = clock::stamp_us();
+                        let since_us = if older { before_us } else { us };
+                        let entry = json!({"n": 1, "kind": "judged", "ref": "l-1", "at_us": us, "since_us": since_us,
+                            "judged": {"open": false}, "heard_a_warning": shows});
+                        let view = json!({"people_in_view": 1, "known_in_view": 0, "facing_lamp": 1,
+                            "someone_talking": false, "talking_to": "unknown", "voices_recent": 0,
+                            "conversation_open": false, "window_left_ms": 0, "tasks_running": 0, "privacy": "open",
+                            "muted": false, "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1,
+                            "happened": {"n": 1, "entries": [entry]}});
+                        world.publish_json(us, &view).unwrap();
+                    }
+                    let most = Some(Duration::from_millis(500));
+                    stream.set_read_timeout(most).unwrap();
+                    let cancelled = asked.read_line(&mut String::new()).is_ok_and(|n| n > 0);
+                    let how = if cancelled { "ended" } else { "spoken" };
+                    told.lock().unwrap().push(how);
+                    if call == 2 {
+                        clear.send(()).unwrap();
+                    }
+                    let end = if cancelled {
+                        json!({"outcome": "dropped", "why": "stopped by its asker"})
+                    } else {
+                        json!({"outcome": "spoken"})
+                    };
+                    writeln!(stream, "{end}").unwrap();
+                }
+            });
+            let _act = ActStandIn::on(&bus).speaks_at(&sockets.say);
+            sockets.acts = Some(pai_skills::acts::Acts::on(&bus));
+            let calls = [
+                Call::Say("The air reads like smoke.".into()),
+                Call::Light {
+                    colour: "warm".into(),
+                    level: Some(2),
+                    lasting: None,
+                    keep: false,
+                    until_ends: false,
+                    no_brighter: false,
+                    pattern: Some(pai_msgs::LightPattern {
+                        kind: pai_msgs::PatternKind::Breathe,
+                        period_ms: 1_000,
+                        low: 40,
+                        beat_ms: None,
+                        high_us: None,
+                    }),
+                },
+            ];
+            let (made, _made) = mpsc::channel();
+            let ran = perform(
+                "smoky-air",
+                (&calls, &[], &[]),
+                &sockets,
+                &bus,
+                None,
+                (&Glows::on(&bus), false, None),
+                (made, Some(over)),
+            );
+            let case = format!("{at} {shows} {older}: {}", ran.joined());
+            assert_eq!(*went.lock().unwrap(), ends, "{case}");
+            let heard = case.contains("somebody showed that they heard it");
+            assert_eq!(heard, shows && !older, "{case}");
+        }
+    }
+
     /// Each call of a warning has its own lift, named after that call's line, also when the one before was held back.
     /// Said to its end it was said, whatever became of a lift.
     #[test]
@@ -12930,7 +13084,8 @@ mod tests {
                 on(n, &end)
             };
             let breath = Duration::from_millis(1);
-            let why = until_heeded(&bus, clock::stamp_us(), breath, &over, last, call);
+            let sounded = AtomicU64::new(clock::stamp_us());
+            let why = until_heeded(&bus, &sounded, breath, &over, last, call);
             (n, why)
         };
         let heard = "somebody showed that they heard it";
