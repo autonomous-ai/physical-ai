@@ -157,9 +157,7 @@ pub const SETTINGS: [Setting; 9] = [
         words: &["off"],
         in_app: &[],
         level: false,
-        about: "every night from one time to another your light and your voice stay low, and you say nothing by \
-                yourself. \"off\" for no such night at all, not for tonight alone: for more light or a louder voice \
-                tonight change just that. With no times said, ask them, or offer 22:00 to 07:00",
+        about: "quiet_at_night: every night from one time to another, as \"22:00-07:00\", light and voice stay low and you say nothing by yourself; off for no such night at all. For tonight alone change the light or the volume. No times said: ask, or offer 22:00 to 07:00.",
     },
     Setting {
         name: WORK_GOES_TO,
