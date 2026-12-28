@@ -307,6 +307,20 @@ impl Desk {
         }
     }
 
+    /// Whether something rings until somebody is awake.
+    pub fn rings_on(&self) -> bool {
+        (self.asks.iter()).any(|saying| saying.begun.is_some() && saying.words.rings_on())
+    }
+
+    /// Somebody was seen or felt to stir at `at_us` (contract 0.479): what rang before that has woken them, as a word of
+    /// theirs would have shown.
+    pub fn stirred(&mut self, at_us: u64) {
+        let rang = |saying: &&mut Saying| saying.begun.is_some_and(|us| us < at_us);
+        for saying in self.asks.iter_mut().filter(rang) {
+            saying.words.rang();
+        }
+    }
+
     /// More of a talk's words.
     pub fn more(&mut self, piece: TalkPiece) -> Result<(), &'static str> {
         let saying = self.asks.iter_mut().find(|one| one.talk == piece.talk);
@@ -905,8 +919,6 @@ impl Saying {
         self.waits_still() && !self.ask.answers() && (!ask.waits || ask.answers())
     }
 
-    /// Ends it if the gate doesn't let it begin, or a person asked for less since it was asked. For as long as a person wants
-    /// quiet it is theirs, also of an answer that was on its way here as they asked for it. In a fault it is the gate's.
     /// Whether `call` comes at the next break of this one, which sounds.
     fn lets_in(&self, call: &Self) -> bool {
         let sounds = self.begun.is_some()
@@ -919,8 +931,11 @@ impl Saying {
         sounds && call.ask.between && (answers || call.ask.rings) && call.ended_by.is_none()
     }
 
+    /// Ends it if the gate doesn't let it begin, or a person asked for less since it was asked. For as long as a person wants
+    /// quiet it is theirs, also of an answer that was on its way here as they asked for it. In a fault it is the gate's.
     fn goes_by(&mut self, may: &GateMaySay) {
-        let unheard = self.begun.is_none() && !may.lets(self.ask.rings);
+        // What the speaker has of it sounds in the next moment, before that is told here: cut then, it would be half a word.
+        let unheard = !self.words.way.under_way() && !may.lets(self.ask.rings);
         if unheard || may.ends(self.ask.asked_us) {
             let by = may.ends_before_us.map_or(GATE, |_| PERSON);
             self.end("shut", Some(by.to_owned()));

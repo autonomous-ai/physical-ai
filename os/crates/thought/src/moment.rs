@@ -280,6 +280,7 @@ mod tests {
             jpeg: vec![0xff, 0xd8, mark],
             changed_pct: None,
             large: None,
+            pose: None,
         }
     }
 

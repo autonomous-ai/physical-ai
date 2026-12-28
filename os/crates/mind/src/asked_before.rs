@@ -33,7 +33,7 @@
 use crate::for_me::quoted;
 use crate::model::{A_WORD, Ask, Piece};
 use crate::{Mind, Own, Sayer, ago};
-use pai_msgs::{Happened, WorldHappened};
+use pai_msgs::WorldHappened;
 use serde::Deserialize;
 use serde_json::Value;
 use std::time::{Duration, Instant};
@@ -376,16 +376,11 @@ impl Before {
         let happened = happened.and_then(|list| WorldHappened::deserialize(list).ok());
         let from_us = u64::try_from(since.as_micros())
             .map_or(0, |since| crate::clock::now_us().saturating_sub(since));
-        let entries = happened.map(|list| list.entries).unwrap_or_default();
-        let elsewhere = |line: &Happened| {
-            let first = line.heard.as_ref().and_then(|heard| heard.called);
-            let later = (entries.iter().rev())
-                .find(|entry| entry.judged.is_some() && entry.r#ref == line.r#ref)
-                .and_then(|entry| entry.judged);
-            later.or(first).is_some_and(|called| !called.open)
-        };
-        let mut heard = (entries.iter()).filter(|entry| entry.heard.is_some());
-        theirs || heard.any(|line| line.at_us > from_us && !elsewhere(line))
+        theirs
+            || happened.is_some_and(|list| {
+                let mut heard = (list.entries.iter()).filter(|entry| entry.heard.is_some());
+                heard.any(|line| line.at_us > from_us && list.to_the_lamp(line) != Some(false))
+            })
     }
 }
 
@@ -894,17 +889,19 @@ mod tests {
     #[test]
     fn words_for_somebody_else_take_nothing_up() {
         let now_us = crate::clock::now_us();
-        let since = |called: Value, judged: Option<Value>| {
+        let for_it = |called: &Value, stop: bool| json!(called["open"] == true || stop);
+        let told = |called: Value, judged: Option<Value>, stop: bool| {
             let mut entries = vec![
                 json!({"n": 1, "kind": "heard", "at_us": now_us, "since_us": now_us,
                 "ref": "l-1", "heard": {"words": "The blue folder.", "faced": false}}),
             ];
             if !called.is_null() {
+                entries[0]["to_the_lamp"] = for_it(&called, stop);
                 entries[0]["heard"]["called"] = called;
             }
             entries.extend(judged.map(|judged| {
                 json!({"n": 2, "kind": "judged", "at_us": now_us, "since_us": now_us,
-                    "ref": "l-1", "judged": judged})
+                    "ref": "l-1", "to_the_lamp": for_it(&judged, stop), "judged": judged})
             }));
             let before = Before {
                 its: Vec::new(),
@@ -919,7 +916,11 @@ mod tests {
             );
             before.said_since(Duration::from_secs(60))
         };
+        let since = |called, judged| told(called, judged, false);
         let (closed, open) = (json!({"open": false}), json!({"open": true, "why": "name"}));
+        // A stop is a word to it, though it opens nothing.
+        assert!(told(closed.clone(), None, true));
+        assert!(told(Value::Null, Some(closed.clone()), true));
         assert!(since(Value::Null, None), "not known yet");
         assert!(!since(closed.clone(), None));
         assert!(!since(Value::Null, Some(closed.clone())));

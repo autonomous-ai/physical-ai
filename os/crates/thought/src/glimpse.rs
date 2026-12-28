@@ -4,6 +4,7 @@
 //! says when it wants a picture ([`crate::stream::Stream::wants_picture`]) and takes what came at
 //! its next tick. A picture is never journaled or printed; the journal says only how many were
 //! asked and given, once a minute.
+use crate::stream::Frame;
 use pai_bus::Bus;
 use pai_bus::service::Client;
 use pai_msgs::camera_glimpse::{Glimpse, MOST_BYTES, NONE, SERVER, SERVICE, TYPE};
@@ -29,11 +30,10 @@ pub const AT_MOST_EVERY: Duration = Duration::from_millis(333);
 const SAID_EVERY: Duration = Duration::from_secs(60);
 
 /// What one call gave.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq)]
 pub enum Given {
-    /// A picture, its JPEG, and how much of it changed since the one before (in percent; none
-    /// when there was none before it). And the same view larger ([`NEWEST`]), if the eyes gave it.
-    Picture(Vec<u8>, Option<u8>, Option<Vec<u8>>),
+    /// A picture, with all the eyes say of it: when it was taken, not when it came.
+    Picture(Frame),
     /// The camera has none: shut, muted, or its frame stale. The stream sees nothing now.
     NoPicture,
     /// No answer, or one the stream may not show: asked again when due.
@@ -44,7 +44,7 @@ pub enum Given {
 impl std::fmt::Debug for Given {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Picture(jpeg, ..) => write!(f, "Picture({} bytes)", jpeg.len()),
+            Self::Picture(frame) => write!(f, "Picture({} bytes)", frame.jpeg.len()),
             Self::NoPicture => f.write_str("NoPicture"),
             Self::Failed => f.write_str("Failed"),
         }
@@ -79,22 +79,11 @@ impl Glimpses {
                     return Given::Failed;
                 };
                 n += 1;
-                let mut one = |id: String, longest: u32| {
-                    open.call_attached(&id, &json!({ "longest": longest }), None, MOST_BYTES, WAIT)
-                };
-                match one(format!("glimpse-{n}"), LONGEST) {
-                    Ok((answer, attached)) => match given_of(&answer, attached) {
-                        // Without the larger one the small one goes, as it did before.
-                        Given::Picture(jpeg, changed_pct, _) => {
-                            let large = one(format!("glimpse-{n}-newest"), NEWEST);
-                            let large = match large.map(|(answer, jpeg)| given_of(&answer, jpeg)) {
-                                Ok(Given::Picture(jpeg, ..)) => Some(jpeg),
-                                _ => None,
-                            };
-                            Given::Picture(jpeg, changed_pct, large)
-                        }
-                        given => given,
-                    },
+                // One frame in both sizes, so what the eyes measured on it is true of the one shown.
+                let ask = json!({"longest": LONGEST, "larger": NEWEST});
+                match open.call_attached(&format!("glimpse-{n}"), &ask, None, 2 * MOST_BYTES, WAIT)
+                {
+                    Ok((answer, attached)) => given_of(&answer, attached),
                     Err(error) if error.to_string().contains(NONE) => Given::NoPicture,
                     Err(_) => {
                         // Opened afresh at the next ask.
@@ -236,7 +225,7 @@ impl Calls {
         while self.wanted.recv().is_ok() {
             let answer = one();
             asked += 1;
-            given += u64::from(matches!(answer, Given::Picture(..)));
+            given += u64::from(matches!(answer, Given::Picture(_)));
             if self.give.send(answer).is_err() {
                 return;
             }
@@ -252,15 +241,22 @@ impl Calls {
 }
 
 /// What an answer gives the stream: a picture only when it is a `Glimpse` its check passes,
-/// with a JPEG of at most [`MOST_BYTES`] attached.
+/// with the JPEGs it says attached, each of at most [`MOST_BYTES`].
 pub fn given_of(answer: &serde_json::Value, attached: Option<Vec<u8>>) -> Given {
     let Ok(glimpse) = serde_json::from_value::<Glimpse>(answer.clone()) else {
         return Given::Failed;
     };
-    match attached {
-        Some(jpeg) if glimpse.check() && !jpeg.is_empty() && jpeg.len() <= MOST_BYTES => {
-            Given::Picture(jpeg, glimpse.changed_pct, None)
-        }
-        _ => Given::Failed,
+    if !glimpse.check() {
+        return Given::Failed;
+    }
+    match attached.and_then(|attached| glimpse.pictures(attached)) {
+        Some((jpeg, large)) => Given::Picture(Frame {
+            at_us: glimpse.at_us,
+            jpeg,
+            changed_pct: glimpse.changed_pct,
+            large,
+            pose: glimpse.pose,
+        }),
+        None => Given::Failed,
     }
 }

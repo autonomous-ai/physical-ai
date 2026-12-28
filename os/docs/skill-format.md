@@ -26,6 +26,7 @@ my-skill/
   sounds/NAME.wav   # short sounds, 3 s at most (optional)
   lights/NAME.toml  # named lights (optional)
   shows/NAME.toml   # a light show of 2 to 30 frames (optional)
+  look.md           # with look = true: what its picture is asked first, unheard; JSON with a last `tell` (optional)
 ```
 
 A packaged skill adds `lamp-skill.json`, with `format: 1`, the skill's
@@ -47,11 +48,18 @@ unasked, #10046; written by a voice make for a watch on the lamp's clock, its dr
 task whose words are empty, longer than 120 characters or not plain (#7874).
 
 **`SKILL.md`** starts with front matter between two `---` lines. Two keys
-are read and both are required:
+are required:
 - `name`: the folder's own name, 1 to 64 characters of `a-z`, `0-9` and `-`;
 - `description`: one line, what the skill does.
 
-One more is read when there: `when`, one line of at most 200 bytes saying
+The [skill list](../../skills/GROUPS.md) uses two optional fields together.
+`group` is the heading (one line, up to 80 bytes). `position` gives the place
+in the whole list, starting at 1. For example, Mail has `group: Your day`
+and `position: 2`. Keep each heading together and give each page its own
+position. A missing or invalid pair leaves the skill in its usual list.
+These fields have no effect on `[stop].group`, permissions or scheduling.
+
+The optional `when` takes one line of at most 200 bytes saying
 only when the model calls the skill's tool and when not, and any rule on
 what the lamp says as it calls. The voice
 lists it in place of the description (#6218, skills.md, "Tools for the

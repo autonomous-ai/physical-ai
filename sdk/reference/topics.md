@@ -5358,6 +5358,10 @@ Example values (made up from the type, not from a lamp):
   "skills": [
     {
       "skill": "example",
+      "section": {
+        "group": "Your day",
+        "order": 2
+      },
       "does": "example",
       "when": "example",
       "by_itself": "example",
@@ -6852,7 +6856,11 @@ Example values (made up from the type, not from a lamp):
       "asked_by": "example",
       "cause": "example",
       "what": "example",
-      "since_us": 1
+      "since_us": 1,
+      "beat": {
+        "every_ms": 1,
+        "since_us": 1
+      }
     },
     "waiting": [
       {
@@ -6862,7 +6870,11 @@ Example values (made up from the type, not from a lamp):
         "asked_by": "example",
         "cause": "example",
         "what": "example",
-        "since_us": 1
+        "since_us": 1,
+        "beat": {
+          "every_ms": 1,
+          "since_us": 1
+        }
       }
     ]
   },
@@ -6874,7 +6886,11 @@ Example values (made up from the type, not from a lamp):
       "asked_by": "example",
       "cause": "example",
       "what": "example",
-      "since_us": 1
+      "since_us": 1,
+      "beat": {
+        "every_ms": 1,
+        "since_us": 1
+      }
     },
     "waiting": [
       {
@@ -6884,7 +6900,11 @@ Example values (made up from the type, not from a lamp):
         "asked_by": "example",
         "cause": "example",
         "what": "example",
-        "since_us": 1
+        "since_us": 1,
+        "beat": {
+          "every_ms": 1,
+          "since_us": 1
+        }
       }
     ]
   },
@@ -6896,7 +6916,11 @@ Example values (made up from the type, not from a lamp):
       "asked_by": "example",
       "cause": "example",
       "what": "example",
-      "since_us": 1
+      "since_us": 1,
+      "beat": {
+        "every_ms": 1,
+        "since_us": 1
+      }
     },
     "waiting": [
       {
@@ -6906,7 +6930,11 @@ Example values (made up from the type, not from a lamp):
         "asked_by": "example",
         "cause": "example",
         "what": "example",
-        "since_us": 1
+        "since_us": 1,
+        "beat": {
+          "every_ms": 1,
+          "since_us": 1
+        }
       }
     ]
   },
@@ -6917,7 +6945,11 @@ Example values (made up from the type, not from a lamp):
     "asked_by": "example",
     "cause": "example",
     "what": "example",
-    "since_us": 1
+    "since_us": 1,
+    "beat": {
+      "every_ms": 1,
+      "since_us": 1
+    }
   }
 }
 ```
@@ -7010,7 +7042,7 @@ Fields of `ActRequest` (`crates/msgs/src/brain_thought.rs`):
 | `asked_by` | string (may be absent) | — | The line in which a person asked for this act, or the touch or the app's ask that did. |
 | `from` | string, see [`ActFrom`](#type-actfrom) | — | — |
 | `action` | object, see [`StepAction`](#type-stepaction) | — | The act, as a step's record gives it. |
-| `when` | one of `Phrase`, `Moment` (may be absent) | — | When it goes: as the voice begins a phrase (`voice/phrase`), for a move or a light the talker marks in its words, or at a moment, for an act. |
+| `when` | one of `Phrase`, `Moment` (may be absent) | — | When it goes: as the voice begins a phrase (`voice/phrase`), for a move, a light or a feeling the talker marks in its words, or at a moment, for an act. |
 | `withheld` | one of `care`, `forgot`, `sign_in`, `between_us`, `private_read` (may be absent) | — | The step that asks it was told of words the record may not have (0.124, 0.162), so the act may say them again: no record keeps its words. |
 | `forgot_us` | integer (may be absent) | µs | `ThoughtStep::forgot_us` of the step that asks it. |
 | `drawn` | one of `Move`, `Light` (may be absent) | — | A move a skill drew, whole, as `body/move` takes it: `action.what` then only names it. |
@@ -8549,6 +8581,7 @@ One act that holds a device, or waits for it.
 | `cause` | string (may be absent) | — | — |
 | `what` | string (may be absent) | — | The move's or the skill's name. |
 | `since_us` | integer | µs | Since when, on the lamp's one clock: its turn's start, or, while it waits, when it was asked. |
+| `beat` | object, see [`ActBeat`](#type-actbeat) (may be absent) | — | How long one there-and-back is of the move that the body plays for it now, and since when. |
 
 <a id="type-actqueue"></a>
 
@@ -9253,6 +9286,7 @@ A light's movement: its kind, its time (a breath's, a candle's wander, the pulse
 | `kind` | one of `breathe`, `candle`, `pulse`, `circle` | — | — |
 | `period_ms` | integer | ms | — |
 | `low` | integer | — | — |
+| `beat_ms` | integer (may be absent) | ms | A breath that beats as often as this, for the act the head makes meanwhile (`act/now`'s `beat`): in place of its own beats, and all the while. |
 
 <a id="type-lightrequest"></a>
 
@@ -9659,6 +9693,7 @@ One skill in the stream's list: its name, what it does, the steps a `skills/run`
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `skill` | string | — | — |
+| `section` | object, see [`SkillSection`](#type-skillsection) (may be absent) | — | — |
 | `does` | string | bytes | One line of at most `SkillsBriefReply::BRIEF_MOST` bytes. |
 | `when` | string (may be absent) | bytes | When it is for, for whoever picks its moment (contract 0.326): its author's own line, else what it does and then its triggers in words. |
 | `by_itself` | string (may be absent) | bytes | What it does unasked, in the words a person would use for it, whoever starts it: the thinking, the skill itself, its set time or another program (contract 0.513). |
@@ -10250,6 +10285,17 @@ A call of a turn that did what it was for or did not: the skill ran, the memory 
 | `kind` | one of `stt`, `llm`, `tts`, `tool`, `app`, `memory`, `task` | — | — |
 | `proved` | boolean | — | — |
 
+<a id="type-actbeat"></a>
+
+### `ActBeat`
+
+The beat of a move (`crate::DrawnMove::beat_ms`), so that what goes with it can go in time.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `every_ms` | integer | ms | — |
+| `since_us` | integer | µs | Since when the body plays the move, on the lamp's one clock. |
+
 <a id="type-agentstate"></a>
 
 ### `AgentState`
@@ -10405,6 +10451,17 @@ A temporary pause of a skill's own initiative.
 |---|---|---|---|
 | `until_us` | integer | µs | End on the lamp's monotonic clock, in microseconds. |
 | `reason` | one of `snoozed`, `done`, `unnoticed` | — | — |
+
+<a id="type-skillsection"></a>
+
+### `SkillSection`
+
+Presentation only.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `group` | string | — | — |
+| `order` | `NonZeroU16` | — | — |
 
 <a id="type-skillstart"></a>
 

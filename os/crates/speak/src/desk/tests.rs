@@ -2117,6 +2117,26 @@ fn a_wake_up_call_says_its_words_once_somebody_speaks() {
     }
 }
 
+/// Whoever sits up without a word is awake: seen to stir since the ring began, its words come once the telling that sounds is over. What was
+/// seen before that tells nothing.
+#[test]
+fn a_wake_up_call_says_its_words_once_somebody_stirs() {
+    for (since_it_began, soon) in [(true, true), (false, false)] {
+        let mut room = Room::new();
+        let before_us = room.now;
+        assert!(!room.desk.rings_on());
+        room.desk.ask(set(Ring::WakeUp), line("t")).unwrap();
+        room.steps(300);
+        assert!(room.desk.rings_on());
+        let at_us = if since_it_began { room.now } else { before_us };
+        room.desk.stirred(at_us);
+        assert_eq!(room.desk.rings_on(), !soon);
+        assert_eq!(room.steps(2_500), ["set: begun", "set: Did - - 8"]);
+        let rang_s = rang_for(&room) as f64 / 24_000.0;
+        assert_eq!(rang_s < 14.0, soon, "{rang_s}");
+    }
+}
+
 /// Two people talk with each other, and pause for a moment. The lamp's own remark, asked as the mind asks it, doesn't begin
 /// into that, and is over if they go on; a warning begins, and so does what somebody set.
 #[test]
@@ -2397,5 +2417,34 @@ fn an_answer_that_a_line_leaves_alone_is_said_to_its_end() {
         let told = room.steps(400).join(", ");
         assert_eq!(told.contains("a: Did"), said, "{stays:?}: {told}");
         assert_eq!(told.contains("user_interrupted"), !said, "{told}");
+    }
+}
+
+/// The lamp is put to sleep in the very moment in which a line begins: the speaker has its first sound, and nobody has told
+/// the desk yet that it is heard. It is said to its end, as one that began a moment before. One that hasn't gone out isn't said.
+#[test]
+fn a_line_whose_first_sound_is_out_is_said_to_its_end() {
+    let sleeps = GateMaySay {
+        may: MaySay::Set,
+        ends_before_us: None,
+    };
+    for (out, told) in [
+        (true, vec!["a: begun", "a: Did - - 8"]),
+        (false, vec!["a: Dropped shut pai-gate 0"]),
+    ] {
+        let mut room = Room::new();
+        room.desk.ask(waits("a"), line("t-a")).unwrap();
+        let words = room.desk.sounding().unwrap();
+        while let Some((nth, text)) = words.to_ask() {
+            words.sound(nth, &vec![9; text.len() * 1_600]);
+            words.sounded(nth);
+        }
+        if out {
+            let block = words.way.due().unwrap();
+            room.speaker.comes(&block);
+            words.way.taken(block);
+        }
+        room.desk.may_say(sleeps.clone());
+        assert_eq!(room.steps(300), told);
     }
 }

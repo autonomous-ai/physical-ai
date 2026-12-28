@@ -1362,8 +1362,12 @@ between the look and the open fails the same way). The app shows FILES for every
 
 - **`version`** is the reply's own: adding a field keeps 1; removing,
   renaming or retyping one is 2. A skill's own version is its `version`.
-- **`skills`**, core first, then installed, then made here, by name in
-  each; at most 64, the rest counted in `left_out`.
+- **`skills`** has at most 64 entries, the rest counted in `left_out`.
+  Keep the reply order. A row with **`section`**, for example
+  `{"group":"Your day","order":2}`, goes under that heading. Positions
+  count across the entire list, so a partial installation can have gaps.
+  Rows without a section follow in their previous order by origin and name.
+  A client reading an older lamp can still use the origin alone.
 - **`name`** is the folder's (the skill's); **`title`** its `SKILL.md`'s
   first `# ` heading (at most 80 bytes), else the name; **`description`**
   its `SKILL.md` description (at most 1,024 bytes).

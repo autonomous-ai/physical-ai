@@ -658,12 +658,12 @@ async fn a_stop_written_as_another_word_is_asked_about_and_told_as_it_sounded() 
     assert_eq!(told, [true, false]);
 }
 
-/// Put to sleep it wakes at its name. It listens, and who the next line is for is asked with that told: a television's is
+/// Put to sleep it wakes at its name. It listens, and who the next line is for is asked: a television's is
 /// nobody's call, and theirs needs no second "Hey Lamp" (Hear 2, 28 Dec: the news was answered, and nobody had been asked).
-/// Once somebody has spoken to it that is over. A name from before its sleep, with a hand that wakes it, opens nothing here:
+/// Its name once more is a call. A name from before its sleep, with a hand that wakes it, opens nothing here:
 /// that hand asks by itself.
 #[tokio::test]
-async fn woken_by_its_name_it_listens_and_is_told_so_of_the_next_line() {
+async fn woken_by_its_name_it_listens_and_asks_who_the_next_line_is_for() {
     let model = Scripted::new(vec![
         Turn::says(&["radio"]),
         Turn::says(&["lamp"]),
@@ -721,13 +721,7 @@ async fn woken_by_its_name_it_listens_and_is_told_so_of_the_next_line() {
         let called = lamp.settled(line).await.called;
         assert_eq!(called.why.filter(|_| called.open), why, "{words}");
     }
-    let told: Vec<bool> = (model.asked().iter())
-        .map(|ask| {
-            ask.words
-                .contains("somebody called you by your name. You were asleep")
-        })
-        .collect();
-    assert_eq!(told, [true, true, false]);
+    assert_eq!(model.asked().len(), 3);
     // Called once more it is their call, as ever, and nobody is asked.
     names.publish_json(monotonic_us(), &name).unwrap();
     wait().await;

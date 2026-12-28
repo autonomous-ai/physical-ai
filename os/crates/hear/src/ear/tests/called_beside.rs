@@ -585,6 +585,21 @@ fn words_of_self_harm_beside_a_radio_wait_for_nobody() {
     );
 }
 
+/// The name's ear is quicker than the reader: as the name is told, the last word there is still the radio's. Nobody is asked whose the
+/// words are before the caller's own is among them.
+#[test]
+fn the_name_is_never_at_a_word_from_before_it() {
+    let mut with = WithRadio::new("beside-early");
+    with.speaks(RADIO, 4_000);
+    let said_us = with.room.clock.unwrap();
+    with.name(said_us, true);
+    with.speaks(CALLER, 3_000);
+    let asked = with.asked();
+    let at = usize::from(asked.name_in_line.unwrap().word);
+    let word = asked.words.as_deref().unwrap().split_whitespace().nth(at);
+    assert_eq!(word, Some("call"), "{}", count(&asked));
+}
+
 /// The radio does not pause. Both reports of a second call reach the ears while the mind is
 /// still locating the first. Only the audio left after the first answer can carry the next call.
 #[test]
@@ -606,9 +621,19 @@ fn a_second_call_can_finish_before_the_first_is_cut_out() {
     with.name(new, false);
     with.speaks(RADIO, 500);
     assert_eq!(with.reads(&first), Finished::Yes);
-    let one = with.told(|line| line.r#final && line.line != first.line);
+    // What the first call asked for and the question about the second come by two ways, in either order. The question is
+    // asked once until it is answered, so it is kept if it is the first of them.
+    let (mut one, mut next) = (None, None);
+    while one.is_none() || next.is_none() {
+        let line = with.told(|line| line.line != first.line && (line.r#final || line.since_name));
+        if line.r#final {
+            one.get_or_insert(line);
+        } else {
+            next = Some(line);
+        }
+    }
+    let (one, mut next) = (one.unwrap(), next.unwrap());
     assert_eq!(count(&one), "call 6");
-    let mut next = with.asked();
     // Not told as the radio: somebody waits there for an answer.
     assert_ne!(with.turn_of(&next.line).state, TurnState::GoesOn);
     loop {
@@ -627,7 +652,7 @@ fn a_second_call_can_finish_before_the_first_is_cut_out() {
     assert!(two.start_us > one.start_us);
     with.name(new, false);
     with.speaks(RADIO, 1_000);
-    assert_eq!(with.turn().state, TurnState::GoesOn);
+    with.radio_after(&[&one, &two]);
 }
 
 /// A television talks on without a pause as the lamp wakes: what it says is no line, but whoever calls the lamp then is heard
