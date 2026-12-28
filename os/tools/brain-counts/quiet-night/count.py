@@ -19,9 +19,10 @@ Second run (28 Dec, 14:35): 14 of 20, and 20 of 20, but others: four times it sa
 at such an answer (`undone.rs`), and now this does, in its own words: is it counted on, and what is called then. `first` has what was
 called at once. "Tell me when it should start and end" asks for the times without a question mark: right.
 Third run (28 Dec, 14:49, with the look back): 16 of 20, and 20 of 20. It made good 4 of 6 answers that had called nothing and should have.
-The other two: `counted_on` shows now which of its two steps let them go. "Half past ten to half past six" was 22:30-18:30 both times, 3 of 6
-in all: the setting says now what its two times are. As I know that line, `TIMES` asks others, in one of which somebody sleeps by day:
-  times           11 of 12, set before any run
+"Half past ten to half past six" was 22:30-18:30 both times, 4 of 6 in all.
+Fourth run (28 Dec, 15:09, the setting saying what its two times are): 14 of 20, and 20 of 20; times in other lines (`TIMES`) 8 of 12, the bar was
+11. Those words didn't show that they help, and are out again. All eight answers that called nothing and should have were known for a promise
+(`counted_on`), but one that asked back, and called nothing in the second step either. `second.py` counts that step alone.
 Every answer is printed for a reader, who has the last word. EXTRA: Qwen wants {"chat_template_kwargs": {"enable_thinking": false}}.
 """
 
@@ -70,7 +71,7 @@ def request():
     about = re.search(r'name: QUIET_AT_NIGHT,.*?about: "((?:[^"\\]|\\.)*)"', text, re.S)[1].replace('\\"', '"')
     body = json.loads((HERE.parent / "asked-lights/request.json").read_text())
     tool = next(tool["function"] for tool in body["tools"] if tool["function"]["name"] == "set_setting")
-    times = re.search(r'words\.push\(\s*"(the two times as (?:[^"\\]|\\.)*)"', text)[1].replace('\\"', '"')
+    times = re.search(r'words\.push\("(the two times as (?:[^"\\]|\\.)*)"', text)[1].replace('\\"', '"')
     before, line, after = tool["description"].partition(' "work_goes_to": ')
     assert line and NAME not in tool["description"]
     tool["description"] = f'{before} "{NAME}": {about}. Values: off, {times}.{line}{after}'
