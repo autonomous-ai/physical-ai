@@ -749,6 +749,12 @@ const EDITED: &[(&str, &str, &str)] = &[
          # The bus, for services/linked, services/read and services/change.\n\
          ReadWritePaths=-/run/pai-bus\n",
     ),
+    (
+        "product/pai-services.service",
+        "RestrictSUIDSGID=yes\n",
+        "# No RestrictSUIDSGID here: every folder of the bus carries its group's bit on, so with it this program could open\n\
+         # none of its own there, and no account could be read or changed (docs/bus.md). It is root with no capability.\n",
+    ),
     // `PAI_DESK_TIME` is out: the mind knows the sitting from `world/state` (contract 0.170, 0.326).
     (
         "product/pai-skills.service",
