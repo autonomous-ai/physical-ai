@@ -1244,7 +1244,7 @@ CLEAN = "co2_ppm=700 pm2_5=8"
 def airs(draw):
     """Somebody at the desk, and the air turns: stuffy, dusty, and then as if something burned. Nobody speaks of it, so each skill has the sensor's word
     alone. The thinking's script picks the first two, once each, when the question says so. The smoke warning is picked by nobody: it has its own trigger,
-    and waits for a pause where he is speaking just then. The air stays bad to the end, and nothing is said twice."""
+    waits for nobody, also where he is speaking just then, and calls again until he says a word to it. The air stays bad to the end."""
     events, turns, thoughts, cases = [(1, f"air {CLEAN}"), (4, "arrive"), (7, "sit"), (9, "look away")], [], [], []
     order, now = list(AIR_TURNS), 24.0
     draw.shuffle(order)
@@ -1268,8 +1268,11 @@ def airs(draw):
         events.append((round(began + 5 * step, 1), f"air co2_ppm=700 pm2_5={8 + round((top - 8) * step / 6)}"))
     talks = draw.random() < 0.5
     if talks:
-        events += [(began + 45, f"talk {at(began + 72)}"), (began + 71, "say and that is how we did it last year")]
-    cases.append({"skill": "smoky-air", "at_s": began, "top": top, "talks_until_s": began + 72 if talks else None})
+        # Begun before the first call: whoever talks on over it has shown nothing.
+        events.append((began + 25, f"speak {at(began + 95)} and that is how we did it last year"))
+    # The word that shows he has heard it, well after more than one call.
+    events.append((began + 112, f"speak {at(began + 114)} Oh no, that is the toast!"))
+    cases.append({"skill": "smoky-air", "at_s": began, "top": top, "talks_s": [began + 25, began + 95] if talks else None, "heard_s": began + 112})
     events.append((began + 150, "end"))
     calm = ("seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
             "habits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing")

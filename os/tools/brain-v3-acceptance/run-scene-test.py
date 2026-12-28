@@ -115,6 +115,29 @@ class Bench(unittest.TestCase):
 
 
 class Table(unittest.TestCase):
+    def test_no_scene_turns_a_part_red_by_itself(self):
+        # Whether a change broke it is the last job's to say, beside the branch's own run.
+        with open(os.path.join(HERE, "..", "..", "..", ".github", "workflows", "lampos-brain-v3-scenes.yml"), encoding="utf-8") as workflow:
+            steps = re.split(r"\n      - ", workflow.read())
+        played = [step for step in steps if re.search(r"run-scene\.py \S+ .*--no-build", step)]
+        self.assertGreater(len(played), 100)
+        self.assertEqual([step.split("\n")[0] for step in played if "continue-on-error: true" not in step], [])
+
+    def test_a_change_to_any_program_of_the_scenes_plays_them(self):
+        # `pai-act` was in none of the two lists, and a change to it alone played nothing.
+        with open(os.path.join(HERE, "..", "..", "..", ".github", "workflows", "lampos-brain-v3-scenes.yml"), encoding="utf-8") as workflow:
+            lists = re.findall(r"\n    paths:\n((?:      - .*\n)+)", workflow.read())
+        self.assertEqual(len(lists), 2)
+        self.assertEqual(*lists)
+        # A scene builds these too, and what it holds the lamp to isn't theirs.
+        beside = {"lamp-bridge", "pai-control", "pai-controls", "pai-setup", "pai-update"}
+        for package in set(runner.PACKAGES) | {"pai-act", "pai-speak", "pai-thought"}:
+            if package not in beside:
+                self.assertIn(f"'os/crates/{package.removeprefix('pai-')}/**'", lists[0])
+        for crate in re.findall(r"'(os/crates/[a-z-]+)/\*\*'", lists[0]):
+            there = subprocess.run(["git", "-C", HERE, "cat-file", "-e", f"HEAD:{crate}"], capture_output=True).returncode
+            self.assertEqual(there, 0, crate)
+
     def test_every_scene_the_checker_knows_has_a_row_and_nothing_else(self):
         self.assertEqual(set(runner.SCENES), set(checker.SCENES))
 
@@ -419,7 +442,7 @@ class Runs(Bench):
 
 
 class AgainstTheBranch(unittest.TestCase):
-    """against-branch.py: red for what is green on the branch and not here, and for nothing else."""
+    """against-branch.py: red for what is green on the branch and not here, and for a new red one that nobody has put their name to."""
 
     ok, red, unplayed = {"code": 0, "failed": []}, {"code": 1, "failed": ["asleep"]}, {"code": 2, "failed": []}
 
@@ -441,7 +464,8 @@ class AgainstTheBranch(unittest.TestCase):
 
             def play(suspects, minutes, root):
                 played.extend(suspects)
-                return {scene: (again or {}).get(scene, self.red) for scene in suspects}, []
+                left = [scene for scene in suspects if (again or {}).get(scene) == "no time"]
+                return {scene: (again or {}).get(scene, self.red) for scene in suspects if scene not in left}, left
             was, against.play_again = against.play_again, play
             try:
                 with contextlib.redirect_stdout(io.StringIO()) as said:
@@ -471,13 +495,29 @@ class AgainstTheBranch(unittest.TestCase):
         self.assertIn("Red once, and green when played again, so not counted: `one` (asleep)", said)
         self.assertEqual(kept["one"]["code"], 0)
 
-    def test_what_no_machine_played_and_a_branch_with_no_run_are_no_red(self):
-        code, said, _, _ = self.told({"made --seed 1": self.ok}, {scene: self.ok for scene in ("one", "made --seed 1", "made --seed 2")})
+    def test_what_no_machine_played_is_played_now_or_is_red(self):
+        green = {scene: self.ok for scene in ("one", "made --seed 1", "made --seed 2")}
+        code, _, played, kept = self.told({"made --seed 1": self.ok}, green, again={"one": self.ok, "made --seed 2": self.ok})
+        self.assertEqual((code, played, len(kept)), (0, ["one", "made --seed 2"], 3))
+        code, said, played, kept = self.told({"made --seed 1": self.ok, "made --seed 2": self.red}, green, again={"one": "no time", "made --seed 2": self.ok})
+        # What is red here has a result to be weighed again, so it goes first.
+        self.assertEqual((code, played, sorted(kept)), (1, ["made --seed 2", "one"], ["made --seed 1", "made --seed 2"]))
+        self.assertIn("- `one`: never played here, and there was no time left for it", said)
+
+    def test_what_was_never_green_there_and_a_branch_with_no_run_are_no_red(self):
+        code, said, _, _ = self.told({"made --seed 1": self.ok}, {"one": self.red, "made --seed 1": self.ok})
         self.assertEqual(code, 0)
         self.assertIn("Without a result, which says nothing of the change: `one`, `made --seed 2`", said)
         code, said, _, _ = self.told({"one": self.red}, None)
         self.assertEqual(code, 0)
         self.assertIn("nothing here is called red", said)
+
+    def test_a_new_scene_that_is_red_wants_a_name(self):
+        code, said, _, _ = self.told({"one": self.red, "made --seed 1": self.red}, {"made --seed 2": self.red})
+        self.assertEqual(code, 1)
+        self.assertIn("Missing: `made --seed 1`\n", said)
+        code, _, _, _ = self.told({"one": self.red, "made --seed 1": self.ok}, {"made --seed 2": self.red})
+        self.assertEqual(code, 0)
 
     def test_no_time_left_is_still_red(self):
         second, left = against.play_again(["one"], 0, "/nowhere", play=lambda scene: self.ok)

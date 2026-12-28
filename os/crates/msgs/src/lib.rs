@@ -3700,7 +3700,7 @@ impl VoiceMute {
 /// words of a wish. In `quiet`, `quiet_mornings`, `hello` and `news` a
 /// `false` or a null means "not known", not that nobody asked: a wish about
 /// speaking up is told to the talk and the stream in its words, and to no
-/// program.
+/// program. `no_start` is said by the talk as it keeps the wish.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rules {
     /// Whose: `everyone`, as these are the room's.
@@ -3725,6 +3725,10 @@ pub struct Rules {
     /// that holds nothing about the light is as before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub keep_light_on: bool,
+    /// Asked not to start at a sudden noise (contract 0.502): the body stays still at a bang. True while such a wish
+    /// holds, whoever asked it, as a start is seen by everybody. Absent from an older message, or false: not asked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_start: bool,
 }
 
 /// When the lamp was asked not to say one kind of thing unprompted, every
@@ -3750,6 +3754,14 @@ impl Rules {
     /// Said when it changes and kept until the next, like the pause.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+
+    /// Whether somebody asked the lamp not to start at noises, and it holds ([`Self::no_start`]): as it stands on
+    /// `bus` now. With nobody to say so it starts, as it always did.
+    pub fn no_start_on(bus: &pai_bus::Bus) -> bool {
+        let said = bus.latest(Self::TOPIC).ok().flatten();
+        said.and_then(|message| message.parse::<Self>().ok())
+            .is_some_and(|rules| rules.no_start)
     }
 }
 
@@ -6089,6 +6101,7 @@ mod tests {
                     ..Unprompted::default()
                 },
                 keep_light_on: false,
+                no_start: false,
             },
             "{\"person\":\"p-be9688998f085098\",\"quiet\":false,\"quiet_mornings\":true,\"rules\":2,\
              \"hello\":{\"never\":false,\"not_before_minute\":540,\"not_from_minute\":null,\"not_while_talking\":false},\

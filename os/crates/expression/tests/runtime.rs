@@ -1940,7 +1940,11 @@ mod feeling_light {
     #[test]
     fn the_ring_goes_in_the_beat_of_the_act() {
         let act = |beat: Option<u32>| {
-            let beat = beat.map(|every| json!({"every_ms": every, "since_us": 1}));
+            let beat = beat.map(|every| match every {
+                // As an older `pai-act` says it, and with when the head is high.
+                400 => json!({"every_ms": every, "since_us": 1}),
+                _ => json!({"every_ms": every, "since_us": 1, "high_us": 77}),
+            });
             let mut held = json!({"id": "a-1", "from": "thought", "kind": "act", "what": "happy_wiggle", "since_us": 1});
             if let Some(beat) = beat {
                 held["beat"] = beat;
@@ -1972,6 +1976,8 @@ mod feeling_light {
             let steps = lamp.run(8);
             assert!(steps.iter().all(|step| step.felt == Some(FeltKind::Happy)));
             let said = beats(&steps);
+            let high = asked(&steps)[0].action.args["pattern"]["high_us"].as_u64();
+            assert_eq!(high, (every != 400).then_some(77));
             assert!(
                 said.len() >= 8 && said.iter().all(|beat| *beat == told),
                 "{said:?}"

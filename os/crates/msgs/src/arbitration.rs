@@ -224,6 +224,9 @@ pub struct LightPattern {
     /// beats, and all the while.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beat_ms: Option<u32>,
+    /// A moment when the head is high in that beat, on the lamp's one clock: there the light is at its brightest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub high_us: Option<u64>,
 }
 
 impl LightPattern {
@@ -257,6 +260,17 @@ impl LightPattern {
     /// twice in a row is a nag, not a creature (the first builder on #940).
     pub const PULSE_GAP_US: u64 = 60_000_000;
 
+    /// Since when one that beats with an act goes, taken at `now_us`: its last low moment, half a beat from the head's high one.
+    /// None for one that goes by itself.
+    pub fn in_the_beat_since(&self, now_us: u64) -> Option<u64> {
+        let every_us = u64::from(self.beat_ms?).max(1) * 1_000;
+        let low_us = self
+            .high_us
+            .map_or(now_us, |high_us| high_us + every_us / 2);
+        let into_us = (now_us % every_us + every_us - low_us % every_us) % every_us;
+        Some(now_us.saturating_sub(into_us))
+    }
+
     /// Its time when a skill names none.
     pub fn default_ms(kind: PatternKind) -> u32 {
         match kind {
@@ -284,6 +298,9 @@ impl LightPattern {
                 Self::BEAT_MS.start(),
                 Self::BEAT_MS.end()
             )));
+        }
+        if self.high_us.is_some() && self.beat_ms.is_none() {
+            return Err(Invalid("a high moment is that of a beat".into()));
         }
         if !bounds.contains(&self.period_ms) {
             return Err(Invalid(format!(
@@ -883,6 +900,7 @@ mod tests {
             period_ms: LightPattern::BREATHE_DEFAULT_MS,
             low: 1,
             beat_ms: None,
+            high_us: None,
         };
         let request = LightRequest {
             claim: claim(Priority::Skill, 10_000_000),
@@ -924,6 +942,7 @@ mod tests {
                 period_ms: ms,
                 low: 1,
                 beat_ms: None,
+                high_us: None,
             };
             assert!(wrong(pattern, true), "{kind:?} {ms}");
         }
@@ -943,6 +962,7 @@ mod tests {
                 period_ms: LightPattern::default_ms(kind),
                 low: 2,
                 beat_ms: None,
+                high_us: None,
             };
             assert!(pattern.check(3).is_ok(), "{kind:?}'s default");
         }
@@ -952,6 +972,7 @@ mod tests {
             period_ms: LightPattern::CANDLE_DEFAULT_MS,
             low: 1,
             beat_ms: None,
+            high_us: None,
         };
         assert!(candle.check(2).is_err());
         assert!(candle.check(3).is_ok());
@@ -960,6 +981,7 @@ mod tests {
             period_ms: LightPattern::PULSE_DEFAULT_MS,
             low: 1,
             beat_ms: None,
+            high_us: None,
         };
         assert!(pulse.check(1).is_err(), "unseen at level 1");
         assert!(pulse.check(2).is_ok());

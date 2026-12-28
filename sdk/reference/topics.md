@@ -4949,7 +4949,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/Rules` v1 · **Kind** latest · **Rate** as it happens · **Seen** 1 in 4 s
 
-What the people at the lamp asked of it from then on, as a count (contract 0.263): `rules`, how many of the room's wishes hold. `person` is always `everyone`. In `quiet`, `quiet_mornings`, `hello`, `news` (`Unprompted`) and `keep_light_on`, which stay for released programs, `false`, null or absent means "not known", not that nobody asked: what was asked is told to the talk and the stream in its words, and to no program. Said by `pai-memory` at its start and whenever a wish is kept, taken back, forgotten or ends; kept until the next. Never a wish's words
+What the people at the lamp asked of it from then on, as a count (contract 0.263): `rules`, how many of the room's wishes hold. `person` is always `everyone`. In `quiet`, `quiet_mornings`, `hello`, `news` (`Unprompted`) and `keep_light_on`, which stay for released programs, `false`, null or absent means "not known", not that nobody asked: what was asked is told to the talk and the stream in its words, and to no program. `no_start` (contract 0.502): somebody's wish that it doesn't start at noises holds, whoever's it is; the start's head and ring and the thinking go by it. Said by `pai-memory` at its start and whenever a wish is kept, taken back, forgotten or ends; kept until the next. Never a wish's words
 
 Fields of `Rules` (`crates/msgs/src/lib.rs`):
 
@@ -4962,6 +4962,7 @@ Fields of `Rules` (`crates/msgs/src/lib.rs`):
 | `hello` | object, see [`Unprompted`](#type-unprompted) (may be absent) | — | The greeting on arrival (#883), from rules about it. |
 | `news` | object, see [`Unprompted`](#type-unprompted) (may be absent) | — | News the lamp brings unasked: progress and results of work (#765). |
 | `keep_light_on` | boolean (may be absent) | — | Asked to keep the light on (#1677): the light does not go out when nobody is there. |
+| `no_start` | boolean (may be absent) | — | Asked not to start at a sudden noise (contract 0.502): the body stays still at a bang. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -4983,7 +4984,8 @@ Example values (made up from the type, not from a lamp):
     "not_from_minute": 1,
     "not_while_talking": true
   },
-  "keep_light_on": true
+  "keep_light_on": true,
+  "no_start": true
 }
 ```
 
@@ -5019,6 +5021,7 @@ Example values (made up from the type, not from a lamp):
       "text": "example",
       "until_unix_ms": 1,
       "secret": true,
+      "no_start": true,
       "when": "example"
     }
   ],
@@ -6859,7 +6862,8 @@ Example values (made up from the type, not from a lamp):
       "since_us": 1,
       "beat": {
         "every_ms": 1,
-        "since_us": 1
+        "since_us": 1,
+        "high_us": 1
       }
     },
     "waiting": [
@@ -6873,7 +6877,8 @@ Example values (made up from the type, not from a lamp):
         "since_us": 1,
         "beat": {
           "every_ms": 1,
-          "since_us": 1
+          "since_us": 1,
+          "high_us": 1
         }
       }
     ]
@@ -6889,7 +6894,8 @@ Example values (made up from the type, not from a lamp):
       "since_us": 1,
       "beat": {
         "every_ms": 1,
-        "since_us": 1
+        "since_us": 1,
+        "high_us": 1
       }
     },
     "waiting": [
@@ -6903,7 +6909,8 @@ Example values (made up from the type, not from a lamp):
         "since_us": 1,
         "beat": {
           "every_ms": 1,
-          "since_us": 1
+          "since_us": 1,
+          "high_us": 1
         }
       }
     ]
@@ -6919,7 +6926,8 @@ Example values (made up from the type, not from a lamp):
       "since_us": 1,
       "beat": {
         "every_ms": 1,
-        "since_us": 1
+        "since_us": 1,
+        "high_us": 1
       }
     },
     "waiting": [
@@ -6933,7 +6941,8 @@ Example values (made up from the type, not from a lamp):
         "since_us": 1,
         "beat": {
           "every_ms": 1,
-          "since_us": 1
+          "since_us": 1,
+          "high_us": 1
         }
       }
     ]
@@ -6948,7 +6957,8 @@ Example values (made up from the type, not from a lamp):
     "since_us": 1,
     "beat": {
       "every_ms": 1,
-      "since_us": 1
+      "since_us": 1,
+      "high_us": 1
     }
   }
 }
@@ -8749,6 +8759,7 @@ One thing asked of the lamp, as it is on the list.
 | `text` | string | — | — |
 | `until_unix_ms` | integer (may be absent) | ms since 1970 | When it ends, where they said for how long. |
 | `secret` | boolean (may be absent) | — | Whether it is about something of theirs that stays between the two of them: so is the one that takes its place. |
+| `no_start` | boolean (may be absent) | — | Whether it is that the lamp isn't to start at a sudden noise (`crate::Rules::no_start`). |
 | `when` | string (may be absent) | — | What has to happen first, for one that is to be done once, then: `text` begins with it. |
 
 <a id="type-askedstand"></a>
@@ -9287,6 +9298,7 @@ A light's movement: its kind, its time (a breath's, a candle's wander, the pulse
 | `period_ms` | integer | ms | — |
 | `low` | integer | — | — |
 | `beat_ms` | integer (may be absent) | ms | A breath that beats as often as this, for the act the head makes meanwhile (`act/now`'s `beat`): in place of its own beats, and all the while. |
+| `high_us` | integer (may be absent) | µs | A moment when the head is high in that beat, on the lamp's one clock: there the light is at its brightest. |
 
 <a id="type-lightrequest"></a>
 
@@ -10289,12 +10301,13 @@ A call of a turn that did what it was for or did not: the skill ran, the memory 
 
 ### `ActBeat`
 
-The beat of a move (`crate::DrawnMove::beat_ms`), so that what goes with it can go in time.
+The beat of a move (`crate::DrawnMove::beat`), so that what goes with it can go in time.
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `every_ms` | integer | ms | — |
 | `since_us` | integer | µs | Since when the body plays the move, on the lamp's one clock. |
+| `high_us` | integer (may be absent) | µs | The first moment after that when the head is high in the beat. |
 
 <a id="type-agentstate"></a>
 

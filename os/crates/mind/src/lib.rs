@@ -4208,6 +4208,10 @@ impl Mind {
             if takes.is_some_and(|wish| wish.secret) {
                 call.args[acts::BETWEEN_US] = true.into();
             }
+            // And one that has the body not start at noises, unless this says otherwise.
+            if takes.is_some_and(|wish| wish.no_start) && call.args[acts::NO_START].is_null() {
+                call.args[acts::NO_START] = true.into();
+            }
         } else {
             call.args[acts::SPEAKER] = serde_json::json!(by);
         }
