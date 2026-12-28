@@ -1,0 +1,10 @@
+4 of 45 left out: its voice was silent there, and that's the question of a line.
+| | moments | end its talk | by the quick reading | by the better one alone |
+|---|---:|---:|---:|---:|
+| a real stop, written | 4 | 4 | 1 | 3 |
+| a real stop, not written | 4 | 1 | 0 | 1 |
+| its own voice | 33 | 9 | 4 | 5 |
+
+its own, what was judged: {'nothing': 12, 'own': 10, 'else': 34, 'stop': 10}; real and written: {'nothing': 2, 'stop': 5, 'else': 1}
+It came to: MISSED
+Used: 132 calls, 28037 tokens in, 264 out, 69 s.
