@@ -40,6 +40,7 @@ PART = {"body": "body/posture", "voice": "voice/state", "ears": "ears/level", "e
         "expression": "expression/state", "light": "light/drawn"}
 TOPIC = re.compile(r'"(?:t|topic)"\s*:\s*"([^"]+)"')
 NEAR_MS, HERE_MS, HOLE_MS = 1_500, 100_000, 180_000
+GAP_MS = 10_000
 TURNED = 0.1        # 6 degrees within a second: what somebody in the room sees move. How it breathes is under it.
 LONG = r"(\d+) (s|min|h)(?: (\d+) min)?"
 
@@ -148,7 +149,17 @@ class Bus:
             return {one.get("name"): one.get("level") for one in body.get("items") or []}
         return body.get("id") if topic == "thought/step" else True
 
+    def recorded(self, at):
+        """Since when the bus was recorded without a hole of ten seconds up to `at`; None where it wasn't then. What isn't in a recording didn't therefore not happen."""
+        n = bisect.bisect_right(self.starts, at) - 1
+        after = bisect.bisect_right(self.every, at)
+        # At the edge of a hole too: a row just before it and one just after it.
+        whole = 0 < after < len(self.every) and self.every[after] - self.every[after - 1] <= GAP_MS or after and at - self.every[after - 1] <= NEAR_MS
+        return self.starts[n] if n >= 0 and whole else None
+
     def settle(self):
+        self.every = sorted(at for topic, times in self.at.items() if topic != "faces near" for at in times)
+        self.starts = [at for before, at in zip([float("-inf"), *self.every], self.every) if at - before > GAP_MS]
         for topic, at in self.at.items():
             order = sorted(range(len(at)), key=at.__getitem__)
             self.at[topic], self.what[topic] = [at[n] for n in order], [self.what[topic][n] for n in order]
@@ -252,6 +263,14 @@ def no_ears(why, low, at, bus):
     return f"{told}: they had begun, and read a sound before" if read else ""
 
 
+def ago(times, at, low, high, began):
+    """Whether the last of `times` was so long ago. Where the recording begins later than what is told, nobody can say."""
+    was = last(times, at)
+    if was is None or was < began:
+        return None if not times or at - high - max(5_000, low // 10) <= began else "it was longer ago"
+    return "" if fits(at - was, low, high) else "it was later" if at - was < low else "it was longer ago"
+
+
 def fits(age, low, high):
     slack = max(5_000, low // 10)
     return low - slack <= age <= high + slack
@@ -260,6 +279,9 @@ def fits(age, low, high):
 def check(page, at, bus):
     """[(the line's kind, what is wrong with it: '' for right, None for not checked)] of one page. `at`: its time on the bus's clock."""
     out = []
+    began = bus.recorded(at)
+    if began is None:
+        return out
     say = lambda kind, wrong: out.append((kind, wrong))
     flat = [line for line in page.split("\n") if line]
     find = lambda pattern: next((found for line in flat for found in [re.match(pattern, line)] if found), None)
@@ -273,38 +295,34 @@ def check(page, at, bus):
         say("that it sees no face", None if not faces else "a face was there" if all(shows for shows, _ in faces) else "")
         if no_face.re.groups:
             low, high = span(no_face.groups(), coarse=True)
-            sure, every = last(bus.faces, at), last(bus.any_face, at)
-            known = sure and at - bus.at["humans/faces/tracked"][0] > high
-            say("how long ago the last face was", None if not known else "" if fits(at - sure, low, high) or fits(at - every, low, high) or at - every < low < at - sure else
-                "it was later" if at - every < low else "it was longer ago")
+            sure, every = ago(bus.faces, at, low, high, began), ago(bus.any_face, at, low, high, began)
+            say("how long ago the last face was", None if not faces or None in (sure, every) else "" if "" in (sure, every) or (every, sure) == ("it was later", "it was longer ago") else every)
     here = find(r"Someone has been here with you for " + LONG)
     if here:
         sign, (low, _) = last(bus.signs, at), span(here.groups())
-        began = min(times[0] for times in bus.at.values() if times)
         quiet = sign is None or at - sign > HERE_MS
-        say("that somebody is here", None if quiet and at - began < HERE_MS else "no face, no word to it and no hand for over 100 s" if quiet else "")
+        say("that somebody is here", None if quiet and (not faces or at - began < HERE_MS) else "no face, no word to it and no hand for over 100 s" if quiet else "")
         if not quiet:
-            say("for how long somebody has been here", None if at - low < began else "not all that time" if hole(bus.signs, bus.sign_holes, at - low, at) else "")
+            say("for how long somebody has been here", None if not faces or at - low < began else "not all that time" if hole(bus.signs, bus.sign_holes, at - low, at) else "")
     sat = find(r"Someone has been sitting at the desk for " + LONG)
     if sat:
         low, _ = span(sat.groups())
-        say("for how long somebody has sat there", None if not bus.faces or at - low < bus.at["humans/faces/tracked"][0] else "not all that time" if hole(bus.faces, bus.face_holes, at - low, at) else "")
+        say("for how long somebody has sat there", None if not faces or at - low < began else "not all that time" if hole(bus.faces, bus.face_holes, at - low, at) else "")
     spoke = next((re.search(r"Someone last spoke here " + LONG + r" ago", line) for line in flat if "Someone last spoke here" in line), None)
     if spoke:
-        heard, (low, high) = last(bus.words, at), span(spoke.groups(), coarse=True)
-        say("how long ago somebody spoke", None if heard is None else "" if fits(at - heard, low, high) else "it was later" if at - heard < low else "it was longer ago")
+        say("how long ago somebody spoke", ago(bus.words, at, *span(spoke.groups(), coarse=True), began))
     talking = find(r"Someone (is speaking|has paused|is speaking again|else goes on)")
     quiet = find(r"Nothing has been said for " + LONG)
     if quiet:
         low, _ = span(quiet.groups())
-        times = [one for one in (last(bus.words, at - 1_000), last(bus.at["speaker/played"], at - 1_000)) if one]
+        times = [one for one in (last(bus.words, at - 1_000), last(bus.at["speaker/played"], at - 1_000)) if one and one >= began]
         speaks = last(bus.speaking, at)
         say("that nothing has been said", "somebody was speaking just then" if talking or speaks and at - speaks < NEAR_MS else None if not times else
             "somebody spoke, or it did" if at - max(times) < low - 5_000 else "")
     if talking:
         n = bisect.bisect_right(bus.at["hearing/turn"], at + 300)
         states = set(bus.around("hearing/turn", at)) | ({bus.what["hearing/turn"][n - 1]} if n else set())
-        say("that somebody is speaking", None if not n or at - bus.at["hearing/turn"][n - 1] > 60_000 else "the line was over" if states == {"ended"} else "")
+        say("that somebody is speaking", None if not n or bus.at["hearing/turn"][n - 1] < max(began, at - 60_000) else "the line was over" if states == {"ended"} else "")
     body = find(r"Your body: (\w+)(?: at your full height, settled to (\d+)% up|, (\d+)% up)")
     if body:
         stands, share = bus.around("body/posture", at), int(body[2] or body[3])
@@ -314,25 +332,24 @@ def check(page, at, bus):
     stood = find(r"Your body: (\w+).*? up, for " + LONG)
     if stood:
         since, (low, _) = bus.holds("body/posture", at, lambda one: one[0] == stood[1]), span(stood.groups()[1:])
-        say("for how long its body has stood so", None if since is None else "it hadn't stood so that long" if at - since < low - 5_000 else "")
+        say("for how long its body has stood so", None if since is None or since <= began + 2_000 else "it hadn't stood so that long" if at - since < low - 5_000 else "")
     speaks_for = find(r"Someone (is speaking again after a pause|is speaking|has paused in the middle of speaking|else goes on talking), for " + LONG)
     if speaks_for:
         state = {"is speaking": ("speaking",), "has paused in the middle of speaking": ("pausing",), "is speaking again after a pause": ("resumed",), "else goes on talking": ("goes_on",)}[speaks_for[1]]
         alone, line = bus.holds("hearing/turn", at, lambda one: one in state), bus.holds("hearing/turn", at, lambda one: one != "ended")
         (low, high) = span(speaks_for.groups()[1:])
-        say("for how long somebody has been speaking", None if alone is None or line is None else "" if fits(at - alone, low, high) or fits(at - line, low, high) else "longer than it was" if low > at - line else "shorter than it was")
+        say("for how long somebody has been speaking", None if alone is None or line is None or min(alone, line) <= began + 2_000 else "" if fits(at - alone, low, high) or fits(at - line, low, high) else "longer than it was" if low > at - line else "shorter than it was")
     itself = find(r"You spoke (?:last, )?" + LONG + r" ago, and nobody has answered yet")
     if itself:
-        played, (low, high) = last(bus.at["speaker/played"], at), span(itself.groups(), coarse=True)
-        say("how long ago it spoke itself", None if played is None else "" if fits(at - played, low, high) else "it was later" if at - played < low else "it was longer ago")
+        say("how long ago it spoke itself", ago(bus.at["speaker/played"], at, *span(itself.groups(), coarse=True), began))
     still = find(r"You have the time to yourself: .*?, for (?:at least )?" + LONG + r" now\. In that time you haven't moved")
     if still:
         low, _ = span(still.groups())
-        say("that it hasn't moved", None if low < 5_000 or not bus.at["body/joint_states"] or at - low < bus.at["body/joint_states"][0] else "its joints had turned" if bus.moved(at - low + 2_000, at - NEAR_MS) else "")
+        say("that it hasn't moved", None if low < 5_000 or not bus.around("body/joint_states", at) or at - low < began else "its joints had turned" if bus.moved(at - low + 2_000, at - NEAR_MS) else "")
     moved = find(r"You have the time to yourself: .* In that time you have moved (?:once|\d+ times), last " + LONG + " ago")
     if moved:
         low, _ = span(moved.groups())
-        say("how long ago it last moved", None if low < 5_000 or not bus.at["body/joint_states"] else "its joints had turned since" if bus.moved(at - low + 3_000, at - NEAR_MS) else "")
+        say("how long ago it last moved", None if low < 5_000 or not bus.around("body/joint_states", at) or at - low < began else "its joints had turned since" if bus.moved(at - low + 3_000, at - NEAR_MS) else "")
     light = find(r"Your light now: (?:(off)|([a-z ]+) at level (\d))")
     if light:
         drawn = bus.around("light/drawn", at)
@@ -343,7 +360,7 @@ def check(page, at, bus):
     doing = find(r"What you are doing now: (.*)")
     if doing and "speaking (" in doing[1]:
         played = bus.at["speaker/played"]
-        say("that it is speaking", None if not played or at < played[0] else "" if bus.around("speaker/played", at, after=NEAR_MS) else "nothing was played")
+        say("that it is speaking", None if not played or at - began < NEAR_MS else "" if bus.around("speaker/played", at, after=NEAR_MS) else "nothing was played")
     ears = find(r"You haven't been able to tell the sounds in the room for " + LONG + r", as ([^.]*)")
     if ears:
         gates = bus.around("gate/senses", at, 2_000)
@@ -352,14 +369,14 @@ def check(page, at, bus):
     if broken:
         for part, *told in re.findall(r"(?:^|; )([a-z_ ]+), for " + LONG, broken[1]):
             topic = PART.get(part)
-            say(f"that a part doesn't work: {part}" if topic else "that a part doesn't work: another", None if not topic or not bus.at[topic] else "it was at work" if works(bus, topic, told, at) else "")
+            say(f"that a part doesn't work: {part}" if topic else "that a part doesn't work: another", None if not topic or not bus.at[topic] or at - span(told)[0] < began else "it was at work" if works(bus, topic, told, at) else "")
     alone = find(r"You have the time to yourself: (.*), for (?:at least )?" + LONG + r" now\. In that time")
     if alone:
         low, _ = span(alone.groups()[1:])
         spoken_to = [one for one in bus.to_it if at - low + 2_000 < one < at - 1_000]
         near = [any(tall for tall, _ in one) for one in bus.around("faces near", at)]
         turned = [any(near and facing for near, facing in one) for one in bus.around("faces near", at, 3_000)]
-        say("that it has the time to itself", None if not bus.at["call/verdict"] or not turned else "somebody had spoken to it" if spoken_to else
+        say("that it has the time to itself", None if not bus.at["call/verdict"] or not turned or at - low < began else "somebody had spoken to it" if spoken_to else
             "somebody near was turned to it, for 3 s" if all(turned) else "told as on its own: a face was near" if alone[1] == "you are on your own" and near and all(near) else "")
     if find(r"Somebody is turned to you or talking with you now\."):
         seen = [one for faces_then in bus.around("faces near", at, 10_000) for one in faces_then if one[1]]
@@ -371,7 +388,7 @@ def check(page, at, bus):
     if waits:
         low, high = span(waits.groups(), coarse=True)
         since = at - low + 2_000
-        say("that nobody has answered it", None if not bus.at["call/verdict"] else "somebody had" if any(since < one < at - 1_000 for one in bus.to_it[bisect.bisect_left(bus.to_it, since):]) else "")
+        say("that nobody has answered it", None if not bus.at["call/verdict"] or since < began else "somebody had" if any(since < one < at - 1_000 for one in bus.to_it[bisect.bisect_left(bus.to_it, since):]) else "")
     others = next((line for line in flat if "People have talked here" in line), None)
     if others:
         said = [to for to in bus.what["call/verdict"][:bisect.bisect_right(bus.at["call/verdict"], at)] if to[1] in ("person", "phone")]
@@ -410,6 +427,7 @@ def pages(record):
 
 def show(name, mine, bus, shift):
     seen, wrong, open_, stretch, bad = collections.Counter(), collections.defaultdict(collections.Counter), collections.Counter(), collections.defaultdict(list), 0
+    unrecorded = sum(bus.recorded(at + shift) is None for at, _, _ in mine)
     for at, _, text in mine:
         found = check(text, at + shift, bus)
         bad += any(what for _, what in found)
@@ -432,13 +450,15 @@ def show(name, mine, bus, shift):
         print(f"| {mark}{kind}{mark} | {seen[kind]} | {count} | {100 * share(kind):.1f} | {how} | {times} | {open_[kind]} |")
     for kind in sorted(set(open_) - set(seen)):
         print(f"| {kind} | 0 | – | – | | | {open_[kind]} |")
+    if unrecorded:
+        print(f"\n{unrecorded} of these pages lie where the bus wasn't recorded: not checked.")
     over = [kind for kind in seen if seen[kind] >= 50 and share(kind) > 0.05]
     down = [f"| {clock(at)}:{at // 1000 % 60:02} {row}" for at, _, text in mine for row in downs(text, at + shift, bus)]
     if down:
         print("\n| told as not working, and was at work | part | for | in its own words | what it last said of itself | what the whole's health last said of it | its topic had been coming for |\n|---|---|---|---|---|---|---|")
         print("\n".join(down[:40]))
-    print(f"\n**Bars:** wrong more than 5 in 100: {', '.join(sorted(over, key=share, reverse=True)) or 'none'}. Pages with at least one wrong line: {bad} of {len(mine)}, "
-          f"{'met' if bad * 5 <= len(mine) else 'MISSED'} (1 in 5).")
+    print(f"\n**Bars:** wrong more than 5 in 100: {', '.join(sorted(over, key=share, reverse=True)) or 'none'}. Pages with at least one wrong line: {bad} of {len(mine) - unrecorded}, "
+          f"{'met' if bad * 5 <= len(mine) - unrecorded else 'MISSED'} (1 in 5).")
 
 
 def test():
@@ -499,6 +519,9 @@ def test():
     down = list(downs("x\nNot working in you now: memory, for 1 h: gone; body, for 5 min: not heard from for 12 s; eyes, for 2 s.\ny", t + 1_100_000, bus))
     assert down == ["| body | 5 min | not heard from for N s | ok, 5.0 s before | stale, 1.0 s before | 1100 s |", "| eyes | 2 s |  | never heard | not in it, 1.0 s before | 1100 s |"], down
     # A restart: it was there until a moment ago, and is told as down since then. That is right.
+    for s in range(1200, 1206):
+        send(s, "gate/senses", open=True)
+    bus.settle()
     begun, still = 1202, 'Not working in you now: body, for 3 s: stopped.'
     assert told(begun, still) == {"that a part doesn't work: body": ""} and told(1100, still) == {"that a part doesn't work: body": "it was at work"}
     alone = "You have the time to yourself: {}, for 5 min now. In that time you have moved 3 times, last 9 s ago."
@@ -523,6 +546,15 @@ def test():
     assert of(1340, "Your body: folded, 0% up, for 30 s.", "for how long its body has stood so") == "" and of(1340, "Your body: folded, 0% up, for 1 min.", "for how long its body has stood so") == "it hadn't stood so that long"
     assert of(1340, "Someone is speaking, for 20 s.", "for how long somebody has been speaking") == "" and of(1340, "Someone is speaking, for 45 s.", "for how long somebody has been speaking") == "longer than it was"
     assert of(1340, "You spoke last, 19 min ago, and nobody has answered yet.", "how long ago it spoke itself") == "" and of(1340, "You spoke last, 5 min ago, and nobody has answered yet.", "how long ago it spoke itself") == "it was longer ago"
+    # A hole of two minutes in the recording: what somebody said in it, and that a line ended in it, nobody can say from it.
+    holed = Bus()
+    for s in [*range(0, 300), *range(420, 700)]:
+        holed.take(json.dumps({"t": "gate/senses", "at": t + s * 1000, "b": {"open": True}}).encode())
+    for s in (100, 290):
+        holed.take(json.dumps({"t": "hearing/line", "at": t + s * 1000, "b": {"words": "x"}}).encode())
+    holed.settle()
+    said = lambda s, long: check(f"You see no face now. Someone last spoke here {long} ago.", t + s * 1000, holed)
+    assert said(360, "20 s") == [] and dict(said(430, "40 s"))["how long ago somebody spoke"] is None and dict(said(690, "1 min"))["how long ago somebody spoke"] == "it was longer ago", said(690, "1 min")
     show("a test", [(t + 1_100_000, "r-1", "A new moment (clock).\nSomeone has been here with you for 18 min.")] * 60, bus, 0)
     print("\nok")
 
