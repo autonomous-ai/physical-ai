@@ -674,9 +674,9 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
         .tempdir_in("/tmp")
         .unwrap();
     let root = dir.path();
-    let pose = root.join("skills/pose");
+    let pose = root.join("skills/how-tall");
     fs::create_dir_all(&pose).unwrap();
-    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills/pose");
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills/how-tall");
     for file in ["SKILL.md", "skill.toml"] {
         fs::copy(shipped.join(file), pose.join(file)).unwrap();
     }
@@ -715,7 +715,7 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
         let id = format!("d-1-a{n}");
         let deadline = Instant::now() + Duration::from_secs(10);
         let answer = loop {
-            let body = json!({"id": id, "cause": "l-1", "skill": "pose", "impulse": null,
+            let body = json!({"id": id, "cause": "l-1", "skill": "how-tall", "impulse": null,
                 "claim": {"source": "mind", "priority": "person",
                           "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
                           "until_us": pai_bus::monotonic_us() + 10_000_000},

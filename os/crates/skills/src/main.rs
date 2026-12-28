@@ -14915,7 +14915,7 @@ mod tests {
     #[test]
     fn a_persons_stand_through_the_mind_runs_pose_at_the_height_asked() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills");
-        let pose = pai_skills::load_with(&root.join("pose"), true).unwrap();
+        let pose = pai_skills::load_with(&root.join("how-tall"), true).unwrap();
         let mut engine = Engine::new(vec![pose]);
         let stands = |run: &pai_skills::Run| -> Vec<u8> {
             run.calls
@@ -14928,18 +14928,27 @@ mod tests {
         };
         for (pose, share) in [("normal", 100), ("lower", 60), ("sit", 30)] {
             let (run, by_function) =
-                made_for(&mut engine, "pose", None, &json!({"pose": pose}), 1).unwrap();
+                made_for(&mut engine, "how-tall", None, &json!({"pose": pose}), 1).unwrap();
             assert!(by_function, "{pose}");
             assert_eq!(stands(&run), [share], "{pose}");
         }
         // No height given: no stand moves.
-        let (run, _) = made_for(&mut engine, "pose", None, &json!(null), 1).unwrap();
+        let (run, _) = made_for(&mut engine, "how-tall", None, &json!(null), 1).unwrap();
         assert!(stands(&run).is_empty());
         // A height it doesn't have is refused as the function refuses it.
-        assert!(made_for(&mut engine, "pose", None, &json!({"pose": "taller"}), 1).is_err());
+        assert!(made_for(&mut engine, "how-tall", None, &json!({"pose": "taller"}), 1).is_err());
         // Another part's impulse goes by the skill's steps (`run_now`), never as a person's call:
         // Pose has none, so it is refused, and its args choose no height.
-        assert!(made_for(&mut engine, "pose", Some("i-1"), &json!({"pose": "sit"}), 1).is_err());
+        assert!(
+            made_for(
+                &mut engine,
+                "how-tall",
+                Some("i-1"),
+                &json!({"pose": "sit"}),
+                1
+            )
+            .is_err()
+        );
     }
 
     /// The voice receives the full tool description. The shorter brief
@@ -15033,7 +15042,7 @@ mod tests {
         let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills");
         let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
         let mut engine = Engine::new(vec![
-            pai_skills::load_with(&own.join("pose"), true).unwrap(),
+            pai_skills::load_with(&own.join("how-tall"), true).unwrap(),
             load("posture"),
         ]);
         let list = listed(&engine);
@@ -15042,7 +15051,7 @@ mod tests {
             assert_eq!(one.check(), Ok(()));
             one.takes.clone()
         };
-        let [pose] = &takes("pose")[..] else {
+        let [pose] = &takes("how-tall")[..] else {
             panic!("pose takes one thing")
         };
         assert_eq!(pose.name, "pose");
@@ -15050,17 +15059,17 @@ mod tests {
         for value in &pose.one_of {
             let mut args = serde_json::Map::new();
             args.insert(pose.name.clone(), json!(value));
-            assert!(made_for(&mut engine, "pose", None, &json!(args), 1).is_ok());
+            assert!(made_for(&mut engine, "how-tall", None, &json!(args), 1).is_ok());
         }
         // Its steps go by `on`, and it takes nothing else.
         assert!(takes("posture").is_empty());
 
         // A manifest may write what an argument means over several lines: the skill stays listed.
         let dir = tempfile::tempdir().unwrap();
-        let skill = dir.path().join("pose");
+        let skill = dir.path().join("how-tall");
         std::fs::create_dir(&skill).unwrap();
-        std::fs::copy(own.join("pose/SKILL.md"), skill.join("SKILL.md")).unwrap();
-        let toml = std::fs::read_to_string(own.join("pose/skill.toml")).unwrap();
+        std::fs::copy(own.join("how-tall/SKILL.md"), skill.join("SKILL.md")).unwrap();
+        let toml = std::fs::read_to_string(own.join("how-tall/skill.toml")).unwrap();
         let broken = toml.replacen(
             "about = \"How tall to stand",
             "about = \"How tall\\nto stand",
