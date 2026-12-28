@@ -754,14 +754,12 @@ impl Ear {
         self.ready();
     }
 
-    /// Whether the newest sure hearing of its name while it slept was in `line`: the last one that had begun by then.
+    /// Whether a sure hearing of its name while it slept was in `line`: the last one that had begun by then.
     fn its_name_is_in(&self, line: &str) -> bool {
-        let Some(name_us) = self.services.asleep.sure_us() else {
-            return false;
-        };
-        let begun = |one: &OpenLine| one.start_us <= name_us + NameHeard::SAID_BEFORE_US;
-        let of = self.lines.untold().filter(begun).last();
-        of.is_some_and(|of| of.id == line)
+        self.services.asleep.sure_us().iter().any(|name_us| {
+            let begun = |one: &OpenLine| one.start_us <= name_us + NameHeard::SAID_BEFORE_US;
+            (self.lines.untold().filter(begun).last()).is_some_and(|of| of.id == line)
+        })
     }
 
     fn tells(&mut self) {
@@ -1406,7 +1404,7 @@ pub fn serve(
             if let Ok(heard) = message.parse::<NameHeard>()
                 && heard.check().is_ok()
             {
-                ear.services.asleep.name = Some((heard, message.header.at_us));
+                ear.services.asleep.heard(heard, message.header.at_us);
                 ear.begins_better();
                 if heard.score >= NameHeard::ITS_NAME {
                     ear.named_us = Some(heard.first_us(message.header.at_us));

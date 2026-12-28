@@ -24,12 +24,15 @@ pub struct Asleep {
     asks: Server,
     /// Since when the ears are open and what came before is waited for, and the sound that came since.
     waits: Option<(Instant, Vec<Message>)>,
-    /// The newest hearing of something like its name, and when it was told: it is of a line that begins only with that sound.
+    /// The hearing of something like its name that opened the ears, or a surer one since, and when it was told: it is of a line that
+    /// begins only with that sound.
     pub name: Option<(NameHeard, u64)>,
     /// `like_its_name` stands.
     opened_by_it: bool,
     /// A line since then was for the lamp.
     spoken_to: bool,
+    /// When its name was surely heard, that opened the ears and since: each since its first sign.
+    sure_us: Vec<u64>,
     /// The lines since then that its name was in: surely heard, or written by the room's own reader.
     named: Vec<String>,
 }
@@ -50,6 +53,7 @@ impl Asleep {
             name: None,
             opened_by_it: false,
             spoken_to: false,
+            sure_us: Vec::new(),
             named: Vec::new(),
         }
     }
@@ -73,15 +77,30 @@ impl Asleep {
         self.opened_by_it && !self.spoken_to
     }
 
+    /// Something like its name was heard. While its ears are open by one, a weaker one behind it takes nothing back: "Hey Lamp, how bright
+    /// is the lamp?"
+    pub fn heard(&mut self, name: NameHeard, sent_us: u64) {
+        let surer = self.name.is_none_or(|(was, _)| name.score >= was.score);
+        if surer || !self.opened_by_it {
+            self.name = Some((name, sent_us));
+        }
+        if !self.opened_by_it {
+            self.sure_us.clear();
+        }
+        let first_us = name.first_us(sent_us);
+        if name.score >= NameHeard::ITS_NAME && self.sure_us.last() != Some(&first_us) {
+            self.sure_us.push(first_us);
+        }
+    }
+
     /// A line was for the lamp: it is awake, and that line is read as any.
     pub fn spoken_to(&mut self) {
         self.spoken_to = self.opened_by_it;
     }
 
-    /// When its name was surely heard, at the newest: since its first sign.
-    pub fn sure_us(&self) -> Option<u64> {
-        let (name, at_us) = self.name.as_ref()?;
-        (name.score >= NameHeard::ITS_NAME).then(|| name.first_us(*at_us))
+    /// When its name was surely heard, each since its first sign.
+    pub fn sure_us(&self) -> &[u64] {
+        &self.sure_us
     }
 
     /// What a reading of `line` tells, as far as it may go on from here. **Whoever sent the lamp to sleep was told that it listens for its

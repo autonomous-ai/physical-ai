@@ -250,3 +250,71 @@ fn each_line_of_a_sleeping_lamp_needs_the_name_itself() {
         }
     }
 }
+
+/// Surely called, and something a little like its name right behind it: "Hey Lamp, how bright is the lamp?" It was surely called all the
+/// same.
+#[test]
+fn a_weaker_sound_behind_a_sure_name_takes_nothing_back() {
+    let (mut room, _says) = asleep("name-twice");
+    room.voice = called_beside::RADIO;
+    let until_us = room.pricks_up(0.95);
+    let bus = Bus::new(&room.root).unwrap();
+    let declared = NameHeard::declaration();
+    let mut names = bus
+        .publisher_declared(NameHeard::TOPIC, &declared, "name")
+        .unwrap();
+    let weaker = NameHeard {
+        hearing: until_us + 100_000,
+        score: 0.55,
+        ago_ms: 0,
+        rising: false,
+    };
+    names.publish_json(until_us + 100_000, &weaker).unwrap();
+    thread::sleep(Duration::from_millis(100));
+    room.slept_through(
+        until_us,
+        &[(None, 900), (Some(called_beside::RADIO), 1_100)],
+    )
+    .unwrap();
+    room.hears(900, true);
+    let line = room.over_in_quiet();
+    assert!(line.words.is_some(), "{line:?}");
+}
+
+/// Somebody calls once more while the first line is still being judged, not quite as surely, and no reader wrote either name. Each line had
+/// one, and is told.
+#[test]
+fn a_second_sure_name_is_the_second_lines() {
+    let (mut room, _says) = asleep("name-again");
+    room.voice = called_beside::RADIO;
+    let until_us = room.pricks_up(0.97);
+    room.slept_through(until_us, &[(None, 900), (Some(1), 1_100)])
+        .unwrap();
+    room.hears(900, true);
+    room.hears(1_000, false);
+    let over = |room: &mut Room| loop {
+        let line = room.line().expect("it is over");
+        if line.r#final {
+            break line;
+        }
+    };
+    assert!(over(&mut room).words.is_some());
+    room.hears(500, true);
+    let bus = Bus::new(&room.root).unwrap();
+    let declared = NameHeard::declaration();
+    let mut names = bus
+        .publisher_declared(NameHeard::TOPIC, &declared, "name")
+        .unwrap();
+    let now_us = room.clock.unwrap();
+    let again = NameHeard {
+        hearing: now_us - 200_000,
+        score: 0.92,
+        ago_ms: 0,
+        rising: false,
+    };
+    names.publish_json(now_us, &again).unwrap();
+    thread::sleep(Duration::from_millis(50));
+    room.hears(1_000, true);
+    room.hears(1_000, false);
+    assert!(over(&mut room).words.is_some());
+}
