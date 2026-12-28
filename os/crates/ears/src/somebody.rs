@@ -78,6 +78,23 @@ pub struct Lately {
     most: f32,
 }
 
+/// [`Lately`], and the opening of the microphones it was heard in.
+#[derive(Default)]
+pub struct Kept {
+    opening: Option<(u64, u64)>,
+    lately: Lately,
+}
+
+impl Kept {
+    /// The microphones are in `opening` now, none while shut: what was heard in another is dropped.
+    pub fn opening(&mut self, opening: Option<(u64, u64)>) {
+        if opening.is_none() || opening != self.opening {
+            self.lately = Lately::default();
+        }
+        self.opening = opening;
+    }
+}
+
 fn digest_of(sound: &[i16]) -> [u8; 32] {
     let mut digest = Sha256::new();
     for &sample in sound {
@@ -151,14 +168,12 @@ fn answer(
     call: &mut Request,
     frontend: &Frontend,
     model: Option<&Model>,
-    lately: &mut Lately,
-    open: bool,
+    kept: &mut Kept,
+    opening: Option<(u64, u64)>,
 ) -> Result<Somebody, String> {
     let nothing = Ok(Somebody { sure: None });
-    if !open {
-        // The microphones shut: nothing of what was heard before is gone on from.
-        *lately = Lately::default();
-    }
+    kept.opening(opening);
+    let open = opening.is_some();
     let bytes = call.attachment(pai_bus::attach::MOST_BYTES);
     let (Some(model), true, Ok(Some(mut bytes))) = (model, open, bytes) else {
         return nothing;
@@ -171,24 +186,29 @@ fn answer(
         .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
         .collect();
     bytes.fill(0);
-    let sure = lately.surest(frontend, &sound, |features| model.somebody(features));
+    let sure = kept
+        .lately
+        .surest(frontend, &sound, |features| model.somebody(features));
     sound.fill(0);
     sure.map(|sure| Somebody { sure: Some(sure) })
 }
 
-/// Answers one call, if one comes within `wait`. `open`: whether the microphones are, now.
+/// Answers one call, if one comes within `wait`. `open`: which opening the microphones are in,
+/// now; none while shut. It is looked at each time round too, so what is kept goes with a shut
+/// and not only at the next call.
 pub fn serve_one(
     server: &mut Server,
     frontend: &Frontend,
     model: Option<&Model>,
-    lately: &mut Lately,
-    open: impl FnOnce() -> bool,
+    kept: &mut Kept,
+    open: impl Fn() -> Option<(u64, u64)>,
     wait: Duration,
 ) -> io::Result<()> {
+    kept.opening(open());
     let Some(mut call) = server.recv(wait)? else {
         return Ok(());
     };
-    let result = answer(&mut call, frontend, model, lately, open())
+    let result = answer(&mut call, frontend, model, kept, open())
         .and_then(|told| serde_json::to_value(told).map_err(|error| error.to_string()));
     let done = server.reply(call, result);
     server.clear_replies();
