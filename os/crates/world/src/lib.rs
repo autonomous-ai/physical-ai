@@ -467,12 +467,9 @@ impl World {
                 _ => {}
             }
         }
-        if words {
-            self.heard.heard(&line.line, at_us);
-            if line.r#final {
-                self.line_heard.heard(&line.line, at_us);
-            }
-        }
+        let over = line.r#final;
+        self.heard.told(&line.line, words, over, at_us);
+        self.line_heard.told(&line.line, words && over, over, at_us);
     }
 
     /// Nothing more is to come of `line`: it keeps no talk open any more.

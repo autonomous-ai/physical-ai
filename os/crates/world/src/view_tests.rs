@@ -5209,7 +5209,7 @@ fn a_laugh_is_told_once_and_shows_in_the_picture_for_a_minute() {
 fn how_long_since_anyone_spoke_is_told_however_long_the_quiet() {
     let mut run = Replay::new();
     let line = |at: u64, words: Value| {
-        json!({"line": "l-1", "final": true, "called": {"by": "none"},
+        json!({"line": format!("l-{at}"), "final": true, "called": {"by": "none"},
                "start_us": at - S, "words": words})
     };
     run.feed(Input::HearingLine, "voice", T0, line(T0, Value::Null));
@@ -5291,6 +5291,43 @@ fn a_line_that_nobody_said_is_nobody_speaking() {
             (Some(101_000), false, 0)
         };
         assert_eq!(told(&mut run, now), as_if, "{said_to:?} {open}");
+    }
+}
+
+/// A line that is over is read a second time, and has better words, or its first ones: whoever said it spoke as it was over, and
+/// not as they were read. Before, each such reading made somebody talk anew in a silent room (Arena on #13080, 29 Dec).
+#[test]
+fn a_second_reading_is_nobody_talking() {
+    for first in [json!("Okay."), Value::Null] {
+        let mut run = Replay::new();
+        let line = |words: &Value, again: Option<&str>| {
+            let mut line = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null}, "who": null,
+                "start_us": T0 - S, "words": words});
+            if let Some(again) = again {
+                line["again"] = again.into();
+            }
+            line
+        };
+        run.feed(
+            Input::HearingLine,
+            "voice",
+            T0,
+            line(&first, Some("coming")),
+        );
+        run.feed(
+            Input::HearingLine,
+            "voice",
+            T0 + S,
+            line(&json!("Hey you."), Some("better")),
+        );
+        let ago = |run: &mut Replay, at: u64| run.world.view(at, false).heard.unwrap().spoke_ms_ago;
+        assert_eq!(ago(&mut run, T0 + S), Some(1_000), "{first}");
+        let state = |run: &mut Replay, at: u64| {
+            let state = run.world.snapshot(at, false);
+            (state.someone_talking, state.voices_recent)
+        };
+        assert_eq!(state(&mut run, T0 + 21 * S / 10), (false, 1), "{first}");
+        assert_eq!(state(&mut run, T0 + 601 * S / 10), (false, 0), "{first}");
     }
 }
 

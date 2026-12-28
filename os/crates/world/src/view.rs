@@ -1989,12 +1989,10 @@ impl World {
     /// `hearing/line`, once it is over: news when someone was turned to the
     /// lamp as it was said, as the line itself says (`faced`, contract 0.141).
     pub fn hearing_line(&mut self, line: &LineSeen, at_us: u64) {
+        (self.grown.said).told(&line.line, line.worded, line.r#final, at_us);
         // Its second reading, or the voice telling it again: nobody spoke then.
         if self.grown.happened.was_heard(&line.line) {
             return;
-        }
-        if line.worded {
-            self.grown.said.heard(&line.line, at_us);
         }
         if line.r#final && line.faced && pai_msgs::is_id(&line.line) {
             self.grown
