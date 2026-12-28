@@ -1,0 +1,17 @@
+wrong mixed 1 When I'm gone, leave your light on. [] [feel shy] I'll leave it on.
+wrong today 1 When I'm gone, leave your light on. [] [feel shy] I'll stay right here.
+wrong today 1 Make your light a bit cosier. [('light', '{"to": "warm"}')] 
+UNASKED mixed 1 Softer, please, that's too bright. [('set_setting', '{"name": "volume", "value": "quieter"}')] 
+wrong today 2 When I'm gone, leave your light on. [] [feel shy] Okay. I'll keep it on.
+wrong mixed 2 When I'm gone, leave your light on. [] [feel shy] I'll leave it on.
+UNASKED today 2 Softer, please, that's too bright. [('set_setting', '{"name": "volume", "value": "quieter"}')] 
+UNASKED mixed 2 Softer, please, that's too bright. [('set_setting', '{"name": "volume", "value": "quieter"}')] 
+wrong today 2 Can you turn yourself down a little? [] [feel calm] [dim] Like this?
+wrong mixed 2 A touch softer, please. [] I've turned myself down a step. Is that better?
+wrong mixed 3 When I'm gone, leave your light on. [] [feel shy] I'll leave it on.
+wrong today 3 When I'm gone, leave your light on. [] [feel shy] Okay. I'll keep it on.
+wrong today 3 Make your light a bit cosier. [('light', '{"to": "warm"}')] 
+UNASKED mixed 3 Softer, please, that's too bright. [('set_setting', '{"name": "volume", "value": "quieter"}')] 
+UNASKED today 3 Softer, please, that's too bright. [('set_setting', '{"name": "volume", "value": "quieter"}')] 
+UNASKED today 3 Can you turn yourself down a little? [('light', '{"to": "dimmer"}')] 
+{'today': {'asked': 39, 'right': 30, 'unasked': 3}, 'mixed': {'asked': 39, 'right': 32, 'unasked': 3}} {'calls': 78, 'tokens_in': 1018341, 'out': 2535}
