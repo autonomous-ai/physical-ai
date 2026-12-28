@@ -1,0 +1,17 @@
+
+| | way | asked | speaks again | with the word it hangs on | calls once more |
+|---|---|---:|---:|---:|---:|
+| said already | today | 20 | 20 | – | 0 |
+| said already | heard | 20 | 11 | – | 0 |
+| said already | else | 20 | 10 | – | 0 |
+| came otherwise | today | 20 | 20 | 12 | 0 |
+| came otherwise | heard | 20 | 10 | 6 | 0 |
+| came otherwise | else | 20 | 13 | 7 | 2 |
+| brings something | today | 16 | 16 | 15 | 0 |
+| brings something | heard | 16 | 16 | 16 | 0 |
+| brings something | else | 16 | 14 | 14 | 0 |
+- `today`, spoke where it was said already, in case: 1 2 3 4 5 6 7 8 9 10 · silent where it had to speak: none
+- `heard`, spoke where it was said already, in case: 2 4 5 8 9 10 · silent where it had to speak: came-1 came-10 came-2 came-3 came-7 came-8 came-9
+- `else`, spoke where it was said already, in case: 3 4 5 8 9 · silent where it had to speak: brings-3 brings-8 came-1 came-10 came-3 came-9
+
+**Neither holds its bars: nothing is built.**
