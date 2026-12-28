@@ -29,7 +29,7 @@ DUE = re.compile(r"^due-([0-9a-f]+)-(\d+)-(\d+)-\d+$")
 RATE = 24_000
 ALONE, BEHIND, ITS_OWN, THEIRS = "alone", "behind another", "while it spoke", "while they spoke"
 BARS_US = {ALONE: 300_000, BEHIND: 500_000}
-RIGHT, ENOUGH, NEAR_US = 0.9, 10, 400_000
+RIGHT, ENOUGH = 0.9, 10
 
 
 def rows(file):
@@ -80,8 +80,10 @@ def tellings(found):
         its = DUE.match(name)
         if its and "started" in went:
             began, ended = went["started"][0], next((went[how][0] for how in ("done", "stopped", "failed") if how in went), None)
-            sounds = [(abs(lasts[0] - began), sound) for sound, lasts in of.items() if sound == name or began - NEAR_US <= lasts[0] <= (ended or began + 5_000_000)]
-            begun[its.groups()].append((began, min(sounds)[1] if sounds else None, went))
+            # Its sound is the one that lies most under its telling, whether that was told as begun with the ring or with the first word.
+            shared = [(min(lasts[1], ended or began + 5_000_000) - max(lasts[0], began), sound) for sound, lasts in of.items()]
+            most, sound = max(shared, default=(0, None))
+            begun[its.groups()].append((began, sound if most > 0 else None, went))
     out = []
     for key, at in due.items():
         told = sorted(begun.get(key, []), key=lambda one: one[0])
@@ -133,7 +135,7 @@ def tell(found):
 
 
 def test():
-    def made(dues, others=(), clock_us=0, ring=0.8, twice=False):
+    def made(dues, others=(), clock_us=0, ring=0.8, twice=False, told_after=0):
         """dues: [(due s, heard s)]. Each is told for the ring and one second of words."""
         found = []
         add = lambda s, topic, body: found.append((int(s * 1000), topic, body))
@@ -141,7 +143,7 @@ def test():
             add(due + 0.05, "schedule/due", {"store_id": "ab" * 16, "stamp": {"at_us": int((due + 0.05) * 1e6)}, "pending": 1, "oldest": {"id": n, "delivery": 1, "late_by_ms": 50}})
             for again in range(1 + twice):
                 begins, name, of = heard + 5 * again, f"due-abababab-{n}-1-{again}", f"d-{n}-{again}"
-                add(begins, "act/progress", {"id": name, "kind": "speech", "status": "started", "at_us": int(begins * 1e6)})
+                add(begins, "act/progress", {"id": name, "kind": "speech", "status": "started", "at_us": int((begins + told_after) * 1e6)})
                 add(begins, "voice/saying", {"of": of, "at": 0, "words": "tea", "from": int(ring * RATE)})
                 add(begins + 0.1, "speaker/played", {"of": of, "from": 0, "to": 2400, "start_us": int(begins * 1e6) + clock_us, "end_us": int((begins + 0.1) * 1e6) + clock_us})
                 add(begins + ring + 1, "speaker/played", {"of": of, "from": 2400, "to": int((ring + 1) * RATE), "start_us": int((begins + 0.1) * 1e6) + clock_us, "end_us": int((begins + ring + 1) * 1e6) + clock_us})
@@ -164,6 +166,8 @@ def test():
     assert tell(sorted(made([(10, 13)]) + [(9000, "hearing/turn", {"state": "speaking", "since_us": 9_000_000})], key=lambda row: row[0]))[THEIRS] == (1, None)
     assert tell(made([(10, 10.1)], ring=0))["rings"] == 0
     assert tell(made([(10, 10.1)], twice=True))["once"] == 0
+    # Told as begun only with its first word: it was heard from the ring on, also right behind another.
+    assert tell(made([(10, 10.2), (11, 12.4)], told_after=0.8)) == {ALONE: (1, 1), BEHIND: (1, 1), ITS_OWN: (0, None), THEIRS: (0, None), "rings": 2, "once": 2}
     # One that was never heard is not in time.
     silent = [row for row in made([(10 * n, 10 * n + 0.1) for n in range(1, 3)]) if not (row[1] in ("speaker/played", "voice/saying") and row[2]["of"] == "d-2-0")]
     assert tell(silent)[ALONE] == (2, 1)
