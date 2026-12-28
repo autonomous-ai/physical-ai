@@ -2985,9 +2985,10 @@ fn limits_off_now(engine: &Engine, now_us: u64) -> std::collections::BTreeSet<St
         .skills()
         .iter()
         .filter(|skill| skill.limits.is_some());
-    (limiting.map(|skill| &skill.name))
+    (limiting.map(|skill| skill.name.as_str()))
+        .chain([pai_skills::limits::ITS_SKILL])
         .filter(|name| engine.stopped(name, now_us))
-        .cloned()
+        .map(str::to_owned)
         .collect()
 }
 
@@ -9987,10 +9988,10 @@ mod tests {
     fn the_nights_limits_are_off_with_their_skill() {
         use pai_msgs::{SkillTurn, SkillsTurnRequest};
         const NAME: &str = "bedtime-morning";
-        let shipped = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../skills");
+        let before = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
         let dir = tempfile::tempdir().unwrap();
         let mut engine = Engine::new(vec![
-            pai_skills::load(&Path::new(shipped).join(NAME)).unwrap(),
+            pai_skills::load(&Path::new(before).join(NAME)).unwrap(),
         ]);
         engine.keep_off_in(dir.path()).unwrap();
         assert!(listed(&engine)[0].turned.is_some());
@@ -15480,13 +15481,7 @@ mod tests {
     fn the_list_says_what_each_skill_does_by_itself() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
-        let own = [
-            "light-out",
-            "bedtime-morning",
-            "startle",
-            "smoky-air",
-            "wind-down",
-        ];
+        let own = ["light-out", "startle", "smoky-air", "wind-down"];
         let asked = ["pose", "mail", "look-for-things", "faq"];
         // One made on the lamp that its own words start, with neither a trigger nor a time (Reviewer 4's case), and the
         // same one with a moment beside them.

@@ -596,7 +596,7 @@ never one for a heard line.
 
 `{id, cause, asked_by, of, from, kind, turn, why, at_us}`, one per request: `given`,
 `follows`, `waits`, or `passed` with its code (`busy`, `before_ended`,
-`not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `unknown_move`, `empty`, `seen`, `already_set`,
+`not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `quiet_night`, `unknown_move`, `empty`, `seen`, `already_set`,
 `not_ours`, `not_carried`, `speech_over`, `phrase_passed`, `no_speech`,
 `too_many`, `withdrawn`, `over`, `stopped`, `unknown_work`, `not_theirs`, `unknown_act`). A step's later move that waited is told too when
 it goes no further: `before_ended` when the move before it ended `cut`,

@@ -55,6 +55,9 @@ pub const LANGUAGE: &str = "language";
 /// Which of its voices the lamp speaks in.
 pub const VOICE: &str = "voice";
 
+/// From when to when the lamp is quiet each night: its owner's quiet hours (`/etc/pai/setup/quiet-hours`).
+pub const QUIET_AT_NIGHT: &str = "quiet_at_night";
+
 /// Where work goes that a person asks for with no agent or computer named.
 pub const WORK_GOES_TO: &str = "work_goes_to";
 
@@ -92,7 +95,7 @@ pub const SPEECH_SPEED: &str = "speech_speed";
 pub const SPEECH_SPEED_FILE: &str = "speech-speed";
 pub const SPEECH_SPEEDS: [&str; 3] = ["slow", "normal", "fast"];
 
-pub const SETTINGS: [Setting; 8] = [
+pub const SETTINGS: [Setting; 9] = [
     Setting {
         name: VOLUME,
         thing: "your volume",
@@ -159,6 +162,17 @@ pub const SETTINGS: [Setting; 8] = [
                 for another voice and no name, offer two or three of these first",
     },
     Setting {
+        name: QUIET_AT_NIGHT,
+        thing: "when you are quiet at night",
+        owner: SettingOwner::Voice,
+        words: &["off"],
+        in_app: &[],
+        level: false,
+        about: "every night from one time to another your light and your voice stay low, and you say nothing by \
+                yourself. \"off\" for no such night at all, not for tonight alone: for more light or a louder voice \
+                tonight change just that. With no times said, ask them, or offer 22:00 to 07:00",
+    },
+    Setting {
         name: WORK_GOES_TO,
         thing: "who does the work they hand over",
         owner: SettingOwner::Tasks,
@@ -180,6 +194,20 @@ pub const SETTINGS: [Setting; 8] = [
                 having been here: anything else they want kept from others is from_now_on",
     },
 ];
+
+/// Two different times of the day, `HH:MM-HH:MM`.
+fn is_from_to(value: &str) -> bool {
+    let time = |at: &str| {
+        let two = |part: &str, most: u8| {
+            part.len() == 2
+                && part.bytes().all(|b| b.is_ascii_digit())
+                && part.parse::<u8>().is_ok_and(|n| n <= most)
+        };
+        at.split_once(':')
+            .is_some_and(|(hour, minute)| two(hour, 23) && two(minute, 59))
+    };
+    (value.split_once('-')).is_some_and(|(from, to)| time(from) && time(to) && from != to)
+}
 
 impl Setting {
     /// What the setting `name` was and is, in the words it takes.
@@ -216,6 +244,9 @@ impl Setting {
             None if setting.name == WORK_GOES_TO => {
                 place_named(&value).map(|place| (setting, place))
             }
+            None if setting.name == QUIET_AT_NIGHT => {
+                is_from_to(&value).then_some((setting, value))
+            }
             None => level().then_some((setting, value)),
         }
     }
@@ -243,6 +274,9 @@ impl Setting {
         };
         if self.level {
             words.push("0 to 100".to_owned());
+        }
+        if self.name == QUIET_AT_NIGHT {
+            words.push("the two times as \"22:00-07:00\"".to_owned());
         }
         if self.name == WORK_GOES_TO {
             words.push("a computer as your status names it".to_owned());
@@ -387,6 +421,13 @@ mod tests {
                 "normal",
             ),
             ("speech_speed", json!("fast"), SettingOwner::Voice, "fast"),
+            ("quiet_at_night", json!("Off"), SettingOwner::Voice, "off"),
+            (
+                "quiet_at_night",
+                json!("23:00-08:00"),
+                SettingOwner::Voice,
+                "23:00-08:00",
+            ),
             ("work_goes_to", json!("robot"), SettingOwner::Tasks, "robot"),
             (
                 "tell_others_i_was_here",
@@ -422,6 +463,10 @@ mod tests {
             ("voice", json!("a woman's")),
             ("speech_speed", json!(100)),
             ("speech_speed", json!("louder")),
+            ("quiet_at_night", json!("on")),
+            ("quiet_at_night", json!("22:00-22:00")),
+            ("quiet_at_night", json!("10pm-7am")),
+            ("quiet_at_night", json!("22:00-24:00")),
             // Which computers there are, `pai-tasks` says; this can be none's name.
             ("work_goes_to", json!(" ")),
             ("tell_others_i_was_here", json!("off")),

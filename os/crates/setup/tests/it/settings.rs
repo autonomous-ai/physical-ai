@@ -120,6 +120,21 @@ fn a_setting_asked_for_is_kept_and_said_with_no_voice_there() {
     assert_eq!(pace["was"], "normal");
     assert_eq!(pace["value"], "slow");
     assert_eq!(pace["changed"], true);
+    // A night of theirs, and none: that is kept too, and is not as if they had never set one.
+    for (value, was) in [
+        ("23:00-08:00", json!(null)),
+        ("off", json!("23:00-08:00")),
+        ("22:00-07:00", json!("off")),
+    ] {
+        let night = ask(&bus, "quiet_at_night", value).unwrap();
+        assert_eq!((&night["was"], &night["changed"]), (&was, &json!(true)));
+        let kept = fs::read_to_string(&config.quiet_hours).unwrap();
+        assert_eq!(kept.trim(), value);
+    }
+    assert_eq!(
+        ask(&bus, "quiet_at_night", "22:00-07:00").unwrap()["changed"],
+        false
+    );
     let voice = pai_setup::change::beside_language(&config, "voice");
     assert_eq!(fs::read_to_string(voice).unwrap().trim(), "Brian");
     assert!(ask(&bus, "volume", "louder").is_err());
