@@ -1,0 +1,31 @@
+now    whole   Since then             middle wait
+told   whole   Since then             middle wait
+told   whole   Hm, why                middle ask
+now    whole   And now                middle wait
+told   whole   And now                middle wait
+now    whole   Where                  middle wait
+now    whole   When                   middle wait
+now    whole   Which                  middle wait
+now    whole   Then what              middle wait
+told   begins  Tell me if             done
+told   begins  Not the one with       done
+told   begins  Are there any          done
+now    whole   Since then             middle wait
+told   whole   Since then             middle wait
+now    whole   And now                middle wait
+told   whole   And now                middle wait
+now    whole   Where                  middle wait
+now    whole   When                   middle wait
+now    whole   Which                  middle wait
+now    whole   Then what              middle wait
+told   begins  Are there any          done
+told   begins  The next one is        done
+
+the forty of afresh.py, new
+
+| | a whole word, finished at the first asking | at the first or second | a beginning, still in the middle at the second | bars |
+|---|---:|---:|---:|---|
+| now | 28 of 40 | 28 of 40 | 40 of 40 | missed |
+| told | 35 of 40 | 35 of 40 | 35 of 40 | missed |
+
+160 of 160 lines, calls 252, left out 0, tokens in 88579, out 504; the model wasn't let think
