@@ -127,6 +127,8 @@ pub(crate) struct Asking {
     pub judging: Option<Judging>,
     /// Whether they want the rest of what was cut, when that was asked beside it ([`crate::rest`]).
     pub rest: Option<crate::rest::Asking>,
+    /// Whether they want not to be heard, when that was asked beside it ([`crate::unheard`]).
+    pub unheard: Option<crate::unheard::Asking>,
 }
 
 /// Whether `line` is told of `cut`: a program's note, such as a timer that rings, is nobody's word to go on.
@@ -345,6 +347,8 @@ struct Begun {
     judging: Option<Judging>,
     /// Whether it leaves them wanting the rest of what was cut.
     rest: Option<crate::rest::Asking>,
+    /// Whether it wants the lamp not to hear them.
+    unheard: Option<crate::unheard::Asking>,
 }
 
 /// One on its way, or waiting for its line's verdict. Dropped, its call of the model ends.
@@ -481,6 +485,7 @@ impl Mind {
         let first = self.first(&line, read, &left, &care);
         let by = By::default();
         let pieces = (self.model).ask_telling(first.ask.clone(), by.taken());
+        let unheard = self.unheard_asked(None, &line);
         let judging = match left.questions.first() {
             Some(asked) => {
                 let person = first.person.as_deref();
@@ -505,6 +510,7 @@ impl Mind {
             by,
             judging,
             rest,
+            unheard,
         }
     }
 
@@ -561,6 +567,7 @@ impl Mind {
             by: By::default(),
             judging: None,
             rest: None,
+            unheard: None,
         };
         let begun = match self.take_begun(&line.line) {
             Some(mut begun) => {
@@ -586,6 +593,7 @@ impl Mind {
         let left = self.take_left(line, world.as_ref(), answer);
         // With other words by now it is asked anew, at once: beside what else is asked here, and not after it.
         begun.rest = self.rest_asked(begun.rest.take(), line);
+        begun.unheard = self.unheard_asked(begun.unheard.take(), line);
         let care = self.care_for(line);
         // How the answer before ended is compared by itself ([`Line::cut`]): what was heard of it is no news besides.
         if let Some(cut) = &line.cut {
@@ -620,6 +628,7 @@ impl Mind {
             let read = self.read_for(line).await;
             return Asking {
                 rest: begun.rest,
+                unheard: begun.unheard,
                 ..anew(self.first(line, read, &left, &care), left, care)
             };
         }
@@ -659,6 +668,7 @@ impl Mind {
                 pieces: Some(pieces),
                 by,
                 rest: begun.rest,
+                unheard: begun.unheard,
                 ..anew(first, left, care)
             };
         }
@@ -675,6 +685,7 @@ impl Mind {
             by: begun.by,
             judging: begun.judging,
             rest: begun.rest,
+            unheard: begun.unheard,
         }
     }
 

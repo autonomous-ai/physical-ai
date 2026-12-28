@@ -71,6 +71,7 @@ pub mod time;
 pub mod timers;
 pub mod typed;
 pub mod undone;
+mod unheard;
 mod whose;
 pub mod work;
 pub mod yours;
@@ -2638,6 +2639,14 @@ impl Mind {
             }
             None => (self.rest_first((turn, line), &mut asking, &mut begun, answer)).await,
         };
+        // They want not to be heard: the mind sees to that itself, and what is said comes after it ([`unheard`]).
+        if with_yes.is_none()
+            && only_the_rest.is_none()
+            && let Some(call) =
+                (self.unheard_first((turn, line), &mut asking, &mut begun, answer)).await
+        {
+            with_yes = Some(vec![call]);
+        }
         if begun.is_some() {
             answer.telling.begun_by(asking.by);
         }
@@ -3790,6 +3799,7 @@ impl Mind {
                     "ok": true,
                     "state": "you sleep once your answer is said, and then see nothing, and hear nothing but your name",
                     "woken_by": "your name, a hand kept on your head, your button, or a tap on your head if they then speak to you",
+                    "how_long": "until somebody wakes you, also when they named a time",
                 });
                 // Said only where there is one: told so every time, it could promise an alarm nobody set.
                 let world = self.world().await;

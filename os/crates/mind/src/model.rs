@@ -1493,6 +1493,8 @@ pub struct Turn {
     pub end: End,
     /// It answers the ask that shows the model what its words left undone ([`crate::undone`]).
     pub undone: bool,
+    /// It answers whether they want not to be heard ([`crate::unheard`]).
+    pub unheard: bool,
 }
 
 impl Turn {
@@ -1504,11 +1506,17 @@ impl Turn {
             every: Duration::ZERO,
             end: End::Done,
             undone: false,
+            unheard: false,
         }
     }
     /// For the ask that shows it what its words left undone, or the one before it, whether they are counted on.
     pub fn undone(mut self) -> Self {
         self.undone = true;
+        self
+    }
+    /// For the question whether they want not to be heard.
+    pub fn unheard(mut self) -> Self {
+        self.unheard = true;
         self
     }
     pub fn every(mut self, every: Duration) -> Self {
@@ -1577,17 +1585,23 @@ impl Model for Scripted {
         // And whether they count on its words: they do.
         let undone = crate::undone::is_shown(&ask);
         let counted = crate::undone::is_counts_on(&ask);
-        // And what they told it of a skill: nothing.
+        // And what they told it of a skill: nothing. Nor do they want not to be heard.
         let of_a_skill = crate::a_no::is_asked(&ask);
-        let next_is =
-            (self.turns.lock()).is_ok_and(|turns| turns.front().is_some_and(|t| t.undone));
-        if (undone || counted || of_a_skill) && !next_is {
+        let unheard = crate::unheard::is_asked(&ask);
+        let next_is = (self.turns.lock()).is_ok_and(|turns| {
+            let its = |turn: &Turn| if unheard { turn.unheard } else { turn.undone };
+            turns.front().is_some_and(its)
+        });
+        if (undone || counted || of_a_skill || unheard) && !next_is {
             let (tx, rx) = mpsc::channel(2);
             if counted {
                 let _ = tx.try_send(Piece::Text("yes".into()));
             }
             if of_a_skill {
                 let _ = tx.try_send(Piece::Text("nothing".into()));
+            }
+            if unheard {
+                let _ = tx.try_send(Piece::Text("no".into()));
             }
             let _ = tx.try_send(Piece::Done);
             return rx;
