@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-""""When do the Celtics play next?", asked on the 29th: "It's Christmas Day." (5 of 6 answers from the same real pages, #13080). The newest page was of the 24th and said "Next game: Dec 25". Each page comes
+""""When do the Celtics play next?", asked on the 29th: "It's Christmas Day." (4 of 6 answers from the same real pages, and once more with a doubt, #13080). The newest page was of the 24th and said "Next game: Dec 25". Each page comes
 with its date, and nothing says how long ago that is. Told that, does it still tell what is over as what's to come, or an old state as today's?
 
 In two rounds of `told.py` (28 Dec, other questions, other bars) the answer was in what it said in 62 of 64 with each page's age told and in 56 of 64 without, and it looked again in 5 against 10. It was
