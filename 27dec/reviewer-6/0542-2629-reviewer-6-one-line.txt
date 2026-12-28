@@ -1,0 +1,99 @@
+#### t1229a-pm-evening 21-japanese at 01:11:08
+## 01:11:08: a line over at 01:11:17
+    0.00 s  so far, ?: (no words)
+    1.54 s  so far, ?: And in Japanese,
+    1.54 s  a pause, nova: And in Japanese,
+    1.56 s  the judge: asked
+    1.89 s  the judge: no
+    2.12 s  settled: None, called: False
+    2.34 s  the judge: no
+    4.40 s  the judge: yes
+    5.22 s  a pause, nova: And in Japanese,
+    5.24 s  the judge: asked
+    6.09 s  the judge: no
+    9.58 s  the judge: yes
+    9.60 s  over, nova: And in Japanese,
+    9.62 s  settled: None, called: True
+    9.62 s  settled: True, called: True
+
+#### t1229b-pm-evening 21-japanese at 05:00:48
+## 05:00:48: a line over at 05:00:53
+    0.00 s  so far, ?: (no words)
+    1.36 s  so far, ?: And in Japanese,
+    1.36 s  a pause, nova: And in Japanese,
+    1.38 s  the judge: asked
+    1.73 s  settled: None, called: False
+    1.87 s  the judge: asked
+    1.90 s  the judge: no
+    5.21 s  the judge: yes
+    5.24 s  over, nova: And in Japanese,
+    5.26 s  settled: None, called: True
+    5.26 s  settled: True, called: True
+
+#### t1229a-look48 look-prices-03 at 02:11:28
+## 02:11:28: a line over at 02:11:36
+    0.00 s  so far, ?: (no words)
+    0.92 s  so far, ?: Hey Lamp,
+    0.93 s  settled: None, called: True
+    3.08 s  so far, ?: Hey Lamp, How much is one right now?
+    3.08 s  a pause, nova: Hey Lamp, How much is one right now?
+    3.10 s  the judge: asked
+    3.26 s  a pause, read again, nova: Hey Lamp. How much is one right now?
+    3.59 s  the judge: asked
+    3.78 s  the judge: no
+    8.96 s  the judge: yes
+    9.00 s  over, nova: Hey Lamp. How much is one right now?
+    9.02 s  settled: True, called: True
+
+#### t1229a-whom50 whom-goes-on-05 at 01:48:44
+## 01:48:44: a line over at 01:48:51
+    0.00 s  so far, ?: (no words)
+    1.42 s  so far, ?: Now take away
+    1.42 s  a pause, nova: Now take away
+    1.44 s  the judge: asked
+    1.78 s  the judge: no
+    1.86 s  settled: None, called: False
+    2.14 s  the judge: no
+    6.88 s  the judge: yes
+    6.90 s  over, nova: Now take away
+    6.92 s  settled: None, called: True
+    6.93 s  settled: True, called: True
+
+#### t1229a-whom50 whom-turns-to-a-person-05 at 01:49:51
+## 01:49:51: a line over at 01:49:56
+    0.00 s  so far, ?: (no words)
+    0.44 s  settled: None, called: True
+    0.84 s  so far, ?: Hey Lamp.
+    2.58 s  so far, ?: Hey Lamp. How far away is the song?
+    2.58 s  a pause, nova: Hey Lamp. How far away is the song?
+    2.60 s  the judge: asked
+    2.88 s  a pause, read again, nova: Hey Lamp, how far away is this song?
+    3.10 s  the judge: asked
+    3.28 s  the judge: no
+    4.73 s  the judge: yes
+    4.76 s  over, nova: Hey Lamp, how far away is this song?
+    4.77 s  settled: True, called: True
+
+#### t1229a-pm-evening 29-dentist at 01:14:14
+## 01:14:14: a line over at 01:14:19
+    0.00 s  so far, ?: (no words)
+    0.46 s  settled: None, called: True
+    0.78 s  so far, ?: Hey, Lamp.
+    2.36 s  so far, ?: Hey, Lamp. Never mind the dentist.
+    2.37 s  a pause, nova: Hey, Lamp. Never mind the dentist.
+    2.38 s  the judge: asked
+    2.70 s  a pause, ?: Payman. Never mind the
+    2.81 s  the judge: yes
+    3.36 s  the judge: no
+    3.94 s  so far, ?: Hey, Lamp. Never mind the dentist. Take that one out again.
+    3.94 s  a pause, nova: Hey, Lamp. Never mind the dentist. Take that one out again.
+    3.95 s  the judge: asked
+    4.02 s  a pause, ?: Payman. Never mind the dentist. Take that one out
+    4.36 s  a pause, read again, nova: Hey, Lamp. Never mind the dentist. Take that one out again.
+    4.46 s  the judge: no
+    5.38 s  a pause, ?: Payman. Never mind the dentist. Take that one out again.
+    5.53 s  the judge: no
+    6.21 s  the judge: yes
+    6.24 s  over, nova: Hey, Lamp. Never mind the dentist. Take that one out again.
+    6.27 s  settled: True, called: True
+
