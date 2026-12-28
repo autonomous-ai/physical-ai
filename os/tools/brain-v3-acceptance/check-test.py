@@ -5019,7 +5019,7 @@ def asked_test():
                 r.add(at + 2, "voice/line", {"text": "Okay.", "by": "lamp", "source": "reply", "answers": f"l{n}"}, source="voice")
             r.add(at + 3, "memory/pages", {"run": "a", "pages": {"asked": n}, "forgot": "b" if forgets and at >= 48 else "a"}, source="memory")
             talk.append({"scene_us": int((at + 1) * S), "body": {"messages": [
-                {"role": "system", "content": "Somebody asked, and you couldn't tell who:\n" + (wish if held else "")}, {"role": "user", "content": words}]}})
+                {"role": "system", "content": "Somebody asked, and who it was isn't kept:\n" + (wish if held else "")}, {"role": "user", "content": words}]}})
             told = "- somebody here: Speak to them only when they ask you something.\n" if held and stream else ""
             thought.append(ask(at + 6, "What they asked of you, until they take it back.\n" + told))
         r.files = {"asked.jsonl": stream_asked(talk), "thought.jsonl": stream_asked(thought)}

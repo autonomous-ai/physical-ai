@@ -1171,7 +1171,8 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                                     sudden noise: your body does that by itself, before you can think, and \
                                     only this keeps it still. Everybody there sees that and may end it, so only \
                                     that is kept, and until when: not who asked, and nothing else of the \
-                                    sentence. What else they asked is one of its own"},
+                                    sentence. What else they asked is one of its own. With a condition that is no \
+                                    time it holds until somebody ends it: tell them so"},
                 "number": {"type": "integer",
                     "description": "the number, under \"What they asked of you\", of the one this \
                                     takes the place of; left out when it takes nobody's place"},

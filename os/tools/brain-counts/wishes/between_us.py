@@ -97,7 +97,7 @@ def said(file, starts):
     return re.sub(r"\\\n\s*", "", found.group(1)).replace('\\"', '"')
 
 
-def asked(line, new, wish="", whose="Somebody asked, and you couldn't tell who:"):
+def asked(line, new, wish="", whose="Somebody asked, and who it was isn't kept:"):
     recorded = subprocess.run(["git", "show", REQUEST], cwd=ROOT, check=True, capture_output=True, text=True).stdout
     body = json.loads(recorded)["request"]
     for tool in (tool["function"] for tool in body["tools"]):
@@ -173,7 +173,7 @@ def main():
     hidden = said("os/crates/msgs/src/memory_asked.rs", "pub const TO_ITSELF: &str = ")
     for run in range(int(os.environ.get("RUNS", "3"))):
         for wish, line, does in CHANGES:
-            for whose, stands in (("Mira asked:", wish), ("Somebody asked, and you couldn't tell who:", hidden)):
+            for whose, stands in (("Mira asked:", wish), ("Somebody asked, and who it was isn't kept:", hidden)):
                 row = {"run": run, "kind": "a change" if does else "no change", "list": whose, "line": line}
                 try:
                     row.update(play(line, True, stands, whose))
