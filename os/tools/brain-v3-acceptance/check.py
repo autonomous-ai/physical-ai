@@ -1146,6 +1146,10 @@ def aims_the_focus(messages, report, speed=1.0):
         if face is None:
             return not wanted or len(tracks) > 1
         got = (face.get("x"), face.get("y"), face.get("size"))
+        # Among people busy with each other nobody is the focus, and one of them is told all the same, not to be followed: there
+        # for a look the lamp is asked for (`let_go`).
+        if aim.payload.get("let_go") is True and None in tracks:
+            wanted += [sight_of(one) for one in faces.values() if near(one)]
         return any(all(isinstance(g, (int, float)) and abs(g - w) <= AIM_CLOSE for g, w in zip(got, want))
                    for want in wanted)
 

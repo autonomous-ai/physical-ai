@@ -1104,12 +1104,14 @@ impl Attention {
                 let since = u32::try_from(now_us.saturating_sub(at) / 1_000);
                 age.saturating_add(since.unwrap_or(u32::MAX))
             });
+        // A back that stands for a face that is held isn't followed either.
+        let of_the_held = followed && face.is_some();
         let face = face.or(person);
         self.aimed_at_someone = face.is_some();
         Gaze {
             face,
             age_ms,
-            let_go: face.is_some() && (self.elsewhere(now_us) || left_alone && !followed),
+            let_go: face.is_some() && (self.elsewhere(now_us) || left_alone && !of_the_held),
             thing: self.thing(now_us),
         }
     }
