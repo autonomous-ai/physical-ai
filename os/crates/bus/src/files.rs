@@ -257,6 +257,50 @@ fn make_root(path: &Path, mode: u32) -> io::Result<()> {
     }
 }
 
+/// The clock the kernel gives a folder its time by. Read before that time: once it says anything but
+/// the folder's, every later change has another. (Behind it, after the clock was set back.)
+fn folders_clock() -> (i64, i64) {
+    #[cfg(target_os = "linux")]
+    let now = rustix::time::clock_gettime(rustix::time::ClockId::RealtimeCoarse);
+    #[cfg(not(target_os = "linux"))]
+    let now = rustix::time::clock_gettime(rustix::time::ClockId::Realtime);
+    (now.tv_sec, now.tv_nsec)
+}
+
+/// Which folder has a name, and when a name was last put in it or taken out. Two that are equal are the
+/// same folder with the same files, each as it was put there: what is written in place shows in neither.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Stamp {
+    id: (u64, u64),
+    changed: (i64, i64),
+    /// A change after this one could still bear the same time: it tells nothing yet.
+    fresh: bool,
+}
+
+impl Stamp {
+    /// Of the folder `path`: none when there is none. One question of the kernel, nothing opened. It only
+    /// says whether to look, so it is asked by the path.
+    pub(crate) fn of(path: &Path) -> io::Result<Option<Self>> {
+        let now = folders_clock();
+        let stat = match rustix::fs::lstat(path) {
+            Ok(stat) => stat,
+            Err(rustix::io::Errno::NOENT) => return Ok(None),
+            Err(error) => return Err(errno(error)),
+        };
+        let changed = (stat.st_mtime, stat.st_mtime_nsec as i64);
+        Ok(Some(Self {
+            id: (stat.st_dev as u64, stat.st_ino),
+            changed,
+            fresh: now == changed,
+        }))
+    }
+
+    /// Whether nothing was put in or taken out since `then`.
+    pub(crate) fn is_still(&self, then: &Self) -> bool {
+        !then.fresh && (self.id, self.changed) == (then.id, then.changed)
+    }
+}
+
 /// A folder below the bus root, held open by its handle: names in it are
 /// reached through the handle ([`Held::join`] on Linux, as
 /// `/proc/self/fd/<handle>/<name>`), listed and removed by it, so a folder
@@ -417,14 +461,9 @@ impl Held {
     /// When this folder last changed, a name put in it or taken out: `None` when a change after this
     /// one could still bear the same time, so that this time doesn't yet tell the two apart.
     pub(crate) fn changed(&self) -> io::Result<Option<(i64, i64)>> {
-        // The clock the kernel gives a folder its time by, read first: once it says anything but the
-        // folder's time, every later change has another. (Behind it, after the clock was set back.)
-        #[cfg(target_os = "linux")]
-        let now = rustix::time::clock_gettime(rustix::time::ClockId::RealtimeCoarse);
-        #[cfg(not(target_os = "linux"))]
-        let now = rustix::time::clock_gettime(rustix::time::ClockId::Realtime);
+        let now = folders_clock();
         let changed = self.changed_at()?;
-        Ok(((now.tv_sec, now.tv_nsec) != changed).then_some(changed))
+        Ok((now != changed).then_some(changed))
     }
 
     /// The time this folder bears now.
