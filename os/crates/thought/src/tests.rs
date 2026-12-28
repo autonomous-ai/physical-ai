@@ -8424,6 +8424,13 @@ async fn a_look_elsewhere_is_told_beside_what_it_did() {
             frames(49 * S, &[0.0, 0.9, 0.9], 0.0),
             "you have only turned to look elsewhere, 2 times, last 14 s ago.",
         ),
+        // Taken while the act still held the head aside, and come after its end.
+        (
+            52,
+            &still,
+            frames(49 * S + 500_000, &[0.9, 0.9], 0.0),
+            "you have only turned to look elsewhere, 2 times, last 16 s ago.",
+        ),
         (
             62,
             &still,

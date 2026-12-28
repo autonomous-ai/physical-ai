@@ -196,16 +196,18 @@ struct OwnTime {
     looked_us: Option<u64>,
     /// Which way it pointed at rest, by its base; none while an act has the body, and until it rests after one.
     rests: Option<f64>,
+    /// Until when an act was seen to have it: a picture from before that comes later.
+    acts_until_us: u64,
     /// The base in the newest picture, and when that was taken.
     seen: Option<(u64, f64)>,
 }
 
 impl OwnTime {
     /// Which way the head stood in a picture. The base alone: the arm's joints breathe.
-    fn stood(&mut self, at_us: u64, base_yaw: f64, acts: bool) {
+    fn stood(&mut self, at_us: u64, base_yaw: f64) {
         use pai_msgs::head_settle::{STILL_RADIANS_A_SECOND, picture_moved};
         let before = self.seen.replace((at_us, base_yaw));
-        if acts {
+        if at_us <= self.acts_until_us {
             self.rests = None;
             return;
         }
@@ -5195,12 +5197,15 @@ impl Stream {
                 looked: 0,
                 looked_us: None,
                 rests: None,
+                acts_until_us: 0,
                 seen: None,
             });
-            let acts = view.now.doing.iter().any(|(who, ..)| who == "body");
+            if view.now.doing.iter().any(|(who, ..)| who == "body") {
+                own.acts_until_us = now_us;
+            }
             for frame in &fresh.frames {
                 if let Some(pose) = frame.pose {
-                    own.stood(frame.at_us, pose.base_yaw, acts);
+                    own.stood(frame.at_us, pose.base_yaw);
                 }
             }
             for at_us in &fresh.moved {
