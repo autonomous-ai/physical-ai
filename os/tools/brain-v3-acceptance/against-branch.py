@@ -4,8 +4,9 @@
     against-branch.py --results FILE... --branch FILE --out FILE [--replay-minutes N] [--root DIR]
 
 Red is a scene that is green on the branch and not here, also when it is played a second time, and nothing else: a scene
-that is red on the branch too is listed with who mends it (red-on-branch.json), and one that no machine got to is said and
-is no red. Each results file holds a line a scene (`BRAIN_V3_RESULTS`, run-scene.py). `--out` keeps this run's own results
+that is red on the branch too is listed with who mends it (red-on-branch.json). One that is green there and that no machine got
+to here is played now, and is red if it can't be: nobody knows that it still holds. A new scene that is red wants its line in
+red-on-branch.json, with who mends it, or it is red. Each results file holds a line a scene (`BRAIN_V3_RESULTS`, run-scene.py). `--out` keeps this run's own results
 in one file: the branch's is what later changes are held against. Exit 1 for red, else 0.
 """
 
@@ -46,17 +47,17 @@ def green(result):
 
 
 def compare(scenes, here, branch):
-    """The scenes by what is to be said of them. `suspects` are green on the branch and not here."""
+    """The scenes by what is to be said of them. `suspects` are green on the branch, and red here or not played."""
     told = {"suspects": [], "red_there_too": [], "new_and_red": [], "mended": [], "unplayed": []}
     for scene in scenes:
         ours, theirs = here.get(scene), branch.get(scene)
         if ours is None:
-            told["unplayed"].append(scene)
+            told["suspects" if green(theirs) else "unplayed"].append(scene)
         elif green(ours):
             if theirs is not None and not green(theirs):
                 told["mended"].append(scene)
         elif green(theirs):
-            told["suspects"].append(scene)
+            told["suspects"].insert(len([s for s in told["suspects"] if s in here]), scene)
         else:
             told["red_there_too" if theirs is not None else "new_and_red"].append(scene)
     return told
@@ -108,10 +109,11 @@ def main(argv):
     second, left = play_again(told["suspects"], arguments.replay_minutes, arguments.root) if told["suspects"] else ({}, [])
     broken = [scene for scene in told["suspects"] if not green(second.get(scene))]
     once = [scene for scene in told["suspects"] if green(second.get(scene))]
+    unnamed = [scene for scene in told["new_and_red"] if branch and scene not in mends]
     with open(arguments.out, "w") as out:
         for scene in scenes:
-            if scene in here:
-                out.write(json.dumps({"scene": scene, **(second[scene] if scene in once else here[scene])}) + "\n")
+            if scene in here or scene in second:
+                out.write(json.dumps({"scene": scene, **(second[scene] if scene in once or scene not in here else here[scene])}) + "\n")
 
     say = print
     say("### Brain v3's scenes: what this change breaks\n")
@@ -120,13 +122,15 @@ def main(argv):
     elif broken:
         say(f"**{len(broken)} scene(s) that are green on `first/brain-v3` (`{arguments.branch_at[:10]}`) and red here:**\n")
         for scene in broken:
-            say(f"- `{scene}`: {why(second.get(scene) or here[scene])}" + (" (no time to play it again)" if scene in left else " (played twice)"))
+            how = "never played here, and there was no time left for it" if scene in left and scene not in here else None
+            say(f"- `{scene}`: {how or why(second.get(scene) or here[scene])}"
+                + ("" if how or scene not in here else " (no time to play it again)" if scene in left else " (played twice)"))
         say("\nHow to play one yourself: `python3 os/tools/brain-v3-acceptance/run-scene.py <scene>`.\n")
     else:
         say(f"Nothing. {sum(map(green, here.values()))} of {len(scenes)} scenes are green, and none is red that is green on "
             f"`first/brain-v3` (`{arguments.branch_at[:10]}`).\n")
-    if once:
-        say("Red once, and green when played again, so not counted: " + ", ".join(f"`{scene}` ({why(here[scene])})" for scene in once) + "\n")
+    if any(scene in here for scene in once):
+        say("Red once, and green when played again, so not counted: " + ", ".join(f"`{scene}` ({why(here[scene])})" for scene in once if scene in here) + "\n")
     known = told["red_there_too"]
     if known:
         say(f"**{len(known)} are red on the branch itself. Not yours:**\n")
@@ -137,11 +141,14 @@ def main(argv):
         say("")
     if told["new_and_red"]:
         say(("New here, and red: " if branch else "Red here: ") + ", ".join(f"`{scene}` ({why(here[scene])})" for scene in told["new_and_red"]) + "\n")
+    if unnamed:
+        say("**A new scene that is red needs a line in `red-on-branch.json`: who mends it, and why it is red.** Missing: "
+            + ", ".join(f"`{scene}`" for scene in unnamed) + "\n")
     if told["mended"]:
         say("Red on the branch and green here: " + ", ".join(f"`{scene}`" for scene in told["mended"]) + "\n")
     if told["unplayed"]:
         say(f"Without a result, which says nothing of the change: {', '.join(f'`{scene}`' for scene in told['unplayed'])}\n")
-    return 1 if broken else 0
+    return 1 if broken or unnamed else 0
 
 
 if __name__ == "__main__":

@@ -174,6 +174,8 @@ pub struct Now {
     /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
     /// for the one it already has.
     pub light: Option<pai_msgs::WorldLight>,
+    /// What the ring shows over it (`self.sign`, contract 0.487).
+    pub sign: Option<pai_msgs::LightSign>,
     /// When it was told to wait, while nobody has spoken to it or touched it since
     /// (`signals.told_to_wait`, contract 0.346).
     pub told_to_wait: Option<u64>,
@@ -301,6 +303,7 @@ impl Now {
             gate_open: world["signals"]["camera"] == true,
             hand,
             light: crate::light_of(world),
+            sign: serde_json::from_value(lamp["sign"].clone()).ok(),
             told_to_wait: world["signals"]["told_to_wait"]["since_us"].as_u64(),
             waiting: Vec::new(),
             meeting: serde_json::from_value(lamp["meeting"].clone()).ok(),
@@ -573,6 +576,10 @@ impl Now {
             text.push_str(
                 "Without your body none of your moves plays now, and your head doesn't turn.\n",
             );
+        }
+        if let Some(sign) = (self.sign.as_ref()).and_then(|sign| crate::sign::now(sign, now_us)) {
+            text.push_str(&sign);
+            text.push('\n');
         }
         if let Some(light) = &self.light {
             text.push_str(&crate::light_now(light, now_us));

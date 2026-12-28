@@ -247,8 +247,8 @@ pai-sim's stand-in voice and its `controls/state` say it at once, so `world/stat
 open, and each scene starts so; the scene's eyes and ears go on while it is closed; play such a
 scene at `--speed 10` at most, as `pai-gate` shuts the senses after a second of the
 scene with no word of a slide it has seen) and `end`.
-`scenes/desk-10min.scene` is ten minutes at the desk. `line`, `posture`,
-`posture-folded`, `company-unanswered` and `company-answered` are Brain v3's acceptance scenes
+`scenes/desk-10min.scene` is ten minutes at the desk. `line`, `posture`
+and `posture-folded` are Brain v3's acceptance scenes
 (`docs/brain-v3-acceptance.md`):
 
 ```bash

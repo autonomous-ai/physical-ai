@@ -356,6 +356,7 @@ fn arc(person: &Light, clock_id: &str, now_us: u64) -> Option<ActRequest> {
         period_ms: LightPattern::PULSE_DEFAULT_MS,
         low: 1,
         beat_ms: None,
+        high_us: None,
     };
     // At the lowest nobody would see it.
     let light = Light {
@@ -462,6 +463,7 @@ fn point(clock_id: &str, now_us: u64, standing: Option<&Light>) -> ActRequest {
         period_ms: LightPattern::CIRCLE_DEFAULT_MS,
         low: 1,
         beat_ms: None,
+        high_us: None,
     };
     let id = glow::ask_id("thinks", clock_id, now_us);
     glow::ask(

@@ -129,6 +129,8 @@ pub const FROM_NOW_ON: &str = "from_now_on";
 const UNTIL: &str = "until";
 /// Whether one of those is something of theirs that stays between the two of them.
 pub(crate) const BETWEEN_US: &str = "between_us";
+/// Whether one of those is that the body isn't to start at a sudden noise, which it does before anybody could think of a wish.
+pub(crate) const NO_START: &str = "no_start_at_noises";
 /// Of a [`CORRECT`]: the number of the wish that changes, on its own list. Memory's kept things have
 /// numbers of theirs, so one name for both said nothing of which was meant.
 pub(crate) const CHANGES_WISH: &str = "asked_number";
@@ -504,6 +506,8 @@ pub struct SkillFunction {
     /// What the person says yes to before it runs, as it goes on from "You asked somebody"
     /// ([`crate::asked_first`]).
     pub asks_then: Option<String>,
+    /// Its skill looks at something, and whoever called it has the picture ([`LOOKS`]): what that is asked first, or null.
+    pub looks: Option<Value>,
     /// A skill made on this lamp without its own function takes no arguments.
     made: bool,
 }
@@ -553,15 +557,20 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                 _ => json!({"type": "object", "properties": {}}),
             };
             let asks_then = catalog[ASKS_THEN][name].as_str().map(str::to_owned);
+            let looks = catalog[LOOKS].get(name).cloned();
             let mut declared =
                 function(name, tool["description"].as_str().unwrap_or(""), parameters);
             if asks_then.is_some() {
                 declared = crate::asked_first::declared(declared);
             }
+            if looks.is_some() {
+                declared = crate::see::says_so(declared);
+            }
             (!covered).then(|| SkillFunction {
                 declared,
                 skill: skill.to_owned(),
                 asks_then,
+                looks,
                 made: false,
             })
         })
@@ -610,6 +619,7 @@ pub(crate) fn skills_for(catalog: &Value, settings: &[Value], owner: bool) -> Ve
             ),
             skill: skill.clone(),
             asks_then: None,
+            looks: None,
             made: true,
         });
     }
@@ -921,6 +931,7 @@ pub fn kept_in_care(name: &str, settings: &[Value]) -> bool {
 pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
     // A yes is the person's ([`with_their_yes`]), never the model's own word.
     if let Some(args) = call.args.as_object_mut() {
+        args.remove(LOOKS);
         args.remove(pai_msgs::SkillsRunRequest::SAID_YES);
         if let Some(args) = args.get_mut("args").and_then(Value::as_object_mut) {
             args.remove(pai_msgs::SkillsRunRequest::SAID_YES);
@@ -933,8 +944,14 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
         Some(found) => {
             // An alias names only its own skill. No consent, schedule,
             // or step selection can come from the model's arguments.
-            let given = if found.made { json!({}) } else { call.args };
+            let mut given = if found.made { json!({}) } else { call.args };
+            let say = (given.as_object_mut().filter(|_| found.looks.is_some()))
+                .and_then(|given| given.remove(SAY));
             let mut args = json!({"skill": found.skill, "args": given});
+            if let Some(first) = &found.looks {
+                args[LOOKS] = json!({"first": first});
+                args[SAY] = say.unwrap_or_default();
+            }
             if let Some(whether) = &found.asks_then {
                 // A person can withdraw the request while the skill is still
                 // working. This can only carry a no, never grant consent.
@@ -953,6 +970,17 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
         None => call,
     }
 }
+
+/// The functions whose skill looks at something, in `tools.json`, and in the act such a call is made ([`as_run`]): the
+/// picture is the call's answer, as [`crate::see`]'s is. Its look step was the old voice's to take, and without one the
+/// talk was told to say what is right on a page and had none: it judged it unseen (Desk tutor on the virtual lamp, 27 Dec).
+pub const LOOKS: &str = "looks";
+/// Whether `call` is one of these.
+pub(crate) fn has_a_look(call: &Call) -> bool {
+    call.args[LOOKS].is_object()
+}
+/// What they hear while it looks.
+pub(crate) const SAY: &str = "say";
 
 /// What a skill's function asks them once it began, in `tools.json` by the function's name and in the act it is made
 /// ([`as_run`]).
@@ -1138,6 +1166,10 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                 BETWEEN_US: {"type": "boolean",
                     "description": "true when it is something of theirs that you are to keep \
                                     between the two of you: nobody else is told it then"},
+                NO_START: {"type": "boolean",
+                    "description": "true when it is that you are not to start, jump or look up at a bang or a \
+                                    sudden noise: your body does that by itself, before you can think, and \
+                                    only this keeps it still"},
                 "number": {"type": "integer",
                     "description": "the number, under \"What they asked of you\", of the one this \
                                     takes the place of; left out when it takes nobody's place"},
@@ -1685,7 +1717,8 @@ pub(crate) fn act_with_reader(
                     Some(when) => Keep::once(person, at_unix_ms, when, &text)?,
                     None => Keep::of(person, at_unix_ms, &text)?,
                 };
-                Ok(keep.until(until).secret(call.args[BETWEEN_US] == true))
+                let keep = keep.until(until).secret(call.args[BETWEEN_US] == true);
+                Ok(keep.no_start(call.args[NO_START] == true))
             };
             let keep = match line(words) {
                 Ok(keep) if keep.fits() => keep,

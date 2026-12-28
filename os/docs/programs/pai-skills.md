@@ -8,7 +8,7 @@ It keeps the lamp's skills, and knows how each one is done.
 - **When a skill's moment holds:** its trigger, its cooldown, its budget for the day and its rest.
 - **The run:** each step in order, through the body, the light, the settings and the voice, and how it ended.
 
-A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its model whether a skill fits the moment, from the skill's own sentence, and asks for it through `skills/run`. A reminder the person set, a warning and the lamp's own sleep can start on their own. Switching on a skill with [its own time](../skill-format.md#a-pages-own-time) also asks for it to run. The enabled list gives that time to `pai-schedule`, and `pai-tasks` takes it when it comes due. The table in `brain-v3.md` still says a trigger asks `pai-choice`; the code no longer does.
+A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its model whether a skill fits the moment, from the skill's own sentence, and asks for it through `skills/run`. What still starts from its own trigger is a warning (`smoky-air`), and a run with nothing to ask about (`ask` none). Switching on a skill with [its own time](../skill-format.md#a-pages-own-time) also asks for it to run. The enabled list gives that time to `pai-schedule`, and `pai-tasks` takes it when it comes due. The table in `brain-v3.md` still says a trigger asks `pai-choice`; the code no longer does.
 
 ## What it never does
 
@@ -29,7 +29,6 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `body/hand` | – | `pai-body` |
 | `body/limits` | – | `pai-body` |
 | `body/now` | – | `pai-body` |
-| `body/unplug_cancel` | – | `pai-skills` |
 | `body/unplug_request` | – | `pai-skills` |
 | `body/unplug_state` | – | `pai-body` |
 | `clock/local` | – | – |
@@ -65,7 +64,7 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `act/holds/skills` | – | `pai-act` |
 | `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `agent/step` | – | `pai-bridge`, `pai-control` |
-| `body/unplug_cancel` | – | `pai-body`, `pai-skills` |
+| `body/unplug_cancel` | – | `pai-body` |
 | `body/unplug_request` | – | `pai-body`, `pai-expression`, `pai-light`, `pai-skills` |
 | `expression/rest_request` | – | `pai-expression` |
 | `messages/out` | – | `pai-cloud` |

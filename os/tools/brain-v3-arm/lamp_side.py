@@ -223,6 +223,7 @@ def installed():
 
 UPDATES = ("lamp-update-back.timer", "lamp-update-back.service", "lamp-update.service")
 WORKER = "pai-home-switch.service"
+LOGS = Path("/run/pai-home-switch")
 
 
 def prop(unit, name):
@@ -240,9 +241,12 @@ def reload_for_updates():
     # updater pause. Keep it down across the reload and any cleanup reload.
     mask = CONTROL / BODY
     state = prop(BODY, "ActiveState")
-    for _ in range(BODY_WAIT):
+    for elapsed in range(BODY_WAIT):
         if state not in ("activating", "deactivating", "reloading", "refreshing"):
             break
+        if not elapsed:
+            print("The arm is still starting, stay clear." if state == "activating" else
+                  "Waiting for the arm to settle, stay clear.", file=sys.stderr, flush=True)
         time.sleep(1)
         state = prop(BODY, "ActiveState")
     if state in ("inactive", "failed") and not os.path.lexists(mask):
@@ -324,14 +328,22 @@ def apply(action):
 
 def supervised(action):
     # The switch and its diagnostics belong to systemd, not the SSH session.
-    logs = Path("/run/pai-home-switch")
-    logs.mkdir(mode=0o700, exist_ok=True)
-    log = logs / "result"
-    result = subprocess.run(["systemd-run", "--quiet", "--wait", "--collect", "--unit=" + WORKER,
-                             "-p", "StandardOutput=truncate:" + str(log), "-p", "StandardError=inherit",
-                             "/usr/bin/python3", "-IB", TRIAL / "home/lamp_side.py", "apply", action])
-    if log.exists():
-        print(log.read_text(), end="")
+    LOGS.mkdir(mode=0o700, exist_ok=True)
+    log = LOGS / "result"
+    # The worker owns a file, never the SSH pipe. Show the warning while it
+    # waits, even if the connection goes away before the switch finishes.
+    command = ["systemd-run", "--quiet", "--wait", "--collect", "--unit=" + WORKER,
+               "-p", "StandardOutput=truncate:" + str(log), "-p", "StandardError=inherit",
+               "/usr/bin/python3", "-IB", TRIAL / "home/lamp_side.py", "apply", action]
+    with log.open("w+", errors="replace") as stream, subprocess.Popen(command) as result:
+        while True:
+            try:
+                result.wait(timeout=0.25)
+            except subprocess.TimeoutExpired:
+                print(stream.read(), end="", flush=True)
+            else:
+                print(stream.read(), end="", flush=True)
+                break
     require(not result.returncode, "Switch did not complete. Use check to see what is running.")
 
 

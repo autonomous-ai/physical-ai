@@ -27,8 +27,8 @@ pub(crate) struct Playing {
     did_some: bool,
     /// The move its script was told of last, as the body began to play it.
     begun: Option<String>,
-    /// Its moves that go there and back, by their ids, each with its beat.
-    beats: Vec<(String, u32)>,
+    /// Its moves that go there and back, by their ids, each with its beat and when the head is first high in it, ms.
+    beats: Vec<(String, (u32, u32))>,
     /// It has had the head, and let it go: it lost nothing when somebody else took it since.
     let_go: bool,
     /// Its moves that wait for the end of the body's look to someone who called, in the order asked.
@@ -73,7 +73,7 @@ impl Playing {
     fn ask(&mut self, id: &str, action: StepAction, drawn: Option<Drawn>) -> ActRequest {
         let id = self.id_of(id);
         let beat = drawn.as_ref().and_then(Drawn::a_move);
-        if let Some(beat) = beat.and_then(pai_msgs::DrawnMove::beat_ms) {
+        if let Some(beat) = beat.and_then(pai_msgs::DrawnMove::beat) {
             self.beats.push((id.clone(), beat));
         }
         ActRequest {
@@ -290,9 +290,10 @@ impl Act {
             // An act that lights the ring itself has a light of its own time.
             let beat = beat
                 .filter(|_| !playing.lit)
-                .map(|(_, every_ms)| pai_msgs::ActBeat {
+                .map(|(_, (every_ms, high_ms))| pai_msgs::ActBeat {
                     every_ms: *every_ms,
                     since_us: begun_us,
+                    high_us: Some(begun_us + u64::from(*high_ms) * 1_000),
                 });
             self.turns.beats(&id, beat);
             playing.begun = plays;
@@ -907,6 +908,25 @@ mod tests {
                 );
             }
         }
+        // When the head is first high in it: as the 3D lamp has it, to a tenth of a beat, and later or sooner with the pace.
+        for (name, high) in [("happy_wiggle", 0.10), ("excited", 0.58), ("laugh", 0.68)] {
+            let move_of = |faster| {
+                let file = std::fs::read(folder.join(format!("{name}.json"))).unwrap();
+                let mut file: Value = serde_json::from_slice(&file).unwrap();
+                pai_msgs::DrawnMove {
+                    step_ms: file["step_ms"].as_u64().unwrap() as u16 / faster,
+                    frames: serde_json::from_value(file["frames"].take()).unwrap(),
+                    hand_over_at_ms: None,
+                    path: Default::default(),
+                    as_it_is: false,
+                }
+            };
+            for faster in [1, 2] {
+                let (every, at) = move_of(faster).beat().unwrap();
+                let off = (at as f32 / every as f32 - high + 0.5).rem_euclid(1.0) - 0.5;
+                assert!(off.abs() < 0.1, "{name}: {at} of {every}, wanted {high}");
+            }
+        }
         // Nothing at all, and standing still.
         let still = |frames| pai_msgs::DrawnMove {
             step_ms: 40,
@@ -948,6 +968,9 @@ mod tests {
             let told = beat(&lamp);
             assert_eq!(told.map(|beat| beat.every_ms), (!lights).then_some(800));
             assert!(told.is_none_or(|beat| beat.since_us == begun_us));
+            // Its head goes down first and comes back: it is high as it begins, and each 800 ms after that.
+            let high_us = told.map_or(0, |beat| (beat.high_us.unwrap() - begun_us) % 800_000);
+            assert!(!(50_000..=750_000).contains(&high_us), "{high_us}");
             lamp.act.plays_at = Some((pai_ipc::monotonic_us(), None));
             lamp.turn();
             assert_eq!(beat(&lamp), None, "it plays no more");

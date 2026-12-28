@@ -169,8 +169,8 @@ button's request is not heard.
    through [The request](#the-request).
 
 3. **"I'm unplugging you"** (#5763): with `PAI_UNPLUG=on` and
-   `PAI_UNPLUG_OFF_SOCKET` set (both in the product), the prepare-unplug
-   skill's confirmed fold asks the change helper the same
+   `PAI_UNPLUG_OFF_SOCKET` set (both in the product), the body's
+   confirmed fold asks the change helper the same
    `{"shutdown":"lamp"}` as the app (the helper takes that one request from
    `pai-skills.service` and no other, #5747), so the person hears this runner's line,
    not "You can unplug me now" from a running lamp (unplug.md, step 7).

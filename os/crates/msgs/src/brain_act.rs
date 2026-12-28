@@ -199,12 +199,16 @@ pub struct ActHeld {
     pub beat: Option<ActBeat>,
 }
 
-/// The beat of a move ([`crate::DrawnMove::beat_ms`]), so that what goes with it can go in time.
+/// The beat of a move ([`crate::DrawnMove::beat`]), so that what goes with it can go in time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActBeat {
     pub every_ms: u32,
     /// Since when the body plays the move, on the lamp's one clock.
     pub since_us: u64,
+    /// The first moment after that when the head is high in the beat. Every beat after it is one too. None from an older
+    /// `pai-act`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub high_us: Option<u64>,
 }
 
 impl ActNow {

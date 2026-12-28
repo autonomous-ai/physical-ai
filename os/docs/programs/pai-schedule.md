@@ -2,7 +2,7 @@
 
 ## What it owns
 
-It keeps timers, reminders and scheduled skills. On `schedule/due` it names the next thing to say and the next skill to run separately.
+It keeps timers, reminders and scheduled skills. On `schedule/due` it names the next thing to say, the next skill to run and every due job the lamp is to do itself.
 
 - **The store:** a private database on the lamp. A change is saved before anyone sees it, so a power cut loses nothing that was confirmed.
 - **Time:** repeats, days, time zones, and what happens when the clock was wrong or the lamp was off.
@@ -63,7 +63,7 @@ The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026
 
 | Rule | What replaces it |
 |---|---|
-| What was just said can be snoozed for 2 min (`SAID_SNOOZABLE_MS`) | The model sees what was said and when, and can set any of it again |
+| What was just said can be snoozed for 10 min (`SAID_SNOOZABLE_MS`) | The model sees what was said and when, and can set any of it again |
 | Flags for "late" and "waiting for an answer" (`LATE_AFTER_MS`, `SAID_LATE_MS`, `NOTICE_GRACE_MS`) | The age alone |
 
 **Look at these too**, which came with the tools from `pai-actions` and which no audit has read:

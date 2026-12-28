@@ -330,7 +330,7 @@ impl Ring {
                     {
                         was.since_us
                     }
-                    _ => now,
+                    _ => pattern.in_the_beat_since(now).unwrap_or(now),
                 };
                 Some(Moving {
                     source,
@@ -551,6 +551,7 @@ mod tests {
             period_ms,
             low,
             beat_ms: None,
+            high_us: None,
         }
     }
 
@@ -1058,6 +1059,7 @@ mod tests {
         let shut = GateSenses {
             open: false,
             why: Some("slide".into()),
+            name: false,
         };
         gate.publish_json(4, &shut).unwrap();
         assert_eq!(shows(&mut ring), Some((Some(SignWhat::Slide), None)));

@@ -889,7 +889,7 @@ impl Mind {
         let act = act.filter(|cut| open.is_empty() && for_this(cut, line));
         Left {
             which: self.asked_which(line),
-            questions: self.open_questions(line, stands.and_then(|stands| stands.said.as_ref())),
+            questions: self.open_questions(line, stands),
             cut: cut.is_some_and(|cut| self.spoken.is_last(&cut)),
             held: held.or(act),
             answered: None,
@@ -911,20 +911,23 @@ impl Mind {
 
     /// What somebody was asked before `line` and hasn't answered, as [`Self::asked_which`]: the one it can
     /// answer first, which is the last of those that are theirs to answer. None of a question nobody heard
-    /// or that is over, and none to words that may mean harm, which wait for nothing. `said`: what was heard of an
-    /// answer whose end the voice hasn't told yet.
-    fn open_questions(&self, line: &Line, said: Option<&Own>) -> Vec<Asked> {
+    /// or that is over, and none to words that may mean harm, which wait for nothing. `stands`: where an answer is
+    /// whose end the voice hasn't told yet.
+    fn open_questions(&self, line: &Line, stands: Option<&Stands>) -> Vec<Asked> {
         // Words that didn't come may be the answer: they can be said again.
         if line.is_note() || !line.worded() || line.care {
             return Vec::new();
         }
         let (mut own, now_us) = (self.senses.own_lines(), clock::now_us());
-        own.extend(said.cloned());
+        own.extend(stands.and_then(|stands| stands.said.clone()));
         let forgot_us = self.senses.forgot_us();
+        // Where the answer before stands by now is only looked at: it may go on, and its question be heard whole.
         let mut open = self
             .asked_first
             .lock()
-            .map(|mut open| {
+            .map(|mut kept| {
+                let mut looked_at = stands.map(|_| kept.clone());
+                let open = looked_at.as_mut().unwrap_or(&mut kept);
                 // Keep the receipt with this occurrence, including when the reply
                 // is about something else and the question stays open.
                 open.retain_mut(|asked| {

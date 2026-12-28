@@ -956,6 +956,10 @@ pub trait Senses: Send + Sync + 'static {
     fn thinking_found(&self, _id: &str) -> Option<Value> {
         None
     }
+    /// Whether a joint of the lamp's turns now (`body/posture`): None while nobody says so.
+    fn body_moves(&self) -> Option<bool> {
+        None
+    }
     /// The area a person set in the app for where the lamp stands (`setup/place`): none by default,
     /// or once they cleared it.
     fn area(&self) -> Option<String> {
@@ -2376,6 +2380,7 @@ impl Mind {
             heeded: false,
             chose_quiet: false,
             lookup_started: false,
+            says_it_looks: None,
             handed_on: false,
             names_it: false,
             pictures: Default::default(),
@@ -2438,6 +2443,12 @@ impl Mind {
             && let Ok(mut which) = self.which.lock()
         {
             *which = Some(asked);
+        }
+        if ended == ended::WHOLE
+            && answer.acts.is_empty()
+            && answer.says_it_looks == Some(answer.text.trim_end().len())
+        {
+            self.said_only_that_it_looks(&line.line);
         }
         // Said by the mind's own asks, it is said only once the voice has: words nobody heard are no
         // answer, and memory doesn't keep them as one.
@@ -2797,9 +2808,11 @@ impl Mind {
             {
                 let mut bits = answer.marks.push(say);
                 bits.extend(answer.marks.finish());
+                let first = answer.text.trim().is_empty();
                 if !self.send_bits(answer, bits).await {
                     return quiet::CUT;
                 }
+                answer.says_it_looks = first.then(|| answer.text.trim_end().len());
             }
             self.whole_so_far(answer, told).await;
             let before = answer.acts.len();
@@ -2910,7 +2923,8 @@ impl Mind {
             }));
             for (call, result) in calls.iter().zip(&results) {
                 let brought = result["ok"] == true;
-                answer.pictured |= brought && call.name == see::NAME;
+                answer.pictured |=
+                    brought && call.name == see::NAME || result["picture"]["ok"] == true;
                 answer.ask_first |= brought
                     && [see::NAME, remembered::RECALL, work::READ].contains(&call.name.as_str())
                     || !result[acts::CLOSEST].is_null();
@@ -3676,8 +3690,8 @@ impl Mind {
                 }
                 let mut sleeps = serde_json::json!({
                     "ok": true,
-                    "state": "you sleep once your answer is said, and then hear and see nothing",
-                    "woken_by": "a tap on your head, or your button",
+                    "state": "you sleep once your answer is said, and then see nothing, and hear nothing but your name",
+                    "woken_by": "your name, a tap on your head, or your button",
                 });
                 // Said only where there is one: told so every time, it could promise an alarm nobody set.
                 let world = self.world().await;
@@ -3960,9 +3974,10 @@ impl Mind {
                         if !goes_on {
                             at_once.push((results.len(), answer.ask_id(at)));
                         }
+                        // Only a run that was taken is sure to end. One nobody answered for may have been refused.
                         if let Some((_, _, _, writer)) = ask_them
                             .last()
-                            .filter(|(index, ..)| *index == results.len())
+                            .filter(|(index, ..)| *index == results.len() && result["ok"] == true)
                         {
                             runs.push((results.len(), answer.ask_id(at), writer.clone()));
                         } else {
@@ -4019,6 +4034,10 @@ impl Mind {
                         }
                     }
                     answer.acts.extend(act);
+                    if acts::has_a_look(&calls[at]) && result["ok"] == true {
+                        self.look_for_it((turn, line), &calls[at], &mut result, answer)
+                            .await;
+                    }
                     results.push(result);
                 }
                 Err(_) => results.push(serde_json::json!({"ok": false, "why": "failed"})),
@@ -4188,6 +4207,10 @@ impl Mind {
             // What takes a secret's place is that secret still: they open it by taking it back.
             if takes.is_some_and(|wish| wish.secret) {
                 call.args[acts::BETWEEN_US] = true.into();
+            }
+            // And one that has the body not start at noises, unless this says otherwise.
+            if takes.is_some_and(|wish| wish.no_start) && call.args[acts::NO_START].is_null() {
+                call.args[acts::NO_START] = true.into();
             }
         } else {
             call.args[acts::SPEAKER] = serde_json::json!(by);
@@ -5455,6 +5478,114 @@ impl Mind {
         told
     }
 
+    /// The picture of a skill that looks ([`acts::LOOKS`]), once its run was taken and the head has come to rest where
+    /// that put it. `result` has it from here on, and without one says so in place of the skill's note. Once they have
+    /// taken it back, or hear this answer no more, nothing of them is looked at, and no picture goes to a model.
+    async fn look_for_it(
+        &self,
+        (turn, line): (u64, &Line),
+        call: &Call,
+        result: &mut Value,
+        answer: &mut Answer,
+    ) {
+        let note = std::mem::replace(&mut result["next"], see::UNSEEN.into());
+        result["picture"] = serde_json::json!({"ok": false, "why": rules::why::SUPERSEDED});
+        let senses = self.senses.clone();
+        let rests = tokio::task::spawn_blocking(move || {
+            let began = std::time::Instant::now();
+            while began.elapsed() < see::ARRIVED {
+                match senses.body_moves() {
+                    // Nobody says how it stands: the picture tells whether the head moved.
+                    None => return None,
+                    // Before a pose can have begun, what moved was its glance at who called, and a
+                    // head that is still again has not gone down yet.
+                    Some(false) if began.elapsed() >= see::BEGINS => return Some(true),
+                    Some(_) => {}
+                }
+                std::thread::sleep(see::FRAME);
+            }
+            Some(false)
+        });
+        let there = tokio::select! {
+            there = rests => there.unwrap_or_default(),
+            () = self.nobody_waits(turn, answer) => return,
+        };
+        // Both can be so at once, and then either is taken.
+        if self.taken_back(turn) || answer.out.is_closed() {
+            return;
+        }
+        answer.view_us = clock::now_us();
+        let picture = self.see(line, call, there, answer).await;
+        if self.taken_back(turn) || answer.out.is_closed() {
+            answer.pictures.remove(&call.id);
+            return;
+        }
+        if picture["ok"] == true {
+            result["next"] = note;
+        }
+        if picture["ok"] == true
+            && let Some(first) = call.args[acts::LOOKS]["first"].as_str()
+        {
+            match self.check_first(first, call, (turn, answer)).await {
+                Some(found) => result["found"] = found.into(),
+                None => result["next"] = see::UNCHECKED.into(),
+            }
+        }
+        result["picture"] = picture;
+    }
+
+    /// Until they have taken back what they asked in `turn`, or hear its answer no more.
+    async fn nobody_waits(&self, turn: u64, answer: &Answer) {
+        loop {
+            let turned = self.turned.notified();
+            if self.taken_back(turn) {
+                return;
+            }
+            tokio::select! {
+                () = turned => {}
+                () = answer.out.closed() => return,
+            }
+        }
+    }
+
+    /// What `question` finds in the picture `call` brought, before a word of it is said.
+    async fn check_first(
+        &self,
+        question: &str,
+        call: &Call,
+        (turn, answer): (u64, &Answer),
+    ) -> Option<String> {
+        let picture = see::alone(answer.pictures.get(&call.id)?);
+        let ask = Ask {
+            messages: vec![
+                serde_json::json!({"role": "system", "content": question}),
+                serde_json::json!({"role": "user", "content": [picture]}),
+            ],
+            ..Ask::default()
+        }
+        .of("a picture checked before its words", see::A_CHECK);
+        let mut pieces = self.model.ask(ask);
+        let whole = async {
+            let mut text = String::new();
+            while let Some(piece) = pieces.recv().await {
+                match piece {
+                    Piece::Text(more) => text.push_str(&more),
+                    Piece::Done => return see::found(&text),
+                    _ => return None,
+                }
+            }
+            None
+        };
+        let found = tokio::select! {
+            found = tokio::time::timeout(see::CHECKED, whole) => found.ok().flatten(),
+            () = self.nobody_waits(turn, answer) => return None,
+        };
+        if found.is_none() {
+            eprintln!("pai-mind: a picture was to be checked before its words, and no answer came");
+        }
+        found
+    }
+
     /// The speaker of this line must still be the sole listener when the eyes reply.
     /// A read has no decision entry. Neither a name nor a person id comes from the model.
     async fn visit_sharing(&self, answer: &Answer) -> Value {
@@ -5707,6 +5838,8 @@ struct Answer {
     places: Vec<String>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
     text: String,
+    /// Where in `text` a look's own "let me look" ends ([`search::say_of`]), with which this answer began.
+    says_it_looks: Option<usize>,
     /// Visible words reached the door: the person heard what the answer was doing.
     heard: bool,
     /// Superseded once its words were heard: it reads the model's round to its end and asks the

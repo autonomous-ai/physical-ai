@@ -1449,7 +1449,8 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
     assert_eq!(
         GateSenses {
             open: true,
-            why: None
+            why: None,
+            name: false,
         }
         .check(),
         Ok(())
@@ -1457,7 +1458,8 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
     assert!(
         GateSenses {
             open: false,
-            why: None
+            why: None,
+            name: false,
         }
         .check()
         .is_err()
