@@ -1,0 +1,42 @@
+ok  sip-of-water · 'Not today.' · off_until_tomorrow · off_until_tomorrow · by question: today
+ok  sip-of-water · 'No, not today, thank you.' · off_until_tomorrow · off_until_tomorrow · by question: today
+NO  sip-of-water · 'Nah, maybe tomorrow.' · off_until_tomorrow · None · by question: nothing
+NO  sip-of-water · 'Skip it for today.' · off_until_tomorrow · None · by question: nothing
+ok  sip-of-water · 'You can stop doing that.' · off · off · by look
+ok  sip-of-water · 'Just done it.' · None · None · by question: nothing
+ok  sip-of-water · 'One second.' · None · None · by question: nothing
+ok  sip-of-water · 'Ha, nice try.' · None · None · by question: nothing
+ok  sip-of-water · "Yes, you're right." · None · None · by question: nothing
+ok  sip-of-water · 'Why do you ask?' · None · None · by question: nothing
+NO  meal-check · 'Not today.' · off_until_tomorrow · None · by question: nothing
+ok  meal-check · 'No, not today, thank you.' · off_until_tomorrow · off_until_tomorrow · by question: today
+NO  meal-check · 'Nah, maybe tomorrow.' · off_until_tomorrow · None · by question: nothing
+ok  meal-check · 'Skip it for today.' · off_until_tomorrow · off_until_tomorrow · by question: today
+ok  meal-check · 'You can stop doing that.' · off · off · by question: ever
+ok  meal-check · 'Just done it.' · None · None · by question: nothing
+ok  meal-check · 'One second.' · None · None · by question: nothing
+ok  meal-check · 'Ha, nice try.' · None · None · by question: nothing
+ok  meal-check · "Yes, you're right." · None · None · by question: nothing
+ok  meal-check · 'Why do you ask?' · None · None · by question: nothing
+ok  rest-your-eyes · 'Not today.' · off_until_tomorrow · off_until_tomorrow · by question: today
+ok  rest-your-eyes · 'No, not today, thank you.' · off_until_tomorrow · off_until_tomorrow · by question: today
+NO  rest-your-eyes · 'Nah, maybe tomorrow.' · off_until_tomorrow · None · by question: nothing
+ok  rest-your-eyes · 'Skip it for today.' · off_until_tomorrow · off_until_tomorrow · by question: today
+ok  rest-your-eyes · 'You can stop doing that.' · off · off · by question: ever
+ok  rest-your-eyes · 'Just done it.' · None · None · by question: nothing
+ok  rest-your-eyes · 'One second.' · None · None · by question: nothing
+ok  rest-your-eyes · 'Ha, nice try.' · None · None · by question: nothing
+ok  rest-your-eyes · "Yes, you're right." · None · None · by question: nothing
+ok  rest-your-eyes · 'Why do you ask?' · None · None · by question: nothing
+ok  wind-down · 'Not today.' · off_until_tomorrow · off_until_tomorrow · by question: today
+ok  wind-down · 'No, not today, thank you.' · off_until_tomorrow · off_until_tomorrow · by look
+NO  wind-down · 'Nah, maybe tomorrow.' · off_until_tomorrow · None · by question: nothing
+ok  wind-down · 'Skip it for today.' · off_until_tomorrow · off_until_tomorrow · by look
+ok  wind-down · 'You can stop doing that.' · off · off · by look
+NO  wind-down · 'Just done it.' · None · off_until_tomorrow · by question: today
+ok  wind-down · 'One second.' · None · None · by question: nothing
+ok  wind-down · 'Ha, nice try.' · None · None · by question: nothing
+ok  wind-down · "Yes, you're right." · None · None · by question: nothing
+ok  wind-down · 'Why do you ask?' · None · None · by question: nothing
+a no: the look back alone 4 of 20, both nets 14 of 20
+no no: the look back alone 20 of 20, both nets 19 of 20
