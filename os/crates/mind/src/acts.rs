@@ -694,9 +694,14 @@ pub(crate) fn paused(states: &[SkillState], now_us: u64) -> Vec<SkillState> {
         .collect()
 }
 
+/// What `Listed::by_itself` says beside one that is part of the lamp: no switch of it stands anywhere.
+const PART_OF_YOU: &str = "Part of you: nobody turns it off by asking.";
+
 /// What the lamp does by itself and how that stands, and which of its other skills aren't simply on. With only the
 /// switches told, "Do you remind me to drink water?" got "No, there's no water reminder set", and "Why do you ask me
-/// whether I've eaten?" "Did I ask you that?", with both skills on (the real lamp, 27 Dec).
+/// whether I've eaten?" "Did I ask you that?", with both skills on (the real lamp, 27 Dec). Each says how it stands,
+/// also when it is on: told of those alone that aren't, the lamp said of three that were on "that's off right now, want
+/// me to turn it on?" (28 Dec).
 pub(crate) fn skill_note(
     states: &[SkillState],
     by_itself: &[(String, String)],
@@ -711,14 +716,13 @@ pub(crate) fn skill_note(
     if !by_itself.is_empty() {
         text.push_str(
             "\n\nWhat you do by yourself when its moment comes: nobody has to have asked you for it, and none of it \
-             stands in their list of reminders. Each is on unless it says otherwise, and theirs to turn off and on \
-             again (turn_skills). After a pause you do it again, with no fixed time.",
+             stands in their list of reminders. \"The lamp\" is you. Beside each name is how it stands now: one that \
+             is on, you do already. It is theirs to turn off and on again (turn_skills), unless it is part of you. \
+             After a pause you do it again, with no fixed time.",
         );
-        for (name, when) in by_itself {
-            text.push_str(&format!("\n- {name}: {when}"));
-            if let Some(status) = status(name) {
-                text.push_str(&format!(" Now: {status}."));
-            }
+        for (name, does) in by_itself {
+            let stands = status(name).unwrap_or_else(|| "on".to_owned());
+            text.push_str(&format!("\n- {name} ({stands}): {does}"));
         }
     }
     let listed = |name: &str| by_itself.iter().any(|(its, _)| its == name);
@@ -739,7 +743,9 @@ pub struct Listed {
     pub paged: Vec<crate::tasks::Paged>,
     /// Those a person can turn off or on, each with what it does: never one that is part of the robot itself.
     pub turnable: Vec<(String, String)>,
-    /// Those of them that the lamp does by itself when their moment comes, each with what it is and for whom.
+    /// All that the lamp does unasked, whoever starts it, each in the words a person would use for it. Picked out by
+    /// `when`, the sentence the thinking goes by, this left out what another program starts, and a person's own words
+    /// were nowhere in it: "for bed" was "that the day is ending".
     pub by_itself: Vec<(String, String)>,
     pub(crate) states: Vec<SkillState>,
 }
@@ -790,6 +796,18 @@ impl Listed {
         }
     }
 
+    /// What the list of reminders leaves out, said in its own answer: that list is `pai-schedule`'s and knows only
+    /// what somebody set. "Do you remind me to drink water?" read it, found none, and got "No, nothing's set for
+    /// water"; "Not today with the water" read it too, and nothing was switched (the real lamp, 28 Dec). It names no
+    /// habit: they stand in the opening ([`skill_note`]), and who asks for their reminders wants none of them. None
+    /// where the lamp does nothing by itself, or its skills couldn't be read.
+    pub(crate) fn beside_reminders(&self) -> Option<&'static str> {
+        (!self.by_itself.is_empty()).then_some(
+            "This list holds only what somebody set. What you do by yourself isn't on it, and goes on whether \
+             anything is set or not: how each of those stands, you are told beside their line.",
+        )
+    }
+
     pub fn of(reply: &Value) -> Self {
         let listed: Vec<pai_msgs::SkillListed> =
             serde_json::from_value(reply["skills"].clone()).unwrap_or_default();
@@ -809,8 +827,14 @@ impl Listed {
                 })
                 .collect(),
             by_itself: (listed.iter())
-                .filter(|row| row.turned.is_some())
-                .filter_map(|row| Some((row.skill.clone(), row.when.clone()?)))
+                .filter_map(|row| {
+                    let does = row.by_itself.clone()?;
+                    let does = match row.turned {
+                        Some(_) => does,
+                        None => format!("{does} {PART_OF_YOU}"),
+                    };
+                    Some((row.skill.clone(), does))
+                })
                 .collect(),
             turnable: (listed.into_iter().filter(|listed| listed.turned.is_some()))
                 .map(|listed| (listed.skill, listed.does))
@@ -820,21 +844,29 @@ impl Listed {
 }
 
 /// [`TURN_SKILLS`], over the skills there are; none with none. What each does is told, as a name alone may say
-/// nothing. How each stands is told by the answer, so the function reads the same whatever is off. Asked only whether
+/// nothing: once, here or in the opening's list of what the lamp does by itself ([`skill_note`]). How each stands is told by the answer, so the function reads the same whatever is off. Asked only whether
 /// one was on, a model that had to say off or on turned it on.
-pub fn turn_skills(skills: &[(String, String)]) -> Option<Value> {
+pub fn turn_skills(skills: &[(String, String)], by_itself: &[(String, String)]) -> Option<Value> {
     (!skills.is_empty()).then(|| {
         let names: Vec<&str> = skills.iter().map(|(name, _)| name.as_str()).collect();
-        let each: String = (skills.iter())
+        let told = |name: &str| by_itself.iter().any(|(its, _)| its == name);
+        let mut what = String::new();
+        if skills.iter().any(|(name, _)| told(name)) {
+            what.push_str(" What you do by yourself, and how each stands, you are told beside this.");
+        }
+        let each: String = (skills.iter().filter(|(name, _)| !told(name)))
             .map(|(name, does)| format!("\n- {name}: {does}"))
             .collect();
+        if !each.is_empty() {
+            what.push_str(&format!(" What each of the others does:{each}"));
+        }
         function(
             TURN_SKILLS,
             &format!(
                 "Turn a skill below off or on when asked to stop or start what you do on your own, \
                  choosing by what it does for them even if another name sounds similar. A promise \
                  alone changes nothing. To check whether it's on, leave `to` out. For a reminder they \
-                 set, use their list of reminders instead. What each does:{each}"
+                 set, use their list of reminders instead.{what}"
             ),
             json!({"type": "object", "properties": {
                 "skills": {"type": "array", "items": {"type": "string", "enum": names},
@@ -954,6 +986,9 @@ fn over(result: &mut Value) {
 
 /// Where it is told that an old one was to go, and holds.
 const STILL_HOLDS: &str = "the_old_one";
+
+/// Memory's number for a wish as it was kept. For the mind alone, which takes it off again ([`crate::Mind`]).
+pub(crate) const KEPT_AS: &str = "kept_as";
 
 /// The two things that are kept so.
 const KEPT: &str = "something you keep";
@@ -1657,9 +1692,13 @@ pub(crate) fn act_with_reader(
             let held = (kept.as_ref().ok())
                 .filter(|kept| kept["existing"] == true)
                 .is_some_and(|kept| keep.takes.as_ref().is_none_or(|old| kept["id"] == old.id));
+            let id = kept.as_ref().ok().and_then(|kept| kept["id"].as_u64());
             let mut result = told(kept);
             if result["ok"] == true {
                 stands(&mut result, WISH, &keep.text);
+                if let Some(id) = id {
+                    result[KEPT_AS] = id.into();
+                }
                 if held {
                     result["effect"] = json!(pai_msgs::Effect::Already);
                 } else if keep.takes.is_some() {

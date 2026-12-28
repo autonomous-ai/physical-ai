@@ -3315,6 +3315,7 @@ fn skill(name: &str, when: &str, steps: &[&str], page: bool) -> crate::fits::Ski
     crate::fits::Skill {
         name: name.into(),
         when: when.into(),
+        starts: Vec::new(),
         does: when.into(),
         steps: steps.iter().map(|&step| step.into()).collect(),
         page,
@@ -3429,6 +3430,114 @@ async fn looking_up_asks_whether_a_skill_fits_at_once() {
         told.contains("before that it was down for 12 min"),
         "{told}"
     );
+}
+
+/// A skill whose own number isn't met is left out of the question, and an answer that names it all the same, as the
+/// day may, picks nothing. Met, the same answer picks it.
+#[tokio::test]
+async fn an_answer_counts_only_for_a_skill_that_was_offered() {
+    const S: u64 = 1_000_000;
+    let mut dance = skill("long-day", "A bow after a long day.", &[], false);
+    dance.starts = vec![pai_msgs::SkillStart {
+        needs: vec![pai_msgs::SkillNeed::Here {
+            for_s: 90,
+            away_s: 0,
+        }],
+        ..Default::default()
+    }];
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    for (at_s, offered) in [(660, false), (700, true)] {
+        let (model, mut stream) =
+            Picks::stream(&["long-day: now."], &[dance.clone(), water.clone()]);
+        let world = json!({"here": {"someone": true, "since_us": 600 * S}});
+        let view = View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        };
+        let fits = picked(&mut stream, at_s * S, &view, Fresh::default()).await;
+        assert_eq!(fits.len(), usize::from(offered), "{at_s}");
+        let told = model.asked().remove(0);
+        assert_eq!(told.contains("\n- long-day: "), offered, "{told}");
+        assert!(told.contains("\n- sip-of-water: "), "{told}");
+    }
+}
+
+/// A skill asked for once a day, or that and with a while between, isn't asked about again in the same evening, also past
+/// midnight in its window (Arena, 28 Dec: asked for twice).
+#[tokio::test]
+async fn a_skill_done_this_evening_is_not_asked_about_again() {
+    const S: u64 = 1_000_000;
+    let world =
+        json!({"here": {"someone": true, "since_us": 9_990 * S, "nobody_since_us": 8_000 * S}});
+    let wall_ms = 1_800_000_000_000;
+    for (between_s, minute, did_s, asks) in [
+        (Some(1_800), 1_320, 3_600, 0),
+        (None, 30, 3_600, 0),
+        (Some(1_800), 1_320, 25 * 3_600, 1),
+    ] {
+        let mut lights = skill("evening-lights", "As they come home.", &[], false);
+        let night = pai_msgs::SkillNeed::Clock {
+            from: 1_200,
+            to: 180,
+            days: Vec::new(),
+        };
+        let here = pai_msgs::SkillNeed::Here {
+            for_s: 0,
+            away_s: 0,
+        };
+        lights.starts = vec![pai_msgs::SkillStart {
+            needs: vec![here, night],
+            once: true,
+            between_s,
+            once_a_day: true,
+            ..Default::default()
+        }];
+        lights.did_ms = Some(wall_ms - did_s * 1_000);
+        let (model, mut stream) = Picks::stream(&["evening-lights: now."], &[lights]);
+        let view = View {
+            now: pai_mind::now::Now::of(&world),
+            world: world.clone(),
+            clock: Some((minute, 1)),
+            wall_ms: Some(wall_ms),
+            ..awake()
+        };
+        let fits = picked(&mut stream, 10_000 * S, &view, Fresh::default()).await;
+        let told = model.asked();
+        assert_eq!((fits.len(), told.len()), (asks, asks), "{told:?}");
+    }
+}
+
+/// A skill's own while that is full is asked about then, with nobody there too, where time alone changes
+/// nothing. Before that, and once the lamp has done it, nothing is asked: its maker said when.
+#[tokio::test]
+async fn a_skills_own_while_is_asked_about_once_it_is_full() {
+    const S: u64 = 1_000_000;
+    let mut blue = skill("empty-room", "A blue light for the empty room.", &[], false);
+    blue.starts = vec![pai_msgs::SkillStart {
+        needs: vec![pai_msgs::SkillNeed::Gone { for_s: 90 }],
+        ..Default::default()
+    }];
+    let (model, mut stream) = Picks::stream(&[], &[blue.clone()]);
+    let world = json!({"here": {"someone": false, "since_us": 600 * S}});
+    let view = View {
+        now: pai_mind::now::Now::of(&world),
+        world,
+        wall_ms: Some(1_800_000_000_000),
+        ..awake()
+    };
+    for (at_s, asks) in [(610, 0), (650, 0), (680, 0), (691, 1), (700, 1), (760, 1)] {
+        picked(&mut stream, at_s * S, &view, Fresh::default()).await;
+        assert_eq!(model.asked().len(), asks, "{at_s}: {:?}", model.asked());
+    }
+    let told = model.asked().pop().unwrap();
+    let line =
+        "A blue light for the empty room. Now: nobody there for 91 s, it asks for 90 s (met).";
+    assert!(told.contains(line), "{told}");
+    blue.did_ms = Some(1_799_999_995_000);
+    stream.may_pick(&[blue], None);
+    picked(&mut stream, 765 * S, &view, Fresh::default()).await;
+    assert_eq!(model.asked().len(), 1, "{:?}", model.asked());
 }
 
 /// The lamp's own doing is told, but is no change: its body rising, a move under way, its own light.
@@ -6664,6 +6773,17 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
          is still to come.\n"
     );
     assert!(words.contains(&waits), "{words}");
+    // The computer itself asks: no answer to the lamp would reach it.
+    for (untold, tells) in [(None, "has told them"), (Some(3), "tells them that itself")] {
+        let there =
+            json!({"note": "I send it.", "waits_for": "person", "on": "Mac", "untold": untold});
+        let words = work(there).await;
+        let waits = format!(
+            "{asked} your agent waits for them at their computer, where alone it can be answered, and your voice {tells}"
+        );
+        assert!(words.contains(&waits), "{words}");
+        assert!(!words.contains("asks them something back"), "{words}");
+    }
     // Told, or nobody can say what became of it: nothing of it is owed.
     for over in [
         json!({"status": "done", "note": "Yes."}),

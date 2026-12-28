@@ -5358,6 +5358,19 @@ Example values (made up from the type, not from a lamp):
       "skill": "example",
       "does": "example",
       "when": "example",
+      "by_itself": "example",
+      "starts": [
+        {
+          "needs": [
+            {
+              "kind": "here",
+              "for_s": 60,
+              "away_s": 0
+            }
+          ],
+          "between_s": 3600
+        }
+      ],
       "asked": true,
       "page": true,
       "did_ms": 1,
@@ -7601,7 +7614,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/HearingLine` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-A heard line, every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `face` (the eyes' own id of that person's face; without `who` once they have left the picture, contract 0.354), `start_us`; `words` (1 to 4,000 bytes, the person's alone: the lamp's own heard back are taken out; absent when none were heard or a mute came over it; on a line not final yet, what speech to text has settled of it so far, 0.158); `until_us` (0.249, only on a line not final yet that has words): at a pause, `words` are all that whoever began it had said by then, and they have said nothing since; `words_unknown` (0.165, only when true, on a final line with no `words`): speech to text failed on it, so what was said is not known; and on the final one only, `faced` (true when someone was turned to the lamp as it was said, whoever it was, 0.141) and `sound` (`for_ms`, first speech to last; `over_room_db`, its loudest 100 ms over the room's quiet, 0 to 120, absent when the ears said no level; `heard_by`, `nova` or `parakeet`, the model that heard it from its start under the speech split, absent otherwise; `early: true` when its words are those speech to text had while the line was being said, as its reading of the whole line came back empty, 0.133; `voice`, a passing number for whose voice it was among those heard lately, absent when nobody can say, 0.215). It stays on the lamp (`STAYS_ON_THE_LAMP`), and no skill reads it (`NEVER_READ`) `care` (0.121, only when true): its words say a person might harm themselves, so no reader keeps them or a note of them; `opened` (0.114, absent from a writer before it): who opened the line, `person`, `touch`, `computer` or `typed`. Since contract 0.114 the final one goes out as soon as the words are whole, before anything judges the line, and every line gets one, with no words when none will come; its `called` says only the name heard, a touch or `typed`: whether the line was for the lamp is `call/verdict`'s. `since_name` (0.331, only when true, with `until_us`): it is no pause, but somebody was speaking already as the lamp's name was said; `words` are what was heard from the name on, whoever said it, and `CallPause` answers which are the caller's. `another_voice` (0.331, only when true, with `since_name`): by the sound somebody else speaks by then than who called
+A heard line, every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `face` (the eyes' own id of that person's face; without `who` once they have left the picture, contract 0.354), `start_us`; `words` (1 to 4,000 bytes, the person's alone: the lamp's own heard back are taken out; absent when none were heard or a mute came over it; on a line not final yet, what speech to text has settled of it so far, 0.158); `until_us` (0.249, only on a line not final yet that has words): at a pause, `words` are all that whoever began it had said by then, and they have said nothing since; `words_unknown` (0.165, only when true, on a final line with no `words`): speech to text failed on it, so what was said is not known, and it is not read again; and on the final one only, `faced` (true when someone was turned to the lamp as it was said, whoever it was, 0.141) and `sound` (`for_ms`, first speech to last; `over_room_db`, its loudest 100 ms over the room's quiet, 0 to 120, absent when the ears said no level; `heard_by`, `nova` or `parakeet`, the model that heard it from its start under the speech split, absent otherwise; `early: true` when its words are those speech to text had while the line was being said, as its reading of the whole line came back empty, 0.133; `voice`, a passing number for whose voice it was among those heard lately, absent when nobody can say, 0.215). It stays on the lamp (`STAYS_ON_THE_LAMP`), and no skill reads it (`NEVER_READ`) `care` (0.121, only when true): its words say a person might harm themselves, so no reader keeps them or a note of them; `opened` (0.114, absent from a writer before it): who opened the line, `person`, `touch`, `computer` or `typed`. Since contract 0.114 the final one goes out as soon as the words are whole, before anything judges the line, and every line gets one, with no words when none will come; its `called` says only the name heard, a touch or `typed`: whether the line was for the lamp is `call/verdict`'s. `since_name` (0.331, only when true, with `until_us`): it is no pause, but somebody was speaking already as the lamp's name was said; `words` are what was heard from the name on, whoever said it, and `CallPause` answers which are the caller's. `another_voice` (0.331, only when true, with `since_name`): by the sound somebody else speaks by then than who called
 
 Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 
@@ -9648,6 +9661,8 @@ One skill in the stream's list: its name, what it does, the steps a `skills/run`
 | `skill` | string | — | — |
 | `does` | string | bytes | One line of at most `SkillsBriefReply::BRIEF_MOST` bytes. |
 | `when` | string (may be absent) | bytes | When it is for, for whoever picks its moment (contract 0.326): its author's own line, else what it does and then its triggers in words. |
+| `by_itself` | string (may be absent) | bytes | What it does unasked, in the words a person would use for it, whoever starts it: the thinking, the skill itself, its set time or another program (contract 0.513). |
+| `starts` | list of object, see [`SkillStart`](#type-skillstart) (may be absent) | — | The same triggers as numbers (contract 0.489), one for each way it starts: whoever picks its moment tells what is so now beside what is asked. |
 | `asked` | boolean (may be absent) | — | A person can request it through its own function. |
 | `page` | boolean (may be absent) | — | An agent does it by its page (contract 0.200): it is started as work (`tasks/request {skill}`), never on `skills/run`. |
 | `did_ms` | integer (may be absent) | ms | When it last ran, by the wall clock in milliseconds, whoever asked for it (contract 0.326). |
@@ -9886,7 +9901,7 @@ One piece of work a person or the lamp's own thinking started.
 | `note` | string (may be absent) | — | The work's own last word: what it asks while it waits for the person, what came of it once it is done or failed. |
 | `why` | string (may be absent) | — | Why it failed before its agent had it, as the tasks part names it (`folder_missing`, `busy`): then there is no `note`. |
 | `untold` | integer (may be absent) | — | The number of that word (or `Self::NEVER_BEGAN`) while whoever asked for the work aloud has not been told it: whoever tells it gives the number back (`tasks/work_told`). |
-| `asks` | integer (may be absent) | — | The number of the question its agent waits with (`ask_person`, contract 0.312), told or not: an answer names it. |
+| `asks` | integer (may be absent) | — | The number of the question its agent waits with (`ask_person`, contract 0.312), told or not. |
 | `tell` | boolean (may be absent) | — | They asked to be told as it ends (`TasksRequest::tell`): its news is then an answer to them, which waits for less than news nobody asked for. |
 | `then` | one of `summary`, `verbatim`, `silent` (may be absent) | — | How to relay a complete result, when specified by this job (0.424). |
 | `for_person` | string (may be absent) | — | Memory's id of the intended listener for a skill the lamp chose itself. |
@@ -10379,6 +10394,21 @@ A temporary pause of a skill's own initiative.
 | `until_us` | integer | µs | End on the lamp's monotonic clock, in microseconds. |
 | `reason` | one of `snoozed`, `done`, `unnoticed` | — | — |
 
+<a id="type-skillstart"></a>
+
+### `SkillStart`
+
+One way a skill starts, as far as its file says it in numbers (contract 0.489).
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `needs` | list of object, see [`SkillNeed`](#type-skillneed) | — | All of these at once, what sets it off first. |
+| `in_words` | boolean (may be absent) | — | It asks for something more that no number says, a pat or the lamp's name: that stands in `when` alone. |
+| `once` | boolean (may be absent) | — | It starts as the first of `needs` comes to be so, with the others so already, and not again while that goes on. |
+| `wait_s` | integer (may be absent) | s | With `once`, for how long it may still start when something else it asks for held it back. |
+| `between_s` | integer (may be absent) | s | At most once in this many seconds. |
+| `once_a_day` | boolean (may be absent) | — | — |
+
 <a id="type-skilltakes"></a>
 
 ### `SkillTakes`
@@ -10459,3 +10489,11 @@ One second of a face's lips against the sound the lamp heard in it (Light-ASD, `
 |---|---|---|---|
 | `fit` | number | — | The mean score of the second's frames: higher when the lips fit the sound, under 0 when they don't. |
 | `end_us` | integer | µs | When the second ended, on the lamp's monotonic clock: it began a second before. |
+
+<a id="type-skillneed"></a>
+
+### `SkillNeed`
+
+One thing a `SkillStart` asks for.
+
+An object tagged by `kind`: `here` with `for_s`, `away_s`; `gone` with `for_s`; `out_of_view` with `for_s`; `stood_up` with `sat_s`; `music` with `for_s`; `co2` with `over`, `for_s`; `dust` with `over`, `for_s`; `clock` with `from`, `to`.

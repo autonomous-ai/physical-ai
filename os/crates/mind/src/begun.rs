@@ -584,6 +584,8 @@ impl Mind {
             self.skills_listed()
         );
         let left = self.take_left(line, world.as_ref(), answer);
+        // With other words by now it is asked anew, at once: beside what else is asked here, and not after it.
+        begun.rest = self.rest_asked(begun.rest.take(), line);
         let care = self.care_for(line);
         // How the answer before ended is compared by itself ([`Line::cut`]): what was heard of it is no news besides.
         if let Some(cut) = &line.cut {
@@ -968,7 +970,7 @@ impl Mind {
                 };
                 let whose = crate::owed::answerer(&work, by, world, private)?;
                 // The last word of work that ended has a number of its own.
-                let since_us = work.waits_with().unwrap_or(work.line_us);
+                let since_us = work.waits_with().unwrap_or(0).max(work.line_us);
                 Some(Asked::of_work(work.id, word, whose).from_us(since_us))
             })
         });
@@ -984,10 +986,11 @@ impl Mind {
             let mut last = None;
             let mut read_back = None;
             if let For::Work { id, word } = asked.of {
-                let (question, say, ended) = crate::owed::question(mind.actors.as_ref(), id, word)?;
-                last = ended.then(|| crate::asked_first::to_ask(&question));
+                let (question, say, kind) = crate::owed::question(mind.actors.as_ref(), id, word)?;
+                last = (kind == crate::owed::AgentWord::Unmarked)
+                    .then(|| crate::asked_first::to_ask(&question));
                 asked.whether = format!("\"{}\"", question.replace('"', "'"));
-                if !ended || !say.is_empty() {
+                if kind == crate::owed::AgentWord::Direct || !say.is_empty() {
                     read_back = Some(mind.readbacks.lock().ok()?.heard(&asked, &own, now_us, say));
                 }
                 asked.will = Some(question);
@@ -1269,7 +1272,7 @@ impl Mind {
                 system.push_str(crate::set_up::TOLD);
             }
             tools.extend(crate::see::tool());
-            tools.extend(acts::turn_skills(&read.turnable));
+            tools.extend(acts::turn_skills(&read.turnable, &read.by_itself));
             tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
             // A call with nothing in it that can be read is offered nothing, below.
             if !(line.all_words().trim().is_empty() && left.open.is_empty()) {
