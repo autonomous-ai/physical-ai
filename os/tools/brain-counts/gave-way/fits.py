@@ -47,11 +47,11 @@ def shown(words, number):
     return f"Said:\n{lately}\nThe lamp is about to say: \"{words}\""
 
 
-def asked(words):
+def asked(words, question=None):
     """As the mind asks a small question, of the talk's own model."""
     base = os.environ["LAMP_SENSOR_RELAY_BASE"].rstrip("/").removesuffix("/chat/completions")
     body = {"model": os.environ["TALK"], "stream": False, "temperature": 0.3, "reasoning_effort": "none", "max_tokens": 100,
-            "messages": [{"role": "system", "content": QUESTION.read_text(encoding="utf-8").rstrip()}, {"role": "user", "content": words}]}
+            "messages": [{"role": "system", "content": question or QUESTION.read_text(encoding="utf-8").rstrip()}, {"role": "user", "content": words}]}
     headers = {"Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"], "Content-Type": "application/json", "User-Agent": "lamp-count"}
     request = urllib.request.Request(base + "/chat/completions", json.dumps(body).encode(), headers)
     with urllib.request.urlopen(request, timeout=60) as answer:
