@@ -44,6 +44,24 @@ class Words(unittest.TestCase):
         self.assertIn("| right, and wrong in the end | the last by parakeet, at its end | 1 |", told.getvalue())
         self.assertIn("right at a pause and longer at the end: 1, too long at the pause already: 0, never told before the end: 0", told.getvalue())
 
+    def test_a_real_word_behind_the_pause_is_seen(self):
+        said = lambda n, words: {"from": n, "to": n + 2_000, "words": words, "voice": "Moira"}
+        turn = lambda at, line_, state: {"at": at, "t": "hearing/turn", "b": {"line": line_, "state": state}}
+        cases = [{"id": "real", "said": [said(100_000, "I will bring it. Okay.")], "events": [turn(100_100, "a", "speaking"), line(102_300, "a", "I will bring it.", until_us=1), line(103_000, "a", "I will bring it. Okay.", final=True)]},
+                 {"id": "noise", "said": [said(200_000, "I saw him.")], "events": [turn(200_100, "b", "speaking"), line(202_300, "b", "I saw him.", until_us=1), line(203_000, "b", "I saw him. Yeah.", final=True)]},
+                 {"id": "went on", "said": [said(300_000, "I saw him there.")], "events": [turn(300_100, "c", "speaking"), line(301_300, "c", "I saw him.", until_us=1), turn(301_500, "c", "resumed"), line(303_000, "c", "I saw him there.", final=True)]},
+                 {"id": "no turns", "said": [said(400_000, "I saw him.")], "events": [line(402_300, "d", "I saw him.", until_us=1), line(403_000, "d", "I saw him.", final=True)]}]
+        with tempfile.TemporaryDirectory() as folder:
+            with open(folder + "/cases.jsonl", "w") as out:
+                out.write("\n".join(map(json.dumps, cases)))
+            told = io.StringIO()
+            with redirect_stdout(told):
+                w.main([folder])
+        text = told.getvalue()
+        self.assertIn("after the pause: 2, and 1 whose turns aren't in the record\nchanged by what came behind: 2", text)
+        self.assertRegex(text, r"real \| really said, and only behind it: ok \| words nobody said in the end: 0")
+        self.assertRegex(text, r"noise \| nothing that was said \| words nobody said in the end: 1")
+
     def test_what_was_too_many(self):
         self.assertEqual(list(w.extra("Hey Lamp, what time what time is it?", "Hey Lamp, what time is it?")), ["in front, played words again, 2"])
         self.assertEqual(list(w.extra("Hey Lamp, what time is it? Yes.", "Hey Lamp, what time is it?")), ["behind, other words, 1"])

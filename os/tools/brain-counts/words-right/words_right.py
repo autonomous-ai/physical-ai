@@ -139,6 +139,22 @@ def kind(said, words, quiet_ms, over_voice, case):
     return "without its name"
 
 
+def behind(events, told, mine):
+    """What stood at the last pause of its only line and what at the end, if nobody spoke between the two (`hearing/turn`) and the quick reader
+    had both. "unseen" where the turns aren't in the record."""
+    has = [e for e in told if e["b"].get("words")]
+    pauses = [e for e in has if e["b"].get("until_us") and not e["b"].get("final")]
+    ends = [e for e in has if e["b"].get("final")]
+    if len(mine) != 1 or not pauses or not ends or any((e["b"].get("sound") or {}).get("heard_by") != "parakeet" for e in (pauses[-1], ends[-1])):
+        return None
+    turns = [e for e in events if e["t"] == "hearing/turn" and e["b"].get("line") == mine[0]]
+    if not turns:
+        return "unseen"
+    if any(pauses[-1]["at"] < e["at"] <= ends[-1]["at"] and e["b"].get("state") in ("speaking", "resumed", "goes_on") for e in turns):
+        return None
+    return pauses[-1]["b"]["words"], ends[-1]["b"]["words"]
+
+
 def played(list_name, file):
     last = 0
     for case in cases(file):
@@ -175,6 +191,7 @@ def played(list_name, file):
                        as_stop=any(v.get("kind") in ("stop", "pause") for v in verdicts), cut="cut" in ends, answered=bool({"cut", "whole"} & set(ends)),
                        lines=len(mine), unknown=any(e["b"].get("words_unknown") for e in told),
                        # The same line as it was told before its end, whoever had read it by then.
+                       behind=behind(events, told, mine),
                        ways=[(e["b"]["words"], by(e["b"]) or "?", e["b"].get("again") or ("at its end" if e["b"].get("final") else "at a pause" if e["b"].get("until_us") else "as it grew"))
                              for e in told if e["b"].get("words")] if len(mine) == 1 else [],
                        before=[e["b"]["words"] for e in told if e["b"].get("words") and not e["b"].get("final")] if len(mine) == 1 else [],
@@ -242,6 +259,14 @@ def main(arguments):
     print("\n| a line read whole more than once | who had the last word | lines |\n|---|---|---:|")
     for (what, who), many in sorted(turns.items()):
         print(f"| {what} | {who} | {many} |")
+    pairs = [(p, *p["behind"]) for p in plays if isinstance(p["behind"], tuple)]
+    print(f"\nthe quick reader's lines that nobody went on with after the pause: {len(pairs)}, and {sum(p['behind'] == 'unseen' for p in plays)} whose turns aren't in the record")
+    changed = [(p, a, b) for p, a, b in pairs if plain(a) != plain(b)]
+    print(f"changed by what came behind: {len(changed)}")
+    for p, a, b in changed:
+        (gone, _), (left, more) = lost(a, p["said"]), lost(b, p["said"])
+        brought = [word for word in gone.split() if word not in left.split()] if gone != "none" else []
+        print(f"| {p['list']} {p['id']} | {'really said, and only behind it: ' + ' '.join(brought) if brought else 'nothing that was said'} | words nobody said in the end: {more} |")
     calls = [p for p in plays if CALL.match(p["said"])]
     print(f"\nof {len(calls)} calls by name: judged a stop or a wait {sum(p['as_stop'] for p in calls)}, answered aloud {sum(p['answered'] for p in calls)}, that answer broken off {sum(p['cut'] for p in calls)}")
     both = [p for p in plays if p["parakeet"][0] and p["nova"][0]]
