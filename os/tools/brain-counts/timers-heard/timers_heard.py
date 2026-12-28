@@ -8,13 +8,15 @@ FILE is a recording, {at, t, b} a line, packed or not. It needs `schedule/due`, 
 name of a timer, no time of day.
 
 - **Due:** `schedule/due` says how late something is, stamped on the lamp's clock. That is the moment it was set for, whenever it was offered.
-- **Heard:** the first sample of its telling at the loudspeaker (`speaker/played`), the ring's if it rings. Where the record lacks that sample, when it began isn't known.
+- **Heard:** the first sample of its telling at the loudspeaker (`speaker/played`), the ring's if it rings, that isn't
+  silent. Where the record lacks a sample before it, or the first of its lines, when it began isn't known.
 - **Whose sound it is** stands in the record: `mind/decision` names, by the telling's id, the lines that carry its words, and the loudspeaker plays them under the same names. Nothing is guessed from
   what lay near it.
 - **The ring:** what sounds of a telling before its first word (`voice/saying` says at which sample that begins): shown only if every sample until then was played, and not all of it silent. It says that
   something sounded there, not what.
 - **Not timed**, neither in time nor late, and shown with why: no telling of its own in the record, its sound not named or its start not there, or heard before it could be.
-- **One line for two** timers is told so.
+- **One line for two** timers is told so, as far as the record names both. What is due together may be told in one reply that carries the first one's name alone: then the other has no telling of its own here.
+- **Told whole:** the voice said it was done, or the loudspeaker played every sample of each of its lines.
 - **Behind another:** another timer was being told as this one fell due. Then it is held against the end of that telling. **While it spoke** and **while they spoke** are shown apart and have no bar:
   there it waits on purpose.
 
@@ -75,6 +77,18 @@ def stretches(spans):
     return out
 
 
+def first_heard(pieces):
+    """When its first sample that isn't silent sounded: None unless each sample until then was played."""
+    have = 0
+    for start, end, at, _, level in sorted(pieces):
+        if start > have:
+            return None
+        if level > 0:
+            return at
+        have = max(have, end)
+    return None
+
+
 def before_words(pieces, first):
     """Seconds that sounded before the sample `first`: None unless each sample until then was played and some of it was louder than nothing."""
     have, loud = 0, False
@@ -87,14 +101,17 @@ def before_words(pieces, first):
 
 def tellings(found):
     """What fell due, in order: when, when it was heard, what it waited for, what sounded before its words, how often it was told, and why it isn't timed."""
-    due, played, words, speech, turns, says = {}, collections.defaultdict(set), collections.defaultdict(dict), collections.defaultdict(dict), [], {}
+    due, played, words, speech, turns, says, whole = {}, collections.defaultdict(set), collections.defaultdict(dict), collections.defaultdict(dict), [], {}, set()
     for _, topic, b in found:
         if topic == "schedule/due":
             one, stamp = b.get("oldest") or {}, (b.get("stamp") or {}).get("at_us")
             if stamp and one.get("late_by_ms") is not None:
                 due.setdefault((str(b.get("store_id"))[:8], str(one["id"]), str(one["delivery"])), stamp - one["late_by_ms"] * 1000)
-        elif topic == "speaker/played" and b.get("of") and b["to"] > b["from"]:
-            played[b["of"]].add((b["from"], b["to"], b["start_us"], b["end_us"], b.get("level") or 0))
+        elif topic == "speaker/played" and b.get("of"):
+            if b.get("ended") == "whole":
+                whole.add(b["of"])
+            if b["to"] > b["from"]:
+                played[b["of"]].add((b["from"], b["to"], b["start_us"], b["end_us"], b.get("level") or 0))
         elif topic == "voice/saying" and (b.get("words") or "").strip():
             words[b["of"]][b.get("at", 0)] = b["from"]  # Told once more with its end: the last holds.
         elif topic == "act/progress" and b.get("kind") == "speech" and b.get("at_us"):
@@ -108,21 +125,21 @@ def tellings(found):
     for name, went in speech.items():
         if DUE.match(name) and "started" in went:
             told[DUE.match(name).groups()].append((went["started"], name))
-            lines[name] = [line for line in dict.fromkeys([name, *says.get(name, [])]) if line in played]
+            lines[name] = [line for line in says.get(name) or [name] if line in played]
     whose = collections.defaultdict(set)
     for name, its in lines.items():
         for line in its:
             whose[line].add(DUE.match(name).groups())
-    spans = lambda those: stretches([(piece[2], piece[3]) for line in those for piece in played[line]])
+    # A line is one, with the pause between its ring and its words in it.
+    spans = lambda those: stretches([(min(piece[2] for piece in played[line]), max(piece[3] for piece in played[line])) for line in those])
     timers = {name: spans(its) for name, its in lines.items()}
     others = spans(line for line in played if line not in whose)
     out = []
     for key, at in sorted(due.items(), key=lambda one: one[1]):
         its = [name for _, name in sorted(told.get(key, []))]
         mine = lines[its[0]] if its else []
-        first = min(mine, key=lambda line: min(piece[2] for piece in played[line]), default=None)
-        starts = [piece[2] for piece in played[first] if piece[0] == 0] if first else []
-        heard = min(starts, default=None)
+        first = (says.get(its[0]) or its)[0] if its else None
+        heard = first_heard(played[first]) if first in played else None
         over = lambda spans: max((end for start, end in spans if start <= at < end), default=None)
         behind = over([span for name, its_spans in timers.items() if name not in its and not set(lines[name]) & set(mine) for span in its_spans])
         spoke, state = over(others), next((how for since, how in reversed(turns) if since <= at), None)
@@ -130,9 +147,9 @@ def tellings(found):
         why = ("no telling of its own" if not its else "its sound isn't named here" if not mine else "its start isn't in the record" if heard is None
                else "heard before it could be" if heard < waited - KNOWN_US else None)
         out.append({"due": at, "heard": heard, "from": waited, "why": why, "shared": any(len(whose[line]) > 1 for line in mine),
-                    "ring": before_words(played[first], min(words[first].values())) if first and words.get(first) else None,
-                    "kind": BEHIND if behind else ITS_OWN if spoke else THEIRS if state in ("speaking", "paused") else ALONE,
-                    "told": sum("done" in speech[name] for name in its), "ends": [how for name in its for how in speech[name] if how != "started"]})
+                    "ring": before_words(played[first], min(words[first].values())) if first in played and words.get(first) else None,
+                    "kind": BEHIND if behind else ITS_OWN if spoke else THEIRS if state in ("speaking", "pausing", "resumed") else ALONE,
+                    "told": sum("done" in speech[name] or bool(says.get(name)) and set(says[name]) <= whole for name in its), "ends": [how for name in its for how in speech[name] if how != "started"]})
     return out
 
 
@@ -170,7 +187,7 @@ def tell(found):
 
 
 def test():
-    def made(dues, others=(), clock_us=0, ring=0.8, twice=False, told_after=0, lacks=(0, 0), level=0.5, split=None, one_line=False):
+    def made(dues, others=(), clock_us=0, ring=0.8, twice=False, told_after=0, lacks=(0, 0), level=0.5, split=None, one_line=False, pause=0, silent=0, ends="done"):
         """dues: [(due s, heard s)]. Each is told for the ring and one second of words, in pieces of 20 ms. `lacks`: seconds of its sound that the record lost. `split`: from there on in another line."""
         found = []
         add = lambda s, topic, body: found.append((round(s * 1000), topic, body))
@@ -185,11 +202,15 @@ def test():
                 add(begins + 0.01, "voice/saying", {"of": line, "at": 0, "words": "tea", "from": round(ring * RATE), "to": round((ring + 1) * RATE)})
                 for piece in range(round((ring + 1) * 50)):
                     at, of, start = piece / 50, line, 0
+                    waits = pause if at >= ring else 0
                     if split and at >= split - 0.001:
                         of, start = line + "b", split
                     if not lacks[0] <= at < lacks[1]:
-                        add(begins + at + 0.02, "speaker/played", {"of": of, "from": round((at - start) * RATE), "to": round((at - start + 0.02) * RATE), "start_us": us(begins + at) + clock_us, "end_us": us(begins + at + 0.02) + clock_us, "level": 0.5 if at >= ring else level})
-                add(begins + ring + 1, "act/progress", {"id": name, "kind": "speech", "status": "done", "at_us": us(begins + ring + 1)})
+                        add(begins + waits + at + 0.02, "speaker/played", {"of": of, "from": round((at - start) * RATE), "to": round((at - start + 0.02) * RATE), "start_us": us(begins + waits + at) + clock_us, "end_us": us(begins + waits + at + 0.02) + clock_us, "level": 0 if at < silent else 0.5 if at >= ring else level})
+                if ends == "whole":
+                    for of in [line] + [line + "b"] * bool(split):
+                        add(begins + pause + ring + 1.01, "speaker/played", {"of": of, "from": 9, "to": 9, "start_us": us(begins), "end_us": us(begins), "level": 0, "ended": "whole"})
+                add(begins + pause + ring + 1, "act/progress", {"id": name, "kind": "speech", "status": "done" if ends == "done" else "lost", "at_us": us(begins + ring + 1)})
         for begins, ends in others:
             add(ends, "speaker/played", {"of": f"s-{begins}", "from": 0, "to": 9, "start_us": us(begins), "end_us": us(ends), "level": 0.5})
         return sorted(found, key=lambda row: row[0])
@@ -207,12 +228,27 @@ def test():
         assert out[ALONE] == (2, 2) and out[BEHIND] == (2, 1), out
     # It falls due in the short gap between the first one's two lines.
     assert tell(made([(10, 10.2), (11.2, 12.4)], split=0.9, lacks=(0.9, 1.1)))[BEHIND] == (1, 1)
+    # It falls due in the pause between the first one's ring and its words, 0.6 s, and waits for the end of those: 12.6.
+    assert tell(made([(10, 10.2), (11.2, 13)], pause=0.6))[BEHIND] == (1, 1)
     # An answer that sounds, or somebody who speaks, as it falls due.
     assert tell(made([(10, 12.1)], others=[(9, 12)]))[ITS_OWN] == (1, None)
-    assert tell(sorted(made([(10, 13)]) + [(9000, "hearing/turn", {"state": "speaking", "since_us": 9_000_000})], key=lambda row: row[0]))[THEIRS] == (1, None)
+    for state, kind in (("speaking", THEIRS), ("pausing", THEIRS), ("resumed", THEIRS), ("ended", ALONE), ("goes_on", ALONE)):
+        assert tell(sorted(made([(10, 13)]) + [(9000, "hearing/turn", {"state": state, "since_us": 9_000_000})], key=lambda row: row[0]))[kind][0] == 1, state
     # A sound before the words counts if it was played, whole, and louder than nothing.
     has(tell(made(ten, ring=0)), rings=0)
-    has(tell(made(ten, level=0)), rings=0)
+    # A silent ring: it's heard with its words, 0.9 s late.
+    out = tell(made(ten, level=0))
+    has(out, rings=0)
+    assert out[ALONE] == (10, 0), out
+    # Its first 0.6 s are silent: heard after 0.7 s.
+    assert tell(made(ten, silent=0.6))[ALONE] == (10, 0)
+    # All of it silent: nobody can say that it was heard.
+    has(tell(made(ten, silent=9)), rings=0, why=["its start isn't in the record"] * 10)
+    # The first of its two lines is missing.
+    has(tell(made(ten, split=1, lacks=(0, 1))), why=["its start isn't in the record"] * 10)
+    # No end told by the voice: the loudspeaker played all of it, or nobody knows.
+    has(tell(made(ten, ends="whole", split=0.9)), once=10)
+    has(tell(made(ten, ends="lost")), once=0)
     out = tell(made(ten, lacks=(0.3, 0.5)))
     has(out, rings=0)
     assert out[ALONE] == (10, 10), out
