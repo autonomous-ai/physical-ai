@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Why the eyes said nothing of whom a sitting began anew for: the day's sittings, joined to what `pai-eyes` wrote as each near face went.
+
+    python3 -B -I why_silent.py --journal JOURNAL [--journal ...] [--day YYYY-MM-DD] [--from HH:MM] [--to HH:MM] FILE...
+    python3 -B -I why_silent.py --test
+
+JOURNAL: `journalctl -u pai-eyes -o short-unix`. FILE as in `whose_sitting.py`, with humans/faces/tracked, room/presence and world/state. The build has to have
+`a6974186b4` in it ("... is gone: near for ... ms, prints ..."). The sittings are those by the lamp's own world of that day, with only somebody within reach
+taking one (`ByReach` in `by_this_world.py`).
+
+A passing id is given anew when the eyes begin again, so an id is joined to the first line of its name after it was last seen, within `GONE` of it. "Held
+against" counts passing ids and not people, and "prints" counts poor ones too (Look-up).
+
+What each cause would ask for, written before any run:
+- no print of the one who is there: the eyes print too seldom or too late (`Ids::unprinted`)
+- nobody to hold it against: the one before went without a print, so that is the one to print sooner
+- 0.363 and more, and never told: known on the last look, so it has to be told of one who has just gone
+- 0.30 to 0.36: the bar, or the prints are poor; to be looked at with pictures, never by moving the number to fit one day
+- under 0.30: by their prints somebody else, and beginning anew is right
+**Bar: one cause with 6 of 10 of them is mended first. Has none that many, the row isn't to be had by the eyes alone.** Only counts are printed.
+"""
+import argparse, datetime, importlib.util, json, pathlib, re  # noqa: E401
+
+HERE = pathlib.Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("by_this_world", HERE / "by_this_world.py")
+btw = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(btw)
+ws = btw.ws
+
+LINE = re.compile(r"^(\d+)\.(\d{3})\d* .*?(f\d+) is gone: near for (\d+) ms, prints (\d+), held against (\d+), (?:most alike (-?[\d.]+)|nobody to be like), told (.+?)\s*$")
+GONE = 60_000           # ms: the eyes write the line once they let go of the id, seconds after it was last seen
+SAME, HOLD = 0.363, 0.30        # `who::SAME_PERSON`, `who::HOLD_LIKENESS`
+WHY = ("no print of the one who is there", "a print, and nobody to hold it against", f"{SAME} and more, and never told", f"{HOLD:.2f} to {SAME}", f"under {HOLD:.2f}: by the prints somebody else",
+       "told after all, of another than the one before", "no line: never near, or the eyes began again")
+
+
+def journal(names):
+    """Of each passing id its lines: when it was written, and what stands in it."""
+    found = {}
+    for name in names:
+        with open(name, errors="replace") as texts:
+            for text in texts:
+                if one := LINE.match(text):
+                    at, ms, face, near, prints, against, alike, told = one.groups()
+                    found.setdefault(face, []).append({"at": int(at) * 1000 + int(ms), "near": int(near), "prints": int(prints), "against": int(against),
+                                                       "alike": float(alike) if alike else None, "told": told})
+    for lines in found.values():
+        lines.sort(key=lambda one: one["at"])
+    return found
+
+
+def cause(line):
+    if line is None:
+        return WHY[6]
+    if line["told"] != "nothing":
+        return WHY[5]
+    if not line["prints"]:
+        return WHY[0]
+    if line["alike"] is None:
+        return WHY[1]
+    return WHY[2] if line["alike"] >= SAME else WHY[3] if line["alike"] >= HOLD else WHY[4]
+
+
+def silent(rows, wrote):
+    """The sittings begun anew of whom the eyes never said whether it is the same person: the cause of each, and how the two faces were seen."""
+    way = btw.why(rows, btw.ByReach())[0]
+    top, unlike = btw.one_person(rows)
+    seen = {}
+    for at, topic, body in rows:
+        if topic == ws.FACES:
+            for face in body.get("faces") or []:
+                seen.setdefault(face["id"], []).append(at)
+
+    def line(name, at):
+        """What was written as this face went, after it was seen at `at`: ids are given anew, so not a later one's."""
+        last = at
+        for look in seen.get(name, []):
+            if look > last:
+                if look - last > GONE:
+                    break
+                last = look
+        return next((one for one in wrote.get(name, []) if last <= one["at"] <= last + GONE), None)
+    found = []
+    for one in way.anew:
+        was, here = {top(name) for name in one["was_ids"]}, {top(name) for name in one["ids"]}
+        if was & here or here and all(any((a, b) in unlike for b in was) for a in here):
+            continue
+        # Of several within reach the one of whom most is known: they are the likeliest to have been told.
+        theirs = [had for name in one["ids"] if (had := line(name, one["at"]))]
+        now = max(theirs, key=lambda had: (had["told"] != "nothing", had["alike"] if had["alike"] is not None else -2, had["prints"]), default=None)
+        before = [had for name in one["was_ids"] if (had := next((had for had in wrote.get(name, []) if one["gone"] and abs(had["at"] - one["gone"]) <= GONE), None))]
+        found.append((cause(now), now, max((had["prints"] for had in before), default=None)))
+    return len(way.anew), found
+
+
+def show(anew, found):
+    print(f"**{anew} sittings began anew for another number; of {len(found)} the eyes never said whether it was the same person**\n")
+    print("| why | times | near for, in the middle | prints, in the middle | the one before had no print | not known of the one before |\n|---|---:|---:|---:|---:|---:|")
+    for why in WHY:
+        its = [(now, before) for said, now, before in found if said == why]
+        if not its:
+            continue
+        lines = [now for now, _ in its if now]
+        middle = lambda what: sorted(one[what] for one in lines)[len(lines) // 2] if lines else None  # noqa: E731
+        near = "–" if middle("near") is None else f"{middle('near') / 1000:.1f} s"
+        print(f"| {why} | {len(its)} | {near} | {'–' if middle('prints') is None else middle('prints')} | {sum(before == 0 for _, before in its)} | {sum(before is None for _, before in its)} |")
+    most = max(WHY, key=lambda why: sum(said == why for said, *_ in found))
+    n = sum(said == most for said, *_ in found)
+    if found:
+        print(f"\n- the largest: \"{most}\", {n} of {len(found)} · bar 6 in 10: {'held' if n * 10 >= len(found) * 6 else '**missed**'}")
+
+
+def rows_of(names, ends):
+    rows = []
+    for name in names:
+        for at, _, topic, body in btw.lines(name):
+            if ends[0] is not None and at < ends[0] or ends[1] is not None and at > ends[1]:
+                continue
+            if topic == ws.WORLD:
+                rows.append((at, topic, btw.whose(json.loads(body))))
+            elif topic in (ws.FACES, ws.PRESENCE):
+                rows.append((at, topic, json.loads(body)))
+    return rows
+
+
+def test():
+    import tempfile
+    head = "{}.250000 lamp pai-eyes[7]: pai-eyes: "
+    with tempfile.NamedTemporaryFile("w", suffix=".log") as log:
+        log.write(head.format(1010) + "f2 is gone: near for 8200 ms, prints 3, held against 5, most alike 0.33, told nothing\n")
+        log.write(head.format(1011) + "f3 is gone: near for 0 ms, prints 0, held against 0, nobody to be like, told nothing\n")
+        log.write(head.format(1012) + "f4 is gone: near for 10 ms, prints 1, held against 2, most alike -0.02, told somebody else\n" + "1013.1 lamp pai-eyes[7]: something else\n")
+        log.flush()
+        wrote = journal([log.name])
+    assert wrote["f2"] == [{"at": 1_010_250, "near": 8200, "prints": 3, "against": 5, "alike": 0.33, "told": "nothing"}]
+    assert wrote["f3"][0]["alike"] is None and wrote["f4"][0]["alike"] == -0.02 and wrote["f4"][0]["told"] == "somebody else" and len(wrote) == 3
+
+    def line(**more):
+        return {"at": 1_012_000, "near": 5000, "prints": 2, "against": 3, "alike": 0.1, "told": "nothing", **more}
+    assert [cause(one) for one in (line(prints=0, alike=None), line(alike=None), line(alike=0.5), line(alike=0.363), line(alike=0.3), line(), line(told="here before"), None)] == \
+        [WHY[0], WHY[1], WHY[2], WHY[2], WHY[3], WHY[4], WHY[5], WHY[6]]
+
+    def play(wrote, looks, **eyes):
+        rows = []
+        for n, (ids, names) in enumerate(looks):
+            at, whose = 1_000_000 + n * 1000, btw.Whose(names)
+            whose.near = frozenset(names)
+            faces = [{"id": name, "xmin": 0.4, "xmax": 0.5, "ymin": 0.3, "ymax": 0.5} for name in ids]
+            rows += [(at, ws.PRESENCE, {"someone": bool(ids), "nobody_s": 0 if ids else 3}), (at + 1, ws.WORLD, whose), (at + 2, ws.FACES, {"faces": faces, **(eyes if ids else {})})]
+        return silent(rows, wrote)
+    looks = [(["f1"], {"f1": "a"})] * 2 + [([], {})] * 3 + [(["f2"], {"f2": "b"})] * 3
+    first = {"f1": [line(at=1_004_000, prints=0)]}
+    anew, found = play({**first, "f2": [line()]}, looks)
+    assert anew == 1 and [(why, before) for why, _, before in found] == [(WHY[4], 0)], found
+    # The same name from an hour later, and from before it came, is another's.
+    assert [why for why, *_ in play({"f2": [line(at=900_000), line(at=5_000_000)]}, looks)[1]] == [WHY[6]]
+    assert play({}, looks, again={"f2": "f1"}) == (1, []) and play({}, looks, unlike={"f2": ["f1"]}) == (1, []), "the eyes had said it"
+    show(anew, found)
+    print("\ntest: green")
+
+
+def main():
+    ask = argparse.ArgumentParser()
+    ask.add_argument("--journal", action="append", default=[])
+    ask.add_argument("--test", action="store_true")
+    ask.add_argument("--day")
+    ask.add_argument("--from", dest="since")
+    ask.add_argument("--to")
+    ask.add_argument("files", nargs="*")
+    args = ask.parse_args()
+    if args.test:
+        return test()
+    day = args.day or datetime.datetime.now(ws.ZONE).date().isoformat()
+    ends = [datetime.datetime.fromisoformat(f"{day}T{at}:00").replace(tzinfo=ws.ZONE).timestamp() * 1000 if at else None for at in (args.since, args.to)]
+    wrote = journal(args.journal)
+    lines = [one for its in wrote.values() for one in its if all((ends[0] is None or one["at"] >= ends[0], ends[1] is None or one["at"] <= ends[1]))]
+    print(f"{len(lines)} faces gone in the journal: {sum(not one['prints'] for one in lines)} without a print, {sum(one['told'] != 'nothing' for one in lines)} of whom something was told\n")
+    if not lines:
+        raise SystemExit("no line of a face that is gone: the wrong journal, or a build without them")
+    rows = rows_of(sorted(args.files, key=lambda name: next(btw.lines(name), (0,))[0]), ends)
+    show(*silent(rows, wrote))
+
+
+if __name__ == "__main__":
+    main()
