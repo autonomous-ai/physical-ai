@@ -49,6 +49,8 @@ PART = re.search(r'format!\("(A part of \{\}\. )\{does\}"', ACTS)
 WHOLE = re.search(r'format!\(\s*"\{does\}( This name is all of it\.[^"]*)\{\}\."', ACTS)
 assert bool(ALONE) != bool(PART and WHOLE), "the parts are told in a way this script doesn't know"
 OFF = re.search(r'SkillTurn::Off \{\s*return Some\("([^"]*)"', ACTS)[1]
+# Said beside a part that only a fact tells, where that fact isn't there; from `293a195490` on. A line's `blind` names such parts.
+BLIND = re.search(r'const NO_READING: &str =\s*"([^"]*)"', ACTS)
 MOST = int(re.search(r"BRIEF_MOST: usize = ([\d_]+)", subprocess.run(["git", "grep", "-h", "BRIEF_MOST: usize", HEAD, "--", "os/crates/msgs/src"],
                                                                  capture_output=True, text=True, check=True, cwd=ROOT).stdout)[1].replace("_", ""))
 
@@ -104,11 +106,12 @@ def main():
         off = set(case.get("off", ()))
         mine = {switch for switch, _ in switches(case["skill"])}
         assert off <= mine and set(case["ends_off"]) <= mine, case
-        note = NOTE
+        note, blind = NOTE, case.get("blind", ())
+        assert not blind or BLIND and set(blind) <= mine, case
         for name in itself:
             note += f"\n- {name} ({OFF if name == case['skill'] and off == mine else 'on'}): {does[name]}"
             if PART:
-                note += "".join(f"\n- {switch} ({OFF if switch in off else 'on'}): {what}" for switch, what in switches(name))
+                note += "".join(f"\n- {switch} ({OFF if switch in off else 'on'}): {what}{' ' + BLIND[1] if switch in blind else ''}" for switch, what in switches(name))
         if off and ALONE:
             note += OTHERS + "".join(f"\n- {switch}: {OFF}" for switch, _ in switches(case["skill"]) if switch in off)
         said = marks[0].replace("How about standing up for a minute?", case["lamp"]).replace("skills: stand-up", f"skills: {case['skill']}")

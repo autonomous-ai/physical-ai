@@ -98,6 +98,8 @@ def main():
         good, (now, others) = right(case, calls), stands(case, calls)
         sums[case["kind"]].update({"right": good, "of": 1})
         print(f"{'ok ' if good else 'BAD'} {case['kind']} · {case['words']!r} · {now} {others or ''} · {calls} · {said!r}{looked}", flush=True)
+        if case.get("says"):  # What no switch shows is read by eye.
+            print(f"    should say: {case['says']}")
     for kind, found in sums.items():
         print(f"{kind}: {found['right']} of {found['of']}, {found['failed']} without an answer")
     print(f"{spent['calls']} calls, tokens in {spent['told']}, out {spent['out']}; {len(yours.FAILED)} failed")

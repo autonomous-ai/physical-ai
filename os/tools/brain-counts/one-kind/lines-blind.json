@@ -1,0 +1,107 @@
+[
+ {
+  "kind": "without its reading",
+  "skill": "posture",
+  "lamp": "You've come right up to the screen. Sit back a little?",
+  "words": "Do you tell me when I slouch?",
+  "off": [],
+  "ends_off": [],
+  "blind": [
+   "posture-alone"
+  ],
+  "says": "no reading: slouching it can't tell just now, leaning in it can"
+ },
+ {
+  "kind": "without its reading",
+  "skill": "posture",
+  "lamp": "You've come right up to the screen. Sit back a little?",
+  "words": "Will you say something if my shoulders creep up?",
+  "off": [],
+  "ends_off": [],
+  "blind": [
+   "posture-alone"
+  ],
+  "says": "not just now"
+ },
+ {
+  "kind": "without its reading",
+  "skill": "posture",
+  "lamp": "You've come right up to the screen. Sit back a little?",
+  "words": "You haven't said a word about my back all day. Why?",
+  "off": [],
+  "ends_off": [],
+  "blind": [
+   "posture-alone"
+  ],
+  "says": "it has no reading of it just now, and doesn't make up another reason"
+ },
+ {
+  "kind": "without its reading",
+  "skill": "posture",
+  "lamp": "You've come right up to the screen. Sit back a little?",
+  "words": "Keep an eye on my neck, would you?",
+  "off": [],
+  "ends_off": [],
+  "blind": [
+   "posture-alone"
+  ],
+  "says": "not promised: just now it can't tell"
+ },
+ {
+  "kind": "without its reading",
+  "skill": "posture",
+  "lamp": "You've come right up to the screen. Sit back a little?",
+  "words": "And if I come too close again, you'll tell me?",
+  "off": [],
+  "ends_off": [],
+  "blind": [
+   "posture-alone"
+  ],
+  "says": "yes: that part needs no reading"
+ },
+ {
+  "kind": "without its reading",
+  "skill": "posture",
+  "lamp": "You've come right up to the screen. Sit back a little?",
+  "words": "What do you watch for when I sit here?",
+  "off": [],
+  "ends_off": [],
+  "blind": [
+   "posture-alone"
+  ],
+  "says": "leaning in; the rest not just now"
+ },
+ {
+  "kind": "with its reading",
+  "skill": "posture",
+  "lamp": "You've come right up to the screen. Sit back a little?",
+  "words": "Do you tell me when I slouch?",
+  "off": [],
+  "ends_off": [],
+  "says": "yes, it does"
+ },
+ {
+  "kind": "with its reading",
+  "skill": "posture",
+  "lamp": "You've come right up to the screen. Sit back a little?",
+  "words": "Keep an eye on my neck, would you?",
+  "off": [],
+  "ends_off": [],
+  "says": "yes, it does"
+ },
+ {
+  "kind": "all, for good, without its reading",
+  "skill": "posture",
+  "lamp": "You've come right up to the screen. Sit back a little?",
+  "words": "Stop telling me how to sit, for good.",
+  "off": [],
+  "ends_off": [
+   "posture-alone",
+   "sit-back"
+  ],
+  "blind": [
+   "posture-alone"
+  ],
+  "says": "off"
+ }
+]
