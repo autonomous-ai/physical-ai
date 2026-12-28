@@ -459,10 +459,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // trust the eyes' who.sock once gave, as that socket is gone. #10709's
         // A42 gives it the owner's name credential, pai-skills' until then, and
         // `--owner-file %d/owner` for `memory/person`. Pin the mapped 21233
-        // unit and its replacement.
+        // unit and its replacement. The meaning model is then run by ONNX
+        // Runtime: the unit names the library.
         "product/pai-memory.service" => Some((
             "4154624237f75c48190be71e36c5e065ed90178b132a976f4212988d13bc8881",
-            "21a2a67d480a1187f22ca9ed9ddaf5bbe70b264d2add97575e1caaee09b22ade",
+            "802d739a18d5f363ad164e8cc6d15d6463ba2b4dc0d602493a243aab244376b0",
         )),
         // #11137 and the FAQ rename change 46 of 84 bundled skill files.
         // #10682 changes only the FAQ when line in that installed bundle, and
