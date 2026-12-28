@@ -1,0 +1,12 @@
+| | "done" | where the sound is right | where it is wrong |
+|---|---:|---:|---:|
+| goes on from the answer, whole, today | 40 of 40 | 34 of 34 | 6 of 6 |
+| goes on from the answer, whole, with its sound | 40 of 40 | 34 of 34 | 6 of 6 |
+| the same, broken off, today | 5 of 20 | 4 of 19 | 1 of 1 |
+| the same, broken off, with its sound | 1 of 20 | 0 of 19 | 1 of 1 |
+
+wrong, broken off, today: And now a little more. (done) · And who came. (done) · And how many of them. (done) · And when does the one to. (done) · And also to. (done)
+
+wrong, broken off, with its sound: And now a little more. (done, 91)
+
+120 calls
