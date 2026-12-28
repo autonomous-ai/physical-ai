@@ -161,7 +161,7 @@ pub(crate) struct Room {
     before: Vec<(u64, Who)>,
     words: String,
     saying: Option<String>,
-    waits: Option<String>,
+    waits: bool,
     overlap: Option<String>,
     noise: Option<u8>,
     oldest: Option<u64>,
@@ -256,7 +256,7 @@ impl Heard {
             who: self.who.clone(),
             words: self.words.clone(),
             saying: self.saying.clone(),
-            waits: self.waits.as_ref().map(|waits| waits.asked.clone()),
+            waits: self.waits.is_some(),
             overlap: self.overlap(),
             noise: noise_likelier(self.person_sure),
             turned: self.turned,
@@ -372,7 +372,8 @@ pub(crate) fn waits(
     world: &WorldView,
     so_far: Option<&str>,
 ) -> Option<Waits> {
-    let is_question = |words: &str| words.trim_end().ends_with('?');
+    // As `aloud::same_words` has them: each language writes its own.
+    let is_question = |words: &str| words.trim_end().ends_with(['?', '？', '؟']);
     if let Some(own) = so_far {
         return is_question(own).then(|| Waits {
             asked: own.to_owned(),
@@ -1328,6 +1329,11 @@ mod tests {
         let open = |ago_s, since| Some((ago_s, since));
         for (entries, so_far, open) in [
             (serde_json::json!([question]), None, open(Some(12), 0)),
+            (
+                serde_json::json!([asked("\u{597d}\u{5417}\u{ff1f}", false)]),
+                None,
+                open(Some(12), 0),
+            ),
             (
                 serde_json::json!([question, others, itself]),
                 None,
