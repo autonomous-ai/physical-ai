@@ -598,6 +598,7 @@ class OnTheLamp(unittest.TestCase):
         result = self.run_script("back", take=("pai-body",), home=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("activating", result.stderr)
+        self.assertEqual(result.stderr.count("The arm is still starting, stay clear."), 1)
         self.assertIn("Keep clear", result.stderr)
         self.assertTrue(os.path.isfile(self.at("mark/found")))
         self.assertFalse(os.path.islink(self.at("run/pai-body.service")))
