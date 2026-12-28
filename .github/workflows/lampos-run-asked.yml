@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: 68e06723fbbb479587e861f77950e51ddde4503c
+          ref: fcce38b20911514eb494ed3e6de25b202f64e1f4
           fetch-depth: 40
       - name: system packages and Rust
         run: |
@@ -20,15 +20,27 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config clang libclang-dev libasound2-dev >/dev/null
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - name: without the mend the new test is red, with it all of pai-mind
+      - name: before the change, with it, and with the mend
         working-directory: os
         env:
           CARGO_INCREMENTAL: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
         run: |
-          set -o pipefail
-          git show HEAD~1:os/crates/mind/src/held.rs > crates/mind/src/held.rs
-          if cargo test -q --locked -p pai-mind --lib what_was_done_of_the_same_sentence > before.log 2>&1; then echo "BEFORE green"; else echo "BEFORE red"; fi
-          grep -E "panicked|test result|error" before.log | head
-          git checkout crates/mind/src/held.rs
-          cargo test -q --locked -p pai-mind --lib 2>&1 | tail -40
+          F=crates/mind/src/asked_before.rs
+          T=who_was_taken_for_ana
+          one() { if cargo test -q --locked -p pai-mind --lib $T > one.log 2>&1; then echo "$1 green"; else echo "$1 red"; fi; grep -E "panicked|left:|right:|test result|^error" one.log | head; }
+          git show HEAD~1:os/$F > /tmp/with-test.rs
+          git show HEAD~3:os/$F > $F
+          python3 - <<'PY'
+          new = open('/tmp/with-test.rs').read(); f = 'crates/mind/src/asked_before.rs'; old = open(f).read()
+          a = new.index("    /// Ana leaves, and somebody the lamp doesn't know"); b = new.index("    #[test]\n    fn the_eyes_recognize_somebody_back")
+          mark = "    #[test]\n    fn the_eyes_recognize_somebody_back"
+          assert old.count(mark) == 1
+          open(f, 'w').write(old.replace(mark, new[a:b] + mark))
+          PY
+          one "BASE"
+          cp /tmp/with-test.rs $F
+          one "WITH-THE-CHANGE"
+          git checkout $F
+          one "WITH-THE-MEND"
+          cargo test -q --locked -p pai-mind --lib 2>&1 | tail -30
