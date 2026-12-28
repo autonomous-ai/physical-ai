@@ -321,3 +321,64 @@ said = "Will stopping wellbeing nudges turn off dusty air?"
 topic = "nudges"
 holds = ["separate from the wellbeing group", "off by name"]
 missing = "dusty-air"
+
+[[ask]]
+said = "What does the red light mean?"
+topic = "light_signs"
+holds = ["privacy switch is closed", "microphones and camera are off"]
+missing = "guard-mode"
+
+[[ask]]
+said = "Why was your light going round?"
+topic = "light_signs"
+holds = ["thinking or looking something up"]
+missing = "guard-mode"
+
+[[ask]]
+said = "You were breathing orange when I talked to you. Why?"
+topic = "light_signs"
+holds = ["can't reach the internet"]
+missing = "guard-mode"
+
+[[ask]]
+said = "Why are you all grey?"
+topic = "light_signs"
+holds = ["couldn't start properly", "plug me in again"]
+missing = "guard-mode"
+
+[[ask]]
+said = "Which light means I can unplug you?"
+topic = "light_signs"
+holds = ["Green", "you can unplug me"]
+missing = "guard-mode"
+
+[[ask]]
+said = "Do I have to say Hey Lamp every time?"
+topic = "abilities"
+holds = ["you don't need to say it again"]
+
+[[ask]]
+said = "Which Wi-Fi are you on?"
+topic = "setup"
+holds = ["chosen for me", "can't tell you its name"]
+
+[[ask]]
+said = "How big are you, and what do you weigh?"
+topic = "about"
+holds = ["47 centimetres", "7 kilos"]
+
+[[ask]]
+said = "How much power do you use?"
+topic = "about"
+holds = ["at most 60 watts", "can't tell how much"]
+
+[[ask]]
+said = "How long have you been here?"
+topic = "about"
+holds = ["use what I read with status"]
+
+[[ask]]
+said = "Something went round your ring just once. What was it?"
+topic = "light_signs"
+holds = ["waits for your answer"]
+missing = "guard-mode"
