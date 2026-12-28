@@ -342,10 +342,6 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // person, never on their own, reached through `use_skill`.
     "light-scenes",
     "point-light",
-    // The lamp's own lean and look for company (Brain v3): the stream
-    // asks for them by name.
-    "company-lean",
-    "company-look",
 ];
 
 /// Prefix in older signed bundles. Keep recognizing it when preserving
@@ -389,13 +385,8 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
     // product's install until it has been tried on a lamp.
     (
         "desk-tutor",
-        "with its marks its two functions would be 33 of a Live session's 32; the full look it \
-         reads handwriting from (the voice's with `lamp-eyes --full-look`) is in the \
-         product since #2791's product half",
-    ),
-    (
-        "desk-tutor-marks",
-        "it is called only after Desk tutor's look, and Desk tutor isn't in the product",
+        "an installable skill, not yet tried on a lamp: it says what is right on somebody's page, \
+         and what it says must be true",
     ),
     (
         "guard-mode",
@@ -541,11 +532,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("move", "moves/turn-right.json"),
     skill_file!("move", "moves/head-up.json"),
     skill_file!("move", "moves/head-down.json"),
-    skill_file!("company-lean", "skill.toml"),
-    skill_file!("company-lean", "SKILL.md"),
-    skill_file!("company-lean", "moves/company-lean.json"),
-    skill_file!("company-look", "skill.toml"),
-    skill_file!("company-look", "SKILL.md"),
 ];
 
 /// Setup's own page (docs/setup.md, "On a lamp"), written only with

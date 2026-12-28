@@ -500,11 +500,14 @@ export type AccountState = { signed_out: boolean; for_s?: number };
 /** What `act/ask` answers at once (stage 1, seam 1). */
 export type ActAskReply = { turn: string; behind?: string | null; why?: string | null; next?: string | null; result?: unknown | null };
 
+/** The beat of a move (`crate::DrawnMove::beat_ms`), so that what goes with it can go in time. */
+export type ActBeat = { every_ms: number; since_us: number };
+
 /** Who asks for an act on `ActRequest`: the lamp's own minds, which `pai-act` ranks (the design's row 19, the PM's 09:39 and 10:05 on #12464). */
 export type ActFrom = "thought" | "attention" | "expression" | "talk" | "app" | "computer" | "skill" | "gate" | "agent" | "part" | "program";
 
 /** One act that holds a device, or waits for it. */
-export type ActHeld = { id: string; from: ActFrom; kind?: ActionKind | null; asked_by?: string | null; cause?: string | null; what?: string | null; since_us: number };
+export type ActHeld = { id: string; from: ActFrom; kind?: ActionKind | null; asked_by?: string | null; cause?: string | null; what?: string | null; since_us: number; beat?: ActBeat | null };
 
 /** What holds each device now and what waits for it (`act/now`; stage 1, seam 1), from `pai-act` alone: on a change, and once a second. */
 export type ActNow = { head: ActQueue; voice: ActQueue; skills: ActQueue; posture?: ActHeld | null };
@@ -995,7 +998,7 @@ export type Light = { on: boolean; colour: string; level: number };
 export type LightOutranked = { source: string; by: string };
 
 /** A light's movement: its kind, its time (a breath's, a candle's wander, the pulse's way around), and for a breath the level it goes down to, under the light's own, which is the top. */
-export type LightPattern = { kind: PatternKind; period_ms: number; low: number };
+export type LightPattern = { kind: PatternKind; period_ms: number; low: number; beat_ms?: number | null };
 
 /** A light asked for on `light/request` that the ring has shown at rest long enough to have eased in (`light/reached`): said then, and again after each renewal while it is shown, so its asker can wait… */
 export type LightReached = { source: string; light: Light };

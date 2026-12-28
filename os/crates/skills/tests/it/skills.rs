@@ -379,6 +379,19 @@ fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
         "kind = \"core\"\n[permissions]\ncore = [\"sleep\"]\n",
     )
     .unwrap();
+    // Two that are gone from the repository, as an earlier build left them.
+    for name in ["company-lean", "company-look"] {
+        copy(&skills_root().join("sit-back"), &root.path().join(name));
+        for file in ["skill.toml", "SKILL.md"] {
+            let path = root.path().join(name).join(file);
+            let text = fs::read_to_string(&path).unwrap();
+            fs::write(
+                path,
+                text.replace("name: sit-back", &format!("name: {name}")),
+            )
+            .unwrap();
+        }
+    }
     let (live, errors) = pai_skills::load_all(root.path());
     assert!(errors.is_empty(), "{errors:?}");
     assert_eq!(
@@ -433,8 +446,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "act-it-out",
             "bedtime-morning",
             "calendar",
-            "company-lean",
-            "company-look",
             "faq",
             "light-out",
             "light-scenes",
@@ -456,7 +467,6 @@ fn every_skill_folder_says_its_kind_and_version() {
         [
             "ask-grok",
             "desk-tutor",
-            "desk-tutor-marks",
             "dusty-air",
             "guard-mode",
             "look-for-things",
@@ -1051,6 +1061,43 @@ fn a_format_1_look_still_gives_the_picture_and_camera_is_its_own_grant() {
         );
         assert!(skill.permissions.said().contains("camera"), "{name}");
         assert_eq!(skill.permissions.refuses(&Call::Look), None, "{name}");
+    }
+    // And the talk is told whose calls it answers with a picture (contract 0.499): those two, and no other.
+    let named = ["desk-tutor", "point-light", "pose"];
+    let mut skills: Vec<_> = (named.iter())
+        .map(|name| load(&skills_root().join(name)).unwrap())
+        .collect();
+    skills.iter_mut().for_each(|skill| skill.enabled = true);
+    let file = pai_skills::tools_file(&skills);
+    // The page is checked in a question of its own before anybody speaks; where the light points there is nothing to check.
+    let looks = file["looks"].as_object().unwrap();
+    assert_eq!(
+        looks.keys().collect::<Vec<_>>(),
+        ["check_my_work", "point_light"]
+    );
+    let first = looks["check_my_work"].as_str().unwrap();
+    assert!(first.contains("`tell`") && looks["point_light"].is_null());
+    // Such a question belongs to a skill that looks, and says something.
+    let own = tempfile::tempdir().unwrap();
+    let copied = |name: &str, first: &str| {
+        let to = own.path().join(name);
+        std::fs::create_dir_all(&to).unwrap();
+        for part in ["SKILL.md", "skill.toml"] {
+            std::fs::copy(skills_root().join(name).join(part), to.join(part)).unwrap();
+        }
+        std::fs::write(to.join("look.md"), first).unwrap();
+        load(&to)
+    };
+    assert_eq!(
+        copied("desk-tutor", "Is it right?").unwrap().look_first,
+        Some("Is it right?".to_owned())
+    );
+    for (name, first) in [
+        ("desk-tutor", " ".to_owned()),
+        ("desk-tutor", "?".repeat(2049)),
+        ("pose", "Is it right?".to_owned()),
+    ] {
+        assert!(copied(name, &first).unwrap_err().contains("look.md"));
     }
     // Written before `camera`: `look = true` still gives the picture.
     let older = repo_skill_with(
@@ -2828,6 +2875,7 @@ fn a_light_files_pattern_is_loaded_and_held_to_its_bounds() {
                 kind: PatternKind::Breathe,
                 period_ms: LightPattern::BREATHE_DEFAULT_MS,
                 low: 1,
+                beat_ms: None
             }),
             keep: false,
             until_ends: false,
@@ -3100,42 +3148,6 @@ fn a_look_at_a_face_subscribes_to_the_faces_whatever_the_trigger() {
     assert_eq!(looks.topics(), ["air/state", Faces::TOPIC]);
     let dims = Engine::new(vec![skill("dims", "light = { dim = 1 }")]);
     assert_eq!(dims.topics(), ["air/state"]);
-}
-
-/// The lamp's own lean and look for company (Brain v3; run
-/// by these names on `skills/run`): nothing starts them
-/// here, each does its one move when run, and a look with no face in view
-/// is nothing to do.
-#[test]
-fn the_lean_and_the_look_for_company_run_only_when_asked_by_name() {
-    let root = skills_root();
-    let skills = ["company-lean", "company-look"]
-        .map(|name| load(&root.join(name)).unwrap())
-        .to_vec();
-    for skill in &skills {
-        assert!(skill.triggers.is_empty() && skill.tool.is_none());
-        assert_eq!(skill.kind, SkillKind::Core);
-    }
-    let mut engine = Engine::new(skills);
-    assert_eq!(engine.topics(), [Faces::TOPIC]);
-    assert!(engine.run_now("company-look", 1_000_000).is_err());
-    assert!(
-        engine
-            .observe(Faces::TOPIC, 2_000_000, FACE.as_bytes(), None)
-            .is_empty()
-    );
-    let look = engine.run_now("company-look", 2_100_000).unwrap();
-    assert_eq!(
-        look.calls,
-        [Call::Gaze {
-            face: Some((0.0, -0.25, 0.25)),
-        }]
-    );
-    let lean = engine.run_now("company-lean", 2_200_000).unwrap();
-    let [Call::Move(lean)] = lean.calls.as_slice() else {
-        panic!("{:?}", lean.calls);
-    };
-    assert_eq!(lean.name, "company-lean");
 }
 
 /// `core = ["own_move"]` is the choice's to start and only moves.
@@ -4253,7 +4265,7 @@ fn a_declared_tool_is_in_the_tools_file_and_a_call_runs_the_skills_steps() {
         // A skill that asks for the body is named beside the tools: a text
         // never runs it (#1673).
         serde_json::json!({"tools":[{"name":"check_my_work","description":"A test."}],
-            "body":["check_my_work"], "skills":{"check_my_work":"tutor"}})
+            "body":["check_my_work"], "looks":{"check_my_work":null}, "skills":{"check_my_work":"tutor"}})
     );
     // The voice's call, as it asks the actions part.
     let call = |name: &str| {
@@ -5598,6 +5610,7 @@ fn a_breath_until_it_ends_is_asked_of_the_ring_and_given_back_when_the_trigger_e
             kind: PatternKind::Breathe,
             period_ms: 10_000,
             low: 1,
+            beat_ms: None
         })
     );
     assert!(asked.check().is_ok(), "{asked:?}");
@@ -12603,7 +12616,6 @@ fn a_skill_only_a_persons_word_starts_is_never_picked() {
             "ask-grok",
             "bedtime-morning",
             "desk-tutor",
-            "desk-tutor-marks",
             "faq",
             "guard-mode",
             "light-scenes",
@@ -15915,6 +15927,7 @@ fn the_unwell_droop_is_silent_and_never_brightens_the_persons_light() {
                 kind: PatternKind::Breathe,
                 period_ms: 10_000,
                 low: 1,
+                beat_ms: None,
             })
         );
     }

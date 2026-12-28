@@ -113,6 +113,7 @@ async fn main() {
                     jpeg: vec![1],
                     changed_pct: Some(0),
                     large: None,
+                    pose: None,
                 }],
                 ..Fresh::default()
             };

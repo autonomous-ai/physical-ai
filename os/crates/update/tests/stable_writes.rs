@@ -474,8 +474,6 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // comment is no longer in the bundle: light-out is one of the five.)
         // Pin both bundles so another edit, even in a comment, still fails.
         // #11312: faq's knowledge names Ask Grok under Linked accounts.
-        // #12018 (Brain v3) adds two core skills, company-lean (with its move)
-        // and company-look, which the choice starts for Mood's want.
         // The PM's 11:49 on #11876 (Brain v3): with `PAI_SKILLS_ASK` gone,
         // welcome-back's SKILL.md and the comments of welcome-back,
         // watch-you-leave and smoky-air's skill.toml say the choice weighs
@@ -505,6 +503,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.328: `mail` is new, also to themselves (`me`), and `calendar` puts things in.
         // Contract 0.320: prepare-unplug says what is asked as it folds (`asks_then`), and its own
         // question after the fold (`ask_off`) is gone: `pai-mind` asks, and brings the yes.
+        // #13006: company-lean and company-look are out, nothing asked for them.
         // #12992: the FAQ describes voice shutdown, night limits, saved pictures and the current skills.
         // #13006: the droop can be switched off. The unplug skill waits for proof before asking.
         // #13006: the FAQ explains button release, what survives forgetting a conversation, recordings and how long
@@ -514,7 +513,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: posture comes with sit-back as one of its kinds, and the FAQ names both so.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "e6a99e7df6dbb39881c9a60c7bf7b4dc4b1c5ec3d0aee52b69d9bd3597705dcc",
+            "b5f0fac6f6312624c9ff4584b4c44dd7bb5752c569d5f782985799c3ef6d27cc",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
