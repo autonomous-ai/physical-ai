@@ -16,7 +16,7 @@
 //!   those, stands only that somebody asked it to keep something to itself ([`Asked::for_others`]).
 //! - **Not to start at noises:** while one with `no_start` holds, whoever asked it, `memory/rules` says so and the
 //!   body stays still at a bang. Everybody in the room sees that, so it is the room's: each of them is told that somebody
-//!   asked it, and may take it back.
+//!   asked it, and may take it back. Kept is that alone ([`STILL`]): why, and for whom, is theirs who asked.
 //! - **Once, when something happens:** with `when`, the occasion in their words ("When I'm back"), `text` is that and
 //!   what is to be said or asked then ("When I'm back: call the bank"). It is no wish for how the lamp is: the thinking
 //!   sees whether it has happened, the voice says it, and once it was heard `pai-mind` takes it back (contract 0.433).
@@ -94,9 +94,8 @@ pub const NO_START: &str = "[no start] ";
 const ONCE: &str = "[once ";
 /// What others are told of such a one, in place of its words.
 pub const TO_ITSELF: &str = "Keep something they told you to yourself.";
-/// What others are told of a secret that has the body not start at noises: that much they see.
-pub const STILL_AND_TO_ITSELF: &str =
-    "Don't start at noises. What else they told you of it, keep to yourself.";
+/// What is kept of a wish that the body doesn't start at noises, with its end behind it: what everybody sees.
+pub const STILL: &str = "Don't start at noises.";
 /// Where the marks end and the words begin, in front of words that begin with a bracket themselves:
 /// so none of them is read as a mark. A direction mark, which [`crate::memory_note::one_line`] takes
 /// out of every wish: so it is in none, whenever that was kept.
@@ -158,13 +157,8 @@ impl Asked {
     pub fn for_others(id: u64, text: &str) -> Self {
         let asked = Self::of_kept(id, text);
         if asked.secret {
-            let told = if asked.no_start {
-                STILL_AND_TO_ITSELF
-            } else {
-                TO_ITSELF
-            };
             return Self {
-                text: told.to_owned(),
+                text: TO_ITSELF.to_owned(),
                 when: None,
                 ..asked
             };
@@ -246,15 +240,14 @@ impl Keep {
         Self { secret, ..self }
     }
 
-    /// The same, with the body still at a sudden noise for as long as it holds: the room's then, whoever asks it. One
-    /// that waits for something stays theirs, as it says nothing of how the lamp is.
-    pub fn no_start(self, no_start: bool) -> Self {
-        let rooms = no_start && self.when.is_none();
-        Self {
-            no_start,
-            person: self.person.filter(|_| !rooms),
-            ..self
-        }
+    /// That the body stays still at a sudden noise for as long as it holds, which `ends` in words: the room's, whoever
+    /// asks it, and nothing of what they said beside it.
+    pub fn still(at_unix_ms: u64, ends: Option<&str>) -> Result<Self, &'static str> {
+        let end = ends.map_or(String::new(), |ends| format!(" (until {ends})"));
+        Ok(Self {
+            no_start: true,
+            ..Self::of(None, at_unix_ms, &format!("{STILL}{end}"))?
+        })
     }
 
     /// The same, ending at `unix_ms`.
@@ -311,8 +304,9 @@ impl Keep {
         if let Some(old) = &self.takes {
             old.check()?;
         }
-        if self.no_start && self.when.is_none() && self.person.is_some() {
-            return crate::invalid("person: none, one with no_start is the room's".into());
+        let rooms = self.person.is_none() && !self.secret && self.text.starts_with(STILL);
+        if self.no_start && !rooms {
+            return crate::invalid(format!("no_start: the room's, and its text is {STILL:?}"));
         }
         check_person(self.person.as_deref())
     }
@@ -459,37 +453,37 @@ mod tests {
     /// One that has it not start at noises says so beside its other marks, and to others too.
     #[test]
     fn one_that_keeps_the_body_still_is_read_back_as_one() {
-        for until in [None, Some(9_000)] {
-            for secret in [false, true] {
-                let keep = Keep::of(None, 7, "I don't start at noises.").unwrap();
-                let keep = keep.until(until).secret(secret).no_start(true);
-                assert!(keep.check().is_ok(), "{keep:?}");
-                let back = Asked::of_kept(1, &keep.kept());
-                assert_eq!(back.text, "I don't start at noises.");
-                assert_eq!(
-                    (back.until_unix_ms, back.secret, back.no_start),
-                    (until, secret, true)
-                );
-                let others = Asked::for_others(1, &keep.kept());
-                assert!(others.no_start);
-                assert_eq!(others.text == STILL_AND_TO_ITSELF, secret);
-            }
+        for (until, ends, text) in [
+            (None, None, STILL),
+            (
+                Some(9_000),
+                Some("19:00"),
+                "Don't start at noises. (until 19:00)",
+            ),
+        ] {
+            let keep = Keep::still(7, ends).unwrap().until(until);
+            assert!(keep.check().is_ok(), "{keep:?}");
+            let back = Asked::of_kept(1, &keep.kept());
+            assert_eq!(
+                (back.text.as_str(), back.until_unix_ms, back.no_start),
+                (text, until, true)
+            );
+            assert_eq!(Asked::for_others(1, &keep.kept()), back);
         }
-        // Everybody sees it, so it is the room's whoever asks, and no other is.
-        let theirs = Keep::of(Some(PERSON), 7, "I don't start at noises.").unwrap();
-        assert_eq!(
-            theirs.clone().no_start(false).person.as_deref(),
-            Some(PERSON)
-        );
-        assert_eq!(theirs.clone().no_start(true).person, None);
-        let kept_for_one = Keep {
-            no_start: true,
-            ..theirs
-        };
-        assert!(kept_for_one.check().is_err());
-        let waits = Keep::once(Some(PERSON), 7, "When the baby is here", "don't jump").unwrap();
-        let waits = waits.no_start(true);
-        assert!(waits.person.is_some() && waits.check().is_ok());
+        // Everybody sees it and is told it: no name on it, no secret, and nothing of why.
+        let still = Keep::still(7, None).unwrap();
+        let person = Some(PERSON.to_owned());
+        let text = "I don't start at noises while Ana's baby sleeps.".to_owned();
+        for wrong in [
+            Keep {
+                person,
+                ..still.clone()
+            },
+            still.clone().secret(true),
+            Keep { text, ..still },
+        ] {
+            assert!(wrong.check().is_err(), "{wrong:?}");
+        }
         let said = Keep::of(None, 7, "[no start] at all").unwrap().kept();
         assert!(!Asked::of_kept(1, &said).no_start, "their own words");
     }

@@ -656,11 +656,13 @@ fn a_wish_not_to_start_at_noises_is_lost_behind_no_others() {
         said.no_start
     };
     let waits = Keep::once(Some(BEN), NOW, "When the baby is here", "don't jump.").unwrap();
-    keep(&mut lamp, waits.no_start(true));
+    keep(&mut lamp, waits);
     assert!(!still(&mut lamp, NOW), "it waits");
 
-    let of = |text: &str| Keep::of(Some(PERSON), NOW, text).unwrap().no_start(true);
-    let id = keep(&mut lamp, of("I don't start at noises."));
+    let of = |text: &str| Keep::of(None, NOW, text).unwrap();
+    let id = keep(&mut lamp, Keep::still(NOW, None).unwrap());
+    let short = Keep::still(NOW, Some("in a second")).unwrap();
+    keep(&mut lamp, short.until(Some(NOW + 1_000)));
     for n in 0..75 {
         let long = format!("Wish {n} {}", "a".repeat(230));
         keep(&mut lamp, of(&long).until(Some(NOW + 1_000)));
@@ -684,9 +686,9 @@ fn whoever_did_not_ask_it_not_to_start_at_noises_can_take_that_back() {
         let keep = serde_json::to_value(keep).unwrap();
         lamp.ask(crate::asked::keep(&keep).unwrap());
     };
-    let of = |text: &str| Keep::of(Some(PERSON), NOW, text).unwrap();
-    keep(&mut lamp, of("I hum for them."));
-    keep(&mut lamp, of("I don't start at noises.").no_start(true));
+    let hum = Keep::of(Some(PERSON), NOW, "I hum for them.").unwrap();
+    keep(&mut lamp, hum);
+    keep(&mut lamp, Keep::still(NOW, None).unwrap());
     let told = |lamp: &mut Lamp, who| {
         now(&lamp.pages, &mut lamp.store, Some(who), &Names::new(), NOW).unwrap()
     };
@@ -697,7 +699,7 @@ fn whoever_did_not_ask_it_not_to_start_at_noises_can_take_that_back() {
     };
     assert_eq!(
         (one.text.as_str(), one.no_start),
-        ("I don't start at noises.", true)
+        (pai_msgs::memory_asked::STILL, true)
     );
     // The one who asked is told it too, once, beside what is theirs alone.
     let theirs = told(&mut lamp, PERSON);
@@ -745,8 +747,8 @@ fn the_rooms_wish_is_on_the_thinkings_page_for_as_long_as_it_holds() {
     };
     assert!(!still(&mut lamp, NOW));
     let quiet_end = NOW + 30_000;
-    let keep = Keep::of(Some(PERSON), NOW, "I don't start at noises.").unwrap();
-    let keep = keep.until(Some(quiet_end)).no_start(true);
+    let keep = Keep::still(NOW, Some("in half a minute")).unwrap();
+    let keep = keep.until(Some(quiet_end));
     let keep = serde_json::to_value(keep).unwrap();
     lamp.ask(crate::asked::keep(&keep).unwrap());
     assert!(still(&mut lamp, NOW));

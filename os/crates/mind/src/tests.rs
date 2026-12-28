@@ -28093,6 +28093,7 @@ impl Senses for Remembers {
             today: Some(pai_msgs::memory_told::MemoryToday {
                 text: "- 08:00 good morning".into(),
                 asked: asked(match self.room_too.load(Ordering::SeqCst) {
+                    true if self.still.load(Ordering::SeqCst) => pai_msgs::memory_asked::STILL,
                     true => "Speak only when asked.",
                     false => pai_msgs::memory_asked::TO_ITSELF,
                 }),
@@ -28588,6 +28589,7 @@ async fn a_wish_nobody_made_is_taken_back_and_they_are_asked() {
         );
         // Both lists have it as their number 1: only theirs may go (Arena and Rebrand on #13006, 28 Dec).
         senses.room_too.store(true, Ordering::SeqCst);
+        senses.still.store(*args == still, Ordering::SeqCst);
         // The first is asked of what stands already ([`let_off`]).
         let words = std::iter::once("1 stands").chain(says);
         let judge = Scripted::new(words.map(|word| Turn::says(&[word])).collect());
@@ -28931,7 +28933,7 @@ async fn a_secret_is_kept_as_one() {
     }
 }
 
-/// That the body isn't to start at noises is kept as the talk says it, with its end.
+/// That the body isn't to start at noises is kept as that alone, and as the room's: not why, nor for whom.
 #[tokio::test]
 async fn not_to_start_at_noises_is_kept_as_that() {
     for (no_start, kept) in [
@@ -28939,7 +28941,7 @@ async fn not_to_start_at_noises_is_kept_as_that() {
         (json!(false), false),
         (json!(null), false),
     ] {
-        let args = json!({"text": "I don't start at noises.", "no_start_at_noises": no_start});
+        let args = json!({"text": "I don't start at noises while Ana's baby sleeps.", "no_start_at_noises": no_start});
         let (mind, _, _, stage) = remembering(
             vec![
                 Turn::says(&[]).calling(acts::FROM_NOW_ON, args),
@@ -28953,6 +28955,7 @@ async fn not_to_start_at_noises_is_kept_as_that() {
         assert_eq!(keep.check(), Ok(()));
         assert_eq!(keep.no_start, kept);
         assert_eq!(keep.person.is_none(), kept, "everybody sees it: the room's");
+        assert_eq!(keep.text == pai_msgs::memory_asked::STILL, kept);
     }
 }
 

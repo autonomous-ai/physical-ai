@@ -1169,7 +1169,9 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                 NO_START: {"type": "boolean",
                     "description": "true when it is that you are not to start, jump or look up at a bang or a \
                                     sudden noise: your body does that by itself, before you can think, and \
-                                    only this keeps it still"},
+                                    only this keeps it still. Everybody there sees that and may end it, so only \
+                                    that is kept, and until when: not who asked, and nothing else of the \
+                                    sentence. What else they asked is one of its own"},
                 "number": {"type": "integer",
                     "description": "the number, under \"What they asked of you\", of the one this \
                                     takes the place of; left out when it takes nobody's place"},
@@ -1711,14 +1713,18 @@ pub(crate) fn act_with_reader(
             // "For an hour" tells nobody when that is: whoever reads the wish reads its end with it.
             let ends = until.and(call.args[UNTIL].as_str()).map(str::trim);
             let person = call.args[SPEAKER].as_str();
+            // One that waits for something says nothing of how the lamp is until then.
+            let still = call.args[NO_START] == true && when.is_none();
             let line = |words: &str| {
+                if still {
+                    return Ok(Keep::still(at_unix_ms, ends)?.until(until));
+                }
                 let text = ends.map_or(words.to_owned(), |ends| format!("{words} (until {ends})"));
                 let keep = match when {
                     Some(when) => Keep::once(person, at_unix_ms, when, &text)?,
                     None => Keep::of(person, at_unix_ms, &text)?,
                 };
-                let keep = keep.until(until).secret(call.args[BETWEEN_US] == true);
-                Ok(keep.no_start(call.args[NO_START] == true))
+                Ok(keep.until(until).secret(call.args[BETWEEN_US] == true))
             };
             let keep = match line(words) {
                 Ok(keep) if keep.fits() => keep,
@@ -1758,7 +1764,9 @@ pub(crate) fn act_with_reader(
                     result[STILL_HOLDS] = "still_holds".into();
                 }
                 over(&mut result);
-                between_us(&mut result, call);
+                if !still {
+                    between_us(&mut result, call);
+                }
             }
             (None, result)
         }
