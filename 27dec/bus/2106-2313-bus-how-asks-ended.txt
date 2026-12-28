@@ -1,0 +1,73 @@
+2026-12-28, recorded: 10:07:00 to 18:17:59
+messages: act/request 13330, act/progress 14501, hearing/turn 109222, hearing/line 21460, call/verdict 8845, mind/decision 715, speaker/played 201, voice/saying 559, tasks/progress 0, schedule/due 29281, body/now 32409
+**Not in this record, so its row says nothing:** tasks/progress
+
+| an ask | its end is there, of 100 | bar | asked | **no end** | can't be told: a switch, the record's end, or the topic wasn't recorded then |
+|---|---:|---|---:|---:|---:|
+| an act that began (`started`) | 100.0 | 100 | 3594 | 0 | 1 |
+| an act that waited and never began | 100.0 | 99 | 535 | 0 | 0 |
+| an act with no start told | 100.0 | 99 | 1447 | 0 | 2 |
+| what a part began by itself | 100.0 | 100 | 1524 | 0 | 0 |
+| a line that began (`hearing/turn`) | 100.0 | 99 | 3432 | 0 | 1 |
+| a line that is over, for whom it was | 100.0 | 99 | 3431 | 0 | 3 |
+| a line that calls, a decision | 100.0 | 99 | 76 | 0 | 0 |
+| an answer that was said, that it is over | 100.0 | 99 | 69 | 0 | 0 |
+| a talk at the speaker (`speaker/played`) | 100.0 | 100 | 96 | 0 | 0 |
+
+## How they ended: **10 of 5573 failed**, bar 1 in 100
+
+| who asked, what | done | stopped | **failed** |
+|---|---:|---:|---:|
+| thought: body | 697 | 262 | 9 |
+| expression: body | 1 | 1 | 1 |
+| thought: act | 928 | 623 | 0 |
+| expression: light | 504 | 383 | 0 |
+| attention: body | 544 | 200 | 0 |
+| thought: call | 471 | 201 | 0 |
+| thought: talk | 22 | 499 | 0 |
+| talk: act | 75 | 48 | 0 |
+| thought: skill | 16 | 54 | 0 |
+| thought: light | 14 | 7 | 0 |
+| expression: act | 1 | 9 | 0 |
+| talk: light | 2 | 1 | 0 |
+
+| failed, why | times | which | first, last |
+|---|---:|---|---|
+| body: `hand` | 6 | body fold 5, body stand 1 | 12:49:14, 13:38:41 |
+| body: `servo` | 3 | body aim_user 1, body aim_desk 1, body aim_left 1 | 12:15:28, 15:48:32 |
+| body: `reach` | 1 | body glance_at_sound 1 | 17:20:33, 17:20:33 |
+
+Two ends that differ: **0**, bar 0
+
+Is it the lamp or the recording? Moves begun with no end: 0 of 3781, of these the body was on to something else in 0. Moves done with no start: 1 of 3033.
+  those with no start: move.look_at_face 1; from the ask to the end, the middle 770 ms, the longest 770 ms; on `body/now` all the same: 0
+
+Answers first told as said, then that nobody heard them: 1, 10:21:36
+
+No end by contract: a feeling's light 2917, feel 817, note 78, stop 4
+
+## Asked of a private service (`…/done`), the bar: 99 of 100 `ok`
+
+| service | asked by | asked | ok | refused | error | the asker was gone | slowest, clock |
+|---|---|---:|---:|---:|---:|---:|---|
+| `act/ask` | pai-mind | 516 | 516 | 0 | 0 | 0 | 0.07 s, 16:56:00 |
+| `act/ask` | pai-seen | 1 | 1 | 0 | 0 | 0 | 0.01 s, 18:16:05 |
+| `act/ask` | pai-skills | 72 | 72 | 0 | 0 | 0 | 2.89 s, 14:34:09 |
+| `camera/glimpse` | pai-mind | 3 | 3 | 0 | 0 | 0 | 0.06 s, 15:12:25 |
+| `camera/glimpse` | pai-thought | 88126 | 88099 | 0 | 20 | 7 | 0.64 s, 17:22:45 |
+| `memory/recall` | pai-learn | 100 | 100 | 0 | 0 | 0 | 0.04 s, 11:36:02 |
+| `memory/recall` | pai-mind | 13955 | 13955 | 0 | 0 | 0 | 1.42 s, 16:42:55 |
+| `memory/remember` | pai-learn | 100 | 100 | 0 | 0 | 0 | 0.00 s, 11:36:02 |
+| `memory/remember` | pai-mind | 67 | 67 | 0 | 0 | 0 | 0.17 s, 16:32:10 |
+| `search/ask` | pai-thought | 7 | 7 | 0 | 0 | 0 | 0.99 s, 14:42:58 |
+| `speak/say/goal` | pai-act | 509 | 509 | 0 | 0 | 0 | 0.01 s, 17:57:25 |
+| `speak/say/goal` | pai-mind | 46 | 46 | 0 | 0 | 0 | 0.01 s, 16:30:37 |
+| `voices/whose` | pai-hear | 969 | 969 | 0 | 0 | 0 | 1.37 s, 16:42:16 |
+
+## Owed for more than 5 minutes, bar 0 with somebody there (whether somebody was isn't looked at here)
+
+0
+
+## What the recording itself lost, by the messages' own numbers
+
+Can't be told: this record has left the numbers out. The original of `pai-bus record` has them.
