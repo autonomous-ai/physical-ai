@@ -66,9 +66,17 @@ const LISTEN: Duration = Duration::from_secs(1);
 /// How long `pai-tasks` and `pai-services` have to say what is set up, each
 /// from what it holds.
 const STATUS_WAIT: Duration = Duration::from_millis(1_500);
-/// How long `pai-services` has for a change: twice what it gives a link to be renewed (15 s) and an
-/// account to answer (30 s), as it looks at an event before it changes it.
-const CHANGE_WAIT: Duration = Duration::from_secs(90);
+/// How long `pai-services` has for a read: what it gives a link to be renewed (15 s) and an account to
+/// answer (30 s). It says itself why nothing came; asked for less, that reason is lost.
+const READ_WAIT: Duration = Duration::from_secs(45);
+/// The same for a change: twice that, as it looks at an event before it changes it.
+const CHANGE_WAIT: Duration = READ_WAIT.saturating_mul(2);
+/// Why nothing was read or changed, where `pai-services` didn't say: in words a person can be told, as its
+/// own are.
+const NOT_IN_TIME: &str = "The account didn't answer in time, so nothing was read or changed. That says nothing \
+                           about whether it is linked.";
+const NO_ACCOUNTS: &str = "The part of the robot that opens accounts didn't answer, so nothing was read or changed. \
+                           That says nothing about whether the account is linked.";
 /// What a tool call is told on a door given no bus.
 pub const OFF: &str = "this robot's tools are not here";
 
@@ -527,12 +535,18 @@ impl Tools {
             args: json!(read),
             lamps_own,
         };
-        let said =
-            self.account
-                .call_attached(&new_id(), &json!(ask), None, 0, crate::services::WAIT);
-        let read = said
+        let said = self
+            .account
+            .call_attached(&new_id(), &json!(ask), None, 0, READ_WAIT);
+        let said = match said {
+            Ok((said, _)) => said,
+            Err(error) => {
+                eprintln!("pai-control: task {task}: {service} not read: {error}");
+                return failed(no_answer(&error));
+            }
+        };
+        let read = serde_json::from_value::<ServicesReadReply>(said)
             .ok()
-            .and_then(|(said, _)| serde_json::from_value::<ServicesReadReply>(said).ok())
             .filter(|read| read.check().is_ok());
         match read {
             Some(ServicesReadReply {
@@ -540,7 +554,7 @@ impl Tools {
                 ..
             }) => json!({"ok": true, "result": result}),
             Some(ServicesReadReply { why: Some(why), .. }) => failed(&why),
-            _ => failed("away"),
+            _ => failed(NO_ACCOUNTS),
         }
     }
 
@@ -575,7 +589,8 @@ impl Tools {
                 would: Some(would), ..
             }) => would,
             Ok(ServicesChangeReply { why: Some(why), .. }) => return failed(&why),
-            _ => return failed("away"),
+            Ok(_) => return failed(NO_ACCOUNTS),
+            Err(error) => return failed(no_answer(&error)),
         };
         let answer = match self
             .ask_change(json!({"id": task}), &would.read_back, &would.goes_to)
@@ -604,7 +619,7 @@ impl Tools {
                 unsure,
                 ..
             }) => (failed(&why), unsure),
-            Err(error) if error.kind() != io::ErrorKind::TimedOut => (failed("away"), false),
+            Err(error) if error.kind() != io::ErrorKind::TimedOut => (failed(NO_ACCOUNTS), false),
             _ => (failed("uncertain"), true),
         };
         // The service may have made the change even though no confirmation came.
@@ -1019,6 +1034,14 @@ fn went(end: RobotOutcome) -> Ended {
         (_, Some(why)) => Ended::Not(why, None),
         (Went::Cut, None) => Ended::Not("cut".into(), None),
         (Went::Dropped, None) => Ended::Not("dropped".into(), None),
+    }
+}
+
+/// Why an account said nothing, as `error` came in its place.
+fn no_answer(error: &io::Error) -> &'static str {
+    match error.kind() {
+        io::ErrorKind::TimedOut => NOT_IN_TIME,
+        _ => NO_ACCOUNTS,
     }
 }
 
@@ -1871,6 +1894,15 @@ pub(crate) mod tests {
         assert!(act.asked().is_empty(), "a read takes no turn");
     }
 
+    /// `pai-services` says why a read came to nothing only once its own time is over. Asked for less than
+    /// that, a slow mailbox and a link to be renewed were both told as `away`, and to the person as an
+    /// account that doesn't answer (the lamp, 27 Dec).
+    #[test]
+    fn a_read_is_waited_for_as_long_as_its_account_may_take() {
+        use pai_services::{mail, mcp, net};
+        assert!(READ_WAIT >= net::WITHIN + mail::WITHIN.max(mcp::WITHIN));
+    }
+
     /// An agent reads the accounts its skill's own file names, for the line its work was asked for in,
     /// and no others.
     #[test]
@@ -1912,6 +1944,7 @@ pub(crate) mod tests {
         assert_eq!(read(8, "google_calendar"), failed(NOT_IN_SKILL));
         assert_eq!(read(9, "google_calendar"), failed(NOT_IN_SKILL));
         assert_eq!(read(10, "google_calendar"), failed("not_the_owner"));
+        assert_eq!(read(7, "google_calendar"), failed(NO_ACCOUNTS));
 
         let bus = Bus::new(&act.dir.0).unwrap();
         let mut server = Server::bind_private_for_test(
@@ -2144,6 +2177,9 @@ pub(crate) mod tests {
             now
         };
         act.tools.work(&of("started"));
+        let of_nobody = json!({"service": "gmail", "what": "send_mail", "with": {}});
+        let nobody = act.call(Some(7), "account_change", &of_nobody);
+        assert_eq!(nobody, failed(NO_ACCOUNTS), "with no program there");
         let bus = Bus::new(&act.dir.0).unwrap();
         let change = (ServicesChangeRequest::SERVICE, ServicesChangeRequest::STEM);
         let mut servers = [ASK, ASKED, change].map(|(name, kind)| {

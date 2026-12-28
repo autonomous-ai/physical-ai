@@ -3405,6 +3405,29 @@ still refused (`OWNER_ONLY`).
   which scopes the backend's Gmail sign-in asks for), the backend's
   `get-message` and refresh, and each service's own API.
 
+## An invented account
+
+`crates/services/examples/stand_in.rs` is `pai-services` with an invented Google behind it, so that what `calendar`,
+`mail`, `morning-agenda` and `tomorrows-plan` do can be played on a lamp with nobody's account. It is an example: it is
+built with the workspace and never packaged. The links, the bus, the allow-lists, the quoting and the read-back before a
+change are this program's own; what would go to Google is answered from `invented.json` beside it (`--invented FILE` for
+another day), with times counted from the moment it starts. A mail "sent" and an event made, changed or cancelled is one
+line in `STORE/done.jsonl`, and nothing leaves the lamp.
+
+- `stand_in --store DIR --ask '{"service": "google_calendar", "what": "events", "day": "today"}'` prints one read.
+- On a lamp it takes the unit's place until the drop-in goes or the lamp restarts. `STAND_IN` is its file, somewhere
+  programs may run, as `/usr/local/lib/pai-stand-in/stand_in`:
+
+  ```
+  # /run/systemd/system/pai-services.service.d/invented.conf
+  [Service]
+  ExecStart=
+  ExecStart=STAND_IN --store /run/pai-services/invented --run /run/pai-services
+  ```
+
+  Then `systemctl daemon-reload` and `systemctl restart pai-services`. Its store is its own, and it refuses the lamp's
+  (`/var/lib/pai-services`), so no real link is opened or written over. The app can't link an account meanwhile.
+
 ## Tests
 
 `cargo test -p pai-services`: the store root-only (0700/0600) and written

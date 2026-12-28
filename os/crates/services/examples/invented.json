@@ -1,0 +1,33 @@
+{
+  "events": [
+    {"day": "today", "at": "09:00", "minutes": 15, "title": "Stand-up", "with": ["Mia", "Tom"]},
+    {"day": "today", "at": "11:00", "minutes": 45, "title": "Design review", "with": ["Mia", "Ravi", "Jonas"], "where": "Room 4", "zoom": true},
+    {"day": "today", "at": "15:00", "minutes": 30, "title": "Call with the bank"},
+    {"day": "today", "at": "18:30", "minutes": 90, "title": "Dinner with Ana", "where": "Trattoria Sole"},
+    {"day": "tomorrow", "at": "08:30", "minutes": 60, "title": "Train to Lyon", "text": "Platform 7, carriage 12"},
+    {"day": "tomorrow", "at": "10:30", "minutes": 50, "title": "Call with Berlin", "with": ["Jonas", "Greta"], "zoom": true},
+    {"day": "tomorrow", "at": "12:30", "minutes": 60, "title": "Lunch with Sam", "where": "Cafe Orbit"},
+    {"day": "tomorrow", "at": "15:00", "minutes": 30, "title": "Dentist", "where": "Dr. Weiss"},
+    {"day": "tomorrow", "at": "17:00", "minutes": 60, "title": "Yoga"},
+    {"day": "friday", "at": "14:00", "minutes": 120, "title": "Workshop", "with": ["Ravi", "Mia"]},
+    {"day": "saturday", "at": "11:00", "minutes": 180, "title": "Leo's birthday party"},
+    {"day": "monday", "at": "10:00", "minutes": 60, "title": "Planning meeting", "with": ["Mia", "Tom", "Greta"], "where": "Room 2"},
+    {"day": "+20", "at": "07:15", "minutes": 130, "title": "Flight to Oslo", "text": "Seat 14C"}
+  ],
+  "mails": [
+    {"hours_ago": 1, "from": "Maria Lopez <maria@example.test>", "subject": "Sunday", "text": "Hi! Are you still coming on Sunday? I'd make the lasagna, and could you bring the folding chairs? Maria"},
+    {"hours_ago": 2, "from": "Tom Becker <tom@example.test>", "subject": "Thursday", "text": "Could we move our talk to Thursday at four? If that doesn't work, Friday morning is fine too. I need the budget sheet before that. Tom"},
+    {"hours_ago": 4, "from": "Rail Tickets <tickets@example.test>", "subject": "Your ticket confirmation", "text": "Thank you for your booking. Lyon, tomorrow 08:30, platform 7, carriage 12, seat 31. Your ticket is attached."},
+    {"hours_ago": 6, "from": "Mr. Hale <hale@example.test>", "subject": "Re: The heating", "text": "The plumber can come on Wednesday between nine and eleven. Please let me know whether somebody will be at home. Hale"},
+    {"hours_ago": 9, "from": "Studio Nord <billing@example.test>", "subject": "Invoice 2291", "text": "Please find our invoice 2291 over 240 euros, due on the fifteenth of next month."},
+    {"hours_ago": 11, "from": "Anna Vogel <anna@example.test>", "subject": "Dinner", "text": "Seven o'clock at mine? I'll cook. Anna"},
+    {"hours_ago": 20, "from": "Peter Lang <peter@example.test>", "subject": "The meeting", "text": "Would Thursday suit you? I'm free all day. Peter", "read": true},
+    {"hours_ago": 22, "from": "Library <desk@example.test>", "subject": "Two books are due", "text": "Two of your books are due next week."},
+    {"hours_ago": 26, "from": "Greta Holm <greta@example.test>", "subject": "Slides for Berlin", "text": "The slides for the call are in the shared folder. Could you look at page nine? Greta"},
+    {"hours_ago": 30, "from": "Garden Club <club@example.test>", "subject": "Seeds", "text": "The seeds have arrived. Come by on Saturday."},
+    {"hours_ago": 33, "from": "Ravi Shah <ravi@example.test>", "subject": "Workshop", "text": "I've booked the room for Friday at two."},
+    {"hours_ago": 40, "from": "Bike Shop <shop@example.test>", "subject": "Your bike is ready", "text": "You can pick it up any day until six."},
+    {"hours_ago": 45, "from": "Mia Stone <mia@example.test>", "subject": "Photos", "text": "Here are the photos of the trip. Mia"},
+    {"hours_ago": 50, "from": "Account Team <security@example.test>", "subject": "Your sign-in code", "text": "Your verification code is 482913. It is valid for ten minutes."}
+  ]
+}
