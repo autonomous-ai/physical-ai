@@ -6856,6 +6856,17 @@ fn budget_group_in(folder: &Path) -> Option<String> {
 /// folders in place. Read as written, since the format may no longer take the file. An explicit
 /// installation of the same name has `kind = "installable"` and still runs.
 fn retired(folder: &Path) -> bool {
+    // Desk Tutor used to offer a second, installable function after seeing a page.
+    // An update leaves the folder behind. Its saved switch still belongs to the tutor.
+    if folder
+        .file_name()
+        .is_some_and(|name| name == "desk-tutor-marks")
+        && manifest_in(folder).is_some_and(|file| {
+            file.get("tool").and_then(toml::Value::as_str) == Some("show_verdict")
+        })
+    {
+        return true;
+    }
     const RETIRED: &[&str] = &[
         "comfort-break",
         "dance",

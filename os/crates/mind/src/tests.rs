@@ -31102,16 +31102,18 @@ async fn a_picture_to_be_checked_is_checked_before_a_word_is_said_of_it() {
     const CHECK: &str = "check_my_work";
     const FIRST: &str = "Check each line for yourself.";
     let whole = r#"{"lines": [{"reads": "7 x 8 = 54", "right": false}], "tell": "The first line should be 56."}"#;
-    for (answer, found) in [
-        (whole, Some("The first line should be 56.")),
-        ("It looks good.", None),
-        (r#"{"lines": []}"#, None),
+    for (answer, found, marks_off) in [
+        (whole, Some("The first line should be 56."), false),
+        (whole, Some("The first line should be 56."), true),
+        ("It looks good.", None, false),
+        (r#"{"lines": []}"#, None, false),
     ] {
         let stage = Stage {
             skills: json!({
                 "tools": [{"name": CHECK, "description": "Someone asks you to check their work on paper."}],
                 "skills": {CHECK: "desk-tutor"},
                 "looks": {CHECK: FIRST},
+                "without_marks": if marks_off { json!({CHECK: ["nod", "tilt"]}) } else { json!({}) },
             }),
             ..Stage::default()
         };
@@ -31147,7 +31149,9 @@ async fn a_picture_to_be_checked_is_checked_before_a_word_is_said_of_it() {
         assert!(told[1]["image_url"]["url"].is_string(), "{told}");
         let told: Value = serde_json::from_str(told[0]["text"].as_str().unwrap()).unwrap();
         assert_eq!(told["found"].as_str(), found, "{answer}: {told}");
-        let next = if found.is_some() {
+        let next = if marks_off {
+            "Say what is right. They turned off the gestures for this. Give feedback in words alone."
+        } else if found.is_some() {
             "Say what is right."
         } else {
             see::UNCHECKED

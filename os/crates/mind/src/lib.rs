@@ -5389,7 +5389,18 @@ impl Mind {
         result: &mut Value,
         answer: &mut Answer,
     ) {
-        let note = std::mem::replace(&mut result["next"], see::UNSEEN.into());
+        let mut note = std::mem::replace(&mut result["next"], see::UNSEEN.into());
+        // This answer alone uses the owner's choice. Even a gesture written in spite
+        // of the note must not reach the body, or change the next answer's library.
+        if let Some(without) = call.args[acts::LOOKS]["without_marks"].as_array() {
+            answer.marks.without(without);
+            if let Some(words) = note.as_str() {
+                note = format!(
+                    "{words} They turned off the gestures for this. Give feedback in words alone."
+                )
+                .into();
+            }
+        }
         result["picture"] = serde_json::json!({"ok": false, "why": rules::why::SUPERSEDED});
         let senses = self.senses.clone();
         let rests = tokio::task::spawn_blocking(move || {

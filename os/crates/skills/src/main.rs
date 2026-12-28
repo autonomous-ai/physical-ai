@@ -1813,6 +1813,9 @@ fn serve(
             looked = Some(clock::now());
             // The app's off and on (#2815), written by the manage helper.
             if engine.reread_off() {
+                if let Some(tools) = tools {
+                    write_tools(tools, &engine);
+                }
                 stop_disabled_watches(&engine, &mut out, &runner);
                 eprintln!("pai-skills: the skills turned off read again: the app changed them");
             }
@@ -5004,7 +5007,13 @@ fn tool_call(
 /// `call.sock` in `dir`, which the voice finds in the actions part's
 /// directory (`docs/tools.md`). No tool, no file.
 fn write_tools(dir: &Path, engine: &Engine) {
-    let file = tools_file(engine.skills());
+    let mut file = tools_file(engine.skills());
+    // The former marks switch belonged to the gestures alone, never the camera or the lesson.
+    if engine.stopped("desk-tutor-marks", clock::now_us())
+        && file["skills"]["check_my_work"] == "desk-tutor"
+    {
+        file["without_marks"] = json!({"check_my_work": ["nod", "tilt"]});
+    }
     let path = dir.join("tools.json");
     let written = if file["tools"].as_array().is_some_and(Vec::is_empty) {
         std::fs::remove_file(&path).or_else(|error| match error.kind() {
@@ -14944,6 +14953,42 @@ mod tests {
 
     /// The voice receives the full tool description. The shorter brief
     /// must keep the same warning, even when the examples no longer fit.
+    #[test]
+    fn an_upgrade_keeps_the_marks_switch_without_turning_off_the_tutor() {
+        let state = tempfile::tempdir().unwrap();
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let mut tutor = pai_skills::load(&root.join("desk-tutor")).unwrap();
+        tutor.enabled = true;
+        let mut engine = Engine::new(vec![tutor]);
+        for off in ["desk-tutor-marks\n", ""] {
+            std::fs::write(state.path().join(pai_skills::OFF_FILE), off).unwrap();
+            engine.keep_off_in(state.path()).unwrap();
+            assert!(!engine.stopped("desk-tutor", 0));
+            write_tools(state.path(), &engine);
+            let file: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(state.path().join("tools.json")).unwrap())
+                    .unwrap();
+            assert_eq!(file["skills"]["check_my_work"], "desk-tutor");
+            assert!(file["looks"]["check_my_work"].is_string());
+            assert_eq!(
+                file["without_marks"]["check_my_work"],
+                if off.is_empty() {
+                    json!(null)
+                } else {
+                    json!(["nod", "tilt"])
+                }
+            );
+        }
+        let old = state.path().join("desk-tutor-marks");
+        std::fs::create_dir(&old).unwrap();
+        std::fs::write(
+            old.join("skill.toml"),
+            "kind = 'installable'\ntool = 'show_verdict'\n",
+        )
+        .unwrap();
+        assert!(pai_skills::load_each(state.path()).is_empty());
+    }
+
     #[test]
     fn the_unplug_warning_survives_the_brief_limit() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");

@@ -500,7 +500,7 @@ pub struct SkillFunction {
     /// What the person says yes to before it runs, as it goes on from "You asked somebody"
     /// ([`crate::asked_first`]).
     pub asks_then: Option<String>,
-    /// Its skill looks at something, and whoever called it has the picture ([`LOOKS`]): what that is asked first, or null.
+    /// The picture's question and any acts the person switched off for this answer ([`LOOKS`]).
     pub looks: Option<Value>,
     /// A skill made on this lamp without its own function takes no arguments.
     made: bool,
@@ -551,7 +551,13 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                 _ => json!({"type": "object", "properties": {}}),
             };
             let asks_then = catalog[ASKS_THEN][name].as_str().map(str::to_owned);
-            let looks = catalog[LOOKS].get(name).cloned();
+            let looks = catalog[LOOKS].get(name).map(|first| {
+                let mut look = json!({"first": first});
+                if let Some(without) = catalog["without_marks"].get(name) {
+                    look["without_marks"] = without.clone();
+                }
+                look
+            });
             let mut declared =
                 function(name, tool["description"].as_str().unwrap_or(""), parameters);
             if asks_then.is_some() {
@@ -942,8 +948,8 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
             let say = (given.as_object_mut().filter(|_| found.looks.is_some()))
                 .and_then(|given| given.remove(SAY));
             let mut args = json!({"skill": found.skill, "args": given});
-            if let Some(first) = &found.looks {
-                args[LOOKS] = json!({"first": first});
+            if let Some(look) = &found.looks {
+                args[LOOKS] = look.clone();
                 args[SAY] = say.unwrap_or_default();
             }
             if let Some(whether) = &found.asks_then {

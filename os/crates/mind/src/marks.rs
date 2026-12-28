@@ -314,6 +314,13 @@ impl Marks {
         }
     }
 
+    /// Leave out only the acts switched off for this answer. Other answers share the original library.
+    pub(crate) fn without(&mut self, names: &[Value]) {
+        Arc::make_mut(&mut self.acts)
+            .acts
+            .retain(|act| !names.iter().any(|name| name == &act.name));
+    }
+
     /// The acts its marks may name.
     pub fn acts(&self) -> &ActLibrary {
         &self.acts
@@ -735,6 +742,37 @@ mod tests {
             "The light somebody asks you for is made by your light function, and it stays when your words are over."
         ));
         assert!(!note.contains("turn my light down"), "{note}");
+    }
+
+    #[test]
+    fn an_answer_without_the_marks_still_says_every_word() {
+        let acts = todays();
+        for (mut marks, off) in [
+            (Marks::of(acts.clone(), false), true),
+            (Marks::of(acts, false), false),
+        ] {
+            if off {
+                marks.without(&[json!("nod"), json!("tilt")]);
+            }
+            let mut out = marks.push("[nod]Right. [tilt]Try again.");
+            out.extend(marks.finish());
+            let gestures: Vec<_> = out
+                .iter()
+                .filter_map(|bit| match bit {
+                    Bit::Mark(Marked::Act(name)) => Some(name.as_str()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(gestures, if off { vec![] } else { vec!["nod", "tilt"] });
+            let words: String = out
+                .iter()
+                .filter_map(|bit| match bit {
+                    Bit::Text(text) => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(words, "Right. Try again.");
+        }
     }
 
     #[test]
