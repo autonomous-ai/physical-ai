@@ -10,6 +10,7 @@ BUS is a record (`bus.jsonl` or `.jsonl.gz`), each row `<arrival in ms> {header}
 The bars, set before the first run:
   told without its name   0   a line's words, told while its ears were open by its name or shut, before any line then was for the lamp, with no "lamp"
                               in them and no sure name in its sound
+  (a sure sound isn't the name: how many of the lines told have no "lamp" in their own words is printed beside it, without a bar)
   opened by less          0   ears opened with no sure name in the 5 s before
   lost behind a breath    0   the first line was for the lamp, and the next, begun before that was known, has no words
   deaf when awake         lines without its name that have words: after it was woken by its name no smaller a share than else, less 10 in 100"""
@@ -98,6 +99,7 @@ def count(told):
         if line["asleep"]:
             out["lines told while it slept"] += 1
             out["told without its name"] += not (line["lamp"] or line["sure"])
+            out["its name not in the line"] += not line["lamp"]
         if line["in"] == "awake" and line["final"] is not None and not line["lamp"]:
             which = "after" if line["by_name"] else "else"
             out[f"awake, {which}"] += 1
@@ -146,6 +148,8 @@ def main():
     print(f"\n| | | bar | |\n|---|---:|---:|---|")
     for name, of in (("told without its name", all_["lines told while it slept"]), ("opened by less", all_["opened"]), ("lost behind a breath", all_["behind a breath"])):
         print(f"| {name} | {all_[name]} of {of} | 0 | {held(name, of)} |")
+    of = all_["lines told while it slept"]
+    print(f"| of the lines told, \"lamp\" not in their words | {all_['its name not in the line']} of {of} | - | from contract 0.543 as of 29 Dec on, each of them had it in the piece up to the name |")
     print(f"| awake, lines without its name that have words: woken by its name · else | {a} of {of_a} · {b} of {of_b} | as else, less 10 in 100 | {deaf} |")
 
 
