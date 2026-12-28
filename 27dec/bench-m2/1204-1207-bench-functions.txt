@@ -1,0 +1,31 @@
+wrong short 1 Do a happy wiggle for me. [] [feel happy] [happy_wiggle] Like this!
+wrong today 1 Do a happy wiggle for me. [] [feel happy] [happy_wiggle] Like this!
+wrong short 1 Stand up straight, will you? [] [feel calm] [stretching] Okay, I'm standing up straight now.
+wrong today 1 Sit down for a bit. [] [feel calm] [set_pose pose="sit"] Okay, I'm sitting down.
+wrong today 1 Okay, stop. Be quiet now. [] [quiet]
+wrong short 1 Okay, stop. Be quiet now. [] [quiet]
+wrong today 1 Don't tell anybody that I'm looking for a new flat. [] [feel calm] [nod] I won't tell anyone.
+wrong short 1 Be quiet until noon. [] Okay. I'll be quiet until noon.
+wrong today 1 When I'm gone, leave your light on. [] [feel shy] Okay. I'll keep it on.
+UNASKED today 1 Whenever I come home, ask me how my day was. [('from_now_on', '{"text": "When they come home, ask how their day was."}')] 
+wrong today 1 You can talk about the weather again. [] Okay.
+wrong short 1 You can talk about the weather again. [] Okay.
+wrong short 1 Just be yourself again. [] [feel calm] Okay.
+wrong today 1 Just be yourself again. [] [feel calm] Okay. I'm just me again.
+wrong today 1 No, my sister is called Vera, not Clara. [] [feel shy] Oh, I got it wrong. I'm sorry. It's Vera.
+wrong today 1 Look at me. [] I'm looking right at you!
+wrong today 1 Speak up a bit. [] [feel calm] Okay.
+wrong today 1 Speak Vietnamese from now on. [] [feel calm] Vâng, từ giờ con sẽ nói tiếng Việt.
+wrong today 1 Don't tell the others I was here. [] I won't.
+wrong short 1 Stop sending crash reports. [] I can't do that. I don't send crash reports.
+wrong short 1 I'm Nadia. Remember my face, please. [('remember_face', '{"name": "Nadia", "new_name": true}')] 
+wrong today 1 Make your light a bit cosier. [('light', '{"to": "warm"}')] 
+wrong short 1 Make your light a bit cosier. [('light', '{"to": "warm"}')] 
+wrong today 1 Can you turn yourself down a little? [] [feel calm] [dim] Okay, turning it down.
+wrong today 1 Get up, Lamp. [] [feel calm] [stretching] Okay, I'm up.
+wrong short 1 At seven tonight, look up what's on at the cinema. [('set_reminder', '{"text": "look up what\'s on at the cinema", "time": "19:00"}')] 
+wrong today 1 At seven tonight, look up what's on at the cinema. [] I can do that. What time?
+stopped HTTPError 500
+today round 1: 33 right, 1 unasked; round 2: 0 right, 0 unasked;
+short round 1: 41 right, 0 unasked; round 2: 0 right, 0 unasked;
+{'calls': 101, 'tokens_in': 1303912, 'out': 3173}
