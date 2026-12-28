@@ -1393,7 +1393,10 @@ fn the_apps_off_and_on_are_kept_and_a_skill_of_the_lamp_itself_is_refused() {
     let state = dir.path().join("state");
     fs::create_dir_all(&state).unwrap();
     tutor(&skills, "1.0.0");
-    copy(&skills_root().join("startle"), &skills.join("startle"));
+    copy(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills/of-itself"),
+        &skills.join("of-itself"),
+    );
     let ask = |line: &str| {
         let mut answer = Vec::new();
         let ok = package::asked(
@@ -1436,11 +1439,11 @@ fn the_apps_off_and_on_are_kept_and_a_skill_of_the_lamp_itself_is_refused() {
     assert!(running.reread_off());
     assert!(!running.stopped("desk-tutor", 0));
 
-    let (answer, ok) = ask("{\"off\": \"startle\"}\n");
+    let (answer, ok) = ask("{\"off\": \"of-itself\"}\n");
     assert!(!ok);
     assert_eq!(
         answer["refused"],
-        "startle is part of how the lamp itself works, so it can't be turned off"
+        "of-itself is part of how the lamp itself works, so it can't be turned off"
     );
     assert_eq!(fs::read_to_string(state.join("off")).unwrap(), "");
     let (answer, _) = ask("{\"off\": \"no-such\"}\n");
