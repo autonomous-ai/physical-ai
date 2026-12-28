@@ -3676,7 +3676,15 @@ impl Stream {
             let ago = ago(ms.saturating_mul(1_000));
             moment.push_str(&format!("Music was playing here, and stopped {ago}.\n"));
         }
-        moment.push_str(&self.just_now(now_us, self.once_asked_us));
+        // "Has it happened since they asked?": whoever else speaks here is no "they" of that question.
+        for line in self.just_now(now_us, self.once_asked_us).lines() {
+            match line.split_once(", they said") {
+                Some((when, words)) if when.ends_with(" ago") => {
+                    moment.push_str(&format!("{when}, somebody said{words}\n"));
+                }
+                _ => moment.push_str(&format!("{line}\n")),
+            }
+        }
         self.once_asked_us = Some(now_us);
         let ask = crate::once::ask(&of, moment.trim_end());
         self.waiting = Some(OnceAsking {

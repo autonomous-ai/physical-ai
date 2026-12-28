@@ -4443,6 +4443,24 @@ async fn what_waits_for_something_is_said_once_it_has_happened() {
     let asked = model.0.lock().unwrap().clone();
     assert_eq!(asked.len(), 2, "{asked:?}");
     assert!(asked[1].contains("the doorbell rang"), "{asked:?}");
+    // Whoever speaks meanwhile is "somebody": "they" are the one it waits for, and a voice alone isn't them.
+    let line = Fresh {
+        heard: vec![crate::stream::Heard {
+            at_us: 63_000_000,
+            line: "l-1".into(),
+            text: "Six minutes, they said.".into(),
+            read: "Six minutes, they said.".into(),
+            to_lamp: Some(true),
+        }],
+        ..Fresh::default()
+    };
+    let _ = stream.poll(64_000_000, &away, line);
+    for _ in 0..2 {
+        said(&mut stream, 65_000_000, &away, Vec::new()).await;
+    }
+    let asked = model.0.lock().unwrap().last().cloned().unwrap();
+    let told = "somebody said to you: \"Six minutes, they said.\"";
+    assert!(asked.contains(told), "{asked}");
     // The question gets no answer: it is asked again once a step has one, though nothing else has changed.
     struct Fails(std::sync::atomic::AtomicUsize);
     impl Model for Fails {

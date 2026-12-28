@@ -4,9 +4,10 @@
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… MODEL=… python3 -B back.py [OUT.json]
 
 The question is this checkout's `once.md`, asked as `pai-thought` asks it beside its steps, one call for each moment and
-form. `today`: of a wish nobody was seen asking nothing is told but when. `seen`: what `once.rs` tells of it (`unseen`).
-The moments are invented, their right answers were written down before any call. 60 calls, one after the other.
-Bars: `seen` right in 14 of the 15 "not yet" and in 13 of the 15 "yes", and no fewer of either than `today`.
+form. `today`: of a wish of somebody whose face it doesn't know nothing is told but when. `seen`: what `once.rs` tells of it (`unseen`). `told`: as this
+checkout asks it, and whoever speaks is "somebody" and no "they", which is the one it waits for.
+The moments are invented, their right answers were written down before any call. 90 calls, one after the other.
+Bars: `told` right in 14 of the 15 "not yet" and in 13 of the 15 "yes", and no fewer of either than `today`.
 """
 
 import json
@@ -19,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 ONCE = (ROOT / "os/deploy/robots/lamp/thought/once.md").read_text().strip()
 BACK, HOME = "When I'm back", "When I get home"
-UNSEEN = " You didn't see who asked it, so a voice alone can't tell you that it is them."
+UNSEEN = " You don't know their face, so a voice alone can't tell you that it is them."
 NOBODY, NO_ONE_NEW = " You see nobody now.", " Nobody has come into view since."
 
 
@@ -75,10 +76,12 @@ MOMENTS = [
 
 def question(moment, form):
     waits, ago, seen, view, news, _ = moment
-    told = f'1. "{waits}". Asked by somebody you couldn\'t tell, {ago} ago.' + (UNSEEN + seen if form == "seen" else "")
+    told = f'1. "{waits}". Asked by somebody you couldn\'t tell, {ago} ago.' + (UNSEEN + seen if form != "today" else "")
     now = ["It is 15:40 on Monday.", view or "Nobody is in view."]
     facts = [one for one in news if not one.startswith("  - ")]
     lately = [one for one in news if one.startswith("  - ")]
+    if form == "told":
+        lately = [one.replace(" ago, they said", " ago, somebody said", 1) for one in lately]
     now += facts + (["Just now, oldest first:", *lately] if lately else [])
     return ONCE.replace("WAITS", told, 1) + "\n\n" + "\n".join(now)
 
@@ -100,15 +103,15 @@ def ask(words):
 def main():
     assert [m[5] for m in MOMENTS].count("yes") == 15 and len(MOMENTS) == 30
     if os.environ.get("PRINT"):
-        print(question(MOMENTS[0], "today"), "\n\n---\n\n", question(MOMENTS[0], "seen"), sep="")
+        print(question(MOMENTS[1], "today"), "\n\n---\n\n", question(MOMENTS[1], "told"), sep="")
         return
     rows = []
     for n, moment in enumerate(MOMENTS, 1):
-        for form in ("today", "seen"):
+        for form in ("today", "seen", "told"):
             text = ask(question(moment, form))
             rows.append({"n": n, "form": form, "right": moment[5], "got": answered(text), "said": text})
             print(n, form, moment[0], "| right:", moment[5], "| got:", rows[-1]["got"], flush=True)
-    for form in ("today", "seen"):
+    for form in ("today", "seen", "told"):
         of = lambda right: [r["got"] == right for r in rows if r["form"] == form and r["right"] == right]
         print(form, "| not yet", sum(of("not yet")), "of 15 | yes", sum(of("yes")), "of 15")
     if len(sys.argv) > 1:

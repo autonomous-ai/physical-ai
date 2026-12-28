@@ -72,7 +72,7 @@ pub fn waiting<'a>(
         .collect()
 }
 
-/// The same of one it didn't see ask, `since_ms` ago: it knows nobody to look for, so whoever came into view since is all
+/// The same of one whose face it doesn't know, who asked `since_ms` ago: it has nobody to look for, so whoever came into view since is all
 /// there is to go by. With nothing said of it, any voice in the room was them, back 11 s later (the hour of 28 Dec).
 fn unseen(people: &[WorldPerson], since_ms: u64) -> String {
     let here_ms = |one: &WorldPerson| u64::from(one.here_s) * 1_000;
@@ -86,9 +86,7 @@ fn unseen(people: &[WorldPerson], since_ms: u64) -> String {
         None if people.is_empty() => "You see nobody now".to_owned(),
         None => "Nobody has come into view since".to_owned(),
     };
-    format!(
-        " You didn't see who asked it, so a voice alone can't tell you that it is them. {seen}."
-    )
+    format!(" You don't know their face, so a voice alone can't tell you that it is them. {seen}.")
 }
 
 /// Has memory take `back` what somebody has heard now. Blocking.
@@ -244,7 +242,7 @@ mod tests {
         ] {
             let told = told(room.clone(), people);
             let waits = &told[0].waits;
-            assert!(waits.contains("didn't see who asked it"), "{waits}");
+            assert!(waits.contains("You don't know their face"), "{waits}");
             assert!(waits.ends_with(seen), "{waits}");
         }
     }
