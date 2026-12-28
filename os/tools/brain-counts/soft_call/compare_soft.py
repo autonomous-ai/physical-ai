@@ -9,6 +9,7 @@ import argparse
 import json
 from pathlib import Path
 
+from opening import opening
 from soft15 import order
 from soft_call import listed_results, packed, read_stream
 
@@ -29,14 +30,20 @@ def load(run):
     if not packed(run / "bus.jsonl").exists():
         raise ValueError("Need the full list bus recording")
     results = listed_results(path, [run], 0)
-    return tuple(t for t, _, _ in sorted(plays)), {
-        key: (status, facts) for (key, _, _), (_, (status, facts)) in zip(expected, results)
-    }
+    by_key = {row["id"]: row for row in rows}
+    if len(results) != len(expected):
+        raise ValueError("Missing playback results")
+    paired = {}
+    for (key, _, _), (_, (status, facts)) in zip(expected, results):
+        facts["opening"], facts["timing"] = opening(by_key[key])
+        paired[key] = status, facts
+    return tuple(t for t, _, _ in sorted(plays)), paired
 
 
 def measures(pair):
     status, f = pair
-    return dict(turn=bool(f["turns"]), name=f.get("name_read") == 1,
+    return dict(turn=bool(f["turns"]), began=f["opening"] == "began",
+                already_open=f["opening"] == "already-open", name=f.get("name_read") == 1,
                 question=f.get("intact") == 1, yes=f.get("address") == "lamp",
                 complete=f.get("reply") == "whole", all_three=status == "whole")
 
@@ -47,7 +54,8 @@ def description(pair):
     fields = [str(person) if type(person) in (int, float) else "?",
               facts.get("name", "-"), facts.get("reader", "?"),
               str(facts.get("name_read", "?")), str(facts.get("intact", "?")),
-              facts.get("address", "?"), facts.get("reply", "?"), status]
+              facts.get("address", "?"), facts.get("reply", "?"), status,
+              facts["opening"], facts["timing"]]
     return "/".join(fields)
 
 
@@ -57,7 +65,7 @@ def compare(before, after=None):
         runs.append(load(after))
         if runs[0][0][-1] >= runs[1][0][0]:
             raise ValueError("Need two distinct runs, earlier first")
-    print("person_sure/name score/reader/name written/question intact/address/reply/status")
+    print("person_sure/name score/reader/name written/question intact/address/reply/status/opening/relative-to-play")
     for loss in (0, 10, 20):
         keys = [k for k, _, db in order() if db == loss]
         for key in keys:

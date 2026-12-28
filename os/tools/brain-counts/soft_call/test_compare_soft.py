@@ -44,6 +44,30 @@ class TestPairs(unittest.TestCase):
             self.assertNotIn("private", out.getvalue())
             self.assertNotIn("Lamp", out.getvalue())
 
+    def test_openings_match_plays_even_if_rows_are_reordered(self):
+        with tempfile.TemporaryDirectory() as d, redirect_stdout(io.StringIO()) as out:
+            before = sample(Path(d)/"first", 10000, missed=0)
+            after = sample(Path(d)/"second", 2000000, missed=0)
+            for path in (before, after):
+                cases = path/"cases.jsonl"
+                rows = [json.loads(r) for r in cases.read_text().splitlines()]
+                for row in rows:
+                    t = row["said"][0]["from"]
+                    k = row["id"]
+                    row["events"] = [
+                        dict(at=t+100, t="hearing/turn", b=dict(line=k, state="speaking")),
+                        dict(at=t+2400, t="hearing/line", b=dict(line=k, start_us=1000000)),
+                        dict(at=t+2700, t="call/verdict", b=dict(line=k, at_us=3650000)),
+                    ]
+                    if path == after and k == "soft15-1-20":
+                        row["events"].append(dict(at=t-300, t="hearing/turn", b=dict(line=k)))
+                cases.write_text("".join(json.dumps(r)+"\n" for r in reversed(rows)))
+            compare(before, after)
+            self.assertIn("20 dB down turn 5 -> 5 of 5", out.getvalue())
+            self.assertIn("20 dB down began 5 -> 4 of 5 gained 0 lost 1", out.getvalue())
+            self.assertIn("20 dB down already_open 0 -> 1 of 5", out.getvalue())
+            self.assertIn("20 dB down yes 5 -> 5 of 5", out.getvalue())
+
     def test_single_and_invalid(self):
         with tempfile.TemporaryDirectory() as d, redirect_stdout(io.StringIO()) as out:
             before = sample(Path(d)/"first", 10000)
