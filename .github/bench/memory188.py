@@ -4,7 +4,7 @@ memory188.py BASE_BIN NEW_BIN BASE_MODEL_DIR NEW_MODEL_DIR LIBONNXRUNTIME EVENTS
 
 Every line is made up (the memory benchmark's month and the paraphrase set).
 """
-import hashlib, json, os, shutil, signal, socket, sqlite3, subprocess, sys, tempfile, time
+import array, grp, hashlib, json, os, shutil, signal, socket, sqlite3, subprocess, sys, tempfile, time
 
 base_bin, new_bin, base_model, new_model, runtime, events, questions, paraphrase = sys.argv[1:9]
 KEPT, MONTH = "p-00000000000000aa", "p-00000000000000bb"
@@ -24,8 +24,16 @@ class Memory:
                    PAI_MEMORY_SEMANTIC_RUNTIME=runtime)
         self.path = f"{folder}/memory.sock"
         self.log = open(f"{folder}/log", "a")
+        # As the product's unit starts it: with a bus root and the forget socket, the loop that does idle work.
+        os.makedirs(f"{folder}/bus", exist_ok=True)
+        for left in ("memory.sock", "forget.sock"):
+            if os.path.exists(f"{folder}/{left}"):
+                os.remove(f"{folder}/{left}")
         self.p = subprocess.Popen([binary, "--dir", f"{folder}/store", "--socket", self.path, "--memory-days",
-                                   "--keep-days", "60"], env=env, stdout=self.log, stderr=self.log)
+                                   "--keep-days", "60", "--bus-root", f"{folder}/bus",
+                                   "--forget-socket", f"{folder}/forget.sock",
+                                   "--forget-group", grp.getgrgid(os.getgid()).gr_name],
+                                  env=env, stdout=self.log, stderr=self.log)
         for _ in range(600):
             try:
                 self.s = socket.socket(socket.AF_UNIX)
@@ -60,6 +68,17 @@ class Memory:
     def stop(self):
         self.p.send_signal(signal.SIGTERM)
         self.p.wait(30)
+
+
+def vectors(folder):
+    for root, _, files in os.walk(f"{folder}/store"):
+        for name in files:
+            try:
+                db = sqlite3.connect(f"file:{root}/{name}?mode=ro", uri=True, timeout=5)
+                return {r: array.array("f", b) for r, b in db.execute("SELECT rid, vector FROM semantic_vectors")}
+            except sqlite3.DatabaseError:
+                continue
+    return {}
 
 
 def tags(folder):
@@ -162,6 +181,7 @@ m.quiet()
 m.ask(op="search", person=MONTH, query="ready", fused=True)
 m.stop()
 print(f"base left: {len(said)} lines, vectors {tags(folder)} (base tag {m.tag})")
+before = vectors(folder)
 m = Memory(new_bin, new_model, folder)
 began = time.time()
 query = month[-1][1]
@@ -174,10 +194,18 @@ for _ in range(1200):
     if list(have) == [m.tag] and have[m.tag] >= len(said) - 1:
         done = time.time() - began
         break
-print(f"with nothing asked: vectors {tags(folder)} after {done if done is None else round(done, 1)} s; held {m.held()['VmRSS']} MB")
+print(f"with nothing asked: vectors {tags(folder)} after {done if done is None else round(done, 1)} s; held {m.held()}")
+after = vectors(folder)
+alike = sorted(sum(x * y for x, y in zip(before[r], after[r])) for r in before if r in after)
+print(f"one line's old number beside its new one (cosine, {len(alike)} lines): lowest {alike[0]:.3f}, "
+      f"middle {alike[len(alike) // 2]:.3f}, highest {alike[-1]:.3f}")
+top = m.ask(op="search", person=MONTH, query=query, fused=True, limit=6)
+print(f"the same question after: {len(top['entries'])} lines")
 m.stop()
 print("the base started on it again (a roll back):")
 m = Memory(base_bin, base_model, folder)
-time.sleep(60)
-print(f"vectors {tags(folder)} after 60 s")
+began = time.time()
+while time.time() - began < 600 and list(tags(folder)) != [m.tag]:
+    time.sleep(0.5)
+print(f"vectors {tags(folder)} after {time.time() - began:.1f} s")
 m.stop()
