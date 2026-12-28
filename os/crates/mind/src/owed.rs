@@ -1719,10 +1719,8 @@ impl Mind {
         if let (None, Some(ahead)) = (&draft, ahead) {
             let why = if ahead.of != of {
                 "they were to tell something else"
-            } else if let Some(why) = ahead.isnt_for(&room, hello) {
-                why
             } else {
-                "its turn comes long after its time"
+                (ahead.isnt_for(&room, hello)).unwrap_or("its turn comes long after its time")
             };
             let_go(&primary.begins, why);
         }
