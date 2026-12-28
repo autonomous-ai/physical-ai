@@ -1,0 +1,126 @@
+573 answers to a line, with their words
+called nothing with its words 202, called with its words 371
+its look back did something in 22, 10 of them where nothing had been called
+what it did: skills turn_skills 9, skills run guard-mode 4, light light warm 2, schedule list_reminders 2, skills run prepare-unplug 2, skills run who-was-here 1, voice set_setting volume.quieter 1, actions set_setting speech_speed.normal 1
+
+400 answers judged, said and not done: 112
+
+| time | missing | called with it | its look back did | counts on it? | the next line for it, s after | line |
+|---|---|---|---|---|---:|---|
+| 28 01:14:21 | nothing | skills run prepare-unplug | – | yes | 16 | 7ade5ed41-line-159 |
+| 28 01:14:58 | nothing | body move nod | skills run prepare-unplug | yes | 5 | 7ade5ed41-line-163 |
+| 28 01:15:23 | nothing | – | – | nothing | 22 | 7ade5ed41-line-165 |
+| 28 01:16:19 | nothing | skills run pose, body move droop | – | yes | 1 | 7ade5ed41-line-175 |
+| 28 01:17:14 | light | – | – | yes | 10 | 7ade5ed41-line-186 |
+| 28 01:19:37 | nothing | light light orange, light light 1 | – | yes | 41 | 7ade5ed41-line-197 |
+| 28 01:22:39 | remember | light light settle | – | yes | 33 | 7ade5ed41-line-215 |
+| 28 01:22:46 | nothing | – | – | yes | 26 | 7ade5ed41-line-217 |
+| 28 01:30:41 | nothing | body move tilt | – | no | 17 | 7ade5ed41-line-261 |
+| 28 01:30:59 | nothing | body move tilt | – | no | 10 | 7ade5ed41-line-262 |
+| 28 01:33:04 | nothing | body move shy, body move hide | – | no | 23 | 7ade5ed41-line-270 |
+| 28 01:35:13 | nothing | body move yawn | – | no | 54 | 7ade5ed41-line-275 |
+| 28 01:40:30 | nothing | – | – | yes | 19 | 7ade5ed41-line-293 |
+| 28 01:40:53 | web_search | – | – | yes | 19 | 7ade5ed41-line-295 |
+| 28 01:41:19 | nothing | – | – | yes | 12 | 7ade5ed41-line-296 |
+| 28 01:45:07 | web_search | – | – | yes | 11 | 7ade5ed41-line-315 |
+| 28 01:45:24 | web_search | – | – | yes | 9 | 7ade5ed41-line-317 |
+| 28 01:47:03 | nothing | – | – | yes | 17 | 7ade5ed41-line-324 |
+| 28 01:48:17 | web_search | – | – | yes | 71 | 7ade5ed41-line-330 |
+| 28 01:49:34 | web_search | body move curious | – | yes | 24 | 7ade5ed41-line-331 |
+| 28 02:04:38 | see | – | – | yes | 31 | 6b3e4a0b4d-line-10 |
+| 28 02:05:16 | nothing | – | – | yes | 29 | 6b3e4a0b4d-line-15 |
+| 28 02:07:56 | nothing | body move delight, light light warm | – | no | 14 | 6b3e4a0b4d-line-29 |
+| 28 02:08:28 | nothing | – | – | yes | 52 | 6b3e4a0b4d-line-32 |
+| 28 02:09:13 | nothing | body move curious, body move tilt | – | no | 7 | 6b3e4a0b4d-line-33 |
+| 28 02:09:28 | nothing | body move curious | – | yes | 27 | 6b3e4a0b4d-line-39 |
+| 28 02:26:36 | nothing | light light warm | – | no | 33 | 6b3e4a0b4d-line-84 |
+| 28 02:28:44 | nothing | body move delight, body move nod, body move nod | skills turn_skills | yes | 13 | 6b3e4a0b4d-line-90 |
+| 28 02:29:05 | nothing | body move delight | – | yes | 11 | 6b3e4a0b4d-line-91 |
+| 28 02:32:50 | nothing | – | – | no | 22 | b3e4a0b4d-line-118 |
+| 28 02:33:02 | nothing | – | – | yes | 9 | b3e4a0b4d-line-119 |
+| 28 02:33:36 | nothing | – | – | no | 27 | b3e4a0b4d-line-123 |
+| 28 02:34:12 | light | body move tilt | – | yes | 13 | b3e4a0b4d-line-126 |
+| 28 02:34:32 | nothing | – | – | yes | 12 | b3e4a0b4d-line-127 |
+| 28 02:37:51 | nothing | – | – | yes | 1802 | b3e4a0b4d-line-150 |
+| 28 03:09:22 | nothing | body move curious | – | no | 13 | 554f7eb941-line-80 |
+| 28 03:11:40 | nothing | body move curious | – | no | 13 | 554f7eb941-line-87 |
+| 28 03:16:23 | nothing | light light settle | – | yes | 12 | 54f7eb941-line-116 |
+| 28 03:17:00 | turn_skills | – | – | yes | 6 | 54f7eb941-line-119 |
+| 28 03:17:26 | turn_skills | – | – | yes | 73 | 54f7eb941-line-123 |
+| 28 03:19:45 | set_reminder | body move nod, body move nod | schedule list_reminders | yes | 10 | 54f7eb941-line-129 |
+| 28 03:20:36 | nothing | tasks run not_there | – | yes | 13 | 54f7eb941-line-136 |
+| 28 03:21:15 | nothing | schedule list_reminders, body move nod, body move nod | – | yes | 11 | 54f7eb941-line-137 |
+| 28 03:21:33 | nothing | schedule cancel_reminder 1, body move nod | – | yes | 9 | 54f7eb941-line-142 |
+| 28 03:21:42 | nothing | body move nod | – | yes | 5 | 54f7eb941-line-144 |
+| 28 03:40:20 | nothing | skills run light-scenes | – | yes | 3 | 54f7eb941-line-254 |
+| 28 03:40:34 | nothing | body move nod | – | yes | 7 | 54f7eb941-line-256 |
+| 28 03:40:46 | nothing | body move nod | – | yes | 18 | 54f7eb941-line-257 |
+| 28 03:41:17 | nothing | skills run who-was-here | – | yes | 12 | 54f7eb941-line-259 |
+| 28 03:42:32 | start_skill | body move curious, body move tilt | – | yes | 12 | 54f7eb941-line-263 |
+| 28 03:43:02 | see | body move curious | – | yes | 11 | 54f7eb941-line-264 |
+| 28 03:43:26 | nothing | tasks run not_there | – | no | 15 | 54f7eb941-line-265 |
+| 28 03:44:17 | nothing | tasks run not_there, body move droop | – | no | 14 | 54f7eb941-line-266 |
+| 28 03:44:43 | the_calendar | tasks run not_there, body move confused | – | no | 13 | 54f7eb941-line-270 |
+| 28 03:45:18 | nothing | tasks run not_there | – | yes | 17 | 54f7eb941-line-274 |
+| 28 03:46:47 | nothing | skills run desk-tutor, body move droop, body move tilt | – | no | 14 | 54f7eb941-line-282 |
+| 28 03:48:59 | nothing | skills run guard-mode, body move nod | – | yes | 25 | 54f7eb941-line-291 |
+| 28 03:49:10 | nothing | body move nod | skills run guard-mode | yes | 13 | 54f7eb941-line-292 |
+| 28 03:49:35 | set_setting | body move nod | skills run guard-mode | yes | 13 | 54f7eb941-line-294 |
+| 28 03:51:11 | nothing | body move aim_up, body move droop | – | no | 13 | 54f7eb941-line-306 |
+| 28 03:52:47 | nothing | body move curious, body move tilt | – | yes | 30 | 54f7eb941-line-318 |
+| 28 04:02:29 | nothing | – | – | yes | 42 | 54f7eb941-line-346 |
+| 28 04:10:10 | nothing | schedule cancel_reminder 11 | – | yes | 75 | 54f7eb941-line-365 |
+| 28 04:11:37 | nothing | schedule set_timer | – | yes | 80 | 54f7eb941-line-366 |
+| 28 04:11:44 | nothing | schedule cancel_reminder 12 | – | yes | 73 | 54f7eb941-line-367 |
+| 28 04:57:18 | nothing | body move curious | – | yes | 33 | 54f7eb941-line-544 |
+| 28 04:59:09 | remember | body move laugh | – | yes | 7 | 54f7eb941-line-551 |
+| 28 04:59:29 | nothing | body move laugh, body move playful | – | yes | 13 | 54f7eb941-line-552 |
+| 28 05:20:10 | nothing | – | – | yes | 10 | 54f7eb941-line-653 |
+| 28 05:20:48 | web_search | – | – | yes | 25 | 54f7eb941-line-655 |
+| 28 05:21:30 | web_search | – | – | no | 20 | 54f7eb941-line-658 |
+| 28 05:21:55 | nothing | body move curious | – | yes | 21 | 54f7eb941-line-659 |
+| 28 05:22:59 | nothing | body move curious | – | yes | 24 | 54f7eb941-line-663 |
+| 28 05:23:40 | nothing | body move curious | – | yes | 20 | 54f7eb941-line-666 |
+| 28 05:24:58 | nothing | body move curious | – | yes | 35 | 54f7eb941-line-672 |
+| 28 05:25:58 | nothing | – | – | yes | 8 | 54f7eb941-line-675 |
+| 28 05:26:13 | nothing | body move curious | – | yes | 22 | 54f7eb941-line-676 |
+| 28 05:30:30 | nothing | body move curious | – | yes | 22 | 54f7eb941-line-694 |
+| 28 05:31:56 | nothing | body move curious | – | yes | 22 | 54f7eb941-line-696 |
+| 28 05:32:31 | nothing | body move curious, body move tilt | – | yes | 23 | 54f7eb941-line-700 |
+| 28 05:33:01 | see | body move curious | – | yes | 18 | 54f7eb941-line-701 |
+| 28 05:33:39 | see | body move tilt | – | yes | 16 | 54f7eb941-line-703 |
+| 28 05:34:12 | see | body move curious | – | yes | 25 | 54f7eb941-line-705 |
+| 28 05:34:55 | see | body move curious | – | yes | 24 | 54f7eb941-line-706 |
+| 28 05:36:33 | see | body move curious | – | yes | 16 | 54f7eb941-line-709 |
+| 28 05:36:57 | see | body move curious | – | yes | 40 | 54f7eb941-line-713 |
+| 28 05:38:06 | see | body move curious | – | yes | 27 | 54f7eb941-line-716 |
+| 28 05:38:48 | see | body move curious | – | yes | 15 | 54f7eb941-line-720 |
+| 28 05:39:18 | see | body move confused | – | no | 34 | 54f7eb941-line-721 |
+| 28 05:40:20 | see | body move curious, body move tilt | – | yes | 37 | 54f7eb941-line-722 |
+| 28 05:41:17 | see | body move curious | – | yes | 62 | 54f7eb941-line-726 |
+| 28 05:42:38 | nothing | body move curious | – | yes | 18 | 54f7eb941-line-727 |
+| 28 05:43:23 | see | – | – | yes | 9 | 54f7eb941-line-728 |
+| 28 05:43:55 | see | body move curious, body move tilt | – | yes | 16 | 54f7eb941-line-732 |
+| 28 05:44:28 | nothing | body move curious, body move confused | – | yes | 54 | 54f7eb941-line-733 |
+| 28 05:46:48 | nothing | light light 5 | – | yes | 33 | 54f7eb941-line-747 |
+| 28 05:47:04 | see | – | – | yes | 18 | 54f7eb941-line-749 |
+| 28 05:47:39 | see | light light blue, body move curious, body move tilt | – | yes | 18 | 54f7eb941-line-751 |
+| 28 05:54:47 | nothing | – | – | yes | 8 | 54f7eb941-line-783 |
+| 28 05:55:04 | set_setting | – | – | yes | 7 | 54f7eb941-line-786 |
+| 28 05:56:33 | nothing | light light, light light warm | – | yes | 18 | 54f7eb941-line-798 |
+| 28 05:56:46 | nothing | light light 1 | – | yes | 5 | 54f7eb941-line-802 |
+| 28 05:57:26 | remind_when | skills run guard-mode | – | yes | 9 | 54f7eb941-line-807 |
+| 28 05:57:41 | nothing | skills run guard-mode | – | yes | 8 | 54f7eb941-line-808 |
+| 28 05:58:22 | from_now_on | – | – | yes | 18 | 54f7eb941-line-812 |
+| 28 06:06:25 | set_setting | – | – | yes | 6 | 54f7eb941-line-874 |
+| 28 06:06:54 | nothing | skills run faq, body move curious, body move tilt | – | no | 4 | 54f7eb941-line-875 |
+| 28 06:07:38 | nothing | body move curious | – | yes | 13 | 54f7eb941-line-880 |
+| 28 06:09:47 | nothing | – | – | yes | 18 | 54f7eb941-line-888 |
+| 28 06:09:59 | nothing | schedule list_reminders | – | yes | 7 | 54f7eb941-line-890 |
+| 28 06:10:15 | nothing | schedule list_reminders | – | yes | 7 | 54f7eb941-line-891 |
+| 28 06:12:38 | nothing | – | – | yes | 12 | 54f7eb941-line-903 |
+
+missing: nothing 74, see 17, web_search 7, set_setting 3, light 2, remember 2, turn_skills 2, set_reminder 1, start_skill 1, the_calendar 1, remind_when 1, from_now_on 1
+
+asked: yes 92, no 19, nothing 1
+{'calls': 512, 'tokens in': 228996, 'tokens out': 441601}
