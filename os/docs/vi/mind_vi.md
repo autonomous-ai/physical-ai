@@ -521,7 +521,9 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
 - **Ngay sau "để mình xem":** khi câu ấy của lời gọi là tất cả những gì câu trả lời nói, điều tìm được không chờ câu ấy
   nói xong. Lượt nói được xin ngay khi lời đã viết xong, `pai-act` cho nó chỗ ngắt kế tiếp, và giọng nói tạo âm thanh cho
   nó trong lúc câu kia còn đang vang. Câu trả lời có lời riêng của mô hình thì được nghe hết trước, vì đó có thể là câu
-  trả lời. Trước đây giữa hai câu có một giây im lặng (đèn thật, 27/12, 11 trên 11).
+  trả lời. Trước đây giữa hai câu có một giây im lặng (đèn thật, 27/12, 11 trên 11). Khi điều tìm được đã bắt đầu
+  được nghe thấy, kể cả của lần tra thứ hai, bộ óc rút lại phần còn lại của câu ấy (`is_crossed`), vì không còn gì để chờ nữa: "One second." từng được
+  nói 22 giây sau, sau cả câu trả lời (29/12).
 - **Được hỏi lại trong lúc đang tra**, bởi cùng một người và với cùng truy vấn, thì vẫn là một lần tra: không tìm lần
   thứ hai, và điều tìm được chỉ kể một lần, như câu trả lời cho câu mới hơn của họ. Câu hỏi của người khác, truy vấn
   khác, câu hỏi sau khi bảo dừng, và câu hỏi trong lúc hoặc sau khi nghe câu trả lời đều là một lần tra riêng.

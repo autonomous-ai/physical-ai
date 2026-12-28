@@ -28,7 +28,7 @@ use tokio::sync::{mpsc, oneshot};
 /// How often `robot/online` is said again.
 const ONLINE_EVERY: Duration = Duration::from_secs(1);
 /// How often a wait for a part's end looks whether a newer line came.
-const LOOK_EVERY: Duration = Duration::from_millis(100);
+pub(crate) const LOOK_EVERY: Duration = Duration::from_millis(100);
 
 /// The line `verdict` says the lamp is to answer: settled as said to it. A stop or a pause asks for
 /// no answer.
@@ -1739,6 +1739,7 @@ impl Mind {
                 break tokio::select! {
                     went = &mut over => Ends::Went(went),
                     () = self.ended(on) => Ends::Off,
+                    () = self.is_crossed(talk.answers) => Ends::Crossed,
                 };
             }
         };
@@ -1747,6 +1748,12 @@ impl Mind {
         }
         let went = match went {
             Ends::Went(Some(went)) => Some(went),
+            // Nobody cut it, and nothing of it is owed: it has done what it was said for.
+            Ends::Crossed => {
+                left.words.close();
+                self.take_back(&first).await;
+                return Part::Over(Said::Whole);
+            }
             Ends::Went(None) | Ends::Off => {
                 // No more of it is written here, and the voice may still have words to say.
                 left.words.close();
@@ -2237,6 +2244,8 @@ enum Ends {
     Went(Option<(Went, Option<u32>)>),
     /// A newer line, or a stop.
     Off,
+    /// What it only bridged is being told ([`Mind::is_crossed`]).
+    Crossed,
 }
 
 /// How the ask `ask` went, by the world view's `self`: its last acts, or those that never began.

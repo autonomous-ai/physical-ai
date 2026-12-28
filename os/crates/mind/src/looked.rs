@@ -138,6 +138,15 @@ enum Next {
     Lost,
 }
 
+/// The newest line whose answer was no more than that the lamp looks ([`Mind::said_only_that_it_looks`]), and every ask for a
+/// turn to tell what was found for it. Kept by the line and not by one look: the find may come of a second one, and a turn that
+/// looks once more while it tells is done with its look before its first sound.
+#[derive(Debug, Default)]
+pub(crate) struct Bridge {
+    line: String,
+    told: Vec<String>,
+}
+
 /// Every look-up not told yet.
 pub(crate) type LookedUp = Arc<std::sync::Mutex<Vec<Looked>>>;
 
@@ -749,8 +758,26 @@ impl Mind {
     /// found needn't wait for its end: `pai-act` grants it the next break, and the voice says it right behind. Waiting for that
     /// end, the find was told a second after it, though it had been there a second before (the lamp, 27 Dec, 11 of 11).
     pub(crate) fn said_only_that_it_looks(&self, line: &str) {
+        if let Ok(mut bridge) = self.bridge.lock() {
+            *bridge = Bridge {
+                line: line.to_owned(),
+                told: Vec::new(),
+            };
+        }
         self.looked_answered(line);
         self.find_soon();
+    }
+
+    /// Returns once something of what was found for `line` is heard, if its answer was no more than that the lamp looks. What is
+    /// left of that has nothing to bridge any more: "Let me look.", 22 s of what the pages say, and then "One second." (Reviewer
+    /// 1, 29 Dec, #13080). `pai-act` tells a talk as begun with its first sound, by the id it was asked under.
+    pub(crate) async fn is_crossed(&self, line: &str) {
+        let heard = |bridge: &Bridge| {
+            bridge.line == line && bridge.told.iter().any(|ask| self.actors.has_begun(ask))
+        };
+        while !self.bridge.lock().is_ok_and(|bridge| heard(&bridge)) {
+            tokio::time::sleep(crate::aloud::LOOK_EVERY).await;
+        }
     }
 
     /// Whether a person has said stop, muted the lamp or had it forget since `asked`.
@@ -843,6 +870,12 @@ impl Mind {
                 let request = one
                     .request
                     .get_or_insert_with(|| request_for(&one.begins, WHAT));
+                if let Ok(mut bridge) = self.bridge.lock()
+                    && bridge.line == one.asked.line
+                    && !bridge.told.contains(&request.id)
+                {
+                    bridge.told.push(request.id.clone());
+                }
                 self.actors.request(request);
             }
             true
