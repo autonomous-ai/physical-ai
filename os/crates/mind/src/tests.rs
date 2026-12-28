@@ -2215,10 +2215,10 @@ fn it_knows_where_what_it_hears_and_sees_goes() {
         "goes out over the internet to be understood, also when nobody calls you",
         "no longer between you and them alone",
         "A computer on the same network as you can hear and see along through you too",
-        "unless Connect SDK is turned off in the app; whether one does is unknown to you",
+        "unless Connect SDK is turned off in the app. Whether anybody listens or watches along at this moment is hidden from you",
         "You keep no sound",
         "What the services out there keep of it, and who can look at it there, is unknown to you",
-        "your slide stops both: shut, you hear and see nothing",
+        "your slide stops both. Shut, you hear and see nothing",
     ] {
         assert!(BODY.contains(says), "{says}");
     }
