@@ -3699,7 +3699,7 @@ impl Mind {
                 let mut sleeps = serde_json::json!({
                     "ok": true,
                     "state": "you sleep once your answer is said, and then see nothing, and listen for nothing but your name",
-                    "woken_by": "a tap on your head, your button, or your name while you are online: what sounds like it \
+                    "woken_by": "a hand kept on your head, your button, a tap on your head if they then speak to you, or your name while you are online: what sounds like it \
                                  is read over the internet to be sure that it was",
                 });
                 // Said only where there is one: told so every time, it could promise an alarm nobody set.
