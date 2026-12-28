@@ -220,11 +220,9 @@ impl Ear {
             return;
         }
         let at = self.voices.name_us as f64 / 1_000_000.0;
-        let index = words
-            .iter()
-            .position(|word| word.to >= at)
-            .unwrap_or(words.len() - 1);
-        let Ok(word) = u16::try_from(index) else {
+        // The reader is behind the sound: until a word reaches the name, the last one there is somebody else's.
+        let index = words.iter().position(|word| word.to >= at);
+        let Some(word) = index.and_then(|index| u16::try_from(index).ok()) else {
             return;
         };
         let after = self.voices.now.and_then(|(since_us, voice)| {
