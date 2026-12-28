@@ -4,7 +4,7 @@ day." On 28 Dec at 20:52 that was said to nobody but the lamp, and judged as sai
 the answer to its question, and that one isn't. `goes_on.md`, in its place, asks whether they say it to the lamp, and also where its last words were no question.
 
   goes_on.py dry      sends nothing: prints two asks
-  goes_on.py [OUT]    346 short calls, one at a time, 183 with ROUNDS=1. LOOK_READ_URL, LOOK_READ_KEY and TALK as for `count.py`.
+  goes_on.py [OUT]    346 short calls, one at a time, 183 with ROUNDS=1; 40 with ONLY=fresh. LOOK_READ_URL, LOOK_READ_KEY and TALK as for `count.py`.
 
 Every line is made up; the two of `HERS` are after the PM's evening, with ten pauses each. `told` are twenty talks, each 3 s and 15 s after the lamp's words; `elsewhere`
 the same twenty sentences, said to somebody else in the room or into a phone. `answers`, `others` are the lines of `answers.py` where nobody has
@@ -15,8 +15,9 @@ Bars, before any call. Each round: told 18 of 20 after 3 s and 18 of 20 after 15
 
 Counted on 28 Dec at 21:18 (`2323-builder-4-goes-on.txt`): told 40 and 39 of 40, hers 20 of 20, answers 87 of 88, others 56 of 58, after 20 of 20, and
 elsewhere 34 of 40, bar 38. In all six that were taken wrongly the lamp had spoken into somebody else's talk. That stood in the list, and nothing behind the words said so.
-So now the ask ends with what the lamp knows of it: whose words came before its own and whether they were for it (the judge had said so of that very line),
-and how the speaker stands. Twenty more talks were written before the second count, `fresh`. The same bars, and fresh: told 18 of 20, elsewhere 19 of 20."""
+So the ask ended with whose words came before the lamp's own, whether they were for it, and how the speaker stands; twenty more talks were written before that
+count, `fresh`. At 21:34 (`2334-builder-4-goes-on-2.txt`): told 34 and 38 of 40, fresh told 13 of 20, elsewhere 36 of 40, fresh elsewhere 16 of 20. That text fell,
+and is gone from here (`707a32f497`). Left to count: the first text on the fresh ones. The same bars: told 18 of 20, elsewhere 19 of 20."""
 import json
 import os
 import pathlib
@@ -133,20 +134,14 @@ def cases():
 def told(one, way):
     if way == "old":
         return answers.told(one)
-    view, before, own, ago = one[:4]
-    last = min((said for said in before if said[1] != "you"), default=None)
-    whose = ""
-    if last:
-        at, who, words = last
-        whose = f'You spoke to {who}, who had said to you: "{words}"\n' if "Lamp" in words else f'The last words before yours were not for you. {at - ago} s before you spoke, {who} said: "{words}"\n'
-    stands = AWAY if AWAY in view else ""
-    return f'{count.told(one, "now")}\n\nYou had said, {ago} s ago: "{own}"\n{whose}{stands}Were the words just said said to you?'
+    return f'{count.told(one, "now")}\n\nYou had said, {one[3]} s ago: "{one[2]}"\nWere the words just said said to you?'
 
 
 def main(argv):
-    kinds = dict(cases())
+    only = os.environ.get("ONLY", "")
+    kinds = {kind: every for kind, every in cases() if kind.startswith(only)}
     if argv == ["dry"]:
-        print(NEW, told(kinds["told, 15 s"][0], "new"), told(kinds["elsewhere"][1], "new"), sep="\n\n")
+        print(NEW, *(told(every[1], "new") for every in kinds.values()), sep="\n\n")
         print({kind: len(every) for kind, every in kinds.items()})
         return
     url, key = os.environ["LOOK_READ_URL"], os.environ["LOOK_READ_KEY"]
