@@ -8,7 +8,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from awake_misses import detector, load, show, trace
+from awake_misses import credited, detector, load, show, trace
 
 
 def event(topic, at=2500, **body):
@@ -56,6 +56,35 @@ class TestAwake(unittest.TestCase):
             path.write_text(json.dumps({"header": {"at_unix_ms": 5700, "at_us": 5400000},
                                         "payload_b64": base64.b64encode(body).decode()}))
             self.assertEqual(trace(play(), detector(path.parent)), (None, .5, []))
+
+    def test_score_declarations_in_gzip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "name_heard.jsonl.gz"
+            body = json.dumps({"hearing": 1200000, "score": .67}).encode()
+            with gzip.open(path, "wt") as f:
+                for at in (5700, 9700):
+                    print(json.dumps({"topic": "name/heard", "declaration": {}}), file=f)
+                    print(json.dumps({"header": {"at_unix_ms": at, "at_us": 5400000},
+                                      "payload_b64": base64.b64encode(body).decode()}), file=f)
+            self.assertEqual(detector(path.parent), [(1500, .67), (5500, .67)])
+
+    def test_corrupt_scores_still_fail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "name_heard.jsonl"
+            path.write_text('{"payload_b64": ""}')
+            with self.assertRaises(KeyError):
+                detector(path)
+
+    def test_unambiguous_split_in_either_order(self):
+        yes = event("call/verdict", line="a", settled=True, called={"open": True})
+        no = event("call/verdict", line="b", settled=True, called={"open": False})
+        for at in (1700, 3000):
+            empty = event("hearing/line", at, line="b", final=True, words="")
+            self.assertTrue(credited(trace(play(LINE, ANSWER, yes, empty, no))[2]))
+            self.assertFalse(credited(trace(play(LINE, ANSWER, yes, empty))[2]))
+            self.assertFalse(credited(trace(play(LINE, ANSWER, empty, no))[2]))
+            other = event("hearing/line", at, line="b", final=True, words="Hello")
+            self.assertFalse(credited(trace(play(LINE, ANSWER, yes, other, no))[2]))
 
     def test_split_and_safe_output(self):
         c = play(LINE, ANSWER, event("hearing/line", line="private", words="private", final=True,
