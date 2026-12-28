@@ -4123,7 +4123,8 @@ def scene_thought_mood(messages, report, args, requests):
     calm = next((m for m in steps(messages) if m.at_us > last and feeling_of(m) == "calm"), None)
     # From the feeling's own start, by which `held.rs` lets it go: the state that tells of it first may come later (68 ms, one of 24
     # plays, 29 Dec), and then a feeling that stayed its whole 5 s looked too short.
-    began = felt.payload["mood"]["felt"].get("since_us") or felt.at_us
+    # Never from before the step that named it.
+    began = max(first.at_us, felt.payload["mood"]["felt"].get("since_us") or felt.at_us)
     shown = began + FELT_STAYS_US * args.speed
     want = max(shown, calm.at_us) if calm else shown
     in_time = gone is not None and shown - ROUNDING_US <= gone.at_us <= want + FELT_SLACK_US * args.speed
