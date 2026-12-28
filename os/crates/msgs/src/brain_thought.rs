@@ -852,7 +852,7 @@ pub enum ActFrom {
     Attention,
     /// The body's own feeling and breath (`pai-expression`).
     Expression,
-    /// The talker's words (`pai-talk`).
+    /// The talker's words (`pai-mind`).
     Talk,
     /// A person's own app: what they tap is theirs, as what they say is (`pai-cloud`).
     App,

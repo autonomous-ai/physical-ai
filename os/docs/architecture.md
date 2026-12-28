@@ -685,7 +685,7 @@ flowchart TB
     target --> TALK
     subgraph TALK["The first talk, led by the lamp itself"]
         direction LR
-        m["pai-setup meeting<br/>what it hasn't met yet: somebody seen,<br/>a face kept, its head patted, its name called"] -- "setup/meeting" --> w["pai-world"] -- "world/state" --> t["pai-thought and pai-talk<br/>say and do what they choose"]
+        m["pai-setup meeting<br/>what it hasn't met yet: somebody seen,<br/>a face kept, its head patted, its name called"] -- "setup/meeting" --> w["pai-world"] -- "world/state" --> t["pai-thought and pai-mind<br/>say and do what they choose"]
     end
 ```
 

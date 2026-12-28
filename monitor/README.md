@@ -46,7 +46,7 @@ whose build is from before 0.124 has none, and the page says so.
 page has no button that moves the robot by another way.
 
 **What had happened** in an open moment is `pai-world`'s one list (`happened` in `world/state`), the same that `pai-thought` and
-`pai-talk` read: each thing once, in order. "By time" beside it means that this build doesn't say how far a step had
+`pai-mind` read: each thing once, in order. "By time" beside it means that this build doesn't say how far a step had
 read, so the page goes by when each thing came. The `signals` in `world/state` aren't shown there: each is a topic of
 its own, in the live flow. On a build without the list, the page shows what was heard and what
 changed in the room.

@@ -353,7 +353,7 @@ function chk(name, value, detail, good){
   const cls = good == null ? "" : (good ? "ok" : "bad");
   return `<div class="chk ${cls}"><span>${esc(name)}</span><b>${esc(value)}</b><span>${detail}</span></div>`;
 }
-// When the lamp began to answer after a call: pai-talk's turn given by pai-act, the voice's outcome less its time,
+// When the lamp began to answer after a call: pai-mind's turn given by pai-act, the voice's outcome less its time,
 // or the voice journal's first answer audio, whichever comes first.
 function answerAfter(t0, until){
   const c = [];
