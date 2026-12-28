@@ -51,6 +51,10 @@ pub enum Input {
     HeadPushed {
         pushed: bool,
     },
+    /// The gate took the hand that came then for a stop (`act/request`), as the runtime read it.
+    HeadStopped {
+        began_us: u64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -271,6 +275,10 @@ pub fn run_with_privacy(
                 Input::Tick {} => Ok(()),
                 Input::HeadPushed { pushed } => {
                     engine.set_head_pushed(*pushed);
+                    Ok(())
+                }
+                Input::HeadStopped { began_us } => {
+                    engine.head_stopped(*began_us);
                     Ok(())
                 }
             };

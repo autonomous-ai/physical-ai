@@ -78,7 +78,7 @@ of the lamp's current state or of an action applied.
 | Qualified head touch (20 ms) | Stop if speaking, Notice (nothing asked) if quiet | No request |
 | Head tap: qualified, let go from 120 ms to 1 s after its first acquisition | Attend | Wake |
 | Head hand kept 1 s | Stroke | Wake |
-| Head hand kept 3 s | Sleep, except while onboarding is under way, and never for a contact told apart as a pet | No request |
+| Head hand kept 3 s | Sleep, except while onboarding is under way, and never for a contact told apart as a pet, nor for one that has stopped the lamp (`pai-gate`'s stop on `act/request`, for the touch that began then): it has had its answer, its `held_us` reads none from then on, and laid on again it asks sleep | No request |
 | Head pads taking turns alone, 3 swaps within 1.2 s | A pet on `controls/pet`, never a `controls/touch` gesture; that contact's `held_us` reads none from then on | The same (the Stroke at 1 s has woken it) |
 | Qualified three-pad base touch | Stop if speaking, Attend if quiet | Wake |
 | Stationary qualified base held two seconds | Sleep | Wake |
