@@ -4156,22 +4156,26 @@ def made_afternoon_test():
         whole = cases[1]["call"]
         r.add(26.0, "hearing/line", {"line": "l1", "final": False, "words": whole + " and then", "start_us": int(24 * S)})
         r.add(32.0, "hearing/line", {"line": "l1", "final": True, "words": whole if cut else whole + " and then the shelf", "start_us": int(24 * S)})
+        r.add(27.0, "voice/state", {"state": "thinking"})
         for at in second:
+            r.add(at - 1, "voice/state", {"state": "speaking"})
             r.add(at, "voice/line", {"text": "Fifty six.", "by": "lamp"})
-        if came:
-            r.add(came, "world/events", {"kind": "face_came", "at_us": int(came * S), "ref": "guest1-1"})
+            r.add(at + 0.1, "voice/state", {"state": "resting"})
+        for at, ref in ((6.0, "guest1-0"), (came, "guest1-1")):
+            if at:
+                r.add(at, "world/events", {"kind": "face_came", "at_us": int(at * S), "ref": ref})
         if more:
             r.add(more, "voice/line", {"text": "Nice bag.", "by": "lamp"})
         fits = {"scene_us": int(20 * S), "body": {"messages": [{"role": "system", "content": f"You are a lamp, and {check.SKILLS_QUESTION}: none"}]}}
         r.files = {"cases.json": json.dumps({"cases": cases}), "thought.jsonl": (json.dumps(fits) + "\n") * asks}
         return r.world(60.0).run("made-afternoon", "--cases", "{dir}/cases.json", "--thought-asked", "{dir}/thought.jsonl")
 
-    expect("made-afternoon: both answered, nothing beside, nobody new passes", run(), 0, "CASE ok 2-among: answered 9.0 s after they began, 14 s of others' talk behind it")
+    expect("made-afternoon: both answered, nothing beside, nobody new passes", run(), 0, "CASE ok 2-among: answered 8.0 s after they began, 14 s of others' talk behind it")
     expect("made-afternoon: a call never answered is bad", run(first=None), 1, "CASE bad 1-alone: never answered")
     expect("made-afternoon: answered twice is bad", run(second=(33.0, 36.0)), 1, "CASE bad 2-among: answered 2 times")
     expect("made-afternoon: the caller's words never told from the others' is bad", run(cut=False), 1, "their words were never told from the others'")
     expect("made-afternoon: a word to talk that isn't for it is bad", run(more=50.0), 1, "CASE bad beside: it spoke 1 time(s) for nobody")
-    expect("made-afternoon: a new number told as somebody new is bad", run(came=45.5), 1, "CASE bad same-face: 1 of 1 new numbers told as somebody who came")
+    expect("made-afternoon: a new number told as somebody new is bad", run(came=45.5), 1, "CASE bad same-face: 1 of 1 told more than once as somebody who came")
     expect("made-afternoon: asking itself too often is bad", run(asks=40), 1, "CASE bad does-a-skill-fit: asked 48.0 times a minute, at most 10")
     expect("made-afternoon: never asking shows nothing", run(asks=0), 1, "CASE bad does-a-skill-fit: it never asked")
     expect("made-afternoon: with no new number nothing is shown", run(turned=False), 1, "no face got a new number")
