@@ -9769,6 +9769,176 @@ async fn a_word_a_stop_or_a_mute_ends_what_it_keeps() {
     }
 }
 
+const WONDERS: &str =
+    "seeing: two people\nlistening: nothing\nactions:\n- talk: ask whose umbrella that is";
+const FOR_ROOM_TOLD: &str = "You keep this until there is room for it, and your voice says it then by itself: \"ask whose umbrella that is\".\n";
+
+/// People talk with each other, or don't just now: by what `pai-hear` says of the line.
+fn among(speaking: bool) -> View {
+    let world =
+        json!({"turn": {"state": if speaking { "speaking" } else { "ended" }, "since_us": 1}});
+    View {
+        now: pai_mind::now::Now::of(&world),
+        world,
+        ..awake()
+    }
+}
+
+/// `ask` wasn't said, as others were talking.
+fn no_room(ask: &str) -> Fresh {
+    Fresh {
+        did: vec![crate::stream::Did {
+            at_us: 0,
+            ask: ask.into(),
+            what: "talk".into(),
+            went: "not said: they are talking with each other".into(),
+        }],
+        no_room: vec![ask.into()],
+        ..Fresh::default()
+    }
+}
+
+/// A stream whose remark found no room at 3 s, while somebody was speaking, and which `steps` on with these answers.
+async fn found_no_room(steps: &[&'static str]) -> (std::sync::Arc<Scripted>, Stream) {
+    let mut turns = vec![Turn::says(&[WONDERS])];
+    turns.extend(steps.iter().map(|says| Turn::says(&[*says])));
+    turns.extend((0..12).map(|_| Turn::says(&[RECORD])));
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &among(true), Fresh::default());
+    until_said(&mut stream, 2_000_000, &among(true)).await;
+    stream.poll(3_000_000, &among(true), no_room("1-0"));
+    (model, stream)
+}
+
+/// Goes on for a while at `at_s`: the steps that begin then end, and what it asked its voice for meanwhile.
+async fn goes_on(stream: &mut Stream, at_s: u64, view: &View) -> Vec<pai_msgs::ActRequest> {
+    let mut out = Vec::new();
+    for later in 0..6 {
+        out.extend(stream.poll(at_s * 1_000_000 + later, view, Fresh::default()));
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    said(&out).into_iter().cloned().collect()
+}
+
+/// It isn't wished for a second time: while they talk it is kept, and told so. Once nobody speaks its voice is asked again, under
+/// an id of its own, for what it chose then and with when that was.
+#[tokio::test]
+async fn what_found_no_room_is_kept_and_asked_for_once_nobody_speaks() {
+    let (model, mut stream) = found_no_room(&[]).await;
+    for at_s in [4, 9, 20] {
+        assert!(goes_on(&mut stream, at_s, &among(true)).await.is_empty());
+    }
+    let told = model.asked().last().unwrap().words.clone();
+    assert!(told.contains(FOR_ROOM_TOLD), "{told}");
+    let told = all_told(&stream, &model);
+    assert!(
+        told.contains("they are talking with each other, so you keep it until there is room"),
+        "{told}"
+    );
+    let asked = goes_on(&mut stream, 25, &among(false)).await;
+    let [say] = asked.as_slice() else {
+        panic!("{asked:?}");
+    };
+    say.check().unwrap();
+    assert_eq!(say.id, "1-0-again-1");
+    assert_eq!(say.action.what, "ask whose umbrella that is");
+    assert_eq!(say.action.args["chosen_us"], 1_000_000);
+    assert!(say.at_us >= 25_000_000, "{say:?}");
+    assert!(
+        goes_on(&mut stream, 40, &among(false)).await.is_empty(),
+        "it is under way"
+    );
+    assert!(!model.asked().last().unwrap().words.contains(FOR_ROOM_TOLD));
+}
+
+/// They weren't through after eight seconds of quiet, so a shorter quiet isn't the end either; a longer one may be. It is asked at
+/// most once a step, and never while somebody speaks.
+#[tokio::test]
+async fn it_asks_again_only_in_a_longer_quiet_than_the_one_before() {
+    let (_, mut stream) = found_no_room(&[]).await;
+    goes_on(&mut stream, 10, &among(true)).await;
+    assert_eq!(goes_on(&mut stream, 18, &among(false)).await.len(), 1);
+    stream.poll(19_000_000, &among(false), no_room("1-0-again-1"));
+    // They go on, and pause again: for six seconds, then for nine and more.
+    assert!(goes_on(&mut stream, 30, &among(true)).await.is_empty());
+    assert!(
+        goes_on(&mut stream, 36, &among(false)).await.is_empty(),
+        "a shorter quiet"
+    );
+    let asked = goes_on(&mut stream, 40, &among(false)).await;
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(asked[0].id, "1-0-again-2");
+}
+
+/// What ends it: a stop, a word between them, that they went. And another thing that found no room since takes its place.
+#[tokio::test]
+async fn what_waits_for_room_is_let_go_as_what_waits_for_a_turn_is() {
+    let over = |why| {
+        let mut fresh = Fresh::default();
+        fresh.is_over(4_000_000, why);
+        fresh
+    };
+    let gone = View {
+        nobody_here: true,
+        ..among(false)
+    };
+    for (fresh, view, why) in [
+        (over("they stopped you"), among(true), "they stopped you"),
+        (over("they spoke to you"), among(true), "they spoke to you"),
+        (
+            Fresh::default(),
+            gone,
+            "they went before there was room for it",
+        ),
+    ] {
+        let (model, mut stream) = found_no_room(&[]).await;
+        stream.poll(5_000_000, &view, fresh);
+        assert!(
+            goes_on(&mut stream, 20, &among(false)).await.is_empty(),
+            "{why}"
+        );
+        let told = all_told(&stream, &model);
+        assert!(told.contains(&format!("let go, {why}")), "{why}: {told}");
+        assert!(
+            !model.asked().last().unwrap().words.contains(FOR_ROOM_TOLD),
+            "{why}"
+        );
+    }
+    let other = "seeing: two people\nactions:\n- talk: tell them about the pigeon";
+    let (_, mut stream) = found_no_room(&[other]).await;
+    goes_on(&mut stream, 5, &among(true)).await;
+    stream.poll(8_000_000, &among(true), no_room("2-0"));
+    goes_on(&mut stream, 12, &among(true)).await;
+    let asked = goes_on(&mut stream, 20, &among(false)).await;
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(
+        (asked[0].id.as_str(), asked[0].action.what.as_str()),
+        ("2-0-again-1", "tell them about the pigeon")
+    );
+}
+
+/// Said, or not to be said for another reason, nothing of it is kept; nor of what was asked before a forget.
+#[tokio::test]
+async fn only_what_found_no_room_is_kept() {
+    let (model, mut stream) = found_no_room(&[]).await;
+    drop(stream.afresh("opening".into()));
+    assert!(goes_on(&mut stream, 20, &among(false)).await.is_empty());
+    assert!(!all_told(&stream, &model).contains(FOR_ROOM_TOLD));
+    let (_, mut stream) = found_no_room(&[]).await;
+    goes_on(&mut stream, 10, &among(true)).await;
+    assert_eq!(goes_on(&mut stream, 18, &among(false)).await.len(), 1);
+    let already = Fresh {
+        no_room: Vec::new(),
+        ..no_room("1-0-again-1")
+    };
+    stream.poll(19_000_000, &among(false), already);
+    assert!(goes_on(&mut stream, 60, &among(false)).await.is_empty());
+    // An ask that isn't its own, or one it has had the end of.
+    stream.poll(61_000_000, &among(false), no_room("1-0"));
+    assert!(goes_on(&mut stream, 90, &among(false)).await.is_empty());
+}
+
 /// Whether somebody is turned to the lamp is the world's own count.
 #[test]
 fn the_view_says_whether_somebody_is_turned_to_the_lamp() {

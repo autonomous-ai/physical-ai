@@ -508,6 +508,10 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     let of_its_voice = own && outcome.who == Actor::Voice && what == "talk";
     if let Some(why) = (outcome.why.as_deref().filter(|_| of_its_voice)).and_then(why_not_said) {
         went = why.to_owned();
+        use pai_mind::moment::quiet::{ON_A_CALL, OTHERS_TALK};
+        if (outcome.why.as_deref()).is_some_and(|why| [OTHERS_TALK, ON_A_CALL].contains(&why)) {
+            fresh.no_room.push(outcome.ask.clone());
+        }
     }
     // What a skill keeps for them alone. Its code read as over and done: with them alone again, none of 24
     // picked it once more, 10 of 16 told so, and none of 8 with the other one still there (Qwen, 27 Dec).
@@ -2444,6 +2448,12 @@ mod tests {
             let talk = ended("run-5-3", "voice", "talk", "dropped", Some(why));
             outcome_told(&talk, "run", 9, &mut fresh);
             assert_eq!(fresh.did.pop().unwrap().went, told);
+            let kept = ["others_are_talking", "on_a_call"].contains(&why);
+            assert_eq!(
+                std::mem::take(&mut fresh.no_room).len(),
+                usize::from(kept),
+                "{why}"
+            );
             // Whatever it is told as, nobody heard it: what was asked for once waits on. Said to them already, it is done.
             let over = why == "already_said";
             assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));
