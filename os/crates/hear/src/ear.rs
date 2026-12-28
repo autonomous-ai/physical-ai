@@ -848,7 +848,7 @@ impl Ear {
                         // What was guessed of less of it is over.
                         self.guessed.take_if(|known| known.of == line);
                         let told = (self.told_pause.as_ref())
-                            .is_some_and(|(of, at)| *of == line && *at == since_us);
+                            .is_some_and(|(of, at)| *of == line && since_us > 0 && *at >= since_us);
                         if voice.is_some() || self.said_by.iter().any(|said| said.line == line) {
                             let known = VoiceOf {
                                 of: line.clone(),
