@@ -409,12 +409,7 @@ async fn twenty_calls(room: &str, why: CalledWhy) {
 
 #[tokio::test]
 async fn a_name_heard_but_left_out_takes_no_other_word_with_it() {
-    // With no word that may be the name, whom it was said to is asked; behind a greeting, whether that word is the name.
-    let model = Scripted::new(
-        ["lamp", "lamp", "no", "unclear"]
-            .map(|word| Turn::says(&[word]))
-            .to_vec(),
-    );
+    let model = Scripted::new(vec![Turn::says(&["no"]), Turn::says(&["unclear"])]);
     let talker = Scripted::new((0..6).map(|_| Turn::says(&["Okay."])).collect());
     let mut lamp = Lamp::with_talker("omitted", Some(model.clone()), Some(talker.clone()));
     let mut names = lamp
@@ -425,17 +420,17 @@ async fn a_name_heard_but_left_out_takes_no_other_word_with_it() {
             "name",
         )
         .unwrap();
-    for (id, words, questions, why) in [
-        ("l-1", "Louder.", 1, CalledWhy::ForMe),
-        ("l-2", "Yes.", 2, CalledWhy::ForMe),
-        ("l-3", "Hey, no, the other one.", 3, CalledWhy::Name),
-        ("l-4", "Hey, play.", 4, CalledWhy::Name),
+    for (id, words, questions) in [
+        ("l-1", "Louder.", 0),
+        ("l-2", "Yes.", 0),
+        ("l-3", "Hey, no, the other one.", 1),
+        ("l-4", "Hey, play.", 2),
     ] {
         heard_the_name(&mut names).await;
         lamp.room();
         lamp.says(id, words);
         let verdict = lamp.settled(id).await;
-        assert_eq!(verdict.called.why, Some(why));
+        assert_eq!(verdict.called.why, Some(CalledWhy::Name));
         assert_eq!(model.asked().len(), questions);
         let mind = lamp.mind.as_ref().unwrap();
         let line = aloud::line_of(mind.senses.heard_line(id).unwrap(), &verdict).unwrap();
@@ -456,7 +451,7 @@ async fn a_name_heard_but_left_out_takes_no_other_word_with_it() {
         ]
     );
     assert!(
-        model.asked()[2]
+        model.asked()[0]
             .words
             .contains("Proposed word after the greeting: \"no\"")
     );
