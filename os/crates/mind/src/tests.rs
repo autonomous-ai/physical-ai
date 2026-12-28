@@ -9500,7 +9500,9 @@ fn a_rows_world_leaves_out_the_words_no_record_may_have() {
         {"n": 3, "kind": "heard", "heard": {"words": "What time is it?"}},
         {"n": 4, "kind": "said", "said": {"text": "Three."}}]}});
     told.facts(Some(&world), &[]);
+    // Each of them is a part of its own, a text in the row's text.
     let kept = json!(rows.try_iter().collect::<Vec<_>>()).to_string();
+    let kept = kept.replace("\\\"", "\"");
     for words in ["What time is it?", "Three.", "\"withheld\":\"sign_in\""] {
         assert!(kept.contains(words), "{words}: {kept}");
     }

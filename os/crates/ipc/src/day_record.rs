@@ -30,6 +30,19 @@ pub fn part(text: &str) -> (Part, Value) {
     (Part { is, text }, named)
 }
 
+/// `world` as a row has it, with each thing that happened as a [`Part`]: a thought is told the last few dozen of them,
+/// nearly all told to the one before it too, and written out each time they were most of the day's room (#13006, 28 Dec).
+pub fn world(mut world: Value) -> (Value, Vec<Part>) {
+    let entries = (world.pointer_mut("/happened/entries")).and_then(Value::as_array_mut);
+    let parts = entries.into_iter().flatten().map(|entry| {
+        let (once, named) = part(&entry.to_string());
+        *entry = named;
+        once
+    });
+    let parts = parts.collect();
+    (world, parts)
+}
+
 /// One program's hand on the record. Clones hand to the same thread.
 #[derive(Clone)]
 pub struct DayRecord {
@@ -174,6 +187,26 @@ fn hand_over(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What happened is named in its place, in its order, and each is there whole; all else of the world stays as it is.
+    #[test]
+    fn what_happened_is_said_once_and_named_where_it_stood() {
+        let heard = json!({"id": "h-1", "heard": {"words": "is it late?"}});
+        let said = json!({"id": "h-2", "said": {"text": "Not yet."}});
+        let told = |entries: Value| json!({"people_in_view": 1, "happened": {"forgot_us": 4, "entries": entries}});
+        let (first, parts) = world(told(json!([heard, said])));
+        let named: Vec<Value> = parts.iter().map(|one| json!({"part": one.is})).collect();
+        assert_eq!(first, told(json!(named)));
+        let whole: Vec<Value> = (parts.iter())
+            .map(|one| serde_json::from_str(&one.text).unwrap())
+            .collect();
+        assert_eq!(whole, [heard, said.clone()]);
+        // The next one told of the same thing names the same.
+        assert_eq!(world(told(json!([said]))).1[0].is, parts[1].is);
+        for bare in [Value::Null, json!({"people_in_view": 1})] {
+            assert_eq!(world(bare.clone()), (bare, Vec::new()));
+        }
+    }
 
     /// A care turn's words never leave the program: its rows have ids and times only, from the
     /// moment it is known, and what was said before that keeps its words.
