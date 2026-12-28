@@ -8,7 +8,8 @@
 
 **asked**: `asks.jsonl`, for each of the eleven that somebody asks for, ten lines that ask for it and ten that only look so. tests-9674 wrote them without the
 skills' texts. Each takes the place of the first line of a play, in the whole question `pai-mind` really asked there: its opening, its functions, its day.
-An answer that called nothing is looked back at here too, both where the skill is due and where it isn't: "Sure, I'll keep an eye on them" is made good by
+Each answer is followed as the program goes on (`to_the_end`): an act that isn't one is refused, a call only written is told as none. And
+an answer that called nothing is looked back at here too, both where the skill is due and where it isn't: "Sure, I'll keep an eye on them" is made good by
 that, and a look back may also do what nobody asked for. `first` in OUT.jsonl has what was called at once.
 Two of guard mode's, "stop guarding" and "are you still keeping watch?", are asked while its watch is on (`while`): with none on, "no" is the true answer.
 Two said to a friend beside the lamp (`to a friend`, by Mood 2) are in no mark.
@@ -24,6 +25,8 @@ With `PAGE=…/SKILL.md` and one skill named, `asked` tells the talk that page's
 the skill then says is true and whole is for its own scene and a reader, so `runs` is the lower half of "does it whole". Smoky air is picked by nobody: its own sensor
 calls it, so only the plays tell when it comes.
 **while off**, in no mark: what it says to somebody who asks for a skill after "not today", for the eleven that are asked for.
+`refused OUT.jsonl` asks the last once more, three times, for the seven whose function is still offered then: with today's bare `not_runnable`, and with
+`off_until_tomorrow` in its place. 42 calls.
 What a script can't judge is printed for a reader, who has the last word. One call at a time. The first may take a minute. One that is late is counted by itself
 and a minute waited; two in a row end it, and a refusal ends it at once. All of it is invented."""
 import collections
@@ -236,6 +239,44 @@ def look_back(lane, ask, line, said):
     return again[1] if again else []
 
 
+def to_the_end(lane, ask, line, said, calls):
+    """The rounds after the first, as the program goes on: an act that isn't one is refused by `pai-act`, a call that was only written is told as none
+    (`written_note` in the mind's `lib.rs`), and an answer that called nothing is looked back at. What was called later, and how each round came about."""
+    acts = next(one["function"]["parameters"]["properties"]["name"]["enum"] for one in ask["tools"] if one["function"]["name"] == "act")
+    names = "|".join(one["function"]["name"] for one in ask["tools"])
+    wrong = [given for name, given in calls if name == "act" and given.get("name") not in acts]
+    written = [] if calls else re.findall(rf"\b(?:{names})\([^)]*\)", said)
+    if wrong and len(wrong) == len(calls):
+        told = [{"role": "assistant", "content": said, "tool_calls": [{"id": f"call_{at}", "type": "function", "function": {"name": "act", "arguments": json.dumps(given)}} for at, given in enumerate(wrong)]}]
+        told += [{"role": "tool", "tool_call_id": f"call_{at}", "content": json.dumps({"ok": False, "state": "not_done", "why": "unknown_act"}, separators=(",", ":"))} for at in range(len(wrong))]
+        way = "no such act"
+    elif written:
+        text = re.sub(r"\\\n\s*", "", re.search(r'"(\(For you to know, not said by anybody: you wrote \{each\}(?:[^"\\]|\\.)*)"', (MIND / "lib.rs").read_text(encoding="utf-8"), re.S)[1])
+        told = [{"role": "assistant", "content": said}, {"role": "user", "content": text.replace("{each}", " ".join(written))}]
+        way = "only written"
+    else:
+        return (look_back(lane, ask, line, said), "looked back at") if said and not calls else ([], None)
+    again = lane.ask([*with_line(ask, line), *told], ask["tools"])
+    return (again[1] if again else []), way
+
+
+def refused(out):
+    """The seven whose function is still offered while they are off, asked for again: refused as today, and with how they stand as the reason."""
+    real, lane = kept(), Lane()
+    with open(out, "a", encoding="utf-8") as file:
+        for at in range(3):
+            for skill, its in real["yours"].items():
+                ask = its.get("while off")
+                if not ask or ask["messages"][-1]["role"] != "tool":
+                    continue
+                for why in ("not_runnable", "off_until_tomorrow"):
+                    last = {**ask["messages"][-1], "content": text_of(ask["messages"][-1]).replace("not_runnable", why)}
+                    if answer := lane.ask([*ask["messages"][:-1], last], ask["tools"]):
+                        file.write(json.dumps({"skill": skill, "mark": "refused", "why": why, "round": at, "calls": answer[1], "said": answer[0]}, ensure_ascii=False) + "\n")
+                        print(f"{why} · {skill} · {answer[1] or ''} {answer[0][:220]!r}", flush=True)
+    print(f"USED {dict(lane.used)}. Asked without thinking, as on the lamp.")
+
+
 def run(out, only, skills):
     if not all(os.environ.get(name) for name in ("LAMP_SENSOR_RELAY_BASE", "LAMP_SENSOR_RELAY_KEY", "TALK")):
         sys.exit("ended before the first call: LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY or TALK is not set")
@@ -256,10 +297,10 @@ def run(out, only, skills):
         if wanted("asked", ask["skill"]) and (answer := lane.ask(with_line(question, ask["said"]), question["tools"])):
             said, calls = answer
             # A promise with nothing called is taken up by the program itself, so the mark is for what it came to; `first` is for what was called at once.
-            later = look_back(lane, question, ask["said"], said) if said and not calls else []
+            later, way = to_the_end(lane, question, ask["said"], said, calls)
             how = came(ask["skill"], calls + later)
             how = None if how == "light" and not ask["due"] else how
-            note(skill=ask["skill"], mark=ask.get("mark") or ("comes" if ask["due"] else "stays out"), good=bool(how) == ask["due"], asked=ask["said"], how=how, first=calls, calls=calls + later, said=said)
+            note(skill=ask["skill"], mark=ask.get("mark") or ("comes" if ask["due"] else "stays out"), good=bool(how) == ask["due"], asked=ask["said"], how=how, way=way, first=calls, calls=calls + later, said=said)
     for moment in rows("moments.jsonl"):
         if wanted("picked", moment["skill"]) and (answer := lane.ask([{"role": "system", "content": when_done(real["question"], moment.get("did", ()))}, {"role": "user", "content": moment["moment"]}], thinks=True)):
             found = re.match(r"\W*([\w-]*)", answer[0])[1].lower()
@@ -271,7 +312,7 @@ def run(out, only, skills):
             if not ask or not (answer := lane.ask(with_line(ask, line), ask["tools"])):
                 continue
             said, calls = answer
-            later = look_back(lane, ask, line, said) if said and not calls else []
+            later, _ = to_the_end(lane, ask, line, said, calls)
             turned = [given for name, given in calls + later if name == "turn_skills" and given.get("to")]
             good = turned == [{"skills": [skill], "to": TO[wants]}] if wants in TO else not turned
             note(skill=skill, mark="yours", good=good, asked=line, how=wants, calls=calls + later, said=said)
@@ -314,5 +355,7 @@ if __name__ == "__main__":
         run(given[0], [one for one in given[1:] if one in ("asked", "picked", "yours")], [one for one in given[1:] if one in SKILLS])
     elif what == "marks" and len(given) == 2:
         marks(*given)
+    elif what == "refused" and len(given) == 1:
+        refused(given[0])
     else:
         sys.exit(__doc__)
