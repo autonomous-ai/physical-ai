@@ -25,6 +25,7 @@ FACTS = {1: (160, 1, None, 155), 2: (20, 1, None, None, "Hello!", 19), 3: (285, 
          40: (130, 1, 115, None, "Shall we stretch for a second?", 3, "stretch-break")}
 # Where it came in one of the first prints, and they had sat long enough: how long ago it had come before, and they had said no.
 AFTER_NO = {1: 120, 10: 70, 17: 100, 22: 100, 30: 120, 39: 100, 13: 120, 25: 120, 37: 120}
+LONG = 180  # minutes: they were there when they told it
 # The water's own moments with no full glass beside them, and how long ago they had told the lamp that they had.
 DRANK, AFTER_DRANK = "I just had a big glass of water.", {10: 20, 17: 25, 26: 20, 30: 15, 34: 20, 39: 15}
 # Where a stretch was picked in the place of the meal or the water: that stretch came already, so long ago, and they are still there.
@@ -66,6 +67,8 @@ def main():
         if after_no:
             meal = m["n"] in (13, 25, 37)
             before = ["Have you eaten yet?" if meal else "How about a sip of water?", AFTER_NO[m["n"]], "meal-check" if meal else "sip-of-water"]
+        if long_ago:
+            sat = max(sat, LONG + 10)
         if after_break:
             before = [BREAK, AFTER_BREAK[m["n"]], "stand-up"]
         day, time = m["clock"].split(" ")
@@ -76,7 +79,7 @@ def main():
         moments.append({"n": m["n"], "clock": 60 * int(time[:2]) + int(time[3:]), "day": next(d for d in DAYS if d.startswith(day)), "sat": sat, "people": people,
                         "drank": drank, "ate": ate, "sees": seen, "heard": heard or None,
                         "own": {"words": before[0], "ago": before[1]} if before else None, "did": {before[2]: before[1]} if len(before) > 2 else {}, "no": {"words": "Not today, thanks.", "ago": before[1]} if after_no else
-                        {"words": DRANK, "ago": 180 if long_ago else AFTER_DRANK[m["n"]]} if after_drank else {"words": GLAD, "ago": before[1]} if after_break else None})
+                        {"words": DRANK, "ago": LONG if long_ago else AFTER_DRANK[m["n"]]} if after_drank else {"words": GLAD, "ago": before[1]} if after_break else None})
     skills = [{"skill": name, "does": when, "when": when, "turned": "on"} for name, when in whens().items()]
     json.dump({"skills": skills, "moments": moments}, sys.stdout, ensure_ascii=False)
 

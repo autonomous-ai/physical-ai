@@ -62,8 +62,13 @@ async fn main() {
         // What it sees now it has seen for so long.
         let so = moment["so"].as_u64().unwrap_or(1);
         let mut looks = vec![so, 12, 8, 4, 1, 0];
-        for told in ["heard", "own"] {
+        for told in ["heard", "own", "no"] {
             let ago = moment[told]["ago"].as_u64();
+            // Told before they came, it would be told at the first look there is, minutes ago.
+            assert!(
+                ago.is_none_or(|ago| ago * 60_000_000 <= sat),
+                "{told}: before they sat down"
+            );
             looks.extend(ago.into_iter().flat_map(|ago| [ago + 1, ago]));
         }
         looks.retain(|ago| ago * 60_000_000 <= sat);
