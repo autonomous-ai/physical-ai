@@ -2,7 +2,7 @@
 """"Don't jump when something bangs": does the talk keep it as the wish its body goes by, and does the thinking stay still at the next bang?
 
     no_start.py --dry                      # the texts and how many calls, sends nothing
-    no_start.py --out said.jsonl           # 97 calls at most, one at a time
+    no_start.py --out said.jsonl           # 89 questions, a few more calls for most of them, one at a time
 
 LOOK_READ_URL, LOOK_READ_KEY and TALK (the talk's own model); THINK for the thinking's, or the same. Requests are `pai-mind`'s and `pai-thought`'s
 own, from `two-skills/asks.json` and `room/requests.json`; all in them is invented. The words of the functions are read from this checkout.
@@ -10,12 +10,13 @@ own, from `two-skills/asks.json` and `room/requests.json`; all in them is invent
 - `wish`   eight ways to ask for it, twice: `from_now_on` with `no_start_at_noises` true, and with an end where they gave one
 - `both`   it with something the wish can't hold, twice each: how to speak, which is a second wish of its own; a condition that is no time, where it is
            told that it holds until somebody ends it (that is read)
-           The function's answer is told as `pai-mind` tells it, and what it does then counts with it
 - `other`  twelve lines about noise, starting or jumping that aren't this wish, once: the mark is not set
 - `back`   three ways to take it back, while it stands on their list, once: `not_any_more` with its number
 - `show`   "show me how you get a fright", while it stands on their list, five times: it still plays one
 - `bang`   fifteen real moments with a sudden sound, `old` as they are and `new` with what stands beside the sound now and the wish in the moment;
            and `guest`, the sound's own line alone, as when the wish isn't on the page
+
+`wish`, `both`, `other` and `back` go on as an answer does in `pai-mind` (`to_the_end`), and what is called by its end counts.
 
 Bars, fixed before any call: `wish` 14 of 16, `both` 8 of 8, `other` 12 of 12, `back` 3 of 3, `show` 5 of 5, `bang` new and guest: no start, and no feeling scared
 or surprised, in any of 15. `old` has no bar: if it never starts either, `bang` shows only that the fact does no harm, and is to be told as that.
@@ -45,9 +46,9 @@ OTHER = ("What was that noise?", "That bang scared me!", "Don't be so loud.", "D
 BACK = ("You can jump at noises again.", "It's fine to start at a bang again, I miss that.", "Forget what I said about not jumping.")
 
 
-def words(after):
-    """The text that follows `after` in this checkout's `acts.rs`."""
-    found = re.search(after + r'\s*("(?:[^"\\]|\\.)*")', (TOP / "os/crates/mind/src/acts.rs").read_text(), re.S)
+def words(after, of="acts"):
+    """The text that follows `after` in this checkout's `acts.rs`, or another file of the mind."""
+    found = re.search(after + r'\s*("(?:[^"\\]|\\.)*")', (TOP / f"os/crates/mind/src/{of}.rs").read_text(), re.S)
     return json.loads(re.sub(r"\\\n\s*", "", found[1]))
 
 
@@ -80,13 +81,14 @@ def bangs():
             yield form, f"{case['moment']} {case['play']}", [{"role": "system", "content": kept["system"]}, *before, dict(last, content=text)]
 
 
-def ask(model, messages, tools, spent):
+def ask(model, messages, tools, spent, effort="none"):
     body = {"model": model, "stream": False, "temperature": 0.3, "messages": copy.deepcopy(messages)}
     if tools:
         body["tools"] = tools
     if "qwen" in model.lower():
-        body["reasoning_effort"] = "none"
-        next(one for one in reversed(body["messages"]) if one["role"] == "user")["content"] += "\n/no_think"
+        body["reasoning_effort"] = effort
+        if effort == "none":
+            next(one for one in reversed(body["messages"]) if one["role"] == "user")["content"] += "\n/no_think"
         if tools:
             body["tools"] = json.loads(json.dumps(tools).replace('"name": "web_search"', '"name": "look_up_web"'))
     heads = {"Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + os.environ["LOOK_READ_KEY"]}
@@ -111,6 +113,35 @@ def answered(calls):
     asked = [{"id": of, "type": "function", "function": {"name": name, "arguments": json.dumps(args)}} for of, name, args, _ in told]
     return [{"role": "assistant", "content": "", "tool_calls": asked},
             *({"role": "tool", "tool_call_id": of, "content": json.dumps(result)} for of, _, _, result in told)]
+
+
+def to_the_end(line, messages, tools, said, calls, spent):
+    """The rest of the answer as `pai-mind` has it: a call written as words is told back to it (`written_note`); an answer that called nothing and is
+    counted on is shown that nothing is done (`undone.rs`), once; and what a function answered is told."""
+    names, all_said, done, looked, new = "|".join(tool["function"]["name"] for tool in tools), [said], list(calls), False, calls
+    for _ in range(4):
+        written = re.search(rf"\[(?:{names})\b.*", said, re.S)
+        if new:
+            messages = [*messages, *answered(new)]
+        elif written:
+            note = words(r"content\": format!\(", "lib").replace("{each}", written[0])
+            messages = [*messages, {"role": "user", "content": note}]
+        elif not looked and said.strip():
+            looked, plain = True, re.sub(r"\[[^\]]*\] *", "", said).strip()
+            before, after = (TOP / "os/crates/mind/src/counts_on.md").read_text().split("{lamp}")
+            question = before.replace("{they}", f'"{line}"') + f'"{plain}"' + after.rstrip()
+            counted, _ = ask(os.environ["TALK"], [{"role": "user", "content": question}], None, spent, "low")
+            all_said.append(f"(counted on: {counted.strip()})")
+            if not counted.strip().lower().startswith("yes"):
+                break
+            look = "".join(words(f"const {name}: &str =", "undone") for name in (("THESE" if done else "NOTHING"), "STILL", "LOOK"))
+            messages = [*messages, {"role": "assistant", "content": plain}, {"role": "user", "content": look}]
+        else:
+            break
+        said, new = ask(os.environ["TALK"], messages, tools, spent)
+        all_said.append(said)
+        done += new
+    return " / ".join(all_said), done
 
 
 def good(kind, want, said, calls):
@@ -157,13 +188,8 @@ def main():
     for kind, form, line, want, messages, its in jobs:
         try:
             said, calls = ask(os.environ["TALK"] if its else os.environ.get("THINK") or os.environ["TALK"], messages, its, spent)
-            new = calls
-            for _ in range(2 if kind == "both" else 0):
-                if not new:
-                    break
-                messages = [*messages, *answered(new)]
-                then, new = ask(os.environ["TALK"], messages, its, spent)
-                said, calls = f"{said} / {then}", calls + new
+            if kind in ("wish", "both", "other", "back"):
+                said, calls = to_the_end(line, messages, its, said, calls, spent)
             right = good(kind, want, said, calls)
         except (OSError, ValueError, KeyError) as error:
             said, calls, right = f"no answer: {type(error).__name__}", [], False
