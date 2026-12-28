@@ -14,7 +14,7 @@
     {
       "when": "Something is new since you last chose",
       "holds": [
-        ": sudden_sound"
+        ": air"
       ],
       "whole": true,
       "first_ms": 300,
@@ -24,7 +24,7 @@
     {
       "when": "Something is new since you last chose",
       "holds": [
-        ": sudden_sound"
+        ": air"
       ],
       "whole": true,
       "first_ms": 300,
@@ -34,7 +34,7 @@
     {
       "when": "Something is new since you last chose",
       "holds": [
-        ": sudden_sound"
+        ": air"
       ],
       "whole": true,
       "first_ms": 300,
