@@ -135,7 +135,9 @@ struct Compared {
     people: usize,
     /// How like the most alike of them it was, at its best.
     most: Option<f32>,
+    /// Told to be somebody who was here before, and told not to be one of those ([`Ids::unlike`]).
     again: bool,
+    unlike: bool,
 }
 
 impl Compared {
@@ -146,7 +148,11 @@ impl Compared {
             || "nobody to be like".to_owned(),
             |how| format!("most alike {how:.2}"),
         );
-        let said = if self.again { "here before" } else { "nothing" };
+        let said = match (self.again, self.unlike) {
+            (true, _) => "here before",
+            (false, true) => "somebody else",
+            (false, false) => "nothing",
+        };
         format!(
             "f{} is gone: near for {ms} ms, prints {}, held against {}, {most}, told {said}",
             self.id, self.prints, self.people
@@ -345,6 +351,7 @@ impl Ids {
                 people: 0,
                 most: None,
                 again: false,
+                unlike: false,
             });
             self.compared.len() - 1
         });
@@ -555,6 +562,19 @@ impl Ids {
             .filter(|here| who::likeness(&one_long(&here.print), &this) < who::HOLD_LIKENESS)
             .filter_map(|here| here.told)
             .collect()
+    }
+
+    /// [`Ids::unlike`] of each face in the last look that has any, as it is told now: the journal has it too ([`Ids::gone`]).
+    fn tells_unlike(&mut self) -> Vec<(u32, Vec<u32>)> {
+        let told: Vec<_> = (self.last.iter())
+            .filter(|id| self.matched(**id))
+            .map(|id| (*id, self.unlike(*id)))
+            .filter(|(_, others)| !others.is_empty())
+            .collect();
+        for (id, _) in &told {
+            self.compared_of(*id).unlike = true;
+        }
+        told
     }
 
     /// The camera closed, or somebody asked to be forgotten: nobody who was
@@ -1236,11 +1256,11 @@ impl BusOut {
             .filter(|id| self.ids.matched(**id))
             .filter_map(|id| Some((format!("f{id}"), format!("f{}", self.ids.was(*id)?))))
             .collect();
-        let unlike = (self.ids.last.iter())
-            .filter(|id| self.ids.matched(**id))
-            .map(|id| (format!("f{id}"), self.ids.unlike(*id)))
-            .filter(|(_, others)| !others.is_empty())
-            .map(|(id, others)| (id, others.iter().map(|other| format!("f{other}")).collect()))
+        let unlike = (self.ids.tells_unlike().into_iter())
+            .map(|(id, others)| {
+                let others = others.iter().map(|other| format!("f{other}")).collect();
+                (format!("f{id}"), others)
+            })
             .collect();
         let seen = FacesAged {
             faces: seen,
@@ -1743,6 +1763,36 @@ mod tests {
             ]
         );
         assert_eq!(ids.gone(), Vec::<String>::new(), "each once");
+    }
+
+    /// Plainly somebody else is an answer, and no silence.
+    #[test]
+    fn a_face_told_to_be_somebody_else_says_so_once_it_is_gone() {
+        let at = |x: f32| [x, 0.2, x + 0.1, 0.4];
+        let plainly = |whose: usize| {
+            let mut print = vec![0.0; 128];
+            print[whose] = 1.0;
+            print
+        };
+        let mut ids = Ids::default();
+        for (id, from_us) in [(1, 0), (2, 4_000_000)] {
+            for look in 0..3 {
+                assert_eq!(ids.of(&[at(0.1)], from_us + look * 250_000), [id]);
+                ids.printed(id, &plainly(id as usize));
+            }
+            ids.of(&[at(0.1)], from_us + 750_000);
+            assert_eq!(ids.tells_unlike().len(), usize::from(id == 2));
+        }
+        ids.of(&[], 8_000_000);
+        let told: Vec<String> = ids.gone();
+        assert!(
+            told[0].ends_with("nobody to be like, told nothing"),
+            "{told:?}"
+        );
+        assert!(
+            told[1].ends_with("most alike 0.00, told somebody else"),
+            "{told:?}"
+        );
     }
 
     /// #4885: a face lost for one look and back with too little overlap to
