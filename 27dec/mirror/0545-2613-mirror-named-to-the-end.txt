@@ -1,0 +1,12 @@
+**Not in the record: humans/bodies**
+
+| of the lines heard | all | within 2.5 s |
+|---|---:|---:|
+| a name stayed | 83 |  |
+| a name went | 0 | 0 |
+| another's name came | 0 | 0 |
+| the same or another, can't be told | 0 | 0 |
+| a name came late | 1 | 1 |
+| never a name | 3377 |  |
+- names that went or became another's: 0 of 83, at most 0 · bar 1 in 10: held
+- those within 2.5 s: 0 of 0, with what can't be told 0 of 0 · bar 9 in 10: none changed
