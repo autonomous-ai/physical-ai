@@ -37,7 +37,6 @@ class Startup(unittest.TestCase):
         self.assertIn(f"{PREFIX}-play.service", once)
         self.assertIn(f"{PREFIX}-apps-manage.socket", sockets)
         self.assertIn("ttyACM0", excluded[f"{PREFIX}-body.service"])
-        self.assertIn("invocation ID", excluded[f"{PREFIX}-records.service"])
         self.assertTrue(all(excluded.values()))
 
     def test_renamed_inventory_and_protected_updater(self):

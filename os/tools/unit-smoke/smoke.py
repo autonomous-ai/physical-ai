@@ -47,7 +47,6 @@ EXCLUDED = {
     "setup-reset": "device-specific reset plan",
     "setup-settings": "set-up lamps only, with setup's own settings (serve.json)",
     "setup-wifi-restore": "saved WLAN configuration",
-    "records": "requires a real voice service invocation ID even when inactive",
     "search": "the search token pai-cloud makes",
     "selftest": "first-boot board diagnostic waits for voice and reads /dev/kmsg",
     "update-apply": "requires a staged update transaction",
@@ -131,8 +130,8 @@ def install():
     run("install", "-d", "-o", account, "-g", account, "-m", "0700", setup)
     (setup / "done").touch()
     etc = Path("/etc/pai" if layout == "pai" else "/etc/lampOS")
-    for name in ("expression", "controls", "controls-pins", "records"):
-        folder = etc if name == "records" else etc / name.split("-")[0]
+    for name in ("expression", "controls", "controls-pins"):
+        folder = etc / name.split("-")[0]
         put(PRODUCT / "settings" / f"{name}.json", folder / f"{name}.json")
     (etc / "zone.env").write_text(f"{setting}_ZONE=UTC\n{setting}_UTC_OFFSET_MINUTES=0\n")
     put(PRODUCT / "settings/var/lib/lampOS/skills/store-key.pub", etc / "skills/store-key.pub")
