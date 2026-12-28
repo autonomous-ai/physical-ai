@@ -225,7 +225,7 @@ never = ["sleep at night", "I go to sleep at 9"]
 [[ask]]
 said = "Do you record me?"
 topic = "memory"
-holds = ["By default, I don't save voice recordings on the lamp", "goes out over the internet", "also when nobody calls me", "I don't know what the services out there keep", "The privacy switch stops both", "written journal", "until you ask me to forget", "guest expire after 30 days", "up to a day", "clear all saved moments"]
+holds = ["By default, I don't save voice recordings on the lamp", "goes out over the internet", "also when nobody calls me", "I don't know what the services out there keep", "A computer on the same network", "Connect SDK", "The privacy switch stops all of that", "written journal", "until you ask me to forget", "guest expire after 30 days", "up to a day", "clear all saved moments"]
 never = ["I keep no recordings", "I never record", "no pictures"]
 
 [[ask]]

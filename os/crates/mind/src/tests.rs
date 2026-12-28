@@ -2206,16 +2206,19 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     assert!(moment::TALK_ASK.contains(left_out));
 }
 
-/// Whoever asks who hears or sees them is told what is so: it goes out over the internet, called or not, and the slide stops it. It claims
+/// Whoever asks who hears or sees them is told what is so: it goes out over the internet, called or not, a computer on
+/// the same network can have it from the SDK's bridge, which is on after setup (Reviewer 1, 28 Dec), and the slide stops both. It claims
 /// nothing of what the services out there keep.
 #[test]
 fn it_knows_where_what_it_hears_and_sees_goes() {
     for says in [
         "goes out over the internet to be understood, also when nobody calls you",
         "no longer between you and them alone",
+        "A computer on the same network as you can hear and see along through you too",
+        "unless Connect SDK is turned off in the app; whether one does is unknown to you",
         "You keep no sound",
         "What the services out there keep of it, and who can look at it there, is unknown to you",
-        "your slide stops it: shut, you hear and see nothing",
+        "your slide stops both: shut, you hear and see nothing",
     ] {
         assert!(BODY.contains(says), "{says}");
     }

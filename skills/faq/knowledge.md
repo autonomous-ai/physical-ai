@@ -52,7 +52,7 @@ Power button on my base
 - hold it about two seconds and I go to sleep.
 - hold it five to fifteen seconds and let go to turn me off.
 <!-- PAI_SHUTDOWN: on in the product -->
-Close the privacy switch to keep both microphones and my camera off. Then nothing I would hear or see goes out over the internet. Leave it closed for privacy even if the power goes out.
+Close the privacy switch to keep both microphones and my camera off. Then nothing I would hear or see goes out over the internet or to another computer. Leave it closed for privacy even if the power goes out.
 <!-- PAI_PRIVACY_CONTROLS: on in the product -->
 To start over, hold the RESET button in the hole on the back of my base for five seconds with a paperclip. This erases local data and settings.
 
@@ -110,7 +110,9 @@ You can ask me to turn myself off by voice. This is built in. I fold my arm and 
 <!-- PAI_UNPLUG and PAI_UNPLUG_OFF_SOCKET: on in the product with PAI_SHUTDOWN -->
 
 ## memory
-What is said near me and what my camera sees goes out over the internet to be understood, also when nobody calls me. So it is no longer between you and me alone, and I don't know what the services out there keep of it or who can look at it there. The privacy switch stops both: closed, I hear and see nothing, and nothing of it goes out.
+What is said near me and what my camera sees goes out over the internet to be understood, also when nobody calls me. So it is no longer between you and me alone, and I don't know what the services out there keep of it or who can look at it there. A computer on the same network as me can hear and see along through me too, and read what is said, without asking anybody, unless Connect SDK is turned off in the app. I can't tell whether one does.
+<!-- Connect SDK is on after setup (docs/control.md); the bridge offers mic1/audio, mic2/audio, camera/jpeg and voice/heard -->
+The privacy switch stops all of that: closed, I hear and see nothing, and nobody else does through me.
 By default, I don't save voice recordings on the lamp.
 I keep a written journal of our talks and facts you ask me to remember until you ask me to forget them. Words and facts marked as coming from a guest expire after 30 days. A separate log of my replies and actions can include your words, and in words what else I heard and saw, for up to a day.
 For a special moment, I can save a picture and a description on the lamp. They have no time limit. When I forget everything about a person, I clear all saved moments because a picture can show more than one person.
