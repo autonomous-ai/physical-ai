@@ -1,0 +1,32 @@
+7609 steps, 7608 with a note; word for word the one before: 4850
+164 things carried on for 10 steps or more, in 6084 steps
+
+| it lasts | things | told of nowhere else in most steps | of those, with a picture | wished to say it 3 times or more | ended: said | news | by itself |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| under 1 min | 93 | 15 | 15 | 4 | 3 | 8 | 82 |
+| 1 to 10 min | 71 | 2 | 2 | 9 | 3 | 12 | 56 |
+| 10 to 60 min | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| an hour or more | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+The fifteen longest:
+
+| from | min | steps | told of elsewhere | with a picture alone | wished to say it | ended |
+|---|---:|---:|---:|---:|---:|---|
+| 13:46 | 8 | 212 | 212 | 0 | 3 | by itself |
+| 11:28 | 8 | 212 | 212 | 0 | 0 | by itself |
+| 12:36 | 7 | 180 | 161 | 19 | 3 | by itself |
+| 10:54 | 6 | 147 | 143 | 4 | 0 | news |
+| 12:54 | 6 | 154 | 154 | 0 | 0 | by itself |
+| 13:42 | 5 | 147 | 147 | 0 | 0 | by itself |
+| 12:08 | 5 | 137 | 137 | 0 | 0 | by itself |
+| 10:23 | 5 | 105 | 105 | 0 | 0 | news |
+| 13:28 | 5 | 131 | 131 | 0 | 6 | by itself |
+| 12:22 | 5 | 123 | 123 | 0 | 3 | by itself |
+| 11:00 | 5 | 112 | 112 | 0 | 0 | by itself |
+| 13:08 | 5 | 124 | 124 | 0 | 0 | by itself |
+| 15:01 | 5 | 98 | 98 | 0 | 0 | by itself |
+| 11:08 | 5 | 118 | 118 | 0 | 0 | news |
+| 11:40 | 4 | 134 | 134 | 0 | 0 | by itself |
+
+Bar 1: of 0 of ten minutes or more, 0 are told of nowhere else in most of their steps (half or more: a fault of its own)
+Bar 2: in 0 of 0 it wished to say it three times or more (one in three)
