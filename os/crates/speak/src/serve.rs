@@ -225,7 +225,7 @@ fn writes_down(ends: &ActEnds, ask: &Ask, deadline: Instant) -> Result<(), &'sta
         what: SAYS.to_owned(),
         at_us: ask.asked_us.max(1),
     };
-    let taken = ends.holds().takes(held, deadline);
+    let taken = ends.holds().takes_also_unwritten(held, deadline);
     taken.then_some(()).ok_or("too_late")
 }
 
@@ -238,6 +238,14 @@ fn lasts(now_us: u64, long: Duration) -> u64 {
 fn tells_by(now_us: u64) -> u64 {
     let holds = SpeakerPlayed::declaration().lifespan_ms.unwrap_or_default();
     lasts(now_us, Duration::from_millis(holds))
+}
+
+/// What it tells of itself couldn't be told, or not be kept: said in the journal, and it goes on. Whoever reads it may miss
+/// something; whoever listens to the lamp may not. (A lamp whose `/run` was full was silent for three minutes, 28 Dec 2026.)
+/// A publisher says it once for each such time.
+fn told_or_not<T>(what: &str, told: io::Result<T>) -> Option<T> {
+    told.inspect_err(|error| eprintln!("pai-speak: {what} isn't told: {error}"))
+        .ok()
 }
 
 /// The messages that wait on `subscriber`.
@@ -290,7 +298,7 @@ impl Serve {
         };
         // Before the first ask is taken: whoever waits for the end of what the last voice had learns by
         // it that nobody will tell.
-        serve.says_now()?;
+        serve.says_now();
         Ok(serve)
     }
 
@@ -444,9 +452,9 @@ impl Serve {
         // Asked again: what came since the first look may have taken a while (a file read, an ask written down).
         self.holds();
         self.sound()?;
-        self.told()?;
+        self.told();
         self.keeps();
-        self.says_now()?;
+        self.says_now();
         self.says_state()
     }
 
@@ -483,7 +491,9 @@ impl Serve {
                 Ok(Read::More(piece)) => match self.desk.more(piece) {
                     Ok(()) => {
                         let id = goals.accept(goal)?;
-                        goals.finish(&id, Result_::Succeeded, &json!({"outcome": "taken"}))?;
+                        let done =
+                            goals.finish(&id, Result_::Succeeded, &json!({"outcome": "taken"}));
+                        told_or_not("a piece taken", done);
                     }
                     Err(why) => goals.refuse(goal, why)?,
                 },
@@ -716,7 +726,9 @@ impl Serve {
                 drop: true,
                 ..SpeakerPlay::default()
             };
-            let sent = (self.play).publish_bytes(now_us, Audio::ENCODING, &all.block(&[])?)?;
+            let sent = (self.play).publish_bytes(now_us, Audio::ENCODING, &all.block(&[])?);
+            // It may have come all the same: whoever plays it tells.
+            let sent = told_or_not(SpeakerPlay::TOPIC, sent).unwrap_or_default();
             if sent.delivered + sent.dropped > 0 {
                 self.under_way_until = tells_by(now_us);
                 return Ok(());
@@ -726,7 +738,11 @@ impl Serve {
         if let Some(talk) = self.desk.sounding() {
             while let Some(block) = talk.way.due() {
                 let payload = block.header.block(&block.samples)?;
-                let sent = (self.play).publish_bytes(now_us, Audio::ENCODING, &payload)?;
+                let sent = self.play.publish_bytes(now_us, Audio::ENCODING, &payload);
+                // It may have come all the same. Said again at the next look, it is passed over where it did.
+                let Some(sent) = told_or_not(SpeakerPlay::TOPIC, sent) else {
+                    return Ok(());
+                };
                 if sent.delivered == 0 {
                     if sent.dropped == 0 {
                         talk.way.nobody();
@@ -742,7 +758,8 @@ impl Serve {
             && let Some(block) = self.desk.again()
         {
             let payload = block.header.block(&block.samples)?;
-            self.play.publish_bytes(now_us, Audio::ENCODING, &payload)?;
+            let sent = self.play.publish_bytes(now_us, Audio::ENCODING, &payload);
+            told_or_not(SpeakerPlay::TOPIC, sent);
             handed = true;
         }
         if handed {
@@ -841,7 +858,7 @@ impl Serve {
 
     /// Which person's line it answers, and where that answer stands still, as that changes and once a second. While it is said the mind
     /// knows that its answer is on its way, however long that takes, and takes nothing back.
-    fn says_now(&mut self) -> io::Result<()> {
+    fn says_now(&mut self) {
         let now_us = self.now_us();
         let (answers, owed) = self.desk.answers().unzip();
         let owed = owed.unwrap_or(false);
@@ -861,10 +878,9 @@ impl Serve {
                 silent: silent.is_some(),
                 heard: silent.flatten(),
             };
-            self.now.publish_json(now_us, &now)?;
+            told_or_not(VoiceNow::TOPIC, self.now.publish_json(now_us, &now));
             self.answered = Some(now);
         }
-        Ok(())
     }
 
     /// Whether it speaks, or thinks of what to say: as that changes, and once a second.
@@ -884,12 +900,12 @@ impl Serve {
             // The mind shows itself on this topic also while it has nothing to say.
             let minds = self.bus.publishers(MindDecision::TOPIC)?;
             self.desk.is_judged(!minds.is_empty());
-            self.state.publish_json(now_us, &state)?;
+            told_or_not(VoiceState::TOPIC, self.state.publish_json(now_us, &state));
         }
         Ok(())
     }
 
-    fn told(&mut self) -> io::Result<()> {
+    fn told(&mut self) {
         let now_us = self.now_us();
         for tell in self.desk.tell(now_us) {
             match tell {
@@ -898,50 +914,44 @@ impl Serve {
                         continue;
                     };
                     if let Some(line) = ask.line.as_ref().filter(|line| !of_a_talk(line)) {
-                        self.lines.publish_json(now_us, line)?;
+                        told_or_not(SaidLine::TOPIC, self.lines.publish_json(now_us, line));
                     }
                     let begun = json!({"event": "begun", "at_us": at_us});
-                    self.doors.goals.feedback(&open.goal, &begun)?;
+                    let begun = self.doors.goals.feedback(&open.goal, &begun);
+                    told_or_not("that it has begun", begun);
                     let took_ms = at_us.saturating_sub(ask.asked_us) / 1_000;
                     let ids = (ask.id.as_str(), ask.cause.as_deref());
                     let started =
                         ActProgress::started(ids, ActSort::Speech, SAYS.to_owned(), at_us, took_ms);
-                    self.ends.goes_on(&started)?;
+                    told_or_not(ActProgress::TOPIC, self.ends.goes_on(&started));
                 }
                 Tell::Phrase { of, mark, at_us } => {
-                    self.phrase(of, Some(mark), at_us, None)?;
+                    self.phrase(of, Some(mark), at_us, None);
                 }
                 Tell::Saying(saying) => {
-                    self.sayings.publish_json(now_us, &saying)?;
+                    let told = self.sayings.publish_json(now_us, &saying);
+                    told_or_not(VoiceSaying::TOPIC, told);
                 }
-                Tell::Over(end) => self.over(*end, now_us)?,
+                Tell::Over(end) => self.over(*end, now_us),
             }
         }
-        Ok(())
     }
 
-    fn phrase(
-        &mut self,
-        of: String,
-        mark: Option<String>,
-        at_us: u64,
-        ended: Option<PhrasesEnd>,
-    ) -> io::Result<()> {
+    fn phrase(&mut self, of: String, mark: Option<String>, at_us: u64, ended: Option<PhrasesEnd>) {
         let phrase = VoicePhrase {
             of,
             mark,
             at_us,
             ended,
         };
-        self.phrases
-            .publish_json(self.bus.now().monotonic_us, &phrase)
-            .map(drop)
+        let told = (self.phrases).publish_json(self.bus.now().monotonic_us, &phrase);
+        told_or_not(VoicePhrase::TOPIC, told);
     }
 
-    fn over(&mut self, end: Outcome, now_us: u64) -> io::Result<()> {
+    fn over(&mut self, end: Outcome, now_us: u64) {
         let id = end.ask.id.clone();
         let Some(open) = self.open.remove(&id) else {
-            return Ok(());
+            return;
         };
         // A cut can fall inside the first word. A completed talk can be
         // punctuation alone, with no sound at all.
@@ -952,7 +962,7 @@ impl Serve {
             .as_ref()
             .filter(|line| of_a_talk(line) && heard);
         if let Some(line) = line.filter(|line| !line.text.trim().is_empty()) {
-            self.lines.publish_json(now_us, line)?;
+            told_or_not(SaidLine::TOPIC, self.lines.publish_json(now_us, line));
         }
         // One given up before its first word has no phrase: the end of its ask is the end of what was
         // marked in it (contract 0.254), and a newer answer to that line keeps its own.
@@ -962,7 +972,7 @@ impl Serve {
             } else {
                 PhrasesEnd::Cut
             };
-            self.phrase(end.ask.speech().to_owned(), None, now_us, Some(how))?;
+            self.phrase(end.ask.speech().to_owned(), None, now_us, Some(how));
         }
         let (result, outcome) = match (end.outcome, end.why) {
             (Went::Did, _) => (Result_::Succeeded, "spoken"),
@@ -971,9 +981,8 @@ impl Serve {
             (Went::Failed, _) => (Result_::Failed, "unavailable"),
             _ => (Result_::Failed, "dropped"),
         };
-        self.doors
-            .goals
-            .finish(&open.goal, result, &json!({"outcome": outcome}))?;
+        let done = (self.doors.goals).finish(&open.goal, result, &json!({"outcome": outcome}));
+        told_or_not("how it ended", done);
         let told = RobotOutcome {
             ask: id,
             cause: end.ask.cause,
@@ -992,6 +1001,5 @@ impl Serve {
             heard: Some(end.heard),
         };
         self.ended(now_us, &told);
-        Ok(())
     }
 }
