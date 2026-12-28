@@ -1217,6 +1217,56 @@ fn one_that_starts_again_says_so_before_its_first_ask() {
     assert_ne!(said.expect("before its first step").header.boot, first);
 }
 
+/// Somebody else begins a line before the answer sounds. The voice names the line it answers while it waits, so the ear can tell
+/// that the new one is another's (contract 0.531), and the answer begins in the middle of it. Of one that may be theirs it waits.
+#[test]
+fn an_answer_that_waits_names_its_line_and_begins_beside_another() {
+    for another in [true, false] {
+        let mut lamp = Lamp::new();
+        let mut now = lamp.bus.subscribe(VoiceNow::TOPIC, "hear").unwrap();
+        let declared = HearingTurn::declaration();
+        let mut hears = (lamp.bus)
+            .publisher_declared(HearingTurn::TOPIC, &declared, "hear")
+            .unwrap();
+        let mut says = |goes_on| {
+            let turn = HearingTurn {
+                line: "l-2".to_owned(),
+                state: if goes_on {
+                    TurnState::GoesOn
+                } else {
+                    TurnState::Speaking
+                },
+                since_us: 1,
+                request: None,
+                words: None,
+                began_after: goes_on,
+            };
+            hears.publish_json(monotonic_us(), &turn).unwrap();
+        };
+        let declared = MindDecision::declaration();
+        let mind = (lamp.bus).publisher_declared(MindDecision::TOPIC, &declared, "mind");
+        mind.unwrap().alive().unwrap();
+        // Until the voice has seen the mind.
+        thread::sleep(Duration::from_millis(1_100));
+        says(false);
+        thread::sleep(Duration::from_millis(100));
+        let line = json!({"answers_line": "l-1", "ended": "whole", "claim": {"source": "pai-mind", "priority": "person", "until_us": monotonic_us() + 9_000_000,
+                "clock_id": pai_bus::kernel_boot_id().unwrap_or("host")}});
+        lamp.goal("c-1", talk(1, "One two three.", line)).unwrap();
+        // As the ear says it, every 100 ms, for two seconds of their line.
+        let (mut answered, mut heard) = (None, false);
+        for _ in 0..20 {
+            while let Some(message) = now.recv(Duration::ZERO).unwrap() {
+                answered = message.parse::<VoiceNow>().unwrap().answers;
+            }
+            says(another && answered.as_deref() == Some("l-1"));
+            thread::sleep(Duration::from_millis(100));
+            heard |= !lamp.heard.lock().unwrap().is_empty();
+        }
+        assert_eq!(heard, another, "answers {answered:?}");
+    }
+}
+
 /// An answer given up before its first word has no phrase, so no end of one is told either: that would
 /// end what the next answer to that line has marked.
 #[test]
