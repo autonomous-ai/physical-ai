@@ -13,6 +13,7 @@ import math
 import os
 import sys
 import tempfile
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -5190,19 +5191,24 @@ def record_kept():
 
 
 def record_test():
-    def run(rows, folder_mode=0o700, file_mode=0o600):
+    def run(rows, folder_mode=0o700, file_mode=0o600, packed=False):
         with tempfile.TemporaryDirectory() as root:
             folder = os.path.join(root, "Record")
             os.mkdir(folder)
             if rows is not None:
                 path = os.path.join(folder, "day.0000000001.jsonl")
-                with open(path, "w") as out:
-                    out.write("".join(json.dumps(row) + "\n" for row in rows) + '{"cut')
+                kept = ("".join(json.dumps(row) + "\n" for row in rows) + '{"cut').encode()
+                if packed:   # as `pai-memory` writes it, and with no end: it is still being written
+                    packs = zlib.compressobj(wbits=31)
+                    kept = packs.compress(kept) + packs.flush(zlib.Z_SYNC_FLUSH)
+                with open(path, "wb") as out:
+                    out.write(kept)
                 os.chmod(path, file_mode)
             os.chmod(folder, folder_mode)
             return record_scene().run("seam-record", "--thought-asked", os.path.join(root, "none"), "--record", folder)
     without = lambda what, name=None: [row for row in record_kept() if row["what"] != what or name not in (None, row.get("id"))]
     expect("seam-record: everything in it, and a last line cut, passes", run(record_kept()), 0, "PASS way-back")
+    expect("seam-record: the same, packed as it is written, passes", run(record_kept(), packed=True), 0, "PASS way-back")
     early = [{**r, "id": "1", "at_us": int(2 * S), "at_ms": 2000} for r in record_kept() if r.get("id") == "40" and r["what"] != "facts"]
     expect("seam-record: a step before any world has no facts, passes", run(early + record_kept()), 0, "PASS asked-with-facts")
     piece = lambda cause: [{"id": "act-9-0", "what": "turn", "by": "act", "at_ms": 20_000, "at_us": 20 * S, "words": {},

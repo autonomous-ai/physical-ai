@@ -255,8 +255,10 @@ They start with `--bus-root`.
 What the lamp did today and why (contract 0.124), a row at a time, on the
 private ask `memory/record` from `pai-thought.service`, `pai-mind.service` and
 `pai-act.service` alone (`crate::day_record`; the sender is
-`pai_ipc::day_record`). `Record/day.<hour>.jsonl` under `--dir`, a line of JSON
-a row, at most 24 hours and 256 MiB. It never touches the store, and nothing
+`pai_ipc::day_record`). `Record/day.<ms>.jsonl` under `--dir`, a line of JSON
+a row, packed as it is written (gzip), one file for each hour and each start,
+at most 24 hours and 256 MiB. A file still being written, or cut, has no end:
+root reads it with `zcat`, which says so and shows every whole row. It never touches the store, and nothing
 here reads it back.
 
 - **Any forget takes all of it, before the store forgets,** whatever the store
