@@ -64,7 +64,7 @@ def check(cases, tools):
             assert right(case, whole(case, to))
         elif ends:
             assert not right(case, whole(case, "off")) and not right(case, whole(case, "on")), case["words"]
-        assert not right(case, [*good, ("turn_skills", {"skills": ["sip-of-water"], "to": "off"})])
+        assert not right(case, [*good, ("turn_skills", {"skills": ["guard-mode"], "to": "off"})])
     print(len(cases), "lines, each scored right for the right switches and wrong for the wrong ones")
 
 

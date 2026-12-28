@@ -43,18 +43,24 @@ OTHERS = rust(re.search(r'text\.push_str\("(\\n\\nHow others[^"]*)"\)', ACTS)[1]
 TELLS = rust(re.search(r'&format!\(\s*"(Turn a skill below.*?)\{what\}"', ACTS, re.S)[1])
 BESIDE = re.search(r'what\.push_str\("( What you do by yourself, and[^"]*)"\)', ACTS)[1]
 EACH = re.search(r'format!\("( What each of the others does:)\{each\}"\)', ACTS)[1]
-ALONE = re.search(r'format!\("(Of \{of\} only this[^"]*)"', ACTS)[1]
+# Up to `ec6555f8f7` the parts stood in the function's list; from `0e46aa37c2` on, in the list of what the lamp does by itself.
+ALONE = re.search(r'format!\("(Of \{of\} only this[^"]*)"', ACTS)
+PART = re.search(r'format!\("(A part of \{\}\. )\{does\}"', ACTS)
+WHOLE = re.search(r'format!\(\s*"\{does\}( This name is all of it\.[^"]*)\{\}\."', ACTS)
+assert bool(ALONE) != bool(PART and WHOLE), "the parts are told in a way this script doesn't know"
 OFF = re.search(r'SkillTurn::Off \{\s*return Some\("([^"]*)"', ACTS)[1]
 MOST = int(re.search(r"BRIEF_MOST: usize = ([\d_]+)", subprocess.run(["git", "grep", "-h", "BRIEF_MOST: usize", HEAD, "--", "os/crates/msgs/src"],
                                                                  capture_output=True, text=True, check=True, cwd=ROOT).stdout)[1].replace("_", ""))
 
 
 def switches(name):
-    """[(switch, its kinds)] in the order of the kinds' names, as `skills/brief` lists them."""
-    found = {}
-    for kind, old in sorted(tomllib.loads(show(f"skills/{name}/skill.toml")).get("was", {}).items()):
-        found.setdefault(f"{old}-alone" if old == name else old, []).append(kind.replace("_", " "))
-    return list(found.items())
+    """[(switch, what is told of it)] in the order of the kinds' names, as `skills/brief` lists them."""
+    skill, found = tomllib.loads(show(f"skills/{name}/skill.toml")), {}
+    for kind, old in sorted(skill.get("was", {}).items()):
+        found.setdefault(f"{old}-alone" if old == name else old, []).append(kind)
+    if ALONE:
+        return [(old, ALONE[1].replace("{of}", name).replace("{}", ", ".join(kind.replace("_", " ") for kind in kinds))) for old, kinds in found.items()]
+    return [(old, PART[1].replace("{}", name) + " ".join(skill["does"][kind] for kind in kinds)) for old, kinds in found.items()]
 
 
 def unasked(name):
@@ -82,9 +88,12 @@ def main():
         names.append(name)
         if name not in itself:
             others.append(f"\n- {name}: {does[name]}")
-        for switch, kinds in switches(name):
-            names.append(switch)
-            others.append(f"\n- {switch}: " + ALONE.replace("{of}", name).replace("{}", ", ".join(kinds)))
+        parts = switches(name)
+        names += [switch for switch, _ in parts]
+        if ALONE:
+            others += [f"\n- {switch}: {what}" for switch, what in parts]
+        elif parts:
+            does[name] += WHOLE[1] + ", ".join(switch for switch, _ in parts) + "."
     turn["parameters"]["properties"]["skills"]["items"]["enum"] = names
     turn["description"] = TELLS + BESIDE + EACH + "".join(others)
 
@@ -95,8 +104,12 @@ def main():
         off = set(case.get("off", ()))
         mine = {switch for switch, _ in switches(case["skill"])}
         assert off <= mine and set(case["ends_off"]) <= mine, case
-        note = NOTE + "".join(f"\n- {name} ({OFF if name == case['skill'] and off == mine else 'on'}): {does[name]}" for name in itself)
-        if off:
+        note = NOTE
+        for name in itself:
+            note += f"\n- {name} ({OFF if name == case['skill'] and off == mine else 'on'}): {does[name]}"
+            if PART:
+                note += "".join(f"\n- {switch} ({OFF if switch in off else 'on'}): {what}" for switch, what in switches(name))
+        if off and ALONE:
             note += OTHERS + "".join(f"\n- {switch}: {OFF}" for switch, _ in switches(case["skill"]) if switch in off)
         said = marks[0].replace("How about standing up for a minute?", case["lamp"]).replace("skills: stand-up", f"skills: {case['skill']}")
         text = system.replace(marks[0], said).replace(marks[1], note + marks[1])
