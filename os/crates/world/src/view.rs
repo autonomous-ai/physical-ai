@@ -290,7 +290,7 @@ pub(crate) struct Grown {
     turn: Option<(u64, WorldTurn)>,
     /// Whether someone was at the lamp, by the newest presence, and since
     /// when it has said so.
-    here: Option<WorldHere>,
+    pub(crate) here: Option<WorldHere>,
     /// While `here` says someone: since when nothing has shown them.
     unseen_since: Option<u64>,
     /// The eyes had stopped looking for longer than a stay is held, and have shown nobody since.
@@ -675,6 +675,15 @@ impl Grown {
             }
             None => {}
         }
+    }
+
+    /// The stay that is held began with something that wasn't so: it is as it was before, `here`, and nobody has left.
+    pub(crate) fn nobody_came(&mut self, here: WorldHere) {
+        self.left_us = self.here.take().and_then(|here| here.nobody_since_us);
+        self.unseen_since = None;
+        // Whoever comes next is told of, however soon.
+        self.arrived_at = None;
+        self.here = Some(here);
     }
 
     /// The faces in view, nearest first, each with how its lips fit the sound.
@@ -2140,11 +2149,11 @@ impl World {
             if let Some((_, judged_us)) = to_it
                 && self.said_unseen(&line)
             {
-                late = late.max(Some(*judged_us));
+                late = late.max(Some((*judged_us, line.clone())));
             }
         }
-        if let Some(judged_us) = late {
-            self.somebody_heard(judged_us, at_us);
+        if let Some((judged_us, line)) = late {
+            self.somebody_heard(&line, judged_us, at_us);
         }
     }
 
@@ -2168,8 +2177,12 @@ impl World {
 
     /// `call/verdict`: whether a line was for the lamp, once it is settled.
     pub fn verdict(&mut self, verdict: &pai_msgs::CallVerdict, at_us: u64) {
-        // One said again for the line's second reading: another line may have been judged since.
+        // One said again for the line's second reading: another line may have been judged since. By its better words it can say
+        // something else than it did.
         if verdict.again.is_some() {
+            if self.grown.happened.corrected(verdict) {
+                self.taken_back(verdict, at_us);
+            }
             return;
         }
         self.called(verdict, at_us);

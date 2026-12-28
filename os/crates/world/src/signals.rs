@@ -178,6 +178,11 @@ impl Signals {
         self.now.verdict = Some(verdict.clone());
     }
 
+    /// Whether nothing else was judged since `line`.
+    pub fn judged_last(&self, line: &str) -> bool {
+        (self.now.verdict.as_ref()).is_some_and(|verdict| verdict.line == line)
+    }
+
     /// The gate's stop, however a person asked it: by a word, the button, or a hand on the head while
     /// the lamp speaks. The gate alone knows which of these is one.
     pub fn stopped(&mut self, stop: &GateStop) {
