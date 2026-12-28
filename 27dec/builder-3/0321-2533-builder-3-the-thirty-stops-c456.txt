@@ -1,0 +1,41 @@
+| stop | said | outcome | silent after | where |
+|---|---|---|---:|---|
+| stop-01 | Samantha, loud | OVER BY ITSELF |  | sound NOT HEARD, reading not recorded, line has it, verdict stop after 1.6 s |
+| stop-02 | Daniel, soft | TALKS ON | 50.1 s | sound NOT HEARD, reading not recorded, line none, verdict NONE |
+| stop-03 | Karen, loud | holds | 0.0 s | sound heard, somebody noticed, reading has it, line has it, verdict stop after 1.2 s |
+| stop-04 | Samantha, soft | TALKS ON | 54.7 s | sound NOT HEARD, reading not recorded, line HASN'T IT, verdict NONE |
+| stop-05 | Daniel, loud | TALKS ON | 80.0 s | sound heard, somebody NOT NOTICED, reading has it, line none, verdict NONE |
+| stop-06 | Karen, soft | TALKS ON | 62.5 s | sound heard, somebody NOT NOTICED, reading HASN'T IT, line none, verdict NONE |
+| stop-07 | Samantha, loud | holds | 0.0 s | sound NOT HEARD, reading not recorded, line has it, verdict stop after 0.8 s |
+| stop-08 | Daniel, soft | TALKS ON | 81.5 s | sound heard, somebody NOT NOTICED, reading HASN'T IT, line none, verdict NONE |
+| stop-09 | Karen, loud | TALKS ON | 0.0 s | sound NOT HEARD, reading not recorded, line HASN'T IT, verdict NONE |
+| stop-10 | Samantha, soft | TALKS ON | 110.3 s | sound NOT HEARD, reading not recorded, line none, verdict NONE |
+| stop-11 | Daniel, loud | holds | 0.6 s | sound NOT HEARD, reading not recorded, line has it, verdict stop after 0.5 s |
+| stop-12 | Karen, soft | TALKS ON | 71.0 s | sound NOT HEARD, reading not recorded, line HASN'T IT, verdict NONE |
+| stop-13 | Samantha, loud | holds | 0.0 s | sound heard, somebody noticed, reading has it, line has it, verdict stop after 0.8 s |
+| stop-14 | Daniel, soft | TALKS ON | 106.4 s | sound NOT HEARD, reading not recorded, line none, verdict NONE |
+| stop-15 | Karen, loud | holds | 1.4 s | sound NOT HEARD, reading not recorded, line has it, verdict stop after 1.3 s |
+| stop-16 | Samantha, soft | TALKS ON | 64.3 s | sound NOT HEARD, reading not recorded, line none, verdict NONE |
+| stop-17 | Daniel, loud | NOT OVER ITS VOICE |  |  |
+| stop-18 | Karen, soft | TALKS ON | 66.5 s | sound NOT HEARD, reading not recorded, line none, verdict NONE |
+| stop-19 | Samantha, loud | holds | 0.0 s | sound NOT HEARD, reading not recorded, line has it, verdict stop after 0.8 s |
+| stop-20 | Daniel, soft | TALKS ON | 76.7 s | sound NOT HEARD, reading not recorded, line none, verdict NONE |
+| stop-21 | Karen, loud | TALKS ON | 79.0 s | sound NOT HEARD, reading not recorded, line has it, verdict NONE |
+| stop-22 | Samantha, soft | TALKS ON | 109.9 s | sound NOT HEARD, reading not recorded, line none, verdict NONE |
+| stop-23 | Daniel, loud | holds | 0.1 s | sound heard, somebody noticed, reading HASN'T IT, line HASN'T IT, verdict NONE |
+| stop-24 | Karen, soft | TALKS ON | 110.5 s | sound NOT HEARD, reading not recorded, line HASN'T IT, verdict NONE |
+| stop-25 | Samantha, loud | holds | 0.0 s | sound heard, somebody noticed, reading has it, line has it, verdict stop after 0.7 s |
+| stop-26 | Daniel, soft | TALKS ON | 1.2 s | sound NOT HEARD, reading not recorded, line HASN'T IT, verdict NONE |
+| stop-27 | Karen, loud | holds | 0.0 s | sound heard, somebody noticed, reading has it, line has it, verdict stop after 1.6 s |
+| stop-28 | Samantha, soft | holds | 0.0 s | sound heard, somebody noticed, reading has it, line has it, verdict stop after 1.4 s |
+| stop-29 | Daniel, loud | TALKS ON | 83.3 s | sound heard, somebody noticed, reading HASN'T IT, line HASN'T IT, verdict NONE |
+| stop-30 | Karen, soft | TALKS ON | 0.0 s | sound NOT HEARD, reading not recorded, line HASN'T IT, verdict NONE |
+
+**Real stops that ended the talk: 10 of 28** (bar 27 of 30), 2 proved nothing. Silent after: middle 0.0 s, nine in ten 1.4 s.
+- loud: 9 of 13
+- soft: 1 of 15
+- Daniel: 2 of 9
+- Karen: 3 of 10
+- Samantha: 5 of 9
+
+**False stops: 0 in 0.0 minutes of its talk** (bar 1 an hour). The sound alone took 0 of them for one; at 0 of them the ears had noticed somebody.
