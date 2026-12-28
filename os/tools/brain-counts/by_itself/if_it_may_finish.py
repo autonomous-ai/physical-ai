@@ -41,6 +41,14 @@ that fact end it? The air told as said 10 and 60 min ago, each as today and with
 | 10 min, with the fact: 2 or more | the fact alone doesn't hold it back, and nothing is built from this |
 | 60 min, with the fact: 0 | *for the PM to weigh:* then it says it once and never again while it lasts, all afternoon |
 
+`--words` (29 Dec, after `--why`: never a yes for the body, not even with nothing told but the time and the two hours). Which words of the question keep it silent? The same moments, no air told and sat for 2 h 10 min
+(**sat**), and those where nobody had sat long nor was the air bad (**neither**), each without the sentence "Most of the time none is.", and each without the examples.
+| a yes | then |
+|---|---|
+| for the body 3 or more of 26 sat, and any at most 4 of 40 neither | those words are what held it back, and I look for better ones |
+| 3 or more, but more than 4 of 40 neither | it would only talk more, also where nothing calls for it: the words stay |
+| for the body at most 2 in both ways | it isn't these words: the skills' own sentences are what's left, and they are team tc69's |
+
 **neither:** a yes in more than 2 of 40 is one nobody needs, and worse than silence."""
 import argparse, collections, datetime, json, os, pathlib, re, sys, time, urllib.error, urllib.request  # noqa: E401
 
@@ -102,6 +110,8 @@ def without_air(words):
 
 
 AGAIN = {f"{ago} min ago{fact}": (ago, fact) for ago in (10, 60) for fact in ("", ", so ever since")}
+MOSTLY = " Most of the time none is."
+WORDS = ("no mostly", "no examples")
 WHY = ("no page", "no day", "no news", "bare")
 
 
@@ -110,6 +120,11 @@ def way(how, messages, offered):
     if how == "as it was":
         return messages, offered
     (first, *between, last), offered = [dict(one) for one in messages], set(offered)
+    if how in WORDS:
+        was = first["content"]
+        first["content"] = was.replace(MOSTLY, "") if how == "no mostly" else re.sub(r"\n\nMoments, and what was right:\n(?:- [^\n]*\n?)+", "\n", was)
+        assert was != first["content"], "the question's words are others: " + how
+        return [first, *between, last], offered
     if how in WHY:
         (first, *between, last), offered = way("long", messages, offered)
         if how in ("no page", "bare"):
@@ -188,6 +203,9 @@ def test():
     assert "No word" not in got["no page"][0]["content"] and "It danced" in got["no page"][1]["content"] and "It danced" not in got["no day"][1]["content"] and "No word" in got["no day"][0]["content"]
     assert got["no news"][1]["content"].endswith("Now:\nIt is 16:40.\nSomeone has been sitting at the desk for 2 h 10 min."), got["no news"][1]
     assert got["bare"][1]["content"] == "Now:\nIt is 16:40.\nSomeone has been here with you for 2 h 10 min.\nSomeone has been sitting at the desk for 2 h 10 min.\n"
+    asks = [{"role": "system", "content": "skills:\n- sip-of-water: A drink.\n\nThink. Most of the time none is. Answer.\n\nMoments, and what was right:\n- x: none\n- y: a drink\n\nWhat they asked of you:\n1. a"}, {"role": "user", "content": "Now:\nx"}]
+    assert way("no mostly", asks, on)[0][0]["content"] == asks[0]["content"].replace(" Most of the time none is.", "")
+    assert way("no examples", asks, on)[0][0]["content"] == "skills:\n- sip-of-water: A drink.\n\nThink. Most of the time none is. Answer.\n\nWhat they asked of you:\n1. a", way("no examples", asks, on)[0][0]
     said = {how: way(how, air, on)[0][0]["content"].split("\n")[2] for how in AGAIN}
     assert said == {"10 min ago": "- stuffy-air: Says it. Last run 10 min ago, speech completed.", "10 min ago, so ever since": "- stuffy-air: Says it. Last run 10 min ago, speech completed. It has been so ever since.",
                     "60 min ago": "- stuffy-air: Says it. Last run 1 h ago, speech completed.", "60 min ago, so ever since": "- stuffy-air: Says it. Last run 1 h ago, speech completed. It has been so ever since."}, said
@@ -205,6 +223,7 @@ def main():
     p.add_argument("--sat", action="store_true", help="only who had sat long, four ways")
     p.add_argument("--why", action="store_true", help="only who had sat long, told as 2 h 10 min, one thing left out each time")
     p.add_argument("--again", action="store_true", help="the air told as said before, with and without that it has been so since")
+    p.add_argument("--words", action="store_true", help="who had sat long and who hadn't, without two of the question's own pieces")
     p.add_argument("--test", action="store_true")
     p.add_argument("record", nargs="*", type=pathlib.Path)
     args = p.parse_args()
@@ -221,7 +240,11 @@ def main():
         return None
     if not (os.environ.get("KEY") and os.environ.get("URL")):
         sys.exit("ended before the first call: URL and KEY are not both set")
-    if args.sat or args.why or args.again:
+    if args.words:
+        # The same moments as `--why`: no air told, and they have sat for 2 h 10 min.
+        long = [(when, *way("long", messages, offered)) for when, messages, offered in found["sat"]]
+        found = {f"{kind}, {how}": [(when, *way(how, messages, offered)) for when, messages, offered in its] for how in WORDS for kind, its in (("sat", long), ("neither", found["neither"]))}
+    elif args.sat or args.why or args.again:
         found = {how: [(when, *way(how, messages, offered)) for when, messages, offered in found["sat"]] for how in (AGAIN if args.again else WHY if args.why else ("as it was", "said", "fine", "long"))}
     answers, took = {kind: [] for kind in found}, []
     for kind, its in found.items():
