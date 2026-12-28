@@ -241,6 +241,8 @@ struct Draft {
     /// before it, in seconds, which is the stay's own.
     hello: Option<u64>,
     began_us: u64,
+    /// Written before it was due ([`Mind::word_coming`]): words for its time, and not for long after it.
+    early: bool,
     words: Drafted,
 }
 
@@ -1666,10 +1668,13 @@ impl Mind {
             .chain(all.iter().filter(|one| companions.contains(&one.begins)))
             .map(Owed::tells)
             .collect();
+        // Its turn came late, as after a long talk of theirs: words from before its time don't know that.
+        let late_ms = primary.item["late_by_ms"].as_u64().unwrap_or_default();
+        let late = Duration::from_millis(late_ms) > AHEAD;
         // Any of them may have had the turn the words were asked for. A hello in the words is for that stay, and until the
         // lamp has spoken to them.
         let draft = (all.iter().filter_map(|one| one.draft.as_ref()))
-            .find(|draft| draft.of == of && draft.is_for(&room, hello))
+            .find(|draft| draft.of == of && draft.is_for(&room, hello) && !(draft.early && late))
             .map(|draft| draft.words.clone());
         let writing = draft == Some(Drafted::Writing);
         let written = match draft {
@@ -1715,6 +1720,7 @@ impl Mind {
             room,
             hello,
             began_us: owed.begun_us,
+            early: false,
             words: Drafted::Asked,
         };
         if !owed.companions.is_empty() {
@@ -2448,6 +2454,7 @@ impl Mind {
             room,
             hello,
             began_us: clock::now_us(),
+            early: true,
             words: Drafted::Asked,
         });
         Some(Wording::Ask(schedule_ask(&with, &visit, "")))
@@ -3932,6 +3939,47 @@ mod tests {
             let ask = room.asked.lock().unwrap().last().unwrap().clone();
             assert!(worded(&mind, &ask).await.said);
             assert_eq!(said(&room)[1], "You have a reminder. call Ana");
+        }
+    }
+
+    /// They pick up the phone after its words were written, or its turn comes long after its time: the model words it anew, and
+    /// is told how long ago it was. A turn that waits a moment says what is written.
+    #[tokio::test]
+    async fn words_for_its_time_are_not_said_long_after_it() {
+        for (call, late_ms, anew) in [
+            (true, 5_000, true),
+            (false, 1_200_000, true),
+            (false, 3_000, false),
+        ] {
+            let (room, mind, model) = lamp(vec![
+                Turn::says(&["Time to call Ana."]),
+                Turn::says(&["You wanted to call Ana, a while ago."]),
+            ]);
+            comes(&room, &[4], 5_000);
+            mind.word_coming(&Handle::current());
+            drafted(&mind, true).await;
+            room.no_call.store(!call, Ordering::SeqCst);
+            mind.due(&one(1));
+            if call {
+                let rings = room.asked.lock().unwrap()[0].clone();
+                assert!(worded(&mind, &rings).await.said);
+                *room.end.lock().unwrap() = Some((Went::Did, None));
+                *room.heard.lock().unwrap() = Some(0);
+                mind.due(&one(1));
+                assert_eq!(room.alerts.load(Ordering::SeqCst), 1);
+                assert!(said(&room).is_empty());
+                *room.end.lock().unwrap() = None;
+                room.no_call.store(true, Ordering::SeqCst);
+            }
+            *room.stands.lock().unwrap() = Stands(AT_FIVE, Some(late_ms));
+            mind.due(&one(1));
+            let ask = room.asked.lock().unwrap().last().unwrap().clone();
+            assert!(worded(&mind, &ask).await.said);
+            let asked = model.asked();
+            assert_eq!(asked.len(), 1 + usize::from(anew), "{call} {late_ms}");
+            let last = asked.last().unwrap().messages.last().unwrap()["content"].to_string();
+            assert_eq!(last.contains("was_due"), anew, "{last}");
+            assert_eq!(said(&room)[0].starts_with("You wanted"), anew);
         }
     }
 
