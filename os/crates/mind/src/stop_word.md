@@ -1,0 +1,2 @@
+A lamp was telling something aloud, and somebody in the room spoke over it. You are given what they said, as it was written down, sometimes a word wrong. What did they want of the lamp?
+Answer with one word: stop if they told it to stop or to be quiet, wait if they told it to hold on for now, and else for all that isn't told to the lamp: what is said to a person, a child, an animal or on the phone, and what is about something else, also with a word like stop or wait in it.
