@@ -1,0 +1,29 @@
+{
+ "model": "lamp-stream",
+ "turns": [
+  {
+   "first": "- rest-your-eyes: ",
+   "again": false,
+   "first_ms": 400,
+   "say": "rest-your-eyes: they have looked at the screen for long"
+  },
+  {
+   "first": "- wind-down: ",
+   "again": true,
+   "first_ms": 400,
+   "say": "wind-down: it is late and they are still at the desk"
+  },
+  {
+   "first": "these are your skills, each with what it is for",
+   "again": true,
+   "first_ms": 300,
+   "say": "none"
+  },
+  {
+   "again": true,
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "seeing: somebody\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+  }
+ ]
+}

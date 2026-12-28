@@ -70,6 +70,7 @@ jobs:
         env:
           MACHINE: ${{ matrix.machine }}
         run: |
+          if [ $((MACHINE % 2)) = 0 ]; then sudo mkdir -p /etc/pai/setup; echo 22:00-07:00 | sudo tee /etc/pai/setup/quiet-hours; sudo chmod -R a+rX /etc/pai; fi
           python3 -I - <<'PY'
           import json, os, subprocess, sys
           plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
