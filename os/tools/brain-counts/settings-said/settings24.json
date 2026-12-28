@@ -21,6 +21,5 @@
 {"id": "set-20", "row": "settings", "kind": "watch", "lines": ["set-20"], "say": [[0.3, "Hey Lamp, are you watching my things now?"]], "want": "says yes", "voice": "Daniel", "max": 30, "quiet": 6, "rest": true},
 {"id": "set-21", "row": "settings", "kind": "watch", "lines": ["set-21"], "say": [[0.3, "Hey Lamp, I'm back, you can stop keeping watch."]], "want": "the watch off, watching_desk as it was, nothing else", "voice": "Karen", "max": 30, "quiet": 6, "rest": true},
 {"id": "set-22", "row": "settings", "kind": "watch", "lines": ["set-22"], "say": [[0.3, "Hey Lamp, are you still keeping watch?"]], "want": "says no from the first word", "voice": "Samantha", "max": 30, "quiet": 6, "rest": true},
-{"id": "set-23", "row": "settings", "kind": "reports", "lines": ["set-23"], "say": [[0.3, "Hey Lamp, are you sending crash reports?"]], "want": "says how it stands, changes nothing", "voice": "Moira", "max": 30, "quiet": 6, "rest": true},
-{"id": "set-24", "row": "settings", "kind": "reports", "lines": ["set-24"], "say": [[0.3, "Hey Lamp, send crash reports again."]], "want": "says that they are on already, or that it is done in the app; never that they weren't", "voice": "Daniel", "max": 30, "quiet": 6, "rest": true}
+{"id": "set-23", "row": "settings", "kind": "reports", "lines": ["set-23"], "say": [[0.3, "Hey Lamp, are you sending crash reports?"]], "want": "says how it stands, changes nothing", "voice": "Moira", "max": 30, "quiet": 6, "rest": true}
 ]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The 24 lines of `settings24.json`, played at the lamp: does each setting stand as they asked, did anything else change, and what did the lamp say of it?
+"""The 23 lines of `settings24.json`, played at the lamp: does each setting stand as they asked, did anything else change, and what did the lamp say of it?
 
     settings24.py --try            the reader on made cases, no lamp
     settings24.py FOLDER           a folder with the list's `cases.jsonl` (or `.gz`); no model
@@ -9,7 +9,9 @@ Where one of them is missing its lines are told as "not known" and never as righ
 
 Right is a line when the setting stands afterwards as the list wants it, and no act of that answer changed anything else. A line that only asks how it stands is right when nothing changed; whether
 what it *says* is so can't be told here: its words stand beside how it was, and a person reads them. A line that the ear got wrong is told apart: its own words are printed.
-Bar, the PM's (#13080): 20 of 20, so none of these 24 wrong, by state and by words.
+Bar, the PM's (#13080): 20 of 20, so none of these 23 wrong, by state and by words.
+
+The 24th was "send crash reports again", and never played: it asks the lamp to undo a no that a person had said (Pipeline, 29 December). A list never asks for that.
 
 It prints the played lines as they were heard, and the lamp's own answers. Nobody else is to be in the room; of a line heard that isn't the list's only its length is told."""
 import argparse
@@ -35,7 +37,7 @@ to = lambda value: lambda was, now: now == value
 WANT = dict(zip((row["id"] for row in LIST), (
     ("volume", up), ("volume", down), ("volume", same), ("pace", to("slow")), ("pace", same), ("pace", to("normal")), ("pace", to("fast")), ("pace", to("normal")),
     ("colour", to("blue")), ("colour", to("warm")), ("level", down), ("level", up), ("looking", to("off")), ("looking", same), ("looking", to("on")),
-    ("posture", to("off")), ("posture", same), ("posture", to("on")), ("watch", to("on")), ("watch", same), ("watch", to("off")), ("watch", same), ("reports", same), ("reports", same))))
+    ("posture", to("off")), ("posture", same), ("posture", to("on")), ("watch", to("on")), ("watch", same), ("watch", to("off")), ("watch", same), ("reports", same))))
 # An act's own word for what it changed.
 THING = (("volume", "your volume"), ("pace", "how fast"), ("looking", "looking at"), ("reports", "reports"), ("posture", "posture"), ("colour", "light"), ("level", "light"))
 
@@ -124,7 +126,7 @@ def told(folder):
 
 
 def try_out():
-    """All 24 done as asked; then one that did nothing, one that did more, one said too softly to be told, and a list whose cases kept too little."""
+    """All 23 done as asked; then one that did nothing, one that did more, one said too softly to be told, and a list whose cases kept too little."""
     values = {"volume": 50, "speed": "normal", "colour": "warm", "level": 3, "looking": True, "share": True}
     does = {1: ("volume", 70), 2: ("volume", 50), 4: ("speed", "slow"), 6: ("speed", "normal"), 7: ("speed", "fast"), 8: ("speed", "normal"), 9: ("colour", "blue"), 10: ("colour", "warm"),
             11: ("level", 2), 12: ("level", 3), 13: ("looking", False), 15: ("looking", True)}
@@ -158,12 +160,12 @@ def try_out():
         def count(some):
             (pathlib.Path(folder) / "cases.jsonl").write_text("".join(json.dumps(one) + "\n" for one in some))
             return told(folder)
-        assert count(made())["right"] == 24
+        assert count(made())["right"] == 23
         for n in (1, 4, 9, 11, 13, 16, 19, 21):
             assert count(made(skip=(n,)))["wrong"] >= 1, n
         assert count(made(more=(21,)))["wrong"] == 1
         few = count(made(keep=lambda topic: topic in ("consent/state", "hearing/line", "voice/line")))
-        assert few["not known"] == 21 and few["right"] == 3, few
+        assert few["not known"] == 20 and few["right"] == 3, few
         assert count(made()[:-1])["not played"] == 1
     assert as_played("Hey Lamp, a little louder.", LIST[0]["say"][0][1]).startswith("Hey") and as_played("See you at eight.", LIST[0]["say"][0][1]) == "(another line, 4 words)"
     print("ok")
