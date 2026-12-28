@@ -77,6 +77,8 @@ pub struct Services {
     /// Live, by the better one, for the lines of a talk and for what follows the lamp's name while somebody else talks; none
     /// when the room's are heard by it too.
     pub talk: Option<Service>,
+    /// Where a called line of the room is read a second time as it is said; none where it is read whole at its pauses.
+    pub second: Option<Service>,
     pub whole: Service,
 }
 
@@ -411,6 +413,9 @@ impl Ear {
         }
         log(&format!("lines are heard in {language}"));
         self.services.live.language.clone_from(language);
+        if let Some(second) = &mut self.services.second {
+            second.language.clone_from(language);
+        }
         if let Some(talk) = &mut self.services.talk {
             talk.language.clone_from(language);
         }
@@ -715,12 +720,14 @@ impl Ear {
             self.addresses.push((id.clone(), whole.address.clone()));
         }
         let line = id.clone();
+        let second = self.services.second.clone();
         let task = self.runtime.spawn(async move {
             let live = match by {
                 HeardBy::Nova => talk.line(&service).await,
                 HeardBy::Parakeet => Live {
                     at_pauses: kept_or_open(next, service).await,
                     in_one: None,
+                    second,
                 },
             };
             let tell = |told| {

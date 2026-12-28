@@ -32,7 +32,11 @@ impl Talk {
     pub async fn line(&self, service: &Service) -> Live {
         let (at_pauses, in_one) =
             tokio::join!(self.at_pauses.line(service), self.in_one.line(service));
-        Live { at_pauses, in_one }
+        Live {
+            at_pauses,
+            in_one,
+            second: None,
+        }
     }
 }
 

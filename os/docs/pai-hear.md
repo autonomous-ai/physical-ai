@@ -194,6 +194,12 @@ read.
 
 ## The second reading, and how the mind gets it
 
+**Whole, or as the line is said (a try, off).** The second reading of a called line begins at its pause, with all of its sound in one request.
+That takes about a second even for one second of sound, and by day three of four are let go, since they talk on (Pipeline, 28 Dec). With
+`"stt_second": "stream"` in the settings file (`second.json`) it hears the line from its first sound on instead, from the moment that something calls it,
+is asked at each pause, and goes on listening. One that breaks off, or has no words within a second, is read whole as before. How well it reads
+that way is still to be counted; until then it is off.
+
 Today the voice brings the better words on `mind/hear`, with `again` or `none_heard`, and the mind waits for them
 (0.153, 0.232). `pai-hear` says them on `hearing/line`, where the first ones were:
 
