@@ -11,7 +11,7 @@ By what could have told it so: how long ago a face was last in view, whether an 
 The world can miss somebody who sits with their back to it, so the first rows are the ones to compare with each other, not to read alone.
 In an hour whose pictures show an empty room (`--from`, `--to`) nobody is missed: there each one is plainly wrong.
 
-**How soon:** from the ask to the whole answer.
+**How soon:** from the ask to the whole answer, by how many pictures went with it.
 
 **The same again:** a thought (`thought:`) most of whose words stood in one of the last ten minutes. By what began it, by whether anything was new, and by whether the note it was given says the same already."""
 import collections
@@ -83,7 +83,9 @@ def since_face(world):
 def count(found):
     left, again, late, took = collections.Counter(), collections.Counter(), collections.deque(), []
     for at, cause, moment, before, world, text, ms in found:
-        took.append(ms)
+        shown = re.search(r"(Two|\d+) pictures from your camera are attached|Your camera's last (\d+) pictures|Your camera's newest picture", moment)
+        pictures = 0 if not shown else 2 if shown[1] == "Two" else int(shown[1] or shown[2] or 1)
+        took.append((ms, pictures))
         there = (world.get("people_in_view") or 0) > 0 or with_me.of(world, "here", "someone") is not False
         saw = somebody(field(text, "the people"))
         left["somebody there" if there else "nobody there", "of"] += 1
@@ -114,8 +116,12 @@ def count(found):
 
 def tell(left, again, took):
     share = lambda n, of: f"{n} of {of} ({100 * n / max(of, 1):.0f} of 100)"
-    if took and took[-1]:
-        print(f"{len(took)} thoughts; from the ask to the whole answer {took[len(took) // 2]} ms in the middle, {took[len(took) * 9 // 10]} at nine in ten, within 2 s {share(sum(ms <= 2_000 for ms in took), len(took))}\n")
+    print("| pictures with it | thoughts | the whole answer, ms, in the middle | nine in ten | within 2 s |\n|---|---:|---:|---:|---:|")
+    for some in ["all", *sorted({pictures for _, pictures in took})]:
+        its = [ms for ms, pictures in took if some in ("all", pictures)]
+        if its:
+            print(f"| {some} | {len(its)} | {its[len(its) // 2]} | {its[len(its) * 9 // 10]} | {share(sum(ms <= 2_000 for ms in its), len(its))} |")
+    print()
     print("| the world has | it says somebody is there |\n|---|---:|")
     names = [row for row, what in left if what == "of"]
     for row in ["somebody there", "nobody there"] + sorted(name for name in names if name not in ("somebody there", "nobody there")):
@@ -143,7 +149,8 @@ def test():
     assert alike(bag("the cup is red and big"), bag("a big red cup")) and not alike(bag("a cup"), bag("a sky"))
     assert again["its note says the same already", "of"] == 2, again
     assert len(took) == 3, took
-    tell(left, again, [900, 1_000, 2_500])
+    assert {pictures for _, pictures in took} == {2}, took
+    tell(left, again, took)
     print("ok")
 
 

@@ -1,22 +1,24 @@
 #!/usr/bin/env python3
-"""It thinks the same again in 44 of 100 thoughts (28 Dec). It isn't told what it has thought: would it think something new if it were?
+"""It thinks the same again in 44 of 100 thoughts (28 Dec). What would make it think something new?
 
-    URL=… KEY=… python3 -B a_new_thought.py RECORD --day YYYY-MM-DD [--each 50] [--ways now,told,line,short]
+    URL=… KEY=… python3 -B a_new_thought.py RECORD --day YYYY-MM-DD [--each 50] [--ways now,lead,nonote,both]
     python3 -B a_new_thought.py RECORD --day YYYY-MM-DD --check     # how many moments, and how often the lamp thought the same again in them; no model
-    URL=… KEY=… python3 -B a_new_thought.py RECORD --day YYYY-MM-DD --chain 25 [--ways now,line]     # step after step, each with what it has just thought itself
+    URL=… KEY=… python3 -B a_new_thought.py RECORD --day YYYY-MM-DD --chain 25     # step after step, each with what it has just thought itself
     python3 -B a_new_thought.py --test
 
 RECORD, the model, the stand-in for the picture and who is asked are with_me.py's, beside this folder: people's words go to the thinking's own model alone, and numbers alone are printed.
 Real moments begun by the clock, spread over the day, each asked in every way, in turns:
 - `now`: this checkout's lines, and whose time it is
-- `told`: and the last twenty different thoughts of its last ten minutes, as what they are
-- `line`: and `thought:` says that it is to be a new one
-- `short`: and a line with nothing to say is left out, where today it is written with "nothing"
+- `lead`: and `thought:`, the one line of the eleven with nothing said about it, says what a thought is
+- `nonote`: without its own note of the step before. *Not a mend, as it goes by that note: it shows what the note does*
+- `both`
+- `told`: with the last twenty different thoughts of its last ten minutes, as what they are
 *New* is a thought that shares less than most of its words with each of the last ten minutes (`what_it_sees.alike`). *Of what is there*: it shares a word with the moment or what it sees.
-**Bars, before any run:** new in 9 of 10 · of what is there no fewer than `now`, less 1 in 20 · moves and words no more than `now`, plus 1 in 20 · for `short`: a whole answer in every one, and a quarter sooner than `line`.
+**Bars, before any run:** new in 9 of 10 · of what is there no fewer than `now`, less 1 in 20 · moves and words no more than `now`, plus 1 in 20.
+**Read, 29 Dec 00:16,** 50 moments: new in 39 with `now`, where the lamp itself had 28 · **27 with `told`: shown its thoughts it writes them again,** as it did with its records · 31 with `told` and a line that asks for a new one · empty lines left out: no sooner, 1.1 s all four.
 
 **`--chain`:** the model writes again what it sees it wrote: sent its own records it had one thought for 855 steps (25 Dec, #12964), and no single moment shows that. So from four real moments, spread over the day,
-it goes on by itself: the moment stays as it is, and each step gets the notes and, but for `now`, the thoughts of the steps before it. **Bar: new in 9 of 10, and in no chain under 8 of 10.**"""
+it goes on by itself: the moment stays as it is, and each step gets the notes of the step before it. **Bar: new in 9 of 10, and in no chain under 8 of 10.**"""
 import argparse
 import collections
 import datetime
@@ -29,11 +31,10 @@ import urllib.error
 import what_it_sees
 from what_it_sees import with_me
 
-WAYS = ("now", "told", "line", "short")
+WAYS = ("now", "lead", "nonote", "both", "told")
 THOUGHT = "\nthought: ...\n"
-NEW = "\nthought: ... (a new one: what you have thought already stands in the moment, so go on from there, or to something else that is there)\n"
-NOTHING = "Write nothing when there is nothing to say; nothing is a whole line."
-LEFT_OUT = "A line you have nothing to say in, leave it out, label and all; seeing, the people, thought, attending and actions are always there."
+LEAD = "\nthought: ... (where what you see or hear takes you: what it is for, how it came to be there, what it is like, what may come of it)\n"
+NOTE = re.compile(r'\n?Your notes from your last step: "[^"]*"')
 
 
 def told(before):
@@ -43,14 +44,15 @@ def told(before):
 
 def asked(one, way, was, new):
     messages = with_me.asks(one, "fact", was, new)
-    if not messages or THOUGHT not in messages[0]["content"] or NOTHING not in messages[0]["content"]:
+    if not messages or THOUGHT not in messages[0]["content"] :
         return None
-    if way != "now":
+    if way == "told":
         messages[-1]["content"] += told(one["before"])
-    if way in ("line", "short"):
-        messages[0]["content"] = messages[0]["content"].replace(THOUGHT, NEW, 1)
-    if way == "short":
-        messages[0]["content"] = messages[0]["content"].replace(NOTHING, LEFT_OUT, 1)
+    if way in ("lead", "both"):
+        messages[0]["content"] = messages[0]["content"].replace(THOUGHT, LEAD, 1)
+    if way in ("nonote", "both"):
+        for message in messages[1:]:
+            message["content"] = NOTE.sub("", message["content"]) or "Nothing yet."
     return messages
 
 
@@ -145,12 +147,13 @@ def test():
     one = {"at": 60_000, "messages": [("system", was["character"] + "\n" + was["steps"] + "\n\n" + was["manners"] + "\n\n" + was["record"]), ("user", "Now. A red cup.")], "seeing": "a cup", "own": (1, 0, None), "turned": False, "seen": True,
            "here": False, "model": "m", "before": ["is the red cup new", "is the red cup new", "what a grey sky"]}
     assert asked(one, "told", was, new)[-1]["content"].endswith('ten minutes: "is the red cup new" · "what a grey sky"')
-    assert NEW in asked(one, "line", was, new)[0]["content"] and LEFT_OUT in asked(one, "short", was, new)[0]["content"] and NEW not in asked(one, "told", was, new)[0]["content"]
-    sums = run([one] * 4, list(WAYS), was, new, lambda messages, _: "thought: " + ("the cup casts a long shadow" if NEW in messages[0]["content"] else "is that red cup new") + "\nactions: none")
-    assert [sums[way, "new"] for way in WAYS] == [0, 0, 4, 4] and sums["line", "there"] == 4 and sums["now", "whole"] == 4, sums
+    noted = {**one, "messages": [one["messages"][0], ("user", 'At ten:\nYour notes from your last step: "x"'), one["messages"][1]]}
+    assert "Your notes" in asked(noted, "lead", was, new)[1]["content"] and asked(noted, "both", was, new)[1]["content"] == "At ten:"
+    sums = run([one] * 4, list(WAYS), was, new, lambda messages, _: "thought: " + ("the cup casts a long shadow" if LEAD in messages[0]["content"] else "is that red cup new") + "\nactions: none")
+    assert [sums[way, "new"] for way in WAYS] == [0, 4, 0, 4, 0] and sums["lead", "there"] == 4 and sums["now", "whole"] == 4, sums
     turns = iter(["the cup casts a long shadow", "why is the window open", "why is the window open"])
-    out = chain([{**one, "before": []}], ["line"], 3, was, new, lambda messages, _: f"thought: {next(turns)}\nmy notes: x\nactions: none")
-    assert (out["line", "new"], out["line", "of"]) == (2, 3), out
+    out = chain([{**one, "before": []}], ["lead"], 3, was, new, lambda messages, _: f"thought: {next(turns)}\nmy notes: x\nactions: none")
+    assert (out["lead", "new"], out["lead", "of"]) == (2, 3), out
     print("ok")
 
 
@@ -159,7 +162,7 @@ def main():
     given.add_argument("record", nargs="?")
     given.add_argument("--day")
     given.add_argument("--each", type=int, default=50)
-    given.add_argument("--ways", default=",".join(WAYS))
+    given.add_argument("--ways", default="now,lead,nonote,both")
     given.add_argument("--chain", type=int, default=0)
     given.add_argument("--check", action="store_true")
     given.add_argument("--test", action="store_true")
