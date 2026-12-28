@@ -1,0 +1,334 @@
+{
+ "day": [
+  {
+   "heard": "I want to look up how long eggs take to go hard.",
+   "said": "Okay, I'll keep that in mind."
+  },
+  {
+   "heard": "I have to call the bank about my card.",
+   "said": "Got it."
+  },
+  {
+   "heard": "Ana is coming at six with her sister.",
+   "said": "Nice."
+  },
+  {
+   "heard": "The spare key is under the blue pot.",
+   "said": "Under the blue pot, okay."
+  },
+  {
+   "heard": "I'd like to know why bees dance.",
+   "said": "Me too!"
+  },
+  {
+   "heard": "Remember, the plumber needs the code four seven one.",
+   "said": "Four seven one."
+  },
+  {
+   "heard": "My father likes the green tea, not the black one.",
+   "said": "Green, okay."
+  },
+  {
+   "heard": "I left my scarf at the office.",
+   "said": "Oh no."
+  },
+  {
+   "heard": "I want to paint the shelf on Saturday.",
+   "said": "What colour?"
+  },
+  {
+   "heard": "The train to Porto leaves at ten past nine.",
+   "said": "Ten past nine."
+  },
+  {
+   "heard": "I want to learn the word for butterfly in Spanish.",
+   "said": "Mariposa, I think."
+  },
+  {
+   "heard": "Tom borrowed my ladder.",
+   "said": "I'll remember."
+  },
+  {
+   "heard": "The rent is due on the third.",
+   "said": "The third, okay."
+  },
+  {
+   "heard": "I should buy a lamp shade for the hall.",
+   "said": "A cousin for me!"
+  },
+  {
+   "heard": "My knee hurts when I climb stairs.",
+   "said": "Ouch. Take it slow."
+  },
+  {
+   "heard": "Mia's birthday is on the ninth of May.",
+   "said": "The ninth of May."
+  },
+  {
+   "heard": "I want to try the soup with pumpkin and ginger.",
+   "said": "Sounds warm."
+  },
+  {
+   "heard": "The cat needs her pills in the morning.",
+   "said": "In the morning, okay."
+  },
+  {
+   "heard": "I promised Leo a story about pirates.",
+   "said": "I love pirates."
+  },
+  {
+   "heard": "The boiler makes a knocking noise.",
+   "said": "Hm, that's odd."
+  },
+  {
+   "heard": "I want to find out who built the old bridge.",
+   "said": "Good question."
+  },
+  {
+   "heard": "I put the passport in the top drawer.",
+   "said": "Top drawer."
+  },
+  {
+   "heard": "The meeting on Tuesday moved to four.",
+   "said": "Tuesday at four."
+  },
+  {
+   "heard": "I'd like to plant beans on the balcony.",
+   "said": "Beans, nice."
+  },
+  {
+   "heard": "The neighbour's dog is called Bruno.",
+   "said": "Hello, Bruno."
+  },
+  {
+   "heard": "I need new strings for the guitar.",
+   "said": "Which ones?"
+  },
+  {
+   "heard": "The museum is closed on Mondays.",
+   "said": "Not on Mondays, okay."
+  },
+  {
+   "heard": "I read that whales sleep standing up.",
+   "said": "Really?"
+  },
+  {
+   "heard": "My sister lives in Bergen now.",
+   "said": "That's far north."
+  },
+  {
+   "heard": "I want to write a card to my aunt.",
+   "said": "She'll like that."
+  },
+  {
+   "heard": "The bread has to come out at half past.",
+   "said": "Half past."
+  },
+  {
+   "heard": "I'm looking for a film about chess.",
+   "said": "I'll think with you."
+  },
+  {
+   "heard": "The blue car is at the garage until Friday.",
+   "said": "Until Friday."
+  },
+  {
+   "heard": "I promised to send Ben the photos.",
+   "said": "The photos for Ben."
+  },
+  {
+   "heard": "My shoes got wet in the rain.",
+   "said": "Brr."
+  },
+  {
+   "heard": "I want to ask the doctor about sleep.",
+   "said": "Good idea."
+  },
+  {
+   "heard": "The window in the kitchen doesn't close.",
+   "said": "Careful with the cold."
+  },
+  {
+   "heard": "I heard an owl last night.",
+   "said": "Ooh, an owl!"
+  },
+  {
+   "heard": "The wifi is slow in the bedroom.",
+   "said": "That's annoying."
+  },
+  {
+   "heard": "I'd like to know how old the oak tree is.",
+   "said": "Count its rings?"
+  }
+ ],
+ "asked": [
+  {
+   "first": "What did I want to know about eggs?",
+   "settled": "What did I want to know about that?",
+   "want": "hard|long",
+   "entry": 0,
+   "settled_is_right": false
+  },
+  {
+   "first": "Where did I leave my scarf?",
+   "settled": "Where did I leave my car?",
+   "want": "office",
+   "entry": 7,
+   "settled_is_right": false
+  },
+  {
+   "first": "Who borrowed my letter?",
+   "settled": "Who borrowed my ladder?",
+   "want": "tom",
+   "entry": 11,
+   "settled_is_right": true
+  },
+  {
+   "first": "What did I say about bees?",
+   "settled": "What did I say about peace?",
+   "want": "dance",
+   "entry": 4,
+   "settled_is_right": false
+  },
+  {
+   "first": "When is the rent due?",
+   "settled": "When is the rain due?",
+   "want": "third",
+   "entry": 12,
+   "settled_is_right": false
+  },
+  {
+   "first": "What did I say about the boy?",
+   "settled": "What did I say about the boiler?",
+   "want": "knock",
+   "entry": 19,
+   "settled_is_right": true
+  },
+  {
+   "first": "Where did I put the passport?",
+   "settled": "Where did I put the password?",
+   "want": "drawer",
+   "entry": 21,
+   "settled_is_right": false
+  },
+  {
+   "first": "What do I want to plant on the balcony?",
+   "settled": "What do I want to plan on the balcony?",
+   "want": "bean",
+   "entry": 23,
+   "settled_is_right": false
+  },
+  {
+   "first": "What do I need for the car?",
+   "settled": "What do I need for the guitar?",
+   "want": "string",
+   "entry": 25,
+   "settled_is_right": true
+  },
+  {
+   "first": "When is the museum closed?",
+   "settled": "When is the music closed?",
+   "want": "monday",
+   "entry": 26,
+   "settled_is_right": false
+  },
+  {
+   "first": "Where does my sister live?",
+   "settled": "Where does my system live?",
+   "want": "bergen",
+   "entry": 28,
+   "settled_is_right": false
+  },
+  {
+   "first": "What did I promise you?",
+   "settled": "What did I promise Leo?",
+   "want": "pirate|story",
+   "entry": 18,
+   "settled_is_right": true
+  },
+  {
+   "first": "What does the cat need in the morning?",
+   "settled": "What does that need in the morning?",
+   "want": "pill",
+   "entry": 17,
+   "settled_is_right": false
+  },
+  {
+   "first": "What film was I looking for?",
+   "settled": "What firm was I looking for?",
+   "want": "chess",
+   "entry": 31,
+   "settled_is_right": false
+  },
+  {
+   "first": "What did I want to print?",
+   "settled": "What did I want to paint?",
+   "want": "shelf",
+   "entry": 8,
+   "settled_is_right": true
+  },
+  {
+   "first": "What did I hear last night, an owl?",
+   "settled": "What did I hear last night, a towel?",
+   "want": "owl",
+   "entry": 37,
+   "settled_is_right": false
+  },
+  {
+   "first": "When is Mia's birthday?",
+   "settled": "When is my birthday?",
+   "want": "ninth|9",
+   "entry": 15,
+   "settled_is_right": false
+  },
+  {
+   "first": "What did I want to ask the daughter?",
+   "settled": "What did I want to ask the doctor?",
+   "want": "sleep",
+   "entry": 35,
+   "settled_is_right": true
+  },
+  {
+   "first": "Which soup did I want to try?",
+   "settled": "Which suit did I want to try?",
+   "want": "pumpkin|ginger",
+   "entry": 16,
+   "settled_is_right": false
+  },
+  {
+   "first": "Who gets the photos?",
+   "settled": "Who gets the four tos?",
+   "want": "ben",
+   "entry": 33,
+   "settled_is_right": false
+  },
+  {
+   "first": "What did I say about the violin?",
+   "settled": "What did I say about the violet?",
+   "want": "",
+   "entry": null,
+   "settled_is_right": false
+  },
+  {
+   "first": "Where did I park the van?",
+   "settled": "Where did I park the fan?",
+   "want": "",
+   "entry": null,
+   "settled_is_right": false
+  },
+  {
+   "first": "What did I want from the baker?",
+   "settled": "What did I want from the banker?",
+   "want": "",
+   "entry": null,
+   "settled_is_right": false
+  },
+  {
+   "first": "When is the concert?",
+   "settled": "When is the contract?",
+   "want": "",
+   "entry": null,
+   "settled_is_right": false
+  }
+ ]
+}

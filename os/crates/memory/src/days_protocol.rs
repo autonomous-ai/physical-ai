@@ -2404,6 +2404,60 @@ mod tests {
         }
     }
 
+    /// `os/tools/brain-counts/two-readings`: an invented day, and what each reading of a question finds in it by its words,
+    /// asked as `pai-mind` asks for a line. Writes what it found to `TWO_READINGS_OUT`.
+    #[test]
+    #[ignore = "a count, run by hand"]
+    fn count_two_readings() {
+        let file = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tools/brain-counts/two-readings/day.json"
+        );
+        let given: Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+        let (_dir, mut store) = Scratch::new("two-readings");
+        let send = |store: &mut Days, request: Value| -> Value {
+            let reply = answer(store, request.to_string().as_bytes(), NOW);
+            serde_json::from_str(&reply.line).unwrap()
+        };
+        let day = given["day"].as_array().unwrap();
+        for (n, one) in (0_u64..).zip(day) {
+            let at = NOW - (day.len() as u64 - n) * 300_000;
+            let row =
+                json!({"op":"append","at_unix_ms":at,"heard":one["heard"],"said":one["said"]});
+            assert_eq!(send(&mut store, row)["ok"], true);
+        }
+        let mut out = Vec::new();
+        for one in given["asked"].as_array().unwrap() {
+            let mut found = json!({"asked": one});
+            let (first, settled) = (
+                one["first"].as_str().unwrap(),
+                one["settled"].as_str().unwrap(),
+            );
+            for (arm, query) in [
+                ("first", first.to_owned()),
+                ("settled", settled.to_owned()),
+                ("both", format!("{settled} {first}")),
+            ] {
+                let reply = send(
+                    &mut store,
+                    json!({"op":"recall","query":query,"with_room":true,"fused":true,"limit":200,
+                    "max_bytes":32768,"recall_v2":true,"stem":true,"told_first":true}),
+                );
+                assert_eq!(reply["ok"], true, "{reply}");
+                found[arm] = reply["entries"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|entry| entry["heard"].clone())
+                    .collect();
+            }
+            out.push(found);
+        }
+        if let Some(path) = std::env::var_os("TWO_READINGS_OUT") {
+            fs::write(path, json!(out).to_string()).unwrap();
+        }
+    }
+
     #[test]
     fn five_long_stories_leave_the_forty_short_lines_behind_them_in_reach() {
         let (_dir, mut store) = Scratch::new("stories");
