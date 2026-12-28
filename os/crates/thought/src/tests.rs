@@ -3700,6 +3700,38 @@ async fn a_second_skill_due_in_the_same_moment_has_its_turn() {
     }
 }
 
+/// One whose kinds are each told by a fact, and none is so now, can't be picked: it isn't due beside another, and no second
+/// question goes out for it.
+#[tokio::test]
+async fn one_with_no_kind_that_is_so_is_not_due_beside_another() {
+    const S: u64 = 1_000_000;
+    let due = |name: &str, steps: &[&str]| {
+        let mut skill = skill(name, "For the empty room.", steps, false);
+        skill.starts = vec![pai_msgs::SkillStart {
+            needs: vec![pai_msgs::SkillNeed::Gone { for_s: 60 }],
+            ..Default::default()
+        }];
+        skill
+    };
+    for (feel, asks) in [("fine", 1), ("stuffy", 2)] {
+        let mut air = due("air", &["stuffy"]);
+        air.seen = vec![("stuffy".to_owned(), "air.feel".to_owned())];
+        let words = skill("tea-time", "A word when the tea is ready.", &[], false);
+        let skills = [due("blue-light", &[]), air, words];
+        let (model, mut stream) = Picks::stream(&["blue-light: they left", "none"], &skills);
+        let world = json!({"here": {"someone": false, "since_us": 600 * S}, "air": {"feel": feel}});
+        let view = View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        };
+        for at_s in [700, 702] {
+            picked(&mut stream, at_s * S, &view, Fresh::default()).await;
+        }
+        assert_eq!(model.asked().len(), asks, "{feel}: {:?}", model.asked());
+    }
+}
+
 /// Two are due and each is refused at once, as while they are on the phone. One that was let go was never done, so it is
 /// still due as the other is picked: each has its one turn in this moment, and then the question rests.
 #[tokio::test]

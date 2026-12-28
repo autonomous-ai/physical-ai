@@ -4175,12 +4175,14 @@ impl Stream {
         Some(Out::Fits(Box::new(fit)))
     }
 
-    /// Whether a skill that had no turn in this moment yet has its own numbers met now, and isn't under way already. One
-    /// that was let go at once is still due: asked about again for the other's pick, the two were picked in a circle.
+    /// Whether a skill that had no turn in this moment yet has its own numbers met now, can be picked as things are, and
+    /// isn't under way already. One that was let go at once is still due: asked about again for the other's pick, the two were
+    /// picked in a circle.
     fn another_due(&self, view: &View, now_us: u64) -> bool {
         self.skills.0.iter().any(|skill| {
             !self.had.1.contains(&skill.name)
                 && self.met.0.contains(&skill.name)
+                && skill.as_it_is(&view.world).is_some()
                 && !matches!(self.own_run(skill, view, now_us), Some((_, true)))
         })
     }
