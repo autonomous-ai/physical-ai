@@ -14,7 +14,7 @@ that, so the two would agree in every mistake. The two clocks are laid on each o
 |---|---|
 | the time | the clock of the row |
 | who is in view, "no face now", how long ago the last one | `humans/faces/tracked`: a face 0.70 sure or a tenth of the picture tall; one that is neither counts for both |
-| somebody is here, and for how long | such a face, or a line settled as said to it, within 100 s; and no hole of three minutes in all that time |
+| somebody is here, and for how long | such a face, a line settled as said to it, or a hand on it (`controls/touch`), within 100 s; and no hole of three minutes in all that time |
 | somebody sits at the desk, for how long | such a face, no hole of three minutes (the eyes forgive two) |
 | somebody last spoke, nothing said for so long, somebody speaks now | `hearing/line`, `hearing/turn`, `speaker/played` |
 | the body, the light, that it speaks now | `body/posture`, `light/state` and `light/show`, `speaker/played` |
@@ -30,7 +30,7 @@ import argparse, base64, bisect, collections, datetime, gzip, json, pathlib, re,
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("humans/faces/tracked", "call/verdict", "hearing/line", "hearing/turn", "speaker/played", "voice/saying", "body/posture", "light/state", "light/show", "gate/senses", "ears/level",
-          "thought/step", "voice/state", "tasks/progress", "attention/focus", "body/now", "expression/state")
+          "thought/step", "controls/touch", "voice/state", "tasks/progress", "attention/focus", "body/now", "expression/state")
 # Each part by the name the page has for it, and what it says all the while it works.
 PART = {"body": "body/posture", "voice": "voice/state", "ears": "ears/level", "eyes": "humans/faces/tracked", "gate": "gate/senses", "tasks": "tasks/progress", "attention": "attention/focus",
         "expression": "expression/state", "light": "light/state"}
@@ -112,7 +112,7 @@ class Bus:
         self.faces = [at for at, (shows, _) in zip(self.at["humans/faces/tracked"], self.what["humans/faces/tracked"]) if shows]
         self.any_face = [at for at, (_, every) in zip(self.at["humans/faces/tracked"], self.what["humans/faces/tracked"]) if every]
         self.to_it = [at for at, (opened, _) in zip(self.at["call/verdict"], self.what["call/verdict"]) if opened]
-        self.signs = sorted(self.faces + self.to_it)
+        self.signs = sorted(self.faces + self.to_it + self.at["controls/touch"])
         self.sign_holes, self.face_holes = wide(self.signs), wide(self.faces)
         self.speaking = [at for at, state in zip(self.at["hearing/turn"], self.what["hearing/turn"]) if state in ("speaking", "resumed", "goes_on")]
         self.words = [at for at, words in zip(self.at["hearing/line"], self.what["hearing/line"]) if words]
@@ -177,7 +177,7 @@ def check(page, at, bus):
         sign, (low, _) = last(bus.signs, at), span(here.groups())
         began = min(times[0] for times in bus.at.values() if times)
         quiet = sign is None or at - sign > HERE_MS
-        say("that somebody is here", None if quiet and at - began < HERE_MS else "no face and no word to it for over 100 s" if quiet else "")
+        say("that somebody is here", None if quiet and at - began < HERE_MS else "no face, no word to it and no hand for over 100 s" if quiet else "")
         if not quiet:
             say("for how long somebody has been here", None if at - low < began else "not all that time" if hole(bus.signs, bus.sign_holes, at - low, at) else "")
     sat = find(r"Someone has been sitting at the desk for " + LONG)
@@ -312,7 +312,7 @@ def test():
     then = told(1100, "In view (f1): somebody; who it is isn't known just now, for 4 min.", "Someone has been here with you for 18 min.", "You haven't been able to tell the sounds in the room for 1 s, as your ears are shut. Whether x.",
                 "Your body: folded, 0% up, for 1 min.", "Your light now: blue at level 3 of 5, x.", "Nothing has been said for 5 min.", "Not working in you now: body, for 5 min: x; memory, for 1 h.",
                 "People have talked here since then, to each other or on the phone, not to you.")
-    assert then == {"how many are in view": "told of more than there were", "that somebody is here": "no face and no word to it for over 100 s", "that it can't make out sounds": "the gate was open and the microphone heard",
+    assert then == {"how many are in view": "told of more than there were", "that somebody is here": "no face, no word to it and no hand for over 100 s", "that it can't make out sounds": "the gate was open and the microphone heard",
                     "how its body stands": "another stand", "which light it shows": "another light", "that nothing has been said": "somebody spoke, or it did", "that a part doesn't work: body": "it was at work",
                     "that a part doesn't work: another": None, "that others have talked to each other": ""}, then
     gone = told(1100, "You see no face now. The last one you saw was 13 min ago. Someone last spoke here 3 min ago.")
