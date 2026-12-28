@@ -1,6 +1,6 @@
 # A raised hand in pai-eyes
 
-Two counts, each read-only. Neither needs the camera, a service or a model key.
+Two counts and a control, all read-only. None needs the camera, a service or a model key.
 The 28 December bars are on [#13038](https://github.com/autonomous-ai/physical-ai/issues/13038#issuecomment-8149999647).
 
 ## Did six looks fit?
@@ -68,3 +68,29 @@ motivate another crop on the same frames, without establishing causation.
 Run `python3 -B test_looks.py` for the bus fixtures. The video tests
 use invented landmarks and include a short stationary hold and a moving
 hand that only passes when sampled more often.
+
+## What would perfect landmarks still miss?
+
+From this folder, compile the two actual pai-eyes modules in isolation.
+
+```sh
+out=$(mktemp -d)
+rustc --edition 2024 hold.rs -o "$out/hold" && "$out/hold"
+```
+
+The control gives the finger rules an upright open hand at every look,
+then passes its pose to the gesture tracker beside a near face. Each
+phase is a different start time, one millisecond apart. At 4 Hz there
+are 250 phases. At 8 Hz there are 125. The last instant of the hold
+belongs to the next pose. These are deterministic cases, not videos.
+
+With a still hand, six looks fit in 1.5 s at 4 Hz. Lose any one of those
+six and the hold fails. A 1 s gesture cannot fit six. A 16 pixel/s drift
+moves 4 pixels between looks. In a 640 pixel wide frame this breaks the
+hold for a 12 pixel palm (limit 3) and passes for a 48 pixel palm (limit
+12). At the same speed in palm lengths per second, both sizes give the
+same result. The program asserts these controls before printing the counts.
+
+This run keeps the product's six looks at both rates. Only the video
+comparison above also keeps elapsed time unchanged. The control cannot
+tell us how often a real hand was small, moving or missed.
