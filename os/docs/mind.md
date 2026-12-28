@@ -644,8 +644,7 @@ The question about noise came from the lamp hearing its own motors as words (cor
 favour speech, give both the same chance or have no result, the ordinary question stands. A late result only
 changes the question if it adds, removes or changes the evidence for noise. Voices are told as "voice A" and "voice B",
 never by an id or a name. With `--judge talk`
-in the unit the talk's model is asked, in the words of `for_me_yours.md`, and once more about a line it took for somebody
-else's that nobody has answered, with that fact behind it ("Nobody has answered it, for 3 s."; [call.md](call.md), rule 3).
+in the unit the talk's model is asked, in the words of `for_me_yours.md`, once ([call.md](call.md), rule 3).
 The stream's is asked the rest, and this too where the sound was like "stop".
 
 `Heard::of` fills it from the line and `world/state`: all that `happened` still tells was said before

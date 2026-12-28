@@ -41,16 +41,15 @@ impl Lamp {
         model: Option<Arc<dyn Model>>,
         talker: Option<Arc<dyn Model>>,
     ) -> Self {
-        Self::looking_for_answers(name, model, None, talker, None)
+        Self::judged_by(name, model, None, talker)
     }
 
-    /// The same, which asks once more of a line for somebody else that nobody has answered `within` this.
-    fn looking_for_answers(
+    /// The same, with the talk's model asked before the judge's own.
+    fn judged_by(
         name: &str,
         model: Option<Arc<dyn Model>>,
         talks: Option<Arc<dyn Model>>,
         talker: Option<Arc<dyn Model>>,
-        within: Option<Duration>,
     ) -> Self {
         let root = PathBuf::from(format!("/tmp/pasked-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -76,7 +75,6 @@ impl Lamp {
             talks,
             runtime: tokio::runtime::Handle::current(),
             talk: mind.clone(),
-            answered_within: within,
         });
         let judge = {
             let (bus, stop) = (bus.clone(), Arc::clone(&stop));
@@ -215,69 +213,23 @@ async fn a_line_with_no_name_is_called_when_the_model_says_it_was_for_the_lamp()
     assert!(asked[0].words.ends_with("said: \"And tomorrow?\""));
 }
 
-/// The game goes on where the model let one line of it go: nobody else answered, and told so it takes the line for the
-/// lamp's. One that somebody answers is settled as they do, and nobody is asked of it again.
+/// With `--judge talk` the talk's model is asked, once, and the stream's not at all. What it says settles the line.
 #[tokio::test]
-async fn a_line_nobody_answers_is_asked_about_once_more_and_told_so() {
-    let model = Scripted::new(vec![
-        Turn::says(&["person"]),
-        Turn::says(&["lamp"]),
-        Turn::says(&["person"]),
-        Turn::says(&["person"]),
-        Turn::says(&["person"]),
-    ]);
-    let within = Some(Duration::from_millis(1_500));
-    let mut lamp = Lamp::looking_for_answers("answered", Some(model.clone()), None, None, within);
-    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
-    lamp.room();
-    lamp.says("l-1", "Can it fly?");
-    assert_eq!(lamp.settled("l-1").await.called.why, Some(CalledWhy::ForMe));
-    let asked = model.asked();
-    let told = |n: usize| asked[n].words.contains("Nobody has answered it, for 2 s.");
-    assert_eq!((told(0), told(1)), (false, true));
-    // Meanwhile the voice knew that it needn't wait for the line.
-    let said = answer(&mut pauses).expect("told that it was for others");
-    assert_eq!((said.line.as_str(), said.to_others), ("l-1", Some(true)));
-    // The world says the room again and again; an old one is none, and nobody is asked without it.
-    lamp.room();
-    lamp.says("l-2", "Did you feed the cat?");
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    lamp.says("l-3", "This morning.");
-    let began = Instant::now();
-    assert!(!lamp.settled("l-2").await.called.open);
-    assert!(began.elapsed() < Duration::from_millis(900));
-    // The last word of all is nobody's to answer, and stays what it was.
-    assert!(!lamp.settled("l-3").await.called.open);
-    let asked = model.asked();
-    let last = |line: &str| {
-        asked
-            .iter()
-            .filter(|one| one.words.contains(&format!("said: \"{line}\"")))
-            .count()
-    };
-    assert_eq!(
-        (last("Did you feed the cat?"), last("This morning.")),
-        (1, 2)
-    );
-}
-
-/// With `--judge talk` the talk's model is asked both times, and the stream's not at all.
-#[tokio::test]
-async fn the_talks_model_is_asked_both_times() {
+async fn the_talks_model_is_asked_once() {
     let model = Scripted::new(Vec::new());
     let talks = Scripted::new(vec![Turn::says(&["person"]), Turn::says(&["lamp"])]);
-    let within = Some(Duration::from_millis(200));
     let (streams, first) = (
         Some(model.clone() as Arc<dyn Model>),
         Some(talks.clone() as Arc<dyn Model>),
     );
-    let mut lamp = Lamp::looking_for_answers("talks-judge", streams, first, None, within);
+    let mut lamp = Lamp::judged_by("talks-judge", streams, first, None);
     lamp.room();
     lamp.says("l-1", "Can it fly?");
-    assert_eq!(lamp.settled("l-1").await.called.why, Some(CalledWhy::ForMe));
+    assert!(!lamp.settled("l-1").await.called.open);
+    lamp.says("l-2", "Why?");
+    assert_eq!(lamp.settled("l-2").await.called.why, Some(CalledWhy::ForMe));
     let asked = talks.asked();
     assert_eq!((model.asked().len(), asked.len()), (0, 2));
-    assert!(asked[1].words.contains("Nobody has answered it"));
     for one in asked {
         assert_eq!(one.system, crate::for_me::YOURS_FIRST.trim_end());
     }
@@ -294,7 +246,7 @@ async fn where_the_talks_model_gives_no_answer_the_judges_own_is_asked_in_its_wo
         Some(own.clone() as Arc<dyn Model>),
         Some(gone.clone() as Arc<dyn Model>),
     );
-    let mut lamp = Lamp::looking_for_answers("talks-gone", streams, first, None, None);
+    let mut lamp = Lamp::judged_by("talks-gone", streams, first, None);
     lamp.room();
     lamp.says("l-1", "Can you fly?");
     assert_eq!(lamp.settled("l-1").await.called.why, Some(CalledWhy::ForMe));
@@ -310,13 +262,7 @@ async fn where_the_talks_model_gives_no_answer_the_judges_own_is_asked_in_its_wo
         to_whom: script(&[]),
         finished: script(&["done"]),
     });
-    let mut lamp = Lamp::looking_for_answers(
-        "pause-gone",
-        Some(own.clone()),
-        Some(gone.clone()),
-        None,
-        None,
-    );
+    let mut lamp = Lamp::judged_by("pause-gone", Some(own.clone()), Some(gone.clone()), None);
     let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
     let (_, said) = paused(&mut lamp, &mut pauses).await;
     assert_eq!(said.finished, Finished::Yes);
@@ -324,24 +270,6 @@ async fn where_the_talks_model_gives_no_answer_the_judges_own_is_asked_in_its_wo
     assert_eq!((gone.len(), own.len()), (1, 1));
     assert_eq!(gone[0].system, crate::for_me::AT_A_PAUSE_YOURS.trim_end());
     assert_eq!(own[0].system, crate::for_me::AT_A_PAUSE.trim_end());
-}
-
-/// The talk's model took a line for a person's, and is gone when it is asked once more. The judge's own isn't asked that: it
-/// takes nearly every line that nobody answered. The first word holds.
-#[tokio::test]
-async fn nobody_steps_in_for_the_second_look_at_a_line() {
-    let own = Scripted::new(vec![Turn::says(&["lamp"])]);
-    let talks = Scripted::new(vec![Turn::says(&["person"])]);
-    let within = Some(Duration::from_millis(200));
-    let (streams, first) = (
-        Some(own.clone() as Arc<dyn Model>),
-        Some(talks.clone() as Arc<dyn Model>),
-    );
-    let mut lamp = Lamp::looking_for_answers("talks-gone-again", streams, first, None, within);
-    lamp.room();
-    lamp.says("l-1", "Can it fly?");
-    assert!(!lamp.settled("l-1").await.called.open);
-    assert_eq!((own.asked().len(), talks.asked().len()), (0, 2));
 }
 
 /// Only the judge sees the ambiguous transcript. The same spelling can address
@@ -1763,11 +1691,10 @@ async fn at_a_pause_the_talks_model_says_whether_they_have_finished() {
         })
     };
     let (streams, talks) = (asks(&[], &[]), asks(&["lamp"], &["middle", "wait", "done"]));
-    let mut lamp = Lamp::looking_for_answers(
+    let mut lamp = Lamp::judged_by(
         "pause-talks",
         Some(streams.clone()),
         Some(talks.clone()),
-        None,
         None,
     );
     let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
