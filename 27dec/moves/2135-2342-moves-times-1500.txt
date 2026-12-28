@@ -1,0 +1,44 @@
+
+| the nod's goal stood still from | for | the head off its goal | what played in it |
+|---|---:|---:|---|
+| 15:03:43 | 27 s | 1 counts | act.lean 1 · move, one of somebody's own 1 |
+| 15:04:20 | 12 s | 0 counts | act.listening 1 |
+| 15:04:35 | 26 s | 5 counts | act.listening 1 |
+| 15:05:29 | 11 s | 0 counts | nothing |
+| 15:10:11 | 55 s | 0 counts | nothing |
+| 15:11:46 | 36 s | 2 counts | act.scanning 1 |
+| 15:14:59 | 12 s | 0 counts | act.listening 1 |
+| 15:15:14 | 60 s | 5 counts | act.lean 2 · act.stretching 1 |
+| 15:19:54 | 12 s | 1 counts | nothing |
+| 15:33:36 | 92 s | 4 counts | act.scanning 7 · move, one of somebody's own 3 |
+| 15:37:08 | 15 s | 1 counts | act.tilt 1 |
+| 15:38:22 | 10 s | 0 counts | move.look_at_face 2 · move, one of somebody's own 1 |
+| 15:40:49 | 49 s | 0 counts | act.curious 2 · act.lean 1 |
+| 15:43:19 | 22 s | 27 counts | move, one of somebody's own 2 · act.curious 1 · act.scanning 1 |
+| 15:44:31 | 38 s | 3 counts | move, one of somebody's own 1 · act.curious 1 |
+| 15:45:55 | 211 s | 0 counts | move, one of somebody's own 15 · act.curious 6 · act.stretching 3 · act.lean 2 · move.look_up 1 · act.scanning 1 |
+| 15:51:34 | 11 s | 0 counts | nothing |
+| 15:53:39 | 43 s | 1 counts | move.called 1 |
+| 15:54:27 | 25 s | 1 counts | act.scanning 1 · move, one of somebody's own 1 · act.curious 1 |
+| 15:55:04 | 104 s | 0 counts | move, one of somebody's own 4 · act.lean 2 |
+| 15:59:01 | 11 s | 0 counts | nothing |
+
+| nobody told, began | size | fastest | since the last act ended | that act |
+|---|---:|---:|---:|---|
+| 15:04:04 | 9 cm | 10 cm/s | 1.5 s | move, one of somebody's own by thought |
+| 15:06:40 | 10 cm | 17 cm/s | 0.7 s | move, one of somebody's own by thought |
+| 15:07:27 | 10 cm | 4 cm/s | 33.0 s | act.listening by thought |
+| 15:14:16 | 19 cm | 30 cm/s | 1.5 s | move, one of somebody's own by thought |
+| 15:16:25 | 8 cm | 6 cm/s | 1.0 s | move, one of somebody's own by thought |
+| 15:19:08 | 17 cm | 30 cm/s | 5.8 s | move, one of somebody's own by thought |
+| 15:33:21 | 8 cm | 12 cm/s | 1.5 s | move, one of somebody's own by thought |
+| 15:38:28 | 16 cm | 24 cm/s | 1.5 s | move.look_at_face by attention |
+| 15:39:09 | 10 cm | 11 cm/s | 6.9 s | move, one of somebody's own by thought |
+| 15:40:12 | 22 cm | 32 cm/s | 1.4 s | move, one of somebody's own by thought |
+| 15:42:38 | 5 cm | 9 cm/s | 4.9 s | act.lean by thought |
+| 15:45:17 | 21 cm | 33 cm/s | 0.8 s | move, one of somebody's own by thought |
+| 15:47:03 | 19 cm | 22 cm/s | 0.9 s | move, one of somebody's own by thought |
+| 15:49:56 | 12 cm | 8 cm/s | 2.4 s | move, one of somebody's own by thought |
+| 15:50:14 | 6 cm | 8 cm/s | 20.6 s | move, one of somebody's own by thought |
+| 15:51:22 | 22 cm | 28 cm/s | 1.5 s | move, one of somebody's own by thought |
+| 15:53:21 | 12 cm | 15 cm/s | 26.6 s | move, one of somebody's own by thought |
