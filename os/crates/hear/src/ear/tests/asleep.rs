@@ -138,11 +138,15 @@ fn a_noise_like_its_name_is_no_line() {
     let until_us = room.pricks_up(0.7);
     room.slept_through(until_us, &[(None, 2_000)]).unwrap();
     room.hears(1_000, false);
-    let listened = room.listened(&mut says);
-    assert!(
-        listened.line.is_none() && listened.until_us > until_us,
-        "{listened:?}"
-    );
+    let by = Instant::now() + Duration::from_secs(5);
+    loop {
+        let listened = room.listened(&mut says);
+        assert!(listened.line.is_none(), "{listened:?}");
+        if listened.until_us > until_us {
+            break;
+        }
+        assert!(Instant::now() < by, "{listened:?}");
+    }
     assert!(room.lines.recv(Duration::ZERO).unwrap().is_none());
 }
 
