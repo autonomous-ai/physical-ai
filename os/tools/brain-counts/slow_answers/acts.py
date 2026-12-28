@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Where the lamp acted before it said a word: which acts were it, what did that cost, and would the word have had to wait?
+And what is read before the model is asked: which read is the slow one?
+
+    python3 -B -I acts.py --journal FILE... [--from HH:MM] [--to HH:MM] RUN...        beside slow.py; RUN and FILE as there
+
+It prints counts, times, line ids and the lamp's own names of its acts (`light glow`, `tasks run`): no word anybody said, no name of a person.
+
+An answer whose model wrote words with its first calls says them while they are done. One that wrote calls alone is asked again once they are done,
+told what came of them, and only then has words. That costs three things: `writes` the calls to their end, `does` them, `thinks again`."""
+import argparse, collections, gzip, importlib.util, os, re
+
+spec = importlib.util.spec_from_file_location("slow", os.path.join(os.path.dirname(os.path.abspath(__file__)), "slow.py"))
+S = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(S)
+LINE = re.compile(r"pai-mind: line (\S+): [a-z_ ]+; first words (?:(\d+) ms|none), the end (\d+) ms after it came; (\d+) acts(.*)")
+ROUND = re.compile(r"; model \d+: asked at (\d+) ms, (?:begun at (\d+) ms|not begun), (?:done at (\d+) ms|not done)")
+READS = re.compile(r"pai-mind: reads for (\S+): (.*)")
+READ = re.compile(r"([a-z ]+) (\d+) ms")
+
+
+def told(names):
+    """Of each line the mind answered: ms to its first words, its rounds with the model (asked, begun, done), and what it read before."""
+    lines, reads = {}, {}
+    for name in names:
+        with (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")) as file:
+            for text in file:
+                found = LINE.search(text)
+                if found:
+                    rounds = [tuple(int(one) if one else None for one in each) for each in ROUND.findall(found[5])]
+                    lines.setdefault(found[1], (int(found[2]) if found[2] else None, rounds))
+                found = READS.search(text)
+                if found:
+                    reads.setdefault(found[1], {name.strip(" ,"): int(ms) for name, ms in READ.findall(found[2])})
+    return lines, reads
+
+
+def acted(rows):
+    """The acts of each line's answer, by its last decision, without those a look back asked for later."""
+    acts = {}
+    for _, topic, body in sorted(rows, key=lambda one: one[0]):
+        if topic == "mind/decision" and body.get("cause") == "line":
+            acts[body["cause_id"]] = [f"{act['actor']} {act['verb']}" for act in body.get("acts", []) if not act.get("looked_back")]
+    return acts
+
+
+def parts(first, rounds):
+    """What acting before the first word cost: (the calls written to their end, done, thought again), or none if words came with them."""
+    if first is None or len(rounds) < 2 or None in rounds[0] or rounds[0][2] > first:
+        return None
+    _, begun, done = rounds[0]
+    again = rounds[1][0]
+    return done - begun, max(again - done, 0), max(first - again, 0)
+
+
+def main():
+    asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    asks.add_argument("--journal", action="append", default=[])
+    asks.add_argument("--from", dest="begins")
+    asks.add_argument("--to", dest="ends")
+    asks.add_argument("runs", nargs="+")
+    args = asks.parse_args()
+    rows = [row for run in args.runs for row in S.rows(run) if (args.begins or "00:00") <= S.clock(row[0])[:5] < (args.ends or "24:00")]
+    lines, reads = told(args.journal)
+    acts = acted(rows)
+    every = [one for one in S.answers(rows, *S.journal(args.journal)) if one["line"] in lines]
+    print(f"{len(every)} answers said aloud with their journal")
+    if not every:
+        return
+    middle = lambda values, of=0.5: f"{S.middle(values, of):.0f}"
+    first = {one["line"]: parts(*lines[one["line"]]) for one in every}
+    did = [one for one in every if first[one["line"]]]
+    slow = [one for one in every if one["all"] > S.SLOW_MS]
+    print(f"acted before its first word: {len(did)}, of them over 4 s {sum(one in slow for one in did)}; words with its first calls, or no call: {len(every) - len(did)}, over 4 s {sum(one in slow for one in every) - sum(one in slow for one in did)}\n")
+    if did:
+        print("| acted first, ms | writes the calls | does them | thinks again |\n|---|---:|---:|---:|")
+        for name, of in (("the middle", 0.5), ("nine in ten", 0.9)):
+            print(f"| {name} | " + " | ".join(middle([first[one["line"]][n] for one in did], of) for n in range(3)) + " |")
+        without = [one["all"] - sum(first[one["line"]]) for one in did]
+        print(f"\nhad the words come with the first calls: the middle {S.middle([one['all'] for one in did]) / 1000:.1f} -> {S.middle(without) / 1000:.1f} s, over 4 s {sum(one in slow for one in did)} -> {sum(ms > S.SLOW_MS for ms in without)}\n")
+        print("| the acts of such an answer | before the first word | over 4 s | does them, middle | nine in ten | the same acts, with words first |\n|---|---:|---:|---:|---:|---:|")
+        kinds = collections.defaultdict(list)
+        for one in did:
+            kinds[" + ".join(sorted(set(acts.get(one["line"], [])))) or "none told"].append(one)
+        beside = collections.Counter(" + ".join(sorted(set(acts.get(one["line"], [])))) or "none told" for one in every if not first[one["line"]])
+        for kind, some in sorted(kinds.items(), key=lambda one: -len(one[1])):
+            takes = [first[one["line"]][1] for one in some]
+            print(f"| {kind} | {len(some)} | {sum(one in slow for one in some)} | {middle(takes)} | {middle(takes, 0.9)} | {beside[kind]} |")
+        print("\nrounds with the model before the first word: " + ", ".join(f"{n}: {count}" for n, count in sorted(collections.Counter(sum(at <= lines[one["line"]][0] for at, _, _ in lines[one["line"]][1]) for one in did).items())))
+    have = [one for one in every if one["line"] in reads and lines[one["line"]][1]]
+    if have:
+        names = list(dict.fromkeys(name for one in have for name in reads[one["line"]]))
+        asked = lambda one: lines[one["line"]][1][0][0]
+        late = [one for one in have if asked(one) >= 500]
+        print(f"\n## before the model is asked: {len(have)} answers, the middle {middle([asked(one) for one in have])} ms, nine in ten {middle([asked(one) for one in have], 0.9)} ms; half a second and more: {len(late)}\n")
+        print("| read | middle, ms | nine in ten | the slowest one, of the late |\n|---|---:|---:|---:|")
+        worst = collections.Counter()
+        for one in late:
+            name = max(reads[one["line"]], key=reads[one["line"]].get)
+            worst[name if reads[one["line"]][name] >= asked(one) / 2 else "something else"] += 1
+        for name in names:
+            took = [reads[one["line"]].get(name, 0) for one in have]
+            print(f"| {name} | {middle(took)} | {middle(took, 0.9)} | {worst[name]} |")
+        print(f"| *none of them: less than half of the wait* | | | {worst['something else']} |")
+        for one in sorted(late, key=asked)[-12:]:
+            print(f"  {S.clock(one['at'])}  asked at {asked(one)} ms: " + ", ".join(f"{name} {ms}" for name, ms in reads[one["line"]].items() if ms >= 20) + f"   {one['line'][-22:]}")
+
+
+if __name__ == "__main__":
+    main()
