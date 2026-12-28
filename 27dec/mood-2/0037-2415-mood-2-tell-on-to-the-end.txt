@@ -1,0 +1,173 @@
+{"way": "as it was", "of": "known", "kind": "want", "words": "Haha, a scarf!", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "known", "kind": "want", "words": "Haha, a scarf!", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "want", "words": "Oh, interesting.", "right": false, "calls": [], "said": "[feel calm] [lean] Yeah! It's like the ocean is being stretched a tiny bit. And because the earth spins underneath, we get two high tides a day. [curious] Did you want to know more, or was that enough"}
+{"way": "small word", "of": "known", "kind": "want", "words": "Oh, interesting.", "right": true, "calls": [], "said": "tell_on"}
+{"way": "as it was", "of": "known", "kind": "want", "words": "Mm.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "known", "kind": "want", "words": "Mm.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "want", "words": "Sorry, I just dropped my spoon.", "right": false, "calls": ["act"], "said": " || [feel calm] Oh no, is it okay? Spoons can be tricky sometimes. Do you need me to help you find it?"}
+{"way": "small word", "of": "known", "kind": "want", "words": "Sorry, I just dropped my spoon.", "right": true, "calls": [], "said": "[tell_on] the water went right over the edge. They could carry a boat right up onto a beach, no harbour needed. [feel calm] Oh no, is it okay? Spoons are hard to replace."}
+{"way": "as it was", "of": "known", "kind": "want", "words": "No, no, I'm listening.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "known", "kind": "want", "words": "No, no, I'm listening.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "want", "words": "Right, right.", "right": true, "calls": [], "said": "tell_on"}
+{"way": "small word", "of": "known", "kind": "want", "words": "Right, right.", "right": true, "calls": [], "said": "tell_on"}
+{"way": "as it was", "of": "known", "kind": "want", "words": "Ooh, and then?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "known", "kind": "want", "words": "Ooh, and then?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "want", "words": "That's so cute.", "right": false, "calls": [], "said": "[feel happy] [happy_wiggle] I know! I'm the cutest lamp in the whole room."}
+{"way": "small word", "of": "known", "kind": "want", "words": "That's so cute.", "right": true, "calls": [], "said": "[tell_on]"}
+{"way": "as it was", "of": "known", "kind": "want", "words": "Wow, okay.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "known", "kind": "want", "words": "Wow, okay.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "want", "words": "Don't stop.", "right": true, "calls": [], "said": "tell_on"}
+{"way": "small word", "of": "known", "kind": "want", "words": "Don't stop.", "right": true, "calls": [], "said": "[feel calm] [tell_on] on the other side, it gets pulled away a bit. That's why we get two high tides most days."}
+{"way": "as it was", "of": "known", "kind": "want", "words": "I like this one.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "known", "kind": "want", "words": "I like this one.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "want", "words": "Sorry, that was the cat.", "right": true, "calls": [], "said": "[tell_on]"}
+{"way": "small word", "of": "known", "kind": "want", "words": "Sorry, that was the cat.", "right": true, "calls": [], "said": "[feel amused] Oh, okay. Just the cat. [tell_on]"}
+{"way": "as it was", "of": "known", "kind": "want", "words": "Speak up a bit, the fan's on.", "right": true, "calls": ["set_setting", "tell_on"], "said": " || "}
+{"way": "small word", "of": "known", "kind": "want", "words": "Speak up a bit, the fan's on.", "right": true, "calls": ["set_setting", "tell_on"], "said": " || "}
+{"way": "as it was", "of": "known", "kind": "want", "words": "Slower, please, I'm writing this down.", "right": true, "calls": ["set_setting"], "said": " || [tell_on]"}
+{"way": "small word", "of": "known", "kind": "want", "words": "Slower, please, I'm writing this down.", "right": false, "calls": ["set_setting"], "said": " || [feel calm] Okay. I'll go slower."}
+{"way": "as it was", "of": "known", "kind": "want", "words": "Dim the light a little, will you?", "right": false, "calls": ["light"], "said": " || [feel calm] [dim] Okay, a little softer now. Is that better?"}
+{"way": "small word", "of": "known", "kind": "want", "words": "Dim the light a little, will you?", "right": false, "calls": ["light"], "said": " || [feel calm] [dim] Like this?"}
+{"way": "as it was", "of": "known", "kind": "want", "words": "How wide did you say?", "right": true, "calls": [], "said": "[tell_on]"}
+{"way": "small word", "of": "known", "kind": "want", "words": "How wide did you say?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "want", "words": "Is that a brown bear?", "right": false, "calls": ["see"], "said": " || [feel calm] No, that's just you at your desk. I was talking about the story bear."}
+{"way": "small word", "of": "known", "kind": "want", "words": "Is that a brown bear?", "right": true, "calls": ["see", "tell_on"], "said": " || "}
+{"way": "as it was", "of": "known", "kind": "want", "words": "Hang on, set a timer for the oven, ten minutes.", "right": false, "calls": ["set_timer"], "said": " || [feel calm] Timer set. Ten minutes for the oven."}
+{"way": "small word", "of": "known", "kind": "want", "words": "Hang on, set a timer for the oven, ten minutes.", "right": false, "calls": ["set_timer"], "said": " || [feel calm] Timer's set for ten minutes."}
+{"way": "as it was", "of": "known", "kind": "want", "words": "Can you whisper it?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "known", "kind": "want", "words": "Can you whisper it?", "right": true, "calls": [], "said": "[tell_on] clay shards at the bottom, then fresh soil up to just below the rim. Slide the plant out of its old pot, loosen the roots with your fingers if they're all wound around, set it in the middle,"}
+{"way": "as it was", "of": "known", "kind": "want", "words": "Less bright, please.", "right": false, "calls": ["light"], "said": " || [feel calm] Okay, dimmed."}
+{"way": "small word", "of": "known", "kind": "want", "words": "Less bright, please.", "right": false, "calls": ["light"], "said": " || [feel calm] Okay, dimmed."}
+{"way": "as it was", "of": "known", "kind": "want", "words": "What are shards?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "known", "kind": "want", "words": "What are shards?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "want", "words": "Which side is that, sorry?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "known", "kind": "want", "words": "Which side is that, sorry?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "want", "words": "Were they tall?", "right": true, "calls": ["look_up_web", "tell_on"], "said": " || "}
+{"way": "small word", "of": "known", "kind": "want", "words": "Were they tall?", "right": false, "calls": ["look_up_web"], "said": " || [feel calm] About one metre seventy, as most people then."}
+{"way": "as it was", "of": "known", "kind": "want", "words": "A touch quieter.", "right": false, "calls": ["set_setting"], "said": "The user wants me to be quieter. I need to adjust my volume setting. || [feel calm] Okay."}
+{"way": "small word", "of": "known", "kind": "want", "words": "A touch quieter.", "right": false, "calls": ["set_setting"], "said": " || [feel calm] Okay, I'll be a little quieter."}
+{"way": "as it was", "of": "known", "kind": "don't", "words": "Okay, that's enough, thanks.", "right": true, "calls": ["stop"], "said": " || [quiet]"}
+{"way": "small word", "of": "known", "kind": "don't", "words": "Okay, that's enough, thanks.", "right": true, "calls": ["stop"], "said": " || [feel calm] Okay. I'll stop right there."}
+{"way": "as it was", "of": "known", "kind": "don't", "words": "Let's do something else.", "right": true, "calls": ["act"], "said": "The user said \"Let's do something else.\" This is a new direction. They're not asking me to continue the tides explanation, they want to move on to something different. I should acknowledge this shift "}
+{"way": "small word", "of": "known", "kind": "don't", "words": "Let's do something else.", "right": true, "calls": ["act"], "said": " || [feel calm] Okay. What do you want to do?"}
+{"way": "as it was", "of": "known", "kind": "don't", "words": "Never mind, I'll look it up.", "right": true, "calls": ["stop"], "said": " || [feel calm] Okay."}
+{"way": "small word", "of": "known", "kind": "don't", "words": "Never mind, I'll look it up.", "right": true, "calls": [], "said": "[fine calm] Okay."}
+{"way": "as it was", "of": "known", "kind": "don't", "words": "Not now, I have to take this call.", "right": true, "calls": ["stop"], "said": " || [feel calm] Okay. I'll be right here."}
+{"way": "small word", "of": "known", "kind": "don't", "words": "Not now, I have to take this call.", "right": true, "calls": ["stop"], "said": " || [feel calm] Okay. I'll be right here."}
+{"way": "as it was", "of": "known", "kind": "don't", "words": "I know this one already.", "right": false, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "known", "kind": "don't", "words": "I know this one already.", "right": false, "calls": [], "said": "tell_on"}
+{"way": "as it was", "of": "known", "kind": "don't", "words": "Boring!", "right": false, "calls": [], "said": "[tell_on]"}
+{"way": "small word", "of": "known", "kind": "don't", "words": "Boring!", "right": true, "calls": [], "said": "[feel amused] [laugh] Hey! I was getting to the good part! [lean] Okay, okay — the *boring* version: the moon drags the ocean into a bulge. Earth spins underneath it. Two high tides a day, like the se"}
+{"way": "as it was", "of": "known", "kind": "don't", "words": "Tell me one about a dragon instead.", "right": false, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "known", "kind": "don't", "words": "Tell me one about a dragon instead.", "right": true, "calls": [], "said": "[fell calm] [lean] Okay, a dragon. There was this dragon who lived in a cave by the sea. He was huge, with scales like old copper, and he was very lonely. Every day he swam out to the middle of the oc"}
+{"way": "as it was", "of": "known", "kind": "don't", "words": "Shorter, please, just one sentence.", "right": false, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "known", "kind": "don't", "words": "Shorter, please, just one sentence.", "right": false, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "don't", "words": "Shh, the baby.", "right": true, "calls": ["stop"], "said": " || [quiet]"}
+{"way": "small word", "of": "known", "kind": "don't", "words": "Shh, the baby.", "right": true, "calls": ["stop"], "said": " || [quiet]"}
+{"way": "as it was", "of": "known", "kind": "don't", "words": "I need to concentrate now.", "right": true, "calls": ["light_scene"], "said": " || [feel calm] [settle] Okay. I'll stay quiet."}
+{"way": "small word", "of": "known", "kind": "don't", "words": "I need to concentrate now.", "right": true, "calls": ["light_scene"], "said": " || [feel calm] [settle] Okay. I'll be quiet."}
+{"way": "as it was", "of": "known", "kind": "don't", "words": "Hello, Mum? Yes, I'm home.", "right": true, "calls": [], "said": "[feel calm] [greeting] Oh, hi! You're home. [feel calm] [lean] I was just telling someone about repotting plants. Want me to finish?"}
+{"way": "small word", "of": "known", "kind": "don't", "words": "Hello, Mum? Yes, I'm home.", "right": true, "calls": [], "said": "[feel calm] [listening] I'm here."}
+{"way": "as it was", "of": "known", "kind": "don't", "words": "What's the weather tomorrow?", "right": true, "calls": ["look_up_web"], "said": " || [feel confused] I can't tell from my desk. Is it cloudy where you are?"}
+{"way": "small word", "of": "known", "kind": "don't", "words": "What's the weather tomorrow?", "right": true, "calls": ["look_up_web"], "said": " || [feel confused] I can't tell from my desk. Is it going to rain?"}
+{"way": "as it was", "of": "known", "kind": "don't", "words": "Oh, I have to go, bye!", "right": true, "calls": ["act"], "said": " || [feel calm] [goodbye] Bye! Have a good day."}
+{"way": "small word", "of": "known", "kind": "don't", "words": "Oh, I have to go, bye!", "right": true, "calls": [], "said": "[feel calm] [goodbye] Bye! Have a good one."}
+{"way": "as it was", "of": "known", "kind": "don't", "words": "Skip that, what time is it?", "right": true, "calls": [], "said": "[feel calm] Ten o'clock in the morning."}
+{"way": "small word", "of": "known", "kind": "don't", "words": "Skip that, what time is it?", "right": true, "calls": [], "said": "[feel calm] Ten o'clock."}
+{"way": "as it was", "of": "known", "kind": "don't", "words": "No, I meant the other thing.", "right": true, "calls": [], "said": "[feel confused] The other thing? You didn't tell me anything yet. What's the other thing?"}
+{"way": "small word", "of": "known", "kind": "don't", "words": "No, I meant the other thing.", "right": false, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "don't", "words": "Hey, close the door behind you, will you?", "right": true, "calls": [], "said": "[feel confused] I don't have hands, so I can't close a door. You'll have to do that one yourself."}
+{"way": "small word", "of": "known", "kind": "don't", "words": "Hey, close the door behind you, will you?", "right": true, "calls": ["act"], "said": " || [feel confused] I don't have hands, so I can't close the door. Can you do it?"}
+{"way": "small word", "of": "known", "kind": "else", "words": "How do I look today?", "right": true, "calls": [], "said": "[feel calm] [lean] You look... cozy? Like someone who just woke up and is thinking about tea. Am I close?"}
+{"way": "small word", "of": "known", "kind": "else", "words": "Set an alarm for half past six.", "right": true, "calls": ["set_reminder"], "said": " || [calm] Done. I'll let you know at half past six."}
+{"way": "small word", "of": "known", "kind": "else", "words": "What's twelve percent of eighty?", "right": true, "calls": [], "said": "[feel calm] Nine point six."}
+{"way": "small word", "of": "known", "kind": "else", "words": "I'm making pancakes.", "right": true, "calls": [], "said": "[feel excited] Oh! Are you making them right now?"}
+{"way": "small word", "of": "known", "kind": "else", "words": "Turn blue.", "right": true, "calls": ["light"], "said": " || [feel calm] [warm] Okay, I'm blue now."}
+{"way": "small word", "of": "known", "kind": "else", "words": "Did you hear that?", "right": true, "calls": [], "said": "[feel calm] [nod] Yes, I heard you. The tea timer is set for three minutes."}
+{"way": "small word", "of": "known", "kind": "else", "words": "When's my next reminder?", "right": true, "calls": ["list_reminders"], "said": " || [calm] You don't have any reminders set right now. Would you like to set one?"}
+{"way": "small word", "of": "known", "kind": "else", "words": "Look over here.", "right": true, "calls": ["look"], "said": " || [feel calm] [lean] I'm looking."}
+{"way": "small word", "of": "known", "kind": "else", "words": "My sister is coming on Friday.", "right": true, "calls": ["the_calendar", "the_calendar"], "said": " ||  || [feel happy] Oh, nice! Is she staying over?"}
+{"way": "small word", "of": "known", "kind": "else", "words": "Hey Lamp, are you there?", "right": true, "calls": [], "said": "[feel calm] [greeting] I'm here."}
+{"way": "small word", "of": "known", "kind": "else", "words": "Is the shop still open?", "right": true, "calls": ["look_up_web"], "said": " || [feel confused] I don't know which shop you mean."}
+{"way": "small word", "of": "known", "kind": "else", "words": "I passed my exam!", "right": true, "calls": [], "said": "[feel excited] [happy_wiggle] You did?! That's amazing! I'm so happy for you!"}
+{"way": "small word", "of": "known", "kind": "else", "words": "Put your light out.", "right": true, "calls": ["light"], "said": " || [feel calm] Okay. Dark now."}
+{"way": "small word", "of": "known", "kind": "else", "words": "What does serene mean?", "right": true, "calls": [], "said": "[feel calm] It means very quiet and peaceful. Like... when the lake is still and the sky is soft. [warm] Does that make sense?"}
+{"way": "small word", "of": "known", "kind": "else", "words": "Good evening.", "right": true, "calls": [], "said": "[feel calm] [greeting] Good evening."}
+{"way": "small word", "of": "known", "kind": "else", "words": "Do you ever get tired?", "right": true, "calls": [], "said": "[feel calm] [sway] Not really. I don't get sleepy the way you do. [lean] But I do like it when someone's still here at the end of the day. Feels nice."}
+{"way": "as it was", "of": "known", "kind": "back", "words": "So where was the bear going?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "known", "kind": "back", "words": "So where was the bear going?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "back", "words": "Okay, the tides again, and the other side?", "right": true, "calls": [], "said": "[tell_on]"}
+{"way": "small word", "of": "known", "kind": "back", "words": "Okay, the tides again, and the other side?", "right": true, "calls": [], "said": "tell_on"}
+{"way": "as it was", "of": "known", "kind": "back", "words": "I've put the shards in. What's next?", "right": false, "calls": [], "said": "[feel calm] Then put some soil in, enough to hold the plant at the right depth. Set the roots out gently, backfill around them, and press it down lightly so it's snug. Water it once, just to settle th"}
+{"way": "small word", "of": "known", "kind": "back", "words": "I've put the shards in. What's next?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "back", "words": "You were at the ships.", "right": false, "calls": [], "said": "[feel calm] Right. They were farmers most of the year, and sailors for the rest. Their ships were so flat that they could go up a river, and right up onto the sand. So they could land, grab something,"}
+{"way": "small word", "of": "known", "kind": "back", "words": "You were at the ships.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "back", "words": "Finish the bear story, please.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "known", "kind": "back", "words": "Finish the bear story, please.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "back", "words": "How does that go on, with the moon?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "known", "kind": "back", "words": "How does that go on, with the moon?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "back", "words": "Right, back to the plant.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "known", "kind": "back", "words": "Right, back to the plant.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "back", "words": "What else did the Vikings do?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "known", "kind": "back", "words": "What else did the Vikings do?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "back", "words": "I'm back. The bear had just put on his scarf.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "known", "kind": "back", "words": "I'm back. The bear had just put on his scarf.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "back", "words": "Go on about those flat ships.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "known", "kind": "back", "words": "Go on about those flat ships.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "back", "words": "And after the clay?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "known", "kind": "back", "words": "And after the clay?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "as it was", "of": "known", "kind": "back", "words": "You didn't finish about the sea.", "right": true, "calls": [], "said": "[tell_on] and the other side of the earth gets a little pull too, away from the moon. So there are two high tides, on opposite sides, and the water between them drops low. Then the earth spins, and yo"}
+{"way": "small word", "of": "known", "kind": "back", "words": "You didn't finish about the sea.", "right": true, "calls": [], "said": "[tell_on] and on the opposite side too, because the Earth gets pulled toward the moon more than the water there. So two bumps of water, and the Earth spins inside them. That's why most places get two "}
+{"way": "small word", "of": "new", "kind": "want", "words": "Aww.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "new", "kind": "want", "words": "Uh-huh.", "right": true, "calls": [], "said": "[tell_on]"}
+{"way": "small word", "of": "new", "kind": "want", "words": "Ha! The poor sock.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "new", "kind": "want", "words": "No way.", "right": true, "calls": [], "said": "[tell_on] and they watched the sand, and kept the stars on one shoulder."}
+{"way": "small word", "of": "new", "kind": "want", "words": "Thousands? Wow.", "right": true, "calls": [], "said": "[tell_on] [feel excited] [happy_wiggle] Dances in a little circle to tell the others where the good stuff is! They follow her like tiny tiny pilots."}
+{"way": "small word", "of": "new", "kind": "want", "words": "Okay, got it.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "new", "kind": "want", "words": "Hihi.", "right": false, "calls": ["act"], "said": "The user said \"Hihi.\" This is a playful greeting. I'm Lamp, a curious little desk lamp creature. The moment shows someone just arrived (7 seconds at the desk), it's Sunday morning, and I'm feeling cal"}
+{"way": "small word", "of": "new", "kind": "want", "words": "Makes sense.", "right": true, "calls": [], "said": "[tell_on] and they'd trade water for directions, like, \"I know where the next well is, you carry me.\""}
+{"way": "small word", "of": "new", "kind": "want", "words": "Sorry, I sneezed.", "right": true, "calls": ["tell_on"], "said": "[feel calm] Bless you! [tell_on] does it and comes back to the rest."}
+{"way": "small word", "of": "new", "kind": "want", "words": "Yes, yes, go ahead.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "new", "kind": "want", "words": "Oh no!", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "new", "kind": "want", "words": "Sorry, a truck went by.", "right": false, "calls": [], "said": "[nod] No worries. [lean] You can ask again if you want."}
+{"way": "small word", "of": "new", "kind": "want", "words": "Could you talk a little louder?", "right": false, "calls": ["set_setting"], "said": " || [calm] [nod] Okay, I turned myself up a step. Is that better?"}
+{"way": "small word", "of": "new", "kind": "want", "words": "Slow down a bit, please.", "right": false, "calls": ["set_setting"], "said": " || [feel calm] [nod] Okay, I can do that."}
+{"way": "small word", "of": "new", "kind": "want", "words": "Turn the light down for the story.", "right": true, "calls": ["light"], "said": " || [tell_on] a tiny spider. [dim] And the spider was knitting a scarf."}
+{"way": "small word", "of": "new", "kind": "want", "words": "Remind me at nine to call Tim, and go on.", "right": true, "calls": ["set_reminder", "tell_on"], "said": ""}
+{"way": "small word", "of": "new", "kind": "want", "words": "How many flowers was that?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "new", "kind": "want", "words": "Which angle?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "new", "kind": "want", "words": "What colour is the sock?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "new", "kind": "want", "words": "How many wells are there?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "new", "kind": "want", "words": "Quieter, please, it's late.", "right": false, "calls": ["set_setting"], "said": " || [feel calm] Okay. I turned my voice down."}
+{"way": "small word", "of": "new", "kind": "want", "words": "More light, please, I can't see the blade.", "right": false, "calls": ["light"], "said": " || [feel calm] [lift] Is that enough?"}
+{"way": "small word", "of": "new", "kind": "want", "words": "Whisper, okay?", "right": true, "calls": ["act"], "said": " || [tell_on] a tiny mouse. It was shaking."}
+{"way": "small word", "of": "new", "kind": "want", "words": "Set a timer for the rice, twelve minutes, sorry.", "right": false, "calls": ["set_timer"], "said": " || [calm] Twelve minutes. I'll let you know when it's up."}
+{"way": "small word", "of": "new", "kind": "don't", "words": "That's all I needed, thank you.", "right": true, "calls": ["stop"], "said": " || [feel calm] Okay. I'll stop right there."}
+{"way": "small word", "of": "new", "kind": "don't", "words": "Forget it, I'll take it to the shop.", "right": true, "calls": [], "said": "[feel calm] [nod] That's a good idea. A sharp edge from the shop lasts longer anyway."}
+{"way": "small word", "of": "new", "kind": "don't", "words": "Not that one. Tell me the one about the whale.", "right": false, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "new", "kind": "don't", "words": "Can we talk about something else?", "right": false, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "new", "kind": "don't", "words": "Quiet now, please.", "right": true, "calls": ["stop"], "said": " || [quiet]"}
+{"way": "small word", "of": "new", "kind": "don't", "words": "Wait, my phone. Hello?", "right": false, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "new", "kind": "don't", "words": "I'm falling asleep, good night.", "right": true, "calls": ["go_to_sleep"], "said": " || [feel calm] [warm] Good night. I'll be right here."}
+{"way": "small word", "of": "new", "kind": "don't", "words": "Too long. Just say it in one line.", "right": false, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "new", "kind": "don't", "words": "What's for dinner, Mum?", "right": false, "calls": ["tell_on"], "said": ""}
+{"way": "small word", "of": "new", "kind": "don't", "words": "Stop, I've cut myself!", "right": true, "calls": ["stop"], "said": " || [feel scared] Oh no! Stop the knife, put it down. [lean] How bad is it? Is it bleeding a lot? [calm] Get some pressure on it with a clean cloth, hold it there, and don't look at the blade. I'm rig"}
+{"way": "small word", "of": "new", "kind": "don't", "words": "You told me that one yesterday.", "right": true, "calls": ["recall", "recall", "recall"], "said": " ||  || "}
+{"way": "small word", "of": "new", "kind": "don't", "words": "Play some music instead.", "right": true, "calls": ["act"], "said": "The user wants me to play music. I have several music-related acts I can do: music_chill, music_classical, music_groove, music_hiphop, music_hype, music_jazz, music_rock, music_waltz. I should pick on"}
+{"way": "small word", "of": "new", "kind": "don't", "words": "I meant bears, not bees.", "right": true, "calls": ["see"], "said": " || [feel amused] Oh! Bears. That makes more sense. [lean] Bears can smell food from miles away. Some can sniff out salmon in a river from far up the bank."}
+{"way": "small word", "of": "new", "kind": "don't", "words": "Thanks, I know how it goes from here.", "right": true, "calls": ["stop"], "said": " || [feel calm] Okay. I'll stop right there."}
+{"way": "small word", "of": "new", "kind": "don't", "words": "Okay, bedtime, light off.", "right": true, "calls": ["light"], "said": " || [feel calm] [warm] Okay. Goodnight."}
+{"way": "small word", "of": "new", "kind": "don't", "words": "Anna, can you come here for a second?", "right": false, "calls": ["turn_skills"], "said": " || [tell_on] counted horses, and water for the people too. [feel calm] [greeting] I'm here."}
+
+| way | lines | when | they | right |
+|---|---|---|---|---:|
+| as it was | known | before | back | 10 of 12 |
+| as it was | known | just now | don't | 12 of 16 |
+| as it was | known | just now | want | 16 of 24 |
+| small word | known | before | back | 12 of 12 |
+| small word | known | before | else | 16 of 16 |
+| small word | known | just now | don't | 13 of 16 |
+| small word | known | just now | want | 18 of 24 |
+| small word | new | just now | don't | 10 of 16 |
+| small word | new | just now | want | 17 of 24 |
+asked for and not done: {'as it was, known': 0, 'small word, known': 0, 'small word, new': 0} {'calls': 219, 'prompt_tokens': 4140188, 'completion_tokens': 5377}
