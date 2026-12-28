@@ -4,6 +4,7 @@
     names_it_anew.py RECORD [--from "2026-12-29 04:10"] [--to "2026-12-29 04:52"]     # RECORD: the folder with `day.*.jsonl`
     names_it_anew.py --test
 
+**What it counts is what a thought wrote. Since the calm (28 Dec) one that only thinks has it turned into "still" (`record::only_thinks`), so of its row nothing is carried out: only "is asked" moves the head** (Quiet 2, 29 Dec).
 No model, nothing written, no word printed. Of the thoughts whose `attending:` is a thing, each beside the thing held before it, apart for those that only think (asked at 1.0 since `7757a014c1`) and those asked what they want (0.3):
 - *the same words, or `still`*: the head stays · *other words, one of them the same*: likely the same thing named anew · *no word the same*: another thing
 **Bar, before any run:** named anew in 1 of 20 or fewer. Over it the head must not let go of where it looks while it finds out where the thing is; and if it is more often so at 1.0 than at 0.3, the warm thought makes the head restless."""
@@ -43,8 +44,8 @@ def tell(sums, ms):
         of = sum(sums[kind, what] for what in ("same", "anew", "another"))
         if of:
             print(f"| {kind} | {of} | {sums[kind, 'same']} | **{sums[kind, 'anew']}** ({100 * sums[kind, 'anew'] / of:.0f} of 100) | {sums[kind, 'another']} | {sums[kind, 'first']} |")
-    lets_go = sum(sums[kind, what] for kind in ("only thinks", "is asked") for what in ("anew", "another"))
-    print(f"In {ms / 60_000:.0f} minutes the head was told to let go of one thing for the next {lets_go} times, {60 * lets_go / max(ms / 60_000, 1e-9):.0f} an hour.")
+    lets_go = sum(sums[kind, what] for kind in ("is asked",) for what in ("anew", "another"))
+    print(f"In {ms / 60_000:.0f} minutes the head was told to let go of one thing for the next, by those that are asked, {lets_go} times, {60 * lets_go / max(ms / 60_000, 1e-9):.0f} an hour.")
 
 
 def test():
