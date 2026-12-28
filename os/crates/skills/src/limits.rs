@@ -26,7 +26,7 @@ const SOURCE: &str = "skills";
 const MOST: usize = 8;
 const INTERVAL: Duration = Duration::from_secs(1);
 const TIMEOUT: Duration = Duration::from_secs(3);
-/// The skill that had the night before. Somebody who turned it off has none until they set one.
+/// The skill that had the night until contract 0.534. Somebody who turned it off has none until they set one.
 pub const ITS_SKILL: &str = "bedtime-morning";
 /// Two fifths of the day's 30 (`pai-light.service`).
 const NIGHT_LIGHT: u16 = 12;
