@@ -635,7 +635,8 @@ Whether a line was said to the lamp is a short question of its own to the stream
 no name and no hand called, once the line is over ([call.md](call.md)). The talk's model is asked the same of the words so far,
 while they still speak, for the light alone ([contract 0.399](contract/0.399.md)). It is told who is in view, how the one who spoke stood to the lamp, what
 was said before, the lamp's own words too, and the line, with what the lamp itself was saying as it was heard
-(`voice/saying`, [contract 0.356](contract/0.356.md)). When the start of the line sounded nearly like the
+(`voice/saying`, [contract 0.356](contract/0.356.md)). Where the lamp's last words were a question, said to the end, and no line
+since was for the lamp, it is told that too, right before the line: "You asked something 8 s ago, and nobody has answered you yet." When the start of the line sounded nearly like the
 lamp's name (`name/heard`, under 0.9), it is told how near, and that a name at the start of the words may be its own, written down wrong, or somebody's name like it.
 When the stop model heard a stop in the line (`stop/heard`) and its words name none, it is told that the
 sound was much like "stop" or "wait", that the lamp went still for it, and that the words may be written

@@ -133,6 +133,9 @@ pub struct Heard {
     /// only once it is over, and whoever goes on with it behind its last word looked like somebody nobody had spoken to
     /// (#13006, 27 Dec).
     pub so_far: Option<String>,
+    /// How long ago, in seconds, the lamp asked something that nobody has answered yet ([`waits_s`]). Only for the question
+    /// whom a line was said to.
+    pub waits_s: Option<u64>,
 }
 
 /// Room evidence for a provisional verdict. Keep neither the words of earlier
@@ -146,6 +149,7 @@ pub(crate) struct Room {
     before: Vec<(u64, Who)>,
     words: String,
     saying: Option<String>,
+    waits: bool,
     overlap: Option<String>,
     noise: Option<u8>,
     oldest: Option<u64>,
@@ -175,6 +179,7 @@ impl Room {
             && self.noise == now.noise
             && self.overlap == now.overlap
             && self.saying == now.saying
+            && self.waits == now.waits
             && self.turned == now.turned
             && self.view == now.view
             && self.sounds.stop == now.sounds.stop
@@ -239,6 +244,7 @@ impl Heard {
             who: self.who.clone(),
             words: self.words.clone(),
             saying: self.saying.clone(),
+            waits: self.waits_s.is_some(),
             overlap: self.overlap(),
             noise: noise_likelier(self.person_sure),
             turned: self.turned,
@@ -340,8 +346,32 @@ impl Heard {
             saying: None,
             asking: false,
             so_far: None,
+            waits_s: None,
         })
     }
+}
+
+/// How long ago, by `over_us`, the lamp asked something and nobody has answered: its last words in the room's list are a
+/// question said to its end, and no line since was for the lamp. All of that is in the list the judge reads, and read out of
+/// it alone it wasn't weighed: a real person's short answer to a question the lamp had asked by itself was taken for talk
+/// with somebody else, and the next one too, as the first now stood there as such talk (#13038, 28 Dec). True until somebody
+/// answers or the lamp speaks again; how long is long, the model says.
+pub(crate) fn waits_s(line: &HearingLine, over_us: u64, world: &WorldView) -> Option<u64> {
+    let list = world.happened.as_ref()?;
+    let mut since = Vec::new();
+    for entry in list.entries.iter().rev() {
+        if entry.at_us > over_us || entry.r#ref.as_ref() == Some(&line.line) {
+            continue;
+        }
+        let Some(said) = &entry.said else {
+            since.push(entry);
+            continue;
+        };
+        let asked = said.text.trim_end().ends_with('?') && !said.cut && said.ended.is_none();
+        let answered = || (since.iter()).any(|entry| list.to_the_lamp(entry) == Some(true));
+        return (asked && !answered()).then(|| (over_us - entry.at_us) / 1_000_000);
+    }
+    None
 }
 
 /// Whose face said it: the person who has it now or had it before, as the eyes give a face they
@@ -558,6 +588,13 @@ pub fn told(heard: &Heard) -> String {
     }
     if let Some(fact) = heard.overlap() {
         let _ = writeln!(text, "{fact}");
+    }
+    // What it says while they speak, or has said since, stands there by itself.
+    if let (Some(ago_s), None, None) = (heard.waits_s, &heard.saying, &heard.so_far) {
+        let _ = writeln!(
+            text,
+            "You asked something {ago_s} s ago, and nobody has answered you yet."
+        );
     }
     let who = voices.told(&heard.who);
     let words = quoted(&heard.words);
@@ -957,6 +994,7 @@ mod tests {
             saying: None,
             asking: false,
             so_far: None,
+            waits_s: None,
         }
     }
 
@@ -1183,6 +1221,65 @@ mod tests {
             assert_eq!(question == prompt, same);
             assert_eq!(first.still_applies(&now, voice == 3), same);
         }
+    }
+
+    /// It asked something, and says so beside their line until somebody has answered. Whom a line since was for is what the judge
+    /// said of it: one taken for talk with somebody else answered nothing.
+    #[test]
+    fn a_question_nobody_has_answered_is_told_right_before_their_line() {
+        let asked = |text: &str, cut: bool| {
+            let mut said = serde_json::json!({"kind":"said", "at_us":90*S, "ref":"d-1-s0",
+                "said":{"text":text, "by":"lamp", "cut":cut}});
+            if cut {
+                said["said"]["ended"] = serde_json::json!({});
+            }
+            said
+        };
+        let heard = |at: u64, id: &str, called: serde_json::Value| {
+            serde_json::json!({"kind":"heard", "at_us":at*S, "ref":id,
+                "heard":{"faced":false, "words":"Not now.", "called":called}})
+        };
+        let (open, not) = (
+            serde_json::json!({"open":true, "why":"for_me"}),
+            serde_json::json!({"open":false}),
+        );
+        let question = "All right. Which tale would you like, a funny one or a sad one?";
+        let waits = |entries: serde_json::Value| {
+            let (line, world) = (line(None), world(look(1), entries));
+            let heard = Heard {
+                waits_s: waits_s(&line, 102 * S, &world),
+                ..Heard::of(&line, 102 * S, &world).unwrap()
+            };
+            let told = told(&heard);
+            let last: Vec<&str> = told.lines().rev().take(2).collect();
+            assert!(last[0].starts_with("Just now, "), "{told}");
+            let says = last[1] == "You asked something 12 s ago, and nobody has answered you yet.";
+            assert_eq!(told.contains("nobody has answered"), says, "{told}");
+            assert_eq!(heard.room(&world).waits, says);
+            says
+        };
+        assert!(waits(serde_json::json!([asked(question, false)])));
+        // Talk between others, and the line itself, are no answer.
+        let others = heard(95, "l-1", not);
+        let itself = heard(101, "l-9", open.clone());
+        assert!(waits(serde_json::json!([
+            asked(question, false),
+            others,
+            itself
+        ])));
+        assert!(!waits(serde_json::json!([
+            asked(question, false),
+            heard(95, "l-1", open)
+        ])));
+        assert!(!waits(serde_json::json!([asked(
+            "Here is one. Listen.",
+            false
+        )])));
+        assert!(!waits(serde_json::json!([asked(question, true)])));
+        let spoke = serde_json::json!({"kind":"said", "at_us":96*S, "ref":"d-2-s0",
+            "said":{"text":"Never mind.", "by":"lamp"}});
+        assert!(!waits(serde_json::json!([asked(question, false), spoke])));
+        assert!(!waits(serde_json::json!([])));
     }
 
     #[test]
@@ -1430,6 +1527,7 @@ mod tests {
             saying: None,
             asking: false,
             so_far: None,
+            waits_s: None,
         };
         assert_eq!(
             told(&heard),
