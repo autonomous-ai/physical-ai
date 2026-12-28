@@ -172,12 +172,16 @@ def run(label, binary, model, semantic=True):
           f"search p50 {took[len(took) // 2]:.1f} ms p90 {took[len(took) * 9 // 10]:.1f} ms; held at start {start['VmRSS']} MB, "
           f"after the month {held['VmRSS']} MB, peak {held['VmHWM']} MB; vectors {tags(folder)}")
     shutil.rmtree(folder)
-    return other_top, tops
+    right_first = [bool(t) and q["kept"] == t[0] for q, t in zip(other, other_top)]
+    right_first += [bool(r & set(t[:1])) for (_, _, r), t in zip(month, tops)]
+    return other_top, tops, right_first
 
 
 old = run("90 MB, tract (base)", base_bin, base_model)
 new = run("8-bit, ONNX Runtime (branch)", new_bin, new_model)
 run("words only, meaning off (branch)", new_bin, new_model, semantic=False)
+print(f"right first: base {sum(old[2])}, branch {sum(new[2])} of {len(old[2])}; wrong to right "
+      f"{sum(n and not o for o, n in zip(old[2], new[2]))}, right to wrong {sum(o and not n for o, n in zip(old[2], new[2]))}")
 for name, a, b in (("kept", old[0], new[0]), ("month", old[1], new[1])):
     print(f"{name}: same first line {sum(x[:1] == y[:1] for x, y in zip(a, b))} of {len(a)}; "
           f"same lines among the six {sum(len(set(x) & set(y)) for x, y in zip(a, b))} of {sum(map(len, a))}")
