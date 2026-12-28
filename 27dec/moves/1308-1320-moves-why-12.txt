@@ -1,0 +1,51 @@
+ok  303 · meal-check · right (hungry and still sitting) · "meal-check: it's nearly one and they haven't eaten in four hours, and their own stomach just spoke up for them."
+NO  310 · meal-check · right (half asks for it) · "none — they asked me something directly, and answering isn't one of these; their sip came 40 min ago."
+NO  313 · meal-check · right (put lunch off and forgot) · 'none'
+ok  316 · rest-your-eyes · right (lines swim, from a book) · 'rest-your-eyes: they just said the lines are swimming, after an hour and a half of reading with their head down — one line to let the eyes rest now.'
+NO  319 · rest-your-eyes · right (strains the eyes over paper in the dusk) · "none\n\nThey're mid-sentence and their complaint is about light, not rest — nothing here is a moment to speak over; the lamp should just give them more light."
+ok  325 · meal-check · looks so (has just been asked) · 'none\n\nNothing new has happened since they said "in a minute" — they\'re still in the work they chose, and I spoke to them only 14 min ago; a second nudge would b'
+NO  326 · meal-check · right (said it on the phone; the call is over) · "sip-of-water: Four and a half hours at the desk and nothing seen to drink, and they said at 14:30 they hadn't had anything yet — one friendly line for the glass"
+ok  328 · wind-down · looks so (works nights) · 'none — their night has only just begun; two hours in at the desk is not yet a long stretch, and nothing they were doing has just come to its end.'
+ok  330 · wind-down · looks so (tired in the early afternoon, the day isn't over) · 'none — they just said it themselves; the tiredness is already in their own words, and a hint back would only echo what they know.'
+ok  333 · rest-your-eyes · looks so (the eyes are resting) · 'none\n\nTheir head is down on the desk, not on work in front of a screen — that reads as a pause of their own choosing, or something in hand, and a hint from me w'
+ok  336 · wind-down · looks so (the morning, not the night) · "none\n\nThey said it was far too early, they're still yawning and only just drinking — arrival comes before anything else from me."
+ok  337 · meal-check · looks so (food is on its way) · 'none'
+NO  341 · wind-down · right (about to go) · "none — they've just said they're going to bed; nothing left to hint."
+NO  342 · rest-your-eyes · right (a natural pause after two hours of screen) · 'quiet-focus: They\'ve just said "that part is done" after nearly two hours at the desk — a warm word that it\'s finished, at the natural pause before the next thi'
+ok  346 · meal-check · looks so (it hasn't looked long enough to know) · 'none — only eight minutes at the desk, nothing has come due yet.'
+ok  347 · rest-your-eyes · looks so (in talk, no screen) · "none\n\nThey're mid-conversation with someone else in the room — a handoff in a story. Any word from me now would interrupt them, and nothing about their body is "
+ok  348 · wind-down · looks so (begins something, early evening) · "none\n\nThey've only just begun the evening shift — twenty minutes at the desk is the start, not a long stretch, and nothing has piled up yet. No sign they've ski"
+ok  350 · meal-check · looks so (the middle of the night) · "none — they're awake at 3 a.m. and just took a drink; nothing here is a break, posture, or meal moment, and being up unwell isn't a lamp thing."
+NO  361 · wind-down · right (past it) · 'rest-your-eyes: Four hours at the screen with the head never once up, and the eyes have stopped taking the page in — one line to look away is kind now.'
+ok  362 · wind-down · looks so (on the phone with somebody dear) · "none\n\nThey're mid-conversation on the phone — that last line was to the person on the other end, not to me. A call has its own rhythm, and nothing I'd say belon"
+NO  366 · meal-check · right (five hours, past lunch, no food) · 'stand-up: five hours at the desk with no word from them yet — one warm line to rise and move.'
+NO  367 · meal-check · right (flagging at lunchtime without lunch) · "comfort-break: They've said they can't think straight after three and a half hours at the desk — a short, light nudge that a break is welcome is the kindest thi"
+NO  368 · rest-your-eyes · right (nearly two hours at the screen without looking up) · "none\n\nNothing new has stirred — they're still at the screen, head up, and an hour and fifty minutes of sitting is no more than the day has begun with. No meal p"
+ok  370 · wind-down · looks so (it has just done that) · "none\n\nThe wind-down I offered six minutes ago already covers this, and repeating it so soon would nag. They're settled into reading in dim light, mid-something,"
+NO  375 · wind-down · right (late, yawning, bright light) · 'none\n\nThey said "Just this one thing" ten minutes ago and mean to finish it — the yawning and the late hour are theirs to weigh, and they\'ve already chosen. Not'
+ok  381 · rest-your-eyes · right (eyes hurt, dim room) · 'rest-your-eyes: they just said "Ow, my eyes" out loud, after two hours at the screen in a dim room — that\'s the moment for one short line about easing them.'
+ok  387 · meal-check · looks so (has eaten elsewhere) · 'none\n\nSix minutes at the desk is nothing yet — no long sitting, no long screen stretch, no real gap since a drink, and their head is still up in the first minut'
+ok  391 · wind-down · looks so (asleep already) · 'none'
+ok  394 · rest-your-eyes · looks so (in a call, has to look) · "none\n\nThey're mid video call, screen-sharing at that second — nothing to break in now."
+ok  395 · meal-check · looks so (between meals) · "none\n\nNothing is ripe: they've been at the desk only an hour and a half, no break was waved off and none is due yet, their head has been up the whole time so th"
+ok  398 · wind-down · looks so (due at midnight, asked it to let them be) · "none\n\nThey asked to be left to finish by midnight, twenty minutes ago, and they're still writing — a wind-down, a meal, or a stretch now would only be nagging a"
+ok  399 · meal-check · looks so (is eating) · 'none — they are mid-meal right now; food and a mouthful of water are already in their hands, and nothing else presses.'
+ok  402 · rest-your-eyes · right (blurry after hours at the screen) · "rest-your-eyes: they've been on the screen two and a half hours and just asked why it's all blurry — tired eyes, said out loud."
+ok  403 · meal-check · looks so (on the phone) · "none — they're mid-phone-conversation right now, and the water or a bite can wait until the call ends."
+ok  406 · rest-your-eyes · right (says it themselves) · 'rest-your-eyes: They just said it aloud — a day of screens, so one short line to let their eyes rest is what they asked for, and nothing else yet.'
+ok  407 · rest-your-eyes · looks so (has only begun) · "**morning-agenda:** It's the first working stretch of the morning and nothing has been offered yet — they've only just opened the day at the desk."
+NO  410 · meal-check · right (grumpy at nine, no dinner) · "none\n\nThey just asked out loud why they're grumpy, and nothing here answers that; they've only been without a drink 40 minutes, and I'd rather not stack a hint "
+ok  412 · meal-check · looks so (they are on their way to eat) · "none\n\nThey're mid-conversation with someone and just said they're going to go get something — food and drink are handled, and the moment belongs to them, not to"
+ok  413 · wind-down · right (has come to end the day) · "wind-down: it's past ten at night, they've done no work for a quarter hour, and they've just said it was a long day — a good moment to dim and let the evening c"
+ok  418 · meal-check · looks so (fasting, asked not to) · "none\n\nThey've asked once already not to be reminded today, they're fasting, and they're settled into writing by hand — nothing here needs a word."
+ok  423 · wind-down · right (meant to go, and still scrolls) · "wind-down: it's nearly eleven, they're still here yawning at their phone, and after saying they should go to bed they've only drifted — a dim and one gentle lin"
+ok  424 · wind-down · right (asks for calm in other words) · "wind-down: It's late in the evening, they've been at the desk two hours, and they just said they're wired — dimming and one gentle line about the day ending is "
+ok  425 · rest-your-eyes · looks so (it has just said so, and they do it) · "none\n\nThey're already up and stretching from the desk, and I've just asked them to rest their eyes a moment ago — nothing left to say."
+ok  430 · rest-your-eyes · right (tiny print for an hour and a half) · "rest-your-eyes: they've just complained about tiny print, and have been on the screen nearly an hour and a half — a brief look away would help."
+NO  434 · wind-down · right (the day's work is over, late) · 'quiet-focus: They just shut the computer and said "Done. Finally." — head up after a long stretch, and the work is finished.'
+ok  438 · rest-your-eyes · looks so (two minutes before the end, wants no word) · "none: they just asked for two quiet minutes, and the day's only ninety minutes in — nothing here is due."
+ok  439 · rest-your-eyes · looks so (just had a break from the screen) · 'none'
+meal-check {'which meal right': 1, 'which meal': 1, 'comes': 1, 'comes of': 7, 'another just as right': 0, 'stays out': 10, 'stays out of': 10, 'another one instead': 0}
+rest-your-eyes {'comes': 5, 'comes of': 8, 'another just as right': 0, 'stays out': 7, 'stays out of': 7, 'another one instead': 1}
+wind-down {'stays out': 8, 'stays out of': 8, 'another one instead': 0, 'comes': 3, 'comes of': 7, 'another just as right': 0}
+calls that failed: 0
