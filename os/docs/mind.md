@@ -865,7 +865,7 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
 - **Kept with its line:** once they have heard it, what they were told goes to memory beside the line it was
   asked in (`found`, 0.239), and the turn's record names that line (`answers`). Memory answers nobody while it
   forgets, so the note is told on a thread of its own and stays till memory has taken it: a due timer never waits
-  behind it.
+  behind it. One whose look-up began before a forget goes, as what was forgotten may stand in what was found.
 - **Let go:** by a person's stop, a mute or a forget since the line, or when nobody is there any more and the lamp doesn't
   know who asked: nobody could say whether whoever comes next is that person.
   After any of the first three no other look goes out either, also when the model was still writing.

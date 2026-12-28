@@ -141,25 +141,32 @@ enum Next {
 /// Every look-up not told yet.
 pub(crate) type LookedUp = Arc<std::sync::Mutex<Vec<Looked>>>;
 
+/// One of [`Notes`]: the id of its ask, what is asked, and when the look-up began.
+type Note = (String, Value, u64);
+
 /// What memory is to put in the line it was asked in, each by the id of its ask, till memory has taken it. It
 /// answers nobody while it forgets, and who asks then waits: so it is told on a thread of its own, never by
 /// whoever has a due timer to take ([`crate::owed::serve`]).
 #[derive(Default)]
 pub(crate) struct Notes {
-    waiting: std::sync::Mutex<Vec<(String, Value)>>,
+    waiting: std::sync::Mutex<Vec<Note>>,
     telling: AtomicBool,
 }
 
 impl Notes {
-    fn keep(&self, note: Value) {
+    fn keep(&self, note: Value, began_us: u64) {
         if let Ok(mut waiting) = self.waiting.lock() {
-            waiting.push((crate::new_id("found"), note));
+            waiting.push((crate::new_id("found"), note, began_us));
         }
     }
 
     /// Tells memory what waits, one after another. What it didn't answer stays for the next time, under the same
     /// id: one it had taken all the same is answered then as it was, and written once.
-    fn tell(self: &Arc<Self>, actors: &Arc<dyn crate::acts::Actors>) {
+    fn tell(
+        self: &Arc<Self>,
+        actors: &Arc<dyn crate::acts::Actors>,
+        senses: &Arc<dyn crate::Senses>,
+    ) {
         if self
             .waiting
             .lock()
@@ -168,11 +175,11 @@ impl Notes {
         {
             return;
         }
-        let (notes, actors) = (Arc::clone(self), Arc::clone(actors));
+        let (notes, actors, senses) = (Arc::clone(self), Arc::clone(actors), Arc::clone(senses));
         let told = std::thread::Builder::new()
             .name("mind-notes".into())
             .spawn(move || {
-                notes.each(&*actors);
+                notes.each(&*actors, &*senses);
                 notes.telling.store(false, Ordering::SeqCst);
             });
         if let Err(error) = told {
@@ -181,10 +188,16 @@ impl Notes {
         }
     }
 
-    fn each(&self, actors: &dyn crate::acts::Actors) {
+    fn each(&self, actors: &dyn crate::acts::Actors, senses: &dyn crate::Senses) {
         loop {
+            // What was forgotten may stand in what was found and not in the line, so memory can't tell: a note
+            // from before a forget goes, as a look-up from before it does (Mood 2, #13080).
+            let forgot_us = senses.forgot_us();
+            if let Ok(mut waiting) = self.waiting.lock() {
+                waiting.retain(|(_, _, began_us)| forgot_us <= *began_us);
+            }
             let first = self.waiting.lock().ok();
-            let Some((id, note)) = first.and_then(|waiting| waiting.first().cloned()) else {
+            let Some((id, note, _)) = first.and_then(|waiting| waiting.first().cloned()) else {
                 return;
             };
             match actors.journal(&id, &note) {
@@ -193,7 +206,7 @@ impl Notes {
                 Ok(_) => {}
             }
             if let Ok(mut waiting) = self.waiting.lock() {
-                waiting.retain(|(of, _)| *of != id);
+                waiting.retain(|(of, _, _)| *of != id);
             }
         }
     }
@@ -794,7 +807,7 @@ impl Mind {
     /// Asks for a turn to tell what was found, and lets go of what is over. Blocking, and called as
     /// something is found and a few times a second ([`crate::owed::serve`]).
     pub(crate) fn tell_found(&self) {
-        self.notes.tell(&self.actors);
+        self.notes.tell(&self.actors, &self.senses);
         if self.looked.lock().is_ok_and(|looked| looked.is_empty()) {
             return;
         }
@@ -821,7 +834,7 @@ impl Mind {
                     && one.ended(&end)
                 {
                     if let Some(line) = one.asked.written.get() {
-                        told.push((*line, one.told_them(&end)));
+                        told.push(((*line, one.told_them(&end)), one.asked.began_us));
                     }
                     return false;
                 }
@@ -835,11 +848,14 @@ impl Mind {
             true
         });
         self.tell_looking(looked);
-        for ((id, at), text) in told.into_iter().filter(|(_, text)| !text.is_empty()) {
-            self.notes
-                .keep(json!({"op": "found", "id": id, "at_unix_ms": at, "text": text}));
+        for (((id, at), text), began_us) in told {
+            if text.is_empty() {
+                continue;
+            }
+            let note = json!({"op": "found", "id": id, "at_unix_ms": at, "text": text});
+            self.notes.keep(note, began_us);
         }
-        self.notes.tell(&self.actors);
+        self.notes.tell(&self.actors, &self.senses);
     }
 
     /// The line the talk `id` tells what was looked up for.
@@ -1458,6 +1474,16 @@ mod tests {
     /// looked up is told again till memory has it, once.
     #[tokio::test]
     async fn a_memory_that_forgets_holds_up_no_timer_and_loses_no_note() {
+        a_note_waits(false).await;
+    }
+
+    /// What was forgotten meanwhile may stand in what was found, and not in the line: memory couldn't tell.
+    #[tokio::test]
+    async fn a_note_from_before_a_forget_is_never_told() {
+        a_note_waits(true).await;
+    }
+
+    async fn a_note_waits(forgets: bool) {
         let (room, web, mind, _) = lamp(vec![
             looks(),
             Turn::says(&["Let me look."]),
@@ -1489,10 +1515,19 @@ mod tests {
                 }
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
+            if forgets && why == "no_answer" {
+                room.forgot_us.store(clock::now_us(), Ordering::SeqCst);
+                mind.tell_found();
+                break;
+            }
             mind.tell_found();
         }
         noted(&mind).await;
         let journalled = room.journalled.lock().unwrap().clone();
+        if forgets {
+            assert_eq!(journalled.len(), before, "{journalled:?}");
+            return;
+        }
         assert_eq!(journalled.len(), before + 1, "{journalled:?}");
         assert_eq!(journalled[before]["op"], "found");
         assert_eq!(journalled[before]["text"], "It rains until six.");
