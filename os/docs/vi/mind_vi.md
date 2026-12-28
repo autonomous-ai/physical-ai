@@ -539,7 +539,7 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
   chính nó cùng việc chưa có lần tra nào khác bắt đầu, và có thể tra. Nó giữ 48 trên 48 lời hứa như vậy, và để yên 165 trên 165 câu
   trả lời không hứa gì, 42 câu trong đó được viết ra để làm khó. Không ai phải chờ: mỗi bước có 3 giây (`PROMISED_WITHIN`). Lời
   đã nói vẫn được nghe hết và vào trí nhớ như trước, một lần. Kể lại vì chưa ai nghe thì một lời hứa vẫn là một lần tra (`kept_word`). Nếu nó
-  hứa cả ở kết quả tiếp theo, nó được cho biết đã tra bao nhiêu lần. Không có sau một lượt chăm sóc, vì lời ở đó không đi tới câu hỏi nào khác, và
+  hứa cả ở kết quả tiếp theo, nó được cho biết đã tra bao nhiêu lần, và phần lớn dừng ở đó (nó tra 8 trên 48 lần), như ghi chú của lượt ấy bảo. Không có sau một lượt chăm sóc, vì lời ở đó không đi tới câu hỏi nào khác, và
   không có sau khi bảo dừng, tắt tiếng hay quên.
 - **Về nơi này** (0.302): hàm có `here`; khu vực là nơi có người đã đặt trong ứng dụng (`setup/place`).
   Mô hình đặt nó cho câu hỏi về nơi đèn đang đứng, và chỉ được cho biết là đã có khu vực, không biết là khu vực nào.

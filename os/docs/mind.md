@@ -841,7 +841,7 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   other look has begun, and may look. It kept 48 of 48 such promises, and let 165 of 165 answers be that made none, 42 of them
   made up to be hard. Nobody waits for it: each of the two has 3 seconds (`PROMISED_WITHIN`). What was said is heard to its end and
   goes to memory as before, once. Told again, as nobody had heard it, one promise is still one look (`kept_word`). Said of the
-  next find too, it is told how often it has looked. Not after a care turn, whose words go to no other question, and not after a stop, a mute or a forget.
+  next find too, it is told how often it has looked, and mostly leaves it there (it looked in 8 of 48), as that turn's note tells it to. Not after a care turn, whose words go to no other question, and not after a stop, a mute or a forget.
 - **About here** (0.302): while a person has set an area in the app (`setup/place`), the function has
   `here`. The model sets it for a question about where the lamp stands, and is told only that an area is
   set, not which. `pai-mind` puts its name and the country before the words it searches, and the turn that tells what

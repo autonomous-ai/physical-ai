@@ -695,7 +695,8 @@ impl Mind {
                 && queries(&called).next().is_some()
                 && !kept_word.swap(true, Ordering::SeqCst)
             {
-                if let Some(look) = asked.before.last_mut() {
+                // Its own turn takes all of them to memory, not the last alone.
+                for look in &mut asked.before {
                     look.by_itself = true;
                 }
                 mind.looks_on(asked, &called, &said);
@@ -2463,6 +2464,58 @@ mod tests {
         };
         until(|| kept().len() == 2).await;
         assert_eq!(kept(), [PROMISE, "Dry by nine."]);
+    }
+
+    /// The first find called another look as it was told, the second only promised one: its turn takes both to memory, and the third
+    /// brings itself alone (Mirror PM on #13080, 29 Dec).
+    #[tokio::test]
+    async fn what_was_told_before_a_promise_goes_to_memory_once_too() {
+        const CALLS: &str = "Not on this page. One more look.";
+        const PROMISE: &str = "Two pages, two answers. Let me try again.";
+        let look = |words: &'static [&'static str], query: &str| {
+            Turn::says(words).calling(search::NAME, json!({ "query": query }))
+        };
+        let (room, web, mind, _) = lamp(vec![
+            looks(),
+            Turn::says(&["Let me look."]),
+            look(&[CALLS], "Hue forecast"),
+            Turn::says(&[PROMISE]),
+            look(&[], "Hue radar").undone(),
+            Turn::says(&["Dry by nine."]),
+        ]);
+        asked(&mind).await;
+        mind.thinks_first_with(Scripted::new(vec![Turn::says(&["yes"]).undone()]));
+        let mut told = Vec::new();
+        for (nth, words) in [CALLS, PROMISE, "Dry by nine."].into_iter().enumerate() {
+            until(|| room.queries.lock().unwrap().len() == nth + 1).await;
+            voice_is_free(&mind).await;
+            web.send(Ok(rain())).unwrap();
+            let new = |one: &&ActRequest| !told.contains(&one.id);
+            until(|| room.asked.lock().unwrap().iter().any(|one| new(&one))).await;
+            let turn = room.asked.lock().unwrap().iter().find(new).cloned();
+            let turn = turn.unwrap();
+            if let Some(one) = mind.looked.lock().unwrap().first() {
+                let _ = one.asked.written.set((3, 9));
+            }
+            assert!(worded(&mind, &turn).await.said, "{words}");
+            assert_eq!(room.said.lock().unwrap().last().unwrap(), words);
+            if words == PROMISE {
+                until(|| room.queries.lock().unwrap().len() == 3).await;
+            }
+            ends(&room, "did", None, None);
+            mind.tell_found();
+            told.push(turn.id);
+        }
+        let kept = || {
+            let journalled = room.journalled.lock().unwrap();
+            let found = journalled.iter().filter(|one| one["op"] == "found");
+            Vec::from_iter(found.map(|one| one["text"].as_str().unwrap().to_owned()))
+        };
+        until(|| kept().len() == 2).await;
+        assert_eq!(
+            kept(),
+            [format!("{CALLS} {PROMISE}").as_str(), "Dry by nine."]
+        );
     }
 
     /// A person's stop since the line ends the second look as it does the first.
