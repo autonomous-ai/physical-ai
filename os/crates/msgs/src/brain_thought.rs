@@ -1072,7 +1072,8 @@ impl ActRequest {
     /// all. Without it the talk waits as long as others go before it.
     pub const BEGINS_BY: &str = "start_before_us";
     /// A talk's arg: it sounds on a lamp put to sleep too ([`crate::GateMaySay`], contract 0.367). The
-    /// mind says it of what a person set to sound at its time, an alarm, a timer or a reminder;
+    /// mind says it of what a person set to sound at its time, an alarm, a timer or a reminder, and once of its answer to
+    /// what they asked in the same breath as the sleep ("stop listening, and set a timer");
     /// `pai-skills` of a warning, that the air reads like smoke. No model and no skill says it itself.
     pub const RINGS: &str = "rings";
     /// A talk's arg, and on an ask of the voice: a warning, as somebody may be hurt. It is said at once, into any talk and

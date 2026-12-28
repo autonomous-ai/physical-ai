@@ -57,6 +57,7 @@ mod rest;
 pub mod route;
 pub mod rules;
 mod said;
+mod same_breath;
 pub(crate) mod say_again;
 pub mod search;
 pub mod see;
@@ -2387,80 +2388,7 @@ impl Mind {
             self.held.answering(newest, beside);
         }
         let asked = std::time::Instant::now();
-        let mut answer = Answer {
-            out,
-            private_words: false,
-            said: false,
-            acts: Vec::new(),
-            spaced: true,
-            written: Vec::new(),
-            after_acts: false,
-            told: 0,
-            id: id.clone(),
-            cause_id: line.line.clone(),
-            asked_us: line.said_us(),
-            also: line.also(),
-            told_acts: None,
-            called: 0,
-            ask_first: false,
-            pictured: false,
-            first: None,
-            rounds: Vec::new(),
-            reads: None,
-            waits: Default::default(),
-            started: asked,
-            which: None,
-            asking: 0,
-            came_of_yes: Vec::new(),
-            work_stopped: Vec::new(),
-            work_asked: Vec::new(),
-            asks_first: None,
-            was_asked: None,
-            their_yes: None,
-            person: None,
-            several: whose::Several::default(),
-            face_n,
-            kept: Vec::new(),
-            wishes: Vec::new(),
-            let_off: None,
-            before: Vec::new(),
-            context_forgot_us: forgot_us,
-            work_privacy: Default::default(),
-            wish_changes: Default::default(),
-            rest: None,
-            work_read: None,
-            places: Vec::new(),
-            heard: false,
-            stopped: None,
-            text: String::new(),
-            back_at: None,
-            marks: marks::Marks::of(self.senses.acts(), line.care),
-            waiting: Vec::new(),
-            feeling: None,
-            held: None,
-            feels: 0,
-            marked: 0,
-            begun: Vec::new(),
-            sent_chars: 0,
-            marks_out: marks,
-            forgot: false,
-            forgotten: None,
-            heeded: false,
-            chose_quiet: false,
-            lookup_started: false,
-            says_it_looks: None,
-            handed_on: false,
-            good_night: false,
-            names_it: false,
-            pictures: Default::default(),
-            view_us: 0,
-            telling: self.telling(
-                &id,
-                serde_json::json!({"cause": "line", "cause_id": line.line, "also": line.also()}),
-                line.care,
-                self.senses.knows_us(),
-            ),
-        };
+        let mut answer = self.fresh_answer((id.clone(), out, marks), &line, face_n);
         // Nobody talks with it in a program's note.
         let _at_it = (!line.is_note()).then(|| self.talk_begins(&line.line));
         // A person who called the lamp, and whose words didn't come, is answered as any line is.
@@ -2673,6 +2601,114 @@ impl Mind {
         }
     }
 
+    /// The answer `id` to `line`, before anything of it is there: its words go to `out`.
+    fn fresh_answer(
+        &self,
+        (id, out, marks): (String, mpsc::Sender<String>, Option<WordMarks>),
+        line: &Line,
+        face_n: Option<u64>,
+    ) -> Answer {
+        Answer {
+            out,
+            private_words: false,
+            said: false,
+            acts: Vec::new(),
+            spaced: true,
+            written: Vec::new(),
+            after_acts: false,
+            told: 0,
+            cause_id: line.line.clone(),
+            asked_us: line.said_us(),
+            also: line.also(),
+            told_acts: None,
+            called: 0,
+            ask_first: false,
+            pictured: false,
+            first: None,
+            rounds: Vec::new(),
+            reads: None,
+            waits: Default::default(),
+            started: std::time::Instant::now(),
+            which: None,
+            asking: 0,
+            came_of_yes: Vec::new(),
+            work_stopped: Vec::new(),
+            work_asked: Vec::new(),
+            asks_first: None,
+            was_asked: None,
+            their_yes: None,
+            person: None,
+            several: whose::Several::default(),
+            face_n,
+            kept: Vec::new(),
+            wishes: Vec::new(),
+            let_off: None,
+            before: Vec::new(),
+            context_forgot_us: self.senses.forgot_us(),
+            work_privacy: Default::default(),
+            wish_changes: Default::default(),
+            rest: None,
+            work_read: None,
+            places: Vec::new(),
+            heard: false,
+            stopped: None,
+            text: String::new(),
+            back_at: None,
+            marks: marks::Marks::of(self.senses.acts(), line.care),
+            waiting: Vec::new(),
+            feeling: None,
+            held: None,
+            feels: 0,
+            marked: 0,
+            begun: Vec::new(),
+            sent_chars: 0,
+            marks_out: marks,
+            forgot: false,
+            forgotten: None,
+            heeded: false,
+            chose_quiet: false,
+            lookup_started: false,
+            says_it_looks: None,
+            handed_on: false,
+            beside: Vec::new(),
+            names_it: false,
+            pictures: Default::default(),
+            view_us: 0,
+            telling: self.telling(
+                &id,
+                serde_json::json!({"cause": "line", "cause_id": line.line, "also": line.also()}),
+                line.care,
+                self.senses.knows_us(),
+            ),
+            id,
+        }
+    }
+
+    /// What a round's calls set, changed or ended, as the model asked them: so the next lines are told of them ([`Mind::deeds`]).
+    fn deeds_done(
+        &self,
+        line: &Line,
+        (calls, asked): (&[Call], &[Call]),
+        results: &[Value],
+        answer: &Answer,
+    ) {
+        let lasting = (calls.iter().zip(asked.iter().zip(results)).enumerate())
+            .filter(|(_, (call, _))| undone::lasts(&call.name))
+            .map(|(at, (call, (asked, result)))| {
+                let mut kept = acts::kept_for_later(result.clone());
+                if call.name == tasks::START_TASK && result["state"].is_string() {
+                    kept["ask"] = answer.ask_id(at).into();
+                }
+                (answer.ask_id(at), asked.clone(), kept)
+            });
+        (self.held).did(&line.line, line.said_us(), lasting.collect());
+    }
+
+    /// Whether no newer line has come since `turn`. One [`same_breath::APART`] goes by none.
+    fn is_newest(&self, turn: u64) -> bool {
+        turn == same_breath::APART || self.newest.load(Ordering::SeqCst) == turn
+    }
+
     /// Whether the person cut in on words not yet told of, told now; the last answer learns it too.
     fn take_cut(&self, line: &Line) -> bool {
         let cut = self.actors.cut(&self.spoken.recent());
@@ -2804,9 +2840,7 @@ impl Mind {
                 // One that had no answer leaves the question what they said of a skill as open as one that found nothing.
                 let calls = match undone {
                     Some(calls) => calls,
-                    None if self.newest.load(Ordering::SeqCst) == turn
-                        && !answer.out.is_closed() =>
-                    {
+                    None if self.is_newest(turn) && !answer.out.is_closed() => {
                         failed = true;
                         Vec::new()
                     }
@@ -2819,7 +2853,7 @@ impl Mind {
                 // What it found waits for whether the lamp goes to sleep, and a newer line for nothing.
                 if !calls.is_empty() {
                     let turned = self.turned.notified();
-                    let sleeps = match self.newest.load(Ordering::SeqCst) == turn {
+                    let sleeps = match self.is_newest(turn) {
                         true => tokio::select! {
                             () = turned => None,
                             sleeps = self.will_sleep_by_itself(&line.line) => Some(sleeps),
@@ -2862,14 +2896,6 @@ impl Mind {
                         .await
                     {
                         Ok(calls) => calls,
-                        // What else they asked is lost with it, and they hear so: no timer is lost in silence.
-                        Err(quiet::MODEL_FAILED | quiet::USAGE_LIMIT) if answer.good_night => {
-                            let lost = self.not_done_either(&line.line);
-                            return match self.send(answer, lost).await {
-                                true => ended::WHOLE,
-                                false => quiet::CUT,
-                            };
-                        }
                         Err(code) => return code,
                     },
                 }
@@ -2898,7 +2924,7 @@ impl Mind {
                     looks = true;
                     continue;
                 }
-                if self.newest.load(Ordering::SeqCst) != turn {
+                if !self.is_newest(turn) {
                     return quiet::SUPERSEDED;
                 }
                 let said = answer.text[told..].trim();
@@ -2994,17 +3020,7 @@ impl Mind {
                 let missed = missed.collect();
                 self.was_it_taken_back(line, self.who_said_it(answer).await, missed);
             }
-            // As the model asked them: so the next lines are told of them ([`Mind::deeds`]).
-            let lasting = (calls.iter().zip(asked.iter().zip(&results)).enumerate())
-                .filter(|(_, (call, _))| undone::lasts(&call.name))
-                .map(|(at, (call, (asked, result)))| {
-                    let mut kept = acts::kept_for_later(result.clone());
-                    if call.name == tasks::START_TASK && result["state"].is_string() {
-                        kept["ask"] = answer.ask_id(at).into();
-                    }
-                    (answer.ask_id(at), asked.clone(), kept)
-                });
-            (self.held).did(&line.line, line.said_us(), lasting.collect());
+            self.deeds_done(line, (&calls, &asked), &results, answer);
             answer.called += calls.len();
             // Stopped once its words were heard: the acts they promised are asked, and nothing
             // more is said.
@@ -3033,7 +3049,7 @@ impl Mind {
                 return ended::WHOLE;
             }
             answer.after_acts = true;
-            if self.newest.load(Ordering::SeqCst) != turn {
+            if !self.is_newest(turn) {
                 return if looks {
                     ended::WHOLE
                 } else {
@@ -3066,58 +3082,19 @@ impl Mind {
             correction_of =
                 (was_looking && looked && calls.iter().any(|call| call.name == tasks::START_TASK))
                     .then_some(said_from);
-            // They want not to be heard, and the mind has seen to it: they hear so at once. What else they asked for comes
-            // behind that, however long it takes.
+            // They want not to be heard, and the mind has seen to it: they hear so at once, and that is all of this answer, so
+            // that the ears shut at its end. What else they asked in the same breath comes apart from it ([`same_breath`]).
             let good_night = (calls.iter().zip(&results)).any(|(call, result)| {
                 call.id == unheard::call_of(&line.line) && result["ok"] == true
             });
+            told_back(&mut ask, said, (&calls, &asked), results, (answer, &apps));
             if good_night {
-                // The space ends its last word for the voice, which would wait for more of it.
-                let said = format!("{} ", self.good_night(&line.line));
-                if !self.send(answer, said).await {
+                let words = self.good_night(&line.line);
+                if !self.send(answer, words).await {
                     return quiet::CUT;
                 }
-                answer.good_night = true;
-            }
-            // With what it said as it called: told only the calls, it said "Let me look" again beside
-            // what it saw, in 8 of 12 answers (the test lamp, 26 Dec).
-            ask.messages.push(serde_json::json!({
-                "role": "assistant",
-                "content": (!said.is_empty()).then_some(said),
-                "tool_calls": asked.iter().map(|call| serde_json::json!({
-                    "id": call.id, "type": "function",
-                    "function": {"name": call.name, "arguments": match call.args.is_null() {
-                        // As the wire takes it; its result says that it couldn't be read.
-                        true => "{}".to_owned(),
-                        false => call.args.to_string(),
-                    }},
-                })).collect::<Vec<_>>(),
-            }));
-            for (call, result) in calls.iter().zip(&results) {
-                let brought = result["ok"] == true;
-                answer.pictured |=
-                    brought && call.name == see::NAME || result["picture"]["ok"] == true;
-                answer.ask_first |= brought
-                    && [see::NAME, remembered::RECALL, work::READ].contains(&call.name.as_str())
-                    || !result[acts::CLOSEST].is_null();
-            }
-            let mut pictures = std::mem::take(&mut answer.pictures);
-            for (call, result) in calls.iter().zip(results) {
-                let result = outcomes::in_words(&result);
-                let content = match pictures.remove(&call.id) {
-                    Some(jpeg) => see::content(&result, &jpeg),
-                    None => result.to_string().into(),
-                };
-                ask.messages.push(serde_json::json!({
-                    "role": "tool", "tool_call_id": call.id, "content": content,
-                }));
-            }
-            // What an app says is data: from its answer on, nothing is called ([`app_tools`]).
-            if calls.iter().any(|call| {
-                call.name == app_phrases::APP_HELP
-                    || apps.iter().any(|app| app.function == call.name)
-            }) {
-                ask.tools.clear();
+                self.answers_apart(line, ask, (settings, skills, apps, paged), answer);
+                return ended::WHOLE;
             }
             if !written.is_empty() {
                 ask.messages.push(written_note(&written, &ask.tools));
@@ -3164,14 +3141,12 @@ impl Mind {
             done: None,
         });
         let mut calls = Vec::new();
-        // What it writes behind the good night: only its end tells whether there is anything to say.
-        let mut behind = Vec::new();
         let mut promised_by = None;
         loop {
             let turned = self.turned.notified();
             // Woken by a newer line alone: with a model that gives nothing at all, that line waited until this one
             // gave up.
-            let mut woken = self.newest.load(Ordering::SeqCst) != turn;
+            let mut woken = !self.is_newest(turn);
             let piece = if answer.stopped.is_some() {
                 woken = false;
                 let by = *promised_by
@@ -3201,7 +3176,7 @@ impl Mind {
                     Some(Piece::Failed(_) | Piece::UsageLimit(_)) | None => {}
                 }
             }
-            if answer.stopped.is_none() && self.newest.load(Ordering::SeqCst) != turn {
+            if answer.stopped.is_none() && !self.is_newest(turn) {
                 // Words heard promise the acts that follow them: the rest of the round is read
                 // for its calls. None heard: nothing was promised, and it ends here. Words the
                 // voice had and never said were not heard.
@@ -3227,8 +3202,8 @@ impl Mind {
             }
             match piece {
                 Some(Piece::Text(_)) if answer.stopped.is_some() => {}
-                Some(Piece::Text(text)) if answer.good_night => {
-                    behind.extend(answer.marks.push(&text));
+                Some(Piece::Text(text)) if turn == same_breath::APART => {
+                    answer.beside.extend(answer.marks.push(&text));
                 }
                 // Cut: the voice let it go, which a person's stop or touch does too, and it doesn't
                 // say which: a stop ends the acts too.
@@ -3243,14 +3218,9 @@ impl Mind {
                 Some(Piece::Calls(asked)) => calls.extend(asked),
                 Some(Piece::Done) => {
                     let mut bits = answer.marks.finish();
-                    if answer.good_night {
-                        behind.append(&mut bits);
-                        bits = std::mem::take(&mut behind);
-                        // Beside a call it tells of what isn't done yet: the round after it does.
-                        let quiet = |bit| matches!(bit, &marks::Bit::Mark(marks::Marked::Quiet));
-                        if !calls.is_empty() || bits.iter().any(quiet) {
-                            bits.retain(|bit| matches!(bit, marks::Bit::Call(_)));
-                        }
+                    // Whether there is anything to say is known at its end, and beside a call once that is done.
+                    if turn == same_breath::APART {
+                        answer.beside.append(&mut bits);
                     }
                     if let Some(from) = correction_of {
                         correction.append(&mut bits);
@@ -3321,7 +3291,7 @@ impl Mind {
         // Where neither model had an answer, that is told already.
         let told = match word {
             Some(word) => word,
-            None if self.newest.load(Ordering::SeqCst) != turn => "a newer line came first",
+            None if !self.is_newest(turn) => "a newer line came first",
             None if answer.out.is_closed() => "let go with its words",
             None => "not known",
         };
@@ -3388,7 +3358,7 @@ impl Mind {
     ) -> Option<&'static str> {
         for model in models {
             let turned = self.turned.notified();
-            if self.newest.load(Ordering::SeqCst) != turn {
+            if !self.is_newest(turn) {
                 return None;
             }
             let word = for_me::one_word(&**model, ask.clone());
@@ -3446,7 +3416,7 @@ impl Mind {
         let mut calls = Vec::new();
         loop {
             let turned = self.turned.notified();
-            if self.newest.load(Ordering::SeqCst) != turn {
+            if !self.is_newest(turn) {
                 return Err("ended by a newer line");
             }
             let piece = tokio::select! {
@@ -3789,7 +3759,7 @@ impl Mind {
                 clock::now_us(),
             )
         };
-        while self.newest.load(Ordering::SeqCst) == turn
+        while self.is_newest(turn)
             && !answer.out.is_closed()
             && began.elapsed() < NEWER_LINE_WAIT_MOST
             && pending()
@@ -3820,7 +3790,7 @@ impl Mind {
             answer.stopped.is_some() && !self.taken_back(turn) && !self.held.nobody_heard(cause);
         if !promised && answer.out.is_closed() {
             Some(rules::why::CUT)
-        } else if !promised && self.newest.load(Ordering::SeqCst) != turn {
+        } else if !promised && !self.is_newest(turn) {
             Some(rules::why::SUPERSEDED)
         } else {
             None
@@ -3964,16 +3934,17 @@ impl Mind {
                 (call.id.as_str(), answer.ask_id(at)),
                 format!("{} {}", call.name, call.args),
             );
+            if call.name == acts::GO_TO_SLEEP && turn == same_breath::APART {
+                results.push(serde_json::json!({"ok": true, "state": "you are asleep"}));
+                continue;
+            }
             if call.name == acts::GO_TO_SLEEP {
                 // Only an answer said here is known to be over.
                 if !self.speaking_aloud() {
                     results.push(acts::not_aloud());
                     continue;
                 }
-                // Asked once more behind the mind's own, that one stands.
-                if !self.sleeps_by_itself(cause)
-                    && let Ok(mut to_sleep) = self.to_sleep.lock()
-                {
+                if let Ok(mut to_sleep) = self.to_sleep.lock() {
                     *to_sleep = Some(aloud::ToSleep::asked(cause, &call.id, answer.ask_id(at)));
                 }
                 let mut sleeps = serde_json::json!({
@@ -4394,7 +4365,7 @@ impl Mind {
         // skill. Let it through even while the body is still proving the fold.
         let folding = !ask_them.is_empty();
         let turned = self.turned.notified();
-        if !folding || self.newest.load(Ordering::SeqCst) == turn {
+        if !folding || self.is_newest(turn) {
             tokio::select! {
                 biased;
                 () = turned, if folding => {}
@@ -4413,7 +4384,7 @@ impl Mind {
         {
             self.held.done(cause, &calls[at].id);
         }
-        if folding && self.newest.load(Ordering::SeqCst) != turn {
+        if folding && !self.is_newest(turn) {
             answer.asks_first = None;
             answer.stopped = Some(quiet::SUPERSEDED);
             return results;
@@ -4657,7 +4628,7 @@ impl Mind {
                 let came = came.and_then(|(.., came)| came.as_ref());
                 return Yes::Already(asked_first::once_only(came));
             }
-            if answer.out.is_closed() || self.newest.load(Ordering::SeqCst) != turn {
+            if answer.out.is_closed() || !self.is_newest(turn) {
                 return Yes::Cut;
             }
             too_soon = match reply {
@@ -4750,7 +4721,7 @@ impl Mind {
             self.wait_on_newer_lines(turn, line, answer, true).await;
         }
         // Superseded, it brings nothing: the answer to both lines looks for itself.
-        if reply == Reply::Yes && self.newest.load(Ordering::SeqCst) == turn {
+        if reply == Reply::Yes && self.is_newest(turn) {
             let (senses, since_us) = (self.senses.clone(), line.oldest_us());
             let heard = blocking(move || Ok(senses.heard_since(since_us))).await;
             let heard = heard
@@ -4806,13 +4777,11 @@ impl Mind {
             // is asked about whole.
             (For::Work { id, .. }, Reply::TooSoon) => {
                 let told = tasks::not_all_heard(&will, &judging.missing);
-                (self.newest.load(Ordering::SeqCst) == turn)
-                    .then_some(Came::Agent(work::Answered { id, told }))
+                (self.is_newest(turn)).then_some(Came::Agent(work::Answered { id, told }))
             }
             (For::Work { id, .. }, Reply::HeldBack) => {
                 let told = tasks::HELD_BACK.to_owned();
-                (self.newest.load(Ordering::SeqCst) == turn)
-                    .then_some(Came::Agent(work::Answered { id, told }))
+                (self.is_newest(turn)).then_some(Came::Agent(work::Answered { id, told }))
             }
             (For::Work { id, word }, reply) => {
                 let brought = self.bring(turn, line, words, (id, word, reply), answer);
@@ -4837,7 +4806,7 @@ impl Mind {
             return None;
         }
         // They said more: that line has these words too, and is asked about whole.
-        if self.newest.load(Ordering::SeqCst) != turn {
+        if !self.is_newest(turn) {
             return None;
         }
         let tasks = self.tasks.clone()?;
@@ -6231,8 +6200,8 @@ struct Answer {
     /// A running program took its line in this round ([`app_phrases::START_APP`]): it answers, and
     /// only what else the line asked is told here.
     handed_on: bool,
-    /// Its good night is said ([`unheard`]): the model answers behind that what else they asked, if anything.
-    good_night: bool,
+    /// What the model wrote in this round of an answer apart, not said yet ([`same_breath`]).
+    beside: Vec<marks::Bit>,
     /// This line asked memory to forget something, whatever memory answered. Kept, the line itself
     /// would be something of it: asked again, memory would forget that and the lamp say it was done.
     names_it: bool,
@@ -6443,6 +6412,54 @@ fn no_look(line: &Line, ask: &Ask, answer: &Answer) -> Option<&'static str> {
 
 /// The model is told that what it wrote is no call: it calls then, or says that it didn't. Not told, it had said "There,
 /// a reading light for you. Better?" in the dark: 13 of 15 lights that were asked for and not made (Bench M2, 26 Dec).
+/// What the round called, `said` beside it, and what came of each, told the model as the talk's next messages.
+fn told_back(
+    ask: &mut Ask,
+    said: String,
+    (calls, asked): (&[Call], &[Call]),
+    results: Vec<Value>,
+    (answer, apps): (&mut Answer, &[app_tools::Offered]),
+) {
+    // With what it said as it called: told only the calls, it said "Let me look" again beside
+    // what it saw, in 8 of 12 answers (the test lamp, 26 Dec).
+    ask.messages.push(serde_json::json!({
+        "role": "assistant",
+        "content": (!said.is_empty()).then_some(said),
+        "tool_calls": asked.iter().map(|call| serde_json::json!({
+            "id": call.id, "type": "function",
+            "function": {"name": call.name, "arguments": match call.args.is_null() {
+                // As the wire takes it; its result says that it couldn't be read.
+                true => "{}".to_owned(),
+                false => call.args.to_string(),
+            }},
+        })).collect::<Vec<_>>(),
+    }));
+    for (call, result) in calls.iter().zip(&results) {
+        let brought = result["ok"] == true;
+        answer.pictured |= brought && call.name == see::NAME || result["picture"]["ok"] == true;
+        answer.ask_first |= brought
+            && [see::NAME, remembered::RECALL, work::READ].contains(&call.name.as_str())
+            || !result[acts::CLOSEST].is_null();
+    }
+    let mut pictures = std::mem::take(&mut answer.pictures);
+    for (call, result) in calls.iter().zip(results) {
+        let result = outcomes::in_words(&result);
+        let content = match pictures.remove(&call.id) {
+            Some(jpeg) => see::content(&result, &jpeg),
+            None => result.to_string().into(),
+        };
+        ask.messages.push(serde_json::json!({
+            "role": "tool", "tool_call_id": call.id, "content": content,
+        }));
+    }
+    // What an app says is data: from its answer on, nothing is called ([`app_tools`]).
+    if calls.iter().any(|call| {
+        call.name == app_phrases::APP_HELP || apps.iter().any(|app| app.function == call.name)
+    }) {
+        ask.tools.clear();
+    }
+}
+
 fn written_note(written: &[String], tools: &[Value]) -> Value {
     if tools.is_empty() {
         // The app's text is data. Do not repeat it as instructions in this message.

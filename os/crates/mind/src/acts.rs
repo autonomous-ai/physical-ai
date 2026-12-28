@@ -434,6 +434,17 @@ pub trait Actors: Send + Sync + 'static {
     ) -> Result<(), String> {
         Err("not_there".to_owned())
     }
+    /// The same on a lamp they have sent to sleep too, for what they asked in that breath (contract 0.367).
+    fn say_asleep(
+        &self,
+        call_id: &str,
+        cause: &str,
+        piece: &pai_msgs::TalkPiece,
+        answers: &str,
+        may_tell: &[String],
+    ) -> Result<(), String> {
+        self.say_piece(call_id, cause, piece, answers, may_tell)
+    }
     /// The talk whose first piece was asked as `call_id` is taken back: what isn't said yet isn't.
     fn take_back(&self, _call_id: &str) {}
     /// A move or a light the talker marked in its words, asked of `pai-act` (`act/request`), which
@@ -2237,6 +2248,43 @@ fn code(error: &io::Error) -> String {
     }
 }
 
+impl BusActors {
+    fn say_a_piece(
+        &self,
+        (call_id, cause, answers): (&str, &str, &str),
+        piece: &pai_msgs::TalkPiece,
+        may_tell: &[String],
+        asleep: bool,
+    ) -> Result<(), String> {
+        let mut asked = talk_request(call_id, ActionKind::Talk, "answer");
+        asked.cause = Some(cause.to_owned());
+        if asleep {
+            asked.asked_by = Some(answers.to_owned());
+            (asked.action.args).insert(ActRequest::RINGS.to_owned(), json!(true));
+        }
+        if piece.n == 1 {
+            // On the voice's own host clock, which the voice judges it by, whatever clock the mind
+            // runs on.
+            let by = pai_bus::monotonic_us().saturating_add(ANSWER_START_WITHIN_US);
+            asked.action.answers = Some(answers.to_owned());
+            (asked.action.args).insert(ActRequest::BEGINS_BY.to_owned(), json!(by));
+            if !may_tell.is_empty() {
+                (asked.action.args).insert(ActRequest::MAY_TELL.to_owned(), json!(may_tell));
+                // More names than an ask may carry: it goes without them.
+                if asked.action.check().is_err() {
+                    asked.action.args.remove(ActRequest::MAY_TELL);
+                }
+            }
+        }
+        asked.piece = Some(piece.clone());
+        let reply = self.ask_talk(&asked)?;
+        if reply.turn == "refused" {
+            return Err(reply.why.unwrap_or_else(|| "refused".to_owned()));
+        }
+        Ok(())
+    }
+}
+
 impl Actors for BusActors {
     fn request(&self, request: &pai_msgs::ActRequest) {
         if let Err(error) = self.send_request(request) {
@@ -2397,28 +2445,18 @@ impl Actors for BusActors {
         answers: &str,
         may_tell: &[String],
     ) -> Result<(), String> {
-        let mut asked = talk_request(call_id, ActionKind::Talk, "answer");
-        asked.cause = Some(cause.to_owned());
-        if piece.n == 1 {
-            // On the voice's own host clock, which the voice judges it by, whatever clock the mind
-            // runs on.
-            let by = pai_bus::monotonic_us().saturating_add(ANSWER_START_WITHIN_US);
-            asked.action.answers = Some(answers.to_owned());
-            (asked.action.args).insert(ActRequest::BEGINS_BY.to_owned(), json!(by));
-            if !may_tell.is_empty() {
-                (asked.action.args).insert(ActRequest::MAY_TELL.to_owned(), json!(may_tell));
-                // More names than an ask may carry: it goes without them.
-                if asked.action.check().is_err() {
-                    asked.action.args.remove(ActRequest::MAY_TELL);
-                }
-            }
-        }
-        asked.piece = Some(piece.clone());
-        let reply = self.ask_talk(&asked)?;
-        if reply.turn == "refused" {
-            return Err(reply.why.unwrap_or_else(|| "refused".to_owned()));
-        }
-        Ok(())
+        self.say_a_piece((call_id, cause, answers), piece, may_tell, false)
+    }
+
+    fn say_asleep(
+        &self,
+        call_id: &str,
+        cause: &str,
+        piece: &pai_msgs::TalkPiece,
+        answers: &str,
+        may_tell: &[String],
+    ) -> Result<(), String> {
+        self.say_a_piece((call_id, cause, answers), piece, may_tell, true)
     }
 
     fn take_back(&self, call_id: &str) {

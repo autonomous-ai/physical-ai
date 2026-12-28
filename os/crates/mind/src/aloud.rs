@@ -1142,6 +1142,7 @@ impl Mind {
             to_them: care,
             lines,
             marks: marks.clone(),
+            asleep: false,
         };
         let (heard, ()) = tokio::join!(
             self.hear_as(turn, id.clone(), line, out, marks, Some(told)),
@@ -2056,10 +2057,41 @@ impl Mind {
             to_them: false,
             lines,
             marks: None,
+            asleep: false,
         };
+        self.say_whole(&talk, own, words).await
+    }
+
+    /// Says `words` as the answer `id` to `line`, once the sleep they asked for in it is seen to: on the sleeping lamp, or
+    /// on one that was woken since. Whether they were heard whole.
+    pub(crate) async fn say_asleep(&self, (id, line): (&str, &str), words: String) -> bool {
+        let to_come = || {
+            (self.to_sleep.lock())
+                .is_ok_and(|sleep| sleep.as_ref().is_some_and(|one| one.line == line))
+        };
+        while to_come() {
+            tokio::time::sleep(LOOK_EVERY).await;
+        }
+        let _turn = self.aloud_turn.lock().await;
+        let talk = Talk {
+            id,
+            answers: line,
+            called: true,
+            asked: true,
+            care: false,
+            to_them: false,
+            lines: &[line.to_owned()],
+            marks: None,
+            asleep: true,
+        };
+        self.say_whole(&talk, None, words).await
+    }
+
+    /// Says `words` as all there is of `talk`, and tells whether they were heard whole.
+    async fn say_whole(&self, talk: &Talk<'_>, own: Option<OwnLine>, words: String) -> bool {
         let piece = TalkPiece {
             unbroken: talk.care || self.place_told().follows,
-            talk: id.clone(),
+            talk: talk.id.to_owned(),
             n: 1,
             text: words,
             marks: Vec::new(),
@@ -2069,14 +2101,14 @@ impl Mind {
             withheld: None,
             own,
         };
-        if self.say_piece(&talk, piece).await.is_err() {
+        if self.say_piece(talk, piece).await.is_err() {
             return false;
         }
         let within = Duration::from_micros(crate::acts::ANSWER_START_WITHIN_US);
         let by = Mutex::new(Some(Instant::now() + within));
-        let first = crate::moment::say_id(&id, 1);
+        let first = crate::moment::say_id(talk.id, 1);
         matches!(
-            self.over(&first, Some(line), &by).await,
+            self.over(&first, Some(talk.answers), &by).await,
             Some((Went::Did, _))
         )
     }
@@ -2159,6 +2191,7 @@ impl Mind {
             to_them: false,
             lines: &[],
             marks: None,
+            asleep: false,
         };
         let piece = TalkPiece {
             unbroken: talk.care || self.place_told().follows,
@@ -2180,12 +2213,15 @@ impl Mind {
         let actors = self.actors.clone();
         let (cause, answers) = (talk.id.to_owned(), talk.answers.to_owned());
         let call_id = crate::moment::say_id(&piece.talk, piece.n);
-        let mut may_tell = self.told_in(&answers);
+        let (mut may_tell, asleep) = (self.told_in(&answers), talk.asleep);
         let senses = (piece.n == 1).then(|| self.senses.clone());
         let taken = tokio::task::spawn_blocking(move || {
             let world = senses.and_then(|senses| senses.world());
             may_tell.extend((world.iter()).flat_map(pai_msgs::WorldVisit::without_a_word));
-            actors.say_piece(&call_id, &cause, &piece, &answers, &may_tell)
+            match asleep {
+                true => actors.say_asleep(&call_id, &cause, &piece, &answers, &may_tell),
+                false => actors.say_piece(&call_id, &cause, &piece, &answers, &may_tell),
+            }
         })
         .await
         .unwrap_or_else(|_| Err("failed".to_owned()));
@@ -2301,6 +2337,8 @@ struct Talk<'a> {
     /// Every line it answers.
     lines: &'a [String],
     marks: Option<WordMarks>,
+    /// Said on a lamp they have sent to sleep too ([`crate::same_breath`]).
+    asleep: bool,
 }
 
 /// What is left to say of a talk: written and not given to the voice, or still being written.

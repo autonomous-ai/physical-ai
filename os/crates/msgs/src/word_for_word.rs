@@ -9,8 +9,9 @@ use std::borrow::Cow;
 const LANGUAGES: [&str; 8] = ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"];
 
 /// Each whole line, in the order of [`LANGUAGES`]: turning off (the body's fold), the air
-/// (`skills/smoky-air`), and the good night to who asks not to be heard (`pai-mind`).
-const LINES: [[&str; 8]; 12] = [
+/// (`skills/smoky-air`), and the good night to who asks not to be heard, with what is said behind it where the talk fails
+/// (`pai-mind`).
+const LINES: [[&str; 8]; 13] = [
     [
         "My arm is folded. You can unplug me now.",
         "Mình gập tay xong rồi. Giờ bạn rút điện cho mình được rồi nhé.",
@@ -130,6 +131,16 @@ const LINES: [[&str; 8]; 12] = [
         "Je m'endors maintenant et je guette seulement si on m'appelle par mon nom ; dites-le, et je me réveille.",
         "Jeg sover nu og lytter kun efter mit navn; sig det, så vågner jeg.",
         "Ahora me duermo y solo estaré pendiente de si alguien dice mi nombre; dilo y me despierto.",
+    ],
+    [
+        "I may not have done everything you just asked. Call me, and I'll tell you.",
+        "Có thể mình chưa làm hết những gì bạn vừa nhờ. Bạn gọi mình, mình sẽ cho bạn biết.",
+        "今頼まれたこと、全部はできてないかもしれない。呼んでくれたら教えるね。",
+        "你刚才让我做的事，我可能没有全部做完。叫我一声，我就告诉你。",
+        "방금 부탁하신 걸 다 하지 못했을 수도 있어요. 저를 부르시면 말씀드릴게요.",
+        "Je n'ai peut-être pas fait tout ce que vous venez de demander. Appelez-moi, et je vous le dirai.",
+        "Jeg har måske ikke gjort alt det, du lige bad om. Kald på mig, så fortæller jeg det.",
+        "Puede que no haya hecho todo lo que me acabas de pedir. Llámame y te lo digo.",
     ],
 ];
 

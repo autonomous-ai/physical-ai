@@ -629,10 +629,11 @@ shut." and stayed awake. So a question of its own goes beside the talk's request
 thinks first alone): do they want the lamp not to hear them from now on? Nobody waits for
 it. With a yes the mind itself calls `go_to_sleep`; the answer begun meanwhile is let go, and one whose first word is out is broken off as for a newer
 line. Then they hear one line, the same each time: "I'll sleep now and only listen for my name; say it, and I'm awake." It is among the lines said word for word
-(`msgs/src/word_for_word.rs`), in the language their line was read in where a home has two, else the lamp's own, and `pai-speak` has its sound ready. The talk is
-asked behind it for what else they wanted in the same breath, and told that they have heard good night and that it hears no answer: "and set a
-timer" is set however long that takes, "and what time is it?" is answered, and what it could only ask about it says isn't done. Where its model fails they hear that too. With nothing
-else asked it gives its sign for silence. Where somebody has said something since, that is answered in the line's place. A speaker the first answer had
+(`msgs/src/word_for_word.rs`), in the language their line was read in where a home has two, else the lamp's own, and `pai-speak` has its sound ready. The ears shut at its end.
+**What else they asked in the same breath** ("and set a timer", "what time is it?") is answered apart from it (`same_breath.rs`): neither the sleep nor a newer line ends that, and
+nobody waits for it. The talk has all its functions there, and one more by which it says that there was nothing else (`nothing_else`). It is told that it is asleep and hears no answer, in the ask,
+behind the functions that would have it ask what is missing, and beside what each call gives back. What it has to tell is said on the sleeping lamp, as a reminder is (0.367). Where its model
+fails, they hear "I may not have done everything you just asked. Call me, and I'll tell you.", whatever was done, and their next answer is told that it broke off. Where somebody has said something since, that is answered in the line's place. A speaker the first answer had
 muted sounds as before ("quieter" stays). Only a wish the talk would keep from now on waits for the question: with a yes it is let go, with a no
 or none in time it is kept. What they say until the lamp sleeps counts as after any wish to sleep ("no, stay with us"). Behind the mind's own call the answer isn't looked back at, and what a look already on its way finds waits
 for the question and is let go with a yes: after "Mute your microphone" it had muted the speaker, for when the lamp is awake again. With no yes or no within 3 s nothing is done, and the talk may still say that it doesn't hear while it
