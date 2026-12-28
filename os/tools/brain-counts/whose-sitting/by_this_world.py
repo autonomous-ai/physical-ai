@@ -9,6 +9,12 @@ A day's record holds what the world said then, so a mend in the world can't show
 `pai-world replay`: what the eyes, the ears and the body said stays as it was, the world is new. What the eyes themselves would say differently today
 (`again`, by their print) isn't in it.
 
+`--why` takes the sittings begun anew for another number apart, by what the eyes said of the two over the whole day: the same person, somebody else, or
+nothing. Beginning anew for somebody else is right, if they come for the first time. Whoever sat there less than 120 s ago would find their times again, had each
+number its own.
+
+First run (29 Dec, 0:16, the day of the 28th): 142 of 472 anew, by the lamp's own world 159 of 464. The bar of 1 in 10 was missed.
+
 FILE as in `whose_sitting.py`, but with every topic `pai-world` reads: the count names those that are missing. The recording lies in a folder of its own that
 only this user can open, and is deleted at the end: people's words are in it. Only counts are printed.
 
@@ -108,7 +114,7 @@ def whose(state):
     return {name: one["track"] for one in state.get("people") or [] if one.get("track") for name in one.get("ids") or []}
 
 
-def count(program, names, ends):
+def count(program, names, ends, reasons):
     with tempfile.TemporaryDirectory(prefix="this-world-") as folder:
         recording = pathlib.Path(folder) / "rec.jsonl"
         ahead, rows, topics = record(names, ends, recording)
@@ -128,6 +134,8 @@ def count(program, names, ends):
         for what, n in way.did.most_common():
             print(f"- {what}: {n}")
         print()
+    if reasons:
+        return tell(*why(again))
     word = lambda ok: "held" if ok else "**missed**"  # noqa: E731
     then, now = table.values()
     print(f"- the lamp's world as in the fourth run, 159 of 464 within 2: {word(abs(then[0] - 159) <= 2 and abs(then[1] - 464) <= 2)}")
@@ -135,6 +143,112 @@ def count(program, names, ends):
     print(f"- fewer than by the lamp's world, by share: {word(now[0] * then[1] < then[0] * now[1])}")
     print(f"- went on for one who had been in view beside them: {now[2]} of {now[4]} · bar 1 in 20: {word(now[2] * 20 <= now[4])}")
     print(f"- went on by a number that was taken back: {now[3]} of {now[4]} · bar 1 in 20: {word(now[3] * 20 <= now[4])}")
+
+
+class Why(ws.ByNumber):
+    """`ByNumber`, and of each sitting begun anew for another number: whose it had been, and who was there."""
+    def __init__(self):
+        super().__init__()
+        self.anew, self.seen, self.now, self.ids_now, self.had, self.own = [], [], 0, [], 0, {}
+
+    def step(self, now, faces, closed, whose):
+        self.now, self.ids_now, self.whose_now, self.gone = now, [face["id"] for face in faces], whose, self.since
+        self.high = {face["id"]: face["ymax"] - face["ymin"] for face in faces}
+        self.seen.append((now, frozenset(whose[name] for name in self.ids_now if name in whose), frozenset(self.ids_now)))
+        super().step(now, faces, closed, whose)
+        if self.whose and not closed and any(whose.get(name) == self.whose for name in self.ids_now):
+            self.own[self.whose] = now         # when each last sat there as the one whose sitting it was
+
+    def begin(self, whose, face=None):
+        n = self.did["begins anew: another number"]
+        if n > self.had:
+            self.had = n
+            self.anew.append({"at": self.now, "gone": self.gone, "was": self.whose, "was_ids": set(self.ids), "ids": self.ids_now, "high": self.high,
+                              "now": {self.whose_now[name] for name in self.ids_now}, "own": dict(self.own)})
+        super().begin(whose, face)
+
+
+def one_person(rows):
+    """What the eyes said of the passing ids by their print, over the whole day: the same as, and somebody else than."""
+    up, unlike = {}, set()
+
+    def top(name):
+        while up.get(name, name) != name:
+            name = up[name]
+        return name
+    for _, topic, body in rows:
+        if topic == ws.FACES:
+            for name, before in (body.get("again") or {}).items():
+                up[top(name)] = top(before)
+            for name, others in (body.get("unlike") or {}).items():
+                unlike |= {(name, other) for other in others}
+    return top, {(top(a), top(b)) for a, b in unlike} | {(top(b), top(a)) for a, b in unlike}
+
+
+def why(rows):
+    """What the sittings begun anew for another number are: somebody else, or the same person under a new number."""
+    way = Why()
+    faces, looked, someone, held, whose = [], 0, False, False, {}
+    for at, topic, body in rows:            # as `whose_sitting.replay`
+        if topic == ws.FACES:
+            faces, looked = list(body.get("faces") or []), at
+        elif topic == ws.PRESENCE:
+            someone = held = bool(body.get("someone")) or held and body.get("nobody_s", ws.HELD) < ws.HELD
+        else:
+            whose = body
+        fresh = faces if at - looked <= ws.STALE else []
+        way.step(at, fresh, not fresh or not someone, whose)
+    top, unlike = one_person(rows)
+    looks = {}
+    for at, topic, body in rows:
+        if topic == ws.FACES:
+            for face in body.get("faces") or []:
+                looks.setdefault(face["id"], []).append(at)
+    table, first = {}, {}
+    for at, numbers, _ in way.seen:
+        for number in numbers:
+            first.setdefault(number, at)
+    for one in way.anew:
+        was, here = {top(name) for name in one["was_ids"]}, {top(name) for name in one["ids"]}
+        said = ("the same person, by the eyes" if was & here else "somebody else, by the eyes" if here and all(any((a, b) in unlike for b in was) for a in here)
+                else "the eyes never said")
+        row = table.setdefault(said, dict.fromkeys(("all", "near", "back", "short", "new", "quick"), 0))
+        row["all"] += 1
+        row["near"] += any(high >= 0.1 for high in one["high"].values())
+        row["back"] += any(one["at"] - one["own"].get(number, -ws.KEEP * 9) <= ws.KEEP for number in one["now"])
+        row["short"] += all(looks[name][-1] - looks[name][0] < 1000 for name in one["ids"])
+        row["new"] += all(first[number] >= one["at"] - 5000 for number in one["now"])
+        row["quick"] += one["at"] - (one["gone"] or one["at"]) <= 10_000
+    return way, table
+
+
+def tell(way, table):
+    print(f"\n**The {len(way.anew)} begun anew for another number, by this build's world**\n")
+    print("| who is there now | times | a face a tenth of the picture high | seen for under 1 s in all | a number never told before | within 10 s of the closing | had a sitting of their own less than 120 s ago |")
+    print("|---|---:|---:|---:|---:|---:|---:|")
+    for said, row in sorted(table.items(), key=lambda one: -one[1]["all"]):
+        print(f"| {said} | {row['all']} | {row['near']} | {row['short']} | {row['new']} | {row['quick']} | **{row['back']}** |")
+    if way.anew:
+        back = sum(row["back"] for row in table.values())
+        print(f"\n- would have kept their own times, had each number its own: {back} of {len(way.anew)}")
+
+
+def test_why():
+    def face(name):
+        return {"id": name, "xmin": 0.4, "xmax": 0.5, "ymin": 0.3, "ymax": 0.5}
+
+    def play(looks, **eyes):
+        rows = []
+        for n, (seen, whose) in enumerate(looks):
+            at = 1_000_000 + n * 1000
+            rows += [(at, ws.PRESENCE, {"someone": bool(seen), "nobody_s": 0 if seen else 3}), (at + 1, ws.FACES, {"faces": seen, **(eyes if seen else {})}), (at + 2, ws.WORLD, whose)]
+        return why(rows)[1]
+    a, away, b, again = ([face("f1")], {"f1": "a"}), ([], {}), ([face("f2")], {"f2": "b"}), ([face("f3")], {"f3": "a"})
+    assert play([a, a, away, away, b, b, away, again])["the eyes never said"]["back"] == 1, "the one who comes back had their own; the other sat there for the first time"
+    assert play([a, a, away, away, b, b], unlike={"f2": ["f1"]})["somebody else, by the eyes"]["back"] == 0, "somebody else sits there now"
+    assert play([a, a, away, away, b, b], again={"f2": "f1"})["the same person, by the eyes"]["all"] == 1, "the world has split them"
+    assert play([a, a] + [away] * 8 + [again]) == {}, "the same number is no sitting begun anew"
+    print("test of why: green")
 
 
 def test(program, names):
@@ -157,16 +271,18 @@ def main():
     ask = argparse.ArgumentParser()
     ask.add_argument("program")
     ask.add_argument("--test", action="store_true")
+    ask.add_argument("--why", action="store_true", help="what the sittings begun anew for another number are")
     ask.add_argument("--from", dest="since")
     ask.add_argument("--to")
     ask.add_argument("--day")
     ask.add_argument("files", nargs="+")
     args = ask.parse_args()
     if args.test:
+        test_why()
         return test(args.program, args.files)
     day = args.day or datetime.datetime.now(ws.ZONE).date().isoformat()
     ends = [datetime.datetime.fromisoformat(f"{day}T{at}:00").replace(tzinfo=ws.ZONE).timestamp() * 1000 if at else None for at in (args.since, args.to)]
-    count(args.program, sorted(args.files, key=lambda name: next(lines(name), (0,))[0]), ends)
+    count(args.program, sorted(args.files, key=lambda name: next(lines(name), (0,))[0]), ends, args.why)
 
 
 if __name__ == "__main__":
