@@ -50,6 +50,8 @@ use std::{collections::BTreeMap, fmt, io, time::Duration};
 // this crate. The canonical schema is defined once in pai_bus::logging.
 pub use pai_bus::logging::{Log, LogLevel};
 
+/// Why `pai-body` stopped: a fixed list.
+pub mod body_stop;
 /// The independent root-controlled kit choice, shared by runtime readers.
 pub mod kit;
 pub mod lan;

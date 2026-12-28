@@ -44,6 +44,8 @@ pub mod presence_in;
 pub mod sleep_in;
 pub mod stand_in;
 pub mod stop_in;
+#[cfg(any(unix, test))]
+pub mod stop_name;
 #[cfg(unix)]
 pub mod stop_signal;
 
