@@ -1,6 +1,7 @@
 """Every ask on the bus gets its end (the PM's table of 28 December 2026, #13038): which didn't, whose they are, and the worst by clock.
 usage: python3 -B -I every_ask.py BUS... [--from HH:MM] [--to HH:MM] [--switched HH:MM-HH:MM ...] [--show 5]
-BUS: a folder with bus.jsonl(.gz) or such a file, a line {"t": topic, "at": unix ms, "b": body}. Times are the lamp's zone, Asia/Ho_Chi_Minh.
+BUS: a folder with bus.jsonl(.gz) or such a file, a line {"t": topic, "at": unix ms, "b": body}, or as `pai-bus record` writes it. Only that
+one still has each message's number, so only there it is counted how many of them the recording itself lost. Times are the lamp's zone, Asia/Ho_Chi_Minh.
 --switched: while another build was put on. What was under way then lost its program, and is counted apart.
 
 It prints topics, programs, codes, ids, counts and times. Never a word: what a talk, a task, a timer or a note is about isn't read out.
@@ -8,7 +9,7 @@ It prints topics, programs, codes, ids, counts and times. Never a word: what a t
 What an end is, by the contract. An act (`act/request`) has one end on `act/progress` under its id: done, failed or stopped. None by
 contract: note, feel, withdraw, stop, intention, search, and the light of a feeling. A line that is over is settled on `call/verdict`.
 A line that calls gets a decision, and an answer that was said is told as over. A talk handed to the speaker is told as ended there."""
-import collections, datetime, gzip, json, os, re, sys
+import base64, collections, datetime, gzip, json, os, re, sys
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 ENDS = ("done", "failed", "stopped")
@@ -17,7 +18,7 @@ WITHOUT = {"note", "feel", "withdraw", "stop", "intention", "search"}
 # Their `what` is words, or may be.
 WORDS = {"talk", "task", "timer", "search", "note"}
 TOPICS = ("act/request", "act/progress", "hearing/turn", "hearing/line", "call/verdict", "mind/decision", "speaker/played", "voice/saying",
-          "tasks/progress", "schedule/due")
+          "tasks/progress", "schedule/due", "body/now")
 FAIR_S = 60  # So long before the record ends an ask may still be under way.
 OF = re.compile(r'"of":\s*"([^"]+)"')
 OWED_S = 300  # Something due or a job's word that nobody has told for this long is looked at.
@@ -36,8 +37,17 @@ def code(value):
     return "" if value is None else value if re.fullmatch(r"[A-Za-z0-9_.:-]{1,40}", str(value)) else "(words)"
 
 
+def taken(line):
+    """A line's time, topic and body, and by whom it was with its number, where the recording has kept that."""
+    one = json.loads(line)
+    if "header" not in one:
+        return one["at"] / 1000, one["t"], one["b"], None
+    head = one["header"]
+    return head["at_unix_ms"] / 1000, head["topic"], json.loads(base64.b64decode(one["payload_b64"])), ((head["topic"], head["source"], head["boot"]), head["seq"])
+
+
 def read(names, begins, ends):
-    rows, spans, sounds = [], [], set()
+    rows, spans, sounds, numbers = [], [], set(), collections.defaultdict(set)
     for name in names:
         if os.path.isdir(name):
             name = next(p for p in (os.path.join(name, "bus.jsonl"), os.path.join(name, "bus.jsonl.gz")) if os.path.exists(p))
@@ -49,19 +59,20 @@ def read(names, begins, ends):
                 if topic is None:
                     continue
                 # Said fifty times a second: the first of each ask and its end are enough.
-                if topic == "speaker/played" and '"ended"' not in line:
+                if topic == "speaker/played" and '"ended"' not in line and '"header"' not in head:
                     of = OF.search(line)
                     if of is None or of[1] in sounds:
                         continue
                     sounds.add(of[1])
                 try:
-                    one = json.loads(line)
-                    at, topic, body = one["at"] / 1000, one["t"], one["b"]
+                    at, topic, body, number = taken(line)
                 except (ValueError, KeyError, TypeError):
                     continue
                 if not isinstance(body, dict) or not (topic in TOPICS or topic.endswith("/done")) or not begins <= clock(at)[:5] <= ends:
                     continue
                 span = [min(span[0] or at, at), max(span[1] or at, at)]
+                if number:
+                    numbers[number[0]].add(number[1])
                 rows.append((at, topic, body))
         if span[0]:
             spans.append(tuple(span))
@@ -72,7 +83,7 @@ def read(names, begins, ends):
         if key is None or key not in seen:
             seen.add(key)
             once.append((at, topic, body))
-    return once, joined(spans)
+    return once, joined(spans), numbers
 
 
 def joined(spans):
@@ -108,7 +119,7 @@ class Table:
         self.rows.append((what, bar, asked, sorted(without), apart, whose))
 
     def told(self):
-        print("| an ask | its end is there, of 100 | bar | asked | **no end** | under way at a switch or the record's end |\n|---|---:|---|---:|---:|---:|")
+        print("| an ask | its end is there, of 100 | bar | asked | **no end** | can't be told: a switch, the record's end, or the topic wasn't recorded then |\n|---|---:|---|---:|---:|---:|")
         for what, bar, asked, without, apart, _ in self.rows:
             looked = asked - apart
             share = "–" if looked <= 0 else f"{100 * (looked - len(without)) / looked:.1f}"
@@ -133,15 +144,16 @@ def judged(rows, day, show):
         by[topic].append((at, body))
     out = Table(show)
 
-    def apart(asks, ended_at, name_of):
+    def apart(asks, ended_at, name_of, told_on):
         """The asks without an end that are a fault, and how many can't be told. `name_of`: whose it is, what it is, and when it was
-        last heard of, if that is later than the ask."""
+        last heard of, if that is later than the ask. `told_on`: the topic the end is told on, which may not have been recorded all day."""
         faults, others = [], 0
+        there = [at for at, _ in by[told_on]]
         for ask, at in asks.items():
             if ask in ended_at:
                 continue
             who, more, last_at = name_of(ask)
-            if day.no_fault(last_at or at):
+            if day.no_fault(last_at or at) or not there or (last_at or at) < there[0]:
                 others += 1
             else:
                 faults.append((at, who, (day.seen_to(at) - at, more)))
@@ -165,6 +177,16 @@ def judged(rows, day, show):
     ended = {ask: [(at, one) for at, one in told if one.get("status") in ENDS] for ask, told in progress.items()}
     ended_at = {ask: ends[0][0] for ask, ends in ended.items() if ends}
 
+    left, plays = {}, None
+    for at, one in by["body/now"]:
+        if plays and one.get("ask") != plays:
+            left.setdefault(plays, at)
+        plays = one.get("ask")
+
+    def moved_on(ask):
+        """`pai-body` tells an end first, and only then says on `body/now` that something else plays."""
+        return f", the body was on to something else at {clock(left[ask])}" if ask in left else ""
+
     def act(ask):
         one, told = of[ask], progress.get(ask) or []
         action = one["action"]
@@ -174,7 +196,7 @@ def judged(rows, day, show):
         # One that was asked for so long isn't over before.
         lasts = (action.get("args") or {}).get("lasts_ms")
         due = max(last_at, asked[ask] + lasts / 1000) if isinstance(lasts, (int, float)) else last_at
-        return f"{one.get('from')}: {action['kind']}", f"{named} · {short(ask)} · last: {last}" + (f" at {clock(last_at)}" if told else ""), due
+        return f"{one.get('from')}: {action['kind']}", f"{named} · {short(ask)} · last: {last}" + (f" at {clock(last_at)}" if told else "") + moved_on(ask), due
 
     for name, bar, fits in (
         ("an act that began (`started`)", "100", lambda ask: any(one.get("status") == "started" for _, one in progress.get(ask) or [])),
@@ -182,16 +204,16 @@ def judged(rows, day, show):
         ("an act with no start told", "99", lambda ask: not any(one.get("status") in ("started", "waits") for _, one in progress.get(ask) or [])),
     ):
         some = {ask: at for ask, at in asked.items() if fits(ask)}
-        faults, others = apart(some, ended_at, act)
+        faults, others = apart(some, ended_at, act, "act/progress")
         out.add(name, bar, len(some), faults, others)
     # Begun by a part or by pai-act itself, and never asked on `act/request`.
     inner = {ask: told[0][0] for ask, told in progress.items() if ask not in asked and any(one.get("status") == "started" for _, one in told)}
 
     def part(ask):
         at, one = progress[ask][-1]
-        return f"{one.get('kind')}", f"{code(one.get('what'))} · {short(ask)} · last: {one.get('status')} at {clock(at)}", at
+        return f"{one.get('kind')}", f"{code(one.get('what'))} · {short(ask)} · last: {one.get('status')} at {clock(at)}{moved_on(ask)}", at
 
-    faults, others = apart(inner, ended_at, part)
+    faults, others = apart(inner, ended_at, part, "act/progress")
     out.add("what a part began by itself", "100", len(inner), faults, others)
     twice = []
     for ask, ends in ended.items():
@@ -207,20 +229,20 @@ def judged(rows, day, show):
     began = {}
     for at, one in by["hearing/turn"]:
         began.setdefault(one.get("line"), at)
-    faults, others = apart(began, over, lambda line: ("pai-hear", f"line {short(line)}", None))
+    faults, others = apart(began, over, lambda line: ("pai-hear", f"line {short(line)}", None), "hearing/turn")
     out.add("a line that began (`hearing/turn`)", "99", len(began), faults, others)
     settled = {}
     for at, one in by["call/verdict"]:
         if one.get("settled") and one.get("line"):
             settled[one["line"]] = (at, one)
-    faults, others = apart(over, settled, lambda line: ("pai-mind's judge", f"line {short(line)}", None))
+    faults, others = apart(over, settled, lambda line: ("pai-mind's judge", f"line {short(line)}", None), "call/verdict")
     out.add("a line that is over, for whom it was", "99", len(over), faults, others)
     calls = {line: at for line, (at, one) in settled.items() if (one.get("called") or {}).get("open") and one.get("kind") not in ("stop", "pause")}
     decided, told_over = {}, {}
     for at, one in by["mind/decision"]:
         for line in [one.get("cause_id"), *(one.get("also") or [])] if one.get("cause") == "line" else []:
             decided.setdefault(line, at)
-    faults, others = apart(calls, decided, lambda line: ("pai-mind", f"line {short(line)}", None))
+    faults, others = apart(calls, decided, lambda line: ("pai-mind", f"line {short(line)}", None), "mind/decision")
     out.add("a line that calls, a decision", "99", len(calls), faults, others)
     said = {}
     for at, one in by["mind/decision"]:
@@ -230,7 +252,7 @@ def judged(rows, day, show):
             told_over.setdefault(one["id"], at)
     of_line = {one["id"] for _, one in by["mind/decision"] if one.get("cause") == "line"}
     answers = {name: at for name, at in said.items() if name in of_line}
-    faults, others = apart(answers, told_over, lambda name: ("pai-mind", f"answer {short(name)}", None))
+    faults, others = apart(answers, told_over, lambda name: ("pai-mind", f"answer {short(name)}", None), "mind/decision")
     out.add("an answer that was said, that it is over", "99", len(answers), faults, others)
 
     # 3. What was given to the speaker.
@@ -242,7 +264,7 @@ def judged(rows, day, show):
             first.setdefault(one["of"], at)
             if one.get("ended"):
                 done.setdefault(one["of"], at)
-    faults, others = apart(first, done, lambda ask: ("pai-sound", f"{short(ask)}", None))
+    faults, others = apart(first, done, lambda ask: ("pai-sound", f"{short(ask)}", None), "speaker/played")
     if done or not first:
         out.add("a talk at the speaker (`speaker/played`)", "100", len(first), faults, others)
     out.told()
@@ -252,9 +274,28 @@ def judged(rows, day, show):
     print(f"\nTwo ends that differ: **{len(twice)}**, bar 0")
     for at, kind, (after, what) in sorted(twice, key=lambda one: -one[2][0])[:show]:
         print(f"  {clock(at)}  {what}, {after:.1f} s apart")
+    whole = {ask: ends for ask, ends in ended.items() if ends and ends[0][1].get("kind") == "move" and ends[0][1]["status"] == "done" and (ends[0][1].get("took_ms") or 0) > 100}
+    bare = [ask for ask in whole if not any(one.get("status") == "started" for _, one in progress[ask])]
+    moves = [ask for ask, told in progress.items() if told[0][1].get("kind") == "move" and any(one.get("status") == "started" for _, one in told)]
+    endless = [ask for ask in moves if ask not in ended_at]
+    print(f"\nIs it the lamp or the recording? Moves begun with no end: {len(endless)} of {len(moves)}, of these the body was on to something else in "
+          f"{sum(ask in left for ask in endless)}. Moves done with no start: {len(bare)} of {len(whole)}. *About the same share of both would mean that the recording lost them.*")
     print("\nNo end by contract: " + (", ".join(f"{kind} {n}" for kind, n in without_by_contract.most_common()) or "none asked"))
     receipts(by)
     owed(by, day, show)
+
+
+def lost(rows, numbers):
+    """The bus numbers what each program sends on a topic. A hole in the numbers is a message this recording hasn't got."""
+    print("\n## What the recording itself lost, by the messages' own numbers\n")
+    if not numbers:
+        return print("Can't be told: this record has left the numbers out. The original of `pai-bus record` has them.")
+    of = collections.defaultdict(lambda: [0, 0])
+    for (topic, _, _), seen in numbers.items():
+        of[topic][0] += len(seen)
+        of[topic][1] += max(seen) - min(seen) + 1 - len(seen)
+    for topic, (had, holes) in sorted(of.items()):
+        print(f"- `{topic}`: {holes} of {had + holes}")
 
 
 def receipts(by):
@@ -313,7 +354,7 @@ def main(args):
             names.append(arg)
     if not names:
         sys.exit(__doc__)
-    rows, spans = read(names, begins, ends)
+    rows, spans, numbers = read(names, begins, ends)
     if not rows:
         sys.exit("nothing in this record at that time")
     date = moment(rows[0][0]).strftime("%Y-%m-%d")
@@ -327,6 +368,7 @@ def main(args):
         print("**Not in this record, so its row says nothing:** " + ", ".join(missing))
     print()
     judged(rows, Day(spans, switched), show)
+    lost(rows, numbers)
 
 
 if __name__ == "__main__":

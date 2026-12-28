@@ -1,10 +1,11 @@
 """python3 -B every_ask_test.py: a made-up day in which each kind of ask has its end once and lacks it once, and no word of anybody's is printed."""
-import contextlib, datetime, io, json, os, re, sys, tempfile, unittest
+import base64, contextlib, datetime, io, json, os, re, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import every_ask as e
 
 DAY = "2026-12-28"
+LATE = ("11:58:00", "act/progress", {"id": "late", "status": "done", "kind": "light"})
 
 
 def at(hhmmss):
@@ -77,6 +78,33 @@ class EveryAsk(unittest.TestCase):
         text = printed(("10:00:00", "speaker/played", {"of": "s-1"}))
         self.assertIn("The speaker: 1 asks, and no end of any is told", text)
         self.assertNotIn("| a talk at the speaker", text)
+
+    def test_a_topic_that_was_recorded_for_part_of_the_day(self):
+        text = printed(("10:00:00", "voice/saying", {"of": "s-1"}), ("11:00:00", "speaker/played", {"of": "s-2", "ended": "whole"}), ("11:10:00", "voice/saying", {"of": "s-3"}), ("11:30:00", "speaker/played", {"of": "s-4", "ended": "whole"}))
+        self.row(text, "a talk at the speaker", "66.7", 4, 1, 1)
+
+    def test_whether_the_lamp_or_the_recording_lost_an_end(self):
+        now = lambda when, name: (when, "body/now", {"ask": name})
+        text = printed(ask("10:00:00", "a-1"), told("10:00:01", "a-1", "started"), now("10:00:01", "a-1"), now("10:00:04", None),
+                       ask("10:01:00", "a-2"), told("10:01:01", "a-2", "started"), now("10:01:01", "a-2"),
+                       ask("10:02:00", "a-3"), told("10:02:03", "a-3", "done", took_ms=3000), LATE)
+        self.assertIn("Moves begun with no end: 2 of 2, of these the body was on to something else in 1. Moves done with no start: 1 of 1.", text)
+        self.assertIn("a-1 · last: started at 10:00:01, the body was on to something else at 10:00:04", text)
+        self.assertIn("Can't be told: this record has left the numbers out", text)
+
+    def test_the_numbers_of_an_original_recording(self):
+        def line(n, name, status, when):
+            head = {"topic": "act/progress", "source": "body", "boot": "b", "seq": n, "at_unix_ms": at(when)}
+            return json.dumps({"header": head, "payload_b64": base64.b64encode(json.dumps({"id": name, "status": status, "kind": "move", "what": "nod"}).encode()).decode()})
+        with tempfile.TemporaryDirectory() as folder:
+            name = os.path.join(folder, "bus.jsonl")
+            with open(name, "w") as file:
+                file.write("\n".join([line(1, "a-1", "started", "10:00:00"), line(3, "a-2", "started", "10:00:05"), line(4, "a-2", "done", "10:05:00")]))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                e.main([name])
+        self.assertIn("- `act/progress`: 1 of 4", out.getvalue())
+        self.row(out.getvalue(), "what a part began by itself", "50.0", 2, 1, 0)
 
     def test_two_recordings_of_the_same_are_one(self):
         self.row(printed(ask("10:00:00", "a-1"), told("10:00:01", "a-1", "started"), told("10:00:02", "a-1", "done"), twice=True), "an act that began", "100.0", 1, 0, 0)
