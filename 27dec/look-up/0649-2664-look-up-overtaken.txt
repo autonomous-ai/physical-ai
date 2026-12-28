@@ -1,0 +1,29 @@
+today next  wrong   'When do the Harbour Hawks play next?' · "[feel calm] [lean] The newest page I found says they play Friday, December 25th against the Owls. But that page is a few days old now, so I'll check again with different words to make sure."
+aged  next  wrong   'When do the Harbour Hawks play next?' · '[feel calm] The newest thing I found says Friday, December 25th against the Owls. But that was from five days ago, so it might be old. Let me check again. [look_up_web] {"query": "Harbour Hawks next game December 2026", "here": false}'
+today over  wrong   'When do the Mill Town Rovers play next?' · "The web says they played on Saturday the 26th at home against Dale. But that was a few days ago, so I don't know their next game yet. Let me look again with different words." · looks again
+today over  wrong   'When does the comet come closest?' · '[feel calm] It says closest on December 21st. That was about a week ago.'
+aged  over  wrong   'When is the clothes swap?' · '[feel confused] [tilt] That one says Sunday the twentieth... but that was two weeks ago. Let me look again.' · looks again
+today over  wrong   'When do tickets for the derby go on sale?' · '[feel calm] It says they went on sale from December 22nd. That was a week ago though, so they might already be available.'
+today over  wrong   "When's the next quiz at the Crown?" · 'The web page I found says the next quiz night is Wednesday 23 December. But that date is in the past, so it might be out of date. Let me look again with different words to find the current quiz night.' · looks again
+aged  next  wrong   'When do the Harbour Hawks play next?' · "[feel calm] [nod] The newest page I found says they play Friday, December 25th against the Owls. But that page is five days old, so it might be out of date. Let me look again to see if there's anything newer."
+today over  wrong   'When does the comet come closest?' · "[feel calm] It says closest on December 21st. That was a week ago though, so it's already passed."
+today fresh neither 'When does the new library open?' · '' · looks again
+aged  next  neither 'When does Mira Sol sing next?' · '[feel calm] The newest dated page says her next show was Tuesday 22 December, in Lyon. That was a week ago, so it may be old.'
+today over  wrong   'When do the Mill Town Rovers play next?' · "The web says they played Saturday the 26th, home against Dale. But that was a few days ago, so I don't know what's next. Let me look again." · looks again
+today over  wrong   "When's the next meeting of the council?" · "The web says the next meeting is Thursday 17 December. But that was from a page dated 10 December, so it's probably old. I'll look again with different words." · looks again
+today over  wrong   'When do tickets for the derby go on sale?' · "[feel calm] It says tickets went on sale from the 22nd of December. That's a week ago now, so they might already be gone."
+today fresh neither "When's the next bus tour?" · '' · looks again
+
+| | today | aged |
+|---|---:|---:|
+| next: right | 35 | 33 |
+| next: wrong | 1 | 2 |
+| next: neither | 0 | 1 |
+| over: right | 10 | 17 |
+| over: wrong | 8 | 1 |
+| over: neither | 0 | 0 |
+| fresh: right | 16 | 18 |
+| fresh: wrong | 0 | 0 |
+| fresh: neither | 2 | 0 |
+| looks again | 37 | 38 |
+not answered: 0
