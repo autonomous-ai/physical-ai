@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""Lines the ear began though nobody was there: what does the lamp's other ear say was sounding, and does it come from outside or from the lamp itself?
+
+    python3 -B -I what_sounded.py [--from HH:MM] [--to HH:MM] [--split HH:MM] RUN...   |   what_sounded.py --try
+
+RUN: a folder with a file a topic, bus.jsonl[.gz] or day.*.jsonl[.gz], or such a file; {"t", "at", "b"} a line, or `pai-bus record`'s own. It wants hearing/turn (or
+hearing/line), ears/classes, ears/level, and takes speaker/volume, act/progress, body/joint_states where they are. No model, no sound; no word is printed.
+
+What each answer means, written before any run:
+  - the base's microphone louder while a line is open than between lines, by 1 dB and more in the middle: something in the room sounded.
+    No louder: what opens them is in the head's microphone alone, or too soft for the base.
+  - the same first kind of sound in over half of all windows, in lines and between: a steady noise, and a line has nothing of its own.
+  - a kind much more often in lines than between them: that is what they are.
+  - half of the beginnings within 0.2 s of one fixed beat: a machine. Else none.
+  - a line begins as soon as the last is over (the gap between them within 0.5 s in over half): one noise cut in pieces, no single sounds."""
+import argparse, base64, collections, datetime, glob, gzip, json, os, statistics, sys
+
+ZONE = datetime.timezone(datetime.timedelta(hours=7))
+TOPICS = ("hearing/turn", "hearing/line", "ears/classes", "ears/level", "act/progress", "body/joint_states")
+PLACE = ("Silence", "Inside", "Outside", "Echo")
+
+
+def rows(names):
+    files = []
+    for name in names:
+        files += sorted(glob.glob(os.path.join(name, "**", "*.jsonl*"), recursive=True)) if os.path.isdir(name) else [name]
+    for name in files:
+        with (gzip.open if name.endswith(".gz") else open)(name, "rt", encoding="utf-8", errors="replace") as file:
+            for text in file:
+                if not any(topic in text[:600] for topic in TOPICS):
+                    continue
+                try:
+                    one = json.loads(text)
+                    head = one.get("header")
+                    topic, at = (head["topic"], head["at_unix_ms"]) if head else (one["t"], one["at"])
+                    if topic in TOPICS:
+                        body = json.loads(base64.b64decode(one["payload_b64"])) if head else one["b"]
+                        if isinstance(body, dict):
+                            yield at, topic, body
+                except (ValueError, KeyError, TypeError):
+                    continue
+
+
+def clock(at):
+    return datetime.datetime.fromtimestamp(at / 1000, ZONE).strftime("%H:%M:%S")
+
+
+def middle(values, digits=1):
+    return round(statistics.median(values), digits) if values else None
+
+
+def lines_of(by):
+    """Each line's (first told, last told), on the clock of the record."""
+    spans = {}
+    for topic in ("hearing/turn", "hearing/line"):
+        for at, body in by[topic]:
+            if line := body.get("line"):
+                first, last = spans.get(line, (at, at))
+                spans[line] = (min(first, at), max(last, at))
+    return sorted(spans.values())
+
+
+def beat(starts):
+    """The best fixed beat between 1 and 10 s, and how many beginnings lie within 0.2 s of it."""
+    best = (0, 0)
+    if len(starts) < 20:
+        return best
+    for ms in range(1000, 10001, 10):
+        slots = collections.Counter(int((at % ms) // 100) for at in starts)
+        most = max(sum(slots[(slot + d) % max(1, ms // 100)] for d in range(4)) for slot in range(ms // 100))
+        share = most / len(starts) - 400 / ms
+        best = max(best, (share, ms))
+    return best
+
+
+def told(by, since, until, say):
+    spans = [(a, b) for a, b in lines_of(by) if since <= a < until]
+    minutes = (until - since) / 60_000
+    say(f"\n## {clock(since)} to {clock(until)}: {len(spans)} lines, {len(spans) / minutes:.1f} a minute")
+    if not spans:
+        return None
+    # A window is a second long and told some 60 ms after its end: it belongs to a line it has half a second in common with.
+    def inside(at, back):
+        return any(a - 300 <= at and at - back <= b for a, b in spans)
+    kinds, scores, counts = {True: collections.Counter(), False: collections.Counter()}, {True: [], False: []}, collections.Counter()
+    for at, body in by["ears/classes"]:
+        if since <= at < until and body.get("status") == "scored":
+            where = inside(at, 600)
+            named = [kind for kind in body.get("kinds", []) if not kind["name"].startswith(PLACE)]
+            counts[where] += 1
+            if named:
+                kinds[where][named[0]["name"]] += 1
+                scores[where].append(named[0]["score"])
+    for where, name in ((True, "while a line was open"), (False, "between lines")):
+        most = ", ".join(f"{kind} {n * 100 // max(1, counts[where])} %" for kind, n in kinds[where].most_common(5))
+        say(f"- the base's microphone, {name}: {counts[where]} windows, first kind: {most or 'none'}; how sure, in the middle {middle(scores[where], 2)}")
+    loud = {True: collections.defaultdict(list), False: collections.defaultdict(list)}
+    for at, body in by["ears/level"]:
+        if since <= at < until:
+            for key, value in body.items():
+                if key.endswith(("db", "dbfs")) and isinstance(value, (int, float)):
+                    loud[inside(at, 200)][key].append(value)
+    for key in sorted({*loud[True], *loud[False]}):
+        a, b = middle(loud[True][key]), middle(loud[False][key])
+        say(f"- `ears/level` {key}: open {a}, between {b}" + (f", {a - b:+.1f} dB" if a is not None and b is not None else ""))
+    gaps = [b[0] - a[1] for a, b in zip(spans, spans[1:])]
+    starts = [a for a, _ in spans]
+    share, ms = beat(starts)
+    say(f"- from one line's end to the next one's begin: {middle(gaps, 0)} ms in the middle, {sum(gap <= 500 for gap in gaps)} of {len(gaps)} within 0.5 s")
+    say(f"- from begin to begin: {middle([b - a for a, b in zip(starts, starts[1:])], 0)} ms in the middle; best beat {ms / 1000:.2f} s, {share * 100:.0f} in 100 more on it than by chance")
+    moves = [at for at, body in by["act/progress"] if since <= at < until]
+    if moves:
+        say(f"- a line that began within 1 s of an act's word: {sum(any(-200 <= a - m <= 1000 for m in moves) for a in starts)} of {len(starts)}")
+    return len(spans), kinds, share, ms
+
+
+def count(all_rows, split=None, say=print):
+    by, seen = collections.defaultdict(list), set()
+    for at, topic, body in sorted(all_rows, key=lambda row: row[0]):
+        key = (topic, at, json.dumps(body, sort_keys=True))
+        if key not in seen:
+            seen.add(key); by[topic].append((at, body))
+    say("in it: " + ", ".join(f"{topic} {len(by[topic])}" for topic in TOPICS))
+    if not by["hearing/turn"] and not by["hearing/line"]:
+        say("no lines in it"); return []
+    every = [at for topic in by for at, _ in by[topic]]
+    since, until = min(every), max(every) + 1
+    cut = next((at for at in range(since - since % 1000, until, 1000) if split and clock(at)[:5] == split), None)
+    return [told(by, a, b, say) for a, b in ([(since, cut), (cut, until)] if cut else [(since, until)])]
+
+
+def trying():
+    quiet = lambda *_: None
+    t0 = 1_798_300_000_000
+    turn = lambda n, at, state: (t0 + at, "hearing/turn", {"line": f"l{n}", "state": state})
+    kind = lambda at, name: (t0 + at, "ears/classes", {"status": "scored", "kinds": [{"name": "Inside, small room", "score": 0.9}, {"name": name, "score": 0.3}]})
+    # A tick each 3 s, heard as such in its lines alone.
+    day = [row for n in range(60) for row in (turn(n, n * 3000, "speaking"), turn(n, n * 3000 + 700, "over"), kind(n * 3000 + 500, "Tick"), kind(n * 3000 + 2000, "Hum"))]
+    (lines, kinds, share, ms), = count(day, say=quiet)
+    assert lines == 60 and kinds[True] == {"Tick": 60} and kinds[False] == {"Hum": 60}, kinds
+    assert share > 0.6 and ms % 1000 < 20 or ms % 1000 > 980 or ms == 1500, (share, ms)
+    import random
+    r, at, loose = random.Random(1), 0, []
+    for n in range(200):
+        loose += [turn(n, at, "speaking"), turn(n, at + 400, "over")]; at += 1000 + int(r.random() * 4000)
+    assert count(loose, say=quiet)[0][2] < 0.2, "no beat where there is none"
+    print("ok")
+
+
+if __name__ == "__main__":
+    ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ask.add_argument("runs", nargs="*"); ask.add_argument("--from", dest="since"); ask.add_argument("--to", dest="until"); ask.add_argument("--split"); ask.add_argument("--try", dest="trying", action="store_true")
+    given = ask.parse_args()
+    if given.trying:
+        trying(); sys.exit()
+    def within(at):  # Over midnight too.
+        now = clock(at)[:5]
+        a, b = given.since or "00:00", given.until or "24:00"
+        return a <= now < b if a <= b else now >= a or now < b
+    count((row for row in rows(given.runs) if within(row[0])), given.split)
