@@ -1,5 +1,6 @@
 """Every ask on the bus gets its end (the PM's table of 28 December 2026, #13038): which didn't, whose they are, and the worst by clock.
-usage: python3 -B -I every_ask.py BUS... [--from HH:MM] [--to HH:MM] [--switched HH:MM-HH:MM ...] [--show 5]
+usage: python3 -B -I every_ask.py BUS... [--from WHEN] [--to WHEN] [--switched WHEN-WHEN ...] [--show 5]
+WHEN: HH:MM on the first day of the record, or 29T08:55, that day of the month, for a record of several days. `--to` takes that whole minute.
 BUS: a folder with bus.jsonl(.gz) or such a file, a line {"t": topic, "at": unix ms, "b": body}, or as `pai-bus record` writes it. Only that
 one still has each message's number, so only there it is counted how many of them the recording itself lost. Times are the lamp's zone, Asia/Ho_Chi_Minh.
 --switched: while another build was put on. What was under way then lost its program, and is counted apart.
@@ -29,8 +30,21 @@ def moment(at):
     return datetime.datetime.fromtimestamp(at, ZONE)
 
 
+DAYS = set()
+
+
 def clock(at):
-    return moment(at).strftime("%H:%M:%S")
+    return moment(at).strftime("%dT%H:%M:%S" if len(DAYS) > 1 else "%H:%M:%S")
+
+
+def when(said, first):
+    """`HH:MM`, or `DDTHH:MM`, as a time: on or after the day of `first`."""
+    day, _, hhmm = said.rpartition("T")
+    hour, minute = map(int, hhmm.split(":"))
+    at = moment(first).replace(hour=hour, minute=minute, second=0, microsecond=0)
+    while day and at.day != int(day):
+        at += datetime.timedelta(days=1)
+    return at.timestamp()
 
 
 def code(value):
@@ -47,13 +61,31 @@ def taken(line):
     return head["at_unix_ms"] / 1000, head["topic"], json.loads(base64.b64decode(one["payload_b64"])), ((head["topic"], head["source"], head["boot"]), head["seq"])
 
 
+def opened(name):
+    if os.path.isdir(name):
+        name = next(p for p in (os.path.join(name, "bus.jsonl"), os.path.join(name, "bus.jsonl.gz")) if os.path.exists(p))
+    return gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")
+
+
+def first_of(names):
+    """When the earliest of the records begins."""
+    out = []
+    for name in names:
+        with opened(name) as file:
+            for line in file:
+                try:
+                    out.append(taken(line)[0])
+                    break
+                except (ValueError, KeyError, TypeError):
+                    continue
+    return min(out) if out else None
+
+
 def read(names, begins, ends):
     rows, spans, sounds, numbers = [], [], set(), collections.defaultdict(dict)
     for name in names:
-        if os.path.isdir(name):
-            name = next(p for p in (os.path.join(name, "bus.jsonl"), os.path.join(name, "bus.jsonl.gz")) if os.path.exists(p))
         span = [None, None]
-        with (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")) as file:
+        with opened(name) as file:
             for line in file:
                 head = line[:300]
                 topic = next((topic for topic in (*TOPICS, "/done") if topic in head), None)
@@ -69,7 +101,7 @@ def read(names, begins, ends):
                     at, topic, body, number = taken(line)
                 except (ValueError, KeyError, TypeError):
                     continue
-                if not isinstance(body, dict) or not (topic in TOPICS or topic.endswith("/done")) or not begins <= clock(at)[:5] <= ends:
+                if not isinstance(body, dict) or not (topic in TOPICS or topic.endswith("/done")) or not begins <= at < ends:
                     continue
                 span = [min(span[0] or at, at), max(span[1] or at, at)]
                 if number:
@@ -278,6 +310,7 @@ def judged(rows, day, show):
     if first and not done:
         print(f"\nThe speaker: {len(first)} asks, and no end of any is told in this record, as on the virtual lamp. No row.")
 
+    how_ended(of, ended, show)
     print(f"\nTwo ends that differ: **{len(twice)}**, bar 0")
     for at, kind, (after, what) in sorted(twice, key=lambda one: -one[2][0])[:show]:
         print(f"  {clock(at)}  {what}, {after:.1f} s apart")
@@ -353,6 +386,30 @@ def lost(numbers, missed, pieces):
           f"Of those moments at such a break: {len(at_seam)} of {len(wide)}.")
 
 
+def how_ended(of, ended, show):
+    """An ask that ends as failed was heard, and its part couldn't. That is an end, and it is what a person notices."""
+    by = collections.defaultdict(collections.Counter)
+    whys, last = collections.defaultdict(collections.Counter), {}
+    for ask, one in of.items():
+        if ended.get(ask):
+            at, end = ended[ask][0]
+            kind = one["action"]["kind"]
+            by[one.get("from"), kind][end["status"]] += 1
+            if end["status"] == "failed":
+                named = kind if kind in WORDS else f"{kind} {code(one['action'].get('what'))}"
+                why = (kind, code(end.get("why")) or "no reason told")
+                whys[why][named] += 1
+                last.setdefault(why, []).append(at)
+    failed, asked = sum(how["failed"] for how in by.values()), sum(sum(how.values()) for how in by.values())
+    print(f"\n## How they ended: **{failed} of {asked} failed**, bar 1 in 100\n\n| who asked, what | done | stopped | **failed** |\n|---|---:|---:|---:|")
+    for (who, kind), how in sorted(by.items(), key=lambda one: (-one[1]["failed"], -sum(one[1].values()))):
+        print(f"| {who}: {kind} | {how['done']} | {how['stopped']} | {how['failed'] or 0} |")
+    if whys:
+        print("\n| failed, why | times | which | first, last |\n|---|---:|---|---|")
+    for (kind, why), which in sorted(whys.items(), key=lambda one: -sum(one[1].values())):
+        print(f"| {kind}: `{why}` | {sum(which.values())} | {', '.join(f'{name} {n}' for name, n in which.most_common(show))} | {clock(min(last[kind, why]))}, {clock(max(last[kind, why]))} |")
+
+
 def receipts(by):
     """What a private service answered, by its own receipt. An ask that never got there leaves none."""
     print("\n## Asked of a private service (`…/done`), the bar: 99 of 100 `ok`\n")
@@ -394,7 +451,7 @@ def owed(by, day, show):
 
 
 def main(args):
-    names, begins, ends, switched, show = [], "00:00", "23:59", [], 5
+    names, begins, ends, switched, show = [], None, None, [], 5
     while args:
         arg = args.pop(0)
         if arg == "--from":
@@ -409,12 +466,18 @@ def main(args):
             names.append(arg)
     if not names:
         sys.exit(__doc__)
+    first = first_of(names)
+    if first is None:
+        sys.exit("nothing in this record")
+    begins = when(begins, first) if begins else first
+    ends = when(ends, first) + 60 if ends else float("inf")
     rows, spans, numbers = read(names, begins, ends)
     if not rows:
         sys.exit("nothing in this record at that time")
     date = moment(rows[0][0]).strftime("%Y-%m-%d")
-    on = lambda hhmm: datetime.datetime.fromisoformat(f"{date}T{hhmm}:00").replace(tzinfo=ZONE).timestamp()
-    switched = sorted((on(a), on(b) + 60) for a, b in switched)
+    DAYS.clear()
+    DAYS.update(moment(at).date() for at in (rows[0][0], rows[-1][0]))
+    switched = sorted((when(a, first), when(b, first) + 60) for a, b in switched)
     print(f"{date}, recorded: " + ", ".join(f"{clock(a)} to {clock(b)}" for a, b in joined(spans)))
     there = collections.Counter(topic for _, topic, _ in rows)
     print("messages: " + ", ".join(f"{topic} {there[topic]}" for topic in TOPICS))

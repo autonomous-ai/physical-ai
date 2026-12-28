@@ -141,6 +141,40 @@ class EveryAsk(unittest.TestCase):
         self.assertIn("Pieces of the recording: 2, with a break between two of them: 1", text)
         self.assertIn("Of those moments at such a break: 1 of 1.", text)
 
+    def test_two_days_and_a_night_between(self):
+        day = lambda date, hhmmss: int(datetime.datetime.fromisoformat(f"2026-12-{date}T{hhmmss}+07:00").timestamp() * 1000)
+        rows = [(day(28, "23:50:00"), "act/request", {"id": "a-1", "from": "thought", "action": {"kind": "body", "what": "nod"}}),
+                (day(28, "23:50:01"), "act/progress", {"id": "a-1", "status": "started", "kind": "move", "what": "nod"}),
+                (day(29, "09:00:00"), "act/request", {"id": "a-2", "from": "thought", "action": {"kind": "body", "what": "nod"}}),
+                (day(29, "09:00:01"), "act/progress", {"id": "a-2", "status": "started", "kind": "move", "what": "nod"}),
+                (day(29, "12:00:00"), "schedule/due", {})]
+        with tempfile.TemporaryDirectory() as folder:
+            name = os.path.join(folder, "bus.jsonl")
+            with open(name, "w") as file:
+                file.write("\n".join(json.dumps({"t": topic, "at": at_ms, "b": body}) for at_ms, topic, body in rows))
+
+            def out(*args):
+                said = io.StringIO()
+                with contextlib.redirect_stdout(said):
+                    e.main([name, *args])
+                return said.getvalue()
+
+            self.row(out(), "an act that began", "0.0", 2, 2, 0)
+            self.assertIn("  29T09:00:00  thought: body", out())
+            self.row(out("--switched", "29T09:00-29T09:02"), "an act that began", "0.0", 2, 1, 1)
+            self.row(out("--from", "29T08:55", "--to", "29T13:00"), "an act that began", "0.0", 1, 1, 0)
+            self.row(out("--to", "23:59"), "an act that began", "–", 1, 0, 1)
+
+    def test_an_end_that_says_it_failed_is_counted_by_its_reason(self):
+        text = printed(ask("10:00:00", "a-1", source="talk"), told("10:00:01", "a-1", "failed", why="not_ready"), ask("10:01:00", "a-2"), told("10:01:01", "a-2", "done"),
+                       ask("10:02:00", "a-3", "talk", "SECRET"), told("10:02:01", "a-3", "failed", "speech", why="SECRET words"), ask("10:03:00", "a-4"), told("10:03:01", "a-4", "stopped", why="outranked"))
+        self.assertIn("**2 of 4 failed**", text)
+        self.assertIn("| talk: body | 0 | 0 | 1 |", text)
+        self.assertIn("| thought: body | 1 | 1 | 0 |", text)
+        self.assertIn("| body: `not_ready` | 1 | body nod 1 | 10:00:01, 10:00:01 |", text)
+        self.assertIn("| talk: `(words)` | 1 | talk 1 |", text)
+        self.assertNotIn("SECRET", text)
+
     def test_two_recordings_of_the_same_are_one(self):
         self.row(printed(ask("10:00:00", "a-1"), told("10:00:01", "a-1", "started"), told("10:00:02", "a-1", "done"), twice=True), "an act that began", "100.0", 1, 0, 0)
 
