@@ -80,6 +80,16 @@ pub struct Before {
     pub words: String,
 }
 
+/// A question of the lamp's that waits for an answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Waits {
+    pub asked: String,
+    /// None while its last words have only just sounded, and aren't in the room's list.
+    pub ago_s: Option<u64>,
+    /// How many lines were said since, none of them for the lamp.
+    pub since: usize,
+}
+
 /// How the one who spoke stood to the lamp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Turned {
@@ -136,9 +146,8 @@ pub struct Heard {
     /// only once it is over, and whoever goes on with it behind its last word looked like somebody nobody had spoken to
     /// (#13006, 27 Dec).
     pub so_far: Option<String>,
-    /// Whether the lamp asked something that nobody has answered yet ([`waits`]). Only for the question
-    /// whom a line was said to.
-    pub waits: bool,
+    /// What the lamp asked and nobody has answered yet ([`waits`]). Only for the question whom a line was said to.
+    pub waits: Option<Waits>,
 }
 
 /// Room evidence for a provisional verdict. Keep neither the words of earlier
@@ -152,7 +161,7 @@ pub(crate) struct Room {
     before: Vec<(u64, Who)>,
     words: String,
     saying: Option<String>,
-    waits: bool,
+    waits: Option<String>,
     overlap: Option<String>,
     noise: Option<u8>,
     oldest: Option<u64>,
@@ -247,7 +256,7 @@ impl Heard {
             who: self.who.clone(),
             words: self.words.clone(),
             saying: self.saying.clone(),
-            waits: self.waits,
+            waits: self.waits.as_ref().map(|waits| waits.asked.clone()),
             overlap: self.overlap(),
             noise: noise_likelier(self.person_sure),
             turned: self.turned,
@@ -349,41 +358,49 @@ impl Heard {
             saying: None,
             asking: false,
             so_far: None,
-            waits: false,
+            waits: None,
         })
     }
 }
 
-/// Whether the lamp waits for an answer as `line` is said: its last words were a question, said to the end, and no line since
-/// was for it. They are the end of `so_far` ([`Heard::so_far`]) while the room's list doesn't have them yet. No time ends it:
-/// somebody answers, or the lamp speaks again.
+/// What the lamp waits to have answered as `line` is said: its last words were a question, said to the end, and no line since was
+/// for it. They are the end of `so_far` ([`Heard::so_far`]) while the room's list doesn't have them yet. No time ends it: somebody
+/// answers, or the lamp speaks again.
 pub(crate) fn waits(
     line: &HearingLine,
     over_us: u64,
     world: &WorldView,
     so_far: Option<&str>,
-) -> bool {
+) -> Option<Waits> {
     let is_question = |words: &str| words.trim_end().ends_with('?');
+    if let Some(own) = so_far {
+        return is_question(own).then(|| Waits {
+            asked: own.to_owned(),
+            ago_s: None,
+            since: 0,
+        });
+    }
+    let list = world.happened.as_ref()?;
     let mut since = Vec::new();
-    let list = world.happened.as_ref();
-    for entry in list.iter().flat_map(|list| list.entries.iter().rev()) {
+    for entry in list.entries.iter().rev() {
         if entry.at_us > over_us || entry.r#ref.as_ref() == Some(&line.line) {
             continue;
         }
         let Some(said) = &entry.said else {
-            since.push(entry);
+            since.extend(entry.heard.as_ref().map(|_| entry));
             continue;
         };
-        if so_far.is_some() {
-            break;
-        }
         let whole = !said.cut && said.ended.is_none();
-        let answered = || {
-            (since.iter()).any(|entry| list.and_then(|list| list.to_the_lamp(entry)) == Some(true))
-        };
-        return whole && is_question(&said.text) && !answered();
+        let answered = || (since.iter()).any(|entry| list.to_the_lamp(entry) == Some(true));
+        return (whole && is_question(&said.text) && !answered()).then(|| Waits {
+            asked: said.text.clone(),
+            ago_s: Some((over_us - entry.at_us) / 1_000_000),
+            since: (since.iter().filter_map(|entry| entry.heard.as_ref()))
+                .filter(|heard| heard.words.is_some())
+                .count(),
+        });
     }
-    so_far.is_some_and(is_question)
+    None
 }
 
 /// Whose face said it: the person who has it now or had it before, as the eyes give a face they
@@ -775,10 +792,27 @@ pub async fn own_words(model: &dyn Model, heard: &Heard) -> bool {
 /// model gave 16 of 40 such answers to somebody else, "Just had one." or "I hate it.", though it is told that they are the lamp's
 /// (the laptop team's count on #13038, 28 Dec).
 pub async fn answers_it(model: &dyn Model, heard: &Heard) -> bool {
-    if !heard.waits || heard.saying.is_some() || heard.sounds.stop {
+    let waits = heard.waits.as_ref();
+    let Some(waits) = waits.filter(|_| heard.saying.is_none() && !heard.sounds.stop) else {
         return false;
-    }
-    let ask = Ask::line(ANSWERS.trim_end(), &told(heard), Vec::new());
+    };
+    let when = match waits.ago_s {
+        Some(ago_s) => format!("{ago_s} s ago"),
+        None => "just now".to_owned(),
+    };
+    let since = match waits.since {
+        0 => String::new(),
+        1 => ", and 1 line said since was for others.".to_owned(),
+        n => format!(", and {n} lines said since were for others."),
+    };
+    // Only in the list, the model had to find it there first: 64 of 70 answers known, and 6 of 40 late lines of others taken for
+    // one (Builder 4's count on #13038, 28 Dec).
+    let words = format!(
+        "{}\n\nYou had asked, {when}: {}{since}\nAre the words just said the answer to that?",
+        told(heard),
+        quoted(&waits.asked)
+    );
+    let ask = Ask::line(ANSWERS.trim_end(), &words, Vec::new());
     one_word(model, ask.of("whether it was answered", A_WORD))
         .await
         .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
@@ -804,7 +838,11 @@ pub(crate) async fn whom_or_answers(
         Some(known) => known,
         None => answers.await,
     };
-    if answers { Ok(To::Lamp) } else { to }
+    if !answers {
+        return to;
+    }
+    eprintln!("pai-call: that line answers what the lamp asked, so it is the lamp's");
+    Ok(To::Lamp)
 }
 
 /// Both at once: to whom, and one thing `more` that only matters of a line for the lamp, as whether it is the lamp's own
@@ -1035,7 +1073,7 @@ mod tests {
             saying: None,
             asking: false,
             so_far: None,
-            waits: false,
+            waits: None,
         }
     }
 
@@ -1287,24 +1325,31 @@ mod tests {
         let answered = heard(95, "l-1", open);
         let spoke = asked("Here is one. Listen.", false);
         let cut = asked("Which tale would you like?", true);
+        let open = |ago_s, since| Some((ago_s, since));
         for (entries, so_far, open) in [
-            (serde_json::json!([question]), None, true),
-            (serde_json::json!([question, others, itself]), None, true),
-            (serde_json::json!([question, answered]), None, false),
-            (serde_json::json!([question, spoke]), None, false),
-            (serde_json::json!([cut]), None, false),
-            (serde_json::json!([]), None, false),
+            (serde_json::json!([question]), None, open(Some(12), 0)),
+            (
+                serde_json::json!([question, others, itself]),
+                None,
+                open(Some(12), 1),
+            ),
+            (serde_json::json!([question, answered]), None, None),
+            (serde_json::json!([question, spoke]), None, None),
+            (serde_json::json!([cut]), None, None),
+            (serde_json::json!([]), None, None),
             // Its last words aren't in the list yet.
-            (serde_json::json!([spoke]), Some("Another one?"), true),
-            (serde_json::json!([]), Some("Another one?"), true),
-            (serde_json::json!([question]), Some("Never mind."), false),
+            (
+                serde_json::json!([spoke]),
+                Some("Another one?"),
+                open(None, 0),
+            ),
+            (serde_json::json!([]), Some("Another one?"), open(None, 0)),
+            (serde_json::json!([question]), Some("Never mind."), None),
         ] {
             let world = world(look(1), entries);
-            assert_eq!(
-                waits(&line(None), 102 * S, &world, so_far),
-                open,
-                "{world:?}"
-            );
+            let waits = waits(&line(None), 102 * S, &world, so_far);
+            let waits = waits.map(|waits| (waits.ago_s, waits.since));
+            assert_eq!(waits, open, "{world:?}");
         }
     }
 
@@ -1312,11 +1357,20 @@ mod tests {
     /// lamp's waits for nothing.
     #[tokio::test]
     async fn an_answer_to_its_question_is_the_lamps() {
-        let heard = |waits| Heard { waits, ..logo() };
+        let heard = |waits: bool| Heard {
+            waits: waits.then(|| Waits {
+                asked: "Which one?".into(),
+                ago_s: Some(70),
+                since: 2,
+            }),
+            ..logo()
+        };
         for (says, yes) in [("Yes.", true), ("no", false), ("perhaps", false)] {
             let model = Scripted::new(vec![Turn::says(&[says])]);
             assert_eq!(answers_it(&*model, &heard(true)).await, yes, "{says}");
-            assert_eq!(model.asked()[0].words, told(&heard(true)));
+            let words = "\n\nYou had asked, 70 s ago: \"Which one?\", and 2 lines said since were for others.\n\
+                 Are the words just said the answer to that?";
+            assert_eq!(model.asked()[0].words, told(&heard(true)) + words);
         }
         let quiet = Scripted::new(vec![]);
         for heard in [
@@ -1602,7 +1656,7 @@ mod tests {
             saying: None,
             asking: false,
             so_far: None,
-            waits: false,
+            waits: None,
         };
         assert_eq!(
             told(&heard),
