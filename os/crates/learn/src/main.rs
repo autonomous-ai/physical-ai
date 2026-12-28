@@ -353,17 +353,15 @@ fn learning(
             Box::new(move |at| pai_mind::time::told(&zone, at)) as Box<dyn Fn(u64) -> String>
         });
         let lists = learner.round(&mut lamp);
-        // With the model out of reach for the lists, it is for this too.
-        if lists.is_ok() {
-            let (marked, why) = left.round(&mut lamp);
-            if marked > 0 {
-                eprintln!("pai-learn: {marked} exchanges that they left there");
-            }
-            if let Some(why) = why.as_ref().filter(|why| unasked.as_ref() != Some(why)) {
-                eprintln!("pai-learn: whether they left it there isn't known of all: {why}");
-            }
-            unasked = why;
+        // Whatever became of the lists: it is another model that is asked this.
+        let (marked, why) = left.round(&mut lamp);
+        if marked > 0 {
+            eprintln!("pai-learn: {marked} exchanges that they left there");
         }
+        if let Some(why) = why.as_ref().filter(|why| unasked.as_ref() != Some(why)) {
+            eprintln!("pai-learn: whether they left it there isn't known of all: {why}");
+        }
+        unasked = why;
         match lists {
             Ok(Some(made)) => {
                 said = None;

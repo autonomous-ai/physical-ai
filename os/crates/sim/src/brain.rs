@@ -655,12 +655,13 @@ pub fn learn(
         }
         _ => None,
     };
-    let args = match scripted {
-        Some(config) => vec![
+    let args = match scripted.map(|config| (config, lists_config(config))) {
+        Some((_, Err(why))) => return Some(Err(format!("--learn scripted: {why}"))),
+        Some((config, Ok(lists))) => vec![
             "--bus-root".to_owned(),
             bus,
             "--second-config".to_owned(),
-            config.display().to_string(),
+            lists.display().to_string(),
             "--models".to_owned(),
             config.with_file_name(MODELS).display().to_string(),
         ],
@@ -672,6 +673,20 @@ pub fn learn(
         args,
         env: &[],
     }))
+}
+
+/// The settings of the stream's scripted model at `config`, as the lists can ask it too: they go by the settings' base alone, and it
+/// answers on the relay's path and nowhere else.
+fn lists_config(config: &Path) -> Result<PathBuf, String> {
+    let text = std::fs::read_to_string(config).map_err(|why| why.to_string())?;
+    let mut settings: serde_json::Value =
+        serde_json::from_str(&text).map_err(|why| why.to_string())?;
+    let base = settings["llm_base_url"].as_str().unwrap_or_default();
+    let base = base.trim_end_matches('/').trim_end_matches("/v1");
+    let path = door_path().ok_or("the robot's door names no base for the stream")?;
+    settings["llm_base_url"] = format!("{base}{path}").into();
+    write_private(&config.with_file_name("learn.json"), &settings.to_string())
+        .map_err(|why| why.to_string())
 }
 
 /// `--mind-script FILE`: the scripted model's script for a lamp with no voice key.
@@ -1811,6 +1826,33 @@ mod tests {
             )
         );
         assert_eq!(format!("{path}/chat/completions"), RELAY_CHAT);
+        // `--learn scripted`: the lists by the settings' base, the rest by the same door, both where the stand-in answers.
+        let asks = args(&["--learn", "scripted"]);
+        let none = learn(&bin, Path::new("/bus"), &asks, Some(&model)).unwrap();
+        assert!(none.unwrap_err().contains("no pai-learn beside pai-sim"));
+        std::fs::write(bin.join(LEARN_PROGRAM), "").unwrap();
+        assert!(
+            learn(&bin, Path::new("/bus"), &asks, None)
+                .unwrap()
+                .is_err()
+        );
+        let part = learn(&bin, Path::new("/bus"), &asks, Some(&model)).unwrap();
+        let lists = dir.join("brain/learn.json");
+        let given = part.unwrap().args;
+        assert_eq!(
+            given[2..],
+            args(&[
+                "--second-config",
+                &lists.display().to_string(),
+                "--models",
+                &models.display().to_string(),
+            ])
+        );
+        let lists: Value = serde_json::from_str(&std::fs::read_to_string(&lists).unwrap()).unwrap();
+        assert_eq!(
+            lists["llm_base_url"],
+            format!("{}{path}", base.strip_suffix("/v1").unwrap())
+        );
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&bin);
     }

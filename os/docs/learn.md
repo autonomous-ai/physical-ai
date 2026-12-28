@@ -105,7 +105,7 @@ which rules, is memory's: [memory-days.md](memory-days.md), "Nightly pass B" and
 Contract [0.527](contract/0.527.md), `src/left.rs`. The lamp asked somebody something, and they went on to something else or
 said that they'd rather not. Told of it as they came back, it asked again.
 
-- **When:** right behind a round of the lists that went well, so between talks and at most once in 5 minutes. Before each question
+- **When:** right behind a round of the lists, whatever came of that, so between talks and at most once in 5 minutes. Before each question
   it looks whether a talk has opened, and leaves the rest for the next round.
 - **What is asked:** each of a person's six newest exchanges, with what they said next in the same talk (at most 5 min on), once.
   They are read anew each round (`said_by` with `back: 6`, then `said_after`), since what they say after a round can be what
