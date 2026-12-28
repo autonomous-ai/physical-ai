@@ -4,7 +4,7 @@
 //! The mind reads which of them are the caller's (`call/pause`), and the line is cut where they were said: what came before is a
 //! line of its own, the caller's is over, and the rest belongs to a voice that goes on beside them (contract 0.331).
 //! A voice that begins only after the call is known by the words: the mind's answer at a pause says so (contract 0.450).
-use super::{Ear, monotonic_us};
+use super::{Ear, Woke, monotonic_us};
 use crate::{
     reading::Sound,
     somebody::{self, Of},
@@ -87,6 +87,7 @@ impl Ear {
     /// The lamp's name was `heard`, and told at `sent_us`.
     pub(super) fn named(&mut self, heard: NameHeard, sent_us: u64) {
         let (hearing, began_us) = (heard.hearing, heard.began_us(sent_us));
+        let others_spoke = self.called_in_mid_sentence(heard.first_us(sent_us));
         // One said before this line began called in the line before it: a hearing is told again as it is over (contract
         // 0.342), and theirs may be cut out by then.
         if self.lines.start_us().is_none_or(|start| began_us <= start) {
@@ -116,7 +117,11 @@ impl Ear {
         let first_us = heard.first_us(sent_us).saturating_sub(self.began_us);
         let first = address.is_some_and(|a| a.heard(first_us));
         // Said once more, others may have spoken since: what the first call asked for is cut out before it.
-        if beside || self.calls.len() > 1 || address.is_some_and(|a| a.words_before_name()) {
+        if beside
+            || others_spoke
+            || self.calls.len() > 1
+            || address.is_some_and(|a| a.words_before_name())
+        {
             self.hears_whole(self.calls[0].began_us);
         } else if first
             && self.lines.open_by() == Some(pai_msgs::HeardBy::Parakeet)
@@ -126,6 +131,28 @@ impl Ear {
             let from = (began_us.saturating_sub(self.began_us) * 16 / 1_000) as usize;
             self.give(Sound::Following { from, service });
         }
+    }
+
+    /// Its name, begun at `began_us`, in a sentence that went on as the lamp woke, a television's that never ends say: somebody
+    /// speaks to it from there on. What came before is nobody's, and the rest is a line. Whether it was so.
+    fn called_in_mid_sentence(&mut self, began_us: u64) -> bool {
+        let Woke::MidSentence(since_us) = self.woke else {
+            return false;
+        };
+        if began_us < since_us {
+            return false;
+        }
+        let from_us = (began_us.saturating_sub(NameHeard::SAID_BEFORE_US)).max(since_us);
+        let Some(theirs) = self.turn.another(from_us) else {
+            return false;
+        };
+        self.woke = Woke::No;
+        (self.began_us, self.whose_asked, self.asked) = (theirs.at_us, false, None);
+        self.began(theirs.at_us, theirs.sound);
+        if let Some(since_us) = theirs.pauses_since_us {
+            self.paused(since_us);
+        }
+        true
     }
 
     /// By the words at a pause, somebody else has spoken on after whoever called the lamp in this line (contract 0.450).

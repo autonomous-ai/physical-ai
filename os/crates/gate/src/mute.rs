@@ -34,6 +34,8 @@ pub enum Mute {
     /// A person put the lamp to sleep (`why: "put_to_sleep"`): a mute a tap
     /// on the head lifts.
     PutToSleep,
+    /// The same, and a paired computer has it muted beside that: nothing is listened for, its name neither.
+    PutToSleepAndMuted,
 }
 
 impl Mute {
@@ -42,6 +44,9 @@ impl Mute {
     fn with(self, other: Mute) -> Mute {
         match (self, other) {
             (Mute::Muted, _) | (_, Mute::Muted) => Mute::Muted,
+            (Mute::PutToSleepAndMuted, _) | (_, Mute::PutToSleepAndMuted) => {
+                Mute::PutToSleepAndMuted
+            }
             (Mute::PutToSleep, _) | (_, Mute::PutToSleep) => Mute::PutToSleep,
             _ => Mute::Open,
         }
@@ -100,12 +105,10 @@ impl Record {
         }
     }
 
-    /// This one once a sleeping lamp heard its name: the sleep alone is over. A paired computer's mute beside it stays.
+    /// This one once a sleeping lamp heard its name. None with any mute beside the sleep: then it hears no name.
     pub fn woken(&self, at_ms: u64) -> Option<Record> {
         (self.mute() == Mute::PutToSleep).then(|| Record {
-            muted: self.control,
-            control: self.control,
-            by: if self.control { "computer" } else { "name" }.into(),
+            by: "name".into(),
             at_ms,
             ..Record::open()
         })
@@ -188,6 +191,7 @@ impl Record {
     pub fn mute(&self) -> Mute {
         match (self.muted, self.sleep) {
             (false, _) => Mute::Open,
+            (true, true) if self.control => Mute::PutToSleepAndMuted,
             (true, true) => Mute::PutToSleep,
             (true, false) => Mute::Muted,
         }
@@ -330,7 +334,8 @@ pub fn standing(mute: Mute, kept: Option<Record>) -> Record {
         .unwrap_or_else(|| match mute {
             Mute::Open => Record::open(),
             Mute::Muted => unreadable(),
-            Mute::PutToSleep => Record {
+            Mute::PutToSleep | Mute::PutToSleepAndMuted => Record {
+                control: mute == Mute::PutToSleepAndMuted,
                 sleep: true,
                 ..unreadable()
             },

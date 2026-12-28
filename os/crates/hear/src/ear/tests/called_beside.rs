@@ -629,3 +629,27 @@ fn a_second_call_can_finish_before_the_first_is_cut_out() {
     with.speaks(RADIO, 1_000);
     assert_eq!(with.turn().state, TurnState::GoesOn);
 }
+
+/// A television talks on without a pause as the lamp wakes: what it says is no line, but whoever calls the lamp then is heard
+/// (Hear 2, 28 Dec: called and lit, it was deaf to everybody for two minutes).
+#[test]
+fn called_beside_a_radio_that_talked_on_as_it_woke_is_a_line() {
+    let mut with = WithRadio::new("woke-radio");
+    with.room.senses.lock().unwrap().2 = true;
+    with.room.senses(false);
+    thread::sleep(Duration::from_millis(100));
+    with.room.senses(true);
+    with.speaks(RADIO, 5_000);
+    let quiet = with.room.lines.recv(Duration::from_millis(200)).unwrap();
+    assert!(quiet.is_none(), "nobody called it");
+    with.calls(CALLER, 3_000);
+    let line = with.told(|line| {
+        line.words
+            .as_deref()
+            .is_some_and(|words| words.contains("call"))
+    });
+    assert!(
+        !line.words.unwrap().starts_with("news news"),
+        "not what the radio said before"
+    );
+}

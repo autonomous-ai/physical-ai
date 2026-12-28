@@ -68,7 +68,9 @@ impl Microphone {
                 self.sequence += (block.at_us.saturating_sub(said) / MESSAGE_US).max(1);
             }
         }
-        let Some(first) = self.first.take() else {
+        // Two halves make a message only if both are for the same one.
+        let first = (self.first.take()).filter(|first| first.hears == block.hears);
+        let Some(first) = first else {
             self.first = Some(block);
             return Ok(());
         };

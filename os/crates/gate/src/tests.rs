@@ -809,7 +809,12 @@ fn a_computer_never_lifts_a_persons_mute() {
     ] {
         let both = by_ask(&persons, &computer(true));
         assert!(both.says(false).control && both.says(false).muted_by.is_some());
-        assert_eq!(both.mute(), persons.mute());
+        // Beside a sleep it keeps the lamp from hearing its name.
+        let stands = match persons.mute() {
+            Mute::PutToSleep => Mute::PutToSleepAndMuted,
+            mute => mute,
+        };
+        assert_eq!(both.mute(), stands);
         let left = by_ask(&both, &computer(false));
         assert_eq!(
             (left.mute(), left.says(false).control),
@@ -832,6 +837,7 @@ fn a_computer_never_lifts_a_persons_mute() {
     );
     assert_eq!(by_ask(&held, &computer(false)).mute(), Mute::Open);
     let both = by_ask(&held, &gate_mute(true, true, GateMuteBy::Head));
+    assert_eq!(both.mute(), Mute::PutToSleepAndMuted);
     assert_eq!(by_ask(&both, &computer(false)).mute(), Mute::PutToSleep);
     let plain = by_ask(&none, &gate_mute(true, false, GateMuteBy::Button));
     let sleep = by_ask(&plain, &gate_mute(true, true, GateMuteBy::Head));
@@ -1175,7 +1181,7 @@ fn its_name_wakes_a_lamp_put_to_sleep_and_never_a_muted_one() {
     }
 }
 
-/// Its name ends the sleep, and not the mute a paired computer has beside it.
+/// Its name ends the sleep. Where a paired computer has muted the lamp too, nothing is listened for, whichever came first.
 #[test]
 fn a_name_ends_the_sleep_alone() {
     let asleep = mute::Record {
@@ -1193,10 +1199,16 @@ fn a_name_ends_the_sleep_alone() {
         control: true,
         ..asleep
     };
-    let left = both.woken(7).unwrap();
-    assert_eq!((left.mute(), left.control), (Mute::Muted, true));
-    left.says(false).check().unwrap();
-    for other in [mute::Record::open(), left] {
+    assert_eq!(both.mute(), Mute::PutToSleepAndMuted);
+    both.says(false).check().unwrap();
+    let mut gate = Gate::new();
+    gate.controls(&controls(Some(switch(Some(false))), false), 10);
+    gate.muted(both.mute());
+    let senses = gate.senses(10);
+    assert!(!senses.open && !senses.name, "{senses:?}");
+    // What was set still rings, as in any sleep.
+    assert_eq!(gate.may_say(10).unwrap().may, pai_msgs::MaySay::Set);
+    for other in [mute::Record::open(), both] {
         assert!(other.woken(8).is_none());
         assert!(!other.says(false).hears_name);
     }

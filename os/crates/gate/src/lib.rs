@@ -357,6 +357,7 @@ impl Gate {
                 name: true,
                 ..shut(GateSenses::PUT_TO_SLEEP)
             },
+            Some(Mute::PutToSleepAndMuted) => shut(GateSenses::PUT_TO_SLEEP),
             Some(Mute::Open) => senses,
         }
     }
@@ -374,7 +375,7 @@ impl Gate {
     fn wanted(&self) -> Option<MaySay> {
         match (self.slide_closed, self.mute) {
             (Some(true), _) | (_, Some(Mute::Muted)) => Some(MaySay::Nothing),
-            (Some(false), Some(Mute::PutToSleep)) => Some(MaySay::Set),
+            (Some(false), Some(Mute::PutToSleep | Mute::PutToSleepAndMuted)) => Some(MaySay::Set),
             (Some(false), Some(Mute::Open)) => Some(MaySay::All),
             _ => None,
         }

@@ -413,7 +413,7 @@ pub struct Call {
     /// Which hearing the newest is of ([`NameHeard::hearing`]).
     hearing: u64,
     /// When each tap that calls was let go.
-    taps: VecDeque<u64>,
+    taps: VecDeque<(u64, CalledWhy)>,
     /// When what the gate last asked to stop for was: a stop said, or the hand that asked it.
     stopped_us: Option<u64>,
     /// Where the lamp's words last ended, played to their end or cut, by the voice's own clock.
@@ -1767,20 +1767,26 @@ impl Call {
     /// had read of the voice in that moment.
     pub fn tapped(&mut self, began_us: u64, released_us: u64, now_us: u64) -> bool {
         let stopped = self.stopped_us.is_some_and(|said| said >= began_us);
-        !stopped && self.asks_to_listen(released_us, now_us)
+        !stopped && self.asks_to_listen(released_us, CalledWhy::Touch, now_us)
+    }
+
+    /// Put to sleep, it woke at its name, sure of it at `at_us` (contract 0.521): as a tap that wakes it, it asks the lamp to
+    /// listen. What they said with the name it hasn't heard, so the next line is the call's.
+    pub fn woken_by_its_name(&mut self, at_us: u64, now_us: u64) -> bool {
+        self.asks_to_listen(at_us, CalledWhy::Name, now_us)
     }
 
     /// The main button, pressed and let go under its hold, as [`Self::tapped`]. The gate asks a stop for
     /// every press of it, so it is told by whether the lamp was speaking as it was pressed.
     pub fn pressed(&mut self, began_us: u64, released_us: u64, now_us: u64) -> bool {
-        !self.spoke_at(began_us) && self.asks_to_listen(released_us, now_us)
+        !self.spoke_at(began_us) && self.asks_to_listen(released_us, CalledWhy::Touch, now_us)
     }
 
-    fn asks_to_listen(&mut self, released_us: u64, now_us: u64) -> bool {
+    fn asks_to_listen(&mut self, released_us: u64, why: CalledWhy, now_us: u64) -> bool {
         if now_us.saturating_sub(released_us) >= TAP_FRESH_US {
             return false;
         }
-        self.taps.push_back(released_us);
+        self.taps.push_back((released_us, why));
         while self.taps.len() > TAPS_KEPT {
             self.taps.pop_front();
         }
@@ -1789,10 +1795,10 @@ impl Call {
 
     /// Until when a line may begin that the newest tap calls, if it still may at `now_us`.
     pub fn open(&self, now_us: u64) -> Option<EarOpen> {
-        let since_us = *self.taps.back()?;
+        let (since_us, why) = *self.taps.back()?;
         let until_us = since_us.saturating_add(TAPPED_BEFORE_US);
         (now_us < until_us).then_some(EarOpen {
-            why: CalledWhy::Touch,
+            why,
             since_us,
             until_us,
         })
@@ -2081,15 +2087,17 @@ impl Call {
         let start_us = line.start_us;
         let last_us = line.ended_us.unwrap_or(start_us);
         let score = self.best_hearing(line).map(|(_, score)| score);
-        let tapped = self.taps.iter().any(|&at_us| {
-            at_us <= start_us.saturating_add(TAPPED_INTO_US)
+        let asked = self.taps.iter().rfind(|(at_us, _)| {
+            *at_us <= start_us.saturating_add(TAPPED_INTO_US)
                 && at_us.saturating_add(TAPPED_BEFORE_US) >= start_us
         });
         let why = if line.opened == Some(OpenedBy::Typed) {
             Some(CalledWhy::Typed)
         } else if line.opened == Some(OpenedBy::Computer) {
             Some(CalledWhy::Computer)
-        } else if tapped || line.opened == Some(OpenedBy::Touch) {
+        } else if let Some((_, why)) = asked {
+            Some(*why)
+        } else if line.opened == Some(OpenedBy::Touch) {
             Some(CalledWhy::Touch)
         } else if self.is_named(line) {
             Some(CalledWhy::Name)

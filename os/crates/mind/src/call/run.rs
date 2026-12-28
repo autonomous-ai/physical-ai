@@ -17,9 +17,10 @@ use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
     ActNow, ActProgress, ActRequest, ActSort, ActStatus, Acting, AgainHad, BodyLease, BodyNow,
     BodyPosture, CallKind, CallOpen, CallPause, CallVerdict, Called, Diagnostic, Finished,
-    GateHold, GateStop, HearingHeard, HearingLine, HearingTurn, HearingWord, Level, LineSource,
-    MindHearRequest, NameHeard, ReadAgain, SaidLine, SkillEvent, StopHeard, StopSettled, StopWord,
-    TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState, WorldState, WorldView,
+    GateHold, GateSenses, GateStop, HearingHeard, HearingLine, HearingTurn, HearingWord, Level,
+    LineSource, MindHearRequest, NameHeard, ReadAgain, SaidLine, SkillEvent, StopHeard,
+    StopSettled, StopWord, TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState,
+    WorldState, WorldView,
 };
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -852,6 +853,9 @@ pub fn serve(
     let mut turns = bus.subscribe_typed(HearingTurn::TOPIC, SUBSCRIBER, HearingTurn::TYPE)?;
     let mut names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
+    let mut senses = bus.subscribe_typed(GateSenses::TOPIC, SUBSCRIBER, GateSenses::TYPE)?;
+    // Put to sleep since when, as read here, and when its name was surely heard last.
+    let (mut slept_us, mut ended_us, mut named_us) = (None, None, None);
     let mut voice = bus.subscribe_typed(VoiceState::TOPIC, SUBSCRIBER, VoiceState::TYPE)?;
     let mut said_lines = bus.subscribe_typed(SaidLine::TOPIC, SUBSCRIBER, SaidLine::TYPE)?;
     let mut ends = pai_ipc::act_ends::subscribe(bus, SUBSCRIBER)?;
@@ -1017,6 +1021,21 @@ pub fn serve(
                 _ => false,
             }
         });
+        // The gate before the names: one that woke it has come by the time the gate says so.
+        let mut woke = false;
+        any |= take(&mut senses, &mut counts, |message| {
+            let says = message.parse::<GateSenses>().ok();
+            let says = says.filter(|says| says.check().is_ok());
+            if let Some(says) = &says {
+                if says.name {
+                    slept_us.get_or_insert_with(clock_now);
+                } else {
+                    woke = says.open;
+                    ended_us = slept_us.take();
+                }
+            }
+            says.is_some()
+        });
         any |= take(&mut names, &mut counts, |message| {
             match message.parse::<NameHeard>() {
                 Ok(heard) if heard.check().is_ok() => {
@@ -1025,11 +1044,20 @@ pub fn serve(
                         heard.began_us(message.header.at_us),
                         heard.hearing,
                     );
+                    if heard.score >= NameHeard::ITS_NAME {
+                        named_us = Some(clock_now());
+                    }
                     true
                 }
                 _ => false,
             }
         });
+        // The gate says only that it is awake. A hand that woke it asks to listen by itself.
+        if let (true, Some(slept), Some(named)) = (woke, ended_us.take(), named_us)
+            && named >= slept
+        {
+            call.woken_by_its_name(named, clock_now());
+        }
         any |= take(&mut stops, &mut counts, |message| {
             match message.parse::<StopHeard>() {
                 Ok(heard) if heard.check().is_ok() => {
