@@ -1256,7 +1256,8 @@ mod tests {
             ));
             let items = read_mail(client, "a@b.c", "pw", &MailAsk::Message("41".into()))
                 .await
-                .unwrap();
+                .unwrap()
+                .items;
             (items, server.await.unwrap())
         });
         let line = heard.lines().nth(2).unwrap();
