@@ -13,7 +13,7 @@ def calls(run):
         for s in c["said"]:
             f, t = s["from"], s["to"]; w = re.sub(r"\[\[.*?\]\]", " ", s["words"]); before = max([last] + [v for v in voice if v < f]); last = max(last, t)
             if not re.match(r"\W*hey,? lamp\b", w, re.I): continue
-            L = {e["b"]["line"] for e in E if e["t"] == "hearing/line" and f - 300 < e["at"] < t + 6000}; old = {e["b"]["line"] for e in E if e["t"] == "hearing/line" and e["at"] <= f - 300}; L -= old
+            L = {e["b"]["line"] for e in E if e["t"] == "hearing/line" and f - 300 < e["at"] < t + 6000}; old = {e["b"]["line"] for e in E if e["t"] == "hearing/line" and e["at"] <= f - 300 and e["b"].get("words")}; L -= old  # a line that a noise had begun, and that got its first words with the call, is the call's
             V = collections.defaultdict(list)
             for e in E:
                 if e["t"] == "call/verdict" and e["b"].get("settled") and e["b"].get("line") in L: V[e["b"]["line"]].append((e["at"], bool(e["b"]["called"].get("open")), e["b"]["called"].get("why")))
