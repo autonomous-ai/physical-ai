@@ -366,21 +366,27 @@ pub(crate) fn how_it_went(heard: &HearingLine) -> Option<MindHearRequest> {
     })
 }
 
-/// The second reading `read` of a line is over: the line that waited for it goes on.
-pub(crate) fn goes_on(mind: &Arc<Mind>, runtime: &tokio::runtime::Handle, read: MindHearRequest) {
+/// The second reading `read` of a line is over: the line that waited for it goes on. Whether it is let go by that.
+pub(crate) fn goes_on(
+    mind: &Arc<Mind>,
+    runtime: &tokio::runtime::Handle,
+    read: MindHearRequest,
+) -> bool {
     let read = mind.read_again(read);
+    let let_go = matches!(read, Some(Reread::NoLine(..)));
     let mind = Arc::clone(mind);
     runtime.spawn(async move {
         match read {
             Some(Reread::Answered(line)) => drop(mind.hear_aloud(line).await),
             Some(Reread::Forgotten(line)) => mind.has_no_answer(&line.line, line.why).await,
-            Some(Reread::NoLine(line)) => {
-                mind.had_no_words(&line);
+            Some(Reread::NoLine(line, why)) => {
+                mind.is_no_line(&line, why);
                 mind.nothing_to_say(&line).await;
             }
             None => {}
         }
     });
+    let_go
 }
 
 /// Whether the voice reads `heard` a second time before it is answered (the speech split): any line
@@ -482,8 +488,8 @@ enum Reread {
     Answered(Line),
     /// A forget came since.
     Forgotten(Line),
-    /// There were no words in it.
-    NoLine(String),
+    /// There were no words in it, or none for the lamp: by its code ([`no_line`]).
+    NoLine(String, &'static str),
 }
 
 /// Lines whose second reading is still to come, and the newest readings that came before their line.
@@ -520,6 +526,14 @@ pub(crate) fn read_better(mind: &Mind, mut line: Line, read: MindHearRequest) ->
         }
     }
     Some(line)
+}
+
+/// Why the second reading `read` leaves no line for the lamp, where it does ([`read_better`]).
+fn no_line(read: &MindHearRequest) -> &'static str {
+    match read.words.trim().is_empty() {
+        true => quiet::NO_WORDS,
+        false => quiet::TO_OTHERS,
+    }
 }
 
 /// Whether `one` and `other` differ in case and marks alone. A mark parts two words ("1.5" is not
@@ -854,10 +868,10 @@ impl Mind {
             .position(|read| read.line == line.line);
         if let Some(read) = early.and_then(|at| readings.early.remove(at)) {
             drop(readings);
-            let id = line.line.clone();
+            let (id, why) = (line.line.clone(), no_line(&read));
             let better = read_better(self, line, read);
             if better.is_none() {
-                self.had_no_words(&id);
+                self.is_no_line(&id, why);
             }
             return better;
         }
@@ -869,12 +883,12 @@ impl Mind {
         None
     }
 
-    /// `line`, which only the stream took as for the lamp, had no words in it: the talk begun for it
-    /// is not said.
-    fn had_no_words(&self, line: &str) {
-        eprintln!("pai-mind: line {line}: no words in it when read again: not answered");
-        self.drop_begun(line, "no_words");
-        self.decides_nothing(line, quiet::NO_WORDS);
+    /// `line`, which only the stream took as for the lamp, is none of its by its second reading, as `why` says: the
+    /// talk begun for it is not said.
+    fn is_no_line(&self, line: &str, why: &'static str) {
+        eprintln!("pai-mind: line {line}: {why} when read again: not answered");
+        self.drop_begun(line, why);
+        self.decides_nothing(line, why);
     }
 
     /// How many lines wait for their second reading, and how many readings for their line.
@@ -903,8 +917,8 @@ impl Mind {
         drop(readings);
         Some(match one.at_us > self.senses.forgot_us() {
             true => {
-                let id = read.line.clone();
-                read_better(self, one.line, read).map_or(Reread::NoLine(id), Reread::Answered)
+                let (id, why) = (read.line.clone(), no_line(&read));
+                read_better(self, one.line, read).map_or(Reread::NoLine(id, why), Reread::Answered)
             }
             false => Reread::Forgotten(one.line),
         })

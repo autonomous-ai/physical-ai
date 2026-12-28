@@ -696,8 +696,9 @@ A line of self-harm is asked about like any other: the stream hears it from the 
   your left. Please.", settled as a person's, and never answered, though the right words came 19 ms later (28 December, 10:47).
 - **A line that only the model called is read better because of that,** so its better words come behind the verdict. With others in
   them it is asked about these too, beside the talk begun anew on them, and nothing is said before that. For somebody else, the line is
-  let go as one with no words; words of somebody in need are answered whoever they were said to. On 28 December the lamp answered two such lines in half an hour, of people who talked to each other. The
-  settled verdict isn't said a second time: whoever read it has the line as the lamp's.
+  let go; words of somebody in need are answered whoever they were said to. On 28 December the lamp answered two such lines in half an hour, of people who talked to each other. The
+  verdict that says that the second reading was had (`again: had`) says so then: `called.open` false and `said_to`, and the decision's
+  `quiet` is `to_others`. Until then every reader had the line as the lamp's: seven of the 74 lines of a day among people (28 December).
 - **The better words take no name back,** also where the ear says only them at the end, and nothing that a touch or a stop settled. After "Hey Lamp" had become "Hey, Elaine" in them
   and the lamp answered, that was counted over 3,446 played calls to the lamp and 51 to somebody else, 830 of them with better words:
   the lamp's name was in the first words and not in the better ones in 61 calls that were rightly taken ("Hey, ma'am. What day is
