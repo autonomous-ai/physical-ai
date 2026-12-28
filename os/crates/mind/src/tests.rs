@@ -15028,7 +15028,10 @@ async fn nobody_who_wants_no_older_rest_waits_for_the_model_that_thinks() {
         mind.thinks_first_with(thinks.clone());
         // It never ends: its word is there before it writes the rest itself.
         let answer = ["They talk of 7 ships.\n", older, "\nThen"];
-        let at_once = Scripted::new(vec![Turn::says(&answer).ending(End::Hang)]);
+        let at_once = Scripted::new(vec![
+            Turn::says(&["They ask the time.\nyes"]),
+            Turn::says(&answer).ending(End::Hang),
+        ]);
         mind.at_once_with(at_once.clone());
         hear(&mind, line("l-1", "tell me a story")).await;
         hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
@@ -15038,9 +15041,72 @@ async fn nobody_who_wants_no_older_rest_waits_for_the_model_that_thinks() {
         assert_eq!(began.elapsed() >= slow, older == "1", "{older}");
         assert_eq!(
             (at_once.asked().len(), thinks.asked().len()),
-            (1, asks),
+            (2, asks),
             "{older}"
         );
+    }
+}
+
+/// A "no" said at once lets the talk's whole answer go, with the thinking still on its way. Not where the talk does something for
+/// them, nor on any other word: then the model that thinks decides.
+#[tokio::test]
+async fn whoever_wants_no_rest_of_just_now_waits_for_thinking_only_where_something_is_done() {
+    let slow = Duration::from_secs(3);
+    let setting = || Turn::says(&["Okay, quieter!"]).calling(acts::SET_SETTING, quieter_asked());
+    let talks = || Turn::says(&["It's ten."]);
+    let rest = "Then a ship came.";
+    for (talk, at_once, thinks, said, waits) in [
+        (vec![talks()], "no", "yes", "It's ten.".to_owned(), false),
+        (
+            vec![setting(), setting()],
+            "no",
+            "yes",
+            format!("Okay, quieter! {rest}"),
+            true,
+        ),
+        (
+            vec![setting()],
+            "no",
+            "no",
+            "Okay, quieter!".to_owned(),
+            true,
+        ),
+        (
+            vec![talks(), talks()],
+            "yes",
+            "yes",
+            format!("It's ten. {rest}"),
+            true,
+        ),
+        (vec![talks()], "yes", "no", "It's ten.".to_owned(), true),
+        (vec![talks()], "maybe", "no", "It's ten.".to_owned(), true),
+    ] {
+        let mut turns = vec![Turn::says(&["Once upon a time. ", rest])];
+        turns.extend(talk);
+        let stage = Stage {
+            settings: vec![volume_down()],
+            ..Stage::default()
+        };
+        let (mind, _, _, _) = acting(
+            turns,
+            stage
+                .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 40}})))
+                .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None),
+        );
+        mind.thinks_first_with(Scripted::new(vec![
+            Turn::says(&[thinks]).every(slow),
+            Turn::says(&["first"]),
+        ]));
+        let answer = ["They say no to it.\n", at_once, "\nThen"];
+        let quick = Scripted::new(vec![Turn::says(&answer).ending(End::Hang)]);
+        mind.at_once_with(quick.clone());
+        hear(&mind, line("l-1", "tell me a story")).await;
+        let began = std::time::Instant::now();
+        let (_, came) = hear(&mind, over("l-2", "a bit quieter", "l-1", 14)).await;
+        assert_eq!(came.concat().trim(), said, "{at_once} {thinks}");
+        assert_eq!(began.elapsed() >= slow, waits, "{at_once} {thinks} {said}");
+        assert_eq!(quick.asked().len(), 1);
+        assert_eq!(mind.held.rests().len(), 1, "it is kept: {at_once} {thinks}");
     }
 }
 
