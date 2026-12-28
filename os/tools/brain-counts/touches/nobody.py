@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""Hours in which nobody stood at the lamp: how many touches was it told of all the same?
+
+    python3 -B -I nobody.py FILE... [--from HH:MM[:SS]] [--to HH:MM[:SS]]
+    python3 -B -I nobody.py --test
+
+FILE: a folder with `bus.jsonl` (or `.gz`), that file, or one of `pai-bus record`. Several are taken as one stretch, whatever their order.
+No model is asked, nothing is started or written. It prints counts, times of day and lengths: no word, no name, no id.
+
+- **Touches told:** each contact on `controls/touch`, once, by its place (head, button, strip) and the most it was taken for; a pet is one too.
+- **How long the pads were read:** `controls/touch_state` comes ten times a second. Time without it, or with a pad's reader not ready, is not counted
+  as quiet: nobody was listening there. Without this "0 touches" could mean a program that was off.
+- **What the pads said and no touch came of:** a beat too short to be one (under 20 ms, or between two states).
+- **What they did:** stops asked for by a touch (`act/request`), and the ears of a sleeping lamp opened by one (`gate/senses`, `touched`).
+- **A hand that the arm felt** (`body/hand`) stands beside it and is not judged here: it is `pai-body`'s, and no pad's.
+
+**Bars, set before any run (28 Dec 2026):** 0 touches told, 0 stops by touch; and the pads read for 99 of 100 seconds, or the hour proves nothing.
+The last line has the form of a ROW: each full quarter of an hour in which the pads were read is one case, right if no touch was told in it."""
+import argparse, base64, collections, datetime, gzip, json, os, re, sys, tempfile  # noqa: E401
+
+ZONE = datetime.timezone(datetime.timedelta(hours=7))
+TOUCH, STATE, PET, ASK, SENSES, HAND = "controls/touch", "controls/touch_state", "controls/pet", "act/request", "gate/senses", "body/hand"
+WANTED = (TOUCH, STATE, PET, ASK, SENSES, HAND)
+TOPIC = re.compile(r'"(?:t|topic)"\s*:\s*"([^"]+)"')
+MOST = ("touch", "tap", "slide", "stroke", "hold")
+GAP_S, QUARTER_S, READ = 1.0, 900, 0.99
+
+
+def opened(name):
+    if os.path.isdir(name):
+        name = next((p for p in (os.path.join(name, "bus.jsonl"), os.path.join(name, "bus.jsonl.gz")) if os.path.exists(p)), name)
+    with open(name, "rb") as plain:
+        packed = plain.read(2) == b"\x1f\x8b"
+    return (gzip.open if packed else open)(name, "rt", errors="replace")
+
+
+def messages(name):
+    """(wall seconds, topic, body) of what is wanted; the topic None for a line that can't be read."""
+    with opened(name) as lines:
+        try:
+            for text in lines:
+                found = TOPIC.search(text[:600]) or TOPIC.search(text[-300:])
+                if not found or found[1] not in WANTED:
+                    continue
+                try:
+                    one = json.loads(text)
+                    if "header" in one:
+                        yield one["header"]["at_unix_ms"] / 1e3, one["header"]["topic"], json.loads(base64.b64decode(one["payload_b64"]))
+                    else:
+                        yield one["at"] / 1e3, one["t"], one["b"]
+                except (ValueError, KeyError, TypeError):
+                    yield 0, None, None
+        except EOFError:        # one still being written
+            return
+
+
+def clock(at):
+    return datetime.datetime.fromtimestamp(at, ZONE).strftime("%H:%M:%S")
+
+
+class Hours:
+    def __init__(self):
+        self.touches, self.stops, self.ears, self.hands, self.blips = {}, {}, [], [], []
+        self.read, self.bad, self.topics = [], 0, collections.Counter()
+        self.first = self.last = None
+        self.state_at = self.pads = self.blip = self.senses = self.pushed = None
+        self.kept, self.away = True, collections.Counter()
+
+    def take(self, at, topic, body):
+        self.topics[topic] += 1
+        if topic == STATE:
+            self.state(at, body)
+        elif topic == TOUCH:
+            one = self.touches.setdefault((body["session_id"], body["source"], body["contact_id"]), [at, body["source"], body["gesture"], 0])
+            one[2] = max(one[2], body["gesture"], key=MOST.index)
+            one[3] = max(one[3], (body.get("released_us") or body["observed_us"]) - body["began_us"])
+        elif topic == PET:
+            self.touches.setdefault((body["session_id"], "head", body["contact_id"]), [at, "head", "touch", 0])
+            one = self.touches[body["session_id"], "head", body["contact_id"]]
+            one[3] = max(one[3], body["observed_us"] - body["began_us"])
+        elif topic == ASK:
+            if (body["action"]["kind"], body["action"].get("what")) == ("stop", "touch"):
+                self.stops.setdefault(str(body.get("id", at)), at)
+        elif topic == SENSES:
+            why = body.get("why") if body.get("open") else None
+            if why == "touched" and self.senses != why:
+                self.ears.append(at)
+            self.senses = why
+        elif topic == HAND:
+            if body.get("pushed") and not self.pushed:
+                self.hands.append(at)
+            self.pushed = body.get("pushed")
+
+    def state(self, at, body):
+        ready = bool(body["sources"]) and body.get("enabled") and all(s.get("ready") for s in body["sources"])
+        if self.state_at is not None and self.kept and ready and 0 <= at - self.state_at <= GAP_S:
+            if self.read and self.read[-1][1] == self.state_at:
+                self.read[-1][1] = at
+            else:
+                self.read.append([self.state_at, at])
+        self.away.update(s["source"] for s in body["sources"] if not s.get("ready"))
+        self.state_at, self.kept = at, ready
+        on = {(s["source"], s.get("contact_id")) for s in body["sources"] if s.get("active_mask")}
+        if on and not self.pads:
+            self.blips.append((at, body["session_id"], sorted(on, key=str)))
+        elif on:
+            self.blips[-1][2].extend(on)
+        self.pads = on
+
+    def untold(self):
+        """What the pads said that no touch came of."""
+        told = {(session, source, contact) for session, source, contact in self.touches}
+        return [at for at, session, on in self.blips if not any((session, source, contact) in told for source, contact in on)]
+
+    def quarters(self):
+        """Of each full quarter of an hour since the first: when it began, how much of it the pads were read, how many touches were told."""
+        at = self.first
+        while at + QUARTER_S <= self.last + 1:
+            until = at + QUARTER_S
+            read = sum(max(0, min(z, until) - max(a, at)) for a, z in self.read)
+            yield at, read / QUARTER_S, sum(at <= one[0] < until for one in self.touches.values())
+            at = until
+
+
+def seconds(text):
+    parts = [int(x) for x in text.split(":")] + [0]
+    return parts[0] * 3600 + parts[1] * 60 + parts[2]
+
+
+def read(files, first=None, last=None):
+    rows, hours = [], Hours()
+    for name in files:
+        begun = None
+        for at, topic, body in messages(name):
+            if topic is None:
+                hours.bad += 1
+                continue
+            # What was kept from before the recording began comes first, with its own old time.
+            if begun is None and topic == STATE:
+                begun = at
+            if begun is None or at < begun:
+                continue
+            day = (at + 7 * 3600) % 86400
+            a, z = (seconds(first) if first else 0), (seconds(last) if last else 86400)
+            if (a <= day < z) if a <= z else (day >= a or day < z):
+                rows.append((at, len(rows), topic, body))
+    for at, _, topic, body in sorted(rows, key=lambda r: r[:2]):
+        hours.first = at if hours.first is None else hours.first
+        hours.last = at
+        hours.take(at, topic, body)
+    return hours
+
+
+def show(hours):
+    whole = hours.last - hours.first
+    heard = sum(z - a for a, z in hours.read)
+    told, untold = sorted(hours.touches.values()), hours.untold()
+    print(f"{clock(hours.first)} to {clock(hours.last)}, {whole / 60:.1f} min; lines that can't be read: {hours.bad}")
+    missing = [t for t in WANTED if not hours.topics[t]]
+    print(f"never said in it: {', '.join(missing) or 'none'}")
+    share = heard / whole if whole else 0
+    print(f"the pads were read {100 * share:.1f} of 100 s, bar {100 * READ:.0f}: {'held' if share >= READ else 'MISSED, it proves nothing'}")
+    for source, times in hours.away.items():
+        print(f"    {source}: not read in {times} of {hours.topics[STATE]} states")
+    print(f"touches told: {len(told)}, bar 0: {'held' if not told else 'MISSED'}")
+    for at, source, most, long_us in told:
+        print(f"    {clock(at)} {source}: {most}, {long_us / 1e3:.0f} ms")
+    print(f"stops by a touch: {len(hours.stops)}, bar 0: {'held' if not hours.stops else 'MISSED'}", *(clock(at) for at in hours.stops.values()))
+    print(f"a sleeping lamp's ears opened by a touch: {len(hours.ears)}", *map(clock, hours.ears))
+    print(f"the pads said something and no touch came of it: {len(untold)}", *map(clock, untold[:20]))
+    print(f"beside it, not judged: the arm felt a hand {len(hours.hands)} times", *map(clock, hours.hands[:20]))
+    quarters = list(hours.quarters())
+    good = [q for q in quarters if q[1] >= READ]
+    right = sum(not touched for _, _, touched in good)
+    print(f"ROW | quarters of an hour with nobody there, no touch told | {right} of {len(good)} | virtual 0, lamp {len(good)}"
+          + (f" | left out, the pads not read enough: {len(quarters) - len(good)}" if len(good) < len(quarters) else ""))
+    return 0
+
+
+def test():
+    """A made night in both forms of recording: a tap, a beat of one state that nobody was told of, a button, a hand of the arm's, and a gap."""
+    t0 = 1_798_474_000.0
+    rows = []
+
+    def say(at, topic, body):
+        rows.append((t0 + at, topic, body))
+
+    def pads(at, mask=0, contact=None, ready=True):
+        say(at, STATE, {"session_id": "s", "enabled": True, "sources": [
+            {"source": "primary", "ready": ready, "active_mask": 0},
+            {"source": "head", "ready": ready, "active_mask": mask, "contact_id": contact}]})
+
+    for n in range(0, 36000):
+        at = n / 10
+        if 2000 <= at < 2100:
+            continue                    # the program was away
+        pads(at, *((1, 7) if 100 <= at < 100.3 else (2, 8) if n == 5000 else (0, None)), ready=not 2990 <= at < 2995)
+    touch = {"session_id": "s", "source": "head", "contact_id": 7, "began_us": 5_000_000, "observed_us": 5_020_000}
+    say(100.02, TOUCH, {**touch, "gesture": "touch"})
+    say(100.3, TOUCH, {**touch, "gesture": "tap", "observed_us": 5_250_000, "released_us": 5_250_000})
+    say(100.03, ASK, {"id": "a", "action": {"kind": "stop", "what": "touch"}})
+    say(100.04, ASK, {"id": "b", "action": {"kind": "stop", "what": "said"}})
+    say(3000, TOUCH, {**touch, "source": "primary", "contact_id": 1, "gesture": "touch"})
+    say(3000.1, SENSES, {"open": True, "why": "touched"})
+    say(3000.2, SENSES, {"open": True, "why": "touched"})
+    say(3100, HAND, {"pushed": True})
+    say(3101, HAND, {"pushed": False})
+    old = (t0 - 9000, TOUCH, {**touch, "contact_id": 99, "gesture": "touch"})
+    rows.sort(key=lambda r: r[0])
+    seen = []
+    with tempfile.TemporaryDirectory() as folder:
+        for form in ("list", "record"):
+            name = os.path.join(folder, form)
+            with gzip.open(name, "wt") if form == "record" else open(name, "w") as out:
+                for at, topic, body in [old] + rows:
+                    if form == "list":
+                        one = {"t": topic, "at": round(at * 1000), "b": body}
+                    else:
+                        one = {"header": {"topic": topic, "at_unix_ms": round(at * 1000)}, "payload_b64": base64.b64encode(json.dumps(body).encode()).decode()}
+                    print(json.dumps(one), file=out)
+                print('{"t": "controls/touch", "at": 1', file=out)
+            hours = read([name])
+            seen.append((sorted((o[1], o[2], o[3]) for o in hours.touches.values()), len(hours.stops), len(hours.ears), len(hours.untold()), len(hours.hands),
+                         hours.bad, round(sum(z - a for a, z in hours.read)), [(round(r, 2), n) for _, r, n in hours.quarters()]))
+            part = read([name], clock(t0 + 200), clock(t0 + 1200))
+            assert not part.touches and len(part.untold()) == 1 and abs(part.last - part.first - 1000) < 1, form
+    assert seen[0] == seen[1], seen
+    want = ([("head", "tap", 250_000), ("primary", "touch", 20_000)], 1, 1, 1, 1, 1)
+    assert seen[0][:6] == want, seen[0]
+    assert 3490 <= seen[0][6] <= 3496, seen[0][6]
+    assert [n for _, n in seen[0][7]] == [1, 0, 0, 1][:len(seen[0][7])] and seen[0][7][2][0] < READ, seen[0][7]
+    print("ok")
+    return 0
+
+
+def main():
+    args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    args.add_argument("files", nargs="*")
+    args.add_argument("--from", dest="first")
+    args.add_argument("--to", dest="last")
+    args.add_argument("--test", action="store_true")
+    args = args.parse_args()
+    if args.test:
+        return test()
+    hours = read(args.files, args.first, args.last)
+    if hours.first is None:
+        sys.exit("nothing of it in these files at that time")
+    return show(hours)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
