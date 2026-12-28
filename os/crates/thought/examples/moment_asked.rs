@@ -104,7 +104,8 @@ async fn main() {
             });
             if let Some(face_us) = face_us {
                 world["signals"]["desk"] = json!({"state": "away", "for_s": (now_us - since) / 1_000_000, "sitting_s": 0, "baseline": false});
-                world["seen"] = json!({"face_ms_ago": face_us.map(|at| now_us.saturating_sub(at) / 1_000)});
+                world["seen"] =
+                    json!({"face_ms_ago": face_us.map(|at| now_us.saturating_sub(at) / 1_000)});
                 world["watching_s"] = json!((now_us - since) / 1_000_000);
             }
             if let Some(ms) = moment["voices_ms"].as_u64() {
