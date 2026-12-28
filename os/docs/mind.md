@@ -309,7 +309,7 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    a sentence at the space after it ("Let me look." waited for the answer to the picture, 1.3 s). Every other piece stays as written. The next
    round goes when this round's words reached the voice before its acts and every act did
    what was asked (`ok`, its outcome `done`, and not `already`), or is a move, a stand or a skill's run
-   still under way: those words were the answer (the Dec 22 build), and the move isn't spoken of twice. A read or a search has no outcome, so each is always worded.
+   still under way: those words were the answer (the Dec 22 build), and the move isn't spoken of twice. Not where the program has something left to tell (`next`, also inside its `result`): a timer beside another with the same words, or set while the lamp has no clock, is worded. A read or a search has no outcome, so each is always worded.
    Work the agent has begun is under way too: said as it was handed over, it isn't announced again, and its end is told by itself. Handed over
    with nothing said, or refused, it is worded.
    What it keeps, a thing or a wish, is over with memory's reply, so that is told `done` too, unless one it was to take the place of

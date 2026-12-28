@@ -670,7 +670,7 @@ impl<'a> Tools<'a> {
             for guess in ["due_unix_ms", "local", "clock", "say"] {
                 done[guess].take();
             }
-            done["message"] = json!(NO_CLOCK);
+            done["next"] = json!(NO_CLOCK);
         }
         let new = done["id"].as_u64();
         let same: Vec<_> = same
@@ -679,7 +679,10 @@ impl<'a> Tools<'a> {
             .collect();
         if done["status"] == "committed" && !same.is_empty() {
             done["same_words_set"] = json!(same);
-            done["note"] = json!(SAME_WORDS);
+            done["next"] = match done["next"].as_str() {
+                Some(too) => json!(format!("{too} {SAME_WORDS}")),
+                None => json!(SAME_WORDS),
+            };
         }
         Ok(done)
     }
@@ -946,8 +949,8 @@ impl Tools<'_> {
         }
         told[done] = json!(true);
         // Set while the time of day isn't known: how to say that.
-        if set["message"] == NO_CLOCK {
-            told["say"] = json!(NO_CLOCK);
+        if set["clock"].is_null() {
+            told["next"] = json!(NO_CLOCK);
         }
         if let Err(why) = self.perform(Call::Cancel { id: old }, caller) {
             // The new one is set and the old one may still be: never told

@@ -33906,3 +33906,40 @@ async fn whose_line_it_was_stands_at_the_line() {
         assert_eq!(held.skill_of(&own.of).as_deref(), skill, "{own:?}");
     }
 }
+
+/// What a timer says beside "saved" is told, also when its words went out before it was set: another with the same words is
+/// still set, or the lamp has no clock. Set as asked, there is nothing more to say, and the model isn't asked again.
+#[tokio::test]
+async fn what_a_timer_has_left_to_tell_is_told_though_it_was_spoken_of_already() {
+    let saved = |next: Option<&str>| json!({"ok": true, "result": {"status": "committed", "id": 16, "runs_for": "10 minutes", "next": next}});
+    let left = [
+        None,
+        Some(pai_schedule::tools::SAME_WORDS),
+        Some(pai_schedule::tools::NO_CLOCK),
+    ];
+    for next in left {
+        let stage = Stage {
+            settings: vec![json!({"name": "set_timer"})],
+            ..Stage::default()
+        }
+        .answering(ACT_CALL, Ok(saved(next)))
+        .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
+        let timer = json!({"text": "tea", "seconds": 600});
+        let script = vec![
+            Turn::says(&["Ten minutes!"]).calling("set_timer", timer),
+            Turn::says(&["You have two now."]),
+        ];
+        let (mind, model, _, _) = acting(script, stage);
+        let (_, said) = hear(&mind, line("l-1", "ten minutes for the tea")).await;
+        assert_eq!(
+            model.asked().len(),
+            1 + usize::from(next.is_some()),
+            "{next:?}"
+        );
+        assert_eq!(
+            said.concat().contains("two now"),
+            next.is_some(),
+            "{next:?}"
+        );
+    }
+}
