@@ -9,6 +9,10 @@ temperature 0.3, streamed, thinking a little.
 First the day, twice, then every line twice; with --once each of them once. One call at a time, never more than CAP. It stops at the first refusal, at two
 failed calls in a row, and when another model answers. Nothing is tried twice. Without --live the requests are written and
 none is sent. Each answer is kept with the seconds until its first word and until its end.
+
+Bar for kept-wish.md with kept-wishes.json (24 lines, once), written before any call: yes to all 12 that are only about not
+being heard, and to none of the 12 others. A no answer counts as wrong. The wishes named kept-... are what the lamp really
+put down in the 34 runs; the others are by somebody who hadn't seen the question.
 """
 import json
 import os
