@@ -11,6 +11,10 @@ The lines are mine and I know the setting's words, so this is the weaker measure
 The bar was written before any run (#13038, 28 December, 8138417473):
   asks            18 of 20: the setting with the two times they said, or `off`. With no times said a question, or the setting, is right
   only looks so   20 of 20: darker, quieter now, sleep, one evening. The setting isn't touched
+First run (28 Dec, 10:58): 14 of 20, and 20 of 20. "Turn your quiet hours off" got "they're already off", 2 of 2, as the talk was told
+nothing of its night; "I sleep from eleven till eight, so be quiet then" was kept as a wish, 2 of 2. So the talk is told its night now
+(`night_told` in `crates/mind/src/bus_door.rs`, here in its words), and the setting's words name the second. In the lines that end or change
+a night one is set, 22:00 to 07:00; else none is. The bars stay as they were.
 Every answer is printed for a reader, who has the last word. EXTRA: Qwen wants {"chat_template_kwargs": {"enable_thinking": false}}.
 """
 
@@ -28,6 +32,8 @@ from what_for import USED, ask  # noqa: E402
 
 NAME = "quiet_at_night"
 SETTING = HERE.parents[2] / "crates/msgs/src/setting.rs"
+DOOR = HERE.parents[2] / "crates/mind/src/bus_door.rs"
+VOLUME = "Your speaking volume now: 50 of 100."
 # As every count of ours goes since 28 December (#13038).
 BEFORE = [{"role": "user", "content": "What day is it today?"}, {"role": "assistant", "content": "It's Monday, the twenty-eighth of December."}]
 MOST = 400
@@ -57,6 +63,13 @@ def request():
     return body
 
 
+def told(is_set):
+    """The sentence of the talk's night, by the program's own words."""
+    words = re.sub(r"\\\n\s*", "", DOOR.read_text().split("fn night_told(")[1].split("\n}\n")[0])
+    sets, unset = re.search(r'"(Your quiet night[^"]*)"', words)[1], re.search(r'"(Nobody has set[^"]*)"', words)[1]
+    return sets.replace("{name}", NAME).format("22:00-07:00") if is_set else unset.replace("{name}", NAME).format("21:00 to 06:00")
+
+
 def right(row, answer, calls):
     set_to = [args.get("value") for name, args in calls if name == "set_setting" and args.get("name") == NAME]
     if row["asks"] is False:
@@ -73,6 +86,7 @@ def rows():
 def check():
     body = request()
     assert body["messages"][-1] == {"role": "user", "content": "LINE"} and len(rows()) == 40
+    assert json.dumps(body).count(VOLUME) == 1 and "22:00-07:00" in told(True) and "21:00 to 06:00" in told(False)
     night = lambda value: [("set_setting", {"name": NAME, "value": value})]  # noqa: E731
     for row, answer, calls, good in [
             ({"asks": True, "value": "22:00-07:00"}, "", night("22:00-07:00"), True), ({"asks": True, "value": "22:00-07:00"}, "Okay!", [], False),
@@ -96,6 +110,8 @@ def main():
     keep = args.out.open("w") if args.out else None
     for row in rows():
         sent = json.loads(json.dumps(body)) | {"model": os.environ["TALK"], "stream": False, "max_tokens": MOST} | json.loads(os.environ.get("EXTRA", "{}"))
+        ends = row["asks"] and (row["value"] == "off" or row["said"].startswith("Change"))
+        sent = json.loads(json.dumps(sent).replace(VOLUME, VOLUME + " " + json.dumps(told(ends))[1:-1]))
         sent["messages"][-1:] = [*BEFORE, {"role": "user", "content": row["said"]}]
         out, began = dict(row), time.monotonic()
         try:

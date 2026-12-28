@@ -169,7 +169,7 @@ pub const SETTINGS: [Setting; 9] = [
         in_app: &[],
         level: false,
         about: "every night from one time to another your light and your voice stay low, and you say nothing by \
-                yourself. \"off\" for no such night at all, not for tonight alone: for more light or a louder voice \
+                yourself. Also when they tell you when they sleep and want you quiet then: this and not from_now_on. \"off\" for no such night at all, not for tonight alone: for more light or a louder voice \
                 tonight change just that. With no times said, ask them, or offer 22:00 to 07:00",
     },
     Setting {

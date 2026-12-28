@@ -1014,6 +1014,23 @@ fn quiet_at_night(set: Option<Option<pai_local_time::QuietWindow>>) -> Value {
     }
 }
 
+/// The same in a sentence for whoever answers, with the setting's name.
+fn night_told(set: Option<Option<pai_local_time::QuietWindow>>) -> String {
+    let name = pai_msgs::QUIET_AT_NIGHT;
+    match set {
+        Some(Some(night)) => format!(
+            "Your quiet night, as they set it ({name}): {}.",
+            night.setting()
+        ),
+        Some(None) => format!("They have switched your quiet night off ({name}: off)."),
+        None => format!(
+            "Nobody has set your quiet night ({name}). Until they do your light and voice are low from {} each night, and off \
+             ends that too.",
+            pai_local_time::UNSET_NIGHT
+        ),
+    }
+}
+
 /// Why a program asked for a part of `status` gave no answer.
 fn unread(error: &io::Error) -> &'static str {
     use crate::status::why;
@@ -1459,6 +1476,10 @@ impl Senses for BusSenses {
             text.push_str(&format!("Your speaking pace now: {speed}{limit}."));
         }
         text
+    }
+
+    fn quiet_night(&self) -> String {
+        night_told(pai_local_time::quiet_setting())
     }
 
     fn set_now(&self) -> Vec<(&'static str, bool)> {

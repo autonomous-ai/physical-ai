@@ -1009,6 +1009,10 @@ pub trait Senses: Send + Sync + 'static {
     fn speech_settings(&self) -> String {
         String::new()
     }
+    /// From when to when it is quiet each night, as they set it, or that they set none: nothing by default.
+    fn quiet_night(&self) -> String {
+        String::new()
+    }
     /// The settings that go on by themselves, by their names in `pai_msgs::SETTINGS`, and whether
     /// each is on now ([`set_note`]): none by default, and never one whose program doesn't say.
     fn set_now(&self) -> Vec<(&'static str, bool)> {

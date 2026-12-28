@@ -3700,6 +3700,33 @@ fn the_volume_and_pace_come_from_their_owners() {
     }
 }
 
+/// Whoever answers is told the lamp's quiet night beside its volume: theirs, that they switched it off, or that nobody set one.
+#[test]
+fn the_talk_is_told_its_quiet_night() {
+    let root = bus_root();
+    let senses = bus_door::BusSenses::new(pai_bus::Bus::new(root.path()).unwrap());
+    let window = pai_local_time::QuietWindow::parse("23:00-08:00").unwrap();
+    for (set, told) in [
+        (
+            window,
+            "Your quiet night, as they set it (quiet_at_night): 23:00-08:00.",
+        ),
+        (
+            None,
+            "They have switched your quiet night off (quiet_at_night: off).",
+        ),
+    ] {
+        let _held = pai_local_time::hold_quiet_window(set);
+        assert_eq!(senses.quiet_night(), told);
+    }
+    let told = senses.quiet_night();
+    assert!(
+        told.starts_with("Nobody has set your quiet night (quiet_at_night)."),
+        "{told}"
+    );
+    assert!(told.contains("low from 21:00 to 06:00"), "{told}");
+}
+
 /// At ten in the evening it knows why it is quiet, until when, and that whoever asks for louder gets it.
 #[test]
 fn a_volume_the_night_keeps_low_says_so_and_until_when() {

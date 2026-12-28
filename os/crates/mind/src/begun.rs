@@ -378,6 +378,14 @@ impl Drop for Beginning {
     }
 }
 
+/// How it is set to speak, and when it is quiet at night. Told nothing of the second, "turn your quiet hours off" got "they're
+/// already off", without a look, 2 of 2 (28 Dec).
+fn settings_told(senses: &dyn crate::Senses) -> String {
+    let told = [senses.speech_settings(), senses.quiet_night()];
+    let told: Vec<_> = told.into_iter().filter(|one| !one.is_empty()).collect();
+    told.join(" ")
+}
+
 impl Mind {
     /// Begins the talk for `line` on `runtime`, while somebody is asked whether it was said to the
     /// lamp. Its settled verdict takes it up ([`Self::first_of`]) or lets it go ([`Self::drop_begun`]).
@@ -397,7 +405,7 @@ impl Mind {
                 _ => {}
             }
         }
-        let now = self.senses.speech_settings();
+        let now = settings_told(&*self.senses);
         // Which skills are paused may have to be asked for, and nobody waits here: it is held against once the answer is
         // taken up.
         let around = self.around(&line, self.senses.world().as_ref(), now, &[]);
@@ -610,7 +618,7 @@ impl Mind {
             let now = self.around(
                 line,
                 world.as_ref(),
-                self.senses.speech_settings(),
+                settings_told(&*self.senses),
                 &skills.states,
             );
             (begun.around).told_otherwise(&now)
@@ -744,7 +752,7 @@ impl Mind {
             self.senses.private_room() || remembered.person.as_ref().is_some_and(|who| who.owner);
         let by_itself = listed.by_itself_now(world.0.as_ref());
         Read {
-            speech: self.senses.speech_settings(),
+            speech: settings_told(&*self.senses),
             aware: self.aware(world.0.as_ref()),
             world: world.0,
             person,
