@@ -8,15 +8,18 @@ use std::path::Path;
 
 /// The canceller's: from this on it's speech.
 const OLDER: f32 = 0.35;
-/// Silero's, by its makers: from the first on somebody begins to speak, from the second on whoever speaks goes on.
-const BEGINS: f32 = 0.5;
+/// Silero's: under this there is nobody, the eyes' own lower bar. A short word that comes out of the quiet never makes it sure: with its
+/// makers' 0.5 for who begins, 37 of 158 words from across a room were lost ("stop", "okay"), and 11 with this, while 19 of 140 knocks,
+/// keys and steps begin a line in place of 54.
+const NOBODY: f32 = 0.05;
+/// Its makers' bar for whoever speaks already.
 const GOES_ON: f32 = 0.35;
 
 /// What the two say of a block.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Said {
     pub older: bool,
-    /// For somebody who begins, by Silero.
+    /// Somebody may begin here: Silero doesn't rule it out.
     pub begins: bool,
     /// For whoever speaks already, by both.
     pub goes_on: bool,
@@ -62,7 +65,7 @@ impl Speech {
                 vad,
                 waits: Vec::with_capacity(WINDOW + BLOCK),
                 score: 0.0,
-                begins: BEGINS,
+                begins: NOBODY,
             })),
         })
     }

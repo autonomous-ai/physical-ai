@@ -57,10 +57,10 @@ acts on those; only the comparison reads them.
 
 ## How a line goes
 
-1. **It begins** when two speech detectors have both heard somebody within 300 ms, and takes those 300 ms along. It **goes on** while both
-   hear speech. One is the echo canceller's own, which takes nearly every piece of music for a voice. The other is Silero VAD, which
-   `pai-eyes` reads too (`crates/silero`, `models/speech/SOURCE.md`), with its makers' two bars, 0.5 to begin and 0.35 to go on; it hears a
-   voice 0.2 s longer than it lasts, as long as it rings on in the room. Without Silero's file the older one decides alone.
+1. **It begins** when the echo canceller's own speech detector hears somebody and Silero VAD doesn't rule it out within the same 300 ms,
+   and takes those 300 ms along. It **goes on** while both hear speech. The first takes nearly every piece of music for a voice. Silero,
+   which `pai-eyes` reads too (`crates/silero`, `models/speech/SOURCE.md`), hears a voice 0.2 s longer than it lasts, as long as it rings on
+   in the room, and is never sure of a short word that comes out of the quiet. Without Silero's file the first one decides alone.
    Counted: `tools/brain-counts/when-speech-begins`.
 2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova, from their
    first sound, on a connection kept open while the talk is (the product owner's split; `world/state`'s

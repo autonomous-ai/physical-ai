@@ -51,7 +51,7 @@ def main(tool, model, *folders):
             if begin is None:
                 print(f"{os.path.basename(folder)}: no mic2/audio")
                 continue
-            ways = {"older": lines(tool, raw, own), "both": lines(tool, raw, own, model), "at .35": lines(tool, raw, own, model, "0.35"), "at .2": lines(tool, raw, own, model, "0.2")}
+            ways = {"older": lines(tool, raw, own), "at .5": lines(tool, raw, own, model, "0.5"), "at .05": lines(tool, raw, own, model, "0.05")}
             sure = [float(one) for one in subprocess.run([tool, raw, own, model, "scores"], check=True, capture_output=True, text=True).stdout.split()]
             sound = array.array("h", open(raw, "rb").read())
             whose = open(own).read().split()
@@ -78,25 +78,25 @@ def main(tool, model, *folders):
                 f"  {way:6} opens {len(all_):4}, {scraps:4} of them under {SCRAP_MS} ms, open {sum(one[2] - one[0] for one in all_) / 60_000:5.1f} min"
                 f" | finds {sum(map(bool, found[way].values()))} of {len(first)} for the lamp, {sum(map(bool, others))} of {len(others)} others"
             )
-        lost = []
-        for way in ("both", "at .35", "at .2"):
+        lost = {}
+        for way in ("at .5", "at .05"):
             pairs = [(found["older"][n], found[way][n]) for n in first if found["older"][n] and found[way][n]]
             if pairs:
                 later = sorted(new[2] - old[2] for old, new in pairs)
                 print(f"  over later with {way}, ms: middle {statistics.median(later):.0f}, one in ten over {later[int(0.9 * len(later))]}, earliest {later[0]}")
             for name in first:
                 if bool(found["older"][name]) != bool(found[way][name]):
-                    if way == "both" and found["older"][name]:
-                        lost.append(name)
+                    if found["older"][name]:
+                        lost.setdefault(name, []).append(way)
         # What the lines are that only the older one finds.
         spoke = [((json.loads(p)["start_us"] - begin) / 1000) for _, p in messages(folder, "speaker/played".replace("/", "_"))]
-        for name in lost:
+        for name, by in lost.items():
             start, _, last = found["older"][name][0], 0, found["older"][name][1]
             level = lambda a, b: 20 * math.log10(max(1, math.sqrt(sum(x * x for x in sound[int(a * 16) : int(b * 16)]) / max(1, int((b - a) * 16)))) / 32768)
             own_ = whose[int(start / 20) : int(last / 20) + 1]
             near = min((abs(start - at) for at in spoke), default=1e9)
             print(
-                f"  lost: {name} at {start / 1000:.1f} s, {last - start} ms of speech, {said[name][2]} words, {level(start, last):.0f} dBFS, before it {level(max(0, start - 800), max(1, start - 200)):.0f}"
+                f"  lost by {' and '.join(by)}: {name} at {start / 1000:.1f} s, {last - start} ms of speech, {said[name][2]} words, {level(start, last):.0f} dBFS, before it {level(max(0, start - 800), max(1, start - 200)):.0f}"
                 f" | Silero at most {max(sure[int(start / 10) : int(last / 10) + 5] or [0]):.2f} | the lamp's own {own_.count('yes')} of {len(own_)} | its speaker {'sounds' if near < 300 else 'silent for %.1f s' % (near / 1000) if near < 1e8 else 'not kept'}"
             )
 
