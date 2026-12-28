@@ -6813,6 +6813,7 @@ fn pattern_of(file: PatternFile, level: Option<u8>) -> Result<LightPattern, Stri
         period_ms,
         low: file.low.unwrap_or(1),
         beat_ms: None,
+        high_us: None,
     };
     pattern.check(level).map_err(|why| why.0)?;
     Ok(pattern)

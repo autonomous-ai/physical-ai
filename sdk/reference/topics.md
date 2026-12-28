@@ -6855,7 +6855,8 @@ Example values (made up from the type, not from a lamp):
       "since_us": 1,
       "beat": {
         "every_ms": 1,
-        "since_us": 1
+        "since_us": 1,
+        "high_us": 1
       }
     },
     "waiting": [
@@ -6869,7 +6870,8 @@ Example values (made up from the type, not from a lamp):
         "since_us": 1,
         "beat": {
           "every_ms": 1,
-          "since_us": 1
+          "since_us": 1,
+          "high_us": 1
         }
       }
     ]
@@ -6885,7 +6887,8 @@ Example values (made up from the type, not from a lamp):
       "since_us": 1,
       "beat": {
         "every_ms": 1,
-        "since_us": 1
+        "since_us": 1,
+        "high_us": 1
       }
     },
     "waiting": [
@@ -6899,7 +6902,8 @@ Example values (made up from the type, not from a lamp):
         "since_us": 1,
         "beat": {
           "every_ms": 1,
-          "since_us": 1
+          "since_us": 1,
+          "high_us": 1
         }
       }
     ]
@@ -6915,7 +6919,8 @@ Example values (made up from the type, not from a lamp):
       "since_us": 1,
       "beat": {
         "every_ms": 1,
-        "since_us": 1
+        "since_us": 1,
+        "high_us": 1
       }
     },
     "waiting": [
@@ -6929,7 +6934,8 @@ Example values (made up from the type, not from a lamp):
         "since_us": 1,
         "beat": {
           "every_ms": 1,
-          "since_us": 1
+          "since_us": 1,
+          "high_us": 1
         }
       }
     ]
@@ -6944,7 +6950,8 @@ Example values (made up from the type, not from a lamp):
     "since_us": 1,
     "beat": {
       "every_ms": 1,
-      "since_us": 1
+      "since_us": 1,
+      "high_us": 1
     }
   }
 }
@@ -9281,6 +9288,7 @@ A light's movement: its kind, its time (a breath's, a candle's wander, the pulse
 | `period_ms` | integer | ms | — |
 | `low` | integer | — | — |
 | `beat_ms` | integer (may be absent) | ms | A breath that beats as often as this, for the act the head makes meanwhile (`act/now`'s `beat`): in place of its own beats, and all the while. |
+| `high_us` | integer (may be absent) | µs | A moment when the head is high in that beat, on the lamp's one clock: there the light is at its brightest. |
 
 <a id="type-lightrequest"></a>
 
@@ -10282,12 +10290,13 @@ A call of a turn that did what it was for or did not: the skill ran, the memory 
 
 ### `ActBeat`
 
-The beat of a move (`crate::DrawnMove::beat_ms`), so that what goes with it can go in time.
+The beat of a move (`crate::DrawnMove::beat`), so that what goes with it can go in time.
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `every_ms` | integer | ms | — |
 | `since_us` | integer | µs | Since when the body plays the move, on the lamp's one clock. |
+| `high_us` | integer (may be absent) | µs | The first moment after that when the head is high in the beat. |
 
 <a id="type-agentstate"></a>
 
