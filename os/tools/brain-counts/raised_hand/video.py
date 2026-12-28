@@ -13,6 +13,7 @@ import rules
 
 BASE = (4, 6)
 FASTER = (8, 6)
+PENDING = "pending"
 EQUAL_TIME = (8, 11)  # 10 gaps at 8 Hz = 5 gaps at 4 Hz
 EXPECTED = {"Jester test": (25, 150), "Jester dev": (7, 40), "hi/bye": (54, 95)}
 STAGES = ("no face", "no hand", "outside crop", "no open palm", "out of position",
@@ -112,7 +113,49 @@ def limit(looks, hold):
     return LIMITS[best]
 
 
-def score(row, windows):
+def pending(track):
+    k = judge.STILL.index("raised_hand")
+    return any(t["runs"][k] and not t["said"][k] for t in track.tracks)
+
+
+def midpoints(frames, times, features, aspect, cost):
+    """Count requests at normal heat on an exact clock, before any busy refusals.
+
+    An extra search can contend with either of the regular searches next
+    to it. Count adjacent pairs demanding >2 landmark runs, not refusals.
+    Features are already cropped. We cannot replay a different face crop.
+    """
+    judge.RAISED_HOLD_LOOKS = 6
+    track = judge.Gestures()
+    events = []
+    previous = 0
+    for tick, (t, i) in enumerate(samples(times, 8)):
+        extra = tick % 2
+        if extra and not pending(track):
+            previous = 0
+            continue
+        face, hands, _, _ = features[i]
+        palms = frames[i].get("palms")
+        # At least one landmark request per hand found. Without the palm
+        # rows, missed landmarks cannot be counted.
+        requests = len(palms) if palms is not None else len(hands)
+        if extra:
+            cost["extra frames"] += 1
+            cost["extra landmarks known"] += requests
+            if palms is None:
+                cost["extra frames without palm rows"] += 1
+        else:
+            cost["regular frames"] += 1
+        if previous + requests > 2:
+            cost["over-budget adjacent pairs"] += 1
+        previous = requests
+        said = track.look(int(t * 1e6), hands, face, aspect)
+        if any(kind == "raised_hand" for kind, _, _ in said):
+            events.append(t)
+    return events
+
+
+def score(row, windows, cost=None):
     width, height = row["w"], row["h"]
     frames = row["frames"]
     times = [f["t"] for f in frames]
@@ -140,10 +183,14 @@ def score(row, windows):
                     result["limit"] = limit([(s, palms) for s, _, palms in here], hold)
                 sizes = [p for _, p, _ in here if p is not None]
                 result["size"] = median(sizes) if sizes else None
+    if cost is not None:
+        events = midpoints(frames, times, features, width / height, cost)
+        for (a, b), result in zip(windows, results):
+            result[PENDING] = any(a <= t <= b for t in events)
     return results
 
 
-def report(name, rows):
+def report(name, rows, cost):
     hits = sum(r[BASE] == 6 for r in rows)
     print(name, "4 Hz", hits, "/", len(rows))
     if (hits, len(rows)) != EXPECTED[name]:
@@ -163,6 +210,12 @@ def report(name, rows):
         print("  8 Hz hold", setting[1], "gained", gains, "lost", losses, "net", gains - losses)
         if setting == EQUAL_TIME:
             print("  cadence bar", "met" if 2 * (gains - losses) > misses else "missed")
+    print("  midpoints while pending, before refusals, gained",
+          sum(r[BASE] < 6 and r[PENDING] for r in rows),
+          "lost", sum(r[BASE] == 6 and not r[PENDING] for r in rows))
+    for label in ("regular frames", "extra frames", "extra landmarks known",
+                  "extra frames without palm rows", "over-budget adjacent pairs"):
+        print("   ", label, cost[label])
     for seen in (False, True):
         sizes = [r["size"] for r in rows if (r[BASE] == 6) == seen and r["size"] is not None]
         print("  detected palm pixels", "hits" if seen else "misses", "n", len(sizes),
@@ -176,19 +229,21 @@ def main():
     args = parser.parse_args()
     data = args.root / "data/gestures-wave-20261216"
     groups = defaultdict(list)
+    costs = defaultdict(Counter)
     with (data / "final-all/jester-features-all.jsonl").open() as lines:
         for line in lines:
             row = json.loads(line)
             if row["label"] == "Stop Sign" and row["frames"]:
-                groups["Jester " + row["split"]] += score(row, [(-float("inf"), float("inf"))])
+                name = "Jester " + row["split"]
+                groups[name] += score(row, [(-float("inf"), float("inf"))], costs[name])
     intervals = dict(segments(args.root / "datasets/hibye/aligned.tsv"))
     with (data / "hibye/video-features-15fps.jsonl").open() as lines:
         for line in lines:
             row = json.loads(line)
             windows = intervals.get(row["id"])
             if windows:
-                groups["hi/bye"] += score(row, windows)
-    ok = [report(name, groups[name]) for name in EXPECTED]
+                groups["hi/bye"] += score(row, windows, costs["hi/bye"])
+    ok = [report(name, groups[name], costs[name]) for name in EXPECTED]
     return 0 if all(ok) else 1
 
 

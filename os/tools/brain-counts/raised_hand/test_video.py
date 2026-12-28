@@ -1,4 +1,5 @@
 """Run with the same PYTHONPATH as video.py."""
+from collections import Counter
 import unittest
 
 import video
@@ -58,6 +59,42 @@ class Video(unittest.TestCase):
         for i, why in enumerate(("reach", "open palm", "position"), start=2):
             run = [(0, None), (i, None)] + [(5, None)] * 5
             self.assertEqual(video.limit(run, 6), why)
+
+    def test_midpoints_end_when_said(self):
+        frames = [dict(frame(i), palms=[{}]) for i in range(33)]
+        for duration in (12, 32):
+            cost = Counter()
+            result = video.score(dict(w=640, h=480, frames=frames[:duration + 1]),
+                                 [(0, 2), (0, 1)], cost)
+            self.assertTrue(result[0][video.PENDING])
+            self.assertTrue(result[1][video.PENDING])
+            self.assertEqual(cost["extra frames"], 3)
+            self.assertEqual(cost["extra landmarks known"], 3)
+            self.assertEqual(cost["over-budget adjacent pairs"], 0)
+
+    def test_no_request_without_candidate(self):
+        frames = [frame(i, 0.51) for i in range(25)]
+        cost = Counter()
+        result = video.score(dict(w=640, h=480, frames=frames), [(0, 2)], cost)
+        self.assertFalse(result[0][video.PENDING])
+        self.assertEqual(cost["extra frames"], 0)
+
+    def test_two_palms_exhaust_landmark_budget(self):
+        frames = [dict(frame(i), palms=[{}, {}]) for i in range(13)]
+        cost = Counter()
+        video.score(dict(w=640, h=480, frames=frames), [(0, 2)], cost)
+        self.assertEqual(cost["extra frames"], 3)
+        self.assertEqual(cost["extra landmarks known"], 6)
+        self.assertEqual(cost["over-budget adjacent pairs"], 6)
+
+    def test_one_extra_miss_can_lose_a_real_hold(self):
+        frames = [frame(i) for i in range(21)]
+        for i in (2, 6, 10, 14, 18):
+            frames[i]["hands"] = []
+        cost = Counter()
+        r = video.score(dict(w=640, h=480, frames=frames), [(0, 2)], cost)[0]
+        self.assertEqual(r[video.BASE], 6)
+        self.assertFalse(r[video.PENDING])
 
     def test_cannot_invent_more_frames(self):
         with self.assertRaises(ValueError):

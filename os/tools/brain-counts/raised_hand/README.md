@@ -116,3 +116,30 @@ mean zero to five searches without a palm. The script bounds that
 number separately in each report and adds the bounds. It does the same
 for hands with landmarks. People in the room may have had no hand
 raised. These totals by themselves cannot measure recall.
+
+## What does one extra look between two ordinary ones cost?
+
+The last video comparison keeps the 4 Hz grid. Only when the track
+already has an open hand in position and has yet to announce it does
+it take a sample halfway to the next ordinary look. It stops as soon
+as that evidence is gone or the judge speaks. A missed extra sample
+can break a hold that would otherwise pass. Count gains and losses.
+
+Count frames once per source video, including time between labels.
+Each extra frame needs one palm search and up to two landmark runs.
+Missing palm rows give only a lower bound on requests, from the hands
+with landmarks. At normal heat each operation has two slots per
+rolling 250 ms. Flag adjacent 125 ms samples needing more than two
+landmark runs between them. These pairs can overlap. They indicate
+contention, not a count of refusals. The comparison assumes perfect
+timing, no computer tracking and every request served. The saved rows
+use the face found on each frame. They cannot test reusing an earlier
+face crop, fresh JPEG decode time or chip contention.
+
+For one still, correctly found hand, an ordinary look at 0 ms leads
+to extra searches at 125, 375 and 625 ms. The sixth look confirms the
+hand. With no candidate, no extra search runs. Continuous new
+candidates can cost four more frames each second. The saved features
+of positive examples cannot establish false raises per hour. Recheck
+the held-out desk, AMI and Charades videos at the source frame rate
+before changing the lamp. Do not duplicate 4 Hz samples.
