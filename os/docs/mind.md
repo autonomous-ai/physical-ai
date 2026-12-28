@@ -338,7 +338,8 @@ phrase it goes with: `[nod] Yeah, I saw that.` (Not angle ones: its model writes
 answer, and that a story, or anything long, has one at about every second sentence (the PM's 04:34 on 24 Dec: in a long
 story the body was nearly still). It is offered the named moves (`BodyMoveRequest::NAMED`)
 and four lights (`warm`, `dim`, `lift`, `settle`). `marks.rs` takes each mark out as the text streams,
-so the words that are said, kept and shown never have one; a name it doesn't know is dropped. So is a
+so the words that are said, kept and shown never have one; a name it doesn't know is dropped. The name of a function, or of a
+skill that `start_skill` starts, is a call only written: the model is told that nothing began, and may call it. The same name given to `act` is refused with what it is (`next`). Dropped too is a
 stage direction written as a script writes it (`*tilts head*`, `[light warms]`, `<leans in>`) and
 a thought in `<think>`, told by how it is written, never by its words; starred words inside a sentence, and a title,
 only lose their stars (`I *love* that`). Each

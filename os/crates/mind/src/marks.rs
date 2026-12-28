@@ -352,6 +352,18 @@ impl Marks {
                 self.functions
                     .extend(names.iter().filter_map(Value::as_str).map(str::to_owned));
             }
+            // So is a skill: "[act-it-out] Okay! Watch me!", with nothing started (our Qwen, 27 Dec). What is also the
+            // name of a move or a feeling stays one.
+            if name == crate::tasks::START_SKILL
+                && let Some(names) =
+                    function["parameters"]["properties"]["skill"]["enum"].as_array()
+            {
+                for skill in names.iter().filter_map(Value::as_str) {
+                    if Marked::named(skill, &self.acts, self.care).is_none() {
+                        self.functions.push(skill.to_owned());
+                    }
+                }
+            }
         }
     }
 
@@ -882,6 +894,17 @@ mod tests {
         ] {
             assert_eq!(read(&text), said, "{text}");
         }
+        // A skill's name in brackets starts nothing, and is told so like a function's. A move's stays a move.
+        let mut marks = Marks::of(todays(), false);
+        marks.offered(&[
+            json!({"type": "function", "function": {"name": crate::tasks::START_SKILL,
+            "parameters": {"properties": {"skill": {"enum": ["act-it-out", "nod"]}}}}}),
+        ]);
+        assert_eq!(
+            marks.push("[act-it-out] Okay!"),
+            [Bit::Call("[act-it-out]".into()), Bit::Text("Okay!".into())]
+        );
+        assert!(matches!(marks.push("[nod]")[..], [Bit::Mark(_)]));
         let lone =
             "Write a [ and then all of these words, which are many more than a mark ever has.";
         assert!(read(lone).contains("which are many more than a mark ever has."));

@@ -535,6 +535,27 @@ pub(crate) fn offer_skills(tools: &mut Vec<Value>, pages: &[Paged]) {
 pub(crate) const CAMERA_WAITS: &str = "it can't start yet: it looks with your camera, and your owner hasn't said yes to \
      that for this skill. They can in your app, under Skills.";
 
+/// What is told besides of a move that `pai-act` doesn't know, when its name is a function's or a skill's in `tools`:
+/// `act("act-it-out")` was called 4 times in 220 requests, and "unknown_act" said nothing of how it starts (our Qwen,
+/// 27 Dec).
+pub(crate) fn is_no_move(name: &str, tools: &[Value]) -> Option<String> {
+    let same = |known: &str| known.replace('_', "-") == name.trim().replace('_', "-");
+    tools.iter().find_map(|tool| {
+        let function = &tool["function"];
+        let own = function["name"].as_str()?;
+        if same(own) {
+            return Some(format!("That is no move but the function {own}."));
+        }
+        let skills = function["parameters"]["properties"]["skill"]["enum"]
+            .as_array()
+            .filter(|_| own == START_SKILL)?;
+        let skill = (skills.iter().filter_map(Value::as_str)).find(|skill| same(skill))?;
+        Some(format!(
+            "That is no move but the skill {skill}: {START_SKILL} starts it."
+        ))
+    })
+}
+
 /// [`START_SKILL`], over the skills there are; none with none.
 pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
     let names: Vec<&str> = pages.iter().map(|page| page.skill.as_str()).collect();
