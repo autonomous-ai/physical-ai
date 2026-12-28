@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""Which of the lines in named_to_the_end had lip evidence in the recording?
+
+    python3 -B -I without_a_face.py PAI_WORLD --day YYYY-MM-DD FILE...
+    python3 -B -I without_a_face.py --test PAI_WORLD
+
+Use the same files, clock and replay as named_to_the_end.py. On 28 Dec check
+all six totals against #13080, 8167356555 §3 before reading the breakdown.
+No text, IDs, timestamps or images in the report. Only the replay decides
+attribution. These are *raw* observations, before world filters detections,
+joins face IDs, or compares fits. A visible face need not be the speaker.
+
+A read is about the line only if more than half its second overlaps the line
+(speaker.rs, Read::tells_of). Include late publications by the time of the
+sound. Use the first final interval, never a later re-transcription. Report
+settled calls separately so room talk is not mistaken for requests.
+A sustained ID appears in at least half the samples in the line. Counts
+use passing IDs, not people. As with the original first/last comparison,
+a transient name between two empty endpoints does not change the bin.
+"""
+import argparse
+import base64
+import bisect
+import collections
+import datetime
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import named_to_the_end as names  # noqa: E402
+
+world = names.world
+SECOND = 1_000_000
+KINDS = (
+    "no unique interval", "typed", "no camera sample", "samples without a face",
+    "face only in the preceding second", "face, line at most half a second",
+    "face, no qualifying read", "read on another ID only",
+    "read on a visible ID, none present for half the looks",
+    "at least one sustained ID lacks a read", "all sustained IDs have reads",
+)
+
+
+class Evidence:
+    def __init__(self):
+        self.looks = []
+        self.reads = collections.defaultdict(set)
+        self.intervals = {}
+        self.addressed = {}
+
+    def look(self, at, faces):
+        self.looks.append((at, {f["id"] for f in faces}))
+        for face in faces:
+            lips = (face.get("speaking") or {}).get("lips")
+            if lips and "fit" in lips:
+                self.reads[lips["end_us"]].add(face["id"])
+
+    def hearing(self, topic, at, body):
+        key = body.get("line")
+        if topic == "call/verdict" and body.get("settled"):
+            self.addressed[key] = body["called"]["open"] or body.get("kind") in ("stop", "pause")
+        if topic != "hearing/line" or not body.get("final"):
+            return
+        start = body.get("start_us")
+        if start is None:
+            return
+        duration = (body.get("sound") or {}).get("for_ms")
+        end = at if duration is None else start + 1000 * duration
+        first = self.intervals.setdefault(key, (start, end, body.get("opened") == "typed"))
+        if first and first[0] != start:
+            self.intervals[key] = None  # reused ID
+
+    def index(self):
+        self.looks.sort(key=lambda look: look[0])
+        self.times = [at for at, _ in self.looks]
+        self.ends = sorted(self.reads)
+
+    def kind(self, key):
+        interval = self.intervals.get(key)
+        if not interval:
+            return 0
+        start, end, typed = interval
+        if typed:
+            return 1
+        if start > end:
+            return 0
+        left = bisect.bisect_left(self.times, start)
+        looks = self.looks[left:bisect.bisect_right(self.times, end)]
+        seen = collections.Counter(face for _, ids in looks for face in ids)
+        if not seen:
+            before = bisect.bisect_left(self.times, start - SECOND)
+            if any(ids for _, ids in self.looks[before:left]):
+                return 4
+            return 3 if looks else 2
+        if (end - start) * 2 <= SECOND:
+            return 5
+        # Strict at both ends. A read repeated across frames counts only once.
+        lo = bisect.bisect_right(self.ends, start + SECOND // 2)
+        hi = bisect.bisect_left(self.ends, end + SECOND // 2)
+        read = set().union(*(self.reads[t] for t in self.ends[lo:hi]))
+        if not read:
+            return 6
+        if read.isdisjoint(seen):
+            return 7
+        sustained = {face for face, count in seen.items() if count * 2 >= len(looks)}
+        if not sustained:
+            return 8
+        return 9 if sustained - read else 10
+
+
+def evidence(recording, rows, ahead):
+    data = Evidence()
+    for at, topic, body in rows:
+        if topic == world.ws.FACES:
+            data.look(at * 1000 - ahead, body.get("faces") or [])
+    with recording.open() as stream:
+        for text in stream:
+            # by_this_world.record writes the topic in plain text and the payload in base64.
+            if '"hearing/line"' not in text and '"call/verdict"' not in text:
+                continue
+            one = json.loads(text)
+            header = one.get("header", {})
+            topic = header.get("topic")
+            if topic in ("hearing/line", "call/verdict"):
+                data.hearing(topic, header["at_us"], json.loads(base64.b64decode(one["payload_b64"])))
+    data.index()
+    return data
+
+
+def report(data, lines):
+    totals, _ = lines.told()
+    print("Same six rows as named_to_the_end:", *(totals[k] for k in names.KINDS))
+    print("| raw evidence | all | unnamed at both ends | of these, for lamp | settled no | unsettled or absent |")
+    print("|---|---:|---:|---:|---:|---:|")
+    buckets = collections.Counter()
+    for key, (first, _, last, _) in lines.kept.items():
+        why = data.kind(key)
+        buckets[why, "all"] += 1
+        if first is None and last is None:
+            buckets[why, data.addressed.get(key)] += 1
+    columns = []
+    for i, kind in enumerate(KINDS):
+        counts = [buckets[i, flag] for flag in (True, False, None)]
+        columns.append([buckets[i, "all"], sum(counts), *counts])
+        print("|", kind, "|", " | ".join(map(str, columns[-1])), "|")
+    sums = list(map(sum, zip(*columns)))
+    print("| total |", " | ".join(map(str, sums)), "|")
+    assert sums[:2] == [sum(totals.values()), totals[names.KINDS[-1]]]
+    return columns
+
+
+def count(program, files, ends):
+    lines = names.Lines()
+    with tempfile.TemporaryDirectory() as folder:
+        recording = pathlib.Path(folder) / "rec.jsonl"
+        ahead, rows, topics = world.record(files, ends, recording)
+        missing = [t for t in (*world.WANTED, "call/verdict") if t not in topics]
+        if missing:
+            print("Missing topics:", ", ".join(missing))
+        data = evidence(recording, rows, ahead)
+        del rows
+        with subprocess.Popen([program, "replay", str(recording)], stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, text=True) as run:
+            for text in run.stdout:
+                one = json.loads(text)
+                lines.moment(one["at_us"], one["replayed"], one["said_by"])
+        if run.returncode or not lines.kept:
+            sys.exit("Replay failed or gave no heard lines. No count.")
+    return report(data, lines)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("program")
+    parser.add_argument("--day", type=datetime.date.fromisoformat, required=True)
+    parser.add_argument("files", nargs="+")
+    args = parser.parse_args()
+    ends = [datetime.datetime.combine(args.day, t, world.ws.ZONE).timestamp() * 1000
+            for t in (datetime.time(0), datetime.time(23, 59))]
+    count(args.program, sorted(args.files, key=lambda f: next(world.lines(f), (0,))[0]), ends)
+
+
+def test(program):
+    def category(duration, faces, read_ids=(), end=SECOND):
+        data = Evidence()
+        data.intervals["l"] = (SECOND, SECOND + duration, False)
+        for i, ids in enumerate(faces):
+            data.look(SECOND + i, [{"id": face} for face in ids])
+        # The result arrives well after the speech.
+        for _ in range(2):
+            data.look(4 * SECOND, [{"id": face, "speaking": {"lips": {"end_us": SECOND + end, "fit": 0}}}
+                                   for face in read_ids])
+        data.index()
+        return data.kind("l")
+
+    assert category(SECOND, []) == 2
+    assert category(SECOND, [""]) == 3
+    assert category(500_000, ["a"], "a") == 5
+    assert category(500_001, ["a"], "a") == 10
+    assert category(SECOND, ["a"], "b") == 7
+    assert category(SECOND, ["a", "b", "c"], "a") == 8
+    assert category(SECOND, ["a", "b"], "a") == 9
+    assert category(SECOND, ["ab", "b", "b"], "b") == 10
+    for end in (499_999, 500_000, 500_001, 1_499_999, 1_500_000, 1_500_001):
+        assert category(SECOND, ["a"], "a", end) == (10 if 500_000 < end < 1_500_000 else 6)
+    data = Evidence()
+    data.hearing("hearing/line", 0, {"line": "t", "start_us": 0, "final": True, "opened": "typed"})
+    assert data.kind("t") == 1
+    for kind, opened, expected in (("start", True, True), ("start", False, False),
+                                    ("pause", False, True), ("stop", False, True)):
+        data.hearing("call/verdict", 0, dict(line="l", kind=kind, called={"open": opened}, settled=True))
+        assert data.addressed["l"] == expected
+    line = {"line": "l", "final": True, "start_us": SECOND}
+    data.hearing("hearing/line", 2 * SECOND, line)
+    data.hearing("hearing/line", 3 * SECOND, line)
+    assert data.intervals["l"][1] == 2 * SECOND
+    data.hearing("hearing/line", 4 * SECOND, dict(line, start_us=3 * SECOND))
+    assert data.kind("l") == 0
+
+    # Eight lines through the actual replay. A low fit is still a reading.
+    rows = []
+    for i, case in enumerate(("absent", "empty", "before", "short", "unread", "partial", "poor", "named")):
+        start = 1_800_000_000_000 + i * 40_000
+        duration = 500 if case == "short" else 1000
+        rows.append((start + duration + 50, "hearing/line", {
+            "line": "l-" + str(i), "final": True, "called": {"open": False}, "start_us": start * 1000,
+            "opened": "person", "words": "x", "sound": {"for_ms": duration}}))
+        for ms in range(-200, 4000, 200):
+            faces = []
+            if case != "empty" and (case != "before" or ms < 0):
+                for n in range(2 if case == "partial" else 1):
+                    speaking = {"state": "unknown", "score": 0.0}
+                    if not n and ms >= 2000 and case in ("partial", "poor", "named"):
+                        speaking["lips"] = {"end_us": (start + 1000) * 1000,
+                                            "fit": -3.0 if case == "poor" else 1.0}
+                    faces.append({"id": f"f{n}", "xmin": .3, "ymin": .1, "xmax": .5, "ymax": .4,
+                                  "confidence": .9, "facing": True, "speaking": speaking})
+            if case != "absent":
+                rows.append((start + ms, world.ws.FACES, {"faces": faces}))
+            rows.append((start + ms + 150, world.ws.WORLD, {"people": [], "quiet_hours": False}))
+    with tempfile.TemporaryDirectory() as folder:
+        bus = pathlib.Path(folder) / "day.jsonl"
+        bus.write_text("".join(json.dumps(dict(at=at, t=t, b=b)) + "\n" for at, t, b in sorted(rows)))
+        table = count(program, [bus], [None, None])
+    assert [row[0] for row in table] == [0, 0, 1, 1, 1, 1, 1, 0, 0, 1, 2]
+    assert [row[1] for row in table] == [0, 0, 1, 1, 1, 1, 1, 0, 0, 1, 1]
+    print("Evidence checks and eight replay lines passed.")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--test"]:
+        test(sys.argv[2])
+    else:
+        main()
