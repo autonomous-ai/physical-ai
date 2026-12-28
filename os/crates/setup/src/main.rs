@@ -2031,7 +2031,7 @@ fn old_talks() -> Result<bool, Box<dyn std::error::Error>> {
             ran.left
         ),
         None if ran.keep.is_none() => eprintln!(
-            "pai-setup: old-talks: {} of the old voice's records removed, {} kept",
+            "pai-setup: old-talks: no keep file: {} of the old voice's records removed, {} kept",
             ran.removed, ran.left
         ),
         None => {}
