@@ -93,7 +93,7 @@ def read(told):
                 why = "nothing"
             spent[why] += step / 1000
             moment += step
-        out.append({"at": at, "id": body["id"], "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "spent": spent,
+        out.append({"at": at, "id": body["id"], "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "its": its, "spent": spent,
                     "whose": {("no words" if worded.get(line) is False else "never judged" if line not in settled else "for the lamp" if settled[line][1] else "for somebody else"): ms for line, ms in whose.items()}})
     return out
 

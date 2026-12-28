@@ -1,5 +1,5 @@
 """python3 -B -I test_ready_and_waits.py"""
-import importlib.util, os, unittest
+import contextlib, importlib.util, io, json, os, sys, tempfile, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("ready", os.path.join(HERE, "ready_and_waits.py"))
@@ -42,6 +42,29 @@ class Ready(unittest.TestCase):
         # Its last answer still sounds.
         before = [(9.0, "speaker/played", {"of": "d-0-s1", "from": 0, "to": 240, "start_us": 9 * S, "end_us": 11 * S, "level": 0.3})]
         self.assertEqual(self.spent(day(10.3, 11.1, before)), {"its own": 700, "nothing": 100})
+
+    def test_a_noise_that_goes_on_before_it_was_read(self):
+        """l-2 pauses, goes on, pauses and ends, and nobody says before its end that it has no words; l-3 is told in its pause."""
+        spec = importlib.util.spec_from_file_location("noises", os.path.join(HERE, "noises.py"))
+        noises = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(noises)
+        silent = lambda line, at: (at, "hearing/line", {"line": line, "final": True})
+        rows = [turn("l-2", "speaking", 10.2), turn("l-2", "pausing", 10.5), turn("l-2", "resumed", 10.8), turn("l-2", "pausing", 11.0), turn("l-2", "ended", 11.4), silent("l-2", 11.6),
+                turn("l-3", "speaking", 20.0), turn("l-3", "pausing", 20.3), (20.6, "hearing/turn", {"line": "l-3", "state": "pausing", "since_us": int(20.3 * S), "words": False}),
+                turn("l-3", "ended", 21.0), silent("l-3", 21.1),
+                (9.9, "mind/decision", {"id": "d-1", "cause": "line", "cause_id": "l-1"}), (10.3, "voice/saying", {"of": "d-1-s1", "at": 0, "words": "x", "from": 0}),
+                (11.7, "act/progress", {"id": "d-1-s1", "kind": "speech", "status": "started", "cause": "d-1", "at_us": int(11.7 * S), "took_ms": 1700})]
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as out:
+            with open(os.path.join(folder, "bus.jsonl"), "w") as file:
+                file.writelines(json.dumps({"t": topic, "at": WALL + round(at * 1000), "b": body}) + "\n" for at, topic, body in rows)
+            sys.argv = ["noises.py", folder]
+            noises.main()
+        text = out.getvalue()
+        self.assertIn("2 lines over, 2 of them without a word", text)
+        self.assertIn("| said in a pause | 1 | 0 | 300 | 300 |", text)
+        self.assertIn("| only as it ended | 1 | 1 | 1100 | 1100 |", text)
+        self.assertIn("1 answers that were ready stood still", text)
+        self.assertIn("(no words): -0.1 speaking · +0.2 pausing · +0.5 resumed", text)
 
 
 unittest.main()
