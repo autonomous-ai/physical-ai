@@ -83,6 +83,16 @@ pub fn doctor_on(grant: &str) -> bool {
     }
 }
 
+/// What an owner is told of an installed app that this lamp can't let in: one that holds `turns`, which nothing
+/// tells since the old voice went. Its connection is refused whole, so it would stand there and do nothing.
+pub fn cant_run(grants: &[String]) -> Option<&'static str> {
+    let gone = grants.iter().any(|grant| grant == TURNS_GRANT) && !doctor_on(TURNS_GRANT);
+    gone.then_some(
+        "It wants to be told each time a talk with me has ended, and I don't tell that any more. \
+         It can work again once its maker has changed it.",
+    )
+}
+
 /// The grants `report` is refused beside: the ones that read what a person
 /// says or does, or keep what an app learned (#8765's read, the Reviewer-lead).
 /// An app that can send must not be able to read what leaves with it.
