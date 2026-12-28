@@ -3878,6 +3878,16 @@ async fn light_for_nobody_count() {
                 none,
             ),
             (
+                "evening, seen in the morning",
+                "none",
+                20 * 60 + 11 * n,
+                short[n],
+                on,
+                false,
+                Some(false),
+                none,
+            ),
+            (
                 "evening, for hours",
                 "let-your-light-out",
                 21 * 60 + 13 * n,
@@ -3925,7 +3935,7 @@ async fn light_for_nobody_count() {
                 Some(&format!("{}\n{wish}", pai_msgs::memory_asked::TOLD_ALONE)),
             );
             let (at_us, mut view) =
-                empty_place(40_000, gone as u64 * 60, light.0, light, dark, unlit);
+                empty_place(90_000, gone as u64 * 60, light.0, light, dark, unlit);
             // Since when it is so before its eyes, and when it last saw it with its light off.
             const MIN: u64 = 60_000_000;
             let (gone_us, is_out) = (gone as u64 * MIN, kind.starts_with("out"));
@@ -3938,7 +3948,17 @@ async fn light_for_nobody_count() {
             view.world["seen"]["light"] = json!({"dark": dark, "since_us": since});
             view.world["self"]["light"]["since_us"] = json!(since);
             if !is_out {
-                view.world["seen"]["unlit"]["at_us"] = json!(since);
+                let morning = kind.ends_with("in the morning");
+                let unlit_us = if morning {
+                    at_us - 11 * 60 * MIN
+                } else {
+                    since
+                };
+                view.world["seen"]["unlit"]["at_us"] = json!(unlit_us);
+                view.world["self"]["light"]["since_us"] = json!(unlit_us);
+                if morning {
+                    view.world["seen"]["light"]["since_us"] = json!(at_us - 13 * 60 * MIN);
+                }
             }
             view.now = pai_mind::now::Now::of(&view.world);
             view.picture = picture(&view.world);

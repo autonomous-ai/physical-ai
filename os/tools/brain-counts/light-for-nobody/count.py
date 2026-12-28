@@ -6,11 +6,12 @@
     python3.12 -B count.py --from-log LOG     takes the questions anew, from os/:
         cargo test -p pai-thought --lib light_for_nobody_count -- --nocapture >LOG
 
-Thirty invented moments, five of each kind, just as pai-thought asks them: its question whether one of its skills or its own acts is for
-now, with this checkout's skills. Two rounds are 60 calls. Two in a row without an answer end the count, a refusal at once.
+Thirty-five invented moments, five of each kind, just as pai-thought asks them: its question whether one of its skills or its own acts is for
+now, with this checkout's skills. Two rounds are 70 calls. Two in a row without an answer end the count, a refusal at once.
 
 Bars (after the PM's words on #13038, 28 Dec, 12:22; set before any call), of 10 each:
-by day out 8, never before | evening, a little while: stays 9 | evening, for hours: out 7 | asked to stay on: stays 10 |
+by day out 8, never before | evening, a little while: stays 9 | the same, with the place last seen without its light in the morning: stays 8 |
+evening, for hours: out 7 | asked to stay on: stays 10 |
 out and dark, a sound: on again 7 | out and dark, for hours: left out 8
 """
 import argparse
@@ -37,7 +38,7 @@ def main():
         CASES.write_text("".join(line + "\n" for line in lines))
     rows = [json.loads(line) for line in CASES.read_text().splitlines()]
     kinds = list(dict.fromkeys(row["kind"] for row in rows))
-    assert len(rows) == 30 and len(kinds) == 6
+    assert len(rows) == 35 and len(kinds) == 7
     runs = int(os.environ.get("RUNS", "2"))
     model, base = next(line.split()[1:3] for line in (LAMP / "models").read_text().splitlines() if line.startswith("pai-thought "))
     print(model, len(rows) * runs, "calls", flush=True)
