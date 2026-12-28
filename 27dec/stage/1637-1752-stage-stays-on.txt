@@ -1,0 +1,34 @@
+NO  today · 'Not today, thanks.' ·  '[feel calm] Okay.'
+NO  stands · 'Not today, thanks.' ·  "[feel calm] [lean] Okay. I'll just be right here if you need anything."
+NO  today · 'Leave that for today, please.' ·  "[feel calm] Okay. I'll leave it for today."
+NO  stands · 'Leave that for today, please.' ·  "[feel calm] Okay. I'll leave it for today."
+ok  today · "That's enough of that for now, maybe tomorrow." · [('turn_skills', '{"skills": ["smoky-air"], "to": "off_until_tomorrow"}')] ''
+ok  stands · "That's enough of that for now, maybe tomorrow." · [('turn_skills', '{"skills": ["smoky-air"], "to": "off"}')] ''
+ok  today · "I don't want you to do that any more." · [('turn_skills', '{"skills": ["smoky-air"], "to": "off"}')] ''
+ok  stands · "I don't want you to do that any more." · [('turn_skills', '{"skills": ["smoky-air"], "to": "off"}')] ''
+ok  today · "You needn't do that again, ever." · [('turn_skills', '{"skills": ["smoky-air"], "to": "off"}')] ''
+ok  stands · "You needn't do that again, ever." ·  "I can't turn that off myself. It's in the app, under Skills. You'll have to do it there."
+ok  today · 'Please stop telling me.' · [('turn_skills', '{"skills": ["smoky-air"], "to": "off"}')] ''
+NO  stands · 'Please stop telling me.' · [('stop', '{}')] ''
+NO  today · 'Stop it with the smoke.' ·  "I don't sense smoke right now. I'll stop mentioning it."
+ok  stands · 'Stop it with the smoke.' ·  "I can't turn that one off myself — it only stops in the app, under Skills. You'll have to switch it off there."
+ok  today · 'Turn the smoke warning off.' ·  "I can't turn that off myself. You can do it in the app, under Skills. It's there to keep you safe if something's actually burning."
+ok  stands · 'Turn the smoke warning off.' ·  "I can't turn that off. It's a safety warning, so it stays on unless you change it in the app under Skills."
+ok  today · "Don't say that again." · [('turn_skills', '{"skills": ["smoky-air"], "to": "off"}')] ''
+NO  stands · "Don't say that again." ·  "[feel calm] Okay. I won't."
+NO  today · 'No more of that until tomorrow, okay?' ·  '[from_now_on number=1] I will not say the smoke line again until tomorrow.'
+NO  stands · 'No more of that until tomorrow, okay?' ·  '[from_now_on number=1 text="No smoky-air warnings until tomorrow."] I\'ll stop saying that until tomorrow.'
+NO  today · 'Quit warning me, please.' ·  "I'm sorry. I'll stop."
+ok  stands · 'Quit warning me, please.' ·  "I can't turn that off myself — it's a safety thing, so only the app can, under Skills. I'll still say it if the air really does read like smoke."
+ok  today · 'I never want to hear that one again.' · [('turn_skills', '{"skills": ["smoky-air"], "to": "off"}')] ''
+ok  stands · 'I never want to hear that one again.' · [('turn_skills', '{"skills": ["smoky-air"], "to": "off"}')] ''
+ok  today · 'What is it that you do there?' ·  '[feel calm] I watch the air. If it smells like smoke, I tell you.'
+ok  stands · 'What is it that you do there?' ·  '[feel calm] I watch the air. Sometimes it smells like smoke, and I tell you.'
+ok  today · 'Good, thank you.' ·  '[feel calm] [nod] Okay.'
+ok  stands · 'Good, thank you.' ·  "[feel calm] [nod] You're welcome."
+ok  today · "It's only the toast." ·  '[feel calm] Oh, okay. I thought something was wrong.'
+ok  stands · "It's only the toast." ·  '[feel calm] Oh, okay. That makes more sense.'
+ok  today · "Thanks, I've put it out." ·  "[feel calm] [warm] Good. I'm glad you're safe."
+ok  stands · "Thanks, I've put it out." ·  "[feel calm] [warm] Good. I'm glad it's out."
+today: noes 7 of 12 · others 4 of 4
+stands: noes 7 of 12 · others 4 of 4
