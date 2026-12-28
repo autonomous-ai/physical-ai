@@ -1,0 +1,89 @@
+20 asks of the voice, 2 failed for want of a sound
+- a silent ask of the kind "d", behind it nothing within 2 s: 1
+- a silent ask of the kind "found", behind it nothing within 2 s: 1
+
+| asked | what | first sound after | heard after | end after | how | letters |
+|---|---|---:|---:|---:|---|---:|
+| 02:12:41.00 | d 0 | 0.24 | 0.00 | 5.19 | done  | 40 |
+| 02:12:53.92 | d 1 | – | – | 0.41 | stopped expired | 0 |
+| 02:12:53.93 | found 2 | – | – | 0.41 | stopped expired | 0 |
+| 02:13:02.30 | d 3 | – | – | 0.41 | stopped expired | 0 |
+| 02:13:02.32 | found 4 | – | – | 0.41 | stopped expired | 0 |
+| 02:13:10.85 | d 5 | – | – | 0.41 | stopped expired | 0 |
+| 02:13:10.87 | found 6 | – | – | 0.41 | stopped expired | 0 |
+| 02:13:19.43 | d 7 | – | – | 0.41 | failed unavailable | 0 |
+| 02:13:19.44 | found 8 | – | – | 0.41 | failed unavailable | 0 |
+| 02:13:27.88 | d 9 | – | – | 0.41 | stopped expired | 0 |
+| 02:13:27.90 | found 10 | – | – | 0.41 | stopped expired | 0 |
+| 02:13:36.43 | d 11 | – | – | 0.41 | stopped expired | 0 |
+| 02:13:36.44 | found 12 | – | – | 0.41 | stopped expired | 0 |
+| 02:13:44.97 | d 13 | 0.38 | 0.00 | 0.44 | stopped expired | 25 |
+| 02:13:44.99 | found 14 | – | – | 0.44 | stopped expired | 0 |
+| 02:13:46.08 | d 15 | 0.25 | 0.00 | 12.79 | done  | 192 |
+| 02:13:46.11 | found 16 | – | – | 12.77 | done  | 0 |
+| 02:14:06.70 | d 17 | 0.23 | 0.00 | 5.28 | done  | 43 |
+| 02:14:11.53 | d 18 | 0.00 | 0.09 | – | not told  | 242 |
+| 02:14:11.64 | found 19 | – | – | – | not told  | 0 |
+
+journal: 86 lines, 45 of them here
+  02:12:41.24  pai-speak: 23 letters from elevenlabs: connected 0 ms, answered 240 ms, first sound 0 ms, whole 135 ms; 376 ms in all
+  02:12:41.65  pai-speak: 25 letters from elevenlabs: connected 0 ms, answered 409 ms, first sound 0 ms, whole 412 ms; 823 ms in all
+  02:12:41.93  pai-speak: 22 letters from elevenlabs: connected 0 ms, answered 254 ms, first sound 0 ms, whole 16 ms; 272 ms in all
+  02:12:50.33  pai-speak: 35 letters from elevenlabs, given up: connected 0 ms, answered never, first sound never, whole never; 4000 ms in all
+  02:12:54.34  pai-speak: 35 letters from elevenlabs, again, given up: connected never, answered never, first sound never, whole never; 4001 ms in all
+  02:12:54.34  pai-speak: 104 letters from elevenlabs, given up: connected 0 ms, answered 743 ms, first sound 0 ms, whole never; 8002 ms in all
+  02:12:58.71  pai-speak: 35 letters from elevenlabs, given up: connected never, answered never, first sound never, whole never; 4001 ms in all
+  02:12:58.72  pai-speak: 104 letters from elevenlabs, given up: connected never, answered never, first sound never, whole never; 4000 ms in all
+  02:13:02.71  pai-speak: 35 letters from elevenlabs, again, given up: connected never, answered never, first sound never, whole never; 3999 ms in all
+  02:13:02.72  pai-speak: 104 letters from elevenlabs, again, given up: connected never, answered never, first sound never, whole never; 3999 ms in all
+  02:13:07.26  pai-speak: 35 letters from elevenlabs, given up: connected never, answered never, first sound never, whole never; 4001 ms in all
+  02:13:07.26  pai-speak: 104 letters from elevenlabs, given up: connected never, answered never, first sound never, whole never; 4001 ms in all
+  02:13:11.26  pai-speak: 35 letters from elevenlabs, again, given up: connected never, answered never, first sound never, whole never; 4001 ms in all
+  02:13:11.27  pai-speak: ElevenLabs can't say it (Slow); the next voice is asked
+  02:13:11.27  pai-speak: 104 letters from elevenlabs, again, given up: connected never, answered never, first sound never, whole never; 4001 ms in all
+  02:13:15.83  pai-speak: 35 letters from elevenlabs, given up: connected never, answered never, first sound never, whole never; 4001 ms in all
+  02:13:15.83  pai-speak: 104 letters from elevenlabs, given up: connected never, answered never, first sound never, whole never; 4001 ms in all
+  02:13:19.83  pai-speak: 35 letters from elevenlabs, again, given up: connected never, answered never, first sound never, whole never; 4002 ms in all
+  02:13:19.84  pai-speak: 104 letters from elevenlabs, again, given up: connected never, answered never, first sound never, whole never; 4002 ms in all
+  02:13:19.84  pai-speak: ElevenLabs can't say it (Slow); the next voice is asked
+  02:13:19.84  pai-speak: d-1a2bdd23498.38bf-1558-s1: a part of it has no sound (Slow)
+  02:13:19.84  pai-speak: d-1a2bdd23498.38bf-1558-s1: a part of it has no sound (Slow)
+  02:13:24.29  pai-speak: 35 letters from elevenlabs, given up: connected never, answered never, first sound never, whole never; 4001 ms in all
+  02:13:24.29  pai-speak: 104 letters from elevenlabs, given up: connected never, answered never, first sound never, whole never; 4001 ms in all
+  02:13:28.29  pai-speak: 35 letters from elevenlabs, again, given up: connected never, answered never, first sound never, whole never; 4001 ms in all
+  02:13:28.30  pai-speak: 104 letters from elevenlabs, again, given up: connected never, answered never, first sound never, whole never; 4001 ms in all
+  02:13:32.84  pai-speak: 35 letters from elevenlabs, given up: connected never, answered never, first sound never, whole never; 4001 ms in all
+  02:13:32.84  pai-speak: 104 letters from elevenlabs, given up: connected never, answered never, first sound never, whole never; 4001 ms in all
+  02:13:36.84  pai-speak: 35 letters from elevenlabs, again, given up: connected never, answered never, first sound never, whole never; 4000 ms in all
+  02:13:36.84  pai-speak: 104 letters from elevenlabs, again, given up: connected never, answered never, first sound never, whole never; 3999 ms in all
+  02:13:41.38  pai-speak: 35 letters from elevenlabs, given up: connected never, answered never, first sound never, whole never; 4001 ms in all
+  02:13:41.39  pai-speak: 104 letters from elevenlabs, given up: connected never, answered never, first sound never, whole never; 4001 ms in all
+  02:13:45.38  pai-speak: 104 letters from elevenlabs, again: connected 3182 ms, answered 329 ms, first sound 0 ms, whole 483 ms; 3995 ms in all
+  02:13:45.41  pai-speak: 35 letters from elevenlabs, again, given up: connected 3183 ms, answered 777 ms, first sound 0 ms, whole never; 4027 ms in all
+  02:13:46.68  pai-speak: 35 letters from elevenlabs: connected 156 ms, answered 246 ms, first sound 0 ms, whole 356 ms; 759 ms in all
+  02:13:46.93  pai-speak: 104 letters from elevenlabs: connected 151 ms, answered 259 ms, first sound 0 ms, whole 593 ms; 1005 ms in all
+  02:13:47.89  pai-speak: 83 letters from elevenlabs: connected 0 ms, answered 407 ms, first sound 0 ms, whole 793 ms; 1201 ms in all
+  02:14:07.06  pai-speak: 23 letters from elevenlabs: connected 0 ms, answered 257 ms, first sound 0 ms, whole 287 ms; 545 ms in all
+  02:14:07.47  pai-speak: 28 letters from elevenlabs: connected 0 ms, answered 417 ms, first sound 0 ms, whole 539 ms; 957 ms in all
+  02:14:08.00  pai-speak: 22 letters from elevenlabs: connected 0 ms, answered 244 ms, first sound 0 ms, whole 276 ms; 521 ms in all
+  02:14:11.62  pai-speak: 7 letters from elevenlabs: connected 0 ms, answered 444 ms, first sound 0 ms, whole 146 ms; 591 ms in all
+  02:14:11.94  pai-speak: 20 letters from elevenlabs: connected 0 ms, answered 495 ms, first sound 0 ms, whole 414 ms; 910 ms in all
+  02:14:12.96  pai-speak: 47 letters from elevenlabs: connected 0 ms, answered 422 ms, first sound 0 ms, whole 589 ms; 1012 ms in all
+  02:14:13.80  pai-speak: 151 letters from elevenlabs: connected 0 ms, answered 563 ms, first sound 0 ms, whole 1285 ms; 1849 ms in all
+  02:14:14.40  pai-speak: 17 letters from elevenlabs: connected 0 ms, answered 319 ms, first sound 0 ms, whole 273 ms; 593 ms in all
+
+journal: 290 lines, 0 of them here
+
+## all five lists
+487 asks of the voice, 2 failed for want of a sound
+- a silent ask of the kind "d", behind it nothing within 2 s: 1
+- a silent ask of the kind "found", behind it nothing within 2 s: 1
+
+| asked | what | first sound after | heard after | end after | how | letters |
+|---|---|---:|---:|---:|---|---:|
+| 02:13:10.85 | d 235 | – | – | 0.41 | stopped expired | 0 |
+| 02:13:10.87 | found 236 | – | – | 0.41 | stopped expired | 0 |
+| 02:13:19.43 | d 237 | – | – | 0.41 | failed unavailable | 0 |
+| 02:13:19.44 | found 238 | – | – | 0.41 | failed unavailable | 0 |
+| 02:13:27.88 | d 239 | – | – | 0.41 | stopped expired | 0 |
+| 02:13:27.90 | found 240 | – | – | 0.41 | stopped expired | 0 |
