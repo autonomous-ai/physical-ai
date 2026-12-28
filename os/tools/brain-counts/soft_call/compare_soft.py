@@ -9,7 +9,7 @@ import argparse
 import json
 from pathlib import Path
 
-from opening import opening
+from opening import observed_pair, opening
 from soft15 import order
 from soft_call import listed_results, packed, read_stream
 
@@ -36,6 +36,7 @@ def load(run):
     paired = {}
     for (key, _, _), (_, (status, facts)) in zip(expected, results):
         facts["opening"], facts["timing"] = opening(by_key[key])
+        facts["pair"] = observed_pair(by_key[key])
         paired[key] = status, facts
     return tuple(t for t, _, _ in sorted(plays)), paired
 
@@ -43,6 +44,7 @@ def load(run):
 def measures(pair):
     status, f = pair
     return dict(turn=bool(f["turns"]), began=f["opening"] == "began",
+                opening_pair=f["pair"].startswith("pair+"),
                 already_open=f["opening"] == "already-open", name=f.get("name_read") == 1,
                 question=f.get("intact") == 1, yes=f.get("address") == "lamp",
                 complete=f.get("reply") == "whole", all_three=status == "whole")
@@ -55,7 +57,7 @@ def description(pair):
               facts.get("name", "-"), facts.get("reader", "?"),
               str(facts.get("name_read", "?")), str(facts.get("intact", "?")),
               facts.get("address", "?"), facts.get("reply", "?"), status,
-              facts["opening"], facts["timing"]]
+              facts["opening"], facts["timing"], facts["pair"]]
     return "/".join(fields)
 
 
@@ -65,7 +67,7 @@ def compare(before, after=None):
         runs.append(load(after))
         if runs[0][0][-1] >= runs[1][0][0]:
             raise ValueError("Need two distinct runs, earlier first")
-    print("person_sure/name score/reader/name written/question intact/address/reply/status/opening/relative-to-play")
+    print("person_sure/name score/reader/name written/question intact/address/reply/status/opening/relative-to-play/pair(turn,line)")
     for loss in (0, 10, 20):
         keys = [k for k, _, db in order() if db == loss]
         for key in keys:

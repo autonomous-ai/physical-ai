@@ -7,7 +7,7 @@ Show the range of the estimates, not an assumed bound on transport delay.
 """
 
 
-def opening(case):
+def _window(case):
     play, = case["said"]
     start, end = play["from"], play["to"]
     rows = [(e["at"], e["t"], e["b"]) for e in case.get("events", ())
@@ -15,6 +15,42 @@ def opening(case):
     turns = [(at, b) for at, t, b in rows if t == "hearing/turn" and b.get("line")]
     active = {b["line"] for at, b in turns
               if start <= at < end and b.get("state") != "ended"}
+    return start, end, rows, turns, active
+
+
+def observed_pair(case):
+    """Player saw the opening pair inside the play, separate from sound onset.
+
+    Lines::began emits speaking and a non-final empty line with the same
+    lamp timestamp. Neither a heartbeat nor a later pause is that pair.
+    Only the arrival offsets of those two records leave this function.
+    """
+    start, end, rows, turns, active = _window(case)
+    if len(active) != 1:
+        return "ambiguous" if active else "missing"
+    line, = active
+    reports = [(at, b) for at, b in turns if b["line"] == line]
+    readings = [(at, b) for at, t, b in rows
+                if t == "hearing/line" and b.get("line") == line]
+    if not readings:
+        return "missing"
+    turn_at, turn = min(reports, key=lambda item: item[0])
+    line_at, initial = min(readings, key=lambda item: item[0])
+    if min(turn_at, line_at) < start:
+        return "earlier"
+    if max(turn_at, line_at) >= end:
+        return "late"
+    if (turn.get("state") != "speaking" or not initial.get("start_us")
+            or turn.get("since_us") != initial["start_us"]
+            or initial.get("final") is not False or initial.get("words")
+            or initial.get("until_us") is not None
+            or initial.get("opened") in ("typed", "computer", "touch")):
+        return "unconfirmed"
+    return f"pair+{turn_at-start},+{line_at-start}ms"
+
+
+def opening(case):
+    start, end, rows, turns, active = _window(case)
     if not active:
         return "unobserved", "-"
     if len(active) > 1:

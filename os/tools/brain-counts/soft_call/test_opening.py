@@ -1,7 +1,7 @@
 """Synthetic events on two clocks. No audio, lamp or model."""
 import unittest
 
-from opening import opening
+from opening import observed_pair, opening
 
 
 def event(at, topic="hearing/turn", line="a", **fields):
@@ -44,3 +44,25 @@ class TestOpening(unittest.TestCase):
         self.assertEqual(opening(case(TURN, READ, beat))[0], "began")
         before = event(11000, "voice/now", at_us=4000001)
         self.assertEqual(opening(case(TURN, READ, VOTE, before))[0], "uncertain")
+
+    def test_opening_receipt_is_independent_of_sound_estimate(self):
+        turn = event(10100, state="speaking", since_us=3000000)
+        initial = event(10101, "hearing/line", start_us=3000000, final=False)
+        earlier = event(11000, "voice/now", at_us=4000001)
+        c = case(READ, initial, earlier, VOTE, turn)
+        self.assertEqual(opening(c)[0], "uncertain")
+        self.assertEqual(observed_pair(c), "pair+100,+101ms")
+        self.assertEqual(observed_pair(case(turn, initial, event(9700))), "earlier")
+
+    def test_later_updates_cannot_stand_in_for_an_opening(self):
+        turn = event(10100, state="speaking", since_us=3000000)
+        for changes in (dict(until_us=3300000), dict(words="partial"),
+                        dict(start_us=3100000), dict(final=True), dict(opened="computer")):
+            values = dict(start_us=3000000, final=False)
+            values.update(changes)
+            with self.subTest(changes=changes):
+                self.assertEqual(observed_pair(case(turn, event(10101, "hearing/line", **values))),
+                                 "unconfirmed")
+        self.assertEqual(observed_pair(case(turn, READ)), "late")
+        self.assertEqual(observed_pair(case(turn)), "missing")
+        self.assertEqual(observed_pair(case(turn, event(10100, line="b"))), "ambiguous")
