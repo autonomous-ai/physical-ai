@@ -629,3 +629,31 @@ fn a_second_call_can_finish_before_the_first_is_cut_out() {
     with.speaks(RADIO, 1_000);
     assert_eq!(with.turn().state, TurnState::GoesOn);
 }
+
+/// Prints: a radio that never pauses talks on as the lamp opens its ears again, after a mute and after a sleep; then somebody
+/// calls it for three seconds, as sure as can be.
+#[test]
+fn try_called_beside_a_radio_once_awake() {
+    for asleep in [false, true] {
+        for before_ms in [2_000, 20_000] {
+            let mut with = WithRadio::new(&format!("woke-{asleep}-{before_ms}"));
+            with.room.senses.lock().unwrap().2 = asleep;
+            with.room.senses(false);
+            thread::sleep(Duration::from_millis(100));
+            with.room.senses(true);
+            with.speaks(RADIO, before_ms);
+            with.calls(CALLER, 3_000);
+            with.speaks(RADIO, 4_000);
+            let (mut lines, mut called) = (0, 0);
+            while let Some(message) = with.room.lines.recv(Duration::from_millis(200)).unwrap() {
+                let line: HearingLine = message.parse().unwrap();
+                lines += 1;
+                called += u32::from(line.words.as_deref().unwrap_or_default().contains("call"));
+            }
+            println!(
+                "TRY after a {}, the radio {before_ms} ms, then a call: {lines} messages on hearing/line, {called} with the caller's words",
+                if asleep { "sleep" } else { "mute" }
+            );
+        }
+    }
+}
