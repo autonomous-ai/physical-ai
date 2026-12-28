@@ -6867,6 +6867,7 @@ fn budget_group_in(folder: &Path) -> Option<String> {
 /// installation of the same name has `kind = "installable"` and still runs.
 fn retired(folder: &Path) -> bool {
     const RETIRED: &[&str] = &[
+        "bedtime-morning",
         "comfort-break",
         "company-lean",
         "company-look",

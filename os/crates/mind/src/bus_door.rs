@@ -1002,6 +1002,18 @@ impl BusSenses {
     }
 }
 
+/// The lamp's quiet night as its owner `set` it, or what it does before they set any.
+fn quiet_at_night(set: Option<Option<pai_local_time::QuietWindow>>) -> Value {
+    match set {
+        Some(Some(night)) => json!(night.setting()),
+        Some(None) => json!("off"),
+        None => json!(format!(
+            "not set: your light and voice are low from {}, and you may still speak first",
+            pai_local_time::UNSET_NIGHT
+        )),
+    }
+}
+
 /// Why a program asked for a part of `status` gave no answer.
 fn unread(error: &io::Error) -> &'static str {
     use crate::status::why;
@@ -1707,13 +1719,17 @@ impl Senses for BusSenses {
                     now.map_or(0, |since| since.as_secs()),
                 )
             }
-            status::SETTINGS => status::settings(
-                self.kept(pai_msgs::SpeakerVolume::TOPIC).as_ref(),
-                self.kept(pai_msgs::SetupLanguage::TOPIC).as_ref(),
-                self.kept(pai_msgs::SetupVoice::TOPIC).as_ref(),
-                self.open(),
-                self.consents().as_ref(),
-            ),
+            status::SETTINGS => {
+                let mut told = status::settings(
+                    self.kept(pai_msgs::SpeakerVolume::TOPIC).as_ref(),
+                    self.kept(pai_msgs::SetupLanguage::TOPIC).as_ref(),
+                    self.kept(pai_msgs::SetupVoice::TOPIC).as_ref(),
+                    self.open(),
+                    self.consents().as_ref(),
+                );
+                told[pai_msgs::QUIET_AT_NIGHT] = quiet_at_night(pai_local_time::quiet_setting());
+                told
+            }
             status::COMPUTER => self
                 .with_computers(status::WITHIN, |answer| match answer {
                     Ok(answer) => status::computer(&answer),

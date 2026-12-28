@@ -11,7 +11,7 @@ use pai_ipc::{
     private_call,
     volume_call::{SERVER, TYPE, VOLUME_CALL},
 };
-use pai_local_time::{LocalTime, QuietWindow};
+use pai_local_time::{LocalTime, QuietWindow, UNSET_NIGHT};
 use pai_msgs::{LightShow, OutputCap};
 use serde_json::{Value, json};
 use std::{
@@ -26,11 +26,6 @@ const SOURCE: &str = "skills";
 const MOST: usize = 8;
 const INTERVAL: Duration = Duration::from_secs(1);
 const TIMEOUT: Duration = Duration::from_secs(3);
-/// The night of a lamp whose owner never set one.
-const UNSET_NIGHT: QuietWindow = QuietWindow {
-    from: 21 * 60,
-    to: 6 * 60,
-};
 /// The skill that had the night before. Somebody who turned it off has none until they set one.
 pub const ITS_SKILL: &str = "bedtime-morning";
 /// Two fifths of the day's 30 (`pai-light.service`).

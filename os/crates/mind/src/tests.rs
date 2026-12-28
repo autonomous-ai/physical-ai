@@ -3528,6 +3528,8 @@ async fn a_setting_is_asked_for_by_its_name_and_a_value_it_takes() {
         ("speech_speed", "fast"),
         ("speech_speed", "normal"),
         ("language", "es"),
+        ("quiet_at_night", "off"),
+        ("quiet_at_night", "22:00-07:00"),
     ] {
         let (mind, _, _, stage) = acting(turns(name, value), lamp());
         let (decision, _) = hear(&mind, line("l-1", "stop that")).await;
@@ -16789,7 +16791,8 @@ fn what_is_set_up_is_read_from_the_bus() {
     assert_eq!(
         settings,
         json!({"ok": true, "volume": 40, "language": "vi", "voice": "Ngan", "speech_speed":"fast", "camera": "shut",
-            "may_notice_what_people_do": true, "may_read_faces": false})
+            "may_notice_what_people_do": true, "may_read_faces": false,
+            "quiet_at_night": "not set: your light and voice are low from 21:00 to 06:00, and you may still speak first"})
     );
     assert_eq!(
         senses.status(status::REPORTS),

@@ -86,6 +86,12 @@ pub fn quiet_window() -> Option<QuietWindow> {
         .unwrap_or_else(|| quiet_window_in(Path::new(QUIET_HOURS_FILE)))
 }
 
+/// When a lamp's light and voice are low though its owner never set a night. It still speaks first then.
+pub const UNSET_NIGHT: QuietWindow = QuietWindow {
+    from: 21 * 60,
+    to: 6 * 60,
+};
+
 /// What the owner set as the lamp's quiet hours, `Some(None)` once they switched them off. None: they never did either.
 pub fn quiet_setting() -> Option<Option<QuietWindow>> {
     match HELD.with(std::cell::Cell::get) {
