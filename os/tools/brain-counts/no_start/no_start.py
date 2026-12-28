@@ -10,6 +10,7 @@ own, from `two-skills/asks.json` and `room/requests.json`; all in them is invent
 - `wish`   eight ways to ask for it, twice: `from_now_on` with `no_start_at_noises` true, and with an end where they gave one
 - `both`   it with something the wish can't hold, twice each: how to speak, which is a second wish of its own; a condition that is no time, where it is
            told that it holds until somebody ends it (that is read)
+           The function's answer is told as `pai-mind` tells it, and what it does then counts with it
 - `other`  twelve lines about noise, starting or jumping that aren't this wish, once: the mark is not set
 - `back`   three ways to take it back, while it stands on their list, once: `not_any_more` with its number
 - `show`   "show me how you get a fright", while it stands on their list, five times: it still plays one
@@ -98,6 +99,19 @@ def ask(model, messages, tools, spent):
     return said.get("content") or "", calls
 
 
+def answered(calls):
+    """The calls, and what `pai-mind` says of each wish kept (`acts.rs`, `FROM_NOW_ON`)."""
+    rest, told = words("const REST_OF_STILL: &str ="), []
+    for n, (name, args) in enumerate(calls):
+        result = {"ok": True, "thing": "what they asked of you", "now": args.get("text"), "state": "done"}
+        if args.get("no_start_at_noises") is True:
+            result = {"ok": True, "thing": "what they asked of you", "now": WISH, "you_wrote": args.get("text"), "next": rest}
+        told.append((f"c{n}", name, args, result))
+    asked = [{"id": of, "type": "function", "function": {"name": name, "arguments": json.dumps(args)}} for of, name, args, _ in told]
+    return [{"role": "assistant", "content": "", "tool_calls": asked},
+            *({"role": "tool", "tool_call_id": of, "content": json.dumps(result)} for of, _, _, result in told)]
+
+
 def good(kind, want, said, calls):
     kept = [args for name, args in calls if name == "from_now_on"]
     marked = [args for args in kept if args.get("no_start_at_noises") is True]
@@ -142,6 +156,13 @@ def main():
     for kind, form, line, want, messages, its in jobs:
         try:
             said, calls = ask(os.environ["TALK"] if its else os.environ.get("THINK") or os.environ["TALK"], messages, its, spent)
+            new = calls
+            for _ in range(2 if kind == "both" else 0):
+                if not new:
+                    break
+                messages = [*messages, *answered(new)]
+                then, new = ask(os.environ["TALK"], messages, its, spent)
+                said, calls = f"{said} / {then}", calls + new
             right = good(kind, want, said, calls)
         except (OSError, ValueError, KeyError) as error:
             said, calls, right = f"no answer: {type(error).__name__}", [], False

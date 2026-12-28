@@ -28942,7 +28942,7 @@ async fn not_to_start_at_noises_is_kept_as_that() {
         (json!(null), false),
     ] {
         let args = json!({"text": "I don't start at noises while Ana's baby sleeps.", "no_start_at_noises": no_start});
-        let (mind, _, _, stage) = remembering(
+        let (mind, model, _, stage) = remembering(
             vec![
                 Turn::says(&[]).calling(acts::FROM_NOW_ON, args),
                 Turn::says(&["Okay."]),
@@ -28950,6 +28950,12 @@ async fn not_to_start_at_noises_is_kept_as_that() {
             Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9}))),
         );
         hear(&mind, from("7", "don't jump when something bangs")).await;
+        // What isn't kept of the sentence is told, so that it can be kept as one of its own.
+        let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+        let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
+        assert_eq!(told["you_wrote"].is_string(), kept, "{told}");
+        assert_eq!(told["next"].is_string(), kept, "{told}");
+        assert_eq!(told["state"] == "done", !kept, "{told}");
         let keep: pai_msgs::memory_asked::Keep =
             serde_json::from_value(stage.asked()[0].2.clone()).unwrap();
         assert_eq!(keep.check(), Ok(()));
