@@ -8310,6 +8310,53 @@ fn a_radio_stirs_nobody_and_who_turns_to_it_does() {
     assert!(stirred(&mut run, T0 + 30 * S) > before.max(Some(T0 + 24 * S)));
 }
 
+/// A sleeper who doesn't move hasn't stirred, whenever the eyes find their face or lose it: a call that rang then is unanswered.
+/// Once they turn their head it isn't.
+#[test]
+fn a_sleeper_who_is_found_or_lost_has_not_stirred() {
+    let sleeps = [face_json("f1", 0.3, false, None)];
+    let rang = T0 + 700 * S;
+    // From when their face is seen, when it is lost for a while, and whether somebody is known to be here before.
+    for (found, lost, heard) in [
+        (0, None, false),
+        (0, Some(702..707), false),
+        (0, Some(702..1_000), false),
+        (703, None, true),
+        (703, None, false),
+    ] {
+        let case = format!("{found} {lost:?} {heard}");
+        let mut run = Replay::new();
+        if heard {
+            let line = over("l-1", Some("Good night."), T0 + 600 * S);
+            run.feed(Input::HearingLine, "voice", T0 + 600 * S, line);
+        }
+        let sees = |run: &mut Replay, s: u64, faces: &[Value]| {
+            seen(run, T0 + s * S, faces);
+            let rings = json!({"at_us": T0 + s * S, "rang": {"at_us": rang, "due_unix_ms": 1_798_354_800_000_i64}});
+            if s > 700 {
+                run.feed(Input::Talk, "mind", T0 + s * S, rings);
+            }
+            let signals = run.world.view(T0 + s * S, false).signals.unwrap();
+            (signals.stirred_us, signals.rang.is_some())
+        };
+        for s in 590..1_000 {
+            let there = s >= found && !lost.as_ref().is_some_and(|lost| lost.contains(&s));
+            let (stirred, unanswered) = sees(&mut run, s, if there { &sleeps } else { &[] });
+            assert!(stirred.is_none_or(|at| at < rang), "{case}: at {s}");
+            assert_eq!(unanswered, s > 700, "{case}: at {s}");
+        }
+        for s in 1_000..1_010 {
+            sees(&mut run, s, &sleeps);
+        }
+        let awake = [face_json("f1", 0.3, true, None)];
+        for s in 1_010..1_015 {
+            sees(&mut run, s, &awake);
+        }
+        let (stirred, unanswered) = sees(&mut run, 1_015, &awake);
+        assert!(stirred > Some(rang) && !unanswered, "{case}: {stirred:?}");
+    }
+}
+
 /// `robot/health` with the ear for its name as it is: at work, or never heard of.
 fn its_name(at_work: bool) -> Value {
     let items = at_work.then(|| json!({"name": "name", "level": "ok", "message": "", "age_ms": 0}));

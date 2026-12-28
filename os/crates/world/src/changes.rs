@@ -57,7 +57,7 @@ pub(crate) enum Told {
 }
 
 /// A change: what, of which face, since when, and who is told.
-pub(crate) type Changed = (WorldEventKind, Option<String>, u64, Told);
+pub(crate) type Changed = (WorldEventKind, Option<String>, u64, Told, bool);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Value {
@@ -118,7 +118,7 @@ impl Changes {
     /// `person_in` is whether a person has a part in the talk now: they
     /// called, or a line of theirs is open. The lamp's own words open the
     /// window too, and that alone is its doing, no conversation yet. With each
-    /// change comes when its new value was first read.
+    /// change comes when its new value was first read, and whether it is only what a face was found with.
     pub(crate) fn take(&mut self, view: &WorldView, person_in: bool, now_us: u64) -> Vec<Changed> {
         self.look(view, now_us);
         let mut now = facts(view);
@@ -159,7 +159,7 @@ impl Changes {
             // Whom it recognised stays that one for as long as their face is told: the eyes in doubt
             // for a moment, and sure again, is no second time.
             let doubt = key.0 == Fact::Known && was == Value::Is(true);
-            if was == value || doubt {
+            if doubt || (was == value && !new_face) {
                 self.waiting.remove(&key);
                 continue;
             }
@@ -170,6 +170,14 @@ impl Changes {
                     now_us
                 }
             };
+            // So from the start, and no news. Once it has held it is known of them, and what comes after it is a change.
+            if was == value {
+                if now_us.saturating_sub(since) >= holds(key.0, &value) {
+                    self.waiting.remove(&key);
+                    self.told.insert(key, value);
+                }
+                continue;
+            }
             let vouched = arriving && new_face;
             // While someone is still here, a face out of view is not gone yet: found again within the
             // stay it is the same person's, whoever else is in view, and neither is news.
@@ -187,7 +195,7 @@ impl Changes {
                     Fact::Turned | Fact::AirKnown => Told::LampAlone,
                     _ => Told::Everywhere,
                 };
-                events.push((kind, key.1.clone(), since, told));
+                events.push((kind, key.1.clone(), since, told, new_face));
             }
             if key.0 == Fact::Face && value == Value::Is(false) {
                 self.told.retain(|(_, track), _| *track != key.1);

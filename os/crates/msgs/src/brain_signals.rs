@@ -132,8 +132,9 @@ pub struct WorldSignals {
     /// World leaves it out after a person stirs or speaks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rang: Option<crate::Rang>,
-    /// When the eyes or a hand last showed somebody stir (contract 0.479): a touch, a hand raised, somebody coming or
-    /// going, nearer or further, turning to the lamp or away. Never by ear: a radio says words too. Absent until then.
+    /// When the eyes or a hand last showed somebody stir (contract 0.479): a touch, a hand raised, nearer or
+    /// further, turning to the lamp or away. Not that the eyes found or lost them: they do that with a sleeper too. Never
+    /// by ear: a radio says words too. Absent until then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stirred_us: Option<u64>,
     /// Whose face has gone out of view, the newest first, four at most (contract 0.484). Nobody still in view under another
