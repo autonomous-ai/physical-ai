@@ -163,7 +163,9 @@ Nếu câu hỏi chỉ có trên màn hình máy tính, đèn cho bạn biết c
   đó (`voice/now`), bộ óc vẫn đợi, dù lời nói phải chờ hay kéo dài bao lâu.
   Khi có người nói chen vào, giọng nói đứng yên và báo ngay nó dừng ở đâu (`silent` và `heard` trên `voice/now`, hợp đồng
   [0.405](../contract/0.405.md)): câu trả lời kế được bắt đầu từ chỗ ngừng của họ đã biết họ nghe được đến đâu. Nếu họ nói với
-  người khác thì câu trả lời trước đi tiếp, và không có gì được giữ lại.
+  người khác thì câu trả lời trước đi tiếp, và không có gì được giữ lại. Khi đèn vẫn đang nói cũng vậy (`heard` mà không có
+  `silent`, hợp đồng [0.NEW](../contract/0.NEW.md)): lời của đèn chỉ bị cắt khi biết câu đó là nói với đèn, tức là muộn hơn một chút.
+  Đó vẫn là cùng một câu trả lời, nên câu trả lời bắt đầu sớm vẫn được dùng, và phần còn lại được nói tiếp từ chỗ thật sự bị cắt.
 - **Khi không có câu trả lời:** ai đã gọi đèn thì được nghe vì sao, bằng một trong vài câu có sẵn của đèn, bằng ngôn ngữ của chủ:
   mô hình từ chối, quá lâu hay hỏng; hết hạn mức; mất internet; hay lời không thành tiếng được. Có internet lại thì đèn cũng nói,
   nếu có người ở đó và chưa ai nói gì thêm. Khi không có trí óc thì `pai-act` nói, và `pai-speak` giữ sẵn tiếng của các câu ấy
