@@ -5,7 +5,7 @@ was saying, the model let go of 11 of 12 sentences that were cut in the middle (
 
   finished.py dry      sends nothing: prints one ask of each kind, and checks the lists
   finished.py [OUT]    240 to 480 short calls of one word, one at a time, half of that with ROUNDS=1. LOOK_READ_URL (the whole address of chat/completions) and LOOK_READ_KEY from the
-                       environment, TALK for another model than our Qwen. A call out of time is left out; two in a row, or a refusal, end the count.
+                       environment, TALK for another model than our Qwen. FORTY=new takes the forty of `afresh.py`, WAYS=now,told some of the three ways. A call out of time is left out; two in a row, or a refusal, end the count.
 
 Three ways: `now`, as `ask_if_finished` of `mind/src/call/run.rs` tells it; `still`, with one fact more, right behind their words; `told`, that fact and what it had said so far, before them. Both questions are the lamp's own files: at the first pause
 `at_a_pause_yours.md`, half a second later, after a "middle", `at_a_longer_pause.md`. Asked twice at the most. Where it wasn't speaking, the fact isn't there and nothing changes, so that isn't asked.
@@ -39,7 +39,7 @@ BEGINS = ("And then I", "Could you", "No, the", "But what if", "So when they", "
           "Yes, but the", "Tell me more about", "And if you", "I once saw a", "Is that why the", "Hold on, my", "Then can we", "Could it be that")
 KINDS = (("whole", WHOLE, 0.95), ("begins", BEGINS, 0.9))
 WAITED = (0.5, 1.1)
-WAYS = ("now", "still", "told")
+WAYS = tuple(os.environ.get("WAYS", "now,still,told").split(","))
 
 
 def told(n, words, way, waited):
@@ -64,6 +64,11 @@ def ask(url, key, question, text, within):
 
 
 def main(argv):
+    global WHOLE, BEGINS, KINDS
+    if os.environ.get("FORTY") == "new":
+        import afresh
+        WHOLE, BEGINS = afresh.WHOLE, afresh.BEGINS
+        KINDS = (("whole", WHOLE, 0.95), ("begins", BEGINS, 0.9))
     if argv == ["dry"]:
         assert len(set(WHOLE)) == len(set(BEGINS)) == 20
         print(told(0, WHOLE[0], "now", False), told(1, BEGINS[1], "still", True), told(2, WHOLE[2], "told", False), sep="\n\n")
@@ -103,6 +108,7 @@ def main(argv):
         rows.append({"way": way, "kind": kind, "words": words, "said": said, "right": (said[-1] == "done") if kind == "whole" else said[-1] in ("middle", "wait")})
         if not rows[-1]["right"]:
             print(way.ljust(6), kind.ljust(7), words.ljust(22), " ".join(said), flush=True)
+    print("\nthe forty of", "afresh.py, new" if os.environ.get("FORTY") == "new" else "finished.py")
     print("\n| | a whole word, finished at the first asking | at the first or second | a beginning, still in the middle at the second | bars |\n|---|---:|---:|---:|---|")
     for way in WAYS:
         mine = {kind: [row for row in rows if (row["way"], row["kind"]) == (way, kind)] for kind, *_ in KINDS}

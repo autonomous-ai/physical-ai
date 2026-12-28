@@ -769,8 +769,8 @@ impl Asking {
     }
 
     /// Asks whether whoever stands at `pause` has finished; the answer goes to `questions`. False when
-    /// there is nothing to ask with. Where the lamp went still for them (`stopped`), it is told that, and what it had said so
-    /// far. The words that sounded into their line it isn't told: whose voice it was says nothing of that, and told so, it
+    /// there is nothing to ask with. Where the lamp went still for them (`stopped`), it is told that, and what it had said up to
+    /// then. That it was speaking *while* they spoke it isn't told: whose voice it was says nothing of that, and told so, it
     /// let go of 11 of 12 that were cut in the middle (hear-m2's count on #12964, 26 Dec).
     fn ask_if_finished(
         &self,
