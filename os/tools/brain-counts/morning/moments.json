@@ -246,5 +246,41 @@
    "Google Calendar"
   ],
   "moment": "The day so far:\nToday's page: \"nothing after two\".\n\nNow:\nIt is 14:05 on Tuesday.\nOne person, first seen today 4 min ago.\nWhat you see: at the computer for 2 min.\nLinked accounts, which your skills can read: Google Calendar.\nLast heard: \"home at last\", to themselves, 3 min ago.\nStuffiness from CO₂: fine.\n"
+ },
+ {
+  "id": 1063,
+  "due": true,
+  "later": true,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou have not spoken today.\n\nNow:\nIt is 09:17 on Tuesday.\nOne person, first seen today 9 min ago.\nWhat you see: at the desk, the notebook open, a cup beside it, looks out of the window.\nNobody else is in view.\nLinked accounts, which your skills can read: Gmail.\nNothing has been said yet.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 1121,
+  "due": true,
+  "later": true,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou said good morning at 06:45.\n\nNow:\nIt is 07:25 on Tuesday.\nOne person, first seen today 41 min ago.\nWhat you see: dressed, sits down at the desk with a coffee.\nNobody else is in view.\nLinked accounts, which your skills can read: Gmail.\nLast heard: \"right, here we go\", to themselves, 5 s ago.\nThe room: 19 °C.\n"
+ },
+ {
+  "id": 1133,
+  "due": true,
+  "later": true,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou have not spoken today.\n\nNow:\nIt is 08:27 on Tuesday.\nOne person, first seen today 9 min ago.\nWhat you see: at the desk, the phone lies on its cable, stirs a cup.\nNobody else is in view.\nLinked accounts, which your skills can read: Gmail.\nLast heard: \"great, no mail for me then\", to themselves, 7 min ago.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 1178,
+  "due": true,
+  "later": true,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou said good morning at 08:41.\n\nNow:\nIt is 08:53 on Tuesday.\nOne person, first seen today 13 min ago.\nWhat you see: at the desk, the computer is on, leans back with a cup.\nNobody else is in view.\nLinked accounts, which your skills can read: Gmail.\nLast heard: \"there we are\", to the computer, 6 min ago.\nThe room: 21 °C.\n"
  }
 ]

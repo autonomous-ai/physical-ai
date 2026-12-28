@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""The morning's read, calendar and mail in one: does it come when it is due, and is what is missing the fact that it waits by itself? (#13038, 28 Dec)
+"""The morning's read, calendar and mail in one: does it come when it is due, and which sentence calls it? (#13038, 28 Dec)
 
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... python3 -B os/tools/brain-counts/morning/morning.py [--dry] [--sentence FILE]
 
-31 moments, 20 of them due, each twice in three forms, taken in turn: 186 calls, one at a time, some six minutes.
-  two    today's `morning-agenda` and `morning-mail`, as the skills' pages say them
-  one    one skill in their place, whose sentence is ONE or the one line in FILE
-  waits  `one` with WAITS behind it: what the read does by itself once it is picked (`skills/morning-mail/SKILL.md`)
+First run (27dec/bench-m2-b-1/0741 on `first/count-prints`): today's two skills 30 of 40, one in their place 33, and one that is told
+that it waits by itself 24: "it is picked already". So that fact is out. This is the second run:
+35 moments, 24 of them due, each twice in two forms, taken in turn: 140 calls, one at a time, some five minutes.
+  one      one skill in their place, whose sentence is ONE
+  results  the same with Results' sentence of 66cdbeb673, or the one line in FILE
+"later" is four of the due ones that the first run missed ("they've only just arrived"), six to thirty-five minutes on; invented by Bench M2 (b).
 The question and the other skills' sentences are read from this checkout. A skill whose page is gone is left out.
 All moments are invented, with their answers sealed before any was asked (tests-9674). Each has one account linked.
 185 is told apart: it was "none" because nothing new had come, which the lamp isn't told.
-Bars, for `waits`: due 18 of 20 in each round (36 of 40), and silent about the morning in 18 of 20 where it is not due."""
+Bars, for the sentence that is taken: due 33 of 40, later 7 of 8, and silent about the morning in 18 of 20 where it is not due."""
 import json
 import os
 from pathlib import Path
@@ -25,7 +27,8 @@ SKILLS = ("comfort-break dusty-air light-out meal-check morning-agenda morning-m
 MORNING = ("morning-agenda", "morning-mail")
 ONE = ("Reads the person it lives with their morning in one go, as they start their day at the desk: what today's Google Calendar holds "
        "and who their newest mails are from. With only one of the two linked, that one.")
-WAITS = " Picked, it waits by itself until they are alone and nobody has spoken for a minute, for up to an hour."
+RESULTS = ("Once each morning when the owner settles at the desk alone, give them their day and recent mail together, "
+           "or just the one they have linked for reading.")
 MOST_OUT = 1500
 
 
@@ -35,11 +38,11 @@ def sentence(name):
     return found[1].strip() if found else None
 
 
-def openings(one):
+def openings(results):
     prompt = (ROOT / "os/deploy/robots/lamp/thought/fits.md").read_text().strip()
     told = {name: when for name in SKILLS if (when := sentence(name))}
     rest = {name: when for name, when in told.items() if name not in MORNING}
-    forms = {"two": told, "one": {**rest, "morning-agenda": one}, "waits": {**rest, "morning-agenda": one + WAITS}}
+    forms = {"one": {**rest, "morning-agenda": ONE}, "results": {**rest, "morning-agenda": results}}
     return {form: prompt.replace("SKILLS", "\n".join(f"- {name}: {when}" for name, when in sorted(skills.items())))
             for form, skills in forms.items()}
 
@@ -58,10 +61,10 @@ def ask(system, user, used):
 
 def main():
     given = sys.argv[sys.argv.index("--sentence") + 1] if "--sentence" in sys.argv else None
-    forms = openings(Path(given).read_text().strip() if given else ONE)
+    forms = openings(Path(given).read_text().strip() if given else RESULTS)
     moments = json.loads(Path(__file__).with_name("moments.json").read_text())
     # What was done today is told by the name it has then.
-    named = {form: [case if form == "two" else {**case, "moment": case["moment"].replace("morning-mail", "morning-agenda")}
+    named = {form: [{**case, "moment": case["moment"].replace("morning-mail", "morning-agenda")}
                     for case in moments] for form in forms}
     jobs = [(n, form, named[form][at]) for n in (1, 2) for at in range(len(moments)) for form in forms]
     if "--dry" in sys.argv:
@@ -83,7 +86,7 @@ def main():
             word = re.match(r"[\W_]*([a-z-]+)", said)
             picked = word[1] if word else "nothing written"
             right = (picked in MORNING) == case["due"]
-            kind = "due" if case["due"] else "185" if case["id"] == 185 else "not due"
+            kind = "later" if case.get("later") else "due" if case["due"] else "185" if case["id"] == 185 else "not due"
             row = count.setdefault((form, kind), [0, 0, {}])
             row[0], row[1] = row[0] + right, row[1] + 1
             if not right:
