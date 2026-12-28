@@ -27,7 +27,7 @@ out = f"""//! The activity read's linear head (#10529, #12964), over Perception 
 /// journal names it when the activity read starts.
 pub const SOURCE: &str = "{at.name} {sha[:16]}";
 
-/// The classes, in the head's order (`pai_msgs::DoingNow`'s).
+/// The classes, in the head's order.
 pub const CLASSES: [&str; 7] = [
 """ + "".join(f'    "{c}",\n' for c in j["classes"]) + """];
 

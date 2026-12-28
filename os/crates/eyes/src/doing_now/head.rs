@@ -19,7 +19,7 @@
 /// journal names it when the activity read starts.
 pub const SOURCE: &str = "activity-head-2026-12-25.json d3b802e1cfd9a317";
 
-/// The classes, in the head's order (`pai_msgs::DoingNow`'s).
+/// The classes, in the head's order.
 pub const CLASSES: [&str; 7] = [
     "working",
     "reading",
