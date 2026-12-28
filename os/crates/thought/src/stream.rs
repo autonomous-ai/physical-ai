@@ -945,10 +945,8 @@ fn in_need(view: &View, now_us: u64) -> String {
 /// How a skill it picked for the moment stands until what became of it is told.
 const PICKED: &str = "picked for this moment, under way";
 
-/// Whether they have their head down or are leaned in close, and since when, for how long it was down
-/// before they looked up, and for how long music has played in the room: `world/state` has all of it, and
-/// a skill may be for them ("once they look up").
-fn as_they_sit(view: &View, now_us: u64) -> String {
+/// The desk history in world/state (0.379). A glance can be seconds old after a long sitting.
+fn desk_history(view: &View, now_us: u64) -> String {
     let mut text = String::new();
     if let Some(desk) = view.now.desk {
         let is = match desk.state {
@@ -973,6 +971,12 @@ fn as_they_sit(view: &View, now_us: u64) -> String {
             text.push_str(".\n");
         }
     }
+    text
+}
+
+/// Facts for the skill question and for the skill that was picked.
+fn as_they_sit(view: &View, now_us: u64) -> String {
+    let mut text = desk_history(view, now_us);
     if let Some(s) = view.world["heard"]["music_playing_s"].as_u64() {
         let long = pai_mind::now::for_how_long(s.saturating_mul(1_000_000));
         text.push_str(&format!("Music has been playing here for {long}.\n"));
@@ -3082,6 +3086,13 @@ impl Stream {
         }
         let now = view.now.clone().without_the_touch(&view.world);
         text.push_str(&now.words_with_gate(now_us, !view.closed));
+        // The ordinary thought can notice a pause in their work without a skill firing.
+        if !view.closed
+            && now.eyes_shut.is_none()
+            && now.desk.is_some_and(|desk| desk.head_down.is_some())
+        {
+            text.push_str(&desk_history(view, now_us));
+        }
         text.push_str(&pai_mind::now::hand_told(&view.world, now_us));
         text.push_str(&self.under_way(view, now_us));
         text.push_str(&in_need(view, now_us));
@@ -5518,6 +5529,32 @@ mod stream_state {
             works: Some(works),
             ..View::default()
         }
+    }
+
+    #[test]
+    fn the_ordinary_thought_withholds_desk_history_when_it_cannot_see() {
+        let stream = Stream::new(Scripted::new(vec![]), "opening".into());
+        let world = json!({"signals":{
+            "desk":{"state":"at_desk","since_us":110_000_000,
+                    "head_down":{"since_us":1,"until_us":110_000_000}},
+            "eyes_shut":{"why":"desk"}
+        }});
+        let mut v = View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..View::default()
+        };
+        let told = |v: &View| {
+            stream
+                .moment(Cause::Clock, v, 120_000_000, 0)
+                .contains("before that it was down")
+        };
+        assert!(!told(&v));
+        v.now.eyes_shut = None;
+        v.closed = true;
+        assert!(!told(&v));
+        v.closed = false;
+        assert!(told(&v));
     }
 
     #[test]

@@ -181,9 +181,8 @@ sau:
      `[budget]` đó (không kỹ năng đi kèm nào còn ở nhóm này), và
      `[rest] after_ignored = 2` (nghỉ đến sáng sau hai lần chạy không ai để
      ý), như `skills/sip-of-water` trước ngày 27/11 (chủ sở hữu, 27/11:
-     chín lời nhắc wellbeing, Sip of water, Comfort break, Stand up,
-     Stretch break, Rest your eyes, Sit back, Wind down, A meal check và
-     Quiet focus, không còn `most_a_day`, `[budget]`, `[rest]` hay
+     các lời nhắc wellbeing, Sip of water, Comfort break, Stand up,
+     Stretch break, Rest your eyes, Sit back, Wind down và A meal check, không còn `most_a_day`, `[budget]`, `[rest]` hay
      `[quiet]`). Mô hình được dặn không đặt cái nào trong
      số đó trừ khi yêu cầu tự nói muốn nhiều hơn; cái nó viết bị kẹp vào
      giới hạn, không bao giờ bị từ chối (P2 của Thirteen và App Only trên
@@ -7509,8 +7508,8 @@ trong lần ngồi.
   giờ hoặc khoảng cách của nhóm cản cũng giữ lần giữ của nó, và các giới
   hạn đã giữ cản nó sau lần khởi động lại đúng như trước: sau khi Rest your
   eyes chạy (30 phút), lần giữ của nó được giữ qua một bản cập nhật trong
-  `cooldown` 45 phút của nó, và nó vẫn chờ hết cooldown đó. Từ 27/11 cả chín
-  lời nhắc wellbeing, kể cả A meal check và Quiet focus, không còn chung
+  `cooldown` 45 phút của nó, và nó vẫn chờ hết cooldown đó. Từ 27/11 các
+  lời nhắc wellbeing, kể cả A meal check, không còn chung
   nhóm `[budget]` nào (chủ sở hữu, 27/11): không kỹ năng đi kèm nào còn ở
   nhóm `[budget]` "wellbeing", nên giờ và khoảng cách của nhóm không cản lời
   nhắc nào; chỉ `[stop] apart` giữ chúng cách nhau một giờ (xem "Các lời
@@ -8134,9 +8133,9 @@ Các kỹ năng của một nhóm `[budget]`, hoặc của một `[stop] group` 
 dùng chung một hàm `[stop]` (như `wellbeing_nudges`). `[stop]` chỉ dành cho kỹ
 năng mà đèn tự bắt đầu: kỹ năng được chọn theo câu `when` trong `SKILL.md`
 (contract 0.326), hoặc kỹ năng có trigger (không có `each`). Từ 27/11 (chủ sở
-hữu, 27/11) cả chín lời nhắc wellbeing (Sip of water, Comfort break, Stand
-up, Stretch break, Rest your eyes, Sit back, Wind down, A meal check và Quiet
-focus) không còn ở nhóm `[budget]` nào: chúng ghi `[stop] group =
+hữu, 27/11) các lời nhắc wellbeing (Sip of water, Comfort break, Stand
+up, Stretch break, Rest your eyes, Sit back, Wind down và A meal check)
+không còn ở nhóm `[budget]` nào: chúng ghi `[stop] group =
 "wellbeing"`, `apart = "60m"` và `per_day = 6` (#9053), không có giới hạn chung nào khác (xem "Các
 lời nhắc cách nhau" bên dưới). Stretch break mới có `[stop]` dùng chung này
 (`kind = "stretch"`). Một `[stop] group` cùng tên với một nhóm `[budget]`
@@ -8162,7 +8161,7 @@ nudge', 'no more eye nudges'), give that kind: never all, and never the one
 that came last.", và lời của `kind` bảo đưa loại mỗi khi người dùng gọi tên
 một loại, số ít hay số nhiều (#7473: trên lamp-06c1, chỉ được nghe `about`,
 mô hình dừng cái sau cùng cho "snooze only the eyes nudges", 3 trên 3);
-không có loại thì mô tả là `about`, từng byte. Mười kỹ năng wellbeing khai loại của mình (#7473, HOLD của Heron; `posture` từ khi quyết định của chủ sở hữu ngày 23/11 tách nó khỏi Sit back; `stretch` của Stretch break thêm vào theo chủ sở hữu, 27/11): `water`, `eyes`, `stand-up`, `break`, `meal`, `sit-back`, `posture`, `wind-down`, `focus` và `stretch`, nên trên sản phẩm hàm luôn có `kind`, và `about` của chúng nói `all` là cho "the nudges" khi không gọi tên loại nào, nên "no more eye nudges" chỉ dừng nhắc mắt. Bốn phản ứng khi thấy cũng khai loại (kit-10682 lượt 1, #10682: không có loại, "stop commenting when you see me celebrate" dừng cả bốn, và chỉ được nghe "Remarks: snooze, off or on." mô hình chọn `keep_rule` hay `wellbeing_nudges` cho "stop saying I look tired"): loại của mỗi cái là chính tên nó, `seen-celebrate`, `seen-drink`, `seen-eat` và `seen-tired`, nên nhật ký của pai-skills, vốn ẩn các tên ấy ("Journal names", lượt đọc quyền riêng tư trên #8375), không ghi loại nào trong dòng của một lời gọi; `about` của chúng nói mỗi cái nhận xét về gì (uống, ăn, ngáp, vươn vai hay trông mệt, ăn mừng) và dùng nó, không phải `keep_rule` hay `wellbeing_nudges`, cho những lời nhận xét đó.
+không có loại thì mô tả là `about`, từng byte. Các kỹ năng wellbeing khai loại của mình (#7473, HOLD của Heron; `posture` từ khi quyết định của chủ sở hữu ngày 23/11 tách nó khỏi Sit back; `stretch` của Stretch break thêm vào theo chủ sở hữu, 27/11): `water`, `eyes`, `stand-up`, `break`, `meal`, `sit-back`, `posture`, `wind-down` và `stretch`, nên trên sản phẩm hàm luôn có `kind`, và `about` của chúng nói `all` là cho "the nudges" khi không gọi tên loại nào, nên "no more eye nudges" chỉ dừng nhắc mắt. Bốn phản ứng khi thấy cũng khai loại (kit-10682 lượt 1, #10682: không có loại, "stop commenting when you see me celebrate" dừng cả bốn, và chỉ được nghe "Remarks: snooze, off or on." mô hình chọn `keep_rule` hay `wellbeing_nudges` cho "stop saying I look tired"): loại của mỗi cái là chính tên nó, `seen-celebrate`, `seen-drink`, `seen-eat` và `seen-tired`, nên nhật ký của pai-skills, vốn ẩn các tên ấy ("Journal names", lượt đọc quyền riêng tư trên #8375), không ghi loại nào trong dòng của một lời gọi; `about` của chúng nói mỗi cái nhận xét về gì (uống, ăn, ngáp, vươn vai hay trông mệt, ăn mừng) và dùng nó, không phải `keep_rule` hay `wellbeing_nudges`, cho những lời nhận xét đó.
 
 **Đèn đọc lời người nói** (#7473, quyết định của chủ sản phẩm, 19/11: trên
 lamp-06c1 mô hình không đưa `kind` lẫn `all`, 0 trên 7), đọc chặt để một câu
@@ -8283,9 +8282,9 @@ chờ theo thứ tự ai đến trước (`Engine::apart_waits`, như `budget-fi
 của `[budget]`), nên trên đèn có giọng nói từ chối chúng (vì lý do khác ngoài nắp
 hay tắt tiếng, #9053) các lời nhắc đến cùng lúc thử lại
 cách nhau đúng khoảng đó, lần lượt từng cái, không giới hạn số lần thử (kiểm thử
-`unheard_nudges_due_together_retry_a_minute_apart_and_each_retries`). Không có khóa thì là 0, như trước. Cả mười lời nhắc
+`unheard_nudges_due_together_retry_a_minute_apart_and_each_retries`). Không có khóa thì là 0, như trước. Các lời nhắc
 wellbeing (sip-of-water, comfort-break, stand-up, stretch-break,
-rest-your-eyes, sit-back, wind-down, meal-check, quiet-focus và posture)
+rest-your-eyes, sit-back, wind-down, meal-check và posture)
 ghi `group = "wellbeing"`, `apart = "60m"` và `per_day = 6` (#9053: sếp,
 30/11, "the lamp speaks too much"; chủ sở hữu, 30/11, "yes both please":
 một câu mỗi giờ dùng chung và một số tối đa mỗi ngày; sớm hơn trong ngày
@@ -8401,16 +8400,16 @@ Kiểm thử
 `with_the_switch_an_unsaid_nudge_gives_its_cooldown_back_and_comes_again_while_they_stay`
 (`crates/skills/tests/it/skills.rs`).
 
-**A meal check (1.2.0) và Quiet focus (1.1.0)** (chủ sở hữu, 27/11) bỏ
+**Khi người dùng ngẩng lên sau lúc làm việc.** [Luồng suy nghĩ của đèn](../thought.md)
+biết người dùng đã cúi đầu bao lâu và ngẩng lên từ lúc nào. Đèn có thể nói một lời
+động viên hoặc giữ im lặng. Đèn bỏ qua bản `quiet-focus` đã cài từ cửa hàng để
+tránh nói hai lần, nhưng vẫn giữ thư mục và thiết lập nếu cần quay về phiên bản cũ.
+
+**A meal check (1.2.0)** (chủ sở hữu, 27/11) bỏ
 `most_a_day`, `[[while]]` `faces_at_most` (có người khác trong khung hình vẫn
 nói), `[quiet]`, `[active]`, `[rest]`, `[budget]` và `[present.budget]`;
-`[[while]]` đèn không nói của chúng là 10 giây (trước là 30 giây). Thời gian
-không đổi: A meal check 11:30–13:30 và 18:30–20:30, ngồi 75 phút; Quiet
-focus 45 phút cúi đầu rồi lần ngẩng lên, `cooldown` 180 phút. Lời của Quiet focus
-không còn giữ lại Rest your
-eyes hay Sip of water: lúc ngẩng lên, mỗi lời nhắc đến hạn đều có thể nói,
-cách nhau một giờ của nhóm (`[stop] apart`, #9053; trước đó là một phút). Không kỹ năng đi kèm nào còn giữ một nhóm `[budget]`
-"wellbeing".
+`[[while]]` đèn không nói của kỹ năng này là 10 giây (trước là 30 giây). Thời gian
+không đổi: A meal check 11:30–13:30 và 18:30–20:30, ngồi 75 phút.
 
 **Comfort break** (chủ sở hữu, 27/11: "Again 75 min later") không còn
 `rearm` hay `wait`: nói ở phút 60, rồi mỗi 75 phút khi người đó vẫn ngồi
@@ -8419,9 +8418,9 @@ cách nhau một giờ của nhóm (`[stop] apart`, #9053; trước đó là m�
 `present-again-75-minutes-later-while-they-stay` và
 `a-new-sitting-counts-60-minutes-afresh`. Câu của nó nói "for a while",
 không nêu thời lượng, nên lần nhắc ở phút 135 và 210 không bao giờ nói
-"about an hour" (P3 của Twelve trên #8868). Nó mang `about` mà cả chín lời
+"about an hour" (P3 của Twelve trên #8868). Nó mang `about` mà các lời
 nhắc wellbeing dùng chung, từng byte, nên kỹ năng nào đứng đầu theo thứ tự
-thư mục thì mô hình vẫn được nói cùng một câu, kể cả Posture (cả mười thành viên dùng chung).
+thư mục thì mô hình vẫn được nói cùng một câu, kể cả Posture.
 
 ## Chủ đề người ở bàn đang làm gì (#6543, chưa có bên phát)
 

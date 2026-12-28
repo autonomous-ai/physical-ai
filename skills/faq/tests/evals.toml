@@ -147,9 +147,8 @@ holds = ["not today", "snooze it until tomorrow morning"]
 [[ask]]
 said = "What's quiet focus?"
 topic = "nudges"
-holds = ["not yet on every lamp", "when you look up", "nicely done"]
-never = ["45 minutes"]
-missing = "quiet-focus"
+holds = ["when you look up", "nicely done", "no separate skill to install"]
+never = ["45 minutes", "quiet-focus"]
 
 [[ask]]
 said = "Why do you keep telling me to stretch?"

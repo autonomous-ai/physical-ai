@@ -38,7 +38,7 @@ const THIS_TASKS_LINE: &str = "the line this run's task names, for this moment";
 /// whose fire is only light, a fixed sound or a move, a fixed line, a
 /// `do.read`, or a skill a conversation calls (its line is the
 /// conversation's reply) never does.
-pub const PILOTS: [Pilot; 11] = [
+pub const PILOTS: [Pilot; 10] = [
     Pilot {
         name: "sip-of-water",
         fire: "someone has sat at the desk a while, half an hour or more",
@@ -177,19 +177,6 @@ pub const PILOTS: [Pilot; 11] = [
         ],
     },
     Pilot {
-        name: "quiet-focus",
-        fire: "someone has just looked up after working quietly head down a good while",
-        says: "one short, warm line of a few words, the way a friend would, that you noticed \
-               their focus and it is nicely done; ask nothing, suggest nothing, and nothing about \
-               their body or looks, the time, or health",
-        tasks: &[Task {
-            on: None,
-            task: "One short, warm line of a few words, the way a friend would, that you noticed \
-                   their focus and it is nicely done; ask nothing, suggest nothing, and nothing \
-                   about their body or looks, the time, or health.",
-        }],
-    },
-    Pilot {
         name: "stuffy-air",
         fire: "the air at the desk has been stuffy for five minutes, and the lamp droops and dims",
         says: "one short, casual sentence that the air at the desk has turned stuffy, with at most \
@@ -259,7 +246,7 @@ fn variant(pilot: &Pilot, dir: &Path, table: &toml::Table) -> Result<Option<toml
         Err(error) => return Err(error.to_string()),
     };
     let mut overlay: toml::Table = toml::from_str(&text).map_err(|error| error.to_string())?;
-    // Meal check and Quiet focus come from the Store: installable.
+    // Meal check comes from the Store as an installable skill.
     if !matches!(
         table.get("kind").and_then(toml::Value::as_str),
         Some("core" | "installable")

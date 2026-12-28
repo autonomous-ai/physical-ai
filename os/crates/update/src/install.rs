@@ -453,11 +453,6 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
          evening, which needs its owner's calendar linked",
     ),
     (
-        "quiet-focus",
-        "an installable skill, not yet tried on a lamp: one warm word when they look up after 45 \
-         minutes head down (the eyes' `room/activity`), which its owner chooses; a played check on a lamp comes first",
-    ),
-    (
         "who-was-here",
         "an installable skill, offered by the Store (#5751, the first builder's ruling of 9 Nov): \
          installing it is the owner's yes to being told who was at the lamp; the product runs what \

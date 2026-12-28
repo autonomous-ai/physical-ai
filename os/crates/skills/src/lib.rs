@@ -6824,9 +6824,10 @@ fn budget_group_in(folder: &Path) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Whether `folder` is a former core skill's: an update writes the new set but leaves the old
+/// Whether `folder` is a former skill's: an update writes the new set but leaves the old
 /// folders in place. Read as written, since the format may no longer take the file. An explicit
-/// installation of the same name has `kind = "installable"` and still runs.
+/// installation of a former core skill still runs. Quiet focus itself moved out of the Store
+/// and into the ordinary thought. Leave its installed files and preferences intact for a rollback.
 fn retired(folder: &Path) -> bool {
     const RETIRED: &[&str] = &[
         "comfort-break",
@@ -6856,9 +6857,13 @@ fn retired(folder: &Path) -> bool {
         "wind-down",
     ];
     let named = folder.file_name().and_then(|name| name.to_str());
-    named.is_some_and(|name| RETIRED.contains(&name))
-        && manifest_in(folder)
-            .is_some_and(|file| file.get("kind").and_then(toml::Value::as_str) == Some("core"))
+    let kind = match named {
+        Some("quiet-focus") => "installable",
+        Some(name) if RETIRED.contains(&name) => "core",
+        _ => return false,
+    };
+    manifest_in(folder)
+        .is_some_and(|file| file.get("kind").and_then(toml::Value::as_str) == Some(kind))
 }
 
 /// A skill folder's `skill.toml` as it is written, not held to the format.
@@ -7386,7 +7391,7 @@ pub fn load_each_among(
             // shares nothing. A `[stop] group` of a `[budget]` group's name
             // shares that group's function (#8377, Posture's with the
             // wellbeing nudges'; the owner, 27 Nov: the wellbeing nudges in
-            // no budget, A meal check and Quiet focus still in theirs).
+            // no budget, A meal check still in its own).
             let stop_shared = match skill.stop.as_ref().and_then(|stop| stop.group.as_ref()) {
                 Some(named) => skill.pushed_by.is_none().then(|| named.clone()),
                 None => group.clone(),
@@ -11238,9 +11243,7 @@ impl Engine {
                 // (#3504): the day's most, the rest and the group's hour
                 // count and hold back the nudges only. A trigger no step
                 // names makes nothing, so it is no nudge either; the word
-                // that follows it is then the nudge (Quiet focus: the
-                // silent 45 minutes take none of the wellbeing group's hour,
-                // the word when they look up does).
+                // that follows it is then the nudge.
                 let silent = |name: Option<&String>| {
                     !skill.steps.iter().any(|(on, _)| match on {
                         Some(Only::Trigger(on)) => Some(on) == name,
@@ -14295,7 +14298,8 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 39);
+        let bundled = super::folders_in(&root).len();
+        assert_eq!(all.len(), bundled);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14335,7 +14339,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 39);
+        assert_eq!(skills.len(), bundled);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus

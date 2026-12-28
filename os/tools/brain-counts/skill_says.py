@@ -18,7 +18,7 @@ import tomllib
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-SKILLS = ["sip-of-water", "meal-check", "rest-your-eyes", "quiet-focus", "stand-up",
+SKILLS = ["sip-of-water", "meal-check", "rest-your-eyes", "stand-up",
           "comfort-break", "posture", "stretch-break", "sit-back", "wind-down"]
 LONG = re.compile(r"\b(a while|long|half an hour|hours?|ages|forever|most of|minutes?)\b", re.I)
 SPOKEN = "You say it out loud, in plain spoken words, the way you would say them across a desk."

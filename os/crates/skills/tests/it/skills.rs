@@ -345,6 +345,18 @@ fn a_list_of_lines_is_two_to_sixteen_different_ones_and_one_is_said() {
 }
 
 #[test]
+fn an_installed_quiet_focus_does_not_compete_with_the_ordinary_thought() {
+    let root = tempfile::tempdir().unwrap();
+    let old = root.path().join("quiet-focus");
+    fs::create_dir(&old).unwrap();
+    let file = old.join("skill.toml");
+    let previous = "kind = \"installable\"\nversion = \"1.2.0\"\n";
+    fs::write(&file, previous).unwrap();
+    assert!(pai_skills::load_each(root.path()).is_empty());
+    assert_eq!(fs::read_to_string(file).unwrap(), previous);
+}
+
+#[test]
 fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
     let root = tempfile::tempdir().unwrap();
     let names = [
@@ -470,7 +482,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "meal-check",
             "morning-agenda",
             "morning-mail",
-            "quiet-focus",
             "rest-your-eyes",
             "sip-of-water",
             "stand-up",
@@ -486,7 +497,7 @@ fn every_skill_folder_says_its_kind_and_version() {
     for skill in &skills {
         let version = match skill.name.as_str() {
             "meal-check" => "1.3.0",
-            "quiet-focus" | "dusty-air" | "smoky-air" => "1.2.0",
+            "dusty-air" | "smoky-air" => "1.2.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
             "comfort-break" | "light-out" | "morning-agenda" | "morning-mail"
@@ -3703,67 +3714,6 @@ fn posture_reads_the_posture_alone_and_names_a_region_never_a_condition() {
         Some("posture")
     );
     assert_eq!(skill.kind, SkillKind::Core);
-}
-
-/// Quiet focus: one warm word when they look up after a long while head down. The voice is told to ask
-/// nothing and suggest nothing, and to say nothing of a body or looks: what it is told, and its
-/// description, name no break, no stretch and no body. It reads no picture and nothing heard. It has no
-/// function of its own: it is in the wellbeing group, so "stop the nudges" (`wellbeing_nudges`) stops it
-/// too.
-#[test]
-fn quiet_focus_says_nothing_of_a_body_or_a_break_and_takes_no_picture() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/quiet-focus");
-    let skill = load(&folder).unwrap();
-    let markdown = fs::read_to_string(folder.join("SKILL.md")).unwrap();
-    let description = markdown
-        .lines()
-        .find_map(|line| line.strip_prefix("description: "))
-        .unwrap()
-        .to_owned();
-    let toml: toml::Value =
-        toml::from_str(&fs::read_to_string(folder.join("skill.toml")).unwrap()).unwrap();
-    let steps = toml["do"].as_array().unwrap();
-    assert_eq!(steps.len(), 1);
-    let say = steps[0]["say"].as_str().unwrap();
-    assert!(
-        say.contains("ask nothing of them and suggest nothing to do"),
-        "{say}"
-    );
-    assert!(
-        say.contains("say nothing about their body or looks"),
-        "{say}"
-    );
-    assert!(steps[0].get("look").is_none(), "{:?}", steps[0]);
-    for text in [say, description.as_str()] {
-        let lower = text.to_lowercase();
-        for word in [
-            "break", "stretch", "stand", "rest", "water", "drink", "eyes", "neck", "back",
-            "posture", "spine", "slouch", "tired", "should", "lecture", "lazy",
-        ] {
-            assert!(
-                !lower
-                    .split(|c: char| !c.is_alphanumeric())
-                    .any(|token| token == word),
-                "{word} in {text:?}"
-            );
-        }
-    }
-    assert_eq!(skill.permissions.topics, ["humans/faces/tracked"]);
-    assert!(toml["permissions"].get("camera").is_none());
-    assert!(toml["permissions"].get("look").is_none());
-    // No function of its own, so a session's count is unchanged: only the
-    // wellbeing nudges' one `wellbeing_nudges`, shared by its `[stop]
-    // group`.
-    assert!(skill.tool.is_none());
-    assert_eq!(
-        skill.stop.as_ref().map(|stop| stop.tool.as_str()),
-        Some("wellbeing_nudges")
-    );
-    assert_eq!(
-        skill.stop.as_ref().and_then(|stop| stop.group.as_deref()),
-        Some("wellbeing")
-    );
-    assert_eq!(skill.kind, SkillKind::Installable);
 }
 
 #[test]
@@ -9373,7 +9323,7 @@ fn a_shared_budget_gives_its_group_its_runs_an_hour_between_them() {
     assert!(stuffy(&mut engine, 60_000).is_empty());
 }
 
-/// Quiet focus's shape: a trigger no step names makes nothing, so it takes
+/// A trigger no step names makes nothing, so it takes
 /// none of its group's hour and is not held back by it; the word that
 /// `follows` it is the nudge, counted and held back as one.
 #[test]
@@ -11899,7 +11849,6 @@ fn the_wellbeing_nudges_start_by_no_rule_of_their_own() {
         "comfort-break",
         "meal-check",
         "posture",
-        "quiet-focus",
         "rest-your-eyes",
         "sip-of-water",
         "sit-back",
@@ -11931,13 +11880,7 @@ fn the_wellbeing_nudges_start_by_no_rule_of_their_own() {
         }
     }
     let (loaded, errors) = load_all(&skills_root());
-    for name in [
-        "meal-check",
-        "quiet-focus",
-        "sip-of-water",
-        "sit-back",
-        "wind-down",
-    ] {
+    for name in ["meal-check", "sip-of-water", "sit-back", "wind-down"] {
         assert!(
             loaded.iter().any(|skill| skill.name == name),
             "{name}: {errors:?}"
@@ -12265,7 +12208,6 @@ fn wellbeing_nudges_takes_just_drank_for_the_water_nudge_alone() {
         "comfort-break",
         "meal-check",
         "posture",
-        "quiet-focus",
         "rest-your-eyes",
         "sip-of-water",
         "sit-back",
@@ -15189,7 +15131,7 @@ fn every_when_in_the_repo_is_within_its_bound() {
             stops.insert(stop.when.clone());
         }
     }
-    // Each of the ten wellbeing skills loaded (Posture since #8377, Stretch
+    // Each wellbeing skill loaded (Posture since #8377, Stretch
     // break in the shared stop since the owner's 27 Nov minute apart), and
     // all say one when.
     assert_eq!(
@@ -15200,7 +15142,7 @@ fn every_when_in_the_repo_is_within_its_bound() {
                 .as_ref()
                 .is_some_and(|stop| stop.tool == "wellbeing_nudges"))
             .count(),
-        10
+        9
     );
     assert_eq!(stops.len(), 1, "{stops:?}");
     assert!(stops.iter().all(Option::is_some));

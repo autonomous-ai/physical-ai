@@ -278,7 +278,6 @@ it's already watching. I'll compare the first calls with 4/10 and 10/10.”
 | [faq](faq/) | 9/10 | 8/10 | 6/10 | 1/5 | [Arena](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123024677) | — |
 | [pose](pose/) | 6/10 | 9/10 | 20/20 | 1/5 | [Moves](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123641780) | — |
 | [posture](posture/) | 14/14 | 11/12 | 4/10 | 2/10 | [Welcome](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123901487) | — |
-| [quiet-focus](quiet-focus/) | 10/10 | 10/10 | 2/10 | 2/10 | [Welcome](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123901487) | — |
 | [sit-back](sit-back/) | 8/14 | 12/12 | 3/10 | 2/10 | [Welcome](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123901487) | — |
 | [stretch-break](stretch-break/) | 10/14 | 11/12 | 3/10 | 2/10 | [Welcome](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123901487) | — |
 | [tomorrows-plan](tomorrows-plan/) | 2/10 | 9/10 | 10/10 | 5/5 | [Results](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123721588) | **Free** · Results |

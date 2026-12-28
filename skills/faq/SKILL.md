@@ -10,7 +10,7 @@ Ask the lamp how to do something with it, or what it can do, and it
 answers in a sentence or three, in your language, from its own product
 notes ([knowledge.md](knowledge.md)): what it can do, linking Gmail or
 Google Calendar in the app (and that Spotify isn't there yet), its button, touch and privacy switch, its
-lights, reminders, the short nudges and quiet focus, guard mode, making or
+lights, reminders, the short nudges and what happens when you look up from work, guard mode, making or
 installing a skill, updates, unplugging, what it keeps and forgets, its
 agent (which one it runs now, and where the app changes it; an agent is
 never a linked account) and text model, and who made it and where it's sold.

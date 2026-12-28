@@ -3388,12 +3388,60 @@ async fn whether_a_skill_fits_is_asked_once_for_each_change() {
     );
 }
 
+/// The ordinary stream sees the work interval and the age of the glance without any skill installed.
+#[tokio::test]
+async fn the_moment_keeps_the_head_down_interval_when_they_look_up() {
+    const S: u64 = 1_000_000;
+    let at = 3_000 * S;
+    let began = 120 * S;
+    let up = 2_997 * S;
+    for (state, since, down, expected) in [
+        (
+            "head_down",
+            began,
+            json!({"since_us": began}),
+            "They have had their head down for 48 min.",
+        ),
+        (
+            "at_desk",
+            up,
+            json!({"since_us": began, "until_us": up}),
+            "They have had their head up for 3 s; before that it was down for 47 min.",
+        ),
+        (
+            "at_desk",
+            up,
+            json!({"since_us": up - 6 * S, "until_us": up}),
+            "They have had their head up for 3 s; before that it was down for 6 s.",
+        ),
+        ("at_desk", up, serde_json::Value::Null, ""),
+        ("away", up, serde_json::Value::Null, ""),
+    ] {
+        let world = json!({"signals":{"desk":{"state":state, "since_us":since, "head_down":down}}});
+        let model = Scripted::new(vec![Turn::says(&[RECORD])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let view = View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        };
+        stream.poll(at, &view, Fresh::default());
+        until_said(&mut stream, at + 1, &view).await;
+        let words = &model.asked()[0].words;
+        let line = words
+            .lines()
+            .find(|s| s.starts_with("They have had their head"))
+            .unwrap_or_default();
+        assert_eq!(line, expected);
+    }
+}
+
 /// Somebody who looks up after a time head down is a change at once, and not with the next whole minute they
 /// sit. Going down again is none, nor is a second glance up within the same minute of it.
 #[tokio::test]
 async fn looking_up_asks_whether_a_skill_fits_at_once() {
-    let quiet = skill("quiet-focus", "A warm word once they look up.", &[], false);
-    let (model, mut stream) = Picks::stream(&[], &[quiet]);
+    let pause = skill("desk-pause", "When they look up.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], &[pause]);
     const S: u64 = 1_000_000;
     // They sat down and put their head down a minute into the clock. All four steps lie within one whole minute.
     let (since, now) = (60 * S, 780 * S);
@@ -3787,8 +3835,8 @@ async fn how_they_sit_now_and_music_are_told_to_the_skill_question() {
             "They have been leaned in close for 47 min.",
         ),
     ] {
-        let quiet = skill("quiet-focus", "A warm word once they look up.", &[], false);
-        let (model, mut stream) = Picks::stream(&[], &[quiet]);
+        let pause = skill("desk-pause", "When they look up.", &[], false);
+        let (model, mut stream) = Picks::stream(&[], &[pause]);
         let mut desk =
             json!({"state": state, "since_us": 60_000_000, "sitting_since_us": 60_000_000});
         if !down.is_null() {

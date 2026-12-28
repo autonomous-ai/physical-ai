@@ -74,7 +74,7 @@ The app's page for me lists your timers and reminders too. You can cancel one th
 I may suggest sitting back when you lean in close for a while (`sit-back`).
 If installed, I may suggest a stretch after a long sit (`stretch-break`). I choose a moment that fits. Optional skills also cover drinking water (`sip-of-water`), resting your eyes (`rest-your-eyes`), standing (`stand-up`), taking a break (`comfort-break`) and winding down (`wind-down`).
 Say "not today" after a nudge to snooze it until tomorrow morning. Say "turn off sit-back nudges" to switch that one off, or "stop all the nudges" for the whole group. You can ask me to turn them back on.
-Quiet focus (`quiet-focus`) is an extra skill, not yet on every lamp. After a long stretch of focused work, I may say a short "nicely done" when you look up.
+After a stretch of focused work, I may say a quiet “nicely done” when you look up. That’s part of how I respond at the desk. There’s no separate skill to install.
 The skills for stuffy air (`stuffy-air`) and dusty air (`dusty-air`) are separate from the wellbeing group. You can turn each one off by name.
 
 ## guard_mode
