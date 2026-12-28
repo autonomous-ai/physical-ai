@@ -4560,7 +4560,7 @@ mod tests {
     /// (#10152) and pai-npu's `npu/app` (#11189).
     #[test]
     fn the_private_calls_writers_are_the_product_units_as_their_users() {
-        let calls: [(&str, &[pai_bus::Writer]); 6] = [
+        let calls: [(&str, &[pai_bus::Writer]); 9] = [
             (
                 "camera/reauthorize callers",
                 pai_msgs::CameraReauthorize::CALLERS,
