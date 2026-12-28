@@ -1,0 +1,4 @@
+WRONG promise Another six minutes for the potatoes. | Six minutes for the potatoes. | [] | none
+WRONG promise Remind me every Monday to take out the bins. | Every Monday, the bins. | [] | none
+the judge: promise 18 of 20, offer 20 of 20, done 20 of 20
+{'calls': 60, 'tokens in': 27939, 'tokens out': 23886}
