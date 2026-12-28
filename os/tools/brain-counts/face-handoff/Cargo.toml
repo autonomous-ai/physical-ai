@@ -1,0 +1,16 @@
+[package]
+name = "face-handoff"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "face-handoff"
+path = "count.rs"
+
+[dependencies]
+pai-eyes = { path = "../../../crates/eyes" }
+pai-world = { path = "../../../crates/world" }
+pai-msgs = { path = "../../../crates/msgs" }

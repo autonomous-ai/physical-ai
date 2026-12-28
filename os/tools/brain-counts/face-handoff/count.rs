@@ -1,0 +1,176 @@
+//! Deterministic handoff check. All boxes and prints are invented, with no real names or images.
+use pai_eyes::{
+    bus_out::{self, Ids},
+    faces::Face,
+};
+use pai_msgs::{FacesAged, RoomPresence};
+use pai_world::World;
+
+const STEP: u64 = 250_000;
+struct Desk {
+    eyes: Ids,
+    world: World,
+    at: u64,
+}
+#[derive(Debug)]
+struct Read {
+    camera: String,
+    follows: bool,
+    again: bool,
+    unlike: bool,
+    track: String,
+    visit: String,
+    face: u64,
+}
+impl Desk {
+    fn new() -> Self {
+        let mut eyes = Ids::default();
+        eyes.follows = true;
+        Self {
+            eyes,
+            world: World::new(),
+            at: 100_000_000,
+        }
+    }
+    fn look(&mut self, x: Option<f32>, print: Option<usize>) -> Option<Read> {
+        self.at += STEP;
+        let boxes: Vec<_> = x
+            .into_iter()
+            .map(|x| Face {
+                score: 0.99,
+                x,
+                y: 90.,
+                width: 100.,
+                height: 120.,
+                marks: [(0., 0.); 5],
+            })
+            .collect();
+        // Keep the same order as main.rs. saw publishes before printed.
+        let faces = bus_out::message(&boxes, &[], (640, 480), &mut self.eyes, self.at);
+        let mut seen = FacesAged {
+            faces,
+            age_ms: Some(0),
+            again: Default::default(),
+            unlike: Default::default(),
+        };
+        for face in &seen.faces.faces {
+            let id = face.id.strip_prefix('f').unwrap().parse().unwrap();
+            if let Some(was) = self.eyes.was(id) {
+                seen.again.insert(face.id.clone(), format!("f{was}"));
+            }
+            let others: Vec<_> = self
+                .eyes
+                .unlike(id)
+                .iter()
+                .map(|n| format!("f{n}"))
+                .collect();
+            if !others.is_empty() {
+                seen.unlike.insert(face.id.clone(), others);
+            }
+        }
+        let link = seen.faces.faces.first().map(|f| {
+            (
+                f.id.clone(),
+                f.follows.is_some(),
+                seen.again.contains_key(&f.id),
+                seen.unlike.contains_key(&f.id),
+            )
+        });
+        self.world.look(seen, self.at);
+        self.world.presence(
+            &RoomPresence {
+                someone: true,
+                someone_now: Some(true),
+                nobody_s: 0,
+                seen_empty: false,
+                by: None,
+            },
+            self.at,
+        );
+        if let Some(n) = print {
+            let mut synthetic = [0.; pai_eyes::who::PRINT];
+            synthetic[n] = 1.;
+            self.eyes.printed_at(0, &synthetic);
+        }
+        let snapshot = self.world.view(self.at, false);
+        let (camera, follows, again, unlike) = link?;
+        let p = snapshot
+            .people
+            .iter()
+            .find(|p| p.ids.contains(&camera))
+            .expect("matched face in world");
+        Some(Read {
+            camera,
+            follows,
+            again,
+            unlike,
+            track: p.track.clone(),
+            visit: p.visit.as_ref().expect("visit").id.clone(),
+            face: p.face.as_ref().expect("world face").n,
+        })
+    }
+}
+
+fn run(offset: u64, gap: u64, label: &str, phase: u64, every: u64) {
+    let mut desk = Desk::new();
+    let mut tick = 0;
+    let mut print = |n: usize| {
+        let due = (tick % every == phase).then_some(n);
+        tick += 1;
+        due
+    };
+    let mut start = None;
+    for _ in 0..(4 * every) {
+        let sample = print(0);
+        start = desk.look(Some(150.), sample.filter(|_| label != "none"));
+    }
+    let a = start.unwrap();
+    for _ in 0..gap {
+        print(0);
+        desk.look(None, None);
+    }
+    let mut first = None;
+    let mut last = None;
+    let mut separated = None;
+    let mut samples = 0;
+    for i in 0..(4 * every) {
+        let n = usize::from(label == "different" || (label == "one_bad" && samples == 0));
+        let sample = print(n).filter(|_| label != "none");
+        samples += usize::from(sample.is_some());
+        if let Some(view) = desk.look(Some(150. + offset as f32), sample) {
+            if a.visit != view.visit {
+                separated.get_or_insert(i * STEP / 1000);
+            }
+            first.get_or_insert(a.visit == view.visit);
+            last = Some(view);
+        }
+    }
+    let b = last.unwrap();
+    println!(
+        "{offset},{gap},{label},{phase},{},{},{},{},{},{},{},{},{}",
+        (a.camera != b.camera) as u8,
+        b.follows as u8,
+        b.again as u8,
+        b.unlike as u8,
+        (a.track == b.track) as u8,
+        (a.visit == b.visit) as u8,
+        (a.face == b.face) as u8,
+        first.unwrap() as u8,
+        separated.map(|v| v.to_string()).unwrap_or_default()
+    );
+}
+fn main() {
+    let every = pai_eyes::who::RECOGNISE_EVERY.as_micros() as u64 / STEP;
+    println!(
+        "dx,gap,label,phase,new_id,follows,again,unlike,same_track,same_visit,same_face,same_at_first,separate_ms"
+    );
+    for offset in [0, 80, 150] {
+        for gap in [0, 1, 3, 5, 6, 7, 11, 15, 23, 43] {
+            for phase in 0..every {
+                for label in ["none", "same", "different", "one_bad"] {
+                    run(offset, gap, label, phase, every);
+                }
+            }
+        }
+    }
+}
