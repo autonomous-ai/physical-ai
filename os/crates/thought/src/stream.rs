@@ -1864,6 +1864,8 @@ pub struct Stream {
     events: Vec<(u64, String)>,
     lines: Vec<(u64, String)>,
     line_ids: Vec<String>,
+    /// The lines of theirs after which they left there what the lamp asked, as memory says it ([`Self::they_left`]).
+    left: std::collections::BTreeSet<String>,
     /// `pai-call`'s newest word on each line, of the newest [`MOST_KEPT`]: it may come before the line
     /// itself, or while the line waits for its step.
     called: Vec<(String, pai_msgs::Called)>,
@@ -2071,6 +2073,7 @@ impl Stream {
             events: Vec::new(),
             lines: Vec::new(),
             line_ids: Vec::new(),
+            left: std::collections::BTreeSet::new(),
             called: Vec::new(),
             said_to: Vec::new(),
             said_to_through: None,
@@ -2859,6 +2862,49 @@ impl Stream {
         })
     }
 
+    /// What memory tells `last` of those in view, at `wall_ms` by the clock and `now_us` on the bus: of a line that they left
+    /// there (contract 0.527) neither it nor what the lamp said to it is told any more, as in what is told of them. With it
+    /// still in the time so far the lamp brought it up in 6 visits of 8, without it in none (#13038, 28 Dec). Held for as long as
+    /// the line itself is, for memory tells of the newest few alone.
+    pub fn they_left(
+        &mut self,
+        last: impl IntoIterator<Item = pai_msgs::LastLine>,
+        wall_ms: u64,
+        now_us: u64,
+    ) {
+        for left in last.into_iter().filter(|line| line.left) {
+            // Memory wrote it down once it was answered: theirs is the newest with these words that was said by then.
+            let by_us = now_us.saturating_sub(wall_ms.saturating_sub(left.at_unix_ms) * 1_000);
+            let words = pai_msgs::memory_told::as_told(&left.heard);
+            let theirs = self.past.iter().rev().find_map(|past| match &past.what {
+                What::Heard(heard)
+                    if past.at_us <= by_us
+                        && pai_msgs::memory_told::as_told(&heard.text) == words =>
+                {
+                    Some(heard.line.clone())
+                }
+                _ => None,
+            });
+            self.left.extend(theirs);
+        }
+        let past = &self.past;
+        self.left.retain(|line| {
+            (past.iter())
+                .any(|past| matches!(&past.what, What::Heard(heard) if heard.line == *line))
+        });
+    }
+
+    /// Whether `what` belongs to a line that they left there.
+    fn is_left(&self, what: &What) -> bool {
+        let line = match what {
+            What::Heard(heard) => Some(&heard.line),
+            What::Said(said) => said.answers.as_ref(),
+            What::Left { line, .. } => Some(line),
+            What::World(_) | What::Looked(_) | What::Act(_) | What::Found(_) => None,
+        };
+        line.is_some_and(|line| self.left.contains(line))
+    }
+
     /// What came to the stream after `after_us` (all of it for none) and by `by_us`, each thing once,
     /// oldest first, with when it was and what came of it: what was said by both sides, the lamp's own
     /// acts, and what the world said. What this moment tells as new, with all its fields, isn't told
@@ -2875,7 +2921,9 @@ impl Stream {
         new: &[String],
     ) -> Vec<(u64, String)> {
         let within = |past: &&Happening| {
-            past.came_us <= by_us && after_us.is_none_or(|after| past.came_us > after)
+            past.came_us <= by_us
+                && after_us.is_none_or(|after| past.came_us > after)
+                && !self.is_left(&past.what)
         };
         let mut all: Vec<(bool, Line)> = Vec::new();
         for (n, past) in (self.past.iter().enumerate()).filter(|(_, past)| within(past)) {

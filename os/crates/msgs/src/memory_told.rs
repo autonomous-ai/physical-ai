@@ -69,6 +69,12 @@ pub struct Chapter {
 pub const LAST_LINES: usize = 6;
 pub const LAST_BYTES: usize = 300;
 
+/// `text`, or as much of its beginning as one side of a line of [`MemoryOfPerson::last`] holds.
+pub fn as_told(text: &str) -> &str {
+    let text = text.trim();
+    text[..text.floor_char_boundary(LAST_BYTES)].trim_end()
+}
+
 /// One line a person said to the lamp, and what it answered.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LastLine {

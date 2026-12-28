@@ -18,11 +18,13 @@ use std::time::Duration;
 
 /// The part's name in its `diagnostics` reports.
 const HEALTH_NAME: &str = "learn";
-const USAGE: &str = "usage: pai-learn [--bus-root ABSOLUTE_DIR] --second-config FILE\n\
+const USAGE: &str = "usage: pai-learn [--bus-root ABSOLUTE_DIR] --second-config FILE [--models FILE]\n\
   --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
   --second-config  the voice's second route's settings: the model the list is asked of,\n\
                 made between conversations and kept in pai-memory's learned pages\n\
                 (docs/learn.md, \"The list\")\n\
+  --models      the owner's door, over the robot's own (default /etc/pai/models): the thinking's\n\
+                line says which model is asked what they left there\n\
        pai-learn list --second-config FILE [--model NAME]\n\
   the list engine once, off the bus: what's new and the current list as JSON on\n\
   stdin, the new list as JSON on stdout, asked of the model the second route's\n\
@@ -71,7 +73,7 @@ fn take(
     any
 }
 
-fn run(root: PathBuf, config: PathBuf) -> std::io::Result<()> {
+fn run(root: PathBuf, config: PathBuf, models: PathBuf) -> std::io::Result<()> {
     let bus = Bus::new(&root)?;
     let stop = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
@@ -90,7 +92,7 @@ fn run(root: PathBuf, config: PathBuf) -> std::io::Result<()> {
     };
     let _learner = {
         let (between, stop) = (Arc::clone(&between), Arc::clone(&stop));
-        thread::spawn(move || learning(root, config, between, stop))
+        thread::spawn(move || learning(root, config, models, between, stop))
     };
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
@@ -275,7 +277,13 @@ const MEMORY_WITHIN: Duration = Duration::from_secs(5);
 /// between conversations ([`pai_learn::learner::due`]) each known speaker's new lines go to the engine
 /// with their current list, and the new list replaces that speaker's
 /// `learned` page.
-fn learning(root: PathBuf, config: PathBuf, between: Arc<BetweenTalks>, stop: Arc<AtomicBool>) {
+fn learning(
+    root: PathBuf,
+    config: PathBuf,
+    models: PathBuf,
+    between: Arc<BetweenTalks>,
+    stop: Arc<AtomicBool>,
+) {
     use pai_bus::service::Client;
     use pai_learn::{learner, left};
     let opened = (|| -> Result<_, String> {
@@ -301,6 +309,7 @@ fn learning(root: PathBuf, config: PathBuf, between: Arc<BetweenTalks>, stop: Ar
     let mut lamp = Lamp {
         runtime,
         config,
+        models,
         recall,
         remember,
         page,
@@ -365,6 +374,8 @@ fn learning(root: PathBuf, config: PathBuf, between: Arc<BetweenTalks>, stop: Ar
 struct Lamp {
     runtime: tokio::runtime::Runtime,
     config: PathBuf,
+    /// The owner's door.
+    models: PathBuf,
     recall: pai_bus::service::Client,
     remember: pai_bus::service::Client,
     page: pai_bus::service::Client,
@@ -410,7 +421,7 @@ impl pai_learn::left::Asks for Lamp {
         use pai_mind::{door, route};
         // The thinking's own model, and thinking first: without that it took 7 of 8 plans it had wished them luck with for
         // something they had left there (#13038, 28 Dec). Nobody waits for it.
-        let (line, _) = door::line(door::PROGRAM, Path::new(door::OWNER))?
+        let (line, _) = door::line(door::PROGRAM, &self.models)?
             .ok_or("the door has no line for the thinking")?;
         let chat = route::thinking_first(&self.config, None, &line).map_err(|no| no.to_string())?;
         self.runtime
@@ -430,11 +441,13 @@ fn main() -> ExitCode {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
     let mut config = None;
+    let mut models = PathBuf::from(pai_mind::door::OWNER);
     let mut args = given.into_iter();
     while let Some(arg) = args.next() {
         match (arg.as_str(), args.next()) {
             ("--bus-root", Some(value)) => root = PathBuf::from(value),
             ("--second-config", Some(value)) => config = Some(PathBuf::from(value)),
+            ("--models", Some(value)) => models = PathBuf::from(value),
             _ => {
                 eprintln!("{USAGE}");
                 return ExitCode::from(2);
@@ -449,7 +462,7 @@ fn main() -> ExitCode {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
-    match run(root, config) {
+    match run(root, config, models) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("pai-learn: stopped: {error}");

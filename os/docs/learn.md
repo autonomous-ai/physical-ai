@@ -20,7 +20,7 @@ The product unit `pai-learn.service` starts `pai-learn --bus-root /run/pai-bus
 private settings and key for the list's model, with `/etc/pai/voice` read-only
 and the network allowed. Without `--second-config` it doesn't start. It reports on `diagnostics`
 once a second as `learn`, with `received`, `unreadable` and `failing`, and it says that it stops
-on purpose on SIGTERM. The virtual lamp starts it with `--learn FILE`, FILE
+on purpose on SIGTERM. The virtual lamp starts it with `--learn FILE` (or `--learn scripted`, for a scene: the stream's scripted model), FILE
 being a settings file for its model (`docs/second-voice.md`, "The configuration"), beside `--brain`, `--kit` and `--full`.
 
 ## The list

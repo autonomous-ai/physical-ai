@@ -587,7 +587,7 @@ pub fn thought(bin: &Path, bus_root: &Path, model: &Model) -> Result<Part, Strin
         .zip(door_path())
         .ok_or_else(|| "the robot's door names no base for the stream".to_owned())?;
     let models = write_private(
-        &model.second_config.with_file_name("thought.models"),
+        &model.second_config.with_file_name(MODELS),
         &format!("{THOUGHT_PROGRAM} {name} {origin}{path}\n"),
     )
     .map_err(|why| format!("the stream's door: {why}"))?;
@@ -615,12 +615,21 @@ pub fn thought(bin: &Path, bus_root: &Path, model: &Model) -> Result<Part, Strin
     })
 }
 
+/// The stream's door on the virtual lamp, beside its settings.
+const MODELS: &str = "thought.models";
+
 /// What the lamp learns about the people, and its nights (`docs/learn.md`).
 pub const LEARN_PROGRAM: &str = "pai-learn";
 
 /// `--learn FILE`: `pai-learn` on the lamp's bus, its model as the settings file FILE names it. A lamp without the flag has none,
-/// so that no scene's scripted model is asked for a list.
-pub fn learn(bin: &Path, bus_root: &Path, args: &[String]) -> Option<Result<Part, String>> {
+/// so that no scene's scripted model is asked for a list. `--learn scripted` is for a scene of its own: the stream's scripted
+/// model, `stream`, answers all it asks.
+pub fn learn(
+    bin: &Path,
+    bus_root: &Path,
+    args: &[String],
+    stream: Option<&Model>,
+) -> Option<Result<Part, String>> {
     let file = args.iter().position(|arg| arg == "--learn")? + 1;
     let Some(config) = args.get(file) else {
         return Some(Err("--learn names no settings file".to_owned()));
@@ -632,10 +641,33 @@ pub fn learn(bin: &Path, bus_root: &Path, args: &[String]) -> Option<Result<Part
         )));
     }
     let bus = bus_root.display().to_string();
+    let scripted = match (
+        config.as_str(),
+        stream.filter(|model| model.scripted.is_some()),
+    ) {
+        ("scripted", Some(model)) => Some(&model.second_config),
+        ("scripted", None) => {
+            return Some(Err(
+                "--learn scripted: the stream has no scripted model".to_owned()
+            ));
+        }
+        _ => None,
+    };
+    let args = match scripted {
+        Some(config) => vec![
+            "--bus-root".to_owned(),
+            bus,
+            "--second-config".to_owned(),
+            config.display().to_string(),
+            "--models".to_owned(),
+            config.with_file_name(MODELS).display().to_string(),
+        ],
+        None => words(&["--bus-root", &bus, "--second-config", config]),
+    };
     Some(Ok(Part {
         name: LEARN_PROGRAM,
         program,
-        args: words(&["--bus-root", &bus, "--second-config", config]),
+        args,
         env: &[],
     }))
 }
