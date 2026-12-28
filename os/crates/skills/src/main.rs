@@ -12641,6 +12641,7 @@ mod tests {
                         period_ms: 1_000,
                         low: 40,
                         beat_ms: None,
+                        high_us: None,
                     }),
                 },
             ];

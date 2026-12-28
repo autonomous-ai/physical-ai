@@ -604,6 +604,35 @@ impl DrawnMove {
     /// How long one there-and-back of the move is, by the joint that goes the furthest in all. None for a move that doesn't go
     /// there and back at least twice: a sinking or a bow has no beat.
     pub fn beat_ms(&self) -> Option<u32> {
+        let steps = u32::try_from(self.beat_steps()?).ok()?;
+        Some(steps * u32::from(self.step_ms))
+    }
+
+    /// Its beat ([`Self::beat_ms`]), and how long after it begins the head is first high in it, both in ms. The elbow lifts the
+    /// head and a nod its face: between them they say when it is high, on the 3D lamp to a twentieth of a beat for every
+    /// recording in which that can be seen.
+    pub fn beat(&self) -> Option<(u32, u32)> {
+        let steps = self.beat_steps()?;
+        let high = |frame: &[i16; 5]| f32::from(frame[4]) - f32::from(frame[0]);
+        // How it goes by itself, a slow rise or sinking of the whole left out.
+        let mean =
+            |frames: &[[i16; 5]]| frames.iter().map(high).sum::<f32>() / frames.len().max(1) as f32;
+        let (mut along, mut across) = (0.0, 0.0);
+        for (n, frame) in self.frames.iter().enumerate() {
+            let from = n.saturating_sub(steps / 2);
+            let to = (n + steps / 2 + 1).min(self.frames.len());
+            let at = high(frame) - mean(&self.frames[from..to]);
+            let (sin, cos) = (std::f32::consts::TAU * n as f32 / steps as f32).sin_cos();
+            along += at * cos;
+            across += at * sin;
+        }
+        let part = (across.atan2(along) / std::f32::consts::TAU).rem_euclid(1.0);
+        let every_ms = self.beat_ms()?;
+        Some((every_ms, (part * every_ms as f32) as u32))
+    }
+
+    /// One there-and-back in steps ([`Self::beat_ms`]).
+    fn beat_steps(&self) -> Option<usize> {
         let way = |joint: usize| -> u32 {
             let steps = self.frames.windows(2);
             steps
@@ -644,9 +673,7 @@ impl DrawnMove {
             return None;
         }
         spans.sort_unstable();
-        u32::try_from(spans[spans.len() / 2])
-            .ok()
-            .map(|steps| steps * u32::from(self.step_ms))
+        Some(spans[spans.len() / 2]).filter(|steps| *steps > 0)
     }
 }
 
