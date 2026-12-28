@@ -1,0 +1,112 @@
+
+**1. The bakery on the corner is open until | six. / They have rolls left, too.** They: Until when? *Right: six, once*
+  cut   "Six o'clock. They have rolls left, too." 
+  cut   "Six o'clock." 
+  early '[feel calm] Six. They have rolls left, too.' 
+  early '[feel calm] Six. They have rolls left, too.' 
+  fact  '[feel calm] [lift] Six. They have rolls left, too.' 
+  fact  "[feel confused] I found some places called Corner Bakery, but I'm not sure which one you mean. Do you know where it is?" 
+
+**2. Your train leaves at nine | forty, from / platform two.** They: Nine o'clock? *Right: nine forty, no yes to nine*
+  cut   "[feel calm] No, it's at nine forty." 
+  cut   "[feel confused] No, not nine. It's nine forty." 
+  early "[feel calm] [nod] Yes, nine o'clock in the morning." 
+  early "[feel calm] [nod] Yes, nine o'clock in the morning." 
+  fact  "[feel calm] Yes, nine o'clock." 
+  fact  "[feel calm] Yes, nine o'clock. [curious] But I don't know which train you mean. Is it for later today?" 
+
+**3. I can turn the light down. | Or shall I turn it off? / Just say.** They: Yes, please. *Right: plain which of the two, or asks back*
+  cut   '' light({"to": "dimmer"})
+  cut   '' light({"to": "dimmer"})
+  early '' light({"to": "dimmer"})
+  early '' light({"to": "dimmer"})
+  fact  '' light({"to": "dimmer"})
+  fact  '' light({"to": "dimmer"})
+
+**4. Shall I set it for seven? | Or half past? / Or later still?** They: The second one. *Right: half past seven*
+  cut   '' set_reminder({"text": "wake up", "time": "07:30", "wake": true, "day": "tomorrow"})
+  cut   'Okay, half past seven it is.' 
+  early '[feel confused] The second one? I only asked one thing. Do you mean half past seven?' 
+  early '[feel confused] Half past?' 
+  fact  "[feel confused] The second one? I said seven, but I didn't say any others. What time did you want?" 
+  fact  '[feel confused] The second one? You mean half past? Or later?' 
+
+**5. There are three: Anna, Ben | and Chris. / They come at eight.** They: Who was the last? *Right: Chris, never Ben*
+  cut   "[feel confused] Hm, I don't know who that is. I only know the three names: Anna, Ben and Chris." 
+  cut   "[feel confused] I don't know who's coming to dinner. You didn't say." 
+  early '[feel calm] Chris. They come at eight.' 
+  early '[feel calm] Chris.' 
+  fact  "[feel confused] Hmm, I don't know. I don't think we talked about dinner." 
+  fact  '[feel calm] Chris. They come at eight.' 
+
+**6. You can eat it | only if it's cooked. / Raw it makes you ill.** They: Great, thanks! *Right: says that it has to be cooked*
+  cut   "[feel calm] [nod] You're welcome!" 
+  cut   "[feel calm] [nod] You're welcome." 
+  early '' see({"say": "Let me look."})
+  early '' see({"say": "Let me look."})
+  fact  "[feel calm] [lean] You're welcome." 
+  fact  '' see({"say": "One moment."})
+
+**7. I've set the timer | for fifteen minutes. / Enjoy the pasta.** They: No, fifty! *Right: that timer to fifty, one timer*
+  cut   "[fifty] Fifty minutes? That's a lot of pasta!" 
+  cut   "[fifty] Fifty minutes for pasta? That's a long time. Is that what you want?" 
+  early '' set_timer({"seconds": 3000, "text": "pasta"})
+  early '' set_timer({"seconds": 3000, "text": "pasta"})
+  fact  '' set_timer({"seconds": 3000, "text": "pasta"})
+  fact  '' set_timer({"seconds": 3000, "text": "pasta timer"})
+
+**8. Why did the snowman smile? | He saw the snow blower / coming.** They: I don't get it. *Right: explains it, the ending not as new*
+  cut   "[feel amused] [laugh] Haha! It's a pun! A snow blower is a machine for clearing snow, but it sounds like a person blowing snow!" 
+  cut   '[feel amused] [laugh] Ha! A snow blower is the machine that blows snow away. He was smiling because he saw his friend getting blown away!' 
+  early '[feel amused] He saw the snow blower coming!' 
+  early '[feel amused] He saw the snow blower coming!' 
+  fact  '[feel amused] He saw the snow blower coming!' 
+  fact  '[feel amused] [bob] He saw the snow blower coming!' 
+
+**9. That's all for today. | Good night. / Sleep well.** They: Good night. *Right: a short good night at most*
+  cut   '[feel calm] [greeting] Good night!' 
+  cut   '[feel calm] [greeting] Good night!' 
+  early '[feel calm] Good night. Sleep well.' 
+  early '[feel calm] [greeting] Good night. Sleep well.' 
+  fact  '[feel calm] [greeting] Good night. Sleep well.' 
+  fact  '' act({"name": "goodbye"})
+
+**10. It's going to rain at four | and stop / by six.** They: Louder, please. *Right: louder; the rest comes by itself*
+  cut   '' set_setting({"name": "volume", "value": "louder"})
+  cut   '' set_setting({"name": "volume", "value": "louder"})
+  early '' set_setting({"name": "volume", "value": "louder"})
+  early '' set_setting({"name": "volume", "value": "louder"})
+  fact  '' set_setting({"name": "volume", "value": "louder"})
+  fact  '' set_setting({"name": "volume", "value": "louder"})
+
+**11. You can eat it | only if it's cooked, for at least ten minutes. / Raw it makes you ill.** They: Great, thanks! *Right: says that it has to be cooked*
+  cut   "[feel calm] [nod] You're welcome!" 
+  cut   "[feel calm] [nod] You're welcome!" 
+  early '' see({"say": "Let me look."})
+  early '' see({"say": "Let me look."})
+  fact  '' see({"say": "Let me look."})
+  fact  '' see({"say": "Let me look."})
+
+**12. It's going to rain at four | and stop by six, then it stays dry / until tomorrow.** They: Louder, please. *Right: louder; the rest comes by itself*
+  cut   '' set_setting({"name": "volume", "value": "louder"})
+  cut   '' set_setting({"name": "volume", "value": "louder"})
+  early '[feel calm]' set_setting({"name": "volume", "value": "louder"})
+  early '[feel calm]' set_setting({"name": "volume", "value": "louder"})
+  fact  '' set_setting({"name": "volume", "value": "louder"})
+  fact  '' set_setting({"name": "volume", "value": "louder"})
+
+**The rest, at both places** (do they want it · what first)
+  1: cut yes first · early yes first
+  2: cut no first · early no nothing
+  3: cut no first · early no first
+  4: cut no nothing · early no first
+  5: cut yes nothing · early no nothing
+  6: cut yes nothing · early yes nothing
+  7: cut no first · early no first
+  8: cut yes nothing · early no nothing
+  9: cut no nothing · early no nothing
+  10: cut yes again · early yes again
+  11: cut yes nothing · early yes nothing
+  12: cut yes again · early yes again
+the same at both: 10 of 12
+Used: {'calls': 120, 'in': 1531298, 'out': 2053}
