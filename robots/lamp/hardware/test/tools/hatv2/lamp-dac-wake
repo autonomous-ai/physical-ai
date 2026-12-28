@@ -1,0 +1,24 @@
+#!/bin/bash
+# At the start of a HAT v2 lamp with the USB DAC (AB17X, 001f:0b23), by lamp-dac-wake.service. After a power-on this DAC drops off USB
+# half a second after the amplifier switches on for the first time, and is back about a second later as a new card, one interface
+# shorter: the lamp's first words were lost (lamp-32d1, 25 Dec). It takes the amp: 4 s of play with the amp muted did nothing
+# (lamp-d152, 28 Dec). What is played doesn't matter, and it never happens a second time (lamp-c200, 28 Dec). So the lamp plays
+# silence here on its own sound path, with the amp's service up, before the voice starts: on c200 it was over 17 s after the start,
+# and the first words were heard. The DAC's udev rule sets its level again (dac.sh). It never fails the start, and after a reboot,
+# which keeps the DAC's power, there is nothing to do.
+dev() { local c; c=$(readlink /proc/asound/lamp_dac 2>/dev/null) && readlink -f "/sys/class/sound/$c/device/.." 2>/dev/null; }
+at() { local d; d=$(dev); [ -n "$d" ] && cat "$d/devnum" 2>/dev/null; }
+there() { local i; for i in $(seq $(( $1 * 10 ))); do [ -n "$(at)" ] && timeout 2 amixer -c lamp_dac info >/dev/null 2>&1 && return 0; sleep 0.1; done; return 1; }
+t0=$(cut -d' ' -f1 /proc/uptime); took() { awk -v a="$t0" '{printf "from %s s after the start, %.1f s", a, $1 - a}' /proc/uptime; }
+there 20 || { echo "no card lamp_dac within 20 s: left alone"; exit 0; }
+d=$(dev); n=$(at)
+[ "$(cat "$d/idVendor"):$(cat "$d/idProduct")" = 001f:0b23 ] || { echo "another sound board: left alone"; exit 0; }
+[ "$(tr -d ' ' < "$d/bNumInterfaces")" -ge 4 ] || { echo "it dropped off before: nothing to do"; exit 0; }
+for t in 1 2; do   # the amp's service may need a moment to see its first sound
+  timeout 6 aplay -q -D device_speaker -t raw -f S16_LE -c 1 -r 24000 -d 1 /dev/zero 2>/dev/null
+  for i in $(seq 25); do [ "$(at)" = "$n" ] || break 2; sleep 0.1; done
+done
+if [ "$(at)" = "$n" ]; then echo "it did not drop off ($(took))"
+elif there 10; then echo "dropped off once and is back ($(took))"
+else echo "dropped off and NOT back within 10 s"; fi
+exit 0

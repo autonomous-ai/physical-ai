@@ -1,0 +1,13 @@
+# The factory kit's (hatv2-setup.sh), on HAT v2 lamps with the USB DAC: lamp-dac-wake says why.
+[Unit]
+Description=HAT v2 USB sound board: its one drop after a power-on, before the lamp speaks
+After=systemd-udev-trigger.service alsa-restore.service lamp-amp-auto.service
+Before=lamp-voice.service pai-voice.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/lamp-dac-wake
+TimeoutStartSec=45
+
+[Install]
+WantedBy=multi-user.target

@@ -32,6 +32,8 @@
 #     is plugged in, so it held its last colour on a lamp that was off (the lead, 17 Dec)
 #   - on the old names, the reset button, BT_3 (PL5): held 5 s and let go on a set-up lamp, a factory
 #     reset, as v1's under lampOS (lamp-hatv2-reset)
+#   - the USB DAC's level each time it appears (dac.sh), and its one drop off USB after a power-on brought forward to the
+#     start, before the amp and the voice (lamp-dac-wake)
 #   - a login on UART7, header pins 8 and 10 (serial-getty@ttyS7, serial-getty-uart7.conf; the lead, 25 Dec: on by
 #     default, the connector is fitted on demand)
 # The reset and lampOS updates keep all of it: reset-plan.json lists none of these files, and an
@@ -121,6 +123,9 @@ else
   } > $SD/lamp-hatv2-reset.service.d/zz-hatv2.conf || fail "lamp-hatv2-reset's drop-in"
   rm -f $SD/lamp-hatv2-reset.service.d/zz-hatv2.conf.before-pai   # both names there and the rename leaves it as it is
 fi
+if [ $VARIANT = basic ]; then   # the USB DAC drops off once after each power-on: over before the lamp speaks (lamp-dac-wake)
+  install -m 755 -D "$HERE/lamp-dac-wake" /usr/local/libexec/lamp-dac-wake && install -m 644 "$HERE/lamp-dac-wake.service" $SD/lamp-dac-wake.service || fail "lamp-dac-wake"
+else rm -f $SD/lamp-dac-wake.service $SD/multi-user.target.wants/lamp-dac-wake.service /usr/local/libexec/lamp-dac-wake; fi
 install -m 644 -D "$HERE/serial-getty-uart7.conf" $SD/serial-getty@ttyS7.service.d/uart7-115200.conf || fail "the login on UART7"
 rm -f "$CTL_HOLD"
 for u in $OWN; do rm -f /run/systemd/system/$u.service.d/zz-factory-hat-v2.conf; done
@@ -139,6 +144,7 @@ systemctl enable -q lamp-amp-auto.service && systemctl restart lamp-amp-auto || 
 bash "$HERE/code/services/install_fan.sh" >/dev/null 2>&1 || fail "lamp-fan: install_fan.sh failed"
 sleep 3; systemctl is-active -q lamp-fan || fail "lamp-fan is not running: $(systemctl show -p Result --value lamp-fan)"
 fan=active
+[ $VARIANT != basic ] || systemctl enable -q lamp-dac-wake.service || fail "lamp-dac-wake cannot be switched on"   # it runs at the next start
 systemctl enable -q serial-getty@ttyS7.service || fail "the login on UART7 (serial-getty@ttyS7) cannot be switched on"
 [ ! -e /dev/ttyS7 ] || systemctl start serial-getty@ttyS7.service   # not restarted: somebody may be logged in there
 # Each daemon-reload above has lampos-setup-done.path start what lampos.target wants again, on a
