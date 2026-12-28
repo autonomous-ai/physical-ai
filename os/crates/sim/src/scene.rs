@@ -27,6 +27,11 @@
 //!   base: turned to them, the lamp has them in the middle, and turned past them, on the other side.
 //! - `another arrives`, `another leaves`: a second face, smaller and at the right of the picture, as somebody who comes in
 //!   further back. It looks at the lamp and says nothing; the words above and below are the first one's.
+//! - `guest N arrives AT TALL`: one of up to nine more people (`N` 1 to 9), for a room full of them. `AT` is the middle of
+//!   their face and `TALL` its height, in hundredths of the picture. Said again, they have moved. `guest N leaves`: gone.
+//!   `guest N new`: the eyes have a new number for the same face, as when it turns. `guest N looks away`, `guest N looks
+//!   back`. `guest N talks UNTIL`: their mouth moves, and no line comes of it. `guest N speaks UNTIL TEXT`: a line of
+//!   theirs, as `speak` is the first one's.
 //! - `known ID`, `known nobody`: the eyes know their face as the person's with that id in memory from now on, or as nobody's
 //!   (`eyes/known`). `another known ID`, `another known nobody`: the second face's.
 //! - `photo NAME`: somebody has added the first face's from a photo, as `NAME`. The eyes answer for it as on a lamp
@@ -367,12 +372,96 @@ impl ComesIn {
     }
 }
 
+/// What a `guest` does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GuestDoes {
+    /// Their face is there from now on: its middle and its height, in hundredths of the picture.
+    Arrives(u8, u8),
+    Leaves,
+    New,
+    LooksAway(bool),
+    Talks(Duration),
+}
+
+/// `guest`'s own words after its number. None for what is none.
+fn guest_does(text: &str, at: Duration) -> Option<GuestDoes> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let hundredths = |word: &str| word.parse().ok().filter(|n| (1..=99).contains(n));
+    Some(match words[..] {
+        ["arrives", middle, tall] => GuestDoes::Arrives(hundredths(middle)?, hundredths(tall)?),
+        ["leaves"] => GuestDoes::Leaves,
+        ["new"] => GuestDoes::New,
+        ["looks", "away"] => GuestDoes::LooksAway(true),
+        ["looks", "back"] => GuestDoes::LooksAway(false),
+        ["talks", until] => GuestDoes::Talks(time_of(until).filter(|until| *until > at)?),
+        _ => return None,
+    })
+}
+
+/// One more person in the room, as the eyes have them.
+#[derive(Default)]
+struct Guest {
+    /// The middle and the height of their face while they are there.
+    there: Option<(f32, f32)>,
+    /// Which number the eyes have for it: one more at each `guest N new`.
+    face: u32,
+    looking_away: bool,
+    talking_until_us: u64,
+    lips: Lips,
+}
+
+impl Guest {
+    fn does(&mut self, what: GuestDoes, scene_us: impl Fn(Duration) -> u64) {
+        match what {
+            GuestDoes::Arrives(middle, tall) => {
+                self.there = Some((f32::from(middle) / 100.0, f32::from(tall) / 100.0));
+            }
+            GuestDoes::Leaves => self.there = None,
+            GuestDoes::New => self.face += 1,
+            GuestDoes::LooksAway(away) => self.looking_away = away,
+            GuestDoes::Talks(until) => self.talking_until_us = scene_us(until),
+        }
+    }
+
+    fn look(&mut self, number: u8, now_us: u64) -> Option<Face> {
+        let (middle, tall) = self.there?;
+        let half = tall * pai_msgs::FACE_WIDE_BY_TALL / 2.0;
+        let talking = now_us < self.talking_until_us;
+        Some(Face {
+            pitch: None,
+            looking: None,
+            id: format!("guest{number}-{}", self.face),
+            xmin: (middle - half).max(0.0),
+            ymin: (0.5 - tall / 2.0).max(0.0),
+            xmax: (middle + half).min(1.0),
+            ymax: (0.5 + tall / 2.0).min(1.0),
+            confidence: 0.99,
+            yaw: Some(if self.looking_away { 0.8 } else { 0.0 }),
+            facing: Some(!self.looking_away),
+            speaking: Some(Speaking {
+                state: match talking {
+                    true => SpeakingState::Yes,
+                    false => SpeakingState::No,
+                },
+                score: if talking { 0.03 } else { 0.0 },
+                from: Some(SpeakingFrom::Mesh),
+                lips: self.lips.look(talking, now_us),
+            }),
+            follows: None,
+        })
+    }
+}
+
 /// What the person does, or the lamp's own pose.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Act {
     Arrive(ComesIn),
     /// A second face in the picture (true), or gone from it.
     Another(bool),
+    /// One more of the people in a full room, by their number.
+    Guest(u8, GuestDoes),
+    /// A guest's line until this scene time: their mouth has a [`GuestDoes::Talks`] of its own.
+    GuestSpeaks(Duration, String),
     Sit,
     Say(String),
     /// The stop model hears a stop or a pause in the sound, and which, when it can tell.
@@ -478,7 +567,7 @@ fn spoken_out(mut events: Vec<Event>) -> Result<Vec<Event>, String> {
     let mut spoken = Vec::new();
     for event in &events {
         match &event.act {
-            Act::Speak(until, text) => {
+            Act::Speak(until, text) | Act::GuestSpeaks(until, text) => {
                 if calls_the_lamp(text) {
                     spoken.push(Event {
                         at: name_told(event.at, *until, text),
@@ -531,6 +620,32 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("another", "arrives") => Act::Another(true),
             ("another", "leaves") => Act::Another(false),
             ("another", "new") => Act::AnotherNew,
+            ("guest", rest) => {
+                let (number, does) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+                let number: Option<u8> = number.parse().ok().filter(|n| (1..=9).contains(n));
+                let Some(number) = number else {
+                    return Err(bad("guest takes a number from 1 to 9 and what they do"));
+                };
+                let line = (does.trim().strip_prefix("speaks "))
+                    .and_then(|line| line.trim().split_once(char::is_whitespace));
+                match line.and_then(|(until, text)| Some((time_of(until)?, text.trim()))) {
+                    Some((until, text)) if until > at && !text.is_empty() => {
+                        events.push(Event {
+                            at,
+                            act: Act::Guest(number, GuestDoes::Talks(until)),
+                        });
+                        Act::GuestSpeaks(until, text.to_owned())
+                    }
+                    _ => match guest_does(does, at) {
+                        Some(does) => Act::Guest(number, does),
+                        None => {
+                            return Err(bad(
+                                "a guest arrives AT TALL, leaves, is new, looks away or back, talks UNTIL, or speaks UNTIL TEXT",
+                            ));
+                        }
+                    },
+                }
+            }
             ("blur", "") => Act::Blur(true),
             ("blur", "over") => Act::Blur(false),
             ("sit", "") => Act::Sit,
@@ -1627,6 +1742,7 @@ fn play_paced(
     } else {
         None
     };
+    let mut guests = std::collections::BTreeMap::<u8, Guest>::new();
     std::thread::sleep(warmup);
     let start = clock.read()?;
     let start_us = start.monotonic_us;
@@ -1680,6 +1796,8 @@ fn play_paced(
                     person.arrived_us = Some(now_us);
                 }
                 Act::Another(here) => person.another = *here,
+                Act::Guest(number, does) => (guests.entry(*number).or_default())
+                    .does(*does, |until| start_us + until.as_micros() as u64),
                 Act::Sit => {
                     person.sat_us = Some(now_us);
                     person.done = Done::default();
@@ -1690,12 +1808,15 @@ fn play_paced(
                 | Act::Name(_)
                 | Act::StopSound(_)
                 | Act::Speak(..)
+                | Act::GuestSpeaks(..)
                 | Act::Sound(_)
                 | Act::SoundOver
                     if muted == Some(true) => {}
                 // The line begins here; its words are a `say` of their own at its end ([`spoken_out`]).
-                Act::Speak(until, _) => {
-                    person.talking_until_us = Some(start_us + until.as_micros() as u64);
+                Act::Speak(..) | Act::GuestSpeaks(..) => {
+                    if let Act::Speak(until, _) = &event.act {
+                        person.talking_until_us = Some(start_us + until.as_micros() as u64);
+                    }
                     let begun = Speech {
                         text: String::new(),
                         finished: false,
@@ -2051,6 +2172,9 @@ fn play_paced(
                 follows: None,
             });
         }
+        faces.extend((guests.iter_mut()).filter_map(|(number, guest)| guest.look(*number, now_us)));
+        // The room's sound is whoever talks, in the picture or beside it.
+        let talking = talking || guests.values().any(|guest| now_us < guest.talking_until_us);
         if person.blur {
             let [left, top, size] = BLUR;
             faces.push(Face {
@@ -3088,6 +3212,63 @@ mod tests {
         })
         .unwrap();
         assert_eq!(seen, ["scene0", "scene0 another0", "scene0"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A full room: each guest has a place, a look, a mouth and a number of their own, and a line of one is theirs alone.
+    #[test]
+    fn six_people_are_in_the_room_and_each_does_their_own() {
+        let dir = folder("guests");
+        let text = "0 arrive\n0:01 guest 1 arrives 20 30\n0:01 guest 2 arrives 80 15\n0:02 guest 2 looks away\n\
+                    0:03 guest 1 speaks 0:05 Hey Lamp, what day is it?\n0:06 guest 1 new\n0:06 guest 2 talks 0:08\n0:09 guest 1 leaves\n0:11 end\n";
+        let events = parse(text).unwrap();
+        for bad in [
+            "0 guest",
+            "0 guest 0 leaves",
+            "0 guest 1 arrives 20",
+            "0 guest 1 arrives 20 130",
+            "0:05 guest 1 talks 0:04",
+            "0:05 guest 1 speaks 0:07",
+        ] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
+        assert!(
+            events
+                .iter()
+                .any(|event| event.act == Act::Say("Hey Lamp, what day is it?".to_owned()))
+        );
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut seen = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            if [4, 7, 10].contains(&at.as_secs()) && at.subsec_millis() == 0 {
+                let faces = bus.latest(Faces::TOPIC).unwrap().unwrap();
+                let faces = faces.parse::<Faces>().unwrap().faces;
+                let one = |face: &Face| {
+                    let speaks = face
+                        .speaking
+                        .as_ref()
+                        .is_some_and(|one| one.state == SpeakingState::Yes);
+                    let away = if face.facing == Some(false) {
+                        " away"
+                    } else {
+                        ""
+                    };
+                    format!("{}{away}{}", face.id, if speaks { " speaks" } else { "" })
+                };
+                seen.push(faces.iter().map(one).collect::<Vec<_>>().join(", "));
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(
+            seen,
+            [
+                "scene0, guest1-0 speaks, guest2-0 away",
+                "scene0, guest1-1, guest2-0 away speaks",
+                "scene0, guest2-0 away",
+            ]
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
