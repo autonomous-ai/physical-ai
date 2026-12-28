@@ -855,3 +855,8 @@ The answer contains at most three short results or a reason. See the
 To replace the search backend, implement `Provider` in `pai-search` and select it at
 startup in the binary. The implementation returns SearXNG-shaped JSON and must cancel
 when dropped. The service enforces the deadline and filters results for every caller.
+
+**What a skill can't do now, it doesn't promise** (`Listed::by_itself_now`): a part that only a fact in `world/state` tells is told as "you have no
+reading" while that fact isn't there. The skill as a whole is then told by what its other parts do, no longer by its own sentence: asked what it does,
+the lamp said "I watch how you sit, and when you slouch I tell you", with nothing that reads how anybody sits. With the fact there, or with none
+of its parts able to come, its own sentence stands.

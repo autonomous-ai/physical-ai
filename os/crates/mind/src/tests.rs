@@ -8492,7 +8492,34 @@ fn a_part_without_its_reading_is_told_so() {
         ["posture-alone"]
     );
     let read = json!({"signals": {"desk": {"posture": {"region": "neck"}}}});
-    assert!(blind(Some(read)).is_empty());
+    assert!(blind(Some(read.clone())).is_empty());
+
+    // And the whole of it says no more than what can come, or, with the reading there or none of its parts to come, its own words.
+    let whole = |listed: &acts::Listed, world: Option<Value>| {
+        listed.by_itself_now(world.as_ref())[0].1.clone()
+    };
+    let all = "This name is all of it. Its parts can each be off or on by themselves:";
+    let two = |one: Option<&str>| {
+        let mut leaning = kind("leaning_in", "sit-back", one);
+        leaning["does"] = json!("Says to sit back.");
+        acts::Listed::of(
+            &json!({"skills": [{"skill": "posture", "does": "Says how to sit.", "turned": "on",
+            "by_itself": "Says how to sit.", "kinds": [leaning, kind("neck", "posture-alone", region)]}]}),
+        )
+    };
+    let names = "sit-back, posture-alone.";
+    assert_eq!(
+        whole(&two(None), None),
+        format!("Says to sit back. {all} {names}")
+    );
+    assert_eq!(
+        whole(&two(None), Some(read)),
+        format!("Says how to sit. {all} {names}")
+    );
+    assert_eq!(
+        whole(&two(region), None),
+        format!("Says how to sit. {all} {names}")
+    );
 }
 
 /// "Do you remind me to drink?" reads the list of reminders, which is empty: its answer says what the lamp does by itself,

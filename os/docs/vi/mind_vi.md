@@ -573,3 +573,8 @@ là câu trả lời cho lời mời và không thấy gì để làm. Vì vậy
 câu, chỉ dựa vào lời nói (`a_no.md`): họ bảo để hôm nay thôi, thôi hẳn, làm lại, hay không phải các ý đó? Từ trả lời sẽ tắt kỹ năng
 (`turn_skills`). Chỉ hỏi ngay sau lời của chính kỹ năng. Việc bật lại là của cuộc trò chuyện: hỏi ở đây thì câu "Nói lại đi" cũng bị hiểu là bật lại. Riêng một phần của kỹ
 năng thì câu hỏi này không phân biệt được; việc đó vẫn thuộc về cuộc trò chuyện.
+
+**Việc kỹ năng hiện không làm được thì đèn không hứa** (`Listed::by_itself_now`): phần nào chỉ một dữ kiện trong `world/state` mới cho biết thì được
+ghi là "không có số đo" khi dữ kiện đó vắng mặt. Khi ấy cả kỹ năng được mô tả bằng những gì các phần còn lại làm, không bằng câu của chính nó: được hỏi
+nó làm gì, đèn từng nói "tôi để ý cách bạn ngồi, bạn khom lưng thì tôi nhắc", trong khi không có gì đo cách ngồi. Khi có dữ kiện, hoặc khi không phần
+nào đến được, câu của kỹ năng giữ nguyên.
