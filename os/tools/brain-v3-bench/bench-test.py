@@ -992,7 +992,7 @@ latest source=lamp_world seq=9101 age_ms=71 expired=no
 
     def test_this_checkout_s_design_goes_to_the_lamp_whole(self):
         d = bench.the_design()
-        self.assertIn(["robot/outcome", "pai-body", "pai-world", "design", False, False], d["links"])
+        self.assertIn(["act/progress", "pai-body", "pai-world", "design", False, False], d["links"])
         self.assertTrue(all(w in d["programs"] and r in d["programs"] for _, w, r, *_ in d["links"]))
         self.assertNotIn("today", {x[3] for x in d["links"]})
 
