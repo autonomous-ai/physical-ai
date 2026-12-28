@@ -5739,9 +5739,17 @@ async fn a_moment_fetches_the_larger_one_of_its_newest_picture_and_sends_the_sam
     let mut asked = Vec::new();
     for (moment, now_us) in [1_400_000, 3_000_000].into_iter().enumerate() {
         let taken = [now_us - 400_000, now_us - 100_000];
-        brought.poll(now_us, &awake(), with(taken.map(|at| frame(at, true)).to_vec()));
+        brought.poll(
+            now_us,
+            &awake(),
+            with(taken.map(|at| frame(at, true)).to_vec()),
+        );
         // Due, it waits: nothing is sent before the larger one is here, however often it is looked at.
-        fetched.poll(now_us - 60_000, &awake(), with(taken.map(|at| frame(at, false)).to_vec()));
+        fetched.poll(
+            now_us - 60_000,
+            &awake(),
+            with(taken.map(|at| frame(at, false)).to_vec()),
+        );
         fetched.poll(now_us - 30_000, &awake(), Fresh::default());
         assert_eq!(sent(&models[1]).await.len(), moment, "sent without it");
         let of_us = fetched.wants_larger().expect("the larger one is asked for");
@@ -6220,6 +6228,31 @@ fn the_cameras_permission_holds_only_while_the_gate_says_open() {
         permit.said(&open, &clock, at);
         permit.said(&word(shut.clone()), &clock, at);
         assert!(!permit.open(at), "{shut}");
+    }
+    // Shut and open again between two looks of the loop, both words read in one: what was seen before still goes, once.
+    use crate::glimpse::Look;
+    let (seeing, lets_go) = (
+        Look {
+            open: true,
+            lets_go: false,
+        },
+        Look {
+            open: true,
+            lets_go: true,
+        },
+    );
+    permit.said(&open, &clock, at);
+    permit.look(at, false);
+    permit.said(&open, &clock, at);
+    assert_eq!(permit.look(at, false), seeing);
+    permit.said(&word(json!({"open": false, "why": "slide"})), &clock, at);
+    permit.said(&open, &clock, at);
+    assert_eq!(permit.look(at, false), lets_go);
+    assert_eq!(permit.look(at, false), seeing);
+    // A wish that it doesn't look, or a gate gone quiet, shuts it as well.
+    for (now, eyes_shut) in [(at, true), (at + GateSenses::LASTS, false)] {
+        let look = permit.look(now, eyes_shut);
+        assert!(!look.open && look.lets_go, "{look:?}");
     }
     // One that waited 1.2 s to be read is good for the 0.3 s it has left, not for its life again.
     let mut late = word(json!({"open": true}));

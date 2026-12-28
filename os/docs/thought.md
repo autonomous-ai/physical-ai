@@ -351,7 +351,7 @@ next picture: `You tried to look again 1 s ago, and got no picture.` (`Stream::l
 `gate/senses` from the gate's service alone, as the eyes do (`glimpse::permits`,
 `GateSenses::WRITERS`; an open holds for its 1.5 s `LASTS` from when the gate said it, a shut ends it at once, and it
 is shut until the first open). While it is shut no glimpse is asked and none given is taken, and
-the moment it shuts every picture goes and a step whose ask carries one is let go at once
+the moment it shuts, also when it is open again by the loop's next look (`Permit::look`), every picture goes and a step whose ask carries one is let go at once
 (`Stream::eyes_closed`), its words and events kept for the next step: a mute stops pictures
 leaving the lamp at once, not one ask later (blue's privacy read on #12668). A step with a
 picture that fails is journaled by its status, `type` and `code` alone (`without_words`). Once a

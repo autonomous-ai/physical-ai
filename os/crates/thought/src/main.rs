@@ -1548,14 +1548,18 @@ fn run(args: Args) -> Result<(), String> {
             let gate_open = permit.open(std::time::Instant::now());
             // A desk opt-out ends the stream of pictures too, including one already
             // under way. The ears and the skill question still have the gate's word.
-            let eyes_open = gate_open && view.now.eyes_shut.is_none();
+            let look = permit.look(std::time::Instant::now(), view.now.eyes_shut.is_some());
+            let (eyes_open, shut) = (look.open, look.lets_go);
+            if eyes_were_open && shut {
+                glimpses.forget();
+            }
             if eyes_were_open
-                && !eyes_open
+                && shut
                 && let Some(Out::Cut(id)) = stream.eyes_closed()
             {
                 eprintln!("pai-thought: step {id}: let go, the camera closed with a picture in it");
             }
-            if !eyes_open {
+            if shut {
                 describer.let_go();
                 moments.let_go();
             }

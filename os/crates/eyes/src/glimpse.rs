@@ -95,6 +95,19 @@ struct Newest {
     hold: u64,
     /// The frame of the picture the thinking was given last, for its larger one.
     kept: Option<Kept>,
+    /// The camera shut, its permission changed hands or the yes to being looked at went since that picture, if only
+    /// for a moment: the thinking is told so when it asks for the larger one, and lets go of what it has.
+    ended_since: bool,
+}
+
+impl Newest {
+    /// Every frame goes, as the camera or its permission does.
+    fn ended(&mut self) {
+        *self = Self {
+            ended_since: true,
+            ..Self::default()
+        };
+    }
 }
 
 /// A frame kept for the larger picture of it, asked for once a moment is sent (contract 0.535): only while the
@@ -146,7 +159,9 @@ impl Shelf {
         newest.jpeg.extend_from_slice(jpeg);
         newest.at_us = at_us;
         newest.hold = hold;
-        newest.kept.take_if(|kept| kept.hold != hold);
+        if newest.kept.take_if(|kept| kept.hold != hold).is_some() {
+            newest.ended_since = true;
+        }
     }
 
     /// What the body said of its joints at `at_unix_ms`, beside the frames.
@@ -164,13 +179,15 @@ impl Shelf {
     pub fn alive(&self, held: Option<u64>) {
         let mut newest = self.newest.lock().unwrap_or_else(PoisonError::into_inner);
         if newest.at_us > 0 && held != Some(newest.hold) {
-            *newest = Newest::default();
+            newest.ended();
         }
     }
 
     /// The camera closed: the frame goes, its memory with it.
     pub fn closed(&self) {
-        *self.newest.lock().unwrap_or_else(PoisonError::into_inner) = Newest::default();
+        (self.newest.lock())
+            .unwrap_or_else(PoisonError::into_inner)
+            .ended();
     }
 
     /// The newest frame's bytes and capture time, if it is fresh at `now_us`
@@ -181,7 +198,7 @@ impl Shelf {
     fn fresh(&self, now_us: u64, held: Option<u64>) -> Option<(Vec<u8>, u64)> {
         let mut newest = self.newest.lock().unwrap_or_else(PoisonError::into_inner);
         if newest.at_us > 0 && held != Some(newest.hold) {
-            *newest = Newest::default();
+            newest.ended();
         }
         let fresh = camera_glimpse::FRESH.as_micros() as u64;
         (newest.at_us > 0 && now_us.saturating_sub(newest.at_us) <= fresh)
@@ -194,6 +211,7 @@ impl Shelf {
         let mut newest = self.newest.lock().unwrap_or_else(PoisonError::into_inner);
         let hold = hold.filter(|hold| newest.at_us > 0 && newest.hold == *hold);
         newest.kept = hold.map(|hold| Kept { jpeg, at_us, hold });
+        newest.ended_since = newest.kept.is_none();
     }
 
     /// The kept frame taken at `at_us`, given once, if the permission's hold now is still its own.
@@ -207,14 +225,16 @@ impl Shelf {
     fn let_go_of_kept(&self, now_us: u64, held: Option<u64>) {
         let most = camera_glimpse::KEPT.as_micros() as u64;
         let mut newest = self.newest.lock().unwrap_or_else(PoisonError::into_inner);
-        (newest.kept)
-            .take_if(|kept| held != Some(kept.hold) || now_us.saturating_sub(kept.at_us) > most);
+        let ended = (newest.kept.take_if(|kept| held != Some(kept.hold))).is_some();
+        newest.ended_since |= ended;
+        (newest.kept).take_if(|kept| now_us.saturating_sub(kept.at_us) > most);
     }
 
-    /// Whether the camera is open, under the permission's hold now.
-    fn open_under(&self, held: Option<u64>) -> bool {
+    /// Whether the camera is open under the permission's hold now, and has been, with the yes to being looked at,
+    /// since the thinking's last picture.
+    fn open_since(&self, held: Option<u64>) -> bool {
         let newest = self.newest.lock().unwrap_or_else(PoisonError::into_inner);
-        newest.at_us > 0 && held == Some(newest.hold)
+        newest.at_us > 0 && held == Some(newest.hold) && !newest.ended_since
     }
 
     fn keeps(&self) -> bool {
@@ -223,7 +243,10 @@ impl Shelf {
     }
 
     fn none_kept(&self) {
-        self.newest.lock().unwrap_or_else(PoisonError::into_inner).kept = None;
+        self.newest
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .kept = None;
     }
 
     #[cfg(test)]
@@ -326,7 +349,7 @@ pub fn serve(
                 let frame = match ask.of_us {
                     Some(at_us) if stream => {
                         let kept = shelf.kept(at_us, now_us, hold).map(|jpeg| (jpeg, at_us));
-                        if kept.is_none() && shelf.open_under(hold) {
+                        if kept.is_none() && shelf.open_since(hold) {
                             return Err(camera_glimpse::GONE.to_owned());
                         }
                         kept
@@ -788,7 +811,8 @@ mod tests {
 
     /// A camera's frame, 1280 by 960, that no other `seed` makes: slopes, edges and noise.
     fn room(seed: u32) -> Vec<u8> {
-        static MADE: Mutex<std::collections::BTreeMap<u32, Vec<u8>>> = Mutex::new(std::collections::BTreeMap::new());
+        static MADE: Mutex<std::collections::BTreeMap<u32, Vec<u8>>> =
+            Mutex::new(std::collections::BTreeMap::new());
         let mut made = MADE.lock().unwrap_or_else(PoisonError::into_inner);
         made.entry(seed).or_insert_with(|| drawn(seed)).clone()
     }
@@ -964,7 +988,10 @@ mod tests {
         for wrong in [1, u64::MAX / 2] {
             let good = eyes.given();
             assert_eq!(eyes.refused(ask(wrong)), camera_glimpse::GONE);
-            assert!(eyes.ask(good).is_some(), "asked for {wrong}, the good one is gone");
+            assert!(
+                eyes.ask(good).is_some(),
+                "asked for {wrong}, the good one is gone"
+            );
         }
         // A newer small one was made and never came to the thinking, which asks for the older.
         let older = eyes.given();
@@ -982,6 +1009,18 @@ mod tests {
         let taken_back = eyes.given();
         eyes.hold(0);
         assert_eq!(eyes.refused(taken_back), camera_glimpse::NONE);
+        // Also when all is well again by the time it asks, and a new frame there: what it has is of before.
+        let shut = eyes.given();
+        eyes.shelf.closed();
+        eyes.shelf.frame(&room(3), pai_ipc::monotonic_us(), 7);
+        assert_eq!(eyes.refused(shut), camera_glimpse::NONE);
+        let changed_hands = eyes.given();
+        eyes.hold(8);
+        eyes.shelf.frame(&room(3), pai_ipc::monotonic_us(), 8);
+        assert_eq!(eyes.refused(changed_hands), camera_glimpse::NONE);
+        // And with its next picture that is over.
+        eyes.given();
+        assert_eq!(eyes.refused(ask(1)), camera_glimpse::GONE);
     }
 
     /// sim-2's: the yes to being looked at goes, with nobody asking, and comes back. The kept frame went with it.
@@ -999,7 +1038,12 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         eyes.watched.store(1, SeqCst);
-        assert!(eyes.ask(large).is_none(), "given once the yes is back");
+        let why = eyes.refused(large);
+        assert_eq!(
+            why,
+            camera_glimpse::NONE,
+            "the thinking keeps its small ones"
+        );
     }
 
     /// Nobody but the thinking has a frame kept for them, nor is given the one kept for it.

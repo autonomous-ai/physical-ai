@@ -49,7 +49,11 @@ impl std::fmt::Debug for Given {
         match self {
             Self::Picture(frame) => write!(f, "Picture({} bytes)", frame.jpeg.len()),
             Self::Larger(at_us, jpeg) => {
-                write!(f, "Larger({at_us}, {:?} bytes)", jpeg.as_ref().map(Vec::len))
+                write!(
+                    f,
+                    "Larger({at_us}, {:?} bytes)",
+                    jpeg.as_ref().map(Vec::len)
+                )
             }
             Self::NoPicture => f.write_str("NoPicture"),
             Self::Failed => f.write_str("Failed"),
@@ -192,6 +196,17 @@ pub struct Permit {
     until: Option<Instant>,
     /// Somebody sent the lamp to sleep, by the gate's word, and until when that word holds.
     sent_to_sleep: Option<Instant>,
+    /// The gate said shut since the last look ([`Self::look`]), whatever it said after that.
+    was_shut: bool,
+}
+
+/// What one look at the permission says ([`Permit::look`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Look {
+    /// Pictures may be asked for and shown.
+    pub open: bool,
+    /// Whatever was seen before goes, and what is on its way: shut now, or shut since the last look, however short.
+    pub lets_go: bool,
 }
 
 impl Permit {
@@ -207,6 +222,7 @@ impl Permit {
         };
         let senses = word.parse::<pai_msgs::GateSenses>().ok();
         let senses = senses.filter(|senses| senses.check().is_ok());
+        self.was_shut |= !senses.as_ref().is_some_and(|senses| senses.open);
         let until = now + pai_msgs::GateSenses::LASTS.saturating_sub(waited);
         self.until = (senses.as_ref())
             .is_some_and(|senses| senses.open)
@@ -215,6 +231,17 @@ impl Permit {
             !senses.open && senses.why.as_deref() == Some(pai_msgs::GateSenses::PUT_TO_SLEEP)
         };
         self.sent_to_sleep = senses.as_ref().is_some_and(asleep).then_some(until);
+    }
+
+    /// The loop's look, once a turn after every word was read: the gate may have said shut and open again since the
+    /// last. `eyes_shut` is a person's wish that the lamp doesn't look.
+    pub fn look(&mut self, now: Instant, eyes_shut: bool) -> Look {
+        let open = self.open(now) && !eyes_shut;
+        let was_shut = std::mem::take(&mut self.was_shut);
+        Look {
+            open,
+            lets_go: was_shut || !open,
+        }
     }
 
     /// Whether it sleeps because somebody told it to: not for the slide or a mute.
