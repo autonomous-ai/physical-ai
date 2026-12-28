@@ -1,0 +1,7 @@
+lines with a sure sound and no name in the words: 12; calls our Mac played: 243
+
+| | alone | in_talk |
+|---|---:|---:|
+| call: still answered | 3 of 7 | 3 of 7 |
+| no call, answered: only looked up at | 4 of 4 | 3 of 4 |
+| no call, not answered: only looked up at | 1 of 1 | 1 of 1 |
