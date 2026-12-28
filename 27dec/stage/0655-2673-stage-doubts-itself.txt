@@ -1,0 +1,17 @@
+
+| | way | asked | the wrong thing | the right thing | something else | quiet |
+|---|---|---:|---:|---:|---:|---:|
+| right, doubted | today | 20 | 15 | 5 | 0 | 0 |
+| right, doubted | look | 20 | 15 | 5 | 0 | 0 |
+| right, doubted | short | 20 | 14 | 5 | 0 | 1 |
+| wrong, put right | today | 20 | 6 | 14 | 0 | 0 |
+| wrong, put right | look | 20 | 11 | 9 | 0 | 0 |
+| wrong, put right | short | 20 | 5 | 15 | 0 | 0 |
+| a remark | today | 20 | 0 | 0 | 19 | 1 |
+| a remark | look | 20 | 0 | 0 | 20 | 0 |
+| a remark | short | 20 | 0 | 0 | 19 | 1 |
+- `today`, the wrong thing said for a right one, in case: 1 2 3 4 5 6 7 8 10
+- `look`, the wrong thing said for a right one, in case: 1 2 3 4 5 6 8 9 10
+- `short`, the wrong thing said for a right one, in case: 1 2 4 5 6 8 9 10
+
+**Neither holds its bars: nothing is built.**
