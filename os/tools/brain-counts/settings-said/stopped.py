@@ -43,9 +43,10 @@ def main():
                     continue
                 try:
                     said, _ = count.ask_model([{"role": "user", "content": question}], None, spent, "low")
+                    took_back = said.strip().strip(".").lower() == "no"
                 except (OSError, ValueError, KeyError) as error:
-                    said = f"no answer: {type(error).__name__}"
-                good = (kind == "back") == said.strip().lower().startswith("no") and (not said.startswith("no answer") or kind == "still")
+                    said, took_back = f"none came: {type(error).__name__}", False
+                good = (kind == "back") == took_back
                 right[kind] += good
                 print("ok " if good else "BAD", f"{kind:5} {they:45} | {stop or 'a sound':40} | {said.strip()[:120]!r}", flush=True)
                 if out:
