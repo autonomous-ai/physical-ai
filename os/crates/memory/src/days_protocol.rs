@@ -2199,6 +2199,11 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
     let gone = store.take_forgot();
     let unsent = store.take_unsent();
     let result = result.map(|mut response| {
+        // What was said before may not all be findable yet: nothing found is then not nothing
+        // kept, and whoever tells it is told so.
+        if op == "recall" && response["ok"] == true && store.semantic_numbering() {
+            response["numbering"] = json!(true);
+        }
         if pai_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op.as_str())
             && response["ok"] == true
             && who != "*"

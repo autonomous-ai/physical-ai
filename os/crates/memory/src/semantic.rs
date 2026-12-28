@@ -35,6 +35,8 @@ pub const MODEL: &str = "PAI_MEMORY_SEMANTIC_MODEL";
 /// Their pinned SHA-256s, lower-case hex.
 pub const MODEL_SHA256: &str = "PAI_MEMORY_SEMANTIC_MODEL_SHA256";
 pub const TOKENIZER_SHA256: &str = "PAI_MEMORY_SEMANTIC_TOKENIZER_SHA256";
+/// ONNX Runtime's library, which runs the local model.
+pub const RUNTIME: &str = "PAI_MEMORY_SEMANTIC_RUNTIME";
 
 /// The most a `semantic` request answers.
 pub const MOST_FOUND: usize = 20;
@@ -100,6 +102,11 @@ pub trait Semantic: Send {
     /// The question's vector is begun beside whatever else is asked, for the
     /// find of the same question that comes next.
     fn begin(&mut self, _query: &str) {}
+    /// Lines kept before are still being made findable, so what is found by meaning may be
+    /// short of them.
+    fn numbering(&self) -> bool {
+        false
+    }
     /// Ready to read when the backend has made what it was given, so that the
     /// memory's loop comes to [`Self::idle`] then.
     fn made(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
@@ -123,16 +130,19 @@ pub fn from_env(
     }
     match get(BACKEND).as_deref() {
         None | Some("" | "local") => {
-            let (Some(dir), Some(model), Some(tokenizer)) =
-                (get(MODEL), get(MODEL_SHA256), get(TOKENIZER_SHA256))
-            else {
+            let (Some(dir), Some(model), Some(tokenizer), Some(runtime)) = (
+                get(MODEL),
+                get(MODEL_SHA256),
+                get(TOKENIZER_SHA256),
+                get(RUNTIME),
+            ) else {
                 return Err(format!(
-                    "the local backend needs {MODEL}, {MODEL_SHA256} and {TOKENIZER_SHA256}"
+                    "the local backend needs {MODEL}, {MODEL_SHA256}, {TOKENIZER_SHA256} and {RUNTIME}"
                 ));
             };
-            Ok(Some(Box::new(
-                local::Local::open(Path::new(&dir), &model, &tokenizer)?.with_exchanges(true),
-            )))
+            let local =
+                local::Local::open(Path::new(&dir), &model, &tokenizer, Path::new(&runtime))?;
+            Ok(Some(Box::new(local.with_exchanges(true))))
         }
         Some("cloud") => Ok(Some(Box::new(cloud::Cloud))),
         Some(_) => Err(format!("{BACKEND} is not local or cloud")),
@@ -179,6 +189,13 @@ impl Days {
         self.db.execute_batch(GONE)?;
         self.semantic = Some(backend);
         Ok(())
+    }
+
+    /// [`Semantic::numbering`]; false with meaning search off.
+    pub fn semantic_numbering(&self) -> bool {
+        self.semantic
+            .as_ref()
+            .is_some_and(|backend| backend.numbering())
     }
 
     pub fn semantic_on(&self) -> bool {
@@ -426,6 +443,45 @@ mod tests {
     fn on_with_exchanges(store: &mut Days) {
         let backend = Local::new("fake", Box::new(fake)).with_exchanges(true);
         store.enable_semantic(Box::new(backend)).unwrap();
+    }
+
+    /// Lines kept before meaning search was switched on: it says so until every one is made,
+    /// and making them changes nothing that is kept.
+    #[test]
+    fn it_says_it_is_still_numbering_until_the_lines_kept_before_are_done() {
+        let (mut store, dir) = open("numbering");
+        for heard in ["I am allergic to peanuts", "I love crumble"] {
+            store.append(&olivia(), NOW, heard, "Okay.", &[]).unwrap();
+        }
+        let stored = |store: &Days| -> String {
+            let mut rows = (store.db.prepare("SELECT * FROM entries ORDER BY rid")).unwrap();
+            let width = rows.column_count();
+            let rows = rows.query_map([], |r| {
+                (0..width)
+                    .map(|at| r.get::<_, rusqlite::types::Value>(at))
+                    .collect::<rusqlite::Result<Vec<_>>>()
+            });
+            format!(
+                "{:?}",
+                rows.unwrap().map(|r| r.unwrap()).collect::<Vec<_>>()
+            )
+        };
+        let before = stored(&store);
+        assert!(!store.semantic_numbering());
+        on_with_exchanges(&mut store);
+        assert!(store.semantic_numbering());
+        let began = std::time::Instant::now();
+        while store.semantic_numbering() {
+            assert!(began.elapsed().as_secs() < 30, "never done");
+            store.semantic_idle().unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(vectors(&store), 2);
+        assert_eq!(stored(&store), before);
+        // Started again with everything made, it has nothing to say.
+        on_with_exchanges(&mut store);
+        assert!(!store.semantic_numbering());
+        let _ = fs::remove_dir_all(dir);
     }
 
     fn vectors(store: &Days) -> u64 {
@@ -1129,14 +1185,16 @@ mod tests {
     /// With a real model at `PAI_MEMORY_SEMANTIC_TEST_MODEL` (a directory
     /// of `model.onnx` and `tokenizer.json`, with their SHA-256s in
     /// `PAI_MEMORY_SEMANTIC_TEST_MODEL_SHA256` and
-    /// `PAI_MEMORY_SEMANTIC_TEST_TOKENIZER_SHA256`); skipped without one.
+    /// `PAI_MEMORY_SEMANTIC_TEST_TOKENIZER_SHA256`, and ONNX Runtime's
+    /// library in `PAI_MEMORY_SEMANTIC_TEST_RUNTIME`); skipped without one.
     #[test]
     fn the_real_model_finds_by_meaning_when_present() {
         let get = |key: &str| pai_env::var(key).ok();
-        let (Some(model), Some(model_sha), Some(tokenizer_sha)) = (
+        let (Some(model), Some(model_sha), Some(tokenizer_sha), Some(runtime)) = (
             get("PAI_MEMORY_SEMANTIC_TEST_MODEL"),
             get("PAI_MEMORY_SEMANTIC_TEST_MODEL_SHA256"),
             get("PAI_MEMORY_SEMANTIC_TEST_TOKENIZER_SHA256"),
+            get("PAI_MEMORY_SEMANTIC_TEST_RUNTIME"),
         ) else {
             eprintln!("skipped: no PAI_MEMORY_SEMANTIC_TEST_MODEL");
             return;
@@ -1144,7 +1202,13 @@ mod tests {
         let (mut store, dir) = open("model");
         store
             .enable_semantic(Box::new(
-                Local::open(Path::new(&model), &model_sha, &tokenizer_sha).unwrap(),
+                Local::open(
+                    Path::new(&model),
+                    &model_sha,
+                    &tokenizer_sha,
+                    Path::new(&runtime),
+                )
+                .unwrap(),
             ))
             .unwrap();
         let peanuts = store

@@ -38,9 +38,15 @@ unicode-normalization = "0.1"
 # Used only by the explicit fixture transport and its bounded host watchdogs.
 rustix = { version = "1.1", features = ["fs", "event", "process"] }
 # Finding kept things by meaning (#9388, `PAI_MEMORY_SEMANTIC`, off unless
-# set): the same pure Rust ONNX inference as the other model crates, and the
-# tokenizer pai-phonon's `ptts` already pulls in, with the same features.
+# set): the model is put in 8 bits as memory starts (pai-turn-end's rewrite, on
+# the ONNX file's own messages, read and written by tract and prost) and run by
+# ONNX Runtime, loaded at run time from the library pinned in pai-turn-end. The
+# tokenizer is the one pai-phonon's `ptts` already pulls in, with the same
+# features.
 tract-onnx = { version = "=0.23.8", default-features = false }
+prost = "=0.14.4"
+pai-turn-end = { path = "../turn-end" }
+ort = { version = "=2.0.0-rc.14", default-features = false, features = ["std", "load-dynamic", "api-30"] }
 tokenizers = { version = "=0.23.2", default-features = false, features = ["fancy-regex"] }
 
 [lints]

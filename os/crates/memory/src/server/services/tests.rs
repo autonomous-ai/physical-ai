@@ -2722,7 +2722,14 @@ fn time_spoken_recall_over_bus() {
             .unwrap()
             .to_owned()
     };
-    let model = Model::open(&dir, &digest("model.onnx"), &digest("tokenizer.json")).unwrap();
+    let runtime = PathBuf::from(pai_env::var("PAI_MEMORY_SEMANTIC_RUNTIME").unwrap());
+    let model = Model::open(
+        &dir,
+        &digest("model.onnx"),
+        &digest("tokenizer.json"),
+        &runtime,
+    )
+    .unwrap();
     let phrases = [
         "I put the violin beside the blue suitcase in the attic",
         "Please check my calendar for a meeting after lunch",

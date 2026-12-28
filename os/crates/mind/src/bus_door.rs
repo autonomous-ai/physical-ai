@@ -1171,16 +1171,27 @@ pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>, why: Recalling) -> F
         .filter(|entry| entry["kind"] == "exchange")
         .count() as u64;
     let those_days = reply["said_those_days"].as_u64().unwrap_or(0);
+    let mut lines = recalled_lines(reply, now, why);
+    // Memory is still making older lines findable: a fact whoever answers must have, or nothing
+    // found reads as nothing ever said.
+    if reply["numbering"] == true {
+        lines.push(STILL_NUMBERING.into());
+    }
     Found {
         brought: entries().count(),
         not_told: those_days.saturating_sub(said),
-        lines: recalled_lines(reply, now, why),
+        lines,
         kept: entries()
             .filter(|entry| entry["kind"] == "kept")
             .filter_map(|entry| Some((entry["id"].as_u64()?, entry["text"].as_str()?.to_owned())))
             .collect(),
     }
 }
+
+/// What is told beside what was found while memory is still going through older lines.
+pub const STILL_NUMBERING: &str = "Your memory is still going through what was said before, so this may not be all \
+    of it. If what they ask about isn't here, say you are still going through your memory and to ask again in a \
+    minute; don't say you don't remember it.";
 
 /// The recall by a line's words, by meaning, words and names together, of the room's and of whoever
 /// speaks when the lamp knows them (contract 0.239). As the voice asks it: a question's common words ("what", "my")
@@ -2086,6 +2097,24 @@ mod tests {
         assert_eq!(
             found(&reply, None, Recalling::ThinkingBack),
             Found::default()
+        );
+    }
+
+    /// While memory is still numbering, nothing found comes with that fact, beside a line and
+    /// when the lamp thinks back.
+    #[test]
+    fn nothing_found_while_memory_is_numbering_is_not_nothing_kept() {
+        let reply = json!({"ok":true, "entries":[], "numbering":true});
+        for why in [Recalling::ForTheLine, Recalling::ThinkingBack] {
+            let found = found(&reply, None, why);
+            assert_eq!(found.lines, [STILL_NUMBERING]);
+            assert_eq!(found.brought, 0);
+        }
+        let told = crate::remembered::told(found(&reply, None, Recalling::ThinkingBack), true);
+        assert_eq!(told["ok"], true);
+        assert!(
+            told["found"][0].as_str().unwrap().contains("in a minute"),
+            "{told}"
         );
     }
 }

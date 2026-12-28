@@ -3409,6 +3409,7 @@ name = "pai-memory"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "ort",
  "pai-bus",
  "pai-env",
  "pai-ipc",
@@ -3416,6 +3417,8 @@ dependencies = [
  "pai-memory-tiers",
  "pai-msgs",
  "pai-thought",
+ "pai-turn-end",
+ "prost",
  "rusqlite",
  "rustix",
  "serde",

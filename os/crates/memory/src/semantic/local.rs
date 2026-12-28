@@ -14,6 +14,8 @@ use crate::{
     days::{Error, Result},
     store::Person,
 };
+use ort::{environment::Environment, logging::LogLevel, session::Session, value::Tensor};
+use pai_turn_end::fast::{runtime_asset, verify_runtime};
 use rusqlite::{Connection, OptionalExtension, params, types::ValueRef};
 use std::{
     io::{Read, Write},
@@ -28,7 +30,8 @@ use std::{
         mpsc::{Receiver, RecvTimeoutError, SyncSender, channel, sync_channel},
     },
 };
-use tract_onnx::prelude::*;
+
+mod made;
 
 const TABLE: &str = "CREATE TABLE IF NOT EXISTS semantic_vectors (
     rid INTEGER PRIMARY KEY REFERENCES entries(rid) ON DELETE CASCADE,
@@ -52,6 +55,10 @@ pub type Embed = Box<dyn FnMut(&str) -> std::result::Result<Vec<f32>, String> + 
 /// queue drops and counts, and the next find makes what was dropped.
 // ponytail: one embedding thread; a query p90 was ~179 ms on a lamp (7 Dec).
 pub const QUEUE: usize = 64;
+
+/// How far the embedding thread steps back. A question waiting for the line it is at waits
+/// longer on a busy lamp the further this is.
+const BACKLOG_NICE: i32 = 5;
 
 /// The most rows without a vector one find queues for the embedding thread.
 pub const FILL_PER_FIND: usize = 16;
@@ -96,6 +103,9 @@ pub struct Local {
     /// Some lines had no vector at the last look ([`Semantic::idle`]), or one
     /// was dropped since.
     behind: bool,
+    /// The lines that had no vector when memory started are not all done: what is found by
+    /// meaning may be short of them ([`Semantic::numbering`]).
+    numbering: bool,
     /// Lines the model failed on: a find tries one again, the backlog doesn't.
     failed: std::collections::HashSet<i64>,
     /// The question begun last and its vector on its way ([`Semantic::begin`]).
@@ -126,6 +136,9 @@ impl Local {
             .unzip();
         // Ends when `Local` (the queue's only sender) is dropped.
         std::thread::spawn(move || {
+            // The lines nobody waits for come last: this thread alone steps back (a nice value
+            // is a thread's own on Linux), on the one core ONNX Runtime is given.
+            let _ = rustix::process::nice(BACKLOG_NICE);
             let mut next = waiting.recv().ok();
             while let Some((rid, text)) = next {
                 while asked.load(Ordering::Acquire) {
@@ -165,6 +178,7 @@ impl Local {
             held: Vec::new(),
             rested,
             behind: true,
+            numbering: false,
             failed: Default::default(),
             begun: None,
         }
@@ -237,12 +251,13 @@ impl Local {
         dir: &Path,
         model_sha256: &str,
         tokenizer_sha256: &str,
+        runtime: &Path,
     ) -> std::result::Result<Self, String> {
-        let model = Model::open(dir, model_sha256, tokenizer_sha256)?;
-        Ok(Self::new(
-            model_sha256.get(..16).unwrap_or(model_sha256),
-            Box::new(move |text| model.embed(text)),
-        ))
+        let model = Model::open(dir, model_sha256, tokenizer_sha256, runtime)?;
+        // Named by what was run, not by the file it was made from: a vector of the float model,
+        // or of another making, is never compared with one of this and is made again.
+        let name = model.sha256[..16].to_owned();
+        Ok(Self::new(name, Box::new(move |text| model.embed(text))))
     }
 
     /// A find's question, before any line the embedding thread has queued.
@@ -337,7 +352,16 @@ impl Semantic for Local {
 
     fn open(&mut self, db: &Connection) -> Result<()> {
         db.execute_batch(TABLE)?;
+        self.numbering = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM entries e WHERE (e.kind='kept' OR (?2 AND e.kind='exchange' AND e.heard!='')) AND e.active=1 AND NOT EXISTS (SELECT 1 FROM semantic_vectors v WHERE v.rid=e.rid AND v.model=?1))",
+            params![self.model, self.exchanges],
+            |r| r.get(0),
+        )?;
         Ok(())
+    }
+
+    fn numbering(&self) -> bool {
+        self.numbering
     }
 
     /// Queued for the embedding thread, never embedded here: a keep is
@@ -452,6 +476,7 @@ impl Semantic for Local {
                 self.enqueue(rid, &text);
             }
         }
+        self.numbering &= self.behind;
         Ok(())
     }
 }
@@ -680,12 +705,17 @@ fn bytes_of(vector: &[f32]) -> Vec<u8> {
     vector.iter().flat_map(|x| x.to_le_bytes()).collect()
 }
 
-/// The on-lamp model: a BERT-style sentence encoder in ONNX, run by tract,
-/// with its Hugging Face tokenizer. A line's vector is the mean of its
-/// tokens' last hidden states (or the model's own pooled output, when it
-/// gives one), unit length.
+/// The on-lamp model: a BERT-style sentence encoder in ONNX, its weights put in
+/// 8 bits as it is opened ([`made`]), run by ONNX Runtime (tract doesn't load such a model), with its
+/// Hugging Face tokenizer. A line's vector is the mean of its tokens' last
+/// hidden states (or the model's own pooled output, when it gives one), unit
+/// length.
 pub struct Model {
-    plan: Arc<TypedRunnableModel>,
+    /// Field order is drop order: the session goes before its environment.
+    session: Mutex<Session>,
+    _environment: Environment,
+    /// Of the 8-bit model's bytes, as run.
+    sha256: String,
     /// The model's inputs by name, in order: `input_ids`,
     /// `attention_mask`, `token_type_ids`, as the export has them.
     inputs: Vec<String>,
@@ -712,10 +742,14 @@ fn has_sha256(bytes: &[u8], expected: &str, whose: &str) -> std::result::Result<
 impl Model {
     /// `dir`'s [`MODEL_FILE`] and [`TOKENIZER_FILE`], each refused unless
     /// it has its pinned SHA-256, and run from the bytes that were hashed.
+    /// `runtime` is ONNX Runtime's library, the one pinned for the other
+    /// parts (`pai_turn_end::fast`), checked before it is loaded. It can be
+    /// loaded once in a process.
     pub fn open(
         dir: &Path,
         model_sha256: &str,
         tokenizer_sha256: &str,
+        runtime: &Path,
     ) -> std::result::Result<Self, String> {
         let read = |name: &str| {
             let path = dir.join(name);
@@ -727,31 +761,38 @@ impl Model {
         has_sha256(&words, tokenizer_sha256, TOKENIZER_FILE)?;
         let tokenizer = tokenizers::Tokenizer::from_bytes(&words)
             .map_err(|error| format!("{TOKENIZER_FILE}: {error}"))?;
-        let said = |error: TractError| format!("{MODEL_FILE}: {error}");
-        let mut model = tract_onnx::onnx()
-            .with_ignore_output_shapes(true)
-            .model_for_read(&mut &bytes[..])
-            .map_err(said)?;
-        let inputs: Vec<String> = model
-            .input_outlets()
-            .map_err(said)?
-            .iter()
-            .map(|outlet| model.node(outlet.node).name.clone())
+        let made = made::eight_bit(&bytes).map_err(|error| format!("{MODEL_FILE}: {error}"))?;
+        drop(bytes);
+        use sha2::{Digest, Sha256};
+        let sha256 = (Sha256::digest(&made).iter())
+            .map(|byte| format!("{byte:02x}"))
             .collect();
-        // One plan for a line of any length.
-        let shape = [1.to_dim(), model.symbols.sym("tokens").to_dim()];
-        for input in 0..inputs.len() {
-            model
-                .set_input_fact(input, i64::fact(&shape).into())
-                .map_err(said)?;
-        }
-        let plan = model
-            .into_optimized()
-            .map_err(said)?
-            .into_runnable()
-            .map_err(said)?;
+        let asset = runtime_asset().map_err(|error| error.to_string())?;
+        verify_runtime(runtime, &asset)
+            .map_err(|error| format!("ONNX Runtime library: {error}"))?;
+        let environment = ort::init_from(runtime)
+            .map_err(|error| format!("ONNX Runtime {}: {error}", runtime.display()))?
+            .with_name("pai-memory")
+            .with_telemetry(false)
+            .build()
+            .map_err(|error| error.to_string())?;
+        environment.set_log_level(LogLevel::Error);
+        // One thread, and none that spins while it waits: the lamp's fast
+        // cores are the voice's.
+        let session = Session::builder(&environment)
+            .and_then(|builder| Ok(builder.with_log_level(LogLevel::Error)?))
+            .and_then(|builder| Ok(builder.with_intra_threads(1)?))
+            .and_then(|builder| Ok(builder.with_inter_threads(1)?))
+            .and_then(|builder| Ok(builder.with_intra_op_spinning(false)?))
+            .and_then(|mut builder| builder.commit_from_memory(&made))
+            .map_err(|error| format!("{MODEL_FILE}: {error}"))?;
+        let inputs = (session.inputs().iter())
+            .map(|input| input.name().to_owned())
+            .collect();
         let this = Self {
-            plan,
+            session: Mutex::new(session),
+            _environment: environment,
+            sha256,
             inputs,
             tokenizer,
         };
@@ -776,9 +817,8 @@ impl Model {
             .take(TOKENS)
             .collect();
         let (mask, types) = (vec![1i64; ids.len()], vec![0i64; ids.len()]);
-        let said = |error: TractError| format!("{MODEL_FILE}: {error}");
-        let shape = [1, ids.len()];
-        let inputs: TVec<TValue> = self
+        let said = |error: ort::Error| format!("{MODEL_FILE}: {error}");
+        let inputs = self
             .inputs
             .iter()
             .map(|name| {
@@ -787,27 +827,32 @@ impl Model {
                     "token_type_ids" => &types,
                     _ => &ids,
                 };
-                Tensor::from_shape(&shape, &values[..]).map(TValue::from)
+                Ok((
+                    name.as_str(),
+                    Tensor::from_array(([1usize, ids.len()], values.clone()))?,
+                ))
             })
-            .collect::<TractResult<_>>()
+            .collect::<ort::Result<Vec<_>>>()
             .map_err(said)?;
-        let output = self.plan.run(inputs).map_err(said)?;
-        let first = output
-            .first()
-            .ok_or_else(|| format!("{MODEL_FILE}: no output"))?;
-        let view = first.to_plain_array_view::<f32>().map_err(said)?;
-        let mut vector = match view.shape() {
+        // A run keeps nothing a panic can leave half-done.
+        let mut session = self
+            .session
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let output = session.run(inputs).map_err(said)?;
+        let (shape, values) = output[0].try_extract_tensor::<f32>().map_err(said)?;
+        let mut vector = match shape[..] {
             // Hidden states, [1, tokens, width]: their mean, which its length
             // below makes of their sum.
-            [1, tokens, width] if *tokens == ids.len() => {
-                let mut sum = vec![0f32; *width];
-                for row in (view.as_slice().unwrap_or_default()).chunks_exact(*width) {
+            [1, tokens, width] if tokens == ids.len() as i64 => {
+                let mut sum = vec![0f32; width as usize];
+                for row in values.chunks_exact(width as usize) {
                     sum.iter_mut().zip(row).for_each(|(s, x)| *s += x);
                 }
                 sum
             }
             // Already pooled, [1, width].
-            [1, _] => view.iter().copied().collect(),
+            [1, _] => values.to_vec(),
             _ => return Err(format!("{MODEL_FILE}: an output of an unknown shape")),
         };
         let norm = vector.iter().map(|x| x * x).sum::<f32>().sqrt();
