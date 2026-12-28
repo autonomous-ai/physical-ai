@@ -111,15 +111,15 @@ fn read_whole(said: &str) -> String {
 }
 
 /// The same of what comes behind the first `from` bytes, `settled` or still open. A reader settles what it has listened to every few
-/// seconds, also where it made no word of it.
-fn part_of(all: &[u8], from: usize, settled: bool) -> Option<String> {
+/// seconds, and tells how far it is in between, also where it made no word of it (hear-m2 on #13038, 28 Dec: 23 to 27 times in 25 s).
+fn part_of(all: &[u8], from: usize, settled: bool) -> String {
     let seconds = |bytes: usize| bytes as f64 / 32_000.0;
     let nothing = || {
         serde_json::json!({"type": "Results", "duration": seconds(all.len() - from),
             "channel": {"alternatives": [{"transcript": "", "words": []}]}})
     };
     let said = so_far(&all[from..], true).map(|said| serde_json::from_str(&said).unwrap());
-    let mut said: serde_json::Value = said.or_else(|| settled.then(nothing))?;
+    let mut said: serde_json::Value = said.unwrap_or_else(nothing);
     (said["is_final"], said["start"]) = (settled.into(), seconds(from).into());
     let words = said["channel"]["alternatives"][0]["words"].as_array_mut();
     for word in words.into_iter().flatten() {
@@ -127,7 +127,7 @@ fn part_of(all: &[u8], from: usize, settled: bool) -> Option<String> {
             word[at] = (word[at].as_f64().unwrap() + seconds(from)).into();
         }
     }
-    Some(said.to_string())
+    said.to_string()
 }
 
 /// The language a request asks for.
@@ -186,7 +186,7 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
                             let from = settled;
                             let through = all.len() - from >= 3 * 32_000;
                             settled = if through { all.len() } else { from };
-                            part_of(&all, from, through)
+                            Some(part_of(&all, from, through))
                         } else {
                             so_far(&all, timed)
                         };

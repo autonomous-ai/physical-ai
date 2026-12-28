@@ -17,8 +17,8 @@ use tokio::task::JoinSet;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Followed {
     pub words: Vec<Word>,
-    /// Behind them the reader has listened to this and is through with it, and there was no word in it for that reader.
-    pub unread: Option<(f64, f64)>,
+    /// So far the reader has listened: what is said behind the words until then is speech it makes nothing of.
+    pub listened: f64,
 }
 
 /// Let go of, it ends.
@@ -72,42 +72,42 @@ impl SinceName {
         }
     }
 
-    /// All words so far, as soon as there are more or there were none in what came: in seconds of the line's `sound`. None when
-    /// they are heard no longer.
+    /// All words so far, as soon as the reader has got further: in seconds of the line's `sound`. None when they are heard no longer.
     pub async fn said(&mut self, sound: &[i16]) -> Option<Followed> {
         loop {
             // Whose words the later ones are is only known beside the earlier.
             if let Some(before) = self.earlier.join_next().await {
                 self.before = before.ok()??;
+                let listened = self.from as f64 / 16_000.0;
                 (self.from, self.only_before) = meets(&self.before, self.from);
                 if self.before.is_empty() {
                     continue;
                 }
                 return Some(Followed {
                     words: self.before.clone(),
-                    unread: None,
+                    listened,
                 });
             }
             let sound = sound.get(self.from..).unwrap_or_default();
             if !heard_live(&mut self.live, &mut self.opening, &mut self.words, sound).await? {
                 continue;
             }
-            let unread = self.words.unread();
-            if !self.words.each().is_empty() || unread.is_some() {
+            if !(self.words.each().is_empty() && self.before.is_empty()) {
                 let began = self.from as f64 / 16_000.0;
                 let live = self.words.each().iter().map(|word| Word {
                     word: word.word.clone(),
                     from: began + word.from,
                     to: began + word.to,
                 });
-                let before = self.before[..self.only_before].iter().cloned();
-                let words: Vec<Word> = before.chain(live).collect();
-                if words.is_empty() {
-                    continue;
-                }
+                // The last word of the recording stands until the live reader has it too, from its beginning on.
+                let only_before = match self.words.each() {
+                    [] => self.before.len(),
+                    _ => self.only_before,
+                };
+                let before = self.before[..only_before].iter().cloned();
                 return Some(Followed {
-                    words,
-                    unread: unread.map(|(from, to)| (began + from, began + to)),
+                    words: before.chain(live).collect(),
+                    listened: began + self.words.listened(),
                 });
             }
         }
