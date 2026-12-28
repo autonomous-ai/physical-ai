@@ -245,7 +245,7 @@ impl Pause {
         let better = self.heard.again == Some(ReadAgain::Better)
             && same_words(self.heard.words.as_deref().unwrap_or_default(), words);
         let first = self.readings[0].as_ref().filter(|_| better && !self.over)?;
-        let opening = asked::opening_at(first.words.as_deref()?, first.words_before_name);
+        let opening = asked::opening_of(first.words.as_deref()?, first);
         (opening.names && !opening.mention).then_some(opening)
     }
 
@@ -706,7 +706,7 @@ impl Call {
         let Some(words) = heard.words.as_deref().filter(|_| is_spoken(heard)) else {
             return;
         };
-        let opening = asked::opening_at(words, heard.words_before_name);
+        let opening = asked::opening_of(words, heard);
         if opening.names && !opening.mention {
             self.turn(&heard.line, TurnState::Speaking, heard.start_us);
         }
@@ -1454,7 +1454,7 @@ impl Call {
                 line.asked = None;
                 line.unsure = false;
                 line.judged = false;
-                line.opening = asked::opening_at(words, heard.words_before_name);
+                line.opening = asked::opening_of(words, heard);
             }
             // It was "wait": said, now that it is known.
             (Some(CallKind::Pause), Some(CallKind::Pause)) if line.unsure => {
@@ -1486,7 +1486,7 @@ impl Call {
                     self.ask(index, kind, now_us);
                 }
             }
-            (None, None) => line.opening = asked::opening_at(words, heard.words_before_name),
+            (None, None) => line.opening = asked::opening_of(words, heard),
         }
         if let Some(first) = named_first
             && self.lines[index].asked.is_none()
@@ -1517,7 +1517,7 @@ impl Call {
         line.better_comes = false;
         line.better_known = false;
         // The better reader may also know better what was said before the name.
-        line.opening = asked::opening_at(words, heard.words_before_name);
+        line.opening = asked::opening_of(words, heard);
         let same = (line.over.as_ref())
             .is_some_and(|over| same_words(over.words.as_deref().unwrap_or_default(), words));
         let named = self.is_named(&self.lines[index]);
@@ -1547,7 +1547,7 @@ impl Call {
             return false;
         };
         let words = heard.words.as_deref().unwrap_or_default();
-        line.opening = asked::opening_at(words, heard.words_before_name);
+        line.opening = asked::opening_of(words, heard);
         let same = same_words(over.words.as_deref().unwrap_or_default(), words);
         let others = !same && !self.is_named(&self.lines[index]);
         self.lines[index].better = others;

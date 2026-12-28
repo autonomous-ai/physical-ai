@@ -1575,7 +1575,10 @@ impl Senses for BusSenses {
     fn heard_sound(&self, line: &str) -> Option<pai_msgs::HearingLine> {
         let mut said = self.said.lock().ok()?;
         said.read();
-        let mut wordless = said.wordless.iter().rev();
+        // Of one read again in vain too, whose first words were made of that sound.
+        let in_vain = (said.heard_kept.iter())
+            .filter(|(_, heard)| heard.again == Some(pai_msgs::ReadAgain::None));
+        let mut wordless = said.wordless.iter().rev().chain(in_vain);
         let (_, heard) = wordless.find(|(_, heard)| heard.line == line)?;
         let heard = heard.clone();
         drop(said);

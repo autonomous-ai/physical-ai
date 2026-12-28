@@ -43,6 +43,7 @@ It was made for one person who goes on: "What's the weather … in Hue, I mean."
 | **nobody can tell, and no word was heard** | **stays, and theirs is answered behind it. But** where only one person is there and no other voice has been heard since they came, it was theirs |
 | **nobody can tell, and it takes something back,** "No, don't!" | gives way, as today: a deed not done can be asked for again, one done can't be undone (core-loop-m2) |
 | somebody else *calls* it too | the same: both are answered, whoever asked first goes first |
+| **somebody calls it by name, and the answer has run out once** with no moment to begin (28 December, [#13038](https://github.com/autonomous-ai/physical-ai/issues/13038)) | gives way, and both get one answer: begun again just then, it kept the second caller waiting for 17.6 s |
 
 - **Whose a line is,** the mind knows already: `whose::Same`, seen, heard or unknown. It is used for telling the model, and not where it is decided who takes what along.
 - **"Only one person is there":** one in view, and no second numbered voice in their visit (0.481). With nobody in view it isn't known.

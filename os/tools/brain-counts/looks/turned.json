@@ -1,0 +1,444 @@
+{
+ "photos": [
+  {
+   "kind": "turn",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/89/BCN_-_Roberto_Delmastro_2.JPG/960px-BCN_-_Roberto_Delmastro_2.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "sha256": "fed82b9570beb8d273c6ba911e25e1c96a36043ce7de4055ff6c33d954f4b27f",
+   "by": "Biblioteca del Congreso Nacional",
+   "licence": "CC BY 3.0 cl",
+   "page": "https://commons.wikimedia.org/wiki/File:BCN_-_Roberto_Delmastro_2.JPG",
+   "cut": {
+    "at": [
+     0.5,
+     0.3
+    ],
+    "share": 1.0
+   },
+   "face": {
+    "at": [
+     0.2421,
+     0.0208
+    ],
+    "share": 0.52
+   }
+  },
+  {
+   "kind": "turn",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/Honduras_San_Ramon_Choluteca_school_3.jpg/960px-Honduras_San_Ramon_Choluteca_school_3.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "sha256": "8bbee8d8b636bc9095b602e22a30d9f4b7f230771ead14c26d398d3d36835934",
+   "by": "Zack Clark",
+   "licence": "Public domain",
+   "page": "https://commons.wikimedia.org/wiki/File:Honduras_San_Ramon_Choluteca_school_3.jpg",
+   "cut": {
+    "at": [
+     0.5,
+     0.3
+    ],
+    "share": 1.0
+   },
+   "face": {
+    "at": [
+     0.5714,
+     0.0
+    ],
+    "share": 0.72
+   }
+  },
+  {
+   "kind": "turn",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Frances_Harriet_Williams_1940s.jpg/960px-Frances_Harriet_Williams_1940s.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "sha256": "4902c7ef81c776f4b38dd97544060b5e165e8c1c57ebc9e6c077b6429ffcf48c",
+   "by": "United States Office of War Information (OWI) Overseas Picture Division",
+   "licence": "Public domain",
+   "page": "https://commons.wikimedia.org/wiki/File:Frances_Harriet_Williams_1940s.jpg",
+   "cut": {
+    "at": [
+     0.5,
+     0.3
+    ],
+    "share": 1.0
+   },
+   "face": {
+    "at": [
+     0.3943,
+     0.353
+    ],
+    "share": 0.3
+   }
+  },
+  {
+   "kind": "turn",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/LISA_CAMERON_AT_HER_DESK_-_NARA_-_17500042.jpg/960px-LISA_CAMERON_AT_HER_DESK_-_NARA_-_17500042.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "sha256": "04685b1ca684f974a6202c66e252fe43cde50f6ccaf5555c41d9292ab220357d",
+   "by": "Unknown authorUnknown author or not provided",
+   "licence": "Public domain",
+   "page": "https://commons.wikimedia.org/wiki/File:LISA_CAMERON_AT_HER_DESK_-_NARA_-_17500042.jpg",
+   "cut": {
+    "at": [
+     0.5,
+     0.3
+    ],
+    "share": 1.0
+   },
+   "face": {
+    "at": [
+     0.4625,
+     0.2548
+    ],
+    "share": 0.6
+   }
+  },
+  {
+   "kind": "turn",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/18/California_woman_is_new_member_of_U.S._Board_of_Appeals._Washington%2C_D.C.%2C_July_29._Miss_Marion_Harron%2C_of_California%2C_photographed_at_her_desk_shortly_after_taking_the_oath_as_a_member_of_LCCN2016878292.jpg/960px-thumbnail.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "sha256": "c9f82ec04825672ccfcf7d7842f0cdd670cda7fcde8a1d19ae2ca4befbffc465",
+   "by": "Harris &amp; Ewing, photographer",
+   "licence": "Public domain",
+   "page": "https://commons.wikimedia.org/wiki/File:California_woman_is_new_member_of_U.S._Board_of_Appeals._Washington,_D.C.,_July_29._Miss_Marion_Harron,_of_California,_photographed_at_her_desk_shortly_after_taking_the_oath_as_a_member_of_LCCN2016878292.jpg",
+   "cut": {
+    "at": [
+     0.5,
+     0.3
+    ],
+    "share": 1.0
+   },
+   "face": {
+    "at": [
+     0.5303,
+     0.1105
+    ],
+    "share": 0.34
+   }
+  },
+  {
+   "kind": "turn",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9a/Naval_Post_Graduate_School._Religious_Programs_SPECIALIST_2nd_Class_Regina_L._Bingham%2C_the_CHIEF_of_Naval_Education_and_Training_Sailor_of_the_Year%2C_poses_at_her_desk_-_DPLA_-_50ff1c5b441a6023ecc9059dfa625f8f.jpeg/960px-thumbnail.jpeg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "sha256": "7bd75adcef6af872055d4e2e09f04e44b382bdf4014d849537d8dcea143c946f",
+   "by": "Department of Defense. American Forces Information Service. Defense Visual Infor",
+   "licence": "Public domain",
+   "page": "https://commons.wikimedia.org/wiki/File:Naval_Post_Graduate_School._Religious_Programs_SPECIALIST_2nd_Class_Regina_L._Bingham,_the_CHIEF_of_Naval_Education_and_Training_Sailor_of_the_Year,_poses_at_her_desk_-_DPLA_-_50ff1c5b441a6023ecc9059dfa625f8f.jpeg",
+   "cut": {
+    "at": [
+     0.5,
+     0.3
+    ],
+    "share": 1.0
+   },
+   "face": {
+    "at": [
+     0.4388,
+     0.0
+    ],
+    "share": 0.64
+   }
+  },
+  {
+   "kind": "turn",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/af/Photograph_of_President_Truman%27s_secretary%2C_Rose_Conway%2C_at_her_desk_in_the_White_House._-_NARA_-_199482.jpg/960px-Photograph_of_President_Truman%27s_secretary%2C_Rose_Conway%2C_at_her_desk_in_the_White_House._-_NARA_-_199482.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "sha256": "1375a38f3532ba0095f704ee85be3154663d1c67f0155151955020202ece8694",
+   "by": "Abbie Rowe",
+   "licence": "Public domain",
+   "page": "https://commons.wikimedia.org/wiki/File:Photograph_of_President_Truman%27s_secretary,_Rose_Conway,_at_her_desk_in_the_White_House._-_NARA_-_199482.jpg",
+   "cut": {
+    "at": [
+     0.5,
+     0.3
+    ],
+    "share": 1.0
+   },
+   "face": {
+    "at": [
+     0.5357,
+     0.2311
+    ],
+    "share": 0.44
+   }
+  },
+  {
+   "kind": "turn",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fe/Portrait_of_Lucy_Maud_Montgomery_at_her_desk%2C_holding_a_pen_%28I0023627%29.jpg/960px-Portrait_of_Lucy_Maud_Montgomery_at_her_desk%2C_holding_a_pen_%28I0023627%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "sha256": "8372ccd671e4147643804adaed706ada2e37852a33bfc830fab60b473655c6e2",
+   "by": "",
+   "licence": "Public domain",
+   "page": "https://commons.wikimedia.org/wiki/File:Portrait_of_Lucy_Maud_Montgomery_at_her_desk,_holding_a_pen_(I0023627).jpg",
+   "cut": {
+    "at": [
+     0.5,
+     0.3
+    ],
+    "share": 1.0
+   },
+   "face": {
+    "at": [
+     0.735,
+     0.0875
+    ],
+    "share": 0.6
+   }
+  },
+  {
+   "kind": "turn",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Healthcare_professional_smiles_in_her_office_with_a_stethoscope_around_her_neck.jpg/960px-Healthcare_professional_smiles_in_her_office_with_a_stethoscope_around_her_neck.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "sha256": "3dd0de99b60d0ca1825f7b979ba66930c1f236b9277fa97fd44a7b508937e6e7",
+   "by": "Shixart1985",
+   "licence": "CC BY 2.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Healthcare_professional_smiles_in_her_office_with_a_stethoscope_around_her_neck.jpg",
+   "cut": {
+    "at": [
+     0.5,
+     0.3
+    ],
+    "share": 1.0
+   },
+   "face": {
+    "at": [
+     0.5462,
+     0.0
+    ],
+    "share": 0.8
+   }
+  },
+  {
+   "kind": "turn",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/The_lady_from_Arkansas%2C_Washington%2C_D.C.%2C_Oct._8._Fit_and_ready_for_the_opening_of_the_next_session_of_Congress%2C_Senator_Hattie_W._Caraway%2C_of_Arkansas%2C_poses_for_the_cameraman_at_her_desk_LCCN2016878635.jpg/960px-thumbnail.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "sha256": "96ee75f439410e8c0b9bfcffd53648d638e75e94801f82f41aa152f58608e20d",
+   "by": "Harris &amp; Ewing, photographer",
+   "licence": "Public domain",
+   "page": "https://commons.wikimedia.org/wiki/File:The_lady_from_Arkansas,_Washington,_D.C.,_Oct._8._Fit_and_ready_for_the_opening_of_the_next_session_of_Congress,_Senator_Hattie_W._Caraway,_of_Arkansas,_poses_for_the_cameraman_at_her_desk_LCCN2016878635.jpg",
+   "cut": {
+    "at": [
+     0.5,
+     0.3
+    ],
+    "share": 1.0
+   },
+   "face": {
+    "at": [
+     0.5455,
+     0.2884
+    ],
+    "share": 0.34
+   }
+  },
+  {
+   "kind": "passing",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/06/Elderly_woman_sitting_at_her_office_table_and_holding_a_cup_of_coffee_while_working_on_her_laptop._Croissant_and_a_donut_on_the_trays_next_to_her.jpg/960px-Elderly_woman_sitting_at_her_office_table_and_holding_a_cup_of_coffee_while_working_on_her_laptop._Croissant_and_a_donut_on_the_trays_next_to_her.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "sha256": "0b728111eb0ccb077f0ae128af337a7041acaded3d129df421976497b18236fa",
+   "by": "Shixart1985",
+   "licence": "CC BY 2.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Elderly_woman_sitting_at_her_office_table_and_holding_a_cup_of_coffee_while_working_on_her_laptop._Croissant_and_a_donut_on_the_trays_next_to_her.jpg",
+   "cut": {
+    "at": [
+     0.5,
+     0.3
+    ],
+    "share": 1.0
+   },
+   "face": {
+    "at": [
+     0.2516,
+     0.0
+    ],
+    "share": 0.6
+   }
+  },
+  {
+   "kind": "passing",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/Elderly_woman_sitting_at_her_office_table_and_laughing_while_talking_on_the_phone.jpg/960px-Elderly_woman_sitting_at_her_office_table_and_laughing_while_talking_on_the_phone.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "sha256": "da7d794ebcc08e9fdcc828d1ee810ed0f7617ca20b36dd517f4da34042343a92",
+   "by": "Shixart1985",
+   "licence": "CC BY 2.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Elderly_woman_sitting_at_her_office_table_and_laughing_while_talking_on_the_phone.jpg",
+   "cut": {
+    "at": [
+     0.5,
+     0.3
+    ],
+    "share": 1.0
+   },
+   "face": {
+    "at": [
+     0.2679,
+     0.0933
+    ],
+    "share": 0.72
+   }
+  },
+  {
+   "kind": "passing",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/Woman_with_curly_blonde_hair_sitting_at_the_office_table_and_typing_on_her_laptop._%2851527458317%29.jpg/960px-Woman_with_curly_blonde_hair_sitting_at_the_office_table_and_typing_on_her_laptop._%2851527458317%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "sha256": "e4ead91b8413974ba22f4e705bff1be232f9964542f0b22f8f435c6bcc275fe1",
+   "by": "Nenad Stojkovic",
+   "licence": "CC BY 2.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Woman_with_curly_blonde_hair_sitting_at_the_office_table_and_typing_on_her_laptop._(51527458317).jpg",
+   "cut": {
+    "at": [
+     0.5,
+     0.3
+    ],
+    "share": 1.0
+   },
+   "face": {
+    "at": [
+     0.0,
+     0.0919
+    ],
+    "share": 0.7
+   }
+  },
+  {
+   "kind": "passing",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d5/Woman_with_glasses_sitting_at_her_office_table%2C_holding_a_plastic_card_and_typing_on_the_laptop._%2851531773608%29.jpg/960px-Woman_with_glasses_sitting_at_her_office_table%2C_holding_a_plastic_card_and_typing_on_the_laptop._%2851531773608%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "sha256": "0f04b7dac46302822d3f71d9082e0ab96f09986902813c17928d07d4789ee363",
+   "by": "Nenad Stojkovic",
+   "licence": "CC BY 2.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Woman_with_glasses_sitting_at_her_office_table,_holding_a_plastic_card_and_typing_on_the_laptop._(51531773608).jpg",
+   "cut": {
+    "at": [
+     0.5,
+     0.3
+    ],
+    "share": 1.0
+   },
+   "face": {
+    "at": [
+     0.6531,
+     0.0
+    ],
+    "share": 0.64
+   }
+  },
+  {
+   "kind": "passing",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/72/Indian_Girl_Child_4970.JPG/960px-Indian_Girl_Child_4970.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "sha256": "9803c6663bb3f7c02e652fadf47d3ee4e0c3c47d74f2d880ad88ba96da243fd0",
+   "by": "Biswarup Ganguly",
+   "licence": "CC BY 3.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Indian_Girl_Child_4970.JPG",
+   "cut": {
+    "at": [
+     0.5,
+     0.3
+    ],
+    "share": 1.0
+   },
+   "face": {
+    "at": [
+     0,
+     0.161
+    ],
+    "share": 1
+   }
+  },
+  {
+   "kind": "passing",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/70/Al_Jafr_Women_Association_Director_and_Ana_Usharek_Mujtama3i_trainee%2C_Hamda_Abu_Tayeh%2C_sits_writing_at_her_desk._%288022085%29.jpg/960px-Al_Jafr_Women_Association_Director_and_Ana_Usharek_Mujtama3i_trainee%2C_Hamda_Abu_Tayeh%2C_sits_writing_at_her_desk._%288022085%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "sha256": "f4deec1c1c56014272427d62f1e70e9abc0ac87f8f0c03ba7b6e3f463f334970",
+   "by": "DVIDS",
+   "licence": "Public domain",
+   "page": "https://commons.wikimedia.org/wiki/File:Al_Jafr_Women_Association_Director_and_Ana_Usharek_Mujtama3i_trainee,_Hamda_Abu_Tayeh,_sits_writing_at_her_desk._(8022085).jpg",
+   "cut": {
+    "at": [
+     0.5,
+     0.3
+    ],
+    "share": 1.0
+   },
+   "face": {
+    "at": [
+     0.5,
+     0.1136
+    ],
+    "share": 0.56
+   }
+  },
+  {
+   "kind": "passing",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/Rosenstiel%2C_Manager_of_the_Woman%27s_Occupational_Bureau%2C_at_Her_Desk_-_DPLA_-_9fe412ee88e8bf6bc7b16a016aa59644.jpg/960px-Rosenstiel%2C_Manager_of_the_Woman%27s_Occupational_Bureau%2C_at_Her_Desk_-_DPLA_-_9fe412ee88e8bf6bc7b16a016aa59644.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "sha256": "13900e34588e16edeaa8d25a6d1d2816aa89a3be7f4e87cba784ae94b3907180",
+   "by": "Sweet Minneapolis",
+   "licence": "Public domain",
+   "page": "https://commons.wikimedia.org/wiki/File:Rosenstiel,_Manager_of_the_Woman%27s_Occupational_Bureau,_at_Her_Desk_-_DPLA_-_9fe412ee88e8bf6bc7b16a016aa59644.jpg",
+   "cut": {
+    "at": [
+     0.5,
+     0.3
+    ],
+    "share": 1.0
+   },
+   "face": {
+    "at": [
+     0.5441,
+     0.1163
+    ],
+    "share": 0.66
+   }
+  },
+  {
+   "kind": "passing",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1c/US_Army_52312_Spc._Anika_Alcala%2C_a_supply_specialist_with_the_395th_Combat_Sustainment_Support_Battalion%2C_reads_at_her_desk_in_the_supply_office._Alcala%2C_from_Brooklyn%2C_N.Y.%2C_is_pursuing_a_degree_in_criminal_justi.jpg/960px-thumbnail.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "sha256": "5da66eded906e23f672cb62a5fb9594574072824c3c8b6d5371806ebbf87643f",
+   "by": "1LT Danielle R. Gordon, HHC Company Commander, 395th CSSB",
+   "licence": "Public domain",
+   "page": "https://commons.wikimedia.org/wiki/File:US_Army_52312_Spc._Anika_Alcala,_a_supply_specialist_with_the_395th_Combat_Sustainment_Support_Battalion,_reads_at_her_desk_in_the_supply_office._Alcala,_from_Brooklyn,_N.Y.,_is_pursuing_a_degree_in_criminal_justi.jpg",
+   "cut": {
+    "at": [
+     0.5,
+     0.3
+    ],
+    "share": 1.0
+   },
+   "face": {
+    "at": [
+     0.8143,
+     0.3196
+    ],
+    "share": 0.86
+   }
+  },
+  {
+   "kind": "passing",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/Librarian_sitting_in_her_office_and_reading_a_book.jpg/960px-Librarian_sitting_in_her_office_and_reading_a_book.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "sha256": "f2f07724ff14c52994a426f79b72365c74b40c435d72037fcdba8224d9f10fe2",
+   "by": "Shixart1985",
+   "licence": "CC BY 2.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Librarian_sitting_in_her_office_and_reading_a_book.jpg",
+   "cut": {
+    "at": [
+     0.5,
+     0.3
+    ],
+    "share": 1.0
+   },
+   "face": {
+    "at": [
+     0.3375,
+     0.1282
+    ],
+    "share": 0.6
+   }
+  },
+  {
+   "kind": "passing",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Elizabeth_Bishop_writing_at_her_desk_in_the_Library%E2%80%99s_Poetry_Office_%28circa_1949-1950%29.jpg/960px-Elizabeth_Bishop_writing_at_her_desk_in_the_Library%E2%80%99s_Poetry_Office_%28circa_1949-1950%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "sha256": "b1bea77e63c5eb34a19d3108b19070aa3fc2faddd871d15301af899de3432df2",
+   "by": "Library of Congress Office of Communications",
+   "licence": "Public domain",
+   "page": "https://commons.wikimedia.org/wiki/File:Elizabeth_Bishop_writing_at_her_desk_in_the_Library%E2%80%99s_Poetry_Office_(circa_1949-1950).jpg",
+   "cut": {
+    "at": [
+     0.5,
+     0.3
+    ],
+    "share": 1.0
+   },
+   "face": {
+    "at": [
+     0.0833,
+     0.5062
+    ],
+    "share": 0.4
+   }
+  }
+ ]
+}

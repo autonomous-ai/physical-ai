@@ -3,7 +3,7 @@
 //!
 //! What this keeps is told on the bus and nowhere else: that a reading is coming, how it went, and that again until
 //! the mind says it has it.
-use crate::line::Read;
+use crate::{line::Read, whole::OfTwo};
 use pai_msgs::{AgainHad, CallVerdict, HeardBy, HearingLine, ReadAgain};
 
 /// The most sound kept of lines that nobody has judged yet, in samples: two minutes. The oldest goes first.
@@ -123,7 +123,7 @@ impl Again {
     }
 
     /// How the second reading of `line` went: the line once more. None for one that isn't waited for.
-    pub fn read(&mut self, line: &str, read: Read) -> Option<HearingLine> {
+    pub fn read(&mut self, line: &str, read: Read, of_two: Option<OfTwo>) -> Option<HearingLine> {
         let over = (self.over.iter_mut())
             .find(|over| over.line.line == line && over.line.again == Some(ReadAgain::Coming))?;
         let words = match read {
@@ -145,6 +145,7 @@ impl Again {
             sound.early = false;
         }
         over.line.words = words;
+        crate::line::read_in(&mut over.line, of_two);
         Some(over.line.clone())
     }
 
@@ -224,7 +225,7 @@ mod tests {
         // Once, however often it is judged; and nothing is told until it is read.
         assert_eq!(again.judged(&verdict(1, true, true), false), None);
         assert!(told(&again).is_empty());
-        let better = again.read("run-line-1", Read::Words("Play some jazz.".into()));
+        let better = again.read("run-line-1", Read::Words("Play some jazz.".into()), None);
         let better = better.unwrap();
         better.check().unwrap();
         assert_eq!(better.words.as_deref(), Some("Play some jazz."));
@@ -259,11 +260,11 @@ mod tests {
             let first = line(1, HeardBy::Parakeet, "Yeah.");
             again.over(first, vec![1; 160], false);
             again.judged(&verdict(1, true, false), false).unwrap();
-            let line = again.read("run-line-1", read).unwrap();
+            let line = again.read("run-line-1", read, None).unwrap();
             line.check().unwrap();
             assert_eq!((line.again, line.words.as_deref()), (Some(went), words));
             // Once.
-            assert_eq!(again.read("run-line-1", Read::Nothing), None);
+            assert_eq!(again.read("run-line-1", Read::Nothing, None), None);
         }
     }
 
@@ -336,7 +337,10 @@ mod tests {
         assert_eq!(unread[0].again, Some(ReadAgain::NotRead));
         assert_eq!(told(&again), ["run-line-1"]);
         // A reading that comes later is nobody's.
-        assert_eq!(again.read("run-line-1", Read::Words("Late.".into())), None);
+        assert_eq!(
+            again.read("run-line-1", Read::Words("Late.".into()), None),
+            None
+        );
         assert_eq!(again.judged(&verdict(2, true, true), false), None);
     }
 
@@ -353,7 +357,7 @@ mod tests {
             again.over(first, vec![1; 160], false);
             let coming = again.judged(&verdict(1, true, false), false).unwrap();
             assert!(coming.line.sound.unwrap().early);
-            let line = again.read("run-line-1", read).unwrap();
+            let line = again.read("run-line-1", read, None).unwrap();
             line.check().unwrap();
             assert_eq!(line.sound.unwrap().early, early);
         }

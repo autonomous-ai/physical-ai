@@ -179,17 +179,20 @@ impl WithRadio {
         self.told(|line| line.since_name)
     }
 
-    /// The mind has read them: those that say "call" are the caller's, once others follow.
+    /// The mind has read them: those that say "call" are the caller's, and they have finished, by what it can read.
     pub fn reads(&mut self, asked: &HearingLine) -> Finished {
         let words = asked.words.as_deref().unwrap();
         let theirs = |word: &&str| *word == "call";
         let words: Vec<&str> = words.split(' ').collect();
         let from = words.iter().position(theirs).unwrap();
         let to = 1 + words.iter().rposition(theirs).unwrap();
-        let theirs = (to < words.len()).then_some((from as u16, to as u16));
-        let finished = theirs.map_or(Finished::No, |_| Finished::Yes);
-        self.says(asked, finished, theirs);
-        finished
+        self.says(asked, Finished::Yes, Some((from as u16, to as u16)));
+        // Cut out only once others follow.
+        if to < words.len() {
+            Finished::Yes
+        } else {
+            Finished::No
+        }
     }
 
     fn says(&mut self, line: &HearingLine, finished: Finished, theirs: Option<(u16, u16)>) {

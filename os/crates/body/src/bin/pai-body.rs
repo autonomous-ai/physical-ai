@@ -1617,12 +1617,68 @@ fn main() -> std::process::ExitCode {
         }
     };
     match run(arguments) {
-        Ok(true) => std::process::ExitCode::SUCCESS,
-        Ok(false) => std::process::ExitCode::FAILURE,
+        Ok(None) => std::process::ExitCode::SUCCESS,
+        Ok(Some((stop, at))) => stopped(stop, at),
         Err(error) => {
             eprintln!("pai-body failed: {error}");
-            std::process::ExitCode::FAILURE
+            match error.downcast_ref::<AtStep>() {
+                Some(failed) => stopped(failed.step, Some(failed.at)),
+                None => stopped("other", None),
+            }
         }
+    }
+}
+
+/// The exit for a run that stopped for `stop`, one of
+/// [`pai_msgs::body_stop::STOPS`], decided at `at`: said in the journal and
+/// kept in the stop note (`pai_ipc::stop_note`), so the crash report can
+/// say why and where, with no text of the body's (`docs/body.md`, "Why it
+/// stopped"). It exits 1, as before.
+fn stopped(stop: &'static str, at: Option<pai_ipc::stop_note::Site>) -> std::process::ExitCode {
+    match at {
+        Some(at) => eprintln!("pai-body: stopped: {stop} at {}:{}", at.file, at.line),
+        None => eprintln!("pai-body: stopped: {stop}"),
+    }
+    if let Err(error) = pai_ipc::stop_note::write(stop, at) {
+        eprintln!("pai-body: the stop note cannot be kept: {error}");
+    }
+    std::process::ExitCode::FAILURE
+}
+
+/// An error of the step `pai-body` was setting up, of the fixed list
+/// ([`pai_msgs::body_stop::STOPS`]): said as the error itself.
+#[derive(Debug)]
+struct AtStep {
+    step: &'static str,
+    at: pai_ipc::stop_note::Site,
+    error: Box<dyn std::error::Error>,
+}
+
+impl std::fmt::Display for AtStep {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.error.fmt(f)
+    }
+}
+
+impl std::error::Error for AtStep {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.error.source()
+    }
+}
+
+/// `error`, marked as `step`'s, at the line that asks for this.
+#[cfg_attr(not(unix), allow(dead_code))]
+#[track_caller]
+fn at<E: Into<Box<dyn std::error::Error>>>(
+    step: &'static str,
+) -> impl FnOnce(E) -> Box<dyn std::error::Error> {
+    let site = std::panic::Location::caller().into();
+    move |error| {
+        Box::new(AtStep {
+            step,
+            at: site,
+            error: error.into(),
+        })
     }
 }
 
@@ -1665,7 +1721,7 @@ fn step_said(notify: &pai_keeper::Notify, ready: &std::cell::Cell<bool>) {
 }
 
 #[cfg(not(unix))]
-fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
+fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
     let _ = (arguments.unit_id, arguments.mood_socket, arguments.home);
     let _ = (
         arguments.reach,
@@ -1708,8 +1764,13 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
 /// is the only guard against a second writer. Termios is refused on a pty's
 /// master (ENOTTY) and a slave goes back to cooked when its last fd closes, so
 /// the raw mode and the baud this sets on open are what make the port raw.
+/// How a run ended: none as asked, else why it stopped, by its fixed name,
+/// and the line that decided it ([`pai_body::stop_name`]).
+type Ended = Option<(&'static str, Option<pai_ipc::stop_note::Site>)>;
+
+/// None for a run that ended as asked, else why it stopped.
 #[cfg(unix)]
-fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
+fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
     // The lamp's own reach map, read before `arguments` is taken apart; read, it holds.
     let reach_map = reach_map_of(&arguments);
     let reach_refuse = reach_map.is_some();
@@ -1740,7 +1801,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             }
             notify.alive();
             true
-        })?
+        })
+        .map_err(at("unplug"))?
     };
     let simulated = pai_body::claims::simulated_port(arguments.unit_id.as_str(), &arguments.device);
     // A scene's clock is the virtual lamp's alone (pai-sim's unit on a PTY, in a
@@ -1764,12 +1826,13 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         arguments.device,
         arguments.unit_id,
         arguments.lock_directory,
-    )?;
+    )
+    .map_err(at("inspection_config"))?;
     // A socket file left by an earlier run is not a listener: replace it.
     match std::fs::remove_file(&arguments.mood_socket) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error.into()),
+        Err(error) => return Err(at("mood_socket")(error)),
     }
     // Who may ask is the kernel's word, not the payload's (`senders`): the
     // socket passes each sender's credentials from before it is bound.
@@ -1787,8 +1850,9 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     } else {
         None
     };
-    let moods = pai_ipc::caller::bind_passing_credentials(&arguments.mood_socket)?;
-    moods.set_nonblocking(true)?;
+    let moods = pai_ipc::caller::bind_passing_credentials(&arguments.mood_socket)
+        .map_err(at("mood_socket"))?;
+    moods.set_nonblocking(true).map_err(at("mood_socket"))?;
     let moods = intake::Door::judging(
         moods,
         pai_ipc::actions_done::Reporter::from_environment(pai_msgs::ActionServer::BodyMood),
@@ -1836,7 +1900,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             let mut door = LeaseDoor::bind(
                 path,
                 Box::new(move |caller| holder_may(caller, lampos, extra)),
-            )?;
+            )
+            .map_err(at("lease_socket"))?;
             door.picture = arguments
                 .gaze
                 .as_ref()
@@ -1909,7 +1974,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         );
     }
     let test_held = std::cell::Cell::new(false);
-    let signal = StopSignal::new()?;
+    let signal = StopSignal::new().map_err(at("stop_signal"))?;
     let mut cancelled = false;
     // A gesture asked for on the same socket, and at what priority, until
     // the body takes it; and who asked for the last one, for the journal.
@@ -2249,7 +2314,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         servo_acceleration: arguments
             .servo_acceleration
             .unwrap_or(folded.servo_acceleration),
-    })?;
+    })
+    .map_err(at("limits"))?;
     // The head's tilt, for a lamp that has stood up.
     let limits = Limits {
         reach_map,
@@ -2752,12 +2818,12 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             match std::fs::remove_file(&choice.socket) {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(error) => return Err(error.into()),
+                Err(error) => return Err(at("gaze_socket")(error)),
             }
-            let sights = UnixDatagram::bind(&choice.socket)?;
-            sights.set_nonblocking(true)?;
+            let sights = UnixDatagram::bind(&choice.socket).map_err(at("gaze_socket"))?;
+            sights.set_nonblocking(true).map_err(at("gaze_socket"))?;
             (
-                Some(pai_body::gaze::Looking::new(choice.turn, choice.reach)?),
+                Some(pai_body::gaze::Looking::new(choice.turn, choice.reach).map_err(at("gaze"))?),
                 Some(intake::Door::new(
                     sights,
                     pai_ipc::actions_done::Reporter::from_environment(
@@ -2813,7 +2879,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 standing.idling(choice.idle).seeded(seed)
             })
         })
-        .transpose()?;
+        .transpose()
+        .map_err(at("standing"))?;
     // What Expression asks of the head, if the unit says so. Looked at
     // each step and never waited for (docs/expression.md).
     let mut expression =
@@ -3199,18 +3266,59 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         }
     }
     let mut output = std::io::stdout().lock();
-    serde_json::to_writer(&mut output, &result)?;
-    writeln!(output)?;
-    output.flush()?;
-    signal.restore()?;
-    Ok(result.port.preparation_error.is_none()
-        && result.port.cleanup.errors.is_empty()
-        && result.body.is_some_and(|body| body.stop == Stop::Cancelled))
+    serde_json::to_writer(&mut output, &result).map_err(at("output"))?;
+    writeln!(output).map_err(at("output"))?;
+    output.flush().map_err(at("output"))?;
+    signal.restore().map_err(at("output"))?;
+    Ok(pai_body::stop_name::of_result(&result))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A step's error is said as it was, and keeps its step for the exit
+    /// status; an error of no step is `other`.
+    #[test]
+    fn a_steps_error_keeps_its_text_and_its_step() {
+        let here = line!() + 1;
+        let error = at("mood_socket")(std::io::Error::other("/run/x: address in use"));
+        assert_eq!(error.to_string(), "/run/x: address in use");
+        let failed = error.downcast_ref::<AtStep>().unwrap();
+        assert_eq!(failed.step, "mood_socket");
+        // The line that asked, here, not inside `at`.
+        assert_eq!(failed.at.file, "crates/body/src/bin/pai-body.rs");
+        assert_eq!(failed.at.line, here);
+        let plain: Box<dyn std::error::Error> = "no step".into();
+        assert!(plain.downcast_ref::<AtStep>().is_none());
+        for step in [
+            "unplug",
+            "inspection_config",
+            "mood_socket",
+            "lease_socket",
+            "stop_signal",
+            "limits",
+            "gaze_socket",
+            "gaze",
+            "standing",
+            "output",
+            "other",
+        ] {
+            assert!(pai_msgs::body_stop::kind(step).is_some(), "{step}");
+        }
+        // Each `at` in the run names a step of the list.
+        let source = include_str!("pai-body.rs");
+        let source = source.split("#[cfg(test)]\nmod tests").next().unwrap();
+        let named: Vec<&str> = source
+            .split("at(\"")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .collect();
+        assert!(named.len() >= 10, "{named:?}");
+        for step in named {
+            assert!(pai_msgs::body_stop::kind(step).is_some(), "{step}");
+        }
+    }
 
     /// The reviewer-lead's and Twelve's P1s on #8983, at the body's own wiring: on a product lamp with no map file
     /// (`reach_refuse` false): no own ranges, no wide reach, a sent move held to today's reach.

@@ -182,19 +182,32 @@ impl Turn {
         }
     }
 
-    /// What is speech of the open line's sound, `most` samples of it at most. A line that a noise began, or that stays open
+    /// What was spoken of the open line's sound, `most` samples of it at most: its speech, with what lies in between where nobody
+    /// paused. A soft syllable or a breath scores as no speech, and is the voice's as well: of somebody across a room more than half
+    /// of a line was cut out as such, and too little was left to know them by. A line that a noise began, or that stays open
     /// while somebody thinks, holds seconds in which nobody speaks: those are the room's, and of nobody's voice.
     pub fn spoken(&self, most: usize) -> Vec<i16> {
         let Some(open) = &self.open else {
             return Vec::new();
         };
-        let blocks = open.sound.chunks_exact(BLOCK).zip(&open.speaks);
-        let speech = blocks.filter_map(|(block, speaks)| speaks.then_some(block));
-        speech
-            .take(most.div_ceil(BLOCK))
-            .flatten()
-            .copied()
-            .collect()
+        let (mut spoken, mut between) = (Vec::new(), Vec::new());
+        for (block, speaks) in open.sound.chunks_exact(BLOCK).zip(&open.speaks) {
+            if spoken.len() >= most {
+                break;
+            }
+            between.extend_from_slice(block);
+            if *speaks {
+                let paused = between.len() > usize::from(ASKED_AT) * BLOCK;
+                if paused || spoken.is_empty() {
+                    between.clear();
+                    spoken.extend_from_slice(block);
+                } else {
+                    spoken.append(&mut between);
+                }
+            }
+        }
+        spoken.truncate(most.div_ceil(BLOCK).saturating_mul(BLOCK));
+        spoken
     }
 
     /// Whether anybody spoke in the open line before `at_us`.
@@ -202,6 +215,17 @@ impl Turn {
         self.open.as_ref().is_some_and(|open| {
             let before = (at_us.saturating_sub(open.from_us) / BLOCK_US) as usize;
             open.speaks.iter().take(before).any(|speaks| *speaks)
+        })
+    }
+
+    /// Whether anybody spoke in the open line between the two.
+    pub fn spoke_between(&self, from_us: u64, to_us: u64) -> bool {
+        self.open.as_ref().is_some_and(|open| {
+            let block = |at_us: u64| (at_us.saturating_sub(open.from_us) / BLOCK_US) as usize;
+            let to = block(to_us).min(open.speaks.len());
+            open.speaks[block(from_us).min(to)..to]
+                .iter()
+                .any(|speaks| *speaks)
         })
     }
 
@@ -594,6 +618,21 @@ mod tests {
         assert_eq!(heard.turn.spoken(usize::MAX).len(), 60 * BLOCK);
         assert_eq!(heard.turn.spoken(20 * BLOCK).len(), 20 * BLOCK);
         assert!(heard.turn.sound().len() > 360 * BLOCK);
+    }
+
+    /// Somebody across the room: of each syllable only the loud part scores as speech. What lies between is theirs, a pause isn't.
+    #[test]
+    fn what_lies_between_two_syllables_is_the_voices_too() {
+        let mut heard = Heard::new(None);
+        for _ in 0..4 {
+            heard.hears(6, 0.9);
+            heard.hears(19, 0.0);
+        }
+        assert_eq!(heard.turn.spoken(usize::MAX).len(), (3 * 25 + 6) * BLOCK);
+        heard.hears(1, 0.0);
+        heard.hears(6, 0.9);
+        assert_eq!(heard.turn.spoken(usize::MAX).len(), (3 * 25 + 12) * BLOCK);
+        assert_eq!(heard.turn.spoken(10 * BLOCK).len(), 10 * BLOCK);
     }
 
     /// Heard late, in the pause after it. With nobody before it or after it, there are no two lines.

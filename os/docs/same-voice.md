@@ -124,6 +124,26 @@ The price: 6 lines in 100 have too little speech and get no number any more, and
 second. Two people were taken for one in 3.1 pairs of 100. One earlier line is told anew in about ten. The spreads were taken from
 the voices that weren't in the talk; with the built-in ones, from all six, it is 0.2, 1.6 and 2.3%.
 
+**What lies between two syllables is the voice's, too** (28 December 2026). Speech was counted block by block, 10 ms each, and only
+those that score as speech were kept. Of somebody across a room the soft parts of each word don't, so more than half of a line was
+cut out and hardly any was long enough. Among people, on our lamp, 34 of 100 lines of 1.2 s and more had a number, and 6 of 100 of
+those under 2 s. Now what lies between two such blocks counts as spoken where nobody paused, by the ear's own measure of a pause
+(`turn.rs`, `Turn::spoken`).
+
+Counted with people for the first time: nine meetings of the AMI corpus (CC BY 4.0), four people each, by the microphone on their
+table, laid under the noise of a lamp's quiet room, through `pai-sound`'s own cleaning and the ear's own detector. "Louder": the people
+than the room. Of each line and the ten before it:
+
+| | A line has a number: before | now | 1.2 to 2 s: before | now | One person, one number: before | now | Two people under one: before | now |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 20 dB louder | 74% | **81%** | 20% | 43% | 89% | 87% | 0.2% | 0.2% |
+| 10 dB | 64% | **75%** | 16% | 37% | 73% | 77% | 0.2% | 0.1% |
+| 5 dB | 53% | **67%** | 9% | 34% | 59% | 55% | 0.2% | 0.7% |
+| as loud | 33% | **50%** | 6% | 26% | 32% | 26% | 6.2% | 3.3% |
+
+The last row is what our lamp showed among people. **Still open there:** a voice in noise isn't like itself, so one person has several
+numbers. More lines with a number also means more of those.
+
 **Whoever counts with this model in onnxruntime:** the model's file has `count_include_pad` at 1 in its 52 averages, and
 onnxruntime then divides an incomplete last piece of 100 frames by 100. A voice's print changes with the length of the sound that
 way (1.5 s and 1.8 s of one voice: 0.43 alike). tract, which the lamp uses, divides by what the piece holds (0.97). Set it to 0.

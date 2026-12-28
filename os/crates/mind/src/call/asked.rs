@@ -108,8 +108,21 @@ pub fn opening(text: &str) -> Opening {
     opening_at(text, false)
 }
 
+/// How `heard` opens, whose words are `words`. In a home with two languages the name can stand in the other reading alone: a
+/// reader told that it is Vietnamese never wrote "Lamp" (contract 0.540). It can as well be made of what the surer one read rightly,
+/// "Này Lâm" to somebody of that name, so there it is a name nearly written: a call with its sound, and without for the judge.
+pub(super) fn opening_of(words: &str, heard: &pai_msgs::HearingLine) -> Opening {
+    let own = opening_at(words, heard.words_before_name);
+    let other = heard.other_reading.as_ref();
+    let nearly = other.is_some_and(|other| opening(&other.words).nearly);
+    Opening {
+        nearly: own.nearly || nearly,
+        ..own
+    }
+}
+
 /// The reader may have timed words before the detector heard the name.
-pub(super) fn opening_at(text: &str, words_before_name: bool) -> Opening {
+fn opening_at(text: &str, words_before_name: bool) -> Opening {
     let words = plain(text);
     let mut words = words
         .iter()

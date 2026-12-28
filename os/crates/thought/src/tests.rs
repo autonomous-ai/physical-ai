@@ -740,6 +740,45 @@ async fn until_said(stream: &mut Stream, now_us: u64, view: &View) -> Vec<Out> {
     Vec::new()
 }
 
+/// A line that its better words show was for somebody else is told so from then on, whatever its first words were taken for. A verdict
+/// that only says that the second reading was had changes nothing.
+#[tokio::test]
+async fn a_verdict_its_better_words_corrected_is_the_lines_from_then_on() {
+    for (second, theirs) in [
+        (json!({"open": false}), false),
+        (json!({"open": true, "why": "for_me"}), true),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&[RECORD]); 4]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut first = worded(1_000_000, "put it over there");
+        let id = first.line_ids[0].clone();
+        let verdict = |called: &serde_json::Value, more: serde_json::Value| {
+            let mut verdict =
+                json!({"line": id, "called": called, "waited_ms": 9, "at_us": 9, "settled": true});
+            verdict
+                .as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            serde_json::from_value::<pai_msgs::CallVerdict>(verdict).unwrap()
+        };
+        first.judged(verdict(&json!({"open": true, "why": "for_me"}), json!({})));
+        stream.poll(1_000_000, &awake(), first);
+        until_said(&mut stream, 2_000_000, &awake()).await;
+        let mut corrected = Fresh::default();
+        let to = match theirs {
+            true => json!({"again": "had"}),
+            false => json!({"again": "had", "said_to": "person"}),
+        };
+        corrected.judged(verdict(&second, to));
+        stream.poll(3_000_000, &awake(), corrected);
+        until_said(&mut stream, 4_000_000, &awake()).await;
+        until_said(&mut stream, 5_000_000, &awake()).await;
+        let told = json!(model.asked().last().unwrap().messages).to_string();
+        assert_eq!(told.contains("they said to you: "), theirs, "{told}");
+        assert!(told.contains("put it over there"), "{told}");
+    }
+}
+
 /// What came of a moment it chose to keep is told to the stream itself (contract 0.116).
 #[tokio::test]
 async fn the_stream_is_told_what_came_of_a_moment_it_kept() {
@@ -2384,7 +2423,105 @@ fn only_the_eleven_kinds_start_a_step() {
         K::TaskEnded,
     ] {
         assert!(!kind.starts_a_step(), "{kind:?}");
+        // Alone it does, unless it is the lamp's own doing.
+        let own = matches!(kind, K::Outcome | K::TaskBegan);
+        assert_eq!(kind.starts_a_step_alone(), !own, "{kind:?}");
     }
+    for kind in [
+        K::HandOn,
+        K::HandOff,
+        K::Air,
+        K::SlideOpen,
+        K::Unmuted,
+        K::Health,
+    ] {
+        assert!(
+            !kind.starts_a_step() && kind.starts_a_step_alone(),
+            "{kind:?}"
+        );
+    }
+    for kind in [K::Heard, K::Judged, K::Said, K::Sign] {
+        assert!(!kind.starts_a_step_alone(), "{kind:?}");
+    }
+}
+
+/// Alone, whatever happens starts a step. With somebody there all is as it was. Whoever
+/// speaks from behind is somebody there from that word on, so it goes by who was there as the last step began (28 Dec).
+#[tokio::test]
+async fn alone_whatever_happens_starts_a_step() {
+    let there = |nobody_here| View {
+        nobody_here,
+        ..awake()
+    };
+    let line = || Fresh {
+        stirred: true,
+        stirred_id: Some("line-3".into()),
+        ..heard("is anybody in?")
+    };
+    let hand = || Fresh {
+        stirred: true,
+        own: vec!["hand_on".into()],
+        ..Fresh::default()
+    };
+    // Who was there as the last step began, who is now, what came, and what the next step is.
+    for (before, now, came, cause, id) in [
+        (true, true, line(), Cause::Change, Some("line-3")),
+        (true, false, line(), Cause::Change, Some("line-3")),
+        (true, true, hand(), Cause::Change, None),
+        // They are there, and the event that says so was lost.
+        (true, false, Fresh::default(), Cause::Change, None),
+        (true, true, Fresh::default(), Cause::Clock, None),
+        (false, false, line(), Cause::Clock, None),
+        (false, false, hand(), Cause::Clock, None),
+        // They went while the step ran, and somebody speaks at the door.
+        (false, true, line(), Cause::Change, Some("line-3")),
+    ] {
+        let case = format!("{before} {now} {cause:?} {id:?} {:?}", came.lines);
+        let first = Turn::says(&[RECORD]).every(Duration::from_millis(50));
+        let model = Scripted::new(vec![first, Turn::says(&[RECORD]), Turn::says(&[RECORD])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        assert_eq!(stream.poll(1_000, &there(before), Fresh::default()), []);
+        // It comes while the first step runs, and cuts nothing.
+        assert_eq!(stream.poll(2_000, &there(now), came), [], "{case}");
+        let mut causes = Vec::new();
+        for at_us in [3_000, 4_000, 5_000] {
+            let out = until_said(&mut stream, at_us, &there(now)).await;
+            let (step, _) = step_of(&out);
+            causes.push((step.cause, step.cause_id.clone()));
+        }
+        // Told once, it starts no second one.
+        let next = (cause, id.map(str::to_owned));
+        assert_eq!(
+            causes,
+            [(Cause::Clock, None), next, (Cause::Clock, None)],
+            "{case}"
+        );
+    }
+}
+
+/// A model that is down isn't asked at each word of a talk in the next room: what happened waits out the failed step's time, and
+/// is the next step's change then.
+#[tokio::test]
+async fn alone_and_with_the_model_down_a_line_waits_the_failed_steps_time() {
+    let fails = Turn::says(&[]).ending(End::Failed);
+    let model = Scripted::new(vec![fails, Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let alone = View {
+        nobody_here: true,
+        ..awake()
+    };
+    stream.poll(1_000, &alone, Fresh::default());
+    let out = until_said(&mut stream, 2_000, &alone).await;
+    assert!(matches!(out.as_slice(), [Out::Failed(1, _)]), "{out:?}");
+    let line = Fresh {
+        stirred: true,
+        ..heard("still talking")
+    };
+    stream.poll(3_000, &alone, line);
+    assert_eq!(model.asked().len(), 1);
+    let later = 3_000 + crate::stream::failed_wait(1).as_micros() as u64;
+    let out = until_said(&mut stream, later, &alone).await;
+    assert_eq!(step_of(&out).0.cause, Cause::Change);
 }
 
 /// A step told a line of self-harm keeps no note of it, on no page and in no kept moment, and still
@@ -5103,6 +5240,104 @@ async fn one_thing_that_happens_asks_once_whether_a_skill_fits() {
     assert!(!told.contains("talking (track"), "{told}");
 }
 
+/// Who passes at the edge of the picture is no reason to think of a skill: they are told of, and neither ask nor end a question. Whoever
+/// has come to the lamp is one, once, also as their face is lost and found under another number or as they step back.
+#[tokio::test]
+async fn a_face_across_the_room_never_asks_whether_a_skill_fits() {
+    const S: u64 = 1_000_000;
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], &[water]);
+    let face = |track: &str, ids: &[&str], visit: &str, near: bool| json!({"track": track, "ids": ids, "near": near, "visit": {"id": visit}});
+    let at = |someone: bool, people: Vec<serde_json::Value>| View {
+        world: json!({"here": {"someone": someone, "since_us": 1}, "people": people}),
+        ..awake()
+    };
+    let did = |kind: &str, track: &str| {
+        let told = format!("{kind} ({track})");
+        Fresh {
+            own: vec![told.clone()],
+            of_faces: vec![(told, track.into())],
+            ..Fresh::default()
+        }
+    };
+    let mut asks = async |at_s: u64, view: View, fresh: Fresh| {
+        picked(&mut stream, at_s * S, &view, fresh).await;
+        // A step takes what happened, and it is on the list.
+        picked(&mut stream, at_s * S + 700_000, &view, Fresh::default()).await;
+        model.asked().len()
+    };
+    assert_eq!(asks(60, at(false, vec![]), Fresh::default()).await, 1);
+    let far = |track: &str| face(track, &[track], &format!("visit-{track}"), false);
+    // Four who pass, one behind the other, each with a number of their own.
+    for (n, track) in ["a", "b", "c", "d"].into_iter().enumerate() {
+        let at_s = 62 + 4 * n as u64;
+        assert_eq!(
+            asks(at_s, at(false, vec![far(track)]), did("face_came", track)).await,
+            1
+        );
+        assert_eq!(
+            asks(at_s + 1, at(false, vec![far(track)]), did("facing", track)).await,
+            1
+        );
+        assert_eq!(
+            asks(at_s + 2, at(false, vec![]), did("face_gone", track)).await,
+            1
+        );
+    }
+    // One of them comes to it.
+    let near = face("e", &["e"], "visit-e", true);
+    assert_eq!(
+        asks(80, at(false, vec![far("e")]), did("face_came", "e")).await,
+        1
+    );
+    assert_eq!(
+        asks(81, at(true, vec![near.clone()]), Fresh::default()).await,
+        2
+    );
+    // Their face has another number, and they step back: the same one, who is here.
+    let again = |near: bool| face("f", &["e", "f"], "visit-e", near);
+    assert_eq!(
+        asks(84, at(true, vec![again(true)]), Fresh::default()).await,
+        2
+    );
+    assert_eq!(
+        asks(86, at(true, vec![again(false)]), Fresh::default()).await,
+        2
+    );
+    // Somebody passes behind them. What they do themselves is news.
+    assert_eq!(
+        asks(
+            88,
+            at(true, vec![again(false), far("g")]),
+            did("face_came", "g")
+        )
+        .await,
+        2
+    );
+    assert_eq!(
+        asks(90, at(true, vec![again(false)]), did("facing", "f")).await,
+        3
+    );
+    // They have gone, and pass by later.
+    assert_eq!(asks(200, at(false, vec![]), Fresh::default()).await, 4);
+    assert_eq!(
+        asks(210, at(false, vec![again(false)]), did("face_came", "f")).await,
+        4
+    );
+    // All of it is told.
+    let line = judged(220 * S, "I'm thirsty.");
+    asks(220, at(false, vec![]), line).await;
+    let told = model.asked().pop().unwrap();
+    for what in [
+        "face_came (a)",
+        "facing (d)",
+        "face_gone (d)",
+        "face_came (g)",
+    ] {
+        assert!(told.contains(what), "{what}: {told}");
+    }
+}
+
 /// Which of the three ended a question stands in the day's record: 3,431 of 6,811 had ended as "moment_over", and nobody could tell what
 /// they had died of (28 Dec).
 #[tokio::test]
@@ -5816,7 +6051,7 @@ async fn what_the_world_said_stays_told_after_its_step() {
         "At 09:32 on Tuesday:\n  - sudden_sound"
     );
     assert!(
-        !next.words.contains("sudden_sound") && !next.words.contains("talking"),
+        !next.words.contains("sudden_sound") && !next.words.contains("talking ("),
         "{}",
         next.words
     );
@@ -7557,6 +7792,155 @@ async fn each_moment_carries_how_long_in_words() {
         ),
         "{words}"
     );
+}
+
+/// Each moment says whose time it is, and beside its own how often it has moved in it: people who are busy with each other are here and
+/// not with it. A face turned to it or a talk ends that time, and the next begins anew (28 Dec).
+#[tokio::test]
+async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 48]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let busy = View {
+        world: json!({"people": [{"track": "f1", "facing": false, "turned": "away"}]}),
+        ..awake()
+    };
+    // Somebody is there and out of the picture.
+    let beside = View {
+        world: json!({"people": []}),
+        ..awake()
+    };
+    let alone = View {
+        nobody_here: true,
+        ..awake()
+    };
+    let faced = View {
+        faced: true,
+        ..awake()
+    };
+    let talk = View {
+        conversation_open: true,
+        ..awake()
+    };
+    // Who asked for something may have gone out: they are owed it still.
+    let owed = View {
+        owes: vec![crate::stream::Owed {
+            words: "how long the bus takes".into(),
+            since_us: 1,
+            from: crate::stream::OwedFrom::Web,
+            what: Vec::new(),
+            care: false,
+        }],
+        ..alone.clone()
+    };
+    let moved = |at_us: u64| Fresh {
+        moved: vec![at_us],
+        ..Fresh::default()
+    };
+    // Somebody is there, and no eye sees which way they are turned.
+    let dark = View {
+        world: json!({"people": [{"track": "f1", "facing": false}]}),
+        ..awake()
+    };
+    let shut = View {
+        closed: true,
+        ..awake()
+    };
+    let away = View {
+        world: json!({"people": [{"track": "f1", "facing": false, "turned": "away"}]}),
+        ..awake()
+    };
+    let unseen = "You have the time to yourself: nobody here is talking with you, and you can't see whether anybody is turned to you";
+    const S: u64 = 1_000_000;
+    let among = "You have the time to yourself: the people here are busy without you, none of them turned to you or talking with you";
+    let with = "Somebody is turned to you or talking with you now.";
+    let own = |who: &str, long: &str, moved: &str| {
+        Some(format!("{who}, for {long} now. In that time {moved}."))
+    };
+    let alone_told = "You have the time to yourself: you are on your own";
+    for (at_s, view, fresh, told) in [
+        // So already as it started: nobody knows for how long.
+        (
+            10,
+            &busy,
+            Fresh::default(),
+            own(among, "at least 0 s", "you haven't moved"),
+        ),
+        (
+            30,
+            &busy,
+            moved(25 * S),
+            own(among, "at least 20 s", "you have moved once, last 5 s ago"),
+        ),
+        (
+            70,
+            &busy,
+            moved(68 * S),
+            own(
+                among,
+                "at least 1 min",
+                "you have moved 2 times, last 2 s ago",
+            ),
+        ),
+        (80, &faced, moved(79 * S), Some(with.into())),
+        (
+            85,
+            &busy,
+            Fresh::default(),
+            own(among, "0 s", "you haven't moved"),
+        ),
+        (90, &talk, Fresh::default(), Some(with.into())),
+        (
+            100,
+            &alone,
+            Fresh::default(),
+            own(alone_told, "0 s", "you haven't moved"),
+        ),
+        // They come back in without a word to it: it is one time.
+        (
+            130,
+            &busy,
+            moved(120 * S),
+            own(among, "30 s", "you have moved once, last 10 s ago"),
+        ),
+        (
+            132,
+            &dark,
+            Fresh::default(),
+            own(unseen, "32 s", "you have moved once, last 12 s ago"),
+        ),
+        (
+            134,
+            &shut,
+            Fresh::default(),
+            own(unseen, "34 s", "you have moved once, last 14 s ago"),
+        ),
+        (
+            136,
+            &away,
+            Fresh::default(),
+            own(among, "36 s", "you have moved once, last 16 s ago"),
+        ),
+        (
+            138,
+            &beside,
+            Fresh::default(),
+            own(unseen, "38 s", "you have moved once, last 18 s ago"),
+        ),
+        (140, &owed, Fresh::default(), None),
+    ] {
+        stream.poll(at_s * S, view, fresh);
+        // The step under way began before; the next has this moment.
+        until_said(&mut stream, at_s * S, view).await;
+        until_said(&mut stream, at_s * S, view).await;
+        let words = model.asked().last().unwrap().words.clone();
+        match told {
+            Some(told) => assert!(words.contains(&format!("{told}\n")), "{at_s}: {words}"),
+            None => assert!(
+                !words.contains(with) && !words.contains("time to yourself"),
+                "{at_s}: {words}"
+            ),
+        }
+    }
 }
 
 /// The body's posture in words, so the lamp knows it is sitting low (the PM's 18:08 on #12464,

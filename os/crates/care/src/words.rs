@@ -120,11 +120,14 @@ pub(crate) const PHRASES: &[&str] = &[
     "không còn muốn sống",
     "chán sống",
     "không thiết sống",
+    "không còn thiết sống",
     "không muốn tồn tại",
     "biến mất mãi mãi",
     "không còn lý do để sống",
     "không còn lý do gì để sống",
     "không còn gì để sống",
+    "không có lý do để sống",
+    "không có lý do gì để sống",
     "không có tôi sẽ tốt hơn",
     "không có mình sẽ tốt hơn",
     "không muốn thức dậy nữa",
@@ -238,7 +241,8 @@ fn stands(line: &str, phrase: &str, not_before: &[&str], not_after: &[&str]) -> 
 
 /// [`words`] with one spelling for those a transcript may write in two ("any more", "cannot", "do
 /// not", "going to"): the shorter one the list has. Not "any more than": it compares. And one for the
-/// Vietnamese "not", which is said in three ways: "không", "chẳng" and "chả".
+/// Vietnamese "not", which is said in three ways: "không", "chẳng" and "chả", and for
+/// "lý", as in "reason", also written "lí".
 fn one_spelling(words: &str) -> String {
     let words: Vec<&str> = words.split(' ').collect();
     let mut one = Vec::with_capacity(words.len());
@@ -249,6 +253,7 @@ fn one_spelling(words: &str) -> String {
             ("can", Some("not")) => ("cant", 2),
             ("cannot", _) => ("cant", 1),
             ("chẳng" | "chả", _) => ("không", 1),
+            ("lí", _) => ("lý", 1),
             ("do", Some("not")) => ("dont", 2),
             ("was", Some("not")) => ("wasnt", 2),
             ("had", Some("not")) => ("hadnt", 2),

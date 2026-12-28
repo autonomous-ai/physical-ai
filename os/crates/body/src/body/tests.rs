@@ -1190,6 +1190,35 @@ fn only_a_read_nothing_answered_is_a_reason_to_read_again() {
     }
 }
 
+/// A servo that does not answer at start: its refusal names the line that
+/// refused, the first read's own, for the stop note, and its fixed name is
+/// `first_read_timeout`, apart from the port's steps and other refusals.
+#[test]
+fn a_first_read_that_times_out_says_its_line() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(60));
+    lamp.servos[1].answers = false;
+    let news = script(&clock.time);
+    let report = run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {});
+    assert_eq!(
+        crate::stop_name::of_stop(&report.stop),
+        Some("first_read_timeout"),
+        "{:?}",
+        report.stop
+    );
+    let at = report.stop_at.expect("the refusing line");
+    assert_eq!(at.file, "crates/body/src/body.rs");
+    let line = include_str!("../body.rs")
+        .lines()
+        .nth(at.line as usize - 1)
+        .unwrap();
+    assert!(
+        line.contains("refuse!(report, format!(\"first read: "),
+        "{line}"
+    );
+    // Never in the printed report.
+    assert!(!serde_json::to_string(&report).unwrap().contains("stop_at"));
+}
+
 #[test]
 fn a_load_that_rises_stops_it_where_it_is_and_lets_the_whole_lamp_go() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(8));

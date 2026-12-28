@@ -20,7 +20,8 @@
 //! (`world/events`, the kinds that [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives,
 //! leaves or looks, a face comes into view, a touch, its name, a laugh, a hand raised to it, a
 //! line said by someone turned to the lamp), else the clock's. Any other line heard is part of the moment, like a
-//! frame, and never starts a step. None begins while offline or with no world ([`awake`]), and nothing
+//! frame, and never starts a step. **Alone, everything that happens starts one,** and so does any line with words, whoever it is
+//! for ([`Stream::alone`]). None begins while offline or with no world ([`awake`]), and nothing
 //! is forgotten by that: the first one after is told for how long it was so. A step
 //! in flight is
 //! never cut by a new moment: what comes meanwhile waits for the next step, which carries all of
@@ -176,6 +177,49 @@ impl Talk {
         }
         text.push('\n');
         text
+    }
+}
+
+/// A time in which nobody is with the lamp ([`View::with_it`]): since when, how often its body has moved in it, by whoever's wish,
+/// and when last. Told, or it doesn't know how restless it has been: on 28 December it moved some 1,900 times among people who were
+/// busy with each other. A glance ends that time, and the count with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct OwnTime {
+    since_us: u64,
+    /// It was so already as the program started: nobody knows for how long.
+    from_start: bool,
+    moved: u32,
+    last_us: Option<u64>,
+}
+
+impl OwnTime {
+    fn told(&self, somebody_here: bool, turn_seen: bool, now_us: u64) -> String {
+        let who = match (somebody_here, turn_seen) {
+            (true, true) => {
+                "the people here are busy without you, none of them turned to you or talking with you"
+            }
+            // No direction that no eye saw (contract 0.486).
+            (true, false) => {
+                "nobody here is talking with you, and you can't see whether anybody is turned to you"
+            }
+            (false, _) => "you are on your own",
+        };
+        let least = if self.from_start { "at least " } else { "" };
+        let long = for_how_long(now_us.saturating_sub(self.since_us));
+        let moved = match self.last_us {
+            Some(last) => {
+                let times = match self.moved {
+                    1 => "once".to_owned(),
+                    n => format!("{n} times"),
+                };
+                let ago = ago(now_us.saturating_sub(last));
+                format!("you have moved {times}, last {ago}")
+            }
+            None => "you haven't moved".to_owned(),
+        };
+        format!(
+            "You have the time to yourself: {who}, for {least}{long} now. In that time {moved}.\n"
+        )
     }
 }
 
@@ -481,6 +525,30 @@ pub struct View {
 }
 
 impl View {
+    /// Whether the eyes can tell of everybody here which way they are turned: not with the slide shut, nor of a face they can't read,
+    /// nor of somebody who is out of the picture.
+    fn turn_seen(&self) -> bool {
+        let people = self.world["people"].as_array();
+        !self.closed
+            && people.is_some_and(|people| {
+                !people.is_empty()
+                    && !(people.iter()).any(|one| one["facing"] == false && one["turned"].is_null())
+            })
+    }
+
+    /// Whether anybody is with the lamp, and not only in the room: turned to it, in a talk with it (its name just said is one), waiting
+    /// for what its voice owes them, with a hand on it, or in need. People who are busy with each other or with their work are here and
+    /// not with it (the PM for the product owner, 28 Dec).
+    pub fn with_it(&self) -> bool {
+        self.faced
+            || self.conversation_open
+            || self.talk.is_some()
+            || !self.owes.is_empty()
+            || self.now.hand.is_some()
+            || self.world["signals"]["head"]["hand"] == true
+            || self.in_need_us.is_some()
+    }
+
     /// A time of day, never a person's reminder text. The words actually said are
     /// already in the conversation, even after the schedule has dropped the item.
     pub fn scheduled_call(&mut self, zone: &pai_local_time::LocalTime) {
@@ -606,10 +674,18 @@ pub struct Fresh {
     /// The world's changes: each starts a step at once, or the next one as soon as the running
     /// one ends.
     pub events: Vec<String>,
+    /// When each move of its body's ended, whoever had asked for it.
+    pub moved: Vec<u64>,
     /// Events told in the next moment that are never a change (all but the eleven kinds that
     /// [`pai_msgs::WorldEventKind::starts_a_step`]): the lamp's own (how its act went), so a
     /// step's own nod doesn't start the next step, and the many a busy room's talk brings.
     pub own: Vec<String>,
+    /// Something happened, or somebody said something, that starts no step while somebody is with it, and does while it is
+    /// alone ([`pai_msgs::WorldEventKind::starts_a_step_alone`]); and the event's ref, or the line's id.
+    pub stirred: bool,
+    pub stirred_id: Option<String>,
+    /// Those of `events` and `own` that are of a face alone, that it came, went or turned: as told, and the face's track.
+    pub of_faces: Vec<(String, String)>,
     /// Those of `events` and `own` that a line heard says itself (`WorldEventKind::is_of_a_line`):
     /// told as new, and not again among what has happened.
     pub once: Vec<String>,
@@ -680,7 +756,8 @@ pub struct Fresh {
 impl Fresh {
     /// Takes `pai-call`'s word on a line: a call at once, a "not called" only once it is settled.
     /// An early one is no no: the stream itself may still take that line as for the lamp. That a line's second
-    /// reading was had (contract 0.265) is nothing new about it.
+    /// reading was had (contract 0.265) is nothing new about it, unless the better words say that it was for somebody else after all:
+    /// then that is so from now on. Seven of a day's 74 lines for the lamp were none, and it was told of each "said to you" (28 Dec).
     pub fn judged(&mut self, verdict: pai_msgs::CallVerdict) {
         // A stop or a "wait" is said to the lamp and opens nothing: there is nothing to say to it.
         if verdict.to_the_lamp() == Some(true) && !verdict.called.open && !verdict.line.is_empty() {
@@ -695,7 +772,8 @@ impl Fresh {
         } else if verdict.called.open || verdict.kind == Some(pai_msgs::CallKind::Pause) {
             self.is_over(verdict.at_us, "they spoke to you");
         }
-        if verdict.again.is_none()
+        let corrected = verdict.again.is_some() && verdict.to_the_lamp() == Some(false);
+        if (verdict.again.is_none() || corrected)
             && !verdict.line.is_empty()
             && (verdict.settled || verdict.called.open)
         {
@@ -1049,6 +1127,12 @@ fn how_the_air_is(air: &pai_msgs::WorldAir, now_us: u64) -> String {
         None => {}
     }
     text
+}
+
+/// The name of the visit of `one` of `world/state`'s people: their track from an older `pai-world`, which names none.
+fn visit_of(one: &Value) -> &str {
+    let visit = one["visit"]["id"].as_str();
+    visit.or(one["track"].as_str()).unwrap_or_default()
 }
 
 /// Whether anybody speaks just now, somebody in the room or the lamp itself. Somebody who has paused in the middle of a line isn't through.
@@ -1798,6 +1882,16 @@ pub struct Stream {
     model_answered_us: Option<u64>,
     /// An event came while a step ran: the next step starts as soon as it ends.
     pending: bool,
+    /// While nobody is with it.
+    own_time: Option<OwnTime>,
+    /// It has looked at the world once.
+    looked: bool,
+    /// Nobody was with it as its last step began. Whoever speaks from behind is somebody there from their first word on, so
+    /// now is too late to ask whether it was alone.
+    alone: bool,
+    /// Alone, something happened that no step has told yet: the next one is that change's, and waits for no start of a
+    /// skill's and no rest. After a failed step it waits its time, as a room's talk would ask a model that is down at each word.
+    stirred: bool,
     /// Failed steps in a row, for [`failed_wait`].
     failures: u32,
     /// Steps that ended in rest (no action) since the last kept exchange: counted, not kept.
@@ -1878,6 +1972,10 @@ pub struct Stream {
     /// Whether one of them fits, being asked ([`Self::fits`]), with what it was told that the day's
     /// record may not have, the newest forget it knows of, and its rows there.
     fitting: Option<Asking>,
+    /// Who of those in view has come to the lamp ([`Self::sees_who_came`]): the name of their visit, and each id their face has had.
+    came: Vec<String>,
+    /// What a face did that hasn't, when it came in and as it was told: it is told, and is no news to the skill question.
+    across: Vec<(u64, String)>,
     /// The facts it was last asked with, and how many times it was asked.
     fitted: (Asked, u64),
     /// Those facts, and the skills picked while nothing else was so: each has one turn in a moment.
@@ -2092,6 +2190,10 @@ impl Stream {
             due_us: None,
             model_answered_us: None,
             pending: false,
+            own_time: None,
+            looked: false,
+            alone: false,
+            stirred: false,
             failures: 0,
             past: std::collections::VecDeque::new(),
             cut: std::collections::VecDeque::new(),
@@ -2112,6 +2214,8 @@ impl Stream {
             skills_run: String::new(),
             asked_skill: std::collections::HashMap::new(),
             fitting: None,
+            came: Vec::new(),
+            across: Vec::new(),
             fitted: (None, 0),
             had: (None, Vec::new()),
             fits_asked_us: None,
@@ -2452,6 +2556,7 @@ impl Stream {
         self.ready = None;
         self.summary_failed_at = None;
         self.pending = false;
+        self.stirred = false;
         self.events.clear();
         // What its steps wrote goes with them; that an act was done is still told.
         // One left out has no name but those words, so it goes too (Reviewer 1).
@@ -3421,6 +3526,7 @@ impl Stream {
         }
         let now = view.now.clone().without_the_touch(&view.world);
         text.push_str(&now.words_with_gate(now_us, !view.closed));
+        text.push_str(&self.whose_time(view, now_us));
         text.push_str(&pai_mind::now::hand_told(&view.world, now_us));
         text.push_str(&self.under_way(view, now_us));
         text.push_str(&in_need(view, now_us));
@@ -3819,10 +3925,12 @@ impl Stream {
             .is_some_and(|light| light.light.on && light.whose != pai_msgs::LightOwner::Skill);
         let nobody = view.now.unseen.is_some();
         let now_us = if nobody && !burns { 0 } else { minute };
-        let people = view.world["people"].as_array().into_iter().flatten();
-        let people: Vec<_> = people
-            .map(|one| (one["track"].as_str(), one["person"].as_str()))
+        // By their visit, which stays the same as a face is lost and found under another number.
+        let mut people: Vec<_> = (view.world["people"].as_array().into_iter().flatten())
+            .filter(|one| self.has_come(visit_of(one)))
+            .map(|one| (visit_of(one), one["person"].as_str()))
             .collect();
+        people.sort_unstable();
         let desk = view.now.desk.map(|mut desk| {
             desk.posture = None;
             if let Some(work) = desk.seen_more.as_mut().and_then(|more| more.work.as_mut()) {
@@ -3956,7 +4064,10 @@ impl Stream {
         // An act is the lamp's own, whichever part asked for it: a skill's light, a glow while it is spoken to. So is
         // a line, whoever gave it the words.
         let own = |past: &Happening| matches!(past.what, What::Act(_) | What::Said(_));
-        let news = |past: &&Happening| past.is_news() && !own(past) && !self.not_judged_yet(past);
+        let across = |past: &Happening| matches!(&past.what, What::World(what) if self.is_across(past.at_us, what));
+        let news = |past: &&Happening| {
+            past.is_news() && !own(past) && !self.not_judged_yet(past) && !across(past)
+        };
         let each = self.past.iter().filter(news).map(|past| {
             // `pai-call`'s word on a line is news too.
             let (to_lamp, who) = match &past.what {
@@ -3978,7 +4089,40 @@ impl Stream {
     fn waiting_news(&self) -> impl Iterator<Item = &(u64, String)> {
         self.events
             .iter()
-            .filter(|(_, what)| !self.once.contains(what))
+            .filter(|(at_us, what)| !self.once.contains(what) && !self.is_across(*at_us, what))
+    }
+
+    /// Notes who of those in view has come to the lamp: whoever has been near it, or whose face it knows. They have for as long as
+    /// their visit lasts, also from across the room, as `pai-world` has it of somebody who is here (contract 0.539). Whoever only
+    /// passes at the edge of the picture hasn't, and is no reason to think of a skill: a face came or went behind nine in ten of its questions
+    /// in an afternoon in an office, and alone behind four (Echo on #13038, 28 Dec).
+    fn sees_who_came(&mut self, view: &View) {
+        // The stay is over: whoever comes now has to come anew.
+        if view.world["here"]["someone"] == false {
+            self.came.clear();
+        }
+        for one in view.world["people"].as_array().into_iter().flatten() {
+            let visit = visit_of(one);
+            if one["near"] == false && !one["person"].is_string() && !self.has_come(visit) {
+                continue;
+            }
+            let ids = one["ids"].as_array().into_iter().flatten();
+            let names = [visit, one["track"].as_str().unwrap_or_default()];
+            for name in ids.filter_map(Value::as_str).chain(names) {
+                if !name.is_empty() && !self.has_come(name) {
+                    self.came.push(name.to_owned());
+                }
+            }
+        }
+    }
+
+    fn has_come(&self, name: &str) -> bool {
+        self.came.iter().any(|came| came == name)
+    }
+
+    /// Whether what happened at `at_us`, told as `what`, is of a face alone that hasn't come to the lamp.
+    fn is_across(&self, at_us: u64, what: &str) -> bool {
+        (self.across.iter()).any(|(at, told)| *at == at_us && told == what)
     }
 
     /// Whether it is a line of which nobody has said yet whom it was for. The skill question is asked of it once that is
@@ -4366,7 +4510,11 @@ impl Stream {
                 Some("over_somebody_spoke")
             }
             // Told while it waited for a step, it is on the list with the same time.
-            What::World(_) if !asking.events.contains(&past.at_us) => Some("over_it_happened"),
+            What::World(ref what)
+                if !asking.events.contains(&past.at_us) && !self.is_across(past.at_us, what) =>
+            {
+                Some("over_it_happened")
+            }
             _ => None,
         });
         let waits = |(at_us, _): &(u64, String)| !asking.events.contains(at_us);
@@ -4637,6 +4785,8 @@ impl Stream {
             about
         });
         self.pending = false;
+        self.stirred = false;
+        self.alone = view.nobody_here;
         self.running = Some(Running {
             seen,
             rang_us,
@@ -4685,6 +4835,7 @@ impl Stream {
         let starts = self.skills.0.iter().flat_map(|skill| &skill.starts);
         self.air_over.seen(starts, &view.world, now_us);
         self.numbers_met(view, now_us);
+        self.sees_who_came(view);
         let mut out = self.step(now_us, view, fresh);
         if view.awake {
             self.fit_passed(view);
@@ -4740,6 +4891,20 @@ impl Stream {
             // Whatever wait a failed step left is over.
             self.due_us = None;
         }
+        let from_start = !std::mem::replace(&mut self.looked, true);
+        self.own_time = (!view.with_it()).then(|| {
+            let mut own = self.own_time.unwrap_or(OwnTime {
+                since_us: now_us,
+                from_start,
+                moved: 0,
+                last_us: None,
+            });
+            for at_us in &fresh.moved {
+                own.moved += 1;
+                own.last_us = own.last_us.max(Some(*at_us));
+            }
+            own
+        });
         let turned = fresh.turned;
         self.over = self.over.max(fresh.over);
         let kept_before = self.to_say.is_some();
@@ -4910,6 +5075,30 @@ impl Stream {
         if changed && fresh.cause_id.is_some() {
             self.cause_id = fresh.cause_id;
         }
+        let was_alone = self.alone || view.nobody_here;
+        let somebody_now = view.awake && !view.nobody_here;
+        if was_alone && (fresh.stirred || somebody_now) {
+            self.stirred = true;
+            if !changed && !self.pending && fresh.stirred_id.is_some() {
+                self.cause_id = fresh.stirred_id;
+            }
+        }
+        // Kept for as long as it is told of.
+        let told = |(at_us, told): &(u64, String)| {
+            let waits = self
+                .events
+                .iter()
+                .any(|(at, what)| at == at_us && what == told);
+            let listed = |past: &Happening| {
+                past.at_us == *at_us && matches!(&past.what, What::World(what) if what == told)
+            };
+            waits || self.past.iter().any(listed)
+        };
+        let mut across = std::mem::take(&mut self.across);
+        across.retain(told);
+        let far = (fresh.of_faces.into_iter()).filter(|(_, track)| !self.has_come(track));
+        across.extend(far.map(|(told, _)| (now_us, told)));
+        self.across = across;
         self.events
             .extend(fresh.events.into_iter().map(|event| (now_us, event)));
         self.events
@@ -5396,7 +5585,7 @@ impl Stream {
         self.summarise(changed, &mut out);
         if self.running.is_none() {
             let due = self.due_us.is_none_or(|due| now_us >= due);
-            let cause = if changed || self.pending {
+            let cause = if changed || self.pending || self.stirred && due {
                 Some(Cause::Change)
             } else {
                 (due && !self.awaits_a_start(view) && !self.rests(view, now_us))
@@ -5412,6 +5601,17 @@ impl Stream {
             }
         }
         out
+    }
+
+    /// Whose time it is. Nothing where somebody is with it who is neither turned to it nor talks: what its voice owes them, their
+    /// hand and their need each have a line of their own, and whoever is owed something may have gone out.
+    fn whose_time(&self, view: &View, now_us: u64) -> String {
+        if view.faced || view.conversation_open || view.talk.is_some() {
+            return "Somebody is turned to you or talking with you now.\n".to_owned();
+        }
+        self.own_time.map_or_else(String::new, |own| {
+            own.told(!view.nobody_here, view.turn_seen(), now_us)
+        })
     }
 
     /// Whether no step begins by the clock alone: somebody sent the lamp to sleep, and nothing in the room is
@@ -5440,7 +5640,7 @@ impl Stream {
         self.lines.drain(..lines.min(self.lines.len()));
         self.line_ids.drain(..lines.min(self.line_ids.len()));
         self.let_go = 0;
-        if !self.pending {
+        if !self.pending && !self.stirred {
             self.cause_id = None;
         }
     }

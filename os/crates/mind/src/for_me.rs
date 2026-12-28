@@ -150,6 +150,8 @@ pub struct Heard {
     /// for the question whether they have finished: a short word said into its answer looked like half a sentence there,
     /// behind a request made long before (28 Dec, #13038: 7 of 8, and at rest 1 of 9).
     pub went_still: bool,
+    /// In which language `words` were read, and what the reader told another language had of the same sound (contract 0.540).
+    pub other_reading: Option<(String, pai_msgs::OtherReading)>,
 }
 
 /// Room evidence for a provisional verdict. Keep neither the words of earlier
@@ -162,6 +164,7 @@ pub(crate) struct Room {
     sounds: Sounds,
     before: Vec<(u64, Who)>,
     words: String,
+    other_words: Option<String>,
     saying: Option<String>,
     waits: bool,
     overlap: Option<String>,
@@ -190,6 +193,10 @@ impl Room {
             .partition_point(|(event, _)| now.oldest.is_some_and(|oldest| *event < oldest));
         self.forgot_us == now.forgot_us
             && self.asked_with(&now.words)
+            && match (&self.other_words, &now.other_words) {
+                (Some(then), Some(now)) => crate::aloud::same_words(then, now),
+                (then, now) => then == now,
+            }
             && self.noise == now.noise
             && self.overlap == now.overlap
             && self.saying == now.saying
@@ -257,6 +264,7 @@ impl Heard {
             forgot_us: list.and_then(|list| list.forgot_us),
             who: self.who.clone(),
             words: self.words.clone(),
+            other_words: (self.other_reading.as_ref()).map(|(_, other)| other.words.clone()),
             saying: self.saying.clone(),
             waits: self.waits.is_some(),
             overlap: self.overlap(),
@@ -362,6 +370,7 @@ impl Heard {
             so_far: None,
             waits: None,
             went_still: false,
+            other_reading: line.language.clone().zip(line.other_reading.clone()),
         })
     }
 }
@@ -642,6 +651,20 @@ pub fn told(heard: &Heard) -> String {
             quoted(own)
         ),
     };
+    if let Some((language, other)) = &heard.other_reading {
+        let name = |code: &str| {
+            let known = pai_msgs::LANGUAGES.iter().find(|(known, _)| *known == code);
+            known.map_or("another language", |(_, name)| name)
+        };
+        let _ = write!(
+            text,
+            "\nPeople here speak two languages, and you heard that as each of them. That is it as {}, of which you are surer. As {} \
+             the same sound was: {}",
+            name(language),
+            name(&other.language),
+            quoted(&other.words)
+        );
+    }
     text
 }
 
@@ -917,7 +940,8 @@ pub async fn finished(
 }
 
 /// The caller's words in the exact reading hearing kept to cut. None while
-/// the caller may still be speaking or no other words follow.
+/// the caller may still be speaking. With no other words behind them they are theirs up to the last: hearing knows whether
+/// somebody goes on whom it can't make out.
 pub async fn caller_words(
     model: &dyn Model,
     words: &[&str],
@@ -977,7 +1001,7 @@ pub async fn caller_words(
         return Ok(None);
     }
     let (from, to) = where_they_stand(&answer.theirs, words, at)?;
-    if to == words.len() || !answer.finished {
+    if !answer.finished {
         return Ok(None);
     }
     Ok(u16::try_from(from).ok().zip(u16::try_from(to).ok()))
@@ -1067,6 +1091,39 @@ mod tests {
         }
     }
 
+    /// In a home with two languages the judge sees what each reader had: the lamp's name can stand in the other one alone. An answer
+    /// given on one other reading isn't kept for another.
+    #[test]
+    fn the_judge_is_told_the_line_in_both_languages() {
+        let with = |other: &str| Heard {
+            words: "Mấy giờ rồi?".into(),
+            other_reading: Some((
+                "vi".into(),
+                pai_msgs::OtherReading {
+                    language: "en".into(),
+                    words: other.into(),
+                },
+            )),
+            ..logo()
+        };
+        let text = told(&with("Hey Lamp, may you roy"));
+        assert!(text.contains("That is it as Vietnamese"), "{text}");
+        assert!(
+            text.ends_with("As English the same sound was: \"Hey Lamp, may you roy\""),
+            "{text}"
+        );
+        assert!(!told(&logo()).contains("two languages"));
+        let world = world(look(1), serde_json::json!([]));
+        let room = |other: &str| with(other).room(&world);
+        assert!(room("Hey Lamp, may you roy").still_applies(&room("hey lamp may you roy."), true));
+        assert!(!room("May you roy").still_applies(&room("Hey Lamp, may you roy"), true));
+        assert!(
+            !logo()
+                .room(&world)
+                .still_applies(&room("May you roy"), true)
+        );
+    }
+
     fn logo() -> Heard {
         Heard {
             words: "The one on the box.".into(),
@@ -1085,6 +1142,7 @@ mod tests {
             so_far: None,
             waits: None,
             went_still: false,
+            other_reading: None,
         }
     }
 
@@ -1116,10 +1174,10 @@ mod tests {
             ("Hey Lamp, who wrote Hamlet?", Ok(Some((1, 7)))),
             ("hey lamp who wrote hamlet", Ok(Some((1, 7)))),
             ("line. Hey Lamp, who wrote Hamlet?", Ok(Some((0, 7)))),
-            (heard, Ok(None)),
+            (heard, Ok(Some((0, 14)))),
             (
                 "Hey Lamp, who wrote Hamlet? For a third day in a row.",
-                Ok(None),
+                Ok(Some((1, 14))),
             ),
             ("Hey Lamp, who wrote Macbeth?", Err("other words")),
             ("", Err("other words")),
@@ -1233,7 +1291,8 @@ mod tests {
                 "News Hey Lamp when is rain",
                 "Hey Lamp when is rain",
                 true,
-                Ok(None),
+                // Up to the last word: hearing cuts them out only once somebody else goes on.
+                Ok(Some((1, 6))),
             ),
             (
                 "News Hey Lamp when is rain",
@@ -1689,6 +1748,7 @@ mod tests {
             so_far: None,
             waits: None,
             went_still: false,
+            other_reading: None,
         };
         assert_eq!(
             told(&heard),

@@ -711,6 +711,8 @@ pub mod ended {
 pub mod quiet {
     /// The line had no words.
     pub const NO_WORDS: &str = "no_words";
+    /// Its better words were said to somebody else: `call/verdict` says so too.
+    pub const TO_OTHERS: &str = "to_others";
     /// The model failed, timed out or its stream was cut.
     pub const MODEL_FAILED: &str = "model_failed";
     /// The model's service has given all it gives for now ([`Heard::back_at`]).
@@ -1611,6 +1613,20 @@ pub fn prompt_remembering(
     time: Option<&str>,
     recalled: &[String],
 ) -> String {
+    prompt_now(
+        who_it_is(acts, character, remembered),
+        world,
+        time,
+        recalled,
+    )
+}
+
+/// What of the prompt is the same from line to line, its first part: who the lamp is, and what it remembers.
+pub(crate) fn who_it_is(
+    acts: &pai_msgs::ActLibrary,
+    character: Option<&str>,
+    remembered: &remembered::Remembered,
+) -> String {
     let mut text = String::from(PERSONA);
     if let Some(character) = character {
         text.push_str("\n\n");
@@ -1618,6 +1634,16 @@ pub fn prompt_remembering(
     }
     text.push_str(&marks::note(acts));
     text.push_str(&remembered.told());
+    text
+}
+
+/// `text` ([`who_it_is`]) with what is so now behind it.
+pub(crate) fn prompt_now(
+    mut text: String,
+    world: Option<&Value>,
+    time: Option<&str>,
+    recalled: &[String],
+) -> String {
     match world {
         Some(world) => {
             let mut json = told_world(world).to_string();
@@ -1661,6 +1687,9 @@ pub fn prompt_remembering(
 /// What is on and off now of what the lamp does by itself, by the names `set_setting` takes. Told
 /// nothing, the talker took "stop watching my desk" for talk and said that it had stopped, and "send
 /// the reports again" for a stop (the main test lamp, 25 Dec).
+///
+/// What it means that it doesn't watch is told beside it: of the bare "off", "look at my desk again" went to the watch it keeps
+/// while they are out, or to nothing at all, 45 of 64 times; with this 21 (`settings-said/past.py --away`, 28 Dec).
 pub fn set_note(set: &[(&str, bool)]) -> String {
     if set.is_empty() {
         return String::new();
@@ -1668,12 +1697,20 @@ pub fn set_note(set: &[(&str, bool)]) -> String {
     let each: Vec<String> = (set.iter())
         .map(|(name, on)| format!("{name} is {}", if *on { "on" } else { "off" }))
         .collect();
+    let away = match set.contains(&(pai_msgs::WATCHING_DESK, false)) {
+        true => LOOKS_AWAY,
+        false => "",
+    };
     format!(
-        "\n\nYour settings now: {}. Only {} changes one.",
+        "\n\nYour settings now: {}. Only {} changes one.{away}",
         each.join(", "),
         acts::SET_SETTING
     )
 }
+
+/// Behind the settings, while it doesn't look at the people here by itself.
+const LOOKS_AWAY: &str = " While watching_desk is off you don't look at them, or at their desk and what they do there, by \
+yourself. Only watching_desk on begins that again: a picture you take when they ask is that one alone.";
 
 /// What the talker is told when the stream has said nothing of what it sees. Told nothing, it made
 /// a thing up when asked about it: a mug it had not seen was "a nice deep blue" (24 Dec).
@@ -2218,15 +2255,17 @@ impl Mind {
         }
     }
 
+    /// Whether the judge confirmed that the line `id` opens with the lamp's name.
+    fn is_named(&self, id: &str) -> bool {
+        (self.named.lock()).is_ok_and(|names| names.iter().any(|name| name == id))
+    }
+
     /// A second reading may have given the same line quite different words.
     /// The judge confirmed only the address it was shown.
     fn name_in(&self, id: &str, words: &str, why: Option<pai_msgs::CalledWhy>) -> bool {
         use pai_msgs::CalledWhy::{ForMe, Name};
         matches!(why, Some(ForMe | Name))
-            && self
-                .named
-                .lock()
-                .is_ok_and(|names| names.iter().any(|name| name == id))
+            && self.is_named(id)
             && self
                 .senses
                 .heard_line(id)

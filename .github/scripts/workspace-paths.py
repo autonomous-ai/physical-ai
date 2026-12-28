@@ -111,6 +111,7 @@ AS_SHIPPED = (
     ":!os/crates/update/tests/fixtures/17946/product/lamp-setup-change.socket.fixture",
     ":!os/crates/update/tests/fixtures/21233/",
     ":!os/crates/update/tests/fixtures/agent-scripts-616f50c1ce/",
+    ":!os/crates/update/tests/fixtures/original-exit-note.conf.fixture",
     ":!os/deploy/lamp-4ace/*.service", ":!os/deploy/lamp-52e6/*.service",
     # The old voice's unit lies beside its crate since it left the product; the updater's test holds the very texts lamps have.
     ":!os/crates/voice/pai-voice.service", ":!os/crates/update/tests/stable_writes.rs",

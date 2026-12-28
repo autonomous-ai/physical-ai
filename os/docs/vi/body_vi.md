@@ -94,6 +94,23 @@ khoảng 3 giây. Một lần đọc hỏng vì nội dung câu trả lời, và
 (`first_read_tries`, bằng 1 khi servo trả lời ngay), và journal ghi lại khi
 cần hơn một lần.
 
+## Vì sao thân đèn dừng: ghi chú lúc dừng
+
+Một lượt chạy không kết thúc theo yêu cầu sẽ nói vì sao bằng một tên trong
+danh sách cố định (`pai_msgs::body_stop::STOPS`; `src/stop_name.rs` đặt tên
+cho cách một lượt chạy kết thúc), và ở đâu: dòng mã nguồn đã quyết định việc
+đó. Với lần từ chối lúc khởi động là dòng `refuse!` trong `body.rs` đã từ
+chối; với một bước mở cổng servo là dòng bắt đầu bước đó; với một phần không
+dựng lên được là dòng đã yêu cầu phần đó. Dòng cuối trong journal ghi cả hai,
+ví dụ `pai-body: stopped: first_read_timeout at crates/body/src/body.rs:6248`,
+và thân đèn giữ chúng trong ghi chú lúc dừng, `/run/pai-body/stop-note.json`
+(`pai_ipc::stop_note`). `exit-note` của unit đưa ghi chú này vào báo cáo
+crash dưới tên `stop` ([cloud.md](../cloud.md), "Health and crash reports").
+Không bao giờ gửi nội dung lời từ chối. Thân đèn vẫn thoát với mã 1: việc khởi
+động lại và giới hạn khởi động giữ nguyên. Một lần dừng sau khi đã chạy (tải,
+nhiệt, bus …) chỉ có tên, không có dòng. Danh sách tên đầy đủ có trong tài liệu
+tiếng Anh ([body.md](../body.md), "Why it stopped: its stop note").
+
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).
 
 ## Không bao giờ thả một cánh tay đang giơ

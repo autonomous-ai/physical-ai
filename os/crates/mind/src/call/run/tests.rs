@@ -152,7 +152,13 @@ impl Lamp {
     }
 
     /// How a line's second reading went, said every 20 ms until the judge has it, as `pai-hear` does.
-    async fn read_until_had(&mut self, line: &str, words: Option<&str>, again: &str) {
+    /// Its verdict then.
+    async fn read_until_had(
+        &mut self,
+        line: &str,
+        words: Option<&str>,
+        again: &str,
+    ) -> CallVerdict {
         let by = Instant::now() + Duration::from_secs(10);
         loop {
             assert!(Instant::now() < by, "never had: {line}");
@@ -162,8 +168,8 @@ impl Lamp {
                 let verdict: CallVerdict = message.parse().unwrap();
                 if verdict.line == line && verdict.again.is_some() {
                     verdict.check().unwrap();
-                    assert!(verdict.settled && verdict.called.open, "{verdict:?}");
-                    return;
+                    assert!(verdict.settled, "{verdict:?}");
+                    return verdict;
                 }
             }
         }
@@ -1241,9 +1247,11 @@ async fn a_line_is_answered_once_by_its_second_reading_on_the_line_itself() {
         lamp.reads("l-1", first, Some("coming"));
         tokio::time::sleep(Duration::from_millis(200)).await;
         assert!(talker.asked().is_empty(), "it waits for the better words");
-        lamp.read_until_had("l-1", words, again).await;
+        let had = lamp.read_until_had("l-1", words, again).await;
+        assert!(had.called.open, "{had:?}");
         // The word that it is had was lost: it is said again, and nothing else happens.
-        lamp.read_until_had("l-1", words, again).await;
+        let had = lamp.read_until_had("l-1", words, again).await;
+        assert!(had.called.open, "{had:?}");
         assert_eq!(asked_of(&talker, 1).await, [answered], "{again}");
         assert_eq!(lamp.mind.as_ref().unwrap().readings_waiting(), (0, 0));
         lamp.stop.store(true, Ordering::Relaxed);
@@ -1263,7 +1271,8 @@ async fn a_misread_call_is_answered_by_its_better_words() {
     lamp.reads("l-1", Some("Amen. What time is it?"), Some("coming"));
     tokio::time::sleep(Duration::from_millis(300)).await;
     let better = "Hey, Lamp. What time is it?";
-    lamp.read_until_had("l-1", Some(better), "better").await;
+    let had = lamp.read_until_had("l-1", Some(better), "better").await;
+    assert!(had.called.open, "{had:?}");
     let by = Instant::now() + Duration::from_secs(10);
     while talker.asked().last().is_none_or(|ask| ask.words != better) {
         assert!(Instant::now() < by, "the better words are never answered");
@@ -1276,7 +1285,8 @@ async fn a_misread_call_is_answered_by_its_better_words() {
 
 /// Only the model took the line for the lamp's, and by that it was read again: with other words, those are asked about before
 /// anything is said to them. For somebody else, nothing is; for the lamp, or the same words, they are answered, once (the
-/// lamp, 28 Dec 10:15 and 10:17: two words became another, nine became four, and both were answered).
+/// lamp, 28 Dec 10:15 and 10:17: two words became another, nine became four, and both were answered). Let go, its last
+/// verdict and its decision say that it was for somebody else, and to whoever reads them it isn't the lamp's any more.
 #[tokio::test]
 async fn other_words_of_a_line_that_is_settled_are_asked_about_before_they_are_answered() {
     let first = "What time is it?";
@@ -1310,7 +1320,15 @@ async fn other_words_of_a_line_that_is_settled_are_asked_about_before_they_are_a
         lamp.reads("l-1", Some(first), None);
         assert!(lamp.settled("l-1").await.called.open);
         lamp.reads("l-1", Some(first), Some("coming"));
-        lamp.read_until_had("l-1", Some(better), "better").await;
+        let by = Instant::now() + Duration::from_secs(10);
+        while lamp.mind.as_ref().unwrap().readings_waiting() != (1, 0) {
+            assert!(Instant::now() < by, "{better}: it waits for no reading");
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        let last = lamp.read_until_had("l-1", Some(better), "better").await;
+        let others = second == Some("person");
+        assert_eq!(last.called.open, !others, "{better}");
+        assert_eq!(last.said_to, others.then_some(pai_msgs::SaidTo::Person));
         let by = Instant::now() + Duration::from_secs(10);
         let decision = loop {
             assert!(Instant::now() < by, "{better}: nothing was decided");
@@ -1320,11 +1338,8 @@ async fn other_words_of_a_line_that_is_settled_are_asked_about_before_they_are_a
             tokio::time::sleep(Duration::from_millis(2)).await;
         };
         assert_eq!(decision.cause_id, "l-1");
-        assert_eq!(
-            decision.quiet.is_some(),
-            second == Some("person"),
-            "{better}"
-        );
+        let quiet = others.then_some(crate::quiet::TO_OTHERS);
+        assert_eq!(decision.quiet.as_deref(), quiet, "{better}");
         assert_eq!(model.asked().len(), asked, "{better}");
         assert_eq!(lamp.mind.as_ref().unwrap().readings_waiting(), (0, 0));
         lamp.stop.store(true, Ordering::Relaxed);
@@ -1858,7 +1873,7 @@ async fn until_a_slow_model_answers_it_is_said_that_it_is_asked() {
 }
 
 /// Somebody calls the lamp beside a radio, and nobody pauses. The voice is told which of the line's words are theirs once others
-/// follow, by their place in the line; that they may still be speaking; or that nobody knows. It is no pause, so nothing else
+/// follow, by their place in the line, also where that is all of them so far; or that nobody knows. It is no pause, so nothing else
 /// is asked and no talk begins.
 #[tokio::test]
 async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
@@ -1906,7 +1921,7 @@ async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
         said,
         [
             (Finished::Yes, Some((1, 6))),
-            (Finished::No, None),
+            (Finished::Yes, Some((0, 10))),
             (Finished::NotKnown, None),
             (Finished::NotKnown, None)
         ]
@@ -2249,7 +2264,8 @@ async fn a_judge_that_began_since_judges_the_line_by_its_second_reading() {
     let mut lamp = Lamp::with_talker("since", None, Some(talker.clone()));
     lamp.room();
     let words = "Hey Lamp, what time is it?";
-    lamp.read_until_had("l-1", Some(words), "better").await;
+    let had = lamp.read_until_had("l-1", Some(words), "better").await;
+    assert!(had.called.open, "{had:?}");
     let answering = lamp.answering();
     assert_eq!(asked_of(&talker, 1).await, [words]);
     lamp.stop.store(true, Ordering::Relaxed);

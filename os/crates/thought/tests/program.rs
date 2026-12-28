@@ -229,6 +229,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
                 cut_answer: false,
                 words_unknown: false,
                 again: None,
+                language: None,
+                other_reading: None,
             },
         )
         .unwrap();
@@ -420,6 +422,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             cut_answer: false,
             words_unknown: false,
             again: None,
+            language: None,
+            other_reading: None,
         };
         lines.publish_json(now, &said).unwrap();
     };
@@ -986,4 +990,115 @@ fn a_skill_added_while_it_runs_reaches_the_opening() {
     stop.store(true, Ordering::Relaxed);
     saying.join().unwrap();
     serving.join().unwrap();
+}
+
+/// While nobody is there, a hand on its arm and a line from behind are each the change that the next step is; with somebody
+/// there both are only told in it. The program itself, from the bus to the step (`docs/when-it-thinks.md`, step 1).
+#[test]
+fn alone_a_hand_and_a_line_from_behind_begin_a_step() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let root = root("tha");
+    let bus = Bus::new(root.path()).unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let turn = serde_json::json!({"again": true, "first_ms": 50, "every_ms": 1, "say": RECORD});
+    let script = serde_json::json!({"turns": [turn]}).to_string();
+    let standin =
+        pai_model_standin::Standin::start(pai_model_standin::Script::parse(&script).unwrap())
+            .unwrap();
+    let (key, settings, models) = (
+        files.path().join("key"),
+        files.path().join("second.json"),
+        files.path().join("models"),
+    );
+    private(&key, standin.token());
+    let model = serde_json::json!({"llm_base_url": standin.base_url(), "llm_model": "the-voices-own", "llm_credential_file": key});
+    private(&settings, &model.to_string());
+    private(&models, "pai-thought qwen/qwen4-35b-a3b\n");
+    let mut steps = bus
+        .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
+        .unwrap();
+    let source = WorldState::SOURCE;
+    let mut world = bus
+        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), source)
+        .unwrap();
+    let mut events = bus
+        .publisher_declared(WorldEvent::TOPIC, &WorldEvent::declaration(), source)
+        .unwrap();
+    let mut lines = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let (stop, there) = (AtomicBool::new(false), AtomicBool::new(false));
+    let picture = |someone: bool| {
+        serde_json::json!({"people_in_view": u8::from(someone), "muted": false, "quiet_hours": false, "privacy": "open",
+            "here": {"someone": someone, "since_us": 1}})
+    };
+    world.publish_json(monotonic_us(), &picture(false)).unwrap();
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            while !stop.load(Ordering::Relaxed) {
+                let _ = world.publish_json(monotonic_us(), &picture(there.load(Ordering::Relaxed)));
+                thread::sleep(Duration::from_millis(50));
+            }
+        });
+        // However a check below ends, the scope's thread does too.
+        let _stops = Stops(&stop);
+        let mut program = Running::new(
+            Command::new(env!("CARGO_BIN_EXE_pai-thought"))
+                .env_clear()
+                .arg("--bus-root")
+                .arg(root.path())
+                .arg("--second-config")
+                .arg(&settings)
+                .arg("--models")
+                .arg(&models)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        next_step(&mut steps, &mut program);
+        for (someone, ids) in [(false, [Some("hand-1"), Some("line-1")]), (true, [None; 2])] {
+            there.store(someone, Ordering::Relaxed);
+            // Somebody who is there now is a change of its own, so these are let by.
+            for _ in 0..4 {
+                next_step(&mut steps, &mut program);
+            }
+            for (n, id) in ids.into_iter().enumerate() {
+                let now = monotonic_us();
+                if n == 0 {
+                    let event = WorldEvent {
+                        kind: WorldEventKind::HandOn,
+                        at_us: now,
+                        r#ref: Some("hand-1".into()),
+                        since_us: None,
+                    };
+                    events.publish_json(now, &event).unwrap();
+                } else {
+                    let line = serde_json::json!({"line": if someone { "line-2" } else { "line-1" }, "final": true,
+                        "called": {"open": false}, "faced": false, "start_us": now - 1_000_000, "words": "is anybody in"});
+                    let line: HearingLine = serde_json::from_value(line).unwrap();
+                    lines.publish_json(now, &line).unwrap();
+                }
+                // The one under way when it came, the next, and one more.
+                let after: Vec<_> = (0..4)
+                    .map(|_| next_step(&mut steps, &mut program))
+                    .collect();
+                let causes: Vec<_> = (after.iter())
+                    .filter(|step| step.cause == Cause::Change)
+                    .map(|step| step.cause_id.as_deref())
+                    .collect();
+                assert_eq!(causes, Vec::from_iter(id.map(Some)), "{someone} {n}");
+            }
+        }
+    });
+}
+
+/// Says that it is over as it goes, however that comes.
+struct Stops<'a>(&'a std::sync::atomic::AtomicBool);
+
+impl Drop for Stops<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
 }

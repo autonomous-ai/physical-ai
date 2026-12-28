@@ -119,6 +119,8 @@ pub struct World {
     /// Somebody who said something to the lamp and wasn't seen saying it, or had a hand on it with
     /// nobody in view.
     unseen_here: Option<here::Unseen>,
+    /// The line that is the newest sign of them, and what was known of them before it.
+    heard_by: Option<(String, Option<here::Unseen>, Option<pai_msgs::WorldHere>)>,
     /// What lies on its pads, and a pat's hand while it rests.
     laid: here::Laid,
     laid_pat: here::Laid,
@@ -275,15 +277,56 @@ impl World {
         }
     }
 
-    /// Somebody in the room whom the eyes didn't see said something to the lamp.
-    fn somebody_heard(&mut self, heard_us: u64, at_us: u64) {
+    /// Somebody in the room whom the eyes didn't see said `line` to the lamp.
+    fn somebody_heard(&mut self, line: &str, heard_us: u64, at_us: u64) {
+        self.sign_by(line);
         self.unseen_here = Some(here::Unseen::heard(self.unseen_here, heard_us));
         self.who_is_here(at_us);
+    }
+
+    /// `line` is a sign of somebody who isn't seen: what was known before it is kept, once for its two steps, as who said it can be
+    /// known later than that it was for the lamp.
+    fn sign_by(&mut self, line: &str) {
+        if (self.heard_by.as_ref()).is_none_or(|(by, ..)| by != line) {
+            self.heard_by = Some((line.to_owned(), self.unseen_here, self.grown.here));
+        }
+    }
+
+    /// By its better words a line that was told as said to the lamp wasn't: what stood on it alone falls. What came of it
+    /// meanwhile, as that somebody arrived, was told and stays told.
+    fn taken_back(&mut self, verdict: &CallVerdict, at_us: u64) {
+        if verdict.to_the_lamp() != Some(false) {
+            return;
+        }
+        self.to_it.retain(|(line, _)| *line != verdict.line);
+        // Nobody has been heard or felt since: whoever was there before it is.
+        let sign = self.heard_by.take_if(|(line, ..)| *line == verdict.line);
+        if let Some((_, unseen, here)) = sign {
+            self.unseen_here = unseen;
+            // Nobody was at the lamp before it: who is in view across the room hasn't come to it by that line.
+            let nobody_before = here.filter(|here| !here.someone);
+            self.came_to_it &= nobody_before.is_none();
+            self.who_is_here(at_us);
+            let nobody = (self.presence).is_some_and(|(_, nobody_since)| nobody_since.is_some());
+            if let Some(here) = nobody_before.filter(|_| nobody) {
+                self.grown.nobody_came(here);
+            }
+        }
+        if self.called_line.as_ref() == Some(&verdict.line) {
+            self.called_at = None;
+        }
+        if self.signals.judged_last(&verdict.line) {
+            self.verdict = Some((at_us, false));
+            self.signals.verdict(verdict);
+        }
+        let over = verdict.over.contains(&OverWhat::Words);
+        self.talk.for_somebody_else(at_us, over);
     }
 
     /// Its pads feel a hand. With somebody in view it is taken for theirs, and they are the eyes' to
     /// follow.
     pub fn somebody_felt(&mut self, at_us: u64) {
+        self.heard_by = None;
         if self.unseen_since.is_some() {
             self.unseen_here = Some(here::Unseen::felt(self.unseen_here, at_us));
         } else {
@@ -499,9 +542,10 @@ impl World {
             self.to_it.push_back((verdict.line.clone(), at_us));
         }
         if to_it && unseen {
-            self.somebody_heard(at_us, at_us);
+            self.somebody_heard(&verdict.line, at_us, at_us);
         } else if to_it && !self.came_to_it {
             // Nor were they at the lamp until now, if they were across the room. Who has turned away since is there, and was seen.
+            self.sign_by(&verdict.line);
             self.came_to_it = true;
             if self.unseen_since.is_some() {
                 self.unseen_here = Some(here::Unseen::sign(self.unseen_here, at_us));
