@@ -304,6 +304,12 @@ people 290 such remarks were 24 different things, 40 of them one thing in seven 
   if it no longer fits. The ask has an id of its own, `<step>-<n>-again-<how often>`.
 - **It is let go** as what waits for a turn is: a person stopped, muted or spoke to the lamp, the lamp said something, they went,
   or somebody else is there. So at a forget. One is kept, the newest.
+- **So does what gave way to somebody's words** (`Stream::gave_way`, #13080, 29 December): one that wasn't said as they spoke first
+  (`superseded`, `user_interrupted`). It had to be wished for anew, and that wish, in the step that was told their question too, was taken
+  for a second answer to it: "something is burning" gave way to "what time is it?" and was never told. It is kept if anybody spoke since
+  its voice was asked; if nobody did, the mind has weighed it with their words known, and that was the answer. It waits until they are
+  answered, and the answer doesn't end it, nor does their word to the lamp: a stop, a mute or another remark of its own does. The mind
+  then weighs it as a thought from before their last words ([mind.md](mind.md)): said if somebody may be hurt, else left unsaid.
 - **It waits for all of them:** a wish doesn't say for which of those in view it was. While one it knows is out of view, and all who are
   there are known, it isn't said to whoever stayed. Whoever talks with somebody looks at them, so they are often back in a moment. Of
   strangers nobody can tell, as a face's number changes.

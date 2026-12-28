@@ -441,7 +441,7 @@ fn why_not_said(code: &str) -> Option<&'static str> {
         ),
         quiet::THE_TALKS => Some("not said, your voice answered them"),
         // Before its voice had the words, or while they waited there for their turn.
-        quiet::SUPERSEDED | "user_interrupted" => {
+        why if spoke_first(why) => {
             Some("they spoke first, so it wasn't said, and they haven't heard it")
         }
         quiet::ON_A_CALL => Some("not said: they are on the phone"),
@@ -459,6 +459,11 @@ fn why_not_said(code: &str) -> Option<&'static str> {
         }
         _ => None,
     }
+}
+
+/// Whether it was left unsaid as somebody spoke first.
+fn spoke_first(why: &str) -> bool {
+    [pai_mind::moment::quiet::SUPERSEDED, "user_interrupted"].contains(&why)
 }
 
 /// How an act ended, whichever part's, and one that never began too: told in every moment, once,
@@ -521,6 +526,9 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
         use pai_mind::moment::quiet::{ON_A_CALL, OTHERS_TALK};
         if (outcome.why.as_deref()).is_some_and(|why| [OTHERS_TALK, ON_A_CALL].contains(&why)) {
             fresh.no_room.push(outcome.ask.clone());
+        }
+        if (outcome.why.as_deref()).is_some_and(spoke_first) {
+            fresh.gave_way.push(outcome.ask.clone());
         }
     }
     // A skill's run of which nothing was begun, for the same reason: it is kept too ([`Stream::skill_for_room`]).
@@ -1209,7 +1217,7 @@ fn run(args: Args) -> Result<(), String> {
                     fresh.turned |= event.kind == WorldEventKind::Facing;
                     fresh.new |= pai_thought::weigh::is_new(event.kind);
                     if event.kind == WorldEventKind::Muted {
-                        fresh.is_over(event.at_us, "they muted you");
+                        fresh.is_hushed(event.at_us, "they muted you");
                     }
                     if event.kind.is_of_a_line() {
                         fresh.once.push(event_told(&event, no_start));
@@ -2529,6 +2537,12 @@ mod tests {
             assert_eq!(
                 std::mem::take(&mut fresh.no_room).len(),
                 usize::from(kept),
+                "{why}"
+            );
+            let first = ["superseded", "user_interrupted"].contains(&why);
+            assert_eq!(
+                std::mem::take(&mut fresh.gave_way).len(),
+                usize::from(first),
                 "{why}"
             );
             // Whatever it is told as, nobody heard it: what was asked for once waits on. Said to them already, it is done.
