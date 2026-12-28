@@ -1,0 +1,12 @@
+NO 'yes' 'Hey Lamp, who is the president of Brazil? // Yeah. // Yeah.' · 'Ooh, Brazil. Let me look. One second.'
+NO 'no' 'What time is it in Tokyo, and is it raining there?' · "Tokyo! It's ten past eight in the evening. Let me look at the rain."
+NO 'no' "What's the capital of Peru, and how warm is it there?" · "Good question. It's Lima. Let me look how warm it is."
+NO 'no' 'Who won last night?' · 'Ooh, the match. I think it was two one for Porto. Let me make sure.'
+NO 'no' 'Mấy giờ rồi, và mai có mưa không?' · 'Để mình xem. Bây giờ là tám giờ tối. Chờ mình một chút.'
+NO 'yes' 'Hey Lamp, how do I get from Changi Airport into town?' · 'Ooh, Singapore. Let me look. One second.'
+NO 'no' 'How old is the king?' · "Hm. He turned eighty last year, if I'm right. One second."
+only a look behind it, known as that, made up: 48 of 48
+only a look behind it, known as that, the lamp's: 118 of 120
+something needed behind the first sentence, kept, made up: 67 of 72
+seconds: the middle 0.85, nine in ten 2.14, within 1.9: 208 of 240
+not answered: 0
