@@ -3603,6 +3603,7 @@ async fn a_persons_line_is_told_which_settings_are_on() {
         // Nobody says how they are: nothing is told.
         (Set(Vec::new()), line("l-3", "stop watching my desk"), false),
     ] {
+        let away = "While watching_desk is off";
         let model = Scripted::new(vec![Turn::says(&["Okay."])]);
         let mind = Mind::new(
             model.clone(),
@@ -3618,7 +3619,11 @@ async fn a_persons_line_is_told_which_settings_are_on() {
             there
         );
         assert_eq!(system.contains("Your settings now"), there, "{system}");
+        assert!(!system.contains(away), "it watches: {system}");
     }
+    // What it means that it is off stands beside it, for "watch my desk again".
+    let off = set_note(&[(pai_msgs::WATCHING_DESK, false), (pai_msgs::REPORTS, false)]);
+    assert!(off.contains("watching_desk is off, usage_reports is off. Only set_setting changes one. While watching_desk is off you"), "{off}");
 }
 
 /// The picture they ask for with their own words is asked of the eyes as theirs, also while it doesn't watch.
