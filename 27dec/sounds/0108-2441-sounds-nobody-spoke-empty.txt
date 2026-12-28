@@ -1,0 +1,7 @@
+from 00:03:04 to 00:25:44, 0.4 h: 17 lines with words, how sure of a person is known of 17
+- how sure, in tens: 0: 1, 10: 5, 20: 0, 30: 1, 40: 2, 50: 0, 60: 0, 70: 1, 80: 2, 90: 5
+- a noise is likelier: 9 (53 of 100), 23.8 an hour; one word 9
+- the world said somebody spoke within 2.5 s of it: no world/state in it of 9
+- lines by its name: 0, of them a noise likelier: 0
+- lines for the lamp, any way: 1, of them a noise likelier: 1: 00:22:08 (11)
+- why it took a line for itself: for_me 1
