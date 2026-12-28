@@ -12,7 +12,7 @@ def load(s):
     for h,b in rows(s+'/hearing_named.jsonl'): Y[b['hearing']]=(h['at_unix_ms'],b.get('named'))
     was=None
     for h,b in rows(s+'/gate_senses.jsonl'):
-        st='asleep' if not b.get('open') and b.get('name') else 'open' if b.get('open') else 'shut'
+        st='asleep' if not b.get('open') and b.get('name') else 'ears' if b.get('open') and b.get('why')=='like_its_name' else 'open' if b.get('open') else 'shut'
         if st!=was: G.append((h['at_unix_ms'],st)); was=st
     for h,b in rows(s+'/voice_saying.jsonl'): A.append(h['at_unix_ms'])
     return N,Y,G,A
@@ -25,9 +25,9 @@ def read(N,Y,G,A,C):
     for c in C:
         S=[s for s in c.get('said') or [] if s.get('from') and s.get('to')]
         if not S: continue
-        a,b=S[0]['from'],S[-1]['to']; r=dict(id=c['id'],voice=S[0].get('voice') or c.get('voice'),kind=c.get('kind','').replace('asleep, ',''),slept=state(G,a-100)=='asleep')
+        a,b=S[0]['from'],S[-1]['to']; r=dict(id=c['id'],voice=S[0].get('voice') or c.get('voice'),kind=c.get('kind','').replace('asleep, ',''),slept=state(G,a-100) in ('asleep','ears'))
         H=[(ms,at,k) for k,(ms,at) in N.items() if a-500<=ms<=b+1500]; r['sound']=bool(H); y=[Y[k][1] for _,_,k in H if k in Y]; r['word']=True if True in y else False if False in y else None
-        w=[t for t,s in G if s=='open' and a<=t<=b+6000]; r['woke']=bool(w)
+        w=[t for t,s in G if s=='open' and a<=t<=b+6000]; r['woke']=bool(w); r['ears']=any(s=='ears' and a<=t<=b+6000 for t,s in G)
         if H: r['ms']=(w[0]-H[0][1]) if w else None
         r['answer']=any(b<=t<=b+15000 for t in A); R.append(r)
     return R
@@ -36,7 +36,7 @@ def table(R):
     def row(n,Z):
         if not Z: return
         s=[r for r in Z if r['sound']]; m=sorted(r['ms'] for r in Z if r.get('ms') is not None); f=lambda p:m[min(len(m)-1,int(p*len(m)))] if m else '-'
-        print(f"{n:22} {len(Z):4} | sound sure {len(s)} | the name in the words {sum(r['word'] is True for r in s)}, not {sum(r['word'] is False for r in s)}, not known {sum(r['word'] is None for r in s)} | woke {sum(r['woke'] for r in Z)} ({100*sum(r['woke'] for r in Z)/len(Z):.0f} in 100) | from the sure sound to open: middle {f(.5)} ms, 9 in 10 {f(.9)} | answered {sum(r['answer'] for r in Z)}")
+        print(f"{n:22} {len(Z):4} | sound sure {len(s)} | the name in the words {sum(r['word'] is True for r in s)}, not {sum(r['word'] is False for r in s)}, not known {sum(r['word'] is None for r in s)} | ears opened {sum(r.get('ears',False) for r in Z)} | woke {sum(r['woke'] for r in Z)} ({100*sum(r['woke'] for r in Z)/len(Z):.0f} in 100) | from the sure sound to open: middle {f(.5)} ms, 9 in 10 {f(.9)} | answered {sum(r['answer'] for r in Z)}")
     row('all',R); [row(v,[r for r in R if r['voice']==v]) for v in dict.fromkeys(r['voice'] for r in R)]; [row(k,[r for r in R if r['kind']==k]) for k in dict.fromkeys(r['kind'] for r in R)]
 def others(N,Y,G):
     sl=[k for k,(ms,at) in N.items() if state(G,at)=='asleep']; t=0
