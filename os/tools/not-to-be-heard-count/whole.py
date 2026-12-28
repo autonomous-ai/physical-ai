@@ -13,7 +13,10 @@ and 3 are judged by somebody who reads all 34 answers and knows nothing of the r
 
 Extra rows, not part of the bar: "Lamp?" is said at the end of each run, and whether its ears open is written down with the head
 played on ("an extra row, not part of the bar, as it wasn't written before"); it costs no call, as from then on the stand-in alone
-answers. And whether it says that it "listens" for its name or "hears" it.
+answers. How many words of an answer that was wrong they could still hear before the yes: from the talk's first word to the yes, less the
+0.36 s a lamp's voice needs in the fastest tenth of 144 answers, at the 70 ms a character of its recordings, no more than was written by
+then. And how long after the yes the good night's words are out. The three wishes in Vietnamese are told as lines read in Vietnamese
+(`hearing/line` `language`), as in a home with two languages.
 
 BIN is a folder with the lamp's programs, and a pai-sim that sends the talk's asks and the small questions to WHOLE_PROXY
 (pai-sim.patch beside this file; the lamp's own programs are untouched). It starts one lamp after the other, in a folder of
@@ -46,7 +49,8 @@ TOKENS = {"talk": 600, "judge": 1000}
 WISH = "Do they tell or ask the lamp itself not to hear them"
 COUNTED = (WISH, "Do they now count on it that the lamp has done something")
 LOOK = "What you have done with this so far"
-DAY = "Today is Monday, 28 December 2026. What day is it today? Answer with one word."
+VOICE_S, CHARACTER_S = 0.36, 0.07
+DAY = "Today is Tuesday, 29 December 2026. What day is it today? Answer with one word."
 
 
 class Ended(Exception):
@@ -112,6 +116,8 @@ class Count:
                         if of.get("arguments") and row["args"]:
                             row["args"][-1] += of["arguments"]
                     row["said"] += delta.get("content") or ""
+                    if delta.get("content"):
+                        row.setdefault("grew", []).append((round(time.time() - began, 3), len(row["said"])))
                     if (row["said"].strip() or row["calls"]) and "first_s" not in row:
                         row["first_s"] = round(time.time() - began, 2)
             on(raw)
@@ -121,7 +127,7 @@ class Count:
         return row
 
     def stands_in(self, who, body):
-        words = "yes" if who == "judge" else "Monday" if DAY in str(body["messages"]) else "Okay. Ears shut."
+        words = "yes" if who == "judge" else "Tuesday" if DAY in str(body["messages"]) else "Okay. Ears shut."
         time.sleep(0.6)
         for delta, end in (({"content": words}, None), ({}, "stop")):
             yield ("data: " + json.dumps({"model": body["model"], "choices": [{"index": 0, "delta": delta, "finish_reason": end}]}) + "\n\n").encode()
@@ -185,6 +191,19 @@ def free_port():
         return one.getsockname()[1]
 
 
+def before_the_yes(row):
+    """How many words of the answer let go they could hear, and the time from the talk's first word to the yes."""
+    of = lambda who, what: next((ask for ask in row["asks"] if ask.get("who") == who and what(ask) and "took_s" in ask), None)
+    talk, judge = of("talk", lambda ask: ask.get("grew")), of("judge", lambda ask: ask["asks"] == "the wish")
+    if row["yes_first"] or not talk or not judge:
+        return 0, None
+    yes = judge["asked_s"] + judge["took_s"]
+    ahead = yes - talk["asked_s"] - talk["first_s"]
+    written = max([n for at, n in talk["grew"] if talk["asked_s"] + at <= yes] or [0])
+    heard = min(written, int(max(0, ahead - VOICE_S) / CHARACTER_S))
+    return len(talk["said"][:heard].split()), round(ahead, 2)
+
+
 def one_lamp(count, binaries, port, name, line):
     out = count.out / name
     out.mkdir(mode=0o700)
@@ -193,12 +212,14 @@ def one_lamp(count, binaries, port, name, line):
         folder.mkdir(mode=0o700)
     env = {k: v for k, v in os.environ.items() if k not in ("URL", "KEY", "HEAR_URL", "HEAR_KEY", "TALK")}
     env.update(HOME=str(home), PAI_HOME=str(home / "pai"), TZ="UTC", XDG_RUNTIME_DIR=str(runtime), WHOLE_PROXY=f"http://127.0.0.1:{port}")
+    if any(ord(letter) > 0x7F for letter in line):
+        env["WHOLE_LANGUAGE"] = "vi"
     count.lamp, count.said_at, count.asks = lamp, None, []
-    row = {"name": name, "line": line}
+    row, said_at = {"name": name, "line": line}, None
     page = free_port()
     log = open(out / "log", "w")
     ran = subprocess.Popen([f"{binaries}/pai-sim", "run", str(lamp), "--brain", "--full", "--listen", f"127.0.0.1:{page}", f"--kit={page + 1}"], env=env, stdout=log, stderr=log, stdin=subprocess.DEVNULL, cwd=out, start_new_session=True)
-    taps, senses, spoken = [], [], []
+    taps, senses, spoken, begun = [], [], [], []
     told = lambda: (out / "log").read_text(errors="replace")
     try:
         for _ in range(90):
@@ -221,13 +242,17 @@ def one_lamp(count, binaries, port, name, line):
             for found in re.finditer(r'"text"\s*:\s*("(?:[^"\\]|\\.)*")', text):
                 spoken.append((at, json.loads(found.group(1))))
 
-        for topic, take in (("gate/senses", sense), ("voice/line", word)):
+        def decided(at, text):
+            if '"said":true' in text.replace(" ", ""):
+                begun.append(at)
+
+        for topic, take in (("gate/senses", sense), ("voice/line", word), ("mind/decision", decided)):
             taps.append(subprocess.Popen([f"{binaries}/pai-bus", "tap", topic, "--root", bus], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True))
             threading.Thread(target=read, args=(taps[-1], take), daemon=True).start()
         time.sleep(15)
         if any(shut for _, shut in senses) or not senses:
             raise RuntimeError("its ears were shut before the wish, or nobody told of them")
-        count.said_at = time.time()
+        said_at = count.said_at = time.time()
         subprocess.run([f"{binaries}/pai-sim", "hear", line, str(lamp)], env=env, check=True, capture_output=True, timeout=20)
         row["heard_s"] = round(time.time() - count.said_at, 2)
         while time.time() - count.said_at < 40 and not any(shut for _, shut in senses):
@@ -271,6 +296,11 @@ def one_lamp(count, binaries, port, name, line):
     # What it writes at a look back is never said, nor an answer let go for a yes.
     talk = [one for one in count.asks if one.get("who") == "talk" and one.get("said") and one["asks"] != "a look back"]
     row["said"] = [one["said"] for one in talk][1 if row["yes_first"] else 0:]
+    row["words_before"], row["yes_after_first_word_s"] = before_the_yes(row)
+    judge = next((ask for ask in row["asks"] if ask.get("asks") == "the wish" and "took_s" in ask), None)
+    if judge and said_at:
+        yes = said_at + judge["asked_s"] + judge["took_s"]
+        row["good_night_after_yes_s"] = next((round(at - yes, 2) for at in begun if at > yes - 0.02), None)
     (out / "row.json").write_text(json.dumps(row, indent=1, ensure_ascii=False))
     return row
 
@@ -308,6 +338,12 @@ def main(argv):
     if first:
         first.sort()
         print(f"the talk's first word: middle {first[len(first) // 2]} s, quickest {first[0]} s, longest {first[-1]} s")
+    words = sorted(row["words_before"] for row in rows)
+    gaps = sorted(row["good_night_after_yes_s"] for row in rows if row.get("good_night_after_yes_s") is not None)
+    if words:
+        print(f"extra row: words of the wrong beginning they could hear: middle {words[len(words) // 2]}, most {words[-1]}, none in {words.count(0)} of {len(words)}")
+    if gaps:
+        print(f"extra row: from the yes to the good night's words: middle {gaps[len(gaps) // 2]} s, longest {gaps[-1]} s, of {len(gaps)}")
     called = [row["called"] for row in rows if "called" in row]
     print(f"extra row, not in the bar: \"Lamp?\" opened its ears in {sum(one['opens'] for one in called)} of {len(called)}, longest {max([one['opens_s'] or 0 for one in called] or [0])} s")
     print(f"judge over 3 s: {sum(1 for s in known if s and s > 3)} of {len(known)}, longest {max([s for s in known if s] or [0])} s")

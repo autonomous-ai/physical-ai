@@ -1,5 +1,5 @@
 diff --git a/os/crates/sim/src/brain.rs b/os/crates/sim/src/brain.rs
-index cb02780b93..cc51dae8f9 100644
+index b864c12cb1..bebd564acc 100644
 --- a/os/crates/sim/src/brain.rs
 +++ b/os/crates/sim/src/brain.rs
 @@ -277,7 +277,14 @@ pub fn model(
@@ -41,6 +41,16 @@ index cb02780b93..cc51dae8f9 100644
      let second_config = write_private(&folder.join(files.settings), &settings.to_string())?;
      Ok(Model {
          second_config,
+@@ -1178,7 +1193,8 @@ pub fn heard_line(
+         cut_answer: false,
+         words_unknown: false,
+         again: None,
+-        language: None,
++        // Count rig: the language the line was read in, as in a home with two.
++        language: std::env::var("WHOLE_LANGUAGE").ok(),
+         other_reading: None,
+     }
+ }
 diff --git a/os/crates/sim/src/stimuli.rs b/os/crates/sim/src/stimuli.rs
 index 3349814fd5..97aefc7128 100644
 --- a/os/crates/sim/src/stimuli.rs
