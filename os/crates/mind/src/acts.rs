@@ -962,9 +962,9 @@ pub fn turn_skills(skills: &[(String, String)], by_itself: &[(String, String)]) 
             ),
             json!({"type": "object", "properties": {
                 "skills": {"type": "array", "items": {"type": "string", "enum": names},
-                    "description": "the ones they mean; all that fit when they mean a kind"},
+                    "description": "all that fit"},
                 "to": {"type": "string", "enum": pai_msgs::SkillTurn::WORDS,
-                    "description": "only when they want it changed; off_until_tomorrow for \"not today\""},
+                    "description": "left out to see how it stands"},
             }, "required": ["skills"]}),
         )
     })
@@ -1156,9 +1156,9 @@ pub(crate) fn as_a_wish(mut call: Call) -> Call {
 }
 
 /// What `set_reminder` is told of [`REMIND_WHEN`].
-const AN_OCCASION: &str = "What is for when something happens (\"when I'm back\", \"when it gets dark\") is `remind_when`, never this. ";
+const AN_OCCASION: &str = "When something happens is remind_when. ";
 /// The schedule's own sentence on words without a time.
-const NO_TIME: &str = "If the person's words give no time,";
+const NO_TIME: &str = "They gave no time:";
 
 /// `set_reminder`, told that what waits for something to happen has a function of its own. With one function for both,
 /// a time and an occasion, the talk asked for the time in one of four, or made one up (Qwen, 27 Dec). It stands before
@@ -1175,141 +1175,81 @@ fn or_for_an_occasion(mut reminder: Value) -> Value {
 /// The functions the model is given for one line: the fixed few, the installed skills' (or, with
 /// none known, `run_skill`), then the settings on offer.
 pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
-    let names: Vec<&str> = acts.acts.iter().map(|act| act.name.as_str()).collect();
     let mut tools = vec![
+        // Its names stand with what each shows, before the talk ([`crate::library`]): told here too they were two lists.
         function(
             ACT,
-            "Do one of your acts, by its name in the list of them. When someone asks you for one, \
-             do the one they name or the nearest to it. On your own, do one when it fits what was \
-             said: a nod for yes, a headshake for no.",
-            json!({"type": "object", "properties": {"name": {"type": "string", "enum": names}},
-                   "required": ["name"]}),
+            "Do one of your acts, as named above: the one they ask for, or the nearest. On your own, nod for yes, headshake for no.",
+            json!({"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}),
         ),
         function(
             "run_skill",
-            "Start one of your skills by its name, when the person asks for it. Not for timers, \
-             reminders, the volume, the light, your height or an act by its name: those have \
-             their own functions.",
+            "Start one of your skills by name, when asked.",
             json!({"type": "object", "properties": {
-                "skill": {"type": "string"},
-                "args": {"type": "object", "description": "numbers, states and yes or no only"}},
+                "skill": {"type": "string"}, "args": {"type": "object"}},
                 "required": ["skill"]}),
         ),
         function(
             SET_POSE,
-            "Set how tall you stand, when someone asks. \"normal\" is your full height: \"stand up\", \
-             \"stand up straight\", \"stand tall\", \"get up\" and \"back to your normal height\" \
-             all ask for it. \"lower\" is for \
-             \"get lower\", \"sit\" for \"sit down\". The moment's line on your body says how far \
-             up you stand now: 100% is your full height, and as tall as you go. \"Back to normal\" \
-             asks for it while you are under 100%; at 100% it means what was changed last, such \
-             as the light.",
+            "How tall you stand, when asked. normal is your full height, 100%: \"stand up\", \"stand tall\". \"Back to normal\" is this while you are under 100%.",
             json!({"type": "object", "properties": {"pose": {"type": "string", "enum": POSES}},
                    "required": ["pose"]}),
         ),
         function(
             STOP,
-            "Stop what you are saying and doing, all of it, when the person asks you to stop or to \
-             be quiet, however they say it. What you were saying is not gone on with. It is not \
-             for one thing that has a function of its own, such as a timer, and not for somebody \
-             who only speaks of stopping. If they asked for nothing more, write only [quiet] once \
-             it is done. If they did, answer that.",
+            "Stop all you say and do, when asked to stop or be quiet now. If they asked nothing more, then write only [quiet].",
             json!({"type": "object", "properties": {}}),
         ),
         function(
             "remember",
-            "Keep a fact they ask you to remember, in their words. How they want you to address them belongs to from_now_on.",
+            "Keep a fact they ask you to remember, in their words.",
             json!({"type": "object", "properties": {"text": {"type": "string"}},
                    "required": ["text"]}),
         ),
         function(
             FROM_NOW_ON,
-            "Keep what the person asks of you for good: who you are to be, what you are to call them, how you are to speak or \
-             behave with them, what you are to leave out, or what of theirs you are to keep between \
-             the two of you. Playing along in one answer keeps nothing: without this you have \
-             forgotten it by the next. Not for this one answer, and not for something about them, \
-             which is remember. For a time is for good until then: \
-             asked to be quiet for an hour or until seven, saying nothing now is not enough, you \
-             would speak again at the next thing you notice. When it changes one they asked before, \
-             give that one's number: this takes its place, and without it the old one still holds. \
-             Then tell them in a few words that you will, also when you \
-             are to be quiet.",
+            "Keep how they want things from now on or until a time: who you are, what you call them, how you speak or behave, what you leave out or keep between you two. Playing along keeps nothing. Not for one answer.",
             json!({"type": "object", "properties": {
-                "text": {"type": "string",
-                    "description": "one short sentence to yourself that says how things are from now on, \
-                                    with every condition they gave"},
-                UNTIL: {"type": "string",
-                    "description": "only when they said for how long: the day and time it ends, by \
-                                    your clock, as YYYY-MM-DDTHH:MM"},
-                BETWEEN_US: {"type": "boolean",
-                    "description": "true when it is something of theirs that you are to keep \
-                                    between the two of you: nobody else is told it then"},
+                "text": {"type": "string", "description": "one short sentence to yourself, with every condition"},
+                UNTIL: {"type": "string", "description": "if they said how long: YYYY-MM-DDTHH:MM"},
+                BETWEEN_US: {"type": "boolean", "description": "nobody else may be told"},
                 NO_START: {"type": "boolean",
                     "description": "true when it is that you are not to start, jump or look up at a bang or a \
                                     sudden noise: your body does that by itself, before you can think, and \
                                     only this keeps it still"},
-                "number": {"type": "integer",
-                    "description": "the number, under \"What they asked of you\", of the one this \
-                                    takes the place of; left out when it takes nobody's place"},
+                "number": {"type": "integer", "description": "the one under \"What they asked of you\" that it replaces"},
             }, "required": ["text"]}),
         ),
         function(
             REMIND_WHEN,
-            "Keep one thing that you are to remind them of, tell them or somebody else, or ask them, as soon as \
-             something happens: \"remind me to call the bank when I'm back\", \"tell Mum when she walks in\", \"let me \
-             know when the music stops\". You see and hear this room all day, also between your answers, so you will \
-             notice it by yourself, and say it then: never ask when that will be. What happens anywhere else (\"when \
-             I'm at the shop\") you would never notice: tell them that instead. Saying that you will keeps nothing: \
-             without this you have forgotten it.",
+            "Remind, tell or ask somebody something as soon as something happens in this room: \"when I'm back\", \"when Mum walks in\". Never ask when that is. Elsewhere (\"at the shop\") you can't notice: say so.",
             json!({"type": "object", "properties": {
-                WHEN: {"type": "string", "description": "What has to happen first, whole, as they said it: 'when \
-                    they are back', 'when Ben is here', 'when the music stops'."},
-                "text": {"type": "string", "description": "What you are to remind, tell or ask then, and whom."},
-                EACH_TIME: {"type": "boolean", "description": "true when they want it every time that happens \
-                    (\"whenever I come home\"), and not only the next time"},
-                BETWEEN_US: {"type": "boolean", "description": "true when it is to stay between the two of you: you \
-                    say it only when they are alone with you"}},
+                WHEN: {"type": "string", "description": "what has to happen, as they said it"},
+                "text": {"type": "string", "description": "what to say, and to whom"},
+                EACH_TIME: {"type": "boolean", "description": "true for \"whenever\""},
+                BETWEEN_US: {"type": "boolean"}},
                 "required": [WHEN, "text"]}),
         ),
         function(
             NOT_ANY_MORE,
-            "Take back one thing the person asked of you before, when they no longer want that one. \
-             When they want you to be yourself again, only who they asked you to be ends: whatever \
-             else they asked stays until they take it back too. Only one that is under \"What they \
-             asked of you\".",
-            json!({"type": "object", "properties": {"number": {"type": "integer",
-                   "description": "its number there"}}, "required": ["number"]}),
+            "End one under \"What they asked of you\" that they no longer want. \"Be yourself again\" ends only who you were to be.",
+            json!({"type": "object", "properties": {"number": {"type": "integer"}}, "required": ["number"]}),
         ),
         function(
             CORRECT,
-            "Keep what is right, when someone tells you that a thing you said or keep, or what they \
-             asked of you, is wrong or has changed. It takes the old one's place, and you are told which one it put aside \
-             (was). If that was about something else, keep that one again with remember.",
+            "Put right what you said or keep, or what they asked of you, when it is wrong or has changed. If it replaced something else (you are told), remember that again.",
             json!({"type": "object", "properties": {
-                "text": {"type": "string", "description": "what is right, as one whole sentence"},
-                "number": {"type": "integer", "description": "the number of the kept thing it \
-                    corrects, when what you were told gives one"},
-                CHANGES_WISH: {"type": "integer", "description": "the number, under \"What they \
-                    asked of you\", of the one that this changes: text is then all of what they ask, \
-                    as it is now"},
-                UNTIL: {"type": "string", "description": "only beside asked_number, when that one has an \
-                    end: the day and time it ends now, by your clock, as YYYY-MM-DDTHH:MM, also where \
-                    that stays as it was"}},
+                "text": {"type": "string", "description": "what is right, whole"},
+                "number": {"type": "integer", "description": "of the kept thing, if told"},
+                CHANGES_WISH: {"type": "integer", "description": "the one under \"What they asked of you\"; text is then all they ask now"},
+                UNTIL: {"type": "string", "description": "its end"}},
                 "required": ["text"]}),
         ),
         function(
             FORGET,
-            "Forget one thing for good, only when the person clearly asks you to: \"forget about \
-             the party\", \"forget what I told you about Anna\". Never for \"never mind\", \
-             \"forget it\" or \"I forgot\". Everything you kept with all of the words goes. What \
-             you still keep that comes closest is given back as closest: where one of those says the \
-             thing they meant, forget it too, by the words it stands in, before you say it is \
-             forgotten. The others stay, and you say nothing of them. If you can't tell what to \
-             forget, ask first.",
+            "Forget one thing for good, only when clearly asked: \"forget what I told you about Anna\", never \"never mind\" or \"forget it\". Everything with all the words goes. If closest still holds what they meant, forget that too. Unsure: ask.",
             json!({"type": "object", "properties": {"words": {
-                "type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": MOST_FORGET_WORDS,
-                "description": "the one to three words that name it, one word each, as it was \
-                                said and with no filler: \"the recheck party\" is recheck, party"}},
+                "type": "array", "items": {"type": "string"}, "description": "one to three single words that name it"}},
                 "required": ["words"]}),
         ),
     ];
