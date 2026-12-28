@@ -1,0 +1,24 @@
+40
+80
+120
+160
+200
+240
+
+| lines | right by one reading | right by both |
+|---|---:|---:|
+| en-call | 12 of 12 | 12 of 12 |
+| en-ask | 48 of 48 | 46 of 48 |
+| en-people | 24 of 24 | 24 of 24 |
+| vi-call | 12 of 12 | 11 of 12 |
+| vi-people | 38 of 40 | 32 of 40 |
+wrong 2x en-ask both: What's the weather like tomorrow? -> phone
+wrong 1x vi-call both: Hey Lamp, mở nhạc nhẹ nhẹ thôi. -> person
+wrong 2x vi-people both: Cho em hỏi cái này một chút được không? -> lamp
+wrong 1x vi-people both: Cái này đẹp quá, mua ở đâu vậy? -> lamp
+wrong 2x vi-people both: Em làm xong chưa? -> lamp
+wrong 2x vi-people both: Nó nói gì vậy, em có hiểu không? -> lamp
+wrong 1x vi-people both: Tối nay ăn gì đây? -> lamp
+wrong 1x vi-people one: Em làm xong chưa? -> lamp
+wrong 1x vi-people one: Tối nay ăn gì đây? -> lamp
+asked 248, left out 0, tokens in 93008, out 496
