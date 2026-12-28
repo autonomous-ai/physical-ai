@@ -110,13 +110,17 @@ impl Query {
     }
 }
 
+/// Whether `call` is a look, on the web or with its own eyes.
+pub(crate) fn looks(call: &Call) -> bool {
+    [NAME, crate::see::NAME].contains(&call.name.as_str()) || crate::acts::has_a_look(call)
+}
+
 /// What the person hears while the first look among `calls` goes on, by that call itself: one on the
 /// web, or one with its own eyes ([`crate::see`]).
 pub fn say_of(calls: &[Call]) -> Option<&str> {
-    let looks = |call: &&Call| {
-        [NAME, crate::see::NAME].contains(&call.name.as_str()) || crate::acts::has_a_look(call)
-    };
-    let say = calls.iter().find(looks)?.args["say"].as_str()?.trim();
+    let say = calls.iter().find(|call| looks(call))?.args["say"]
+        .as_str()?
+        .trim();
     (!say.is_empty()).then_some(say)
 }
 
