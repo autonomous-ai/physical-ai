@@ -1,0 +1,14 @@
+| how loud | a near face turned to it: read | all turned away: read | together |
+|---|---:|---:|---:|
+| under 6 dB | 6 of 14 | 2 of 32 | 8 of 46 |
+| 6 to 8 dB | 6 of 12 | 10 of 31 | 16 of 43 |
+| 9 to 11 dB | 10 of 22 | 15 of 33 | 25 of 55 |
+| 12 dB and more | 92 of 102 | 33 of 63 | 125 of 165 |
+| together | 114 of 150 | 60 of 159 | 174 of 309 |
+
+- loud against soft, turned to it: 92 of 102 against 12 of 26, +44%: **yes**
+- loud against soft, turned away: 33 of 63 against 12 of 63, +33%: **yes**
+- turned against not, 12 dB and more: 92 of 102 against 33 of 63, +38%: **yes**
+- turned against not, under 12 dB: 22 of 48 against 27 of 96, +18%: no
+
+of 233 lines whose speaker the world can't tell, the nearest face was read and didn't say it: 23
