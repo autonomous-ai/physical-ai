@@ -85,8 +85,10 @@ def timers_prompt(number):
                   "calls": [{"name": "cancel_reminder", "arguments": {"text": things[-1]}}]})
     turns.append({"when": DUE_ALONE, "again": True, "first_ms": 60_000 if first_ms is None else first_ms, "each": [
         {"when": f'"text":"{thing}"', "say": f"Your {thing} timer is done."} for thing in things]})
+    # The model for the small questions is asked for the words too, where the first doesn't begin. Never there, both are gone.
+    asked = [{"when": DUE_ALONE, "again": True, "first_ms": 60_000, "say": "It is time."}, {"again": True, "first_ms": 200, "say": "person"}]
     return events, [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "yes"}] + turns + [
-        {"again": True, "first_ms": 300, "say": "[quiet]"}], cases
+        {"again": True, "first_ms": 300, "say": "[quiet]"}], cases, None, None, None if first_ms else asked
 
 
 # Half a minute of the lamp's own words: its first and its last tell which part of it was said.
