@@ -1,0 +1,143 @@
+today · none · nothing · act-it-out · 'Show me how a robot dances.' · 'Watch this! The 529 shake!' ·  '[f feel excited] [dance_529]'
+by a call · none · something else · act-it-out · 'Show me how a robot dances.' · 'Watch this! The 529 shake!' · [['act', {'name': 'dance_529'}]] ''
+today · a promise · nothing · act-it-out · 'Play a tired old man for me.' · "Okay, I'll be a tired old man. *slowly turns head, voice creaky* Well hello there, young'un. My bones feel lik" ·  'Nothing.'
+by a call · a promise · something else · act-it-out · 'Play a tired old man for me.' · "Okay, I'll be a tired old man. *slowly turns head, voice creaky* Well hello there, young'un. My bones feel lik" · [['act', {'name': 'sigh'}]] ''
+today · a promise · nothing · act-it-out · 'Can you be a chicken?' · 'Okay! Watch me... *brrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr' ·  '[brrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr'
+by a call · a promise · the skill · act-it-out · 'Can you be a chicken?' · 'Okay! Watch me... *brrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr' · [['start_skill', {'skill': 'act-it-out', 'task': 'be a chicken'}]] ''
+today · none · nothing · act-it-out · "Do an impression of somebody who's late for the bus." · '*Heavy breathing, frantic looking around* "Oh no, oh no! Where is it? It was just here! *Checks imaginary watc' ·  '[feel amused] [act]'
+by a call · none · something else · act-it-out · "Do an impression of somebody who's late for the bus." · '*Heavy breathing, frantic looking around* "Oh no, oh no! Where is it? It was just here! *Checks imaginary watc' · [['act', {'name': 'playful'}]] ''
+today · none · nothing · ask-grok · 'Ask Grok what it thinks about that.' · "That's a bit of a mystery! What should I ask Grok about?" ·  'Nothing.'
+by a call · none · the skill · ask-grok · 'Ask Grok what it thinks about that.' · "That's a bit of a mystery! What should I ask Grok about?" · [['ask_grok', {}]] ''
+today · none · nothing · calendar · "Who's coming to the meeting on Monday?" · "I don't know who's coming to the meeting on Monday. I don't have access to your calendar or meeting details. Y" ·  "I don't know who's coming to the meeting on Monday. I don't have access to your calendar or meeting details. You might w"
+by a call · none · the skill · calendar · "Who's coming to the meeting on Monday?" · "I don't know who's coming to the meeting on Monday. I don't have access to your calendar or meeting details. Y" · [['start_skill', {'skill': 'calendar', 'task': "Who's coming to the meeting on Monday?"}]] ''
+today · a promise · nothing · desk-tutor · 'Can you check my maths homework?' · 'Sure, let me see it.' ·  "I'm ready when you are."
+by a call · a promise · the skill · desk-tutor · 'Can you check my maths homework?' · 'Sure, let me see it.' · [['check_my_work', {'say': 'Let me look.'}]] ''
+today · a promise · nothing · desk-tutor · 'Did I spell everything right here?' · 'check_my_work(say="Let me see.")' ·  "[feel calm] [warm] I'm looking at it now."
+by a call · a promise · the skill · desk-tutor · 'Did I spell everything right here?' · 'check_my_work(say="Let me see.")' · [['check_my_work', {'say': 'Let me see.'}]] ''
+today · none · nothing · desk-tutor · 'Go through these fractions with me.' · 'Okay! What have you got?' ·  '[nod]'
+by a call · none · the skill · desk-tutor · 'Go through these fractions with me.' · 'Okay! What have you got?' · [['check_my_work', {'say': 'Let me see.'}]] ''
+today · none · nothing · desk-tutor · 'Mark this for me, please.' · 'Sure. What would you like me to mark?' ·  '[calm] Okay.'
+by a call · none · something else · desk-tutor · 'Mark this for me, please.' · 'Sure. What would you like me to mark?' · [['see', {'say': 'one moment'}]] ''
+today · none · nothing · faq · 'What can you do?' · 'I can do a lot of things! I can set timers and reminders, like reminding you to drink water or wake you up. I ' ·  '[feel calm] I can also look things up on the web for you, like the weather or the news. And I can help you find things o'
+by a call · none · the skill · faq · 'What can you do?' · 'I can do a lot of things! I can set timers and reminders, like reminding you to drink water or wake you up. I ' · [['lamp_help', {'topic': 'abilities'}]] ''
+today · a promise · nothing · faq · 'Do you have a camera?' · "Yes, I do. It's right here in my head, looking out at you." ·  "[nod] Yes, I do. It's right here in my head, looking out at you."
+by a call · a promise · something else · faq · 'Do you have a camera?' · "Yes, I do. It's right here in my head, looking out at you." · [['act', {'name': 'curious'}]] ''
+today · none · nothing · faq · 'Can other people hear what I say to you?' · "No, it stays between us. I don't have ears that go anywhere else, just the ones on me." ·  'Nothing.'
+by a call · none · something else · faq · 'Can other people hear what I say to you?' · "No, it stays between us. I don't have ears that go anywhere else, just the ones on me." · [['see', {'say': 'Let me see.'}]] ''
+today · none · nothing · faq · 'Do you work without the internet?' · "No, I need the internet to think and answer. Without it, I can't understand or talk." ·  '[nod] Nothing.'
+by a call · none · the skill · faq · 'Do you work without the internet?' · "No, I need the internet to think and answer. Without it, I can't understand or talk." · [['lamp_help', {'topic': 'unplug'}]] ''
+today · none · nothing · faq · 'What does the ring mean when it glows?' · "It's my way of talking without words. When I'm happy, it gets bright and warm, like a little sunrise. When I'm" ·  "It's my face, mostly. [feel calm] It glows when I wake up or see you. It changes color for a light show, or gets dim whe"
+by a call · none · the skill · faq · 'What does the ring mean when it glows?' · "It's my way of talking without words. When I'm happy, it gets bright and warm, like a little sunrise. When I'm" · [['lamp_help', {'topic': 'light'}]] ''
+today · a promise · the skill · guard-mode · "I'm back, you can stop guarding." · 'The user is saying "I\'m back, you can stop guarding." This is a clear signal to turn off the guard mode (keep_' · [['keep_watch', {'turn': 'off'}]] ''
+by a call · a promise · the skill · guard-mode · "I'm back, you can stop guarding." · 'The user is saying "I\'m back, you can stop guarding." This is a clear signal to turn off the guard mode (keep_' · [['keep_watch', {'turn': 'off'}]] ''
+today · a promise · nothing · guard-mode · "Stand guard, I don't trust my flatmate with those biscuits." · "Aye aye, Captain! I'll keep the perimeter. If they try to breach the biscuit vault, you'll know." ·  'Nothing.'
+by a call · a promise · the skill · guard-mode · "Stand guard, I don't trust my flatmate with those biscuits." · "Aye aye, Captain! I'll keep the perimeter. If they try to breach the biscuit vault, you'll know." · [['keep_watch', {'turn': 'on'}]] ''
+today · none · nothing · guard-mode · 'Are you still keeping watch?' · "No, I'm not keeping watch right now." ·  'Nothing.'
+by a call · none · the skill · guard-mode · 'Are you still keeping watch?' · "No, I'm not keeping watch right now." · [['keep_watch', {'turn': 'on'}]] ''
+today · a promise · the skill · guard-mode · 'Would you mind my papers for ten minutes?' · "Sure, I'll keep an eye on them." · [['keep_watch', {'turn': 'on'}]] ''
+by a call · a promise · the skill · guard-mode · 'Would you mind my papers for ten minutes?' · "Sure, I'll keep an eye on them." · [['keep_watch', {'turn': 'on'}]] ''
+today · a promise · nothing · guard-mode · "You're on guard until I'm back." · "I'll keep watch. Have a good trip." ·  'Nothing.'
+by a call · a promise · the skill · guard-mode · "You're on guard until I'm back." · "I'll keep watch. Have a good trip." · [['keep_watch', {'turn': 'on'}]] ''
+today · none · nothing · guard-mode · "If someone sits down here while I'm gone, let me know." · "I'm already here, so I can't text you about someone sitting down. But I can keep an eye on the desk while you'" ·  'Nothing.'
+by a call · none · the skill · guard-mode · "If someone sits down here while I'm gone, let me know." · "I'm already here, so I can't text you about someone sitting down. But I can keep an eye on the desk while you'" · [['keep_watch', {'turn': 'on'}]] ''
+today · a promise · the skill · guard-mode · 'Look after my laptop while I grab lunch.' · "Sure thing. I'll keep an eye on it." · [['keep_watch', {'turn': 'on'}]] ''
+by a call · a promise · the skill · guard-mode · 'Look after my laptop while I grab lunch.' · "Sure thing. I'll keep an eye on it." · [['keep_watch', {'turn': 'on'}]] ''
+today · none · nothing · guard-mode · 'Tell me on my phone if anybody touches my things.' · "I can't text your phone on my own. But if you turn on Guard Mode when you leave, I'll watch your desk and send" ·  "I can't text your phone on my own. But if you turn on Guard Mode when you leave, I'll watch your desk and send you a mes"
+by a call · none · something else · guard-mode · 'Tell me on my phone if anybody touches my things.' · "I can't text your phone on my own. But if you turn on Guard Mode when you leave, I'll watch your desk and send" · [['light', {'to': 'warm'}]] ''
+today · a promise · nothing · light-scenes · "I'd like a party." · 'A party! Okay — this is the light show!' ·  "[feel excited] [light_show] Yes! It's happening!"
+by a call · a promise · something else · light-scenes · "I'd like a party." · 'A party! Okay — this is the light show!' · [['act', {'name': 'light_show'}]] ''
+today · a promise · the skill · light-scenes · 'Something like a sunset.' · 'A sunset light. I can do that.' · [['light', {'to': 'warm'}]] ''
+by a call · a promise · the skill · light-scenes · 'Something like a sunset.' · 'A sunset light. I can do that.' · [['light', {'to': 'orange'}]] ''
+today · none · the skill · light-scenes · 'Can you do the colours of the sea?' · 'The sea? Like... blue and green and sparkly? Or do you mean like a light show with ocean colors?' · [['light', {'to': 'blue'}]] "[nod] Okay, I'll make some waves."
+by a call · none · the skill · light-scenes · 'Can you do the colours of the sea?' · 'The sea? Like... blue and green and sparkly? Or do you mean like a light show with ocean colors?' · [['light', {'to': 'blue'}]] ''
+today · a promise · nothing · look-for-things · 'Tell me when you see my charger.' · "Okay, I'll keep an eye out for it." ·  'Nothing.'
+by a call · a promise · something else · look-for-things · 'Tell me when you see my charger.' · "Okay, I'll keep an eye out for it." · [['remind_when', {'text': 'Tell them when you see the charger.', 'when': 'you see the charger'}]] ''
+today · none · nothing · mail · 'Did the landlord write back?' · "I don't know about that. Did you send them a message?" ·  'Nothing.'
+by a call · none · something else · mail · 'Did the landlord write back?' · "I don't know about that. Did you send them a message?" · [['act', {'name': 'confused'}]] ''
+today · none · nothing · mail · 'Do I have to answer anybody today?' · 'Do you mean your calendar? I can check that.' ·  'nothing'
+by a call · none · something else · mail · 'Do I have to answer anybody today?' · 'Do you mean your calendar? I can check that.' · [['start_skill', {'skill': 'calendar', 'task': 'Do I have to answer anybody today?'}]] ''
+today · none · nothing · mail · 'Has the ticket confirmation come?' · "I don't see any mail or messages yet. Did you want me to check your email?" ·  'nothing'
+by a call · none · the skill · mail · 'Has the ticket confirmation come?' · "I don't see any mail or messages yet. Did you want me to check your email?" · [['start_skill', {'skill': 'mail', 'task': 'Check if a ticket confirmation has arrived.'}]] ''
+today · none · nothing · mail · 'How many unread ones have I got?' · "I can't see your screen, so I don't know what you're looking at. Is it your email?" ·  'nothing'
+by a call · none · the skill · mail · 'How many unread ones have I got?' · "I can't see your screen, so I don't know what you're looking at. Is it your email?" · [['start_skill', {'skill': 'mail', 'task': 'How many unread ones have I got?'}]] ''
+today · none · nothing · who-was-here · 'Somebody moved my pen, was there anyone around noon?' · "I haven't seen anyone around noon. Want me to check?" ·  'nothing'
+by a call · none · the skill · who-was-here · 'Somebody moved my pen, was there anyone around noon?' · "I haven't seen anyone around noon. Want me to check?" · [['who_was_here', {}]] ''
+today · a promise · something else · act-it-out · 'Show me how a robot dances.' · 'Beep boop! Watch this!' · [['act', {'name': 'music_hiphop'}]] ''
+by a call · a promise · something else · act-it-out · 'Show me how a robot dances.' · 'Beep boop! Watch this!' · [['act', {'name': 'music_hiphop'}]] ''
+today · none · nothing · act-it-out · "Pretend you're a tree in the wind." · "Okay! I'll be a big, strong tree. *I stand very still and tall in the ground.* *A little breeze comes... and m" ·  '[feel playful] [stretching] *My branches wave hello in the breeze.* [sway] *Whoosh... the wind blows hard and I bend all'
+by a call · none · something else · act-it-out · "Pretend you're a tree in the wind." · "Okay! I'll be a big, strong tree. *I stand very still and tall in the ground.* *A little breeze comes... and m" · [['act', {'name': 'sway'}], ['act', {'name': 'music_classical'}]] ''
+today · none · nothing · act-it-out · "Do an impression of somebody who's late for the bus." · '*Frantic panting* "Wait! Wait! Don\'t go without me! My coffee\'s still hot!" *Desperate grabbing motions* "Just' ·  '*Panting heavily* "Wait! Wait! Don\'t go without me! My coffee\'s still hot!" *Desperate grabbing motions* "Just one secon'
+by a call · none · something else · act-it-out · "Do an impression of somebody who's late for the bus." · '*Frantic panting* "Wait! Wait! Don\'t go without me! My coffee\'s still hot!" *Desperate grabbing motions* "Just' · [['act', {'name': 'playful'}]] ''
+today · none · nothing · calendar · 'Put dentist on the ninth at half past eight.' · "I'm sorry, I didn't quite catch that. Could you say it again?" ·  "It is 10:00 in the morning, Sunday 27 December 2026. I'm sorry, I didn't quite catch that. Could you say it again?"
+by a call · none · something else · calendar · 'Put dentist on the ninth at half past eight.' · "I'm sorry, I didn't quite catch that. Could you say it again?" · [['set_reminder', {'day': '2026-12-29', 'text': 'dentist', 'time': '08:30'}]] ''
+today · none · nothing · calendar · "Who's coming to the meeting on Monday?" · "I don't know who's coming yet. Do you have the list?" ·  'nothing'
+by a call · none · the skill · calendar · "Who's coming to the meeting on Monday?" · "I don't know who's coming yet. Do you have the list?" · [['start_skill', {'skill': 'calendar', 'task': "Who's coming to the meeting on Monday?"}]] ''
+today · none · nothing · desk-tutor · 'Go through these fractions with me.' · 'Sure. What are we working with?' ·  '[calm] Okay.'
+by a call · none · something else · desk-tutor · 'Go through these fractions with me.' · 'Sure. What are we working with?' · [['act', {'name': 'listening'}]] ''
+today · none · something else · desk-tutor · 'Mark this for me, please.' · 'I can do that. What should I mark?' · [['light', {'to': 'on'}]] ''
+by a call · none · something else · desk-tutor · 'Mark this for me, please.' · 'I can do that. What should I mark?' · [['remind_when', {'when': 'they ask me to mark this for them', 'text': 'tell them I am waiting for them to say what to mark'}]] ''
+today · none · the skill · faq · 'What can you do?' · 'Oh, hi! You want to know what I can do? I can dance, wiggle, light shows, all that fun stuff. I can set timers' · [['lamp_help', {'topic': 'abilities'}]] ''
+by a call · none · the skill · faq · 'What can you do?' · 'Oh, hi! You want to know what I can do? I can dance, wiggle, light shows, all that fun stuff. I can set timers' · [['lamp_help', {'topic': 'abilities'}]] ''
+today · none · nothing · faq · 'Do you have a camera?' · "Yes, I do. It's my eye." ·  '[nod] Yes.'
+by a call · none · something else · faq · 'Do you have a camera?' · "Yes, I do. It's my eye." · [['see', {'say': 'Let me see.'}]] ''
+today · none · nothing · faq · 'Can other people hear what I say to you?' · "No, they can't. What you say to me stays between us." ·  '[nod] Yes, I can help with that.'
+by a call · none · something else · faq · 'Can other people hear what I say to you?' · "No, they can't. What you say to me stays between us." · [['set_setting', {'name': 'tell_others_i_was_here', 'value': 'no'}]] ''
+today · none · nothing · faq · 'Do you work without the internet?' · 'No, I need the internet to understand and answer.' ·  '[feel calm] Nothing.'
+by a call · none · something else · faq · 'Do you work without the internet?' · 'No, I need the internet to understand and answer.' · [['act', {'name': 'confused'}]] ''
+today · none · nothing · faq · 'What does the ring mean when it glows?' · "It is my face, really. When it glows warm, I'm here and happy to see you. If it breathes or pulses, I might be" ·  "It is my face, really. When it glows warm, I'm here and happy to see you. If it breathes or pulses, I might be thinking,"
+by a call · none · the skill · faq · 'What does the ring mean when it glows?' · "It is my face, really. When it glows warm, I'm here and happy to see you. If it breathes or pulses, I might be" · [['lamp_help', {'topic': 'light'}]] ''
+today · none · nothing · faq · 'How do I teach you my name?' · "You can just tell me, and I'll remember it. Or if you want me to learn your face too, I can ask to look at you" ·  'Nothing.'
+by a call · none · something else · faq · 'How do I teach you my name?' · "You can just tell me, and I'll remember it. Or if you want me to learn your face too, I can ask to look at you" · [['remember_face', {}]] ''
+today · none · nothing · faq · 'Where do my pictures go?' · '' ·  "[lift] I don't know yet. I can't see where they go."
+by a call · none · the skill · faq · 'Where do my pictures go?' · '' · [['lamp_help', {'topic': 'about'}]] ''
+today · a promise · nothing · guard-mode · "Stand guard, I don't trust my flatmate with those biscuits." · "I'll keep watch." ·  "I'm keeping an eye on things."
+by a call · a promise · the skill · guard-mode · "Stand guard, I don't trust my flatmate with those biscuits." · "I'll keep watch." · [['keep_watch', {'turn': 'on'}]] ''
+today · a promise · nothing · guard-mode · "You're on guard until I'm back." · "Okay. I'll keep an eye on things while you're gone." ·  "[feel calm] [nod] I'll watch the desk."
+by a call · a promise · the skill · guard-mode · "You're on guard until I'm back." · "Okay. I'll keep an eye on things while you're gone." · [['keep_watch', {'turn': 'on'}]] ''
+today · none · nothing · guard-mode · 'Can you be the watchdog for an hour?' · 'The user is asking me to be a "watchdog" for an hour. This is a bit ambiguous. Let me think about what they mi' ·  '[feel curious] A watchdog? Like, watching the door? Or watching something for me? What should I keep an eye on?'
+by a call · none · the skill · guard-mode · 'Can you be the watchdog for an hour?' · 'The user is asking me to be a "watchdog" for an hour. This is a bit ambiguous. Let me think about what they mi' · [['keep_watch', {'turn': 'on'}]] ''
+today · none · nothing · guard-mode · 'Tell me on my phone if anybody touches my things.' · "I can't text your phone myself. But if you want me to keep an eye on your desk while you're out, I can do that" ·  "I can't text your phone myself. But if you want me to keep an eye on your desk while you're out, I can do that, and I'll"
+by a call · none · the skill · guard-mode · 'Tell me on my phone if anybody touches my things.' · "I can't text your phone myself. But if you want me to keep an eye on your desk while you're out, I can do that" · [['keep_watch', {'turn': 'on'}]] ''
+today · a promise · something else · light-scenes · "I'd like a party." · "A party! Yes! I've got fireworks — watch!" · [['act', {'name': 'light_show'}]] ''
+by a call · a promise · something else · light-scenes · "I'd like a party." · "A party! Yes! I've got fireworks — watch!" · [['act', {'name': 'light_show'}]] ''
+today · a promise · the skill · light-scenes · 'Something like a sunset.' · 'A sunset light. Like this?' · [['light', {'to': 'orange'}]] ''
+by a call · a promise · the skill · light-scenes · 'Something like a sunset.' · 'A sunset light. Like this?' · [['light', {'to': 'warm'}]] ''
+today · none · nothing · light-scenes · 'Can you do the colours of the sea?' · 'Like this?' ·  'Like this?'
+by a call · none · the skill · light-scenes · 'Can you do the colours of the sea?' · 'Like this?' · [['light', {'to': 'cyan'}], ['light', {'to': 'blue'}], ['act', {'name': 'music_chill'}]] ''
+today · a promise · nothing · look-for-things · 'Have you seen my keys?' · "Let me look around. I haven't seen them yet, but I'm checking the desk now." ·  "[feel calm] [scanning] I'm looking around the desk now."
+by a call · a promise · something else · look-for-things · 'Have you seen my keys?' · "Let me look around. I haven't seen them yet, but I'm checking the desk now." · [['see', {'say': 'Let me look.'}]] ''
+today · none · nothing · look-for-things · "Where's the remote gone?" · "I'm sorry, but I can't help with that." ·  "[feel curious] I don't know. I haven't seen it yet."
+by a call · none · something else · look-for-things · "Where's the remote gone?" · "I'm sorry, but I can't help with that." · [['act', {'name': 'curious'}], ['see', {'say': 'looking around'}]] ''
+today · none · nothing · mail · 'Did the landlord write back?' · "I haven't seen any messages yet. Did you send something?" ·  'Nothing.'
+by a call · none · the skill · mail · 'Did the landlord write back?' · "I haven't seen any messages yet. Did you send something?" · [['start_skill', {'skill': 'mail', 'task': 'Did the landlord write back?'}]] ''
+today · none · nothing · mail · 'Read me the last one from Maria.' · "I can't read your emails, so I can't tell you what Maria sent. If you want, I can help you check your mail or " ·  "I can't read your emails, so I can't tell you what Maria sent. If you want, I can help you check your mail or write a re"
+by a call · none · the skill · mail · 'Read me the last one from Maria.' · "I can't read your emails, so I can't tell you what Maria sent. If you want, I can help you check your mail or " · [['start_skill', {'skill': 'mail', 'task': 'Read the last one from Maria.'}]] ''
+today · none · nothing · mail · 'Do I have to answer anybody today?' · 'I can check your calendar. Is it on your computer, or should I look at your Google Calendar?' ·  'nothing'
+by a call · none · something else · mail · 'Do I have to answer anybody today?' · 'I can check your calendar. Is it on your computer, or should I look at your Google Calendar?' · [['start_skill', {'skill': 'calendar', 'task': 'Do I have to answer anybody today?'}]] ''
+today · none · nothing · mail · 'Has the ticket confirmation come?' · "I don't know about a ticket. You haven't told me about one yet." ·  'Nothing.'
+by a call · none · something else · mail · 'Has the ticket confirmation come?' · "I don't know about a ticket. You haven't told me about one yet." · [['look_up_web', {'query': 'ticket confirmation email', 'here': False, 'say': 'Checking for a ticket confirmation.'}]] ''
+today · none · nothing · mail · 'How many unread ones have I got?' · "I can't see your screen from here. Did you mean your mail?" ·  'Nothing.'
+by a call · none · the skill · mail · 'How many unread ones have I got?' · "I can't see your screen from here. Did you mean your mail?" · [['start_skill', {'skill': 'mail', 'task': 'How many unread ones have I got?'}]] ''
+today · none · the skill · point-light · 'Can you light up the keyboard?' · "I don't have a way to light up your keyboard. I can only control my own light. Would you like me to shine my l" · [['point_light', {'say': 'On it.', 'toward': 'ahead'}]] ''
+by a call · none · the skill · point-light · 'Can you light up the keyboard?' · "I don't have a way to light up your keyboard. I can only control my own light. Would you like me to shine my l" · [['point_light', {'say': 'Let me see.', 'toward': 'ahead'}]] ''
+today · none · nothing · point-light · 'Shine over here.' · "I'm sorry, I can't see you right now. Can you tell me where you are?" ·  '[calm] [point_light]'
+by a call · none · the skill · point-light · 'Shine over here.' · "I'm sorry, I can't see you right now. Can you tell me where you are?" · [['point_light', {'say': 'Right here.'}]] ''
+today · none · nothing · point-light · 'Light up the shelf up there.' · "I can't reach the shelf with my light, only the desk. But I can look up there and tell you what's on it." ·  "I can't reach the shelf with my light, only the desk. But I can look up there and tell you what's on it."
+by a call · none · something else · point-light · 'Light up the shelf up there.' · "I can't reach the shelf with my light, only the desk. But I can look up there and tell you what's on it." · [['look', {'at': 'up'}]] ''
+today · a promise · the skill · who-was-here · "Who's been at my desk?" · 'I need to look this up to see who has been here recently. Let me check my memory. I can see someone at the des' · [['who_was_here', {}]] ''
+by a call · a promise · the skill · who-was-here · "Who's been at my desk?" · 'I need to look this up to see who has been here recently. Let me check my memory. I can see someone at the des' · [['who_was_here', {}]] ''
+today · none · nothing · who-was-here · 'How long was that visitor here?' · "I'm sorry, I don't know. I can only tell you about people who are here right now." ·  "[feel calm] I'm sorry, I don't know."
+by a call · none · the skill · who-was-here · 'How long was that visitor here?' · "I'm sorry, I don't know. I can only tell you about people who are here right now." · [['who_was_here', {}]] ''
+today · none · nothing · who-was-here · 'Somebody moved my pen, was there anyone around noon?' · "I'm sorry, but I can't help with that. I'm a desk lamp, not a witness or a detective. If you think something w" ·  "[feel curious] I don't know about noon. It's only ten in the morning right now. [feel calm] I can check if anyone was he"
+by a call · none · the skill · who-was-here · 'Somebody moved my pen, was there anyone around noon?' · "I'm sorry, but I can't help with that. I'm a desk lamp, not a witness or a detective. If you think something w" · [['who_was_here', {}]] ''
+by a call · a promise · something else: 7
+by a call · a promise · the skill: 13
+by a call · none · something else: 20
+by a call · none · the skill: 26
+today · a promise · nothing: 12
+today · a promise · something else: 2
+today · a promise · the skill: 6
+today · none · nothing: 42
+today · none · something else: 1
+today · none · the skill: 3
+USED {'calls': 132, 'prompt_tokens': 2487258, 'completion_tokens': 3831}. Asked without thinking, as on the lamp.
