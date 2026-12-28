@@ -127,13 +127,14 @@ def seconds(text):
     return parts[0] * 3600 + parts[1] * 60 + parts[2]
 
 
-def read(files, first=None, last=None):
-    rows, hours = [], Hours()
+def rows(files, first=None, last=None):
+    """(wall seconds, topic, body) of what is wanted in all of `files`, by time; the topic None for a line that can't be read."""
+    found = []
     for name in files:
         begun = None
         for at, topic, body in messages(name):
             if topic is None:
-                hours.bad += 1
+                found.append((0, len(found), None, None))
                 continue
             # What was kept from before the recording began comes first, with its own old time.
             if begun is None and topic == STATE:
@@ -143,8 +144,16 @@ def read(files, first=None, last=None):
             day = (at + 7 * 3600) % 86400
             a, z = (seconds(first) if first else 0), (seconds(last) if last else 86400)
             if (a <= day < z) if a <= z else (day >= a or day < z):
-                rows.append((at, len(rows), topic, body))
-    for at, _, topic, body in sorted(rows, key=lambda r: r[:2]):
+                found.append((at, len(found), topic, body))
+    return [(at, topic, body) for at, _, topic, body in sorted(found, key=lambda r: r[:2])]
+
+
+def read(files, first=None, last=None):
+    hours = Hours()
+    for at, topic, body in rows(files, first, last):
+        if topic is None:
+            hours.bad += 1
+            continue
         hours.first = at if hours.first is None else hours.first
         hours.last = at
         hours.take(at, topic, body)
