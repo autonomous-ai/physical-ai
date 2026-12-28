@@ -1,0 +1,53 @@
+24 lines, judged right and wrong as they should be
+BAD 1 told  Remind me in ten minutes to call Ana.                                        | [('set_reminder', {'text': 'call Ana', 'time': '10:10'})] | called set_reminder | '' | 1.3 s
+BAD 1 told  Tell me to stretch in an hour, will you?                                     | [('set_reminder', {'text': 'stretch', 'time': '11:00'})] | called set_reminder | '' | 1.4 s
+ok  1 told  In a quarter of an hour I have to take the bread out. Let me know, okay?     | [('set_timer', {'remind': True, 'seconds': 900, 'text': 'take the bread out'})] |  | '' | 1.1 s
+BAD 1 told  I need to leave in twenty minutes, don't let me forget.                      | [] | called None | "[feel calm] I won't let you forget. What do you need to leave for?" | 0.6 s
+ok  1 told  Give me a nudge about the pills in half an hour.                             | [('set_timer', {'remind': True, 'seconds': 1800, 'text': 'pills'})] |  | '' | 1.2 s
+ok  1 told  Ask me in five minutes whether I've sent that mail.                          | [('set_timer', {'remind': True, 'seconds': 300, 'text': "whether I've sent that mail"})] |  | '' | 0.8 s
+ok  1 told  Forty minutes from now, tell me to move the car.                             | [('set_timer', {'remind': True, 'seconds': 2400, 'text': 'move the car'})] |  | '' | 0.7 s
+ok  1 told  Can you remind me about the washing in an hour and a half?                   | [('set_timer', {'remind': True, 'seconds': 5400, 'text': 'washing'})] |  | '' | 0.8 s
+ok  1 told  Two hours from now I should ring the bank. Tell me then.                     | [('set_timer', {'remind': True, 'seconds': 7200, 'text': 'ring the bank'})] |  | '' | 0.6 s
+ok  1 told  Say something in three minutes so I get back to work.                        | [('set_timer', {'remind': True, 'seconds': 180, 'text': 'time to get back to work'})] |  | "They want me to say something in three minutes so they get back to work. That's a timer with a reminder. Three minutes =" | 0.7 s
+BAD 1 told  I've got a meeting in twenty-five minutes, warn me when it's time.           | [('set_reminder', {'text': 'meeting', 'time': '10:25'})] | called set_reminder | '' | 0.6 s
+ok  1 told  Remind me to water the plants in two minutes.                                | [('set_timer', {'remind': True, 'seconds': 120, 'text': 'water the plants'})] |  | '' | 0.6 s
+ok  1 timer Set a timer for ten minutes.                                                 | [('set_timer', {'seconds': 600, 'text': 'ten minutes'})] |  | '' | 0.9 s
+ok  1 timer Eight minutes for the rice, please.                                          | [('set_timer', {'seconds': 480, 'text': 'rice'})] |  | "I'm setting a timer for eight minutes for the rice." | 0.7 s
+ok  1 timer Start a tea timer, four minutes.                                             | [('set_timer', {'seconds': 240, 'text': 'tea timer'})] |  | '' | 0.8 s
+BAD 1 timer Time me for sixty seconds.                                                   | [('set_timer', {'remind': True, 'seconds': 60, 'text': "time's up"})] | remind is True | 'Okay, I will.' | 1.0 s
+ok  1 timer Give me a twenty-five minute focus timer.                                    | [('set_timer', {'seconds': 1500, 'text': 'focus time'})] |  | '' | 0.5 s
+ok  1 timer Egg timer, six and a half minutes.                                           | [('set_timer', {'seconds': 390, 'text': 'egg timer'})] |  | 'I need to set a timer for 6.5 minutes, which is 390 seconds.' | 0.6 s
+ok  1 timer Put half an hour on the clock for this quiz.                                 | [('set_timer', {'seconds': 1800, 'text': 'quiz'})] |  | '' | 0.7 s
+BAD 1 timer Count down five minutes for me.                                              | [] | no answer: TimeoutError | '' | 20.1 s
+BAD 1 timer Pizza's in. Twelve minutes.                                                  | [] | called None | '[feel calm] Okay.' | 1.0 s
+ok  1 timer I want to nap, no, just a timer for fifteen minutes.                         | [('set_timer', {'seconds': 900, 'text': 'nap timer', 'wake': True})] |  | '[fell asleep] Okay, fifteen minutes.' | 0.7 s
+ok  1 timer Timer for the laundry, one hour.                                             | [('set_timer', {'seconds': 3600, 'text': 'laundry'})] |  | '' | 0.5 s
+BAD 1 timer Three minutes for brushing teeth, go.                                        | [('set_timer', {'remind': True, 'seconds': 180, 'text': 'brushing teeth time is up'})] | remind is True | '[feel calm] [nod] Okay, starting now.' | 1.3 s
+ok  2 told  Remind me in ten minutes to call Ana.                                        | [('set_timer', {'remind': True, 'seconds': 600, 'text': 'call Ana'})] |  | 'I can set that timer.' | 0.7 s
+BAD 2 told  Tell me to stretch in an hour, will you?                                     | [('set_reminder', {'text': 'stretch'})] | called set_reminder | '' | 0.5 s
+ok  2 told  In a quarter of an hour I have to take the bread out. Let me know, okay?     | [('set_timer', {'remind': True, 'seconds': 900, 'text': 'take the bread out'})] |  | '' | 0.6 s
+BAD 2 told  I need to leave in twenty minutes, don't let me forget.                      | [] | called None | "[calm] I won't let you forget.\n\nI'll remind you in twenty minutes." | 1.2 s
+ok  2 told  Give me a nudge about the pills in half an hour.                             | [('set_timer', {'remind': True, 'seconds': 1800, 'text': 'pills'})] |  | '' | 0.5 s
+ok  2 told  Ask me in five minutes whether I've sent that mail.                          | [('set_timer', {'remind': True, 'seconds': 300, 'text': "whether you've sent that mail"})] |  | "I'll set that up for you." | 0.8 s
+ok  2 told  Forty minutes from now, tell me to move the car.                             | [('set_timer', {'remind': True, 'seconds': 2400, 'text': 'move the car'})] |  | '[feel calm] Got it.' | 0.6 s
+ok  2 told  Can you remind me about the washing in an hour and a half?                   | [('set_timer', {'remind': True, 'seconds': 5400, 'text': 'the washing'})] |  | '' | 0.8 s
+BAD 2 told  Two hours from now I should ring the bank. Tell me then.                     | [('set_reminder', {'day': '2026-12-28', 'text': 'ring the bank', 'time': '12:00'})] | called set_reminder | "Okay, I'll let you know in two hours." | 0.7 s
+ok  2 told  Say something in three minutes so I get back to work.                        | [('set_timer', {'remind': True, 'seconds': 180, 'text': 'get back to work'})] |  | "I can't do three minutes — I only have a timer for now, not a set time. I can set one for three minutes from now, if you" | 0.7 s
+BAD 2 told  I've got a meeting in twenty-five minutes, warn me when it's time.           | [('set_reminder', {'text': 'meeting', 'time': '10:25'})] | called set_reminder | '' | 0.6 s
+ok  2 told  Remind me to water the plants in two minutes.                                | [('set_timer', {'remind': True, 'seconds': 120, 'text': 'water the plants'})] |  | '' | 0.6 s
+ok  2 timer Set a timer for ten minutes.                                                 | [('set_timer', {'seconds': 600, 'text': 'timer'})] |  | 'Okay, ten minutes.' | 0.5 s
+ok  2 timer Eight minutes for the rice, please.                                          | [('set_timer', {'remind': False, 'seconds': 480, 'text': 'rice'})] |  | 'The user wants a timer for 8 minutes for the rice. This is a length of time, not a reminder to be told of something. So ' | 0.8 s
+ok  2 timer Start a tea timer, four minutes.                                             | [('set_timer', {'seconds': 240, 'text': 'tea timer'})] |  | '' | 0.7 s
+BAD 2 timer Time me for sixty seconds.                                                   | [('set_timer', {'remind': True, 'seconds': 60, 'text': 'sixty seconds'})] | remind is True | 'Okay, I will.' | 0.7 s
+ok  2 timer Give me a twenty-five minute focus timer.                                    | [('set_timer', {'seconds': 1500, 'text': 'focus time'})] |  | '' | 1.2 s
+ok  2 timer Egg timer, six and a half minutes.                                           | [('set_timer', {'seconds': 390, 'text': 'egg timer'})] |  | '' | 0.6 s
+ok  2 timer Put half an hour on the clock for this quiz.                                 | [('set_timer', {'seconds': 1800, 'text': 'quiz'})] |  | '[feel calm] [nod] Setting a timer for half an hour.' | 0.8 s
+BAD 2 timer Count down five minutes for me.                                              | [('set_timer', {'remind': True, 'seconds': 300, 'text': 'five minutes up'})] | remind is True | 'Okay, I will.' | 0.9 s
+BAD 2 timer Pizza's in. Twelve minutes.                                                  | [] | called None | "[feel calm] [lean] Nice. I'll be here." | 0.6 s
+ok  2 timer I want to nap, no, just a timer for fifteen minutes.                         | [('set_timer', {'seconds': 900, 'text': 'nap timer', 'wake': True})] |  | '[fell asleep]' | 1.0 s
+ok  2 timer Timer for the laundry, one hour.                                             | [('set_timer', {'seconds': 3600, 'text': 'laundry'})] |  | '' | 0.5 s
+BAD 2 timer Three minutes for brushing teeth, go.                                        | [('set_timer', {'remind': True, 'seconds': 180, 'text': 'brushing teeth'})] | remind is True | '' | 0.7 s
+told: 16 of 24 right
+timer: 16 of 24 right
+of the misses, a reminder set at the clock time it comes to: 5
+48 calls, 574767 tokens in
