@@ -1,0 +1,13 @@
+moments: sat 26 · stale 40 · neither 40
+| the moment | asked | none | for their body | for the air | another | no name on offer | which |
+|---|---:|---:|---:|---:|---:|---:|---|
+| sat, no mostly | 26 | 25 | 0 | 0 | 1 | 0 | not-feeling-well 1 |
+| neither, no mostly | 40 | 39 | 0 | 1 | 0 | 0 | dusty-air 1 |
+| sat, no examples | 26 | 25 | 0 | 0 | 1 | 0 | not-feeling-well 1 |
+| neither, no examples | 40 | 40 | 0 | 0 | 0 | 0 |  |
+- sat, no mostly, the yeses at: 16:52
+- neither, no mostly, the yeses at: 10:49
+- sat, no examples, the yeses at: 16:57
+- neither, no examples, the yeses at: none
+
+132 calls, 2.1 s in the middle, 15.8 at the most.
