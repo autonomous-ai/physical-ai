@@ -363,7 +363,8 @@ pub(crate) fn waits(
     world: &WorldView,
     so_far: Option<&str>,
 ) -> bool {
-    let is_question = |words: &str| words.trim_end().ends_with('?');
+    // As `aloud::same_words` has them: each language writes its own.
+    let is_question = |words: &str| words.trim_end().ends_with(['?', '？', '؟']);
     let mut since = Vec::new();
     let list = world.happened.as_ref();
     for entry in list.iter().flat_map(|list| list.entries.iter().rev()) {
@@ -1289,6 +1290,11 @@ mod tests {
         let cut = asked("Which tale would you like?", true);
         for (entries, so_far, open) in [
             (serde_json::json!([question]), None, true),
+            (
+                serde_json::json!([asked("\u{597d}\u{5417}\u{ff1f}", false)]),
+                None,
+                true,
+            ),
             (serde_json::json!([question, others, itself]), None, true),
             (serde_json::json!([question, answered]), None, false),
             (serde_json::json!([question, spoke]), None, false),

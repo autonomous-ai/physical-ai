@@ -1182,6 +1182,9 @@ pub fn serve(
                         let (from, to) = said_from(&seen, now_us);
                         heard.saying = own.between(from, to);
                         heard.sounds = sounds;
+                        // As it was asked at the pause, or what was said there counts for nothing.
+                        let so_far = own.so_far(world.happened.as_ref(), now_us, seen.start_us);
+                        heard.waits = for_me::waits(&seen, now_us, &world, so_far.as_deref());
                         Some(heard.room(&world))
                     });
                     // The other reading's words change nothing in it.
