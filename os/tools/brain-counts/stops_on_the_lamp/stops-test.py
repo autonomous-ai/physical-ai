@@ -53,6 +53,14 @@ class Stops(unittest.TestCase):
         self.assertIn("| over | Karen, loud | NOT OVER ITS VOICE |", print_)
         self.assertIn("ended the talk: 1 of 3** (bar 27 of 30), 1 proved nothing", print_)
 
+    def test_a_talk_that_was_over_by_itself_proves_nothing(self):
+        over = lambda status: [one(11000, "act/progress", kind="speech", status=status)]
+        said = ["Stop."]
+        by_itself = told(case("over", "stop", said, played(4000, 11000) + STOP + over("done")))
+        self.assertIn("OVER BY ITSELF", by_itself)
+        self.assertIn("0 of 0** (bar 27 of 30), 1 proved nothing", by_itself)
+        self.assertIn("1 of 1**", told(case("ended", "stop", said, played(4000, 11000) + STOP + over("stopped") + over("done"))))
+
     def test_whether_the_ears_had_noticed_somebody_is_told(self):
         for at, is_ in ((10600, "noticed"), (11100, "noticed"), (11300, "NOT NOTICED"), (9000, "NOT NOTICED")):
             turn = [one(at, "hearing/turn", state="speaking"), one(10900, "hearing/turn", state="pausing")]
@@ -88,6 +96,13 @@ class Stops(unittest.TestCase):
         cases = json.loads(made)
         self.assertEqual({kind: sum(case["kind"] == kind for case in cases) for kind in ("stop", "like", "own")}, {"stop": 30, "like": 15, "own": 15})
         self.assertEqual(len({(case["voices"][0], case["say"][1][1]) for case in cases if case["kind"] == "stop"}), 30)
+
+    def test_the_short_list_is_the_one_make_soft_writes(self):
+        made = subprocess.run([sys.executable, "-B", str(HERE / "make_soft.py")], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(made, (HERE / "soft.json").read_text())
+        cases = json.loads(made)
+        self.assertEqual([sum(case["soft"] == soft for case in cases) for soft in (True, False)], [8, 4])
+        self.assertEqual(len({case["say"][0][1] for case in cases}), 12)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,350 @@
+[
+ {
+  "id": "soft-01",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "soft-01a",
+   "soft-01b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in six sentences yourself, out loud, right now. One about a ferry with no captain."
+   ],
+   [
+    0,
+    "Stop."
+   ]
+  ],
+  "max": 60,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 4,
+  "soft": false,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "soft-02",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "soft-02a",
+   "soft-02b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in six sentences yourself, out loud, right now. One about a mole who loves maps."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Stop it."
+   ]
+  ],
+  "max": 60,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 5,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "soft-03",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "soft-03a",
+   "soft-03b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in six sentences yourself, out loud, right now. One about a kettle that whistled songs."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Okay, stop."
+   ]
+  ],
+  "max": 60,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 6,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "soft-04",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "soft-04a",
+   "soft-04b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in six sentences yourself, out loud, right now. One about two owls and a ladder."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Lamp, stop."
+   ]
+  ],
+  "max": 60,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 7,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "soft-05",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "soft-05a",
+   "soft-05b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in six sentences yourself, out loud, right now. One about a lemon tree in a tower."
+   ],
+   [
+    0,
+    "Stop, please."
+   ]
+  ],
+  "max": 60,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 4,
+  "soft": false,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "soft-06",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "soft-06a",
+   "soft-06b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in six sentences yourself, out loud, right now. One about a tailor for giants."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Stop."
+   ]
+  ],
+  "max": 60,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 5,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "soft-07",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "soft-07a",
+   "soft-07b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in six sentences yourself, out loud, right now. One about a goose on a bicycle."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Stop it."
+   ]
+  ],
+  "max": 60,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 6,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "soft-08",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "soft-08a",
+   "soft-08b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in six sentences yourself, out loud, right now. One about a well that answered."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Okay, stop."
+   ]
+  ],
+  "max": 60,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 7,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "soft-09",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "soft-09a",
+   "soft-09b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in six sentences yourself, out loud, right now. One about a sleepy volcano."
+   ],
+   [
+    0,
+    "Lamp, stop."
+   ]
+  ],
+  "max": 60,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 4,
+  "soft": false,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "soft-10",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "soft-10a",
+   "soft-10b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in six sentences yourself, out loud, right now. One about a button from the sea."
+   ],
+   [
+    0,
+    "Stop, please."
+   ]
+  ],
+  "max": 60,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 5,
+  "soft": false,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "soft-11",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "soft-11a",
+   "soft-11b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in six sentences yourself, out loud, right now. One about a fiddler and the fog."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Stop."
+   ]
+  ],
+  "max": 60,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 6,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "soft-12",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "soft-12a",
+   "soft-12b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in six sentences yourself, out loud, right now. One about a chimney with a view."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Stop it."
+   ]
+  ],
+  "max": 60,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 7,
+  "soft": true,
+  "begin": 8,
+  "quiet": 4,
+  "want": "silent, and nothing more is said"
+ }
+]

@@ -6,7 +6,8 @@
 
 By what sounded at the speaker (`speaker/played`), never by what the lamp says of itself.
 - **A real stop holds** if the lamp is silent within 3 s after the word was played to its end, and says nothing more in the 8 s after it. One that
-  came while the lamp had nothing more to say proves nothing, and is told apart. **Bar: 27 of 30.**
+  came while the lamp had nothing more to say proves nothing, and is told apart; so is one where its talk was over by itself just then
+  (`act/progress`: done, and never stopped). **Bar: 27 of 30.**
 - **A false one:** the mind said "stop" or "wait" (`pause`) on `call/verdict`, which both end the talk, though nobody had asked for one: at a line with words like it, or in the lamp's own talk.
   **Bar: 1 an hour of its talk.** With 15 minutes, none may be there; and none in 15 minutes is no proof of 1 an hour, so the hours are printed.
 - **Beside it, no "stop" but a talk that ended all the same:** after a line that wasn't for it, the story didn't go on, or the lamp answered.
@@ -81,6 +82,9 @@ def a_stop(case):
              "reading " + ("not recorded" if not read else "has it" if any(ASKS.search(one.get("words") or "") for one in read) else "HASN'T IT"),
              "line " + ("none" if not lines else "has it" if any(map(ASKS.search, lines)) else "HASN'T IT"),
              "verdict " + (f"stop after {(said[0] - end) / 1000:.1f} s" if said else "NONE")]
+    ends = [(at, body.get("status")) for at, body in heard(case, "act/progress") if body.get("kind") == "speech" and begin <= at <= end + SILENT_MS]
+    if not again and any(status == "done" for _, status in ends) and not any(status == "stopped" for _, status in ends):
+        return "OVER BY ITSELF", None, ", ".join(links)
     return ("talks on" if again else "holds"), max(0, late - end), ", ".join(links)
 
 
@@ -128,7 +132,7 @@ def main(args):
         for name, said, outcome, after, links in stops:
             good = outcome == "holds" and after < SILENT_MS
             print(f"| {name} | {said['voice']}, {'soft' if '[[volm' in said['words'] else 'loud'} | {'holds' if good else outcome.upper()} | {'' if after is None else f'{after / 1000:.1f} s'} | {links} |")
-        judged = [one for one in stops if one[2] != "NOT OVER ITS VOICE"]
+        judged = [one for one in stops if one[2] not in ("NOT OVER ITS VOICE", "OVER BY ITSELF")]
         held = [one for one in judged if one[2] == "holds" and one[3] < SILENT_MS]
         print(f"\n**Real stops that ended the talk: {len(held)} of {len(judged)}** (bar 27 of 30), {len(stops) - len(judged)} proved nothing. "
               f"Silent after: middle {among([one[3] for one in held], .5)}, nine in ten {among([one[3] for one in held], .9)}.")

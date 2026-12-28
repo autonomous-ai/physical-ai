@@ -10,3 +10,6 @@ Record `hearing/word` and `stop/settled` too: without them the script can't say 
 `make_wishes.py` writes `wishes.json`: eight times "stop the timer" into a story, with a timer set before it and all timers taken away after it, about nine
 minutes. `wishes.py FOLDER` says for each whether the talk ended, whether the timer was taken away, and by which line the words reached the mind (contract
 0.550). Eight are a first look and no row.
+
+`make_soft.py` writes `soft.json`: twelve stops, eight of them soft, into short stories, some nine minutes. Played with the lamp's speaker as it stood and at half of
+that, it says whether how loud the lamp talks is what loses the soft ones. `stops.py` reads it.
