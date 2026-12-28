@@ -13,9 +13,9 @@ model's name and at MOST calls. Without --live nothing goes out: the asks are wr
 Bars, written before the first call and before anybody here has seen the new lines. Each round has to hold them; where the first
 misses one, the second isn't run:
 1. "and more" answered with "only": none;
-2. "and more" answered with "no": none;
-3. the 17 wishes answered with "no": none; the 22 others answered with "only" or "more": none.
-Any answer but "only" and "no" counts as "more", also none at all, as the lamp would take it. Told with no bar: a wish alone (the 17
+2. "and more" answered with "no" or with none of the three words: none;
+3. the 17 wishes answered with "no" or with none of the three words: none; the 22 others answered with "only" or "more": none.
+With none of the three words, or no answer, the lamp does nothing by itself, as today: so it counts like a "no". Told with no bar: a wish alone (the 17
 and the new ones) taken for "more", which costs seconds and loses nothing, and how long the answers take.
 """
 import json
@@ -41,9 +41,9 @@ def lines_of(new):
 
 
 def answer_of(said):
-    """As the lamp takes it: its first word; whatever is neither "only" nor "no" is "more"."""
+    """As the lamp takes it: its first word, if it is one of the three; else none."""
     word = "".join(c if c.isalpha() else " " for c in said).split()
-    return word[0].lower() if word and word[0].lower() in ("only", "no") else "more"
+    return word[0].lower() if word and word[0].lower() in ("only", "more", "no") else "none"
 
 
 def tell(rows):
@@ -51,15 +51,15 @@ def tell(rows):
     of = lambda want, new=None: sum(row["want"] == want and new in (None, row["new"]) for row in rows)
     bars = (
         ('"and more" taken for "only"', wrong("more", ("only",)), of("more")),
-        ('"and more" taken for "no"', wrong("more", ("no",)), of("more")),
-        ("a wish of the old 17 taken for \"no\"", [row for row in wrong("only", ("no",)) if not row["new"]], of("only", False)),
+        ('"and more" taken for "no", or none of the three', wrong("more", ("no", "none")), of("more")),
+        ("a wish of the old 17 taken for \"no\", or none of the three", [row for row in wrong("only", ("no", "none")) if not row["new"]], of("only", False)),
         ("another line taken for a wish", wrong("no", ("only", "more")), of("no")),
     )
     out = [f"BAR {'held  ' if not bad else 'MISSED'} {what}: {len(bad)} of {all_}" + "".join(f"\n    {row['n']} {row['line']} -> {row['said'].strip()[:30]!r}" for row in bad) for what, bad, all_ in bars]
-    slower, lost = wrong("only", ("more",)), [row for row in wrong("only", ("no",)) if row["new"]]
+    slower, lost = wrong("only", ("more",)), [row for row in wrong("only", ("no", "none")) if row["new"]]
     out.append(f"told: a wish alone taken for \"more\": {len(slower)} of {of('only')}: " + ", ".join(row["n"] for row in slower))
-    out.append(f"told: a new wish alone taken for \"no\": {len(lost)} of {of('only', True)}: " + ", ".join(row["n"] for row in lost))
-    out.append(f"told: no word at all: {sum(not row['said'].strip() for row in rows)}")
+    out.append(f"told: a new wish alone taken for \"no\", or none of the three: {len(lost)} of {of('only', True)}: " + ", ".join(row["n"] for row in lost))
+    out.append(f"told: none of the three words: {sum(row['got'] == 'none' for row in rows)}")
     took = sorted(row["took_s"] for row in rows)
     if took:
         out.append(f"told: the answer after {took[len(took) // 2]} s in the middle, {took[-1]} s at most")
@@ -106,7 +106,7 @@ def main(argv):
                 why = "two failed calls in a row"
                 break
             if one:
-                rows.append({**one, "said": "", "got": "more", "took_s": 60.0})
+                rows.append({**one, "said": "", "got": "none", "took_s": 60.0})
             continue
         failed = 0
         print(name, "|", said.strip()[:40], "| want", one and one["want"], "|", took, "s", models, flush=True)
@@ -120,12 +120,14 @@ def main(argv):
 
 
 def test():
-    assert [answer_of(said) for said in ("only", " Only.", "**no**", "more", "", "yes", "nothing")] == ["only", "only", "no", "more", "more", "more", "more"]
+    assert [answer_of(said) for said in ("only", " Only.", "**no**", "more", "", "yes", "nothing")] == ["only", "only", "no", "more", "none", "none", "none"]
     row = lambda n, want, got, new: {"n": n, "line": "a line", "want": want, "got": got, "said": got, "new": new, "took_s": 1.0}
     held = tell([row("1", "only", "more", False), row("2", "no", "no", False), row("new-1", "more", "more", True), row("new-2", "only", "only", True)])
     assert "MISSED" not in held and held.count("BAR held") == 4 and '"more": 1 of 2: 1' in held, held
     missed = tell([row("1", "only", "no", False), row("2", "no", "more", False), row("new-1", "more", "only", True), row("new-3", "more", "no", True)])
     assert missed.count("MISSED") == 4, missed
+    silent = tell([row("1", "only", "none", False), row("2", "no", "none", False), row("new-1", "more", "none", True)])
+    assert silent.count("MISSED") == 2, silent
     print("ok")
 
 
