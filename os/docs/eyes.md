@@ -4968,7 +4968,7 @@ with none read under this passing id, and once the camera closed.
   0.64 s; it ends with its last such window. **The line is these spans
   alone** for whether a face reads `speaking`: no other program tells the eyes that. For *which seconds Light-ASD reads* the ear's
   open line counts as well (`hearing/turn`, `ears_line`), where the eyes listened and heard nobody: while it says that somebody
-  speaks, from where that line began, and a second after. Not while the lamp itself speaks, as then they don't listen. The spans are sure of near, clear voices only, and on 28 December the lips of a face turned to the lamp were read
+  speaks, from where that line began, and a second after. Not while the lamp itself speaks, as then they don't listen, and a line that goes on behind its voice is read from where they listen again. The spans are sure of near, clear voices only, and on 28 December the lips of a face turned to the lamp were read
   in 92 of 102 lines 12 dB and more over the room, and in 22 of 48 softer ones. `pai-world` holds the reads against the ear's own
   lines. No span starts before reading began again after a break (the
   lamp's own speech, a mute, a hole, a restart): its 96 ms pre-roll never
@@ -5291,7 +5291,7 @@ with none read under this passing id, and once the camera closed.
     the line began (`asd::Verdicts::running_mean` and `evidence` take reads
     from the line's start). So each frame carries the line it is in as the
     eyes know it when it comes (`asd::Job::line`: the start of the span
-    covering it, `own_speech::Shared::heard_at`, the same span the looks'
+    covering it, `own_speech::Shared::heard_since`, the same span the looks'
     SPAN reads; with none, the start of the ear's open line, `ears_line`,
     for `pai-world`'s who said it). Its box is settled as before, 5 frames later; then, while
     no line wants it, the frame waits as the camera made it and is let go
