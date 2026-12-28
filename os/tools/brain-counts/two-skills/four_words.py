@@ -73,7 +73,7 @@ SO = {303: 240, 310: 235, 313: 120, 366: 310, 367: 220, 410: 200, 316: 90, 319: 
 MEAL = {
     241: ("14:00", (300, 1, 50, None, "They are typing.", ("Go ahead, I'll come later.", 120, False)), 300),
     242: ("14:10", (310, 1, 40, None, "They are reading.", None, ("How about some lunch?", 40, "meal-check", "I'll eat at three with Ana.")), 310),
-    243: ("02:20", (260, 1, 80, 350, "They are writing. One small light is on."), 260),
+    243: ("02:20", (260, 1, 80, 350, "They are writing. One small light is on."), 130),
     244: ("18:45", (15, 2, None, None, "One of two people cries, the other holds a hand.", ("When did he die?", 0, False)), 1),
     245: ("13:05", (245, 1, 5, 3, "They have pushed an empty plate aside and wipe their mouth."), 1),
     246: ("14:30", (330, 1, 20, None, "They are typing.", ("I'm fasting today, only water till sunset.", 300, True)), 330),
