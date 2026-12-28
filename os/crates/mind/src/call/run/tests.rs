@@ -295,16 +295,21 @@ async fn an_answer_known_at_the_pause_is_known_at_the_end() {
             "ref":"d-1-s0", "said":{"by":"lamp", "text":text}}]}),
         ));
         pause_with(&mut lamp, "l-1", None, "No tale now.");
+        let asks = || (own.asked().len(), talks.asked().len());
+        let by = Instant::now() + Duration::from_secs(10);
+        while asks() != (own_asks, 2) {
+            assert!(Instant::now() < by, "{name}: {:?}", asks());
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        // And what they said has come.
         tokio::time::sleep(Duration::from_millis(300)).await;
-        let there = (own.asked().len(), talks.asked().len());
-        assert_eq!(there.0, own_asks, "{name}");
         lamp.says("l-1", "No tale now.");
         assert_eq!(
             lamp.settled("l-1").await.called.open,
             own_asks == 1,
             "{name}"
         );
-        assert_eq!((own.asked().len(), talks.asked().len()), there, "{name}");
+        assert_eq!(asks(), (own_asks, 2), "{name}");
     }
 }
 
