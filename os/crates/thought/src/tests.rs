@@ -3452,6 +3452,8 @@ async fn where_a_thing_is_is_let_go_as_the_eyes_close() {
 struct Picks {
     answers: Mutex<VecDeque<&'static str>>,
     asked: Mutex<Vec<String>>,
+    /// The moment of each step.
+    steps: Mutex<Vec<String>>,
 }
 
 impl Picks {
@@ -3462,6 +3464,7 @@ impl Picks {
         let model = std::sync::Arc::new(Self {
             answers: Mutex::new(answers.iter().copied().collect()),
             asked: Mutex::default(),
+            steps: Mutex::default(),
         });
         let mut stream = Stream::new(model.clone(), "opening".into());
         stream.may_pick(
@@ -3487,6 +3490,8 @@ impl Model for Picks {
                     .unwrap_or("none")
                     .to_owned()
             } else {
+                let moment = ask.messages.last().unwrap()["content"].to_string();
+                self.steps.lock().unwrap().push(moment);
                 RECORD.to_owned()
             };
         let (tx, rx) = tokio::sync::mpsc::channel(4);
@@ -10899,6 +10904,216 @@ async fn what_found_no_room_is_kept_and_asked_for_once_nobody_speaks() {
         "it is under way"
     );
     assert!(!model.asked().last().unwrap().words.contains(FOR_ROOM_TOLD));
+}
+
+/// Among people who talk (or don't just now), with the air as `feel`.
+fn stale(speaking: bool, feel: &str) -> View {
+    let mut world = among(speaking).world;
+    world["here"] = json!({"someone": true, "since_us": 1});
+    world["air"] = json!({"feel": feel, "since_us": 1, "stuffy_since_us": 1});
+    View {
+        now: pai_mind::now::Now::of(&world),
+        world,
+        ..awake()
+    }
+}
+
+/// A stream that picked `stuffy-air` at 60 s, as somebody was speaking, and whose run said nothing for it.
+async fn air_found_no_room() -> (std::sync::Arc<Picks>, Stream) {
+    let mut air = skill(
+        "stuffy-air",
+        "Says that the air is stale.",
+        &["stuffy"],
+        false,
+    );
+    air.seen = vec![("stuffy".into(), "air.feel".into())];
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&["stuffy-air: they yawn"], &[air, water]);
+    // Picked between two sentences: while one is under way no pick begins.
+    let picks = picked(
+        &mut stream,
+        60_000_000,
+        &stale(false, "stuffy"),
+        Fresh::default(),
+    )
+    .await;
+    assert_eq!(picks.len(), 1);
+    let ask = picks[0].act_request().unwrap().id;
+    assert!(ask.ends_with("-fits-0"), "{ask}");
+    let mut fresh = no_room(&ask);
+    fresh.did[0].what = "stuffy-air".into();
+    assert!(
+        picked(&mut stream, 62_000_000, &stale(true, "stuffy"), fresh)
+            .await
+            .is_empty()
+    );
+    (model, stream)
+}
+
+/// What a skill wishes to say waits for room as a remark of the lamp's own does: its run is asked for once more, whole and under an id
+/// of its own, once nobody speaks. Until then it is told as kept, and isn't asked about again. Heard, it is over.
+#[tokio::test]
+async fn a_skill_that_found_no_room_begins_once_nobody_speaks() {
+    let (model, mut stream) = air_found_no_room().await;
+    for at_s in [70, 130, 200] {
+        let view = stale(true, "stuffy");
+        let none = picked(&mut stream, at_s * 1_000_000, &view, Fresh::default()).await;
+        assert!(none.is_empty(), "{at_s}");
+    }
+    let asked = model.asked();
+    let told = asked.last().unwrap();
+    assert!(
+        asked.len() > 1 && told.contains("- sip-of-water: "),
+        "{told}"
+    );
+    assert!(!told.contains("- stuffy-air: "), "it waits already: {told}");
+    let kept = "You keep this until there is room for it, and it begins then by itself: skill stuffy-air, stuffy.";
+    assert!(
+        told.contains("talking with each other, so you keep it until there is room"),
+        "{told}"
+    );
+    let step = || model.steps.lock().unwrap().last().unwrap().clone();
+    assert!(step().contains(kept), "{}", step());
+    let again = picked(
+        &mut stream,
+        215_000_000,
+        &stale(false, "stuffy"),
+        Fresh::default(),
+    )
+    .await;
+    let [fit] = again.as_slice() else {
+        panic!("{again:?}");
+    };
+    let act = fit.act_request().unwrap();
+    act.check().unwrap();
+    assert!(act.id.ends_with("-fits-0-again-1"), "{}", act.id);
+    assert_eq!(
+        (act.action.what.as_str(), act.at_us),
+        ("stuffy-air", 215_000_000)
+    );
+    assert_eq!(act.action.args["on"], "stuffy");
+    let said = Fresh {
+        did: vec![crate::stream::Did {
+            at_us: 0,
+            ask: act.id,
+            what: "stuffy-air".into(),
+            went: "did, your ask".into(),
+        }],
+        ..Fresh::default()
+    };
+    assert!(
+        picked(&mut stream, 220_000_000, &stale(false, "stuffy"), said)
+            .await
+            .is_empty()
+    );
+    assert!(
+        picked(
+            &mut stream,
+            300_000_000,
+            &stale(false, "stuffy"),
+            Fresh::default()
+        )
+        .await
+        .is_empty()
+    );
+    assert!(!step().contains(kept), "{}", step());
+}
+
+/// It waits only for as long as it is so: with the window open the air is fine, and nothing is said of it. A stop ends it, and so do a
+/// skill turned off, a forget, and that they went.
+#[tokio::test]
+async fn a_skill_that_waits_for_room_is_let_go_once_its_reason_is_gone() {
+    for what in ["fine", "stopped", "off", "forgot", "gone"] {
+        let (_, mut stream) = air_found_no_room().await;
+        let mut view = stale(true, if what == "fine" { "fine" } else { "stuffy" });
+        view.nobody_here = what == "gone";
+        let mut fresh = Fresh::default();
+        match what {
+            "stopped" => {
+                fresh.is_over(64_000_000, "they stopped you");
+            }
+            "off" => stream.may_pick(&[], None),
+            "forgot" => {
+                stream.afresh("opening".into());
+            }
+            _ => {}
+        }
+        assert!(
+            picked(&mut stream, 70_000_000, &view, fresh)
+                .await
+                .is_empty(),
+            "{what}"
+        );
+        let later = picked(
+            &mut stream,
+            100_000_000,
+            &stale(false, "stuffy"),
+            Fresh::default(),
+        )
+        .await;
+        assert!(later.is_empty(), "{what}: {later:?}");
+    }
+}
+
+/// A remark of its own waits too: the skill comes first, and the two don't come in one breath.
+#[tokio::test]
+async fn a_skill_and_a_remark_that_wait_for_room_come_one_at_a_time() {
+    let (_, mut stream) = air_found_no_room().await;
+    let remark = pai_msgs::ActRequest {
+        id: "9-0".into(),
+        at_us: 63_000_000,
+        action: crate::record::Action {
+            kind: Kind::Talk,
+            what: "ask whose umbrella that is".into(),
+            answers: None,
+            args: Default::default(),
+        },
+        ..skill_act()
+    };
+    stream.keeps_for_room(remark);
+    let _ = picked(
+        &mut stream,
+        70_000_000,
+        &stale(true, "stuffy"),
+        Fresh::default(),
+    )
+    .await;
+    let mut said = Vec::new();
+    for _ in 0..20 {
+        said.extend(stream.poll(90_000_000, &stale(false, "stuffy"), Fresh::default()));
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let skills = said
+        .iter()
+        .filter(|out| matches!(out, Out::Fits(_)))
+        .count();
+    let talks = said.iter().filter(|out| matches!(out, Out::Say(_))).count();
+    assert_eq!((skills, talks), (1, 0), "{said:?}");
+}
+
+/// Any act, to be filled in.
+fn skill_act() -> pai_msgs::ActRequest {
+    pai_msgs::ActRequest {
+        id: "a".into(),
+        at_us: 1,
+        cause: None,
+        from: pai_msgs::ActFrom::Thought,
+        action: crate::record::Action {
+            kind: Kind::Skill,
+            what: "a".into(),
+            answers: None,
+            args: Default::default(),
+        },
+        when: None,
+        asked_by: None,
+        withheld: None,
+        forgot_us: None,
+        drawn: None,
+        piece: None,
+        said_us: None,
+        caller: None,
+        task: None,
+    }
 }
 
 /// They weren't through after eight seconds of quiet, so a shorter quiet isn't the end either; a longer one may be. It is asked at

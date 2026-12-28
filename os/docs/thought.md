@@ -304,6 +304,13 @@ people 290 such remarks were 24 different things, 40 of them one thing in seven 
 - **It waits for all of them:** a wish doesn't say for which of those in view it was. While one it knows is out of view, and all who are
   there are known, it isn't said to whoever stayed. Whoever talks with somebody looks at them, so they are often back in a moment. Of
   strangers nobody can tell, as a face's number changes.
+- **A skill it picked waits the same way** (`Stream::skill_for_room`, #13080, 29 December). Its run says nothing while others talk, and
+  what goes with its line isn't made either, so nobody noticed anything (`dropped`, `others_are_talking` or `on_a_call`; one that was cut had
+  been noticed). Until then it was gone: on 28 December the lamp wished 60 times to tell people at their desks of stale or dusty air, and
+  was heard 5 times. Its run is asked for again as `<question>-0-again-<how often>` once there is room by the same measure, **and only while
+  it is still so:** the skill is on, its kind is what the world says, its maker's numbers are met. Else it is let go, for that or for any of
+  the reasons above, and can be picked again. While it waits, the skill question doesn't offer it. One is kept, the newest. It comes before
+  a remark, and a remark not in the same breath. What a skill of a person's own makes *before* its line would be made twice.
 The picture itself keeps `here` without its `since_us` and leaves `turn` and `doing` out: a
 monotonic time means nothing to the model. So it doesn't greet someone who has been there all
 along, nor ask again for what it is already doing (the PM's 17:34 plan on #12464, B1 and C1; the
