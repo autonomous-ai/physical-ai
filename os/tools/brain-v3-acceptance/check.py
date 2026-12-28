@@ -6343,7 +6343,9 @@ def scene_made_timers(messages, report, args, requests):
         # In the model's words, or in the lamp's own where those aren't there in time: with its ring the name alone.
         its = (f"your {name} timer is done", f"your timer is done. {name}")
         text = lambda m: m.payload["text"].lower().strip(" .")
-        told = [m for m in lines if (text(m) == name or any(words in text(m) for words in its)) and really_said(messages, m)]
+        # The mind has it said word for word, as a skill does: an app that says the same word tells nobody of a timer.
+        alone = lambda m: text(m) == name and m.payload.get("app") in (None, "mind")
+        told = [m for m in lines if (alone(m) or any(words in text(m) for words in its)) and really_said(messages, m)]
         if not kept:
             one_case(report, name, [f"never set; told {len(told)} time(s)"], "")
             continue
@@ -6362,7 +6364,10 @@ def scene_made_timers(messages, report, args, requests):
             continue
         if len(told) != 1:
             wrong.append(f"told {len(told)} time(s)")
-        if told:
+        in_part = bool(told) and alone(told[0]) and really_said(messages, told[0]).lower().strip(" .") != name
+        if in_part:
+            wrong.append("only a part of its name was heard")
+        elif told:
             begun = began_us(messages, told[0])
             pause = next((end for start, end in spans if start <= due_us < end), due_us)
             after = (begun - due_us) / 1e6
@@ -6371,7 +6376,7 @@ def scene_made_timers(messages, report, args, requests):
                 wrong.append(f"told {-after:.1f} s early")
             if begun - pause > TIMER_TOLD_WITHIN_US:
                 wrong.append(f"told {late[-1]:.1f} s after its time" + (" and their pause" if pause != due_us else ""))
-        one_case(report, name, wrong, f"told once, {late[-1]:.1f} s after its time" if told else "")
+        one_case(report, name, wrong, f"told once, {late[-1]:.1f} s after its time" if told and not in_part else "")
     if late:
         on_time = sum(s <= TOLD_ON_THE_SECOND_US / 1e6 for s in late)
         report.say("INFO", "told-after", f"middle {sorted(late)[len(late) // 2]:.1f} s, longest {max(late):.1f} s, {on_time} of {len(late)} within 0.3 s")
