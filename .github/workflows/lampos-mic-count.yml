@@ -68,7 +68,7 @@ jobs:
           chmod +x bin/*
           ulimit -n 65536
           mkdir -m 700 /dev/shm/m
-          python3 -B os/tools/bus-count/sound.py bin /dev/shm/m clips --play ${{ matrix.number }}
+          timeout -k 20 600 python3 -B os/tools/bus-count/sound.py bin /dev/shm/m clips --play ${{ matrix.number }}
       - if: always()
         run: python3 -B -I os/tools/bus-count/count.py /dev/shm/m --json count-${{ matrix.number }}.json --build "$GITHUB_SHA"
       - if: always()

@@ -7,6 +7,7 @@ as systemd would, twice. It writes what play.py writes, so count.py reads it. BI
 
 import argparse
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -16,6 +17,11 @@ import play
 
 # Seconds after the first ask: long enough apart that each situation of count.py, a minute from a start, is one program's alone.
 ANEW = ((60, "pai-hear"), (90, "pai-hear"), (165, "pai-sound"), (195, "pai-sound"))
+
+
+def orphans(programs):
+    """The programs of this play whose parent is gone, by the folder they were started from."""
+    return {pid for pid, (_, words) in play.processes().items() if words[0].startswith(programs + os.sep)}
 
 
 def run(arguments):
@@ -49,6 +55,13 @@ def run(arguments):
             sys.exit(f"sound: not started anew: {missing}; the talk was over before the end: {ended}")
     finally:
         lamp.close()
+        # The room's programs each lead a group of their own, and outlive it when it is ended: the trace would wait for them.
+        for pid in play.below(play.processes(), os.getpid()) | orphans(lamp.bin):
+            if pid != os.getpid():
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
 
 
 def main():
