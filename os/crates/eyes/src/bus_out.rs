@@ -454,7 +454,6 @@ impl Ids {
         }
         if let Some(was) = first {
             self.again.push((id, was));
-            self.compared_of(id).again = true;
             here.told = here.told.or(Some(was));
         }
         // Room is made by whoever was seen longest ago, and not by who came first: that is whoever sits
@@ -562,6 +561,19 @@ impl Ids {
             .filter(|here| who::likeness(&one_long(&here.print), &this) < who::HOLD_LIKENESS)
             .filter_map(|here| here.told)
             .collect()
+    }
+
+    /// [`Ids::was`] of each face in the last look that has one, as it is told now. A print that matches on the last look somebody is in
+    /// comes too late to be told: the journal then says how alike they were, and that nothing was (Arena on #13080, 29 Dec).
+    fn tells_again(&mut self) -> Vec<(u32, u32)> {
+        let told: Vec<_> = (self.last.iter())
+            .filter(|id| self.matched(**id))
+            .filter_map(|id| Some((*id, self.was(*id)?)))
+            .collect();
+        for (id, _) in &told {
+            self.compared_of(*id).again = true;
+        }
+        told
     }
 
     /// [`Ids::unlike`] of each face in the last look that has any, as it is told now: the journal has it too ([`Ids::gone`]).
@@ -1252,9 +1264,8 @@ impl BusOut {
         let age_ms = (self.taken_us.take())
             .and_then(|taken| now_us.checked_sub(taken))
             .and_then(|age| u32::try_from(age / 1_000).ok());
-        let again = (self.ids.last.iter())
-            .filter(|id| self.ids.matched(**id))
-            .filter_map(|id| Some((format!("f{id}"), format!("f{}", self.ids.was(*id)?))))
+        let again = (self.ids.tells_again().into_iter())
+            .map(|(id, was)| (format!("f{id}"), format!("f{was}")))
             .collect();
         let unlike = (self.ids.tells_unlike().into_iter())
             .map(|(id, others)| {
@@ -1752,14 +1763,21 @@ mod tests {
         ids.printed(3, &print_of(2));
         ids.of(&[at(0.1)], 7_000_000);
         ids.printed(4, &print_of(1));
+        ids.of(&[at(0.1)], 7_250_000);
+        assert_eq!(ids.tells_again(), [(4, 1)]);
+        // A look alone: known by its print, and gone before anybody could be told.
         ids.of(&[at(0.1)], 10_000_000);
-        ids.of(&[], 13_000_000);
+        ids.of(&[at(0.1)], 13_000_000);
+        ids.printed(6, &print_of(1));
+        ids.of(&[], 16_000_000);
+        assert_eq!(ids.tells_again(), []);
         assert_eq!(
             ids.gone(),
             [
                 "f3 is gone: near for 0 ms, prints 2, held against 1, most alike 0.36, told nothing",
-                "f4 is gone: near for 0 ms, prints 1, held against 2, most alike 1.00, told here before",
+                "f4 is gone: near for 250 ms, prints 1, held against 2, most alike 1.00, told here before",
                 "f5 is gone: near for 0 ms, prints 0, held against 0, nobody to be like, told nothing",
+                "f6 is gone: near for 0 ms, prints 1, held against 2, most alike 1.00, told nothing",
             ]
         );
         assert_eq!(ids.gone(), Vec::<String>::new(), "each once");

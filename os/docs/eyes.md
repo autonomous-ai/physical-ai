@@ -2644,7 +2644,8 @@ printed and never told, so the last one that was stands for them (`Here::told`).
 **What came of comparing them** stands in the journal once a near face has gone, one line each: "f12 is gone: near for 8200 ms,
 prints 3, held against 5, most alike 0.33, told nothing" (`Ids::gone`). How long it was near enough for a print, how many were
 read, against how many people out of view, how alike the most alike of them was at best (0.363 and more is the same person), and
-whether the eyes told "here before", "somebody else" or nothing. A passing id and numbers, never whose face it is or was like.
+whether the eyes told "here before", "somebody else" or nothing: as the bus was told it, so 0.363 and more with "told nothing" is
+somebody who was gone by the next look. A passing id and numbers, never whose face it is or was like.
 
 **Somebody else, by all their prints** (#13006, contract [0.504](contract/0.504.md)).
 One print often fails, and the eyes read a face again every few seconds. Each
