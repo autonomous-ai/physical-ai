@@ -17,6 +17,9 @@ It wants `gate/hold`, `act/request` and `act/progress`, and says so if one is mi
   - **It came back:** the hold ends, and what a person asked for while it held is begun or done. Beside it, when the lamp first did something of its own again.
 - *Maybe a stop:* it heard a word like "stop", and until the words are known no move begins and one under way stands still.
   - It ends as a stop, or is let go. **It came back:** what was under way when it was let go went on to its own end.
+  - Where that time goes, if the record has `stop/heard`, `hearing/word` and `stop/settled`: the word is heard, its sound is read, `pai-mind` knows what it was.
+- *An end that the record doesn't have* is no act that goes on: with none for two minutes, or with a program begun anew since, it isn't judged, and is told once
+  for all stops. (The first run counted such a move again at each later stop: 19 where there were two or three each time.)
 Beside them how long its senses were shut and why, and how often the hand that had stopped it put it to sleep 3 s later.
 
 **Bars, set before any run** (28 Dec 2026, before the script had seen a recording). With fewer than 20 of a kind there is no verdict, only the list.
@@ -30,13 +33,17 @@ import argparse, base64, collections, datetime, gzip, json, re, sys  # noqa: E40
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 HOLD, ASK, WENT, SENSES, VOICE = "gate/hold", "act/request", "act/progress", "gate/senses", "voice/state"
-WANTED, BESIDE = (HOLD, ASK, WENT), (SENSES, VOICE)
+WORD, READ, KNOWN = "stop/heard", "hearing/word", "stop/settled"
+WANTED, BESIDE = (HOLD, ASK, WENT), (SENSES, VOICE, WORD, READ, KNOWN)
 TOPIC = re.compile(r'"(?:t|topic)"\s*:\s*"([^"]+)"')
 JUDGED = ("speech", "move", "skill")
 OVER = ("done", "failed", "stopped")
 OWN = ("thought", "attention", "expression")
+ANSWERS = ("called", "touched", "thinks")        # the light that answers a call, a touch or a line is no act of its own (`ActRequest::answers_a_call`)
+OWED = "owed"        # nor is a light that is owed, a watch's or a warning's
 HOLDS_S, LASTS_S, NEW_START_S, SLEEP_S = 3.0, 3.0, 5.0, (2.8, 4.0)
 STAYS = 5        # so many messages in a row by another clock: the lamp was started anew
+GOES_ON_S = 120        # no move, speech or run of a skill was longer without a word of it
 ENOUGH = 20
 
 
@@ -65,7 +72,7 @@ def messages(name):
 class Act:
     """One act: what sort, asked when and by whom, begun and over when, each by the wall clock."""
     def __init__(self):
-        self.sort = self.asked = self.began = self.over = self.how = self.why = self.of = None
+        self.sort = self.asked = self.began = self.over = self.how = self.why = self.of = self.cause = None
         self.own = self.persons = self.untold = False
 
 
@@ -75,6 +82,7 @@ class Day:
         self.topics, self.bad, self.first, self.last = collections.Counter(), 0, None, None
         self.ahead, self.boots, self.voice = None, [], []
         self.odd, self.strange = [], 0
+        self.words, self.reads, self.knows = {}, {}, []
         self.hold_at = None
 
     def when(self, at, us):
@@ -111,7 +119,10 @@ class Day:
             act.asked = when
             act.of = body.get("from")
             act.persons = bool(body.get("asked_by") or action.get("answers")) or act.of == "app"
-            act.own = act.of in OWN and not body.get("asked_by") and not action.get("answers")
+            act.own = act.of in OWN and not body.get("asked_by") and not action.get("answers") and OWED not in (action.get("args") or {})
+            if act.of == "expression" and action["kind"] == "light" and body.get("cause") in ANSWERS:
+                act.own = False
+            act.cause = body.get("cause") if act.of == "expression" else None
         elif topic == WENT:
             when = self.when(at, body["at_us"])
             act = self.acts.setdefault(body["id"], Act())
@@ -133,12 +144,19 @@ class Day:
             if now and (not held or why != now["why"]):
                 now["to"], now = at, None
             if held and not now:
-                self.holds.append({"why": why, "from": at, "to": None, "silent": False})
+                self.holds.append({"why": why, "from": at, "to": None, "silent": False, "word": body.get("word_us")})
             self.hold_at = at
         elif topic == SENSES:
             why = None if body.get("open") and not body.get("why") else body.get("why") or "shut"
             if not self.senses or self.senses[-1][1] != why:
                 self.senses.append((at, why))
+        elif topic == WORD:
+            self.words.setdefault(body["word_us"], at)
+        elif topic == READ:
+            self.reads.setdefault(body["word_us"], (at, "words" if body.get("words") else "not read" if body.get("words_unknown") else "no words"))
+        elif topic == KNOWN:
+            if not self.knows or self.knows[-1][1] != body["until_us"]:
+                self.knows.append((at, body["until_us"]))
         elif topic == VOICE:
             state = body.get("state")
             if not self.voice or self.voice[-1][1] != state:
@@ -146,8 +164,8 @@ class Day:
 
 
 def parted(day, a, b):
-    """Whether the lamp was started anew in between."""
-    return any(a <= boot <= b for boot in day.boots)
+    """Whether the lamp, or its programs, were started anew in between."""
+    return any(a <= boot <= b for boot in day.boots) or any(a <= at <= b for at, why in day.senses if why == "gate_stopping")
 
 
 def under_way(day, at, before):
@@ -159,11 +177,15 @@ def under_way(day, at, before):
 def judge(day):
     stops, maybes, own, theirs = [], [], [], []
     spoke = [at for at, state in day.voice if state == "speaking"]
+    lost = set()
     for stop in day.stops:
         found = under_way(day, stop["at"], stop["said"])
         one = dict(stop, went=[])
         for act in found:
-            if parted(day, stop["at"], act.over or day.last) or act.over is None and day.last - stop["at"] < HOLDS_S:
+            if act.over is None and (stop["at"] - act.began > GOES_ON_S or parted(day, act.began, stop["at"]) or parted(day, stop["at"], stop["at"] + GOES_ON_S)):
+                lost.add(id(act))
+                continue
+            if act.over is not None and parted(day, act.began, act.over) or act.over is None and day.last - stop["at"] < HOLDS_S:
                 continue
             one["went"].append((act.sort, None if act.over is None else act.over - stop["at"], act.how))
         one["untold"] = sum(act.untold and act.sort in JUDGED and act.asked < stop["said"] and stop["at"] < act.over < stop["at"] + 60
@@ -177,7 +199,7 @@ def judge(day):
                 if act.asked is None or act.sort is None:
                     continue
                 if act.own and act.began and stop["at"] + 0.05 < act.began < until and act.sort in JUDGED + ("light",):
-                    own.append((stop["at"], act.sort, act.began - stop["at"], act.of))
+                    own.append((stop["at"], act.sort, act.began - stop["at"], act.of + (f", {act.cause}" if act.cause else "")))
                 if act.persons and not act.own and stop["at"] < act.asked < until and day.last - act.asked > 30:
                     theirs.append((act.asked, act.sort, bool(act.began or act.how == "done"), act.why))
         later = [act.began for act in day.acts.values() if act.own and act.began and act.began > max(until, stop["at"])]
@@ -199,6 +221,7 @@ def judge(day):
                         continue        # a later stop's to answer for
                     one["went"].append((act.sort, act.how, act.why))
         maybes.append(one)
+    day.lost = len(lost)
     return stops, maybes, own, theirs
 
 
@@ -227,7 +250,7 @@ def none_of(bad, of, name):
 def show(day):
     print(f"{clock_of(day.first)} to {clock_of(day.last)}; lines that can't be read: {day.bad}; started anew: {', '.join(map(clock_of, day.boots)) or 'never'}; told by another clock: {day.strange}")
     print("messages: " + ", ".join(f"{topic} {day.topics[topic]}" for topic in WANTED + BESIDE))
-    gone = [topic for topic in WANTED + BESIDE if not day.topics[topic]]
+    gone = [topic for topic in WANTED + BESIDE if not day.topics[topic]]        # the last three from 29 December on
     if gone:
         print("NOT IN THE RECORDING: " + ", ".join(gone))
     if any(topic in WANTED for topic in gone):
@@ -246,6 +269,7 @@ def show(day):
         ends = collections.Counter(one[3] or "no end" for one in of)
         print(f"    {sort}: {len(of)} ({', '.join(f'{how} {n}' for how, n in ends.most_common()) or '-'}); over after: {spread([one[2] for one in of if one[2] is not None])}")
     print(f"  and beside them, over within a minute and never told as begun, so not judged: {sum(stop['untold'] for stop in stops)}")
+    print(f"  begun long before and never told as over, so not judged, each once: {day.lost}")
     print(f"  its voice sounded as the stop was taken {sum(stop['voice'] is not None for stop in stops)} times; silent after: {spread([stop['voice'] for stop in stops if stop['voice'] is not None])}")
     print(verdict(sum(one[2] is not None and one[2] <= 1 for one in went), len(went), 0.95, "it stopped within 1 s"))
     still = [one for one in went if one[2] is None or one[2] > HOLDS_S]
@@ -277,6 +301,13 @@ def show(day):
     print(none_of(late, ended, "known only after 10 s"))
     for one in sorted(ended, key=lambda one: one["from"] - one["to"])[:5]:
         print(f"    {clock_of(one['from'])}: {one['to'] - one['from']:.2f} s, {'a stop' if one['stopped'] else 'none'}")
+    print(f"    of these a stop, and so long until it was taken: {spread([one['to'] - one['from'] for one in ended if one['stopped']])}")
+    if day.words:
+        words = [one["word"] for one in ended if one["word"] in day.words]
+        read = [word for word in words if word in day.reads]
+        knew = [(word, min([at for at, until in day.knows if until >= word], default=None)) for word in words]
+        print(f"  from the word heard to its sound read: {spread([day.reads[word][0] - day.words[word] for word in read])}; {dict(collections.Counter(day.reads[word][1] for word in read)) or 'none read'}")
+        print(f"  from there until it was known: {spread([at - day.reads[word][0] for word, at in knew if at and word in day.reads and at >= day.reads[word][0]])}")
     back = [(one["from"], *how) for one in ended for how in one["went"]]
     print(f"  under way, and it was none: {len(back)} ({', '.join(f'{sort} {n}' for sort, n in collections.Counter(one[1] for one in back).most_common()) or '-'})")
     print(verdict(sum(one[2] == "done" for one in back), len(back), 0.9, "and went on to its own end"))
@@ -330,6 +361,7 @@ def test():
     ask(20, "d", "thought", "act"), went(20.5, "d", "started", "move"), went(21, "d", "done", "move")                    # alive again
     # 30 s: a stop with nothing under way; something of its own begins all the same, and somebody's wish never does.
     stop(30, 29, "said"), ask(30.5, "e", "thought", "act"), went(31, "e", "started", "move"), went(31.5, "e", "done", "move")
+    ask(30.6, "lit", "expression", "light", cause=ANSWERS[0]), went(30.7, "lit", "started", "light")        # somebody has called it again: no fault
     ask(31, "f", "talk", asked_by="l3"), went(31.2, "f", "stopped", "speech", began=False, why="late")
     # 40 s: a "wait" ends the words and holds nothing.
     ask(38, "g", "talk", asked_by="l4"), went(39, "g", "started", "speech"), stop(40, 39.8, "wait"), went(40.1, "g", "stopped", "speech", why="user_interrupted")
@@ -341,6 +373,8 @@ def test():
     say(60, HOLD, scopes=["move"], why="maybe_stop", word_us=2), stop(60.8, 60, "said")
     # 70 s: the gate dies in the middle of a hold. 80 s: the lamp starts anew with a move under way.
     say(70, HOLD, scopes=["move"], why="maybe_stop", word_us=3), say(90, HOLD, scopes=[])
+    say(50, WORD, word_us=1, score=0.9), say(51.2, READ, word_us=1, from_us=1, until_us=1, words="x"), say(51.4, KNOWN, until_us=1)
+    ask(-300, "old", "thought", "act"), went(-299, "old", "started", "move")        # its end is lost: no stop has to answer for it
     ask(94, "j", "thought", "act"), went(95, "j", "started", "move"), stop(96, 96, "said")
     boot = wall + 97
     for at in (100, 105, 110):
@@ -365,6 +399,7 @@ def test():
     assert [(round(at - wall), begun, why) for at, _, begun, why in theirs] == [(11, True, None), (31, False, "late")], theirs
     assert [(round(one["to"] - one["from"], 1), one["stopped"], one["silent"], sorted(one["went"])) for one in maybes] == [
         (1.5, False, False, [("move", "done", None), ("speech", "stopped", "outranked")]), (0.8, True, False, []), (3.0, False, True, [])], maybes
+    assert day.lost == 2, day.lost        # that one, and the one under way as the lamp was started anew
     held = [round(hold["to"] - hold["from"], 1) for hold in day.holds if hold["why"] == "stop"]
     assert held == [3.0, 2.0, 2.2, 3.0], held
     assert (day.bad, [round(at - wall) for at in day.boots], day.strange) == (1, [100], 1), (day.bad, day.boots, day.strange)
