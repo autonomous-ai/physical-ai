@@ -82,7 +82,7 @@ def told(case, text):
 
 
 def ask(url, key, text, within):
-    body = {"model": MODEL, "reasoning_effort": "none", "max_tokens": 16, "stream": False,
+    body = {"model": MODEL, "reasoning_effort": "none", "temperature": 0, "max_tokens": 16, "stream": False,
             "messages": [{"role": "system", "content": QUESTION}, {"role": "user", "content": text}]}
     request = urllib.request.Request(url, json.dumps(body).encode(), {
         "Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + key})
