@@ -1,1 +1,0 @@
-A small lamp lives on a desk. You are given one thing it said there, and what was said since, oldest first. Did anybody answer that, or talk with the lamp about it? Somebody who said something else to the lamp did not. Answer with one word: yes or no.

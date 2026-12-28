@@ -1,9 +1,0 @@
-{
-  "model": "lamp-asked",
-  "turns": [
-    {"when": "is due now", "again": true, "status": 503},
-    {"when": "Heard of the lamp's words", "again": true, "status": 503},
-    {"role": "user", "ends": "how many legs does a spider have?", "say": "Eight legs."},
-    {"again": true, "first_ms": 200, "every_ms": 10, "say": "person"}
-  ]
-}

@@ -1,1 +1,0 @@
-An agent did a job for somebody, and this is the last thing it wrote to them. Does it need an answer from them, to decide something or to go on? A report of what it did does not, nor does an offer to help with more. Answer with one word: yes or no.

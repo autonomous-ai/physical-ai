@@ -1,6 +1,0 @@
-# Brain v3 acceptance, scene 1 (`docs/brain-v3-acceptance.md`): a line said to
-# the lamp is answered by the mind, which hears it on `hearing/line` (`pai-sim run DIR --brain`).
-0:05 arrive
-0:08 sit
-0:15 say Hey Lamp, what time is it?
-0:30 end

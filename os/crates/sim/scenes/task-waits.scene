@@ -1,9 +1,0 @@
-# Two jobs asked for in one line, of an agent that does one at a time (`--tasks-in-turn`), 30 s each. Asked in the middle what it is
-# working on, the talk is told that the first is under way and that the second hasn't begun. The second begins as the first ends, and he
-# is told of each once.
-# `pai-sim run DIR --brain --tasks --tasks-in-turn --tasks-for 30 --mind-script task-waits.model.json`.
-0:05 arrive
-0:08 sit
-0:15 say Hey Lamp, ask the agent to tidy my notes and to write a packing list.
-0:34 say Hey Lamp, what are you working on?
-1:50 end

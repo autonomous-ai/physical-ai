@@ -1,9 +1,0 @@
-# A new lamp's first minute (contract 0.442): set up just now, and somebody in front of it who says nothing until 0:50. Its thinking is told
-# that it hears, and that they wait to know it, until they have heard its hello whole. The script says hello whenever it is told so: said
-# more than once, it was told so too long. Run it with `pai-sim run DIR --brain --new`.
-0:02 camera open
-0:03 arrive
-0:06 sit
-0:10 look away
-0:50 say Hey Lamp, can you hear me?
-1:15 end

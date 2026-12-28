@@ -1,8 +1,0 @@
-# A new lamp's first minute (contract 0.442) as it mostly is: whoever set it up sits before it while its programs are still starting, looks at
-# it and says nothing until 0:50. Not a word before it is ready (`self.ready`), then its hello, once. The script says hello whenever it is told
-# that they wait to know; whether a model holds it back until then is counted (`tools/brain-counts/first_minute`). `pai-sim run DIR --brain --new`.
-0:00 camera open
-0:00 arrive
-0:01 sit
-0:50 say Hey Lamp, can you hear me?
-1:15 end

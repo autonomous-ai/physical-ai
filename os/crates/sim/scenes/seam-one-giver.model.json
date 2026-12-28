@@ -1,8 +1,0 @@
-{
-  "model": "lamp-mind",
-  "turns": [
-    {"when": "history", "first_ms": 500, "say": "[nod] Good question! People carried fire in stones long before they had glass."},
-    {"when": "dance", "first_ms": 500, "say": "[music_groove] Here I go, watch this!"},
-    {"again": true, "first_ms": 300, "say": "Okay."}
-  ]
-}

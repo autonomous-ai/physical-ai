@@ -1,3 +1,0 @@
-#!/bin/bash
-# DRY stub say (#9784): plays nothing.
-echo "say $*" >>"${DRY_WORLD_DIR:?}/say.log"

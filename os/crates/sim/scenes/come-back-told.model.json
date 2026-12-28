@@ -1,8 +1,0 @@
-{
-  "model": "lamp-talk",
-  "turns": [
-    {"when": "remind me to call the bank", "first_ms": 400, "every_ms": 20, "calls": [{"name": "remind_when", "arguments": {"when": "when I'm back", "text": "call the bank"}}]},
-    {"role": "tool", "first_ms": 300, "every_ms": 20, "say": "I'll tell you when you're back."},
-    {"again": true, "first_ms": 400, "every_ms": 20, "say": "You're back. Call the bank!"}
-  ]
-}

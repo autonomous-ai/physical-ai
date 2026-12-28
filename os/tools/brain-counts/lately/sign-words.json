@@ -1,8 +1,0 @@
-{
- "asleep": "your ring slowly breathed orange, for 3 min, as you were asleep",
- "offline": "your ring slowly breathed orange, for 3 min, as you couldn't reach the internet",
- "slide": "your ring slowly breathed red, for 3 min, as your privacy slide was shut, so you could neither hear nor see",
- "slide, no light chosen": "your ring was dark, for 3 min, as your privacy slide was shut, so you could neither hear nor see",
- "updating": "Your ring slowly breathes now, since 2 min ago, as you are installing an update.",
- "will_sleep": "your ring was lit blue, for 2 s, as somebody held your button to put you to sleep"
-}

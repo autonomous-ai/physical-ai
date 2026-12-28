@@ -1,9 +1,0 @@
-# Sent to sleep, and nobody stirs (#13006, one night with the lamp, change 7). Four minutes of the night, with a reminder in the middle
-# that they set. It is woken at the end. How many steps the thinking takes while it sleeps is what is counted; the scripted ones
-# last two seconds, as on the lamp. At real time, since the gate's word is the computer's clock.
-0:00 remind 2:30 Wake me up.
-0:05 arrive
-0:08 sit
-0:15 say Hey Lamp, go to sleep.
-4:20 unmute
-4:50 end

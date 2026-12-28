@@ -1,0 +1,37 @@
+name: lampOS run, keeps its word
+on:
+  push:
+    branches: ['mirror/run-asked*']
+permissions:
+  contents: read
+jobs:
+  asks:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 0eab78a58ace23820225311e7c4c6cb4581987bd
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: extra
+      - name: system packages and Rust
+        run: |
+          sudo timeout -k 10 180 apt-get update >/dev/null
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config clang libclang-dev libasound2-dev >/dev/null
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: as it is, then with the mend
+        working-directory: os
+        env:
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        run: |
+          python3 ../extra/add.py
+          F='KW |FAILED|failed|test result|panicked|^error|^ *-->'
+          for n in 1 2 3; do echo "== as it is $n"; cargo test --locked -p pai-mind --lib kw_ -- --nocapture 2>&1 | grep -E "$F" | tail -20; done
+          python3 ../extra/mend.py
+          for n in 1 2 3; do echo "== mended $n"; cargo test --locked -p pai-mind --lib kw_ -- --nocapture 2>&1 | grep -E "$F" | tail -20; done
+          echo "== the whole, mended"; cargo test --locked -p pai-mind 2>&1 | grep -E "$F" | tail -20

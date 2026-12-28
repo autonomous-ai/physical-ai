@@ -1,9 +1,0 @@
-kind = "installable"
-version = "1.0.0"
-needs = ["voice"]
-
-[permissions]
-speak = true
-
-[[do]]
-say = { text = "Time for a short break." }

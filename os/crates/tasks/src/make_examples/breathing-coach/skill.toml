@@ -1,8 +1,0 @@
-asks = ["breathing exercise"]
-kind = "installable"
-version = "1.0.0"
-grants = ["light", "speak"]
-
-# The script does the whole job and says its own line: no agent at run.
-[[do]]
-run = "scripts/main.py"

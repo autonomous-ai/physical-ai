@@ -1,2 +1,0 @@
-default (LAMP_PHONON unset): lamp-phonon processes: 0
-0

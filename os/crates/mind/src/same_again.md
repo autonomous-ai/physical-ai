@@ -1,1 +1,0 @@
-A small lamp lives on a desk. You are given what it has said there by itself, each line with a number, and what it is about to say now. Write what that is about, in one or two words, then a colon, then the number of the last line that was about that same thing, whatever it said or asked of it, or no if none was. Like this: the window: 3. Or: the window: no.
