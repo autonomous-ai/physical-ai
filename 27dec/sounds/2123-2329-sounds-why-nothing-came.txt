@@ -1,0 +1,16 @@
+| time | missing | counts on it? | its look back | |
+|---|---|---|---|---|
+| 28 01:17:14 | light | yes | neither | told as over: whole |
+| 28 02:34:12 | light | yes | a newer line | +9.3 s from its last word |
+| 28 03:09:22 | turn_skills | no | a newer line | +9.6 s from its last word |
+| 28 03:17:00 | turn_skills | yes | a newer line | -0.0 s from its last word |
+| 28 03:17:26 | turn_skills | yes | neither | told as over: whole |
+| 28 03:19:45 | set_reminder | yes | a newer line | -2.6 s from its last word |
+| 28 03:21:42 | cancel_reminder | yes | a newer line | -4.8 s from its last word |
+| 28 03:42:32 | start_skill | yes | a newer line | +9.4 s from its last word |
+| 28 03:44:17 | start_skill | no | neither | told as over: whole |
+| 28 03:49:35 | set_setting | yes | neither | told as over: whole |
+| 28 05:55:04 | set_setting | yes | a newer line | +6.7 s from its last word |
+| 28 06:06:25 | set_setting | yes | a newer line | +3.7 s from its last word |
+
+a newer line 8, neither 4
