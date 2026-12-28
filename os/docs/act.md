@@ -627,8 +627,7 @@ new one comes to that line all the same, its answer is refused (`answered`), so 
   said to. If that wasn't heard whole it is said once more.
 - **An answer the mind left half written** is ended first (`hush`): its writer can't, and the voice would wait for it.
 - **Not** after a person's stop, except for words of self-harm; not for a line older than 30 s, the longest any ask may
-  stand; and not while `pai-voice` runs, which tells it itself: it alone
-  says `voice/care`.
+  stand.
 
 A mind that runs and hangs is still there by this, and then nobody answers: not covered yet.
 
