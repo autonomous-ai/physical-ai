@@ -80,7 +80,7 @@ No fixed bus service or action called.
 - **On a lamp:** `os/deploy/product/pai-light.service`
 - **Tests:** beside the code and in `os/crates/light/tests/answer.rs`, `os/crates/light/tests/full_log.rs`, `os/crates/light/tests/one_breath.rs`, `os/crates/light/tests/program.rs`
 - From `os/` run `cargo test --locked -p pai-light --lib`.
-- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `living-heard`, `skill-light-out`, `story-talked-into`, `task-long-talk`, `thought-gave-way`, `thought-pale`, `thought-tools`
+- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `living-heard`, `skill-light-out`, `story-talked-into`, `task-long-talk`, `thought-gave-way`, `thought-no-room`, `thought-pale`, `thought-tools`
 
 <!-- /facts -->
 

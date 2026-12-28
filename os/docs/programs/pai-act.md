@@ -111,7 +111,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 - **On a lamp:** `os/deploy/product/pai-act.service`
 - **Tests:** beside the code and in `os/crates/act/tests/full_log.rs`
 - From `os/` run `cargo test --locked -p pai-act --lib`.
-- **Scenes that check a topic it writes:** `act-added`, `act-dance-called`, `act-nod-called`, `act-turns`, `act-two-marks`, `first-joke`, `light-at-its-lowest`, `seam-asks-end`, `seam-one-giver`, `seam-stand-fold`, `skill-light-out`, `story-talked-into`, `task-long-talk`, `thought-feeling-acts`, `thought-gave-way`, `thought-pale`, `thought-waited`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-added`, `act-dance-called`, `act-nod-called`, `act-turns`, `act-two-marks`, `first-joke`, `light-at-its-lowest`, `seam-asks-end`, `seam-one-giver`, `seam-stand-fold`, `skill-light-out`, `story-talked-into`, `task-long-talk`, `thought-feeling-acts`, `thought-gave-way`, `thought-no-room`, `thought-pale`, `thought-waited`, `thought-welcome`
 
 <!-- /facts -->
 
