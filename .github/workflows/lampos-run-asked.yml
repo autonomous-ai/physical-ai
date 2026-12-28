@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: fae5bce6438ba96137383d4e2db42ff470c11dff
+          ref: e393e6d6851df557f500871309ad3061edef2b73
           fetch-depth: 40
       - name: system packages and Rust
         run: |
