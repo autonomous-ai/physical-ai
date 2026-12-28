@@ -23,16 +23,18 @@ def messages(folder, name):
 
 def laid(folder, raw, own):
     """The sound in one piece, quiet where some is missing, and whose it is. Since when, in us."""
-    begin, blocks = None, 0
+    begin, last, blocks = None, None, 0
     with open(raw, "wb") as sound, open(own, "w") as whose:
         for at_us, payload in messages(folder, "mic2_audio"):
             # `json+pcm`: a line that says what it is, then the sound.
             head, _, pcm = payload.partition(b"\n")
             head = json.loads(head)
             begin = at_us if begin is None else begin
-            for _ in range(max(0, round((at_us - begin) / 20_000) - blocks)):
+            # Only where blocks are missing. The microphone's clock isn't the bus's, 0.2 s in 17 min: quiet put in for that broke sounds in two.
+            for _ in range(max(0, round((at_us - last) / 20_000) - 1) if last is not None and at_us - last > 50_000 else 0):
                 sound.write(bytes(640)), whose.write("no\n")
                 blocks += 1
+            last = at_us
             sound.write(pcm), whose.write({True: "yes\n", False: "no\n"}.get(head.get("own"), "-\n"))
             blocks += 1
     return begin, blocks * 0.02
