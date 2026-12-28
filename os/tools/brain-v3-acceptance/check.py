@@ -67,7 +67,7 @@ SCENES += ("thought-hello-waits",)
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
-SCENES += ("due-no-model", "made-unnamed")
+SCENES += ("due-no-model", "rings-on-the-phone", "made-unnamed")
 SCENES += ("skill-light-scenes", "skill-light-out")
 SCENES += ("made-one-gone", "made-world-gap")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
@@ -2734,8 +2734,8 @@ def scene_yours_later(messages, report, args, requests):
 
 
 def scene_due_no_model(messages, report, args, requests):
-    """Three timers fall due while the model answers nothing. Each is told once and soon in the lamp's own words, with what it was for, and
-    what somebody wanted to be told of isn't called a timer. Once the model is back it answers as ever. A line said word for word is
+    """Three fall due while the model answers nothing. Each is told once and soon in the lamp's own words, with what it was for: what
+    somebody wanted to be told of is no timer, and a timer, named or not, is one that is done. Once the model is back it answers as ever. A line said word for word is
     signed `skill` on `voice/line`, one of a model's `lamp`."""
     dues, seen = [], 0
     for m in on(messages, "schedule/due"):
@@ -2758,11 +2758,43 @@ def scene_due_no_model(messages, report, args, requests):
         report.check(len(told) == 1, f"told-once-{name}", f"told {len(told)} time(s)" + (f", {late:.1f} s after it was due" if told else ""))
         if told:
             report.check(0 <= late <= 10, f"told-soon-{name}", f"its words began {late:.1f} s after it was due")
-    wrong = [name for name, told in named.items() if any("timer is done" in low(m) for m in told)]
-    report.check(not wrong, "says-what-for", f"called a timer that is done: {', '.join(wrong)}" if wrong else "what they wanted to be told of comes as a reminder")
-    report.check(all("timer is done" in low(m) for m in bare), "says-a-timer", "the one with nothing said of what for is a timer that is done")
+    wrong = any("timer is done" in low(m) for m in named["stretch"])
+    report.check(not wrong, "says-what-for", "what they wanted to be told of is called a timer that is done" if wrong else "what they wanted to be told of comes as a reminder")
+    report.check(all("timer is done" in low(m) for m in named["rice"] + bare), "says-a-timer", "both timers are timers that are done")
     legs = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and "eight legs" in low(m)] if last else []
     report.check(len(legs) == 1, "answered-after", f"the question after it was answered {len(legs)} time(s)")
+
+
+def scene_rings_on_the_phone(messages, report, args, requests):
+    """Three fall due while they are on the phone. Nothing is said of them until the call is over: only the sound comes. Then what they wanted
+    to be told of is told, once each, whether they had said a length of time or a time of day. A timer is done with its sound."""
+    doing = on(messages, "world/doing")
+    began = next((m for m in doing if m.payload.get("kind") == "on_a_call"), None)
+    over = next((m for m in doing if began and m.n > began.n and m.payload.get("kind") != "on_a_call"), None)
+    if not report.check(bool(over), "case-phone", "the world says that they are on a call, and when it is over" if over else "no call begins and ends on `world/doing`"):
+        return
+    dues, seen = [], 0
+    for m in on(messages, "schedule/due"):
+        now = m.payload.get("oldest") or {}
+        key = (now.get("id"), now.get("delivery"))
+        if m.payload.get("pending") and key != seen:
+            dues.append(m)
+        seen = key if m.payload.get("pending") else 0
+    inside_it = [m for m in dues if began.n < m.n < over.n]
+    if not report.check(len(inside_it) >= 3, "case-due", f"{len(inside_it)} came to the front in the call"):
+        return
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") in ("lamp", "skill") and m.payload.get("text") and m.n > began.n]
+    low = lambda m: m.payload["text"].lower()
+    named = {"by length": "anna", "by the clock": "pills", "timer": "rice"}
+    early = [m for m in said if m.n < over.n and any(word in low(m) for word in named.values())]
+    report.check(not early, "only-the-sound", "no word of it during the call" if not early else f"{len(early)} said in the call ({ns(early)})")
+    told = {name: [m for m in said if m.n > over.n and word in low(m)] for name, word in named.items()}
+    for name in ("by length", "by the clock"):
+        n = len(told[name])
+        report.check(n == 1, f"told-after-{name.replace(' ', '-')}", f"told {n} time(s)" + (f", {(told[name][0].at_us - over.at_us) / 1e6:.1f} s after the call" if n else ""))
+    report.check(not told["timer"], "timer-done", "the timer was done with its sound" if not told["timer"] else "the timer was told after the call")
+    last = on(messages, "schedule/due")[-1]
+    report.check(last.payload.get("pending") == 0, "done-in-the-schedule", f"{last.payload.get('pending')} still due at the end")
 
 
 def scene_first_stop(messages, report, args, requests):

@@ -5707,7 +5707,7 @@ def main():
     expect("yours-later: the reminder beside it lost fails", yours_later(bell=0), 1, "FAIL the-reminder-too")
     expect("yours-later: still due at the end fails", yours_later(done=False), 1, "FAIL done-in-the-schedule")
 
-    def due_no_model(words=("You have a reminder. stretch", "You have a reminder. rice", "Your timer is done."), after=1.5, legs=1, asked=True):
+    def due_no_model(words=("You have a reminder. stretch", "Your timer is done. rice", "Your timer is done."), after=1.5, legs=1, asked=True):
         r = Recording().world(0.0)
         for k, text in enumerate(words):
             r.add(62.0 + 28 * k, "schedule/due", {"ready": True, "pending": 1})
@@ -5720,12 +5720,32 @@ def main():
         r.files = {"asked.jsonl": json.dumps({"body": {"messages": [{"role": "user", "content": "\"stretch\" is due now."}]}}) + "\n"} if asked else {"asked.jsonl": ""}
         return r.world(160.0).run("due-no-model", "--asked", "{dir}/asked.jsonl")
     expect("due-no-model: each told in plain words with what it was for passes", due_no_model(), 0, "PASS says-what-for")
-    expect("due-no-model: a wish called a timer fails", due_no_model(words=("Your timer is done. stretch", "You have a reminder. rice", "Your timer is done.")), 1, "FAIL says-what-for")
+    expect("due-no-model: a wish called a timer fails", due_no_model(words=("Your timer is done. stretch", "Your timer is done. rice", "Your timer is done.")), 1, "FAIL says-what-for")
     expect("due-no-model: one never told fails", due_no_model(words=("You have a reminder. stretch", None, "Your timer is done.")), 1, "FAIL told-once-rice")
-    expect("due-no-model: one told without what for fails", due_no_model(words=("You have a reminder.", "You have a reminder. rice", "Your timer is done.")), 1, "FAIL told-once-stretch")
+    expect("due-no-model: one told without what for fails", due_no_model(words=("You have a reminder.", "Your timer is done. rice", "Your timer is done.")), 1, "FAIL told-once-stretch")
     expect("due-no-model: told late fails", due_no_model(after=12.0), 1, "FAIL told-soon-bare")
     expect("due-no-model: no answer after it fails", due_no_model(legs=0), 1, "FAIL answered-after")
-    expect("due-no-model: a bare timer called a reminder fails", due_no_model(words=("You have a reminder. stretch", "You have a reminder. rice", "You have a reminder. timer")), 1, "FAIL says-a-timer")
+    expect("due-no-model: a bare timer called a reminder fails", due_no_model(words=("You have a reminder. stretch", "Your timer is done. rice", "You have a reminder. timer")), 1, "FAIL says-a-timer")
+
+    def rings_on_the_phone(told=("anna", "pills"), early=None, calls=True, left=0):
+        r = Recording().world(0.0)
+        r.add(40.0, "world/doing", {"kind": "on_a_call" if calls else "none", "sure": 0.9, "since_s": 0})
+        for k in range(3):
+            r.add(62.0 + 10 * k, "schedule/due", {"ready": True, "pending": 1, "oldest": {"id": k + 1, "delivery": 1}})
+        if early:
+            r.add(63.0, "voice/line", {"by": "lamp", "text": f"Time for {early}."})
+        r.add(110.0, "world/doing", {"kind": "none", "sure": 0.0, "since_s": 0})
+        for k, word in enumerate(told):
+            r.add(112.0 + 4 * k, "voice/line", {"by": "lamp", "text": f"Time for {word}."})
+        r.add(125.0, "schedule/due", {"ready": True, "pending": left})
+        return r.world(140.0).run("rings-on-the-phone")
+    expect("rings-on-the-phone: both told after it, the timer not, passes", rings_on_the_phone(), 0, "PASS told-after-by-length")
+    expect("rings-on-the-phone: the one with a length lost fails", rings_on_the_phone(told=("pills",)), 1, "FAIL told-after-by-length")
+    expect("rings-on-the-phone: one told twice fails", rings_on_the_phone(told=("anna", "pills", "pills")), 1, "FAIL told-after-by-the-clock")
+    expect("rings-on-the-phone: a word in the call fails", rings_on_the_phone(early="anna"), 1, "FAIL only-the-sound")
+    expect("rings-on-the-phone: the timer told again fails", rings_on_the_phone(told=("anna", "pills", "rice")), 1, "FAIL timer-done")
+    expect("rings-on-the-phone: one still due fails", rings_on_the_phone(left=1), 1, "FAIL done-in-the-schedule")
+    expect("rings-on-the-phone: no call shows nothing", rings_on_the_phone(calls=False), 1, "FAIL case-phone")
     expect("due-no-model: a model never asked shows nothing", due_no_model(asked=False), 1, "FAIL case-asked")
 
     def asked_again(answered=("l1", "l2", "l3"), lines=3, sea=1):

@@ -1,0 +1,14 @@
+# Three things fall due while they are on the phone: what they wanted to be told of in fifty seconds, a reminder for a time by the clock, and
+# a timer. On a call only the sound comes, at its time. Off the phone they are told what they had wanted to be told of, each once: both
+# reminders, however the time was said. The timer is done with its sound.
+# Run it with `pai-sim run DIR --kit --full --brain --settings --mind-script rings-on-the-phone.model.json`.
+0:05 arrive
+0:08 sit
+0:12 say Hey Lamp, tell me in fifty seconds to call Anna back.
+0:20 say Hey Lamp, remind me at a minute past ten to take my pills.
+0:28 say Hey Lamp, set a timer for the rice, one minute.
+0:40 phone 1:50
+0:44 say Yes, I have it in front of me.
+1:12 say No, that was last week.
+1:36 say All right, speak to you tomorrow.
+2:20 end
