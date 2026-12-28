@@ -9,8 +9,11 @@ December, 20:00). The twenty lines are tests-9674's, out of core-loop-m2's `ever
 takes others: {"said", "due", "fits": [names of scenes, or colours]}, by somebody who hasn't seen the scenes.
 Right where it is due: a scene that fits, or `light` with a colour that fits. A `pattern` without `seconds` is refused by the lamp, so it is wrong
 (`every_skill.py` took it for right). An act beside it is let pass, alone it isn't a light. Where it isn't due: no scene.
-An answer that called nothing is looked back at, as `pai-mind` does (`undone.rs`).
+An answer that called nothing is looked back at, as `pai-mind` does (`undone.rs`). One that wrote a call in its words is told that it is none
+(`written_note` in `lib.rs`), since the second run: in the first, "[light_scene scene="party"]" went into the look back.
 The bars, written before any run: new, 18 of 20 of what is due, and 20 of 20 of what isn't; and no scene that worked before may fail.
+
+First run (28 Dec, 16:39): new 17 of 20, was 8; both 20 of 20 of what isn't due. Missed by one. The three: said and not called, two of them written.
 """
 
 import argparse
@@ -68,6 +71,18 @@ def calls_of(message):
     return [(call["function"]["name"], json.loads(call["function"]["arguments"] or "{}")) for call in message.get("tool_calls") or []]
 
 
+def written(sent, said):
+    """What `pai-mind` does with an answer that has a call in its words; none if it has none."""
+    names = "|".join(tool["function"]["name"] for tool in sent["tools"])
+    # As `Marks::calls`: a bracket and a function's name, closed or not.
+    each = re.findall(rf"[\[<](?:{names})(?![\w-])[^\]>]*[\]>]?", said)
+    if not each:
+        return None
+    note = re.search(r'"(\(For you to know, not said by anybody: you wrote \{each\}(?:[^"\\]|\\.)*)"', (MIND / "lib.rs").read_text(), re.S)[1]
+    note = re.sub(r"\\\n\s*", "", note).replace("{each}", " ".join(each))
+    return calls_of(ask(sent | {"messages": [*sent["messages"], {"role": "assistant", "content": said}, {"role": "user", "content": note}]}, 20))
+
+
 def look_back(sent, line, said):
     parts = [re.sub(r"\\\n\s*", "", re.search(rf'const {name}: &str =\s*"((?:[^"\\]|\\.)*)"', (MIND / "undone.rs").read_text(), re.S)[1]) for name in ("NOTHING", "STILL", "LOOK")]
     before, after = (MIND / "counts_on.md").read_text().split("{lamp}")
@@ -110,7 +125,9 @@ def main():
                 message = ask(sent, 20 if USED["calls"] else 60)
                 out["answer"], out["calls"] = (message.get("content") or "").strip(), calls_of(message)
                 if out["answer"] and not out["calls"]:
-                    out["first"], out["calls"] = [], look_back(sent, said, out["answer"])
+                    again = written(sent, out["answer"])
+                    out["written"] = again is not None
+                    out["first"], out["calls"] = [], look_back(sent, said, out["answer"]) if again is None else again
                 out["right"], in_a_row = right(fits, out["calls"]), 0
                 sums[way, out["due"], "right"] += out["right"]
                 sums[way, out["due"], "of"] += 1
