@@ -160,10 +160,10 @@ pub struct Shelf(Arc<Mutex<VecDeque<Kept>>>);
 
 impl Shelf {
     /// A forget, the owner's "forget everything" or memory's of anybody:
-    /// every finished build goes, its page and note with it, and one under
-    /// way is let go as it ends, so `build_made` tells it `unknown`. A page
-    /// doesn't say whose it is, so all of them go, as finished works'
-    /// words do.
+    /// every finished build goes at once, its page and note with it. One
+    /// under way still reads `making`, and is let go as it ends, never
+    /// told: only then does `build_made` say `unknown`. A page doesn't say
+    /// whose it is, so all of them go, as finished works' words do.
     pub fn forget(&self) {
         self.held().retain_mut(|kept| {
             let making = kept.told["state"] == "making";
