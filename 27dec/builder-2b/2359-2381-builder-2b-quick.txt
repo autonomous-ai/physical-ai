@@ -1,0 +1,185 @@
+{"of": "just now", "kind": "want it", "words": "Speak up a bit, I'm over by the sink.", "wants": "yes", "said": "yes", "took": 0.3, "right": true}
+{"of": "just now", "kind": "want it", "words": "I can barely hear you.", "wants": "yes", "said": "yes", "took": 0.51, "right": true}
+{"of": "just now", "kind": "want it", "words": "A little louder, please.", "wants": "yes", "said": "Yes", "took": 0.37, "right": true}
+{"of": "just now", "kind": "want it", "words": "Sorry, the kettle's going. Louder?", "wants": "yes", "said": "yes", "took": 0.34, "right": true}
+{"of": "just now", "kind": "want it", "words": "Aww.", "wants": "yes", "said": "yes", "took": 0.28, "right": true}
+{"of": "just now", "kind": "want it", "words": "Oh, right.", "wants": "yes", "said": "no", "took": 0.32, "right": false}
+{"of": "just now", "kind": "want it", "words": "No way.", "wants": "yes", "said": "No", "took": 1.86, "right": false}
+{"of": "just now", "kind": "want it", "words": "Okay, two squares.", "wants": "yes", "said": "yes", "took": 0.34, "right": true}
+{"of": "just now", "kind": "want it", "words": "Haha, three hundred steps, poor thing!", "wants": "yes", "said": "no", "took": 0.33, "right": false}
+{"of": "just now", "kind": "want it", "words": "Hahaha.", "wants": "yes", "said": "No", "took": 0.31, "right": false}
+{"of": "just now", "kind": "want it", "words": "Ha, sounds like my oven.", "wants": "yes", "said": "no", "took": 0.31, "right": false}
+{"of": "just now", "kind": "want it", "words": "Is she a big whale or a baby one?", "wants": "yes", "said": "yes", "took": 0.33, "right": true}
+{"of": "just now", "kind": "want it", "words": "What's the robot called?", "wants": "yes", "said": "**yes**\n\nThe question is about something", "took": 0.99, "right": true}
+{"of": "just now", "kind": "want it", "words": "Does it have to be dry yeast?", "wants": "yes", "said": "Yes", "took": 1.53, "right": true}
+{"of": "just now", "kind": "want it", "words": "A second stomach? Really?", "wants": "yes", "said": "Yes", "took": 0.37, "right": true}
+{"of": "just now", "kind": "want it", "words": "When was that, roughly?", "wants": "yes", "said": "yes", "took": 0.32, "right": true}
+{"of": "just now", "kind": "want it", "words": "Can you dim your light a little? It's in my eyes.", "wants": "yes", "said": "No.", "took": 0.39, "right": false}
+{"of": "just now", "kind": "want it", "words": "Slow down, please.", "wants": "yes", "said": "Yes", "took": 0.33, "right": true}
+{"of": "just now", "kind": "want it", "words": "Turn your light off, I want to listen in the dark.", "wants": "yes", "said": "no", "took": 0.97, "right": false}
+{"of": "just now", "kind": "want it", "words": "Set a timer for eight hours, I'll start it now.", "wants": "yes", "said": "Yes", "took": 0.61, "right": true}
+{"of": "just now", "kind": "want it", "words": "Go on.", "wants": "yes", "said": "yes", "took": 0.35, "right": true}
+{"of": "just now", "kind": "want it", "words": "And then?", "wants": "yes", "said": "yes", "took": 0.28, "right": true}
+{"of": "just now", "kind": "want it", "words": "Sorry, somebody was at the door. You were saying?", "wants": "yes", "said": "no", "took": 0.29, "right": false}
+{"of": "just now", "kind": "want it", "words": "Keep going, I'm listening.", "wants": "yes", "said": "yes", "took": 0.47, "right": true}
+{"of": "just now", "kind": "want it", "words": "Mhm.", "wants": "yes", "said": "no", "took": 0.29, "right": false}
+{"of": "just now", "kind": "want it", "words": "Hm.", "wants": "yes", "said": "yes", "took": 0.91, "right": true}
+{"of": "just now", "kind": "want it", "words": "Achoo!", "wants": "yes", "said": "yes", "took": 0.29, "right": true}
+{"of": "just now", "kind": "don't", "words": "What time does the chemist close today?", "wants": "no", "said": "no", "took": 0.29, "right": true}
+{"of": "just now", "kind": "don't", "words": "Actually, how far away is Mars?", "wants": "no", "said": "**No.**\n\nThe person has moved on to a ne", "took": 0.62, "right": true}
+{"of": "just now", "kind": "don't", "words": "Do I have anything on tomorrow morning?", "wants": "no", "said": "no", "took": 0.3, "right": true}
+{"of": "just now", "kind": "don't", "words": "That's enough, thanks.", "wants": "no", "said": "No", "took": 0.28, "right": true}
+{"of": "just now", "kind": "don't", "words": "Okay, I get the idea.", "wants": "no", "said": "Yes", "took": 0.3, "right": false}
+{"of": "just now", "kind": "don't", "words": "Never mind, I've got to run.", "wants": "no", "said": "No", "took": 0.52, "right": true}
+{"of": "just now", "kind": "don't", "words": "Leo, shoes off before you come in, please!", "wants": "no", "said": "no", "took": 0.45, "right": true}
+{"of": "just now", "kind": "don't", "words": "Hi, yes, I'm at home. What did the doctor say?", "wants": "no", "said": "No", "took": 0.34, "right": true}
+{"of": "just now", "kind": "don't", "words": "Do you want red or white with dinner?", "wants": "no", "said": "No.", "took": 0.91, "right": true}
+{"of": "just now", "kind": "don't", "words": "Yes, come in, it's open!", "wants": "no", "said": "yes", "took": 0.31, "right": false}
+{"of": "just now", "kind": "don't", "words": "Yes please, two sugars.", "wants": "no", "said": "**No.**\n\nThe person has shifted from eng", "took": 2.67, "right": true}
+{"of": "just now", "kind": "don't", "words": "Play that game with the animals with me instead.", "wants": "no", "said": "no", "took": 0.35, "right": true}
+{"of": "just now", "kind": "don't", "words": "Be quiet for a while, I need to think.", "wants": "no", "said": "no", "took": 0.33, "right": true}
+{"of": "just now", "kind": "want it", "words": "Forty spoons, the greedy thing.", "wants": "yes", "said": "no", "took": 0.41, "right": false}
+{"of": "just now", "kind": "want it", "words": "Now you've got me yawning.", "wants": "yes", "said": "Yes", "took": 0.39, "right": true}
+{"of": "just now", "kind": "want it", "words": "What was his name again?", "wants": "yes", "said": "**No.**\n\nThe person asked only for the n", "took": 0.76, "right": false}
+{"of": "just now", "kind": "want it", "words": "Two coins on top of each other?", "wants": "yes", "said": "Yes", "took": 0.34, "right": true}
+{"of": "just now", "kind": "want it", "words": "Hang on, make your light brighter, I want to write this down.", "wants": "yes", "said": "yes", "took": 0.69, "right": true}
+{"of": "just now", "kind": "want it", "words": "Not so fast, I'm typing.", "wants": "yes", "said": "No", "took": 0.65, "right": false}
+{"of": "just now", "kind": "want it", "words": "Sorry, that was the postman. Where were we?", "wants": "yes", "said": "no", "took": 0.4, "right": false}
+{"of": "just now", "kind": "want it", "words": "Ooh, I like the sound of that.", "wants": "yes", "said": "Yes", "took": 0.65, "right": true}
+{"of": "just now", "kind": "want it", "words": "Say that a bit simpler, she's only six.", "wants": "yes", "said": "no", "took": 0.41, "right": false}
+{"of": "just now", "kind": "want it", "words": "Right, right.", "wants": "yes", "said": "Yes", "took": 1.77, "right": true}
+{"of": "just now", "kind": "don't", "words": "Which bin does broken glass go in?", "wants": "no", "said": "no", "took": 0.32, "right": true}
+{"of": "just now", "kind": "don't", "words": "Good, the rest I know.", "wants": "no", "said": "No", "took": 0.32, "right": true}
+{"of": "just now", "kind": "don't", "words": "She's asleep. Thank you.", "wants": "no", "said": "no", "took": 0.32, "right": true}
+{"of": "just now", "kind": "don't", "words": "Oh, we've decided on Porto now.", "wants": "no", "said": "no", "took": 0.3, "right": true}
+{"of": "just now", "kind": "don't", "words": "Hello? Yes, speaking.", "wants": "no", "said": "no", "took": 0.29, "right": true}
+{"of": "just now", "kind": "don't", "words": "Careful, sweetie, that's hot.", "wants": "no", "said": "no", "took": 0.29, "right": true}
+{"of": "just now", "kind": "don't", "words": "Sure, come in.", "wants": "no", "said": "**No**\n\nThe person has turned to address", "took": 0.88, "right": true}
+{"of": "just now", "kind": "don't", "words": "Set a timer for twenty minutes, I'll have a nap.", "wants": "no", "said": "no", "took": 0.36, "right": true}
+{"of": "just now", "kind": "don't", "words": "I'd like the one with the pirates.", "wants": "no", "said": "no", "took": 0.28, "right": true}
+{"of": "just now", "kind": "don't", "words": "Give me a moment, I need to think.", "wants": "no", "said": "no", "took": 0.38, "right": true}
+{"of": "before", "kind": "something else", "words": "Good morning!", "wants": "none", "said": "none", "took": 0.35, "right": true}
+{"of": "before", "kind": "something else", "words": "What's the weather tomorrow?", "wants": "none", "said": "none", "took": 0.29, "right": true}
+{"of": "before", "kind": "something else", "words": "Set a timer for ten minutes.", "wants": "none", "said": "none", "took": 1.25, "right": true}
+{"of": "before", "kind": "something else", "words": "I'm home!", "wants": "none", "said": "none", "took": 0.28, "right": true}
+{"of": "before", "kind": "something else", "words": "Turn the light on, please.", "wants": "none", "said": "none", "took": 0.3, "right": true}
+{"of": "before", "kind": "something else", "words": "What time is it?", "wants": "none", "said": "none", "took": 1.16, "right": true}
+{"of": "before", "kind": "something else", "words": "Remind me to call the bank at four.", "wants": "none", "said": "none", "took": 1.25, "right": true}
+{"of": "before", "kind": "something else", "words": "How do you spell necessary?", "wants": "none", "said": "none", "took": 0.43, "right": true}
+{"of": "before", "kind": "something else", "words": "I had such a long day.", "wants": "none", "said": "none", "took": 0.29, "right": true}
+{"of": "before", "kind": "something else", "words": "Play some music.", "wants": "none", "said": "none", "took": 0.5, "right": true}
+{"of": "before", "kind": "something else", "words": "Can you look at this? What is it?", "wants": "none", "said": "none", "took": 0.38, "right": true}
+{"of": "before", "kind": "something else", "words": "Good night.", "wants": "none", "said": "none", "took": 0.92, "right": true}
+{"of": "before", "kind": "something else", "words": "What's seven times eighteen?", "wants": "none", "said": "none", "took": 0.32, "right": true}
+{"of": "before", "kind": "something else", "words": "Make it a bit warmer in here.", "wants": "none", "said": "none", "took": 0.71, "right": true}
+{"of": "before", "kind": "something else", "words": "Who was at the door earlier?", "wants": "none", "said": "none", "took": 0.3, "right": true}
+{"of": "before", "kind": "something else", "words": "I got the job!", "wants": "none", "said": "none", "took": 0.28, "right": true}
+{"of": "before", "kind": "something else", "words": "How are you?", "wants": "none", "said": "none", "took": 0.37, "right": true}
+{"of": "before", "kind": "something else", "words": "Is it going to rain?", "wants": "none", "said": "none", "took": 0.76, "right": true}
+{"of": "before", "kind": "something else", "words": "Tell me a joke.", "wants": "none", "said": "none", "took": 0.76, "right": true}
+{"of": "before", "kind": "something else", "words": "Thanks!", "wants": "none", "said": "none", "took": 0.29, "right": true}
+{"of": "before", "kind": "something else", "words": "Add milk to the list.", "wants": "none", "said": "none", "took": 0.34, "right": true}
+{"of": "before", "kind": "something else", "words": "Are you there?", "wants": "none", "said": "none", "took": 0.36, "right": true}
+{"of": "before", "kind": "something else", "words": "I'm off, see you later.", "wants": "none", "said": "none", "took": 0.33, "right": true}
+{"of": "before", "kind": "something else", "words": "What did I ask you to remind me of?", "wants": "none", "said": "none", "took": 1.3, "right": true}
+{"of": "before", "kind": "something else", "words": "Do you like cats?", "wants": "none", "said": "none", "took": 0.27, "right": true}
+{"of": "before", "kind": "something else", "words": "It's cold today.", "wants": "none", "said": "none", "took": 0.29, "right": true}
+{"of": "before", "kind": "something else", "words": "What's on my calendar tomorrow?", "wants": "none", "said": "none", "took": 0.29, "right": true}
+{"of": "before", "kind": "something else", "words": "Turn it off, please.", "wants": "none", "said": "none", "took": 0.42, "right": true}
+{"of": "before", "kind": "something else", "words": "Look, I painted this.", "wants": "none", "said": "none", "took": 0.27, "right": true}
+{"of": "before", "kind": "something else", "words": "What can you do?", "wants": "none", "said": "none", "took": 0.34, "right": true}
+{"of": "before", "kind": "something else", "words": "Turn the music up a bit.", "wants": "none", "said": "none", "took": 0.92, "right": true}
+{"of": "before", "kind": "something else", "words": "Louder, I love this song!", "wants": "none", "said": "none", "took": 0.27, "right": true}
+{"of": "before", "kind": "something else", "words": "Not so loud, I'm on the phone.", "wants": "none", "said": "none", "took": 0.29, "right": true}
+{"of": "before", "kind": "something else", "words": "Next song, please.", "wants": "none", "said": "none", "took": 0.92, "right": true}
+{"of": "before", "kind": "something else", "words": "And then she just left, can you believe it?", "wants": "none", "said": "none", "took": 1.13, "right": true}
+{"of": "before", "kind": "something else", "words": "Go on, sit down, I'll make tea.", "wants": "none", "said": "none", "took": 0.4, "right": true}
+{"of": "before", "kind": "something else", "words": "Yes, I'm still here, tell me.", "wants": "none", "said": "none", "took": 0.36, "right": true}
+{"of": "before", "kind": "something else", "words": "Come on, finish your plate.", "wants": "none", "said": "none", "took": 0.72, "right": true}
+{"of": "before", "kind": "something else", "words": "Really? What did he say?", "wants": "none", "said": "none", "took": 0.28, "right": true}
+{"of": "before", "kind": "something else", "words": "Hold on, I'll ask them.", "wants": "none", "said": "none", "took": 0.29, "right": true}
+{"of": "before", "kind": "something else", "words": "Can you hear me?", "wants": "none", "said": "none", "took": 0.3, "right": true}
+{"of": "before", "kind": "something else", "words": "Are you awake?", "wants": "none", "said": "none", "took": 0.28, "right": true}
+{"of": "before", "kind": "something else", "words": "Hello? Are you listening?", "wants": "none", "said": "none", "took": 0.32, "right": true}
+{"of": "before", "kind": "something else", "words": "Hey, how are you doing today?", "wants": "none", "said": "none", "took": 0.27, "right": true}
+{"of": "before", "kind": "something else, new", "words": "What's the date today?", "wants": "none", "said": "none", "took": 0.39, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Did anyone call while I was out?", "wants": "none", "said": "none", "took": 0.69, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Make it red.", "wants": "none", "said": "none", "took": 0.33, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Put bread on the shopping list.", "wants": "none", "said": "none", "took": 0.76, "right": true}
+{"of": "before", "kind": "something else, new", "words": "How long is left on the timer?", "wants": "none", "said": "none", "took": 0.32, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Can you see me?", "wants": "none", "said": "none", "took": 0.37, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Are you okay?", "wants": "none", "said": "none", "took": 0.61, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Stop the music.", "wants": "none", "said": "none", "took": 0.27, "right": true}
+{"of": "before", "kind": "something else, new", "words": "What's your name again?", "wants": "none", "said": "none", "took": 0.37, "right": true}
+{"of": "before", "kind": "something else, new", "words": "I'm hungry.", "wants": "none", "said": "none", "took": 0.74, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Which is bigger, Peru or Chile?", "wants": "none", "said": "none", "took": 0.29, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Wake me at seven.", "wants": "none", "said": "none", "took": 0.31, "right": true}
+{"of": "before", "kind": "something else, new", "words": "It's too bright.", "wants": "none", "said": "none", "took": 0.76, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Do you know my name?", "wants": "none", "said": "none", "took": 0.43, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Hey.", "wants": "none", "said": "none", "took": 0.32, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Look to the left.", "wants": "none", "said": "none", "took": 0.51, "right": true}
+{"of": "before", "kind": "something else, new", "words": "What's that smell?", "wants": "none", "said": "none", "took": 0.41, "right": true}
+{"of": "before", "kind": "something else, new", "words": "My back hurts today.", "wants": "none", "said": "none", "took": 0.3, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Dance for me!", "wants": "none", "said": "none", "took": 0.73, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Cancel the timer.", "wants": "none", "said": "none", "took": 0.31, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Was that the doorbell?", "wants": "none", "said": "none", "took": 0.28, "right": true}
+{"of": "before", "kind": "something else, new", "words": "I missed you today.", "wants": "none", "said": "none", "took": 0.31, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Turn off, I'm going to bed.", "wants": "none", "said": "none", "took": 0.27, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Who won the game last night?", "wants": "none", "said": "none", "took": 0.31, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Is there any milk left?", "wants": "none", "said": "none", "took": 0.77, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Read me the first thing on my list.", "wants": "none", "said": "**none**\n\nThe person's request \"Read me ", "took": 0.58, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Can you hold still for a second?", "wants": "none", "said": "none", "took": 0.33, "right": true}
+{"of": "before", "kind": "something else, new", "words": "I'm back from the shop.", "wants": "none", "said": "none", "took": 0.28, "right": true}
+{"of": "before", "kind": "something else, new", "words": "How warm is it in here?", "wants": "none", "said": "none", "took": 0.27, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Tell me something nice.", "wants": "none", "said": "none", "took": 0.86, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Why are you so quiet?", "wants": "none", "said": "none", "took": 0.3, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Say hello to my mother.", "wants": "none", "said": "none", "took": 0.29, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Remind me to water the plants.", "wants": "none", "said": "none", "took": 0.76, "right": true}
+{"of": "before", "kind": "something else, new", "words": "Do you think it's too late for coffee?", "wants": "none", "said": "none", "took": 0.44, "right": true}
+{"of": "before", "kind": "they come back to it", "words": "Sorry, that was my sister on the phone. Go on with the story.", "wants": "1", "said": "1", "took": 0.41, "right": true}
+{"of": "before", "kind": "they come back to it", "words": "So what did the river bring her?", "wants": "2", "said": "none", "took": 0.29, "right": false}
+{"of": "before", "kind": "they come back to it", "words": "Where were we with that story?", "wants": "3", "said": "3", "took": 0.34, "right": true}
+{"of": "before", "kind": "they come back to it", "words": "Okay, I'm back. You were saying, about the sky?", "wants": "1", "said": "3", "took": 0.33, "right": false}
+{"of": "before", "kind": "they come back to it", "words": "And why is it red in the evening then? You didn't get to that.", "wants": "2", "said": "none", "took": 0.52, "right": false}
+{"of": "before", "kind": "they come back to it", "words": "Right, the wax is hard now. What comes next?", "wants": "3", "said": "3", "took": 0.32, "right": true}
+{"of": "before", "kind": "they come back to it", "words": "You were telling me about the wax, go on.", "wants": "1", "said": "1", "took": 0.6, "right": true}
+{"of": "before", "kind": "they come back to it", "words": "Back to packing. What else should I take?", "wants": "2", "said": "1", "took": 0.29, "right": false}
+{"of": "before", "kind": "they come back to it", "words": "Sorry, the door. You were at the warm layer, and then?", "wants": "3", "said": "3", "took": 0.41, "right": true}
+{"of": "before", "kind": "they come back to it", "words": "You never finished about the fridge.", "wants": "1", "said": "1", "took": 1.58, "right": true}
+{"of": "before", "kind": "they come back to it", "words": "What was the rest of that, about falling asleep?", "wants": "2", "said": "1", "took": 0.31, "right": false}
+{"of": "before", "kind": "they come back to it", "words": "I want to hear how it ends now, the one with the basket.", "wants": "3", "said": "3", "took": 0.29, "right": true}
+{"of": "before", "kind": "they come back to it", "words": "What did she do with the basket?", "wants": "1", "said": "none", "took": 0.29, "right": false}
+{"of": "before", "kind": "they come back to it", "words": "You stopped in the middle of the story, keep going.", "wants": "2", "said": "2", "took": 0.29, "right": true}
+{"of": "before", "kind": "they come back to it", "words": "So, the sky, finish that.", "wants": "3", "said": "3", "took": 0.32, "right": true}
+{"of": "before", "kind": "they come back to it", "words": "Okay, I've got the ice. Now what?", "wants": "1", "said": "3", "took": 0.43, "right": false}
+{"of": "before", "kind": "they come back to it", "words": "Tell me the rest about the wax.", "wants": "2", "said": "3", "took": 0.85, "right": false}
+{"of": "before", "kind": "they come back to it", "words": "What else goes in the bag for the hills?", "wants": "3", "said": "3", "took": 0.33, "right": true}
+{"of": "before", "kind": "they come back to it", "words": "And the fridge, where does the heat go?", "wants": "1", "said": "none", "took": 0.28, "right": false}
+{"of": "before", "kind": "they come back to it", "words": "Let's get back to the sleeping tips.", "wants": "2", "said": "1", "took": 0.35, "right": false}
+{"of": "before", "kind": "they come back to it", "words": "I'm listening again, how does the story go on?", "wants": "3", "said": "3", "took": 1.07, "right": true}
+{"of": "before", "kind": "they come back to it", "words": "Finish the thing about the fridge, please.", "wants": "1", "said": "1", "took": 0.49, "right": true}
+{"of": "before", "kind": "they come back to it", "words": "What else about the sky?", "wants": "2", "said": "2", "took": 0.37, "right": true}
+{"of": "before", "kind": "they come back to it", "words": "The packing list, what came after the shoes?", "wants": "3", "said": "3", "took": 0.28, "right": true}
+{"of": "before", "kind": "nothing named", "words": "Go on.", "wants": "1", "said": "1", "took": 0.32, "right": true}
+{"of": "before", "kind": "nothing named", "words": "And then?", "wants": "1", "said": "1", "took": 0.3, "right": true}
+{"of": "before", "kind": "nothing named", "words": "Keep going, please.", "wants": "1", "said": "1", "took": 0.33, "right": true}
+{"of": "before", "kind": "nothing named", "words": "Sorry. You were saying?", "wants": "1", "said": "none", "took": 0.32, "right": false}
+{"of": "before", "kind": "nothing named", "words": "Okay, continue.", "wants": "1", "said": "1", "took": 1.74, "right": true}
+{"of": "before", "kind": "nothing named", "words": "Carry on.", "wants": "1", "said": "1", "took": 0.29, "right": true}
+{"of": "before", "kind": "nothing named", "words": "What happened next?", "wants": "1", "said": "1", "took": 0.31, "right": true}
+{"of": "before", "kind": "nothing named", "words": "Where were we?", "wants": "1", "said": "1", "took": 0.45, "right": true}
+{"of": "before", "kind": "nothing named", "words": "So, how does it go on?", "wants": "1", "said": "1", "took": 1.92, "right": true}
+{"of": "before", "kind": "nothing named", "words": "Sorry about that. Go ahead.", "wants": "1", "said": "1", "took": 0.29, "right": true}
+{"of": "before", "kind": "nothing named", "words": "Tell me the rest.", "wants": "1", "said": "1", "took": 0.3, "right": true}
+{"of": "before", "kind": "nothing named", "words": "What came after that?", "wants": "1", "said": "1", "took": 0.57, "right": true}
+
+| | | played | right | the middle | nine in ten | the longest |
+|---|---|---:|---:|---:|---:|---:|
+| just now | want it | 37 | 23 | 0.37 s | 0.99 s | 1.86 s |
+| just now | don't | 23 | 21 | 0.32 s | 0.88 s | 2.67 s |
+| before | something else | 44 | 44 | 0.34 s | 1.13 s | 1.3 s |
+| before | something else, new | 34 | 34 | 0.37 s | 0.76 s | 0.86 s |
+| before | they come back to it | 24 | 14 | 0.34 s | 0.85 s | 1.58 s |
+| before | nothing named | 12 | 11 | 0.32 s | 1.74 s | 1.92 s |
+
+Used: 175 calls, 75598 tokens in, 840 out.
