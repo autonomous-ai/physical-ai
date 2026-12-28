@@ -26317,6 +26317,40 @@ async fn only_what_may_hurt_and_cant_wait_goes_over_others_talk() {
     }
 }
 
+/// "Your train leaves in five minutes!", chosen just before somebody said something to the lamp, while two others talk: it can't
+/// wait and hurts nobody, so it is said at a pause of theirs. A remark that can wait is one from before, and is left out.
+#[tokio::test]
+async fn what_cant_wait_is_not_one_from_before_their_words() {
+    for (goes_on, cant_wait, said) in [("yes", "yes", true), ("no", "no", false)] {
+        let turns = ["Your train leaves!", goes_on, cant_wait, "no", "no"];
+        let turns = turns.map(|word| Turn::says(&[word]));
+        let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns.into());
+        let at = crate::clock::now_us();
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 7, "entries": [{
+            "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3", "to_the_lamp": false,
+            "heard": {"words": "Dinner?", "faced": false, "called": {"open": false}}
+        }]}}));
+        mind.lines.lock().unwrap().push_back(LineKept {
+            id: "l-1".into(),
+            words: "Is it going to rain?".into(),
+            by: Sayer::default(),
+            care: false,
+            ended_us: Some(at - 5_000_000),
+            at_us: at - 5_000_000,
+        });
+        let talk = json!({"id": "s-7-1", "what": "tell them about the train",
+            "args": {(pai_msgs::MindTalk::CHOSEN_US): at - 20_000_000}});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(decision.said, said, "{cant_wait}: {:?}", decision.quiet);
+        let warned = stage.said_warns.lock().unwrap().clone();
+        assert_eq!(warned, vec![false; usize::from(said)], "{cant_wait}");
+        let why = (!said).then_some(moment::quiet::SUPERSEDED);
+        assert_eq!(decision.quiet.as_deref(), why, "{cant_wait}");
+    }
+}
+
 /// "Mention the pan" gives away no danger. The words about to be spoken do.
 #[tokio::test]
 async fn a_warning_may_first_appear_in_the_draft() {

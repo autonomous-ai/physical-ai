@@ -1597,10 +1597,15 @@ impl Mind {
         };
         // A thought from before what they said last isn't said behind the answer to that: "are you okay?", chosen while their
         // words weren't clear yet, came a second after the whole answer to them (#13006, 28 Dec). A danger is as true then,
-        // and the finished words may name one that the wish left out.
+        // and the finished words may name one that the wish left out. What can't wait isn't old yet: "Your train leaves in five
+        // minutes!" (Quiet on #13038, 28 Dec).
         let unfit = match &before_theirs {
             Some(lately)
-                if to == SaidFor::Own && !danger && unfit.is_none() && !own_words.is_empty() =>
+                if to == SaidFor::Own
+                    && !danger
+                    && !beside.cant_wait
+                    && unfit.is_none()
+                    && !own_words.is_empty() =>
             {
                 let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
                 match self.may_be_hurt(lately, &own_words, until).await {
