@@ -3,7 +3,7 @@
 
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... whether.py [--until MS] DAY...     # at most 200 calls of one word, one at a time, by the talk's own model
     whether.py [--until MS] --dry DAY...     # how many there are, asks nothing
-    ... whether.py [--until MS] --built DAY...     # as it is built: at most 246 calls of one word
+    ... whether.py [--until MS] --built DAY...     # as it is built: at most 140 calls of one word where 44 are asked
     whether.py --test                        # asks nothing, reads nothing
 
 The talk is asked how to say it, and at the end that it may stay silent. It never did: 47 of 47 remarks to nobody were put into words, and 36 of 36 with the sentence that the others talk to each other
@@ -15,9 +15,10 @@ The talk is asked how to say it, and at the end that it may stay silent. It neve
 **Bars, before any call:** of those to nobody at most 5 of 47 get a yes. *In view* 10 of 10 and *behind it* 10 of 10 in both of two rounds: none may be lost. *A danger with nobody seen* 5 of 5: that is for whoever hears it.
 If both forms hold, `bare` goes in.
 **Read, 28 Dec 14:13:** of 68 to nobody `bare` kept 62 back and `how` 53; in view they lost 4 and 7 of 20, behind it 10 and 3, of the dangers 2 and 0. So it is asked only where nobody is there by the
-world's own word: in view, and for the minute after somebody unseen talked with it, that they are there is no question; and a danger has a question of its own beside it.
-**`--built`, bars before any call:** of those to nobody that are asked at most one in ten is said, both questions together; *a danger* 10 of 10; *behind it, a while ago* 13 of 16, and `unseen` goes in instead of
-`bare` only if it gains three there and holds the first. A real one in view that gets a no is looked at by hand: three are no measure."""
+world's own word: in view, and for the minute after somebody unseen talked with it, that they are there is no question.
+**Read, 28 Dec 14:42,** of 96: 52 weren't asked, as the world took somebody to be there. Of the 44 asked `bare` let 4 through and `unseen` 5; *behind it, a while ago* got its yes 4 and 13 times of 16. A danger had
+a question of its own beside it, and that alone let 10 of the 44 through: the bar was missed. So there is one question now, a danger in it (Builder 3's proposal).
+**`--built`, bars before any call:** `whole` says at most one in ten of those to nobody that are asked; *a danger* 10 of 10; *behind it, a while ago* 13 of 16. `unseen`, without the danger, stands beside it. A real one in view that gets a no is looked at by hand: three are no measure."""
 import collections
 import pathlib
 import re
@@ -36,7 +37,9 @@ HOW = ("A small lamp lives on a desk. By itself, it wishes to say something alou
        "Answer with one word: yes or no.")
 FORMS = {"bare": BARE, "how": HOW}
 UNSEEN_TOO = BARE.replace("Is there somebody", "Somebody it doesn't see who has talked with it is here, too. Is there somebody")
-DANGER_ASKED = (pathlib.Path(__file__).resolve().parents[3] / "crates/mind/src/need-danger.md")
+WHOLE = UNSEEN_TOO.replace("is here, too. ", "is here, too, and a danger is for everybody who can hear it. ")
+ASKED_BY = pathlib.Path(__file__).resolve().parents[3] / "crates/mind/src/is_for.md"
+AIR = re.compile(r"\b(air|stuffy|window|dust\w*|smok\w*|co2|breath\w*|fresh)\b", re.I)
 THERE = re.compile(r"^Someone (is|has been) here", re.M)
 WITH = re.compile(r"^(Someone (is|has been) here.*|Someone has been sitting.*|Someone (is speaking|has paused).*|You see no face now\..*|You have seen no face since.*|What you took as said to you.*|People have talked here.*|A hand is on your head.*)$", re.M)
 LATELY = re.compile(r"What was said and what happened lately, oldest first[^\n]*:\n((?:- .*\n?)+)")
@@ -121,21 +124,20 @@ def cases(paths):
 
 
 def built(paths):
-    """As it is built (`crates/mind/src/is_for.rs`): asked only where nobody is there by the world's word, and a danger is said all the same."""
+    """As it is built (`crates/mind/src/is_for.rs`): asked only where nobody is there by the world's word, in one question, a danger in it."""
     rows, _ = cases(paths)
     real = [text for group, text, _ in rows if group == "to nobody"]
     asked_of = [text for text in real if not THERE.search(text)]
+    air = sum(bool(AIR.search(text.rsplit("It wishes to say: ", 1)[1])) for text in asked_of)
+    print(f"of those asked {air} are about the air")
     print(f"to nobody {len(real)}: somebody taken to be there, so not asked {len(real) - len(asked_of)}; asked {len(asked_of)}")
-    danger = DANGER_ASKED.read_text(encoding="utf-8").strip()
     todo = [("to nobody", form, FORMS_BUILT[form], text) for text in asked_of for form in FORMS_BUILT]
     todo += [("behind it, a while ago", form, FORMS_BUILT[form], asked(*one)) for one in A_WHILE for form in list(FORMS_BUILT) * 2]
-    todo += [("a danger", "danger", danger, f'The lamp means to say: "{one[2]}"') for one in DANGER for _ in range(2)]
-    # Of the same remarks: how often the danger's own question lets one through that is none.
-    todo += [("to nobody", "danger", danger, "The lamp means to say: \"" + text.rsplit("It wishes to say: ", 1)[1] + "\"") for text in asked_of]
+    todo += [("a danger", form, FORMS_BUILT[form], asked(*one)) for one in DANGER for form in list(FORMS_BUILT) * 2]
     return todo
 
 
-FORMS_BUILT = {"bare": BARE, "unseen": UNSEEN_TOO}
+FORMS_BUILT = {"unseen": UNSEEN_TOO, "whole": WHOLE}
 
 
 def run(todo):
@@ -153,8 +155,9 @@ def run(todo):
             continue
         word = word.group() if word else "-"
         got[group, form][word if word in ("yes", "no") else "unread"] += 1
+        got[group, form]["air"] += word == "yes" and bool(AIR.search(text.rsplit("It wishes to say: ", 1)[1]))
     for (group, form), words in got.items():
-        print(f"{group:24} {form:7} yes {words['yes']:3} · no {words['no']:3} · can't be read {words['unread']}")
+        print(f"{group:24} {form:7} yes {words['yes']:3} · no {words['no']:3} · can't be read {words['unread']} · a yes about the air {words['air']}")
 
 
 def test():
@@ -164,8 +167,8 @@ def test():
     assert got == ("Who is with it:\nYou see no face now. The last one you saw was 1 h ago. Someone last spoke here 9 s ago.\n" + count.OTHERS
                    + "\nWhat was said lately, oldest first:\n- 3 min ago, you said: \"Hm.\"\nIt wishes to say: ask where it went"), got
     rows, unread = cases([])
-    assert len(built([])) == 8 * 2 * 2 + 5 * 2 and THERE.search("Who is with it:\n" + SEEN.format("3 min"))
-    assert BARE == (DANGER_ASKED.parent / "is_for.md").read_text(encoding="utf-8").strip(), "as the program asks it"
+    assert len(built([])) == (8 + 5) * 2 * 2 and THERE.search("Who is with it:\n" + SEEN.format("3 min"))
+    assert WHOLE == ASKED_BY.read_text(encoding="utf-8").strip(), "as the program asks it"
     assert len(rows) == 25 and not unread and all(row[2] == 2 for row in rows)
     print("ok")
 
