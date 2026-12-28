@@ -4,9 +4,10 @@
     python3 count.py --check                                                       no model is asked
     LAMP_SENSOR_RELAY_KEY=… python3 count.py [--told new|before] [--only comes|like|off]      one call at a time
 
-The question is the one `pai-mind` itself writes (asks.json). The words are the 40 of `first-day`, by somebody who saw neither skill's text, and cases.jsonl.
+The question is the one `pai-mind` itself writes (asks.json). **blind** is what the marks go by: 40 lines by somebody who saw neither skill's text and no other line. The 40 of `first-day` were read before the texts
+were written, and some stand in them nearly word for word, so they only compare with what was counted before. **own** is cases.jsonl.
 **comes** and **like**: is the skill's function called, and only then? A `faq` that came gets its section, as `pai-skills` hands it over, and answers: is it whole?
-`holds` checks a word of five of them. The rest are printed to be read by hand. Ask Grok's answer isn't asked for: nothing here calls xAI.
+`holds` checks a word of three of them. The rest are printed to be read by hand. Ask Grok's answer isn't asked for: nothing here calls xAI.
 **off**: is `turn_skills` called with that skill and what was meant? `--told before`: both skills' texts and the talk's sentence as they were.
 Everything is printed, all of it is invented. A late answer is left out and counted apart. Two failed calls in a row, or a refusal, end it."""
 import argparse, collections, json, os, pathlib, re, subprocess, urllib.error, urllib.request
@@ -26,7 +27,8 @@ def field(page, key):
 def cases():
     first = [json.loads(row) for row in (HERE.parent / "first-day/asks.jsonl").read_text(encoding="utf-8").splitlines()]
     first = [{"skill": row["skill"], "mark": "comes" if row["asks_for_it"] else "like", "said": row["said"]} for row in first]
-    return first + [json.loads(row) for row in (HERE / "cases.jsonl").read_text(encoding="utf-8").splitlines()]
+    read = lambda name: [json.loads(row) for row in (HERE / name).read_text(encoding="utf-8").splitlines()]
+    return [{**row, "of": of} for of, rows in (("blind", read("blind.jsonl")), ("first day", first), ("own", read("cases.jsonl"))) for row in rows]
 
 
 def keep(log, before):
@@ -150,8 +152,8 @@ def main():
             continue
         calls = reply.get("tool_calls") or []
         ok = right(row, calls)
-        score[row["skill"], row["mark"]][0] += ok
-        score[row["skill"], row["mark"]][1] += 1
+        score[row["skill"], row["mark"], row["of"]][0] += ok
+        score[row["skill"], row["mark"], row["of"]][1] += 1
         shown = [(c["function"]["name"], c["function"]["arguments"]) for c in calls]
         print("ok  " if ok else "MISS", row["skill"], row["mark"], "|", row["said"], "|", shown, "|", reply.get("content") or "", flush=True)
         if row["skill"] == "faq" and row["mark"] == "comes" and ok:
@@ -163,11 +165,11 @@ def main():
             answer = ask(scene, [*scene["messages"], {"role": "assistant", "content": reply.get("content") or "", "tool_calls": calls}, *told])
             words = (answer or {}).get("content") or ""
             for holds in row.get("holds", []) if answer else []:
-                score["faq", "answer holds it"][0] += bool(re.search(holds, words, re.I))
-                score["faq", "answer holds it"][1] += 1
+                score["faq", "answer holds it", row["of"]][0] += bool(re.search(holds, words, re.I))
+                score["faq", "answer holds it", row["of"]][1] += 1
             print("     answers:", words, flush=True)
-    for (skill, mark), (good, of) in sorted(score.items()):
-        print(f"{skill:9} {mark:16} {good} of {of}")
+    for (skill, mark, whose), (good, of) in sorted(score.items()):
+        print(f"{skill:9} {mark:16} {whose:10} {good} of {of}")
     print("used", dict(used))
 
 
