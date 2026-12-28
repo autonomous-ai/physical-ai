@@ -13,8 +13,8 @@
 //!
 //! The arm's servos lose the first 20 or so counts of a slow move, and
 //! mostly ignore one under 30 (the recorded sessions of 23 Dec); of a slow
-//! one of 45 to 70 the shoulder makes over half, with no jump. [`SWING`] is
-//! that size.
+//! one of 45 to 70 the shoulder makes over half. [`SWING`] is that size, and
+//! `crate::breath_lead` gives a rise back what the servos lose of it.
 //!
 //! Pure arithmetic: whether the lamp may breathe now belongs to the body.
 
