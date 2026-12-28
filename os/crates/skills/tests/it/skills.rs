@@ -10571,8 +10571,20 @@ fn stop_program(root: &Path, start: u32) -> ((Running, choice_standin::Choice), 
 }
 
 /// The model's call of the `[stop]` function with `how`, as the voice
-/// makes it.
+/// makes it; asked again while a busy computer keeps the skills from
+/// answering in time, as nothing is done of a call that came too late.
 fn call_stop(tools: &Path, how: &str) -> serde_json::Value {
+    let until = Instant::now() + Duration::from_secs(20);
+    loop {
+        let told = call_stop_once(tools, how);
+        if told["error"] != "My skills did not answer in time." {
+            return told;
+        }
+        assert!(Instant::now() < until, "{told}");
+    }
+}
+
+fn call_stop_once(tools: &Path, how: &str) -> serde_json::Value {
     let stream = UnixStream::connect(tools.join("call.sock")).unwrap();
     writeln!(
         &stream,

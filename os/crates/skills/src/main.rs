@@ -4618,6 +4618,12 @@ fn mark_voice_asked(skill: &str, calls: &[Call], voice: bool, owners: bool, now_
     marked
 }
 
+/// Whether a call that turns skills is still waited for, asked before anything is turned: whoever was told that it
+/// came too late asks again, or takes it for not done. None for any other call: it is asked once its run is known.
+fn waited_for(engine: &Engine, name: &str, admission: &Admission) -> Option<bool> {
+    engine.turns_skills(name).then(|| admission.commit())
+}
+
 /// The model called a skill's tool: its steps run, and the voice is told
 /// what the model is to say: at once, or, with a look, once the body and
 /// the light are made (#1146). The say is the model's and the look the
@@ -4657,8 +4663,15 @@ fn tool_call(
             runner,
         );
     }
+    let turns = waited_for(engine, &name, &admission);
+    if turns == Some(false) {
+        eprintln!("pai-skills: {name} not run: whoever called it was told that it came too late");
+        return;
+    }
+    // The caller told it timed out: nothing is done.
+    let still_waits = || turns.is_some() || admission.commit();
     let refuse = |why: &str| {
-        if admission.commit() {
+        if still_waits() {
             let _ = reply.send(json!({ "error": why }));
         }
     };
@@ -4894,7 +4907,7 @@ fn tool_call(
     // is told nothing runs, and why, never "Done." (lamp-9adf, 15 Nov).
     if let Some(why) = tasks_refused(&run.skill, &made, &runner.tasks.borrow()) {
         eprintln!("pai-skills: {name} with {args} not run: {why}");
-        if !admission.commit() {
+        if !still_waits() {
             return;
         }
         let _ = reply.send(json!({ "error": format!("{} {why}", pai_skills::TASK_NOT_RUN) }));
@@ -4912,8 +4925,7 @@ fn tool_call(
         );
         return;
     }
-    // The caller told it timed out: nothing is done.
-    if !admission.commit() {
+    if !still_waits() {
         return;
     }
     // Only now is it a run: refused above (the body down, no gaze, a task
@@ -9935,6 +9947,38 @@ mod tests {
                 to == SkillTurn::Off
             );
         }
+    }
+
+    /// Whoever was told "My skills did not answer in time" is not told of anything that is done after all: a call that
+    /// turns a skill is agreed before it is turned, and one that is agreed is waited for.
+    #[test]
+    fn a_skill_is_turned_only_for_whoever_still_waits() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("sip");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(
+            folder.join("SKILL.md"),
+            "---\nname: sip\ndescription: A test.\n---\n",
+        )
+        .unwrap();
+        std::fs::write(
+            folder.join("skill.toml"),
+            "[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n\
+             [ask]\npolicy = \"nudge\"\n[stop]\ntool = \"stuffy_nudges\"\nabout = \"To stop them.\"\n\
+             [[do]]\nlight = { colour = \"warm\", for = \"5s\" }\n",
+        )
+        .unwrap();
+        let engine = Engine::new(vec![pai_skills::load(&folder).unwrap()]);
+        let late = Admission::default();
+        assert!(late.cancel());
+        assert_eq!(waited_for(&engine, "stuffy_nudges", &late), Some(false));
+        let waits = Admission::default();
+        assert_eq!(waited_for(&engine, "stuffy_nudges", &waits), Some(true));
+        assert!(!waits.cancel(), "its answer is on its way");
+        // Of any other call nothing is made yet: it is asked later.
+        let other = Admission::default();
+        assert_eq!(waited_for(&engine, "wave", &other), None);
+        assert!(other.cancel());
     }
 
     /// "Then turn it off" in the evening: the shipped one can be named by the talk, and off for good or for the night it
