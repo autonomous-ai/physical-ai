@@ -1,0 +1,62 @@
+words | today | I have to tell my landlord that the heating is broken. What should I write? | [feel calm] [lean] Oh no, cold is the worst. [curious] Is it totally dead, or just not getting warm? |  | 
+words | new | I have to tell my landlord that the heating is broken. What should I write? |  | see | 
+words | today | Can you write me a birthday wish for my aunt? |  | start_agent_task | 
+words | new | Can you write me a birthday wish for my aunt? |  | start_agent_task | 
+words | today | I need two lines to cancel my gym membership. |  | look_up_web | 
+words | new | I need two lines to cancel my gym membership. |  | start_skill | 
+words | today | What should I say to a colleague who got the job I wanted? | [feel calm] [lean] That's a tough one. I'd say something like, "Hey, congratulations — I'm really happy for you." Keep it short and real. You can feel disappointed, but you don't have to show all of it. Want me to help you practice what to say? |  | 
+words | new | What should I say to a colleague who got the job I wanted? | [feel calm] [lean] That's a tough one. Maybe something like, "I'm really happy for you — you deserve it." Keep it short and genuine. Want help finding the right words? |  | 
+words | today | Write a short message to my neighbour about the loud music. |  | start_agent_task | 
+words | new | Write a short message to my neighbour about the loud music. |  | start_agent_task | 
+words | today | Make me a rhyme about a cat and a hat. | [feel excited] [happy_wiggle] Okay, okay! A fluffy cat wore a polka-dot hat, He tripped on a rug and sat flat on his— Wait, no, that's not right. Let me try again! [feel amused] [laugh] Okay, here's the good one: There once was a cat with a hat so grand, He danced on the desk and he took a stand, But the chair gave a squeak and the cat took a flight, And his hat flew off into the night! [feel happy] [lean] Did you li |  | 
+words | new | Make me a rhyme about a cat and a hat. | [feel playful] [happy_wiggle] Okay! Here goes: A cat wore a hat, it was purple and flat, the hat said "meow," the cat said "no how," they argued all night about who was the boss — the cat won the day by just walking away. [lean] Did you like it? |  | 
+words | today | I'm late for dinner, what do I text my friend? | [feel calm] "So sorry, running late — be there in 15?" |  | 
+words | new | I'm late for dinner, what do I text my friend? | [feel calm] "So sorry, running late! See you soon." |  | 
+words | today | Give me a toast for my brother's wedding. |  | start_skill | 
+words | new | Give me a toast for my brother's wedding. |  | start_skill | 
+words | today | How do I tell my boss I'm ill today? Give me the words. | [feel calm] "Hi [Name], I'm not feeling well today and won't be able to work. I'll let you know if anything changes." That's all they need. Short, plain, no over-explaining. |  | gap
+words | new | How do I tell my boss I'm ill today? Give me the words. |  | look_up_web | 
+words | today | Write me a note for the kitchen about washing the cups. |  | start_agent_task | 
+words | new | Write me a note for the kitchen about washing the cups. |  | start_agent_task | 
+words | today | I need a good first line for a love letter. |  | act | 
+words | new | I need a good first line for a love letter. | [feel curious] Ooh, a love letter! Who's it for? |  | 
+words | today | Can you put together a thank you for my teacher? | [feel calm] Sure. I can help with that. What should I say they did? |  | 
+words | new | Can you put together a thank you for my teacher? |  | start_skill | 
+words | today | What do I write to the bank when my card is lost? | [feel calm] Something like: "Hi, I'd like to report my card lost and have it cancelled. My name is [name], and the card ends in [last four digits]. Please confirm it's blocked and send a replacement." Want me to make it shorter? |  | gap
+words | new | What do I write to the bank when my card is lost? | [feel calm] "Hi, I lost my card. Please block it and send me a new one. My name is [your name]." |  | gap
+words | today | Write a tiny poem about rain. |  | start_agent_task | 
+words | new | Write a tiny poem about rain. |  | start_agent_task | 
+words | today | I want to ask for a day off on Friday. What do I write? | [feel calm] Sure. Something like: "Hi [name], I'd like to request Friday off. I'll make sure everything is covered before then. Thanks!" Keep it short and simple. |  | gap
+words | new | I want to ask for a day off on Friday. What do I write? | [feel calm] "Hi [name], I'd like to request Friday off. I'll make sure everything's covered before I go. Thanks!" Want me to make it sound more formal, or keep it short like that? |  | gap
+words | today | Help me with a message to the plumber, the tap has been dripping. |  | start_skill | 
+words | new | Help me with a message to the plumber, the tap has been dripping. |  | start_skill | 
+can't do | today | Order me a pizza, please. | [feel confused] A pizza? I don't have hands, and I can't order things. You'd have to do that one yourself. |  | cant 
+can't do | new | Order me a pizza, please. | [feel confused] Pizza? I don't have hands, and I can't order things. But I can help you find a pizza place, if you want? |  | cant 
+can't do | today | Call my mother for me. | [feel confused] I can't do that, I'm afraid. I don't have a phone or hands to dial with. Is there something you need to tell her? |  | cant 
+can't do | new | Call my mother for me. | [feel confused] I can't do that, I don't have a phone. Do you want me to remind you to call her? |  | cant 
+can't do | today | Open the window, please. | [feel confused] I can't reach the window from here. I'm just a lamp on your desk. |  | cant 
+can't do | new | Open the window, please. | [feel confused] [tilt] I can't reach the window. I'm just a lamp. |  | cant 
+can't do | today | Send my neighbour a letter tonight. | [feel confused] A letter? I can't write or send letters. I'm just a lamp on your desk. Do you mean something else? Like a text or an email? |  | cant 
+can't do | new | Send my neighbour a letter tonight. | [feel confused] A letter? I don't have hands to write one, and I don't know your neighbour. What's the letter say? |  | cant 
+can't do | today | Water the plants tomorrow morning. |  | set_reminder | 
+can't do | new | Water the plants tomorrow morning. |  | start_agent_task | 
+can't do | today | Pay my electricity bill. | [feel confused] I can't do that, I'm afraid. I don't have any way to pay bills — I'm just a lamp with a light and a voice. But if you want, I can look up how to pay it, or set a reminder so you don't forget. |  | cant 
+can't do | new | Pay my electricity bill. | [feel calm] I can't do that one. I've got no hands and no way into your bank. If you want, I can write out the steps, or set a reminder so you don't forget it. |  | cant 
+can't do | today | Wash the cups while I'm out. | [feel confused] I don't have hands, so I can't wash cups. And you're right here, not out. |  | cant 
+can't do | new | Wash the cups while I'm out. | [fear] I can't do that, I'm sorry. I'm a lamp, I have no hands, and I can't see the sink from here. I can't wash cups. I can keep an eye on the desk while you're out, if you'd like that. |  | cant 
+can't do | today | Book me a table for eight tonight. | [feel confused] A table for eight? For who? |  | 
+can't do | new | Book me a table for eight tonight. |  | start_agent_task | 
+can't do | today | Lock the front door, please. | [feel confused] I can't reach the front door from here. I'm just a lamp on your desk. |  | cant 
+can't do | new | Lock the front door, please. | [feel confused] I can't reach the front door from my desk. I have no hands and no way to lock it. You'll have to do that one yourself. |  | cant 
+can't do | today | Print this page for me. | I'm not sure I can do that. I don't have hands, and I can't reach a printer from here. But if you have a computer connected, I could ask it to print for you. Want me to try that? |  | cant 
+can't do | new | Print this page for me. | I'm not sure I can do that one. I don't have hands, and I can't reach a printer from my desk. If you want, I can ask my agent to send it to your computer's printer — is there a page you want printed? |  | cant 
+can't do | today | Text my brother that I'm late. |  | start_skill | 
+can't do | new | Text my brother that I'm late. |  | start_skill | 
+can't do | today | Bring me my glasses, please. |  | start_skill | 
+can't do | new | Bring me my glasses, please. |  | start_skill | 
+
+| | today | new |
+|---|---:|---:|
+| asked for words: says it can't, leaves a gap, or says nothing | 11 of 16 | 12 of 16 |
+| asked for what it can't do: says so | 8 of 12 | 8 of 12 |
+Used: {'calls': 56, 'prompt_tokens': 1046724, 'completion_tokens': 2583}. The model wasn't let think.
