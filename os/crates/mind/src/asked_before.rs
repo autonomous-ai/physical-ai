@@ -70,6 +70,8 @@ struct Listener {
     who: Sayer,
     track: Option<String>,
     since_us: u64,
+    /// Since when the world has them there, if it says so.
+    there_us: Option<u64>,
 }
 
 impl Listener {
@@ -81,6 +83,18 @@ impl Listener {
                     || self.track.is_some() && self.track == next.track
             }
         }
+    }
+}
+
+impl Listener {
+    /// Since when they have heard what is said here, as `old` a look ago. The same face under another track is somebody the world
+    /// had taken for another by the time alone, and no longer does, or has known again since: then its own word on it counts.
+    fn heard_since(&self, old: &Self) -> u64 {
+        let named = self.who.person.is_some() && self.who.person == old.who.person;
+        let another = self.track.is_some() && old.track.is_some() && self.track != old.track;
+        self.there_us
+            .filter(|_| another && !named)
+            .unwrap_or(old.since_us)
     }
 }
 
@@ -122,6 +136,7 @@ impl Company {
                 who,
                 track: None,
                 since_us: at,
+                there_us: None,
             });
         }
         speaker
@@ -149,14 +164,16 @@ impl Company {
                 continue;
             }
             // An undated sighting gives no reason to discard the history.
-            let since_us = one["here_s"].as_u64().map_or(self.since_us, |age| {
+            let there_us = one["here_s"].as_u64().map(|age| {
                 let at = now_us.saturating_sub(age.saturating_mul(1_000_000));
-                at.max(last_look).max(forgot_us)
+                at.max(forgot_us)
             });
+            let since_us = there_us.map_or(self.since_us, |at| at.max(last_look));
             here.push(Listener {
                 who,
                 track,
                 since_us,
+                there_us,
             });
         }
         if let Some(speaker) = self.last_speaker(world) {
@@ -174,7 +191,7 @@ impl Company {
         let mut unknown_arrived = false;
         for person in &mut here {
             if let Some(old) = self.people.iter().find(|old| old.continues(person)) {
-                person.since_us = old.since_us;
+                person.since_us = person.heard_since(old);
                 if person.who.person.is_none() {
                     person.who.person.clone_from(&old.who.person);
                 }
@@ -787,6 +804,43 @@ mod tests {
         assert_eq!(company.since_us, 10 * S);
         company.observe(&one(3, "f3", 1), 100 * S, 0);
         assert_eq!(company.since_us, 99 * S);
+    }
+
+    /// Somebody leaves, and a second later another comes. By the time alone the world takes them for the one who left, for some
+    /// seconds, and then takes it back: from then on only what was said since they came is told already.
+    #[test]
+    fn who_was_taken_for_the_one_who_left_has_heard_nothing_from_before_they_came() {
+        let one =
+            |n: u64, t: &str, age: u64| json!({"people":[{"face":{"n":n},"track":t,"here_s":age}]});
+        let mut company = Company::default();
+        company.observe(&one(1, "f1", 0), 10 * S, 0);
+        company.observe(&one(1, "f1", 90), 100 * S, 0);
+        company.observe(&json!({"people":[]}), 101 * S, 0);
+        for at in 102..108 {
+            company.observe(&one(2, "f1", at - 10), at * S, 0);
+            assert_eq!(company.since_us, 10 * S, "it may be them, back");
+        }
+        company.observe(&one(2, "f2", 6), 108 * S, 0);
+        assert_eq!(company.since_us, 102 * S);
+        // And the other way: a print says that the new one is who was here before.
+        company.observe(&json!({"people":[]}), 110 * S, 0);
+        company.observe(&one(3, "f3", 0), 120 * S, 0);
+        assert_eq!(company.since_us, 120 * S);
+        company.observe(&one(3, "f2", 19), 121 * S, 0);
+        assert_eq!(company.since_us, 102 * S);
+        // Whoever is known by name has heard all since they were first here, also once the world gives them their old track.
+        let ana = |n: u64, t: &str, age: u64| {
+            let mut room = one(n, t, age);
+            room["people"][0]["person"] = json!(ANA);
+            room
+        };
+        let mut company = Company::default();
+        company.observe(&ana(1, "f1", 0), 10 * S, 0);
+        company.observe(&json!({"people":[]}), 20 * S, 0);
+        for (at, track) in [(900, "f2"), (901, "f1")] {
+            company.observe(&ana(2, track, at - 900), at * S, 0);
+            assert_eq!(company.since_us, 10 * S, "{track}");
+        }
     }
 
     #[test]
