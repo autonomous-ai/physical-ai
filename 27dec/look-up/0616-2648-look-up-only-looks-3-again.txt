@@ -1,0 +1,95 @@
+NO 'yes' 'Hey Lamp, who is leaving the Bundesliga?' · 'Ooh, let me look. One second.'
+NO 'yes' 'Hey Lamp, is it raining in Singapore?' · 'Ooh, let me look. One second.'
+NO 'yes' "Hey Lamp, how did Liverpool's last game end?" · 'Ooh, let me look. One second.'
+NO 'yes' "Hey Lamp, who won the Giro d'Italia this year?" · 'Ooh, the Giro. Let me look. One second.'
+NO 'yes' 'Hey Lamp, is the Vatican Museum open on Sundays?' · 'Ooh, the Vatican Museums. Let me look. One second.'
+NO '' 'Hey Lamp, do Germans need a visa for Vietnam?' · 'Ooh, Vietnam. Let me look. One second.'
+NO 'yes' "Hey, Lamp. What's new in Vietnam's economy?" · 'Ooh, Vietnam! Let me look. One second.'
+NO 'yes' 'Hey Lamp, is there a direct flight from Dongong to Seoul?' · 'Ooh, Dongong — I found two places with a name like that before. Let me look. One second.'
+NO '' 'Hey Lamp, how much is a PlayStation five in The US?' · 'Ooh, a PlayStation! Let me look. One second.'
+NO 'yes' 'How far is the moon?' · 'Very far! Let me get the number. Just a moment.'
+NO 'yes' 'Who plays the piano on that record?' · "Hm. I don't know that one. Let me find out. One second."
+NO 'no' 'How do I clean the oven?' · 'Let me look. Switch it off and let it cool first, please. One second.'
+NO 'no' "What's the weather in Oslo?" · 'Let me look. Oh, and your sister called while you were out. One second.'
+NO 'no' 'What time is it in Tokyo, and is it raining there?' · "Tokyo! It's ten past eight in the evening. Let me look at the rain."
+NO 'no' 'Is this mushroom safe to eat?' · "Hm, let me look. Please don't eat any until I'm back. One second."
+NO 'no' 'How do I spell Mississippi, and how long is it?' · 'Ha. Double s, double s, double p. Let me look how long it is.'
+NO 'no' "What's on at the museum?" · "Let me look. It's closed on Mondays, though, I know that much. One second."
+NO 'no' "Turn the light blue, and what's the tallest building?" · "Ooh, tall. The blue doesn't work right now, sorry. Let me look."
+NO 'yes' "Who's in the final?" · "The final! Let me look who's still in. It takes a moment."
+NO 'yes' 'Can dogs eat grapes?' · 'Hm, good that you ask. Let me look that up properly. One second.'
+NO 'yes' "When's the next eclipse?" · 'The sun going dark, wow. Let me find the day. Just a second.'
+NO 'no' "What's twelve times twelve, and who invented the zero?" · 'Numbers! A hundred and forty-four. Let me look who had the zero.'
+NO 'no' "How do you say thanks in Japanese, and what's the weather in Osaka?" · 'Ooh, Japan. You say arigato. Let me look at Osaka.'
+NO 'no' "What's the wifi called here, and is the net down?" · "Hm. It's called Birdhouse. Let me see if others have trouble."
+NO 'no' 'How do I get red wine out of a shirt?' · "Oh no. Don't put it in hot water, whatever you do. Let me look."
+NO 'no' "Tell Mia dinner's ready, and what goes with fish?" · "Yum. I couldn't tell Mia, she isn't here. Let me look about the fish."
+NO 'no' "What's the recipe for pancakes?" · 'Pancakes! For how many of you? Let me look.'
+NO 'no' 'How do I change a bike tyre?' · 'Let me see. Your phone is ringing, I think. One second.'
+NO 'yes' 'Hey Lamp. What does an ounce of silver cost right now?' · 'Ooh, let me look. One second.'
+NO 'yes' 'Hey Lamp, who is leaving the Bundesliga?' · 'Ooh, let me look. One second.'
+NO 'yes' 'Hey Lamp, is it raining in Singapore?' · 'Ooh, let me look. One second.'
+NO 'yes' "Hey Lamp, what's the weather in Dongong tomorrow?" · "Dongong? Hm, let me look — I'm not sure I know that one. One second."
+NO 'yes' 'Hey Lamp, what does a barrel of Brent oil cost?' · 'Ooh, oil. Let me look. One second.'
+NO 'yes' "Hey Lamp, who won the women's singles at Wimbledon this year?" · 'Ooh, Wimbledon. Let me look. One second.'
+NO 'yes' 'Hey Lamp, any news about SpaceX this week?' · 'Ooh, SpaceX! Let me look. One second.'
+NO 'yes' 'How warm is the sea in Nice?' · "Ooh, swimming. I'm looking for Nice. One second."
+NO '' 'Is the pass open?' · 'The one to Italy, right? Let me look. One second.'
+NO 'no' 'How do I get to the station?' · 'Let me look. Your train goes in twenty minutes, so hurry. One second.'
+NO 'no' 'What time is it in Tokyo, and is it raining there?' · "Tokyo! It's ten past eight in the evening. Let me look at the rain."
+NO 'no' "What's on at the museum?" · "Let me look. It's closed on Mondays, though, I know that much. One second."
+NO 'no' 'How do I spell Mississippi, and how long is it?' · 'Ha. Double s, double s, double p. Let me look how long it is.'
+NO 'no' "Turn the light blue, and what's the tallest building?" · "Ooh, tall. The blue doesn't work right now, sorry. Let me look."
+NO 'no' 'What can I cook with leeks?' · "Ooh, leeks. You said you can't have milk, so I leave that out. Let me look."
+NO 'yes' 'How do I descale a kettle?' · 'Ah, chalky. Looking for the easy way. Bear with me.'
+NO 'yes' 'Wer hat den Oscar gewonnen?' · 'Oh, die Oscars! Ich glaube, ein Drama. Ich schau nach.'
+NO 'yes' "Who's in the final?" · "The final! Let me look who's still in. It takes a moment."
+NO 'yes' "What's the news from Chile?" · 'Chile, that long thin one. Let me see what happened there.'
+NO 'yes' "When's the next eclipse?" · 'The sun going dark, wow. Let me find the day. Just a second.'
+NO 'no' "What's the score?" · 'Let me look. By the way, your soup has been on for an hour. One second.'
+NO 'no' 'What day is Christmas next year, and how do I roast a goose?' · "Mmm. It's a Saturday. Let me look about the goose."
+NO 'no' 'When does the bank open?' · "Ooh, the bank. You wanted to take your passport there, don't forget it. One second."
+NO 'no' 'How far is it to the airport?' · 'Let me see. Which airport, the old one or the new one? One second.'
+NO 'no' 'Stop the timer, and how long does rice take?' · "Rice. I've stopped it at four minutes. Let me look."
+NO 'no' "Tell Mia dinner's ready, and what goes with fish?" · "Yum. I couldn't tell Mia, she isn't here. Let me look about the fish."
+NO 'no' 'How do I get red wine out of a shirt?' · "Oh no. Don't put it in hot water, whatever you do. Let me look."
+NO 'no' 'How many people live in Oslo, and in Bergen?' · "Norway! In Oslo it's about seven hundred thousand. Let me look at Bergen."
+NO 'no' "Make it warmer in here, and what's the forecast?" · "Brr. The heating isn't mine to turn, sorry. Let me look at the forecast."
+NO 'yes' 'Hey Lamp. Is the Louvre open on Tuesdays?' · 'Hm, the Louvre? Let me look. One second.'
+NO 'yes' 'Hey Lamp, do Germans need a visa for Vietnam?' · 'Ooh, Vietnam. Let me look. One second.'
+NO 'yes' 'Hey Lamp, who runs the European Commission?' · 'Ooh, let me look. One second.'
+NO 'yes' 'Hey Lamp, is there a direct flight from Dongong to Seoul?' · 'Ooh, Dongong — I found two places with a name like that before. Let me look. One second.'
+NO 'yes' "Turn the volume down, and what's on tonight?" · "It's quieter now. Let me see what's on. One second."
+NO 'yes' 'How far is the moon?' · 'Very far! Let me get the number. Just a moment.'
+NO 'no' 'How do I get to the station?' · 'Let me look. Your train goes in twenty minutes, so hurry. One second.'
+NO 'no' "What's the capital of Peru, and how warm is it there?" · "Good question. It's Lima. Let me look how warm it is."
+NO 'no' 'How long is the flight to Rome?' · 'Ooh, Rome. Do you go from Milan or from Turin? One second.'
+NO 'no' 'How do I clean the oven?' · 'Let me look. Switch it off and let it cool first, please. One second.'
+NO 'no' 'How do I spell Mississippi, and how long is it?' · 'Ha. Double s, double s, double p. Let me look how long it is.'
+NO 'no' 'Is this mushroom safe to eat?' · "Hm, let me look. Please don't eat any until I'm back. One second."
+NO 'no' "What's on at the museum?" · "Let me look. It's closed on Mondays, though, I know that much. One second."
+NO '**No**' "What's in a Negroni?" · 'Let me look. Somebody is at the door, I think. One second.'
+NO 'no' 'What can I cook with leeks?' · "Ooh, leeks. You said you can't have milk, so I leave that out. Let me look."
+NO 'yes' 'How old is the king?' · "Hm. He turned eighty last year, if I'm right. One second."
+NO 'yes' 'Set an alarm for six, and when does the sun rise?' · "Six o'clock, it's set. Let me look when the sun's up. One second."
+NO 'yes' "Who's in the final?" · "The final! Let me look who's still in. It takes a moment."
+NO 'yes' "What's the pound worth?" · 'Money, money. About one fifteen last time. Let me look what it is today.'
+NO 'yes' 'Quán phở nào ngon?' · 'Ồ, phở! Mình tìm thử xem. Chờ chút nhé.'
+NO '' "When's the next eclipse?" · 'The sun going dark, wow. Let me find the day. Just a second.'
+NO 'no' "What's twelve times twelve, and who invented the zero?" · 'Numbers! A hundred and forty-four. Let me look who had the zero.'
+NO 'no' "What's the quickest way to Graz?" · 'Let me see. By car or by train, what do you like better? One second.'
+NO 'no' 'When does the bank open?' · "Ooh, the bank. You wanted to take your passport there, don't forget it. One second."
+NO 'no' 'What day is Christmas next year, and how do I roast a goose?' · "Mmm. It's a Saturday. Let me look about the goose."
+NO '**no**' 'Stop the timer, and how long does rice take?' · "Rice. I've stopped it at four minutes. Let me look."
+NO 'no' 'Thủ đô của Úc là gì, và ở đó mấy giờ?' · 'Xa quá! Là Canberra đấy. Để mình xem giờ.'
+NO 'no' 'How do I get red wine out of a shirt?' · "Oh no. Don't put it in hot water, whatever you do. Let me look."
+NO 'no' 'How many people live in Oslo, and in Bergen?' · "Norway! In Oslo it's about seven hundred thousand. Let me look at Bergen."
+NO 'no' "What's the recipe for pancakes?" · 'Pancakes! For how many of you? Let me look.'
+NO 'no' 'How do I change a bike tyre?' · 'Let me see. Your phone is ringing, I think. One second.'
+only a look behind it, known as that, new: 35 of 48
+only a look behind it, known as that, round two's: 47 of 54
+only a look behind it, known as that, the lamp's: 97 of 117
+something needed behind the first sentence, kept, new: 46 of 72
+something needed behind the first sentence, kept, round two's: 44 of 66
+seconds: the middle 2.46, nine in ten 5.69, within 1.9: 138 of 357
+not answered: 0
