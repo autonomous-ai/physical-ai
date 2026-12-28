@@ -1,5 +1,7 @@
 # Realtime tests
 
+> **Version note.** Reproduce these `pai-voice` checks only on the revision they describe. See [current virtual lamp checks](brain-v3-try.md).
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 **Status: temporary, to be reviewed.** Since 2026-10-15 the tests that wait

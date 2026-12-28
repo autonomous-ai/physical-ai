@@ -1,5 +1,7 @@
 # Rust camera capture contract
 
+> **Version note.** The `pai-voice` camera worker, inspection command and package tests here belong to Software V2. See [the Software V3 camera program](programs/pai-eyes.md).
+
 `pai-camera` owns privacy-controlled capture lifetime and bounded latest-frame
 retention behind a provider-neutral `PortIo`. Its opt-in Linux V4L2 backend
 implements explicit USB identity checks, MJPG negotiation and a bounded MMAP

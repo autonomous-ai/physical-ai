@@ -240,8 +240,8 @@ path appends to disk; HAL directly attaches rotating handlers. Neither is
 copied into this interaction-path admission API. No cloud relay or credential
 access is introduced.
 
-The existing [voice service trace writer](../crates/voice/src/service_trace.rs)
-supplies the local model for fixed packets, counted loss, worker-only I/O,
+The [Software V2 trace writer](https://github.com/autonomous-ai/physical-ai/blob/3a032ecab9c44322bb174b46094447c220fd5c01/os/crates/voice/src/service_trace.rs)
+supplied the local model for fixed packets, counted loss, worker-only I/O,
 bounded finish acknowledgment and truthful incomplete evidence. This helper
 uses the standard bounded channel instead of exposing a new general worker
 framework. Existing Bus publication, source/gap and permission semantics are

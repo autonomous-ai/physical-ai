@@ -1,5 +1,7 @@
 # Brain v3: the 17:00 layout, topic by topic
 
+> **Version note.** The early Brain v3 builds below used the old voice service. See [current program names and bus topics](voice-path.md).
+
 This page lists every topic, service and program that comes, goes or changes writer in the layout being built for 17:00 on 23 Dec 2026. The plan is the PM's 09:40 post on #12464, and the shapes are rows 14 to 19 of the design page. Each piece's own PR changes its rows in [the contract](brain-v3-contract.md) and takes its number in the version line. This page is the checklist that keeps the numbers apart and gives every topic one writer, and it records which pieces have landed. It is piece K (first-hey), read by Reviewer 1 or 4.
 
 **The layers' names** (the product owner, PM 11:31): **the shared world** (`pai-world`, once "the shared picture"), **the shared action** (`pai-act`), and **actions** (once "acts": basic actions, skills and tasks). Programs and topics keep their names.

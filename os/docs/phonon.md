@@ -252,39 +252,18 @@ install`) carries `pai-phonon`, and a round adds the unit to a lamp that
 lacks it. It stays idle until a person chooses "On this lamp" on the app's
 Voice page: the unit's `ConditionPathExists=` waits for
 `/etc/pai/voice/own/phonon.voice`, so a lamp nobody chose it on fetches
-no model and runs nothing. Choosing it writes that file and restarts
-`pai-phonon` and `pai-voice`; the model is fetched and checked once,
-then kept under `/var/lib/pai-phonon/`.
+no model and runs nothing. The Software V3 speech client [`pai-speak`](programs/pai-speak.md)
+reads the chosen voice from its credentials. Its [settings](../crates/speak/src/setting.rs)
+check whether Phonon supports the language before selecting the local service.
+The model stays under `/var/lib/pai-phonon/`.
 
 ## Trying it on a test lamp without the app
 
-On a lamp whose build predates the product unit, with `PAI_OWN_KEYS=on`
-in `pai-voice.service` (the product's since #8367):
-
-1. Install the unit: copy `deploy/product/pai-phonon.service` to
-   `/etc/systemd/system/` and, where `/opt/pai/phonon/current` is not there,
-   point `ExecStart=` at the installed `pai-phonon`, then `systemctl daemon-reload` and
-   `systemctl enable pai-phonon.service`. From then on the app's Voice
-   page offers "On this lamp" too, and choosing it there does steps 2
-   and 3's restarts itself.
-2. Choose a voice, as root's keys helper would keep it (the helper itself
-   answers only `pai-cloud`):
-
-       echo Freya | sudo install -m 0600 /dev/stdin /etc/pai/voice/own/phonon.voice
-       sudo systemctl restart pai-phonon.service pai-voice.service
-
-   Any name from `pai_msgs::phonon::VOICES` works, in any case.
-3. Check the journal: `pai-phonon` says which cores it picked, that the
-   model was fetched or checked, and that it is warm. `pai-voice` says
-   `the voice is Phonon on the lamp, voice Freya`. Until `pai-phonon` is
-   warm, the lamp speaks in its own voice.
-4. Put it back: `sudo rm /etc/pai/voice/own/phonon.voice`, then
-   `sudo systemctl restart pai-phonon.service pai-voice.service`. The
-   unit's condition then keeps `pai-phonon` stopped. To free the space,
-   remove `/var/lib/pai-phonon/`.
-
-This is the same file and the same restarts the app's `keys.set` makes, so
-it tests the voice's path as the app would use it.
+For an existing test installation, check the [Phonon service](../deploy/product/pai-phonon.service)
+and [speech service](../deploy/product/pai-speak.service) on the same build.
+The former needs a selected voice. The latter sends requests to the local
+service when the voice and language match. The old Software V2 procedure
+for manually restarting `pai-voice.service` does not apply to Software V3.
 
 ## Tests
 
@@ -295,33 +274,9 @@ it tests the voice's path as the app would use it.
   answering a sentence whole, a bad request or a failure as a failure, a
   closed connection stopping the sentence, and the next sentence said
   after a stopped one.
-- `-p pai-voice phonon`: the client's packets, tags removed, no service or
-  a failure being an error before any speech, a dropped speech closing the
-  connection; `Voice::Phonon` speaking each sentence with the lamp's voice
-  never asked, and falling back without a service; never near; the choice
-  only when switched on, chosen and English; a reply's pieces from the
-  services the worker builds (`worker::services`) said by Phonon with the
-  lamp's voice neither asked nor warmed
-  (`a_reply_from_the_services_the_worker_builds_is_said_by_phonon_when_chosen`);
-  a reply's piece in another script said by the lamp's voice
-  (`a_reply_piece_in_another_script_is_the_lamps_voice_never_phonons`);
-  a piece behind two long sentences waiting as long as they take
-  (`a_piece_behind_two_long_sentences_waits_for_phonon_as_long_as_they_take`);
-  the lamp's voice warmed ahead only while Phonon is not up
-  (`the_lamps_voice_is_warmed_ahead_while_phonon_is_not_up`);
-  the speech cache's say lines and fixed lines said by Phonon, the lamp's
-  voice for a line it can't say, never the voice preview
-  (`say/tts_cache.rs`: `a_say_line_and_a_fixed_line_are_said_by_phonon_while_it_is_chosen`,
-  `a_line_phonon_cannot_say_is_said_in_the_lamps_own_and_phonon_is_asked_again`,
-  `a_say_line_of_7_s_is_said_by_phonon_as_its_sound_comes`,
-  `a_say_line_phonon_breaks_off_is_the_lamps_to_its_end`,
-  `a_say_line_while_phonon_is_busy_with_another_asker_is_no_failure`,
-  `a_line_phonon_makes_whole_is_given_time_at_its_pace`,
-  `the_voice_preview_is_never_phonons`,
-  `ring_clips.rs`: `a_clip_pass_while_phonon_is_not_up_asks_again_in_seconds`,
-  `the_phonon_render_asks_lamp_phonon_in_the_chosen_voice_and_fails_without_it`,
-  and the pin
-  `the_lamps_voice_and_the_persons_elevenlabs_voice_render_as_before`).
+- In `os/`, run `cargo test --locked -p pai-speak --lib voices::` for speech selection and fallback and `cargo test --locked -p pai-speak --lib setting::` for the selected credentials.
+
+
 - `-p pai-setup --test it keys`: offered only in English and only where
   the unit is installed (refused `not_on_this_lamp` without it, the
   ElevenLabs files untouched), chosen without a key, one own voice at a

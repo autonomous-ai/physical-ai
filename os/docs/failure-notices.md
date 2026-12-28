@@ -1,5 +1,21 @@
 # Spoken failure notices
 
+## Software V3
+
+See [When there is no answer](hear-and-speak.md#when-there-is-no-answer)
+for the current failure cases. `pai-mind` decides what to tell the person
+when a request fails. `pai-speak` [keeps audio](../crates/speak/src/keep.rs)
+for fixed lines so they can play when the speech service is unavailable.
+The old `pai-voice` notice directory is not a Software V3 configuration step.
+
+See the [voice path](voice-path.md) for the full sequence.
+
+---
+
+> **Software V2 record.** The rest of this page describes the earlier
+> implementation and its tests. Its commands and service names apply to
+> those builds only.
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 Scope: `crates/audio/src/notice.rs`, the `pai-audio notices` check, and the
@@ -7,9 +23,6 @@ optional same-owner integration in `pai-voice`. The loader plays nothing by
 itself. Live playback requires explicit configuration and a still-valid owned
 failed turn. No recording is in this source: the product's five are in the
 `notices-2026-11-03` release, placed by `lamp-update install` (below).
-
-> With `pai-speak` in `pai-voice`'s place none of this runs: what the lamp says then, and who says it, is in
-> [hear-and-speak.md](hear-and-speak.md#when-there-is-no-answer).
 
 ## The rule
 

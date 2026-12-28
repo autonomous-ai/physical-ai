@@ -1,12 +1,14 @@
 # The speaker's volume
 
-`pai-voice` owns it: a thread of the voice serves the private service `volume/call`, and it is the only writer of the speaker's control (contract 0.174). The code is the crate `pai-volume`; the voice starts it in `crates/voice/src/volume.rs`. A run of it that fails is said in the journal and begun again after 2 s, and the voice goes on meanwhile. `pai-sound` starts the same thread in the same way (`crates/sound/src/volume.rs`, contract 0.266) once it has the speaker in the voice's place.
+[`pai-sound`](programs/pai-sound.md) owns the speaker control. Its [volume thread](../crates/sound/src/volume.rs)
+runs `pai-volume`, serves the private `volume/call` service and reports the level on
+`speaker/volume`. For the change from Software V2 see [contract 0.266](contract/0.266.md).
 
 ## Who asks, and how
 
 | Who | Asks | On |
 |---|---|---|
-| The talk (`pai-mind`) and the voice's own tools | `volume_up`, `volume_down`, `volume_mute`, `volume_unmute` | `act/ask` |
+| A spoken request through `pai-mind` | `volume_up`, `volume_down`, `volume_mute`, `volume_unmute` | `act/ask` |
 | The app, through `pai-cloud` | `volume_to` with `{"volume": 0..100}` | `act/ask` |
 | A paired computer, through `pai-control` | `volume_to`, `volume_step` with `{"step": "up" \| "down"}`, `volume_muted` with `{"muted": true \| false}` | `act/ask` |
 | `pai-cloud`, to show the level | `volume_level`: a read, no act | `volume/call` |

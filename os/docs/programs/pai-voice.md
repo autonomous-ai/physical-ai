@@ -1,12 +1,12 @@
-# `pai-voice` in development
+# Where to look for `pai-voice`
 
-The [package manifest](../../deploy/package-binaries.json) keeps this executable for development. On a lamp, follow the signal through these programs.
+Software V2 used a single voice service. In Software V3, follow the [spoken answer](../voice-path.md) through the programs that now handle each step.
 
-1. [`pai-sound`](pai-sound.md) captures microphone 2 and removes the lamp’s playback.
-2. [`pai-hear`](pai-hear.md) publishes the turn and the spoken line.
-3. [`pai-mind`](pai-mind.md) decides whether to answer.
-4. [`pai-speak`](pai-speak.md) accepts `speak/say` and sends samples to [`pai-sound`](pai-sound.md).
+- **No microphone input** — Check [permission](pai-gate.md) and [sound](pai-sound.md).
+- **Missing or late words** — Follow the turn in [hearing](pai-hear.md).
+- **A question goes unanswered** — Check the verdict in [mind](pai-mind.md).
+- **A reply is silent or cut short** — Compare [speech](pai-speak.md) with [playback](pai-sound.md).
 
-[`pai-gate`](pai-gate.md) grants permission to sense. [`pai-light`](pai-light.md) draws the ring.
+The name survives in `pai-voice.slice` and some configuration paths. Neither starts a voice process.
 
 [All packaged programs](README.md)

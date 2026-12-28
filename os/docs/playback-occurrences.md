@@ -1,5 +1,7 @@
 # Multiple playback occurrences in one answer
 
+> **Version note.** The measurements and voice worker described here predate the split into hearing and speech. See [Software V3 playback and progress reports](programs/pai-speak.md).
+
 A Gemini generation ending does not necessarily end the person's turn.
 The Gemini session test
 `audio_keeps_session_and_request_lineage_and_generation_is_not_retirement`

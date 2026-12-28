@@ -1,5 +1,7 @@
 # Whom the lamp answers
 
+> **Version note.** The call and interruption rules on this page belong to the earlier voice worker. See [how Software V3 decides whether to answer](call.md).
+
 > `pai-voice provider-check`, named on this page as how some things were
 > tried, was removed with the Gemini Live route on 23 December 2026.
 
@@ -1190,7 +1192,7 @@ by the fourth builder on 15 October 2026; the coordinator passes the worker
 `--name-in-passing-ignored`, right after `--attention-near`).
 
 The rule counts the text as showing a call when the word "lamp" is anywhere
-in it ([`called`](../crates/voice/src/attention.rs)). So in a busy room
+in it ([`called`](https://github.com/autonomous-ai/physical-ai/blob/3a032ecab9c44322bb174b46094447c220fd5c01/os/crates/voice/src/attention.rs)). So in a busy room
 "I left the lamp on in the kitchen", said by one person to another, lets an
 answer out, and so does "the lamp said it would rain". On lamp-4ace it was
 played twice (14 and 15 October). Both times the model declined it of its

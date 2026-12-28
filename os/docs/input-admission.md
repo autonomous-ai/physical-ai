@@ -1,5 +1,7 @@
 # Input candidates before interruption
 
+> **Version note.** The call and interruption rules on this page belong to the earlier voice worker. See [how Software V3 decides whether to answer](call.md).
+
 `pai-voice::admission` separates detected speech from permission to replace a
 turn. The directed coordinator now passes each `TurnDetector` onset through
 this boundary before cancelling a reply, clearing pending output, admitting a

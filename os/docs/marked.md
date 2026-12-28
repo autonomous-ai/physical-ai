@@ -1,5 +1,7 @@
 # Marking a bad moment for review
 
+> **Version note.** The capture and reporting commands for `pai-voice` here refer to the old test harness. See [Software V3 sound input and playback](programs/pai-sound.md).
+
 `crates/voice/src/marked.rs`. Issue
 [#803](https://github.com/autonomous-ai/physical-ai/issues/803). Played tests use
 synthetic voices; real people talking to the lamp find what they miss. A

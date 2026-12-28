@@ -1,5 +1,7 @@
 # Speech from the agent
 
+> **Version note.** This describes the earlier voice provider and its test commands. See [the Software V3 reply path](programs/pai-mind.md).
+
 For a conversational turn on the agent route, the second voice provider sends
 the admitted words to the adapter once. The adapter owns the answer and tool
 calls. Local chat still handles its own rounds on other routes. Add-on quotes

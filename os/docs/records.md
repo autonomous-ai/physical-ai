@@ -1,5 +1,16 @@
 # Records within a bound
 
+**Software V3 (our build).** This job is separate from the
+[voice path](voice-path.md). The [records settings](../deploy/product/settings/records.json)
+still name `pai-voice.service` for old session folders. The guard in
+[`guard.rs`](../crates/records/src/guard.rs) checks that unit and executable.
+A failure to verify the old owner is a cleanup issue. Check `pai-sound`,
+`pai-hear`, `pai-mind` and `pai-speak` separately for a voice fault. Do
+not substitute one of them as the owner of an old session.
+
+**Software V2 (customer builds).** The process tree, service diagnostics
+and cleanup examples below apply to the old `pai-voice` sessions.
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 `pai-records` keeps **recognized, closed voice service diagnostics** within

@@ -99,7 +99,7 @@ owner ticked. An unpaired caller gets `unpaired` and the connection closes.
 | `lamp.changed` | `lamp_state`: `talking`, `paused`, `private`, `asleep` (as read on lamp-75c9 on stable 12728, 13 Nov 2026; no lease holder and no quiet hours: a lease change is a `lease` event) and `muted_after_fault` (#8081, from code and unit tests, not yet read on a lamp): the lamp's mute is the restart guard's, put on after a fault and not the person's choice, so the lamp is deaf and every `say` is refused; from the gate's `gate/muted` with `muted_by` `restart_guard`; false for the person's button or sleep mute and for a computer's own mute. It never lifts a mute: that stays the owner's, with the lamp's own control or the owner's app, and a computer's `listen.set` `true` lifts only its own | `voice/state`, `robot/pause`, privacy, `voice/mute` | none |
 | `body.state` | `joints`: `pitch`, `roll`, `yaw`, `shoulder`, `elbow`, each `deg`, `counts`, `goal_deg`, `load`, `moving`, `temp_c`; `lamp`: `light`, `talking`, `private` ("Where the body is") | `body/joint_states`, the body's `diagnostics`, the light and the voice | `body` (proposed: a read-only `body_state`, Queue #3997) |
 | `air.changed` | `pm1_0`, `pm2_5`, `pm4_0`, `pm10` (µg/m³), `co2_ppm`, `humidity` (%), `temperature` (°C at the sensor, inside the base), each to a tenth (carbon dioxide whole) and left out while the sensor doesn't know it; `feel` (`fresh`, `fine`, `stuffy`, `very_stuffy`, `unknown`) | `air/state`, every 5 s. Told on the first reading, then when a value moves by its step (particles 5, carbon dioxide 50 ppm, humidity 3, temperature 0.5 °C, `watch::AIR_STEPS`), comes or goes, or `feel` changes; at most every 5 s, the newest held back until then | `air` |
-| `volume.changed` | `level` (0–100 of what the lamp allows), `muted` | `speaker/volume`, which pai-voice says after each change: the person's by voice or in the app, or a computer's | `volume` (or `speak`) |
+| `volume.changed` | `level` (0–100 of what the lamp allows), `muted` | `speaker/volume`, which `pai-sound` publishes after each change: the person's by voice or in the app, or a computer's | `volume` (or `speak`) |
 | `lamp.said` | `text`, `by` (`lamp`, `computer`), `source` (`reply`, `exact`, `cached`), `cut` (true when cut short) | `voice/line` ("What the lamp says") | `speech` |
 | `task.progress` | `task`, `n` (counted from 1 for each task), `kind` (`call`), `tool`: a tool the agent took up, by its name. No arguments and no result: the bus has none. Only to the computer that started the task | `agent/step`, each `doing` that says a tool `started` | `agent` |
 | `task.done` | `task`, `state` (`finished`, `needs_input`, `stopped`, `failed`), `result` (when it finished with an answer: the agent's last words, asked of pai-tasks, cut short, untrusted text); once per task. Only to the computer that started it | `tasks/status` once settled (`idle` is `finished`) | `agent` |
@@ -133,7 +133,7 @@ pai-control reads each topic on its own thread. A state topic's message that say
 | `sound` | `name`: `hum`, the voice's built-in short hum (no file, no model), or one of the computer's own clips by name ("Sounds" below); the recorded notices are never a computer's, and no path is ever asked | `hum`: `say.sock` `{cue: "hum"}`, with say's quiet, rarity, privacy and busy gates. A clip: `say.sock` `{clip: PATH}`, its path in the clips folder, read by the voice with a skill sound's format and loudness checks and up to 30 s (`say::read_clip`) and played as an exact `say` is (`say::may_play_exact`). Its `done` follows | `speak` | no |
 | `notes.set`, `notes.get`, `notes.delete`, `notes.list` | a note of the computer's own, kept, read, dropped or listed ("Notes" below) | the state folder's `notes/` | `notes` |
 | `sound.upload`, `sound.list`, `sound.remove` | a clip of the computer's own, kept, listed or deleted ("Sounds" below) | the state folder's `sounds/` | `speak` | no |
-| `volume` | one of `to` (0–100), `step` (`up`, `down`) or `mute` (`true`, `false`) | `act/ask` on the bus (`--bus-root`), its answers taken only from pai-act's unit: `volume_to`, `volume_step` or `volume_muted`, which `pai-voice` does ([volume.md](volume.md)), so the person's own volume within its ceiling; the reply is the level it left, `{level, muted}` | `volume` (or `speak`) | no |
+| `volume` | one of `to` (0–100), `step` (`up`, `down`) or `mute` (`true`, `false`) | `act/ask` on the bus (`--bus-root`), its answers taken only from pai-act's unit: `volume_to`, `volume_step` or `volume_muted`, handled by `pai-sound` ([volume.md](volume.md)), so the person's own volume within its ceiling; the reply is the level it left, `{level, muted}` | `volume` (or `speak`) | no |
 | `turn.start` | `prompt` (optional) | its prompt as a `say`, by `pai-act`; then `hearing/open` of `pai-hear` ("Turns and listening") | `speak`, `hear` | no |
 | `turn.end` | | `hearing/open` taken back while it waits; then `act/ask`, a `withdraw` of its own line | `speak` | no |
 | `agent.task` | `text` | pai-tasks: its `status` and `targets` read on the bus's private `tasks/status` and `tasks/targets` (#10152; on `request.sock` without a bus), then the task prepared and confirmed on its app socket, on the lamp's own agent ("A task for the lamp's agent") | `agent` | no |
@@ -563,7 +563,7 @@ so one made for pairing can never stand as a hello's, or the other way round
 listener's included, after its leases' `lost`, and its leases end; they also end when its last
 connection closes. `limits` says `"rates": "off"` (no action is paced; a lamp before this build could send per-class windows) and the `refused` and `phrases` windows, each a list of `{"most": N, "within_ms": M}`. It also says
 `hold_max_ms`, a light's longest `for_ms` (30000, as before, so a client that sizes a light or a renewal from it still works), `lease_max_ms`, the longest one lease take or renewal asks for (600000), `say_max_bytes`, the longest say's text in
-UTF-8 bytes (900, the voice's own cap, pai-voice's `MOST_WORDS_BYTES`), and `quiet_hours`: `"off"` for a paired computer or an app, and for a skill's run the owner's window (`{"from": "22:00", "to": "07:00"}`) or `"off"`. There is no ceiling on renewing, and a say is counted
+UTF-8 bytes (900, enforced by [`pai-control`](../crates/control/src/protocol.rs)), and `quiet_hours`: `"off"` for a paired computer or an app, and for a skill's run the owner's window (`{"from": "22:00", "to": "07:00"}`) or `"off"`. There is no ceiling on renewing, and a say is counted
 in bytes, not characters, so `take_max_ms` and `say_max_chars`, which older lamps sent, are gone.
 
 ### Subscribe and state
@@ -577,7 +577,7 @@ in bytes, not characters, so `take_max_ms` and `say_max_chars`, which older lamp
 `phrase.heard` needs `phrases`, the ones to listen for, and `phrases` go
 only with it. A `get` reply carries each state asked for: `presence`,
 `light`, `mood`, `lamp_state` for `lamp`, and `volume` (`{level, muted}`, from
-`speaker/volume`; `null` until pai-voice has said it, and only with the
+`speaker/volume`; `null` until `pai-sound` has published it, and only with the
 `volume` grant, or `speak`). `air` (the `air` grant) is
 the newest `air/state` reading, as `air.changed` tells it, with `known:
 true`. `device` (the `device` grant) is `board/state`'s `cpu_load`,
@@ -726,7 +726,7 @@ connection closed), `slumped` (the body gave way under load and let go). Ids are
 
 - **A talk suspends nothing** (the SDK ranks above speaking, which takes only the voice; the PM, 23 Dec, #12464): every lease stays held while someone talks to the lamp, and no event is sent. The protocol keeps the state `suspended` and the why `conversation`, which pai-control no longer sends.
 - **Lost:** an act on a lost lease is refused with how it ended.
-- **A voice restart** (an update, a crash, `systemctl restart pai-voice`) stops its privacy lease for over a second, so every lease is lost with `private` ("Events": private 0.75 to 1.25 s after the last lease). A client takes its lease again once `lamp.changed` says `private` is false.
+- **Privacy during a restart.** Check `gate/senses` and `gate/muted` from [`pai-gate`](programs/pai-gate.md). If a lease is lost with `private`, check these permissions before asking again.
 
 ### Actions
 
@@ -1229,7 +1229,7 @@ With the `speaker` grant, ticked by the owner at pairing like any other, a compu
 - **No ring's mark** is asked (the red dot removed, #12464), and no block waits on one.
 - **A slow computer loses sound, never memory.** At most 20 blocks queue; past that a block is dropped and counted. A binary message with no stream of the computer's, with no header of ours (the 4-byte length, then the JSON object with `ev` `speaker.audio` and a whole-number `sequence` (`1.0` is not one: send an integer), at most 256 bytes; bare samples are not a frame), or whose samples are of a size a stream doesn't take (empty, odd, or over 9,600 bytes), is dropped without an error line and counted as `stray` in the next `speaker.stats`; only a frame of sound keeps the stream, the door's own idle time and the ring's mark going, so junk cannot hold a stream open to the 10 minute limit. A stream lasts at most 10 minutes, and ends, `speaker.ended`, after 2 s with no block.
 - **`speaker.stats`** every 2 s while a stream runs: `buffered_ms` (the sound the voice held for the stream when it wrote its line, in ms at the speaker's 24 kHz; the numbers reach the computer about a second old, because the door passes on the voice's latest line, and the last line you get has no totals: the voice's closing log line is the full count), `lost`, `underruns` (the gaps the speaker itself reported in the stream's sound; the stream running dry because the computer stopped sending counts as one when the speaker reports it), `limited`, `stray`. `limited` counts the 10 ms windows of the computer's sound the voice lowered or clipped: a stream is held to the loudness a skill's sound is (no sample past −12 dBFS and no 10 ms past −30 dBFS RMS; an uploaded clip past it is refused, but a live stream cannot be read ahead, so the voice lowers each 10 ms window to the cap as it comes, at once when it must go down and back up across the next window, and a peak past it lowers its whole 10 ms window by the gain it needs, so the shape is kept and nothing is cut flat). A computer's sound that is within the cap passes unchanged and is not counted. The speaker mixer applies the owner's volume and night caps afterward. The 10 ms windows are counted from the start of each block: a block that is not a whole number of 10 ms (240 samples) ends in a short window of its own, so a 10 ms stretch counted from the stream's start can hold the loud ends of two windows and pass the cap by a few dB (the peak cap always holds). The voice aims 2% under the RMS cap, so the rounding to whole samples never puts a whole window over it.
-- **The voice's side.** `crates/voice/src/speaker_stream.rs` (off unless `PAI_SPEAKER_STREAM=on`) takes the stream's `{"skill":"control","stream":{"by":COMPUTER},"expires_in_ms":N}` on the say socket and admits it like an exact line: at rest it answers `{"event":"stream","state":"open","buffer_ms":300}`, otherwise it refuses in words (`the speaker is busy: ...`, never queued). It reads `speaker/audio` into a feed and plays it as a turn of the lamp's own: the first chunk after a 120 ms prefill, 240-sample chunks, at most 300 ms held (the rest is dropped and counted `lost`), the last chunk faded when the connection closes. Its stats line (`buffered_ms`, `underruns`, `blocks`, `lost`, `stray`, `limited`) comes each second: `buffered_ms` is the sound the feed held when the line was written (at the speaker's 24 kHz) and `underruns` counts the gaps the speaker reported in the stream's sound (its own queue ran dry while the stream played); the sound is held to the skill-sound loudness cap before it is queued. The voice owns "one stream at a time": a stream it admits replaces the one that plays (the old one is answered `dropped`, `replaced by a later stream`), and a refused one leaves the old one be. A turn the voice takes from the person cuts the stream as it cuts any speech, but speech is not always a turn: the stream is the lamp's own sound, so speech over it is masked (journalled `speech heard during the lamp's own sound ... masked: not a turn`) unless the voice hears it as a person's over the lamp, and a masked wake name still sends `name.heard` and leaves the stream playing (measured once: a laptop speaker saying the name over a stream on lamp-75c9 on 13 Nov, on the test build of #6745's head `8cf72b83f1`, not a stable; a person at the lamp: not run, so "unless the voice hears it as a person's over the lamp" rests on the code, not on a run); and a timer, alarm or reminder that falls due ends it too (`dropped`, `a reminder is due`), so a computer can tell why. A computer that closes the connection ends its stream gently: what is held plays out and fades, and the stream's end is `spoken`. A computer that asks for silence (its own `speaker.stream` `off`, a `stop`, or a revoke) is a stop: the door writes `{"cancel":true}` on the stream's connection before it closes it, and the voice cuts the sound at once, as it cuts a say whose asker cancelled (the stream's end is `dropped`, `stopped by its asker`); only a plain close or a replacement plays out what is held. Off, it refuses with `this lamp's voice does not take a stream`. Closing the connection ends the stream.
+- **Software V3.** Check the [control adapter](../crates/control/src/parts.rs) for stream support. For text to speak, follow `speak/say` to [`pai-speak`](programs/pai-speak.md). The old `pai-voice` speaker worker belonged to Software V2.
 ### The lamp plays a URL
 
 URL playback has been retired. The installed compatibility executable exits
@@ -1300,12 +1300,9 @@ A paired computer keeps clips of its own on its lamp and plays them by name
 - **Not logged:** the journal says the name and the part, never the bytes.
 - A pai-control without `--say-socket` keeps none: each clip op is
   `refused`, "this lamp keeps no computer's clips".
-- **pai-control and pai-voice go together.** The say socket refuses a
-  field it doesn't know, so a pai-control from this change with a
-  pai-voice from before it gets "not a say request" for every clip, as one
-  from #4958 does for every `say` (its `exact`). A product round ships both;
-  a `lamp-try` of pai-control alone needs the pai-voice of the same
-  round.
+- **Playback.** `pai-control` keeps a computer's clips in its own storage.
+  [`pai-speak.service`](../deploy/product/pai-speak.service) includes
+  `/var/lib/pai-control/sounds` among its recording directories.
 
 ## Notes
 
@@ -1495,7 +1492,7 @@ on the lamp that run on their own".
   install is answered; the helper's `{"done": …}` is the client's answer,
   and its `{"refused": WHY}` a `refused` with that why (`no_grant` when the
   helper says `"code": "no_grant"`). The helper trusts `push.json` because only `pai-control` may
-  ask it (by unit and cgroup, as for `pai-cloud` and `pai-voice`). With
+  ask it (by unit and cgroup). With
   `--bus-root`, `pai-control` says each push it keeps on the bus's kept
   `skills/push_kept` (the push folder and the package's SHA-256) before it
   asks, and the helper refuses a push of another SHA-256 said for its push

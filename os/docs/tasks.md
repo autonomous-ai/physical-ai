@@ -1,16 +1,18 @@
 # Tasks
 
-> `pai-voice provider-check`, named on this page as how some things were
-> tried, was removed with the Gemini Live route on 23 December 2026.
+In Software V3, `pai-mind` handles a person's request and `pai-tasks` runs
+the job. `pai-thought` can also request work. Follow the ID from
+`tasks/request` to `tasks/progress` and the outcome on `act/progress`.
+[A request and its outcome](#task-calls-on-the-bus) can tell you whether
+the agent started. Only a check of its work can establish that it succeeded.
+
+`pai-tasks` keeps its private records across restarts. The service needs
+`--enable`. [The voice path](voice-path.md) shows how spoken answers reach
+the speaker. The `pai-voice` worker, its journal messages and its handover
+tests below belong to earlier releases. The `provider-check` tool went
+away with Gemini Live on 23 December 2026.
 
 > The updater `lamp-update` keeps its original program name, paths and settings.
-
-Tasks is an optional process that keeps what the lamp proposed to an agent,
-the person's confirmation, the one dispatch attempt, the output observed
-later, and what Voice reports as played. Its private records survive process
-restart. It starts no work without `--enable` and a fresh trusted confirmation.
-The lamp's existing Voice, Actions, deployment and account configuration are
-unchanged by this crate.
 
 ## When the agent needs your reply
 
@@ -37,6 +39,12 @@ Mini requests Codex. Lamp leaves the preference unset.
 
 ## Task calls on the bus
 
+**Software V3** uses `tasks/request` for work. For the current sequence,
+[follow the request below](#following-one-request).
+
+**Earlier handover protocol.** These were the steps for the old voice
+worker when it proposed work and waited for confirmation.
+
 The existing sockets keep serving their callers. A bus client uses private
 services and a private goal for `tasks/run` (#10152). Use a new `call_id`
 for each operation and reuse it on a retry. The bus checks the sender's unit
@@ -59,8 +67,7 @@ when the service path already names it.
    `tasks/cancel` withdraws a proposal and `tasks/stop` also works for a
    task begun through a socket.
 
-Only the old voice still begins work by those steps, and they go with it. In
-Brain v3 work and skills are asked for on `tasks/request` (below).
+### Following one request
 
 **A skill on the robot starts at once** (contract 0.188), for the lamp's own
 agent. `words` is what the person said and what the work needs to know. The task keeps the skill's name and the words; as the run starts pai-tasks
@@ -211,16 +218,15 @@ runtime dependency. All source remains inside the standalone `os/` tree.
 The current CLI cannot prove completion of the particular lamp request. Every
 successful local response therefore carries `completion: "unverified"`.
 `idle`, text saying “done,” and a successful process exit never change that.
-A finished agent's news is told by the voice once the watch sees it idle
-(below, "The lamp as chief of staff"), still as unverified.
+The earlier voice worker reported news when the watch saw the agent
+idle. That report still counted as unverified.
 
 ## Ownership and switches
 
 `pai-tasks serve` returns `enabled:false` before opening a store, reading a
 target file, constructing an adapter, accessing a clock, or creating workers.
 `--enable` starts the private service. It does not confirm a task. The
-product's `pai-tasks.service` starts it with `--enable`, and its
-`pai-voice.service` starts after it.
+product's `pai-tasks.service` starts it with `--enable`.
 
 The operator supplies an existing Harness executable and a target allowlist.
 The model can choose an alias and task text; it cannot choose an executable,
@@ -745,19 +751,12 @@ ID on a different task becomes uncertain. The adapter validates the expected
 machine, label, engine and ask-mode receipt before accepting a new binding.
 
 At startup, old prepared/queued tasks become `invalidated` (code `restart`,
-ended at the new start); they are never automatically dispatched. A queued
-one the person said yes to in this boot, at most 40 minutes before (its
-30-minute queued life, `QUEUED_MS`, plus ten; an update restarts pai-tasks
-and pai-voice), is told once by task news within ten minutes of that start, as
-a hand-over that did not reach its agent, with an offer to try again
-(`task_news::failed_hand_over`, the `failed` words); a prepared one never
-said yes to stays unsaid, and so does one said yes to before a reboot, as
-how long ago is not known, and so does one whose yes is older (pai-tasks
-stayed down past its start limit and started again hours later). Told is kept in the voice's told file, so a
-voice that starts again does not tell it twice, and a later restart of
-pai-tasks leaves its end as it was. Tests:
-`engine::tests::a_queued_task_said_yes_to_ends_restart_with_its_yes_kept`,
-`task_news::tests::a_hand_over_said_yes_to_that_a_restart_ended_is_told_once`.
+ended at the new start); they are never automatically dispatched.
+
+In the earlier voice worker, `task_news::failed_hand_over` could offer a
+retry for an approved job interrupted in the same boot. Its ten-minute
+window and file of spoken notifications belonged to that worker.
+
 An interrupted `attempting` record becomes
 `uncertain`. An interrupted observation becomes a failed read, without a new
 launch. An outstanding speech claim becomes uncertain. Accepted, pending,
@@ -1252,6 +1251,10 @@ A `ps` is one line each 30 to 120 s per watched machine, and the held
 `wait` one line each time it comes back (10 min at most).
 
 ## Speech and questions
+
+The speech claim and `ack_speech` below describe the earlier voice
+handover. For Software V3, see [the agent's question](contract/0.485.md)
+and [how the talker handles a result](../crates/mind/src/owed.rs).
 
 An observation can be read at any later time; it can receive a new speech
 claim only within ten minutes of its original observation and within the same
@@ -7918,6 +7921,11 @@ the lamp listed ten machines, the lamp itself among them ("current").
   mark. Not worked around.
 
 ## The voice's side (first builder, 2026-10-14 evening)
+
+**Historical implementation.** The provider calls, worker switches,
+journal output and deployment checks from here through “Who gets the
+work” describe the old voice worker. See “Progress on the bus” below
+for the task service. Software V3 has no `pai-voice.service` to restart.
 
 `crates/voice/src/agent_tasks.rs`, off unless the voice's unit sets
 `PAI_TASKS_DIR` (the directory holding `request.sock` and `voice.sock`;

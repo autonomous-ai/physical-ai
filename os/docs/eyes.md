@@ -1,5 +1,7 @@
 # The lamp's eyes
 
+> **Software V3.** For a spoken request about a picture, follow [`pai-mind`](programs/pai-mind.md) and [`pai-eyes`](programs/pai-eyes.md). References to the old `pai-voice` client below cover earlier releases, compatibility permissions and measurements.
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 `pai-eyes` (crate `pai-eyes`: `src/picture.rs`, `src/faces.rs`,

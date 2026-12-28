@@ -2,7 +2,10 @@
 
 Every team builds on the branch `first/brain-v3`. `main` stays stable for its releases. This page says which team owns which program, so that each team changes its own programs only and many teams can build at once without colliding. The design is [brain-v3.md](brain-v3.md), the messages are [brain-v3-contract.md](brain-v3-contract.md), and how to run it is [brain-v3-try.md](brain-v3-try.md). New here? Begin with [brain-v3-start.md](brain-v3-start.md).
 
-Each program has one short page to read first: [programs/](programs/README.md).
+Start with the [program index](programs/README.md). For work assignments, the
+[28 December handoff](https://github.com/autonomous-ai/physical-ai/issues/13038#issuecomment-8149917060)
+supersedes the dated lists below. For voice issues, [identify the service](voice-path.md)
+before asking its owner.
 
 ## The owners
 
@@ -10,7 +13,7 @@ As of 27 December 2026. The [lanes check](../tools/lanes/README.md) reads this t
 
 | Programs | Team | Where to ask |
 |---|---|---|
-| `pai-name`, `pai-ears`, the ring of light (`pai-light`, `pai-ring-loop`), and `pai-voice`, the old voice, which is leaving | the voice team (the Vision lead) | [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006) |
+| `pai-name`, `pai-ears`, the ring of light (`pai-light`, `pai-ring-loop`) | the voice team (the Vision lead) | [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006) |
 | `pai-eyes`, the camera and the detectors under them | the vision team (the Vision lead) | [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006) |
 | `pai-memory` | the memory team | [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006) |
 | `pai-tasks` and the agents it runs | the agents team (the Lead) | [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006) |

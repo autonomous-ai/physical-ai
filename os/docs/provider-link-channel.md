@@ -1,5 +1,7 @@
 # Provider link observations
 
+> **Version note.** This describes the earlier voice provider and its test commands. See [the Software V3 reply path](programs/pai-mind.md).
+
 > The Gemini Live route this page describes was removed from `pai-voice` on
 > 23 December 2026 ([second-voice.md](second-voice.md), "Second only"). It is
 > kept as the record of that route.
