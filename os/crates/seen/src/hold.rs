@@ -66,6 +66,7 @@
 //! Without posture (`PAI_SEEN_POSTURE` off) no pose answer ever comes, so
 //! a hold ends when the face is lost, with no wait, and nothing changes.
 use crate::gate::{self, Closed, Inputs};
+use crate::watch::{Again, OnTrack};
 use crate::wire::Joint;
 
 /// The switch: `on` exactly holds the sitting; anything else and
@@ -203,6 +204,8 @@ pub struct Now<'a> {
     /// ([`crate::watch::Readings::on_track`]); `None` for no face, two, or
     /// not known.
     pub face: Option<&'a str>,
+    /// Whose the faces in view are, by the world.
+    pub seen: &'a OnTrack,
 }
 
 struct Held {
@@ -221,6 +224,8 @@ struct Held {
     /// open on one (in memory only, never said), as [`crate::keep::Away`]
     /// keeps it.
     face: Option<String>,
+    /// The world's number for them, if it had one.
+    whose: Option<String>,
     /// The gate's presence rule has not held since that step.
     away: bool,
     /// While away, an answer showed no close person: the chair may have
@@ -299,6 +304,10 @@ impl Hold {
             && now
                 .face
                 .is_some_and(|face| held.face.as_deref() != Some(face))
+            && matches!(
+                now.seen.again(held.whose.as_deref()),
+                Again::No | Again::ByIdAlone
+            )
         {
             Some(End::OtherFace)
         } else if open {
@@ -327,6 +336,8 @@ impl Hold {
         }
         if open {
             let face = now.face.map(str::to_owned);
+            let number = now.face.and_then(|face| now.seen.number(face));
+            let number = number.map(str::to_owned);
             match self.held.as_mut() {
                 Some(held) => {
                     held.recognised_us = now.now_us;
@@ -334,7 +345,14 @@ impl Hold {
                     // Back on one face (the same id, or a new one with a
                     // close person in every answer: them looking back
                     // up); with two in view, nothing to match yet.
-                    if face.is_some() {
+                    // Nor while the world hasn't said whose the new one is.
+                    let same = held.face == face;
+                    if face.is_some()
+                        && (same || now.seen.again(held.whose.as_deref()) != Again::NotYet)
+                    {
+                        if number.is_some() || !same {
+                            held.whose = number;
+                        }
                         held.face = face;
                         held.away = false;
                         held.far_while_away = false;
@@ -349,6 +367,7 @@ impl Hold {
                         share: None,
                         opening: false,
                         face,
+                        whose: number,
                         away: false,
                         far_while_away: false,
                     });

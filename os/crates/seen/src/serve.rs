@@ -30,12 +30,12 @@ use crate::{
     sitting::BREAK_IS_STANDING,
     standing::Standing,
     switched_on,
-    watch::Readings,
+    watch::{Numbers, Readings},
 };
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
     Diagnostic, DoingSeen, ExpressionState, Faces, GateSenses, HumanDoing, HumanDoingMore,
-    HumanPosture, Level, MemoryForgot, RoomActivity, RoomPresence, StoodUp,
+    HumanPosture, Level, MemoryForgot, RoomActivity, RoomPresence, StoodUp, WorldState,
 };
 use std::{
     io,
@@ -179,6 +179,7 @@ struct Inputs {
     privacy: Subscriber,
     presence: Subscriber,
     faces: Subscriber,
+    world: Subscriber,
     expression: Subscriber,
     forgot: Subscriber,
     activity: Subscriber,
@@ -210,6 +211,7 @@ impl Inputs {
             privacy: subscribe_senses(bus)?,
             presence: typed(RoomPresence::TOPIC, RoomPresence::TYPE)?,
             faces: typed(Faces::TOPIC, Faces::TYPE)?,
+            world: typed(WorldState::TOPIC, WorldState::TYPE)?,
             expression: typed(ExpressionState::TOPIC, ExpressionState::TYPE)?,
             forgot: typed(MemoryForgot::TOPIC, MemoryForgot::TYPE)?,
             activity: typed(RoomActivity::TOPIC, RoomActivity::TYPE)?,
@@ -241,6 +243,9 @@ impl Inputs {
         }
         if let Some(faces) = newest::<Faces>(&mut self.faces) {
             readings.faces(&faces, now);
+        }
+        if let Some(numbers) = newest::<Numbers>(&mut self.world) {
+            readings.numbers(numbers, now);
         }
         if let Some(state) = newest::<ExpressionState>(&mut self.expression) {
             readings.expression(&state, now);
@@ -573,6 +578,7 @@ fn serve_following(
                 recent_answer,
                 posture: posture_frames,
                 face: on_track.track.as_ref().map(|track| track.id.as_str()),
+                seen: &on_track,
             },
         );
         let notes = holds.as_mut().map(hold::Hold::notes).unwrap_or_default();
@@ -765,6 +771,27 @@ fn doing_due(said: Option<Instant>, raised: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The world's number for a face comes from `world/state`, as the world says it, and nothing of it is needed but that.
+    #[test]
+    fn whose_a_face_is_is_read_from_the_world() {
+        let root = std::env::temp_dir().join(format!("seen-w-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let mut inputs = Inputs::subscribe(&bus).unwrap();
+        let mut world = bus
+            .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+            .unwrap();
+        let state = serde_json::json!({"people_in_view": 1, "people": [
+            {"track": "a", "ids": ["f1", "f2"], "person": "p-1", "known": true, "near": true}
+        ]});
+        world.publish_json(monotonic_us(), &state).unwrap();
+        let mut readings = Readings::default();
+        inputs.read(&mut readings);
+        let seen = readings.on_track(monotonic_us());
+        assert_eq!((seen.number("f2"), seen.number("f3")), (Some("a"), None));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     /// #7401: a count an answer raised is said in that tick, not at the
     /// next 30 s; without one, the 30 s beat stands, and goes on from it.
