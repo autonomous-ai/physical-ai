@@ -444,7 +444,9 @@ pub fn tools(places: &[String]) -> Vec<Value> {
     vec![
         function(
             MAKE_SKILL,
-            "Have your agent write a new skill, when they ask for one or accept your offer.",
+            // A made skill is one page, with no `[permissions]`: `pai-control` refuses it every account (`not_in_skill`).
+            // Untold, it says "now on" of a skill that is to mail somebody at six, and at six nothing happens.
+            "Have your agent write a new skill, when they ask for one or accept your offer. Such a skill can't reach their mail, calendar or another account yet, neither to read nor to send: if the wish needs one, tell them so.",
             json!({"type":"object","properties":{"wish":{"type":"string","description": "all they asked"}},"required":["wish"],"additionalProperties":false}),
         ),
         function(
