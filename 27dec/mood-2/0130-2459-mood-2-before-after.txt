@@ -1,0 +1,68 @@
+
+## all
+
+| | before | after | |
+|---|---:|---:|---:|
+| answers | 28 | 33 |  |
+| the middle, s | 2.24 | 2.22 | -0.02 |
+| nine in ten, s | 3.66 | 4.55 | +0.89 |
+| over 4 s, of 100 | 0 | 15 | +15 |
+| talk on, mean ms | 0 | 0 | +0 |
+| line over, mean ms | 1216 | 1303 | +87 |
+| read again, mean ms | 0 | 1 | +1 |
+| for it?, mean ms | 44 | 180 | +136 |
+| read again, waited, mean ms | 67 | 106 | +39 |
+| first act, mean ms | 40 | 76 | +36 |
+| acts, mean ms | 0 | 0 | +0 |
+| words, mean ms | 519 | 594 | +75 |
+| others talk, mean ms | 44 | 20 | -24 |
+| voice, mean ms | 576 | 517 | -59 |
+
+## while somebody else talks
+
+| | before | after | |
+|---|---:|---:|---:|
+| answers | 3 | 2 |  |
+| the middle, s | 3.21 | 3.80 | +0.58 |
+| nine in ten, s | 3.66 | 3.80 | +0.14 |
+| over 4 s, of 100 | 0 | 0 | +0 |
+| talk on, mean ms | 0 | 0 | +0 |
+| line over, mean ms | 1264 | 1790 | +526 |
+| read again, mean ms | 0 | 0 | +0 |
+| for it?, mean ms | 16 | 23 | +7 |
+| read again, waited, mean ms | 0 | 270 | +270 |
+| first act, mean ms | 135 | 28 | -107 |
+| acts, mean ms | 0 | 0 | +0 |
+| words, mean ms | 652 | 737 | +84 |
+| others talk, mean ms | 407 | 330 | -77 |
+| voice, mean ms | 683 | 438 | -244 |
+
+## nobody else talks
+
+| | before | after | |
+|---|---:|---:|---:|
+| answers | 25 | 31 |  |
+| the middle, s | 2.19 | 2.21 | +0.02 |
+| nine in ten, s | 3.65 | 4.55 | +0.90 |
+| over 4 s, of 100 | 0 | 16 | +16 |
+| talk on, mean ms | 0 | 0 | +0 |
+| line over, mean ms | 1210 | 1271 | +61 |
+| read again, mean ms | 0 | 1 | +1 |
+| for it?, mean ms | 48 | 190 | +142 |
+| read again, waited, mean ms | 75 | 95 | +20 |
+| first act, mean ms | 28 | 79 | +50 |
+| acts, mean ms | 0 | 0 | +0 |
+| words, mean ms | 503 | 585 | +82 |
+| others talk, mean ms | 0 | 0 | +0 |
+| voice, mean ms | 563 | 522 | -41 |
+
+for the lamp and not answered aloud: 0 · 0
+the slowest of the second play:
+  01:04:23  6.3 s: line over 1835, for it? 874, words 3190, voice 436   e2f3da1-line-6
+  01:11:12  5.7 s: line over 4951, voice 609   2f3da1-line-30
+  01:08:31  4.7 s: line over 1511, for it? 627, words 1929, voice 597   2f3da1-line-23
+  01:09:43  4.6 s: line over 1112, for it? 536, read again, waited 1502, words 934, voice 468   2f3da1-line-26
+  01:13:15  4.1 s: line over 1461, words 1809, voice 833   2f3da1-line-35
+  01:14:16  3.8 s: line over 2784, words 624, voice 305   2f3da1-line-40
+  01:04:58  3.7 s: line over 1144, first act 865, words 798, voice 900   e2f3da1-line-8
+  01:11:58  3.7 s: line over 974, for it? 684, read again, waited 1274, voice 708   2f3da1-line-32

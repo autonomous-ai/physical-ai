@@ -1,0 +1,58 @@
+32 answers, 415 questions to a model; went on 500 ms or more after they came: 7
+
+  01:04:21  went on at 739 ms, its talk was there   1b46c502e2f3da1-line-5
+      ended at 359 ms: whether it is the same ask (558 bytes, first word after 269 ms, 1 tokens)
+
+  01:04:59  went on at 840 ms, its talk was there   1b46c502e2f3da1-line-8
+      ended at 327 ms: whether it is the same ask (558 bytes, first word after 238 ms, 1 tokens)
+      ended at 885 ms: whether they want not to be heard (729 bytes, first word after 845 ms, 42 tokens)   <- it went on
+
+  01:05:12  went on at 891 ms, its talk came later   1b46c502e2f3da1-line-9
+      ended at -52 ms: whether they have finished (980 bytes, first word after 604 ms, 1 tokens)
+      ended at 887 ms: whether they want not to be heard (718 bytes, first word after 791 ms, 35 tokens)   <- it went on
+
+  01:07:08  went on at 1104 ms, its talk was there   b46c502e2f3da1-line-16
+      ended at -61 ms: whether they have finished (980 bytes, first word after 638 ms, 1 tokens)
+      ended at 191 ms: whose words they are (881 bytes, first word after 1023 ms, 24 tokens)
+
+  01:08:34  went on at 1746 ms, its talk was there   b46c502e2f3da1-line-23
+      ended at -109 ms: whether a word is its name (349 bytes, first word after 588 ms, 2 tokens)
+      ended at 308 ms: whether what it waits for is over (517 bytes, first word after 325 ms, 1 tokens)
+      ended at 741 ms: whether they want the rest (1384 bytes, first word after 584 ms, 4 tokens)
+      ended at 884 ms: whether they want the rest (1178 bytes, first word after 725 ms, 31 tokens)
+      ended at 961 ms: what it waits for (724 bytes, first word after 519 ms, 28 tokens)
+
+  01:10:28  went on at 550 ms, its talk was there   b46c502e2f3da1-line-27
+      ended at -62 ms: whether they have finished (980 bytes, first word after 616 ms, 1 tokens)
+      ended at 45 ms: whether they want not to be heard (722 bytes, first word after 687 ms, given up)
+
+  01:13:17  went on at 599 ms, its talk came later   b46c502e2f3da1-line-35
+      ended at -90 ms: whether they have finished (1147 bytes, first word after 420 ms, 1 tokens)
+      ended at 597 ms: whether they want not to be heard (752 bytes, first word after 679 ms, 43 tokens)   <- it went on
+
+the talk was there and waited: 5 of 7
+
+| what it waited for | answers | the longest, ms |
+|---|---:|---:|
+| nothing that is told | 4 | 1746 |
+| whether they want not to be heard | 3 | 891 |
+
+| each question, to its first word, ms | asked | the middle | nine in ten | the longest |
+|---|---:|---:|---:|---:|
+| the talk | 70 | 677 | 945 | 1107 |
+| who a line is for | 67 | 378 | 812 | 998 |
+| whether they have finished | 62 | 358 | 629 | 771 |
+| whether they want not to be heard | 41 | 802 | 1503 | 2864 |
+| what it waits for | 33 | 315 | 494 | 659 |
+| no name | 32 | 1159 | 1848 | 2917 |
+| whether what it waits for is over | 27 | 325 | 574 | 639 |
+| a small one before its own words | 14 | 330 | 414 | 509 |
+| whether a guest may | 11 | 374 | 493 | 530 |
+| whose words they are | 11 | 539 | 904 | 1023 |
+| a moment's words | 5 | 475 | 683 | 683 |
+| whether they want the rest | 4 | 3623 | 3992 | 3992 |
+| whether it was answered | 4 | 591 | 805 | 805 |
+| whether it is the same ask | 2 | 269 | 269 | 269 |
+| whether words are its own | 1 | 315 | 315 | 315 |
+| whether a word is its name | 1 | 588 | 588 | 588 |
+| whether it did it | 1 | 196 | 196 | 196 |

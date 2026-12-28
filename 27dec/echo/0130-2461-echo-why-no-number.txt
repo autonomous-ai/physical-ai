@@ -1,0 +1,16 @@
+7 lists, 6 voices.
+
+| lines | how many | a number | one voice, one number | two under one | a first line under another's |
+|---|---:|---:|---:|---:|---:|
+| 0.5 to 1.2 s | 10 | 0 of 10 (0) | 0 of 0 | 0 of 0 | 0 of 0 |
+| 1.2 s and more | 120 | 92 of 120 (77) | 190 of 191 (99) | 5 of 272 (2) | 3 of 19 (16) |
+| over its own voice | 8 | 1 of 8 (12) | 3 of 3 (100) | 0 of 6 (0) | 0 of 0 |
+
+Bars, all lines while the lamp was silent:
+- a number, 1.2 s and more: 92 of 120 (77), bar at least 90 of 100: MISSED
+- one voice, one number: 190 of 191 (99), bar at least 90 of 100: holds
+- two under one: 5 of 272 (2), bar at most 10 of 100: holds
+
+Why no number, 1.2 s and more: 1.2 to 2 s long 12 · it was the voice's second 5 · it was the voice's first since the senses opened 5 · soft, under 12 dB over the room 4 · none of these 2.
+
+Left out: a line that nobody was played for 60, said, and no line of it 6.
