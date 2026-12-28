@@ -5916,6 +5916,19 @@ async fn a_moment_goes_with_the_small_picture_when_the_larger_one_is_not_to_be_h
     late.poll(1_000_000 + wait, &awake(), Fresh::default());
     assert!(shows(&sent(&model).await.unwrap(), 1_250_000));
 
+    // The internet goes while it is waited for: it isn't asked for at every look until that is back.
+    let (_, mut offline) = stream();
+    offline.poll(1_000_000, &awake(), small(900_000));
+    assert_eq!(offline.wants_larger(), Some(900_000));
+    let gone = View {
+        awake: false,
+        ..awake()
+    };
+    offline.poll(1_050_000, &gone, Fresh::default());
+    assert_eq!(offline.wants_larger(), None);
+    offline.poll(1_100_000, &awake(), Fresh::default());
+    assert_eq!(offline.wants_larger(), Some(900_000));
+
     let (model, mut shut) = stream();
     shut.poll(1_000_000, &awake(), small(900_000));
     shut.no_picture();
@@ -6354,6 +6367,14 @@ fn the_cameras_permission_holds_only_while_the_gate_says_open() {
     permit.said(&open, &clock, at);
     assert_eq!(permit.look(at, false), lets_go);
     assert_eq!(permit.look(at, false), seeing);
+    // A hand on a sleeping lamp opens its ears alone: open, and yet the eyes were shut (contract 0.470).
+    permit.said(
+        &word(json!({"open": true, "why": GateSenses::TOUCHED})),
+        &clock,
+        at,
+    );
+    permit.said(&open, &clock, at);
+    assert_eq!(permit.look(at, false), lets_go);
     // A wish that it doesn't look, or a gate gone quiet, shuts it as well.
     for (now, eyes_shut) in [(at, true), (at + GateSenses::LASTS, false)] {
         let look = permit.look(now, eyes_shut);
