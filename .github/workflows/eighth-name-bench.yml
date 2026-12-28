@@ -41,16 +41,17 @@ jobs:
           "$RUNNER_TEMP/py/bin/python" .github/bench/sounds.py "$RUNNER_TEMP/voice/en_US-libritts-high.onnx" "$RUNNER_TEMP/sounds"
       - name: Build main, then the branch
         run: |
-          export CARGO_TARGET_DIR="$RUNNER_TEMP/target"
           git fetch -q --depth=1 origin "$MAIN"
-          git worktree add -q "$RUNNER_TEMP/main" "$MAIN"
+          git worktree add -q "$RUNNER_TEMP/tree-main" "$MAIN"
           for side in main branch; do
-            dir=$GITHUB_WORKSPACE; [ $side = main ] && dir=$RUNNER_TEMP/main
-            (cd "$dir/os" && cargo +1.96.0 build --release --locked -p pai-name --bin pai-name --example name_replay)
+            dir=$GITHUB_WORKSPACE; [ $side = main ] && dir=$RUNNER_TEMP/tree-main
+            # A build folder each: in one shared folder the second build takes the first's programs.
+            (cd "$dir/os" && CARGO_TARGET_DIR="$RUNNER_TEMP/target-$side" cargo +1.96.0 build --release --locked -p pai-name --bin pai-name --example name_replay)
             mkdir -p "$RUNNER_TEMP/$side"
-            cp "$CARGO_TARGET_DIR/release/pai-name" "$CARGO_TARGET_DIR/release/examples/name_replay" "$RUNNER_TEMP/$side/"
+            cp "$RUNNER_TEMP/target-$side/release/pai-name" "$RUNNER_TEMP/target-$side/release/examples/name_replay" "$RUNNER_TEMP/$side/"
           done
-          sha256sum "$RUNNER_TEMP"/{main,branch}/*
+          sha256sum "$RUNNER_TEMP"/main/* "$RUNNER_TEMP"/branch/*
+          ! cmp -s "$RUNNER_TEMP/main/pai-name" "$RUNNER_TEMP/branch/pai-name"
       - name: Every score of every step
         run: |
           cd "$RUNNER_TEMP/sounds"
@@ -80,7 +81,7 @@ jobs:
           path: ${{ runner.temp }}/out
       - name: The branch's own tests
         run: |
-          export CARGO_TARGET_DIR="$RUNNER_TEMP/target"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/target-branch"
           cd os
           cargo +1.96.0 test --locked -p pai-name -p pai-stop
           cargo +1.96.0 clippy --locked -p pai-name -p pai-stop --all-targets -- -D warnings
