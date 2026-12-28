@@ -21,6 +21,8 @@ pub struct Signals {
     held_at: u64,
     /// When a hand last let go of its head.
     head_left_us: Option<u64>,
+    /// Whether the gate has the microphones open, a sleeping lamp's too while it is touched.
+    ears: bool,
     camera_at: u64,
     hold_at: u64,
     open_at: u64,
@@ -305,6 +307,7 @@ impl Signals {
         let fresh = at_us.saturating_sub(self.camera_at) <= us(GateSenses::LASTS);
         let was_open = fresh && self.now.camera;
         self.now.camera = valid && senses.may_see();
+        self.ears = valid && senses.open;
         let why = match (valid && !senses.open, senses.why.as_deref()) {
             (true, Some("slide")) => Some(EyesShutBy::Slide),
             (true, Some("muted")) => Some(EyesShutBy::Mute),
@@ -324,6 +327,7 @@ impl Signals {
 
     pub fn camera_gone(&mut self) {
         self.now.camera = false;
+        self.ears = false;
         self.now.eyes_shut = None;
     }
 
@@ -603,7 +607,10 @@ impl Signals {
         let mute = holds(self.mute_at, lasts(&VoiceMute::declaration()));
         now.mute = now.mute.filter(|_| mute);
         let open = holds(self.open_at, us(CallOpen::LASTS));
-        now.open = now.open.filter(|ear| open && now_us < ear.until_us);
+        // The mind's word is that a line begun now is for the lamp. If the gate has its microphone shut, nobody hears that line,
+        // and no light may say so: asleep and muted by a computer, or with the slide closed.
+        let ears = self.ears && holds(self.camera_at, us(GateSenses::LASTS));
+        now.open = now.open.filter(|ear| open && ears && now_us < ear.until_us);
         now.told_to_wait
             .take_if(|_| !holds(self.hold_at, us(GateHold::LASTS)));
         if !holds(self.camera_at, us(GateSenses::LASTS)) {
