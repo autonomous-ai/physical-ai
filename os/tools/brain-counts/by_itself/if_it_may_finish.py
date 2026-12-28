@@ -2,7 +2,7 @@
 """Does one of its skills fit? asked again of real moments, and this time heard to the end. On 28 December somebody had sat for 40 minutes and more in 1,640 of these questions, and 1,551 of them
 were let go before their answer; of 79 answered none was yes to water, a break, the eyes or a meal. Is it the asking alone, or does the question itself say no?
 
-    URL=… KEY=… python3 -B if_it_may_finish.py RECORD [--day YYYY-MM-DD] [--from 09:55] [--to 18:20] [--each 40] [--dry]
+    URL=… KEY=… python3 -B if_it_may_finish.py RECORD [--day YYYY-MM-DD] [--from 09:55] [--to 18:20] [--each 40] [--dry] [--sat]
     python3 -B if_it_may_finish.py --test
 
 RECORD: memory's folder with `day.*.jsonl`. Each question goes to the same model with the very messages it had then, thinking a little first as on the lamp (`route::thinking_first`, effort low, 0.3),
@@ -15,6 +15,16 @@ printed, no words. A refusal ends it.
 | in 0 to 2 of 40 | the question keeps it silent: letting it finish won't help these, and its words are the next count |
 | in 3 to 20 | the question does its work, and the asking was all that was wrong: `0b17de8f3c`, in the 5:30 build, is the mend |
 | in more than 20 | asked each minute it would nag: what holds it back then is only that it knows what it did last |
+`--sat`, the second run (29 Dec, after the first: 0 of 26 for their body, and 12 of these 26 for the air). One answer takes one skill, and all 26 lay in stale air, in one sitting. So only those, four ways:
+**as it was** · **said**: `stuffy-air` is told as done 10 min ago · **fine**: nothing is told of the air, and its skill isn't on offer · **long**: as fine, and they have sat for 2 h 10 min.
+| a yes for their body, of 26 | then |
+|---|---|
+| said, fine and long all at most 1 | the question says no to a hint for the body whatever else is so: its words are the next count |
+| long 2 or more, fine at most 1 | 40 minutes aren't long to it, two hours are: nothing is wrong |
+| fine 2 or more, said at most 1 | the air crowds them out even once it's said |
+| said 2 or more | the air was in the way, and once it is said they come: `7509c0778e` lets it be said |
+In any way more than 13: it would nag.
+
 **neither:** a yes in more than 2 of 40 is one nobody needs, and worse than silence."""
 import argparse, collections, datetime, json, os, pathlib, re, sys, time, urllib.error, urllib.request  # noqa: E401
 
@@ -58,6 +68,41 @@ def kinds(day, since, until, each):
     return out
 
 
+# Everything a moment tells of the air: in words, as readings, and in the picture, whose own words for it differ (`air_for_model`).
+AIR_LINES = re.compile(r"^(?:Stuffiness from CO₂|CO₂|PM2\.5|The air is|Fine dust)[^\n]*\n?", re.M)
+
+
+def without_air(words):
+    """The same with nothing told of the air."""
+    def picture(found):
+        try:
+            seen = json.loads(found[1])
+        except ValueError:
+            return found[0]
+        for name in ("air", "air_unavailable"):
+            seen.pop(name, None)
+        return "The picture: " + json.dumps(seen, ensure_ascii=False, separators=(",", ":"))
+    return re.sub(r"^The picture: (\{.*\})$", picture, AIR_LINES.sub("", words), flags=re.M)
+
+
+def way(how, messages, offered):
+    """The messages as they'd be if it were so, and what is on offer then."""
+    if how == "as it was":
+        return messages, offered
+    (first, *between, last), offered = [dict(one) for one in messages], set(offered)
+    line = re.compile(r"^(- stuffy-air: .*?)(?: You last did it [^\n]*)?$", re.M)
+    if how == "said":
+        first["content"] = line.sub(r"\1 You last did it 10 min ago.", first["content"])
+    else:
+        for name in AIR & offered:
+            first["content"] = re.sub(rf"^- {name}: .*\n?", "", first["content"], flags=re.M)
+        offered -= AIR
+        last["content"] = without_air(last["content"])
+        if how == "long":
+            last["content"] = re.sub(r"(sitting at the desk for )(?:\d+ h(?: \d+ min)?|\d+ min)", r"\g<1>2 h 10 min", last["content"])
+    return [first, *between, last], offered
+
+
 def call(messages):
     base = os.environ["URL"].rstrip("/").removesuffix("/chat/completions")
     body = {"model": os.environ.get("MODEL") or MODEL, "stream": False, "reasoning_effort": "low", "temperature": 0.3, "max_tokens": 4000, "messages": messages}
@@ -97,6 +142,12 @@ def test():
     assert {kind: len(its) for kind, its in found.items()} == {"sat": 2, "stale": 1, "neither": 1}, found
     assert found["sat"][0][1][0]["content"].startswith("these are your skills") and found["sat"][0][2] == {"sip-of-water", "stuffy-air"}
     assert [named(text, {"sip-of-water"}) for text in ("**sip-of-water**: dry", "none", "tea: yes")] == ["sip-of-water", "none", "no name on offer"]
+    air = [{"role": "system", "content": "skills:\n- sip-of-water: A drink.\n- stuffy-air: Says it. You last did it 3 h ago.\n\nMoments:"}, {"role": "user", "content": 'Now:\nThe picture: {"air":{"feel":"stuffy","dust":"dusty"}}\nStuffiness from CO₂: stuffy for 5 min.\nCO₂: 1561 ppm.\nPM2.5: 93 µg/m³ (6 times).\nThe air is dusty.\nSomeone has been sitting at the desk for 47 min.'}]
+    on = {"sip-of-water", "stuffy-air"}
+    assert "- stuffy-air: Says it. You last did it 10 min ago.\n" in way("said", air, on)[0][0]["content"] and way("said", air, on)[1] == on
+    (first, last), left = way("long", air, on)
+    assert left == {"sip-of-water"} and "stuffy" not in first["content"] + last["content"] and not re.search("dust|CO₂|PM2|air", last["content"]) and "The picture: {}" in last["content"] and last["content"].endswith("desk for 2 h 10 min."), last
+    assert way("fine", air, on)[0][1]["content"].endswith("for 47 min.") and air[1]["content"].count("stuffy") == 2
     show({"sat": [(t, "sip-of-water"), (t, "none")], "neither": [(t, "none")]})
     print("\nok")
 
@@ -108,6 +159,7 @@ def main():
     p.add_argument("--to", default="18:20")
     p.add_argument("--each", type=int, default=40)
     p.add_argument("--dry", action="store_true", help="how many moments of each kind there are; no call")
+    p.add_argument("--sat", action="store_true", help="only who had sat long, four ways")
     p.add_argument("--test", action="store_true")
     p.add_argument("record", nargs="*", type=pathlib.Path)
     args = p.parse_args()
@@ -124,6 +176,8 @@ def main():
         return None
     if not (os.environ.get("KEY") and os.environ.get("URL")):
         sys.exit("ended before the first call: URL and KEY are not both set")
+    if args.sat:
+        found = {how: [(when, *way(how, messages, offered)) for when, messages, offered in found["sat"]] for how in ("as it was", "said", "fine", "long")}
     answers, took = {kind: [] for kind in found}, []
     for kind, its in found.items():
         for when, messages, offered in its:
