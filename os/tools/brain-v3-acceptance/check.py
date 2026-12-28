@@ -65,7 +65,7 @@ SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-ask
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
-SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
+SCENES += ("made-airs", "made-every-skill", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("due-no-model", "made-unnamed")
 SCENES += ("skill-light-scenes", "skill-light-out")
@@ -6972,6 +6972,40 @@ def scene_made_skills(messages, report, args, requests):
         one_case(report, skill, wrong, f"{case['with']}: said once, {took or 0:.1f} s after his words, and the question tells it was done; {', '.join(f'{what} {status}' for what, status in ends) or 'no movement'}")
     more = [m for m in said if id(m) not in own]
     report.check(not more, "nothing-else", "no other skill said anything" if not more else f"{len(more)} more line(s) of a skill ({ns(more)})")
+
+
+def scene_made_every_skill(messages, report, args, requests):
+    """One of the 21: it comes and does something, once told "not today" its next moment brings nothing, and told that it may again, it comes. What it
+    does is listed for a reader: whether that is what its page promises is seen in its own scene."""
+    case = the_cases(report, args)[0]
+    skill, lines = case["skill"], heard_lines(messages)
+    of = skill.replace("-", " ")
+    words = lambda text: next((m.recv_us for m in lines if text.lower() in m.payload["text"].lower()), None)
+    end = max(m.recv_us for m in messages)
+    begins = [words(cue) for cue in case["cues"]]
+    off, on_again = words("not today, thanks"), words("you can do that again")
+    if not case["cues"]:
+        air = [m.recv_us for m in on(messages, "air/state") if (m.payload.get("pm2_5") or 0) > 60]
+        begins = air[:1] or [None]
+    if not report.check(None not in begins + [off], "heard", f"his lines and the moment itself: {begins}, {off}, {on_again}"):
+        return
+    spans = [(begins[0], off)] + ([(begins[1], on_again), (begins[2], end)] if len(begins) == 3 and on_again else [])
+    for name, (since, until) in zip(("comes", "not-today", "on-again"), spans):
+        within = lambda topic: [m for m in on(messages, topic) if since <= m.recv_us < until]
+        said = [m.payload["text"].strip() for m in within("voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text")]
+        its = [f"{m.payload.get('who')} {m.payload.get('what')} {m.payload.get('outcome')}" for m in within("robot/outcome")]
+        runs = [f"{m.payload.get('stage')}" for m in within("skills/events") if m.payload.get("skill") == skill]
+        works = [m for m in within("tasks/request") if m.payload.get("skill") == skill]
+        came = bool([text for text in said if of in text.lower() or "smoke" in text.lower()] or works)
+        report.check(came == (name != "not-today"), name, f"{skill}: {'came' if came else 'did not come'}")
+        report.say("INFO", name, f"said {said}; run {runs}; work {len(works)}; {', '.join(its)}")
+    told = []
+    for asked in requests or []:
+        for message in asked["body"]["messages"]:
+            if message.get("role") == "tool" and message.get("content") not in told:
+                told.append(message.get("content"))
+    for text in told:
+        report.say("INFO", "its-call-was-told", str(text)[:600])
 
 
 SMOKE_LINE = "The air reads like smoke. If something's burning, please check it."
