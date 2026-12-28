@@ -4315,6 +4315,44 @@ async fn an_empty_room_is_asked_about_while_a_light_burns_in_it() {
     }
 }
 
+/// Somebody is at the lamp and the desk is empty: that a face passes and is gone makes the room neither empty nor full, whether a
+/// light burns or not. Among people that was behind three in ten of these questions (Echo's scene on #13080, 28 Dec).
+#[tokio::test]
+async fn a_picture_with_no_face_is_no_empty_room() {
+    let out = skill("light-out", "Nobody there for ten minutes.", &[], false);
+    for on in [true, false] {
+        let (model, mut stream) = Picks::stream(&[], std::slice::from_ref(&out));
+        for (at_s, someone, faces, asks) in [
+            (600, true, 0, 1),
+            (605, true, 1, 1),
+            (610, true, 0, 1),
+            (615, true, 2, 1),
+            // They have gone, and faces pass behind.
+            (620, false, 0, 2),
+            (625, false, 1, 2),
+            (630, false, 0, 2),
+        ] {
+            let world = json!({"signals": {"desk": {"state": "away", "since_us": 1}}, "here": {"someone": someone, "since_us": 1},
+                "people_in_view": faces, "seen": {"face_ms_ago": 1_000}, "air": {"feel": "fine", "since_us": 1},
+                "self": {"light": {"on": on, "colour": "warm", "level": 3, "whose": "person", "drawn": true}}});
+            let now = pai_mind::now::Now::of(&world);
+            assert_eq!(now.unseen.is_some(), faces == 0);
+            let view = View {
+                now,
+                world,
+                ..awake()
+            };
+            picked(&mut stream, at_s * 1_000_000, &view, Fresh::default()).await;
+            assert_eq!(
+                model.asked().len(),
+                asks,
+                "{at_s}, light {on}: {:?}",
+                model.asked()
+            );
+        }
+    }
+}
+
 /// A skill may be for somebody who looks up from their work, or for music: whether their head is down
 /// and since when, how long music has played and that a part of it isn't well are told as
 /// `world/state` has them.
