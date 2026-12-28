@@ -1,0 +1,53 @@
+46 answers, 1130 questions to a model; went on 500 ms or more after they came: 7
+
+  01:38:09  went on at 636 ms, its talk was there   b46c502e2f3da1-line-96
+
+  01:42:07  went on at 684 ms, its talk was there   46c502e2f3da1-line-118
+      ended at -94 ms: whether they have finished (980 bytes, first word after 236 ms, 1 tokens)
+      ended at -45 ms: who a line is for (910 bytes, first word after 354 ms, 1 tokens)
+      ended at 2 ms: who a line is for (1187 bytes, first word after 348 ms, 1 tokens)
+      ended at 413 ms: whether they want not to be heard (731 bytes, first word after 741 ms, given up)
+
+  01:42:53  went on at 529 ms, its talk was there   46c502e2f3da1-line-124
+      ended at 6 ms: whether they want not to be heard (709 bytes, first word after 1118 ms, given up)
+      ended at 309 ms: whether it is the same ask (558 bytes, first word after 243 ms, 1 tokens)
+
+  01:48:33  went on at 589 ms, its talk was there   46c502e2f3da1-line-163
+
+  01:51:43  went on at 693 ms, its talk was there   46c502e2f3da1-line-187
+      ended at 733 ms: whether they want not to be heard (729 bytes, first word after 1600 ms, 36 tokens)
+
+  01:55:04  went on at 731 ms, its talk was there   46c502e2f3da1-line-216
+      ended at -137 ms: whether they want not to be heard (720 bytes, first word after 532 ms, given up)
+      ended at -82 ms: whether they have finished (980 bytes, first word after 291 ms, 1 tokens)
+      ended at 145 ms: whether they want not to be heard (718 bytes, first word after 521 ms, given up)
+
+  01:58:00  went on at 587 ms, its talk was there   46c502e2f3da1-line-229
+      ended at -53 ms: whether they have finished (980 bytes, first word after 252 ms, 1 tokens)
+      ended at -12 ms: who a line is for (1187 bytes, first word after 370 ms, given up)
+
+the talk was there and waited: 7 of 7
+
+| what it waited for | answers | the longest, ms |
+|---|---:|---:|
+| its own first word, or a wait that isn't told | 4 | 731 |
+| nothing that is told | 3 | 636 |
+
+| each question, to its first word, ms | asked | the middle | nine in ten | the longest |
+|---|---:|---:|---:|---:|
+| who a line is for | 305 | 316 | 542 | 1590 |
+| whether they have finished | 178 | 310 | 500 | 898 |
+| the talk | 88 | 592 | 851 | 1147 |
+| whether they want not to be heard | 58 | 795 | 1856 | 2798 |
+| what it waits for | 46 | 277 | 374 | 483 |
+| no name | 45 | 970 | 2086 | 2936 |
+| whether what it waits for is over | 25 | 240 | 343 | 553 |
+| a small one before its own words | 20 | 295 | 484 | 491 |
+| whether it was answered | 15 | 741 | 1652 | 1841 |
+| whether a guest may | 9 | 260 | 490 | 490 |
+| a moment's words | 4 | 446 | 689 | 689 |
+| whether words are its own | 4 | 262 | 345 | 345 |
+| whether it is the same ask | 3 | 254 | 344 | 344 |
+| whether a word is its name | 3 | 869 | 1105 | 1105 |
+| whose words they are | 2 | 806 | 806 | 806 |
+| whether it did it | 1 | 412 | 412 | 412 |
