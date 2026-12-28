@@ -13355,7 +13355,7 @@ async fn a_persons_height_is_an_act_asked_as_theirs() {
     for (words, name) in [
         ("stand up tall", "stand_tall"),
         ("back to normal", "stand_tall"),
-        ("get a bit lower", "lower"),
+        ("get a bit lower", "crouch"),
         ("sit down", "sit"),
     ] {
         let (mind, model, _, stage) = acting(
