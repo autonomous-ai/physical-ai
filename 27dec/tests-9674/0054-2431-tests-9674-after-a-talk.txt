@@ -1,0 +1,13 @@
+55 talks with words in them
+
+| of 100 thoughts in the minute after a talk | thoughts | told of it | new | takes it up | by chance |
+|---|---:|---:|---:|---:|---:|
+| all | 1061 | 84 | 51 | 10 | 7 |
+| the first | 55 | 98 | 53 | 16 | 9 |
+| the 2nd and 3rd | 107 | 94 | 55 | 13 | 8 |
+| the 4th to 10th | 336 | 92 | 51 | 11 | 7 |
+| later | 563 | 75 | 49 | 8 | 7 |
+| told | 887 | 100 | 50 | 9 | 7 |
+| not told | 174 | 0 | 54 | 12 | 6 |
+
+**By what was written before:** neither, nothing is concluded

@@ -1,0 +1,6 @@
+
+lamp: 61.0 min; lines with words then 79, for the lamp 35
+  older  opens  167,   46 of them under 200 ms, open   5.8 min | finds 34 of 35 for the lamp, 42 of 44 others
+  both   opens  142,   25 of them under 200 ms, open   5.4 min | finds 33 of 35 for the lamp, 38 of 44 others
+  over later with both, ms: middle 0, one in ten over 0, earliest -8260
+  546dc93cccab38d1-line-39 at 122.1 s is found by the older alone
