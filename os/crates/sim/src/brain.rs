@@ -874,13 +874,21 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
                 (own_id(), now_us, Some(number))
             }
         };
+        // Whose voice, when the scene tells (`other`).
+        let voice = message
+            .parse::<serde_json::Value>()
+            .ok()
+            .and_then(|said| said["voice"].as_u64());
         // What the eyes saw covers the whole line, from its beginning.
         let faced = faced.during(start_us, now_us);
         let (who, face) = mouths.one_during(start_us, now_us).unzip();
         let line = HearingLine {
             who,
             face,
-            sound: Some(sounded(start_us, now_us)),
+            sound: Some(HeardSound {
+                voice,
+                ..sounded(start_us, now_us)
+            }),
             ..heard_line(id, &line.text, unjudged, faced, start_us)
         };
         if let Err(why) = line.check() {

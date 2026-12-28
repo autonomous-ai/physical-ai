@@ -38,6 +38,9 @@
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).
 //! - `say TEXT`: they say `TEXT`, heard whole on `voice/heard`. One beginning
 //!   with "Hey Lamp" or "Lamp" also sets off `name/heard`, as the name does.
+//! - `other TEXT`: another lamp in the room says `TEXT`, heard whole as a `say` is, in a second voice and with no face.
+//!   In a scene with one, every line is told with its voice (`sound.voice`): the person's 1, the other's 2. Real ears
+//!   give a short line no voice; this does.
 //! - `stop sound`: a stop or a wait heard in the sound, before or without any words (`stop/heard`, as the stop model will
 //!   say it), the model not telling which; `stop sound stop` and `stop sound pause`: it tells. Words, if any come, are a
 //!   `say` after it.
@@ -375,6 +378,9 @@ pub enum Act {
     Another(bool),
     Sit,
     Say(String),
+    /// Another lamp in the room says a line: a second voice with no face. In a scene with one, each line's voice is told
+    /// ([`PERSONS_VOICE`], [`OTHER_VOICE`]); in a scene without, no line has one, as before.
+    Other(String),
     /// The stop model hears a stop or a pause in the sound, and which, when it can tell.
     StopSound(Option<CallKind>),
     /// Talking until this scene time.
@@ -460,6 +466,19 @@ pub struct Event {
     pub act: Act,
 }
 
+/// The voice numbers a scene with another lamp gives its lines (`hearing/line`'s `sound.voice`): the person's, and the other's.
+pub const PERSONS_VOICE: u64 = 1;
+pub const OTHER_VOICE: u64 = 2;
+
+/// A line on `voice/heard` with the voice it was said in beside it, which the virtual lamp's own ears read.
+fn voiced(line: &Speech, voice: Option<u64>) -> serde_json::Result<serde_json::Value> {
+    let mut value = serde_json::to_value(line)?;
+    if let Some(voice) = voice {
+        value["voice"] = voice.into();
+    }
+    Ok(value)
+}
+
 /// How long after the name is said its sound is told, as `name/heard` says it (`ago_ms`).
 const NAME_TOLD_AFTER_MS: u32 = 400;
 
@@ -535,6 +554,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("blur", "over") => Act::Blur(false),
             ("sit", "") => Act::Sit,
             ("say", text) if !text.is_empty() => Act::Say(text.to_owned()),
+            ("other", text) if !text.is_empty() => Act::Other(text.to_owned()),
             ("stop", "sound") => Act::StopSound(None),
             ("stop", "sound stop") => Act::StopSound(Some(CallKind::Stop)),
             ("stop", "sound pause") => Act::StopSound(Some(CallKind::Pause)),
@@ -1662,6 +1682,9 @@ fn play_paced(
     let mut elapsed = Duration::ZERO;
     let mut passes_until: Option<Duration> = None;
     let began = Instant::now();
+    let two_voices = events
+        .iter()
+        .any(|event| matches!(event.act, Act::Other(_)));
     loop {
         let now_us = start_us + elapsed.as_micros() as u64;
         // This look's events, as they fall due.
@@ -1687,6 +1710,7 @@ fn play_paced(
                 }
                 // A muted lamp hears no line.
                 Act::Say(_)
+                | Act::Other(_)
                 | Act::Name(_)
                 | Act::StopSound(_)
                 | Act::Speak(..)
@@ -1759,9 +1783,26 @@ fn play_paced(
                         locale: Some("en_US".to_owned()),
                         request: None,
                     };
-                    out.heard.publish_json(now_us, &line)?;
+                    let voice = two_voices.then_some(PERSONS_VOICE);
+                    out.heard.publish_json(now_us, &voiced(&line, voice)?)?;
                     played.lines += 1;
                     person.last_us = Some(now_us);
+                }
+                // The name's model hears the other lamp too.
+                Act::Other(text) => {
+                    if calls_the_lamp(text) && clock.slide() != Slide::Closed {
+                        out.name.publish_json(now_us, &name_heard())?;
+                        played.names += 1;
+                    }
+                    let line = Speech {
+                        text: text.clone(),
+                        finished: true,
+                        locale: Some("en_US".to_owned()),
+                        request: None,
+                    };
+                    out.heard
+                        .publish_json(now_us, &voiced(&line, Some(OTHER_VOICE))?)?;
+                    played.lines += 1;
                 }
                 Act::Stand => {
                     let sitting_s = person
@@ -2955,6 +2996,41 @@ mod tests {
         assert!(parse("5 sound").is_err());
         assert!(parse("5 speak 8").is_err());
         assert!(parse("5 speak 12 cut off\n10 end").is_err());
+    }
+
+    #[test]
+    fn another_lamp_has_a_voice_of_its_own() {
+        let voices = |scene: &str, name: &str| {
+            let events = parse(scene).unwrap();
+            let dir = folder(name);
+            let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+            let bus = clock.bus(&dir.join("bus")).unwrap();
+            let mut heard = bus
+                .subscribe_typed(Speech::TOPICS[0], "test", Speech::TYPE)
+                .unwrap();
+            let mut voices = Vec::new();
+            play(&events, &clock, &bus, |_| {
+                while let Some(line) = heard.recv(Duration::ZERO).unwrap() {
+                    voices.push(line.parse::<serde_json::Value>().unwrap()["voice"].as_u64());
+                }
+                true
+            })
+            .unwrap();
+            let _ = fs::remove_dir_all(&dir);
+            voices
+        };
+        assert_eq!(
+            voices(
+                "0 arrive\n1 say hello\n2 other I am a lamp\n3 end\n",
+                "two-voices"
+            ),
+            [Some(PERSONS_VOICE), Some(OTHER_VOICE)]
+        );
+        assert_eq!(
+            voices("0 arrive\n1 say hello\n2 end\n", "one-voice"),
+            [None]
+        );
+        assert!(parse("1 other").is_err());
     }
 
     #[test]
