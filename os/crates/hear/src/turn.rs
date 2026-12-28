@@ -263,6 +263,13 @@ impl Turn {
         }
     }
 
+    /// The open line is for nobody who judges it: how it sounds ends it.
+    pub fn asks_nobody(&mut self) {
+        if let Some(open) = &mut self.open {
+            open.asked = Asked::Nobody;
+        }
+    }
+
     /// The open line, if nobody has spoken in it since `until_us`.
     fn in_pause(&mut self, until_us: u64) -> Option<&mut Open> {
         (self.open.as_mut()).filter(|open| open.quiet > 0 && open.spoke_us == until_us)

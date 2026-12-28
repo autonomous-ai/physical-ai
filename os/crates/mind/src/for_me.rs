@@ -133,9 +133,6 @@ pub struct Heard {
     /// only once it is over, and whoever goes on with it behind its last word looked like somebody nobody had spoken to
     /// (#13006, 27 Dec).
     pub so_far: Option<String>,
-    /// Nobody has said anything since, for so long: told only as the model is asked once more of a line that it took for
-    /// somebody else's.
-    pub unanswered: Option<Duration>,
 }
 
 /// Room evidence for a provisional verdict. Keep neither the words of earlier
@@ -343,7 +340,6 @@ impl Heard {
             saying: None,
             asking: false,
             so_far: None,
-            unanswered: None,
         })
     }
 }
@@ -579,13 +575,6 @@ pub fn told(heard: &Heard) -> String {
             quoted(own)
         ),
     };
-    if let Some(quiet) = heard.unanswered {
-        let _ = write!(
-            text,
-            "\nNobody has answered it, for {:.0} s.",
-            quiet.as_secs_f32()
-        );
-    }
     text
 }
 
@@ -691,8 +680,8 @@ pub async fn ask_in(question: &str, model: &dyn Model, heard: &Heard) -> Result<
         .ok_or_else(|| NoAnswer(NoAnswer::ANOTHER_WORD.into()))
 }
 
-/// Only after the call is known to be for the lamp. Asking about spelling
-/// while deciding whom the person spoke to made other people's names call it.
+/// Whether the word behind the greeting is its name, written down wrong. A question by itself, and its yes counts only of a
+/// line that is for the lamp ([`whom_and`]): asked in one with whom the person spoke to, other people's names called it.
 /// A missing or unclear answer leaves the transcript and the call alone.
 pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> bool {
     let Some(range) = crate::call::address(&heard.words) else {
@@ -709,7 +698,7 @@ pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> bool {
     );
     one_word(
         model,
-        Ask::line(question, &words, Vec::new()).of("whether a word is the stop", A_WORD),
+        Ask::line(question, &words, Vec::new()).of("whether a word is its name", A_WORD),
     )
     .await
     .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
@@ -740,22 +729,25 @@ pub async fn own_words(model: &dyn Model, heard: &Heard) -> bool {
     .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
 }
 
-/// Both at once. Only a line that is taken for the lamp's waits to know whether it is the lamp's own voice.
-pub(crate) async fn whom_or_own(
+/// Both at once: to whom, and one thing `more` that only matters of a line for the lamp, as whether it is the lamp's own
+/// voice. Only a line that is taken for the lamp's waits for that, and of any other it is no.
+pub(crate) async fn whom_and(
     whom: impl Future<Output = Result<To, NoAnswer>>,
-    own: impl Future<Output = bool>,
+    more: impl Future<Output = bool>,
 ) -> Result<(To, bool), NoAnswer> {
-    let (mut whom, mut own) = (std::pin::pin!(whom), std::pin::pin!(own));
+    let (mut whom, mut more) = (std::pin::pin!(whom), std::pin::pin!(more));
     let (to, known) = tokio::select! {
+        // Whom first: the two go out in this order.
+        biased;
         to = &mut whom => (to?, None),
-        known = &mut own => (whom.await?, Some(known)),
+        known = &mut more => (whom.await?, Some(known)),
     };
-    let own = to.for_lamp()
+    let more = to.for_lamp()
         && match known {
             Some(known) => known,
-            None => own.await,
+            None => more.await,
         };
-    Ok((to, own))
+    Ok((to, more))
 }
 
 /// How somebody who has paused stands ([`finished`]).
@@ -965,7 +957,6 @@ mod tests {
             saying: None,
             asking: false,
             so_far: None,
-            unanswered: None,
         }
     }
 
@@ -977,24 +968,6 @@ mod tests {
                 assert_eq!(question.matches(as_ever).count(), 1, "{as_ever}");
             }
         }
-    }
-
-    /// Asked once more, it is told what is new, behind the line and before what the ears say of it.
-    #[test]
-    fn that_nobody_has_answered_is_told_behind_the_line() {
-        let heard = Heard {
-            person_sure: Some(3),
-            unanswered: Some(Duration::from_millis(3_410)),
-            ..logo()
-        };
-        let asked = ask_of(&heard).messages[1]["content"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        assert!(
-            asked.contains("said: \"The one on the box.\"\nNobody has answered it, for 3 s.\nBy the sound alone you are 97 of 100 sure that nobody spoke"),
-            "{asked}"
-        );
     }
 
     /// The caller's words are found by their letters, wherever they begin. Words that weren't heard, or none, are no answer.
@@ -1457,7 +1430,6 @@ mod tests {
             saying: None,
             asking: false,
             so_far: None,
-            unanswered: None,
         };
         assert_eq!(
             told(&heard),
@@ -1637,20 +1609,20 @@ mod tests {
     async fn only_a_line_for_the_lamp_waits_for_whose_voice_it_was() {
         let to = |to| async move { Ok(to) };
         let never = std::future::pending::<bool>();
-        let said = whom_or_own(to(To::Person), never).await.unwrap();
+        let said = whom_and(to(To::Person), never).await.unwrap();
         assert_eq!(said, (To::Person, false));
         for own in [true, false] {
             let late = async {
                 tokio::task::yield_now().await;
                 own
             };
-            let said = whom_or_own(to(To::Lamp), late).await.unwrap();
+            let said = whom_and(to(To::Lamp), late).await.unwrap();
             assert_eq!(said, (To::Lamp, own));
             let first = async {
                 tokio::task::yield_now().await;
                 Ok(To::Lamp)
             };
-            let said = whom_or_own(first, async { own }).await.unwrap();
+            let said = whom_and(first, async { own }).await.unwrap();
             assert_eq!(said, (To::Lamp, own));
         }
     }

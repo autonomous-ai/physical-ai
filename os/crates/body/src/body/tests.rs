@@ -1019,7 +1019,9 @@ fn a_folded_lamp_listens_thinks_speaks_and_comes_home() {
 #[test]
 fn it_does_not_start_on_a_lamp_that_is_not_as_expected() {
     let refused = |change: &dyn Fn(&mut Lamp)| {
-        let (mut lamp, mut clock) = folded(Duration::from_secs(2));
+        // Past the first read's patience, so a joint that never answers is
+        // refused, not asked to stop while it is waited for.
+        let (mut lamp, mut clock) = folded(Duration::from_secs(5));
         change(&mut lamp);
         let news = script(&clock.time);
         let report = run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {});
@@ -1055,6 +1057,137 @@ fn it_does_not_start_on_a_lamp_that_is_not_as_expected() {
     assert!(refused(&|lamp| lamp.servos[PITCH].load = 200).contains("200"));
     // A joint that does not answer, commanded or not.
     assert!(refused(&|lamp| lamp.servos[1].answers = false).contains("first read"));
+}
+
+/// A servo bus that comes up a little after the body starts: no reply to
+/// the first reads for 1.5 s, then every joint answers. The first read is
+/// read again, nothing written while it waits, and the run starts as usual.
+#[test]
+fn a_first_read_the_servos_answer_late_is_read_again_and_starts() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(4));
+    lamp.silent_from = Some(Duration::ZERO);
+    lamp.silent_until = Some(Duration::from_millis(1_500));
+    let news = script(&clock.time);
+    let report = run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {});
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(report.found.is_some() && report.moved, "{report:?}");
+    // One read each `TAKE_HOLD_RETRY` until 1.5 s, then the one answered.
+    assert_eq!(report.first_read_tries, 6, "{report:?}");
+    // Nothing was written before the servos answered.
+    let first = lamp.goal_times.iter().chain(&lamp.register_times).min();
+    assert!(
+        first.is_some_and(|at| *at >= Duration::from_millis(1_500)),
+        "{first:?}"
+    );
+}
+
+/// Bytes waiting on the wire that belong to nothing sent (a late reply)
+/// fail the first read, are drained, and the read again starts the run.
+#[test]
+fn a_first_read_after_stray_bytes_on_the_wire_is_read_again_and_starts() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(2));
+    lamp.incoming.extend([0u8; 10]);
+    let news = script(&clock.time);
+    let report = run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {});
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.first_read_tries, 2, "{report:?}");
+    assert!(report.moved, "{report:?}");
+}
+
+/// Servos that never answer: read `TAKE_HOLD_TRIES` times in all,
+/// `TAKE_HOLD_RETRY` apart, then refused exactly as before, nothing written.
+#[test]
+fn a_first_read_never_answered_is_refused_as_before_after_its_patience() {
+    for silent in [vec![1], vec![0, 1, 2, 3, 4]] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(60));
+        for index in &silent {
+            lamp.servos[*index].answers = false;
+        }
+        let news = script(&clock.time);
+        let report = run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {});
+        assert_eq!(
+            report.stop,
+            Stop::Refused {
+                why: "first read: a reply did not come in time".into()
+            },
+            "{silent:?}"
+        );
+        assert!(lamp.nothing_was_written(), "{silent:?}");
+        assert!(!report.moved && report.found.is_none());
+        let ended = clock.time.get();
+        assert!(
+            ended >= TAKE_HOLD_RETRY * 9 && ended <= TAKE_HOLD_RETRY * 9 + EXCHANGE * 11,
+            "{silent:?}: {ended:?}"
+        );
+        assert_eq!(
+            report.first_read_tries,
+            u16::from(TAKE_HOLD_TRIES),
+            "{silent:?}"
+        );
+        serde_json::to_string(&report).unwrap();
+    }
+}
+
+/// Asked to stop while the first read is waited for: it ends at once,
+/// asked to stop, with nothing written and no read after the stop.
+#[test]
+fn a_stop_while_the_first_read_is_waited_for_ends_it_at_once() {
+    let stop = Duration::from_millis(1_030);
+    let (mut lamp, mut clock) = folded(stop);
+    for servo in &mut lamp.servos {
+        servo.answers = false;
+    }
+    let news = script(&clock.time);
+    let report = run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {});
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(lamp.nothing_was_written());
+    assert!(report.found.is_none() && !report.moved);
+    let ended = clock.time.get();
+    assert!(ended >= stop && ended < stop + TICK + EXCHANGE, "{ended:?}");
+    // Reads at about 0, 0.3, 0.6 and 0.9 s; asked to stop before the fifth.
+    assert_eq!(report.first_read_tries, 4, "{report:?}");
+}
+
+/// A start refused for what the first read said, not for a reply missing,
+/// is not read again: a head found pressed on the base is refused at once.
+#[test]
+fn a_first_read_refused_for_what_it_read_is_not_read_again() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(10));
+    lamp.servos[PITCH].position = 2_095.0;
+    let news = script(&clock.time);
+    let report = run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {});
+    let Stop::Refused { why } = &report.stop else {
+        panic!("{report:?}")
+    };
+    assert!(why.contains("2095"), "{why}");
+    assert_eq!(report.first_read_tries, 1, "{report:?}");
+    assert!(lamp.nothing_was_written());
+    assert!(clock.time.get() < Duration::from_millis(50));
+}
+
+/// Only the wire's own no-reply and stray-byte failures are read again.
+#[test]
+fn only_a_read_nothing_answered_is_a_reason_to_read_again() {
+    for detail in [
+        NO_REPLY.to_owned(),
+        STRAY_AFTER.to_owned(),
+        format!("12 {STRAY_BEFORE}"),
+        format!("3 {NOISE}"),
+    ] {
+        assert!(nothing_answered(&detail), "{detail}");
+    }
+    for detail in [
+        "the servo port closed",
+        "read: Input/output error",
+        "write: Broken pipe",
+        "the request was not accepted in time",
+        "joint wrist_pitch read 4500, outside 0..=4095",
+        "duplicate reply from wrist_pitch",
+        "malformed status: bad checksum",
+        "missing servo replies: joint mask 0x02",
+    ] {
+        assert!(!nothing_answered(detail), "{detail}");
+    }
 }
 
 #[test]
@@ -2241,7 +2374,7 @@ fn a_held_lamp_looks_where_its_holder_asks_and_comes_back_when_let_go() {
 }
 
 /// A bang while an app holds the body: a startle comes as offsets from
-/// Expression (`skills/startle`), and a held head stays exactly where the
+/// Expression (`startle.toml`), and a held head stays exactly where the
 /// app put it. As big as the skill's 0.07 and 0.03 rad, but down and with
 /// some turn: this standing head is already as far up as it may go, and
 /// the same ask has to move it when nobody holds it.

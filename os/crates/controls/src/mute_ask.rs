@@ -17,8 +17,9 @@ use std::{
 
 const NAME: &str = "controls";
 
-/// What `event` asks, of a lamp whose mute was `stood` as the contact came. A tap or a short press
-/// lifts any mute. A hand kept on the head a second lifts sleep, or a computer's mute. A long hold
+/// What `event` asks, of a lamp whose mute was `stood` as the contact came. A short press lifts
+/// any mute, a tap any but sleep: at that the gate opens the ears alone, and the sleep stands until somebody speaks. A
+/// hand kept on the head a second lifts sleep, or a computer's mute. A long hold
 /// puts a lamp that nobody muted to sleep, also while the gate has said nothing yet: a mute is never
 /// lost for that (contract 0.19).
 pub fn asked(event: &TouchEvent, stood: Option<&VoiceMute>) -> Option<GateMuteRequest> {
@@ -37,8 +38,8 @@ pub fn asked(event: &TouchEvent, stood: Option<&VoiceMute>) -> Option<GateMuteRe
     };
     let computers_alone = stood.control && stood.muted_by.is_none() && !stood.asleep();
     let lift = match (event.source, event.gesture, event.when_quiet) {
-        (TouchSource::Primary, _, TouchIntent::Stop)
-        | (_, TouchGesture::Tap, TouchIntent::Attend) => stood.muted,
+        (TouchSource::Primary, _, TouchIntent::Stop) => stood.muted,
+        (_, TouchGesture::Tap, TouchIntent::Attend) => stood.muted && !stood.asleep(),
         (TouchSource::Head, TouchGesture::Stroke, _) => stood.asleep() || computers_alone,
         _ => false,
     };

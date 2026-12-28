@@ -21,7 +21,8 @@ use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
     Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy, HearingHeard,
     HearingLine, HearingTurn, HearingWord, Level, MicrophoneSound, NameHeard, OpenLine, OpenedBy,
-    RoomSound, SetupLanguage, SpeakerPlayed, StopHeard, VoiceOf, WhoseVoice, WorldState,
+    RoomSound, SetupLanguage, SpeakerPlayed, StopHeard, VoiceNow, VoiceOf, WhoseVoice,
+    WorldHappened, WorldState,
 };
 use std::{
     collections::VecDeque,
@@ -103,6 +104,21 @@ enum Heard {
     Word(HearingWord, Option<String>),
 }
 
+/// Whose voice a line is said in, and who else may be in it, as far as that is known.
+struct SaidBy {
+    line: String,
+    voice: u64,
+    beside: Option<Vec<u64>>,
+}
+
+impl SaidBy {
+    /// Whether it is another's than the voice of `other`, and that one isn't in it.
+    fn is_without(&self, other: &Self) -> bool {
+        let beside = self.beside.as_ref();
+        self.voice != other.voice && beside.is_some_and(|voices| !voices.contains(&other.voice))
+    }
+}
+
 /// A line being read.
 struct Reading {
     line: String,
@@ -124,14 +140,15 @@ enum Woke {
 }
 
 impl Woke {
-    /// The next step, at `at_us`; whether it is of a sentence that began in its sleep.
-    fn hears(&mut self, at_us: u64, step: &Step) -> bool {
+    /// The next step, at `at_us`; whether it is of a sentence that began in its sleep. Half a sentence is what goes on behind its
+    /// name: a hand woke it `by_name` false, and nobody was speaking to it before.
+    fn hears(&mut self, at_us: u64, step: &Step, by_name: bool) -> bool {
         if *self == Self::Now {
             *self = Self::Since(at_us);
         }
         match (*self, step) {
             (Self::Since(since_us), Step::Began { spoke_us, .. }) => {
-                let on = *spoke_us < since_us + PAUSE_US;
+                let on = by_name && *spoke_us < since_us + PAUSE_US;
                 *self = if on {
                     Self::MidSentence(since_us)
                 } else {
@@ -193,8 +210,19 @@ struct Ear {
     /// Who asks whose voice it is, and of which line that has been asked.
     whose: Asker,
     whose_asked: bool,
+    /// By how much speech that was asked.
+    asked_samples: usize,
     /// Of lines told already, whose voice they are as it is known since: goes with the next line that is said.
     known_since: Vec<VoiceOf>,
+    /// The lines whose voice is known, newest last, as many as anybody is still told of.
+    said_by: VecDeque<SaidBy>,
+    /// The lines in which more was said than their voice is known by, and no call opened them: somebody else may have spoken
+    /// first, and the number is theirs.
+    more_said: VecDeque<String>,
+    /// The line that somebody is owed an answer to, or is answered now (`voice/now`).
+    owed: Option<String>,
+    /// The open line goes on beside whoever is owed one, by its voice alone ([`Self::another_goes_on`]).
+    another: bool,
     /// The calls in the open line whose words haven't been cut out, oldest first.
     calls: Vec<called_beside::Called>,
     /// The pause of the open line at which it was known that no word is in it, and the one of which the judge said last that
@@ -215,6 +243,9 @@ struct Ear {
     turn_said: Instant,
     /// Until when it has heard the microphone.
     heard_us: u64,
+    /// Put to sleep since when, by the gate, and since when its name was surely heard last.
+    slept_us: Option<u64>,
+    named_us: Option<u64>,
     /// The lamp slept and has just woken: what is being said already began while it did.
     woke: Woke,
     /// Who says up to where it has listened; none beside the old voice, which hears for the lamp.
@@ -274,6 +305,7 @@ impl Ear {
         (self.sound, self.called, self.asked_whose) = (None, false, None);
         self.calls.clear();
         (self.no_word_us, self.middle_us) = (None, None);
+        self.another = false;
     }
 
     fn say_turn(&mut self, turn: &HearingTurn) {
@@ -307,9 +339,63 @@ impl Ear {
             {
                 self.voices.known_better(since_us, known.voice);
             }
-        } else if !self.lines.voice(&known.of, known.voice) {
-            self.known_since.retain(|before| before.of != known.of);
-            self.known_since.push(known);
+        } else {
+            let before = self.said_by.iter().position(|said| said.line == known.of);
+            match (before, known.voice) {
+                (Some(at), Some(voice)) => self.said_by[at].voice = voice,
+                (Some(at), None) => drop(self.said_by.remove(at)),
+                (None, Some(voice)) => {
+                    if self.said_by.len() == WorldHappened::ENTRIES_MOST {
+                        self.said_by.pop_front();
+                    }
+                    self.said_by.push_back(SaidBy {
+                        line: known.of.clone(),
+                        voice,
+                        beside: None,
+                    });
+                }
+                (None, None) => {}
+            }
+            if !self.lines.voice(&known.of, known.voice) {
+                self.known_since.retain(|before| before.of != known.of);
+                self.known_since.push(known);
+            }
+        }
+    }
+
+    /// Whoever called has finished and is owed an answer, and the open line is in another voice than theirs: it isn't them going on,
+    /// and the answer waits for it no more than for a radio that was there before (contract 0.331). Known only where both lines have a
+    /// number and neither may have the other's voice in it, too (contract 0.532): a caller who goes on beside a television has its
+    /// number. A name in it makes it a call, and once nobody is owed an answer, or the numbers say otherwise, it is a line like any.
+    fn another_goes_on(&mut self) {
+        let said_by = |line: &str| self.said_by.iter().find(|said| said.line == line);
+        let owed = self.owed.as_deref();
+        let open = self.lines.open().filter(|open| owed != Some(*open));
+        let two = owed.and_then(said_by).zip(open.and_then(said_by));
+        let another = self.calls.is_empty()
+            && two.is_some_and(|(owed, open)| {
+                !self.more_said.contains(&owed.line)
+                    && owed.is_without(open)
+                    && open.is_without(owed)
+            });
+        if another == self.another || another && self.lines.is_beside() {
+            return;
+        }
+        self.another = another;
+        if another {
+            // What was asked of a pause in it holds it open no longer.
+            self.turn.asks_nobody();
+        } else if !self.lines.is_beside() {
+            return;
+        }
+        let now_us = monotonic_us();
+        let turn = if another {
+            self.lines.beside_after(now_us)
+        } else {
+            self.lines.beside(false, now_us)
+        };
+        if let Some(turn) = turn {
+            self.say_turn(&turn);
         }
     }
 
@@ -410,12 +496,14 @@ impl Ear {
     }
 
     fn hears(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) {
-        if self.lines.is_beside() {
+        // Somebody who began behind the call may say one sentence. Held open through the answer, it would take in whoever speaks into that
+        // one, and the lamp would talk on over them.
+        if self.lines.is_beside() && !self.another {
             self.turn.lamp_sounded(at_us, self.lamp_us);
         }
         let step = self.turn.hear(at_us, block, own);
         let read = self.is_read(at_us, block);
-        if self.woke.hears(at_us, &step) {
+        if self.woke.hears(at_us, &step, self.name_woke_it()) {
             return;
         }
         if self.sound.is_some() && step != Step::Resumed {
@@ -424,7 +512,10 @@ impl Ear {
         match step {
             Step::Quiet => {}
             // Its voice is known before it is over.
-            Step::Goes => self.asks_whose(WhoseVoice::ASKED_SAMPLES),
+            Step::Goes => {
+                self.asks_whose(WhoseVoice::ASKED_SAMPLES);
+                self.says_more();
+            }
             Step::Began {
                 at_us,
                 spoke_us,
@@ -453,12 +544,18 @@ impl Ear {
         }
     }
 
+    /// Whether its name woke it: surely heard, and begun since it was put to sleep. Else a hand did.
+    fn name_woke_it(&self) -> bool {
+        (self.named_us.zip(self.slept_us)).is_some_and(|(named_us, slept_us)| named_us >= slept_us)
+    }
+
     /// They pause since `since_us`.
     fn paused(&mut self, since_us: u64) {
         self.pauses(true, since_us);
         self.asks_the_ears(since_us);
         self.asks_whose(WhoseVoice::LEAST_SAMPLES);
-        if !self.judges().is_empty() {
+        // Of another's line nobody waits for whether they have finished: how it sounded ends it.
+        if !self.another && !self.judges().is_empty() {
             self.turn.ask(since_us);
         }
         let spoke = self.turn.spoke();
@@ -534,7 +631,7 @@ impl Ear {
             return;
         }
         if let Some(line) = self.lines.open() {
-            self.whose_asked = true;
+            (self.whose_asked, self.asked_samples) = (true, sound.len());
             if self.lamp_us <= self.began_us {
                 self.whose.ask(Asked {
                     line: line.to_owned(),
@@ -544,6 +641,29 @@ impl Ear {
                 });
             }
         }
+    }
+
+    /// They speak on in the open line after its voice was asked about: the number is only of who spoke first.
+    fn says_more(&mut self) {
+        let Some(line) = self.lines.open() else {
+            return;
+        };
+        let known = self.more_said.back().is_some_and(|last| last == line);
+        if !self.whose_asked || known || self.opened_by_a_call() {
+            return;
+        }
+        let most = WhoseVoice::ASKED_SAMPLES + BLOCK;
+        if self.turn.spoken(most).len() > self.asked_samples {
+            if self.more_said.len() == WorldHappened::ENTRIES_MOST {
+                self.more_said.pop_front();
+            }
+            self.more_said.push_back(line.to_owned());
+        }
+    }
+
+    /// Whether the first thing said in the open line is a call by name.
+    fn opened_by_a_call(&self) -> bool {
+        (self.calls.first()).is_some_and(|call| !self.turn.spoke_before(call.may_begin_us()))
     }
 
     /// Whether a person speaks in the open line, which pauses since `since_us`: mostly known as soon as its words are.
@@ -679,7 +799,10 @@ impl Ear {
                     if let Some(at) = self.over.iter().position(|over| over.line == line) {
                         // In their order: the first is told as the oldest that waits (`hearing/heard`).
                         let line = self.over.remove(at);
-                        let coming = self.again.over(line, sound);
+                        // Something like its name was heard in it, and the better reading is under way. That is said, called or not: whose
+                        // line it is would else be judged by the very words that are in doubt ("Hey Lamp" read as "Taylor", the lamp, 28 Dec).
+                        let begun = !ahead.is_empty() && !self.judges().is_empty();
+                        let coming = self.again.over(line, sound, begun);
                         if coming.sound.is_empty() {
                             self.say_line(&coming.line);
                             if !ahead.is_empty() && self.again.keeps(&coming.line.line) {
@@ -704,6 +827,13 @@ impl Ear {
                     } else if self.lines.open() == Some(line.as_str()) {
                         self.voices.told(of, since_us, voice);
                     }
+                    for known in whose.beside {
+                        let mut said = self.said_by.iter_mut();
+                        if let Some(said) = said.find(|said| said.line == known.of) {
+                            said.beside = Some(known.voices);
+                        }
+                    }
+                    self.another_goes_on();
                 }
                 Heard::Word(word, why) => self.word_read(&line, &word, why),
                 Heard::Again(read, why) => {
@@ -861,6 +991,8 @@ impl Ear {
 
     /// The senses shut: no sound is kept, and none goes out any more.
     fn shut(&mut self) {
+        self.said_by.clear();
+        self.more_said.clear();
         self.woke = Woke::No;
         self.over();
         self.somebody.forget();
@@ -941,6 +1073,8 @@ pub fn serve(
     let writers = SpeakerPlayed::WRITERS;
     let mut played = from(bus, SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE, writers)?;
     let mut levels = bus.subscribe_typed(RoomSound::TOPIC, NAME, RoomSound::TYPE)?;
+    let mut answers = bus.subscribe_typed(VoiceNow::TOPIC, NAME, VoiceNow::TYPE)?;
+    let mut owed_until: Option<Instant> = None;
     let mut world = bus.subscribe_typed(WorldState::TOPIC, NAME, WorldState::TYPE)?;
     let mut talk_until: Option<Instant> = None;
     // Kept, and said by programs that end once they have: nobody there to check.
@@ -965,6 +1099,8 @@ pub fn serve(
         .then(|| bus.publisher_declared(HearingHeard::TOPIC, &HearingHeard::declaration(), NAME))
         .transpose()?;
     let mut ear = Ear {
+        slept_us: None,
+        named_us: None,
         woke: Woke::No,
         runtime: runtime.clone(),
         language: services.live.language.clone(),
@@ -994,7 +1130,12 @@ pub fn serve(
         somebody,
         whose,
         whose_asked: false,
+        asked_samples: 0,
         known_since: Vec::new(),
+        said_by: VecDeque::new(),
+        more_said: VecDeque::new(),
+        owed: None,
+        another: false,
         calls: Vec::new(),
         no_word_us: None,
         middle_us: None,
@@ -1032,6 +1173,9 @@ pub fn serve(
                 let until = Instant::now() + GateSenses::LASTS;
                 open_until = (says.open && !message.expired).then_some(until);
                 if !says.open {
+                    if says.name && !slept {
+                        ear.slept_us = Some(message.header.at_us);
+                    }
                     slept = says.name;
                 }
             }
@@ -1049,6 +1193,18 @@ pub fn serve(
                 talk_until = (state.conversation_open && !message.expired).then_some(until);
             }
         }
+        while let Some(message) = answers.recv(Duration::ZERO)? {
+            if let Ok(now) = message.parse::<VoiceNow>()
+                && now.check().is_ok()
+            {
+                ear.owed = now.answers.filter(|_| !message.expired);
+                owed_until = Some(Instant::now() + VoiceNow::GOOD_FOR);
+            }
+        }
+        if owed_until.is_none_or(|until| until <= Instant::now()) {
+            ear.owed = None;
+        }
+        ear.another_goes_on();
         let now = Instant::now();
         ear.talks(talk_until.is_some_and(|until| now < until));
         let opens = open_until.is_some_and(|until| now < until);
@@ -1160,6 +1316,7 @@ pub fn serve(
             {
                 ear.begins_better();
                 if heard.score >= NameHeard::ITS_NAME {
+                    ear.named_us = Some(heard.first_us(message.header.at_us));
                     ear.named(heard, message.header.at_us);
                 }
             }
@@ -1188,6 +1345,10 @@ pub fn serve(
                 // Also true once they have spoken on: it is what stands in the words.
                 if answer.others_follow {
                     ear.others_follow();
+                }
+                // Nobody waits for one that only goes on, so nothing said of its pauses keeps it open.
+                if ear.another {
+                    continue;
                 }
                 ear.turn.judged(answer.until_us, answer.finished);
                 if answer.finished != Finished::Asked {

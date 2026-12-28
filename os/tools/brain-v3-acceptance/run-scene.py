@@ -54,7 +54,7 @@ FEATURES = "pai-bus/sim-paths,pai-sim/sim-paths"
 # one build is simpler and no less correct).
 PACKAGES = ("pai-sim", "pai-body", "pai-control", "pai-skills", "lamp-bridge", "pai-schedule",
             "pai-expression", "pai-controls", "pai-world", "pai-posture", "pai-gate", "pai-light", "pai-attention",
-            "pai-mind", "pai-memory", "pai-setup", "pai-bus", "pai-update")
+            "pai-mind", "pai-memory", "pai-learn", "pai-setup", "pai-bus", "pai-update")
 # The stream (the Dec 22 design): built once its crate is on the branch, so the scenes before it still build.
 if os.path.isfile(os.path.join(OS, "crates", "thought", "Cargo.toml")):
     PACKAGES += ("pai-thought",)
@@ -234,7 +234,8 @@ SCENES = {
     "reminder-asked": dict(file="reminder-asked.scene", at="10:00", speed=1,
                            run=LOOP + ("--mind-script", REMINDER_ASKED)),
     "light-at-its-lowest": dict(file="light-at-its-lowest.scene", at="10:00", speed=1,
-                                run=("--brain", "--mind-script", LIGHT_AT_ITS_LOWEST)),
+                                run=("--brain", "--mind-script", LIGHT_AT_ITS_LOWEST,
+                                     "--asked-script", os.path.join(SCENE_FILES, "light-at-its-lowest.asked.json"))),
     "asked-while-writing": dict(file="asked-while-writing.scene", at="10:00", speed=1,
                                 run=LOOP + ("--mind-script", ASKED_WHILE_WRITING)),
     "task": dict(file="task.scene", at="10:00", speed=1,
@@ -365,6 +366,7 @@ SCENES = {
     "made-mutes": dict(made="mutes", at="10:00", speed=1, run=LOOP),
     "made-asleep": dict(made="asleep", at="10:00", speed=1, run=LOOP),
     "made-updates": dict(made="updates", at="10:00", speed=1, run=LOOP),
+    "made-promises": dict(made="promises", at="10:00", speed=1, run=LOOP + ("--tasks",)),
     "made-timers-whole": dict(made="timers-whole", at="10:00", speed=1, run=LOOP),
     "made-timers-restarted": dict(made="timers-restarted", at="10:00", speed=1, run=LOOP),
     "made-forgets-restarted": dict(made="forgets-restarted", at="10:00", speed=1, record=True, pages=True,
@@ -416,13 +418,16 @@ SCENES = {
     # The owner's word on the skills (27 Dec): two of them whole, with the model that picks them scripted.
     "skill-light-scenes": dict(file="skill-light-scenes.scene", at="10:00", speed=1,
                                run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "skill-light-scenes.model.json"), "--thought-script", SEAM_NOBODY_THOUGHT)),
+    "skill-point-light": dict(file="skill-point-light.scene", at="10:00", speed=1,
+                              run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "skill-point-light.model.json"), "--thought-script", SEAM_NOBODY_THOUGHT)),
     "skill-light-out": dict(file="skill-light-out.scene", at="10:00", speed=1, puts_on=("light-out",),
                             run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "skill-light-out.model.json"),
                                         "--thought-script", os.path.join(SCENE_FILES, "skill-light-out.thought.json"))),
     "unplug-asks": dict(file="unplug-asks.scene", at="10:00", speed=1, env={"PAI_UNPLUG": "on", "PAI_UNPLUG_OFF_SOCKET": "/nowhere/change.sock"},
                         run=LOOP + ("--mind-script", UNPLUG_MIND, "--thought-script", SEAM_NOBODY_THOUGHT)),
     # What it remembers is recalled, put right by its number, and forgotten (contract 0.239).
-    "memory-put-right": dict(file="memory-put-right.scene", at="10:00", speed=1, record=True,
+    # Just after midnight, so that it's the computer's day too: the memory keeps its pages by that one, and until ten the last 10:00 is yesterday's.
+    "memory-put-right": dict(file="memory-put-right.scene", at="00:05", speed=1, record=True,
                              run=LOOP + ("--mind-script", MEMORY_RIGHT_MIND, "--thought-script", THOUGHT_NOTE)),
     # What he asks of the lamp from now on is kept, told to the talk and the stream, and taken back (contract 0.263).
     "asked-from-then-on": dict(file="asked-from-then-on.scene", at="10:00", speed=1, record=True,

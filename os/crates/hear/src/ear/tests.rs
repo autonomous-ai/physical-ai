@@ -56,7 +56,8 @@ const ICE_CREAM: u8 = 9;
 fn word_of(byte: u8) -> Option<&'static str> {
     match byte {
         called_beside::RADIO => Some("news"),
-        called_beside::CALLER => Some("call"),
+        called_beside::CALLER | called_beside::BOTH => Some("call"),
+        called_beside::NOT_SAID => Some("news"),
         called_beside::HURT => Some("suicide"),
         _ => None,
     }
@@ -980,11 +981,19 @@ fn a_line_called_in_its_pause_has_its_better_words_there() {
 }
 
 /// Something like the lamp's name, far under the bar: the better reading begins at the pause and is told to nobody while
-/// nothing calls the line. Called once it is over, its better words are there without another reading.
+/// nothing calls the line. As the line is over it is said that one comes, and it does, for whoever judges whose line it is. With
+/// nobody there who judges, only a call brings it. It is read once.
 #[test]
 fn a_weak_hearing_of_the_name_begins_the_better_reading_and_calls_nothing() {
-    let mut room = Room::new("weak");
+    for judged in [false, true] {
+        weakly_named(judged);
+    }
+}
+
+fn weakly_named(judged: bool) {
+    let mut room = Room::new(if judged { "weak-judged" } else { "weak" });
     let bus = Bus::new(&room.root).unwrap();
+    let _judge = judged.then(|| bus.subscribe(HearingLine::TOPIC, "call").unwrap());
     let mut names = bus
         .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
         .unwrap();
@@ -1003,10 +1012,13 @@ fn a_weak_hearing_of_the_name_begins_the_better_reading_and_calls_nothing() {
         assert!(line.again.is_none(), "nobody called it");
     }
     room.hears(1_000, false);
-    let first = room.over();
-    assert_eq!((first.line.as_str(), first.again), (line.as_str(), None));
-    room.called(&line);
-    assert_eq!(room.over().again, Some(ReadAgain::Coming));
+    if !judged {
+        let first = room.over();
+        assert_eq!((first.line.as_str(), first.again), (line.as_str(), None));
+        room.called(&line);
+    }
+    let coming = room.over();
+    assert_eq!((coming.line, coming.again), (line, Some(ReadAgain::Coming)));
     assert_eq!(room.over().again, Some(ReadAgain::Better));
     assert!(room.asked.try_recv().is_err(), "read a second time");
 }
@@ -1654,6 +1666,15 @@ fn what_was_being_said_as_it_woke_is_no_line_and_the_next_is() {
         room.senses.lock().unwrap().2 = asleep;
         room.senses(false);
         thread::sleep(Duration::from_millis(100));
+        if asleep {
+            let bus = Bus::new(&room.root).unwrap();
+            let names = bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name");
+            let name = serde_json::json!({"score": 0.95, "ago_ms": 0});
+            // A second into its sleep.
+            let at_us = monotonic_us() + 1_000_000;
+            names.unwrap().publish_json(at_us, &name).unwrap();
+            thread::sleep(Duration::from_millis(50));
+        }
         room.senses(true);
         // "... what time is it?"
         room.hears(100, false);

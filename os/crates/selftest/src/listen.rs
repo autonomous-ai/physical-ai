@@ -74,8 +74,9 @@ fn fresh<'a, T>(
             part,
             Verdict::Fail,
             &format!(
-                "the newest {topic} is {:.1} s old: {owner} stopped giving it",
-                seen.age.as_secs_f64()
+                "the newest {topic} is {:.1} s old: {owner} {}",
+                seen.age.as_secs_f64(),
+                RoomSound::LEVEL_STOPPED
             ),
         )
         .with("age_s", format!("{:.1}", seen.age.as_secs_f64()))),
@@ -151,9 +152,44 @@ pub fn air_silent(health: &Heard<Health>) -> Option<PartResult> {
     owner_says("air", "air", health)
 }
 
+/// The value of a [`PartResult`] that was not judged because its part is closed on purpose.
+pub const CLOSED: &str = "closed";
+
 /// The room microphone hears something, however quiet.
-pub fn room_mic(heard: &Heard<RoomSound>) -> PartResult {
+pub fn room_mic(heard: &Heard<RoomSound>, health: &Heard<Health>) -> PartResult {
     let part = "room_mic";
+    // Closed on purpose, the ears give no level and the last one grows old: not a fault. One that does not
+    // open, or opens and hears nothing, is judged as before.
+    if let (Ok(Some(level)), Ok(Some(health))) = (heard, health)
+        && level.age > FAST_FRESH
+        && health.value.items.iter().any(|item| {
+            item.name == "ears"
+                && item.level == Level::Ok
+                && item.message == RoomSound::SHUT_ON_PURPOSE
+        })
+    {
+        return PartResult::new(
+            part,
+            Verdict::NotChecked,
+            "the room microphone is closed: nobody permits it now (the slide, a mute or sleep)",
+        )
+        .with(CLOSED, "on_purpose");
+    }
+    // Shut by the gate with nobody asking: not this check's to judge, and nothing is taken back.
+    if let (Ok(Some(level)), Ok(Some(health))) = (heard, health)
+        && level.age > FAST_FRESH
+        && health.value.items.iter().any(|item| {
+            item.name == "ears"
+                && item.level == Level::Ok
+                && item.message == RoomSound::SHUT_BY_GATE
+        })
+    {
+        return PartResult::new(
+            part,
+            Verdict::NotChecked,
+            "the room microphone is closed: the gate keeps it shut, and nobody asked for that",
+        );
+    }
     let sound = match fresh(part, heard, RoomSound::TOPIC, "pai-ears", FAST_FRESH) {
         Ok(sound) => sound,
         Err(result) => return result,
@@ -494,7 +530,12 @@ impl<T: DeserializeOwned> Check for Listen<'_, T> {
 /// Every check that only listens, in the order they run.
 pub fn checks(bus: &Bus) -> Vec<Box<dyn Check + '_>> {
     let mut checks: Vec<Box<dyn Check + '_>> = vec![
-        Box::new(Listen::new("room_mic", bus, RoomSound::TOPIC, room_mic).owner("ears")),
+        Box::new(
+            Listen::new("room_mic", bus, RoomSound::TOPIC, move |heard| {
+                room_mic(heard, &newest(bus, Health::TOPIC))
+            })
+            .owner("ears"),
+        ),
         Box::new(
             Listen::new("air", bus, AirState::TOPIC, air)
                 .when_silent(|bus: &Bus| air_silent(&newest(bus, Health::TOPIC))),
@@ -614,11 +655,45 @@ mod tests {
 
     #[test]
     fn a_quiet_room_passes_and_digital_silence_fails() {
-        assert_eq!(room_mic(&seen(50, sound(-62.0))).verdict, Verdict::Pass);
-        let dead = room_mic(&seen(50, sound(-120.0)));
+        assert_eq!(
+            room_mic(&seen(50, sound(-62.0)), &Ok(None)).verdict,
+            Verdict::Pass
+        );
+        let dead = room_mic(&seen(50, sound(-120.0)), &Ok(None));
         assert_eq!(dead.verdict, Verdict::Fail);
         assert!(dead.reason.contains("silent"), "{}", dead.reason);
-        assert_eq!(room_mic(&seen(3_000, sound(-62.0))).verdict, Verdict::Fail);
+        assert_eq!(
+            room_mic(&seen(3_000, sound(-62.0)), &Ok(None)).verdict,
+            Verdict::Fail
+        );
+    }
+
+    /// Slide shut, muted or asleep, the ears give no level and say they are not permitted: not checked.
+    /// One that does not open, and one that opens and hears nothing, fail as before.
+    #[test]
+    fn a_room_microphone_closed_on_purpose_is_not_checked() {
+        let shut = |message: &str| seen(500, health_of("ears", Level::Ok, message));
+        let old = seen(40_000, sound(-62.0));
+        let closed = room_mic(&old, &shut(RoomSound::SHUT_ON_PURPOSE));
+        assert_eq!(closed.verdict, Verdict::NotChecked, "{}", closed.reason);
+        assert!(closed.values.iter().any(|value| value.key == CLOSED));
+        // Under permission and not opening, the ears say otherwise.
+        let dead = room_mic(&old, &shut("microphone observed closed"));
+        assert_eq!(dead.verdict, Verdict::Fail);
+        assert!(dead.reason.contains("stopped giving it"), "{}", dead.reason);
+        // Another part's words excuse nothing.
+        let other = seen(
+            500,
+            health_of("eyes", Level::Ok, RoomSound::SHUT_ON_PURPOSE),
+        );
+        assert_eq!(room_mic(&old, &other).verdict, Verdict::Fail);
+        // The gate keeps it shut, nobody asked: not checked, and nothing to take back an earlier fail with.
+        let gate = room_mic(&old, &shut(RoomSound::SHUT_BY_GATE));
+        assert_eq!(gate.verdict, Verdict::NotChecked, "{}", gate.reason);
+        assert!(gate.values.iter().all(|value| value.key != CLOSED));
+        // Open and silent.
+        let silent = room_mic(&seen(50, sound(-120.0)), &shut(RoomSound::SHUT_ON_PURPOSE));
+        assert_eq!(silent.verdict, Verdict::Fail);
     }
 
     fn joints() -> JointState {

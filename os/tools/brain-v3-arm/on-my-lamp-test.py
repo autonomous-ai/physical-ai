@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -34,6 +36,11 @@ class Home(unittest.TestCase):
             self.addCleanup(change.stop)
         lamp.CONTROL.parent.mkdir()
         change = patch.object(lamp, "PARTS", self.parts)
+        change.start()
+        self.addCleanup(change.stop)
+        # Only the tests of the backup itself copy anything.
+        self.backup = lamp.backup
+        change = patch.object(lamp, "backup")
         change.start()
         self.addCleanup(change.stop)
 
@@ -141,12 +148,105 @@ class Home(unittest.TestCase):
                 host.model(spec, self.root / "bad-archive")
 
     def test_failed_backup_prevents_switch(self):
-        with patch.object(lamp, "archive_size", return_value=0), patch.object(lamp, "capacity"), \
-                patch.object(lamp, "receive"), patch.object(lamp, "backup", side_effect=OSError), \
-                patch.object(lamp, "body_on"), patch.object(lamp, "supervised") as switch:
-            with self.assertRaises(OSError):
-                lamp.run("on", "digest", "4")
+        """And the agent works again, and so does the updater."""
+        self.lamp_with_data()
+        order = []
+        def command(argv, **kwargs):
+            order.append(argv[:2])
+            return subprocess.CompletedProcess(argv, 2 if argv[0] == "tar" else 0, stderr="tar: no space\n")
+        with patch.object(lamp, "backup", self.backup), patch.object(lamp, "body_on"), \
+                patch.object(lamp, "pause_updates", side_effect=lambda _: lamp.STATE.touch()), \
+                patch.object(lamp, "resume_updates") as resumed, patch.object(lamp, "switch") as switch, \
+                patch.object(lamp, "prop", return_value="active"), patch.object(subprocess, "run", side_effect=command), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+            with self.assertRaises(subprocess.CalledProcessError):
+                lamp.apply("on")
             switch.assert_not_called()
+            resumed.assert_called_once()
+        self.assertEqual(order, [["systemctl", "stop"], ["tar", "-cf"], ["systemctl", "start"]])
+        self.assertIn("no space", err.getvalue())
+        self.assertFalse(lamp.BACKUP.exists())
+
+    def test_the_backup_belongs_to_the_switch_and_not_to_the_connection(self):
+        with patch.object(lamp, "archive_size", return_value=0), patch.object(lamp, "capacity"), \
+                patch.object(lamp, "receive"), patch.object(lamp, "body_on"), patch.object(lamp, "supervised") as switch:
+            lamp.run("on", "digest", "4")
+            lamp.backup.assert_not_called()
+            switch.assert_called_once_with("on")
+
+    def test_a_later_trial_leaves_the_agent_alone(self):
+        lamp.BACKUP.parent.mkdir()
+        lamp.BACKUP.write_bytes(b"first backup")
+        with patch.object(lamp, "prop") as asked, patch.object(subprocess, "run") as command, \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.backup()
+            asked.assert_not_called()
+            command.assert_not_called()
+
+    def lamp_with_data(self):
+        for name in ("pai", "pai-hermes", "pai-memory"):
+            (self.root / "var/lib" / name).mkdir(parents=True)
+            (self.root / "var/lib" / name / "kept").write_text(name)
+        (self.root / "var/lib/pai-hermes/state.db").write_bytes(b"0" * (32 << 20))
+        (lamp.TRIAL / "home").mkdir(parents=True)
+        (lamp.TRIAL / "home/build.json").write_text("{}")
+        lamp.STATE.parent.mkdir(exist_ok=True)
+        change = patch.object(lamp, "packing", return_value=["-C", str(self.root), "var/lib/pai", "var/lib/pai-hermes",
+                                                             "var/lib/pai-memory"])
+        change.start()
+        self.addCleanup(change.stop)
+
+    @unittest.skipUnless("GNU tar" in subprocess.run(["tar", "--version"], stdout=subprocess.PIPE, text=True).stdout,
+                         "the lamp's tar is GNU's")
+    def test_a_copy_while_somebody_writes(self):
+        """Fifth, 28 Dec: three times `on` ended at its backup, as the agent wrote. It rests now, and whoever else writes ends nothing."""
+        self.lamp_with_data()
+        run = subprocess.run
+        for writer, running in (("pai-hermes", True), ("pai-memory", True), ("pai-hermes", False)):
+            with self.subTest(writer=writer, agent_runs=running):
+                lamp.BACKUP.unlink(missing_ok=True)
+                rests, over = threading.Event(), threading.Event()
+                folder = self.root / "var/lib" / writer
+                def writes():
+                    n = 0
+                    while not over.is_set():
+                        if writer == "pai-hermes" and rests.is_set():
+                            over.wait(0.001)
+                            continue
+                        with (folder / "state.db").open("ab") as out:
+                            out.write(b"1" * 4096)
+                        (folder / f"new-{n}").touch()
+                        (folder / f"new-{n - 1}").unlink(missing_ok=True)
+                        n += 1
+                (folder / "state.db").write_bytes(b"0" * (32 << 20))
+                def command(argv, **kwargs):
+                    if argv[0] != "systemctl":
+                        return run(argv, **kwargs)
+                    self.assertEqual(argv[2:], ["pai-hermes-gateway.service"])
+                    if argv[1] == "stop":
+                        rests.set()
+                        time.sleep(0.1)  # its last write
+                    else:
+                        rests.clear()
+                    return subprocess.CompletedProcess(argv, 0)
+                state = lambda unit, _: "active" if running and "hermes" in unit else "inactive"
+                thread = threading.Thread(target=writes)
+                thread.start()
+                try:
+                    with patch.object(lamp, "prop", side_effect=state), patch.object(subprocess, "run", side_effect=command), \
+                            contextlib.redirect_stdout(io.StringIO()) as out:
+                        self.assertGreater(lamp.archive_size(), 32 << 20)
+                        self.backup()
+                    self.assertFalse(rests.is_set(), "the agent works again")
+                finally:
+                    over.set()
+                    thread.join()
+                with tarfile.open(lamp.BACKUP) as saved:
+                    self.assertEqual(saved.extractfile("var/lib/pai/kept").read(), b"pai")
+                    self.assertGreaterEqual(saved.getmember(f"var/lib/{writer}/state.db").size, 32 << 20)
+                rested = writer == "pai-hermes" and running
+                self.assertEqual("Still written to during the copy: var/lib/" + writer in out.getvalue(), not rested, out.getvalue())
+                self.assertNotIn("state.db", out.getvalue())
 
     def test_mute_conflict_in_either_direction_stops_before_switching(self):
         for path in (lamp.VOICE, lamp.GATE, lamp.OLD):

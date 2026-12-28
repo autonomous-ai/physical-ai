@@ -109,16 +109,15 @@ A line is called, in this order:
    spoke calls nothing by itself. No rule of this program's weighs the answer. **So a line it takes
    wrongly as the lamp's is answered.** `pai-mind` starts its answer on the settled verdict.
 
-**With `--judge talk`, as the lamp's unit has it, one for somebody else is asked about once more if nobody answers it.** Without it nothing waits: the
-stream's model alone says yes to nearly every line that nobody answered. Whoever isn't sure that they were meant waits a
-moment, and answers if nobody else does. So a line the model took for a person's, or for the phone, itself, a pet or a
-radio is not settled yet. As soon as anybody says a word, the lamp too, it is, as not called; what the lamp was already
-saying as the line began is no answer to it. When nobody has for 3.4 s, the time in
-which nine in ten questions of a real talk are answered (`among-themselves/people.py`), the same question is asked with one
-fact more: "Nobody has answered it, for 3 s." The model's word on that is the last. An answer to
-somebody else doesn't wait for such a line: the voice and the talk are told on `call/pause` that it was for others, also when
-that is known only after its end. A line whose sound was like "stop" isn't looked at so: the lamp stands still until it is
-settled. The lamp's own remarks wait, and so does its look at whoever spoke, up to 3.4 s and one more question. The journal says "nobody had answered it: asked again".
+**Behind a greeting and another word** ("Hey, mom, what time is it?") a second question goes out beside that one: is this
+word the lamp's name, written down wrong? Its yes counts only where the line is for the lamp, and calls nothing by itself. A line
+for anybody else doesn't wait for it. Asked behind the first instead, it held a clear call for 1.5 s more on the test lamp on
+28 December, 1.2 s after its words the lamp already knew that it was meant.
+
+**What it says settles the line at once.** Until 28 December a line for somebody else waited 3.4 s, and was asked about once more if
+nobody had answered it. In the lists played since the evening of the 27th that won 1 of 11 lines meant for the lamp and spoilt 86 of 265
+others, all of them lines taken for a person's; those taken for a phone, a radio, a pet or each other's it never won (hear-m2, #13038).
+Most of what people say in a room gets no answer, so silence says nothing about whom somebody meant.
 
 **No answer is not a no.** With no key, no network, an error or a word it wasn't offered, nobody knows
 whom the line was said to: it isn't called, and the journal says so ("no answer", or "nobody could be asked"). The

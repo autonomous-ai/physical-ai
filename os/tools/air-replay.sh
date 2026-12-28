@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Replay one synthetic air trace on a real lamp's bus, in real time, and say what Smoky air and Dusty air did
+# Replay one synthetic air trace on a real lamp's bus, in real time, and say what Smoky air and Stuffy air did
 # (#1684). Run on the lamp itself, by the builder who holds it, over ssh as the lamp's own user, in a 15-minute slot:
 #
 #   air-replay.sh TRACE.jsonl          # the trial: preconditions, replay, put back, verdict
@@ -11,7 +11,7 @@
 # cooking-spike.jsonl (8 minutes), ONE A SLOT: once Smoky air has spoken it says nothing for 30 minutes whatever
 # comes, so a second trace in the same slot would show nothing. dust.jsonl (96 minutes) and slow-rise.jsonl (97.5
 # minutes) are refused: they are test-only, since their 96 and 90 minutes cannot be shortened without changing the
-# trace (`cargo test -p pai-skills air_traces` replays all four in virtual time). Dusty air has no timed trigger.
+# trace (`cargo test -p pai-skills air_traces` replays all four in virtual time). Stuffy air has no timed trigger.
 # A choice by the thinking is separate from a replayed sensor trigger.
 #
 # The live sensor. pai-air says the room's own air/state every 5 s, and a replay beside it would not show the
@@ -24,8 +24,8 @@
 #
 # What it changes, and nothing else:
 #   1. pai-air.service is stopped for the replay, if it is saying readings, and started again.
-#   2. Each of smoky-air and dusty-air found installed off (`enabled = false` above its skill.toml, lamp-update's
-#      install::PRODUCT_SKILLS_OFF) is turned on the way a trial is meant to (docs/air.md, "Smoky air and Dusty air
+#   2. Each of smoky-air and stuffy-air found installed off (`enabled = false` above its skill.toml, lamp-update's
+#      install::PRODUCT_SKILLS_OFF) is turned on the way a trial is meant to (docs/air.md, "Smoky air and Stuffy air
 #      on a trial lamp"): that one line taken out of the installed file, which the running pai-skills reads again
 #      within 2 s. Its numbers are not touched: a lamp whose [trigger] is not the one the traces were shaped for is
 #      refused. One found on is left on. pai-skills is never restarted.
@@ -69,7 +69,7 @@ ASIDE=${AIR_REPLAY_ASIDE:-/var/tmp/air-replay.aside}
 BUS=${PAI_BUS_BIN:-${LAMP_BUS_BIN:-$(command -v pai-bus 2>/dev/null || echo /usr/local/bin/pai-bus)}}
 SKILLS_UNIT=pai-skills.service
 AIR_UNIT=pai-air.service
-SKILLS="smoky-air dusty-air"
+SKILLS="smoky-air stuffy-air"
 # Smoky air says nothing for this long after a run: its 30 m cooldown, and a margin.
 MASK_MIN=45
 
@@ -104,7 +104,7 @@ rearm = { below = 150, for = "10m" }
 cooldown = "30m"
 EOF
       ;;
-    dusty-air) : ;;  # No trigger. An old timed copy would give a different verdict.
+    stuffy-air) : ;;  # No trigger. An old timed copy would give a different verdict.
   esac
 }
 # A skill.toml's [trigger] table, its comments and blank lines left out.
@@ -192,7 +192,7 @@ listed() { # SKILL
 # the journal is read out.
 journal_since() { # EPOCH
   journalctl -u "$SKILLS_UNIT" --since "@$1" -o short-unix --no-pager -q 2>/dev/null |
-    grep -E 'pai-skills: (smoky-air|dusty-air) (Triggered|Asked|Answered|Done):|pai-skills: not loaded: .*(smoky-air|dusty-air)'
+    grep -E 'pai-skills: (smoky-air|stuffy-air) (Triggered|Asked|Answered|Done):|pai-skills: not loaded: .*(smoky-air|stuffy-air)'
 }
 # How many times pai-skills has loaded its skills since EPOCH (the count only: the line names every skill).
 loads_since() { journalctl -u "$SKILLS_UNIT" --since "@$1" -o cat --no-pager -q 2>/dev/null | grep -c '^pai-skills: loaded '; }
@@ -519,8 +519,8 @@ put_back
     case $NAME:$skill in
       smoke:smoky-air) expect=230 ;;
       cooking-spike:smoky-air) expect=255 ;;
-      smoke:dusty-air) expect=none ;;
-      cooking-spike:dusty-air) expect=none ;;
+      smoke:stuffy-air) expect=none ;;
+      cooking-spike:stuffy-air) expect=none ;;
       *) expect=unknown ;;
     esac
     at=$(grep "pai-skills: $skill Triggered:" "$OUT/journal.txt" | sed 's/^\([0-9]*\).*/\1/' | head -1)

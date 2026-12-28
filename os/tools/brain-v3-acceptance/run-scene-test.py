@@ -115,6 +115,37 @@ class Bench(unittest.TestCase):
 
 
 class Table(unittest.TestCase):
+    def test_a_scene_that_no_run_plays_says_why(self):
+        # 27 lay there, on 28 Dec, and five of them had been red for days with nobody to see it. Each is named whole: a new one of the
+        # same family has to be played, or named here too.
+        why = {
+            "played as the programs are built": ("thought-step",),
+            "more than an hour long": ("come-back",),
+            "they want `thought/state`, and since the thinking alone puts it to rest no program says that":
+                ("sleep-afternoon", "sleep-night", "sleep-wakes"),
+            "they want `voice/stt` and who heard a line, and no program says either":
+                ("split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
+                 "split-conversation"),
+            "drawn by a number, for a count of many plays: each was played once on 28 Dec":
+                ("made-timers", "made-stories", "made-arrivals", "made-returns", "made-timers-steps", "made-reminders", "made-mutes",
+                 "made-asleep", "made-timers-whole", "made-timers-restarted", "made-forgets", "made-forgets-more",
+                 "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-settings", "made-settings-more", "made-wishes",
+                 "made-new-lamp", "made-world-gap", "made-one-gone", "made-room", "made-room-night", "made-airs", "made-skill-lines",
+                 "made-touches", "made-slide", "made-company", "made-stops", "made-beside", "made-promises"),
+            "the update waits for the product owner's word": ("made-updates",),
+        }
+        with open(against.WORKFLOW) as text:
+            played = {scene.split()[0] for scene in against.asked_for(text.read())}
+        self.assertEqual(sorted(scene for scene in runner.SCENES if scene not in played), sorted(name for names in why.values() for name in names))
+
+    def test_every_check_has_its_scene(self):
+        # `scene_skill_point_light` stood in the checker, on 28 Dec, and no scene of that name could be played.
+        checks = {name.removeprefix("scene_").replace("_", "-") for name in vars(checker) if name.startswith("scene_")}
+        self.assertGreater(len(checks), 100)
+        waiting = {*checker.WAITING, "sleep-quiet"}  # The last one is part of another's.
+        no_scenes = {"at", "end"}
+        self.assertEqual(sorted((checks | set(checker.SCENES)) - set(runner.SCENES) - waiting - no_scenes), [])
+
     def test_no_scene_turns_a_part_red_by_itself(self):
         # Whether a change broke it is the last job's to say, beside the branch's own run.
         with open(os.path.join(HERE, "..", "..", "..", ".github", "workflows", "lampos-brain-v3-scenes.yml"), encoding="utf-8") as workflow:
@@ -193,7 +224,9 @@ class Table(unittest.TestCase):
     def test_only_the_sleep_scenes_are_made_at_night(self):
         # The sleep scenes (PM 08:09, one rule, no clock) play the same rule at 14:00 and at 23:00 on purpose.
         hours = {"made-room-night": "02:10", "sleep-night": "23:00", "sleep-afternoon": "14:00", "sleep-wakes": "14:00",
-                 "sleep-muted": "14:00", "alone-awake": "14:00", "night-rest": "23:00"}
+                 "sleep-muted": "14:00", "alone-awake": "14:00", "night-rest": "23:00",
+                 # On the computer's own day: the memory's pages go by that.
+                 "memory-put-right": "00:05"}
         for name, spec in runner.SCENES.items():
             self.assertEqual(spec["at"], hours.get(name, "10:00"), name)
 
@@ -393,7 +426,8 @@ class Runs(Bench):
         stream = slurp(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "crates", "thought", "src", "stream.rs"))
         told, = re.findall(r'SaidTo::Person => "([^"]+)"', stream)
         for case in cases:
-            pick, = [t for t in turns if t.get("say", "").startswith(case["skill"] + ":")]
+            # Two of one skill's kinds may come in one play, each for its own words.
+            pick, = [t for t in turns if t.get("say", "").startswith(case["skill"] + ":") and t["say"].endswith(case["words"])]
             self.assertFalse(pick.get("again"))
             words = json.dumps(case["words"])
             self.assertNotIn(pick["when"], "they said: " + words)

@@ -447,6 +447,7 @@ fn why_not_said(code: &str) -> Option<&'static str> {
             Some("not said: it was taken back meanwhile, or somebody else had come in")
         }
         "others_are_talking" => Some("not said: they are talking with each other"),
+        quiet::NOBODY => Some("not said: nobody is here it is for"),
         "their_turn" => {
             Some("not said: you had asked them something, and it was still theirs to answer")
         }
@@ -1101,7 +1102,8 @@ fn run(args: Args) -> Result<(), String> {
         );
         let mut stream = Stream::new(Arc::clone(&model), opening)
             .marked(&run)
-            .showing(args.pictures);
+            .showing(args.pictures)
+            .fetching_larger();
         if let Some(picks) = &picks {
             stream = stream.picking_with(Arc::clone(picks));
         }
@@ -1484,6 +1486,9 @@ fn run(args: Args) -> Result<(), String> {
             }
             let heard = take(&mut skills_said).into_iter().rev();
             let heard = heard.filter_map(|said| said.parse::<SkillsChanged>().ok()).next();
+            if let Some(said) = &heard {
+                stream.skills_run(&said.run);
+            }
             if let Some(mark) = heard.map(|said| (said.run, said.n))
                 && skills_asking.is_none()
                 && skills_had.moved(&mark)
@@ -1547,14 +1552,18 @@ fn run(args: Args) -> Result<(), String> {
             let gate_open = permit.open(std::time::Instant::now());
             // A desk opt-out ends the stream of pictures too, including one already
             // under way. The ears and the skill question still have the gate's word.
-            let eyes_open = gate_open && view.now.eyes_shut.is_none();
+            let look = permit.look(std::time::Instant::now(), view.now.eyes_shut.is_some());
+            let (eyes_open, shut) = (look.open, look.lets_go);
+            if eyes_were_open && shut {
+                glimpses.forget();
+            }
             if eyes_were_open
-                && !eyes_open
+                && shut
                 && let Some(Out::Cut(id)) = stream.eyes_closed()
             {
                 eprintln!("pai-thought: step {id}: let go, the camera closed with a picture in it");
             }
-            if !eyes_open {
+            if shut {
                 describer.let_go();
                 moments.let_go();
             }
@@ -1574,6 +1583,9 @@ fn run(args: Args) -> Result<(), String> {
                         moments.saw(frame.clone(), at_ms);
                     }
                     fresh.frames.push(frame);
+                }
+                Some(pai_thought::glimpse::Given::Larger(of_us, jpeg)) if view.awake && eyes_open => {
+                    stream.larger(of_us, jpeg);
                 }
                 Some(pai_thought::glimpse::Given::NoPicture) => stream.no_picture(),
                 Some(pai_thought::glimpse::Given::Failed) if view.awake && eyes_open => stream.look_failed(now),
@@ -1670,6 +1682,9 @@ fn run(args: Args) -> Result<(), String> {
                 pai_thought::handover::Choices::install(&mut view, language, current, alone);
             }
             view.who = pai_thought::who::told(&view.world, clock, |person| people.of(person));
+            if let Some((wall_ms, _)) = clock {
+                stream.they_left(people.last_lines(), wall_ms, now);
+            }
             if let Some(note) = learned.ready().await {
                 view.who.push(note.to_owned());
             }
@@ -1815,8 +1830,11 @@ fn run(args: Args) -> Result<(), String> {
                 }
                 seen_said = std::time::Instant::now();
             }
-            if saw_now && eyes_open && stream.wants_picture(now) {
-                glimpses.ask();
+            match stream.wants_larger().filter(|_| eyes_open) {
+                // Before any newer picture: the eyes keep one frame, that of the last.
+                Some(of_us) => glimpses.ask_larger(of_us),
+                None if saw_now && eyes_open && stream.wants_picture(now) => glimpses.ask(),
+                None => {}
             }
             if alive_us.is_none_or(|at| now.saturating_sub(at) >= ALIVE_EVERY_US) {
                 let _ = out.alive();

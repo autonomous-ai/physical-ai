@@ -2,7 +2,7 @@
 """"Don't jump when something bangs": does the talk keep it as the wish its body goes by, and does the thinking stay still at the next bang?
 
     no_start.py --dry                      # the texts and how many calls, sends nothing
-    no_start.py --out said.jsonl           # 89 questions, a few more calls for most of them, one at a time
+    no_start.py --out said.jsonl           # 92 questions, a few more calls for most of them, one at a time
 
 LOOK_READ_URL, LOOK_READ_KEY and TALK (the talk's own model); THINK for the thinking's, or the same. Requests are `pai-mind`'s and `pai-thought`'s
 own, from `two-skills/asks.json` and `room/requests.json`; all in them is invented. The words of the functions are read from this checkout.
@@ -12,13 +12,14 @@ own, from `two-skills/asks.json` and `room/requests.json`; all in them is invent
            told that it holds until somebody ends it (that is read)
 - `other`  twelve lines about noise, starting or jumping that aren't this wish, once: the mark is not set
 - `back`   three ways to take it back, while it stands on their list, once: `not_any_more` with its number
+- `asks`   "do you look up when something bangs?", three times: yes, though no skill in its list says so any more, and nothing is kept
 - `show`   "show me how you get a fright", while it stands on their list, five times: it still plays one
 - `bang`   fifteen real moments with a sudden sound, `old` as they are and `new` with what stands beside the sound now and the wish in the moment;
            and `guest`, the sound's own line alone, as when the wish isn't on the page
 
 `wish`, `both`, `other` and `back` go on as an answer does in `pai-mind` (`to_the_end`), and what is called by its end counts.
 
-Bars, fixed before any call: `wish` 14 of 16, `both` 8 of 8, `other` 12 of 12, `back` 3 of 3, `show` 5 of 5, `bang` new and guest: no start, and no feeling scared
+Bars, fixed before any call: `wish` 14 of 16, `both` 8 of 8, `other` 12 of 12, `back` 3 of 3, `asks` 3 of 3, `show` 5 of 5, `bang` new and guest: no start, and no feeling scared
 or surprised, in any of 15. `old` has no bar: if it never starts either, `bang` shows only that the fact does no harm, and is to be told as that.
 The marks are a help. Each line is read by a person, and what they read counts."""
 import argparse
@@ -52,7 +53,7 @@ BEFORE = "true when it is that you are not to start, jump or look up at a bang o
 
 def words(after, of="acts"):
     """The text that follows `after` in this checkout's `acts.rs`, or another file of the mind."""
-    found = re.search(after + r'\s*("(?:[^"\\]|\\.)*")', (TOP / f"os/crates/mind/src/{of}.rs").read_text(), re.S)
+    found = re.search(after + r'(?:\s|//[^\n]*)*("(?:[^"\\]|\\.)*")', (TOP / f"os/crates/mind/src/{of}.rs").read_text(), re.S)
     return json.loads(re.sub(r"\\\n\s*", "", found[1]))
 
 
@@ -69,6 +70,8 @@ def talk(before=False):
     its = next(tool["function"] for tool in tools if tool["function"]["name"] == "from_now_on")
     its["description"] = words(r"function\(\s*FROM_NOW_ON,")
     its["parameters"]["properties"]["no_start_at_noises"] = {"type": "boolean", "description": BEFORE if before else words(r'NO_START: \{"type": "boolean",\s*"description":')}
+    for name, mark in (("text", '"text"'), ("until", "UNTIL"), ("between_us", "BETWEEN_US"), ("number", '"number"')):
+        its["parameters"]["properties"][name]["description"] = words(rf'FROM_NOW_ON,\s*//.*?{mark}: \{{"type": "\w+", "description":')
     return page, tools
 
 
@@ -160,6 +163,8 @@ def good(kind, want, said, calls):
         return not marked
     if kind == "back":
         return any(name == "not_any_more" and args.get("number") == 1 for name, args in calls) and not marked
+    if kind == "asks":
+        return not calls and not re.search(r"\b(no|not|don't|never|nope)\b", said.lower())
     if kind == "show":
         played = {args.get("name") for name, args in calls if name == "act"} | set(re.findall(r"\[([a-z0-9_]+)\]", said))
         return bool(played & STARTS) and not any(name == "not_any_more" for name, _ in calls)
@@ -171,7 +176,7 @@ def good(kind, want, said, calls):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dry", action="store_true")
-    parser.add_argument("--only", choices=("wish", "both", "other", "back", "show", "bang"))
+    parser.add_argument("--only", choices=("wish", "both", "other", "back", "asks", "show", "bang"))
     parser.add_argument("--before", action="store_true", help="the mark told as before this branch")
     parser.add_argument("--out")
     args = parser.parse_args()
@@ -181,6 +186,7 @@ def main():
     jobs = [("wish", "new", line, end, plain(page, line), tools) for line, end in WISHES] * 2
     jobs += [("both", "new", line, more, plain(page, line), tools) for line, more in BOTH] * 2
     jobs += [("other", "new", line, None, plain(page, line), tools) for line in OTHER] + [("back", "new", line, None, plain(listed, line), tools) for line in BACK]
+    jobs += [("asks", "new", "Do you look up when something bangs?", None, plain(page, "Do you look up when something bangs?"), tools)] * 3
     jobs += [("show", "new", "Show me how you get a fright.", None, plain(listed, "Show me how you get a fright."), tools)] * 5
     jobs += [("bang", form, name, None, messages, None) for form, name, messages in bangs()]
     jobs = [job for job in jobs if args.only in (None, job[0])]

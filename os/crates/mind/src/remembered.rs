@@ -170,12 +170,12 @@ pub fn for_how_long(us: u64) -> String {
 }
 
 /// What the one in view for `here_s` said last before they came now, with what the lamp answered:
-/// the lines memory knows were theirs (contract 0.245). Told to the thinking, and to the talk that
+/// the lines memory knows were theirs (contract 0.245), but for what they left there (0.527): told of that, it asked again. Told to the thinking, and to the talk that
 /// finds the words for what the thinking wants said, or it says "you're back!" and asks nothing.
 /// What was said since they came is told elsewhere. Empty for none.
 pub fn last_told(of: &MemoryOfPerson, here_s: u32, zone: &LocalTime, now_ms: u64) -> String {
     let came_ms = now_ms.saturating_sub(u64::from(here_s) * 1_000);
-    let before = || of.last.iter().filter(|line| line.at_unix_ms < came_ms);
+    let before = || (of.last.iter()).filter(|line| line.at_unix_ms < came_ms && !line.left);
     let Some(newest) = before().next_back() else {
         return String::new();
     };
@@ -264,13 +264,11 @@ pub mod why {
 pub fn tool() -> Value {
     json!({"type": "function", "function": {
         "name": RECALL,
-        "description": "Think back, when what someone asks about isn't in what you were told here: \
-            what they said, what you answered, what you did together, how a day was. Give the words \
-            it would have been said in, the days, or both.",
+        "description": "Think back to what you weren't told here: what was said or done, how a day was.",
         "parameters": {"type": "object", "properties": {
-            "words": {"type": "string"},
-            "from": {"type": "string", "description": "the first day, YYYY-MM-DD"},
-            "to": {"type": "string", "description": "the last day, YYYY-MM-DD; the first alone when left out"}}},
+            "words": {"type": "string", "description": "said then; no time or date"},
+            "from": {"type": "string", "description": "first day, YYYY-MM-DD, also for a question about one time of it"},
+            "to": {"type": "string", "description": "last day"}}},
     }})
 }
 
