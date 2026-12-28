@@ -13079,6 +13079,11 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
         let refused = scope.spawn(|| start("d-2-a1", None));
         let waiting = seen();
         assert_eq!(waiting.id, "d-2-a1");
+        // It is marked as sent only after it went out, so it can be read here before that.
+        let by = std::time::Instant::now() + Duration::from_secs(10);
+        while tasks::Tasks::unanswered(&act).is_empty() && std::time::Instant::now() < by {
+            std::thread::sleep(Duration::from_millis(1));
+        }
         assert_eq!(tasks::Tasks::unanswered(&act), [waiting]);
         assert!(tasks::Tasks::refused_since(&act, 0).is_empty());
         let end: RobotOutcome = serde_json::from_value(json!({"ask": "d-2-a1", "who": "tasks",
