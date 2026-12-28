@@ -8,8 +8,8 @@
 //! the head. Who puts it to sleep or wakes it from elsewhere, by a word, the app or the slide, gets no
 //! sound, nor does a hand on its head that wakes it: somebody had sent it to sleep (contract 0.470).
 use pai_msgs::{
-    ActFrom, ActRequest, ActionKind, HEAD_SLEEP_US, OwnSound, SlideSaid, StepAction, TouchEvent,
-    TouchGesture, TouchIntent, TouchSource, VoiceMute, WorldView,
+    ActFrom, ActRequest, ActionKind, HEAD_SLEEP_US, OwnSound, SlideSaid, StepAction, StopBy,
+    TouchEvent, TouchGesture, TouchIntent, TouchSource, VoiceMute, WorldView,
 };
 
 pub const HM: &str = "hm";
@@ -33,7 +33,8 @@ pub struct Told {
     /// Somebody is in the middle of a line to the lamp. A television's is none.
     talks: bool,
     slide_closed: bool,
-    /// Since when a hand that counts towards its sleep is on its head.
+    /// Since when a hand that counts towards its sleep is on its head: none that has stopped it, as `pai-controls` counts that
+    /// one no further.
     held_us: Option<u64>,
 }
 
@@ -41,6 +42,7 @@ impl Told {
     pub fn of(view: &WorldView) -> Option<Self> {
         let signals = view.signals.as_ref()?;
         let held = signals.held.iter();
+        let stop = (signals.stop.as_ref()).filter(|stop| stop.by == StopBy::Touch);
         Some(Self {
             touch: signals.touch.clone(),
             mute: signals.mute,
@@ -48,7 +50,8 @@ impl Told {
             talks: view.turn.as_ref().is_some_and(|turn| turn.of_a_talk),
             slide_closed: signals.slide == Some(SlideSaid::Closed),
             held_us: (held.filter(|hand| hand.source == TouchSource::Head))
-                .find_map(|hand| hand.began_us),
+                .find_map(|hand| hand.began_us)
+                .filter(|came| stop.is_none_or(|stop| stop.said_us != *came)),
         })
     }
 }
@@ -346,6 +349,19 @@ mod tests {
         assert_eq!(asked, [(FALLING_ASLEEP.to_owned(), came + BREATHES_US)]);
         lamp.mute(true, true);
         assert_eq!(lamp.until(came + 5 * S), [], "and not as the sleep comes");
+    }
+
+    /// It had stopped the lamp's words, and `pai-controls` asks no sleep for it. A stop that was said meanwhile is no hand's.
+    #[test]
+    fn no_breath_for_the_hand_that_stopped_it() {
+        for (by, breathes) in [("touch", 0), ("said", 1)] {
+            let mut lamp = Lamp::new();
+            let came = lamp.holds();
+            lamp.until(came + 100_000);
+            lamp.view["signals"]["stop"] =
+                json!({"id": "touch-1", "by": by, "said_us": came, "at_us": came + 60_000});
+            assert_eq!(lamp.until(came + 5 * S).len(), breathes, "{by}");
+        }
     }
 
     #[test]
