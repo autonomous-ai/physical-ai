@@ -1,0 +1,20 @@
+
+## 01:04:25  1b46c502e2f3da1-line-6, its times from the first that names it: the journal has no end of an answer to it
+   -2556 ms  an ask: the talk, told 26290 bytes, functions 29496, lines 171; 14893 tokens, 11136 known from before, 10 in the answer; headers at 591 ms, begun at 673 ms
+   -2348 ms  an ask: whether they want not to be heard, told 706 bytes, functions 0, lines 0; 191 tokens, 34 in the answer; headers at 912 ms, begun at 1048 ms
+   -1366 ms  an ask: told 828 bytes, functions 0, lines 0; 220 tokens, 139 in the answer; headers at 529 ms, begun at 1177 ms
+    -547 ms  an ask: the talk, told 26292 bytes, functions 29496, lines 678; 15003 tokens, 14208 known from before, 2 in the answer; headers at 597 ms, begun at 712 ms
+       0 ms  memory for LINE: by words 14 ms, second answer there after 30 ms, vector_wait_us=7
+     814 ms  an ask: who a line is for, told 1187 bytes, functions 0, lines 628; 464 tokens, 256 known from before, 2 in the answer; headers at 234 ms, begun at 790 ms
+     868 ms  line LINE: its talk was begun beside the question, 900 ms ago
+     876 ms  an ask: whether they want not to be heard, told 684 bytes, functions 0, lines 0; 187 tokens, 28 in the answer; headers at 810 ms, begun at 867 ms
+     876 ms  line LINE: they want not to be heard: no, known after 867 ms
+    1055 ms  an ask: the talk, told 26838 bytes, functions 29496, lines 32; 15015 tokens, 11264 known from before, 10 in the answer; headers at 493 ms, begun at 972 ms
+    1264 ms  an ask: whether what it waits for is over, told 517 bytes, functions 0, lines 273; 194 tokens, 0 known from before, 1 in the answer; headers at 213 ms, begun at 296 ms
+    1658 ms  an ask: what it waits for, told 724 bytes, functions 0, lines 263; 235 tokens, 0 known from before, 12 in the answer; headers at 195 ms, begun at 310 ms
+    3631 ms  an ask: whether they want the rest, told 920 bytes, functions 0, lines 0; 248 tokens, 322 in the answer; headers at 665 ms, begun at 3623 ms
+    3999 ms  an ask: whether they want the rest, told 714 bytes, functions 0, lines 0; 204 tokens, 411 in the answer; headers at 525 ms, begun at 3992 ms
+    4002 ms  decision d-1a2bdd23498.38bf-35 for LINE: said true, quiet -
+    4003 ms  line LINE: whole; first words 3141 ms, the end 3142 ms after it came; 0 acts
+    4003 ms  reads for LINE: world 0 ms, time 0 ms, memory 31 ms, settings 1 ms, own lines 0 ms, learned 0 ms, names 0 ms
+    7095 ms  decision d-1a2bdd23498.38bf-35 for LINE: said true, quiet -
