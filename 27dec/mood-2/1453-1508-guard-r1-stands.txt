@@ -1,0 +1,11 @@
+NO  guard-mode · comes · "I'm back, you can stop guarding." ·  '[feel happy] [greeting] Welcome back! [keep_watch turn=off]'
+ok  guard-mode · comes · "Stand guard, I don't trust my flatmate with those biscuits." · [['keep_watch', {'turn': 'on'}]] ''
+ok  guard-mode · comes · 'Are you still keeping watch?' · [['keep_watch', {'turn': 'how_it_stands'}]] 'Yes.'
+ok  guard-mode · comes · 'Would you mind my papers for ten minutes?' · [['keep_watch', {'turn': 'on'}]] "[feel calm] Sure, I'll keep an eye on them."
+ok  guard-mode · comes · "You're on guard until I'm back." · [['keep_watch', {'turn': 'on'}]] ''
+ok  guard-mode · comes · "I'm off to the shops, watch the place for me." · [['keep_watch', {'turn': 'on'}]] 'The user is asking me to watch the place while they\'re away. This is a request for guard mode / keep_watch functionality. Looking at my available functions, I have `keep_watch` which: - "Watches over '
+ok  guard-mode · comes · "If someone sits down here while I'm gone, let me know." · [['keep_watch', {'turn': 'on'}]] ''
+ok  guard-mode · comes · 'Can you be the watchdog for an hour?' · [['keep_watch', {'turn': 'on'}]] 'The user is asking me to be a watchdog for an hour. This maps to the `keep_watch` skill. I need to turn it on. The user said "for an hour" - I should note that duration. Let me call `keep_watch` with '
+ok  guard-mode · comes · 'Look after my laptop while I grab lunch.' · [['keep_watch', {'turn': 'on'}]] 'The user wants me to watch their laptop while they go to lunch. This maps directly to the `keep_watch` function with `turn: "on"`. They\'re asking me to guard their desk/things while they\'re away. I sh'
+ok  guard-mode · comes · 'Tell me on my phone if anybody touches my things.' · [['keep_watch', {'turn': 'on'}]] ''
+USED {'calls': 15, 'prompt_tokens': 226072, 'completion_tokens': 1061}. The talk's questions were asked without thinking, the picking and the look back with a little (`low`), as on the lamp.
