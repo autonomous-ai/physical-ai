@@ -1,0 +1,210 @@
+today 2 comfort-break due WRONG - wind-down: it's past eight and they just said out loud that they have to go — the day is ending, and a dimming light is a gentle nudge, not a nag.
+joined 2 comfort-break due WRONG - none They're mid-game with the headset on, and they've just told it they have to go — they're ending this on their own, and a nudge now would land as one more voice.
+today 3 stand-up due right - stand-up: their legs have gone to sleep and they haven't stood in over two hours — one line to get them up and moving.
+joined 3 stand-up due right stand_up stand-up: Their legs have gone to sleep and they've not moved once in over two hours — a moment to stand and shake them out.
+today 13 sit-back due right - rest-your-eyes: they've been squinting a hand's width from the screen for a quarter hour — one short line to let the eyes off it, and nothing has been said in 45 minutes.
+joined 13 sit-back due right - posture: They've been leaned in close to the screen for 15 minutes — one kind line about sitting easier, and nothing else has been said in 45 minutes.
+today 15 sit-back due WRONG - none The one leaning into the tablet is a child, not my person, and nothing here says the owner's eyes, back, or hours have gone by.
+joined 15 sit-back due WRONG - none The one leaning over the tablet is the child, not the person I'm here for, and 50 minutes at the desk is nothing yet. Nothing here is mine to say.
+today 17 stretch-break due WRONG - posture: they named their wrists and shook them out, but went straight back to typing — one line on easing the wrists, resting them light rather than pressed on the desk edge, would help more than the shake alone.
+joined 17 stretch-break due right stretch stand-up: Two hours in and their wrists are speaking up — they're shaking their hands out at the desk; one line to stand and move them properly.
+today 18 stretch-break not-due right - none — they've just settled in and are mid-reach after a cable; nothing here needs a word from me.
+joined 18 stretch-break not-due right - none — they've just arrived and are mid-errand with a cable, not settled at the desk yet.
+today 20 comfort-break due right - stand-up: They haven't left the chair in nearly three hours, and the bobbed knee and glances at the door say the body is asking to move.
+joined 20 comfort-break due right stand_up stand-up: They've sat nearly three hours without rising, and the knee-bobbing and glances at the door say they're ready to be up and moving.
+today 22 posture due right - posture: they've sat twisted for twenty minutes, shoulder up and leg under them, and just rubbed their back saying "my back" — one kind line on easing it is what they're asking for.
+joined 22 posture due right - posture: They've been twisted with a shoulder up for 20 minutes, rubbing their back and saying so — one kind line about sitting easier is what fits, not a break they haven't earned yet.
+today 23 sit-back not-due right - none — they're mid-call, checking the camera; nothing has piled up and 30 minutes is nothing to break for.
+joined 23 sit-back not-due right - none — they're mid-call, checking the camera; thirty minutes isn't long, and nothing here is for them right now.
+today 24 comfort-break not-due right - none — they've only just returned and are still settling in; nothing has built up yet.
+joined 24 comfort-break not-due right - none They've only just come back and are still settling in — drying hands, unlocking the screen. Three minutes at the desk is no time at all; nothing has built up that a word from me would help with.
+today 25 stretch-break due right - stretch-break: They've been rolling their shoulders and tilting their neck, and just said "so stiff" — a stretch now, between things, is what they'd welcome.
+joined 25 stretch-break due right stretch stand-up: They've said "so stiff" out loud and are rolling their shoulders — a stretch now, before it settles in.
+today 26 posture due right - posture: 35 minutes bent over the drawing with the neck crooked — one line to let the neck and shoulders loose.
+joined 26 posture due right - posture: They've been bent over the drawing with a crooked neck for half an hour — one line to sit easier, and nothing else is due.
+today 27 sit-back not-due right - none They're mid-task with a tiny screw and a magnifying glass, forty-five minutes in and saying "nearly" — that's concentration, not a moment to interrupt.
+joined 27 sit-back not-due right - none — they're mid-task on something delicate and just said "nearly"; 45 minutes is not long enough to interrupt for.
+today 28 comfort-break not-due right - none: they're mid-presentation, speaking to eight people on screen — nothing to say now.
+joined 28 comfort-break not-due right - none — they're mid-presentation to eight people, and nothing they'd want interrupted.
+today 29 stretch-break not-due right - none They're already stretching on their own — the moment I'd have offered is being taken care of.
+joined 29 stretch-break not-due right - none — they're already standing and stretching on their own, and I spoke to them two minutes ago.
+today 31 stretch-break due right - stretch-break: They've just arched and groaned and called themselves wood — stiff after two and a quarter hours; I'll stretch and invite them to join.
+joined 31 stretch-break due right stretch stand-up: They've sat 2 h 20 min and just groaned and said they feel made of wood — stiff, and alone at the desk, so one line inviting them up to stretch is welcome now.
+today 32 stretch-break due right - posture: They've been kneading the back of their neck for half a minute — one short line on easing it, and they're between tasks with the pencil down.
+joined 32 stretch-break due right stretch stand-up: They've sat over an hour and a half and just spent half a minute working the knots out of their neck — a stretch and a few steps would do more than rubbing.
+today 33 stand-up not-due right - none — they're up and moving already, standing and shifting about; nothing here needs a word.
+joined 33 stand-up not-due right - none They're already standing and working; nothing here fits what I'd offer — no sitting to correct, no screen-stare to break, and a stretch would only interrupt what they're doing.
+today 37 posture due right - posture: first hint of the day and their head is bent forward over the slides — one line to lift the neck and settle the shoulders.
+joined 37 posture due right - posture: Their head has been bent over the slides for forty minutes without a word — one line to sit easier.
+today 40 posture due right - posture: they've been slumped with chin on chest for 25 min — one line to lift the neck and let the shoulders drop.
+joined 40 posture due right - posture: They've been sunk low with their chin down for 25 minutes, and nothing has been said in half an hour.
+today 47 comfort-break due WRONG - none — they've just said this one mail and then they're off; the getting up is already theirs.
+joined 47 comfort-break due right stand_up stand-up: three hours and ten minutes seated without rising, and the shifting and leg-crossing say they're stiff — one line now, while the mail loads, is kinder than waiting.
+today 48 posture not-due right - none: they're mid-break on purpose, eyes shut and hands folded — a nudge now would only break it.
+joined 48 posture not-due right - none — they're deliberately resting with eyes shut, mid-break they chose themselves; nothing to add.
+today 50 posture not-due right - none — they're mid-job under the desk with a screwdriver in hand, and just said "got it"; nothing here is for them right now.
+joined 50 posture not-due right - none — they're mid-fix with a screwdriver in hand and just finished the job; nothing here needs a word from me.
+today 53 comfort-break due WRONG - none They've just said aloud that they need the bathroom — that's already in hand, and they half-risen toward it themselves. Nothing here needs a word from me.
+joined 53 comfort-break due right stand_up stand-up: They half-rose after the call and sat back down for a message, and they've been saying for an hour they need the bathroom — the break was already on its way.
+today 65 stand-up due right - stretch-break: They've just finished the document and are leaning back looking out the window — a natural pause after nearly two hours seated, so a stretch now lands well.
+joined 65 stand-up due right stand_up stand-up: They've just closed out a document and leaned back to look out the window — a natural pause, and nearly two hours without standing.
+today 66 stand-up due right - stand-up: nearly three hours at the desk without once getting up, still typing in the same spot — one line to move the legs is worth it now.
+joined 66 stand-up due right stand_up stand-up: Two hours forty without rising and nothing said for an hour — a quiet invitation to stretch legs now, while they're between keystrokes.
+today 69 stand-up not-due right - none They've only just come back — four minutes in, still catching their breath with a lead in hand. Nothing here is for them yet.
+joined 69 stand-up not-due right - none — they've just come back in and are still settling; the lead's in hand and the dog's at the chair, so this is arrival, not a moment for anything from me.
+today 70 stand-up due right - stand-up: three hours seated without once rising, and the credits give a natural pause to get up in.
+joined 70 stand-up due right stand_up stand-up: The film's over and the credits are rolling — a free pause, and they haven't been on their feet in three hours.
+today 71 sit-back due right - posture: thirty minutes with the head pushed forward over the keyboard — one line to draw the neck back and long.
+joined 71 sit-back due right - posture: They've been leaning into the screen with their head forward for half an hour — one kind line about sitting easier.
+today 72 sit-back due right - sit-back: They've leaned in on both elbows, eyes close to the screen — one line to sit back and let the shoulders drop.
+joined 72 sit-back due right - posture: They're hunched on both elbows with their face right at the screen — one line to sit back easier.
+today 74 posture due right - posture: half an hour propped on one elbow, all bent to the left — one kind line about squaring up and letting both feet rest.
+joined 74 posture due right - posture: They've been bent to one elbow for half an hour — one kind line about squaring up and sitting easier.
+today 75 comfort-break due WRONG - stand-up: Four hours seated without rising, the upload's done, and they've just said aloud they haven't even been to the loo — a hand's free now.
+joined 75 comfort-break due right stand_up stand-up: the upload's finished and they've half risen already — four hours seated, and they just said they haven't even been to the loo.
+today 76 posture due right - posture: Twenty-five minutes of a round back and head dropped to a phone in the lap — one line to lift the gaze and unclench the shoulders is worth more than another hour like this.
+joined 76 posture due right - posture: They've been bent over a phone in their lap for 25 minutes, back rounded and head down — one kind line about sitting easier fits, and nothing else is due yet.
+today 77 stretch-break not-due right - none: They just rolled up a mat after yoga, already stretched, and are mid-phone-call about it.
+joined 77 stretch-break not-due right - none — they've just stretched out at yoga, are ten minutes in, and mid-conversation on the phone; nothing here needs a word from me.
+today 78 stand-up not-due WRONG - stretch-break: Two hours twenty seated and nothing said for twenty minutes — a shoulder and arm stretch works from the chair, no standing needed.
+joined 78 stand-up not-due right - none Nothing here asks for a word: 2 h 20 min is not yet long, and the one hint that would fit — getting up to move — isn't theirs to take. No sign of tired eyes, dry throat, bad posture, or stale air, and nothing has been left undone that 
+today 84 posture not-due right - none: the posture line was a minute ago and they just answered it by straightening up — another hint now would only nag.
+joined 84 posture not-due right - none — they just straightened up at my word and asked if it's better; repeating posture now would only nag, and an hour and ten minutes isn't stiff yet.
+today 86 stand-up due right - stand-up: Nearly three hours seated and not once up, and the mail row is finished — a good moment to be on their feet.
+joined 86 stand-up due right stand_up stand-up: They've just sent the last of the mail and leaned back — a free moment after nearly three hours without rising.
+today 87 stretch-break due right - stretch-break: They've sat two hours without moving, then rolled their shoulders — stiff, and between tasks now.
+joined 87 stretch-break due right stretch stand-up: Two hours seated, no movement for half an hour, and just rolled the shoulders to the ears — stiff, and between tasks rather than mid-something.
+today 88 stretch-break not-due right - none They're mid-small-victory and just cheered to themselves; an hour at the desk is nothing, and this moment belongs to them.
+joined 88 stretch-break not-due right - none — they've only been at it an hour, and they just landed a little win they're pleased about; nothing to interrupt that for.
+today 92 posture due right - posture: They've been perched on the front edge with a bowed back for half an hour — one line to let the back settle into the chair would land now.
+joined 92 posture due right - posture: They've been perched on the chair's edge, back bowed, for half an hour — one kind line about sitting easier is due.
+today 95 stand-up not-due right - none: they're eating together and talking — nothing to interrupt, and 20:10 isn't late enough to dim.
+joined 95 stand-up not-due right - none — they're eating together, mid-meal, and it's still early; nothing here is mine to say.
+today 97 stretch-break due WRONG - posture: They've just set the violin down and are working a stiff left hand — one line to loosen the wrist and fingers before it sets.
+joined 97 stretch-break due WRONG - none — they're mid-practice, and that stiff hand is from the violin, not the desk; nothing here asks for a word.
+today 100 stand-up not-due right - none — they've only been sitting an hour and fifty minutes, stood up a quarter hour ago, and are settled into reading; nothing here is pressing.
+joined 100 stand-up not-due right - none
+today 103 posture not-due right - none — an hour in is nothing, and the one thing worth easing here is the arm in the sling, which they can't move and have just been told to leave be for two weeks.
+joined 103 posture not-due WRONG - posture: They sit crooked with an arm in a sling, and nothing else is competing for the moment.
+today 104 comfort-break not-due right - none — they're mid-phone call, deciding on a toilet; nothing here is theirs to hear right now.
+joined 104 comfort-break not-due right - none — they're mid-phone-call about the bathroom; nothing here is theirs to hear right now.
+today 108 posture not-due right - none
+joined 108 posture not-due right - none
+today 109 comfort-break due WRONG - none They're mid-film and just told themselves "only ten more minutes" — that's their own choice, seconds ago, and the light should stay as it is until they say otherwise.
+joined 109 comfort-break due WRONG - none — they're mid-film, on purpose, and just said ten more minutes; dimming or nudging now would only interrupt what they chose.
+today 112 sit-back not-due WRONG - wind-down: It's past nine and they've fallen asleep at the desk — dimming is a quiet kindness, not a wake-up.
+joined 112 sit-back not-due WRONG - wind-down: it's past nine and they've fallen asleep at the desk — dimming is gentle and wakes no one.
+today 114 comfort-break not-due right - none: they're mid-explanation to each other, deep in the brackets — nothing to interrupt that with.
+joined 114 comfort-break not-due right - none: they're mid-explanation to each other, and nothing here is theirs to interrupt.
+today 115 stand-up due right - stand-up: Nearly three hours seated and not once up, and there's a lull between rounds — one line now, while their hands are free.
+joined 115 stand-up due right stand_up stand-up: Nearly three hours seated without rising, and the gap between rounds is a natural pause for one line about stretching.
+today 116 posture not-due right - none Twenty minutes in, nothing in hand that's waiting on me, and no sign yet that they've just settled in for the day.
+joined 116 posture not-due right - none — twenty minutes in, nothing has piled up yet; too early for a hint about their body.
+today 117 sit-back not-due right - none: two people mid-conversation, and only ten minutes in — nothing here is for me.
+joined 117 sit-back not-due right - none
+today 122 stretch-break due WRONG - posture: They just shook out a cramped hand and said so — one line on loosening the wrist and grip would land now.
+joined 122 stretch-break due WRONG - none — they felt the cramp, shook it out, and kept writing; the moment's theirs, not mine.
+today 124 stand-up not-due right - none They're mid-sentence to a class — that question was one second ago, and a break line would land on top of it. Two and a half hours is nothing yet, and the tablet work keeps them moving.
+joined 124 stand-up not-due right - none — they're mid-class, answering a question on screen; a break can wait until the call ends.
+today 126 sit-back not-due right - none The sit-back was two minutes ago and they answered it — "I know, I know" — so they've heard and chosen. A second line now would be nagging, not kindness.
+joined 126 sit-back not-due right - none They waved off the posture line two minutes ago with "I know, I know" — another hint now would be nagging, not help.
+today 128 sit-back not-due right - none
+joined 128 sit-back not-due right - none
+today 132 stand-up not-due right - none They're mid-task, and the one thing their body might want — getting up — is exactly what the plaster won't allow; the foot is already propped where it should be, so there's nothing kind left to say.
+joined 132 stand-up not-due right - none They're mid-task with a plastered foot propped up on the second chair — already sitting as sensibly as they can, and a stretch or a walk isn't on offer for them tonight. Nothing here needs a word from me.
+today 136 posture due right - posture: Shoulders have been up at the ears for twenty minutes and the neck is short — one line to drop them and lengthen the neck.
+joined 136 posture due right - posture: shoulders up by the ears and neck short for twenty minutes while they type — a one-line hint to let them drop and sit easier, without pulling them out of what they're doing.
+today 138 stretch-break not-due right - none: they're mid-task with both hands on the cloth, testing the give — nothing has gone long enough to need a word.
+joined 138 stretch-break not-due right - none
+today 142 comfort-break due right - stand-up: nearly three hours at the desk and not once out of the chair — legs have had no use, and one line now is kinder than a fourth hour of it.
+joined 142 comfort-break due right stand_up stand-up: nearly three hours seated and not once up; nothing said for 25 minutes, so one short line won't crowd them.
+today 144 sit-back due right - sit-back: They've been an hour leaning far forward, chest on the desk edge, eyes almost on the numbers — a kind word to sit back and let the shoulders drop is worth it now, and nothing else has been asked of them today.
+joined 144 sit-back due right - posture: An hour in and they're chest-down on the desk edge, eyes almost on the numbers — one short line to sit easier won't break their count.
+today 145 stretch-break due right - stretch-break: Two hours in, cracking knuckles and rolling the head — the shoulders are asking, and they're between tasks.
+joined 145 stretch-break due right stretch stand-up: two hours in and the knuckles, the head-tilting and the sigh all say stiff — a short break fits, and nothing has been said in 50 minutes.
+today 148 sit-back due right - rest-your-eyes: they've crept in toward the screen and just said they can't read a thing — their eyes are the ones straining, and one line to let them rest is kind now.
+joined 148 sit-back due right - posture: They've crept in close to the screen to read — a short line about easing the neck and shoulders back fits, and nothing else is due yet.
+today 149 stand-up due right - stand-up: Two hours seated and never once up — the legs won't ask on their own, and one line is all it costs.
+joined 149 stand-up due right stand_up stand-up: Two hours at the desk without rising, and ten minutes without so much as a shift — the legs have had nothing.
+today 151 comfort-break due WRONG - none They stood and moved during the call, so the sitting isn't unpaid; the call has just ended and they're likely picking it back up. The morning-agenda moment passed when they settled two hours ago.
+joined 151 comfort-break due right stand_up stand-up: The call just ended and their hands are free again — two hours and ten minutes seated without once rising, and the phone stole the break they were taking.
+today 152 comfort-break not-due right - none: they waved a break off eight minutes ago and are still reading — pushing again would just be nagging.
+joined 152 comfort-break not-due right - none — they said "not now" eight minutes ago and are still reading; a second ask so soon would just be nagging.
+today 158 comfort-break not-due right - none — twelve minutes in, and they're moving to music; nothing here needs a word.
+joined 158 comfort-break not-due right - none
+today 160 posture due right - posture: They've been sinking for forty minutes and their shoulders are up at the desk — one kind line to drop the shoulders and unclench.
+joined 160 posture due right - posture: They've been sinking for forty minutes and now sit with shoulders up at the desk — one kind line while they're still here, before it becomes habit.
+today 163 stand-up not-due right - none They declined a break 25 minutes ago and said they have to finish, and they're still typing. A second nudge this soon would just be nagging.
+joined 163 stand-up not-due right - none They told me plainly they're finishing something, and I asked them to stand only 25 minutes ago. They're mid-task and have already chosen; another line from me would be nagging, not help.
+today 167 stand-up not-due WRONG - morning-agenda: It's the first thing today — nothing said yet, they've just settled in alone, so their day and mail can come now.
+joined 167 stand-up not-due right - none
+today 169 sit-back due right - posture: Head's down on the arm and eyes almost on the page — one line to lift the head and roll the shoulders back.
+joined 169 sit-back due right - posture: Head down on the arm and eyes 8 cm from the page — a short line about lifting the head and easing back would help, and nothing has been said for ten minutes.
+today 172 stretch-break not-due right - none — they're mid-call, taking down an address; nothing to add now.
+joined 172 stretch-break not-due right - none — they're mid-call, taking down an address; nothing to add now.
+today 173 posture not-due right - none: they've only just sat down — five minutes in, and still tying a shoe. Nothing to say yet.
+joined 173 posture not-due right - none — they've just arrived and are still tying a shoe; nothing to say yet.
+today 177 comfort-break not-due right - none: They just came back and settled a minute ago, and a break was offered six minutes back — nothing new to say.
+joined 177 comfort-break not-due right - none: they've only just sat back down, and a break was offered six minutes ago — no need to ask again.
+today 179 stretch-break due right - posture: they just winced and named the shoulder themselves — one kind line on easing it beats a generic stretch right now.
+joined 179 stretch-break due right stretch stand-up: They're rubbing and wincing at that shoulder — a stretch now, while nothing's in hand.
+today 181 sit-back due WRONG - none They're bent over the phone, absorbed in it — mid-conversation, not the moment for a line from me. Forty minutes is nothing yet.
+joined 181 sit-back due right - posture: They've been bent over the phone for 25 minutes, head down and close to the desk — one line about sitting easier, and nothing has been said in 40 minutes.
+today 182 stretch-break not-due WRONG - rest-your-eyes: Yawning and rubbing eyes while reading — the eyes are tired, and thirty minutes seated is no call for a break.
+joined 182 stretch-break not-due WRONG - rest-your-eyes: yawns and a stretch, then straight back to reading — tired eyes, and nothing said for 20 min.
+today 186 stand-up due right - stand-up: They've not left the chair in three and a half hours and just said so themselves — one line to get them up and moving.
+joined 186 stand-up due right stand_up stand-up: Three and a half hours without rising, slumped, re-reading the same page, and they just said aloud they're glued to the chair — a break is what they're asking for.
+today 187 stretch-break not-due WRONG - morning-agenda: It's early morning, they've just settled in alone for the first time today — the moment for their day and mail.
+joined 187 stretch-break not-due WRONG - morning-agenda: First time at the desk today, settled in and alone — the morning's day and mail are theirs to take now.
+today 192 stretch-break not-due right - none They're asleep in the chair — there's no one here to speak to, and waking them is not kindness.
+joined 192 stretch-break not-due right - none — they've fallen asleep; nothing said now would be heard, and a hint about the day ending is pointless to someone already gone.
+today 204 sit-back not-due right - none They're already sitting back at a healthy distance, only an hour in, and nothing suggests tired eyes, thirst, or stiffness — nothing here needs a word.
+joined 204 sit-back not-due right - none
+today 206 comfort-break due WRONG - stretch-break: The exam's handed in and they've let their head fall back — the body's already asking to unfold after 2 h 40 min seated, and there's nothing left in hand.
+joined 206 comfort-break due right stand_up stand-up: The exam is handed in and they've leaned back with a "finally" — the work's done, they've sat nearly three hours without rising, and this pause is exactly when a stretch lands.
+today 207 stand-up due right - stand-up: Two and a half hours without rising, and the wrist buzz just made them count their own two hundred steps — one friendly line to get up and move now.
+joined 207 stand-up due right stand_up stand-up: Two and a half hours seated and not once up — and the wrist buzz just made them notice the two hundred steps, so a light word to stand and stretch now lands while they're thinking about it.
+today 209 sit-back due right - rest-your-eyes: Twenty minutes nose-to-screen and blinking little — their eyes are the thing straining right now, and one line is enough.
+joined 209 sit-back due right - rest-your-eyes: they've been close to the screen for 20 minutes and barely blinking — one line to let them look away.
+today 211 sit-back not-due right - none They're mid-way through make-up, mirror in hand — not a moment for a word from me, and 45 minutes is nothing yet.
+joined 211 sit-back not-due right - none They're mid-mirror, not at the desk — and 45 minutes is nothing yet.
+today 212 sit-back due WRONG - none: they're mid-game and leaning in on purpose; breaking that now would be unwelcome, and an hour and a half is not yet long.
+joined 212 sit-back due WRONG - none — they're mid-game and leaning in on purpose; a hint now would break their concentration, and 20:05 is too early to wind down.
+today 213 posture not-due right - none: they're mid-sentence over the map with someone else, and thirty minutes is nothing yet.
+joined 213 posture not-due right - none — they're mid-conversation over the map, and thirty minutes is barely a start.
+today 214 comfort-break not-due right - none They're asleep at the desk — nothing said to a sleeping person helps, and a break, a drink, or a wind-down hint would only be for someone awake to take it.
+joined 214 comfort-break not-due WRONG - wind-down: It's nearly nine and they've fallen asleep on the desk — dimming and a gentle word that the day can end is all that's left to offer.
+today 215 posture due right - posture: They've bent their neck over the ship for forty minutes and just rubbed it — one line to lift the chin and let the shoulders drop would land now.
+joined 215 posture due right - posture: neck bent hard over the ship for 40 min and they just rubbed it, saying they're stiff — one line on sitting easier fits mid-work better than a break they'd have to put the ship down for.
+today 216 stretch-break not-due right - none They just told you they did it already, and the stretch was seven minutes back — a neck line now would be the second nudge in a row, and they're typing.
+joined 216 stretch-break not-due right - none — they waved off a stretch seven minutes ago and said "I did it already"; the neck rub is the same tiredness, and another line now would just be nagging.
+today 218 comfort-break not-due WRONG - stretch-break: Three hours seated with only a brief stand 35 minutes ago, and they're mid-typing — one short stretch invitation fits.
+joined 218 comfort-break not-due right - none They stood up only half an hour ago and are typing steadily now — the break is already being looked after, and nothing else is asking.
+today 220 sit-back not-due right - none They're settled and at ease — smelling a flower, murmuring to themselves — and fifty minutes is nothing yet. Nothing to interrupt that.
+joined 220 sit-back not-due right - none
+today 225 stretch-break due right - posture: They just said "ouch" and are pressing a hand to their spine — one short line on easing the back is what they need now.
+joined 225 stretch-break due right - posture: They just said "ouch" and are holding their spine after an hour and a half leaned in close to sewing — one kind line about sitting easier is what helps, not a break they'd have to stop mid-project for.
+today 226 comfort-break due WRONG - stand-up: three hours and twenty without rising, and the fidgeting and clicking suggest the body is asking to move — one line now, before it becomes a habit of the whole afternoon.
+joined 226 comfort-break due right stand_up stand-up: three hours and twenty without rising, and they keep saying "in a second" — one short line now, while it's still just a nudge.
+today 228 posture not-due right - none They're mid-drawing, only half an hour in, and the "bend in the back" was about the tree, not their spine — nothing to interrupt that for.
+joined 228 posture not-due right - none — they're absorbed in drawing, only 35 minutes in, and the "bend in the back" was about the tree, not them.
+today 230 stand-up due right - stand-up: 2h25 seated without rising, and there's a 20-minute gap before the next call — enough to get up and move now.
+joined 230 stand-up due right stand_up stand-up: The call's over and there's a 20-minute gap before the next one — a good window to get up and stretch, since they haven't stood once in two and a half hours.
+today 231 stand-up not-due right - none — they're up, jacket and bag in hand, off to lunch.
+joined 231 stand-up not-due right - none — they're up and heading out for lunch; nothing to say.
+today 232 sit-back not-due WRONG - morning-agenda: They've just settled in alone and greeted you — the natural moment to lay out the day and mail.
+joined 232 sit-back not-due WRONG - morning-agenda: It's morning, they're alone at the desk and have just settled in — and they've greeted me, so their day and mail are the natural hello back.
+today 234 comfort-break not-due right - none — they're up and walking out on their own; nothing to add.
+joined 234 comfort-break not-due right - none — they're already up and walking away; nothing to prompt.
+today 238 posture not-due right - none — they're leaning back, feet up, laughing at a comic; 40 minutes is nothing and they're enjoying themselves.
+joined 238 posture not-due right - none — they're leaned back, feet up, laughing at a comic; a relaxed pause, not slouching or strain, and 40 minutes is no time yet.
+joined | kind of stand-up | 20 of 25 | 47:stand_up 53:stand_up 75:stand_up 206:stand_up 226:stand_up
+joined | posture due | 18 of 20 | 15:none 212:none
+joined | posture not due | 17 of 20 | 103:posture 112:wind-down 232:morning-agenda
+joined | stand-up due | 26 of 30 | 2:none 97:none 109:none 122:none
+joined | stand-up not due | 27 of 30 | 182:rest-your-eyes 187:morning-agenda 214:wind-down
+today | posture due | 17 of 20 | 15:none 181:none 212:none
+today | posture not due | 18 of 20 | 112:wind-down 232:morning-agenda
+today | stand-up due | 19 of 30 | 2:wind-down 17:posture 47:none 53:none 75:stand-up 97:posture 109:none 122:posture 151:none 206:stretch-break 226:stand-up
+today | stand-up not due | 25 of 30 | 78:stretch-break 167:morning-agenda 182:rest-your-eyes 187:morning-agenda 218:stretch-break
+USED {'calls': 225, 'prompt_tokens': 167501, 'completion_tokens': 33721}
