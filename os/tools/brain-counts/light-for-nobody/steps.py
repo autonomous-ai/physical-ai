@@ -22,6 +22,7 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 
@@ -103,7 +104,7 @@ def ask(messages):
     base = os.environ["LAMP_SENSOR_RELAY_BASE"].rstrip("/").removesuffix("/chat/completions")
     request = urllib.request.Request(base + "/chat/completions", json.dumps(body).encode(), {
         "Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"], "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
-    with urllib.request.urlopen(request, timeout=60) as reply:
+    with urllib.request.urlopen(request, timeout=90) as reply:
         return json.load(reply)["choices"][0]["message"].get("content") or ""
 
 
@@ -117,19 +118,25 @@ def main():
     if "--ask" not in given or not wished:
         return
     some = [wished[n * len(wished) // min(MOST, len(wished))] for n in range(min(MOST, len(wished)))]
-    lit, silent = {"today": 0, "told": 0}, 0
+    lit, silent, late = {"today": 0, "told": 0}, 0, 0
     for n, messages in enumerate(some, 1):
         for way in ("today", "told") * 2:
             try:
                 lit[way] += lights(ask(told(messages) if way == "told" else messages))
                 silent = 0
             except urllib.error.HTTPError as error:
-                sys.exit(f"refused: {error.code}")
-            except OSError:
+                print(f"ended: refused, {error.code}", flush=True)
+                return
+            except OSError as error:
+                # Late is late, and no refusal: a minute's rest. Three in a row end it.
                 silent += 1
-                if silent == 2:
-                    sys.exit("two in a row without an answer")
-        print(f"{n} of {len(some)}: today {lit['today']}, told {lit['told']} of {2 * n}", flush=True)
+                late += 1
+                print(f"late: {type(error).__name__}", flush=True)
+                if silent == 3:
+                    print("ended: three in a row without an answer", flush=True)
+                    return
+                time.sleep(60)
+        print(f"{n} of {len(some)}: today {lit['today']}, told {lit['told']} of {2 * n}, late {late}", flush=True)
 
 
 if __name__ == "__main__":

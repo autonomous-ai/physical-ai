@@ -2,6 +2,7 @@
 """Does it let its light go out when nobody is there, and leave it on when it should (contract 0.533)?
 
     LAMP_SENSOR_RELAY_KEY=... [RUNS=2] python3.12 -B count.py
+    python3.12 -B count.py --only "lit again"  one kind alone: 10 absences
     python3.12 -B count.py --check            shows a question of each kind, and calls nobody
     python3.12 -B count.py --from-log LOG     takes the questions anew, from os/:
         cargo test -p pai-thought --lib light_for_nobody_count -- --ignored --nocapture >LOG
@@ -54,6 +55,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--from-log", type=Path)
+    parser.add_argument("--only", help="the kinds that begin so, alone")
     args = parser.parse_args()
     if args.from_log:
         take(args.from_log)
@@ -70,6 +72,10 @@ def main():
             gone, messages = list(absences[kind, 0].items())[-1]
             print(f"\n== {kind}, {gone} min\n{messages[-1]['content'][-900:]}")
         return
+    if args.only:
+        absences = {key: looks for key, looks in absences.items() if key[0].startswith(args.only)}
+        kinds = list(dict.fromkeys(kind for kind, _ in absences))
+        assert kinds, args.only
     calls = silent = unread = 0
 
     def ask(messages):

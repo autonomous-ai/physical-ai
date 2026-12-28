@@ -4055,6 +4055,16 @@ async fn its_light_is_told_with_the_hour_it_was_seen_at_and_the_sound() {
         asked.contains("it was light there, 11 h ago, at 13:05."),
         "{asked}"
     );
+    // Lit again by its own wish: that, and not only that it burns.
+    let (model, mut stream) = Lights::stream(&["on, again in 5 min: the door"]);
+    let (at_us, mut view) = empty_place(90_000, 1_800, true, (true, "lamp"), false, Some(true));
+    view.world["self"]["light"]["ask"] = json!("run-1-light-0");
+    view.world["self"]["light"]["since_us"] = json!(at_us - 60_000_000);
+    view.now = pai_mind::now::Now::of(&view.world);
+    turned(&mut stream, at_us, &view, Fresh::default()).await;
+    let asked = &model.asked()[0];
+    let told = "You had let your light go out, and lit it again 1 min ago for somebody who may be coming in.";
+    assert!(asked.contains(told), "{asked}");
     let (model, mut stream) = Lights::stream(&["out: nobody", "on: the door"]);
     let (at_us, view) = empty_place(90_000, 300, false, LET_OUT, true, Some(true));
     turned(&mut stream, at_us, &view, Fresh::default()).await;
@@ -4239,6 +4249,9 @@ async fn light_for_nobody_count() {
                 let since = at_us - since * MIN;
                 view.world["seen"]["light"] = json!({"dark": dark, "since_us": since});
                 view.world["self"]["light"]["since_us"] = json!(since);
+                if kind.starts_with("lit again") {
+                    view.world["self"]["light"]["ask"] = json!("run-1-light-0");
+                }
                 if light.0 && unlit.is_some() {
                     view.world["seen"]["unlit"]["at_us"] = json!(since);
                 }

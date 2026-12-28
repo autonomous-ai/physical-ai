@@ -67,8 +67,14 @@ pub(crate) fn of(view: &View, sound_us: Option<u64>, now_us: u64) -> Option<(Lig
             ),
             None => "How dark it is there with your light off you haven't seen yet.".to_owned(),
         };
-        let lit = light.since_us.map_or(String::new(), |at_us| {
-            format!(" Your light has been on for {}.", since(at_us))
+        // Told only how long it burns, it put out again what it had lit a minute before for a sound, 4 of 8 times (Qwen, 28 Dec).
+        let again = light.ask.as_ref().is_some_and(|ask| ask.ends_with(ASK));
+        let lit = light.since_us.map_or(String::new(), |at_us| match again {
+            true => format!(
+                " You had let your light go out, and lit it again {} ago for somebody who may be coming in.",
+                since(at_us)
+            ),
+            false => format!(" Your light has been on for {}.", since(at_us)),
         });
         let told =
             format!("Your eyes have looked, and nobody is at your place.{gone}{lit} {without}\n");
