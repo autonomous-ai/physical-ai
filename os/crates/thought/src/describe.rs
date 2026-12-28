@@ -502,9 +502,10 @@ mod tests {
             "changed: yes\nnew: somebody at the door\nthing: No.\nwho: yes, at the door\nseen: Two.",
             "changed: yes\nnew: a cup by the keyboard\n**thing:** yes\n**who:** no\nseen: A cup.",
             "changed: yes\nnew: a cup is gone\nseen: A desk.",
+            "changed: yes\nnew: somebody left, the desk is empty\nthing: yes\nwho: yes\nseen: A desk.",
         ]);
         let mut all = Vec::new();
-        for n in 0..5 {
+        for n in 0..6 {
             let at_us = n * 60 * S;
             assert!(describer.show(&frame(at_us, n as u8), at_us, n));
             let Ended::Written { new, .. } = ended(&mut describer).await else {
@@ -528,6 +529,7 @@ mod tests {
                 (true, false, what("a cup by the keyboard")),
                 // It doesn't say, so it may be one.
                 (true, false, what("a cup is gone")),
+                (false, true, what("somebody left, the desk is empty")),
             ]
         );
     }

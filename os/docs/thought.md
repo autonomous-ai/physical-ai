@@ -751,7 +751,8 @@ the day.
 - **Of what kind it is** the model says beside it, with a yes or a no each: `thing:` whether a thing came, is gone, lies somewhere else or is
   open, lit or done now, `who:` whether somebody came into the picture or went out of it. Asked for a line of words for each kind it wrote the same
   thing into two of them, 12 of 12 (29 December). All is told as before. What is a reason to ask the
-  thinking what it wants to do (`Fresh::saw`): a thing, always; who came or went, until the room is `busy`; how somebody sits, never. In an
+  thinking what it wants to do (`Fresh::saw`): a thing, always; who came or went, until the room is `busy`, and a thing that changed with them is no reason of its own, as whoever
+  goes lays something bare; how somebody sits, never. In an
   office on 28 December 53 of 66 differences an hour were about somebody. In 18 an hour they only sat otherwise and nothing else was new, and in 31
   somebody came or went, in a busy room each time (#13080). Of somebody who comes in at the far end of a quiet room, or with their back to it,
   nothing else tells: the world's `arrived` is for who comes to the lamp, and holds in a busy room too.

@@ -2,8 +2,8 @@
 """Two pictures of one place: does the lamp's second look keep somebody who only sits another way apart from what is new there? (`describe.rs`, `describe-again.md`)
 
 In an office 53 of the 66 "different there now" an hour were about somebody, and each asked the thinking what it wants to do (28 Dec, `with-me/what_is_different.py`). So beside `new:`,
-which stays as it is and is told, the model says of what kind it is: `thing:` yes or no, `who:` yes or no. A thing is a reason to act, who came or went until the room is busy, how somebody
-sits never. Asked as the program asks it, at 0.3, both pictures 320 wide, and judged by what the program makes of the answer, not by its words.
+which stays as it is and is told, the model says of what kind it is: `thing:` yes or no, `who:` yes or no. A thing is a reason to act; who came or went is one until the room is busy, and a thing that
+changed with them is none of its own; how somebody sits never. Asked as the program asks it, at 0.3, both pictures 320 wide, and judged by what the program makes of the answer, not by its words.
 
     URL=… KEY=… python3 -B apart.py [--rounds 1] [--ways was,now]      114 calls a round. A refusal or two failures in a row end it
     python3 -B apart.py --dry [FOLDER]                                  fetches and makes the pictures, asks nobody
@@ -14,13 +14,13 @@ The pictures: two stills of a recording with a standing camera, 22 s apart, of s
 
 | case | the two pictures | right | how many |
 |---|---|---|---:|
-| moved | the first still, the second | neither a thing nor who | 9 |
-| came | the first, the second with the box | a thing | 9 |
-| gone | the second with the box, the first | a thing | 9 |
-| lit | the first with a dark screen, the second with it lit | a thing | 9 |
-| somebody came | nobody, then somebody; once a child that runs in beside somebody | who, and no thing | 6 |
-| somebody went | the same the other way round | who, and no thing | 6 |
-| same | the same picture twice | neither | 9 |
+| moved | the first still, the second | never asks | 9 |
+| came | the first, the second with the box | asks, in a busy room too | 9 |
+| gone | the second with the box, the first | asks, in a busy room too | 9 |
+| lit | the first with a dark screen, the second with it lit | asks, in a busy room too | 9 |
+| somebody came | nobody, then somebody; once a child that runs in beside somebody | asks in a quiet room, not in a busy one | 6 |
+| somebody went | the same the other way round | asks in a quiet room, not in a busy one | 6 |
+| same | the same picture twice | never asks | 9 |
 
 `was` is the question of the third build of 29 December, without the two: whatever is different asks the thinking. Right is there that it asks, and in `moved` and `same` that it doesn't.
 **Read, 02:27, the first text on nine other people:** moved 5 of 9 (`was` 1), came 9, gone 7, same 9: missed. `new:` stood first there and took in the people as well, and it left out who came in and what is lit
@@ -28,7 +28,9 @@ The pictures: two stills of a recording with a standing camera, 22 s apart, of s
 **02:45, the second text, `they` and `new` alone, on nine others:** moved 8, came 9, gone 7 (`was` 9), lit 8, somebody came and went 5 of 5, same 9: missed by `gone`, and in a full office who comes and goes had to be apart.
 **03:01, the third, a line of words for each of three kinds, on nine others:** moved 7, came 7, gone 6, lit 6, somebody came and went 0 of 12: `who` was right in all twelve, and `new` said it once more; "nobody
 came" stood in `who` as if it were somebody. So words can't be the drawers, and it is asked with a yes or a no.
-**Bars, before any run of this form,** for `now`: moved 8 · came 8 · gone 8 · lit 7 · somebody came 5, went 5 · same 9 · both yes-or-no lines are there in every answer that says something is different.
+**03:14, the yes and the no, on nine others:** came, gone and lit 27 of 27, both answers there 48 of 48; moved 7, somebody went 1 of 6: missed. In the two of `moved` people did walk off behind her and a car did come
+into view, so those pictures were badly chosen. Where the person had been taken out the smeared wall counted as a thing beside `who`. Since then `who` goes before the thing (`Fresh::saw`); the question is the same.
+**Bars, before the run,** for `now`: moved 8 · came 8 · gone 8 · lit 8 · somebody came 5, went 5 · same 9 · both answers there every time.
 *If `was` asks in few of `moved`, the pictures don't show the fault and nothing is proven.*"""
 import argparse, base64, collections, hashlib, json, os, pathlib, re, subprocess, sys, tempfile, time, urllib.error, urllib.request  # noqa: E401
 
@@ -121,9 +123,12 @@ def read(answer):
 
 
 def right(case, thing, who, way):
-    if case in ("moved", "same"):
-        return not thing and not who
-    return who and not thing if case in WHO and way != "was" else thing
+    """Whether it asks as it should, in a busy room and in a quiet one (`Fresh::saw`, and the condition in `Stream`)."""
+    busy = thing and not who
+    quiet = busy or who
+    if way == "was" and case in WHO:
+        return quiet
+    return (busy, quiet) == ((False, False) if case in ("moved", "same") else (False, True) if case in WHO else (True, True))
 
 
 def asked(prompt, older, newer):
@@ -177,7 +182,7 @@ def test():
     assert read("Let me see.\n**changed:** yes\n**new:** a child\n**thing:** No.\n**who:** yes, at the door\n**seen:** Two.") == ("a child", False, True, True)
     assert read("changed: no\nnew: a box\nthing: yes\nwho:\nseen:")[:3] == ("", False, False) and read("changed: yes\nnew: a box\nseen: x") == ("a box", True, False, False)
     assert right("moved", False, False, "now") and not right("moved", False, True, "now") and right("gone", True, False, "now") and right("somebody came", True, False, "was")
-    assert right("somebody came", False, True, "now") and not right("somebody came", True, True, "now")
+    assert not right("somebody came", True, False, "now") and right("somebody came", False, True, "now") and right("somebody came", True, True, "now") and not right("came", True, True, "now")
 
     def fake(prompt, older, newer):
         what = "a red box" if "box" in older + newer else "the screen is lit" if "lit" in newer else ""

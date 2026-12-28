@@ -1,104 +1,143 @@
 {
- "from": "Wikimedia Commons, the Wikitongues recordings, each under a free Creative Commons licence; who recorded each stands on its page there. Stills of a second, for this count alone. The first nine are in no run before; those of the earlier ones are in e7a9d692eb, c777ad651d and 5efd2f5744. The six for who comes and goes were in the third. `wall`: a plain wall behind, so the person can be taken out. `came`: in the second still somebody else has come in.",
+ "from": "Wikimedia Commons, the Wikitongues recordings, each under a free Creative Commons licence; who recorded each stands on its page there. Stills of a second, for this count alone, chosen by eye before the run: nothing but the people moves. The first nine, two of them with two people, and the three after them are in no run before; those of the earlier ones are in e7a9d692eb, c777ad651d, 5efd2f5744 and ec76244064. `wall`: a plain wall behind, so the person can be taken out. `came`: in the second still somebody else has come in.",
  "stills": [
   {
-   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/WIKITONGUES-_Aminah_Abba_speaking_Wolof.webm/960px-seek%3D{at}-WIKITONGUES-_Aminah_Abba_speaking_Wolof.webm.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/86/WIKITONGUES-_Nezahualcoyotl_speaking_Nuyoo_Mixtec.webm/960px-seek%3D{at}-WIKITONGUES-_Nezahualcoyotl_speaking_Nuyoo_Mixtec.webm.jpg",
    "at": [
     12,
     34
    ],
    "sha256": [
-    "1588ef9cdfdcc896f847c05d4b6b3cb3dd891d6fed542bb3b9dff7807cbc5034",
-    "1159d781fc017c31879cfd36f68ffb4b03bdc4f9ff2a4884e1676f9640e7e9b4"
+    "ced8015fbbf95789575a6c8970a054bb74df9b96d5f0673b6749d0c23e3bc508",
+    "481f9d5b9d30f5c9d1a207fd2b036694b1e2d553296d4a51f69b0366e64189a8"
    ]
   },
   {
-   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a3/WIKITONGUES-_Andrea_speaking_Spanish.webm/960px-seek%3D{at}-WIKITONGUES-_Andrea_speaking_Spanish.webm.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/WIKITONGUES-_Otmar_speaking_Po_Naszymu.webm/960px-seek%3D{at}-WIKITONGUES-_Otmar_speaking_Po_Naszymu.webm.jpg",
    "at": [
     12,
     34
    ],
    "sha256": [
-    "a80622e5fb879640da1b2245df82a353bc587ef0de6c94ba05c9d144b5f0c953",
-    "086ff92c7f847bb989d4a3141b1a35bf4b2d9bc0b0c36f60040eb7f59fe2f2b7"
+    "1ff19bf343814f3b364d19dedd36b5a68d73092afedf7a0b53874257dc2e3b5f",
+    "4ab5c90a1e30d8ad13c36d1478a8c30024680cd4e13a839416441648dad4f089"
    ]
   },
   {
-   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0b/WIKITONGUES-_Louren%C3%A7o_speaking_Tsonga.webm/960px-seek%3D{at}-WIKITONGUES-_Louren%C3%A7o_speaking_Tsonga.webm.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/48/WIKITONGUES-_Pamela_speaking_Herero.webm/960px-seek%3D{at}-WIKITONGUES-_Pamela_speaking_Herero.webm.jpg",
    "at": [
     12,
     34
    ],
    "sha256": [
-    "9dc443cc65199d72d961de28b1b00764b0c2837a16971e8af6948d3f84eabb71",
-    "a2cac34a3484d95b665105213f53f65dc8169819294a57b0bf94379d2cf17257"
+    "8c2fa4e378bfa8a8e98ba2d5b48ff2e9736f91836b38b4a49c47a8db8139b3fc",
+    "0788635ba91de99e29335b39f0bb7d32c69f2edf99a165cb0a9ccd3edf162c9c"
    ]
   },
   {
-   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8d/WIKITONGUES-_Mirela_speaking_Bosnian.webm/500px-seek%3D{at}-WIKITONGUES-_Mirela_speaking_Bosnian.webm.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/WIKITONGUES-_Pascual_speaking_Sakapulteko.webm/960px-seek%3D{at}-WIKITONGUES-_Pascual_speaking_Sakapulteko.webm.jpg",
    "at": [
     12,
     34
    ],
    "sha256": [
-    "16266b560f726d4a1777136b8315065bfe0095c52ac30f1d526bd17f4ac08af0",
-    "dd2d130ba22efc77418c1787b230e2ff3cb726f62c35b1f1e3cc10940ab9c9b2"
+    "a278b19ea6c701d21751082334f929ac43203b57671a50c2d4a5104507bd316a",
+    "b8882cfe954720fa89af1e134698451d73c30ac61130ac70ffd62134fd71fc67"
    ]
   },
   {
-   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/19/WIKITONGUES-_Omar_speaking_Mandinka.webm/960px-seek%3D{at}-WIKITONGUES-_Omar_speaking_Mandinka.webm.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7a/WIKITONGUES-_Priscilla_speaking_Nakanamanga.webm/960px-seek%3D{at}-WIKITONGUES-_Priscilla_speaking_Nakanamanga.webm.jpg",
    "at": [
     12,
     34
    ],
    "sha256": [
-    "cb4e6d896759ac8f3bb34d205d1d37207870e6f26f035d47724a7f4bdd931b5d",
-    "9367de45e3b19ca6151775df64d84cea262be8316f214859649469cbe6ea6f07"
+    "827d8d239a9f8c9d3e36622813fef4649e22cae41245b7907b8c1013c97c88a4",
+    "541cbf89af0158e08dd308d9bca59c5141118dc479ea7b22e9f065a3e7f3dc5f"
    ]
   },
   {
-   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/26/WIKITONGUES-_Tarkhan_speaking_Jek.webm/960px-seek%3D{at}-WIKITONGUES-_Tarkhan_speaking_Jek.webm.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a4/WIKITONGUES-_Richard_speaking_Wa%E2%81%BFdat.webm/960px-seek%3D{at}-WIKITONGUES-_Richard_speaking_Wa%E2%81%BFdat.webm.jpg",
    "at": [
     12,
     34
    ],
    "sha256": [
-    "40d97b802ee3e3d2a9dd586a97ade8d7c18df4be037757a37ac52ed9ba101b3f",
-    "561f49a64bf8e8ddc75c1da64113e385534139dd80e3a27324b6623bc81317cf"
+    "6646ec4edd7dc4c896cb4f4010c05206faf8a9ba265280093aa401d7ffd375e0",
+    "dd64a717eb5670210e7aab8dc58f55119ce25c297ac42126651fc120171cb1c8"
    ]
   },
   {
-   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cd/WIKITONGUES-_Gereon_speaking_English.webm/960px-seek%3D{at}-WIKITONGUES-_Gereon_speaking_English.webm.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/WIKITONGUES-_Theo_speaking_Gronings.webm/960px-seek%3D{at}-WIKITONGUES-_Theo_speaking_Gronings.webm.jpg",
    "at": [
     12,
     34
    ],
    "sha256": [
-    "d7a6226b6ab9e2c7458872c8f714415679535b3013a94e145f832a4231e0567c",
-    "75aa40d3fb275b076fad4e7f64f4bdc84253e0e80a5d43d2a54239881849f82d"
+    "2014fe9b6b23cb15e9932ced184d8eb1a8530914a7761e3166f43ecd01b05a66",
+    "183b5fc8ece5ee2824166ae0b1375a9172406e92258afbad78a112381bad8195"
    ]
   },
   {
-   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/77/WIKITONGUES-_Jon_speaking_Basque.webm/960px-seek%3D{at}-WIKITONGUES-_Jon_speaking_Basque.webm.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1f/WIKITONGUES-_Varney_and_Omoru_speaking_Vai.webm/960px-seek%3D{at}-WIKITONGUES-_Varney_and_Omoru_speaking_Vai.webm.jpg",
    "at": [
     12,
     34
    ],
    "sha256": [
-    "43580ee09118ce0999caf99961ced57bf6c01ee832c3920d0039d0967c81fc39",
-    "9ae51b155d74a302a7d1512cdfded5c50b2a80d104e89abc0bf877714aef6723"
+    "a4f07af7cfaf992d88d03319e8637b1615f8537a2d7e97910c3da6873574d4cf",
+    "f722ee73eb2e3ce1e0ef7bb0f9566d20b55bb8f2b7c4eb076a5debb56583aa47"
    ]
   },
   {
-   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ea/WIKITONGUES-_Junior_speaking_Lakota.webm/960px-seek%3D{at}-WIKITONGUES-_Junior_speaking_Lakota.webm.jpg",
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/WIKITONGUES-_Xwats%C3%A1_and_Basilisa_speaking_Iraqw.webm/500px-seek%3D{at}-WIKITONGUES-_Xwats%C3%A1_and_Basilisa_speaking_Iraqw.webm.jpg",
    "at": [
     12,
     34
    ],
    "sha256": [
-    "df24560d778540eda90a5111d622ff663f7f6d76182477a578d45886cd72bf0f",
-    "33b7874e32b509175c390b75566053638f9a76828530354711d1c059e1996559"
+    "ae70cf555ba2855976e14bc1de5f28de63c0a3fd2e60df18fbfccf00d19efbb5",
+    "f16e57782dc2b1d86c379a5cc5eed457f4a72e55e59597b02ce31bc84da1b330"
    ]
+  },
+  {
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b3/WIKITONGUES-_Rajen_speaking_Karbi_and_English.webm/960px-seek%3D{at}-WIKITONGUES-_Rajen_speaking_Karbi_and_English.webm.jpg",
+   "at": [
+    12,
+    34
+   ],
+   "sha256": [
+    "70b281bc253153d88ad72da484a459ab7a45bfc7990a261022e52c7efaa69a7e",
+    "e121d252ff80510c6436f974e0f26f42f5019d35b9b669e00e908870ae0f605c"
+   ],
+   "wall": true,
+   "only": "who"
+  },
+  {
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4b/WIKITONGUES-_Svend_speaking_Kreel.webm/960px-seek%3D{at}-WIKITONGUES-_Svend_speaking_Kreel.webm.jpg",
+   "at": [
+    12,
+    34
+   ],
+   "sha256": [
+    "209ba3b1e89c4583766a153110dea6e861cb41957c9f94c3b7bfa644cfe0146f",
+    "b1b03857f416a7ba3cf1f13ac52e70bd58510724fe8cd41442a6bf823e093e00"
+   ],
+   "wall": true,
+   "only": "who"
+  },
+  {
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/WIKITONGUES-_Ying_speaking_Henan_Chinese.webm/960px-seek%3D{at}-WIKITONGUES-_Ying_speaking_Henan_Chinese.webm.jpg",
+   "at": [
+    12,
+    34
+   ],
+   "sha256": [
+    "f5e0c85f9b711ca239ffc138bac79172358ed0882c3c0d6ead05dc479b2f0b2d",
+    "7becd2f8e4fd4c7e5e1e4e5a2c1c10c353a0871efd10319a8d05d28b8c6ef94c"
+   ],
+   "wall": true,
+   "only": "who"
   },
   {
    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/Dr_Luv_speaking_English_%28Wikitongues_and_AfroCrowd%29.webm/960px-seek%3D{at}-Dr_Luv_speaking_English_%28Wikitongues_and_AfroCrowd%29.webm.jpg",
@@ -114,32 +153,6 @@
    "only": "who"
   },
   {
-   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1b/Jesse_speaking_English_%28Wikitongues_and_AfroCrowd%29.webm/960px-seek%3D{at}-Jesse_speaking_English_%28Wikitongues_and_AfroCrowd%29.webm.jpg",
-   "at": [
-    12,
-    34
-   ],
-   "sha256": [
-    "513ac9e8310b75e29a4c8f40f4fb28475cf871114975cecf2e196a274f3a248e",
-    "74e36858380c26943a7f7784ab5bfcb38643b6d014886972718354d6a4b01a21"
-   ],
-   "wall": true,
-   "only": "who"
-  },
-  {
-   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/Leena_speaking_English_%28Wikitongues_and_AfroCrowd%29.webm/960px-seek%3D{at}-Leena_speaking_English_%28Wikitongues_and_AfroCrowd%29.webm.jpg",
-   "at": [
-    12,
-    34
-   ],
-   "sha256": [
-    "798fbf5d3706c1465d5cefefb1c775146882ed64cb4bbaec1912ba37d9aa4fe1",
-    "6d8a8304bb96260dee94ab85c4c5f105e563594ff997bb6a2c6c9877e965b307"
-   ],
-   "wall": true,
-   "only": "who"
-  },
-  {
    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e4/WIKITONGUES-_Muktesh_speaking_Kumaoni_and_Hindi.webm/960px-seek%3D{at}-WIKITONGUES-_Muktesh_speaking_Kumaoni_and_Hindi.webm.jpg",
    "at": [
     12,
@@ -148,19 +161,6 @@
    "sha256": [
     "027b61e96f7b81fc32b478286f3d414dede094f76d392f4db21eedd6ec3e943c",
     "b331a2fa1f504ef248a8638a4626547b303772d240b0db6fb5e22701acf250ef"
-   ],
-   "wall": true,
-   "only": "who"
-  },
-  {
-   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/WIKITONGUES-_Cristiano_speaking_Barwe_and_Portuguese.webm/960px-seek%3D{at}-WIKITONGUES-_Cristiano_speaking_Barwe_and_Portuguese.webm.jpg",
-   "at": [
-    12,
-    34
-   ],
-   "sha256": [
-    "5490dedeb8e6d7010aed9259156b9dfb67a9896cd5769fb9ca641b8efaa3585b",
-    "32b127ac818e5f8dc097f3d4cd42f82eb56a7d90be50746a3aa59fb66308bd5d"
    ],
    "wall": true,
    "only": "who"
