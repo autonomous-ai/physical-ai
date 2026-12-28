@@ -7759,7 +7759,7 @@ async fn each_moment_carries_how_long_in_words() {
 /// not with it. A face turned to it or a talk ends that time, and the next begins anew (28 Dec).
 #[tokio::test]
 async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
-    let model = Scripted::new(vec![Turn::says(&[RECORD]); 32]);
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 48]);
     let mut stream = Stream::new(model.clone(), "opening".into());
     let busy = awake();
     let alone = View {
@@ -7789,6 +7789,20 @@ async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
         moved: vec![at_us],
         ..Fresh::default()
     };
+    // Somebody is there, and no eye sees which way they are turned.
+    let dark = View {
+        world: json!({"people": [{"track": "f1", "facing": false}]}),
+        ..awake()
+    };
+    let shut = View {
+        closed: true,
+        ..awake()
+    };
+    let away = View {
+        world: json!({"people": [{"track": "f1", "facing": false, "turned": "away"}]}),
+        ..awake()
+    };
+    let unseen = "You have the time to yourself: nobody here is talking with you, and you can't see whether anybody is turned to you";
     const S: u64 = 1_000_000;
     let among = "You have the time to yourself: the people here are busy without you, none of them turned to you or talking with you";
     let with = "Somebody is turned to you or talking with you now.";
@@ -7840,6 +7854,24 @@ async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
             &busy,
             moved(120 * S),
             own(among, "30 s", "you have moved once, last 10 s ago"),
+        ),
+        (
+            132,
+            &dark,
+            Fresh::default(),
+            own(unseen, "32 s", "you have moved once, last 12 s ago"),
+        ),
+        (
+            134,
+            &shut,
+            Fresh::default(),
+            own(unseen, "34 s", "you have moved once, last 14 s ago"),
+        ),
+        (
+            136,
+            &away,
+            Fresh::default(),
+            own(among, "36 s", "you have moved once, last 16 s ago"),
         ),
         (140, &owed, Fresh::default(), None),
     ] {

@@ -192,12 +192,16 @@ struct OwnTime {
 }
 
 impl OwnTime {
-    fn told(&self, somebody_here: bool, now_us: u64) -> String {
-        let who = match somebody_here {
-            true => {
+    fn told(&self, somebody_here: bool, turn_seen: bool, now_us: u64) -> String {
+        let who = match (somebody_here, turn_seen) {
+            (true, true) => {
                 "the people here are busy without you, none of them turned to you or talking with you"
             }
-            false => "you are on your own",
+            // No direction that no eye saw (contract 0.486).
+            (true, false) => {
+                "nobody here is talking with you, and you can't see whether anybody is turned to you"
+            }
+            (false, _) => "you are on your own",
         };
         let least = if self.from_start { "at least " } else { "" };
         let long = for_how_long(now_us.saturating_sub(self.since_us));
@@ -520,6 +524,15 @@ pub struct View {
 }
 
 impl View {
+    /// Whether the eyes can tell of everybody in view which way they are turned: not with the slide shut, nor of a face in the dark.
+    fn turn_seen(&self) -> bool {
+        let people = self.world["people"].as_array().into_iter().flatten();
+        !self.closed
+            && !people
+                .clone()
+                .any(|one| one["facing"] == false && one["turned"].is_null())
+    }
+
     /// Whether anybody is with the lamp, and not only in the room: turned to it, in a talk with it (its name just said is one), waiting
     /// for what its voice owes them, with a hand on it, or in need. People who are busy with each other or with their work are here and
     /// not with it (the PM for the product owner, 28 Dec).
@@ -5431,8 +5444,9 @@ impl Stream {
         if view.faced || view.conversation_open || view.talk.is_some() {
             return "Somebody is turned to you or talking with you now.\n".to_owned();
         }
-        self.own_time
-            .map_or_else(String::new, |own| own.told(!view.nobody_here, now_us))
+        self.own_time.map_or_else(String::new, |own| {
+            own.told(!view.nobody_here, view.turn_seen(), now_us)
+        })
     }
 
     /// Whether no step begins by the clock alone: somebody sent the lamp to sleep, and nothing in the room is
