@@ -23234,6 +23234,126 @@ async fn only_an_answer_they_count_on_is_looked_back_at() {
     }
 }
 
+/// A skill had it ask, they say no, and it says "Okay." and calls nothing. The look back finds nothing to do, or isn't begun as nobody
+/// counts on it: then what they told it of the skill is asked by itself, and turns it. Said later that it may, it comes back. With nothing
+/// of a skill before, nobody is asked.
+#[tokio::test]
+async fn a_no_to_a_skill_turns_it_where_the_look_back_found_nothing() {
+    struct Nudged(Mutex<Vec<Own>>);
+    impl Senses for Nudged {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            self.0.lock().unwrap().clone()
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            acts::Listed::of(&json!({"skills": [
+                {"skill": "sip-of-water", "does": "Suggests a sip of water.", "turned": "on", "by_itself": "Suggests a sip of water."}]}))
+        }
+    }
+    let water = |of: &str| Own {
+        ago: Duration::from_secs(4),
+        theirs: false,
+        by: Sayer::default(),
+        text: "How about a sip of water?".into(),
+        cut: false,
+        as_is: false,
+        of: vec![of.to_owned()],
+        unheard: String::new(),
+    };
+    let asked = |ask: &crate::model::Asked| ask.words.contains("What do they tell it with that");
+    for (counted, word, whose, to, questions) in [
+        (
+            "yes",
+            "today",
+            "skill:sip-of-water",
+            Some("off_until_tomorrow"),
+            1,
+        ),
+        (
+            "no",
+            "Today.",
+            "skill:sip-of-water",
+            Some("off_until_tomorrow"),
+            1,
+        ),
+        ("yes", "**ever**", "skill:sip-of-water", Some("off"), 1),
+        ("yes", "nothing", "skill:sip-of-water", None, 1),
+        ("yes", "today", "l-0", None, 0),
+    ] {
+        let case = format!("{counted} {word} {whose}");
+        let turned = json!({"ok": true, "result": {"skills": {"sip-of-water": "off"}}});
+        let stage = Stage::default().answering(ACT_CALL, Ok(turned)).ending(
+            ACT_CALL,
+            Duration::from_millis(5),
+            Went::Did,
+            None,
+        );
+        let stage = Arc::new(stage);
+        let talk = Scripted::new(vec![Turn::says(&["Okay."]); 3]);
+        let senses = Arc::new(Nudged(Mutex::new(vec![water(whose)])));
+        let mind = Mind::new(
+            talk,
+            senses.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let words = [counted, word, "yes", "again", "no"].map(|word| Turn::says(&[word]).undone());
+        let thinks = Scripted::new(words.to_vec());
+        mind.thinks_first_with(thinks.clone());
+        let (_, out) = hear(&mind, line("l-1", "Not today, thanks.")).await;
+        assert_eq!(out.concat().trim(), "Okay.", "{case}");
+        let turns = || -> Vec<Value> {
+            let asks = stage.asked().into_iter();
+            asks.filter(|ask| ask.2["action"]["what"] == acts::TURN_SKILLS)
+                .map(|ask| ask.2["action"]["args"].clone())
+                .collect()
+        };
+        let first: Vec<Value> = (to.iter())
+            .map(|to| json!({"skills": ["sip-of-water"], "to": to}))
+            .collect();
+        assert_eq!(turns(), first, "{case}");
+        assert_eq!(
+            thinks.asked().iter().filter(|ask| asked(ask)).count(),
+            questions,
+            "{case}"
+        );
+        if to.is_none() {
+            continue;
+        }
+        let question = thinks
+            .asked()
+            .into_iter()
+            .find(|ask| asked(ask))
+            .unwrap()
+            .words;
+        for told in [
+            "Suggests a sip of water.",
+            "\"How about a sip of water?\"",
+            "\"Not today, thanks.\"",
+        ] {
+            assert!(question.contains(told), "{told}: {question}");
+        }
+        // They have it back, with its own words long gone by. On again there is nothing to tell it.
+        senses.0.lock().unwrap().clear();
+        hear(&mind, line("l-2", "You can do that again.")).await;
+        assert_eq!(turns().last().unwrap()["to"], "on", "{case}");
+        let last = thinks.asked().pop().unwrap().words;
+        assert!(
+            last.contains("They have told it to leave that"),
+            "{case}: {last}"
+        );
+        let before = thinks.asked().len();
+        hear(&mind, line("l-3", "Good.")).await;
+        let new = &thinks.asked()[before..];
+        assert!(!new.iter().any(asked), "{case}");
+    }
+}
+
 /// "Okay, I'll keep that", and nothing was kept, as the service that is asked whether they count on it had no answer: its
 /// silence was taken for a no (the PM's reader, 27 Dec). It says nothing of the promise, and the talk's own model is there.
 #[tokio::test]
