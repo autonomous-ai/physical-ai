@@ -86,6 +86,8 @@ pub mod quiet {
     pub const UNSAID: &str = "unsaid";
     /// Its own words waited for no answer, and people there are talking to each other ([`crate::guest`]).
     pub const OTHERS_TALK: &str = "others_are_talking";
+    /// Its own remark, and there is nobody here it is for ([`crate::is_for`]).
+    pub const NOBODY: &str = "nobody_it_is_for";
     /// The lamp had asked them something, or it is their turn, and this was about something else ([`crate::their_turn`]).
     pub const THEIR_TURN: &str = "their_turn";
     /// It was about a line that was said to the lamp, and the talk answers that.
@@ -646,6 +648,11 @@ struct Wording<'a> {
     care: bool,
 }
 
+/// Whether it is the quiet night that the lamp's owner set (`world/state`'s `quiet_hours`).
+fn quiet_night(world: Option<&Value>) -> bool {
+    world.is_some_and(|world| world["quiet_hours"] == true)
+}
+
 /// The id of the ask that says part `n` of decision `id`'s words.
 pub(crate) fn say_id(id: &str, n: u32) -> String {
     format!("{id}-s{n}")
@@ -926,6 +933,7 @@ impl Mind {
         };
         // Neither an answer nor what somebody asked to be told.
         let own_words = talk.answers.is_none() && !due;
+        let night = own_words && quiet_night(world.as_ref());
         // A sign-in's words are known only below, once its account is.
         let known = own_words && !talk.asks_sign_in();
         // Its own words are for the one it is alone with: whose each line was is told by them.
@@ -935,6 +943,10 @@ impl Mind {
         };
         let (send_draft, draft) = oneshot::channel();
         let (tell, left_open) = oneshot::channel();
+        // Whether there is anybody here for it: a remark the thinking chose, which nobody asked for. What somebody wished to be told
+        // is theirs.
+        let whom = std::sync::OnceLock::new();
+        let chosen = known && talk.asked.is_none() && talk.chosen_us.is_some();
         let own = async {
             let own = match recent {
                 Some(lines) => lines,
@@ -949,6 +961,9 @@ impl Mind {
                 &[],
                 false,
             );
+            if chosen {
+                let _ = whom.set(self.ask_is_for(&talk.what, &lately, world.as_ref()));
+            }
             // Never give the account of a sign-in to another question. What somebody asked to be told once is theirs: that
             // the lamp said it would remind them is no remark they left open.
             let before = if known && talk.asked.is_none() {
@@ -972,7 +987,7 @@ impl Mind {
             // The first of a visit, with nobody talking, may still be a warning. It waits at most WHOLE_WITHIN. Beside
             // somebody in need its words are asked about whole ([`Mind::fits_beside_somebody_in_need`]).
             let waits = before.is_some() || self.others_talked(world.as_ref());
-            if !known || !waits && self.somebody_in_need() {
+            if !known || !waits && self.somebody_in_need() || night {
                 return (own, since, lately, already, None);
             }
             // The wish and its history are already known. Start checking them beside
@@ -1026,6 +1041,18 @@ impl Mind {
             };
             return self
                 .quiet(&mut reply, kept, decide(false, Some(quiet::ALREADY_SAID)))
+                .await;
+        }
+        if let Some(asked) = whom.into_inner().flatten()
+            && !Self::is_for_somebody(asked, by.checked_sub(TO_WORD_IT).unwrap_or(by)).await
+        {
+            // Taken: the stream is told why, and isn't asked for it again.
+            let kept = Taken {
+                taken: vec![talk.id.clone()],
+                ..Taken::default()
+            };
+            return self
+                .quiet(&mut reply, kept, decide(false, Some(quiet::NOBODY)))
                 .await;
         }
         if !ahead && matches!(owed, Some(Owed::SoundOnly)) {
@@ -1147,7 +1174,7 @@ impl Mind {
                         since.as_ref(),
                         Some(&spoken),
                     );
-                    if own_words && self.somebody_in_need() {
+                    if own_words && self.somebody_in_need() || night {
                         ask.push_str(ONLY_A_WARNING);
                     }
                     ask
@@ -1334,6 +1361,7 @@ impl Mind {
         // Beside somebody in need the words still go, without a move (91cedaf41c): a mark
         // dances neither in a care turn nor then, whosever words these are (0.339).
         let in_need = to == SaidFor::Own && self.somebody_in_need();
+        let night = to == SaidFor::Own && quiet_night(world);
         // News too ([SaidFor::Due]) comes at once now beside a need ([Mind::since_need]), and could
         // carry a dance a mark would write: pai-act lets a dance through with its own phrase, not a
         // mark's (27 Dec, the lead).
@@ -1343,7 +1371,7 @@ impl Mind {
             Some(words) => written_already(words),
             None => {
                 let tools = match again {
-                    Some(_) => vec![self.search_tool(false).await],
+                    Some(_) => vec![crate::search::tool(false)],
                     None => Vec::new(),
                 };
                 directions.offered(&tools);
@@ -1527,6 +1555,10 @@ impl Mind {
             (!fits).then_some(quiet::HELD)
         } else if own_words.is_empty() {
             None
+        } else if night {
+            let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
+            danger = ended && self.may_be_a_warning(&own_words, until).await;
+            (!danger).then_some(quiet::HELD)
         } else {
             // A known warning goes out even if the question about the room
             // is still unanswered. A missing answer is never a warning.

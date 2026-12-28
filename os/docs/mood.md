@@ -38,7 +38,8 @@ head, the ring and the arm breathe as one with nothing said for each breath.
 - **One that the thinking names with no words around it** is one breath too, and 5 s at the least (`FELT_STAYS_US`), the
   time of its move. Before those 5 s neither another nor `calm` takes its place.
 - **While the head makes an act that goes there and back** (`act/now`'s `beat`), it stays to the end of that act, and its
-  light beats with it ([ring-choreography.md](ring-choreography.md)). Its own breath runs on meanwhile.
+  light beats with it ([ring-choreography.md](ring-choreography.md)). It goes as the head comes to rest, and
+  no breath follows. After an act that was over before the last word, one does.
 - **Somebody who begins to speak to the lamp ends it.** The lamp listens. Over the lamp's own words
   it does so once they are over, and they aren't while its voice stands still for that line (`voice/state`, `holds`): they keep the feeling they are said with ([0.517](contract/0.517.md)). One the world tells
   late, that was over before the feeling came, is what the lamp feels something about, and ends nothing.

@@ -2548,7 +2548,7 @@ impl ImpulseSide {
             Ok(made) => made,
             Err(why) => {
                 eprintln!("pai-skills: skill:{skill}: not run for skills/run: {why}");
-                return refuse("not_runnable");
+                return refuse(not_run(engine, skill, args["on"].as_str(), now_us));
             }
         };
         // The choice or the mind asked, not the person's voice.
@@ -2618,13 +2618,15 @@ impl ImpulseSide {
         leave_out_the_say(body, &mut calls);
         let mut note = None;
         if by_function && act == ActFor::Person {
+            let looks = calls.contains(&Call::Look);
             note = leave_out_the_note(&mut calls)
                 // One that comes with the lamp makes what was asked, and its note is only a cue
                 // for a line beside it, which the mind says itself; an installed one's is what
-                // its developer wrote to be said. One made here is untrusted words.
-                .filter(|_| {
-                    !engine.comes_with_the_lamp(skill) && !runner.made.borrow().contains(skill)
-                })
+                // its developer wrote to be said. One made here is untrusted words. The note of one
+                // that looks is what to do with the picture, whoever's it is: without it, point light
+                // never turned to a book off to the side.
+                .filter(|_| looks || !engine.comes_with_the_lamp(skill))
+                .filter(|_| !runner.made.borrow().contains(skill))
                 // What is started is always said, so a person can stop it.
                 .or_else(|| (!tasks.is_empty()).then(|| WORK_STARTED.to_owned()));
         } else if by_its_name && !tasks.is_empty() {
@@ -2642,13 +2644,18 @@ impl ImpulseSide {
                 return refuse("not_runnable");
             };
             if !by_function || act != ActFor::Person || engine.stopped(skill, now_us) {
-                return refuse("not_runnable");
+                return refuse(not_run(engine, skill, None, now_us));
             }
-            let answer = match turn_watch(tool, &args, out, runner) {
+            // The line it answers, if it was said aloud at the lamp: nobody is watched on a text's word.
+            let aloud = body["cause"]
+                .as_str()
+                .is_some_and(|line| runner.watching.borrow().watches.was_aloud(line));
+            let answer = match turn_watch(tool, &args, aloud, out, runner) {
                 Ok(answer) => answer,
+                // Why, in the skill's own words: that the camera is shut is something they can change.
                 Err(why) => {
                     eprintln!("pai-skills: {skill} not turned: {why}");
-                    return refuse("not_runnable");
+                    return json!({"accepted": false, "why": "not_runnable", "next": why});
                 }
             };
             self.running.insert(skill.to_owned(), Asked::of(body, id));
@@ -2985,9 +2992,10 @@ fn limits_off_now(engine: &Engine, now_us: u64) -> std::collections::BTreeSet<St
         .skills()
         .iter()
         .filter(|skill| skill.limits.is_some());
-    (limiting.map(|skill| &skill.name))
+    (limiting.map(|skill| skill.name.as_str()))
+        .chain([pai_skills::limits::ITS_SKILL])
         .filter(|name| engine.stopped(name, now_us))
-        .cloned()
+        .map(str::to_owned)
         .collect()
 }
 
@@ -3224,6 +3232,16 @@ fn refused_before_a_run(
         }
     }
     None
+}
+
+/// Why `skill`, or its kind `on`, isn't run: it is off, in the words `skills/turn` has for that, or it can't be. Told only that it can't be, the talk
+/// said "Hm, that didn't work" to somebody who had said "not today" themselves (2 of 21 told them so; 16 with the word, 28 Dec).
+fn not_run(engine: &Engine, skill: &str, on: Option<&str>, now_us: u64) -> &'static str {
+    match engine.turned_for(skill, on, now_us) {
+        pai_msgs::SkillTurn::On => "not_runnable",
+        pai_msgs::SkillTurn::Off => "off",
+        pai_msgs::SkillTurn::OffUntilTomorrow => "off_until_tomorrow",
+    }
 }
 
 /// The run `skills/run` makes of `skill` (contract 0.15). A person's ask through the mind
@@ -3468,6 +3486,7 @@ fn observe_one(
         let Some(said) = as_heard(&line, message) else {
             return;
         };
+        runner.watching.borrow_mut().watches.said_aloud(&line.line);
         if line.said_whole().is_some() && !first_told(&line.line) {
             return;
         }
@@ -4041,7 +4060,7 @@ fn stop_disabled_watches(engine: &Engine, out: &mut Publisher, runner: &Runner) 
 /// nothing; then turned on or off, the model told what to say, and what the
 /// watch does done.
 fn watch_call(
-    (name, args, _, reply, admission, _, _): ToolAsk,
+    (name, args, _, reply, admission, _, aloud): ToolAsk,
     out: &mut Publisher,
     runner: &Runner,
 ) {
@@ -4049,15 +4068,18 @@ fn watch_call(
         eprintln!("pai-skills: {name} with {args} not run: the caller gave up");
         return;
     }
-    let answer = turn_watch(&name, &args, out, runner).unwrap_or_else(|why| json!({"error": why}));
+    let answer =
+        turn_watch(&name, &args, aloud, out, runner).unwrap_or_else(|why| json!({"error": why}));
     let _ = reply.send(answer);
 }
 
-/// The same watch, mark, privacy and spoken request on both doors.
+/// The same watch, mark, privacy and spoken request on both doors: `aloud`, by the line that a run on
+/// `skills/run` answers, or by the voice's word on its own socket.
 /// A watch has no ordinary steps to run.
 fn turn_watch(
     name: &str,
     args: &serde_json::Value,
+    aloud: bool,
     out: &mut Publisher,
     runner: &Runner,
 ) -> Result<serde_json::Value, String> {
@@ -4074,7 +4096,7 @@ fn turn_watch(
     let marks = can_mark(runner);
     match watching
         .watches
-        .tool(name, args, clock::now_us(), asker.as_deref(), marks)
+        .tool(name, args, aloud, clock::now_us(), asker.as_deref(), marks)
     {
         Some(Ok((skill, answer, outs))) => {
             publish(
@@ -9960,10 +9982,10 @@ mod tests {
     fn the_nights_limits_are_off_with_their_skill() {
         use pai_msgs::{SkillTurn, SkillsTurnRequest};
         const NAME: &str = "bedtime-morning";
-        let shipped = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../skills");
+        let before = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
         let dir = tempfile::tempdir().unwrap();
         let mut engine = Engine::new(vec![
-            pai_skills::load(&Path::new(shipped).join(NAME)).unwrap(),
+            pai_skills::load(&Path::new(before).join(NAME)).unwrap(),
         ]);
         engine.keep_off_in(dir.path()).unwrap();
         assert!(listed(&engine)[0].turned.is_some());
@@ -10778,12 +10800,9 @@ mod tests {
         let guard = pai_skills::load(&folder).unwrap();
         let mut watches = Watches::hearing(true);
         watches.replace(std::slice::from_ref(&guard));
-        let words =
-            json!({"text": "keep an eye on things while I'm out", "finished": true}).to_string();
-        watches.observe("voice/heard", words.as_bytes(), 1_000 * S, None);
         let on = json!({"turn": "on"});
         watches
-            .tool("keep_watch", &on, 1_001 * S, None, true)
+            .tool("keep_watch", &on, true, 1_001 * S, None, true)
             .unwrap()
             .unwrap();
         watches.ring_said(GUARD, true, None, 1_001 * S);
@@ -15462,13 +15481,7 @@ mod tests {
     fn the_list_says_what_each_skill_does_by_itself() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
-        let own = [
-            "light-out",
-            "bedtime-morning",
-            "startle",
-            "smoky-air",
-            "wind-down",
-        ];
+        let own = ["light-out", "smoky-air", "wind-down"];
         let asked = ["pose", "mail", "look-for-things", "faq"];
         // One made on the lamp that its own words start, with neither a trigger nor a time (Reviewer 4's case), and the
         // same one with a moment beside them.

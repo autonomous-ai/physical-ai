@@ -274,10 +274,12 @@ async fn where_the_talks_model_gives_no_answer_the_judges_own_is_asked_in_its_wo
 
 /// Only the judge sees the ambiguous transcript. The same spelling can address
 /// someone across the table. A greeting can also start an ordinary request.
+/// Whether the word is the name is asked beside to whom it was said, and a yes to it calls nothing.
 #[tokio::test]
 async fn the_judge_tells_a_name_call_from_a_request_and_from_a_real_person() {
     let model = Scripted::new(vec![
         Turn::says(&["person"]),
+        Turn::says(&["yes"]),
         Turn::says(&["lamp"]),
         Turn::says(&["yes"]),
         Turn::says(&["lamp"]),
@@ -288,9 +290,11 @@ async fn the_judge_tells_a_name_call_from_a_request_and_from_a_real_person() {
     lamp.room();
     let other = "Hey Lynn, can you pass me that?";
     lamp.says("l-1", other);
-    assert!(!lamp.settled("l-1").await.called.open);
-    assert_eq!(model.asked().len(), 1);
+    let settled = lamp.settled("l-1").await;
+    assert!(!settled.called.open && !settled.name_confirmed);
+    assert_eq!(model.asked().len(), 2);
     assert!(model.asked()[0].words.contains(other));
+    assert!(model.asked()[1].words.ends_with("greeting: \"Lynn\""));
     assert!(talker.asked().is_empty());
     for (id, words, why, confirmed, wanted) in [
         ("l-2", "Hey Lynn", CalledWhy::ForMe, true, "Hey Lamp"),
@@ -2379,4 +2383,53 @@ async fn a_call_whose_words_are_lost_silences_nobody() {
     let (settled, heard) = listen(&mut lamp, 1_500);
     assert_eq!(settled, Some(true), "they did call");
     assert_eq!(heard, 4_800, "the alarm");
+}
+
+/// "Hey Lamp, what day is it today?" was read as "Taylor. …", its name nearly heard, and let go before the better words were there (the
+/// lamp, 28 Dec, 15:11). Where the ear says that they come, a call is one by them. A line that stays somebody else's is answered by nobody,
+/// and the ear is told that its second reading is had, or it would say it for ever.
+#[tokio::test]
+async fn a_name_nearly_heard_is_judged_once_the_better_words_are_there() {
+    for (name, better, called) in [
+        ("near-call", "Hey Lamp, what day is it today?", true),
+        ("near-other", "Taylor, what day is it today?", false),
+        ("near-same", "Taylor. What day is it today?", false),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["person"]), Turn::says(&["person"])]);
+        let talker = Scripted::new(vec![Turn::says(&["Monday."])]);
+        let mut lamp = Lamp::with_talker(name, Some(model), Some(talker.clone()));
+        let _talk = lamp.answering();
+        lamp.room();
+        let mut names = (lamp.bus)
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        let near = json!({"hearing": monotonic_us(), "score": 0.84, "ago_ms": 0});
+        names.publish_json(monotonic_us(), &near).unwrap();
+        lamp.reads("l-1", Some("Taylor. What day is it today?"), Some("coming"));
+        // The judge has long said "a person" of the first words.
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        let by = Instant::now() + Duration::from_secs(10);
+        let had = loop {
+            assert!(Instant::now() < by, "{name}: never had");
+            lamp.reads("l-1", Some(better), Some("better"));
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            let mut all = std::iter::from_fn(|| lamp.verdicts.recv(Duration::ZERO).unwrap())
+                .map(|message| message.parse::<CallVerdict>().unwrap());
+            if let Some(had) = all.find(|verdict| verdict.again.is_some()) {
+                break had;
+            }
+        };
+        assert!(had.settled && had.called.open == called, "{name}: {had:?}");
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        // As for any line, an answer is begun beside the question whose it is. For somebody else it is let go, with all that was read.
+        let mind = lamp.mind.as_ref().unwrap();
+        assert!(!mind.has_a_talk_begun("l-1"), "{name}");
+        if called {
+            assert_eq!(
+                talker.asked().last().map(|ask| ask.words.as_str()),
+                Some(better)
+            );
+        }
+        assert_eq!(mind.readings_waiting(), (0, 0), "{name}");
+    }
 }

@@ -271,7 +271,6 @@ it's already watching. I'll compare the first calls with 4/10 and 10/10.”
 | --- | ---: | ---: | ---: | ---: | --- | --- |
 | [desk-tutor-marks](desk-tutor-marks/) | 3/10 | 8/10 | 0/2 | 3/5 | [Look-up](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122695082) | — |
 | [morning-mail](morning-mail/) | 0/10 | 10/10 | 10/10 | 4/5 | [Results](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123721588) | — |
-| [startle](startle/) | 0/20 | — | 40/40 | — | [Moves](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123641780) | — |
 | [act-it-out](act-it-out/) | 1/10 | 10/10 | 10/10 | 4/5 | [Moves](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123641780) | **Free** · Moves |
 | [meal-check](meal-check/) | 1/10 | 10/10 | — | 3/10 | [Quiet](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122044716) | **Free** · Quiet |
 | [wind-down](wind-down/) | 10/10 | 10/10 | 1/10 | 3/10 | [Welcome](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123901487) | — |
@@ -291,7 +290,6 @@ it's already watching. I'll compare the first calls with 4/10 and 10/10.”
 | [stuffy-air](stuffy-air/) | 10/10 | 10/10 | 10/10 | 4/10 | [Stage](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123774530) | **Free** · Stage |
 | [dusty-air](dusty-air/) | 4/4 | 2/2 | 10/10 | 5/10 | [Stage](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123774530) | **Free** · Stage |
 | [who-was-here](who-was-here/) | 5/10 | 10/10 | 10/10 | 5/5 | [Rooms 16](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122771830) | **Free** · Rooms 16 |
-| [bedtime-morning](bedtime-morning/) | — | — | — | 8/15 | [Light](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123218148) | — |
 | [light-out](light-out/) | — | — | 10/10 | 7/12 | [Light](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123218148) | — |
 | [ask-grok](ask-grok/) | 10/10 | 9/10 | 7/10 | 3/5 | [Arena](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123024677) | — |
 | [calendar](calendar/) | 6/10 | 10/10 | 10/10 | 4/5 | [Results](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123721588) | — |

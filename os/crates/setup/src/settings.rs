@@ -6,7 +6,7 @@
 //! - answers `voice/set` (`pai_msgs::VoiceSetRequest`, contract 0.167), by
 //!   which `pai-act` has a setting changed that a person asked for:
 //!   `watching_desk`, the lamp's yes to look at the people here, and the
-//!   pace, `language` and `voice` it speaks in, by the change helper's own
+//!   pace, `language` and `voice` it speaks in, and its quiet night, by the change helper's own
 //!   steps ([`crate::change`]), said on the bus as the helper says them.
 //!
 //! An answer goes out once the setting is kept.
@@ -48,6 +48,7 @@ pub fn run(bus: &Bus, config: &Config, by_default: bool) -> io::Result<()> {
     )?;
     let keep = |name: &str, value: &str| match name {
         pai_msgs::WATCHING_DESK => watch(&config.consent, by_default, value == "on"),
+        pai_msgs::QUIET_AT_NIGHT => night(config, value),
         _ => speak(bus, config, name, value),
     };
     // `pai-health` misses it: without the yeses the lamp looks at nobody.
@@ -167,6 +168,21 @@ fn pace(language: &Path, own: Option<&str>, value: &str) -> Kept {
         was: Some(was.to_owned()),
         value: value.to_owned(),
         note: changed.then(|| "you speak at this pace from the next line on".to_owned()),
+    })
+}
+
+/// The owner's quiet hours, asked for at the lamp: kept as the app's own change is, for each part to read.
+fn night(config: &Config, value: &str) -> Kept {
+    let was = pai_local_time::quiet_setting_in(&config.quiet_hours);
+    let was = was.map(|set| set.map_or_else(|| "off".to_owned(), |window| window.setting()));
+    let (_, done) = change::answer(&json!({"quiet_hours": value}).to_string(), config, true);
+    let done = done.ok_or("not_kept")?;
+    eprintln!("pai-setup: settings: {}", done.said);
+    Ok(VoiceSetReply {
+        value: value.to_owned(),
+        changed: was.as_deref() != Some(value),
+        was,
+        note: None,
     })
 }
 

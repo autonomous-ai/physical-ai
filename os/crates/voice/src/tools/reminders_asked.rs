@@ -22,19 +22,14 @@ mod tests {
     /// read is the model's choice, from the descriptions alone: on
     /// lamp-52e6 in gate 1126 (#8181) such a line, the 2nd of a
     /// conversation, went to faq's `lamp_help` with `topic` `reminders`.
-    /// So `list_reminders` says it is for their own reminders and timers
-    /// at any point, not `lamp_help`, and faq's description says it is not
+    /// So `list_reminders` says it is for any question about their timers
+    /// and reminders, and faq's description says it is not
     /// for their own, which are `list_reminders`'. Each within its bound:
     /// a function's 1,024 bytes, and faq's whole line in `use_skill`.
     #[test]
     fn list_reminders_and_lamp_help_say_which_is_for_their_own_reminders() {
         let listing = pai_schedule::tools::LIST_DESCRIBED;
-        for words in [
-            "their own reminders or timers at any point",
-            "not lamp_help",
-        ] {
-            assert!(listing.contains(words), "{words}: {listing}");
-        }
+        assert!(listing.contains("any question about them"), "{listing}");
         assert!(listing.len() <= 1_024, "{}", listing.len());
         let faq = include_str!("../../../../../skills/faq/SKILL.md");
         let field = |key: &str| {

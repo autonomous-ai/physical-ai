@@ -317,13 +317,9 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     "act-it-out",
     "calendar",
     "mail",
-    "bedtime-morning",
     // A failed part shown as a creature a little unwell (#1681): row 8 on
     // lamp-52e6 with the lead, 20 Oct 11:35, read it as unwell, not broken.
     "not-feeling-well",
-    // The startle (#2822): Expression's glance at a sudden sound, its move
-    // read from this skill's file when Expression starts.
-    "startle",
     // Posture (#3694, #5208, #6543), with Sit back as the one of its kinds
     // that needs no picture: a core skill since its played check with a person
     // on lamp-9adf (4 Nov). It shares the wellbeing nudges' function, in no budget.
@@ -494,13 +490,9 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("calendar", "skill.toml"),
     skill_file!("mail", "SKILL.md"),
     skill_file!("mail", "skill.toml"),
-    skill_file!("bedtime-morning", "skill.toml"),
-    skill_file!("bedtime-morning", "SKILL.md"),
     skill_file!("not-feeling-well", "skill.toml"),
     skill_file!("not-feeling-well", "SKILL.md"),
     // Core skill #1674 is installed but not advertised until LAMP_UNPLUG=on (set in the product, #5747).
-    skill_file!("startle", "skill.toml"),
-    skill_file!("startle", "SKILL.md"),
     skill_file!("posture", "skill.toml"),
     skill_file!("posture", "SKILL.md"),
     skill_file!("posture", "agent.toml"),
@@ -509,6 +501,7 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("light-scenes", "SKILL.md"),
     skill_file!("point-light", "skill.toml"),
     skill_file!("point-light", "SKILL.md"),
+    skill_file!("point-light", "look.md"),
     skill_file!("faq", "skill.toml"),
     skill_file!("faq", "SKILL.md"),
     skill_file!("faq", "knowledge.md"),

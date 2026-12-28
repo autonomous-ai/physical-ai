@@ -428,6 +428,10 @@ impl Asks {
                         .filter(|(whose, _, said)| *whose == shown.source && *said == shown.light)
                         .map_or(&shown.light, |(_, asked, _)| asked);
                     self.requests.reached(&shown.source, asked);
+                    let under = self.requests.seen_under(&shown.source, asked, now_us);
+                    if let Some(under) = under.map(str::to_owned) {
+                        self.requests.reached(&under, asked);
+                    }
                 }
                 Err(_) => self.counts.unreadable += 1,
             }

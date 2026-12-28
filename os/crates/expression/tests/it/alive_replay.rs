@@ -254,6 +254,7 @@ fn an_import_takes_touch_and_reminders_and_can_be_told_the_time_of_day() {
             due_unix_ms: 0,
             late_by_ms: None,
             late: false,
+            wake: false,
         }),
     };
     let files = [

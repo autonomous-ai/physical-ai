@@ -444,7 +444,6 @@ fn every_skill_folder_says_its_kind_and_version() {
         named(SkillKind::Core),
         [
             "act-it-out",
-            "bedtime-morning",
             "calendar",
             "faq",
             "light-out",
@@ -455,8 +454,7 @@ fn every_skill_folder_says_its_kind_and_version() {
             "point-light",
             "pose",
             "posture",
-            "smoky-air",
-            "startle"
+            "smoky-air"
         ]
     );
     assert_eq!(
@@ -1064,14 +1062,20 @@ fn a_format_1_look_still_gives_the_picture_and_camera_is_its_own_grant() {
         .collect();
     skills.iter_mut().for_each(|skill| skill.enabled = true);
     let file = pai_skills::tools_file(&skills);
-    // The page is checked in a question of its own before anybody speaks; where the light points there is nothing to check.
+    // Both ask their picture before anybody speaks: whether the work is right, and where the thing is that they want light on.
     let looks = file["looks"].as_object().unwrap();
     assert_eq!(
         looks.keys().collect::<Vec<_>>(),
         ["check_my_work", "point_light"]
     );
     let first = looks["check_my_work"].as_str().unwrap();
-    assert!(first.contains("`tell`") && looks["point_light"].is_null());
+    assert!(first.contains("`tell`"));
+    let finds = looks["point_light"].as_str().unwrap();
+    assert!(
+        ["{asked}", "\"again\"", "`tell`"]
+            .iter()
+            .all(|part| finds.contains(part))
+    );
     // Such a question belongs to a skill that looks, and says something.
     let own = tempfile::tempdir().unwrap();
     let copied = |name: &str, first: &str| {
@@ -10012,8 +10016,8 @@ fn a_person_turns_any_skill_off_and_on_and_hears_how_it_stands() {
     use pai_msgs::{SkillTurn, SkillsTurnReply, SkillsTurnRequest};
     let dir = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
-    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
-    let part = load(&shipped.join("startle")).unwrap();
+    let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills/of-itself");
+    let part = load(&own).unwrap();
     let mut engine = Engine::new(vec![load(&stoppable(dir.path())).unwrap(), part]);
     engine.keep_off_in(state.path()).unwrap();
     let ask = |skills: &[&str], to: Option<SkillTurn>| SkillsTurnRequest {
@@ -10048,7 +10052,7 @@ fn a_person_turns_any_skill_off_and_on_and_hears_how_it_stands() {
 
     // One that is part of the lamp itself, or that isn't there: nothing named beside it is turned either.
     for (other, why) in [
-        ("startle", SkillsTurnReply::PART_OF_THE_ROBOT),
+        ("of-itself", SkillsTurnReply::PART_OF_THE_ROBOT),
         ("nobodys", SkillsTurnReply::NO_SKILL),
     ] {
         let both = ask(&["sip", other], Some(SkillTurn::Off));
@@ -11058,58 +11062,25 @@ fn the_program_forgets_a_snooze_at_a_restart() {
     );
 }
 
-/// Guard mode's words for the model (#2827)
-/// on, `keep_watch` is described off first, a return said in "keep an eye"
-/// words among the offs; off, its description and choice are its
-/// `SKILL.md`'s and `skill.toml`'s byte for byte. Only guard mode's tool
-/// changes, and the new words stay inside the provider's bounds.
+/// Guard mode's function is told as its own files have it, and inside the provider's bounds.
 #[test]
-fn guard_modes_new_words_come_only_with_their_switch() {
+fn guard_modes_function_is_told_as_its_files_have_it() {
     let guard = load(&skills_root().join("guard-mode")).unwrap();
-    let other = load(&skills_root().join("who-was-here")).unwrap();
-    let skills = [guard, other];
-    let find = |file: &serde_json::Value, name: &str| {
-        file["tools"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|tool| tool["name"] == name)
-            .cloned()
-            .unwrap()
-    };
-    let new = pai_skills::tools_file_with_requested_audio(&skills, false);
-    let tool = find(&new, "keep_watch");
-    assert_eq!(tool["description"], pai_skills::watch::WORDS_V2_DESCRIPTION);
+    let file = pai_skills::tools_file_with_requested_audio(std::slice::from_ref(&guard), false);
+    let tool = &file["tools"][0];
+    let turn = &tool["parameters"]["properties"]["turn"];
+    assert_eq!(tool["description"], guard.description);
+    let about = turn["description"].as_str().unwrap();
+    let own = std::fs::read_to_string(skills_root().join("guard-mode/skill.toml")).unwrap();
+    assert!(own.contains(&format!("about = \"{about}\"")), "{about}");
     assert_eq!(
-        tool["parameters"]["properties"]["turn"]["description"],
-        pai_skills::watch::WORDS_V2_TURN
+        turn["enum"],
+        serde_json::json!(["on", "off", "how_it_stands"])
     );
-    assert_eq!(
-        tool["parameters"]["properties"]["turn"]["enum"],
-        serde_json::json!(["on", "off"])
-    );
-    assert!(pai_skills::watch::WORDS_V2_DESCRIPTION.starts_with(
-        "Keeps an eye on the desk while the person is out and texts them once if someone comes to it. Call keep_watch with turn off"
-    ));
-    assert!(
-        pai_skills::watch::WORDS_V2_DESCRIPTION
-            .contains("\"I'm back, you can stop keeping an eye on things\"")
-    );
-    assert!(pai_skills::watch::WORDS_V2_TURN.starts_with("off: "));
-    // A visitor who asks is told of the person who's out (#1685's played
-    // row, 7 Nov 15:36), with the new words and the old.
-    let visitor = "Asked about it by someone else, say it's on while the person who turned it on is out, never \"while you're out\".";
-    assert!(pai_skills::watch::WORDS_V2_DESCRIPTION.ends_with(visitor));
-    assert!(
-        std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../skills/guard-mode/SKILL.md"
-        ))
-        .unwrap()
-        .contains(visitor)
-    );
-    assert!(pai_skills::watch::WORDS_V2_DESCRIPTION.len() <= 1_024);
-    assert!(pai_skills::watch::WORDS_V2_TURN.len() <= 256);
+    // What it promises it has not begun: that is what keeps a promise from standing for the call.
+    assert!(guard.description.contains("nobody is watched for"));
+    assert!(guard.description.len() <= 1_024);
+    assert!(about.len() <= 256);
 }
 
 /// Guard mode is a watch (#1685): turned on only by its tool, never by a
@@ -11122,14 +11093,24 @@ fn a_watch_is_turned_only_by_its_tool_and_holds_to_its_permissions() {
     let loaded = load(&skills_root().join("guard-mode")).unwrap();
     let watch = loaded.watch.as_ref().unwrap();
     assert_eq!(watch.every_us, 600_000_000);
-    assert_eq!(watch.asked_within_us, 30_000_000);
     assert_eq!(watch.most_us, 12 * 3_600_000_000);
-    assert!(
-        watch
-            .if_heard
-            .contains(&vec!["keep".to_owned(), "an".into(), "eye".into()])
-    );
     assert_eq!(loaded.tool.as_deref(), Some("keep_watch"));
+    // One installed before 28 Dec has the words its call was held against: it loads as ever, and is the same watch.
+    let older = repo_skill_with(
+        &dir.path().join("older"),
+        "guard-mode",
+        "every = \"10m\"",
+        "asked_within = \"30s\"\nif_heard = [\"keep an eye\"]\nevery = \"10m\"",
+    );
+    assert_eq!(load(&older).unwrap().watch, loaded.watch);
+    // So does one that can't be asked how it stands.
+    let older = repo_skill_with(
+        &dir.path().join("two"),
+        "guard-mode",
+        ", \"how_it_stands\"]",
+        "]",
+    );
+    assert_eq!(load(&older).unwrap().watch, loaded.watch);
     assert!(loaded.triggers.is_empty());
     for (from, to, why) in [
         (
@@ -11138,12 +11119,12 @@ fn a_watch_is_turned_only_by_its_tool_and_holds_to_its_permissions() {
             "never on its own",
         ),
         (
-            "one_of = [\"on\", \"off\"]",
+            "one_of = [\"on\", \"off\", \"how_it_stands\"]",
             "one_of = [\"on\", \"off\", \"later\"]",
             "exactly \"on\" and \"off\"",
         ),
         (
-            "one_of = [\"on\", \"off\"]",
+            "one_of = [\"on\", \"off\", \"how_it_stands\"]",
             "one_of = [\"on\", \"off\"]\ndefault = \"on\"",
             "with no default",
         ),
@@ -11168,11 +11149,6 @@ fn a_watch_is_turned_only_by_its_tool_and_holds_to_its_permissions() {
         ),
         ("every = \"10m\"", "every = \"10s\"", "every is 1m to 24h"),
         (
-            "asked_within = \"30s\"",
-            "asked_within = \"10m\"",
-            "asked_within is 5s to 2m",
-        ),
-        (
             "every = \"10m\"",
             "every = \"10m\"\npicture = true",
             "unknown field `picture`",
@@ -11180,16 +11156,6 @@ fn a_watch_is_turned_only_by_its_tool_and_holds_to_its_permissions() {
         ("most = \"12h\"", "most = \"30m\"", "most is 1h to 24h"),
         ("most = \"12h\"", "most = \"25h\"", "most is 1h to 24h"),
         ("most = \"12h\"", "", "missing field `most`"),
-        (
-            "if_heard = [",
-            "if_heard = [\"\", ",
-            "if_heard is 1 to 16 entries",
-        ),
-        (
-            "if_heard = [",
-            "if_heard = [] #",
-            "if_heard is 1 to 16 entries",
-        ),
         (
             "[watch]\nevery",
             "[[do]]\nlight = { colour = \"blue\" }\n\n[watch]\nevery",
@@ -11214,7 +11180,7 @@ fn a_watch_is_turned_only_by_its_tool_and_holds_to_its_permissions() {
     assert_eq!(file["tools"][0]["name"], "keep_watch");
     assert_eq!(
         file["tools"][0]["parameters"]["properties"]["turn"]["enum"],
-        serde_json::json!(["on", "off"])
+        serde_json::json!(["on", "off", "how_it_stands"])
     );
 }
 
@@ -11509,11 +11475,13 @@ fn guard_visit(through_act: bool) {
         assert!(Instant::now() < deadline, "guard mode was never loaded");
         std::thread::sleep(Duration::from_millis(50));
     }
+    let asked_aloud = std::cell::Cell::new(false);
     let call = |turn: &str| {
         let stream = UnixStream::connect(tools.join("call.sock")).unwrap();
         writeln!(
             &stream,
-            r#"{{"op":"call","name":"keep_watch","args":{{"turn":"{turn}"}}}}"#
+            r#"{{"op":"call","name":"keep_watch","args":{{"turn":"{turn}"}},"spoken_ask":{}}}"#,
+            asked_aloud.get()
         )
         .unwrap();
         let mut line = String::new();
@@ -11561,7 +11529,19 @@ fn guard_visit(through_act: bool) {
     if through_act {
         let before = run("guard-before");
         assert_eq!(before["accepted"], false, "{before}");
+        // Typed on the lamp's page, the very same words: nobody at the lamp asked for it aloud.
+        let mut typed = heard_line("Lamp, keep an eye on things while I'm out", 1);
+        typed["opened"] = "typed".into();
+        assert_eq!(heard.publish_json(1, &typed).unwrap().delivered, 1);
+        clock.skip(Duration::ZERO);
+        let by_text = run("guard-typed");
+        assert_eq!(by_text["accepted"], false, "{by_text}");
+        let told = by_text["next"].as_str().unwrap();
+        assert!(told.contains("out loud, at the lamp"), "{by_text}");
     }
+    // Asked whether it is watching: anybody may, and it turns nothing on.
+    let told = call("how_it_stands");
+    assert!(told.to_string().contains("not keeping watch"), "{told}");
     // Asked by a text: nothing heard at the lamp, refused, no mark.
     let refused = call("on");
     assert_eq!(refused["ok"], false, "{refused}");
@@ -11575,10 +11555,12 @@ fn guard_visit(through_act: bool) {
     let asked = heard
         .publish_json(
             1,
-            &heard_line("Lamp, keep an eye on things while I'm out", 1),
+            // In any language: no list of words is behind it.
+            &heard_line("Đèn ơi, trông bàn giúp mình nhé, mình ra ngoài", 1),
         )
         .unwrap();
     assert_eq!(asked.delivered, 1, "the words reached pai-skills");
+    asked_aloud.set(true);
     let on = if through_act {
         let answer = run("guard-after");
         assert_eq!(answer["accepted"], true, "{answer}");
@@ -11906,7 +11888,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
     let stream = UnixStream::connect(tools.join("call.sock")).unwrap();
     writeln!(
         &stream,
-        r#"{{"op":"call","name":"keep_watch","args":{{"turn":"on"}}}}"#
+        r#"{{"op":"call","name":"keep_watch","args":{{"turn":"on"}},"spoken_ask":true}}"#
     )
     .unwrap();
     let mut line = String::new();
@@ -12112,7 +12094,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
         let stream = UnixStream::connect(tools.join("call.sock")).unwrap();
         writeln!(
             &stream,
-            r#"{{"op":"call","name":"keep_watch","args":{{"turn":"on"}}}}"#
+            r#"{{"op":"call","name":"keep_watch","args":{{"turn":"on"}},"spoken_ask":true}}"#
         )
         .unwrap();
         let mut line = String::new();
@@ -12326,7 +12308,7 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
     let stream = UnixStream::connect(tools.join("call.sock")).unwrap();
     writeln!(
         &stream,
-        r#"{{"op":"call","name":"keep_watch","args":{{"turn":"on"}}}}"#
+        r#"{{"op":"call","name":"keep_watch","args":{{"turn":"on"}},"spoken_ask":true}}"#
     )
     .unwrap();
     let mut line = String::new();
@@ -12611,7 +12593,6 @@ fn a_skill_only_a_persons_word_starts_is_never_picked() {
         unpicked,
         [
             "ask-grok",
-            "bedtime-morning",
             "desk-tutor",
             "faq",
             "guard-mode",
@@ -12620,7 +12601,6 @@ fn a_skill_only_a_persons_word_starts_is_never_picked() {
             "point-light",
             "pose",
             "smoky-air",
-            "startle",
             "who-was-here"
         ]
     );
@@ -13506,8 +13486,9 @@ fn a_history_is_told_to_the_call_from_room_presence_and_held_to_its_rules() {
     };
     assert_eq!(
         note(&mut engine),
-        "Say who was here.\n\nThe lamp's record of the room over the last 1 h, times only, from \
+        "Say who was here.\n\nThe lamp's record of the room over the last 10 min, times only, from \
          its eyes and ears: it never knows who anyone was, and keeps no picture.\
+         \n- before 10 min ago it knows nothing, as its record begins there: asked about an earlier time, say you can't tell\
          \n- someone was at the lamp for 1 min, 9 min ago\
          \n- someone has been at the lamp for under a minute, since under a minute ago, and still is"
     );
@@ -13963,52 +13944,6 @@ fn unplug_operation_is_the_core_grant_not_the_skill_name() {
     }
 }
 
-/// The startle (#2822): its move is its own `[startle]`, only with the
-/// `startle` grant, held to Expression's check, and it is Expression's
-/// reflex, so the skill has no trigger, tool or steps of its own.
-#[test]
-fn the_startle_is_its_granted_skills_move_and_nothing_else() {
-    let dir = tempfile::tempdir().unwrap();
-    let skill = load(&repo_skill_with(
-        dir.path(),
-        "startle",
-        "version",
-        "version",
-    ))
-    .unwrap();
-    assert!(skill.tool.is_none());
-    for (case, from, to, why) in [
-        (
-            "no-grant",
-            "core = [\"startle\"]",
-            "",
-            "[startle] belongs only",
-        ),
-        ("no-move", "\n[startle]\n", "\n[unknown]\n", "skill.toml"),
-        (
-            "moves-the-body",
-            "shoulder = 0.0",
-            "shoulder = 0.1",
-            "head clip",
-        ),
-        (
-            "an-ask",
-            "\n[startle]\n",
-            "\n[ask]\npolicy = \"nudge\"\n\n[startle]\n",
-            "Expression's reflex",
-        ),
-    ] {
-        let error = load(&repo_skill_with(
-            &dir.path().join(case),
-            "startle",
-            from,
-            to,
-        ))
-        .unwrap_err();
-        assert!(error.contains(why), "{case}: {error}");
-    }
-}
-
 /// #940's first move: prepare-unplug's words are its own `[unplug]`, only
 /// with the `prepare_unplug` grant, and each line words as a say's are. A
 /// file from before `[unplug]` says the built-in words, for one release,
@@ -14122,7 +14057,6 @@ fn a_history_from_before_its_words_says_the_built_in_ones_for_one_release() {
 fn an_installable_or_addon_declaring_a_core_grant_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     for (kind, grant) in [
-        ("installable", "startle"),
         ("addon", "prepare_unplug"),
         ("installable", "prepare_unplug"),
         ("installable", "own_move"),
@@ -15035,6 +14969,7 @@ say = "Something is waiting."
                 due_unix_ms: 1_792_130_400_000,
                 late_by_ms: None,
                 late: false,
+                wake: false,
             }),
         }
     }

@@ -116,16 +116,35 @@ class Bench(unittest.TestCase):
 
 class Table(unittest.TestCase):
     def test_a_scene_that_no_run_plays_says_why(self):
-        # 27 lay there, on 28 Dec, and five of them had been red for days with nobody to see it.
-        why = {"thought-step": "played as the programs are built", "come-back": "more than an hour long",
-               "sleep-": "they want `thought/state`, and since the thinking alone puts it to rest no program says that",
-               "split-": "they want `voice/stt` and who heard a line, and no program says either",
-               "made-": "drawn by a number: plays.json and the workflow name which"}
+        # 27 lay there, on 28 Dec, and five of them had been red for days with nobody to see it. Each is named whole: a new one of the
+        # same family has to be played, or named here too.
+        why = {
+            "played as the programs are built": ("thought-step",),
+            "more than an hour long": ("come-back",),
+            "they want `thought/state`, and since the thinking alone puts it to rest no program says that":
+                ("sleep-afternoon", "sleep-night", "sleep-wakes"),
+            "they want `voice/stt` and who heard a line, and no program says either":
+                ("split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
+                 "split-conversation"),
+            "drawn by a number, for a count of many plays: each was played once on 28 Dec":
+                ("made-timers", "made-stories", "made-arrivals", "made-returns", "made-timers-steps", "made-reminders", "made-mutes",
+                 "made-asleep", "made-timers-whole", "made-timers-restarted", "made-forgets", "made-forgets-more",
+                 "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-settings", "made-settings-more", "made-wishes",
+                 "made-new-lamp", "made-world-gap", "made-one-gone", "made-room", "made-room-night", "made-airs", "made-skill-lines",
+                 "made-touches", "made-slide", "made-company", "made-stops", "made-beside", "made-promises"),
+            "the update waits for the product owner's word": ("made-updates",),
+        }
         with open(against.WORKFLOW) as text:
             played = {scene.split()[0] for scene in against.asked_for(text.read())}
-        left = [scene for scene in runner.SCENES if scene not in played and not scene.startswith(tuple(why))]
-        self.assertEqual(left, [])
-        self.assertEqual([name for name in why if not any(scene.startswith(name) for scene in runner.SCENES if scene not in played)], [])
+        self.assertEqual(sorted(scene for scene in runner.SCENES if scene not in played), sorted(name for names in why.values() for name in names))
+
+    def test_every_check_has_its_scene(self):
+        # `scene_skill_point_light` stood in the checker, on 28 Dec, and no scene of that name could be played.
+        checks = {name.removeprefix("scene_").replace("_", "-") for name in vars(checker) if name.startswith("scene_")}
+        self.assertGreater(len(checks), 100)
+        waiting = {*checker.WAITING, "sleep-quiet"}  # The last one is part of another's.
+        no_scenes = {"at", "end"}
+        self.assertEqual(sorted((checks | set(checker.SCENES)) - set(runner.SCENES) - waiting - no_scenes), [])
 
     def test_no_scene_turns_a_part_red_by_itself(self):
         # Whether a change broke it is the last job's to say, beside the branch's own run.

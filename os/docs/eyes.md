@@ -3247,6 +3247,13 @@ agent at its work that asks to `see` or `look` (contract 0.204), and `pai-mind`,
   `{width, height, at_us, at_unix_ms}`, the picture
   attached as a sealed memory file (`docs/bus.md`, "Attachments"). A frame
   older than 2 s, or none (the camera shut), is refused `no picture`.
+- **The thinking's larger picture is made when it is sent** (contract [0.535](contract/0.535.md)). `"of_us": N` asks for the
+  frame of the picture it was given last, by that picture's `at_us`. The eyes keep that one frame as the camera made it
+  (`Shelf::keep`), in memory only, and let it go when it was used, at the next picture, when the camera shuts or its
+  permission changes hands, when the yes to being looked at is taken back, and after `camera_glimpse::KEPT` = 3 s, as the
+  thinking shows no older picture. Nobody else has a frame kept or may ask so. While one is kept, the serving thread looks at the
+  permission and the yes four times a second (`ConsentFollow::WAIT`), asked or not. A frame that is gone while the camera is
+  fine is refused `not that frame any more`, and nothing else goes with it.
 - **Both sizes are one frame** (`larger: {width, height, from}`): the larger JPEG begins at byte `from` of the one
   attachment. So its time, its place and its `changed_pct` are true of both.
 - **`pose` says how the lamp stood** as the frame was taken, each of the five joints in radians (`head_settle::Pose`), so

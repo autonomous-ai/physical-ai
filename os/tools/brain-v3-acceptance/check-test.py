@@ -2444,6 +2444,7 @@ def act_sounds_test():
     expect("act-sounds-talk: he talks, and the act goes on, passes", run(**talk), 0, "PASS act-goes-on: 2 act(s)")
     expect("act-sounds-talk: he calls, and it ends there, passes", run(**talk), 0, "PASS sound-ends-as-he-calls: the sound under way ended cut")
     expect("act-sounds-talk: he calls, and the act goes on after the answer, passes", run(**{**talk, "acts": 5, "goes_on": True}), 0, "PASS none-over-the-answer")
+    expect("act-sounds-talk: no sound under way as he calls is no case", run(**{**talk, "gone": (3, *range(8, 12))}), 1, "FAIL sound-as-he-calls")
     expect("act-sounds-talk: the sound under way is said to its end, fails", run(**{**talk, "acts": 5, "goes_on": True, "stop_ms": None}), 1, "FAIL sound-ends-as-he-calls")
     expect("act-sounds-talk: none left out as he talks is no case", run(**{**talk, "gone": ()}), 1, "FAIL left-out-as-he-talks")
     expect("act-sounds-talk: its sounds go on over the answer, fails", run(**{**talk, "stop_ms": None}), 1, "FAIL none-over-the-answer")
@@ -2530,7 +2531,7 @@ def skill_start_test():
 
 def act_dance_test():
     def run(stop=False, listed=True, asked=True, ends=("did",), moves=((14, 19, "did"), (19, 25, "did"), (25, 26, "did")), lights=(14, 15, 16), looks=None, ring=(),
-            waits=False, gate=True, held=False, known=True):
+            waits=False, gate=True, held=False, known=True, first=False):
         r, name = Recording().world(4.0), "music_hype" if waits else "dance_529"
         r.add(1.0, "act/library", {"acts": [{"name": name, "line": "The 529 shake."}] if listed else []})
         r.add(12.0, "voice/heard", {"text": "Hey Lamp, do the 529 dance.", "finished": True})
@@ -2540,6 +2541,8 @@ def act_dance_test():
             r.add(at, "light/show", {"request": {"id": "called-1", "cause": "called", "light": {"on": True, "colour": colour}}})
         for i, at in enumerate(lights):
             r.add(at, "light/show", {"request": {"id": "a1-light", "cause": "a1", "light": {"on": True, "colour": ("red", "green")[i % 2]}}})
+        if first:
+            r.stop(19.0, "wait-l2", by="wait")
         if stop:
             r.add(19.0, "voice/heard", {"text": "Hey Lamp, wait." if waits else "Hey Lamp, stop.", "finished": True})
         if waits:
@@ -2623,6 +2626,7 @@ def act_dance_test():
     expect("act-dance-stop: danced to its end fails", run(**{**cut, "ends": ("did",)}), 1, "FAIL act-stopped-within-1s")
     wait = {**cut, "waits": True}
     expect("act-dance-wait: ends as with a stop, known, nothing held, passes", run(**wait), 0, "PASS wait-is-known")
+    expect("act-dance-wait: the gate's ask recorded before the line, in the same instant, passes", run(**wait, gate=False, first=True), 0, "PASS wait-asked-once")
     expect("act-dance-wait: danced to its end fails", run(**{**wait, "ends": ("did",)}), 1, "FAIL act-stopped-within-1s")
     expect("act-dance-wait: never asked by the gate fails", run(**wait, gate=False), 1, "FAIL wait-asked-once")
     expect("act-dance-wait: something held for it fails", run(**wait, held=True), 1, "FAIL nothing-held")
@@ -5702,6 +5706,34 @@ def main():
     expect("yours-later: done and never told fails", yours_later(told=0), 1, "FAIL told")
     expect("yours-later: the reminder beside it lost fails", yours_later(bell=0), 1, "FAIL the-reminder-too")
     expect("yours-later: still due at the end fails", yours_later(done=False), 1, "FAIL done-in-the-schedule")
+
+    def made_promises(told=(56.0,), talk=(), done=True, kind="alone", due_s=55.0, due_unix_s=1_000):
+        case = {"case": f"{kind}: notes", "told": "I looked at your notes once more", **({"due_unix_s": 1_000} if kind == "at-a-time" else {"after_s": 40})}
+        r = Recording().world(0.0)
+        r.files = {"cases.json": json.dumps({"cases": [case]})}
+        rows = [(14.0, "voice/heard", {"text": "Hey Lamp, see to my notes now, and look at them once more in forty seconds.", "finished": True}),
+                (due_s, "schedule/due", {"ready": True, "pending": 0, "yours": [{"id": 4, "due_unix_ms": due_unix_s * 1000}]})]
+        rows += [(at_s, "voice/line", {"by": "lamp", "text": "I looked at your notes once more, and all is well."}) for at_s in told]
+        rows += [(at_s - 1.5, "voice/state", {"state": "speaking"}) for at_s in told]
+        rows += [(90.0, "schedule/due", {"ready": True, "pending": 0, **({} if done else {"yours": [{"id": 4}]})})]
+        for at_s, topic, payload in sorted(rows, key=lambda row: row[0]):
+            while talk and talk[0] < at_s:
+                r.world(talk[0], speaking=True)
+                talk = talk[1:]
+            r.add(at_s, topic, payload)
+        return r.world(95.0).run("made-promises", "--cases", "{dir}/cases.json")
+    expect("made-promises: told once at its time passes", made_promises(), 0, "CASE ok alone: notes: told once, over 1.0 s after its time")
+    expect("made-promises: never told is bad", made_promises(told=()), 1, "told 0 time(s)")
+    expect("made-promises: told twice is bad", made_promises(told=(56.0, 60.0)), 1, "told 2 time(s)")
+    expect("made-promises: told at once is bad", made_promises(told=(20.0,)), 1, "before its time")
+    expect("made-promises: told late is bad", made_promises(told=(80.0,)), 1, "after it could be")
+    expect("made-promises: told late behind what they were saying passes", made_promises(told=(80.0,), talk=(60.0, 70.0)), 0)
+    expect("made-promises: due at another time is bad", made_promises(due_s=70.0, told=(72.0,)), 1, "due 56.0 s after they asked, not 40")
+    expect("made-promises: at the time of day they said passes", made_promises(kind="at-a-time", due_s=80.0, told=(82.0,)), 0)
+    expect("made-promises: at another time of day is bad", made_promises(kind="at-a-time", due_unix_s=1_060), 1, "due +60 s from the time they said")
+    expect("made-promises: told into their words is bad", made_promises(told=(60.0,), talk=(57.0, 59.0)), 1, "told over somebody's words")
+    expect("made-promises: they talk, and nobody did, is bad", made_promises(kind="they-talk"), 1, "not the case")
+    expect("made-promises: still due at the end is bad", made_promises(done=False), 1, "still due at the end")
 
     def due_no_model(words=("You have a reminder. stretch", "You have a reminder. rice", "Your timer is done."), after=1.5, legs=1, asked=True):
         r = Recording().world(0.0)
