@@ -96,6 +96,12 @@ pub trait Memory {
         Ok(Vec::new())
     }
 
+    /// Every kept line of what people asked of the lamp ([`crate::Person::rules`]) with `mark` in it, whoever asked it,
+    /// by its number: all of them, as something goes by the mark and not by how much is told of a list.
+    fn asked_with(&mut self, _mark: &str) -> io::Result<Vec<(u64, String)>> {
+        Ok(Vec::new())
+    }
+
     /// The oldest exchange that the last [`Self::answer`] removed, by its number in `said_after`; none where it removed
     /// none, or the store doesn't tell.
     fn forgot_from(&mut self) -> Option<u64> {
@@ -137,6 +143,10 @@ impl Memory for crate::days::Days {
 
     fn heard_people(&mut self) -> io::Result<Vec<String>> {
         crate::days::Days::heard_people(self).map_err(io::Error::other)
+    }
+
+    fn asked_with(&mut self, mark: &str) -> io::Result<Vec<(u64, String)>> {
+        crate::days::Days::asked_with(self, mark).map_err(io::Error::other)
     }
 
     fn forgot_from(&mut self) -> Option<u64> {

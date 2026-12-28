@@ -16,7 +16,7 @@ use std::{
 };
 
 /// Why an ask ended whose part went without a word of it.
-pub const NOT_KNOWN: &str = "not_known";
+pub const NOT_KNOWN: &str = RobotOutcome::NOT_KNOWN;
 
 /// The list a part keeps of the asks it has.
 #[derive(Clone)]

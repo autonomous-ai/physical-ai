@@ -2391,7 +2391,7 @@ fn a_row_handed_over_is_kept_until_a_forget() {
         fs::read_dir(&kept_in)
             .unwrap()
             .flat_map(|file| {
-                let text = fs::read_to_string(file.unwrap().path()).unwrap_or_default();
+                let text = crate::day_record::unpacked(&file.unwrap().path());
                 text.lines()
                     .filter_map(|line| serde_json::from_str(line).ok())
                     .collect::<Vec<Value>>()
