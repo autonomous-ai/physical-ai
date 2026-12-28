@@ -196,7 +196,7 @@ by a model, with the words as backup, and `pai-call` decides.
   **Where the words name neither** ("So." for a "Stop!" over a light show, the test lamp, 26 Dec),
   they are something else, or they are written wrong. Neither the sound nor the words can tell: the
   name said by itself scores as high as a stop does. So the model that is asked whom the line was said
-  to is told what the sound was like, and may answer `stop` or `wait` too. Beside it, by itself, it is asked whether that was the lamp's own voice: then it was none
+  to is told what the sound was like, and may answer `stop` or `wait` too, or `own` for the lamp's own voice
   ([mind.md](mind.md#was-it-said-to-me)). The hold goes on until it has answered. With no answer it is a stop: a pause is only ever a "wait" that somebody said. Of a line that
   didn't sound like a stop, `stop` is no answer.
   "Hey Lamp" itself sets the stop model off (4 of
@@ -233,8 +233,7 @@ by a model, with the words as backup, and `pai-call` decides.
   or a "go on" was for with the lamp quiet, the model says, as of any line.
 
 **The lamp's own voice** can set the model off when a story has "stop" or
-"wait" in it, or a word like them. `pai-stop` can't always tell that apart. Here the model is asked, with what the lamp was saying in
-that very sound, whether those are its own words come back; a yes ends nothing.
+"wait" in it. Nothing here tells that apart: it is for `pai-stop` to measure.
 
 ## How fast
 

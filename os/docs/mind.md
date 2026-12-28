@@ -677,11 +677,11 @@ lamp's name (`name/heard`, under 0.9), it is told how near, and that a name at t
 When the stop model heard a stop in the line (`stop/heard`) and its words name none, it is told that the
 sound was much like "stop" or "wait", that the lamp went still for it, and that the words may be written
 wrong. Then it may answer `stop` or `wait` too, and `pai-mind` says that verdict. It is told what those two mean: a stop
-or a hold is all they want, and a line that wants more ("Wait, what did she say?") is `lamp`. Whether the words were
-the lamp's own voice, back by its microphone, is asked by itself of all that is heard over its voice, beside the first question (`own_words.md`): what it was saying, whether that sentence is a
-question, also when the rest of it wasn't said yet, and what the microphone heard. Only a line taken for the lamp's, a stop or
-a "wait" waits for that answer, and a yes makes it `own`. As one more answer to the first question, sentences of the lamp's own ended
-its talk three times in one evening (the test lamp, 28 Dec). When the ears find a noise likelier than speech
+or a hold is all they want, and a line that wants more ("Wait, what did she say?") is `lamp`. While the lamp was speaking it
+may also answer `own`: the words were the lamp's own voice, back by its microphone. Of every other line heard over its voice
+that is asked by itself, beside the first question (`own_words.md`): what it was saying, whether that sentence is a
+question, also when the rest of it wasn't said yet, and what the microphone heard. Only a line taken for the lamp's waits
+for that answer, and a yes makes it `own`. When the ears find a noise likelier than speech
 (`person_sure`, [contract 0.306](contract/0.306.md)), the judge hears how likely a noise was and may answer `nobody`.
 The question about noise came from the lamp hearing its own motors as words (core-loop-m2, 26 Dec). When the ears
 favour speech, give both the same chance or have no result, the ordinary question stands. A late result only
