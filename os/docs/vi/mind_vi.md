@@ -256,8 +256,7 @@ khoảnh khắc: khoảnh khắc mới hơn, hoặc câu của người, dừng 
 lần gọi viết lời, mô hình có thể viết tên một động tác hay một ánh sáng trong ngoặc vuông ngay trước cụm
 từ đi cùng nó: `[nod] Yeah, I saw that.` (Không dùng ngoặc nhọn: mô hình viết lần gọi hàm của chính nó trong đó.) Nó được cho các động tác có tên (`BodyMoveRequest::NAMED`) và
 bốn ánh sáng (`warm`, `dim`, `lift`, `settle`). `marks.rs` lấy từng dấu ra khi chữ đang chảy về, nên lời
-được nói, được giữ và được hiện không bao giờ có dấu nào; tên lạ thì bị bỏ. Tên của một hàm, hay của một
-kỹ năng do `start_skill` bắt đầu, là lần gọi chỉ được viết ra: mô hình được báo là chưa có gì bắt đầu, và có thể gọi nó. Cũng tên đó đưa cho `act` thì bị từ chối kèm lời cho biết nó là gì (`next`). Lời chỉ dẫn viết như
+được nói, được giữ và được hiện không bao giờ có dấu nào; tên lạ thì bị bỏ. Lời chỉ dẫn viết như
 trong kịch bản (`*tilts head*`, `[light warms]`, `<leans in>`) và suy nghĩ trong `<think>` cũng bị bỏ, nhận ra bằng cách
 viết, không bao giờ bằng từ ngữ; chữ trong dấu sao ở giữa câu, và tên tác phẩm,
 thì chỉ mất dấu sao (`I *love* that`). Mỗi dấu thành một

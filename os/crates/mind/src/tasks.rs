@@ -536,8 +536,7 @@ pub(crate) const CAMERA_WAITS: &str = "it can't start yet: it looks with your ca
      that for this skill. They can in your app, under Skills.";
 
 /// What is told besides of a move that `pai-act` doesn't know, when its name is a function's or a skill's in `tools`:
-/// `act("act-it-out")` was called 4 times in 220 requests, and "unknown_act" said nothing of how it starts (our Qwen,
-/// 27 Dec).
+/// after `act("act-it-out")` and a bare "unknown_act" it started 1 time of 15, told this 15 of 15 (our Qwen, 28 Dec).
 pub(crate) fn is_no_move(name: &str, tools: &[Value]) -> Option<String> {
     let same = |known: &str| known.replace('_', "-") == name.trim().replace('_', "-");
     tools.iter().find_map(|tool| {
