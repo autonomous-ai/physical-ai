@@ -1,0 +1,65 @@
+## five
+60 answers aloud; 16 beside another open line, 5 of them held over a second
+held ones, freed by: - 3, not for it 1, others 1
+lines: 35
+for it: 1
+for it, and seemed so in time: 0
+not for it: 34
+never judged: 0
+held, by a line not for it: 10
+held, by a line not for it that nobody was asked about: 0
+held, by a line not for it that had seemed for it: 1
+held, by a line not for it, both with a number: 2
+held, by a line not for it, with another number than the asker: 1
+held, by a line not for it that was told as another voice's: 0
+  14:51:06  waited 0.5 s, freed by -   b83b1-line-283
+      b83b1-line-284: begun +1.5 s before it was ready, open 2.2 s more, 6 pauses, for others: never, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+  14:51:34  waited 2.3 s HELD, freed by not for it   b83b1-line-292
+      b83b1-line-293: begun -0.1 s before it was ready, open 2.0 s more, 9 pauses, for others: never, another's voice: never (its number at the end: not known), seemed for it: yes, was for it: False
+  15:12:20  waited 0.8 s, freed by -   13acf8-line-42
+      113acf8-line-2: begun +234.5 s before it was ready, open 0.8 s more, 5 pauses, for others: 1.5 s after it began, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+      13acf8-line-44: begun +0.8 s before it was ready, open 1.3 s more, 8 pauses, for others: never, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+  15:13:39  waited 0.9 s, freed by -   13acf8-line-55
+      113acf8-line-2: begun +313.7 s before it was ready, open 0.9 s more, 5 pauses, for others: 1.5 s after it began, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+      13acf8-line-57: begun +0.9 s before it was ready, open 0.9 s more, 6 pauses, for others: never, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+  15:13:51  waited 3.3 s HELD, freed by -   13acf8-line-58
+      113acf8-line-2: begun +322.4 s before it was ready, open 3.3 s more, 5 pauses, for others: 1.5 s after it began, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+      13acf8-line-59: begun -0.3 s before it was ready, open 4.2 s more, 11 pauses, for others: never, another's voice: never (its number at the end: not known), seemed for it: no, was for it: True
+  15:13:56  waited 1.2 s HELD, freed by -   13acf8-line-59
+      113acf8-line-2: begun +331.2 s before it was ready, open 1.2 s more, 5 pauses, for others: 1.5 s after it began, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+      13acf8-line-61: begun -0.0 s before it was ready, open 3.1 s more, 5 pauses, for others: never, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+  15:31:35  waited 0.3 s, freed by -   3acf8-line-237
+      113acf8-line-2: begun +1386.8 s before it was ready, open 0.3 s more, 5 pauses, for others: 1.5 s after it began, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+  15:41:56  waited 0.5 s, freed by -   3acf8-line-319
+      113acf8-line-2: begun +2008.8 s before it was ready, open 0.5 s more, 5 pauses, for others: 1.5 s after it began, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+      3acf8-line-252: begun +507.4 s before it was ready, open 0.5 s more, 1 pauses, for others: never, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+      3acf8-line-321: begun +0.6 s before it was ready, open 1.3 s more, 4 pauses, for others: never, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+  15:59:17  waited 0.6 s, freed by -   3acf8-line-503
+      113acf8-line-2: begun +3049.1 s before it was ready, open 0.6 s more, 5 pauses, for others: 1.5 s after it began, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+      3acf8-line-252: begun +1547.7 s before it was ready, open 0.6 s more, 1 pauses, for others: never, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+  16:00:25  waited 0.4 s, freed by -   3acf8-line-508
+      113acf8-line-2: begun +3118.2 s before it was ready, open 0.4 s more, 5 pauses, for others: 1.5 s after it began, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+      3acf8-line-252: begun +1616.7 s before it was ready, open 0.4 s more, 1 pauses, for others: never, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+  16:06:02  waited 0.6 s, freed by not for it   3acf8-line-548
+      113acf8-line-2: begun +3453.6 s before it was ready, open 0.6 s more, 5 pauses, for others: 1.5 s after it began, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+      3acf8-line-252: begun +1952.1 s before it was ready, open 0.6 s more, 1 pauses, for others: never, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+      3acf8-line-549: begun +0.4 s before it was ready, open 0.2 s more, 5 pauses, for others: never, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+  16:09:26  waited 0.5 s, freed by not for it   3acf8-line-569
+      113acf8-line-2: begun +3657.6 s before it was ready, open 0.5 s more, 5 pauses, for others: 1.5 s after it began, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+      3acf8-line-252: begun +2156.1 s before it was ready, open 0.5 s more, 1 pauses, for others: never, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+      3acf8-line-570: begun +0.4 s before it was ready, open 0.2 s more, 5 pauses, for others: never, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+  16:11:34  waited 0.4 s, freed by -   3acf8-line-594
+      113acf8-line-2: begun +3785.7 s before it was ready, open 0.4 s more, 5 pauses, for others: 1.5 s after it began, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+      3acf8-line-252: begun +2284.3 s before it was ready, open 0.4 s more, 1 pauses, for others: never, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+  16:31:46  waited 7.9 s HELD, freed by -   3acf8-line-700
+      113acf8-line-2: begun +4997.7 s before it was ready, open 7.9 s more, 5 pauses, for others: 1.5 s after it began, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+      3acf8-line-252: begun +3496.3 s before it was ready, open 7.9 s more, 1 pauses, for others: never, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+      3acf8-line-702: begun -0.2 s before it was ready, open 50.1 s more, 5 pauses, for others: 46.5 s after it began, another's voice: never (its number at the end: another), seemed for it: no, was for it: False
+  16:33:29  waited 0.5 s, freed by goes_on   3acf8-line-707
+      113acf8-line-2: begun +5113.6 s before it was ready, open 0.5 s more, 5 pauses, for others: 1.5 s after it began, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+      3acf8-line-252: begun +3612.2 s before it was ready, open 0.5 s more, 1 pauses, for others: never, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+      3acf8-line-709: begun +1.9 s before it was ready, open 33.7 s more, 0 pauses, for others: never, another's voice: 0.0 s after it began (its number at the end: another), seemed for it: no, was for it: False
+  16:43:22  waited 7.9 s HELD, freed by others   3acf8-line-738
+      113acf8-line-2: begun +5694.6 s before it was ready, open 7.9 s more, 5 pauses, for others: 1.5 s after it began, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+      3acf8-line-252: begun +4193.1 s before it was ready, open 7.9 s more, 1 pauses, for others: never, another's voice: never (its number at the end: not known), seemed for it: no, was for it: False
+      3acf8-line-740: begun +0.3 s before it was ready, open 8.3 s more, 22 pauses, for others: 8.2 s after it began, another's voice: never (its number at the end: the same), seemed for it: no, was for it: False
