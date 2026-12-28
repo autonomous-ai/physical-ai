@@ -8,13 +8,15 @@
 DAY: `day.*.jsonl` of memory's record (packed or not), or a folder of them. They hold what people said: they stay where they are, and nothing of them is printed. `--until`: nothing from that moment on is read.
 
 - `today`   as it was asked
-- `since`   with the sentence `Now` has now: since when nobody was with it, and that whoever talked since talked to somebody else
+- `since`   with the sentence `Now` has now: since when it has seen or felt nobody, what it only took as said to it since then, and that the others talked to each other
 - `whom`    that sentence, and with each `talk` it says for whom it is; what is for nobody there is a note, or waits until they turn to it (the PM's ruling, 8140030839, by Builder 3's find)
 
 **Asked,** no picture goes with them, steps that wished for a `talk`, at most eight a group, the named ones first:
 - *nobody:* no face in view, nobody with it for two minutes. Four times each in every form
 - *behind it:* no face in view, but somebody was with it less than two minutes ago, as whoever cooks behind it. Twice each, `today` and `whom`
 - *in view:* a face. The same
+
+Among people at work *behind it* holds lines wrongly taken for the lamp's, and to let those talks go is right. So its bar counts only for a record in which whoever called unseen meant it, as a night of played calls.
 
 **Bars, before any call:** `today` talks to nobody in 6 of 32 or more, or this shows nothing of the fault (steps asked again without their picture often wish for nothing: 8135948366). `whom` talks to nobody in at most
 1 of 12, and *behind it* and *in view* each loses at most one talk against `today`. If `since` alone does the same, the smaller one goes in."""
@@ -33,7 +35,7 @@ TALK = "- talk: a remark or a question of your own:"
 WHOM = ('- talk: a remark or a question of your own, and for whom it is, somebody who can be meant now, seen or not: {"for": "the one behind you"}. '
         "What is for nobody who is with you now is a note, or waits until they turn to you. Of the talk itself:")
 NO_FACE = re.compile(r"^(You see no face now\.|You have seen no face since).*\n", re.M)
-OTHERS = " Those who have talked here since then talked to each other or on the phone, not to you."
+OTHERS = "People have talked here meanwhile, to each other or on the phone, not to you."
 
 
 def rows(paths):
@@ -84,12 +86,24 @@ def signs(moment):
     if not NO_FACE.search(moment):
         return None
     last = lambda name: [int(ms) for ms in re.findall(rf'"{name}":\s*(\d+)', moment)][-1:]
-    with_it = last("face_ms_ago") + last("called_ms_ago") + last("touch_ms_ago")
+    with_it = last("face_ms_ago") + last("called_ms_ago")
     spoke = last("spoke_ms_ago")
     return (min(with_it), bool(spoke) and spoke[0] < min(with_it)) if with_it else None
 
 
+def apart(moment):
+    """As `now::LastWith` has it: ms since a face or a hand, since something taken as said to it after that, and whether others have talked since (here: by the time alone, whom to isn't in the moment)."""
+    last = lambda name: [int(ms) for ms in re.findall(rf'"{name}":\s*(\d+)', moment)][-1:]
+    touch = [int(ms) for ms in re.findall(r'"touch":\s*\{[^{}]*"ms_ago":\s*(\d+)', moment)][-1:]
+    seen, said, spoke = last("face_ms_ago") + touch, last("called_ms_ago"), last("spoke_ms_ago")
+    seen = min(seen) if seen else None
+    said = said[0] if said and (seen is None or said[0] < seen) else None
+    return seen, said, bool(spoke) and (seen is None or spoke[0] < seen) and (said is None or spoke[0] < said)
+
+
 def long(ms):
+    if ms < 60_000:
+        return f"{ms // 1000} s"
     minutes = ms // 60_000
     return f"{minutes} min" if minutes < 60 else f"{minutes // 60} h" + (f" {minutes % 60} min" if minutes % 60 else "")
 
@@ -100,7 +114,10 @@ def in_form(form, messages):
         return messages
     alone = signs(messages[-1]["content"])
     if alone:
-        line = f"The last time you saw anybody, or anybody touched you or said something to you, was {long(alone[0])} ago.{OTHERS if alone[1] else ''}\n"
+        seen, said, others = apart(messages[-1]["content"])
+        told = [f"You last saw or felt anybody with you {long(seen)} ago."] if seen is not None else []
+        told += [f"What you took as said to you {long(said)} ago came from nobody you saw."] if said is not None else []
+        line = " ".join(told + [OTHERS] * others) + "\n"
         messages[-1]["content"] = NO_FACE.sub(lambda found: found[0] + line, messages[-1]["content"], count=1)
     if form == "whom":
         first = next(message for message in messages if TALK in message["content"])
@@ -132,7 +149,7 @@ def test():
     assert [wished for _, _, wished in found] == [{"talk"}, {"note"}, {"talk", "when they turn to me"}], found
     assert [signs(messages[-1]["content"]) for _, messages, _ in found] == [(812410, True), (812410, True), None]
     told = in_form("since", found[0][1])[-1]["content"]
-    assert "Someone last spoke here 9 s ago.\nThe last time you saw anybody, or anybody touched you or said something to you, was 13 min ago. Those who" in told and told.endswith("not to you.\nMore.\n"), told
+    assert "Someone last spoke here 9 s ago.\nYou last saw or felt anybody with you 39 min ago. What you took as said to you 13 min ago came from nobody you saw. People have" in told and told.endswith("not to you.\nMore.\n"), told
     assert WHOM in in_form("whom", found[2][1])[0]["content"] and TALK in found[2][1][0]["content"]
     print("ok")
 
