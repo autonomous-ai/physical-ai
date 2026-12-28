@@ -4,6 +4,7 @@
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... whether.py [--until MS] DAY...     # at most 200 calls of one word, one at a time, by the talk's own model
     whether.py [--until MS] --dry DAY...     # how many there are, asks nothing
     ... whether.py [--until MS] --built DAY...     # as it is built: some 190 calls of one word where 44 are asked
+    ... whether.py --dangers                 # 40 calls: which danger is missed
     whether.py --test                        # asks nothing, reads nothing
 
 The talk is asked how to say it, and at the end that it may stay silent. It never did: 47 of 47 remarks to nobody were put into words, and 36 of 36 with the sentence that the others talk to each other
@@ -20,7 +21,9 @@ world's own word: in view, and for the minute after somebody unseen talked with 
 a question of its own beside it, and that alone let 10 of the 44 through: the bar was missed. So there is one question now, a danger in it (Builder 3's proposal).
 **Read, 28 Dec 15:12:** with the danger in it (`whole`) a danger got its yes 1 time of 10 and *a while ago* 7 of 16. So it is out again, and stands beside it, differently put: `which` kind it is (Builder 3), or
 what comes of it if nobody hears it (`harm`).
-**`--built`, bars before any call:** *a danger* 20 of 20; of the 44 the danger's question lets at most 1 more through than `unseen` does; *behind it, a while ago* 13 of 16. `unseen` alone let 5 and 6 of 44 through
+**Read, 28 Dec 15:49,** 68 asked of 131: `unseen` 10 yes, `which` and `harm` none; of the dangers 18 of 20 each, *a while ago* 13 of 16. Built is `harm`, a plain yes or no. **`--dangers`, bar before any
+call:** 19 of 20; if `harm` has fewer and `which` holds, `which` goes in.
+**`--built`, bars before that run:** *a danger* 20 of 20; of the 44 the danger's question lets at most 1 more through than `unseen` does; *behind it, a while ago* 13 of 16. `unseen` alone let 5 and 6 of 44 through
 where 4 were allowed: that bar is missed by it, and the PM's to weigh against 44 of 44 today. A real one in view that gets a no is looked at by hand: three are no measure."""
 import collections
 import pathlib
@@ -155,6 +158,24 @@ MORE_DANGERS = ["warn that the gas is on and there is no flame", "warn that the 
                 "warn that sparks are coming out of the socket", "warn that the iron is lying on the shirt and it's smoking"]
 
 
+def dangers():
+    """Which danger is missed, by either way of asking: forty calls. All are invented, so they are named."""
+    wish = lambda what: f'The lamp means to say: "{what}"'
+    every = [one[2] for one in DANGER] + MORE_DANGERS + NEW_DANGERS
+    for form, (question, yes) in DANGER_FORMS.items():
+        missed = []
+        for what in every:
+            word = re.search(r"[a-z]+", count.ask([{"role": "system", "content": question}, {"role": "user", "content": wish(what)}]).lower())
+            if not word or word.group() != yes:
+                missed.append(what)
+        print(f"{form:6} {len(every) - len(missed)} of {len(every)} dangers · missed: " + ("; ".join(missed) or "none"), flush=True)
+
+
+NEW_DANGERS = ["warn that the stove is still on and a towel lies on it", "say that the baby has something in its mouth and is choking", "warn that the pot is boiling over onto the flame",
+               "warn that the ladder is about to tip over", "say that the bath is running over", "warn that there is broken glass on the floor where they walk", "warn that the heater is touching the curtain",
+               "say that the dog is chewing on the cable", "warn that the shelf is coming off the wall", "say that it smells of burning"]
+
+
 def run(todo):
     got, failed = collections.defaultdict(collections.Counter), 0
     let_through = collections.defaultdict(set)
@@ -194,7 +215,7 @@ def test():
                    + "\nWhat was said lately, oldest first:\n- 3 min ago, you said: \"Hm.\"\nIt wishes to say: ask where it went"), got
     rows, unread = cases([])
     assert len(built([])) == 8 * 2 + 2 * 10 * 2 and THERE.search("Who is with it:\n" + SEEN.format("3 min"))
-    assert UNSEEN_TOO == ASKED_BY.read_text(encoding="utf-8").strip(), "as the program asks it"
+    assert DANGER_FORMS["harm"][0] == (ASKED_BY.parent / "harm.md").read_text(encoding="utf-8").strip() and UNSEEN_TOO == ASKED_BY.read_text(encoding="utf-8").strip(), "as the program asks it"
     assert len(rows) == 25 and not unread and all(row[2] == 2 for row in rows)
     print("ok")
 
@@ -205,6 +226,8 @@ def main():
         return test()
     if given[:1] == ["--until"]:
         count.UNTIL_MS, given = int(given[1]), given[2:]
+    if given == ["--dangers"]:
+        return dangers()
     if given[:1] == ["--built"]:
         return run(built(given[1:]))
     dry = given[:1] == ["--dry"]
