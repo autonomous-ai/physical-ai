@@ -276,10 +276,15 @@ async fn open(service: Service) -> Option<Stream> {
 
 /// Opens what the next line that `by` hears needs, before it begins: a connection of its own, or the talk's, which stay
 /// there.
-async fn open_line(by: HeardBy, service: Service, talk: Talk) -> Option<Stream> {
+async fn open_line(
+    by: HeardBy,
+    service: Service,
+    talk: Talk,
+    also: Option<String>,
+) -> Option<Stream> {
     match by {
         HeardBy::Nova => {
-            talk.ready(&service).await;
+            talk.ready(&service, also.as_deref()).await;
             None
         }
         HeardBy::Parakeet => open(service).await,
@@ -468,11 +473,16 @@ impl Ear {
         }
     }
 
+    /// The second language of this home, unless setup chose just that one.
+    fn also(&self) -> Option<String> {
+        self.whole.languages().1.map(str::to_owned)
+    }
+
     /// A connection for the next line, unless there is one.
     fn ready(&mut self) {
         if self.next.is_none() {
             let (by, service) = self.reader();
-            let opens = open_line(by, service, self.talk.clone());
+            let opens = open_line(by, service, self.talk.clone(), self.also());
             self.next = Some(self.runtime.spawn(opens));
         }
     }
@@ -704,7 +714,7 @@ impl Ear {
         self.sound = Some(to);
         self.give(Sound::Heard(sound));
         let id = line.line;
-        let (next, talk) = (self.next.take(), self.talk.clone());
+        let (next, talk, also) = (self.next.take(), self.talk.clone(), self.also());
         let (mut whole, tells) = (self.whole.clone(), self.tells.clone());
         self.addresses
             .retain(|(id, _)| self.again.keeps(id) || self.readings.iter().any(|r| r.line == *id));
@@ -715,10 +725,11 @@ impl Ear {
         let line = id.clone();
         let task = self.runtime.spawn(async move {
             let live = match by {
-                HeardBy::Nova => talk.line(&service).await,
+                HeardBy::Nova => talk.line(&service, also.as_deref()).await,
                 HeardBy::Parakeet => Live {
                     at_pauses: kept_or_open(next, service).await,
                     in_one: None,
+                    second: None,
                 },
             };
             let tell = |told| {
@@ -758,7 +769,7 @@ impl Ear {
                         self.say_turn(&turn);
                     }
                 }
-                Heard::First(Told::Paused(until_us, read)) => {
+                Heard::First(Told::Paused(until_us, read, of_two)) => {
                     if self.lines.open() == Some(line.as_str()) {
                         let words = match &read {
                             Read::Words(words) => Some(words.as_str()),
@@ -769,7 +780,7 @@ impl Ear {
                         {
                             self.say_turn(&turn);
                         }
-                        self.asks(until_us, words);
+                        self.asks(until_us, words, of_two);
                     }
                 }
                 Heard::First(Told::NoWord(until_us)) => {
@@ -778,9 +789,9 @@ impl Ear {
                         self.holds_by_its_words();
                     }
                 }
-                Heard::First(Told::InOne(until_us, words)) => {
+                Heard::First(Told::InOne(until_us, words, of_two)) => {
                     if self.lines.open() == Some(line.as_str())
-                        && let Some(line) = self.lines.better(until_us, &words, None)
+                        && let Some(line) = self.lines.better(until_us, &words, of_two)
                     {
                         self.say_line(&line);
                     }
@@ -791,7 +802,7 @@ impl Ear {
                     self.tells_better();
                 }
                 Heard::First(Told::Broke(why)) => log(&format!("line {line}: {why}")),
-                Heard::First(Told::Read(read)) => self.first(&line, read, None),
+                Heard::First(Told::Read(read, of_two)) => self.first(&line, read, of_two),
                 Heard::First(Told::Whole(read, of_two)) => {
                     self.lines.read_by(&line, HeardBy::Nova);
                     self.first(&line, read, of_two);
@@ -895,12 +906,13 @@ impl Ear {
 
     /// Asks the mind whether they have finished, with all their words by the pause since `until_us`. With no words, or
     /// nobody to ask, how it sounded decides.
-    fn asks(&mut self, until_us: u64, words: Option<&str>) {
+    fn asks(&mut self, until_us: u64, words: Option<&str>, of_two: Option<OfTwo>) {
         let judges = self.judges();
         let line = (words.filter(|_| !judges.is_empty()))
             .and_then(|words| self.lines.paused(until_us, words));
         match line {
-            Some(line) => {
+            Some(mut line) => {
+                crate::line::read_in(&mut line, of_two);
                 self.say_line(&line);
                 self.asked = Some((until_us, judges));
             }

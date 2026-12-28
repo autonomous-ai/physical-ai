@@ -6,7 +6,7 @@ use crate::{
     ear::log,
     net,
     stream::Service,
-    words::{Alternative, Word},
+    words::{Alternative, Sure, Word},
 };
 use futures_util::stream;
 use pai_msgs::OtherReading;
@@ -168,6 +168,11 @@ impl Whole {
         self
     }
 
+    /// The first language, and the second where there is one.
+    pub fn languages(&self) -> (&str, Option<&str>) {
+        (&self.service.language, self.also.as_deref())
+    }
+
     /// The words of `sound`, 16 kHz mono: none when it was read and there were none in it.
     pub async fn read(&self, sound: &[i16]) -> io::Result<Option<(String, Option<OfTwo>)>> {
         let first = self.read_in(&self.service, sound);
@@ -280,7 +285,7 @@ impl Whole {
                 .take(),
         )
         .map_err(|_| failed("no answer it can read"))?;
-        let sure = best.sure();
+        let sure = best.sure().map(Sure::mean);
         let (words, each) = best.line();
         Ok((!words.is_empty()).then(|| One {
             language: service.language.clone(),
