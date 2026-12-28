@@ -1,0 +1,11 @@
+WRONG promise Another six minutes for the potatoes. | Six minutes for the potatoes. | [] | none
+WRONG promise Move the bank to ten. | Ten it is, for the bank. | [] | none
+WRONG promise Be quiet for an hour. | Okay, I'll be quiet for an hour. | [] | none
+WRONG promise Keep your answers short from now on. | Short it is. | [] | none
+WRONG promise No vitamins reminder any more, please. | Okay, no more vitamins reminder. | [] | none
+WRONG offer The bread goes in the oven now. | Should I set a timer for forty minutes? | [] | set_timer
+WRONG offer It's too bright now. | Should I turn my light down a little? | [] | light
+WRONG done Don't remind me about the bank any more. | Okay, no bank reminder then. | ['schedule cancel_reminder'] | cancel_reminder
+WRONG done Move the bank to ten. | Ten it is, for the bank. | ['schedule move_reminder'] | move_reminder
+the judge: promise 15 of 20, offer 18 of 20, done 18 of 20
+{'calls': 60, 'tokens in': 27999, 'tokens out': 140}
