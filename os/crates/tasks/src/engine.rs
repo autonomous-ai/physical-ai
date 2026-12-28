@@ -13622,6 +13622,15 @@ mod tests {
         assert_eq!(look(&mut engine, at, at_work), (Done, Started));
         at += WATCH_LATER_MS;
         assert_eq!(look(&mut engine, at, data("Two.")), (Started, Done));
+        // In the same words as before, and yet it ended only now. A look that finds it still so changes nothing.
+        for now in [at, at + 1_000] {
+            let report = engine.progress(&clock(now), &BTreeSet::new(), None);
+            assert_eq!(report.tasks[0].ended_boot_ms, Some(at));
+            let listed = engine.settled_within(&clock(now), crate::progress::SETTLED_FOR_MS);
+            assert_eq!(listed[0].ago_ms, now - at);
+            assert_eq!(observe(&mut engine, id, "Two.", now), 2);
+        }
+        engine.state.check().unwrap();
     }
 
     #[test]
