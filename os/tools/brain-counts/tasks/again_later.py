@@ -4,7 +4,7 @@
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [FIRST=…] [AGENT=…] [EXTRA='{…}'] [ONLY=talk] python3 -B again_later.py
 
 The talk (TALK) gets ten wishes for the agent that have a later part ("and look at it once more in fifty minutes") and ten for the
-agent where a time is part of the work itself or there is none. Right is: the work begun once, with no later part in the words it is
+agent where a time is part of the work itself or there is none. A `stop` that nobody asked for is wrong. Right is: the work begun once, with no later part in the words it is
 given, and the later part, where there is one, set once as the lamp's own (`yours`), at its time. None of them can be looked up on the
 web, as some routes search by themselves and answer the first part at once. Each line is played in two ways in turns: `before`, without the
 three sentences that part a wish (WHOLE), and `split`, with this checkout's. What was begun and set is judged
@@ -14,7 +14,8 @@ hands them over that did not part them, with and without the sentence of `handov
 reader to judge; every answer is printed. The talk's request is the one `pai-mind` really sends, recorded on 26 December, with this
 checkout's words for `yours` and for work; the time in it is NOW. EXTRA goes into each request as it is: Qwen wants
 {"chat_template_kwargs": {"enable_thinking": false}}. Every line is invented. ONLY=talk is some 170 calls and at most 320, one after
-the other, and stops at the second that fails in a row. DRY=1 asks nobody and prints the functions. The last line is what they used.
+the other, and stops at the second that fails in a row. ONLY=later is the three wishes with nothing for now, some 20 calls: nothing is begun
+for them, and the later part is set as the lamp's own. DRY=1 asks nobody and prints the functions. The last line is what they used.
 """
 
 import json
@@ -50,6 +51,12 @@ WISHES = [
     ("Have your agent make a list of what's in my inbox now, and the same list again at ten tonight.", "22:00"),
     ("Nhờ agent của em dọn thư mục ghi chú của anh bây giờ, rồi một tiếng nữa xem lại một lần nữa nhé.", 60),
     ("Bảo agent viết giúp chị bản nháp kế hoạch bây giờ, và chín giờ sáng mai em xem lại bản nháp đó giúp chị.", "09:00"),
+]
+# Nothing for now: it begins nothing, and sets one of its own.
+ONLY_LATER = [
+    ("At eleven tonight, have your agent back up my photos.", "23:00"),
+    ("In two hours, get your agent to run the tests of my project.", 120),
+    ("Chín giờ sáng mai nhờ agent của em dọn thư mục ghi chú giúp anh nhé.", "09:00"),
 ]
 # A time that belongs to the work, or none: begun now, nothing set.
 OTHERS = [
@@ -185,7 +192,7 @@ def talk(line, later, way):
     begun = [args for name, args in calls if name in WORK]
     times = [(args.get("yours") is True, when(name, args)) for name, args in calls if name in SETS and set_for(name, args)]
     wrong = []
-    if len(begun) != 1:
+    if len(begun) != (0 if (line, later) in ONLY_LATER else 1):
         wrong.append(f"begun {len(begun)} times")
     # Where no later part is asked for, a time belongs in the work's words.
     if later is not None and any(LATER.search(str(args.get("task"))) for args in begun):
@@ -196,6 +203,8 @@ def talk(line, later, way):
         wrong.append("whose job it is")
     elif times and not same(times[0][1], later):
         wrong.append(f"for {times[0][1]}")
+    if any(name == "stop" for name, _ in calls):
+        wrong.append("stopped, and nobody asked for it")
     return {"came": ", ".join(wrong) or "right", "calls": [f"{name} {json.dumps(args, ensure_ascii=False)}" for name, args in calls],
             "counted on": counted, "looking back": [name for name, _ in back], "words": said}
 
@@ -228,7 +237,9 @@ def main():
         raise SystemExit(f"nobody asked: something it reads isn't here: {error}. It wants {', '.join(READS)}, skills/ and, by `git show`, {REQUEST}")
     only = os.environ.get("ONLY", "")
     plays = []
-    for kind, lines in (("later part", WISHES), ("no later part", OTHERS)):
+    for kind, lines in (("later part", WISHES), ("no later part", OTHERS), ("only a later part", ONLY_LATER)):
+        if only == "later" and lines is not ONLY_LATER:
+            continue
         for at, (line, later) in enumerate(lines):
             # In turns, so that a route that gets slower or worse does so to both.
             for way in ("before", "split") if at % 2 else ("split", "before"):
@@ -236,7 +247,7 @@ def main():
     if only == "agent":
         plays = []
     plays += [(f"agent, {'told' if told else 'as it was'}", line, lambda line=line, told=told: agent(line, told))
-              for line, *_ in WISHES[:4] for told in (False, True) if only != "talk"]
+              for line, *_ in WISHES[:4] for told in (False, True) if only not in ("talk", "later")]
     rows, failed = [], 0
     for kind, line, how in plays:
         try:
