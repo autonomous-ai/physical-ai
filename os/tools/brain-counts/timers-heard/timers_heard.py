@@ -95,7 +95,7 @@ def before_words(pieces, first):
     for start, end, _, _, level in sorted(pieces):
         if start > have or have >= first:
             break
-        have, loud = max(have, end), loud or level > 0
+        have, loud = max(have, end), loud or level > 0 and end <= first  # One that runs into the word may be loud by the word alone.
     return first / RATE if have >= first and (loud or not first) else None
 
 
@@ -257,6 +257,10 @@ def test():
     # Of its two sentences only the second is told: what lay before that one was words.
     second = [(at, topic, {**b, "at": 4} if topic == "voice/saying" else b) for at, topic, b in made(ten)]
     has(tell(second), rings=0)
+    # Silent until the word, which begins in the middle of a piece: that piece is loud, and nobody knows by what. One before it is enough.
+    word = 19_210
+    for loud_from, ring in ((19_200, None), (18_720, word / RATE)):
+        assert before_words({(at, at + 480, at, at + 480, 0.5 if at >= loud_from else 0) for at in range(0, 24_000, 480)}, word) == ring
     # A silent ring: it's heard with its words, 0.9 s late.
     out = tell(made(ten, level=0))
     has(out, rings=0)
