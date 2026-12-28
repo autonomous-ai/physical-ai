@@ -1709,6 +1709,7 @@ fn serve(
     }
     let mut subscribers: Vec<Subscriber> = Vec::new();
     let mut seen = None;
+    let mut marks_off = None;
     let mut looked: Option<Instant> = None;
     let mut changed = match SkillsTold::on(&bus) {
         Ok(changed) => Some(changed),
@@ -1813,9 +1814,6 @@ fn serve(
             looked = Some(clock::now());
             // The app's off and on (#2815), written by the manage helper.
             if engine.reread_off() {
-                if let Some(tools) = tools {
-                    write_tools(tools, &engine);
-                }
                 stop_disabled_watches(&engine, &mut out, &runner);
                 eprintln!("pai-skills: the skills turned off read again: the app changed them");
             }
@@ -2007,9 +2005,7 @@ fn serve(
                 for run in engine.replace(skills) {
                     handle(run, &mut runs, &mut out, &runner);
                 }
-                if let Some(tools) = tools {
-                    write_tools(tools, &engine);
-                }
+                marks_off = None; // A reload changes the tools even if the switch stayed put.
                 let mut topics: Vec<_> = engine
                     .topics()
                     .into_iter()
@@ -2048,6 +2044,12 @@ fn serve(
                 }
             }
             if let Some(tools) = tools {
+                // A saved "not today" can end without a folder or off-file change.
+                let off = engine.stopped(TUTOR_MARKS, clock::now_us());
+                if marks_off != Some(off) {
+                    write_tools(tools, &engine);
+                    marks_off = Some(off);
+                }
                 keep_tools(tools, &ask, &engine, &audio, &runner.bus)?;
             }
             let _ = out.alive();
@@ -5003,17 +5005,22 @@ fn tool_call(
     }
 }
 
+const TUTOR_MARKS: &str = "desk-tutor-marks";
+
+fn live_tools(engine: &Engine, now_us: u64) -> serde_json::Value {
+    let mut file = tools_file(engine.skills());
+    // The former marks switch belonged to the gestures alone, never the camera or the lesson.
+    if engine.stopped(TUTOR_MARKS, now_us) && file["skills"]["check_my_work"] == "desk-tutor" {
+        file["without_marks"] = json!({"check_my_work": ["nod", "tilt"]});
+    }
+    file
+}
+
 /// The skills' tools for the voice: `tools.json` written beside a
 /// `call.sock` in `dir`, which the voice finds in the actions part's
 /// directory (`docs/tools.md`). No tool, no file.
 fn write_tools(dir: &Path, engine: &Engine) {
-    let mut file = tools_file(engine.skills());
-    // The former marks switch belonged to the gestures alone, never the camera or the lesson.
-    if engine.stopped("desk-tutor-marks", clock::now_us())
-        && file["skills"]["check_my_work"] == "desk-tutor"
-    {
-        file["without_marks"] = json!({"check_my_work": ["nod", "tilt"]});
-    }
+    let file = live_tools(engine, clock::now_us());
     let path = dir.join("tools.json");
     let written = if file["tools"].as_array().is_some_and(Vec::is_empty) {
         std::fs::remove_file(&path).or_else(|error| match error.kind() {
@@ -14951,8 +14958,6 @@ mod tests {
         assert!(made_for(&mut engine, "pose", Some("i-1"), &json!({"pose": "sit"}), 1).is_err());
     }
 
-    /// The voice receives the full tool description. The shorter brief
-    /// must keep the same warning, even when the examples no longer fit.
     #[test]
     fn an_upgrade_keeps_the_marks_switch_without_turning_off_the_tutor() {
         let state = tempfile::tempdir().unwrap();
@@ -14989,6 +14994,37 @@ mod tests {
         assert!(pai_skills::load_each(state.path()).is_empty());
     }
 
+    #[test]
+    fn a_snooze_for_the_old_marks_expires_without_a_skill_reload() {
+        use pai_msgs::{SkillTurn, SkillsTurnRequest};
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let tutor = pai_skills::load(&root.join("desk-tutor")).unwrap();
+        let mut old = tutor.clone();
+        old.name = TUTOR_MARKS.into();
+        old.tool = Some("show_verdict".into());
+        let mut engine = Engine::new(vec![old]);
+        engine
+            .turn(
+                &SkillsTurnRequest {
+                    skills: vec![TUTOR_MARKS.into()],
+                    to: Some(SkillTurn::OffUntilTomorrow),
+                },
+                1,
+            )
+            .unwrap();
+        engine.replace(vec![tutor]);
+        let first = live_tools(&engine, 2);
+        assert_eq!(
+            first["without_marks"]["check_my_work"],
+            json!(["nod", "tilt"])
+        );
+        let later = live_tools(&engine, 24 * 60 * 60 * 1_000_000 + 2);
+        assert!(later.get("without_marks").is_none());
+        assert_eq!(first["looks"], later["looks"]);
+    }
+
+    /// The voice receives the full tool description. The shorter brief
+    /// must keep the same warning, even when the examples no longer fit.
     #[test]
     fn the_unplug_warning_survives_the_brief_limit() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
