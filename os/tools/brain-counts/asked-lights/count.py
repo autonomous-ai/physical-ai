@@ -77,18 +77,6 @@ def yours(row, calls, answer):
     return any(name in ends for name, _ in calls)
 
 
-def with_light_out(body):
-    """`body` with light out among the skills `turn_skills` names."""
-    tool = next(tool["function"] for tool in body["tools"] if tool["function"]["name"] == "turn_skills")
-    does = re.search(r"(?m)^description: (.*)$", (SKILLS / "light-out" / "SKILL.md").read_text())[1]
-    before, line, after = tool["description"].partition("\n- light-scenes: ")
-    assert line
-    tool["description"] = f"{before}\n- light-out: {does}{line}{after}"
-    names = tool["parameters"]["properties"]["skills"]["items"]["enum"]
-    names.insert(names.index("light-scenes"), "light-out")
-    return body
-
-
 def check(rows, body):
     assert collections.Counter((row["skill"], row["asks_for_it"]) for row in rows) == {
         (skill, asks): 10 for skill in FUNCTIONS for asks in (True, False)}
@@ -113,11 +101,8 @@ def main():
     body, runs = request(), int(os.environ.get("RUNS", "3"))
     check(rows, body)
     if args.yours:
-        rows, body = [json.loads(line) for line in (HERE / "yours.jsonl").read_text().splitlines()], with_light_out(body)
-        off = {"skill": "light-out", "wants": "off"}
-        assert yours(off, [("turn_skills", {"skills": ["light-out"], "to": "off"})], "") and not yours(off, [], "Okay, I won't.")
-        assert not yours(off, [("turn_skills", {"skills": ["light-out", "light-scenes"], "to": "off"})], "")
-        assert not yours({**off, "wants": "tells"}, [("light_scene", {"scene": "movie"})], "")
+        rows = [json.loads(line) for line in (HERE / "yours.jsonl").read_text().splitlines()]
+        assert not yours({"skill": "light-scenes", "wants": "tells"}, [("light_scene", {"scene": "movie"})], "")
     if args.check:
         print(len(rows), "lines,", runs * len(rows), "calls")
         return

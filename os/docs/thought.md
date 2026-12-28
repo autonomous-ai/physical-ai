@@ -908,8 +908,6 @@ The one before was counted, 26 Dec, on twenty moments written by somebody else, 
 | … none | 3 of 36 |
 | … no answer in time | 3 of 36 |
 | nobody's moment (ten): a wrong skill | 4 of 40, all in one: a coat for rain that nobody had told it of |
-| `light-out`, asked each minute with nobody there (eight spells, twice): out at 10 min | 14 of 16, never before |
-| `light-out` where the light should stay (ten, three rounds): left alone | 30 of 30 |
 
 A line in the question that what it isn't told it doesn't know was tried for the coat and left out: it mended that one only in part, and elsewhere more questions went without an answer.
 

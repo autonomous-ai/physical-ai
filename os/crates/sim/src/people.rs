@@ -170,7 +170,8 @@ pub fn presence_at(now_us: u64, began_us: u64, last: Option<u64>) -> RoomPresenc
                 someone_now,
                 nobody_s: u32::try_from(now_us.saturating_sub(from_us) / 1_000_000)
                     .unwrap_or(u32::MAX),
-                seen_empty: false,
+                // Nobody sleeps unseen at this desk, and it is never dark: looked at for as long, it is seen empty.
+                seen_empty: !within(from_us, RoomPresence::SOMEONE_WITHIN_S),
                 by: None,
             }
         }
@@ -189,6 +190,7 @@ mod tests {
         let at = |s: u64| presence_at(began + s * S, began, Some(began + 5 * S));
         assert_eq!(presence_at(began + 3 * S, began, None).nobody_s, 3);
         assert!(!presence_at(began + 3 * S, began, None).someone);
+        assert!(!presence_at(began + 3 * S, began, None).seen_empty);
         assert_eq!(
             at(6),
             RoomPresence {
@@ -207,7 +209,7 @@ mod tests {
                 someone: false,
                 someone_now: Some(false),
                 nobody_s: 21,
-                seen_empty: false,
+                seen_empty: true,
                 by: None
             }
         );

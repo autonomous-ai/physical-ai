@@ -9,14 +9,12 @@ Two pieces of #1677, built on 19 October 2026 and not yet run on a lamp:
   of Messages reads this topic ([messages.md](messages.md); its news goes to
   the phone a minute after the texts' reader has it, unless the voice told
   it aloud).
-- **Light out when you leave** (`skills/light-out/`), a skill: after ten
-  minutes with nobody there, the light dims over about 30 s and goes out, as
-  something falling asleep would, and comes back as it was the moment
-  someone sits down or speaks (the owner, 19 Oct 07:2x, a core skill). In Brain
-  v3 no trigger starts it: the lamp's thinking picks it, by its own sentence on
-  when it is for (`when` in its `SKILL.md`,
-  [0.326](contract/0.326.md)), and a wish to keep the light on is told to it
-  in the person's words.
+- **Light out when you leave**, an act of the lamp's own: with the place seen
+  empty and its light still on, the thinking is told that it burns for nobody, and
+  may let it go out. It dims over about 30 s, as something falling asleep would, and
+  comes back as it was the moment somebody is there (the owner, 19 Oct 07:2x;
+  [0.533](contract/0.533.md)). A wish to keep the light on is told to it in
+  the person's words.
 
 Both are off unless switched on (below). Unprompted behaviour follows
 CLAUDE.md's rule 8 and [creature.md](creature.md): small, slow, never a
@@ -196,7 +194,7 @@ yet, so none acts sooner than before:
 |---|---|---|---|---|
 | The body (`presence_in.rs`) | `world/state`'s `here`, not this topic | A standing lamp may fold, with no `pai-act` to ask it down | 80 s, `pai-world`'s | Its own 120 s until 24 Dec |
 | `pai-act` (`fold.rs`) | `world/state`'s `here`, not this topic | Asks a standing lamp down when nobody can think for it | 80 s, `pai-world`'s | New, 24 Dec; until 26 Dec this topic while there was no world (0.136) |
-| Light out (`skills/light-out`) | `nobody_s`, through pai-skills | Fades the light out | 600 s | Unchanged (`HeldPresence`) |
+| Light out ([0.533](contract/0.533.md)) | `here.seen_empty`, through pai-thought and pai-light | Fades the light out | none | Unchanged (`HeldPresence`) |
 | Messages (#1673) | none: its news goes to the phone a minute after the texts' reader has it unless the voice told it aloud ([messages.md](messages.md)) | | | No reader of this topic; listed here before by mistake |
 | Who was here (`pai-skills`, `visits.rs`) | `someone`, `nobody_s`, through `HeldPresence` | Ends a spell where the last face or voice was | 20 s | Unchanged |
 | Made skills ("when I come back to my desk") | `someone`, `nobody_s`, through `HeldPresence` | What the skill says, with its own `for`, `cooldown` and `rearm` | 20 s, plus the skill's | Unchanged: a 6 s turn away never re-arms it |
@@ -409,19 +407,12 @@ only, its reads the room's, no forget or correction run on it
 
 ## Light out when you leave
 
-`skills/light-out`, in `pai-skills`' schema ([skills.md](skills.md)): a core
-skill that may use the light, and nothing more (`[permissions]`). It has no
-trigger, hours or condition: the thinking picks it by its `when` sentence
-("When nobody has been at the lamp for ten minutes or more by day, and its
-light is on..."), from what the world says of who is there and what the
-person asked for. It is installed, but disabled until its lamp check
-(`install::PRODUCT_SKILLS_OFF`).
-
-Its one step is `light = { out = true, until = "someone" }`. `pai-skills`
-asks `pai-act` once for the light off with `until: "someone"`, for a day at
-most, and its run is over: from there on the light is `pai-light`'s, which
-lets it out as something falling asleep would, to the ember, and gives the
-person's own light back as somebody comes. The person's light was never
+No skill: the thinking's own act ([0.533](contract/0.533.md)). While its light burns, nobody counts as
+there and the eyes have seen the place empty, the moment says that it burns for no one, and
+that it may ask `light: off {"until": "someone"}`. No timer picks it. `pai-light` takes that only with the
+place seen empty, since who sleeps at the desk with their face down doesn't count as there either, and
+lets the light out as something falling asleep would, to the ember. It gives the person's own light back as somebody
+comes, also where it was too dark meanwhile for the eyes to see the place. The person's light was never
 touched: the colour and level they chose are kept, across a restart too with
 `PAI_LIGHT_KEEP=on`.
 
@@ -448,14 +439,13 @@ stays out until someone comes, whatever the hour.
 your light off when I leave"), it is kept by the talk's `from_now_on` as a
 wish of whoever says it. The light is one thing everyone at the lamp shares, and
 it goes out only when nobody is there (the first builder, 19 Oct): then the
-thinking has what each of them asked as it weighs whether `light-out` fits the
-moment, a guest's too (contract 0.263), and the skill's own sentence says that it
-isn't for then. No field and no condition
+thinking has what each of them asked, a guest's too (contract 0.263), and is told not to
+let it go out then. No field and no condition
 says it a second time. The wish holds after a reboot. "You can turn your
 light off again" takes it back, from whoever asked it (`not_any_more`). A person who asks for their
 light while it is out gets it at once (the person's `light/command` is over
-any skill's ask); said into a dark lamp, "keep the light on" is a voice
-heard, so `someone` comes back and the skill's ask ends with it.
+any ask of the lamp's own); said into a dark lamp, "keep the light on" is a voice
+heard, so `someone` comes back and that ask ends with it.
 
 ## Switching it on
 
@@ -463,15 +453,11 @@ heard, so `someone` comes back and the skill's ask ends with it.
    product's has the bus). **On in the product since 2 Nov** (the first
    builder's yes on #4710): a skill
    made on the lamp on `room/presence` ("when I come back to my desk") ran
-   only with it (lamp-9adf, 18:21). Light out stays off until its own check.
+   only with it (lamp-9adf, 18:21).
 2. `PAI_LIGHT_REQUESTS=on` in the voice's unit (the
    product's has it), and `PAI_LIGHT_KEEP=on` for the person's light
    across a restart.
-3. `skills/light-out/` in `/var/lib/pai/skills`, enabled. Install puts
-   it there disabled until its lamp check (`install::PRODUCT_SKILLS_OFF`,
-   with why); its own `skill.toml` copied over the installed one turns it
-   on.
-4. `pai-skills` with `--zone system` (the product's and lamp-4ace's) for
+3. `pai-skills` with `--zone system` (the product's and lamp-4ace's) for
    the quiet hours; without a zone a skill with quiet hours never starts
    itself.
 
@@ -500,11 +486,7 @@ heard, so `someone` comes back and the skill's ask ends with it.
   program asking the ring for the light off with its fade and giving it back
   when the trigger ends, and leaving the light alone without the ring's
   switch.
-- `skills/light-out/tests/`, six cases written by a script in the format
-  `pai-bus record` writes (no lamp has published `room/presence` yet):
-  out at ten minutes and back when someone sits down; waiting for the lamp
-  to finish speaking; the night waited out to 06:00; nothing at night; back
-  when the eyes stop looking; on when asked to keep the light on.
+- `light-for-nobody`, on the virtual lamp: out once the place is seen empty, without a word, and theirs again before they sit.
 
 ## The lamp check (Nine's)
 

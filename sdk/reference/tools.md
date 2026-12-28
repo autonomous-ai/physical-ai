@@ -74,16 +74,16 @@ Change your own light, when somebody asks for it. Without seconds it holds until
 
 For thinking:
 
-Your own light, for so many seconds; then it is as it was. pattern is how it moves.
+Your own light, for so many seconds, or until somebody is there; then it is as it was. pattern is how it moves.
 
 - `pattern` (may be left out): `breathe`, `candle`, `pulse`.
-- `seconds`: integer.
+- `seconds` (may be left out): integer.
 - `to`: `on`, `off`, `brighter`, `dimmer`, `warmer`, `cooler`, `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm`, `1`, `2`, `3`, `4`, `5`.
 - `until` (may be left out): `someone`. For while nobody is there: as it was again the moment somebody comes.
 
 For agent:
 
-Your own light, for so many seconds; then it is as it was. pattern is how it moves.
+Your own light, for so many seconds, or until somebody is there; then it is as it was. pattern is how it moves.
 
 - `pattern` (may be left out): `breathe`, `candle`, `pulse`.
 - `seconds`: integer.

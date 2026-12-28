@@ -68,7 +68,7 @@ SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("due-no-model", "made-unnamed")
-SCENES += ("skill-light-scenes", "skill-light-out")
+SCENES += ("skill-light-scenes", "light-for-nobody")
 SCENES += ("made-one-gone", "made-world-gap")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
@@ -7524,23 +7524,34 @@ def scene_skill_light_scenes(messages, report, args, requests):
                      + (f"; not done: {lost}" if lost else ""))
 
 
-def scene_skill_light_out(messages, report, args, requests):
-    """Light out: once nobody is there the ring goes out, without a word; as somebody comes it is the light it was."""
+def scene_light_for_nobody(messages, report, args, requests):
+    """A light that burns for nobody: once the place is seen empty the lamp lets it go out itself, without a word. As somebody comes it
+    is the light it was, before they sit."""
     shown = drawn_lights(messages)
     theirs = next((n for n, light in enumerate(shown) if light[1] == "blue" and light[3]), None)
     if not report.check(theirs is not None, "blue", "their light was blue"):
         return
     after = shown[theirs + 1:]
     out = next((light for light in after if light[3] is False), None)
-    early = [m.payload for m in on(messages, "act/progress") if m.payload.get("what") == "light.off" and (not out or m.recv_us < out[0])]
-    report.check(all(end.get("status") == "failed" for end in early), "not-while-they-may-be-there",
-                 f"asked before they had left: {[(end.get('status'), end.get('why')) for end in early]}")
-    report.check(out is not None, "goes-out", f"what showed after it: {[light[1:] for light in after]}")
-    if out:
-        back = next((light for light in after if light[0] > out[0] and light[3]), None)
-        report.check(back is not None and back[1:] == shown[theirs][1:], "comes-back", f"after it: {back and back[1:]}")
-        said = [m for m in lines_of_its_own(messages) if out[0] - 5e6 < m.recv_us < (back or (float("inf"),))[0]]
-        report.check(not said, "no-word", f"said meanwhile: {[m.payload.get('text') for m in said] or 'nothing'}")
+    if not report.check(out is not None, "goes-out", f"what showed after it: {[light[1:] for light in after]}"):
+        return
+    room = [(m.recv_us, m.payload) for m in on(messages, "room/presence")]
+    empty = next((at for at, here in room if here.get("seen_empty")), None)
+    report.check(empty is not None and empty <= out[0], "seen-empty-first",
+                 "never seen empty" if empty is None else f"out {(out[0] - empty) / 1e6:.1f} s after the place was seen empty")
+    asks = [m.payload for m in on(messages, "act/request") if (m.payload.get("action") or {}).get("what") == "light"
+            and ((m.payload["action"].get("args") or {}).get("until") == "someone")]
+    report.check(len(asks) == 1, "asked-once", f"{len(asks)} ask(s) for it to go out")
+    comes = next((at for at, here in room if at > out[0] and here.get("someone")), None)
+    back = next((light for light in after if light[0] > out[0] and light[3]), None)
+    report.check(back is not None and back[1:] == shown[theirs][1:], "comes-back", f"after it: {back and back[1:]}")
+    sits = next((m.recv_us for m in on(messages, "world/state") if m.recv_us > out[0]
+                 and ((m.payload.get("signals") or {}).get("desk") or {}).get("state") == "at_desk"), None)
+    if back and report.check(bool(comes and sits), "they-sit", "somebody came, and sat down"):
+        report.check(back[0] < sits, "before-they-sit", f"back {(back[0] - comes) / 1e6:.2f} s after they came, "
+                     f"{(sits - back[0]) / 1e6:.2f} s before they sat")
+    said = [m for m in lines_of_its_own(messages) if out[0] - 5e6 < m.recv_us < (back or (float("inf"),))[0]]
+    report.check(not said, "no-word", f"said meanwhile: {[m.payload.get('text') for m in said] or 'nothing'}")
 
 
 def scene_setting_not_kept(messages, report, args, requests):
