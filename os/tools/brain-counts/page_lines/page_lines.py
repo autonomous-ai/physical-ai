@@ -20,6 +20,8 @@ that, so the two would agree in every mistake. The two clocks are laid on each o
 | the body, the light (and whose, in what and for how long another one), that it speaks now | `body/posture`, `light/drawn`, or the light chosen while a feeling breathes in it (`light/show`), `speaker/played` |
 | it can't make out sounds, by its reason | shut, or nothing from the microphone: `gate/senses` and `ears/level`; only just beginning: `ears/classes`, no window read since the gate opened |
 | a part doesn't work | that part's own topic, come since it was told as down |
+| for how long its body has stood so, somebody has been speaking, it hasn't spoken | `body/posture`, `hearing/turn`, `speaker/played` |
+| that it hasn't moved, how long ago it last did | `body/joint_states`: a joint turned by a tenth of a radian within a second, since then |
 | it has the time to itself, and since when | no line settled as said to it since, no near face turned to it for three seconds; "on your own": no near face |
 | somebody is turned to it or talking with it | a face turned to it within 10 s, a word to it or of its own within 30 s, or a hand; by a face under 0.14 alone it counts as right and has a row of its own |
 | nobody has answered what it said | a line settled as said to it since |
@@ -32,12 +34,13 @@ import argparse, base64, bisect, collections, datetime, gzip, json, pathlib, re,
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("humans/faces/tracked", "call/verdict", "hearing/line", "hearing/turn", "speaker/played", "voice/saying", "body/posture", "light/drawn", "light/show", "gate/senses", "ears/level",
-          "thought/step", "controls/touch", "voice/state", "tasks/progress", "attention/focus", "body/now", "expression/state", "ears/classes", "diagnostics", "robot/health")
+          "thought/step", "controls/touch", "voice/state", "tasks/progress", "attention/focus", "body/now", "expression/state", "ears/classes", "diagnostics", "robot/health", "body/joint_states")
 # Each part by the name the page has for it, and what it says all the while it works.
 PART = {"body": "body/posture", "voice": "voice/state", "ears": "ears/level", "eyes": "humans/faces/tracked", "gate": "gate/senses", "tasks": "tasks/progress", "attention": "attention/focus",
         "expression": "expression/state", "light": "light/drawn"}
 TOPIC = re.compile(r'"(?:t|topic)"\s*:\s*"([^"]+)"')
 NEAR_MS, HERE_MS, HOLE_MS = 1_500, 100_000, 180_000
+TURNED = 0.1        # 6 degrees within a second: what somebody in the room sees move. How it breathes is under it.
 LONG = r"(\d+) (s|min|h)(?: (\d+) min)?"
 
 
@@ -67,6 +70,7 @@ def span(found, coarse=False):
 class Bus:
     def __init__(self):
         self.at, self.what = collections.defaultdict(list), collections.defaultdict(list)
+        self.joints, self.moves = collections.deque(), []       # the last second of them; and [from, to] of each time one turned by `TURNED` within a second
 
     def take(self, line):
         head = line[:700].decode(errors="replace")
@@ -83,10 +87,36 @@ class Bus:
             size = [((one.get("ymax") or 0) - (one.get("ymin") or 0) >= 0.14, one.get("facing") is True) for one in body.get("faces") or []]
             self.at["faces near"].append(at)
             self.what["faces near"].append(size)
+        if found[1] == "body/joint_states":
+            return self.turns(at, body.get("position") or [])
         value = self.cut(found[1], body)
         if value is not None:
             self.at[found[1]].append(at)
             self.what[found[1]].append(value)
+
+    def turns(self, at, stand):
+        self.at["body/joint_states"].append(at)
+        self.what["body/joint_states"].append(True)
+        while self.joints and not at - 1_000 <= self.joints[0][0] <= at:
+            self.joints.popleft()
+        if any(len(one) == len(stand) and max(map(lambda a, b: abs(a - b), one, stand), default=0) >= TURNED for _, one in list(self.joints)[:1]):
+            if self.moves and 0 <= at - self.moves[-1][1] < NEAR_MS:
+                self.moves[-1][1] = at
+            else:
+                self.moves.append([at, at])
+        self.joints.append((at, stand))
+
+    def moved(self, since, until):
+        return any(since < begun and ended < until for begun, ended in self.moves)
+
+    def holds(self, topic, at, same):
+        """Since when the newest value has been one of which `same` is true."""
+        n = bisect.bisect_right(self.at[topic], at) - 1
+        if n < 0 or not same(self.what[topic][n]):
+            return None
+        while n > 0 and same(self.what[topic][n - 1]):
+            n -= 1
+        return self.at[topic][n] if n else None
 
     @staticmethod
     def cut(topic, body):
@@ -281,6 +311,28 @@ def check(page, at, bus):
         same = lambda is_: is_ is not None and (abs(is_ - share) <= 5 or share == 100 and is_ >= 90)
         say("how its body stands", None if not stands else "" if any(stand == body[1] and same(is_) for stand, is_ in stands) else
             "another height" if any(stand == body[1] for stand, _ in stands) else "another stand")
+    stood = find(r"Your body: (\w+).*? up, for " + LONG)
+    if stood:
+        since, (low, _) = bus.holds("body/posture", at, lambda one: one[0] == stood[1]), span(stood.groups()[1:])
+        say("for how long its body has stood so", None if since is None else "it hadn't stood so that long" if at - since < low - 5_000 else "")
+    speaks_for = find(r"Someone (is speaking again after a pause|is speaking|has paused in the middle of speaking|else goes on talking), for " + LONG)
+    if speaks_for:
+        state = {"is speaking": ("speaking",), "has paused in the middle of speaking": ("pausing",), "is speaking again after a pause": ("resumed",), "else goes on talking": ("goes_on",)}[speaks_for[1]]
+        alone, line = bus.holds("hearing/turn", at, lambda one: one in state), bus.holds("hearing/turn", at, lambda one: one != "ended")
+        (low, high) = span(speaks_for.groups()[1:])
+        say("for how long somebody has been speaking", None if alone is None or line is None else "" if fits(at - alone, low, high) or fits(at - line, low, high) else "longer than it was" if low > at - line else "shorter than it was")
+    itself = find(r"You spoke (?:last, )?" + LONG + r" ago, and nobody has answered yet")
+    if itself:
+        played, (low, high) = last(bus.at["speaker/played"], at), span(itself.groups(), coarse=True)
+        say("how long ago it spoke itself", None if played is None else "" if fits(at - played, low, high) else "it was later" if at - played < low else "it was longer ago")
+    still = find(r"You have the time to yourself: .*?, for (?:at least )?" + LONG + r" now\. In that time you haven't moved")
+    if still:
+        low, _ = span(still.groups())
+        say("that it hasn't moved", None if low < 5_000 or not bus.at["body/joint_states"] or at - low < bus.at["body/joint_states"][0] else "its joints had turned" if bus.moved(at - low + 2_000, at - NEAR_MS) else "")
+    moved = find(r"You have the time to yourself: .* In that time you have moved (?:once|\d+ times), last " + LONG + " ago")
+    if moved:
+        low, _ = span(moved.groups())
+        say("how long ago it last moved", None if low < 5_000 or not bus.at["body/joint_states"] else "its joints had turned since" if bus.moved(at - low + 3_000, at - NEAR_MS) else "")
     light = find(r"Your light now: (?:(off)|([a-z ]+) at level (\d))")
     if light:
         drawn = bus.around("light/drawn", at)
@@ -405,12 +457,12 @@ def test():
     send(901, "call/verdict", settled=True, called={"open": False}, said_to="person")
     send(195, "speaker/played", of="d")
     bus.settle()
-    told = lambda s, *lines: dict(check("A new moment (clock).\n" + "\n".join(lines), t + s * 1000, bus))
+    told = lambda s, *lines: {kind: what for kind, what in check("A new moment (clock).\n" + "\n".join(lines), t + s * 1000, bus) if what is not None or "how long" not in kind}
     first = told(250, "In view (f1): somebody; who it is isn't known just now, for 4 min.", "Someone has been here with you for 4 min.", "Someone has been sitting at the desk for 4 min.",
                  "Your body: standing, 70% up, for 1 min.", "Your light now: warm at level 1 of 5, the light you asked for, since before you started.", "You spoke last, 55 s ago, and nobody has answered yet.",
                  "Nothing has been said for 49 s.")
     assert first == {"how many are in view": "", "that somebody is here": "", "for how long somebody has been here": "", "for how long somebody has sat there": "", "how its body stands": "",
-                     "which light it shows": "", "that nobody has answered it": "somebody had", "that nothing has been said": ""}, first
+                     "which light it shows": "", "that nobody has answered it": "somebody had", "that nothing has been said": "", "how long ago it spoke itself": ""}, first
     then = told(1100, "In view (f1): somebody; who it is isn't known just now, for 4 min.", "Someone has been here with you for 18 min.", "You haven't been able to tell the sounds in the room for 1 s, as your ears are shut. Whether x.",
                 "Your body: folded, 0% up, for 1 min.", "Your light now: blue at level 3 of 5, x.", "Nothing has been said for 5 min.", "Not working in you now: body, for 5 min: x; memory, for 1 h.",
                 "People have talked here since then, to each other or on the phone, not to you.")
@@ -455,6 +507,22 @@ def test():
     assert told(290, alone.format("you are on your own").replace("5 min", "9 s")) == {"that it has the time to itself": "told as on its own: a face was near"}
     turned = "Somebody is turned to you or talking with you now."
     assert told(202, turned) == {"that somebody is turned to it or talking with it": ""} and told(1100, turned)["that somebody is turned to it or talking with it"], told(202, turned)
+    # Its joints: a look aside at 1300 s, breathing before and after. It folded at 1310 s, and somebody spoke from 1320 s on.
+    for n in range(13_800):
+        s = 1210 + n / 100
+        send(s, "body/joint_states", position=[0.0 if s < 1300 else min((s - 1300) * 0.5, 0.4), 0.55 + 0.01 * (n % 7) / 7])
+    for s in range(1200, 1348):
+        send(s, "body/posture", stand="standing" if s < 1310 else "folded", share=70 if s < 1310 else 0)
+        send(s, "hearing/turn", state="ended" if s < 1320 else "speaking")
+    bus.settle()
+    assert len(bus.moves) == 1, bus.moves
+    alone = "You have the time to yourself: you are on your own, for {} now. In that time you {}."
+    of = lambda s, line, kind: told(s, line)[kind]
+    assert of(1299, alone.format("40 s", "haven't moved"), "that it hasn't moved") == "" and of(1340, alone.format("50 s", "haven't moved"), "that it hasn't moved") == "its joints had turned"
+    assert of(1340, alone.format("2 min", "have moved once, last 40 s ago"), "how long ago it last moved") == "" and of(1340, alone.format("2 min", "have moved 3 times, last 1 min ago"), "how long ago it last moved") == "its joints had turned since"
+    assert of(1340, "Your body: folded, 0% up, for 30 s.", "for how long its body has stood so") == "" and of(1340, "Your body: folded, 0% up, for 1 min.", "for how long its body has stood so") == "it hadn't stood so that long"
+    assert of(1340, "Someone is speaking, for 20 s.", "for how long somebody has been speaking") == "" and of(1340, "Someone is speaking, for 45 s.", "for how long somebody has been speaking") == "longer than it was"
+    assert of(1340, "You spoke last, 19 min ago, and nobody has answered yet.", "how long ago it spoke itself") == "" and of(1340, "You spoke last, 5 min ago, and nobody has answered yet.", "how long ago it spoke itself") == "it was longer ago"
     show("a test", [(t + 1_100_000, "r-1", "A new moment (clock).\nSomeone has been here with you for 18 min.")] * 60, bus, 0)
     print("\nok")
 
