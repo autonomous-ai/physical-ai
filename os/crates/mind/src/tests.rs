@@ -2726,6 +2726,101 @@ async fn the_minds_chat_client_reads_a_streamed_answer() {
     );
 }
 
+/// A service that says only that it is still there (a comment line, or an event with nothing of the answer in it) stands still
+/// like one that says nothing, before the first word and after it. One that is slow and goes on, in words, in thinking by any
+/// name or in a call, is read to its end, and so is one whose end comes late. In real time.
+#[tokio::test]
+async fn a_service_that_only_says_it_is_there_stands_still() {
+    use crate::model::{ChatModel, FIRST_WITHIN, Model, NEXT_WITHIN, Piece, Route};
+    const WORDS: &str = r#"data: {"choices":[{"delta":{"content":"One moment. "}}]}"#;
+    let second = std::time::Duration::from_secs(1);
+    // What it says each second, what every fourth, whether it has said something first; at the end, whether it is whole.
+    let case = |idle: &'static str, goes_on: Option<&'static str>, begun: bool| async move {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0; 4096];
+            let _ = stream.read(&mut request).await.unwrap();
+            let head =
+                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+            let first = if begun { WORDS } else { idle };
+            let mut sent = stream
+                .write_all(format!("{head}{first}\n\n").as_bytes())
+                .await;
+            for n in 1.. {
+                if sent.is_err() {
+                    return;
+                }
+                tokio::time::sleep(second).await;
+                let line = match goes_on {
+                    Some(_) if n == 13 => "data: [DONE]",
+                    Some(more) if n % 4 == 0 => more,
+                    _ => idle,
+                };
+                sent = stream.write_all(format!("{line}\n\n").as_bytes()).await;
+                if goes_on.is_some() && n == 13 {
+                    return;
+                }
+            }
+        });
+        let route = Route {
+            url: format!("http://{address}/v1/chat/completions"),
+            model: MODEL_NAME.into(),
+            extra: serde_json::Map::new(),
+            deepseek: false,
+        };
+        let model = ChatModel::new(route, "local").unwrap();
+        let mut pieces = model.ask(crate::model::Ask::line("be brief", "go on", vec![]));
+        let within = if begun { NEXT_WITHIN } else { FIRST_WITHIN };
+        let most = if goes_on.is_some() {
+            14 * second
+        } else {
+            within + 2 * second
+        };
+        let last = tokio::time::timeout(most, async {
+            let mut last = None;
+            while let Some(piece) = pieces.recv().await {
+                last = Some(piece);
+            }
+            last
+        });
+        let last = last
+            .await
+            .unwrap_or_else(|_| panic!("waited for on and on: {idle} {goes_on:?} {begun}"));
+        let whole = last == Some(Piece::Done);
+        assert_eq!(
+            whole,
+            goes_on.is_some(),
+            "{idle} {goes_on:?} {begun}: {last:?}"
+        );
+    };
+    let idle = [
+        ": still here",
+        "data:",
+        r#"data: {"type":"ping"}"#,
+        r#"data: {"choices":[]}"#,
+        r#"data: {"choices":[{"delta":{}}]}"#,
+        r#"data: {"choices":[{"delta":{"role":"assistant","content":""},"finish_reason":null}]}"#,
+    ];
+    let more = [
+        WORDS,
+        r#"data: {"choices":[{"delta":{"content":"","reasoning":"Hm."}}]}"#,
+        r#"data: {"choices":[{"delta":{"content":null,"reasoning_content":"Hm."}}]}"#,
+        r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":" "}}]}}]}"#,
+        r#"data: {"choices":[{"delta":{},"finish_reason":"stop"}]}"#,
+    ];
+    let mut all = tokio::task::JoinSet::new();
+    for idle in idle {
+        all.spawn(case(idle, None, true));
+        all.spawn(case(idle, None, false));
+    }
+    for more in more {
+        all.spawn(case(idle[5], Some(more), true));
+    }
+    all.join_all().await;
+}
+
 /// A service that hands a call on as text: the words before it are the answer's, and it has failed.
 #[tokio::test]
 async fn a_call_the_service_hands_on_as_text_is_never_words() {
