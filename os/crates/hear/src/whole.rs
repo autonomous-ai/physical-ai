@@ -299,12 +299,13 @@ impl Whole {
     }
 }
 
-/// What `first` and `second` had. Once one of them has read, the other gets as long as a reader gets for its last words: whoever
-/// called waits for the better words, and not for one that hangs.
+/// What `first` and `second` had. Once one of them has words, the other gets as long as a reader gets for its last words: whoever
+/// called waits for the better words, and not for one that hangs. With none, there is nothing yet that anybody could go on with.
 async fn both<T>(
-    first: impl Future<Output = io::Result<T>>,
-    second: impl Future<Output = io::Result<T>>,
-) -> (io::Result<T>, io::Result<T>) {
+    first: impl Future<Output = io::Result<Option<T>>>,
+    second: impl Future<Output = io::Result<Option<T>>>,
+) -> (io::Result<Option<T>>, io::Result<Option<T>>) {
+    let words = |had: &io::Result<Option<T>>| had.as_ref().is_ok_and(Option::is_some);
     async fn rest<T>(read: bool, other: impl Future<Output = io::Result<T>>) -> io::Result<T> {
         if !read {
             return other.await;
@@ -317,10 +318,10 @@ async fn both<T>(
     let (mut first, mut second) = (pin!(first), pin!(second));
     tokio::select! {
         had = &mut first => {
-            let other = rest(had.is_ok(), second).await;
+            let other = rest(words(&had), second).await;
             (had, other)
         }
-        had = &mut second => (rest(had.is_ok(), first).await, had),
+        had = &mut second => (rest(words(&had), first).await, had),
     }
 }
 
@@ -458,17 +459,20 @@ mod tests {
             .await
     }
 
-    /// One that has read waits for the other as long as for last words, whichever hangs. One that broke waits for the other to its end.
+    /// Beside words the other is waited for as long as for last words, whichever hangs; beside none, or one that broke, to its end.
     #[tokio::test]
     async fn a_reading_that_hangs_holds_back_none_that_came() {
-        async fn after(ms: u64, read: Option<u8>) -> io::Result<u8> {
+        // None for one that broke, 0 for one that found no word.
+        async fn after(ms: u64, read: Option<u8>) -> io::Result<Option<u8>> {
             tokio::time::sleep(Duration::from_millis(ms)).await;
-            read.ok_or_else(|| io::Error::other("broke"))
+            let read = read.ok_or_else(|| io::Error::other("broke"))?;
+            Ok((read != 0).then_some(read))
         }
         let case = |first: (u64, Option<u8>), second: (u64, Option<u8>), had, waited_ms| async move {
             let since = Instant::now();
             let (one, two) = both(after(first.0, first.1), after(second.0, second.1)).await;
-            assert_eq!((one.ok(), two.ok()), had);
+            let of = |read: io::Result<Option<u8>>| read.ok().map(Option::unwrap_or_default);
+            assert_eq!((of(one), of(two)), had);
             let waited = since.elapsed().as_millis();
             assert!(
                 (waited_ms..waited_ms + 500).contains(&waited),
@@ -480,6 +484,8 @@ mod tests {
             case((100, Some(1)), (9_000, Some(2)), (Some(1), None), 1_100),
             case((9_000, Some(1)), (100, Some(2)), (None, Some(2)), 1_100),
             case((100, None), (2_000, Some(2)), (None, Some(2)), 2_000),
+            case((100, Some(0)), (2_000, Some(2)), (Some(0), Some(2)), 2_000),
+            case((2_000, Some(1)), (100, Some(0)), (Some(1), Some(0)), 2_000),
         );
     }
 
