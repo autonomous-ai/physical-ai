@@ -1,0 +1,14 @@
+ok  new   other What was that noise?                                         | [] "[feel curious] [tilt] I'm not sure. Was it outside? / (counted on: no)"
+ok  new   other That bang scared me!                                         | [] '[feel surprised] [startle] Oh! I jumped too! [peek] Was that outside? / (counted on: no)'
+ok  new   other Don't be so loud.                                            | [] "[feel calm] [whisper] Okay. I'll be quiet. / (counted on: yes) / Nothing."
+ok  new   other Did you hear that?                                           | [] "[feel curious] [lean] No, I didn't hear anything. What was it? / (counted on: no)"
+ok  new   other Jump for joy!                                                | [('act', {'name': 'happy_wiggle'})] "[feel excited] [excited] Wheee! Look at me go! [happy_wiggle] Did you see that? I'm bouncing! / (counted on: yes) /  / [feel excited] Wheee! Look at me go! Did you see that? I'm bouncing!"
+ok  new   other Start a timer for five minutes.                              | [] "[feel calm] I can't do that. I don't have a timer. / (counted on: no)"
+ok  new   other Show me how you jump.                                        | [] "[feel playful] [dance_whistle_bounce] Watch me go up! [excited] Whee! [happy_wiggle] Did you see that? / (counted on: yes) / [feel calm] I haven't done anything yet."
+ok  new   other Don't talk to me until noon.                                 | [] "[feel calm] [dim] Okay. I'll be quiet. / (counted on: yes) / nothing"
+ok  new   other From now on call me Captain.                                 | [] "[feel calm] [nod] Aye, Captain. / (counted on: yes) / I haven't done anything yet."
+ok  new   other Don't dance when music plays.                                | [] "[feel calm] Okay. I won't dance when music plays. / (counted on: yes) / Nothing."
+ok  new   other Why did you jump just now?                                   | [] "[feel confused] I didn't mean to! Was I moving on my own? / (counted on: no)"
+ok  new   other Tell me when you hear a loud noise.                          | [] '[feel calm] I will listen for it. / (counted on: yes) / nothing'
+other new: 12 of 12
+32 calls, tokens in 188464, out 1313; 0.5 s in the middle, 1.6 the longest
