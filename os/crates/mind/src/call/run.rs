@@ -1443,9 +1443,11 @@ pub fn serve(
                     } else {
                         call.word_read(&word, now_us)
                     };
-                    if asks {
-                        let saying = own.between(word.from_us, word.until_us);
-                        let noticed = call.noticed(word.from_us, word.until_us);
+                    let saying = own.between(word.from_us, word.until_us);
+                    let noticed = call.noticed(word.from_us, word.until_us);
+                    // Over its own voice the quick reader writes "Is it waiting?" for words of the lamp's. Where the ears
+                    // noticed nobody, that alone ends no talk: the better reading, which follows, tells.
+                    if asks && (!word.first || noticed || saying.is_none()) {
                         let asked = asking.is_some_and(|asking| {
                             asking.ask_word(bus, &word, (saying, noticed), now_us, &questions)
                         });

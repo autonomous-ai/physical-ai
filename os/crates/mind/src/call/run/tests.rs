@@ -882,7 +882,14 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
         let heard = json!({"score": 0.9, "ago_ms": 0, "word_us": word_us, "over": {"words": true}});
         stops.publish_json(monotonic_us(), &heard).unwrap();
         tokio::time::sleep(Duration::from_millis(100)).await;
-        let around = json!({"word_us": word_us, "from_us": from_us, "until_us": story_us + 2_000_000, "words": words});
+        // By the quick reading nobody is asked: the ears noticed nobody there.
+        let mut around = json!({"word_us": word_us, "from_us": from_us, "until_us": story_us + 2_000_000,
+            "words": "the little wait", "first": true});
+        read.publish_json(monotonic_us(), &around).unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(model.asked().len(), if kind.is_some() { 0 } else { 2 });
+        around["first"] = false.into();
+        around["words"] = words.into();
         read.publish_json(monotonic_us(), &around).unwrap();
         until(&mut known, word_us).await;
         // Said on another topic than that the word is known, so it may come a moment later.
