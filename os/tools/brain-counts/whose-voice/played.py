@@ -11,6 +11,8 @@ judge and the world get it. A number is never used again once the senses were sh
 - *one voice, one number:* of two lines of one voice that both have a number, how many have the same. **Bar: 9 of 10.**
 - *two under one:* of two lines of two voices, how many have the same. **Bar: at most 1 in 10.**
 - *a number:* of lines with 1.2 s and more, spoken while the lamp was silent. **Bar: 9 of 10.** Shorter ones, and those over its own voice, are told apart: nobody is asked about the latter.
+- *why none:* of those lines of 1.2 s and more without a number, the first that holds. It was the first or second that this voice said since the senses opened, as a voice has none before its second line ·
+  a later line told whose it was, so it was known a little late · it was soft, its loudest under 12 dB over the room · it was 1.2 to 2 s long, so half of it may have been quiet · none of these.
 - *a first line under another's number:* the first a voice says in a folder, or since the senses were shut.
 **What it can't show:** they are computer voices from a loudspeaker, in a quiet room, and each says everything alike. For people it is the easy half (`docs/same-voice.md`).
 Prints numbers alone: no word, no name, no time of day."""
@@ -84,28 +86,34 @@ def read(folder, plans):
             missed["nobody wrote down which voice it was"] += 1
         else:
             over = any(mine[0] <= one <= mine[1] for one in sounds)
-            told.append(("said", body.get("line"), mine[2], sound.get("voice"), length, over))
+            told.append(("said", body.get("line"), mine[2], sound.get("voice"), length, over, sound.get("over_room_db")))
     missed["said, and no line of it"] += sum(one[3] == 0 for one in played)
     return told, missed
 
 
 def count(told, sums):
-    held, seen = [], set()
+    held, seen, times = [], set(), collections.Counter()
+    better = {its[0] for what, *its in told if what == "better" and its[1] is not None}
     for what, *its in told:
         if what == "shut":
-            held, seen = [], set()
+            held, seen, times = [], set(), collections.Counter()
         elif what == "better":
             for one in held:
                 if one[0] == its[0]:
                     one[2] = its[1]
         else:
-            line, voice, number, length, over = its
+            line, voice, number, length, over, loud = its
+            times[voice] += 1
             kind = next(name for least, most, name in LENGTHS if least <= length < most)
             if over:
                 kind = "over its own voice"
             row = sums[kind]
             row["lines"] += 1
             row["number"] += number is not None
+            if number is None and kind == LENGTHS[2][2]:
+                why = ("it was the voice's first since the senses opened" if times[voice] == 1 else "it was the voice's second" if times[voice] == 2 else "a later line told whose it was" if line in better
+                       else "soft, under 12 dB over the room" if loud is not None and loud < 12 else "1.2 to 2 s long" if length < 2000 else "none of these")
+                sums["why"][why] += 1
             if voice not in seen and seen:
                 row["first"] += 1
                 row["first wrong"] += number is not None and any(one[2] == number for one in held)
@@ -137,6 +145,9 @@ def show(sums, missed, voices, folders):
     for name, part, whole, bar, least in bars:
         holds = "nothing to count" if not whole else "holds" if (part / whole >= bar if least else part / whole <= bar) else "MISSED"
         print(f"- {name}: {of(part, whole)}, bar {'at least' if least else 'at most'} {bar * 100:.0f} of 100: {holds}")
+    why = sums["why"]
+    if why:
+        print("\nWhy no number, 1.2 s and more: " + " · ".join(f"{name} {many}" for name, many in why.most_common()) + ".")
     print("\nLeft out: " + (", ".join(f"{name} {many}" for name, many in missed.items() if many) or "nothing") + ".")
 
 
@@ -163,6 +174,7 @@ def test():
     assert (long["lines"], long["number"], over["lines"], over["number"]) == (4, 3, 1, 0), (long, over)
     assert (long["same"], long["same one"], long["two"], long["two one"]) == (1, 1, 1, 0), long
     assert (short["same"], short["same one"], short["two"], short["two one"]) == (1, 0, 2, 2), short
+    assert sums["why"] == {"it was the voice's first since the senses opened": 1}, sums["why"]
     assert (long["first"], long["first wrong"]) == (1, 0), long
     assert missed == {"nobody wrote down which voice it was": 1, "said, and no line of it": 1}, missed
     print("holds")
