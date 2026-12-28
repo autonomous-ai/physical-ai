@@ -550,7 +550,12 @@ impl Asking {
         let (read_us, ended_us) = beside.read_and_ended_us;
         let heard = Heard {
             sounds: beside.sounds,
-            came_after: (beside.own).behind(from_us, spoke_us, read_us, ended_us.unwrap_or(now_us)),
+            until_its_end: (beside.own).until_its_end(
+                from_us,
+                spoke_us,
+                read_us,
+                ended_us.unwrap_or(now_us),
+            ),
             saying: beside.saying,
             asking: beside.asking,
             waits: for_me::waits(line, now_us, &world, so_far.as_deref()),
