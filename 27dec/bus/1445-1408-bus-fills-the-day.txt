@@ -1,0 +1,46 @@
+2026-12-28, 07:36:46 to 14:07:29, before and since 13:55
+messages: memory/today 39, thought/step 0, act/request 3837, act/progress 5536, tasks/progress 11, humans/faces/tracked 24408
+
+## `memory/today`: the page of the day
+
+| | before | since |
+|---|---:|---:|
+| lines | 21 | 5 |
+| of other words than the line before | 20 | 5 |
+| different words in all | 20 | 5 |
+| most in one minute | 2 | 2 |
+| the same words, most in one minute | 2 | 1 |
+| bytes | 1179 | 258 |
+
+The whole day so far: 1437 bytes seen here; at 262144 it takes no more.
+With lines of the same words in a row told as one, from when to when and how often: 25 lines, at most 1900 bytes; one telling holds 8192.
+
+The day's first line seen here is of 10:03. What the talk is told of the day reaches back to:
+  10:03:23  10:03, 0 minutes, 63 bytes
+  11:34:20  10:03, 91 minutes, 185 bytes
+  12:03:05  10:03, 120 minutes, 536 bytes
+  13:12:57  10:03, 189 minutes, 768 bytes
+  14:01:19  10:03, 238 minutes, 1227 bytes
+
+## What the thinking wants noted
+
+| | before | since |
+|---|---:|---:|
+| thoughts | 0 | 0 |
+| notes | 0 | 0 |
+| the same, nothing happened since the note before | 0 | 0 |
+| the same, something happened since the note before | 0 | 0 |
+
+## `tasks/progress`: what is owed, and when it was told
+
+Nothing was owed in this record.
+
+## `humans/faces/tracked`
+
+| | before | since |
+|---|---:|---:|
+| messages | 23161 | 1247 |
+| with nobody in them | 22762 | 1242 |
+| longest without one | 7 s | 3 s |
+
+Who reads it and what they missed the record can't tell: `pai-bus info` and `pai-bus drops` on the lamp can.
