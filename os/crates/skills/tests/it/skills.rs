@@ -10104,6 +10104,58 @@ fn a_warning_is_turned_off_by_nobodys_word() {
     assert_eq!(on.skills["smoky-air"], SkillTurn::On);
 }
 
+/// "Not today" holds until the morning, also for a lamp that was unplugged and starts anew, with a clock that begins at
+/// nought and a wall clock that is wrong at first.
+#[test]
+fn not_today_holds_over_a_reboot_until_the_morning() {
+    use pai_msgs::{SkillTurn, SkillsTurnRequest};
+    const MINUTE_US: u64 = 60_000_000;
+    // Noon, and a day later six in the evening before: what a clock says before it is set.
+    let noon_ms = 1_798_329_600_000_u64;
+    let dir = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let start = || {
+        let mut engine = Engine::new(vec![load(&stoppable(dir.path())).unwrap()]);
+        engine.keep_off_in(state.path()).unwrap();
+        engine
+    };
+    let turn = |engine: &mut Engine, to, now_us| {
+        let skills = vec!["sip".to_owned()];
+        let reply = engine.turn(&SkillsTurnRequest { skills, to }, now_us);
+        reply.unwrap().skills["sip"]
+    };
+    let mut engine = start();
+    engine.clock(0, 700 * MINUTE_US, noon_ms);
+    let snooze = Some(SkillTurn::OffUntilTomorrow);
+    let asleep = SkillTurn::OffUntilTomorrow;
+    assert_eq!(turn(&mut engine, snooze, 700 * MINUTE_US), asleep);
+    let morning_us = (701..3_000)
+        .map(|minute| minute * MINUTE_US)
+        .find(|at_us| engine.turned("sip", *at_us) == SkillTurn::On)
+        .unwrap();
+    let left_us = morning_us - 700 * MINUTE_US;
+
+    // Unplugged for ten minutes. Its clock is a day behind at first, and is set a minute later.
+    let mut engine = start();
+    engine.clock(0, MINUTE_US, noon_ms - 86_400_000);
+    assert_eq!(turn(&mut engine, None, MINUTE_US), asleep);
+    engine.clock(0, 2 * MINUTE_US, noon_ms + 10 * 60_000);
+    assert_eq!(turn(&mut engine, None, 2 * MINUTE_US), asleep);
+    let morning_us = 2 * MINUTE_US + left_us - 10 * MINUTE_US;
+    assert_eq!(engine.turned("sip", morning_us - MINUTE_US), asleep);
+    assert_eq!(engine.turned("sip", morning_us), SkillTurn::On);
+
+    // On again is on again after the next start too, and a morning that has passed holds nothing.
+    let mut again = start();
+    again.clock(0, MINUTE_US, noon_ms + 86_400_000);
+    assert_eq!(turn(&mut again, None, MINUTE_US), SkillTurn::On);
+    let on = Some(SkillTurn::On);
+    assert_eq!(turn(&mut engine, on, 3 * MINUTE_US), SkillTurn::On);
+    let mut engine = start();
+    engine.clock(0, MINUTE_US, noon_ms + 20 * 60_000);
+    assert_eq!(turn(&mut engine, None, MINUTE_US), SkillTurn::On);
+}
+
 #[test]
 fn a_skill_switch_read_sees_the_apps_last_change_without_waiting_for_reload() {
     use pai_msgs::SkillsTurnRequest;
