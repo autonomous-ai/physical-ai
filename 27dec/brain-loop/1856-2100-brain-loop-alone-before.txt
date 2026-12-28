@@ -1,0 +1,6 @@
+nobody there     came   next step is its change   until it begins: middle  nine of ten
+the eleven          7                  7 (100%)                     1.4 s        1.9 s
+a line            512                 11 (  2%)                     1.4 s        2.5 s
+another event     111                  7 (  6%)                     1.7 s        3.0 s
+nobody there: 1337 steps in 61 min, 22.1 a minute
+somebody there: 3366 steps, called a change's with none of the eleven before them: 175
