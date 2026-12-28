@@ -5400,6 +5400,10 @@ Example values (made up from the type, not from a lamp):
         "until_us": 1,
         "reason": "snoozed"
       },
+      "watch": {
+        "since_us": 1,
+        "paused": true
+      },
       "on": [
         "example"
       ],
@@ -9751,6 +9755,7 @@ One skill in the stream's list: its name, what it does, the steps a `skills/run`
 | `camera_waits` | boolean (may be absent) | — | It needs the camera, and its owner hasn't said yes to that (contract 0.206): started, it is refused with `camera_not_allowed`. |
 | `turned` | one of `on`, `off`, `off_until_tomorrow` (may be absent) | — | How it stands (contract 0.296). |
 | `rest` | object, see [`SkillRest`](#type-skillrest) (may be absent) | — | Current pause, more precise than the switch alone. |
+| `watch` | object, see [`SkillWatch`](#type-skillwatch) (may be absent) | — | The watch it keeps over the desk for somebody who is away: whether it keeps one now. |
 | `on` | list of string (may be absent) | — | Its kinds by name, for `skills/run` `args.on`: those that aren't off. |
 | `kinds` | list of object, see [`SkillKindListed`](#type-skillkindlisted) (may be absent) | — | Its kinds with a switch of their own (contract 0.520), also those that are off. |
 | `takes` | list of object, see [`SkillTakes`](#type-skilltakes) (may be absent) | — | What `skills/run` takes in `args` for it, checked there as listed here; none for a skill that takes nothing. |
@@ -10558,6 +10563,17 @@ One thing a skill takes in `args`, from its manifest's `[choice]` or `[flag]`.
 The local time an installed skill asks to run.
 
 An object tagged by `kind`: `daily` with `time`; `weekdays` with `time`; `weekly` with `weekday`, `time`; `days` with `days`, `time`.
+
+<a id="type-skillwatch"></a>
+
+### `SkillWatch`
+
+Whether a skill keeps watch now.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `since_us` | integer (may be absent) | µs | Since when, on the lamp's monotonic clock, in microseconds. |
+| `paused` | boolean (may be absent) | counts | The person's own light is over its mark: it counts nobody until it is asked for again aloud. |
 
 <a id="type-speaking"></a>
 
