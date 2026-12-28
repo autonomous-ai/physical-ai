@@ -6,19 +6,27 @@ On the lamp, once an hour, nothing but reading (LOOK below), each time added to 
     lasts.py --look                     prints that command
     lasts.py HOURS.txt                  the table
 
-Prints names of programs, numbers and times alone.
+Prints names of programs, numbers and times alone. The file itself may hold more, in the lines that begin with `j`: what a program wrote
+last before it fell. It stays on the Mac it is on.
 """
 import argparse
 import re
 import statistics
 import sys
+import time
 
 LOOK = (
     "{ echo \"== $(date +%s) $(cut -d. -f1 /proc/uptime)\"; "
     "ps -eo pid,rss,nlwp,etimes,unit:60 --no-headers | grep ' pai-'; "
     "systemctl show 'pai-*.service' --state=active -p Id,NRestarts | grep . | paste -sd ' \\n' | sed 's/^/n /'; "
     "grep -E '^Mem(Total|Available)' /proc/meminfo; "
-    "df -Pk / /run | tail -n +2 | sed 's/^/d /'; }"
+    "df -Pk / /run | tail -n +2 | sed 's/^/d /'; "
+    # What systemd says of a fall, and the last forty lines of the one that fell: a journal in memory is gone with the lamp's next start.
+    "F=$(journalctl -q --no-pager -o short-unix --since -61min _PID=1 | "
+    "grep -E ' pai-[a-z0-9-]+[.]service: (Main process exited|Scheduled restart job)'); "
+    "printf '%s\\n' \"$F\" | grep . | sed 's/^/f /'; "
+    "for u in $(printf '%s\\n' \"$F\" | grep -oE 'pai-[a-z0-9-]+[.]service' | sort -u); do "
+    "journalctl -q --no-pager -o short-unix --since -61min -u $u | grep -B 40 'Main process exited' | sed 's/^/j /'; done; }"
 )
 
 
@@ -28,7 +36,7 @@ def read(text):
     for line in text.splitlines():
         if line.startswith("== "):
             at, up = line.split()[1:3]
-            looks.append({"at": int(at), "up": int(up), "units": {}, "again": {}, "mem": {}, "disks": {}})
+            looks.append({"at": int(at), "up": int(up), "units": {}, "again": {}, "mem": {}, "disks": {}, "ends": set()})
             continue
         if not looks:
             continue
@@ -49,6 +57,8 @@ def read(text):
                 look["again"][said["Id"]] = int(said["NRestarts"])
         elif m := re.match(r"Mem(\w+):\s+(\d+) kB", line):
             look["mem"][m.group(1)] = int(m.group(2)) / 1024
+        elif m := re.match(r"f (\d+)[.\d]* .*?(pai-[a-z0-9-]+)[.]service: (Main process exited, (.*)|Scheduled restart job)", line):
+            look["ends"].add((int(m.group(1)), m.group(2), m.group(4) or "started again by systemd"))
         elif line.startswith("d "):
             part = line.split()
             look["disks"][part[-1]] = int(part[4]) / 1024
@@ -114,6 +124,9 @@ def show(looks, out=print):
         many = "-" if threads is None else f"{threads:+.2f}"
         out(f"{row['unit'].removesuffix('.service'):<28}{row['mb']:>8.1f}{told[0]:>8}{told[1]:>9}{many:>11}"
             f"{row['looks']:>7}{row['began']:>6}{row['fell']:>6}")
+    # Two looks may both tell of one fall.
+    for at, unit, how in sorted({end for look in looks for end in look["ends"]}):
+        out(f"{time.strftime('%d %b %H:%M:%S', time.localtime(at))} {unit}: {how}")
     left = {"free memory": [(l["at"], l["mem"]["Available"]) for l in looks if "Available" in l["mem"]]}
     for disk in sorted({disk for look in looks for disk in look["disks"]}):
         left[f"free on {disk}"] = [(l["at"], l["disks"][disk]) for l in looks if disk in l["disks"]]
