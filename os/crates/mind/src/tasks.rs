@@ -453,10 +453,10 @@ pub fn tools(places: &[String]) -> Vec<Value> {
         function(
             START_TASK,
             &format!(
-                "Start long work the person asks for ({there}writing or changing code, research, making a file or an app): the lamp's agent does it, and they are told when it is done. You yourself have none of their files or programs. Unsure: ask first. Say what its answer says."
+                "Start long work the person asks for ({there}writing or changing code, research, making a file or an app): the lamp's agent does it, and they are told when it is done. It works once, now: what they want at a later time you set yourself, beside it, with yours. You yourself have none of their files or programs. Unsure: ask first. Say what its answer says."
             ),
             json!({"type": "object", "properties": {
-            "task": {"type": "string", "description": "the work, whole, in their words"},
+            "task": {"type": "string", "description": "the work for now, whole, in their words"},
             "on": on(places),
             "tell": {"type": "boolean", "description": "true when they said they want to hear of the result; they do either way"}},
             // It is left out only where nothing else says that nothing was said of it.
