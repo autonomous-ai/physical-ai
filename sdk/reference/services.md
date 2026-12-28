@@ -492,3 +492,5 @@ Response: `{"ok":true,"said":"removed NAME: a running pai-skills lets it go with
 pai.call("skills/remove", {"name": "pep-talk"})
 # -> {"ok": True, "said": "removed pep-talk: a running pai-skills lets it go within 2 s"}
 ```
+
+A line nothing generates, to show the check runs.
