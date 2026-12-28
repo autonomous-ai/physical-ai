@@ -101,7 +101,7 @@ def before_words(pieces, first):
 
 def tellings(found):
     """What fell due, in order: when, when it was heard, what it waited for, what sounded before its words, how often it was told, and why it isn't timed."""
-    due, played, words, speech, turns, says, whole = {}, collections.defaultdict(set), collections.defaultdict(dict), collections.defaultdict(dict), [], {}, set()
+    due, played, words, speech, turns, says, whole = {}, collections.defaultdict(set), {}, collections.defaultdict(dict), [], {}, set()
     for _, topic, b in found:
         if topic == "schedule/due":
             one, stamp = b.get("oldest") or {}, (b.get("stamp") or {}).get("at_us")
@@ -113,7 +113,9 @@ def tellings(found):
             if b["to"] > b["from"]:
                 played[b["of"]].add((b["from"], b["to"], b["start_us"], b["end_us"], b.get("level") or 0))
         elif topic == "voice/saying" and (b.get("words") or "").strip():
-            words[b["of"]][b.get("at", 0)] = b["from"]  # Told once more with its end: the last holds.
+            # Where its first words begin, told anew until they sound. A sentence said again behind its own first try begins later, and that try is no ring.
+            if not b.get("at") and max((piece[1] for piece in played.get(b["of"], ())), default=0) <= words.get(b["of"], 0):
+                words[b["of"]] = b["from"]
         elif topic == "act/progress" and b.get("kind") == "speech" and b.get("at_us"):
             speech[b["id"]].setdefault(b.get("status"), b["at_us"])
         elif topic == "mind/decision" and DUE.match(str(b.get("cause_id"))) and b.get("says"):
@@ -153,7 +155,7 @@ def tellings(found):
         why = ("no telling of its own" if not its else "its sound isn't named here" if not mine else "its start isn't in the record" if heard is None
                else "heard before it could be" if heard < waited - KNOWN_US else None)
         out.append({"due": at, "heard": heard, "from": waited, "why": why, "shared": any(len(whose[line]) > 1 for line in mine),
-                    "ring": before_words(played[first], min(words[first].values())) if first in played and words.get(first) else None,
+                    "ring": before_words(played[first], words[first]) if first in played and first in words else None,
                     "kind": BEHIND if behind else ITS_OWN if spoke else THEIRS if state in ("speaking", "pausing", "resumed") else ALONE,
                     "told": sum("done" in speech[name] or bool(says.get(name)) and set(says[name]) <= whole for name in its), "ends": [how for name in its for how in speech[name] if how != "started"]})
     return out
@@ -247,6 +249,14 @@ def test():
     assert out[ITS_OWN] == (1, None)
     # A sound before the words counts if it was played, whole, and louder than nothing.
     has(tell(made(ten, ring=0)), rings=0)
+    # A sentence that begins anew 0.4 s after its first try: no ring where there was none, and 0.8 s where there was.
+    anew = lambda found, at, **more: sorted(found + [(row[0] + 410 + round(at * 1000), "voice/saying", {"of": row[2]["of"], "words": "tea", "from": round((at + 0.4) * RATE), "at": 0, **more})
+                                                     for row in found if row[1] == "voice/saying" and "to" not in row[2]], key=lambda row: row[0])
+    has(tell(anew(made(ten, ring=0), 0)), rings=0)
+    assert all(one["ring"] == 0.8 for one in tellings(anew(made(ten), 0.8)))
+    # Of its two sentences only the second is told: what lay before that one was words.
+    second = [(at, topic, {**b, "at": 4} if topic == "voice/saying" else b) for at, topic, b in made(ten)]
+    has(tell(second), rings=0)
     # A silent ring: it's heard with its words, 0.9 s late.
     out = tell(made(ten, level=0))
     has(out, rings=0)
