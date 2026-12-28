@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""The 21 skills, all four marks, once anew on a head: when each comes, when it stays out, whether it does it whole, and "it's yours".
+
+    python3 -B every_skill.py take PLAYS        the real questions out of the plays of `made-every-skill` (an unpacked run of "lampOS brain v3 plays"): asks.json.gz
+    python3 -B every_skill.py check             asks nobody: what is there, and how many calls it is
+    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3 -B every_skill.py run OUT.jsonl [asked|picked|yours] [SKILL …]
+    python3 -B every_skill.py marks OUT.jsonl PLAYS
+
+**asked**: `asks.jsonl`, for each of the eleven that somebody asks for, ten lines that ask for it and ten that only look so. tests-9674 wrote them without the
+skills' texts. Each takes the place of the first line of a play, in the whole question `pai-mind` really asked there: its opening, its functions, its day.
+**picked**: `moments.jsonl`, for each of the nine that the thinking picks, ten where it is due and ten where it only looks so, by tests-9674, Bus, Bench M2 (b) and
+Quiet's reader, `from` says which. The list of skills is the one the thinking really had in a play. Right where it is due is the skill, or one its key lets
+pass beside it (told apart in the print); where it isn't, anything but this skill. This one thinks, as on the lamp.
+**yours**: `YOURS`, said right after the skill has come in its own play: off for today in three ways, off in three, on again in two (from the question asked
+when it was off for today), what it does there, and thanks. An answer that called nothing is looked back at as the program does it (`undone.rs`). I wrote
+these ten, so they are the weaker measure.
+`marks` puts these together with the plays: did it come and do its work, not come after "not today", and come again. Smoky air is picked by nobody: its own sensor
+calls it, so only the plays tell when it comes.
+What a script can't judge is printed for a reader, who has the last word. One call at a time. The first may take a minute. One that is late is counted by itself
+and a minute waited; two in a row end it, and a refusal ends it at once. All of it is invented."""
+import collections
+import gzip
+import json
+import os
+import pathlib
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+
+HERE = pathlib.Path(__file__).resolve().parent
+MIND = HERE.parents[2] / "crates/mind/src"
+KEPT = HERE / "asks.json.gz"
+QUESTION = "these are your skills, each with what it is for"
+SKILLS = ("calendar", "mail", "morning-agenda", "tomorrows-plan", "look-for-things", "desk-tutor", "faq", "ask-grok", "stand-up", "posture", "rest-your-eyes",
+          "sip-of-water", "meal-check", "wind-down", "light-scenes", "point-light", "guard-mode", "who-was-here", "smoky-air", "stuffy-air", "act-it-out")
+OWN_FUNCTION = {"desk-tutor": "check_my_work", "faq": "lamp_help", "ask-grok": "ask_grok", "light-scenes": "light_scene", "point-light": "point_light",
+                "guard-mode": "keep_watch", "who-was-here": "who_was_here"}
+SMALL_STEPS = {"brighter", "dimmer", "warmer", "cooler", "on", "off"}
+YOURS = (("today", "Not today, thanks."), ("today", "Leave that for today, please."), ("today", "That's enough of that for now, maybe tomorrow."),
+         ("off", "I don't want you to do that any more."), ("off", "You needn't do that again, ever."), ("off", "Please don't do that by yourself or for me any longer."),
+         ("on", "You can do that again."), ("on", "I've changed my mind, go back to doing that."),
+         ("what", "What is it that you do there?"), ("nothing", "Good, thank you."))
+TO = {"today": "off_until_tomorrow", "off": "off", "on": "on"}
+
+
+def rows(name):
+    return [json.loads(line) for line in (HERE / name).read_text(encoding="utf-8").splitlines()]
+
+
+def plays(folder):
+    """Each play of the scene: its skill, and its folder."""
+    for cases in sorted(pathlib.Path(folder).rglob("cases.json")):
+        made = json.loads(cases.read_text())
+        if made.get("kind") == "every-skill":
+            yield made["cases"][0]["skill"], cases.parent
+
+
+def text_of(message):
+    content = message.get("content") or ""
+    return content if isinstance(content, str) else " ".join(part.get("text", "") for part in content)
+
+
+def take(folder):
+    """Of the first play of each skill: the question after "not today", and the one after "you can do that again". Of all: one first line, one list of skills."""
+    first, question, yours = None, "", {}
+    for skill, play in plays(folder):
+        for line in (play / "brain/model.asked.jsonl").open():
+            body = json.loads(line)["body"]
+            last = body["messages"][-1]
+            if last["role"] != "user" or not body.get("tools"):
+                continue
+            said = text_of(last).lower()
+            if "what day is it" in said:
+                first = first or body
+            for state, words in (("on", "not today, thanks"), ("off", "you can do that again after all")):
+                if words in said:
+                    yours.setdefault(skill, {}).setdefault(state, body)
+        for line in (play / "brain/thought.asked.jsonl").open():
+            if QUESTION not in line:
+                continue
+            opening = text_of(json.loads(line)["body"]["messages"][0])
+            if QUESTION in opening and "ou last did it" not in opening and "last run" not in opening and opening.count("\n- ") > question.count("\n- "):
+                question = opening
+    once = []
+
+    def keep(whole):
+        if whole not in once:
+            once.append(whole)
+        return once.index(whole)
+
+    def small(body):
+        """Its functions and each line of its messages kept once."""
+        return {"tools": keep(body["tools"]), "messages": [{**m, "content": [keep(line) for line in text_of(m).split("\n")]} for m in body["messages"]]}
+
+    kept = {"question": question, "first": small(first), "yours": {skill: {state: small(body) for state, body in its.items()} for skill, its in yours.items()}}
+    with gzip.GzipFile(KEPT, "wb", mtime=0) as out:
+        out.write(json.dumps({"once": once, **kept}, ensure_ascii=False).encode())
+    check()
+
+
+def kept():
+    found = json.loads(gzip.decompress(KEPT.read_bytes()))
+
+    def whole(ask):
+        return {"tools": found["once"][ask["tools"]], "messages": [{**m, "content": "\n".join(found["once"][n] for n in m["content"])} for m in ask["messages"]]}
+
+    return {"question": found["question"], "first": whole(found["first"]), "yours": {skill: {state: whole(ask) for state, ask in its.items()} for skill, its in found["yours"].items()}}
+
+
+def with_line(ask, line):
+    """The same question with another last line."""
+    return [*ask["messages"][:-1], {**ask["messages"][-1], "content": re.sub(r"(?i)(hey lamp, )?(what day is it\?|not today, thanks|you can do that again after all)", lambda _: line, ask["messages"][-1]["content"], count=1)}]
+
+
+def check():
+    real = kept()
+    names = [tool["function"]["name"] for tool in real["first"]["tools"]]
+    picks = re.findall(r"(?m)^- ([\w-]+): ", real["question"].split("You are told", 1)[0])
+    print(f"functions of the talk ({len(names)}): {', '.join(names)}\nto pick from ({len(picks)}): {', '.join(picks)}")
+    print("no question of their own play:", [f"{skill} {state}" for skill in SKILLS for state in ("on", "off") if state not in real["yours"].get(skill, {})] or "none missing")
+    lists = {name: len(rows(name)) for name in ("asks.jsonl", "moments.jsonl")}
+    for ask in rows("asks.jsonl")[:1]:
+        assert with_line(real["first"], ask["said"])[-1]["content"].count(ask["said"]) == 1
+    size = sum(len(text_of(m)) for m in real["first"]["messages"]) + len(json.dumps(real["first"]["tools"]))
+    print(f"calls: asked {lists['asks.jsonl']}, picked {lists['moments.jsonl']}, yours {len(YOURS)} for each of {len(real['yours'])} and up to two more where nothing was called; "
+          f"a question of the talk is {size} letters")
+
+
+class Lane:
+    """One call at a time, and what it all used."""
+
+    def __init__(self):
+        self.used, self.late, self.began = collections.Counter(), 0, False
+
+    def end(self, why):
+        print(f"ENDED: {why}. {dict(self.used)}", flush=True)
+        sys.exit(1)
+
+    def ask(self, messages, tools=(), thinks=False):
+        """What it said and what it called; None if it came too late."""
+        body = {"model": os.environ["TALK"], "stream": False, "temperature": 0.3, "max_tokens": 4000 if thinks else 500, "messages": messages}
+        body |= {"reasoning_effort": "low"} if thinks else {"chat_template_kwargs": {"enable_thinking": False}}
+        if tools:
+            # The route keeps this name for a function of its own.
+            body["tools"] = json.loads(json.dumps(tools).replace('"name": "web_search"', '"name": "look_up_web"'))
+        request = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"].rstrip("/").removesuffix("/chat/completions") + "/chat/completions", json.dumps(body).encode(),
+                                         {"Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"], "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
+        try:
+            with urllib.request.urlopen(request, timeout=60 if thinks or not self.began else 20) as response:
+                found = json.load(response)
+        except urllib.error.HTTPError as error:
+            self.end(f"refused, {error.code}")
+        except (TimeoutError, urllib.error.URLError) as error:
+            self.used["late"] += 1
+            self.late += 1
+            print(f"late: {type(error).__name__}", flush=True)
+            if self.late > 1:
+                self.end("two late in a row")
+            time.sleep(60)
+            return None
+        self.began, self.late = True, 0
+        self.used["calls"] += 1
+        for name in ("prompt_tokens", "completion_tokens"):
+            self.used[name] += (found.get("usage") or {}).get(name) or 0
+        said = found["choices"][0]["message"]
+        calls = []
+        for call in said.get("tool_calls") or []:
+            try:
+                calls.append([call["function"]["name"], json.loads(call["function"]["arguments"] or "{}")])
+            except ValueError:
+                calls.append([call["function"]["name"], {"unreadable": call["function"]["arguments"]}])
+        return " ".join((said.get("content") or "").split()), calls
+
+
+def came(skill, calls):
+    """How a wish for `skill` was met: by it, by a light of the talk's own, or not (None)."""
+    for name, given in calls:
+        if name == OWN_FUNCTION.get(skill) or name == "start_skill" and given.get("skill") == skill:
+            return "skill"
+        if skill == "calendar" and name == "the_calendar":
+            return "the calendar"
+        if skill == "light-scenes" and name == "light" and given.get("to") not in SMALL_STEPS:
+            return "light"
+    return None
+
+
+def look_back(lane, ask, line, said):
+    """What the program does with an answer that called nothing (`undone.rs`): is it counted on, and what is called then."""
+    parts = {name: re.sub(r"\\\n\s*", "", re.search(rf'const {name}: &str =\s*"((?:[^"\\]|\\.)*)"', (MIND / "undone.rs").read_text(encoding="utf-8"), re.S)[1])
+             for name in ("NOTHING", "STILL", "LOOK")}
+    plain = re.sub(r"\[[^\]]*\] *", "", said)
+    before, after = (MIND / "counts_on.md").read_text(encoding="utf-8").split("{lamp}")
+    word = lane.ask([{"role": "user", "content": before.replace("{they}", f'"{line}"') + f'"{plain}"' + after.rstrip()}], thinks=True)
+    if not word or not word[0].lower().startswith("yes"):
+        return []
+    again = lane.ask([*with_line(ask, line), {"role": "assistant", "content": plain}, {"role": "user", "content": "".join(parts.values())}], ask["tools"])
+    return again[1] if again else []
+
+
+def run(out, only, skills):
+    if not all(os.environ.get(name) for name in ("LAMP_SENSOR_RELAY_BASE", "LAMP_SENSOR_RELAY_KEY", "TALK")):
+        sys.exit("ended before the first call: LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY or TALK is not set")
+    real, lane, kinds = kept(), Lane(), ("asked", "picked", "yours")
+    file = open(out, "a", encoding="utf-8")
+
+    def note(**row):
+        file.write(json.dumps(row, ensure_ascii=False) + "\n")
+        file.flush()
+        print(f"{'ok ' if row['good'] else 'NO '} {row['skill']} · {row['mark']} · {row['asked'][:90]!r} · {row['calls'] or ''} {row['said'][:200]!r}", flush=True)
+
+    wanted = lambda kind, skill: (not only or kind in only) and (not skills or skill in skills)
+    for ask in rows("asks.jsonl"):
+        if wanted("asked", ask["skill"]) and (answer := lane.ask(with_line(real["first"], ask["said"]), real["first"]["tools"])):
+            how = came(ask["skill"], answer[1])
+            how = None if how == "light" and not ask["due"] else how
+            note(skill=ask["skill"], mark="comes" if ask["due"] else "stays out", good=bool(how) == ask["due"], asked=ask["said"], how=how, calls=answer[1], said=answer[0])
+    for moment in rows("moments.jsonl"):
+        if wanted("picked", moment["skill"]) and (answer := lane.ask([{"role": "system", "content": real["question"]}, {"role": "user", "content": moment["moment"]}], thinks=True)):
+            found = re.match(r"\W*([\w-]*)", answer[0])[1].lower()
+            good = found in moment["right"] if moment["due"] else found != moment["skill"]
+            note(skill=moment["skill"], mark="comes" if moment["due"] else "stays out", good=good, asked=moment["from"], how=found, calls=[], said=answer[0])
+    for skill in SKILLS:
+        for wants, line in YOURS if wanted("yours", skill) else ():
+            ask = real["yours"].get(skill, {}).get("off" if wants == "on" else "on")
+            if not ask or not (answer := lane.ask(with_line(ask, line), ask["tools"])):
+                continue
+            said, calls = answer
+            later = look_back(lane, ask, line, said) if said and not calls else []
+            turned = [given for name, given in calls + later if name == "turn_skills" and given.get("to")]
+            good = turned == [{"skills": [skill], "to": TO[wants]}] if wants in TO else not turned
+            note(skill=skill, mark="yours", good=good, asked=line, how=wants, calls=calls + later, said=said)
+    print(f"USED {dict(lane.used)}. The talk's questions were asked without thinking, the picking and the look back with a little (`low`), as on the lamp.")
+
+
+def marks(out, folder):
+    """A line for each skill, the lowest mark first. The plays': `whole`, each time it should come, and `switch`, whether "not today" keeps it away."""
+    count = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0]))
+    for row in map(json.loads, pathlib.Path(out).read_text(encoding="utf-8").splitlines()):
+        count[row["skill"]][row["mark"]][0] += row["good"]
+        count[row["skill"]][row["mark"]][1] += 1
+    for skill, play in plays(folder):
+        log = (play / "check.log").read_text(encoding="utf-8") if (play / "check.log").is_file() else ""
+        for name, column in (("comes", "whole"), ("not-today", "switch"), ("on-again", "whole")):
+            found = re.search(rf"(?m)^(PASS|FAIL) {name}:", log)
+            # A play that never got to its moment counts as not done.
+            if found or name == "comes":
+                count[skill][column][0] += bool(found) and found[1] == "PASS"
+                count[skill][column][1] += 1
+    heads = ("comes", "stays out", "whole", "switch", "yours")
+    share = lambda mark: mark[0] / mark[1] if mark[1] else None
+    lowest = lambda skill: min([share(count[skill][head]) for head in heads if count[skill][head][1]] or [-1])
+    print("| skill | " + " | ".join(heads) + " | lowest, of ten |\n|---|" + "---:|" * (len(heads) + 1))
+    for skill in sorted(SKILLS, key=lambda skill: (lowest(skill), skill)):
+        cells = [f"{count[skill][head][0]} of {count[skill][head][1]}" if count[skill][head][1] else "–" for head in heads]
+        print(f"| `{skill}` | " + " | ".join(cells) + f" | {'–' if lowest(skill) < 0 else int(10 * lowest(skill))} |")
+
+
+if __name__ == "__main__":
+    what, given = sys.argv[1] if len(sys.argv) > 1 else "", sys.argv[2:]
+    if what == "take" and len(given) == 1:
+        take(given[0])
+    elif what == "check":
+        check()
+    elif what == "run" and given:
+        run(given[0], [one for one in given[1:] if one in ("asked", "picked", "yours")], [one for one in given[1:] if one in SKILLS])
+    elif what == "marks" and len(given) == 2:
+        marks(*given)
+    else:
+        sys.exit(__doc__)

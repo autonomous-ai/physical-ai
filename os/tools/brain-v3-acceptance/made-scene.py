@@ -1393,6 +1393,11 @@ def every_skill(number):
     step = next((step for step in steps if "say" in step or "read" in step), {})
     said = step.get("say") or ""
     note, kind = (said.get("note") or said.get("text", "") if isinstance(said, dict) else said)[:60], step.get("on")
+    # What its file promises to be seen, of the steps that are for this: a gesture, and a light that isn't the lamp's own warm one.
+    choice = given and given.get("scene")
+    its = [step for step in steps if step.get("on") == kind and (choice in step["if_choice"] if "if_choice" in step else True)]
+    parts = [f"body act.{step['body']['gesture']} did" for step in its if "gesture" in step.get("body", {})]
+    parts += [f"light light.{step['light']['colour']} did" for step in its if step.get("light", {}).get("colour") not in (None, "warm")]
     now, times = 32.0, []
     if not cues:
         # Its own trigger, a sharp rise that is over within the minute; a second one would have to wait for half an hour.
@@ -1420,11 +1425,12 @@ def every_skill(number):
         now += 16
     turns.append({"when": OF_WORK, "again": True, "first_ms": 400, "say": f"This is what came of {skill.replace('-', ' ')}."})
     if note:
-        turns.append({"when": note, "again": True, "first_ms": 400, "say": f"This is the line of {skill.replace('-', ' ')}."})
+        # Another line each time: one it has said already it would keep to itself.
+        turns += [{"when": note, "first_ms": 400, "say": line} for line in (f"This is the line of {skill.replace('-', ' ')}.", "And this is another.", "Here is a third.")]
     events.append((now, "end"))
     calm = ("seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
             "habits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing")
-    cases = [{"skill": skill, "how": how, "cues": list(cues), "at_s": times, "call": call, "note": note, "kind": kind}]
+    cases = [{"skill": skill, "how": how, "cues": list(cues), "at_s": times, "call": call, "note": note, "kind": kind, "parts": parts}]
     return events, ASKED_FIRST + turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
         {"again": True, "first": "these are your skills, each with what it is for", "first_ms": 300, "say": "none"},
         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm}]

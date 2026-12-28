@@ -6975,37 +6975,39 @@ def scene_made_skills(messages, report, args, requests):
 
 
 def scene_made_every_skill(messages, report, args, requests):
-    """One of the 21: it comes and does something, once told "not today" its next moment brings nothing, and told that it may again, it comes. What it
-    does is listed for a reader: whether that is what its page promises is seen in its own scene."""
+    """One of the 21: its moment comes and it does something, once told "not today" its next moment brings nothing, and told that it may again, it comes.
+    What it did is listed for a reader: whether that is what its page promises is seen in its own scene. A skill that is asked for is off when the talk isn't
+    offered it any more, or when its call is refused: the stand-in for the talk calls it all the same. A calendar that nobody linked is only read, not told."""
     case = the_cases(report, args)[0]
-    skill, lines = case["skill"], heard_lines(messages)
-    of = skill.replace("-", " ")
-    words = lambda text: next((m.recv_us for m in lines if text.lower() in m.payload["text"].lower()), None)
-    end = max(m.recv_us for m in messages)
+    skill, call, lines = case["skill"], case["call"], heard_lines(messages)
+    words = lambda text: next((m for m in lines if text.lower() in m.payload["text"].lower()), None)
     begins = [words(cue) for cue in case["cues"]]
-    off, on_again = words("not today, thanks"), words("you can do that again")
-    if not case["cues"]:
-        air = [m.recv_us for m in on(messages, "air/state") if (m.payload.get("pm2_5") or 0) > 60]
-        begins = air[:1] or [None]
-    if not report.check(None not in begins + [off], "heard", f"his lines and the moment itself: {begins}, {off}, {on_again}"):
+    if not begins:
+        begins = [m for m in on(messages, "air/state") if (m.payload.get("pm2_5") or 0) > 60][:1] or [None]
+    marks = [begins[0], words("not today, thanks")] + ([begins[1], words("you can do that again"), begins[2]] if len(begins) == 3 else [])
+    if not report.check(None not in marks, "heard", f"{len([m for m in marks if m])} of {len(marks)} moments of it came"):
         return
-    spans = [(begins[0], off)] + ([(begins[1], on_again), (begins[2], end)] if len(begins) == 3 and on_again else [])
-    for name, (since, until) in zip(("comes", "not-today", "on-again"), spans):
-        within = lambda topic: [m for m in on(messages, topic) if since <= m.recv_us < until]
-        said = [m.payload["text"].strip() for m in within("voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text")]
+    marks.append(messages[-1])
+    for name, since, until in zip(("comes", "not-today", "on-again"), marks[::2], marks[1::2]):
+        within = lambda topic: [m for m in on(messages, topic) if since.recv_us <= m.recv_us < until.recv_us]
         its = [f"{m.payload.get('who')} {m.payload.get('what')} {m.payload.get('outcome')}" for m in within("robot/outcome")]
-        runs = [f"{m.payload.get('stage')}" for m in within("skills/events") if m.payload.get("skill") == skill]
-        works = [m for m in within("tasks/request") if m.payload.get("skill") == skill]
-        came = bool([text for text in said if of in text.lower() or "smoke" in text.lower()] or works)
-        report.check(came == (name != "not-today"), name, f"{skill}: {'came' if came else 'did not come'}")
-        report.say("INFO", name, f"said {said}; run {runs}; work {len(works)}; {', '.join(its)}")
-    told = []
-    for asked in requests or []:
-        for message in asked["body"]["messages"]:
-            if message.get("role") == "tool" and message.get("content") not in told:
-                told.append(message.get("content"))
-    for text in told:
-        report.say("INFO", "its-call-was-told", str(text)[:600])
+        runs = [m.payload.get("stage") for m in within("skills/events") if m.payload.get("skill") == skill]
+        asks = [r["body"] for r in requests or [] if since.at_us <= r["scene_us"] < until.at_us and r["body"].get("tools")]
+        told = [str(body["messages"][-1].get("content")) for body in asks if body["messages"][-1].get("role") == "tool"]
+        if call == "start_skill":
+            offered = any(skill in tool["function"]["parameters"]["properties"]["skill"]["enum"] for body in asks[:1] for tool in body["tools"]
+                          if tool["function"]["name"] == call)
+            came = offered and any(m.payload.get("skill") == skill for m in within("tasks/request"))
+        elif call:
+            came = bool(told) and '"ok":true' in told[0]
+        elif case["note"]:
+            came = "skills say did" in its
+        else:
+            came = bool(runs)
+        # Turned off, nothing of it may be seen; else all its file promises.
+        missing = [part for part in case.get("parts", []) if part not in its] if came and name != "not-today" else []
+        report.check(came == (name != "not-today") and not missing, name, f"{skill} {'came' if came else 'did not come'}{f', without {missing}' if missing else ''}; run {runs or 'never'}; its call was told {[text[:160] for text in told] or 'nothing'}; "
+                     + ", ".join(its))
 
 
 SMOKE_LINE = "The air reads like smoke. If something's burning, please check it."
