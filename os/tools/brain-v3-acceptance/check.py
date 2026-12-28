@@ -28,6 +28,7 @@ import os
 import re
 import struct
 import sys
+import zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import act_ends  # noqa: E402
@@ -471,6 +472,13 @@ def told_answers(messages):
     return told
 
 
+def had_their_turn(messages):
+    """What each part of the lamp was doing as the recording began: its turn came before. The recorder writes all that the bus still held in one instant,
+    its first, the newest `act/now` among it, and what comes later is new. No program's clock says as much: the scene's and theirs lie minutes apart."""
+    return [slot["now"] for m in on(messages, "act/now") if m.recv_us == messages[0].recv_us
+            for slot in m.payload.values() if isinstance(slot, dict) and slot.get("now")]
+
+
 def turnless(messages):
     """Of those, the ones `pai-act` gave no turn: neither the act's own ask nor what caused it is on `act/turns` as `given`
     or `follows` (the stage 1 seam: `pai-act` the only turn-giver), but for the body's reflexes, work and its stop (a start moves nothing, 0.217, and a stop is a reflex too) and the answers told. Words the
@@ -479,6 +487,7 @@ def turnless(messages):
     told = {id(m) for m in told_answers(messages)}
     before = {id(m) for m in acts_done(messages) if m.recv_us - (m.payload.get("took_ms") or 0) * 1_000 < messages[0].recv_us}
     turned = {m.payload.get("id") for m in on(messages, "act/turns") if m.payload.get("turn") in ("given", "follows")}
+    turned |= {act.get("id") for act in had_their_turn(messages)}
     turned |= {m.payload.get("id") for m in on(messages, "mind/decision") if m.payload.get("cause_id") in turned}
     return [m for m in acts_done(messages) if id(m) not in told | before and not {m.payload.get("ask"), m.payload.get("cause")} & turned
             and not (m.payload.get("who") == "body" and m.payload.get("what") in BODY_REFLEXES)
@@ -677,6 +686,7 @@ def happened_once(messages, report):
         p.get("what") == "say.reminders" and s.get("own") == "reminder")
     # What the lamp did is the act, never its pieces, whose ends carry the act's id as their `cause` (contract 0.197).
     acts = {m.payload.get("id") for m in on(messages, "act/turns") if m.payload.get("kind") == "act"}
+    acts |= {act.get("id") for act in had_their_turn(messages) if act.get("kind") == "act"}
     # A skill's run ends under the ask that started it. When the talk words its line, the end of that talk is the entry (contract 0.326).
     lines_of = {}
     for m in on(messages, "act/turns"):
@@ -2392,24 +2402,33 @@ def scene_first_arrival(messages, report, args, requests, which=0):
         report.check(light_us <= head.recv_us, "light-then-head", f"light at {(light_us - came[0].recv_us) / 1000:.0f} ms, "
                      f"head at {(head.recv_us - came[0].recv_us) / 1000:.0f} ms (host time)")
 
+def record_lines(path):
+    """The lines of one file of the day's record. It is packed as it is written: one still being written, or cut, has no end, and
+    reads up to its last whole row. One of a build before 28 Dec 2026 is plain."""
+    with open(path, "rb") as file:
+        kept = file.read()
+    if kept.startswith(b"\x1f\x8b"):
+        kept = zlib.decompressobj(wbits=31).decompress(kept)
+    return [line for line in kept.decode("utf-8", "replace").split("\n") if line]
+
+
 def record_rows(folder):
     """The day's record, in the order it was kept: (its rows, the hashes named with no text of theirs before them in the
     same file). A row's words are read here and never printed."""
     rows, bare = [], set()
     for path in sorted(glob.glob(os.path.join(folder, "day.*.jsonl"))):
         had = set()
-        with open(path) as lines:
-            for line in lines:
-                try:
-                    row = json.loads(line)
-                except ValueError:
-                    continue   # a last line cut as the lamp stopped
-                if row.get("what") == "part":
-                    had.add(row.get("is"))
-                    continue
-                bare |= set(re.findall(r'\{"part": "([0-9a-f]+)"\}', json.dumps(row))) - had
-                # What a row says of itself is apart from its facts and words, which may have fields of the same names.
-                rows.append({**(row.get("facts") or {}), **{k: v for k, v in row.items() if k not in ("facts", "words")}})
+        for line in record_lines(path):
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue   # a last line cut as the lamp stopped
+            if row.get("what") == "part":
+                had.add(row.get("is"))
+                continue
+            bare |= set(re.findall(r'\{"part": "([0-9a-f]+)"\}', json.dumps(row))) - had
+            # What a row says of itself is apart from its facts and words, which may have fields of the same names.
+            rows.append({**(row.get("facts") or {}), **{k: v for k, v in row.items() if k not in ("facts", "words")}})
     return rows, bare
 
 
@@ -7380,7 +7399,7 @@ def scene_made_forgets(messages, report, args, requests):
     answers = [r for r in talk if (r.get("body") or {}).get("tools")]
     minds = {"talk": talk, "thinking": [r for r in args.thought_requests or [] if r.get("scene_us") is not None]}
     files = sorted(glob.glob(os.path.join(args.record or "", "day.*.jsonl"))) if args.record else []
-    record = [text.lower() for path in files for text in open(path, errors="replace")]
+    record = [text.lower() for path in files for text in record_lines(path)]
     if not report.check(bool(record), "record-there", f"{len(record)} lines in the day's record"):
         return
     has = lambda request, thing: any(thing in t for t in texts(request))
@@ -7934,7 +7953,7 @@ def scene_seam_forget(messages, report, args, requests):
         report.check(not bad, "stream-lets-go", f"{len(bad)} of {len(later)} asks of the stream after the forget still have it, the last "
                      f"{(bad[-1]['scene_us'] - told[0].at_us) / 1e6:.0f} s after" if bad else "the stream is told nothing of it after the forget")
     files = sorted(glob.glob(os.path.join(args.record or "", "day.*.jsonl"))) if args.record else []
-    lines = [text for path in files for text in open(path, errors="replace")]
+    lines = [text for path in files for text in record_lines(path)]
     if report.check(bool(lines), "record-there", f"{len(lines)} lines in the day's record"):
         bad = sum(word in text.lower() for text in lines)
         report.check(not bad, "record-lets-go", f"{bad} of {len(lines)} lines of the record still have it" if bad
@@ -7988,7 +8007,7 @@ def scene_forget_everything(messages, report, args, requests):
             bad = [r for r in later if has(r)]
             report.check(not bad, f"{name}-lets-go", f"{len(bad)} of them still have it")
     files = sorted(glob.glob(os.path.join(args.record or "", "day.*.jsonl"))) if args.record else []
-    kept = [text for path in files for text in open(path, errors="replace")]
+    kept = [text for path in files for text in record_lines(path)]
     if report.check(bool(kept), "record-there", f"{len(kept)} lines in the day's record"):
         bad = sum(word in text.lower() for text in kept)
         report.check(not bad, "record-lets-go", f"{bad} of {len(kept)} lines of the record still have it")

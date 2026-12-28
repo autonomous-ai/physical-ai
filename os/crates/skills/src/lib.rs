@@ -1460,14 +1460,8 @@ pub struct UnplugLines {
 }
 
 impl UnplugLines {
-    /// The words pai-skills said before they were the skill's, said for
-    /// one release by a skill granted `prepare_unplug` whose file has no
-    /// `[unplug]` (the first builder's P2 on #2632): a lamp can keep an
-    /// older `skill.toml` past a newer pai-skills, by an updater from
-    /// before the skills bundle, a lamp's own `--dir` (lamp-4ace's), or a
-    /// file changed on the lamp, which a round keeps (#1913). The next
-    /// release removes them, and such a file is then refused. Their English
-    /// is the voice's, which says them in the owner's language (#5777's P3).
+    /// The body's fold uses these words even on a lamp with no installed skills.
+    /// Keep them in step with the exact lines in the owner's language.
     pub fn built_in() -> Self {
         Self {
             folding: Self::built_in_folding(),
@@ -1484,7 +1478,7 @@ impl UnplugLines {
     }
 
     fn built_in_folding() -> String {
-        "Please leave me plugged in while I fold my arm.".into()
+        crate::lines::UNPLUG_FOLDING.into()
     }
 
     fn built_in_not_off() -> String {
@@ -2569,6 +2563,7 @@ pub fn version_ok(version: &str) -> bool {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Skill {
     pub name: String,
+    pub section: Option<pai_msgs::SkillSection>,
     pub description: String,
     /// `SKILL.md`'s `when`, if it has one (#6218): when to call its tool and
     /// when not, in short, at most [`WHEN_MOST_BYTES`]. Without a tool, the
@@ -2991,7 +2986,6 @@ impl Skill {
         Ok(args)
     }
 
-    /// The core unplug skill is not advertised until all parts are enabled.
     /// An add-on's proposals, as its folder writes them, not yet numbered.
     pub fn proposals(&self) -> Vec<&pai_msgs::AddonProposal> {
         self.steps
@@ -3003,6 +2997,7 @@ impl Skill {
             .collect()
     }
 
+    /// The guarded fold uses the body's own tool slot.
     pub fn prepares_unplug(&self) -> bool {
         self.steps
             .iter()
@@ -6367,6 +6362,7 @@ fn manifest(
     let brief = brief.or_else(|| note_brief(&steps));
     let mut skill = Skill {
         name,
+        section: catalog::section(description_text),
         description,
         when,
         pushed_by: None,
@@ -6892,6 +6888,7 @@ fn pattern_of(file: PatternFile, level: Option<u8>) -> Result<LightPattern, Stri
         period_ms,
         low: file.low.unwrap_or(1),
         beat_ms: None,
+        high_us: None,
     };
     pattern.check(level).map_err(|why| why.0)?;
     Ok(pattern)
@@ -6934,6 +6931,7 @@ fn retired(folder: &Path) -> bool {
         "music-sway",
         "night-sleep",
         "onboarding",
+        "prepare-unplug",
         "reminders",
         "rest-your-eyes",
         "room-humidity",
@@ -7477,6 +7475,7 @@ pub fn load_each_among(
                         ));
                     }
                     skill.pushed_by = Some(pushed_by(&folder));
+                    skill.section = None;
                     // Held off for the owner's yes: a push never grants the
                     // picture (#3859's split, #3869). A kit push's yes was
                     // the kit turned on, kept by its install.
@@ -14672,7 +14671,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 30);
+        assert_eq!(all.len(), 29);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14712,7 +14711,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 30);
+        assert_eq!(skills.len(), 29);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus

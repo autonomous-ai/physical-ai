@@ -510,10 +510,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // written entries and pictures are kept.
         // #13006: a failed fold warns people to keep their hands clear in prepare-unplug.
         // #13006: bedtime-morning holds the light at two fifths of the day's.
+        // #13038: the body owns the guarded fold. No installable files for it remain in the bundle.
         // #13038: posture comes with sit-back as one of its kinds, and the FAQ names both so.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "6eb005ce54cb0a274787a39ce67391c08a904d9654dc45916eab8b8a4a72c191",
+            "6dd4c0f5ccc25657f4fa143988a829b62805dcb93c5a2dc6525543f3aa31ece9",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.

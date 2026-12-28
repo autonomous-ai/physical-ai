@@ -50,3 +50,10 @@ thu văn phòng nhiều tiếng nói mất 2,0 ms mỗi bước (trước đó 4
 tĩnh vẫn 1,7 ms, và mọi dòng kết quả giống hệt. Dòng `last minute:` đếm
 `rows_worked_in_all=` (hàng đã tính) và `rows_shared_in_all=` (hàng lấy lại
 từ lưới khác).
+
+## Khi đèn ngủ
+
+Khi được bảo đi ngủ, bằng lời hay bằng tay, đèn chỉ còn nghe tên của mình ([0.521](../contract/0.521.md)). Lúc đó `pai-sound` phát
+âm thanh của micrô trên `mic2/sleep_audio`, chỉ cho riêng `pai-name`, và không phát gì trên `mic2/audio`. `pai-name` nghe cả hai, với
+cùng mô hình và cùng ngưỡng. Khi nghe đủ chắc tên được gọi sau lúc đi ngủ, `pai-gate` đánh thức đèn. Khi thanh trượt đóng hoặc có
+người tắt tiếng đèn, không có âm thanh nào ở cả hai nơi.

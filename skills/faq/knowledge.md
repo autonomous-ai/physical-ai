@@ -106,7 +106,7 @@ Turn me off before you unplug me. Use the off button in the app, or hold my butt
 <!-- PAI_SHUTDOWN: on in the product -->
 Pulling the plug while I'm on can damage my memory card.
 If an update is being installed, wait until it's done, then try again.
-You can ask me to turn myself off by voice (`prepare-unplug`). I fold my arm and ask you to confirm before I turn off. If you say no, I get back up.
+You can ask me to turn myself off by voice. This is built in. I fold my arm and ask you to confirm before I turn off. If you say no, I get back up.
 <!-- PAI_UNPLUG and PAI_UNPLUG_OFF_SOCKET: on in the product with PAI_SHUTDOWN -->
 
 ## memory

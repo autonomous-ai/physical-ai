@@ -2625,7 +2625,11 @@ impl Stream {
             if did.went.starts_with("did") {
                 self.taken.done(&picked.did.what, did.at_us);
             }
-            picked.did = did;
+            // Its end is told as `run` or `say`, by no skill's name.
+            picked.did = Did {
+                what: std::mem::take(&mut picked.did.what),
+                ..did
+            };
             return;
         }
         if let Some(What::Act(last)) = self.past.back_mut().map(|past| &mut past.what)
@@ -3565,13 +3569,40 @@ impl Stream {
         }
     }
 
+    /// The last run of `skill` that the lamp picked by itself, for as long as `pai-skills`' list doesn't have it: how long ago
+    /// it ended, or began if it is still under way (`true`). That list is written once a run is over and comes a little later
+    /// still. By it alone "you did it 8 min ago, before that began" was told of one that ran right then, and it was picked
+    /// again as it ended: six of twelve starts nobody wanted (the laptop team's four days, 28 Dec).
+    fn own_run(&self, skill: &crate::fits::Skill, view: &View, now_us: u64) -> Option<(u64, bool)> {
+        let ago = |at_us: u64| now_us.saturating_sub(at_us);
+        let (picked_us, did) = self.past.iter().rev().find_map(|past| match &past.what {
+            What::Act(act) if act.asked.is_some() && act.did.what == skill.name => {
+                // One that was let go, as they were on the phone, was never done.
+                let ran = [PICKED, "did", "cut"]
+                    .iter()
+                    .any(|how| act.did.went.starts_with(how));
+                ran.then_some((past.at_us, &act.did))
+            }
+            _ => None,
+        })?;
+        if did_us(skill, view).is_some_and(|listed| listed <= ago(picked_us)) {
+            return None;
+        }
+        Some((ago(did.at_us), did.went == PICKED))
+    }
+
     /// Notes which skills' own numbers are all so now. That one comes to be so is a change, also with nobody
     /// there and between two whole minutes: it is asked then, and not up to a minute later or never. That one
     /// is so no more is none, as it is once the lamp has done it.
     fn numbers_met(&mut self, view: &View, now_us: u64) {
         let facts = self.needed(view, now_us);
         let met = self.skills.0.iter().filter(|skill| {
-            let did_s = did_us(skill, view).map(|us| us / 1_000_000);
+            // One under way may still be let go: come to be so again by that, it would be picked and let go in a circle.
+            let did_s = match self.own_run(skill, view, now_us) {
+                Some((ended, false)) => Some(ended),
+                _ => did_us(skill, view),
+            }
+            .map(|us| us / 1_000_000);
             (skill.starts.iter()).any(|start| facts.met(start, did_s))
         });
         let met: Vec<String> = met.map(|skill| skill.name.clone()).collect();
@@ -3832,13 +3863,27 @@ impl Stream {
             return;
         }
         // One whose maker's own numbers aren't met isn't asked about: that was said already.
-        let since_us = |skill: &crate::fits::Skill| did_us(skill, view);
+        let own: std::collections::BTreeMap<String, (u64, bool)> = (self.skills.0.iter())
+            .filter_map(|skill| Some((skill.name.clone(), self.own_run(skill, view, now_us)?)))
+            .collect();
+        // How long ago it was last done or, under way, begun.
+        let since_us = |skill: &crate::fits::Skill| {
+            let own = own.get(&skill.name).map(|(ago, _)| *ago);
+            own.or_else(|| did_us(skill, view))
+        };
         let did_s = |skill: &crate::fits::Skill| since_us(skill).map(|us| us / 1_000_000);
         let facts = self.needed(view, now_us);
         let can_be = |skill: &crate::fits::Skill| facts.can_be(&skill.starts, did_s(skill));
         let offered: Vec<crate::fits::Skill> = (self.skills.0.iter())
             .filter(|&skill| can_be(skill))
             .filter_map(|skill| skill.as_it_is(&view.world))
+            .map(|mut skill| {
+                // What `pai-skills` tells of the parts is of the run before this one.
+                if own.contains_key(&skill.name) {
+                    skill.did_parts.clear();
+                }
+                skill
+            })
             .collect();
         if offered.is_empty() {
             return;
@@ -3864,9 +3909,22 @@ impl Stream {
         self.fits_asked_us = Some(now_us);
         self.fitted = (fits, self.fitted.1 + 1);
         let (skills, page) = &self.skills;
-        let last = |skill: &crate::fits::Skill| since_us(skill).map(ago);
+        let runs = |skill: &crate::fits::Skill| own.get(&skill.name).is_some_and(|(_, runs)| *runs);
+        let last = |skill: &crate::fits::Skill| {
+            let ago = ago(since_us(skill)?);
+            Some(match runs(skill) {
+                true => format!("{ago}, and that is still under way"),
+                false => ago,
+            })
+        };
         let facts = self.needed(view, now_us);
-        let now = |skill: &crate::fits::Skill| facts.told(&skill.starts, did_s(skill));
+        let now = |skill: &crate::fits::Skill| {
+            let told = facts.told(&skill.starts, did_s(skill))?;
+            Some(match runs(skill) {
+                true => format!("{told} That last run is still under way."),
+                false => told,
+            })
+        };
         let told = crate::fits::opening(&offered, last, now, page);
         for skill in skills.iter().filter(|skill| skill.page) {
             text.push_str(&crate::fits::page_history(

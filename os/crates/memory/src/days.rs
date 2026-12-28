@@ -1463,6 +1463,15 @@ impl Days {
         Ok(entries)
     }
 
+    /// Every kept line with `mark` in it of what people asked of the lamp ([`Person::rules`]), whoever's it is.
+    pub fn asked_with(&self, mark: &str) -> Result<Vec<(u64, String)>> {
+        let mut statement = self.db.prepare(
+            "SELECT id,text FROM entries WHERE person>='r-' AND person<'r.' AND kind='kept' AND active=1 AND instr(text,?1)>0",
+        )?;
+        let rows = statement.query_map([mark], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// `person`'s own app facts (#7415), each with its source
     /// (`app:<name>`), for a forget about a thing alone (`kept
     /// {app_facts}`): never the hits note's list. Newest first up to
