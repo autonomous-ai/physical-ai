@@ -100,7 +100,8 @@ pub struct Opening {
     pub nearly: bool,
     /// With "Hey Lamp", "Hi Lamp" or "Hello Lamp".
     pub names: bool,
-    /// Hearing "lamp" may mean an ordinary word in the sentence.
+    /// The sound of "lamp" may have been an ordinary word in the sentence, or none that the reader wrote down: the
+    /// model is told of the sound and says whom they meant.
     pub mention: bool,
 }
 
@@ -117,10 +118,16 @@ pub(super) fn opening_at(text: &str, words_before_name: bool) -> Opening {
         .skip_while(|word| SOUNDS.contains(word));
     let greets = words.next().is_some_and(|word| GREETINGS.contains(&word));
     let next = words.next();
+    let nearly = greets && next.is_none_or(|word| word.starts_with("la"));
+    // Words, and nothing in them that is the name or may stand for it: the sound says one thing and the reader another.
+    let unwritten = !nearly && address(text).is_none() && {
+        let words = plain(text);
+        !words.is_empty() && !words.iter().any(|word| NAMES.contains(&word.as_str()))
+    };
     Opening {
-        nearly: greets && next.is_none_or(|word| word.starts_with("la")),
+        nearly,
         names: greets && next.is_some_and(|word| NAMES.contains(&word)),
-        mention: pai_msgs::address::needs_judge_at(text, words_before_name),
+        mention: pai_msgs::address::needs_judge_at(text, words_before_name) || unwritten,
     }
 }
 

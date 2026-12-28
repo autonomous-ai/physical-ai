@@ -89,9 +89,9 @@ A line is called, in this order:
    or up to 1.5 s before it. A caller can enter a radio's line at any time.
    When hearing separates the two, the sound belongs to the line that
    contains it, even if the earlier line was reported over much later.
-   An address or a name missed by the reader can call the lamp. A mention
-   such as "I bought a new lamp" goes to the ordinary judge, even if the
-   detector fired. Or the line's words open with
+   With no word read, or a greeting and a word that may stand for the name ("Hey, mom"), the sound calls. With words
+   and nothing in them that may be the name, the sound and the words say two different things: the ordinary judge is
+   told both and decides. So it is with a mention such as "I bought a new lamp". Or the line's words open with
    "Hey Lamp", "Hi Lamp" or "Hello Lamp" ("lamb" and "lam" count), when
    the detector missed it. **Or both nearly have it:** a hearing of 0.8 or
    more in the same place, and words that open with "hey", "hi" or "hello" and
@@ -108,6 +108,11 @@ A line is called, in this order:
    said before, with the lamp's own words, so "And tomorrow?" after an answer is known for what it is, and what the lamp itself was saying as the line was heard (contract 0.356). How long ago the lamp
    spoke calls nothing by itself. No rule of this program's weighs the answer. **So a line it takes
    wrongly as the lamp's is answered.** `pai-mind` starts its answer on the settled verdict.
+
+**Behind a greeting and another word** ("Hey, mom, what time is it?") a second question goes out beside that one: is this
+word the lamp's name, written down wrong? Its yes counts only where the line is for the lamp, and calls nothing by itself. A line
+for anybody else doesn't wait for it. Asked behind the first instead, it held a clear call for 1.5 s more on the test lamp on
+28 December, 1.2 s after its words the lamp already knew that it was meant.
 
 **What it says settles the line at once.** Until 28 December a line for somebody else waited 3.4 s, and was asked about once more if
 nobody had answered it. In the lists played since the evening of the 27th that won 1 of 11 lines meant for the lamp and spoilt 86 of 265

@@ -550,7 +550,7 @@ fn what_it_remembers_is_bounded() {
 fn the_name_calls_a_line_the_model_said_no_to() {
     let mut call = Call::new();
     begun(&mut call, "l-1", 100 * S);
-    words(&mut call, "l-1", "What time is it?", 102 * S);
+    words(&mut call, "l-1", "Hey, mom, what time is it?", 102 * S);
     take(&mut call, 102 * S);
     answer(&mut call, "l-1", Answer::NotForIt);
     call.heard(0.95, 100 * S, 0);
@@ -776,7 +776,7 @@ fn a_name_the_first_reader_had_at_the_last_pause_stands() {
 /// clearly heard.
 #[test]
 fn the_same_words_with_nothing_before_the_name_are_called_by_it() {
-    let words = "Look to your left, please.";
+    let words = "Hey, mom. Look to your left, please.";
     // The question about the first ones is still to be sent, on its way, or answered.
     for asked in ["queued", "sent", "answered"] {
         let mut call = Call::new();
@@ -3919,12 +3919,52 @@ fn a_word_the_gate_holds_for_and_nobody_read_is_a_stop() {
     assert_eq!(said(&mut call, 100 * S + 320 * MS), []);
 }
 
+/// The lamp, 28 Dec 11:51, among people: the sound of its name was sure, and what was said had no name in it. It was called,
+/// and answered nobody. The sound and the words are two facts, and whom they meant is for the model: told of both, it says.
+/// Where the reader had no word at all, or one behind a greeting that may stand for the name, the sound calls as ever.
+#[test]
+fn a_sound_with_no_name_in_the_words_is_for_the_model_to_settle() {
+    for (words, reply) in [
+        ("Yeah. Yeah. Yeah.", Answer::NotForIt),
+        (
+            "My light dims itself late in the morning.",
+            Answer::NotForIt,
+        ),
+        ("Caleb, what is the capital of Canada?", Answer::ForTheLamp),
+    ] {
+        for early in [false, true] {
+            let mut call = Call::new();
+            begun(&mut call, "l-1", 100 * S);
+            call.heard(1.0, 100 * S, 0);
+            if early {
+                assert_eq!(why(&mut call, 101 * S), Some(CalledWhy::Name));
+            }
+            call.words(&final_line("l-1", words, 100 * S), 102 * S);
+            assert_eq!(said(&mut call, 102 * S), waits("l-1"), "{words}");
+            assert_eq!(call.sounds("l-1").name, Some((0, 1.0)), "it is told");
+            answer(&mut call, "l-1", reply);
+            let verdict = settled_of(&mut call, 103 * S);
+            assert_eq!(verdict.called.open, reply == Answer::ForTheLamp, "{words}");
+        }
+    }
+    for words in [Some("Hey, mom, what time is it?"), Some("Hey."), None] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(1.0, 100 * S, 0);
+        let mut heard = final_line("l-1", "", 100 * S);
+        heard.words = words.map(str::to_owned);
+        call.words(&heard, 102 * S);
+        let verdict = settled_of(&mut call, 102 * S);
+        assert_eq!(verdict.called.why, Some(CalledWhy::Name), "{words:?}");
+        assert!(call.to_ask().is_empty());
+    }
+}
+
 /// A radio opened the line. The detector's clock is when the caller spoke,
-/// even when the reader wrote their entire greeting as one other word.
+/// even when the reader wrote the name as another word.
 #[test]
 fn the_name_after_the_radio_still_calls_the_lamp() {
     for words in [
-        "Caleb, what is the capital of Canada?",
         "In tonight’s news, Hey Lamp, when is sunset?",
         "Hey, mom, what time is it?",
         "Hey Lamp, is the lamp in the hall on?",
@@ -4015,7 +4055,7 @@ fn the_name_in_the_part_cut_out_is_the_callers() {
         112 * S,
     );
     call.words(
-        &final_line("caller", "Caleb, what time is it?", 108 * S),
+        &final_line("caller", "Hey, mom, what time is it?", 108 * S),
         112 * S,
     );
     let verdict = settled_of(&mut call, 112 * S);
@@ -4145,5 +4185,133 @@ fn said_to_at_a_pause_is_reused_only_for_the_same_words() {
                 SaidTo::NotKnown
             })
         );
+    }
+}
+
+/// Every order in which a line's two readings, its pause and what the model says of each can come (28 Dec): it is settled once,
+/// never while its better words are still to come, and by the words that count.
+#[test]
+fn a_line_is_settled_once_and_by_its_own_words_in_every_order() {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Better {
+        Same,
+        Other,
+        Named,
+        Never,
+    }
+    /// What was known of it at its last pause.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Paused {
+        No,
+        Read,
+        Judged,
+        ReadBetter,
+    }
+    let first = "Can it fly?";
+    let of_the_two = [
+        (Answer::ForTheLamp, Answer::NotForIt),
+        (Answer::NotForIt, Answer::ForTheLamp),
+        (Answer::NobodyKnows, Answer::ForTheLamp),
+    ];
+    let mut cases = Vec::new();
+    for better in [Better::Same, Better::Other, Better::Named, Better::Never] {
+        for paused in [Paused::No, Paused::Read, Paused::Judged, Paused::ReadBetter] {
+            for answers in of_the_two {
+                // The model answers before the better words come; they come before the first; each is told twice.
+                for flags in 0..8 {
+                    let [at_once, ahead, twice] = [1, 2, 4].map(|flag| flags & flag != 0);
+                    cases.push((better, paused, answers, at_once, ahead, twice));
+                }
+            }
+        }
+    }
+    for case in cases {
+        let (better, paused, (of_first, of_better), at_once, ahead, twice) = case;
+        let ahead = ahead && better != Better::Never;
+        let words = match better {
+            Better::Same => "can it, fly?",
+            Better::Other => "Can I try?",
+            Better::Named => "Hey Lamp, can it fly?",
+            Better::Never => "",
+        };
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        let mut pause = |words: &str, again| {
+            let heard = HearingLine {
+                r#final: false,
+                until_us: Some(101 * S),
+                again,
+                ..final_line("l-1", words, 100 * S)
+            };
+            call.words(&heard, 101 * S + 100 * MS);
+            call.take(101 * S + 150 * MS);
+        };
+        if paused != Paused::No {
+            pause(first, None);
+        }
+        if paused == Paused::ReadBetter && better != Better::Never {
+            pause(words, Some(ReadAgain::Better));
+        }
+        if paused == Paused::Judged {
+            call.answered_at_a_pause("l-1", 101 * S, of_first);
+        }
+        let (mut settled, mut asked) = (Vec::new(), Vec::new());
+        let mut look = |call: &mut Call, asked: &mut Vec<bool>| {
+            settled.extend(call.take(102 * S).into_iter().filter(|said| said.settled));
+            for id in call.to_ask() {
+                asked.push(call.goes_by_better(&id));
+            }
+            settled.len()
+        };
+        let answer = |call: &mut Call, asked: &mut Vec<bool>| {
+            for better in asked.drain(..) {
+                if call.still_asks("l-1", Question::Whom { better }) {
+                    call.answered("l-1", if better { of_better } else { of_first });
+                }
+            }
+        };
+        let comes = |call: &mut Call| read_as(call, first, false, ReadAgain::Coming);
+        let ends = |call: &mut Call| match better {
+            Better::Never => call.no_better_words("l-1"),
+            _ => read_as(call, words, false, ReadAgain::Better),
+        };
+        if ahead {
+            ends(&mut call);
+            look(&mut call, &mut asked);
+            comes(&mut call);
+        } else {
+            comes(&mut call);
+            look(&mut call, &mut asked);
+            if at_once {
+                answer(&mut call, &mut asked);
+            }
+            let settled = look(&mut call, &mut asked);
+            assert_eq!(settled, 0, "before its better words: {case:?}");
+            ends(&mut call);
+        }
+        look(&mut call, &mut asked);
+        if twice {
+            ends(&mut call);
+            if better != Better::Never {
+                comes(&mut call);
+            }
+        }
+        for _ in 0..3 {
+            look(&mut call, &mut asked);
+            answer(&mut call, &mut asked);
+        }
+        look(&mut call, &mut asked);
+        let [settled] = &settled[..] else {
+            panic!("settled {} times: {case:?}", settled.len());
+        };
+        // By which words it counts; with the same words either answer is about them.
+        let by_better = better == Better::Other;
+        let either = better == Better::Same && (ahead || paused == Paused::ReadBetter);
+        let of = if by_better { of_better } else { of_first };
+        if better == Better::Named {
+            assert_eq!(settled.called.why, Some(CalledWhy::Name), "{case:?}");
+        } else if !either {
+            assert_eq!(settled.called.open, of == Answer::ForTheLamp, "{case:?}");
+        }
     }
 }
