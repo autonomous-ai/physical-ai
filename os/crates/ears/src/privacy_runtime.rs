@@ -141,8 +141,8 @@ enum Output {
     Health {
         open: bool,
         failures: u64,
-        /// Nobody permits it, and the last opening that was tried did not fail.
-        shut: bool,
+        /// [`pai_ears::privacy::health_words`].
+        words: &'static str,
         observed_us: u64,
     },
 }
@@ -418,17 +418,10 @@ fn connected(
                 Ok(Output::Health {
                     open,
                     failures,
-                    shut,
+                    words,
                     observed_us,
                 }) => {
-                    let message = if open {
-                        "microphone observed open"
-                    } else if shut {
-                        RoomSound::SHUT_ON_PURPOSE
-                    } else {
-                        "microphone observed closed"
-                    };
-                    let report = Diagnostic::new(Level::Ok, NAME, message)
+                    let report = Diagnostic::new(Level::Ok, NAME, words)
                         .with("privacy_controls", "on")
                         .with("capture_open_observed", open)
                         .with("capture_observed_us", observed_us)
@@ -949,7 +942,12 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                 let _ = output.try_send(Output::Health {
                     open: owner.is_open(),
                     failures,
-                    shut: permit.is_none() && !does_not_open,
+                    words: pai_ears::privacy::health_words(
+                        owner.is_open(),
+                        does_not_open,
+                        owner.word(),
+                        reported,
+                    ),
                     observed_us: reported,
                 });
             }

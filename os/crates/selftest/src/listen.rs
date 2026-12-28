@@ -74,8 +74,9 @@ fn fresh<'a, T>(
             part,
             Verdict::Fail,
             &format!(
-                "the newest {topic} is {:.1} s old: {owner} stopped giving it",
-                seen.age.as_secs_f64()
+                "the newest {topic} is {:.1} s old: {owner} {}",
+                seen.age.as_secs_f64(),
+                RoomSound::LEVEL_STOPPED
             ),
         )
         .with("age_s", format!("{:.1}", seen.age.as_secs_f64()))),
@@ -173,6 +174,21 @@ pub fn room_mic(heard: &Heard<RoomSound>, health: &Heard<Health>) -> PartResult 
             "the room microphone is closed: nobody permits it now (the slide, a mute or sleep)",
         )
         .with(CLOSED, "on_purpose");
+    }
+    // Shut by the gate with nobody asking: not this check's to judge, and nothing is taken back.
+    if let (Ok(Some(level)), Ok(Some(health))) = (heard, health)
+        && level.age > FAST_FRESH
+        && health.value.items.iter().any(|item| {
+            item.name == "ears"
+                && item.level == Level::Ok
+                && item.message == RoomSound::SHUT_BY_GATE
+        })
+    {
+        return PartResult::new(
+            part,
+            Verdict::NotChecked,
+            "the room microphone is closed: the gate keeps it shut, and nobody asked for that",
+        );
     }
     let sound = match fresh(part, heard, RoomSound::TOPIC, "pai-ears", FAST_FRESH) {
         Ok(sound) => sound,
@@ -671,6 +687,10 @@ mod tests {
             health_of("eyes", Level::Ok, RoomSound::SHUT_ON_PURPOSE),
         );
         assert_eq!(room_mic(&old, &other).verdict, Verdict::Fail);
+        // The gate keeps it shut, nobody asked: not checked, and nothing to take back an earlier fail with.
+        let gate = room_mic(&old, &shut(RoomSound::SHUT_BY_GATE));
+        assert_eq!(gate.verdict, Verdict::NotChecked, "{}", gate.reason);
+        assert!(gate.values.iter().all(|value| value.key != CLOSED));
         // Open and silent.
         let silent = room_mic(&seen(50, sound(-120.0)), &shut(RoomSound::SHUT_ON_PURPOSE));
         assert_eq!(silent.verdict, Verdict::Fail);

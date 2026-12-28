@@ -2,7 +2,7 @@
 //! handle to exist; the slide's own readings and speaking metadata never do.
 use crate::{BLOCK, Heard, Listener, Settings};
 use pai_bus::Message;
-use pai_msgs::GateSenses;
+use pai_msgs::{GateSenses, RoomSound};
 use std::{
     io,
     sync::atomic::{AtomicU64, Ordering},
@@ -89,9 +89,44 @@ impl PublicationGate {
     }
 }
 
+/// What a word about the microphone said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Word {
+    Open,
+    /// Somebody shut it: the slide, a mute or sleep.
+    Asked,
+    /// Shut, and nobody asked for that.
+    Shut,
+}
+
+/// How long a word is gone by. Past it there is no word.
+pub const WORD_KEPT_US: u64 = 10_000_000;
+
+/// What the ears' health says of their microphone. One that did not open when last tried is only "closed",
+/// whatever was said since; "not permitted" takes somebody's word, never a permission that is only missing.
+pub fn health_words(
+    open: bool,
+    does_not_open: bool,
+    word: Option<(u64, Word)>,
+    now: u64,
+) -> &'static str {
+    let word = word
+        .filter(|(at, _)| now.saturating_sub(*at) < WORD_KEPT_US)
+        .map(|(_, word)| word);
+    match word {
+        _ if open => "microphone observed open",
+        _ if does_not_open => "microphone observed closed",
+        Some(Word::Asked) => RoomSound::SHUT_ON_PURPOSE,
+        Some(Word::Open) => "microphone observed closed",
+        Some(Word::Shut) | None => RoomSound::SHUT_BY_GATE,
+    }
+}
+
 /// The gate's word as the microphone goes by it: open from when it was said until it runs out, and
 /// shut at once by a shut, by a word that can't be read and by anything that may have hidden a shut.
 pub struct SensesGate {
+    /// The last word that could be read: when it came, and what it said (8142211080).
+    word: Option<(u64, Word)>,
     clock: String,
     /// The publisher that said the last word, and that word's number.
     said: Option<(String, u64)>,
@@ -106,6 +141,7 @@ pub struct SensesGate {
 impl SensesGate {
     pub fn new(clock_id: String) -> Self {
         Self {
+            word: None,
             clock: clock_id,
             said: None,
             at_us: 0,
@@ -118,6 +154,11 @@ impl SensesGate {
 
     pub fn epoch(&self) -> u64 {
         self.epoch
+    }
+
+    /// The last word that could be read, and when it came.
+    pub fn word(&self) -> Option<(u64, Word)> {
+        self.word
     }
 
     pub fn close(&mut self) {
@@ -195,6 +236,14 @@ impl SensesGate {
             || self.said.is_some() && same.is_none();
         self.said = Some(next);
         self.at_us = at_us;
+        self.word = Some((
+            now,
+            match senses.why.as_deref() {
+                _ if senses.open => Word::Open,
+                Some("slide" | "muted" | GateSenses::PUT_TO_SLEEP) => Word::Asked,
+                _ => Word::Shut,
+            },
+        ));
         if missed || !senses.open {
             self.close();
         }
@@ -256,6 +305,11 @@ impl<D: Capture> CaptureOwner<D> {
 
     pub fn is_open(&self) -> bool {
         self.handle.is_some()
+    }
+
+    /// [`SensesGate::word`].
+    pub fn word(&self) -> Option<(u64, Word)> {
+        self.gate.word()
     }
 
     pub fn floor_db(&self) -> Option<f32> {

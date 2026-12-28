@@ -386,7 +386,8 @@ impl SelfTests {
                     if part.part == "room_mic"
                         && part.values.iter().any(|value| value.key == "closed") =>
                 {
-                    let stopped = |reason: &str| reason.contains("stopped giving it");
+                    let stopped =
+                        |reason: &str| reason.contains(pai_msgs::RoomSound::LEVEL_STOPPED);
                     self.failed
                         .retain(|(name, reason, _, _)| *name != part.part || !stopped(reason));
                     self.before

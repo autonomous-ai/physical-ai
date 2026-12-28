@@ -682,3 +682,43 @@ fn read_failure_reserves_a_gap_and_sequence_exhaustion_still_drops_the_handle() 
             .is_err()
     );
 }
+
+/// Hearing's play (8142211080): the gate says open, and an opening lets the permission run out. That is
+/// nobody's word. Touch's play (8142172793): no gate at all, or a slide nobody reads, is no wish either.
+#[test]
+fn not_permitted_takes_somebodys_word() {
+    let said = |open, why: &str| {
+        let mut gate = SensesGate::new(CLOCK.into());
+        let mut message = word(1, START, open);
+        if !open {
+            message.payload =
+                serde_json::to_vec(&serde_json::json!({"open": false, "why": why})).unwrap();
+        }
+        gate.observe(&message, START).unwrap();
+        gate.word()
+    };
+    let words = |word, at| health_words(false, false, word, at);
+    let later = START + 200_000;
+    assert_eq!(words(said(true, ""), later), "microphone observed closed");
+    for why in ["slide", "muted", "put_to_sleep"] {
+        assert_eq!(
+            words(said(false, why), later),
+            RoomSound::SHUT_ON_PURPOSE,
+            "{why}"
+        );
+    }
+    for why in ["unknown", "slide_fault", "controls_gone"] {
+        assert_eq!(
+            words(said(false, why), later),
+            RoomSound::SHUT_BY_GATE,
+            "{why}"
+        );
+    }
+    assert_eq!(words(None, START), RoomSound::SHUT_BY_GATE);
+    let slide = said(false, "slide");
+    assert_eq!(words(slide, START + WORD_KEPT_US), RoomSound::SHUT_BY_GATE);
+    assert_eq!(
+        health_words(false, true, slide, later),
+        "microphone observed closed"
+    );
+}
