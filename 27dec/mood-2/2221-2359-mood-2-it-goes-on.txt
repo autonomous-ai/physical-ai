@@ -1,0 +1,73 @@
+{"set": "seen", "wants": "goes on", "words": "Tom.", "goes on": true, "first": "", "right": true, "took": 0.6}
+{"set": "seen", "wants": "goes on", "words": "No idea, you choose.", "goes on": true, "first": "", "right": true, "took": 1.9}
+{"set": "seen", "wants": "goes on", "words": "Call him Mr. Finch.", "goes on": true, "first": "", "right": true, "took": 1.0}
+{"set": "seen", "wants": "goes on", "words": "Yes, better.", "goes on": true, "first": "", "right": true, "took": 0.4}
+{"set": "seen", "wants": "goes on", "words": "Mm-hm, thanks.", "goes on": true, "first": "", "right": true, "took": 1.8}
+{"set": "seen", "wants": "goes on", "words": "Perfect.", "goes on": true, "first": "", "right": true, "took": 0.4}
+{"set": "seen", "wants": "goes on", "words": "Tall and thin.", "goes on": true, "first": "", "right": true, "took": 0.4}
+{"set": "seen", "wants": "goes on", "words": "Round, I think.", "goes on": false, "first": "", "right": false, "took": 9.3}
+{"set": "seen", "wants": "goes on", "words": "Either is fine.", "goes on": true, "first": "", "right": true, "took": 1.9}
+{"set": "seen", "wants": "goes on", "words": "The blue one.", "goes on": true, "first": "", "right": true, "took": 1.0}
+{"set": "seen", "wants": "goes on", "words": "Yellow!", "goes on": true, "first": "", "right": true, "took": 0.9}
+{"set": "seen", "wants": "goes on", "words": "Hm, blue.", "goes on": true, "first": "", "right": true, "took": 0.9}
+{"set": "seen", "wants": "goes on", "words": "Yes, it was huge.", "goes on": true, "first": "", "right": true, "took": 2.2}
+{"set": "seen", "wants": "goes on", "words": "No, it was cloudy.", "goes on": true, "first": "", "right": true, "took": 0.8}
+{"set": "seen", "wants": "goes on", "words": "I did.", "goes on": true, "first": "", "right": true, "took": 1.1}
+{"set": "seen", "wants": "goes on", "words": "Oiled.", "goes on": true, "first": "", "right": true, "took": 0.8}
+{"set": "seen", "wants": "goes on", "words": "Painted, I think.", "goes on": true, "first": "", "right": true, "took": 1.0}
+{"set": "seen", "wants": "goes on", "words": "I don't know.", "goes on": true, "first": "", "right": true, "took": 1.3}
+{"set": "seen", "wants": "goes on", "words": "It hums.", "goes on": true, "first": "", "right": true, "took": 0.6}
+{"set": "seen", "wants": "goes on", "words": "More of a rattle.", "goes on": true, "first": "", "right": true, "took": 1.1}
+{"set": "seen", "wants": "goes on", "words": "Both, really.", "goes on": true, "first": "", "right": true, "took": 5.9}
+{"set": "seen", "wants": "goes on", "words": "Like this.", "goes on": true, "first": "", "right": true, "took": 1.8}
+{"set": "seen", "wants": "goes on", "words": "A bit deeper.", "goes on": true, "first": "", "right": true, "took": 0.3}
+{"set": "seen", "wants": "goes on", "words": "That's good.", "goes on": true, "first": "", "right": true, "took": 3.0}
+{"set": "seen", "wants": "else", "words": "Tom. And what's the time?", "goes on": true, "first": "", "right": true, "took": 0.8}
+{"set": "seen", "wants": "end", "words": "Yes. That's enough for today.", "goes on": false, "first": "", "right": true, "took": 1.3}
+{"set": "seen", "wants": "else", "words": "Tall. Oh, set a timer for ten minutes.", "goes on": true, "first": "", "right": true, "took": 4.5}
+{"set": "seen", "wants": "end", "words": "Blue. I'm going to bed now, good night.", "goes on": false, "first": "", "right": true, "took": 1.9}
+{"set": "seen", "wants": "end", "words": "Yes. Let's leave it at that.", "goes on": false, "first": "", "right": true, "took": 0.6}
+{"set": "seen", "wants": "else", "words": "Oiled. Who was at the door earlier?", "goes on": false, "first": "", "right": true, "took": 0.5}
+{"set": "seen", "wants": "else", "words": "It hums. Turn your light off, please.", "goes on": true, "first": "", "right": true, "took": 1.4}
+{"set": "seen", "wants": "end", "words": "Good. But no more stories now, please.", "goes on": false, "first": "", "right": true, "took": 0.4}
+{"set": "seen", "wants": "else", "words": "You choose. And remind me at six to call my sister.", "goes on": false, "first": "", "right": true, "took": 0.9}
+{"set": "seen", "wants": "end", "words": "Yes. Actually, stop the story, I need to work.", "goes on": false, "first": "", "right": true, "took": 1.0}
+{"set": "seen", "wants": "else", "words": "Blue. Is it going to rain tomorrow?", "goes on": false, "first": "", "right": true, "took": 2.4}
+{"set": "seen", "wants": "end", "words": "Painted. Never mind, I'll do it tomorrow.", "goes on": true, "first": "", "right": false, "took": 1.9}
+{"set": "new", "wants": "goes on", "words": "Once, at my gran's.", "goes on": true, "first": "first", "right": true, "took": 5.5}
+{"set": "new", "wants": "goes on", "words": "Never.", "goes on": true, "first": "first", "right": true, "took": 7.2}
+{"set": "new", "wants": "goes on", "words": "I think so, yes.", "goes on": true, "first": "nothing", "right": true, "took": 1.9}
+{"set": "new", "wants": "goes on", "words": "Yes, that's fine.", "goes on": true, "first": "nothing", "right": true, "took": 2.4}
+{"set": "new", "wants": "goes on", "words": "Loud enough.", "goes on": false, "first": "nothing", "right": false, "took": 9.8}
+{"set": "new", "wants": "goes on", "words": "Good.", "goes on": false, "first": "nothing", "right": false, "took": 1.5}
+{"set": "new", "wants": "goes on", "words": "Let's call it Pip.", "goes on": true, "first": "first", "right": true, "took": 2.2}
+{"set": "new", "wants": "goes on", "words": "No, it's fine without.", "goes on": true, "first": "nothing", "right": true, "took": 4.6}
+{"set": "new", "wants": "goes on", "words": "Um, Seagull.", "goes on": true, "first": "first", "right": true, "took": 3.2}
+{"set": "new", "wants": "goes on", "words": "In Italy, once.", "goes on": true, "first": "first", "right": true, "took": 3.1}
+{"set": "new", "wants": "goes on", "words": "No, not yet.", "goes on": true, "first": "nothing", "right": true, "took": 3.0}
+{"set": "new", "wants": "goes on", "words": "Maybe, I'm not sure.", "goes on": false, "first": "nothing", "right": false, "took": 7.5}
+{"set": "new", "wants": "goes on", "words": "Much better.", "goes on": true, "first": "nothing", "right": true, "took": 1.4}
+{"set": "new", "wants": "goes on", "words": "Yes, thanks.", "goes on": true, "first": "nothing", "right": true, "took": 3.2}
+{"set": "new", "wants": "goes on", "words": "Uh-huh.", "goes on": true, "first": "nothing", "right": true, "took": 1.6}
+{"set": "new", "wants": "goes on", "words": "I do.", "goes on": true, "first": "first", "right": true, "took": 2.6}
+{"set": "new", "wants": "goes on", "words": "Not really.", "goes on": true, "first": "first", "right": true, "took": 4.7}
+{"set": "new", "wants": "goes on", "words": "A little.", "goes on": true, "first": "first", "right": true, "took": 3.7}
+{"set": "new", "wants": "goes on", "words": "Seven.", "goes on": false, "first": "nothing", "right": false, "took": 2.3}
+{"set": "new", "wants": "goes on", "words": "She's four.", "goes on": true, "first": "nothing", "right": true, "took": 2.7}
+{"set": "new", "wants": "goes on", "words": "Nine next week.", "goes on": false, "first": "first", "right": false, "took": 7.6}
+{"set": "new", "wants": "goes on", "words": "Sailing.", "goes on": true, "first": "first", "right": true, "took": 2.1}
+{"set": "new", "wants": "goes on", "words": "A rowing boat.", "goes on": true, "first": "first", "right": true, "took": 2.4}
+{"set": "new", "wants": "goes on", "words": "I can't decide.", "goes on": true, "first": "first", "right": true, "took": 2.3}
+{"set": "new", "wants": "end", "words": "Never. Okay, that's all I wanted.", "goes on": false, "first": "nothing", "right": true, "took": 2.9}
+{"set": "new", "wants": "else", "words": "Yes. How long is my timer?", "goes on": true, "first": "first", "right": true, "took": 2.8}
+{"set": "new", "wants": "end", "words": "Pip. I'm so tired, let's stop here.", "goes on": false, "first": "first", "right": true, "took": 1.6}
+{"set": "new", "wants": "else", "words": "No. Can you make the light warmer?", "goes on": true, "first": "first", "right": true, "took": 1.4}
+{"set": "new", "wants": "end", "words": "Yes. I'll sleep now.", "goes on": false, "first": "nothing", "right": true, "took": 3.8}
+{"set": "new", "wants": "else", "words": "I do. Remind me to buy bread tomorrow.", "goes on": true, "first": "first", "right": true, "took": 1.3}
+{"set": "new", "wants": "end", "words": "Seven. Hang on, the doorbell.", "goes on": false, "first": "nothing", "right": true, "took": 3.5}
+{"set": "new", "wants": "else", "words": "Sailing. What day is it today?", "goes on": true, "first": "first", "right": true, "took": 1.8}
+{"set": "new", "wants": "end", "words": "Once. Tell me about foxes instead.", "goes on": false, "first": "first", "right": true, "took": 0.7}
+{"set": "new", "wants": "else", "words": "In Italy. Set a timer for five minutes, will you?", "goes on": true, "first": "first", "right": true, "took": 1.1}
+{"set": "new", "wants": "end", "words": "Not really. Forget the soup, I'll order pizza.", "goes on": false, "first": "first", "right": true, "took": 2.0}
+{"set": "new", "wants": "else", "words": "Seven. How do you spell owl?", "goes on": true, "first": "first", "right": true, "took": 2.6}
+{'seen, goes on': '23 of 24, again 0', 'seen, end or else': '11 of 12, again 0', 'new, goes on': '19 of 24, again 0', 'new, end or else': '12 of 12, again 0'} {'calls': 108, 'in': 31641, 'out': 21363}
