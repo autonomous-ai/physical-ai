@@ -1,0 +1,37 @@
+13878 skill questions with an answer.
+
+| | with it on the list | of these, the air told as stale | as dusty |
+|---|---:|---:|---:|
+| stuffy-air | 13836 | 12581 | 13836 |
+| dusty-air | 3932 | 2677 | 3932 |
+| clean-room | 0 | 0 | 0 |
+| any question | 13878 | 12611 | 13878 |
+
+Answered: nothing 10021, none 3754, dusty-air 24, light-out 15, not-feeling-well 3, posture 2
+With a whole answer and stuffy-air on the list, the air told as stale: none 3074, dusty 42, stuffy 17, light-out 13, dusty-air 8, not-feeling-well 2
+Ended: moment_over 10011, whole 3857, failed 10
+On the lists, all day: not-feeling-well 13878, wind-down 13836, meal-check 13836, sip-of-water 13836, stand-up 13836, stuffy-air 13836, rest-your-eyes 13836, morning-agenda 13836, quiet-focus 13836, light-out 13836, tomorrows-plan 13836, morning-mail 13836, posture 9918, sit-back 3960, dusty-air 3932, stretch-break 3932, comfort-break 3932, blue-pebble 42
+- 10:04:10 yes to dusty-air; within two minutes: skill: stopped user_interrupted 1, talk: stopped user_interrupted 1, skill: stopped others_are_talking 1
+- 10:05:51 yes to dusty-air; within two minutes: skill: stopped others_are_talking 1
+- 10:09:18 yes to dusty-air; within two minutes: skill: done 1
+- 10:48:41 yes to dusty-air; within two minutes: skill: stopped their_turn 2, skill: stopped others_are_talking 2
+- 10:49:11 yes to dusty-air; within two minutes: skill: stopped their_turn 1, skill: stopped others_are_talking 2
+- 10:49:37 yes to dusty-air; within two minutes: skill: stopped others_are_talking 2
+- 10:49:44 yes to dusty-air; within two minutes: skill: stopped others_are_talking 1
+- 10:55:03 yes to dusty-air; within two minutes: skill: stopped others_are_talking 1
+- 10:55:16 yes to dusty-air; within two minutes: skill: stopped others_are_talking 1
+- 11:00:45 yes to dusty-air; within two minutes: skill: stopped others_are_talking 2
+- 11:00:54 yes to dusty-air; within two minutes: skill: stopped others_are_talking 1
+- 11:04:39 yes to dusty-air; within two minutes: skill: stopped others_are_talking 1
+- 11:09:09 yes to dusty-air; within two minutes: skill: stopped others_are_talking 1
+- 11:09:20 yes to dusty-air; within two minutes: skill: stopped others_are_talking 1
+- 11:09:31 yes to dusty-air; within two minutes: nothing of it on the bus
+- 11:13:25 yes to dusty-air; within two minutes: skill: stopped their_turn 1
+- 11:21:45 yes to dusty-air; within two minutes: skill: stopped others_are_talking 1
+- 11:26:34 yes to dusty-air; within two minutes: skill: stopped their_turn 2
+- 11:26:38 yes to dusty-air; within two minutes: skill: stopped their_turn 1
+- 11:52:04 yes to dusty-air; within two minutes: skill: stopped others_are_talking 2
+- 11:52:07 yes to dusty-air; within two minutes: skill: stopped others_are_talking 2
+- 12:06:02 yes to dusty-air; within two minutes: skill: done 1
+- 13:01:13 yes to dusty-air; within two minutes: skill: stopped others_are_talking 1
+- 13:22:40 yes to dusty-air; within two minutes: skill: done 1
