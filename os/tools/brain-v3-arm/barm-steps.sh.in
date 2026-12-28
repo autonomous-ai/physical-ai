@@ -32,6 +32,7 @@ PLACED="/var/lib/lampos-update/state.json /var/lib/pai-update/state.json"   # th
 STORES=/var/lib   # where the lamp's programs keep what they know
 PROC=/proc
 START_WAIT=60
+BODY_WAIT=225   # TimeoutStopSec + RestartSec + TimeoutStartSec, with five seconds to spare
 among() { case " $2 " in *" $1 "*) return 0;; esac; return 1; }   # is $1 a word of $2
 prop() { systemctl show -p "$1" --value "$2" 2>/dev/null || true; }
 # A start is still under way: a program that failed is `deactivating` while what is left of it ends, and `activating` till its next try.
@@ -67,10 +68,37 @@ split_body() {
     up=$(for unit in $up; do [ "$unit" = "$body" ] || echo "$unit"; done)
   fi
 }
+# A motor can be moving through its power-up fold while still activating.
+# Only a definite inactive or failed state is grounds to hold it off.
+body_state() {
+  elapsed=0
+  while :; do
+    state=$(systemctl is-active pai-body.service || true)
+    case "$state" in
+      active|inactive|failed) echo "$state"; return 0;;
+      activating|deactivating|reloading|refreshing)
+        [ "$elapsed" -lt "$BODY_WAIT" ] || break
+        sleep 1; elapsed=$((elapsed + 1));;
+      *) break;;
+    esac
+  done
+  echo "Keep clear. The arm may move. pai-body.service is ${state:-unknown}. Check again before continuing." >&2
+  return 1
+}
 switch_body() {
   [ -n "$body" ] || return 0
-  systemctl try-restart "$body" && [ "$(systemctl is-active "$body" || true)" = active ] && return 0
-  echo "$body is down. Check the lamp before continuing." >&2
+  # A failed first start can still have an automatic retry pending.
+  if ! systemctl try-restart "$body"; then
+    # A refused job can leave the *old* process active. Only accept
+    # recovery from a failed job if we actually see the retry.
+    case "$(systemctl is-active "$body" || true)" in
+      activating|deactivating) ;;
+      *) echo "Keep clear. Could not confirm the arm restart." >&2; return 1;;
+    esac
+  fi
+  after=$(body_state) || return 1
+  [ "$after" = active ] && return 0
+  echo "$body is down ($after). Check the lamp before continuing." >&2
   return 1
 }
 # A skill made or changed while B is on lies in the shown folder: it goes to the lamp's own, so it isn't lost.
@@ -315,7 +343,7 @@ SUMS
     # current state before leaving a switch marker or touching any unit.
     if [ "$HOME_TRIAL" = 1 ] && { [ "$(grep '^pai-body[.]service ' "$SHOWN.new/found" || true)" != "pai-body.service active" ] ||
         [ "$(systemctl is-active pai-body.service || true)" != active ]; }; then
-      echo "pai-body.service stopped before the switch. No units changed." >&2
+      echo "Keep clear. Cannot confirm an active arm before the switch. No units changed (pai-body.service)." >&2
       exit 1
     fi
     install -d "$MARK"
@@ -337,7 +365,7 @@ SUMS
   # Reloading can wake pai.target even before try-restart runs. If the
   # motor stopped while placing units, leave the old units loaded for back.
   if [ "$HOME_TRIAL" = 1 ] && [ "$(systemctl is-active pai-body.service || true)" != active ]; then
-    echo "pai-body.service stopped during the switch. Use back." >&2
+    echo "Keep clear. The arm may have stopped during the switch. Use back." >&2
     exit 1
   fi
   systemctl daemon-reload
@@ -372,6 +400,11 @@ SUMS
   echo "B is on: post PLAYING on the lamp's issue"
   ;;
 back)
+  # Settle the trial motor before any teardown. On timeout leave the trial
+  # intact so back can be tried again after the motor has settled.
+  if [ "$HOME_TRIAL" = 1 ]; then
+    returning_body=$(body_state) || exit 1
+  fi
   keep_new_skills
   added=$(for n in $(b_units); do case "$n" in (*@.*|*.slice|*.target) ;; (*) on_a "$n" || echo "$n";; esac; done)
   # A socket first: it would start its program again.
@@ -381,7 +414,14 @@ back)
   # A body that stopped under B must not be started by the reload or reset-failed on the way back.
   down_at_return=""
   for b in $ASKED; do
-    if on_a "$b.service" && among "$b.service" "$changed" && ! systemctl is-active "$b.service" >/dev/null; then
+    on_a "$b.service" && among "$b.service" "$changed" || continue
+    if [ "$HOME_TRIAL" = 1 ] && [ "$b" = pai-body ]; then
+      # A stop seen at entry still counts even if a target woke it again.
+      now=$(body_state) || exit 1
+      if [ "$returning_body" = active ] && [ "$now" = active ]; then continue; fi
+      if [ "$now" = active ]; then systemctl stop "$b.service"; fi
+      down_at_return="$down_at_return $b.service"
+    elif ! systemctl is-active "$b.service" >/dev/null; then
       down_at_return="$down_at_return $b.service"
     fi
   done

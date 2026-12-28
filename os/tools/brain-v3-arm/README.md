@@ -35,7 +35,9 @@ change, the updater resumes. If it stops after the switch begins, use `back` and
   If a switch is interrupted, use `check` and then `back`. If the versions disagree about mute the
   switch stops. Check privacy on the lamp. The tool never writes either mute record.
 - `back` returns to the installed software. The arm stays on. If the motor service stopped during the trial,
-  returning to the installed software leaves it down for inspection. Restarting also ends the trial.
+  returning to the installed software leaves it down for inspection. If the motor is starting or
+  stopping, stay clear. The switch waits up to 225 seconds for it to settle. If it times out
+  before taking the trial off, use `check`, then retry `back` once it settles. Restarting also ends the trial.
   The trial pauses automatic updates, including the rollback timer. `back` removes only the updater
   masks the trial created and starts only what was running before. Once systemd takes the switch,
   a lost SSH connection does not interrupt it. Reconnect and run `check` to see the result.

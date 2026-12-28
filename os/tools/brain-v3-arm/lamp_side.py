@@ -9,12 +9,14 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 
 TRIAL = Path("/opt/pai-brain-trial")
 STATE = Path("/run/pai-home-trial")
 MARK = Path("/run/pai-b-arm")
 CONTROL = Path("/run/systemd/system.control")
 BODY = "pai-body.service"
+BODY_WAIT = 225  # Same stop, retry and start budget as the home switch.
 PROC = Path("/proc")
 BACKUP = Path("/var/backups/pai-brain-v3/before.tar")
 PARTS = Path("/opt/pai")
@@ -190,7 +192,7 @@ def body_on(trial=False):
         unit = program + ".service"
         label = "arm" if unit == BODY else "act"
         require(prop(unit, "LoadState") == "loaded" and prop(unit, "ActiveState") == "active",
-                f"The {label} service is not running. Check the lamp before continuing.")
+                f"Keep clear. The arm may move. Cannot confirm the {label} service is active.")
         pid = prop(unit, "MainPID")
         require(pid.isdecimal() and int(pid) > 0, f"The {label} service has no running process.")
         require((PROC / pid / "exe").samefile(parts / part / "current" / program),
@@ -237,7 +239,13 @@ def reload_for_updates():
     # Reload can start pai.target, including a motor that stopped during the
     # updater pause. Keep it down across the reload and any cleanup reload.
     mask = CONTROL / BODY
-    if prop(BODY, "ActiveState") != "active" and not os.path.lexists(mask):
+    state = prop(BODY, "ActiveState")
+    for _ in range(BODY_WAIT):
+        if state not in ("activating", "deactivating", "reloading", "refreshing"):
+            break
+        time.sleep(1)
+        state = prop(BODY, "ActiveState")
+    if state in ("inactive", "failed") and not os.path.lexists(mask):
         CONTROL.mkdir(exist_ok=True)
         mask.symlink_to("/dev/null")
     subprocess.run(["systemctl", "daemon-reload"], check=True)

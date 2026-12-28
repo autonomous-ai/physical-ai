@@ -362,10 +362,13 @@ if verb == "cat":
     unit = text(names[0])
     sys.exit(1) if unit is None else print(unit)
 elif verb == "try-restart":
+    if os.path.exists(os.path.join(lamp, "refuse-try")):
+        sys.exit(1)
     for name in names:
         if os.path.exists(flag(name)):
             stop(name)
             start(name)
+    sys.exit(1 if bad else 0)
 elif verb in ("stop", "start", "restart"):
     for name in names:
         if verb != "start":
@@ -486,7 +489,7 @@ class OnTheLamp(unittest.TestCase):
         for name, value in (("SHOWN", self.at("shown")), ("RUNS", self.at("runs")), ("A", self.at("opt")),
                             ("ETC", self.at("etc")), ("U", self.at("run")), ("EARLIER", self.at("earlier")), ("MARK", self.at("mark")),
                             ("SKILLS", self.at("skills")), ("SDK", self.at("sdk-python")), ("KEPT", self.at("kept")),
-                            ("PLACED", '"%s"' % self.at("state.json")), ("PROC", self.at("proc")), ("STORES", self.at("stores")), ("START_WAIT", "2"),
+                            ("PLACED", '"%s"' % self.at("state.json")), ("PROC", self.at("proc")), ("STORES", self.at("stores")), ("START_WAIT", "2"), ("BODY_WAIT", "2"),
                             ("MUTE", '"%s"' % mute)):
             lines = [l for l in text.split("\n") if l.startswith(name + "=")]
             self.assertEqual(len(lines), 1, name)
@@ -571,6 +574,43 @@ class OnTheLamp(unittest.TestCase):
         self.good("back", take=("pai-body",), home=True)
         self.assertEqual(self.running()["pai-body"], "opt/body/current/pai-body")
         self.assertFalse(os.path.exists(self.at("forced-body")))
+
+    def test_home_waits_for_trial_motor_at_back_and_installed_motor_on_retry(self):
+        self.a_has("pai-body")
+        self.put("home", "")
+        self.good("on", take=("pai-body",), home=True)
+        self.systemctl("stop", "pai-body")
+        self.put("again-pai-body", "activating activating")
+        self.good("back", take=("pai-body",), home=True)
+        self.assertEqual(self.running()["pai-body"], "opt/body/current/pai-body")
+        self.assertFalse(os.path.lexists(self.at("run/pai-body.service")))
+        self.good("on", take=("pai-body",), home=True)
+        self.put("late-pai-body", "deactivating activating")
+        self.good("back", take=("pai-body",), home=True)
+        self.assertEqual(self.running()["pai-body"], "opt/body/current/pai-body")
+        self.assertFalse(os.path.exists(self.at("forced-body")))
+
+    def test_home_back_keeps_trial_intact_when_motor_is_still_starting(self):
+        self.a_has("pai-body")
+        self.good("on", take=("pai-body",), home=True)
+        self.systemctl("stop", "pai-body")
+        self.put("again-pai-body", "activating " * 4)
+        result = self.run_script("back", take=("pai-body",), home=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("activating", result.stderr)
+        self.assertIn("Keep clear", result.stderr)
+        self.assertTrue(os.path.isfile(self.at("mark/found")))
+        self.assertFalse(os.path.islink(self.at("run/pai-body.service")))
+        self.good("back", take=("pai-body",), home=True)
+        self.assertEqual(self.running()["pai-body"], "opt/body/current/pai-body")
+
+    def test_home_refused_restart_is_not_proved_by_old_active_motor(self):
+        self.a_has("pai-body")
+        self.put("refuse-try", "")
+        result = self.run_script("on", take=("pai-body",), home=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Could not confirm the arm restart", result.stderr)
+        self.assertEqual(self.running()["pai-body"], "opt/body/current/pai-body")
 
     def test_home_motor_stopping_during_place_is_not_revived_by_reload(self):
         self.a_has("pai-body")

@@ -346,6 +346,28 @@ class Home(unittest.TestCase):
                 self.assertEqual(list(lamp.CONTROL.iterdir()), [lamp.CONTROL / lamp.BODY])
                 (lamp.CONTROL / lamp.BODY).unlink()
 
+    def test_back_waits_for_installed_motor_before_restoring_updates(self):
+        lamp.STATE.parent.mkdir()
+        lamp.STATE.write_text(json.dumps(dict(made=[], resume=["lamp-update.service"])))
+        lamp.MARK.mkdir(parents=True)
+        found = lamp.MARK / "found"
+        found.touch()
+        with patch.object(lamp, "switch", side_effect=lambda action: found.unlink()), \
+                patch.object(lamp, "installed"), patch("time.sleep") as wait, \
+                patch.object(lamp, "prop", side_effect=["activating", "active"]), \
+                patch.object(subprocess, "run") as run:
+            lamp.apply("back")
+            self.assertFalse((lamp.CONTROL / lamp.BODY).is_symlink())
+            wait.assert_called_once_with(1)
+            self.assertEqual([c.args[0] for c in run.call_args_list],
+                             [["systemctl", "daemon-reload"], ["systemctl", "start", "lamp-update.service"]])
+            self.assertFalse(lamp.STATE.exists())
+
+    def test_unsettled_arm_never_reported_as_stopped(self):
+        with patch.object(lamp, "prop", side_effect=["loaded", "activating"]), \
+                self.assertRaisesRegex(SystemExit, "Keep clear"):
+            lamp.body_on()
+
     def test_active_old_body_does_not_prove_the_new_build(self):
         folder = lamp.PROC / "123"
         folder.mkdir(parents=True)
