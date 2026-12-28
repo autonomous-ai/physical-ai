@@ -7,7 +7,9 @@ And what is read before the model is asked: which read is the slow one?
 It prints counts, times, line ids and the lamp's own names of its acts (`light glow`, `tasks run`): no word anybody said, no name of a person.
 
 An answer whose model wrote words with its first calls says them while they are done. One that wrote calls alone is asked again once they are done,
-told what came of them, and only then has words. That costs three things: `writes` the calls to their end, `does` them, `thinks again`."""
+told what came of them, and only then has words. That costs three things: `writes` the calls to their end, `does` them, `thinks again`.
+`thinks again` is three things in one, and they are told apart too: whole rounds more, the wait for the last one's first piece, and the time from that piece to
+words that can be said (its first pieces are marks: how it feels, a nod)."""
 import argparse, collections, gzip, importlib.util, os, re
 
 spec = importlib.util.spec_from_file_location("slow", os.path.join(os.path.dirname(os.path.abspath(__file__)), "slow.py"))
@@ -53,6 +55,15 @@ def parts(first, rounds):
     return done - begun, max(again - done, 0), max(first - again, 0)
 
 
+def again(first, rounds):
+    """What thinking again is made of: (whole rounds between, the last question to its first piece, from there to words that can be said)."""
+    had = [one for one in rounds[1:] if one[0] <= first]
+    asked, begun, _ = had[-1]
+    if begun is None or begun > first:
+        return None
+    return asked - had[0][0], begun - asked, first - begun
+
+
 def main():
     asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     asks.add_argument("--journal", action="append", default=[])
@@ -76,6 +87,11 @@ def main():
         print("| acted first, ms | writes the calls | does them | thinks again |\n|---|---:|---:|---:|")
         for name, of in (("the middle", 0.5), ("nine in ten", 0.9)):
             print(f"| {name} | " + " | ".join(middle([first[one["line"]][n] for one in did], of) for n in range(3)) + " |")
+        parted = [part for one in did if (part := again(*lines[one["line"]]))]
+        if parted:
+            print(f"\n| thinks again, ms ({len(parted)}) | rounds between | to its first piece | from there to words |\n|---|---:|---:|---:|")
+            for name, of in (("the middle", 0.5), ("nine in ten", 0.9)):
+                print(f"| {name} | " + " | ".join(middle([part[n] for part in parted], of) for n in range(3)) + " |")
         without = [one["all"] - sum(first[one["line"]]) for one in did]
         print(f"\nhad the words come with the first calls: the middle {S.middle([one['all'] for one in did]) / 1000:.1f} -> {S.middle(without) / 1000:.1f} s, over 4 s {sum(one in slow for one in did)} -> {sum(ms > S.SLOW_MS for ms in without)}\n")
         print("| the acts of such an answer | before the first word | over 4 s | does them, middle | nine in ten | the same acts, with words first |\n|---|---:|---:|---:|---:|---:|")
