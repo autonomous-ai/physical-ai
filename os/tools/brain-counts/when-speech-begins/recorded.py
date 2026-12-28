@@ -51,7 +51,7 @@ def main(tool, model, *folders):
             if begin is None:
                 print(f"{os.path.basename(folder)}: no mic2/audio")
                 continue
-            ways = {"older": lines(tool, raw, own), "at .5": lines(tool, raw, own, model, "0.5"), "at .05": lines(tool, raw, own, model, "0.05")}
+            ways = {"older": lines(tool, raw, own), "at .1": lines(tool, raw, own, model, "0.1"), "at .05": lines(tool, raw, own, model, "0.05")}
             sure = [float(one) for one in subprocess.run([tool, raw, own, model, "scores"], check=True, capture_output=True, text=True).stdout.split()]
             sound = array.array("h", open(raw, "rb").read())
             whose = open(own).read().split()
@@ -79,7 +79,7 @@ def main(tool, model, *folders):
                 f" | finds {sum(map(bool, found[way].values()))} of {len(first)} for the lamp, {sum(map(bool, others))} of {len(others)} others"
             )
         lost = {}
-        for way in ("at .5", "at .05"):
+        for way in ("at .1", "at .05"):
             pairs = [(found["older"][n], found[way][n]) for n in first if found["older"][n] and found[way][n]]
             if pairs:
                 later = sorted(new[2] - old[2] for old, new in pairs)
