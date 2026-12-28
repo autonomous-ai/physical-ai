@@ -2614,6 +2614,8 @@ impl Mind {
     }
 
     async fn answer(&self, turn: u64, line: &Line, answer: &mut Answer) -> &'static str {
+        // From before it is put together what the model is told: what is done from here on isn't in it.
+        let mut from_the_first = Some((self.held.coming(), clock::now_us()));
         let mut asking = self.first_of(line, answer).await;
         // The answer is made while the model says what this is to a question that waits. With an answer to
         // that it is dropped: what it is for is done first, and the talk goes on from what came of it.
@@ -2690,7 +2692,8 @@ impl Mind {
         for _ in 0..MOST_ROUNDS {
             let told = answer.text.len();
             answer.told = told;
-            let (coming, asked_us) = (self.held.coming(), clock::now_us());
+            let (coming, asked_us) =
+                (from_the_first.take()).unwrap_or_else(|| (self.held.coming(), clock::now_us()));
             if !looks {
                 said_from = told;
             }
@@ -2792,10 +2795,23 @@ impl Mind {
                 answer.after_acts = true;
                 continue;
             }
-            let lasting = |call: &Call| undone::lasts(&acts::as_run(call.clone(), &skills).name);
-            if !coming.is_empty() && answer.stopped.is_none() && calls.iter().any(lasting) {
-                let did = self.came_meanwhile(turn, &coming, asked_us, answer).await;
-                if !did.is_empty() && self.newest.load(Ordering::SeqCst) == turn {
+            let named = |call: &Call| acts::as_run(call.clone(), &skills).name;
+            let mut calls = calls;
+            if !coming.is_empty()
+                && calls.iter().any(|call| undone::does(&named(call)))
+                && !calls.iter().any(|call| named(call) == acts::STOP)
+            {
+                let did = (self.came_meanwhile(turn, &coming, asked_us, answer)).await;
+                if self.newest.load(Ordering::SeqCst) != turn {
+                    // Talked into itself: nobody is asked any more, and what is done isn't done again.
+                    let done = |call: &Call| {
+                        (did.iter()).any(|(had, _)| had.name == call.name && had.args == call.args)
+                    };
+                    calls.retain(|call| !done(call));
+                    if calls.is_empty() {
+                        return answer.stopped.unwrap_or(quiet::SUPERSEDED);
+                    }
+                } else if !did.is_empty() {
                     let said = answer.text[told..].trim();
                     if !said.is_empty() {
                         (ask.messages)
@@ -3003,9 +3019,10 @@ impl Mind {
         quiet::MODEL_FAILED
     }
 
-    /// What was done for the lines `coming` since `asked_us`, once nothing more can come of their answers: this one was asked
-    /// while those were still read for what they had promised ([`held::Held::still_comes`]), so it knows nothing of that, and
-    /// might do it a second time. Its words are out by then, and nobody waits. A newer line or a cut ends the wait.
+    /// What was done for the lines `coming` since `asked_us`, once nothing more can come of their answers: this one was made
+    /// while those were still read for what they had promised, or were doing it ([`held::Held::still_comes`]). So it knows
+    /// nothing of that, and might do it a second time, or before it. Its words are out by then, and nobody waits. A stop or a
+    /// mute, which ends what it does as well, ends the wait; a newer line doesn't, whose own calls come after these.
     async fn came_meanwhile(
         &self,
         turn: u64,
@@ -3013,12 +3030,9 @@ impl Mind {
         asked_us: u64,
         answer: &Answer,
     ) -> Vec<(Call, Value)> {
-        while (self.held.coming().iter()).any(|line| coming.contains(line))
-            && self.newest.load(Ordering::SeqCst) == turn
-            && !answer.out.is_closed()
-        {
-            let turned = self.turned.notified();
-            let _ = tokio::time::timeout(aloud::LOOK_EVERY, turned).await;
+        let let_go = || self.newest.load(Ordering::SeqCst) == turn && answer.out.is_closed();
+        while (self.held.coming().iter()).any(|line| coming.contains(line)) && !let_go() {
+            tokio::time::sleep(aloud::LOOK_EVERY).await;
         }
         (self.held.done_since(coming, asked_us).into_iter())
             .filter(|deed| self.untold([&deed.line]).is_none())

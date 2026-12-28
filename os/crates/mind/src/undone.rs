@@ -131,6 +131,13 @@ pub(crate) fn lasts(name: &str) -> bool {
     !tells(name) && ![ACT, LOOK, STOP, "run_skill"].contains(&name)
 }
 
+/// Whether a function does something, and doesn't only look, tell or stop: such a call waits for what the answer before had
+/// promised, so that the newer wish has the last word (Echo, 28 Dec, #13038).
+pub(crate) fn does(name: &str) -> bool {
+    use crate::acts::{LOOK, STOP};
+    !tells(name) && ![LOOK, STOP].contains(&name)
+}
+
 /// Whether a function only brings something to be told: what it brought is still to be said.
 fn tells(name: &str) -> bool {
     use crate::{app_phrases, remembered, see, status, time, work};
