@@ -907,6 +907,8 @@ pub fn items(body: &str) -> Vec<Value> {
 pub enum Asker {
     Owner,
     Skill,
+    /// A made skill whose read is said word for word (`pai-skills`' `do.read`): it gets what is said of each item, and no more.
+    Spoken,
 }
 
 /// A mail as it is quoted; a security mail only as "a security mail, left

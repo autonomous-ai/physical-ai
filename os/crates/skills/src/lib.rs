@@ -3012,7 +3012,7 @@ impl Skill {
     }
 
     /// Whether its run is a read of a linked service, its only step (#5288).
-    fn reads_a_service(&self) -> bool {
+    pub fn reads_a_service(&self) -> bool {
         matches!(
             self.steps.as_slice(),
             [(_, Step::Call(Call::ServiceRead(_)))]

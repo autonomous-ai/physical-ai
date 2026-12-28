@@ -24,8 +24,9 @@
 //!   for [`STEADY`]; no voice heard for [`VOICE_WITHIN`]; not private (the
 //!   privacy switch, the microphones off, the lamp put to sleep), not
 //!   paused, not in quiet hours. Waited for up to [`WAIT`], then skipped
-//!   with nothing said. Judged again before each line: a face or a voice
-//!   that comes stops it after the line said, with [`STOP_LINE`] alone.
+//!   with nothing said, and may come due again that day. Judged again before each line: a face or a voice
+//!   that comes stops it after the line said, with [`STOP_LINE`]; alone with them again within the hour it
+//!   says the rest ([`GO_ON`]), or what of it is still ahead. Turned off meanwhile it says no more.
 //!   In the voice's private room (`PAI_PRIVATE_ROOM=on`,
 //!   `crate::lines::private_room`, the owner's call on 6 Nov) no
 //!   ownership check runs: one face alone in view will do, with no owner's
@@ -88,6 +89,8 @@ pub const POLL: Duration = Duration::from_millis(250);
 pub const SAY_WHY_EVERY: Duration = Duration::from_secs(1);
 /// What the lamp says, and only this, when someone comes mid-read.
 pub const STOP_LINE: &str = "I'll tell you the rest later.";
+/// And as it goes on, alone with them again.
+pub const GO_ON: &str = "Here's the rest.";
 /// How long after one read ended before another may begin, so a second
 /// skill's read never follows straight on from the first (#5618).
 pub const AFTER_ANOTHER: Duration = Duration::from_secs(60);
@@ -396,7 +399,13 @@ impl ReadStep {
         args.insert("what".into(), json!(self.what));
         if let Some(day) = &self.day {
             let (now_ms, offset) = local.ok_or("the lamp's local time is not known")?;
-            let (from, to) = day_bounds(now_ms, offset, day == "tomorrow");
+            let (midnight, to) = day_bounds(now_ms, offset, day == "tomorrow");
+            // Of today what is still ahead: at half past ten nobody wants to hear of nine. One under way counts, as the calendar
+            // goes by an event's end.
+            let from = match day.as_str() {
+                "tomorrow" => midnight,
+                _ => rfc3339(now_ms as i64),
+            };
             args.insert("from".into(), json!(from));
             args.insert("to".into(), json!(to));
             args.insert("count".into(), json!(MOST_EVENTS));
@@ -408,8 +417,16 @@ impl ReadStep {
     /// count first, then one for each item, by the service's rule
     /// (`pai_services::spoken::lines`). An item left out (a security mail
     /// or message) is neither said nor counted.
-    pub fn lines(&self, answer: &Value) -> Vec<String> {
-        spoken::lines(&self.service, &self.what, self.day.as_deref(), answer)
+    pub fn lines(&self, answer: &Value, now_ms: Option<u64>) -> Vec<String> {
+        let now_s = now_ms.filter(|_| self.day.as_deref() == Some("today"));
+        let now_s = now_s.map(|now| (now / 1_000) as i64);
+        spoken::lines(
+            &self.service,
+            &self.what,
+            self.day.as_deref(),
+            answer,
+            now_s,
+        )
     }
 }
 
@@ -468,6 +485,10 @@ pub struct Seen {
     /// ownership check, so the owner's name and their known face are not
     /// asked; one face alone in view and no voice still are.
     pub private_room: bool,
+    /// The skill was turned off, or for today, since the read came due.
+    pub off: bool,
+    /// The local day it came due on is over: "tomorrow" is another day now.
+    pub day_over: bool,
 }
 
 /// Why the gate is closed.
@@ -484,6 +505,8 @@ pub enum Closed {
     /// Another skill's read holds the lamp's turn, or ended under
     /// [`AFTER_ANOTHER`] ago ([`Turns`]): never [`judge`]'s.
     AnotherRead,
+    Off,
+    DayOver,
 }
 
 impl Closed {
@@ -499,6 +522,8 @@ impl Closed {
             Self::Nobody => "the owner not in view",
             Self::VoiceHeard => "a voice heard",
             Self::AnotherRead => "another read under way",
+            Self::Off => "turned off",
+            Self::DayOver => "the day is over",
         }
     }
 
@@ -514,6 +539,8 @@ impl Closed {
             Self::Nobody => "nobody",
             Self::VoiceHeard => "voice_heard",
             Self::AnotherRead => "another_read",
+            Self::Off => "turned_off",
+            Self::DayOver => "day_over",
         }
     }
 
@@ -529,6 +556,12 @@ impl Closed {
 /// [`Closed::NotOwner`]: whoever is alone in view is the owner. A skill
 /// reads unasked, so [`Closed::NotAlone`] still holds there.
 pub fn judge(seen: &Seen) -> Result<(), Closed> {
+    if seen.off {
+        return Err(Closed::Off);
+    }
+    if seen.day_over {
+        return Err(Closed::DayOver);
+    }
     if !seen.owner_known && !seen.private_room {
         return Err(Closed::NoOwner);
     }
@@ -602,15 +635,81 @@ pub trait Room {
 /// `read N`, `skipped: <why>`, `stopped: <why>, N of M read` or
 /// `not read: <why>`. Counts and the gate's words only.
 pub fn run(step: &ReadStep, room: &mut impl Room) -> (String, RunWent) {
-    let taken = match wait_for_gate(room) {
-        Ok(taken) => taken,
-        Err(why) => return (skipped(why), RunWent::not_made(why.code())),
-    };
-    let outcome = speak(step, room);
-    if let Some(taken) = taken {
-        taken.end(room.now_ms());
+    let mut reading = Reading::default();
+    let mut within = WAIT;
+    loop {
+        let (began, said) = (room.now_ms(), reading.said + reading.before.0);
+        let taken = match wait_for_gate_within(room, within, false) {
+            Ok(taken) => taken,
+            Err(why) => return reading.given_up(why),
+        };
+        let ended = speak(step, room, &mut reading);
+        if let Some(taken) = taken {
+            taken.end(room.now_ms());
+        }
+        if let Some(outcome) = ended {
+            return outcome;
+        }
+        if reading.said == 0 {
+            // Nobody has heard a word of it: asked for anew, so it is how things are then.
+            reading = Reading::default();
+        }
+        // It said that the rest comes later, so it waits for them to be alone again: an hour from the last line they heard.
+        within = match reading.said + reading.before.0 > said {
+            true => WAIT,
+            false => within.saturating_sub(Duration::from_millis(room.now_ms() - began)),
+        };
     }
-    outcome
+}
+
+/// A read under way: its lines once they are there, and how many of them were heard.
+#[derive(Default)]
+struct Reading {
+    lines: Vec<String>,
+    said: usize,
+    answer: Value,
+    /// How many had been heard, and how many there were, before what is left was looked at anew.
+    before: (usize, usize),
+}
+
+impl Reading {
+    /// How it went, ended by `why` with some of it unsaid or all of it.
+    fn given_up(&self, why: Closed) -> (String, RunWent) {
+        if self.said == 0 {
+            return (skipped(why), RunWent::not_made(why.code()));
+        }
+        let words = format!("stopped: {}, {}", why.words(), self.so_far());
+        (words, self.cut(Went::Dropped, why.code()))
+    }
+
+    /// The first line is the count, no item.
+    fn so_far(&self) -> String {
+        let read = self.before.0 + self.said.saturating_sub(1);
+        let all = self.before.0 + self.lines.len().saturating_sub(1);
+        format!("{read} of {} read", all.max(self.before.1))
+    }
+
+    /// What is left of today, `now_ms`: what was over meanwhile isn't told any more.
+    fn left_of_today(&mut self, step: &ReadStep, now_ms: Option<u64>) {
+        let heard = self.said.saturating_sub(1);
+        if step.day.as_deref() != Some("today") || self.said == 0 {
+            return;
+        }
+        if let Some(items) = self.answer["quoted"].as_array_mut() {
+            items.drain(..heard.min(items.len()));
+        }
+        let all = self.before.0 + self.lines.len() - 1;
+        self.before = (self.before.0 + heard, all.max(self.before.1));
+        self.lines = step.lines(&self.answer, now_ms);
+        self.said = 1;
+    }
+
+    fn cut(&self, went: Went, why: &str) -> RunWent {
+        RunWent {
+            begun: self.said > 0,
+            ..RunWent::over(went, why, None)
+        }
+    }
 }
 
 /// What a skill's task's agent found (`crate::task::told`'s lines, its
@@ -828,15 +927,9 @@ fn tell_within(
     outcome
 }
 
-/// Waits up to [`WAIT`] for the gate to stay open [`STEADY`] and the
-/// lamp's turn: the turn taken (none with no [`Room::turns`]), or why it
-/// was skipped, for the journal.
-fn wait_for_gate<R: Room>(room: &mut R) -> Result<Option<Taken<'static>>, Closed> {
-    wait_for_gate_within(room, WAIT, false)
-}
-
-/// [`wait_for_gate`], at most `within`, and given up at once at quiet hours
-/// when `quiet_drops`.
+/// Waits at most `within` for the gate to stay open [`STEADY`] and the lamp's turn: the turn taken (none with no
+/// [`Room::turns`]), or why not, for the journal. Given up at once at quiet hours when `quiet_drops`, and when the skill was
+/// turned off or its day is over.
 fn wait_for_gate_within<R: Room>(
     room: &mut R,
     within: Duration,
@@ -860,7 +953,7 @@ fn wait_for_gate_within<R: Room>(
         });
         match judged {
             // Nobody to wait for: never on a lamp with no owner's face.
-            Err(Closed::NoOwner) => return Err(Closed::NoOwner),
+            Err(why @ (Closed::NoOwner | Closed::Off | Closed::DayOver)) => return Err(why),
             Err(Closed::Quiet) if quiet_drops => {
                 return Err(Closed::Quiet);
             }
@@ -901,60 +994,78 @@ fn wait_for_gate_within<R: Room>(
     Ok(taken)
 }
 
-/// A read whose gate opened, with the lamp's turn: the read itself and
-/// its lines, each behind the gate again.
-fn speak(step: &ReadStep, room: &mut impl Room) -> (String, RunWent) {
-    let args = match step.args(room.local()) {
-        Ok(args) => args,
-        Err(why) => return (format!("not read: {why}"), RunWent::not_made("not_read")),
-    };
-    let answer = match room.read(&args) {
-        Ok(answer) => answer,
-        Err(why) => {
-            let went = RunWent::over(Went::Failed, "not_read", None);
-            return (not_read(step, room, &why), went);
-        }
-    };
-    // Read: linked again, so a link lost later is told again.
-    if room.link_note() == Some(true) {
-        room.keep_link_note(false);
-    }
-    let lines = step.lines(&answer);
-    let items = lines.len() - 1;
-    for (at, line) in lines.iter().enumerate() {
-        // Judged again before each line: the count's, then each item's.
-        let read = at.saturating_sub(1);
-        let went = |went, why| RunWent {
-            begun: at > 0,
-            ..RunWent::over(went, why, None)
+/// A read whose gate opened, with the lamp's turn: the read itself and its lines, or what is left of them, each behind the gate
+/// again. None when somebody came, or they went, with some of it unsaid: it is to go on once they are alone again.
+fn speak(
+    step: &ReadStep,
+    room: &mut impl Room,
+    reading: &mut Reading,
+) -> Option<(String, RunWent)> {
+    if reading.lines.is_empty() {
+        let local = room.local();
+        let args = match step.args(local) {
+            Ok(args) => args,
+            Err(why) => return Some((format!("not read: {why}"), RunWent::not_made("not_read"))),
         };
-        if let Err(why) = judge_through_blinks(room) {
-            let ended = went(Went::Dropped, why.code());
-            if at == 0 {
-                return (format!("stopped: {} before a word", why.words()), ended);
-            }
-            if why.someone_came() {
-                let _ = room.say(STOP_LINE);
-                let why = if why == Closed::VoiceHeard {
-                    "a voice heard"
-                } else {
-                    "someone came in"
+        let answer = match room.read(&args) {
+            Ok(answer) => answer,
+            Err(why) => {
+                let code = match why.trim_end().ends_with(NOT_LINKED) {
+                    true => NOT_LINKED_CODE,
+                    false => "not_read",
                 };
-                return (format!("stopped: {why}, {read} of {items} read"), ended);
+                let went = RunWent::over(Went::Failed, code, None);
+                return Some((not_read(step, room, &why), went));
             }
-            let words = format!("stopped: {}, {read} of {items} read", why.words());
-            return (words, ended);
+        };
+        // Read: linked again, so a link lost later is told again.
+        if room.link_note() == Some(true) {
+            room.keep_link_note(false);
+        }
+        reading.lines = step.lines(&answer, local.map(|(now_ms, _)| now_ms));
+        reading.answer = answer;
+    }
+    let mut goes_on = reading.said > 0;
+    if goes_on {
+        let now = room.local().map(|(now_ms, _)| now_ms);
+        reading.left_of_today(step, now);
+    }
+    while let Some(line) = reading.lines.get(reading.said) {
+        // Judged again before each line: the count's, then each item's.
+        if let Err(why) = judge_through_blinks(room) {
+            // Not a word of it was heard this time: nobody is told that there is more.
+            if why.someone_came() && reading.said > 0 && !goes_on {
+                let _ = room.say(STOP_LINE);
+            }
+            return match why.someone_came() || why == Closed::Nobody {
+                true => None,
+                false => Some(reading.given_up(why)),
+            };
+        }
+        if std::mem::take(&mut goes_on)
+            && let Err(why) = room.say(GO_ON)
+        {
+            return Some(unsaid(reading, &why));
         }
         if let Err(why) = room.say(line) {
-            let words = format!("stopped: a line was not said ({why}), {read} of {items} read");
-            return (words, went(Went::Failed, "unsaid"));
+            return Some(unsaid(reading, &why));
         }
+        reading.said += 1;
     }
     let went = RunWent {
         begun: true,
         ..RunWent::default()
     };
-    (format!("read {items}"), went)
+    let items = reading.before.0 + reading.lines.len() - 1;
+    Some((format!("read {items}"), went))
+}
+
+/// Why a read whose service isn't linked was not made, as a code.
+pub const NOT_LINKED_CODE: &str = "not_linked";
+
+fn unsaid(reading: &Reading, why: &str) -> (String, RunWent) {
+    let words = format!("stopped: a line was not said ({why}), {}", reading.so_far());
+    (words, reading.cut(Went::Failed, "unsaid"))
 }
 
 /// A read `pai-services` refused, `why`, for the journal. Refused because
@@ -1019,6 +1130,8 @@ mod tests {
             paused: false,
             quiet: false,
             private_room: false,
+            off: false,
+            day_over: false,
         }
     }
 
@@ -1091,6 +1204,8 @@ mod tests {
         waits: Vec<String>,
         /// [`Room::answer`]'s: `None`, no conversation to answer.
         answers: Option<Result<(), String>>,
+        /// What is there by the clock and by how much was said, in place of `seen`.
+        room: Option<fn(u64, usize) -> Seen>,
     }
 
     impl Lamp {
@@ -1111,12 +1226,16 @@ mod tests {
                 said_at: Vec::new(),
                 waits: Vec::new(),
                 answers: None,
+                room: None,
             }
         }
     }
 
     impl Room for Lamp {
         fn seen(&mut self) -> Seen {
+            if let Some(room) = self.room {
+                return room(self.now, self.said.len());
+            }
             if !self.reads.is_empty() && self.blinks > 0 {
                 self.blinks -= 1;
                 return self.blink_as.clone().unwrap_or_else(|| {
@@ -1151,11 +1270,14 @@ mod tests {
             }
         }
         fn local(&mut self) -> Option<(u64, i32)> {
-            // 4 Nov 2026 20:00 at +07:00.
-            Some((1_793_797_200_000, 420))
+            // 4 Nov 2026 20:00 at +07:00, and what has gone by since.
+            Some((1_793_797_200_000 + self.now - 1_000, 420))
         }
         fn read(&mut self, args: &Value) -> Result<Value, String> {
             self.reads.push(args.clone());
+            if self.room.is_some() {
+                self.now += 200;
+            }
             self.answer.clone()
         }
         fn say(&mut self, text: &str) -> Result<(), String> {
@@ -1692,7 +1814,7 @@ mod tests {
     #[test]
     fn what_is_said_is_brief() {
         assert_eq!(
-            calendar().lines(&events()),
+            calendar().lines(&events(), None),
             [
                 "You have 2 events tomorrow.",
                 "At 9:30, Team standup.",
@@ -1704,7 +1826,7 @@ mod tests {
             {"from": "<bo@y.test>", "subject": "", "text": "x"},
             "a security mail, left out",
         ]});
-        let lines = mail().lines(&mails);
+        let lines = mail().lines(&mails, None);
         assert_eq!(
             lines,
             [
@@ -1715,11 +1837,14 @@ mod tests {
         );
         assert!(!lines.concat().contains("Call me"));
         assert_eq!(
-            calendar().lines(&json!({"quoted": []})),
+            calendar().lines(&json!({"quoted": []}), None),
             ["Nothing is on your calendar tomorrow."]
         );
         assert_eq!(
-            mail().lines(&json!({"quoted": [{"from": "A", "subject": "line\nbreak"}]})),
+            mail().lines(
+                &json!({"quoted": [{"from": "A", "subject": "line\nbreak"}]}),
+                None
+            ),
             ["You have one recent mail.", "From A: line break."]
         );
     }
@@ -2151,8 +2276,8 @@ mod tests {
     }
 
     /// "A second face mid-read": it stops after the item said and says
-    /// only that it will tell the rest later; a voice heard does the same.
-    /// The owner gone, or the privacy switch closed, ends it unsaid.
+    /// only that it will tell the rest later; a voice heard does the same. Never alone again within the hour, that was all.
+    /// The privacy switch closed ends it unsaid.
     #[test]
     fn someone_coming_stops_it_after_the_line() {
         let mut two = alone();
@@ -2161,7 +2286,7 @@ mod tests {
         lamp.after_read = Some((2, two));
         assert_eq!(
             run(&calendar(), &mut lamp).0,
-            "stopped: someone came in, 1 of 2 read"
+            "stopped: not alone, 1 of 2 read"
         );
         assert_eq!(
             lamp.said,
@@ -2191,6 +2316,132 @@ mod tests {
         assert_eq!(lamp.said, ["You have 2 events tomorrow."]);
     }
 
+    const MIN: u64 = 60_000;
+
+    fn with(change: impl Fn(&mut Seen)) -> Seen {
+        let mut seen = alone();
+        change(&mut seen);
+        seen
+    }
+
+    /// Somebody comes in after the first event and goes ten minutes later: it tells the rest then, as it had said, and once. So
+    /// it does where they went out themselves, of whom nobody needs to be told that there is more.
+    #[test]
+    fn what_it_said_it_would_tell_later_it_tells() {
+        let rest = ["Here's the rest.", "All day, Offsite."];
+        let begun = ["You have 2 events tomorrow.", "At 9:30, Team standup."];
+        let mut lamp = Lamp::new(vec![], events());
+        lamp.room = Some(|now, said| match said >= 2 && now < 10 * MIN {
+            true => with(|s| s.faces = Some(2)),
+            false => alone(),
+        });
+        let (words, went) = run(&calendar(), &mut lamp);
+        assert_eq!((words.as_str(), went.cut), ("read 2", None));
+        assert_eq!(lamp.said, [&begun[..], &[STOP_LINE], &rest].concat());
+        assert_eq!(lamp.reads.len(), 1);
+        let mut lamp = Lamp::new(vec![], events());
+        lamp.room = Some(|now, said| match said >= 2 && now < 10 * MIN {
+            true => with(|s| s.faces = Some(0)),
+            false => alone(),
+        });
+        assert_eq!(run(&calendar(), &mut lamp).0, "read 2");
+        assert_eq!(lamp.said, [&begun[..], &rest].concat());
+    }
+
+    /// Not alone before a word was heard, nobody is told anything, and it looks at the day anew once they are.
+    #[test]
+    fn before_a_word_it_waits_and_reads_anew() {
+        let mut lamp = Lamp::new(vec![], events());
+        lamp.room = Some(|now, _| match (6_100..5 * MIN).contains(&now) {
+            true => with(|s| s.faces = Some(2)),
+            false => alone(),
+        });
+        // Alone for five seconds, asked for, and somebody is there as the first line would begin.
+        let first = lamp.now;
+        assert_eq!(run(&calendar(), &mut lamp).0, "read 2");
+        assert!(lamp.now > first + 4 * MIN);
+        assert_eq!(lamp.said.len(), 3, "{:?}", lamp.said);
+    }
+
+    /// "Not today", said while it waits or while somebody else is there, ends it; so does midnight, for "tomorrow" is another day
+    /// then.
+    #[test]
+    fn turned_off_or_past_midnight_it_says_no_more() {
+        for (room, words, said) in [
+            (
+                (|now, _| match now < 20 * MIN {
+                    true => with(|s| s.faces = Some(2)),
+                    false => with(|s| s.off = true),
+                }) as fn(u64, usize) -> Seen,
+                "skipped: turned off",
+                0,
+            ),
+            (
+                |now, said| match said {
+                    0..2 => alone(),
+                    _ if now < 3 * MIN => with(|s| s.faces = Some(2)),
+                    _ => with(|s| s.off = true),
+                },
+                "stopped: turned off, 1 of 2 read",
+                3,
+            ),
+            (
+                |now, _| match now < 20 * MIN {
+                    true => with(|s| s.heard_ago = Some(Duration::ZERO)),
+                    false => with(|s| s.day_over = true),
+                },
+                "skipped: the day is over",
+                0,
+            ),
+        ] {
+            let mut lamp = Lamp::new(vec![], events());
+            lamp.room = Some(room);
+            assert_eq!(run(&calendar(), &mut lamp).0, words);
+            assert_eq!(lamp.said.len(), said, "{words}");
+            assert!(lamp.now < 21 * MIN, "{words}");
+        }
+    }
+
+    /// Of today it tells what is ahead: asked for from now on, one under way with its end, and when the rest comes later, without
+    /// what was over meanwhile.
+    #[test]
+    fn of_today_it_tells_what_is_still_ahead() {
+        let today = step(r#"service = "google_calendar", what = "events", day = "today""#).unwrap();
+        let at = |title: &str, from: &str, to: &str| {
+            let time = |time: &str| json!({"dateTime": format!("2026-11-04T{time}:00+07:00")});
+            json!({"summary": title, "start": time(from), "end": time(to)})
+        };
+        let day = json!({"quoted": [
+            at("Workshop", "19:00", "20:30"),
+            at("Call", "20:05", "20:20"),
+            at("Dinner", "21:00", "22:00"),
+        ]});
+        let mut lamp = Lamp::new(vec![], day);
+        lamp.room = Some(|now, said| match said >= 2 && now < 40 * MIN {
+            true => with(|s| s.faces = Some(2)),
+            false => alone(),
+        });
+        assert_eq!(run(&today, &mut lamp).0, "read 2");
+        assert_eq!(
+            lamp.said,
+            [
+                "You have 3 events ahead of you today.",
+                "Until 20:30, Workshop.",
+                STOP_LINE,
+                GO_ON,
+                "At 21:00, Dinner."
+            ]
+        );
+        assert_eq!(lamp.reads[0]["from"], "2026-11-04T13:00:05Z");
+        assert_eq!(lamp.reads[0]["to"], "2026-11-04T17:00:00Z");
+        let mut lamp = Lamp::new(vec![alone()], json!({"quoted": []}));
+        run(&today, &mut lamp);
+        assert_eq!(
+            lamp.said,
+            ["There is nothing ahead on your calendar today."]
+        );
+    }
+
     /// Played on lamp-9adf: the owner's mark a moment late just after the
     /// read stopped it before a word. A blink under [`BLINK`] is waited out
     /// with nothing said; a stranger who stays is still stopped.
@@ -2205,10 +2456,7 @@ mod tests {
         let mut lamp = Lamp::new(vec![alone()], answer.clone());
         lamp.blinks = usize::MAX;
         let read_at = lamp.now;
-        assert_eq!(
-            run(&drive, &mut lamp).0,
-            "stopped: not the owner before a word"
-        );
+        assert_eq!(run(&drive, &mut lamp).0, "skipped: not the owner");
         assert!(lamp.said.is_empty());
         assert!(lamp.now - read_at >= (STEADY + BLINK).as_millis() as u64);
         // Thirteen's P3: the eyes' list not said lately (nobody) is waited
@@ -2219,16 +2467,16 @@ mod tests {
         lamp.blinks = 8;
         lamp.blink_as = Some(unsaid);
         assert_eq!(run(&drive, &mut lamp).0, "read 2");
-        // And a second face mid-blink stops it at once, not after BLINK.
+        // And a second face mid-blink is nobody's blink: it is waited out as any that comes before a word, to the end of the hour.
         let mut two = alone();
         two.faces = Some(2);
         let mut lamp = Lamp::new(vec![alone()], answer);
         lamp.blinks = 2;
         lamp.after_read = Some((0, two));
         let read_at = lamp.now;
-        assert_eq!(run(&drive, &mut lamp).0, "stopped: not alone before a word");
+        assert_eq!(run(&drive, &mut lamp).0, "skipped: not alone");
         assert!(lamp.said.is_empty());
-        assert!(lamp.now - read_at < (STEADY + BLINK).as_millis() as u64);
+        assert!(lamp.now - read_at >= WAIT.as_millis() as u64);
     }
 
     /// A read refused by `pai-services` says nothing.
@@ -2367,7 +2615,7 @@ mod tests {
         lamp.after_read = Some((2, private_two()));
         assert_eq!(
             run(&calendar(), &mut lamp).0,
-            "stopped: someone came in, 1 of 2 read"
+            "stopped: not alone, 1 of 2 read"
         );
         assert_eq!(lamp.said.last().unwrap(), STOP_LINE);
         // Two faces from the start: nothing read or said.

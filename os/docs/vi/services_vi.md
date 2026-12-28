@@ -2098,7 +2098,8 @@ giá chủ sản phẩm đã chấp nhận: một người lạ ở một mình 
 nghe được.
 
 Tất cả phải đạt liên tục trong 5 s. Trước đó lượt chạy chờ, tối đa 60 phút,
-rồi bỏ qua ngày đó mà không nói gì ("skipped: <why>").
+rồi kết thúc mà không nói gì ("skipped: <why>"); được chọn lại trong ngày đó, nó lại chờ từ đầu. Tắt kỹ năng hoặc nói "not today"
+trong lúc chờ sẽ kết thúc nó ("turned off"), và nửa đêm cũng vậy ("the day is over"), vì khi đó "tomorrow" đã là ngày khác.
 Khung giờ của trigger quy định khi nào lượt đọc đến hạn, không phải giờ
 buộc phải ngừng nói. Lượt đọc đang chờ có thể nói sau khung giờ đó, trong
 cùng một giờ chờ tính từ lúc đến hạn, nếu cổng vẫn mở; giờ yên lặng và các
@@ -2122,7 +2123,9 @@ chỉ bị giữ khi đèn riêng tư hoặc tạm dừng, và chỉ chờ lư�
 theo lịch vẫn chờ một phút sau nó. Câu trả lời cho lời hỏi của người khác
 vẫn giữ cổng này sau một câu ngắn, còn lần chạy không ai hỏi giữ nguyên cổng. Mỗi kỹ năng đọc một lần
 mỗi ngày địa phương (giữ trong bộ nhớ của `pai-skills`, nên khởi động lại thì
-quên và có thể cho phép đọc lại trong ngày đó). Trong lúc lượt chạy chờ cổng, và sau khi đến hạn cho tới nửa đêm địa
+quên và có thể cho phép đọc lại trong ngày đó): ngày chỉ được tính khi câu đầu tiên đã được nghe, hoặc khi biết dịch vụ chưa
+được liên kết. Trước 28/12 nó được tính ngay khi đến hạn, nên một lần đọc không gặp lúc ai đó ở một mình bị từ chối cả ngày
+với lý do "read today". Trong lúc lượt chạy chờ cổng, và sau khi đến hạn cho tới nửa đêm địa
 phương, trigger của kỹ năng không được ghi là triggered hay hỏi Policy mỗi
 lần nó giữ: cơ hội bị bỏ với một dòng journal mỗi lần giữ, `<skill> not run:
 its read is still under way` hoặc `... its read came due once today already`
@@ -2137,18 +2140,24 @@ một lần say chính xác riêng:
 
 | Dịch vụ (và việc đọc) | Được nói |
 |---|---|
-| `events` của `google_calendar` (phán quyết của first builder) | "Nothing is on your calendar tomorrow." / "You have one event today." / "You have 3 events tomorrow.", rồi từng "At 9:30, Title." hoặc "All day, Title." |
+| `events` của `google_calendar` (phán quyết của first builder) | "Nothing is on your calendar tomorrow." / "You have 3 events tomorrow."; với hôm nay là những gì còn ở phía trước: "There is nothing ahead on your calendar today." / "You have one event ahead of you today."; rồi từng "At 9:30, Title.", "All day, Title." hoặc, với việc đang diễn ra, "Until 10:30, Title." Quá mười việc: "You have more than 10 events tomorrow." và mười việc đầu |
 | `gmail` (phán quyết) | "You have no recent mail." / "You have one recent mail." / "You have 5 recent mails.", rồi từng "From Name: Subject." hoặc "From Name, with no subject." |
 | Mọi dịch vụ và việc đọc khác (mặc định) | "Nothing from Google Drive." / "One item from GitHub." / "3 items from Asana.", rồi tiêu đề hoặc tên của từng mục, khoá đầu tiên nó có trong `title`, `name`, `subject` và `full_name` (dạng văn bản, hoặc `title` hay `name` của một object); mục không có khoá nào thì được đếm mà không được nói |
 
 Không bao giờ nói phần thân, nội dung tin nhắn, nội dung tệp hay bình luận.
 Thư bảo mật và mã dùng một lần bị `pai-services` bỏ ra trước khi câu trả lời
 rời nó ("Thư bảo mật và mã", bên trên) và không được nói cũng không được đếm.
+**Với lịch, chỉ những gì được nói mới rời `pai-services` tới một kỹ năng** (`Asker::Spoken`, `spoken::events`): tiêu đề và giờ của
+mỗi việc. Cả việc nguyên vẹn, với khách mời, liên kết và mô tả, thì ba việc đã đầy một câu trả lời, nên ngày nào nhiều hơn cũng
+là "You have 3 events"; và một việc có mã vào họp trong phần mô tả bị bỏ như thư bảo mật mà không ai được báo. Việc họ đã từ
+chối, việc đã huỷ và dòng nơi làm việc của Google không nằm trong đó. Tiêu đề có mã được nói là "an event with a code in its
+title", nên số đếm vẫn đúng.
 Một tiêu đề, người gửi hay chủ đề bị cắt còn 100 ký tự. Cổng được xét lại
 trước mỗi dòng. Nếu có người đến (khuôn mặt thứ hai, một khuôn mặt khác, một
 giọng nói), đèn dừng sau dòng đang nói và chỉ nói "I'll tell you the rest
-later."; nếu cổng đóng vì lý do khác (riêng tư, tạm dừng, giờ yên lặng, chủ
-đèn rời đi), nó dừng mà không nói gì. Trong căn phòng riêng, một khuôn mặt
+later." Rồi nó lại chờ cổng, tối đa một giờ kể từ câu cuối được nghe, nói "Here's the rest." và đọc tiếp từ chỗ đã dừng; với hôm
+nay thì bỏ những gì đã qua trong lúc đó. Khi chính họ đi ra cũng vậy, nhưng không nói gì lúc họ đi. Nếu cổng đóng vì lý do khác
+(riêng tư, tạm dừng, giờ yên lặng), nó kết thúc mà không nói gì. Trong căn phòng riêng, một khuôn mặt
 thứ hai đến và một giọng nói nghe được đều làm nó dừng như vậy, với cùng câu
 đó. Khi không nhận ra chủ đèn, hoặc không
 thấy ai, cổng được xem lại trong tối đa 5 s (`BLINK`) mà không nói gì, vì mắt
@@ -2157,7 +2166,7 @@ lamp-9adf một lần làm mới cách 2,1 s đã dừng một lần đọc trư
 nào. Mọi lý do khác đóng cổng ngay.
 
 **Journal** chỉ giữ kết quả: "read 4", "skipped: not alone", "stopped:
-someone came in, 2 of 5 read", "not read: <lỗi rõ ràng của dịch vụ>", không
+not alone, 2 of 5 read" (không còn lúc ở một mình trong giờ đó), "not read: <lỗi rõ ràng của dịch vụ>", không
 bao giờ một tiêu đề, người gửi hay chủ đề.
 
 **Chưa liên kết lúc chạy** (`pai-skills`, cùng `--state-dir` của nó). Một lần đọc

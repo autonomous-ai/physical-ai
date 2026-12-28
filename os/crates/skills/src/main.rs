@@ -1799,6 +1799,8 @@ fn serve(
             &mut out,
             &runner,
         );
+        // Turned off, a read that waits for its moment ends.
+        reads_off(&engine);
         // Turned off, a skill's limits go too; the worker has them within a second.
         if let Some(limits) = &limits {
             let now = limits_off_now(&engine, clock::now_us());
@@ -2979,6 +2981,21 @@ fn brief_answer(engine: &Engine, body: &serde_json::Value) -> Result<serde_json:
     };
     reply.check().map_err(|_| "bad_brief".to_owned())?;
     serde_json::to_value(reply).map_err(|_| "bad_brief".to_owned())
+}
+
+/// Says for the reads under way which skills that read are turned off now ([`READS_OFF`]).
+fn reads_off(engine: &Engine) {
+    let now_us = clock::now_us();
+    let reads = engine
+        .skills()
+        .iter()
+        .filter(|skill| skill.reads_a_service());
+    let off = (reads.filter(|skill| engine.stopped(&skill.name, now_us)))
+        .map(|skill| skill.name.clone())
+        .collect();
+    *READS_OFF
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner()) = off;
 }
 
 /// The skills with limits that somebody turned off, for good or until tomorrow.
@@ -7779,10 +7796,15 @@ const OWNER_WITHIN: Duration = Duration::from_secs(2);
 /// and room for the line.
 const SERVICES_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// By skill, the local day its read last came due: once a day, read,
-/// skipped or stopped (#5288). Kept while the program runs.
+/// By skill, the local day whose read was heard, its first line at least, or told that the service isn't linked: once a day
+/// (#5288). One that never found them alone may be picked again that day (#13038, 28 Dec). Kept while the program runs.
 static READ_DAYS: Mutex<std::collections::BTreeMap<String, i64>> =
     Mutex::new(std::collections::BTreeMap::new());
+
+/// The skills whose read is turned off or off for today, as the engine has it now: a read waits up to an hour, and "not today"
+/// said meanwhile ends it.
+static READS_OFF: Mutex<std::collections::BTreeSet<String>> =
+    Mutex::new(std::collections::BTreeSet::new());
 
 /// With a `--state-dir`: the file that keeps
 /// the skills told their service isn't linked
@@ -7892,21 +7914,24 @@ fn read_service(
         return (why, RunWent::not_made("not_allowed"));
     }
     let day = local_time.as_ref().map(|local| local.day(clock::wall_ms()));
-    {
-        let mut days = READ_DAYS
+    let days = || {
+        READ_DAYS
             .lock()
-            .unwrap_or_else(|poison| poison.into_inner());
-        if day.is_some() && days.get(skill) == day.as_ref() {
-            let words = "not made: its read came due once today already".to_owned();
-            return (words, RunWent::not_made("read_today"));
-        }
-        if let Some(day) = day {
-            days.insert(skill.to_owned(), day);
-        }
+            .unwrap_or_else(|poison| poison.into_inner())
+    };
+    if day.is_some() && days().get(skill) == day.as_ref() {
+        let words = "not made: it was read today already".to_owned();
+        return (words, RunWent::not_made("read_today"));
     }
     let mut room = lamp_room(skill, sockets, bus, who_bus, local_time, read.quiet);
     room.private_read = true;
+    room.came_due = day;
     let outcome = service_read::run(read, &mut room);
+    let not_linked =
+        matches!(&outcome.1.cut, Some(cut) if cut.why == service_read::NOT_LINKED_CODE);
+    if let Some(day) = day.filter(|_| outcome.1.begun || not_linked) {
+        days().insert(skill.to_owned(), day);
+    }
     tell_gate(&service_read::answer_news(skill, &outcome.0));
     outcome
 }
@@ -7935,6 +7960,7 @@ fn lamp_room(
         quiet,
         private_read: false,
         quiet_lifted: None,
+        came_due: None,
     }
 }
 
@@ -9207,6 +9233,8 @@ struct LampRoom {
     /// lifted for a told answer its owner asked for by voice (#7180,
     /// `pai_skills::lines::lifted_until`); none, they hold.
     quiet_lifted: Option<u64>,
+    /// The local day a skill's read came due on; none for anything else that is told.
+    came_due: Option<i64>,
 }
 
 /// What [`LampRoom`] asks the voice's say socket for a read's line or a
@@ -9286,6 +9314,13 @@ impl pai_skills::service_read::Room for LampRoom {
             quiet,
             // The voice's own switch, read the same way (`on` only).
             private_room: pai_skills::lines::private_room(),
+            off: self.private_read
+                && READS_OFF
+                    .lock()
+                    .unwrap_or_else(|poison| poison.into_inner())
+                    .contains(&self.skill),
+            day_over: (self.came_due.zip(self.local_time.as_ref()))
+                .is_some_and(|(day, local)| local.day(clock::wall_ms()) != day),
         }
     }
 
@@ -9834,6 +9869,7 @@ mod tests {
             quiet: Some((19 * 60, 20 * 60)),
             private_read: false,
             quiet_lifted: None,
+            came_due: None,
         };
         let (now, offset) = room.local().unwrap();
         assert_eq!(day_bounds(now, offset, true).0, "2026-12-27T00:00:00Z");
@@ -10363,6 +10399,7 @@ mod tests {
             quiet: Some((22 * 60, 7 * 60)),
             private_read: false,
             quiet_lifted: None,
+            came_due: None,
         };
         assert!(room.seen().quiet);
         let ready = unix_ms();
@@ -10420,6 +10457,7 @@ mod tests {
             quiet: None,
             private_read: false,
             quiet_lifted: None,
+            came_due: None,
         };
         let not_taken = Err(pai_skills::service_write::Unrun::NotTaken(
             "pai-tasks couldn't be reached".into(),
@@ -10547,6 +10585,7 @@ mod tests {
             quiet: Some((minute, (minute + 2) % (24 * 60))),
             private_read: false,
             quiet_lifted: None,
+            came_due: None,
         };
         let not_taken = Err(pai_skills::service_write::Unrun::NotTaken(
             "pai-tasks couldn't be reached".into(),
@@ -10632,6 +10671,7 @@ mod tests {
             quiet: None,
             private_read: false,
             quiet_lifted: None,
+            came_due: None,
         };
         for asked_at in [None, Some(now - 5 * 60_000 - 10_000)] {
             let told = tell_its_run(
@@ -10687,6 +10727,7 @@ mod tests {
             quiet: None,
             private_read: false,
             quiet_lifted: None,
+            came_due: None,
         };
         let state = dir.path().join("state");
         std::fs::create_dir(&state).unwrap();
@@ -10887,6 +10928,7 @@ mod tests {
             quiet: None,
             private_read: false,
             quiet_lifted: None,
+            came_due: None,
         };
         // No local time and no quiet hours set: not quiet (quiet hours are
         // the owner's setting, off unless set, Queue #9075, 4 Dec). Held

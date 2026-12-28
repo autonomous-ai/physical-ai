@@ -1062,7 +1062,7 @@ impl<H: Http, M: Mail> Services<H, M> {
                 let text = |key: &str| args.get(key).and_then(Value::as_str).unwrap_or_default();
                 match spoken::skill_read_refused(text("service"), text("what")) {
                     Some(why) => json!({"ok": false, "error": why}),
-                    None => self.tool_as(line, Asker::Skill).await,
+                    None => self.tool_as(line, Asker::Spoken).await,
                 }
             }
             Ok(_) if self.skill_writes => {
@@ -1844,7 +1844,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         }
         let plan = reads::plan(service.code, args, &entry, crate::now_secs())
             .map_err(|why| (Stage::Asked, why))?;
-        self.read_planned(service, &entry, plan, asker)
+        self.read_planned(service, &entry, plan, asker, args)
             .await
             .map(|quoted| reads::drive_none_told(service.code, args, quoted))
             .map_err(|why| (Stage::Service, why))
@@ -1857,6 +1857,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         entry: &Entry,
         plan: Plan,
         asker: Asker,
+        args: &Value,
     ) -> Result<Value, String> {
         match plan {
             Plan::Mail(ask) => {
@@ -1877,7 +1878,7 @@ impl<H: Http, M: Mail> Services<H, M> {
                         &items,
                         matches!(ask, MailAsk::Message(_)),
                     ),
-                    Asker::Skill => {
+                    Asker::Skill | Asker::Spoken => {
                         let quoted = match ask {
                             MailAsk::Message(_) => reads::quoted_whole,
                             _ => reads::quoted,
@@ -1913,6 +1914,12 @@ impl<H: Http, M: Mail> Services<H, M> {
                     "grokbot" => reads::grok_items(&text),
                     _ => reads::items(&text),
                 };
+                let what = args.get("what").and_then(Value::as_str).unwrap_or_default();
+                if asker == Asker::Spoken
+                    && spoken::rule(service.code, what) == spoken::Spoken::Calendar
+                {
+                    return Ok(spoken::events(service.name, &text));
+                }
                 Ok(reads::quoted(service.name, items))
             }
         }
@@ -2532,7 +2539,7 @@ fn read_said(
         "{} service_read of {} {}: {outcome}",
         match asker {
             Asker::Owner => "the voice's",
-            Asker::Skill => "a skill's",
+            Asker::Skill | Asker::Spoken => "a skill's",
         },
         code.unwrap_or("an unknown service"),
         what_said(code, args),

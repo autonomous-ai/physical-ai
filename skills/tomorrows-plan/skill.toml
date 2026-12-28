@@ -3,14 +3,14 @@
 # `when` in SKILL.md: the lamp picks it (docs/skills.md).
 needs = ["eyes", "voice"]
 kind = "installable"
-version = "1.1.0"
+version = "1.2.0"
 
 # What it may read and use, and nothing more.
 [permissions]
 speak = true
 services = { google_calendar = "read" }
 
-# The read's own gate holds it until the owner is alone in view and nobody
-# has spoken for a minute, for up to an hour, then lets the day go.
+# The read's own gate holds it until one person is alone in view and nobody
+# has spoken for a minute, for up to an hour. Not heard, it may come again that day.
 [[do]]
 read = { service = "google_calendar", what = "events", day = "tomorrow" }

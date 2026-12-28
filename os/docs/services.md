@@ -1991,7 +1991,8 @@ holds it ("the owner not in view"), and the other rows hold as above. The
 cost the owner accepted: one stranger alone in view hears it.
 
 All must hold steadily for 5 s. Until then the run waits, at most 60
-minutes, and then skips the day with nothing said ("skipped: <why>").
+minutes, and then ends with nothing said ("skipped: <why>"); picked again that day, it waits anew. Turned off or "not today"
+said meanwhile ends it ("turned off"), and so does midnight ("the day is over"), for "tomorrow" is another day then.
 A configured trigger window determines when a read becomes due, not a
 speech cutoff. A queued read may speak after that window, within the same
 one-hour wait from when it came due, provided its gate still opens; quiet
@@ -2016,7 +2017,9 @@ with no minute's gap; it gives the turn back as it ends, so a scheduled
 read still waits its minute after it. One asked by anyone else keeps this
 gate after one short line, and one nobody asked keeps it whole. A
 read runs once a local day per skill (kept in `pai-skills`' memory, so a
-restart of `pai-skills` forgets it and can allow another read that day).
+restart of `pai-skills` forgets it and can allow another read that day): the day counts once its first line was heard, or once it
+was found that the service isn't linked. Until 28 Dec it counted as soon as the read came due, so one that never found somebody
+alone was refused for the rest of the day as "read today".
 While its run waits for the gate, and after it came
 due until local midnight, the skill's trigger is not said triggered or asked
 of the Policy each time it holds: the chance is dropped with one journal
@@ -2032,18 +2035,24 @@ own exact say:
 
 | Service (and read) | Said |
 |---|---|
-| `google_calendar`'s `events` (the first builder's ruling) | "Nothing is on your calendar tomorrow." / "You have one event today." / "You have 3 events tomorrow.", then each "At 9:30, Title." or "All day, Title." |
+| `google_calendar`'s `events` (the first builder's ruling) | "Nothing is on your calendar tomorrow." / "You have 3 events tomorrow."; of today what is still ahead: "There is nothing ahead on your calendar today." / "You have one event ahead of you today."; then each "At 9:30, Title.", "All day, Title." or, for one under way, "Until 10:30, Title." Past ten events: "You have more than 10 events tomorrow." and the first ten |
 | `gmail` (the ruling) | "You have no recent mail." / "You have one recent mail." / "You have 5 recent mails.", then each "From Name: Subject." or "From Name, with no subject." |
 | Every other service and read (the default) | "Nothing from Google Drive." / "One item from GitHub." / "3 items from Asana.", then each item's title or name, the first of `title`, `name`, `subject` and `full_name` it has (as text, or as an object's own `title` or `name`); an item with none is counted and not said |
 
 Never a body, a message's text, a file's content or a comment. Security
 mail and one-time codes are left out by `pai-services` before the answer
 leaves it ("Security mails and codes", above) and are neither said nor
-counted. A title, sender or subject is cut to 100 characters. The gate is
+counted. **Of a calendar only what is said leaves `pai-services` for a skill** (`Asker::Spoken`, `spoken::events`): each event's
+title and times. Whole events, with their guests, links and descriptions, filled an answer with three, so any fuller day was "You
+have 3 events"; and one with a meeting's passcode in its description was dropped as a security message, with nobody told. One
+they declined, one called off and Google's line of where they work aren't among them. A title with a code in it is said as "an
+event with a code in its title", so the count is right.
+A title, sender or subject is cut to 100 characters. The gate is
 judged again before every line. If someone comes (a second face, another
 face, a voice), the lamp stops after the line it is on and says only "I'll
-tell you the rest later."; if the gate closes for another reason (privacy,
-a pause, quiet hours, the owner gone), it stops with nothing said. In the
+tell you the rest later." It then waits for the gate again, up to an hour from the last line heard, says "Here's the rest." and
+goes on where it was; of today without what was over meanwhile. The same when they went out themselves, with nothing said as they
+go. If the gate closes for another reason (privacy, a pause, quiet hours), it ends with nothing said. In the
 private room a second face that comes and a voice heard stop it the same
 way, with the same line. The
 owner not told, or nobody in view, is looked at again for up to 5 s
@@ -2052,7 +2061,7 @@ mark every 2 s and it is read fresh for 2 s: on lamp-9adf a renewal 2.1 s
 apart stopped a read before a word. Anything else closes it at once.
 
 **The journal** keeps only the outcome: "read 4", "skipped: not alone",
-"stopped: someone came in, 2 of 5 read", "not read: <the service's plain
+"stopped: not alone, 2 of 5 read" (never alone again within the hour), "not read: <the service's plain
 error>", never a title, sender or subject.
 
 **Not linked at the run** (`pai-skills`, with its `--state-dir`). A read refused

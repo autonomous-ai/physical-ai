@@ -218,11 +218,23 @@ pub const MOST_SAID_CHARS: usize = 100;
 /// The lines said of a read's quoted answer (`{"quoted": [...]}`): the
 /// count, then one line for each item. An item left out (a security mail
 /// or message, said only as a string) is neither said nor counted. `day`
-/// is a calendar read's "today" or "tomorrow".
-pub fn lines(code: &str, what: &str, day: Option<&str>, answer: &Value) -> Vec<String> {
+/// is a calendar read's "today" or "tomorrow"; of today it is told what is still ahead at `now_s`, as it was asked for from then on.
+pub fn lines(
+    code: &str,
+    what: &str,
+    day: Option<&str>,
+    answer: &Value,
+    now_s: Option<i64>,
+) -> Vec<String> {
+    let over = |item: &Value| {
+        let end = item["end"]["dateTime"].as_str();
+        let end = end.and_then(reads::rfc3339_secs);
+        now_s.zip(end).is_some_and(|(now, end)| end <= now)
+    };
     let items: Vec<&Value> = answer["quoted"]
         .as_array()
-        .map(|items| items.iter().filter(|item| item.is_object()).collect())
+        .map(|items| items.iter().filter(|item| item.is_object() && !over(item)))
+        .map(Iterator::collect)
         .unwrap_or_default();
     let n = items.len();
     let name = name(code);
@@ -230,10 +242,16 @@ pub fn lines(code: &str, what: &str, day: Option<&str>, answer: &Value) -> Vec<S
     let count = match rule {
         Spoken::Calendar => {
             let day = day.unwrap_or("today");
-            match n {
-                0 => format!("Nothing is on your calendar {day}."),
-                1 => format!("You have one event {day}."),
-                n => format!("You have {n} events {day}."),
+            let n = match (n, answer["more"] == true) {
+                (n, true) => format!("more than {n} events"),
+                (1, _) => "one event".to_owned(),
+                (n, _) => format!("{n} events"),
+            };
+            match (items.is_empty(), day) {
+                (true, "today") => "There is nothing ahead on your calendar today.".into(),
+                (true, day) => format!("Nothing is on your calendar {day}."),
+                (_, "today") => format!("You have {n} ahead of you today."),
+                (_, day) => format!("You have {n} {day}."),
             }
         }
         Spoken::Mail => match n {
@@ -249,7 +267,7 @@ pub fn lines(code: &str, what: &str, day: Option<&str>, answer: &Value) -> Vec<S
     };
     let mut lines = vec![count];
     lines.extend(items.into_iter().filter_map(|item| match rule {
-        Spoken::Calendar => Some(event_line(item)),
+        Spoken::Calendar => Some(event_line(item, now_s)),
         Spoken::Mail => Some(mail_line(item)),
         Spoken::Titles(keys) => title_of(item, keys).map(|title| format!("{title}.")),
     }));
@@ -270,15 +288,67 @@ fn title_of(item: &Value, keys: &[&str]) -> Option<String> {
     })
 }
 
-/// An event as said: its local time and its title.
-fn event_line(event: &Value) -> String {
+/// A calendar's answer to a skill that says it aloud: of each event its title and its times, and nothing else. Whole, with their
+/// guests, links and descriptions, three filled an answer, and a day of eight was "You have 3 events today"; and a meeting with its
+/// passcode in the description was taken for a security message and dropped with nobody told (28 Dec). What isn't said needn't
+/// be looked through, and stays here. Not among them: one they declined, one called off, and the line that says where they work.
+/// `more`: the day has more than were asked for.
+pub fn events(name: &str, body: &str) -> Value {
+    let said = |event: &Value| {
+        let mut said = serde_json::Map::new();
+        for key in ["summary", "start", "end"] {
+            if let Some(value) = event.get(key) {
+                said.insert(key.to_owned(), value.clone());
+            }
+        }
+        Value::Object(said)
+    };
+    let theirs: Vec<Value> = (reads::items(body).iter())
+        .filter(|event| is_theirs(event))
+        .map(said)
+        .collect();
+    let mut quoted = reads::quoted(name, theirs.clone());
+    // A title that holds a code is kept back, and that something is on then isn't.
+    let all = quoted["quoted"].as_array_mut().into_iter().flatten();
+    for (item, event) in all.zip(theirs).filter(|(item, _)| item.is_string()) {
+        *item = event;
+        item["summary"] = CODE_IN_IT.into();
+    }
+    let more =
+        serde_json::from_str::<Value>(body).is_ok_and(|answer| answer["nextPageToken"].is_string());
+    if more {
+        quoted["more"] = true.into();
+    }
+    quoted
+}
+
+/// What is said in place of a title with a code in it.
+const CODE_IN_IT: &str = "an event with a code in its title";
+
+/// Whether they mean to be there: not declined, not called off, and an event at all.
+fn is_theirs(event: &Value) -> bool {
+    let mut guests = event["attendees"].as_array().into_iter().flatten();
+    let declined =
+        guests.any(|guest| guest["self"] == true && guest["responseStatus"] == "declined");
+    !declined && event["status"] != "cancelled" && event["eventType"] != "workingLocation"
+}
+
+/// An event as said: its local time and its title. One under way at `now_s` says until when.
+fn event_line(event: &Value, now_s: Option<i64>) -> String {
     let title = said(event["summary"].as_str().unwrap_or_default());
     let title = if title.is_empty() {
         "an event with no title".to_owned()
     } else {
         title
     };
-    match event["start"]["dateTime"].as_str().and_then(clock_of) {
+    let time = |at: &str| event[at]["dateTime"].as_str();
+    let begun = now_s
+        .zip(time("start").and_then(reads::rfc3339_secs))
+        .is_some_and(|(now, start)| start < now);
+    if let Some(until) = time("end").and_then(clock_of).filter(|_| begun) {
+        return format!("Until {until}, {title}.");
+    }
+    match time("start").and_then(clock_of) {
         Some(at) => format!("At {at}, {title}."),
         None => format!("All day, {title}."),
     }
@@ -409,13 +479,13 @@ mod tests {
             {"id": "x", "description": "the secret plan"},
             "a security message, left out",
         ]});
-        let lines = lines("google_drive", "files", None, &drive);
+        let lines = lines("google_drive", "files", None, &drive, None);
         assert_eq!(lines, ["2 items from Google Drive.", "Tax 2026."]);
         let github = json!({"quoted": [
             {"subject": {"title": "Fix the build", "type": "PullRequest"}, "body": "x"},
             {"title": "Crash on start", "body": "Steps: run it"},
         ]});
-        let said = super::lines("github", "notifications", None, &github);
+        let said = super::lines("github", "notifications", None, &github, None);
         assert_eq!(
             said,
             ["2 items from GitHub.", "Fix the build.", "Crash on start."]
@@ -426,13 +496,74 @@ mod tests {
                 "facebook",
                 "posts",
                 None,
-                &json!({"quoted": [{"message": "a post"}]})
+                &json!({"quoted": [{"message": "a post"}]}),
+                None
             ),
             ["One item from Facebook Page."]
         );
         assert_eq!(
-            super::lines("asana", "tasks", None, &json!({"quoted": []})),
+            super::lines("asana", "tasks", None, &json!({"quoted": []}), None),
             ["Nothing from Asana."]
+        );
+    }
+
+    /// An event as Google sends it.
+    fn google(title: &str, about: &str, hour: usize) -> Value {
+        let time = |minute: u8| json!({"dateTime": format!("2026-12-28T{hour:02}:{minute:02}:00+07:00"), "timeZone": "Asia/Ho_Chi_Minh"});
+        json!({
+            "kind": "calendar#event", "etag": "\"3541234567890000\"", "id": format!("7kq1m2n3b4v5c6x7z8a9s0d{hour}"), "status": "confirmed",
+            "htmlLink": "https://www.google.com/calendar/event?eid=N2txMW0ybjNiNHY1YzZ4N3o4YTlzMGQxMjM0IHNvbWVib2R5QGV4YW1wbGUuY29t",
+            "created": "2026-12-20T04:12:09.000Z", "updated": "2026-12-27T05:01:44.123Z", "summary": title, "description": about,
+            "location": "Room 4, second floor", "organizer": {"email": "somebody@example.com", "self": true}, "start": time(0), "end": time(30),
+            "attendees": [{"email": "guest1@example.com", "responseStatus": "accepted"}, {"email": "me@example.com", "self": true, "responseStatus": "accepted"}],
+            "eventType": "default"
+        })
+    }
+
+    /// A full day is told whole: from the fourth event on it was always "3 events", and one with its meeting's passcode in it was
+    /// none (28 Dec). What they declined, what was called off and where they work isn't told as something they have.
+    #[test]
+    fn a_full_day_is_told_whole_and_nothing_else_of_it_goes_out() {
+        let zoom = "Join Zoom Meeting\nhttps://example.zoom.us/j/81234567890?pwd=abcDEF123\nPasscode: 482913";
+        let day = |items: &[Value], more: bool| {
+            let mut body = json!({"kind": "calendar#events", "items": items});
+            if more {
+                body["nextPageToken"] = "x".into();
+            }
+            events("Google Calendar", &body.to_string())
+        };
+        let said =
+            |answer: &Value| lines("google_calendar", "events", Some("tomorrow"), answer, None);
+        for n in 1..=10 {
+            let all: Vec<Value> = (0..n)
+                .map(|at| google(&format!("Weekly planning {at}"), zoom, 8 + at))
+                .collect();
+            let answer = day(&all, false);
+            let told = said(&answer);
+            assert_eq!(told.len(), n + 1, "{told:?}");
+            assert!(told[0].contains(&n.to_string()) || n == 1, "{told:?}");
+            for private in ["guest1", "482913", "zoom", "Room 4", "htmlLink"] {
+                assert!(!answer.to_string().contains(private), "{private}");
+            }
+        }
+        let ten: Vec<Value> = (0..10).map(|at| google("Call", "", 8 + at)).collect();
+        assert_eq!(
+            said(&day(&ten, true))[0],
+            "You have more than 10 events tomorrow."
+        );
+        let mut declined = google("Party", "", 9);
+        declined["attendees"][1]["responseStatus"] = "declined".into();
+        let mut off = google("Off", "", 10);
+        off["status"] = "cancelled".into();
+        let mut home = google("Home", "", 11);
+        home["eventType"] = "workingLocation".into();
+        let code = google("Your verification code is 482913", "", 12);
+        assert_eq!(
+            said(&day(&[declined, off, home, code], false)),
+            [
+                "You have one event tomorrow.",
+                "At 12:00, an event with a code in its title."
+            ]
         );
     }
 
