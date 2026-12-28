@@ -120,7 +120,7 @@ pub const ROBOT_TOOLS: [RobotTool; 21] = [
                 its colour. \"Turn yourself up\" or \"down\" is your voice, not your light."
             }
             ToolCaller::Thinking | ToolCaller::Agent => {
-                "Your own light, for so many seconds; then it is as it \
+                "Your own light, for so many seconds, or until somebody is there; then it is as it \
                 was. pattern is how it moves."
             }
         },
@@ -134,10 +134,11 @@ pub const ROBOT_TOOLS: [RobotTool; 21] = [
                 .map(|word| (*word).to_owned())
                 .chain((1..=Light::BRIGHTEST).map(|level| level.to_string()))
                 .collect();
-            // Without seconds it is the person's own light, so whoever has no line of theirs says how long.
+            // Without seconds it is the person's own light, so whoever has no line of theirs says how long. The thinking may
+            // say until when instead ([`RobotTool::check`]).
             let required: &[&str] = match caller {
-                ToolCaller::Talk => &["to"],
-                ToolCaller::Thinking | ToolCaller::Agent => &["to", "seconds"],
+                ToolCaller::Talk | ToolCaller::Thinking => &["to"],
+                ToolCaller::Agent => &["to", "seconds"],
             };
             let mut inputs = json!({
                 "to": {"type": "string", "enum": to},
@@ -551,6 +552,13 @@ impl RobotTool {
             .inputs(caller)
             .ok_or_else(|| format!("{name} is only for what a person asks of the robot"))?;
         fits(args, &inputs, "")?;
+        if name == "light"
+            && caller == ToolCaller::Thinking
+            && args.get("seconds").is_none()
+            && args.get("until").is_none()
+        {
+            return Err("a light of the lamp's own says for how long, or until when".to_owned());
+        }
         Ok(tool)
     }
 
@@ -698,11 +706,14 @@ mod tests {
             may("light", json!({"to": "warm"}), ToolCaller::Talk),
             Ok(())
         );
+        let until = json!({"to": "off", "until": "someone"});
+        assert_eq!(may("light", until.clone(), ToolCaller::Thinking), Ok(()));
+        assert!(
+            may("light", until, ToolCaller::Agent).is_err(),
+            "an agent sees no room"
+        );
         for caller in [ToolCaller::Thinking, ToolCaller::Agent] {
-            assert_eq!(
-                may("light", json!({"to": "warm"}), caller),
-                Err("seconds is missing".into())
-            );
+            assert!(may("light", json!({"to": "warm"}), caller).is_err());
             assert_eq!(
                 may("light", json!({"to": "warm", "seconds": 5}), caller),
                 Ok(())

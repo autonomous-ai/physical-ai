@@ -3564,13 +3564,7 @@ fn every_skill_folder_is_in_the_product_or_says_why_not() {
 }
 
 /// Trial folders stay available to the development harness only.
-const PARKED: &[&str] = &[
-    "posture",
-    "light-out",
-    "smoky-air",
-    "room-temperature",
-    "room-humidity",
-];
+const PARKED: &[&str] = &["posture", "smoky-air", "room-temperature", "room-humidity"];
 
 #[test]
 fn the_product_skills_are_exactly_the_unparked_core_skills() {
@@ -3734,17 +3728,14 @@ fn reinstall_leaves_an_earlier_local_trial_and_prunes_only_its_core_entry() {
     let trial = fs::read(source.join("skill.toml")).unwrap();
     fs::write(&toml, &trial).unwrap();
     fs::write(state.join("on"), "pose\nsmoky-air\n").unwrap();
-    fs::write(state.join("off"), "light-out\n").unwrap();
+    fs::write(state.join("off"), "posture\n").unwrap();
     lamp.install().unwrap();
     assert_eq!(fs::read(toml).unwrap(), trial);
     // #2585 drops a retired name from the core turn-on record. The
     // installed trial remains enabled and the person's stop list survives.
     assert!(pai_skills::load(&folder).unwrap().enabled);
     assert_eq!(fs::read_to_string(state.join("on")).unwrap(), "pose\n");
-    assert_eq!(
-        fs::read_to_string(state.join("off")).unwrap(),
-        "light-out\n"
-    );
+    assert_eq!(fs::read_to_string(state.join("off")).unwrap(), "posture\n");
 }
 
 #[test]

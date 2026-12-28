@@ -13442,9 +13442,9 @@ mod tests {
             .unwrap();
         let mut runs = Runs::default();
         let fired = || {
-            let mut run = pai_skills::Run::made("light-out", vec![], vec![]);
+            let mut run = pai_skills::Run::made("watch-you-leave", vec![], vec![]);
             run.from = Some((0, None));
-            run.ask = Some(json!({"act": "light", "skill": "light-out"}));
+            run.ask = Some(json!({"act": "light", "skill": "watch-you-leave"}));
             run
         };
         for _ in 0..2 {
@@ -13453,7 +13453,10 @@ mod tests {
         IMPULSES.with(|slot| {
             let slot = slot.borrow();
             let side = slot.as_ref().unwrap();
-            assert!(!side.running.contains_key("light-out"), "an ask left open");
+            assert!(
+                !side.running.contains_key("watch-you-leave"),
+                "an ask left open"
+            );
         });
         // The second was not dropped as one under way.
         while let Some(message) = outcomes.recv(Duration::from_millis(300)).unwrap() {
@@ -13586,9 +13589,10 @@ mod tests {
             .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
             .unwrap();
         let mut runs = Runs::default();
-        // Light out's own trigger made a run: in the program, the stream (`skills/run`) picks
+        // Watch you leave's own trigger made a run: in the program, the stream (`skills/run`) picks
         // when a skill runs, so it is not made.
-        let mut run = pai_skills::Run::made("light-out", vec![], vec![Call::Gesture("nod".into())]);
+        let mut run =
+            pai_skills::Run::made("watch-you-leave", vec![], vec![Call::Gesture("nod".into())]);
         run.from = Some((0, None));
         dispatch(vec![run], &mut runs, &mut out, &runner);
         assert!(
@@ -13598,8 +13602,8 @@ mod tests {
         IMPULSES.with(|slot| {
             let slot = slot.borrow();
             let side = slot.as_ref().unwrap();
-            assert!(!side.running.contains_key("light-out"));
-            assert!(!side.pending_direct.contains_key("light-out"));
+            assert!(!side.running.contains_key("watch-you-leave"));
+            assert!(!side.pending_direct.contains_key("watch-you-leave"));
         });
         IMPULSES.with(|slot| *slot.borrow_mut() = None);
     }
@@ -13656,20 +13660,20 @@ mod tests {
                 },
             );
             side.pending_direct.insert(
-                "light-out".to_owned(),
-                ("light-out-t-1".to_owned(), "light"),
+                "watch-you-leave".to_owned(),
+                ("watch-you-leave-t-1".to_owned(), "light"),
             );
             *slot.borrow_mut() = Some(side);
         });
         let mut progress = bus.subscribe(ActProgress::TOPIC, "test").unwrap();
         // The mind's run of small-wave is under way. Its trigger fires.
         did_refused("small-wave", false, &[], None, "under_way");
-        // Light out's trigger made a run, refused at its start.
-        did_refused("light-out", false, &[], None, "under_way");
+        // Watch you leave's trigger made a run, refused at its start.
+        did_refused("watch-you-leave", false, &[], None, "under_way");
         let message = progress.recv(Duration::from_secs(2)).unwrap().unwrap();
         let act: ActProgress = serde_json::from_slice(&message.payload).unwrap();
         act.check().unwrap();
-        assert_eq!(act.id, "light-out-t-1");
+        assert_eq!(act.id, "watch-you-leave-t-1");
         assert_eq!(act.end().unwrap().outcome, Went::Dropped);
         assert_eq!(act.why.as_deref(), Some("under_way"));
         assert_eq!(act.by, None);
@@ -13681,7 +13685,7 @@ mod tests {
                 side.running.contains_key("small-wave"),
                 "the mind's ask left open"
             );
-            assert!(!side.pending_direct.contains_key("light-out"));
+            assert!(!side.pending_direct.contains_key("watch-you-leave"));
         });
         IMPULSES.with(|slot| *slot.borrow_mut() = None);
     }
@@ -15436,18 +15440,12 @@ mod tests {
     fn the_list_says_what_each_skill_does_by_itself() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
-        let own = [
-            "light-out",
-            "bedtime-morning",
-            "startle",
-            "smoky-air",
-            "wind-down",
-        ];
+        let own = ["bedtime-morning", "startle", "smoky-air", "wind-down"];
         let asked = ["pose", "mail", "look-for-things", "faq"];
         // One made on the lamp that its own words start, with neither a trigger nor a time (Reviewer 4's case), and the
         // same one with a moment beside them.
         let made = |name: &str, when: Option<&str>| {
-            let mut skill = load("light-out");
+            let mut skill = load("wind-down");
             skill.name = name.into();
             skill.when = when.map(str::to_owned);
             skill.asks = vec!["send my test note".into()];

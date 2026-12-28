@@ -227,7 +227,8 @@ impl Asks {
     pub fn light_for(&mut self, lit: Lit, now_us: u64) {
         let goes_out = lit.until == Some(Until::Someone) && !lit.light.on;
         let someone = self.here.map(|(here, _)| here.someone);
-        let late = (lit.until).is_some_and(|until| until.for_no_one(someone).is_some());
+        let empty = self.here.is_some_and(|(here, _)| here.seen_empty);
+        let late = (lit.until).is_some_and(|until| until.for_no_one(someone, empty).is_some());
         let request = LightRequest {
             claim: Claim {
                 source: lit.source,
@@ -325,6 +326,7 @@ impl Asks {
             lives_by: self.lives_by(now_us),
             light: self.requests.over_theirs(now_us).cloned(),
             someone: self.here.map(|(here, _)| here.someone),
+            seen_empty: self.here.is_some_and(|(here, _)| here.seen_empty),
         }
     }
 
@@ -830,7 +832,7 @@ mod tests {
         let mut says = |at: u64| {
             let says = match then {
                 Then::Until(_, says) => says(at),
-                Then::OwnUnseen(..) => Some(unseen(false, false)),
+                Then::OwnUnseen(..) => Some(unseen(false, true)),
                 Then::StopWhileThere(..) | Then::OwnWhileThere(..) => Some(IN_VIEW),
                 _ => None,
             };
@@ -951,7 +953,7 @@ mod tests {
     /// what it was for. So it does once nobody can tell, and it never shows to one who is there already.
     #[test]
     fn a_light_for_while_nobody_is_there_ends_as_somebody_comes() {
-        let cases: [(&str, Says, u64, Went); 4] = [
+        let cases: [(&str, Says, u64, Went); 5] = [
             (
                 "comes",
                 |at| {
@@ -972,6 +974,8 @@ mod tests {
                 Went::Did,
             ),
             ("there", |_| Some(IN_VIEW), 0, Went::Dropped),
+            // Nobody counts as there, and the eyes haven't seen the place empty: somebody may sleep there, face down.
+            ("asleep", |_| Some(unseen(false, false)), 0, Went::Dropped),
         ];
         for (name, says, lasts_s, went) in cases {
             let (last, ends) = a_while(name, Some(100), 2, Then::Until(Until::Someone, says));
@@ -985,9 +989,10 @@ mod tests {
         let (last, ends) = a_while("unseen", Some(100), 2, Then::OwnUnseen(10));
         assert_eq!((last, ends[0].outcome), (9, Went::Cut));
         // Its time ends it too, with nobody there still. With none it goes on until they come.
-        let nobody = Then::Until(Until::Someone, |_| Some(unseen(false, false)));
+        let nobody = Then::Until(Until::Someone, |_| Some(unseen(false, true)));
         assert_eq!(a_while("empty", Some(70), 2, nobody).0, 71);
-        let comes = Then::Until(Until::Someone, |at| Some(unseen(at >= 100, false)));
+        // With it out the eyes may have it too dark to see anything: that is nobody who came.
+        let comes = Then::Until(Until::Someone, |at| Some(unseen(at >= 100, at < 40)));
         let (last, ends) = a_while("comes", None, 2, comes);
         assert_eq!((last, ends[0].outcome), (99, Went::Did));
     }

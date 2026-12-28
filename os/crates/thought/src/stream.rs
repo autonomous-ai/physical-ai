@@ -3487,14 +3487,11 @@ impl Stream {
     /// asked anew 23 times a minute while people talked, and four in five were let go before a word had come
     /// (the test lamp, 27 Dec). Nor is the lamp's own glow over the person's light, as they haven't touched it.
     /// Dark or light before its eyes counts from the next whole minute on, since a film turns it
-    /// every few seconds. With nobody there each minute counts while a light burns for nobody, and once
-    /// it is out time alone changes nothing.
+    /// every few seconds. With nobody there time alone changes nothing.
     fn changed(&self, view: &View, now_us: u64) -> String {
         let minute = whole_minute(now_us);
-        let burns = (view.now.light.as_ref())
-            .is_some_and(|light| light.light.on && light.whose != pai_msgs::LightOwner::Skill);
         let nobody = view.now.unseen.is_some();
-        let now_us = if nobody && !burns { 0 } else { minute };
+        let now_us = if nobody { 0 } else { minute };
         let people = view.world["people"].as_array().into_iter().flatten();
         let people: Vec<_> = people
             .map(|one| (one["track"].as_str(), one["person"].as_str()))
@@ -4154,6 +4151,13 @@ impl Stream {
                 "\nThey asked you to wake them{when}. Their wake-up call has sounded once, {}. You haven't called again. \
                 {response} If they still need waking, you can call again with this action:\n- talk: wake_again\n",
                 ago(now_us - at)
+            ));
+        }
+        if burns_for_nobody(view) {
+            moment.push_str(&format!(
+                "\nYour eyes have looked, and nobody is at your place. Your light burns there for no one. If it fits, you can let \
+                it go out until somebody is back; it is as it was before they sit down. Not if somebody asked you to leave it \
+                on:\n- light: {LET_OUT}\n"
             ));
         }
         let ask = self
@@ -5137,13 +5141,24 @@ fn request(
         }
     }
     // A light with its time is the `light` tool's call, by its name (contract 0.195).
-    if action.kind == ActionKind::Light && action.args.contains_key(record::SECONDS) {
+    if action.kind == ActionKind::Light && record::ends_as_asked(&action.args) {
         let call = record::light_call(&action.what, &action.args);
         action.kind = ActionKind::Call;
         action.what = "light".to_owned();
         action.args = serde_json::from_value(call).unwrap_or_default();
     }
     ask(step, format!("{}-{n}", step.id), action, asked_by, at_us)
+}
+
+/// The light action of a step that lets its light go out for as long as nobody is there.
+const LET_OUT: &str = "off {\"until\": \"someone\"}";
+
+/// Whether its light burns in a place that its eyes have seen empty; one let go out is off already. That nobody counts as there says
+/// less: who sleeps at the desk with their face down no longer does (contract 0.390).
+fn burns_for_nobody(view: &View) -> bool {
+    view.nobody_here
+        && view.world["here"]["seen_empty"] == true
+        && (view.now.light.as_ref()).is_some_and(|light| light.light.on)
 }
 
 /// The skill a step's task names: one the lamp starts at once, by itself or for a person.

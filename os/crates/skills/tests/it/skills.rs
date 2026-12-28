@@ -452,7 +452,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "bedtime-morning",
             "calendar",
             "faq",
-            "light-out",
             "light-scenes",
             "mail",
             "move",
@@ -498,10 +497,10 @@ fn every_skill_folder_says_its_kind_and_version() {
             "quiet-focus" | "dusty-air" | "smoky-air" => "1.2.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
-            "comfort-break" | "light-out" | "morning-agenda" | "morning-mail"
-            | "not-feeling-well" | "posture" | "rest-your-eyes" | "room-humidity"
-            | "room-temperature" | "sip-of-water" | "sit-back" | "stand-up" | "stretch-break"
-            | "stuffy-air" | "tomorrows-plan" | "wind-down" => "1.1.0",
+            "comfort-break" | "morning-agenda" | "morning-mail" | "not-feeling-well"
+            | "posture" | "rest-your-eyes" | "room-humidity" | "room-temperature"
+            | "sip-of-water" | "sit-back" | "stand-up" | "stretch-break" | "stuffy-air"
+            | "tomorrows-plan" | "wind-down" => "1.1.0",
             _ => "1.0.0",
         };
         assert_eq!(skill.version.as_deref(), Some(version), "{}", skill.name);
@@ -11583,7 +11582,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
             1,
             &LightOutranked {
                 source: source.clone(),
-                by: "skill:light-out".into(),
+                by: "skill:light-scenes".into(),
             },
         )
         .unwrap();
@@ -15600,13 +15599,13 @@ fn dusty_air_waits_for_a_pick_and_speaks_once_when_picked() {
     );
 }
 
-/// A skill the lamp picks names its steps by itself, gives its light back with its words, and puts the light
-/// out for while nobody is there: nothing in it waits for a trigger to come true (#12992).
+/// A skill the lamp picks names its steps by itself and gives its light back with its words: nothing in it waits for a
+/// trigger to come true (#12992).
 #[test]
 fn a_picked_skill_needs_no_trigger_for_its_steps_or_its_light() {
     let load = |name: &str| pai_skills::load(&skills_root().join(name)).unwrap();
     let mut engine = Engine::new(
-        ["meal-check", "stuffy-air", "light-out", "rest-your-eyes"]
+        ["meal-check", "stuffy-air", "rest-your-eyes"]
             .map(load)
             .to_vec(),
     );
@@ -15638,10 +15637,6 @@ fn a_picked_skill_needs_no_trigger_for_its_steps_or_its_light() {
             }
         )),
         "{dims:?}"
-    );
-    assert_eq!(
-        engine.run_now("light-out", 1).unwrap().calls,
-        [Call::OutWhileAlone]
     );
 }
 

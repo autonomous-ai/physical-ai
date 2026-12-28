@@ -357,10 +357,6 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
         "The product stopped publishing humans/posture. Sit back uses local activity.",
     ),
     (
-        "light-out",
-        "A reader looking down could lose the light (#1677).",
-    ),
-    (
         "smoky-air",
         "Uncalibrated against steam, toast, candles and matches (#1684).",
     ),

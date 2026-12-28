@@ -616,26 +616,29 @@ fn a_core_skill_is_never_installed_replaced_or_removed() {
     assert!(why.contains("curtsy says kind = \"core\""), "{why}");
     assert!(left(&skills).is_empty());
     // As lamp-update install puts it.
-    copy(&skills_root().join("light-out"), &skills.join("light-out"));
-    let before = read_folder(&skills.join("light-out")).unwrap();
+    copy(
+        &skills_root().join("point-light"),
+        &skills.join("point-light"),
+    );
+    let before = read_folder(&skills.join("point-light")).unwrap();
     let theirs = copied(
         &dir.path().join("theirs"),
-        "light-out",
+        "point-light",
         "kind = \"core\"",
         "kind = \"installable\"",
     );
     let why = package::install(&skills, None, &theirs).unwrap_err();
     assert!(
-        why.contains("light-out is a core skill on this lamp"),
+        why.contains("point-light is a core skill on this lamp"),
         "{why}"
     );
-    let why = package::remove(&skills, None, "light-out").unwrap_err();
+    let why = package::remove(&skills, None, "point-light").unwrap_err();
     assert_eq!(
         why,
-        "light-out is a core skill: it comes with the lamp and can't be removed"
+        "point-light is a core skill: it comes with the lamp and can't be removed"
     );
-    assert_eq!(left(&skills), ["light-out"]);
-    assert_eq!(read_folder(&skills.join("light-out")).unwrap(), before);
+    assert_eq!(left(&skills), ["point-light"]);
+    assert_eq!(read_folder(&skills.join("point-light")).unwrap(), before);
 }
 
 #[test]

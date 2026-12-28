@@ -107,7 +107,7 @@ mod tests {
     fn what_they_did_belongs_to_the_newest_skill_before_it() {
         let mut taken = Taken::default();
         assert_eq!(taken.told(0, MIN), None);
-        taken.done("light-out", 5 * MIN);
+        taken.done("stuffy-air", 5 * MIN);
         taken.done("rest-your-eyes", 20 * MIN);
         taken.done("posture", 25 * MIN);
         taken.done("sip-of-water", 40 * MIN);

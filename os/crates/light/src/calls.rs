@@ -97,6 +97,8 @@ pub struct Above {
     pub light: Option<Light>,
     /// Whether somebody is there. None while the world doesn't say.
     pub someone: Option<bool>,
+    /// Whether the eyes have seen the place empty.
+    pub seen_empty: bool,
 }
 
 pub struct Calls {
@@ -204,6 +206,7 @@ impl Calls {
             lives_by,
             light: over,
             someone,
+            seen_empty,
         } = above;
         while let Ok(Some(said)) = self.state.recv(Duration::ZERO) {
             self.newest = Some(said);
@@ -271,7 +274,10 @@ impl Calls {
             && asked.ends()
         {
             // For no one: it would be over as it began, and its asker told that it was done.
-            if let Some(why) = asked.until.and_then(|until| until.for_no_one(someone)) {
+            if let Some(why) = asked
+                .until
+                .and_then(|until| until.for_no_one(someone, seen_empty))
+            {
                 let failed = Outcome::Failed(why.into());
                 self.answer(request, &failed, None, now_us, now_us);
                 return false;

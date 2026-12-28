@@ -6,8 +6,8 @@ use serde_json::Value;
 
 /// A skill whose trigger asks its actor directly
 /// (contract 0.7, "What the choice decides, and what it does not"): a
-/// reflex (Laugh glance), a look or a change made for nobody (Watch you
-/// leave, Light out), and a warning (Smoky air). Each still carries a claim
+/// reflex (Laugh glance), a look made for nobody (Watch you leave), and
+/// a warning (Smoky air). Each still carries a claim
 /// of its priority, obeys `gate/hold` (a warning apart) and ends with one
 /// `act/progress` whose cause is its own id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,15 +26,13 @@ pub struct Direct {
 
 pub const LAUGH_GLANCE: &str = "laugh-glance";
 pub const WATCH_YOU_LEAVE: &str = "watch-you-leave";
-pub const LIGHT_OUT: &str = "light-out";
 pub const SMOKY_AIR: &str = "smoky-air";
 
-/// The skill's direct act, if it is one of the four.
+/// The skill's direct act, if it is one of the three.
 pub fn direct(skill: &str) -> Option<Direct> {
     let (what, priority, words, warning) = match skill {
         LAUGH_GLANCE => ("look", "skill", false, false),
         WATCH_YOU_LEAVE => ("move", "skill", false, false),
-        LIGHT_OUT => ("light", "skill", false, false),
         SMOKY_AIR => ("say", "safety", true, true),
         _ => return None,
     };
@@ -225,15 +223,14 @@ mod tests {
     }
 
     #[test]
-    fn the_four_direct_acts_carry_their_act_and_priority() {
-        for skill in [LAUGH_GLANCE, WATCH_YOU_LEAVE, LIGHT_OUT, SMOKY_AIR] {
+    fn the_three_direct_acts_carry_their_act_and_priority() {
+        for skill in [LAUGH_GLANCE, WATCH_YOU_LEAVE, SMOKY_AIR] {
             assert!(direct(skill).is_some(), "{skill}");
         }
         assert_eq!(direct("music-sway"), None);
         let watch = direct(WATCH_YOU_LEAVE).unwrap();
         assert_eq!((watch.what, watch.priority), ("move", "skill"));
         assert_eq!(direct(LAUGH_GLANCE).unwrap().what, "look");
-        assert_eq!(direct(LIGHT_OUT).unwrap().what, "light");
         let smoke = direct(SMOKY_AIR).unwrap();
         assert_eq!((smoke.what, smoke.priority), ("say", "safety"));
         assert!(smoke.words && smoke.warning);

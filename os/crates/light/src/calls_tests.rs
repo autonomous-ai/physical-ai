@@ -21,6 +21,7 @@ struct Rig {
     over: Option<Light>,
     /// Whether somebody is there, as the looks are told it.
     someone: Option<bool>,
+    seen_empty: bool,
     _root: tempfile::TempDir,
 }
 
@@ -59,6 +60,7 @@ impl Rig {
             bus,
             over: None,
             someone: Some(true),
+            seen_empty: false,
             _root: root,
         }
     }
@@ -96,6 +98,7 @@ impl Rig {
             let above = Above {
                 light: self.over.clone(),
                 someone: self.someone,
+                seen_empty: self.seen_empty,
                 ..Above::default()
             };
             let asked = self.calls.look(pai_bus::monotonic_us(), above);
@@ -377,7 +380,7 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
         (Priority::Conversation, Some(7))
     );
     assert_eq!(lit.until, None);
-    rig.someone = Some(false);
+    (rig.someone, rig.seen_empty) = (Some(false), true);
     let args = json!({"to": "off", "seconds": 10, "until": "someone"});
     let answer = rig.call("ask-2", jobs::LIGHT, args);
     rig.until(|_, _| answer.try_recv().ok());
@@ -411,10 +414,13 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
     assert!(rig.bus.latest(Light::TOPICS[0]).unwrap().is_none());
     assert!(rig.ends.recv(Duration::from_millis(50)).unwrap().is_none());
 
-    // For no one, it is refused, and nothing is held: out while somebody may be there, or for whoever is there with nobody.
+    rig.seen_empty = false;
+    // For no one, it is refused, and nothing is held: out while somebody may be there, one who sleeps with their face down too, or
+    // for whoever is there with nobody.
     for (until, someone) in [
         ("someone", Some(true)),
         ("someone", None),
+        ("someone", Some(false)),
         ("nobody", Some(false)),
     ] {
         rig.someone = someone;
@@ -433,6 +439,19 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
             "its asker is told that it wasn't done"
         );
     }
+    // The eyes have seen the place empty.
+    rig.seen_empty = true;
+    let answer = rig.call(
+        "ask-empty",
+        jobs::LIGHT,
+        json!({"to": "off", "until": "someone"}),
+    );
+    assert_eq!(rig.until(|_, _| answer.try_recv().ok())["ok"], true);
+    let lit = rig.calls.for_a_while().unwrap();
+    assert_eq!(
+        (lit.light.on, lit.until),
+        (false, Some(jobs::Until::Someone))
+    );
 }
 
 /// "Brighter" at the brightest: by day there is no more. While the night holds the light down there is, and they are told so.
@@ -511,6 +530,7 @@ fn a_step_goes_from_the_light_they_live_by() {
             lives_by: Some(light("warm", 2)),
             light: Some(light("warm", 2)),
             someone: None,
+            seen_empty: false,
         };
         let started = Instant::now();
         while !rig.calls.look(pai_bus::monotonic_us(), evening.clone()) {

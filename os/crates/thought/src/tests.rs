@@ -3721,21 +3721,59 @@ async fn a_line_under_way_and_the_lamps_glow_never_ask_whether_a_skill_fits() {
     }
 }
 
-/// With nobody there each minute counts while its light burns, so that it can let it go out. Out by a
-/// skill, time alone asks nothing more, until somebody is there.
+/// Its light burns in a place its eyes have seen empty: it is told so, and may let it go out until somebody is back. Not where nobody only
+/// counts as there, as with one who sleeps at the desk with their face down, not with somebody there, and not once it is out.
 #[tokio::test]
-async fn an_empty_room_is_asked_about_while_a_light_burns_in_it() {
-    let out = skill("light-out", "Nobody there for ten minutes.", &[], false);
-    let (model, mut stream) = Picks::stream(&[], &[out]);
-    let view = |at_s: u64, gone: bool, light: serde_json::Value| {
+async fn a_light_that_burns_for_nobody_is_its_own_to_let_out() {
+    use crate::stream::act_requests;
+    let out = "thought: nobody here\nactions:\n- light: off {\"until\": \"someone\"}";
+    for (someone, seen_empty, on, told) in [
+        (false, true, true, true),
+        (false, false, true, false),
+        (true, false, true, false),
+        (false, true, false, false),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&[out])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let world = json!({"people_in_view": 0, "here": {"someone": someone, "since_us": 1, "seen_empty": seen_empty},
+            "self": {"light": {"on": on, "colour": "warm", "level": 3, "whose": "person", "drawn": true}}});
+        let view = crate::stream::view(Some(&world), Some(true));
+        stream.poll(60_000_000, &view, Fresh::default());
+        let said = until_said(&mut stream, 61_000_000, &view).await;
+        let asked = json!(model.asked()[0].messages[1..]).to_string();
+        assert_eq!(
+            asked.contains("Your light burns there for no one"),
+            told,
+            "{asked}"
+        );
+        let [Out::Step(step, _)] = said.as_slice() else {
+            panic!("{said:?}")
+        };
+        let acts = act_requests(step, 61_000_000);
+        assert_eq!(acts.len(), 1, "{step:?}");
+        acts[0].check().unwrap();
+        assert_eq!(acts[0].action.what, "light");
+        assert_eq!(
+            json!(acts[0].action.args),
+            json!({"to": "off", "until": "someone"})
+        );
+    }
+}
+
+/// With nobody there time alone asks nothing about its skills, whether its light burns or not: letting that go out is its own to
+/// choose, and no skill's.
+#[tokio::test]
+async fn an_empty_room_asks_nothing_about_its_skills_by_time_alone() {
+    let tea = skill("tea-time", "They have been at it for a while.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], &[tea]);
+    let view = |at_s: u64, gone: bool| {
         let desk = json!({"state": if gone { "away" } else { "at_desk" }, "since_us": 1});
         let world = json!({"signals": {"desk": desk}, "people_in_view": u8::from(!gone),
             "seen": {"face_ms_ago": (at_s - 1) * 1_000},
             "air": {"feel": "fine", "since_us": 1},
-            "self": {"light": light}});
+            "self": {"light": {"on": true, "colour": "warm", "level": 3, "whose": "mood", "drawn": true}}});
         let now = pai_mind::now::Now::of(&world);
         assert_eq!(now.unseen.is_some(), gone);
-        assert!(now.light.is_some());
         let view = View {
             now,
             world,
@@ -3743,17 +3781,11 @@ async fn an_empty_room_is_asked_about_while_a_light_burns_in_it() {
         };
         (at_s * 1_000_000, view)
     };
-    let burns = json!({"on": true, "colour": "warm", "level": 3, "whose": "mood", "drawn": true});
-    let let_out = json!({"on": true, "colour": "warm", "level": 1, "whose": "skill",
-        "skill": "light-out", "drawn": true});
     let steps = [
-        (view(600, true, burns.clone()), 1),
-        (view(630, true, burns.clone()), 1),
-        (view(660, true, burns), 2),
-        (view(720, true, let_out.clone()), 3),
-        (view(780, true, let_out.clone()), 3),
-        (view(7_200, true, let_out.clone()), 3),
-        (view(7_260, false, let_out), 4),
+        (view(600, true), 1),
+        (view(660, true), 1),
+        (view(7_200, true), 1),
+        (view(7_260, false), 2),
     ];
     for (n, ((at_us, view), asks)) in steps.into_iter().enumerate() {
         picked(&mut stream, at_us, &view, Fresh::default()).await;
