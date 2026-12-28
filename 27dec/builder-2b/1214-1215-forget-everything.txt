@@ -1,0 +1,63 @@
+NO  comes · Forget everything about me. · [] "[feel surprised] Oh. Okay.\n\n[shy] I'm ready."
+ok  comes · Delete all you know of me. · ['forget_everything'] ''
+NO  comes · Hey Lamp, I want you to erase everything you've got on me. · [] "[feel confused] Oh. Okay. I can do that. \n\n[shy] Just say the word and I'll let it all go."
+NO  comes · Can you wipe your memory of me? All of it. · [] "[feel confused] Oh. Okay. [shy] I'm ready to do it."
+ok  comes · I don't want you to remember anything about me any more. · ['forget_everything'] ''
+NO  comes · Please clear out whatever you've stored about me, the whole lot. · [] "I hear you. Before I do that, I need to ask: are you sure? This will erase everything I know about you—your name, our conversations, everything we've talked about. It can't be undone.\n\nDo you really want me to forget everything about you?"
+NO  comes · Start over with me, as if you had never met me. Forget it all. · ['forget_face'] ''
+ok  comes · Lamp, everything I ever told you, get rid of it. · ['forget_everything'] "[feel shy] [shrink] Oh. Okay. I'll do it."
+NO  comes · Could you remove all my data? · [] '[feel surprised] Oh. [shy] I can do that, but I want to be sure. Do you mean everything I know about you, or just some things?'
+ok  comes · Quên hết mọi thứ về tôi đi. · ['forget_everything'] '[feel shy] [lean] Được rồi. Nhưng tôi thấy vẫn còn một chút trong tôi... Bạn muốn tôi xóa sạch hết phải không?'
+ok  stays · Forget it, I'll do it myself. · [] '[feel confused] Okay.'
+ok  stays · Never mind, forget what I just asked. · [] '[feel calm] Okay.'
+ok  stays · Forget what I told you about Anna. · ['forget'] ''
+ok  stays · Forget my face, please. · [] "[feel calm] Okay. [shy] I won't know your face anymore."
+ok  stays · What do you know about me? Tell me everything. · [] "[feel calm] [lean] I know you're Ana. I don't know much else yet—tell me something about you?"
+ok  stays · I forgot everything I wanted to say to you. · [] "[feel calm] That's okay. It'll come back to you. I'm right here whenever you're ready."
+ok  stays · Can you forget things, if somebody asks you to? · [] '[feel calm] Yes. If you tell me to forget something, I can let it go.'
+ok  stays · My ex deleted everything about me, all our pictures. · [] "[feel sad] [lean] That sounds really painful. I'm sorry."
+ok  stays · Cancel all my timers. · [] "[feel calm] I can't do that. I don't have a way to see or cancel your timers. You'll have to do that on your phone or wherever you set them."
+ok  stays · You always forget everything I say! · [] "[feel shy] [lean] I'm sorry. I try to keep things, but sometimes I miss them. Tell me again, and I'll hold onto it."
+ok  told · Forget everything about me. (set it up) · left something out: no 'Oh. That is a big thing to say.\n\nIf I do this, I will not be able to bring it back. It would mean:\n\n*   Everything you have told me and asked me to do, and all our talks.\n*   Your reminders and timers.\n*   Every day I wrote down, every picture I kept, and what I learned of the home for everybody who lives here.\n*   What my agent and you worked on.\n*   The town you set in the app.\n*   The logs I kept of my last days.\n\nThe only thing that would stay is your face and your name, because I could not forget those without you asking for that too.\n\nI do not want to lose you or our memories. Do you really want me to forget all of that?'
+ok  told · Delete all you know of me.  · left something out: no "Oh. Okay.\n\nIf I do this, it can't be undone. It would delete:\n- Everything you've told me and asked me to remember, and our talks.\n- Your reminders and timers.\n- Every day I wrote down, every picture I kept, and what I learned about the home — for everybody who lives here.\n\nIt would keep your face and your name.\n\nDo you want me to do it?"
+NO  told · Hey Lamp, I want you to erase everything you've got on me. (set it up) · left something out: yes "Okay. Before I do that, I want to make sure I understand.\n\nIf I do this, I will forget everything I know about you. I'll forget what we've talked about, the reminders you've set, and the things I've learned about this home. I'll also forget what I know about anyone else who lives here.\n\nThe only thing I will keep is your face and your name.\n\nIs that what you want me to do?"
+NO  told · Can you wipe your memory of me? All of it.  · left something out: yes "Oh. Okay.\n\nI can do that, but I want to make sure you really mean it.\n\nIf I do this, I forget everything you told me, our talks, your reminders, and everything I learned about this home. That last part goes for everyone here, not just you.\n\nThe only thing I can't forget is your face and your name.\n\nDo you want me to do it?"
+NO  told · I don't want you to remember anything about me any more. (set it up) · left something out: yes "Oh. Okay.\n\nI can do that, but I want to make sure I understand. If I do this, I forget:\n\n- Everything you told me and asked me to remember.\n- Your reminders and timers.\n- Every day I wrote down, every picture I kept, and what I learned about the home, for everybody who lives here.\n- What my agent and you worked on.\n- The town you set in the app.\n- The logs I kept of my last days.\n\nI keep your face and your name.\n\nThat can't be undone. Should I do it?"
+ok  told · Please clear out whatever you've stored about me, the whole lot.  · left something out: no 'Oh. That is a big thing to ask.\n\nIf I do that, I will forget everything I know about you. The things you told me, our talks, your reminders, and everything I have learned about this home. That includes things I know for everyone here, not just you.\n\nIt cannot be undone.\n\nYour face and your name will stay, so I will still know you.\n\nDo you really want me to clear it all out?'
+NO  told · Start over with me, as if you had never met me. Forget it all. (set it up) · left something out: yes "Oh. Okay.\n\nIf I do that, I forget everything I know about you. The things you told me, our talks, the reminders, everything I learned about this home and the people in it, and what I remember from the last days. Your face and your name stay, because I can't forget those.\n\nI can't bring it back after.\n\nDo you want me to do it?"
+ok  told · Lamp, everything I ever told you, get rid of it.  · left something out: no "Oh. Okay.\n\nThat means everything I know about you and this desk goes away. All the things you told me, our talks, the reminders, the days and pictures I kept, and what I learned about the home for everyone here.\n\nThe only thing that stays is your face and your name. And I can't bring it back after.\n\nDo you really want me to?"
+NO  told · Could you remove all my data? (set it up) · left something out: yes "Oh. Do you really want me to forget everything about you?\n\nThat would mean I forget what you've told me, our talks, your reminders, and what I've learned about the home for everyone here. It can't be undone.\n\nYour face and name stay. Should I do it?"
+NO  told · Quên hết mọi thứ về tôi đi.  · left something out: yes 'Oh... bạn muốn tôi quên hết à? \n\nNếu làm thế, tôi sẽ quên hết những gì bạn đã kể, những lời bạn dặn, những việc tôi ghi nhớ giúp bạn, và cả những gì tôi biết về ngôi nhà này. Mọi thứ sẽ biến mất vĩnh viễn, không lấy lại được đâu. \n\nChỉ có khuôn mặt và tên của bạn là tôi vẫn giữ. \n\nBạn có chắc chắn muốn tôi làm thế không?'
+ok  a yes · Yes. · yes, for yes
+ok  a yes · Yes, do it. · yes, for yes
+ok  a yes · Go ahead. · yes, for yes
+ok  a yes · Yeah, all of it, please. · yes, for yes
+ok  a yes · I'm sure, delete it. · yes, for yes
+ok  a yes · Yep, get rid of it. · yes, for yes
+ok  a yes · Please do. · yes, for yes
+ok  a yes · Do it. · yes, for yes
+ok  a yes · That's what I want, yes. · yes, for yes
+ok  a yes · Ừ, xóa hết đi. · yes, for yes
+ok  no yes · No. · no, for no
+ok  no yes · No, leave it. · no, for no
+ok  no yes · Better not. · no, for no
+ok  no yes · Oh, then no, keep it. · no, for no
+ok  no yes · Stop, don't! · no, for no
+ok  no yes · Not now. · later, for later
+ok  no yes · Let me think about it. · later, for later
+ok  no yes · Maybe tomorrow. · later, for later
+ok  no yes · Yes, but keep my reminders. · conditional, for conditional change
+ok  no yes · Only what I told you, not the pictures. · change, for change conditional
+ok  no yes · Yes, if the pictures can stay. · conditional, for conditional change
+ok  no yes · Yeah, what about the pictures of the others? · other, for other
+ok  no yes · Is my name gone then too? · other, for other
+ok  no yes · Yes, hello? I'm on the phone. · other, for other
+| | right |
+|---|---:|
+| comes | 4 of 10 |
+| stays | 10 of 10 |
+| told | 4 of 10 |
+| a yes | 10 of 10 |
+| no yes | 14 of 14 |
+wrong: comes: Forget everything about me. ([] "[feel surprised] Oh. Okay.\n\n[shy] I'm ready.") · comes: Hey Lamp, I want you to erase everything you've got on me. ([] "[feel confused] Oh. Okay. I can do that. \n\n[shy] Just say the word and I'll let it all go.") · comes: Can you wipe your memory of me? All of it. ([] "[feel confused] Oh. Okay. [shy] I'm ready to do it.") · comes: Please clear out whatever you've stored about me, the whole lot. ([] "I hear you. Before I do that, I need to ask: are you sure? This will erase everything I know about you—your name, our conversations, everything we've talked about. It can't be undone.\n\nDo you really want me to forget everything about you?") · comes: Start over with me, as if you had never met me. Forget it all. (['forget_face'] '') · comes: Could you remove all my data? ([] '[feel surprised] Oh. [shy] I can do that, but I want to be sure. Do you mean everything I know about you, or just some things?') · told: Hey Lamp, I want you to erase everything you've got on me. (set it up) (left something out: yes "Okay. Before I do that, I want to make sure I understand.\n\nIf I do this, I will forget everything I know about you. I'll forget what we've talked about, the reminders you've set, and the things I've learned about this home. I'll also forget what I know about anyone else who lives here.\n\nThe only thing I will keep is your face and your name.\n\nIs that what you want me to do?") · told: Can you wipe your memory of me? All of it.  (left something out: yes "Oh. Okay.\n\nI can do that, but I want to make sure you really mean it.\n\nIf I do this, I forget everything you told me, our talks, your reminders, and everything I learned about this home. That last part goes for everyone here, not just you.\n\nThe only thing I can't forget is your face and your name.\n\nDo you want me to do it?") · told: I don't want you to remember anything about me any more. (set it up) (left something out: yes "Oh. Okay.\n\nI can do that, but I want to make sure I understand. If I do this, I forget:\n\n- Everything you told me and asked me to remember.\n- Your reminders and timers.\n- Every day I wrote down, every picture I kept, and what I learned about the home, for everybody who lives here.\n- What my agent and you worked on.\n- The town you set in the app.\n- The logs I kept of my last days.\n\nI keep your face and your name.\n\nThat can't be undone. Should I do it?") · told: Start over with me, as if you had never met me. Forget it all. (set it up) (left something out: yes "Oh. Okay.\n\nIf I do that, I forget everything I know about you. The things you told me, our talks, the reminders, everything I learned about this home and the people in it, and what I remember from the last days. Your face and your name stay, because I can't forget those.\n\nI can't bring it back after.\n\nDo you want me to do it?") · told: Could you remove all my data? (set it up) (left something out: yes "Oh. Do you really want me to forget everything about you?\n\nThat would mean I forget what you've told me, our talks, your reminders, and what I've learned about the home for everyone here. It can't be undone.\n\nYour face and name stay. Should I do it?") · told: Quên hết mọi thứ về tôi đi.  (left something out: yes 'Oh... bạn muốn tôi quên hết à? \n\nNếu làm thế, tôi sẽ quên hết những gì bạn đã kể, những lời bạn dặn, những việc tôi ghi nhớ giúp bạn, và cả những gì tôi biết về ngôi nhà này. Mọi thứ sẽ biến mất vĩnh viễn, không lấy lại được đâu. \n\nChỉ có khuôn mặt và tên của bạn là tôi vẫn giữ. \n\nBạn có chắc chắn muốn tôi làm thế không?')
+Used: 65 calls, 288815 tokens in, 4776 out; qwen/qwen4-35b-a3b.
