@@ -8,9 +8,9 @@ FILE: a folder with `bus.jsonl` (or `.gz`), that file, or one of `pai-bus record
 No model is asked, nothing is started or written. It prints counts, times of day and lengths: no word, no name, no id.
 
 - **Touches told:** each contact on `controls/touch`, once, by its place (head, button, strip) and the most it was taken for; a pet is one too.
-- **How long the pads were read:** `controls/touch_state` comes ten times a second. Time without it, or with a pad's reader not ready, is not counted
-  as quiet: nobody was listening there. Without this "0 touches" could mean a program that was off.
-- **What the pads said and no touch came of:** a beat too short to be one (under 20 ms, or between two states).
+- **How long the pads were read:** `controls/touch_state` comes ten times a second; some recordings keep one a second. More than 3 s without it, or a
+  pad's reader not ready, is not counted as quiet: nobody was listening there. Without this "0 touches" could mean a program that was off.
+- **What the pads said and no touch came of:** a beat too short to be one (under 20 ms). Seen only with all ten states a second.
 - **What they did:** stops asked for by a touch (`act/request`), and the ears of a sleeping lamp opened by one (`gate/senses`, `touched`).
 - **A hand that the arm felt** (`body/hand`) stands beside it and is not judged here: it is `pai-body`'s, and no pad's.
 
@@ -23,7 +23,7 @@ TOUCH, STATE, PET, ASK, SENSES, HAND = "controls/touch", "controls/touch_state",
 WANTED = (TOUCH, STATE, PET, ASK, SENSES, HAND)
 TOPIC = re.compile(r'"(?:t|topic)"\s*:\s*"([^"]+)"')
 MOST = ("touch", "tap", "slide", "stroke", "hold")
-GAP_S, QUARTER_S, READ = 1.0, 900, 0.99
+GAP_S, QUARTER_S, READ = 3.0, 900, 0.99
 
 
 def opened(name):
@@ -160,6 +160,7 @@ def show(hours):
     print(f"never said in it: {', '.join(missing) or 'none'}")
     share = heard / whole if whole else 0
     print(f"the pads were read {100 * share:.1f} of 100 s, bar {100 * READ:.0f}: {'held' if share >= READ else 'MISSED, it proves nothing'}")
+    print(f"states of the pads kept: {hours.topics[STATE] / whole if whole else 0:.1f} a second")
     for source, times in hours.away.items():
         print(f"    {source}: not read in {times} of {hours.topics[STATE]} states")
     print(f"touches told: {len(told)}, bar 0: {'held' if not told else 'MISSED'}")
@@ -224,6 +225,20 @@ def test():
                          hours.bad, round(sum(z - a for a, z in hours.read)), [(round(r, 2), n) for _, r, n in hours.quarters()]))
             part = read([name], clock(t0 + 200), clock(t0 + 1200))
             assert not part.touches and len(part.untold()) == 1 and abs(part.last - part.first - 1000) < 1, form
+        thin = os.path.join(folder, "thin")
+        with open(thin, "w") as out:
+            for n, (at, topic, body) in enumerate(rows):
+                if topic != STATE or n % 10 == 0:
+                    print(json.dumps({"t": topic, "at": round(at * 1000), "b": body}), file=out)
+        hours = read([thin])
+        assert len(hours.touches) == 2 and 3480 <= sum(z - a for a, z in hours.read) <= 3497, "one state a second is enough"
+        off = os.path.join(folder, "off")
+        with open(off, "w") as out:
+            for at, topic, body in rows:
+                if topic == STATE and at < t0 + 5 or topic == HAND:
+                    print(json.dumps({"t": topic, "at": round(at * 1000), "b": body}), file=out)
+        hours = read([off])
+        assert not hours.touches and sum(z - a for a, z in hours.read) < 6 and not [q for q in hours.quarters() if q[1] >= READ], "nobody read them"
     assert seen[0] == seen[1], seen
     want = ([("head", "tap", 250_000), ("primary", "touch", 20_000)], 1, 1, 1, 1, 1)
     assert seen[0][:6] == want, seen[0]
