@@ -1,0 +1,16 @@
+10861 whole thoughts, 10861 with the opening we know; the others are left out of what is asked, and counted for how often
+in the room: 370 min, 8796 thoughts, something new in 925, 150 an hour; the lamp moved in 269 of them
+nobody: 4 min, 115 thoughts, something new in 4, 56 an hour; the lamp moved in 2 of them
+at most 154 calls
+asked at 1.0
+154 calls; moments with another opening than the one known: 0
+
+| | it is asked, an hour | the lamp then | that day's lines | **the cat's lines** | **moves an hour** | bar |
+|---|---:|---:|---:|---:|---:|---:|
+| in the room | 150 | 40 of 150 | 0 of 0 | 22 of 150 | 22 | 12, missed |
+|  | a move or a word | | 0 | 24 | | half |
+| nobody | 56 | 2 of 4 | 0 of 0 | 2 of 4 | 28 | 12, missed |
+|  | a move or a word | | 0 | 2 | | half |
+- new was somebody: a move in 8 of 56, a move or a word in 9
+- new was the picture: a move in 11 of 76, a move or a word in 11
+- new was the room: a move in 6 of 29, a move or a word in 7
