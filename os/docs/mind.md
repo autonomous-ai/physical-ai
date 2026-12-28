@@ -851,3 +851,7 @@ The answer contains at most three short results or a reason. See the
 To replace the search backend, implement `Provider` in `pai-search` and select it at
 startup in the binary. The implementation returns SearXNG-shaped JSON and must cancel
 when dropped. The service enforces the deadline and filters results for every caller.
+
+**In the quiet night** (`guest.rs`, `may_be_a_warning`; contract 0.534) it says nothing by itself but a danger. Its finished words are asked two things side by
+side: whether they are of a danger in the room now (`need-danger.md`), and whether they can't wait (`guest-wait.md`). A "no" to either keeps them. By the
+first alone "who is that?" was a danger, and by the second alone a secret can't wait. What has no answer is asked once more, and with none again the words are said.

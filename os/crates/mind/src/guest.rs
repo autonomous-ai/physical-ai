@@ -19,6 +19,8 @@ use std::time::{Duration, Instant};
 /// two (tests-9674's, 26 Dec).
 const GOES_ON: &str = include_str!("guest.md");
 const CANT_WAIT: &str = include_str!("guest-wait.md");
+/// What was said last there, where it is asked with nobody talking.
+const NOBODY_TALKS: &str = "- nothing: nobody is talking";
 
 /// Beside somebody in need (contract 0.339): whether its words are of a danger in the room, and whether they
 /// tell how somebody is or what they said. "Can't it wait?" alone took a secret for as urgent as a fire, 22 of
@@ -273,16 +275,42 @@ impl Mind {
         fits
     }
 
-    /// Whether the lamp's own `words` may warn of a danger: in the quiet night its owner set it says nothing else by itself. No
-    /// answer is no "no": it is asked once more, and with none again they are said. One remark too many at night costs less than
-    /// a fire nobody is told of (the laptop team, 28 Dec).
+    /// Whether the lamp's own `words` may warn of a danger: in the quiet night its owner set it says nothing else by itself. Two
+    /// questions side by side, and a "no" to either keeps them: "who is that?" was a danger by the first alone, 17 remarks of 120
+    /// (Builder 4, 28 Dec), and a secret can't wait by the second. No answer is no "no": it is asked once more, and with none again
+    /// they are said. One remark too many at night costs less than a fire nobody is told of (the laptop team, 28 Dec).
     pub(crate) async fn may_be_a_warning(&self, words: &str, until: Instant) -> bool {
         let means = format!("The lamp means to say: {}", quoted(words));
+        let talk = match self.world().await {
+            Some(world) => self.their_talk(&world),
+            None => None,
+        };
+        let said = talk.map_or_else(
+            || NOBODY_TALKS.to_owned(),
+            |talk| talk.question(clock::now_us()),
+        );
         let halfway = Instant::now() + until.saturating_duration_since(Instant::now()) / 2;
+        let (mut danger, mut cant_wait) = (None, None);
         for until in [halfway, until] {
-            let ask = self.guest_ask(IN_DANGER, means.clone());
-            if let Some(danger) = Self::guest_word(ask, until).await {
-                return danger == "yes";
+            let first = async {
+                match &danger {
+                    None => Self::guest_word(self.guest_ask(IN_DANGER, means.clone()), until).await,
+                    known => known.clone(),
+                }
+            };
+            let second = async {
+                match &cant_wait {
+                    None => Self::guest_word(self.urgency(&said, words), until).await,
+                    known => known.clone(),
+                }
+            };
+            (danger, cant_wait) = tokio::join!(first, second);
+            let both = [&danger, &cant_wait].map(|word| word.as_deref());
+            if both.contains(&Some("no")) {
+                return false;
+            }
+            if both == [Some("yes"); 2] {
+                return true;
             }
         }
         eprintln!("pai-mind: nobody can tell whether its words warn of a danger: they are said");

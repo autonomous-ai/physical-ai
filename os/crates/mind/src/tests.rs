@@ -26360,53 +26360,69 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
     }
 }
 
-/// In the quiet night its owner set, the lamp keeps what it would say by itself, a hello too, unless it warns of a danger. With no
-/// answer to that it is asked once more, and with none again the words are said. By day nobody asks. An answer is no such word.
+/// In the quiet night its owner set, the lamp keeps what it would say by itself, a hello too, unless it warns of a danger that can't
+/// wait: a "no" to either keeps it. What has no answer is asked once more, and with none again the words are said. By day nobody asks.
+/// An answer is no such word.
 #[tokio::test]
 async fn in_their_quiet_night_only_a_danger_is_said_unasked() {
     let word = |word: &str| Turn::says(&[word]);
     let hangs = || word("").ending(crate::model::End::Hang);
+    // Its two questions, danger and "can't it wait?", each time it is asked.
     for (what, night, says, asked, said) in [
         (
             "a hello",
             true,
             "Oh, hello!",
-            [word("no"), word("no")],
+            vec![word("no"), word("no")],
+            false,
+        ),
+        (
+            "a remark that sounds like one",
+            true,
+            "Who is that?",
+            vec![word("yes"), word("no")],
+            false,
+        ),
+        (
+            "a secret",
+            true,
+            "Your surprise is in the drawer!",
+            vec![word("no"), word("yes")],
             false,
         ),
         (
             "a danger",
             true,
             "The pan is on fire!",
-            [word("yes"), word("no")],
+            vec![word("yes"), word("yes")],
             true,
         ),
         (
-            "a danger, known late",
+            "a danger, half of it known late",
             true,
             "The pan is on fire!",
-            [hangs(), word("yes")],
+            vec![word("yes"), hangs(), word("yes")],
             true,
         ),
         (
             "a hello, known late",
             true,
             "Oh, hello!",
-            [hangs(), word("no")],
+            vec![hangs(), word("yes"), word("no")],
             false,
         ),
         (
             "a danger, never known",
             true,
             "The pan is on fire!",
-            [hangs(), hangs()],
+            vec![hangs(), hangs(), hangs(), hangs()],
             true,
         ),
         (
             "by day",
             false,
             "Oh, hello!",
-            [word("no"), word("no")],
+            vec![word("no"), word("no")],
             true,
         ),
     ] {

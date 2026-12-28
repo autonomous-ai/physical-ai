@@ -570,3 +570,7 @@ là câu trả lời cho lời mời và không thấy gì để làm. Vì vậy
 câu, chỉ dựa vào lời nói (`a_no.md`): họ bảo để hôm nay thôi, thôi hẳn, làm lại, hay không phải các ý đó? Từ trả lời sẽ tắt kỹ năng
 (`turn_skills`). Chỉ hỏi ngay sau lời của chính kỹ năng. Việc bật lại là của cuộc trò chuyện: hỏi ở đây thì câu "Nói lại đi" cũng bị hiểu là bật lại. Riêng một phần của kỹ
 năng thì câu hỏi này không phân biệt được; việc đó vẫn thuộc về cuộc trò chuyện.
+
+**Trong đêm yên tĩnh** (`guest.rs`, `may_be_a_warning`; hợp đồng 0.534) đèn không tự nói gì ngoài lời báo nguy hiểm. Câu đã viết xong được hỏi hai điều cùng lúc: có phải về
+một mối nguy trong phòng lúc này không (`need-danger.md`), và có thể chờ được không (`guest-wait.md`). Chỉ cần một câu trả lời "không" là đèn giữ im lặng. Nếu chỉ
+hỏi câu đầu thì "ai đó?" cũng thành nguy hiểm; nếu chỉ hỏi câu sau thì một bí mật cũng không chờ được. Không có câu trả lời thì hỏi lại một lần, vẫn không có thì nói.
