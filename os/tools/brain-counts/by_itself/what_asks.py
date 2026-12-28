@@ -10,7 +10,7 @@ was the only difference. *Nothing of these* is one whose cause the world doesn't
 
 **What I'd take for shown, before any run:** a cause is worth mending if it stands alone behind 2 in 10 questions or more, and no skill's moment comes by it (no pick within the hour that
 only it can explain, as `picks` says)."""
-import argparse, collections, datetime, json, pathlib, sys  # noqa: E401
+import argparse, collections, datetime, json, pathlib, re, sys  # noqa: E401
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -55,6 +55,27 @@ def facts(world, kinds):
     return out, news
 
 
+# Counts and ages that move by themselves, and what stands under a name of its own above.
+MOVES = re.compile(r"(_ms_ago|_s|at_ms|seq|at_us|for_s|here_s|window_left_ms|share|height|mood|breath|motors|happened|news|picture|watched|level|last_us|until_us|room|people|air|\.n)(\.|$)")
+
+
+def paths(value, path=""):
+    """Every field of the world by its path, with what it holds: only the path is ever printed. A key that is no name of a field (an id) is a star."""
+    if isinstance(value, dict):
+        for name, inside in value.items():
+            yield from paths(inside, f"{path}.{name if re.fullmatch(r'[a-z][a-z_]*', name) else '*'}".lstrip("."))
+    elif isinstance(value, list):
+        yield path + "[]", json.dumps(value, sort_keys=True)
+    else:
+        yield path, json.dumps(value)
+
+
+def unseen(before, after):
+    """The fields that differ and that `facts` doesn't look at."""
+    was, now = ({path: held for path, held in paths(world) if not MOVES.search(path)} for world in (before, after))
+    return {path for path in was.keys() | now.keys() if was.get(path) != now.get(path)}
+
+
 def differs(before, after):
     (was, old), (now, new) = before, after
     changed = {name for name in now if was[name] != now[name]}
@@ -64,7 +85,7 @@ def differs(before, after):
 
 class Asked:
     def __init__(self):
-        self.kinds, self.all, self.picks, self.ended, self.end_of = {}, [], set(), collections.Counter(), {}
+        self.kinds, self.all, self.picks, self.ended, self.end_of, self.beside = {}, [], set(), collections.Counter(), {}, {}
 
     def take(self, row):
         what, name, facts_ = row.get("what"), row.get("id") or "", row.get("facts") or {}
@@ -78,7 +99,13 @@ class Asked:
         elif name.endswith("-fits") and what == "facts":
             world = (row.get("words") or {}).get("world")
             if isinstance(world, dict):
-                self.all.append((row["at_ms"], name, facts(world, self.kinds), bool(world.get("people_in_view"))))
+                self.all.append((row["at_ms"], name, facts(world, self.kinds), bool(world.get("people_in_view")), [one.get("track") for one in world.get("people") or []], world))
+                # The whole world of the last two is enough for what `facts` doesn't look at.
+                if len(self.all) > 1:
+                    *kept, last = self.all[-2]
+                    if not differs(kept[2], self.all[-1][2]):
+                        self.beside[name] = unseen(last, world) | ({"people, in another order"} if kept[4] != self.all[-1][4] else set())
+                    self.all[-2] = (*kept, None)
         elif name.endswith("-fits") and what == "answered":
             self.ended[row["at_ms"], facts_.get("ended")] += 1
             self.end_of[name] = str(facts_.get("ended"))
@@ -117,6 +144,12 @@ def show(name, asked, since, until):
                 else "one other thing: " + min(rest) if len(rest) == 1 and not lines_ | faces else "several"] += 1
     print(f"\n**What ended the {len(died)} that were let go,** by what was different in the next, after {seconds([after[0] - before[0] for before, after in died])}: "
           + (" · ".join(f"{cause} {count}" for cause, count in of_what.most_common()) or "none"))
+    ids = {before[1]: after[1] for before, after in died}
+    for name_, those in (("nothing of these", [one[1] for one in mine if one[1] in asked.beside]), ("nothing of these, and it had ended the one before", [after for after in ids.values() if after in asked.beside])):
+        every_ = collections.Counter(path for one in those for path in asked.beside[one])
+        alone_ = collections.Counter(path for one in those if len(asked.beside[one]) == 1 for path in asked.beside[one])
+        print(f"\n**{name_}, {len(those)} times: which other field of the world differed** (in, alone): "
+              + (" · ".join(f"`{path}` {count}, {alone_[path]}" for path, count in every_.most_common(24)) or "none") + f" · no field at all {sum(not asked.beside[one] for one in those)}")
     print("\n`picks`, any skill, by what was different: " + (" · ".join(f"{cause} {count}" for cause, count in picked.most_common()) or "none"))
 
 
@@ -125,14 +158,15 @@ def test():
     asked.take({"what": "part", "is": "p1", "text": json.dumps({"kind": "heard", "heard": {"words": "x"}})})
     asked.take({"what": "part", "is": "p2", "text": json.dumps({"kind": "said"})})
     world = lambda track, entries, at, **more: {"people": [{"track": track}], "people_in_view": 1, "at_ms": at, "here": {"someone": True, "since_us": 5}, "happened": {"entries": entries}, **more}
-    given = [world("a", [], 1000), world("b", [], 2000), world("b", [{"part": "p1"}], 3000), world("b", [{"part": "p1"}, {"part": "p2"}], 4000), world("b", [{"part": "p2"}], 61_000, room="busy")]
+    said = lambda sign: {"self": {"sign": sign, "said": {"x9-1": 1}}}
+    given = [world("a", [], 1000), world("b", [], 2000), world("b", [{"part": "p1"}], 3000), world("b", [{"part": "p1"}, {"part": "p2"}], 4000, **said("heard")), world("b", [{"part": "p2"}], 61_000, room="busy")]
     for n, one in enumerate(given):
         asked.take({"what": "facts", "id": f"r-{n}-fits", "at_ms": t + n * 1500, "words": {"world": one}})
         asked.take({"what": "answered", "id": f"r-{n}-fits", "at_ms": t + n * 1500 + 700, "facts": {"ended": "whole" if n else "moment_over"}})
     asked.take({"what": "turn", "id": "x", "facts": {"kind": "skill", "cause": "r-2-fits"}})
     found = [differs(a[2], b[2]) for a, b in zip(asked.all, asked.all[1:])]
     assert found == [{"a face with another track"}, {"a line heard"}, set(), {"another minute", "the room busy or quiet"}], found
-    assert asked.end_of["r-0-fits"] == "moment_over"
+    assert asked.end_of["r-0-fits"] == "moment_over" and asked.beside == {"r-3-fits": {"self.sign", "self.said.*"}}, asked.beside
     show("a test", asked, 0, t * 2)
     print("\nok")
 
