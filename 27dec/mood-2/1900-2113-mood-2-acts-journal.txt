@@ -1,0 +1,17 @@
+4 answers said aloud with their journal
+acted before its first word: 0, of them over 4 s 0; words with its first calls, or no call: 4, over 4 s 1
+
+
+## before the model is asked: 4 answers, the middle 136 ms, nine in ten 1009 ms; half a second and more: 1
+
+| read | middle, ms | nine in ten | the slowest one, of the late |
+|---|---:|---:|---:|
+| world | 4 | 5 | 0 |
+| time | 1 | 29 | 0 |
+| memory | 65 | 112 | 0 |
+| settings | 2 | 28 | 0 |
+| own lines | 0 | 1 | 0 |
+| learned | 0 | 0 | 0 |
+| names | 0 | 0 | 0 |
+| *none of them: less than half of the wait* | | | 1 |
+  17:30:13  asked at 1009 ms: memory 65   27fee113acf8-line-1133
