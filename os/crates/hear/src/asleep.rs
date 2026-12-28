@@ -36,6 +36,8 @@ pub struct Asleep {
     sure_us: Vec<u64>,
     /// The lines since then that its name was in: surely heard, or written by the room's own reader.
     named: Vec<String>,
+    /// Those of them of which nobody has said for good whom they were for, with when each began.
+    unjudged: Vec<(String, u64)>,
 }
 
 impl Asleep {
@@ -56,6 +58,7 @@ impl Asleep {
             spoken_to: false,
             sure_us: Vec::new(),
             named: Vec::new(),
+            unjudged: Vec::new(),
         }
     }
 
@@ -69,6 +72,7 @@ impl Asleep {
         self.spoken_to &= by_it;
         if just {
             self.named.clear();
+            self.unjudged.clear();
             self.waits = Some((Instant::now(), Vec::new()));
         }
         just
@@ -100,6 +104,30 @@ impl Asleep {
         self.spoken_to = self.opened_by_it;
     }
 
+    /// Whom `line` was for is known for good.
+    pub fn judged(&mut self, line: &str) {
+        self.unjudged.retain(|(known, _)| known != line);
+    }
+
+    /// Whether a line with its name in it is still to be judged.
+    pub fn awaits_a_verdict(&self) -> bool {
+        self.stays_here() && !self.unjudged.is_empty()
+    }
+
+    /// Whether `told` ends a line that hasn't got its name, begun at `start_us` behind one that has and is still to be judged: "Hey Lamp",
+    /// and a breath later what they want. If that one was for the lamp it is awake, and this one is told as any; until then it isn't over.
+    pub fn waits(&self, line: &str, sure: bool, start_us: u64, told: &Told) -> bool {
+        let (Told::Read(read, _) | Told::Whole(read, _)) = told else {
+            return false;
+        };
+        let (Read::Words(words) | Read::Early(words)) = read else {
+            return false;
+        };
+        let has_it = sure || has_name(words) || self.named.iter().any(|known| known == line);
+        let behind = |(_, name_us): &(String, u64)| *name_us < start_us;
+        self.stays_here() && !has_it && self.unjudged.iter().any(behind)
+    }
+
     /// When its name was surely heard, each since its first sign.
     pub fn sure_us(&self) -> &[u64] {
         &self.sure_us
@@ -109,7 +137,7 @@ impl Asleep {
     /// name alone.** So until its name was in it no word of a line is told to anybody: the judge asks a model with the words, and the memory
     /// keeps them (the PM on #13038, 28 Dec). Such a line is over as one without words. Each line for itself: while one with its name is
     /// being judged, others go on talking. `sure`: its name was surely heard in this one.
-    pub fn may_tell(&mut self, line: &str, sure: bool, told: Told) -> Option<Told> {
+    pub fn may_tell(&mut self, line: &str, sure: bool, start_us: u64, told: Told) -> Option<Told> {
         if !self.stays_here() {
             return Some(told);
         }
@@ -129,6 +157,7 @@ impl Asleep {
         if named || sure || words.is_some_and(|words| has_name(words)) {
             if !named {
                 self.named.push(line.to_owned());
+                self.unjudged.push((line.to_owned(), start_us));
             }
             return Some(told);
         }
