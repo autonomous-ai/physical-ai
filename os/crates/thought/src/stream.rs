@@ -1821,6 +1821,8 @@ pub struct Stream {
     picks: Arc<dyn Model>,
     /// The skills that are on, and what memory gives of the day, told beside them.
     skills: (Vec<crate::fits::Skill>, String),
+    /// What it was last told as it picked, and the skills picked in that very moment ([`Self::another_due`]).
+    picked_in: (String, Vec<String>),
     /// The start of `pai-skills` last heard of ([`Self::skills_run`]).
     skills_run: String,
     /// Last request for each page, separate from what the agent actually did.
@@ -2039,6 +2041,7 @@ impl Stream {
             attended: std::collections::VecDeque::new(),
             finding: None,
             skills: (Vec::new(), String::new()),
+            picked_in: (String::new(), Vec::new()),
             skills_run: String::new(),
             asked_skill: std::collections::HashMap::new(),
             fitting: None,
@@ -4158,9 +4161,16 @@ impl Stream {
         }
         // One answer takes one skill. With another due in the same moment the question isn't answered yet: once
         // somebody has gone nothing else changes, and that one was never asked about again.
-        if self.another_due(&fit.skill.name, view, now_us) {
+        // One picked a second time in it, as it stays on offer while it runs or was let go at once, asks nothing more: with
+        // another due all the while it would be picked without end.
+        if self.picked_in.0 != self.fitted.0 {
+            self.picked_in = (self.fitted.0.clone(), Vec::new());
+        }
+        let again = self.picked_in.1.contains(&fit.skill.name);
+        if !again && self.another_due(&fit.skill.name, view, now_us) {
             self.fitted.0.clear();
         }
+        self.picked_in.1.push(fit.skill.name.clone());
         Some(Out::Fits(Box::new(fit)))
     }
 
