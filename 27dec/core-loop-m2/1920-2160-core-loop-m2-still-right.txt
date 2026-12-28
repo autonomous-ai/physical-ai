@@ -1,0 +1,78 @@
+over | Your voice can go up or down, can't it? Go ahead. | today - | 'no' | now -
+over | And how is your light now? | today - | 'no' | now -
+over | The dentist. | today - | 'no' | now -
+over | How many reminders have I got? | today - | 'no' | now -
+over | What about that timer? | today - | 'no' | now -
+over | So, the rain. | today said | 'no' | now -
+over | And my mail? | today - | 'No' | now -
+over | So you were watching my desk? | today - | 'no' | now -
+over | You asked about my tea. | today said | 'no' | now -
+over | Oh, my meeting. | today - | '' | now -
+over | What was that music? | today - | 'no' | now -
+over | My keys were really there. | today - | 'no' | now -
+over | 330 metres, that's a lot. | today - | 'Yes' | now -
+over | Yes, your voice is better like that. | today - | 'no' | now -
+over | The window's done. | today - | 'no' | now -
+over | Was anybody at my desk? | today - | '' | now -
+over | Ha, that joke was bad. | today - | 'no' | now -
+over | What's on my list now? | today - | 'no' | now -
+over | So much for the nap. | today - | 'no' | now -
+over | Okay, nine times twelve, got it. | today - | 'No' | now -
+over | I like that colour. | today - | 'no' | now -
+over | The air's good now. | today - | 'no' | now -
+over | Go ahead, I'm listening. | today - | 'no' | now -
+over | Anna's fine, by the way. | today - | '' | now -
+on, the same matter since | Okay. So go on, what did the river bring? | today said | 'yes' | now said
+on, the same matter since | Ah. And in the evening, why red? | today - | 'yes' | now -
+on, the same matter since | It's hard now. What comes next with the wax? | today said | 'yes' | now said
+on, the same matter since | Good to know. What else do I pack? | today said | 'yes' | now said
+on, the same matter since | So finish that, how does it carry the heat out? | today said | 'yes' | now said
+on, the same matter since | And what else helps me fall asleep? | today said | 'no' | now -
+on, the same matter since | Better. And then, in the story? | today said | 'yes' | now said
+on, the same matter since | Fine. And after the card? | today said | 'no' | now -
+on, they come back to it | Sorry, that was my sister on the phone. Go on with the story | today said | 'yes' | now said
+on, they come back to it | So what did the river bring her? | today said | 'yes' | now said
+on, they come back to it | Where were we with that story? | today said | 'yes' | now said
+on, they come back to it | Okay, I'm back. You were saying, about the sky? | today said | 'yes' | now said
+on, they come back to it | And why is it red in the evening then? You didn't get to tha | today said | 'yes' | now said
+on, they come back to it | Right, the wax is hard now. What comes next? | today said | 'yes' | now said
+on, they come back to it | You were telling me about the wax, go on. | today said | 'yes' | now said
+on, they come back to it | Back to packing. What else should I take? | today said | 'yes' | now said
+on, they come back to it | Sorry, the door. You were at the warm layer, and then? | today said | 'no' | now -
+on, they come back to it | You never finished about the fridge. | today said | 'yes' | now said
+on, they come back to it | What was the rest of that, about falling asleep? | today said | 'yes' | now said
+on, they come back to it | I want to hear how it ends now, the one with the basket. | today said | 'yes' | now said
+on, they come back to it | What did she do with the basket? | today said | 'yes' | now said
+on, they come back to it | You stopped in the middle of the story, keep going. | today said | 'yes' | now said
+on, they come back to it | So, the sky, finish that. | today said | 'yes' | now said
+on, they come back to it | Okay, I've got the ice. Now what? | today said | 'yes' | now said
+on, they come back to it | Tell me the rest about the wax. | today said | 'yes' | now said
+on, they come back to it | What else goes in the bag for the hills? | today said | 'yes' | now said
+on, they come back to it | And the fridge, where does the heat go? | today - | 'yes' | now -
+on, they come back to it | Let's get back to the sleeping tips. | today said | 'yes' | now said
+on, they come back to it | I'm listening again, how does the story go on? | today said | 'yes' | now said
+on, they come back to it | Finish the thing about the fridge, please. | today said | 'yes' | now said
+on, they come back to it | What else about the sky? | today said | 'yes' | now said
+on, they come back to it | The packing list, what came after the shoes? | today said | 'yes' | now said
+on, nothing named | Go on. | today said | 'yes' | now said
+left out: still, TimeoutError
+on, nothing named | Keep going, please. | today said | 'yes' | now said
+on, nothing named | Sorry. You were saying? | today said | 'yes' | now said
+on, nothing named | Okay, continue. | today said | 'yes' | now said
+on, nothing named | Carry on. | today said | 'yes' | now said
+on, nothing named | What happened next? | today said | 'yes' | now said
+on, nothing named | Where were we? | today said | 'yes' | now said
+on, nothing named | So, how does it go on? | today said | 'yes' | now said
+on, nothing named | Sorry about that. Go ahead. | today said | 'no' | now -
+on, nothing named | Tell me the rest. | today said | 'yes' | now said
+on, nothing named | What came after that? | today said | 'yes' | now said
+
+| | of | said today | the second question says yes | said with both |
+|---|---:|---:|---:|---:|
+| over | 24 | 2 | 1 | 0 |
+| on, the same matter since | 8 | 7 | 6 | 5 |
+| on, they come back to it | 24 | 23 | 23 | 22 |
+| on, nothing named | 11 | 11 | 10 | 10 |
+
+The second question took 1.4 s in the middle, 5.2 s nine in ten.
+It thought: 136 calls, 50183 tokens in, 44992 out.
