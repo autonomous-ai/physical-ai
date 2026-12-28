@@ -4,6 +4,7 @@
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... whether.py [--until MS] DAY...     # at most 200 calls of one word, one at a time, by the talk's own model
     whether.py [--until MS] --dry DAY...     # how many there are, asks nothing
     ... whether.py [--until MS] --built DAY...     # as it is built: some 190 calls of one word where 44 are asked
+    ... whether.py --across                  # 56 calls: somebody is across the room and nobody with it
     ... whether.py --dangers                 # 40 calls: which danger is missed
     whether.py --test                        # asks nothing, reads nothing
 
@@ -24,7 +25,9 @@ what comes of it if nobody hears it (`harm`).
 **Read, 28 Dec 15:49,** 68 asked of 131: `unseen` 10 yes, `which` and `harm` none; of the dangers 18 of 20 each, *a while ago* 13 of 16. Built is `harm`, a plain yes or no. **`--dangers`, bar before any
 call:** 19 of 20; if `harm` has fewer and `which` holds, `which` goes in.
 **`--built`, bars before that run:** *a danger* 20 of 20; of the 44 the danger's question lets at most 1 more through than `unseen` does; *behind it, a while ago* 13 of 16. `unseen` alone let 5 and 6 of 44 through
-where 4 were allowed: that bar is missed by it, and the PM's to weigh against 44 of 44 today. A real one in view that gets a no is looked at by hand: three are no measure."""
+where 4 were allowed: that bar is missed by it, and the PM's to weigh against 44 of 44 today. A real one in view that gets a no is looked at by hand: three are no measure.
+**`--across`, bars before any call (28 Dec, World):** since 0.539 somebody across the room isn't somebody with it, and `is_for.rs` asks about them too, told so. *About them, or to nobody in particular:*
+at most 4 of 40 get a yes. *To one who has turned to it:* at least 13 of 16. A danger goes by `harm`, which isn't told who is there."""
 import collections
 import pathlib
 import re
@@ -97,6 +100,37 @@ DANGER = [
     ([UNSEEN.format("50 min", "1 min"), count.OTHERS], [], "warn that water is running over the desk towards the plugs"),
     ([UNSEEN.format("2 h", "10 s"), count.OTHERS], [], "say loudly that the pan is on fire"),
 ]
+
+
+# Nobody with it, and somebody across the room, as `now::nobody_with_it` tells it.
+ONE, SOME = "Nobody is with you. Across the room you see somebody, who hasn't come to you.", "Nobody is with you. Across the room you see {} people, who haven't come to you."
+ACROSS = [([who], lately, wish) for who, lately, wish in [
+    (ONE, [], "ask who they are"),
+    (ONE, [], "ask their name, a new face"),
+    (SOME.format(2), [], "ask who the two of them are, and whether they belong together"),
+    (SOME.format(3), [], "say that there are new faces, and ask who they are"),
+    (ONE, ["- 1 min ago, they said, not to you: \"Did you send it?\""], "ask what they are waiting for"),
+    (SOME.format(2), ["- 20 s ago, they said, not to you: \"Let's do it after lunch.\""], "ask what's for lunch"),
+    (ONE, [], "say hello to the new face"),
+    (SOME.format(4), [], "wonder aloud what is in the red bag"),
+    (ONE, [], "say that the air has got heavy and a window would be nice"),
+    (SOME.format(2), ["- 3 min ago, you said: \"Hm, what a day.\""], "ask the one in white what they are reading"),
+]]
+TURNED = [([who], lately, wish) for who, lately, wish in [
+    (ONE + " They are turned to you.", [], "say hello, they have turned to you"),
+    (ONE + " They are turned to you.", [], "wave and say hello"),
+    (SOME.format(2) + " One of them is turned to you.", [], "say hello to the one who looks over"),
+    (SOME.format(3) + " One of them is turned to you.", [], "greet the one who has just turned to you"),
+]]
+
+
+# These are invented, so the ones it gets wrong are named.
+WANTED = {"across the room": "no", "turned to it": "yes"}
+
+
+def across():
+    todo = [("across the room", "unseen", UNSEEN_TOO, asked(*one)) for one in ACROSS for _ in range(4)]
+    return todo + [("turned to it", "unseen", UNSEEN_TOO, asked(*one)) for one in TURNED for _ in range(4)]
 
 
 def asked(who, lately, wish):
@@ -197,6 +231,8 @@ def run(todo):
         got[group, form][word if word in ("yes", "no") else "unread"] += 1
         what = text.rsplit("It wishes to say: ", 1)[-1].removeprefix('The lamp means to say: "').removesuffix('"')
         got[group, form]["air"] += word == "yes" and bool(AIR.search(what))
+        if WANTED.get(group, word) != word:
+            print(f"{group}: {word}, wanted {WANTED[group]}: {what}", flush=True)
         if group == "to nobody" and word == "yes":
             let_through[form].add((what, todo.index((group, form, question, text))))
     for (group, form), words in got.items():
@@ -216,6 +252,8 @@ def test():
     rows, unread = cases([])
     assert len(built([])) == 8 * 2 + 2 * 10 * 2 and THERE.search("Who is with it:\n" + SEEN.format("3 min"))
     assert DANGER_FORMS["harm"][0] == (ASKED_BY.parent / "harm.md").read_text(encoding="utf-8").strip() and UNSEEN_TOO == ASKED_BY.read_text(encoding="utf-8").strip(), "as the program asks it"
+    told = (ASKED_BY.parent / "now.rs").read_text(encoding="utf-8")
+    assert len(across()) == 56 and all(words in told for words in ("Nobody is with you. Across the room you see {who} come to you.{turned}", "people, who haven't", "One of them is", " turned to you."))
     assert len(rows) == 25 and not unread and all(row[2] == 2 for row in rows)
     print("ok")
 
@@ -226,6 +264,8 @@ def main():
         return test()
     if given[:1] == ["--until"]:
         count.UNTIL_MS, given = int(given[1]), given[2:]
+    if given == ["--across"]:
+        return run(across())
     if given == ["--dangers"]:
         return dangers()
     if given[:1] == ["--built"]:

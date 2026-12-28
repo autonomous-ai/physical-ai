@@ -6,6 +6,9 @@
 //! one who has just talked with it unseen, as whoever cooks behind it. With them there the model lost remarks that were theirs, and
 //! that they are there is no question. While the eyes can't tell, nobody asks either.
 //!
+//! Somebody across the room is no company (contract 0.539), so then it is asked, too: of 48 questions for a name that an office's talk or
+//! a call held back, 21 were for a face over there (28 Dec).
+//!
 //! A danger is for everybody who can hear it, and that is a question of its own beside it, of the wish alone: what comes of it if nobody
 //! hears it. In the first one's words it took nine dangers of ten away, and asked whether something is going wrong at this moment it
 //! took ten remarks of 44 for one, most of them on the air. Put so it took none of 68 (28 Dec).
@@ -26,8 +29,7 @@ pub(crate) struct Asked {
 
 /// Who is with it, what was said lately, and `wish`. None where somebody is there, or nobody can say.
 fn told(wish: &str, lately: &str, world: &Value) -> Option<String> {
-    // Somebody in view is in view, also across the room, where they haven't come to the lamp (contract 0.539).
-    if world["here"]["someone"] != false || world["people_in_view"].as_u64().unwrap_or(0) > 0 {
+    if world["here"]["someone"] != false {
         return None;
     }
     let with = now::nobody_with_it(world);

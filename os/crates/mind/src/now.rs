@@ -861,8 +861,29 @@ impl LastWith {
     }
 }
 
-/// With nobody at the desk, how long ago that was so, and what was said here since and to whom: a line each. Without the touch's.
+/// Whom it sees while nobody is with it: they stand across the room and haven't come to it (contract 0.539). That one of them is turned
+/// to it is told too, as a hello may have waited for just that.
+fn across_the_room(world: &Value) -> Option<String> {
+    let seen = world["people_in_view"].as_u64().filter(|seen| *seen > 0)?;
+    let (who, one) = match seen {
+        1 => ("somebody, who hasn't".to_owned(), "They are"),
+        _ => (format!("{seen} people, who haven't"), "One of them is"),
+    };
+    let turned = match world["facing_lamp"].as_u64() {
+        None | Some(0) => String::new(),
+        Some(_) => format!(" {one} turned to you."),
+    };
+    Some(format!(
+        "Nobody is with you. Across the room you see {who} come to you.{turned}\n"
+    ))
+}
+
+/// With nobody at the desk, who is across the room, or else how long ago somebody was there, and what was said here since and to whom:
+/// a line each. Without the touch's.
 pub(crate) fn nobody_with_it(world: &Value) -> String {
+    if let Some(across) = across_the_room(world) {
+        return across;
+    }
     let now_us = world["at_ms"].as_u64().unwrap_or(0).saturating_mul(1_000);
     let unseen = crate::not_seen(world).map_or(String::new(), |line| line + "\n");
     let since = LastWith::of(world).map_or(String::new(), |last| last.words(now_us));

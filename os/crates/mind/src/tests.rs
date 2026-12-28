@@ -25638,7 +25638,7 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
         ("no answer", nobody.clone(), &chosen, None, true, unsaid),
         (
             "somebody behind it",
-            there,
+            there.clone(),
             &chosen,
             Some("no"),
             false,
@@ -25649,7 +25649,31 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             nobody.clone(),
             &json!({"chosen_us": 1, "in_view": 1}),
             Some("no"),
+            true,
+            unsaid,
+        ),
+        (
+            "somebody at the lamp with their face away, and others across the room",
+            there.clone(),
+            &json!({"chosen_us": 1, "in_view": 3}),
+            Some("no"),
             false,
+            None,
+        ),
+        (
+            "a hello to one of them who has turned to it",
+            nobody.clone(),
+            &json!({"chosen_us": 1, "in_view": 2, "facing": 1}),
+            Some("yes"),
+            true,
+            None,
+        ),
+        (
+            "a danger, and somebody across the room",
+            nobody.clone(),
+            &json!({"chosen_us": 1, "in_view": 1}),
+            Some("no"),
+            true,
             None,
         ),
         (
@@ -25679,7 +25703,11 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
     ] {
         let model = Arc::new(ByQuestion {
             is_for,
-            harm: if what == "a danger" { "yes" } else { "no" },
+            harm: if what.starts_with("a danger") {
+                "yes"
+            } else {
+                "no"
+            },
             asked: Default::default(),
         });
         let room = Arc::new(Room::default());
@@ -25695,6 +25723,7 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
         );
         *room.world.lock().unwrap() = Some(
             json!({"at_ms": 100_000, "here": here, "people_in_view": args["in_view"].as_u64().unwrap_or(0),
+            "facing_lamp": args["facing"].as_u64().unwrap_or(0),
             "seen": {"face_ms_ago": 90_000}, "heard": {"spoke_ms_ago": 9_000}}),
         );
         let talk = json!({"id": "s-7-1", "what": "ask where it went", "args": args});
@@ -25728,10 +25757,22 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
         );
         if let Some(ask) = of("Is there somebody here it is for?") {
             let told = ask.messages[1]["content"].as_str().unwrap();
+            let with = match args["in_view"].as_u64() {
+                None => {
+                    "You see no face now. The last one you saw was 1 min ago. Someone last spoke here 9 s ago."
+                }
+                Some(1) => {
+                    "Nobody is with you. Across the room you see somebody, who hasn't come to you."
+                }
+                Some(_) => {
+                    "Nobody is with you. Across the room you see 2 people, who haven't come to you. One of them is turned to you."
+                }
+            };
             assert_eq!(
                 told,
-                "Who is with it:\nYou see no face now. The last one you saw was 1 min ago. Someone last spoke here 9 s ago.\n\
-                 What was said lately, oldest first:\n- nothing\nIt wishes to say: ask where it went"
+                format!(
+                    "Who is with it:\n{with}\nWhat was said lately, oldest first:\n- nothing\nIt wishes to say: ask where it went"
+                )
             );
         }
     }
