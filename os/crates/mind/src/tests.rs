@@ -816,7 +816,7 @@ async fn nothing_a_visitor_said_becomes_theirs_who_sits_down_after_them() {
         journalled(&stage, 1).await;
         *senses.0.lock().unwrap() = ana;
         // He was answered only once she was there.
-        let his = by_speaker(&bens, Some(&ben));
+        let his = spoken(&bens, Some(&ben));
         mind.journal(&bens, his, "I see.");
         journalled(&stage, 2).await;
         let anas = Line {
@@ -841,6 +841,67 @@ async fn nothing_a_visitor_said_becomes_theirs_who_sits_down_after_them() {
         journalled(&stage, 4).await;
         assert!(mind.unnamed.lock().unwrap().is_empty());
     }
+}
+
+/// Rooms 16's stretch (29 Dec, #13080): a listener is named for a line until its last second of lips is read. What is written
+/// down as the answer ends is by what the world says then: nobody's, another's, or theirs as it came.
+#[tokio::test]
+async fn a_line_is_written_down_as_theirs_whom_the_world_names_by_then() {
+    const ANA: &str = "p-00000000000000aa";
+    const BO: &str = "p-00000000000000bb";
+    let there = |id: &str, n: u64, person: &str| json!({"track": id, "ids": [id], "person": person, "face": {"n": n, "ids": [id]}});
+    let people = json!([there("f1", 1, ANA), there("f2", 2, BO)]);
+    let entry = |id: &str, by: Option<(&str, u64, &str)>| match by {
+        Some((face, n, person)) => {
+            json!({"ref": id, "face": {"n": n}, "heard": {"face": face, "person": person}})
+        }
+        None => json!({"ref": id, "heard": {"faced": true}}),
+    };
+    let (ana, bo) = (Some(("f1", 1, ANA)), Some(("f2", 2, BO)));
+    let named = |face: Option<&str>, id: &str| Line {
+        face: face.map(str::to_owned),
+        ..line(id, "I keep bees")
+    };
+    let as_it_came = json!({ "people": people });
+    // (the face the line came with, what the world says of it by the end, forgotten since) -> whose it is written down as.
+    for (face, by, forgot, whose) in [
+        (Some("f1"), Some(ana), false, Some(ANA)),
+        (Some("f1"), Some(None), false, None),
+        (Some("f1"), Some(bo), false, Some(BO)),
+        (None, Some(ana), false, Some(ANA)),
+        // The world has let go of the line.
+        (Some("f1"), None, false, Some(ANA)),
+        // Nobody is found again for a line from before a forget.
+        (None, Some(ana), true, None),
+    ] {
+        let (stage, senses) = (Stage::none(), Arc::new(Seen::default()));
+        let mind = Mind::new(
+            Scripted::new(Vec::new()),
+            senses.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let theirs = named(face, "l-1");
+        let mut came = spoken(&theirs, Some(&as_it_came));
+        if forgot {
+            came[0].line = None;
+        }
+        let entries: Vec<Value> = by.map(|by| entry("l-1", by)).into_iter().collect();
+        *senses.0.lock().unwrap() = json!({"people": people, "happened": {"entries": entries}});
+        mind.journal(&theirs, came, "I see.");
+        let written = journalled(&stage, 1).await;
+        assert_eq!(written[0]["speaker"].as_str(), whose, "{face:?} {by:?}");
+        assert!(mind.unnamed.lock().unwrap().is_empty());
+    }
+    // Two lines taken for one person's as they came, of which the first turns out to be nobody's: two entries.
+    let world =
+        json!({"people": people, "happened": {"entries": [entry("l-1", None), entry("l-2", ana)]}});
+    let came = ["l-1", "l-2"].map(|id| spoken(&named(Some("f1"), id), Some(&as_it_came)));
+    let came: Vec<Spoken> = came.into_iter().flatten().collect();
+    let by_now = came.into_iter().map(|one| one.by_now(Some(&world)));
+    let said = together(by_now.collect(), Some(&world));
+    let whose: Vec<_> = said.iter().map(|(by, _)| by.person.as_deref()).collect();
+    assert_eq!(whose, [None, Some(ANA)]);
 }
 
 /// What was journalled, once it is `most` long.

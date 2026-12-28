@@ -545,26 +545,73 @@ impl Sayer {
     }
 }
 
-/// The words `line` brought, each speaker's apart, oldest first: an answer to two people is still
+/// The words of one of the lines an answer is to, and who said them, as they came.
+struct Spoken {
+    /// The line's id; none once nobody may be found for it any more: memory has forgotten something since.
+    line: Option<String>,
+    by: Sayer,
+    words: String,
+}
+
+/// The lines `line` brought that have words, oldest first.
+fn spoken(line: &Line, world: Option<&Value>) -> Vec<Spoken> {
+    let pieces = line.said().pieces.into_iter();
+    let spoken = pieces.map(|piece| Spoken {
+        by: Sayer::seen(piece.face.as_deref(), world),
+        line: Some(piece.line),
+        words: piece.words.trim().to_owned(),
+    });
+    spoken.filter(|one| !one.words.is_empty()).collect()
+}
+
+impl Spoken {
+    /// With who said it by what the world says now: a line is told before the last second of lips in it is read, and
+    /// whom it named may be somebody else by then, or nobody (`pai-world`, `Mouths::told_late`). As it came where the world
+    /// doesn't hold the line any more, or names the same face.
+    fn by_now(self, world: Option<&Value>) -> Self {
+        let entry = self.line.as_deref().and_then(|line| {
+            let entries = world?["happened"]["entries"].as_array()?;
+            let its = |entry: &&Value| entry["ref"] == line && entry["heard"].is_object();
+            entries.iter().find(its)
+        });
+        let Some(entry) = entry else { return self };
+        let heard = &entry["heard"];
+        let face = heard["face"].as_str();
+        if face == self.by.face.as_deref() {
+            return self;
+        }
+        let person = heard["person"].as_str();
+        let by = Sayer {
+            face: face.map(str::to_owned),
+            face_n: entry["face"]["n"].as_u64(),
+            person: person
+                .filter(|id| pai_msgs::known::is_person_id(id))
+                .map(str::to_owned),
+        };
+        Self { by, ..self }
+    }
+}
+
+/// The words `line` brought, each speaker's apart ([`together`]).
+fn by_speaker(line: &Line, world: Option<&Value>) -> Vec<(Sayer, String)> {
+    together(spoken(line, world), world)
+}
+
+/// Each speaker's words apart, oldest first: an answer to two people is still
 /// two people's lines. Lines one after another are one entry when one face said them, or when no
 /// face was seen saying either: nobody can tell those apart.
-fn by_speaker(line: &Line, world: Option<&Value>) -> Vec<(Sayer, String)> {
+fn together(spoken: Vec<Spoken>, world: Option<&Value>) -> Vec<(Sayer, String)> {
     let mut said: Vec<(Sayer, String)> = Vec::new();
-    for piece in line.said().pieces {
-        let by = Sayer::seen(piece.face.as_deref(), world);
-        let words = piece.words.trim();
-        if words.is_empty() {
-            continue;
-        }
+    for Spoken { by, words, .. } in spoken {
         match said.last_mut() {
             Some((before, all))
                 if by.is(before, world) == Some(true)
                     || (by.face.is_none() && before.face.is_none()) =>
             {
                 all.push('\n');
-                all.push_str(words);
+                all.push_str(&words);
             }
-            _ => said.push((by, words.to_owned())),
+            _ => said.push((by, words)),
         }
     }
     said
@@ -2327,7 +2374,7 @@ impl Mind {
         let world = self.senses.world();
         let by = Sayer::seen(line.face.as_deref(), world.as_ref());
         let face_n = by.face_n;
-        let said_by = by_speaker(&line, world.as_ref());
+        let said_by = spoken(&line, world.as_ref());
         let cared = |words: &str| self.care_of(words, pai_care::Heard::default());
         let earlier: Vec<_> = (line.earlier.iter())
             .map(|earlier| (earlier, cared(&earlier.words)))
@@ -2605,9 +2652,16 @@ impl Mind {
             };
             // Nobody found before a forget is told of after it: it may have been of them.
             let forgot = forgot_us != self.senses.forgot_us();
-            let said_by = said_by.into_iter().map(|(by, words)| match by.person {
-                Some(_) if forgot => (Sayer { person: None, ..by }, words),
-                _ => (by, words),
+            let said_by = said_by.into_iter().map(|one| match forgot {
+                true => Spoken {
+                    line: None,
+                    by: Sayer {
+                        person: None,
+                        ..one.by
+                    },
+                    ..one
+                },
+                false => one,
             });
             self.journal(&line, said_by.collect(), said);
         }
@@ -3645,7 +3699,7 @@ impl Mind {
     /// is not kept, nor a program's note ([`Line::is_note`]): nobody said it, so it is never
     /// recalled or learned as the person's words; nor a care turn. Off the answer's path, and a refusal changes
     /// nothing but the journal's line. Of an answer whose words no record may have, `said` is empty.
-    fn journal(&self, line: &Line, said_by: Vec<(Sayer, String)>, said: &str) {
+    fn journal(&self, line: &Line, said_by: Vec<Spoken>, said: &str) {
         if said_by.is_empty() || line.is_note() || line.care {
             return;
         }
@@ -3673,6 +3727,8 @@ impl Mind {
                     Err(why) => eprintln!("pai-mind: earlier lines not told whose: {why}"),
                 }
             }
+            let said_by = said_by.into_iter().map(|one| one.by_now(world.as_ref()));
+            let said_by = together(said_by.collect(), world.as_ref());
             let last = said_by.len() - 1;
             for (n, (by, heard)) in said_by.into_iter().enumerate() {
                 // One whose face was given a name only while the lamp answered is known now.
