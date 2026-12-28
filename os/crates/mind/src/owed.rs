@@ -1003,7 +1003,8 @@ impl Owed {
     fn before(mut self, world: &Value, at_act: &[String]) -> Self {
         for end in kept(world, &self.begins) {
             // It rang without a word, and `pai-schedule` has noted that: nothing was told, and nothing went wrong.
-            let its_ring = self.item["rang"] == true && end.heard == Some(0);
+            let its_ring =
+                self.item["rang"] == true && end.outcome == Went::Did && end.heard == Some(0);
             if !self.said && !its_ring {
                 self.ended(&end);
             }
@@ -1085,7 +1086,9 @@ impl Owed {
             // Only while they were its own words: a model asked for a reading may have said it otherwise.
             let bare = |words: &str| words.replace(char::is_whitespace, "");
             let left = self.to_read();
-            let left = left.filter(|left| bare(left).starts_with(&bare(&self.sent)));
+            // What a mind before this one sent nobody knows here: letters of it count off nothing.
+            let left = left
+                .filter(|left| !self.sent.is_empty() && bare(left).starts_with(&bare(&self.sent)));
             if let Some(from) = left
                 .zip(end.heard)
                 .and_then(|(left, heard)| goes_on_from(left, heard))
@@ -5324,6 +5327,44 @@ mod tests {
             *room.heard.lock().unwrap() = None;
             mind.due(&one(1));
             assert_eq!(acks(&room), 1);
+        }
+    }
+
+    /// How the ask of a mind that ran before this one ended is read from the world. What that one had sent nobody knows here, so letters
+    /// heard of it count nothing off a result that is read out. A ring is no telling; a stop is one, also before the first sound.
+    #[test]
+    fn the_end_of_an_ask_from_before_says_no_more_than_it_does() {
+        let of = Of::Work {
+            store_id: "s".into(),
+            id: 12,
+            word: 3,
+            refused_ask: None,
+            cause: None,
+            person: None,
+            for_person: None,
+        };
+        let text = "First comes this. Then comes that. And here is the last of it.";
+        let item =
+            json!({"kind": WORK, "text": text, "delivery": "Read the result word for word."});
+        let ended = |outcome: &str, by: Option<&str>, heard: u32| {
+            json!({"self": {"last": [{"ask": "due-1-100", "act": "talk", "outcome": outcome, "by": by,
+                "why": by.map(|_| RobotOutcome::STOPPED), "heard": heard}]}})
+        };
+        let cut = ended("cut", None, 30);
+        let read = Owed::new(of, "due-1-".into(), item).before(&cut, &[]);
+        assert_eq!(
+            (read.cut, read.said, read.to_read()),
+            (1, false, Some(text))
+        );
+
+        let rang = json!({"kind": "reminder", "text": "call Ana", "rang": true});
+        for (world, said) in [
+            (ended("did", None, 0), false),
+            (ended("cut", Some("person"), 0), true),
+            (ended("did", None, 9), true),
+        ] {
+            let one = Owed::new(Of::Schedule, "due-1-".into(), rang.clone()).before(&world, &[]);
+            assert_eq!((one.said, one.plain), (said, false), "{world}");
         }
     }
 
