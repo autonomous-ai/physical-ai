@@ -847,15 +847,16 @@ impl Ear {
                         self.guessed.take_if(|known| known.of == line);
                         let told = (self.told_pause.as_ref())
                             .is_some_and(|(of, at)| *of == line && *at == since_us);
-                        if told && self.lines.has(&line) {
-                            self.guessed = voice.map(|voice| VoiceOf {
-                                of: line,
-                                voice: Some(voice),
-                            });
-                        } else if voice.is_some()
-                            || self.said_by.iter().any(|said| said.line == line)
-                        {
-                            self.known_better(VoiceOf { of: line, voice });
+                        if voice.is_some() || self.said_by.iter().any(|said| said.line == line) {
+                            let known = VoiceOf {
+                                of: line.clone(),
+                                voice,
+                            };
+                            if told && self.lines.has(&line) {
+                                self.guessed = Some(known);
+                            } else {
+                                self.known_better(known);
+                            }
                         }
                     } else if self.lines.open() == Some(line.as_str()) {
                         self.voices.told(of, since_us, voice);
