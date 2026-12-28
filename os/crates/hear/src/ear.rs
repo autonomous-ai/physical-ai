@@ -101,8 +101,8 @@ enum Heard {
     First(Told),
     /// Whether the lamp's name is written in the piece up to it, of which hearing.
     ItsName(u64, bool),
-    /// Read by itself, the piece up to something like the lamp's name calls it.
-    Named,
+    /// The piece up to something like the lamp's name was read by itself: the line that it calls the lamp in, if it does.
+    Named(Option<String>),
     /// The line's sound, after its first words.
     Sound(Vec<i16>, Ahead),
     Again(Read, Option<OfTwo>, Option<String>),
@@ -839,8 +839,14 @@ impl Ear {
                 other => other,
             };
             match told {
-                Heard::Named => self.lines.named(&line),
+                Heard::Named(calls) => {
+                    self.readings.retain(|reading| reading.line != line);
+                    if let Some(line) = calls {
+                        self.lines.named(&line);
+                    }
+                }
                 Heard::ItsName(hearing, written) => {
+                    self.readings.retain(|reading| reading.line != line);
                     self.services.asleep.its_name_read(hearing, written);
                 }
                 Heard::First(Told::Grew(words)) => {
@@ -1202,9 +1208,10 @@ impl Ear {
         let surest_us = (self.services.asleep.name.filter(its))
             .map_or(hearing, |(name, sent_us)| name.began_us(sent_us));
         self.services.asleep.reads_its_name(hearing);
-        self.reads_by_itself(slept.up_to_the_name(surest_us).to_vec(), move |words| {
+        let piece = slept.up_to_the_name(surest_us).to_vec();
+        self.reads_by_itself(hearing, piece, move |words| {
             let written = words.is_some_and(pai_msgs::address::has_name);
-            Some((String::new(), Heard::ItsName(hearing, written)))
+            Heard::ItsName(hearing, written)
         });
     }
 
@@ -1228,28 +1235,34 @@ impl Ear {
         let sound = self.turn.sound();
         let to = at(heard.began_us(sent_us) + Slept::NAME_ENDS_US).min(sound.len());
         let from = at(first_us.saturating_sub(NameHeard::BEFORE_US)).min(to);
-        self.reads_by_itself(sound[from..to].to_vec(), move |words| {
+        let piece = sound[from..to].to_vec();
+        self.reads_by_itself(first_us, piece, move |words| {
             use pai_msgs::address::{has_name, needs_judge};
-            words
-                .is_some_and(|words| has_name(words) && !needs_judge(words))
-                .then_some((line, Heard::Named))
+            let calls = words.is_some_and(|words| has_name(words) && !needs_judge(words));
+            Heard::Named(calls.then_some(line))
         });
     }
 
-    /// A short piece of sound is read alone, by who hears the room, and told as `tell` has it.
+    /// The piece of sound up to the name heard at `hearing` is read alone, by who hears the room, and told as `tell` has it.
     fn reads_by_itself(
-        &self,
+        &mut self,
+        hearing: u64,
         mut sound: Vec<i16>,
-        tell: impl FnOnce(Option<&str>) -> Option<(String, Heard)> + Send + 'static,
+        tell: impl FnOnce(Option<&str>) -> Heard + Send + 'static,
     ) {
         // A reader makes the last word of what is cut off behind it: it has the quiet that a line has before it.
         sound.resize(sound.len() + LEAD * BLOCK, 0);
         let (tells, (_, service)) = (self.tells.clone(), self.reader());
-        self.runtime.spawn(async move {
+        let line = format!("name-{hearing}");
+        let of = line.clone();
+        let task = self.runtime.spawn(async move {
             let words = reading::read_at_once(&service, &sound).await;
-            if let Some(told) = tell(words.as_deref()) {
-                let _ = tells.send(told);
-            }
+            let _ = tells.send((of, tell(words.as_deref())));
+        });
+        // A mute ends it as every other reading.
+        self.readings.push(Reading {
+            line,
+            task: task.abort_handle(),
         });
     }
 
