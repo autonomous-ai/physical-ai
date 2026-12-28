@@ -555,3 +555,12 @@ def test_a_medium_feelings_move_is_seen_and_fits_every_lamp(name, args):
     # drew it (the PM, 26 Dec, #12964), which is 10.5 on the axis that goes farthest.
     seen = 10.5 if name == "playful" else 11
     assert farthest * 360 / 4096 >= seen
+
+
+@pytest.mark.parametrize(("name", "share"), [("sit", 30), ("lower", 60), ("stand_tall", 100)])
+def test_a_height_is_the_bodys_stand_and_the_act_ends_once_it_is_there(name, share):
+    with Script(LAMP, act=name) as script:
+        stand = script.hear()
+        assert stand["action"] == {"kind": "body", "what": "stand", "args": {"share": share}}
+        script.say({"id": stand["id"], "went": "did"})
+        assert script.hear() == {"done": True}

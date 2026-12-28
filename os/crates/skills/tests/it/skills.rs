@@ -444,10 +444,8 @@ fn every_skill_folder_says_its_kind_and_version() {
             "light-out",
             "light-scenes",
             "mail",
-            "move",
             "not-feeling-well",
             "point-light",
-            "pose",
             "posture",
             "prepare-unplug",
             "room-humidity",
@@ -1265,9 +1263,11 @@ fn the_tools_file_is_in_name_order_whatever_order_the_skills_come_in() {
     let dir = tempfile::tempdir().unwrap();
     let skills = dir.path().join("skills");
     copy(&a_core_skill(), &skills.join("curtsy"));
-    for name in ["pose", "prepare-unplug"] {
-        copy(&skills_root().join(name), &skills.join(name));
-    }
+    copy(&a_height_skill(), &skills.join("pose"));
+    copy(
+        &skills_root().join("prepare-unplug"),
+        &skills.join("prepare-unplug"),
+    );
     skill_with(
         &skills,
         "a-wave",
@@ -7472,11 +7472,16 @@ fn a_stand_step_is_a_percent_its_tool_asks_with_the_body_grant() {
     assert!(why.contains("tool alone"), "{why}");
 }
 
-/// #4135: the Pose skill's tool, `set_pose`, with its three heights, each
-/// a stand of its own: normal 100, lower 60, sit 30.
+/// A skill of somebody's own whose function takes one of three heights: `pose` as it was until it became
+/// three acts of the library.
+fn a_height_skill() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills/pose")
+}
+
+/// #4135: a function with three heights, each a stand of its own: normal 100, lower 60, sit 30.
 #[test]
-fn the_pose_skill_asks_a_stand_for_each_of_its_three_choices() {
-    let pose = load(&skills_root().join("pose")).unwrap();
+fn a_skill_asks_a_stand_for_each_of_its_three_choices() {
+    let pose = load(&a_height_skill()).unwrap();
     let tools = tools_file(std::slice::from_ref(&pose));
     assert_eq!(tools["body"], serde_json::json!(["set_pose"]));
     let tool = &tools["tools"][0];
@@ -12079,9 +12084,7 @@ fn a_skill_only_a_persons_word_starts_is_never_picked() {
             "faq",
             "guard-mode",
             "light-scenes",
-            "move",
             "point-light",
-            "pose",
             "prepare-unplug",
             "smoky-air",
             "startle",
@@ -15124,7 +15127,8 @@ fn the_when_lines_map_exactly_the_tools_that_have_one() {
     // A comfort break ships off and `load_all` leaves it out; the water
     // skill is on, so its `[stop]` function is told.
     copy(&a_core_skill(), &skills.join("curtsy"));
-    for name in ["faq", "pose", "prepare-unplug", "sip-of-water"] {
+    copy(&a_height_skill(), &skills.join("pose"));
+    for name in ["faq", "prepare-unplug", "sip-of-water"] {
         copy(&skills_root().join(name), &skills.join(name));
     }
     skill_with(

@@ -276,7 +276,6 @@ it's already watching. I'll compare the first calls with 4/10 and 10/10.”
 | [meal-check](meal-check/) | 1/10 | 10/10 | — | 3/10 | [Quiet](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122044716) | **Free** · Quiet |
 | [wind-down](wind-down/) | 10/10 | 10/10 | 1/10 | 3/10 | [Welcome](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123901487) | — |
 | [faq](faq/) | 9/10 | 8/10 | 6/10 | 1/5 | [Arena](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123024677) | — |
-| [pose](pose/) | 6/10 | 9/10 | 20/20 | 1/5 | [Moves](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123641780) | — |
 | [posture](posture/) | 14/14 | 11/12 | 4/10 | 2/10 | [Welcome](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123901487) | — |
 | [quiet-focus](quiet-focus/) | 10/10 | 10/10 | 2/10 | 2/10 | [Welcome](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123901487) | — |
 | [sit-back](sit-back/) | 8/14 | 12/12 | 3/10 | 2/10 | [Welcome](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123901487) | — |
@@ -287,7 +286,6 @@ it's already watching. I'll compare the first calls with 4/10 and 10/10.”
 | [desk-tutor](desk-tutor/) | 8/10 | 10/10 | 6/10 | 2/5 | [Look-up](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122695082) | — |
 | [guard-mode](guard-mode/) | 4/10 | 10/10 | 10/10 | 5/5 | [Rooms 16](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122771830) | **Free** · Rooms 16 |
 | [look-for-things](look-for-things/) | 7/10 | 10/10 | — | 2/5 | [Look-up](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122695082) | **Free** · Look-up |
-| [move](move/) | 7/10 | 10/10 | 17/20 | 2/5 | [Moves](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123641780) | — |
 | [not-feeling-well](not-feeling-well/) | 19/20 | 20/20 | 10/10 | 2/5 | [Rebrand](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123759779) | — |
 | [rest-your-eyes](rest-your-eyes/) | 7/10 | 9/10 | 10/10 | 2/5 | [Builder 3](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123641871) | **Free** · Builder 3 |
 | [stuffy-air](stuffy-air/) | 10/10 | 10/10 | 10/10 | 4/10 | [Stage](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123774530) | **Free** · Stage |

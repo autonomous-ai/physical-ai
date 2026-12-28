@@ -306,9 +306,7 @@ and `PAI_MEMORY_ROLE=on`'s `set_role` and `end_role` since 9 Nov, and
 seen activity's
 `look_at_my_desk` and `stop_looking_at_my_desk` since #6543, its
 `offer_desk_noticing` only with `PAI_SEEN_VOICE_OFFER=on`, off in the product), the
-volume's and the timers' 11 and `use_skill`, reaching Pose's
-`set_pose`, which comes with the product since #4135, and Move's `move_lamp`
-(#10552) (`PRODUCT_FUNCTIONS` in
+volume's and the timers' 11 and `use_skill` (`PRODUCT_FUNCTIONS` in
 `crates/update/tests/functions.rs`, which fails if one is left out or the
 count changes). On the product's route a chat request takes 64
 (`second_provider::MAX_TOOLS`, 48 until #7433), and each offers every one, with the
@@ -322,13 +320,13 @@ the last first, then `web_search`; a Live session only the skills'
 not a core skill's. Core skills say theirs in the skills' tools file's
 `core` list (`pai_skills::tools_file`). A Live
 session (a per-lamp drop-in, not the product's route) is cut to 32, and
-`set_pose` stays
+a core skill's function stays
 (`a_core_skill_stays_at_the_bound`). The built-in
 instruction tells the model its head sits on an arm that moves and that a
 dance is a call (lamp-0c89, 21 Oct, answered "I've no legs to dance with"
 with `dance` given; `crates/voice/src/config.rs`). The voice leaves out by that order what
 is past 32, so Desk tutor's two (installable) would push its marks'
-`show_verdict` out, never `set_pose`. lamp-4ace's
+`show_verdict` out, never a core skill's. lamp-4ace's
 own unit keeps the voice's own news until the
 skill has run there; the voice's own code for it is removed after.
 

@@ -333,11 +333,6 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // it answers from its own product knowledge (`knowledge.md`), reached
     // through `use_skill`; it only tells, and changes nothing.
     "faq",
-    // Stand by voice (#4135): Pose's `set_pose`, on in the product.
-    "pose",
-    // Move by voice (#10552): Move's `move_lamp`, a small turn, look, nod
-    // or shake when asked, made of the body's moves, clips and look at a face.
-    "move",
     // Light scenes and Point the light (#1679, #5744): asked for by a
     // person, never on their own, reached through `use_skill`.
     "light-scenes",
@@ -545,14 +540,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("faq", "skill.toml"),
     skill_file!("faq", "SKILL.md"),
     skill_file!("faq", "knowledge.md"),
-    skill_file!("pose", "skill.toml"),
-    skill_file!("pose", "SKILL.md"),
-    skill_file!("move", "skill.toml"),
-    skill_file!("move", "SKILL.md"),
-    skill_file!("move", "moves/turn-left.json"),
-    skill_file!("move", "moves/turn-right.json"),
-    skill_file!("move", "moves/head-up.json"),
-    skill_file!("move", "moves/head-down.json"),
     skill_file!("company-lean", "skill.toml"),
     skill_file!("company-lean", "SKILL.md"),
     skill_file!("company-lean", "moves/company-lean.json"),

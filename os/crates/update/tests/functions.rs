@@ -4,9 +4,6 @@
 use pai_mind::acts;
 use pai_update::install;
 
-/// Those the talk has a function of its own for: a move by its name, and how high it stands.
-const ITS_OWN: [&str; 2] = ["set_pose", "move_lamp"];
-
 /// The product's skills as install writes them, so those it installs off are off.
 fn installed() -> Vec<pai_skills::Skill> {
     let folder = tempfile::tempdir().unwrap();
@@ -36,8 +33,6 @@ fn every_product_skills_function_reaches_the_talk() {
         [
             "prepare_to_unplug",
             "lamp_help",
-            "set_pose",
-            "move_lamp",
             "light_scene",
             "point_light"
         ]
@@ -52,9 +47,7 @@ fn every_product_skills_function_reaches_the_talk() {
     let names: Vec<_> = (reached.iter())
         .map(|function| function["name"].as_str().unwrap())
         .collect();
-    let mut expected: Vec<_> = (asked_for.into_iter())
-        .filter(|name| !ITS_OWN.contains(name))
-        .collect();
+    let mut expected = asked_for;
     // `pai-skills` lists them by name.
     expected.sort_unstable();
     assert_eq!(names, expected);

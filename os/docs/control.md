@@ -356,7 +356,7 @@ A skill that carries code (a `do.task` run, pai-tasks) reaches the lamp's hardwa
 
 #### `tool.call`: the robot's tools
 
-For the robot's own agent alone. A computer, an app and a skill's run are refused `no_grant` (`tools.rs`): each has its own ops, within the grants a person gave. The list, its inputs and who may call what are `pai_msgs::robot_tools`. **The names `move` takes** are the acts of `pai-act`'s library as it is now (`act/library`, contract [0.345](contract/0.345.md)), and `stand`, `lower` and `sit` for the lamp's height. `status` tells them (`of: moves`), by name alone.
+For the robot's own agent alone. A computer, an app and a skill's run are refused `no_grant` (`tools.rs`): each has its own ops, within the grants a person gave. The list, its inputs and who may call what are `pai_msgs::robot_tools`. **The names `move` takes** are the acts of `pai-act`'s library as it is now (`act/library`, contract [0.345](contract/0.345.md)), its heights `sit`, `lower` and `stand_tall` among them, and `stand`, the body's own: at the height a person asked for. `status` tells them (`of: moves`), by name alone.
 
 ```
 {"id": 1, "op": "hello", "client": "c_0", "sig": "..."}

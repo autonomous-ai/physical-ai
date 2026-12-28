@@ -676,7 +676,7 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
     let root = dir.path();
     let pose = root.join("skills/pose");
     fs::create_dir_all(&pose).unwrap();
-    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/pose");
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills/pose");
     for file in ["SKILL.md", "skill.toml"] {
         fs::copy(shipped.join(file), pose.join(file)).unwrap();
     }

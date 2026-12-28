@@ -62,11 +62,11 @@ pub const ROBOT_TOOLS: [RobotTool; 21] = [
         name: "move",
         line: |caller| match caller {
             ToolCaller::Talk | ToolCaller::Thinking => {
-                "Make one or more of your own moves, in order. stand, lower and sit set your height."
+                "Make one or more of your own moves, in order. sit, lower and stand_tall set your height."
             }
             ToolCaller::Agent => {
-                "Make one or more of your own moves, in order, each with its light. stand, lower and sit set your \
-                height; stand is the height a person asked you to have, when one did. The others are the moves \
+                "Make one or more of your own moves, in order, each with its light. sit, lower and stand_tall set \
+                your height; stand is the height a person asked you to have, when one did. The others are the moves \
                 status tells with of: moves."
             }
         },
@@ -569,17 +569,11 @@ impl RobotTool {
     }
 }
 
-/// The lamp's height as the `move` tool names it, by the body's own word, and for `lower` how high, in percent of the
-/// lamp's own (`args.share`, contract 0.194), the Pose skill's. `stand` names none: it is at the height a person
-/// asked for, else at the lamp's own (0.222). None for any other name: that is an act of the library's
-/// ([`crate::ActLibrary`], contract 0.345).
-pub fn stand_move(name: &str) -> Option<(&'static str, Option<u8>)> {
-    match name {
-        "stand" => Some((BodyMoveRequest::STAND, None)),
-        "lower" => Some((BodyMoveRequest::STAND, Some(60))),
-        "sit" => Some((BodyMoveRequest::FOLD, None)),
-        _ => None,
-    }
+/// Whether `name` is the `move` tool's `stand`, the one move there that is the body's own: at the height a person asked
+/// for, else at the lamp's own (0.222). Any other name is an act of the library's ([`crate::ActLibrary`], contract
+/// 0.345), the heights a person asks for among them (`sit`, `lower`, `stand_tall`).
+pub fn is_stand(name: &str) -> bool {
+    name == BodyMoveRequest::STAND
 }
 
 fn object(properties: Value, required: &[&str]) -> Value {
@@ -826,20 +820,6 @@ mod tests {
         let tool = RobotTool::named("remember_face").unwrap();
         let inputs = tool.inputs(ToolCaller::Talk).unwrap();
         assert_eq!(inputs["dependentRequired"], json!({"name": ["said"]}));
-    }
-
-    /// Only its height is the body's own move by name: no other name of the body's is one here.
-    #[test]
-    fn only_the_height_is_the_bodys_own() {
-        assert_eq!(
-            stand_move("lower"),
-            Some((BodyMoveRequest::STAND, Some(60)))
-        );
-        assert_eq!(stand_move("sit"), Some((BodyMoveRequest::FOLD, None)));
-        assert_eq!(stand_move("stand"), Some((BodyMoveRequest::STAND, None)));
-        for name in BodyMoveRequest::NAMED {
-            assert_eq!(stand_move(name).is_some(), name == "stand", "{name}");
-        }
     }
 
     /// The minds are told the acts by themselves; an agent looks them up.

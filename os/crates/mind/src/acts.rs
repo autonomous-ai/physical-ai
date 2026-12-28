@@ -11,8 +11,6 @@
 //! - `forget_everything`: all of it, once they said yes ([`crate::forget_me`]).
 //! - `from_now_on`, `not_any_more`: what a person asks of the lamp from then on, and one of it taken
 //!   back (`pai_msgs::memory_asked`, contract 0.263), to `pai-memory`.
-//! - `set_pose`: the person's stand (stand up tall, back to normal, lower, sit), the Pose skill's
-//!   function (contract 0.15): its `args` are the function's.
 //! - the settings: each function the lamp's parts offer (`tools.json`'s shape: volume, light).
 //! - timers and reminders: a change is an act like any other, done by `pai-schedule`; the list is
 //!   asked of `schedule/call` itself, in the same turn, and is no act.
@@ -190,15 +188,12 @@ pub fn changed(result: &Value) -> bool {
 /// Whether a function's act is the body's own motion, a skill's run or a look on the web, which goes
 /// on for seconds.
 pub fn goes_on(name: &str) -> bool {
-    matches!(
-        name,
-        ACT | LOOK | "run_skill" | SET_POSE | crate::search::NAME
-    )
+    matches!(name, ACT | LOOK | "run_skill" | crate::search::NAME)
 }
 
 /// Whether a call turns the head to stay where it goes, so that a picture asked after it is of there.
 pub fn turns_the_head(name: &str) -> bool {
-    matches!(name, LOOK | SET_POSE)
+    name == LOOK
 }
 
 /// Whether a call changes what a picture asked after it shows: where the head looks, or the light it looks by.
@@ -230,12 +225,6 @@ pub fn said_already(calls: &[Call], results: &[Value]) -> bool {
                         && result["state"] == "started"))
         })
 }
-
-/// The Pose skill (`skills/pose`): a person's stand is asked of it (contract 0.15). Its function's
-/// name and the heights its choice takes, as its `skill.toml` says them.
-pub const POSE_SKILL: &str = "pose";
-pub const SET_POSE: &str = "set_pose";
-pub const POSES: &[&str] = &["normal", "lower", "sit"];
 
 /// A person's stop, as the model found it in their words (contract 0.122): asked of `pai-gate`,
 /// which says it to every program.
@@ -489,9 +478,6 @@ fn function(name: &str, description: &str, parameters: Value) -> Value {
 
 /// The most skills' functions offered, as many as settings.
 const MOST_SKILLS: usize = 32;
-/// The skills whose acts are functions here already: a move by name, and the stand.
-const COVERED_SKILLS: &[&str] = &["move", POSE_SKILL];
-
 /// One installed skill's function: its declaration, and the skill it runs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SkillFunction {
@@ -517,7 +503,6 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
             let name = tool["name"].as_str().filter(|name| named(name))?;
             let skill = catalog["skills"][name].as_str().filter(|s| named(s))?;
             let covered = crate::tasks::changes_skill(name)
-                || COVERED_SKILLS.contains(&skill)
                 || matches!(
                     name,
                     crate::search::NAME
@@ -902,7 +887,6 @@ pub fn kept_in_care(name: &str, settings: &[Value]) -> bool {
         crate::time::THERE,
         crate::status::NAME,
         GO_TO_SLEEP,
-        SET_POSE,
         STOP,
         crate::tasks::STOP_TASK,
         FORGET,
@@ -1064,7 +1048,9 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         function(
             ACT,
             "Do one of your acts, by its name in the list of them. When someone asks you for one, \
-             do the one they name or the nearest to it. On your own, do one when it fits what was \
+             do the one they name or the nearest to it. How tall you stand is one too, and the \
+             moment's line on your body says how far up you stand now: 100% is your full height, and \
+             \"back to normal\" at 100% means what was changed last, such as the light. On your own, do one when it fits what was \
              said: a nod for yes, a headshake for no.",
             json!({"type": "object", "properties": {"name": {"type": "string", "enum": names}},
                    "required": ["name"]}),
@@ -1072,24 +1058,12 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         function(
             "run_skill",
             "Start one of your skills by its name, when the person asks for it. Not for timers, \
-             reminders, the volume, the light, your height or an act by its name: those have \
-             their own functions.",
+             reminders, the volume, the light or an act by its name: those have their own \
+             functions.",
             json!({"type": "object", "properties": {
                 "skill": {"type": "string"},
                 "args": {"type": "object", "description": "numbers, states and yes or no only"}},
                 "required": ["skill"]}),
-        ),
-        function(
-            SET_POSE,
-            "Set how tall you stand, when someone asks. \"normal\" is your full height: \"stand up\", \
-             \"stand up straight\", \"stand tall\", \"get up\" and \"back to your normal height\" \
-             all ask for it. \"lower\" is for \
-             \"get lower\", \"sit\" for \"sit down\". The moment's line on your body says how far \
-             up you stand now: 100% is your full height, and as tall as you go. \"Back to normal\" \
-             asks for it while you are under 100%; at 100% it means what was changed last, such \
-             as the light.",
-            json!({"type": "object", "properties": {"pose": {"type": "string", "enum": POSES}},
-                   "required": ["pose"]}),
         ),
         function(
             STOP,
@@ -1249,7 +1223,6 @@ fn fixed(name: &str) -> bool {
             | FORGET
             | FORGET_ME
             | crate::set_up::NAME
-            | SET_POSE
             | STOP
             | GO_TO_SLEEP
     )
@@ -1291,10 +1264,10 @@ pub(crate) fn is_harmless_twice(call: &Call) -> bool {
         )
 }
 
-/// Whether a call moves the body, where everybody sees it: an act by its name, a dance among them, a
-/// height, a turn of the head.
+/// Whether a call moves the body, where everybody sees it: an act by its name, a dance and a
+/// height among them, a turn of the head.
 pub fn is_a_move(name: &str) -> bool {
-    matches!(name, ACT | LOOK | SET_POSE)
+    matches!(name, ACT | LOOK)
 }
 
 /// A name the contract takes: lowercase letters, digits, `_`, `-`, `.` and `:`, 1 to 64.
@@ -1562,14 +1535,6 @@ pub(crate) fn act_with_reader(
             };
             let act = Act::new("skills", "run", Some(skill.to_owned()));
             (Some(act), by_act(ActionKind::Skill, skill, args))
-        }
-        SET_POSE => {
-            let Some(pose) = call.args["pose"].as_str().filter(|p| POSES.contains(p)) else {
-                return refused("unknown_pose");
-            };
-            let args = Map::from_iter([("pose".to_owned(), json!(pose))]);
-            let act = Act::new("skills", "run", Some(POSE_SKILL.to_owned()));
-            (Some(act), by_act(ActionKind::Skill, POSE_SKILL, args))
         }
         name @ ("remember" | CORRECT) => {
             let Some(text) = call.args["text"]

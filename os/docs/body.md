@@ -2070,10 +2070,9 @@ A person can ask the lamp lower ("get lower",
 the lamp's own stand on `body/stand_asked` (`pai_msgs::StandAsked`, kept
 like `robot/pause` until the next ask or until the bus is made again at power-up).
 pai-body reads it at most once a second, and at once as a `stand` is asked (`stand_in.rs`), and takes it in place
-of `--stand-share` for as long as it is kept, never above it: a lamp brought up with `--stand-share 30` stands at most at 30 % whatever is asked (the Reviewer-lead's P2 on #4278), and a bus read that fails keeps the last share read. Anyone the lamp hears may ask, a TV included; an ask only ever lowers the lamp within its own stand, and stays until the next one or power-up. The core skill Pose
-(`skills/pose`, its tool `set_pose`) asks it through pai-skills' `stand`
-step: 100 for normal, 60 for lower, 30 for sit ([skills.md](skills.md),
-`do.stand`); on since lamp-52e6's run of 29 Oct.
+of `--stand-share` for as long as it is kept, never above it: a lamp brought up with `--stand-share 30` stands at most at 30 % whatever is asked (the Reviewer-lead's P2 on #4278), and a bus read that fails keeps the last share read. Anyone the lamp hears may ask, a TV included; an ask only ever lowers the lamp within its own stand, and stays until the next one or power-up. Three acts of the library
+ask it: `stand_tall` 100, `lower` 60 and `sit` 30 (`os/acts/acts`, contract [0.517](contract/0.517.md)). A skill of
+somebody's own can too, by its `stand` step ([skills.md](skills.md), `do.stand`).
 `pai-act` alone writes it, for a `stand` with `args.share` (contract 0.213), and then asks the body to `stand`, which is
 `did` once the lamp is at that height, up or down.
 Asked taller than its usual height, the lamp says so in words and
@@ -3005,10 +3004,10 @@ What the body does with the request:
 
 - A gesture plays only on a lamp standing still at the stand it is asked to
   stand at: its full height, or the lower stand a person asked for
-  (`body/stand_asked`: Pose's `lower` and `sit`) or `--stand`'s share. Its clip
+  (`body/stand_asked`: the acts `lower` and `sit`) or `--stand`'s share. Its clip
   is laid on the pose it has there. (Until 21 Dec only full height counted, so
   a lamp sitting lower dropped every gesture the mind asked as stale: "look at
-  me" at Pose's sit on the main test lamp.) Idle shifts, the lean as it speaks
+  me" while it sat, on the main test lamp.) Idle shifts, the lean as it speaks
   and a held pose stay for full height. Asked
   of a folded lamp that may stand (`--stand`), it stands up for it first,
   through the same way up as for any mood other than rest (with its

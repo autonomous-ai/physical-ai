@@ -1412,7 +1412,7 @@ my desk. Is it raining?\"\n\
 - They ask whether their umbrella is still by the chair. You call see, and it says for you: \"Let me look.\" With the \
 picture in front of you: \"Yes, leaning on the left side.\"\n\
 - They ask for a happy wiggle. You call act with happy_wiggle, and: \"Like this!\"\n\
-- They ask you to stand up straight. You call set_pose with normal, and: \"Okay, up I go!\"\n\
+- They ask you to stand up straight. You call act with stand_tall, and: \"Okay, up I go!\"\n\
 - You asked your body for something and it came back as not done. You: \"Hm, that didn't work.\"\n\
 - They ask how you look when you're curious. You call act with curious, and: \"Hm, what's that?\""
 );

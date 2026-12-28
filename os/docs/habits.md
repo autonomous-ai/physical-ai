@@ -33,7 +33,7 @@ never a list of habits read out. A routine that isn't wanted fades on its own.
 |---|---|
 | `pai-actions`' light (`light_on`, `light_off`, `light_colour` with its colour, `light_brighter`, `light_dimmer`, `light_warmer`, `light_cooler`) and `pai-voice`'s volume (`volume_up`, `volume_down`, `volume_mute`, `volume_unmute`) | reminders and timers (they carry words: `set_timer`, `set_reminder` and the rest) |
 | a skill run by name (`run_skill`, no arguments or closed ones) | `remember` and anything `pai-memory` keeps |
-| the stand (`set_pose`: `normal`, `lower`, `sit`) | agent tasks (`tasks/run`), apps, and a body move (`nod`, a look) |
+| the stand (the acts `sit`, `lower`, `stand_tall`) | agent tasks (`tasks/run`), apps, and a body move (`nod`, a look) |
 
 **An ask counts** when all of these hold:
 - `mind/decision` for a line (`cause: line`) lists the act;
@@ -89,7 +89,7 @@ kept routine, in its window, someone there ──> pai-skills raises a run (own,
     only a loaded skill's own steps, and a routine's act is no step of a `routines` manifest.
     So either the go builds the act from the kept routine and `routines` is let past that
     refusal, or each routine runs by the act's own path: a skill habit through that skill, and
-    the stand through Pose (#12077).
+    the stand through its act.
   - **The no-orphans line** for the new reader `learn/notes` → `pai-skills`: `awaited.tsv`'s row
     for it names `pai-policy and pai-mood` today.
 

@@ -3187,7 +3187,7 @@ fn refused_before_a_run(
 
 /// The run `skills/run` makes of `skill` (contract 0.15). A person's ask through the mind
 /// (`impulse: null`) of a skill that has a function runs as that function would, with `args` as
-/// its arguments, checked as it checks them: a person's stand is Pose's `{pose}`. Any other is
+/// its arguments, checked as it checks them. Any other is
 /// the skill's steps, as asked by voice ([`Engine::run_now`]). Whether it ran by its function.
 /// Nothing is marked here: the caller marks the run once it starts, past its own refusals.
 fn made_for(
@@ -14914,7 +14914,7 @@ mod tests {
     /// function call.
     #[test]
     fn a_persons_stand_through_the_mind_runs_pose_at_the_height_asked() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills");
         let pose = pai_skills::load_with(&root.join("pose"), true).unwrap();
         let mut engine = Engine::new(vec![pose]);
         let stands = |run: &pai_skills::Run| -> Vec<u8> {
@@ -15030,8 +15030,12 @@ mod tests {
     #[test]
     fn the_streams_list_says_what_each_skill_takes_and_a_run_takes_it() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills");
         let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
-        let mut engine = Engine::new(vec![load("pose"), load("posture")]);
+        let mut engine = Engine::new(vec![
+            pai_skills::load_with(&own.join("pose"), true).unwrap(),
+            load("posture"),
+        ]);
         let list = listed(&engine);
         let takes = |name: &str| {
             let one = list.iter().find(|one| one.skill == name).unwrap();
@@ -15055,8 +15059,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let skill = dir.path().join("pose");
         std::fs::create_dir(&skill).unwrap();
-        std::fs::copy(root.join("pose/SKILL.md"), skill.join("SKILL.md")).unwrap();
-        let toml = std::fs::read_to_string(root.join("pose/skill.toml")).unwrap();
+        std::fs::copy(own.join("pose/SKILL.md"), skill.join("SKILL.md")).unwrap();
+        let toml = std::fs::read_to_string(own.join("pose/skill.toml")).unwrap();
         let broken = toml.replacen(
             "about = \"How tall to stand",
             "about = \"How tall\\nto stand",
@@ -15126,7 +15130,13 @@ mod tests {
             "smoky-air",
             "wind-down",
         ];
-        let asked = ["pose", "mail", "look-for-things", "faq", "prepare-unplug"];
+        let asked = [
+            "light-scenes",
+            "mail",
+            "look-for-things",
+            "faq",
+            "prepare-unplug",
+        ];
         // One made on the lamp that its own words start, with neither a trigger nor a time (Reviewer 4's case), and the
         // same one with a moment beside them.
         let made = |name: &str, when: Option<&str>| {
@@ -15173,7 +15183,7 @@ mod tests {
     fn the_list_says_a_skills_camera_waits_until_its_owner_says_yes() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
-        let mut engine = Engine::new(vec![load("look-for-things"), load("pose")]);
+        let mut engine = Engine::new(vec![load("look-for-things"), load("faq")]);
         let kept = tempfile::tempdir().unwrap();
         engine.keep_off_in(kept.path()).unwrap();
         let waits = |engine: &Engine| {
