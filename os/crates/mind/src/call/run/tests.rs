@@ -1264,6 +1264,62 @@ async fn a_misread_call_is_answered_by_its_better_words() {
     answering.join().unwrap().unwrap();
 }
 
+/// Only the model took the line for the lamp's, and by that it was read again: with other words, those are asked about before
+/// anything is said to them. For somebody else, nothing is; for the lamp, or the same words, they are answered, once (the
+/// lamp, 28 Dec 10:15 and 10:17: two words became another, nine became four, and both were answered).
+#[tokio::test]
+async fn other_words_of_a_line_that_is_settled_are_asked_about_before_they_are_answered() {
+    let first = "What time is it?";
+    for (n, (better, second, asked)) in [
+        ("I will be on time.", Some("person"), 2),
+        ("What dime is it?", Some("lamp"), 2),
+        ("what time is it?", None, 1),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let says = |one: &str| Turn::says(&[one]);
+        let model = Scripted::new(
+            [Some("lamp"), second]
+                .into_iter()
+                .flatten()
+                .map(says)
+                .collect(),
+        );
+        let talker = Scripted::new(vec![Turn::says(&["Ten."]); 4]);
+        let mut lamp = Lamp::with_talker(
+            &format!("others{n}"),
+            Some(model.clone()),
+            Some(talker.clone()),
+        );
+        let mut decisions = lamp.bus.subscribe(crate::DECISION_TOPIC, "test").unwrap();
+        let answering = lamp.answering();
+        lamp.room();
+        lamp.reads("l-1", Some(first), None);
+        assert!(lamp.settled("l-1").await.called.open);
+        lamp.reads("l-1", Some(first), Some("coming"));
+        lamp.read_until_had("l-1", Some(better), "better").await;
+        let by = Instant::now() + Duration::from_secs(10);
+        let decision = loop {
+            assert!(Instant::now() < by, "{better}: nothing was decided");
+            if let Some(message) = decisions.recv(Duration::from_millis(1)).unwrap() {
+                break message.parse::<Decision>().unwrap();
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        };
+        assert_eq!(decision.cause_id, "l-1");
+        assert_eq!(
+            decision.quiet.is_some(),
+            second == Some("person"),
+            "{better}"
+        );
+        assert_eq!(model.asked().len(), asked, "{better}");
+        assert_eq!(lamp.mind.as_ref().unwrap().readings_waiting(), (0, 0));
+        lamp.stop.store(true, Ordering::Relaxed);
+        answering.join().unwrap().unwrap();
+    }
+}
+
 /// Answers each of the two questions at a pause by its own script, whichever is asked first.
 struct AtAPause {
     to_whom: Arc<Scripted>,

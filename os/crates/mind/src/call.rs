@@ -341,7 +341,8 @@ struct Line {
     to_others: bool,
     /// The model took it for somebody else's: whether they answer it.
     others: Answered,
-    /// The line as it was over, with its words, and when its last word was: until it is settled.
+    /// The line as it was over, with its words, and when its last word was: until it is settled, or, where only the model
+    /// called it, until its better words come.
     over: Option<(HearingLine, u64)>,
     /// Its better words are still to come: what the model says of the first ones doesn't settle it.
     better_comes: bool,
@@ -1655,6 +1656,21 @@ impl Call {
         false
     }
 
+    /// Whether `heard` has other words than those the model settled its line by, as the lamp's: it is asked about these too,
+    /// once. A line called by its name or a hand is the lamp's whatever its words are.
+    pub fn has_others(&mut self, heard: &HearingLine) -> bool {
+        let line = self.lines.iter_mut().find(|known| known.id == heard.line);
+        let Some(line) = line.filter(|line| line.settled) else {
+            return false;
+        };
+        let Some((over, _)) = line.over.take() else {
+            return false;
+        };
+        let words = |line: &HearingLine| line.words.clone().unwrap_or_default();
+        line.better = !same_words(&words(&over), &words(heard));
+        line.better
+    }
+
     /// No better words come for `line`: its first ones are all there is.
     pub fn no_better_words(&mut self, line: &str) {
         if let Some(line) = self.lines.iter_mut().find(|known| known.id == line) {
@@ -2119,7 +2135,12 @@ impl Call {
                 line.settled = true;
                 line.reconsider = None;
                 line.pause = None;
-                line.over = None;
+                // Called by the model alone, it is held against its better words ([`Call::has_others`]).
+                let by_model =
+                    (line.called).is_some_and(|(called, _)| called.why == Some(CalledWhy::ForMe));
+                if !by_model {
+                    line.over = None;
+                }
                 verdicts.push(verdict_on(line, true, now_us));
             }
         }

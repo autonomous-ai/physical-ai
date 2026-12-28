@@ -175,9 +175,20 @@ struct Settled {
     coming: Vec<(HearingLine, String)>,
     /// How it went, where the line isn't settled yet: handed on with its verdict.
     early: Vec<MindHearRequest>,
+    /// Better words that the model is asked about: handed on with what it says.
+    asked: Vec<MindHearRequest>,
 }
 
 impl Settled {
+    /// The last word on `line`.
+    fn of(&self, line: &str) -> Option<CallVerdict> {
+        let of = self
+            .verdicts
+            .iter()
+            .find(|(verdict, _)| verdict.line == line);
+        of.map(|(verdict, _)| verdict.clone())
+    }
+
     /// Whether `line`'s second reading is still to come, as its writer `of` says now.
     fn comes(&mut self, line: &HearingLine, of: &str) {
         self.coming.retain(|(waits, _)| waits.line != line.line);
@@ -216,6 +227,20 @@ impl Settled {
                 self.read_again(read, answering);
             }
         }
+    }
+
+    /// What the model said of `line`'s better words, if it was asked: for somebody else, they are no words for the lamp,
+    /// and the line is let go as one with none.
+    fn judged_anew(&mut self, line: &str, answer: Answer, answering: Option<&Answering>) {
+        let Some(at) = self.asked.iter().position(|read| read.line == line) else {
+            return;
+        };
+        let mut read = self.asked.remove(at);
+        if answer == Answer::NotForIt {
+            eprintln!("pai-call: line {line}: its better words are for somebody else: let go");
+            read.none_heard = true;
+        }
+        self.read_again(read, answering);
     }
 
     /// How a line's second reading went, said until it is had. One that isn't settled yet is said again, and
@@ -1109,6 +1134,36 @@ pub fn serve(
                     if let Some(read) = aloud::how_it_went(&line)
                         && call.knows(&line.line)
                     {
+                        // Said again until it is had: they are being asked about.
+                        if settled.asked.iter().any(|one| one.line == line.line) {
+                            return true;
+                        }
+                        if line.again == Some(ReadAgain::Better)
+                            && call.has_others(&line)
+                            && let Some(asking) = asking
+                            && let Some(yes) = settled.of(&line.line)
+                        {
+                            let (now_us, line) = (clock_now(), as_seen(bus, line.clone()));
+                            let (from_us, until_us) = said_from(&line, now_us);
+                            let beside = Beside {
+                                sounds: call.sounds(&line.line),
+                                saying: own.between(from_us, until_us),
+                                asking: own.asks_between(from_us, until_us),
+                                own: &own,
+                                unanswered: None,
+                                better: true,
+                            };
+                            let talk = aloud::line_of(line.clone(), &yes);
+                            let asked =
+                                asking.ask(bus, &line, now_us, &questions, talk.clone(), beside);
+                            if asked.is_some() {
+                                if let Some((mind, talk)) = asking.talk.as_ref().zip(talk) {
+                                    mind.begin(talk, &asking.runtime);
+                                }
+                                settled.asked.push(read);
+                                return true;
+                            }
+                        }
                         settled.read_again(read, answering);
                         // Better words of a line that isn't settled are what it is judged by.
                         if line.again != Some(ReadAgain::Better) {
@@ -1271,6 +1326,7 @@ pub fn serve(
                     } else {
                         call.said_to_others(&line, others);
                         call.judged_line(&line, answer, said_to);
+                        settled.judged_anew(&line, answer, answering);
                     }
                     if let Some((mind, to)) = mind.zip(to) {
                         mind.was_said_to(&line, to);
