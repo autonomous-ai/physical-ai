@@ -877,6 +877,21 @@ impl Mind {
         id.starts_with("found-")
     }
 
+    /// Whether one of the talks `ids` was to tell what a person has ended since, or that nobody is there for any more
+    /// ([`Self::let_go_of`]). A stop ends only what the voice has: words still being written then were said after it.
+    pub(crate) async fn found_is_over(&self, ids: &[String]) -> bool {
+        if !ids.iter().any(|id| self.tells_found(id)) {
+            return false;
+        }
+        let world = self.world().await.unwrap_or_default();
+        self.looked.lock().is_ok_and(|looked| {
+            let mut looked = looked.iter();
+            looked
+                .find(|one| one.tells_one_of(ids))
+                .is_none_or(|one| self.let_go_of(one, &world))
+        })
+    }
+
     /// Whether what one of the talks `ids` tells waits ([`Self::found_waits_for`]).
     pub(crate) async fn found_waits(&self, ids: &[String]) -> bool {
         if !ids.iter().any(|id| self.tells_found(id)) {
@@ -1546,6 +1561,62 @@ mod tests {
                 usize::from(case != "stop"),
                 "{case}"
             );
+        }
+    }
+
+    /// Stopped, muted or forgotten while the model still writes what was found: none of it is said, and of a telling whose
+    /// first sentence is out, no more. The voice ends only what it had been asked by then (five plays of five, 28 Dec).
+    #[tokio::test]
+    async fn stopped_while_it_is_worded_nothing_more_of_it_is_said() {
+        type Ends = fn(&Room);
+        let stop: Ends = |room| room.stopped_us.store(u64::MAX, Ordering::SeqCst);
+        let mute: Ends = |room| room.shut_us.store(u64::MAX, Ordering::SeqCst);
+        let forget: Ends = |room| room.forgot_us.store(u64::MAX, Ordering::SeqCst);
+        let goes_on: Ends = |_| {};
+        for (case, ends, after_the_first, said) in [
+            ("stop", stop, false, &[][..]),
+            ("mute", mute, false, &[]),
+            ("forget", forget, false, &[]),
+            ("stop after the first", stop, true, &["It rains until six."]),
+            (
+                "goes on",
+                goes_on,
+                true,
+                &["It rains until six.", "Then it is dry."],
+            ),
+        ] {
+            let told = Turn {
+                every: Duration::from_millis(700),
+                ..Turn::says(&["It rains until six. ", "Then it ", "is dry."])
+            };
+            let (room, web, mind, _) = lamp(vec![looks(), Turn::says(&["Let me look."]), told]);
+            asked(&mind).await;
+            mind.looked_answered("l-1");
+            web.send(Ok(rain())).unwrap();
+            let turn = turn_asked(&room, 1).await;
+            let telling = tokio::spawn({
+                let (mind, turn) = (mind.clone(), turn.clone());
+                async move { worded(&mind, &turn).await }
+            });
+            if after_the_first {
+                for _ in 0..600 {
+                    if !room.said.lock().unwrap().is_empty() {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            } else {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            assert_eq!(
+                room.said.lock().unwrap().len(),
+                usize::from(after_the_first),
+                "{case}"
+            );
+            ends(&room);
+            let decision = telling.await.unwrap();
+            assert_eq!(decision.said, after_the_first, "{case}: {decision:?}");
+            assert_eq!(*room.said.lock().unwrap(), said, "{case}");
         }
     }
 
