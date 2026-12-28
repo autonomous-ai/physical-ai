@@ -10,7 +10,9 @@
 //!   those three.
 //! - **On a no the wish is taken back, and they are owed a question** ([`crate::owed`]): whether they meant the lamp. It is
 //!   said when it is its turn, as any news is, and their yes keeps the wish again, this time unasked. Where the
-//!   question brings no word it is the same: a question too many costs less than what holds for good and nobody asked for.
+//!   question brings neither word it is asked once more, and only then it is the same: a question too many costs less than what
+//!   holds for good and nobody asked for. An answer thought about until its room was up is no answer: "until I'm off the phone",
+//!   said to its face, was taken back for one (28 Dec), where the same question says yes in 30 of 30.
 //! - **Said again meanwhile,** a wish is in doubt no more: only the newest line's own question counts, and nothing is owed of the
 //!   one before it. Else the no to a line badly heard would take what they plainly asked for a moment later.
 //! - **Ended by themselves meanwhile,** it is in doubt no more either: what a line ends is asked of these too ([`crate::let_off`]).
@@ -118,25 +120,39 @@ impl Mind {
             args.remove(crate::whose::ASKED_IN);
         }
         tokio::spawn(async move {
-            let began = std::time::Instant::now();
-            let word = for_me::one_word(model.as_ref(), ask);
-            let word = tokio::time::timeout(let_off::WITHIN, word).await;
-            let came = match &word {
-                Ok(Ok(word)) if word.eq_ignore_ascii_case("yes") => "they asked for it",
-                Ok(Ok(word)) if word.eq_ignore_ascii_case("no") => "nobody asked for it",
-                Ok(Ok(_)) => "another word",
-                Ok(Err(why)) => why.0.as_str(),
-                Err(_) => "no answer in time",
-            };
-            let ms = began.elapsed().as_millis();
-            eprintln!("pai-mind: line {line}: a wish it kept: {came} ({ms} ms)");
+            let forgotten = || mind.senses.forgot_us() != forgot_us;
+            let mut asked_for = false;
+            for more in ["", ", asked once more"] {
+                let began = std::time::Instant::now();
+                let word = for_me::one_word(model.as_ref(), ask.clone());
+                let word = tokio::time::timeout(let_off::WITHIN, word).await;
+                let (came, said) = match &word {
+                    Ok(Ok(word)) if word.eq_ignore_ascii_case("yes") => ("they asked for it", true),
+                    Ok(Ok(word)) if word.eq_ignore_ascii_case("no") => {
+                        ("nobody asked for it", true)
+                    }
+                    Ok(Ok(_)) => ("another word", false),
+                    Ok(Err(why)) => (why.0.as_str(), false),
+                    Err(_) => ("no answer in time", false),
+                };
+                let ms = began.elapsed().as_millis();
+                eprintln!("pai-mind: line {line}: a wish it kept: {came} ({ms} ms){more}");
+                asked_for = came == "they asked for it";
+                // Settled by themselves meanwhile, or forgotten: nobody asks any more.
+                let open = (mind.heard.asking.lock()).is_ok_and(|asking| {
+                    asking.iter().any(|(of, by)| (of, by) == (&wish, &asked_as))
+                });
+                if said || !open || forgotten() {
+                    break;
+                }
+            }
             // Not once they have said it again.
             let counts = mind.heard.asking.lock().is_ok_and(|mut asking| {
                 let before = asking.len();
                 asking.retain(|(of, by)| (of, by) != (&wish, &asked_as));
                 asking.len() < before
             });
-            if counts && came != "they asked for it" && mind.senses.forgot_us() == forgot_us {
+            if counts && !asked_for && !forgotten() {
                 mind.let_go_of_wish((&line, &asked_as), (wish, id), args)
                     .await;
             }

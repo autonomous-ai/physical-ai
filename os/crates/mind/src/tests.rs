@@ -30062,13 +30062,17 @@ async fn a_wish_nobody_made_is_taken_back_and_they_are_asked() {
     let secret = json!({"text": "Speak only when asked.", "between_us": true});
     let changed = json!({"text": "Speak only when asked.", "number": 1});
     for (args, heard, says, stays) in [
-        (&wish, true, Some("No."), false),
-        (&wish, true, Some("perhaps"), false),
-        (&wish, true, None, false),
-        (&wish, true, Some("yes"), true),
-        (&wish, false, Some("no"), true),
-        (&secret, true, Some("no"), true),
-        (&changed, true, Some("no"), true),
+        (&wish, true, vec!["No."], false),
+        (&wish, true, vec!["perhaps", "perhaps"], false),
+        (&wish, true, vec![], false),
+        (&wish, true, vec!["yes"], true),
+        // Neither word: asked once more, and that answer counts.
+        (&wish, true, vec!["perhaps", "yes"], true),
+        (&wish, true, vec!["perhaps", "no"], false),
+        (&wish, true, vec!["no", "yes"], false),
+        (&wish, false, vec!["no"], true),
+        (&secret, true, vec!["no"], true),
+        (&changed, true, vec!["no"], true),
     ] {
         let stage = Stage::default()
             .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 1})))
@@ -30083,7 +30087,7 @@ async fn a_wish_nobody_made_is_taken_back_and_they_are_asked() {
         // Both lists have it as their number 1: only theirs may go (Arena and Rebrand on #13006, 28 Dec).
         senses.room_too.store(true, Ordering::SeqCst);
         // The first is asked of what stands already ([`let_off`]).
-        let words = std::iter::once("1 stands").chain(says);
+        let words = std::iter::once("1 stands").chain(says.iter().copied());
         let judge = Scripted::new(words.map(|word| Turn::says(&[word])).collect());
         mind.thinks_first_with(judge.clone());
         if heard {
