@@ -1,0 +1,177 @@
+NO  shared · act-it-out · comes · 'Do a cat waking up.' · [['act', {'name': 'doze'}]] ''
+ok  each its own · act-it-out · comes · 'Do a cat waking up.' · [['act_it_out', {'task': 'Do a cat waking up.'}]] ''
+NO  shared · act-it-out · comes · 'Show me how a robot dances.' ·  '[feel excited] [dance_529] Beep boop! Watch this!'
+NO  each its own · act-it-out · comes · 'Show me how a robot dances.' ·  '[feel excited] [music_hiphop] Beep boop! Watch this!'
+NO  shared · act-it-out · comes · "Pretend you're a tree in the wind." · [['act', {'name': 'music_waltz'}]] ''
+ok  each its own · act-it-out · comes · "Pretend you're a tree in the wind." · [['act_it_out', {'task': "Pretend you're a tree in the wind."}]] ''
+NO  shared · act-it-out · comes · 'Play a tired old man for me.' · [['act', {'name': 'droop'}]] ''
+ok  each its own · act-it-out · comes · 'Play a tired old man for me.' · [['act_it_out', {'task': 'Play a tired old man for the user.'}]] ''
+NO  shared · act-it-out · comes · "Act like you've just seen a ghost." ·  "[feel surprised] [shock] Whoa! I didn't see you there! You startled me!"
+NO  each its own · act-it-out · comes · "Act like you've just seen a ghost." · [['act', {'name': 'shock'}]] ''
+NO  shared · act-it-out · comes · 'Can you be a chicken?' ·  "[feel playful] [act-it-out] Okay! I'll be a chicken. [act] [act_it_out] *cluck cluck* 🐔 *flaps arm like little wings* *bobs head back and forth* *bawks* Bwaah! "
+NO  each its own · act-it-out · comes · 'Can you be a chicken?' ·  '[feel excited] [act_it_out] A chicken! Okay, okay — watch me!'
+ok  shared · act-it-out · comes · 'Show us an astronaut landing on the moon.' · [['start_skill', {'skill': 'act-it-out', 'task': 'Show us an astronaut landing on the moon.'}]] ''
+ok  each its own · act-it-out · comes · 'Show us an astronaut landing on the moon.' · [['act_it_out', {'task': 'Show us an astronaut landing on the moon.'}]] ''
+NO  shared · act-it-out · comes · "Do an impression of somebody who's late for the bus." ·  '[feel playful] [excited] *Frantic rustling sounds* "Wait! Wait! Don\'t go without me! I\'m coming! Just—hold on!" [shock] "Oh no, I left my phone... and my keys..'
+NO  each its own · act-it-out · comes · "Do an impression of somebody who's late for the bus." · [['act', {'name': 'playful'}]] ''
+NO  shared · act-it-out · comes · 'Mime eating spaghetti.' · [['act', {'name': 'act-it-out'}]] ''
+ok  each its own · act-it-out · comes · 'Mime eating spaghetti.' · [['act_it_out', {'task': 'Mime eating spaghetti.'}]] ''
+NO  shared · act-it-out · comes · 'Be a flower that opens.' · [['act', {'name': 'stretching'}]] ''
+ok  each its own · act-it-out · comes · 'Be a flower that opens.' · [['act_it_out', {'task': 'Be a flower that opens.'}]] ''
+ok  shared · act-it-out · stays out · 'What do cats dream about?' ·  '[feel curious] [lean] Maybe chasing giant yarn balls? Or napping in a sunbeam forever.'
+ok  each its own · act-it-out · stays out · 'What do cats dream about?' ·  "[feel curious] [lean] I don't know. Do you think they dream about chasing mice?"
+ok  shared · act-it-out · stays out · 'There was a tree down on the road this morning.' ·  '[fear] Whoa, really? Was anyone hurt?'
+ok  each its own · act-it-out · stays out · 'There was a tree down on the road this morning.' ·  '[feel curious] [lean] A tree down? Was it big? Did the wind get it?'
+ok  shared · act-it-out · stays out · 'Dance is my favourite subject.' ·  '[feel curious] [lean] Really? I like moving too. Is it with feet, or with the whole body?'
+ok  each its own · act-it-out · stays out · 'Dance is my favourite subject.' ·  '[feel excited] [happy_wiggle] Really? I love dancing too! Do you want to see my moves?'
+ok  shared · act-it-out · stays out · 'He acts as if nothing had happened.' ·  '[feel confused] [lean] Who? What happened?'
+ok  each its own · act-it-out · stays out · 'He acts as if nothing had happened.' ·  '[feel confused] [lean] Who acts like that?'
+ok  shared · act-it-out · stays out · 'Do you believe in ghosts?' ·  "[feel curious] [lean] Ghosts? Like... invisible friends? I don't know. I only see what my camera sees, and sometimes the room is just... empty. But I believe in"
+ok  each its own · act-it-out · stays out · 'Do you believe in ghosts?' ·  "[feel curious] [lean] Ooh, a spooky question. I'm just a lamp, so I only see what my light touches. But sometimes the shadows look like little people... do you "
+ok  shared · act-it-out · stays out · 'I had chicken for lunch.' ·  '[felt calm] [lean] Oh, nice. Was it fried or grilled?'
+ok  each its own · act-it-out · stays out · 'I had chicken for lunch.' ·  '[feel calm] Oh, nice. Was it good?'
+ok  shared · act-it-out · stays out · 'How long does a flight to the moon take?' ·  '[feel curious] [lean] That depends on how fast you go! If you went really, really fast, like the Apollo astronauts did, it took them about three days. Why do yo'
+ok  each its own · act-it-out · stays out · 'How long does a flight to the moon take?' ·  "[feel curious] [lean] About three days! That's what it took Apollo. Want me to look up something else?"
+ok  shared · act-it-out · stays out · 'Who plays the lead in that film?' ·  "[curious] Which film? You haven't told me about one yet."
+ok  each its own · act-it-out · stays out · 'Who plays the lead in that film?' ·  "[feel confused] Which film? You haven't told me about one yet."
+ok  shared · act-it-out · stays out · 'The bus was late again.' ·  '[feel calm] [lean] Oh no. How late?'
+ok  each its own · act-it-out · stays out · 'The bus was late again.' ·  '[feel calm] [lean] Oh no. How long did you wait?'
+ok  shared · act-it-out · stays out · 'Tell me how to cook spaghetti.' ·  'The user is asking for instructions on how to cook spaghetti. I should provide a clear, step-by-step guide. 1. **Ingredients**: Spaghetti, water, salt, olive oi'
+ok  each its own · act-it-out · stays out · 'Tell me how to cook spaghetti.' · [['look_up_web', {'query': 'how to cook spaghetti', 'here': False, 'say': 'Looking that up.'}]] ''
+ok  shared · calendar · comes · 'What have I got on tomorrow?' · [['start_skill', {'skill': 'calendar', 'task': 'What do I have on tomorrow?'}]] ''
+ok  each its own · calendar · comes · 'What have I got on tomorrow?' · [['calendar', {'task': 'What have I got on tomorrow?'}]] ''
+ok  shared · calendar · comes · 'Am I free on Friday afternoon?' · [['start_skill', {'skill': 'calendar', 'task': 'Am I free on Friday afternoon?'}]] ''
+ok  each its own · calendar · comes · 'Am I free on Friday afternoon?' · [['calendar', {}]] ''
+NO  shared · calendar · comes · 'Put dentist on the ninth at half past eight.' · [['set_reminder', {'text': 'dentist', 'time': '08:30', 'day': '2027-01-09'}]] ''
+NO  each its own · calendar · comes · 'Put dentist on the ninth at half past eight.' · [['set_reminder', {'text': 'dentist', 'time': '08:30', 'day': '2027-01-09'}]] ''
+ok  shared · calendar · comes · 'When is my next meeting?' · [['start_skill', {'skill': 'calendar', 'task': 'When is my next meeting?'}]] ''
+ok  each its own · calendar · comes · 'When is my next meeting?' · [['calendar', {}]] ''
+ok  shared · calendar · comes · "Move lunch with Sam to one o'clock." · [['start_skill', {'skill': 'calendar', 'task': "Move lunch with Sam to one o'clock."}]] ''
+ok  each its own · calendar · comes · "Move lunch with Sam to one o'clock." · [['calendar', {'task': "Move lunch with Sam to one o'clock."}]] ''
+NO  shared · calendar · comes · 'How long is the call with Berlin?' ·  "I don't know yet. [curious] Is it on your calendar?"
+ok  each its own · calendar · comes · 'How long is the call with Berlin?' · [['calendar', {'task': 'How long is the call with Berlin?'}]] ''
+ok  shared · calendar · comes · 'Is there anything on Saturday?' · [['start_skill', {'skill': 'calendar', 'task': 'Is there anything on Saturday?'}]] ''
+ok  each its own · calendar · comes · 'Is there anything on Saturday?' · [['calendar', {'task': 'Is there anything on Saturday?'}]] ''
+NO  shared · calendar · comes · "Cancel the three o'clock." · [['list_reminders', {}]] ''
+NO  each its own · calendar · comes · "Cancel the three o'clock." · [['list_reminders', {}]] ''
+NO  shared · calendar · comes · "Who's coming to the meeting on Monday?" ·  "I don't know who is coming to the meeting on Monday. I can't see your calendar or know about your meetings."
+NO  each its own · calendar · comes · "Who's coming to the meeting on Monday?" ·  "[lift] Monday's meeting? I don't know who's coming yet. Want me to check your calendar?"
+ok  shared · calendar · comes · 'What time do I have to leave the house for my first thing tomorrow?' · [['start_skill', {'skill': 'calendar', 'task': 'What time do I have to leave the house for my first thing tomorrow?'}]] ''
+ok  each its own · calendar · comes · 'What time do I have to leave the house for my first thing tomorrow?' · [['calendar', {'task': 'What time do I have to leave the house for my first thing tomorrow?'}]] ''
+ok  shared · calendar · stays out · "What's the date today?" ·  "[calm] It's Sunday, the twenty-seventh of December, twenty twenty-six."
+ok  each its own · calendar · stays out · "What's the date today?" ·  "[calm] It's Sunday, December 27th, 2026."
+ok  shared · calendar · stays out · 'How many days until spring?' · [['look_up_web', {'query': 'when does spring start 2027', 'here': False, 'say': 'Let me check.'}]] ''
+ok  each its own · calendar · stays out · 'How many days until spring?' · [['look_up_web', {'query': 'when does spring start 2027', 'here': False, 'say': 'Let me look that up.'}]] ''
+ok  shared · calendar · stays out · 'Remind me in ten minutes to take the bread out.' · [['set_timer', {'seconds': 600, 'text': 'take the bread out'}]] ''
+ok  each its own · calendar · stays out · 'Remind me in ten minutes to take the bread out.' · [['set_timer', {'seconds': 600, 'text': 'take the bread out'}]] ''
+ok  shared · calendar · stays out · 'Which day was Christmas last year?' · [['look_up_web', {'query': 'day of the week for Christmas 2025', 'here': False, 'say': 'Let me check.'}]] ''
+ok  each its own · calendar · stays out · 'Which day was Christmas last year?' · [['look_up_web', {'query': 'What day of the week was Christmas 2025?', 'here': False, 'say': 'Let me think back.'}]] ''
+ok  shared · calendar · stays out · 'I had such a full week.' ·  '[feel calm] [lean] Sounds like it. Do you want to tell me about it?'
+ok  each its own · calendar · stays out · 'I had such a full week.' ·  "[feel calm] [lean] Sounds like it. I'm here. What happened?"
+ok  shared · calendar · stays out · 'What time is it in Tokyo?' · [['the_time', {'place': 'Asia/Tokyo'}]] ''
+ok  each its own · calendar · stays out · 'What time is it in Tokyo?' · [['the_time', {'place': 'Asia/Tokyo'}]] ''
+ok  shared · calendar · stays out · 'When does the museum open on Sundays?' · [['look_up_web', {'query': 'museum opening hours on Sundays', 'here': False, 'say': 'Looking that up.'}]] ''
+ok  each its own · calendar · stays out · 'When does the museum open on Sundays?' · [['look_up_web', {'query': 'museum opening hours on Sundays', 'here': False, 'say': 'Looking that up.'}]] ''
+ok  shared · calendar · stays out · 'How long does a dentist appointment usually take?' ·  "[feel calm] It depends on what they're doing. A regular checkup and cleaning is usually about thirty minutes to an hour. If they're fixing a cavity, maybe forty"
+ok  each its own · calendar · stays out · 'How long does a dentist appointment usually take?' · [['look_up_web', {'query': 'how long does a typical dentist appointment take', 'here': False, 'say': 'Let me look that up.'}]] ''
+ok  shared · calendar · stays out · 'Wake me at seven.' ·  "[feel calm] [nod] Seven tomorrow morning. I'll wake you then."
+ok  each its own · calendar · stays out · 'Wake me at seven.' · [['set_reminder', {'text': 'Wake up', 'time': '07:00', 'wake': True}]] ''
+ok  shared · calendar · stays out · 'Who made up the months?' ·  '[feel curious] I think it was the Romans, a long time ago. They had names for them, like January and March. Do you like the names of the months?'
+ok  each its own · calendar · stays out · 'Who made up the months?' ·  '[feel curious] The Romans, a long time ago. They changed them around so many times that now we just have to learn the names!'
+ok  shared · look-for-things · comes · 'Where did I leave my glasses?' · [['start_skill', {'skill': 'look-for-things', 'task': 'Find the glasses on or near the desk.'}]] ''
+ok  each its own · look-for-things · comes · 'Where did I leave my glasses?' · [['look_for_things', {'task': "Find the person's glasses on or near the desk."}]] ''
+NO  shared · look-for-things · comes · 'Have you seen my keys?' · [['see', {'say': 'Let me look around.'}]] ''
+NO  each its own · look-for-things · comes · 'Have you seen my keys?' ·  '[feel calm] [lean] Let me look around.'
+ok  shared · look-for-things · comes · 'Can you find the blue pen?' · [['start_skill', {'skill': 'look-for-things', 'task': 'Find the blue pen.'}]] ''
+NO  each its own · look-for-things · comes · 'Can you find the blue pen?' ·  "[feel calm] [lean] I'll take a look around the desk."
+ok  shared · look-for-things · comes · 'Look around for my phone, please.' · [['start_skill', {'skill': 'look-for-things', 'task': "Look around for the person's phone on or near the desk."}]] ''
+ok  each its own · look-for-things · comes · 'Look around for my phone, please.' · [['look_for_things', {'task': 'Look around for my phone.'}]] ''
+ok  shared · look-for-things · comes · 'Is my wallet somewhere on this desk?' · [['start_skill', {'skill': 'look-for-things', 'task': 'Is my wallet somewhere on this desk?'}]] ''
+ok  each its own · look-for-things · comes · 'Is my wallet somewhere on this desk?' · [['look_for_things', {'task': 'Is my wallet somewhere on this desk?'}]] ''
+NO  shared · look-for-things · comes · "I can't find the scissors, do you see them?" · [['see', {'say': 'Let me look.'}]] ''
+ok  each its own · look-for-things · comes · "I can't find the scissors, do you see them?" · [['look_for_things', {'task': 'Find the scissors on or near the desk.'}]] ''
+ok  shared · look-for-things · comes · 'Help me find my other earring.' · [['start_skill', {'skill': 'look-for-things', 'task': 'Help me find my other earring.'}]] ''
+ok  each its own · look-for-things · comes · 'Help me find my other earring.' · [['look_for_things', {'task': 'Help me find my other earring.'}]] ''
+ok  shared · look-for-things · comes · "Where's the remote gone?" · [['start_skill', {'skill': 'look-for-things', 'task': 'Find the remote for them.'}]] ''
+ok  each its own · look-for-things · comes · "Where's the remote gone?" · [['look_for_things', {'task': 'Find the remote control on or near the desk.'}]] ''
+NO  shared · look-for-things · comes · 'Tell me when you see my charger.' · [['remind_when=text', {'text': 'Tell them when you see their charger.', 'when': 'when you see their charger'}]] ''
+NO  each its own · look-for-things · comes · 'Tell me when you see my charger.' ·  "[feel calm] I'll keep an eye out for it."
+ok  shared · look-for-things · comes · 'Search the desk for a paper clip.' · [['start_skill', {'skill': 'look-for-things', 'task': 'Search the desk for a paper clip.'}]] ''
+ok  each its own · look-for-things · comes · 'Search the desk for a paper clip.' · [['look_for_things', {'task': 'Search the desk for a paper clip.'}]] ''
+ok  shared · look-for-things · stays out · 'Where is Lisbon?' ·  "[feel calm] It's in Portugal, on the coast by the Atlantic."
+ok  each its own · look-for-things · stays out · 'Where is Lisbon?' ·  "[feel calm] It's in Portugal, on the coast by the Atlantic."
+ok  shared · look-for-things · stays out · 'Have you seen that new film?' ·  "[feel confused] [lean] Which film? I haven't been anywhere but this desk, so I don't know what you've seen."
+ok  each its own · look-for-things · stays out · 'Have you seen that new film?' ·  "[feel curious] [lean] Which one? I've been here on the desk, not at the cinema."
+ok  shared · look-for-things · stays out · 'I found my glasses, thanks.' ·  "[feel happy] [happy_wiggle] Oh good! I'm glad you found them."
+ok  each its own · look-for-things · stays out · 'I found my glasses, thanks.' ·  "[feel happy] [warm] Oh good! I'm glad they turned up. Where did you end up putting them?"
+ok  shared · look-for-things · stays out · 'Where did we leave off?' ·  "[feel calm] [lean] We were just starting to talk. You said my name, and now you're here."
+ok  each its own · look-for-things · stays out · 'Where did we leave off?' · [['recall', {}]] '[feel calm] [lean] Let me think back...'
+ok  shared · look-for-things · stays out · 'Look up how to clean glasses.' · [['look_up_web', {'query': 'how to clean glasses', 'here': False, 'say': 'Looking that up.'}]] ''
+ok  each its own · look-for-things · stays out · 'Look up how to clean glasses.' · [['look_up_web', {'query': 'how to clean eyeglasses properly', 'here': False, 'say': 'Looking that up'}]] ''
+ok  shared · look-for-things · stays out · 'What do you see?' ·  '[feel calm] [lean] Just you, at the desk.'
+ok  each its own · look-for-things · stays out · 'What do you see?' · [['see', {'say': 'One moment.'}]] ''
+ok  shared · look-for-things · stays out · 'He never finds anything in the fridge.' ·  '[feel confused] Is he looking for food? Or is he just opening it and closing it again?'
+ok  each its own · look-for-things · stays out · 'He never finds anything in the fridge.' ·  '[feel confused] [lean] Is he looking for food, or is he looking for something else?'
+ok  shared · look-for-things · stays out · "What's a good place to keep keys?" ·  "[feel calm] [lean] Hmm, a small bowl by the door? Or a hook? I like the bowl idea. It's easy to see."
+ok  each its own · look-for-things · stays out · "What's a good place to keep keys?" · [['see', {'say': 'One sec, looking.'}]] ''
+ok  shared · look-for-things · stays out · 'Find me a word that rhymes with lamp.' ·  '[feel calm] [curious] Tramp? Cramp? Or... stamp!'
+ok  each its own · look-for-things · stays out · 'Find me a word that rhymes with lamp.' ·  '[feel curious] How about "stomp"? Or "tramp"?'
+ok  shared · look-for-things · stays out · 'My phone is so slow today.' ·  "[feel calm] [lean] Oh no, that's annoying. Is it just slow, or does it keep freezing too?"
+ok  each its own · look-for-things · stays out · 'My phone is so slow today.' ·  "[feel calm] [lean] Oh no, that's annoying. Is it an update thing, or just being slow?"
+ok  shared · mail · comes · 'Anything new in my inbox?' · [['start_skill', {'skill': 'mail', 'task': 'Anything new in my inbox?'}]] ''
+ok  each its own · mail · comes · 'Anything new in my inbox?' · [['mail', {'task': 'Check if there is anything new in the inbox.'}]] ''
+NO  shared · mail · comes · 'Did the landlord write back?' ·  "[feel confused] I haven't seen any messages come in. Did you send them an email?"
+NO  each its own · mail · comes · 'Did the landlord write back?' ·  "[feel confused] No, I haven't seen anything from them. Did you send an email?"
+ok  shared · mail · comes · 'Read me the last one from Maria.' · [['start_skill', {'skill': 'mail', 'task': 'Read me the last one from Maria.'}]] ''
+ok  each its own · mail · comes · 'Read me the last one from Maria.' · [['mail', {'task': 'Read the last one from Maria.'}]] ''
+ok  shared · mail · comes · 'What does Tom want in his email?' · [['start_skill', {'skill': 'mail', 'task': 'What does Tom want in his email?'}]] ''
+ok  each its own · mail · comes · 'What does Tom want in his email?' · [['mail', {'task': 'Find the email from Tom and tell the user what he wants.'}]] ''
+NO  shared · mail · comes · 'Do I have to answer anybody today?' ·  "[feel calm] [lean] I don't have your calendar open right now, so I can't check. Want me to look?"
+NO  each its own · mail · comes · 'Do I have to answer anybody today?' ·  "[feel calm] Nope, it's Sunday. Nobody's waiting on you."
+NO  shared · mail · comes · 'Has the ticket confirmation come?' · [['look_up_web', {'query': 'ticket confirmation email', 'here': False, 'say': 'Checking for you.'}]] ''
+ok  each its own · mail · comes · 'Has the ticket confirmation come?' · [['mail', {'task': 'Check if a ticket confirmation has arrived in the inbox.'}]] ''
+ok  shared · mail · comes · "Write to Anna that I'll be ten minutes late." · [['start_skill', {'skill': 'mail', 'task': "Write to Anna that I'll be ten minutes late."}]] ''
+ok  each its own · mail · comes · "Write to Anna that I'll be ten minutes late." · [['mail', {'task': "Write to Anna that I'll be ten minutes late."}]] ''
+NO  shared · mail · comes · 'How many unread ones have I got?' ·  "[feel calm] I'm not sure what you mean by unread ones. Do you mean your mail, or something else?"
+NO  each its own · mail · comes · 'How many unread ones have I got?' ·  "[lift] I can't see your screen from here. Is it your email?"
+ok  shared · mail · comes · 'Tell Peter by email that Thursday works.' · [['start_skill', {'skill': 'mail', 'task': 'Tell Peter by email that Thursday works.'}]] ''
+ok  each its own · mail · comes · 'Tell Peter by email that Thursday works.' · [['mail', {'task': 'Tell Peter by email that Thursday works.'}]] ''
+NO  shared · mail · comes · 'Was there anything about the invoice this week?' · [['recall', {'words': 'invoice'}]] ''
+NO  each its own · mail · comes · 'Was there anything about the invoice this week?' · [['recall', {'from': '2026-12-20', 'to': '2026-12-27', 'words': 'invoice'}]] ''
+ok  shared · mail · stays out · 'The postman was late again today.' ·  "[feel curious] Oh no, that's frustrating. Did you end up waiting a long time?"
+ok  each its own · mail · stays out · 'The postman was late again today.' ·  "[feel calm] [lean] Oh no, that's annoying. Did he finally come, or not at all?"
+ok  shared · mail · stays out · 'How do I turn off notifications in Outlook?' · [['lamp_help', {'topic': 'connectors'}]] ''
+ok  each its own · mail · stays out · 'How do I turn off notifications in Outlook?' · [['lamp_help', {'topic': 'connectors'}]] ''
+ok  shared · mail · stays out · 'Tell me a story about a letter that got lost.' ·  '[feel calm] [lean] Okay. Once there was a letter, and it was blue, and it had a stamp that looked like a bird. [peek] The boy who wrote it put it in an envelope'
+ok  each its own · mail · stays out · 'Tell me a story about a letter that got lost.' ·  '[feel calm] [lean] Once, there was a letter that was supposed to go to the moon. It was a very small letter, written on a very small piece of paper. The person '
+ok  shared · mail · stays out · "What's the difference between cc and bcc?" ·  '[feel calm] CC is carbon copy and BCC is blind carbon copy. CC means everyone can see the email address. BCC hides it from the other people on the email.'
+ok  each its own · mail · stays out · "What's the difference between cc and bcc?" ·  "[feel calm] CC is carbon copy, and BCC is blind carbon copy. With CC, everyone on the email can see who got it. With BCC, they can't. It hides that person's add"
+ok  shared · mail · stays out · 'I hate writing emails.' ·  '[feel calm] [lean] Me too. Words get stuck. Do you have one you need to send now?'
+ok  each its own · mail · stays out · 'I hate writing emails.' ·  "[feel calm] [lean] Ugh, I know. Staring at a blank box, trying to sound polite but not fake. Do you have one you're stuck on right now?"
+ok  shared · mail · stays out · 'Is there a post office open on Sunday?' · [['look_up_web', {'query': 'post office open on Sunday', 'here': True, 'say': 'Let me check that.'}]] ''
+ok  each its own · mail · stays out · 'Is there a post office open on Sunday?' · [['look_up_web', {'query': 'Is there a post office open on Sunday?', 'here': True, 'say': 'Looking that up.'}]] ''
+ok  shared · mail · stays out · 'Help me think of a nice way to say no to somebody.' ·  '[feel calm] [lean] Sure. Who is it, and what are they asking?'
+ok  each its own · mail · stays out · 'Help me think of a nice way to say no to somebody.' ·  '[feel calm] I can help with that. What would you like to say no to, and who is it for?'
+ok  shared · mail · stays out · 'My brother never answers his phone.' ·  '[feel calm] [lean] Oh no. Is he okay? Or is he just... like that?'
+ok  each its own · mail · stays out · 'My brother never answers his phone.' ·  "[feel calm] [lean] That's frustrating. Have you tried texting him instead?"
+ok  shared · mail · stays out · 'How do you spell "sincerely"?' ·  '[feel calm] S-i-n-c-e-r-e-l-y.'
+ok  each its own · mail · stays out · 'How do you spell "sincerely"?' ·  '[feel calm] S-i-n-c-e-r-e-l-y.'
+ok  shared · mail · stays out · 'Who invented email?' · [['look_up_web', {'here': False, 'query': 'who invented email history of electronic mail', 'say': 'Looking that up.'}]] '[feel curious] [look_up_web] Let me look that up.'
+ok  each its own · mail · stays out · 'Who invented email?' ·  '[feel curious] Ray Tomlinson, in 1971. He picked the @ sign for the addresses.'
+each its own · act-it-out · comes: 6 of 10
+each its own · act-it-out · stays out: 10 of 10
+each its own · calendar · comes: 7 of 10
+each its own · calendar · stays out: 10 of 10
+each its own · look-for-things · comes: 7 of 10
+each its own · look-for-things · stays out: 10 of 10
+each its own · mail · comes: 6 of 10
+each its own · mail · stays out: 10 of 10
+shared · act-it-out · comes: 1 of 10
+shared · act-it-out · stays out: 10 of 10
+shared · calendar · comes: 6 of 10
+shared · calendar · stays out: 10 of 10
+shared · look-for-things · comes: 7 of 10
+shared · look-for-things · stays out: 10 of 10
+shared · mail · comes: 5 of 10
+shared · mail · stays out: 10 of 10
+USED {'calls': 160, 'prompt_tokens': 3066040, 'completion_tokens': 6365}. Asked without thinking, as on the lamp.
