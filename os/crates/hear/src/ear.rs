@@ -214,6 +214,11 @@ struct Ear {
     asked_samples: usize,
     /// Of lines told already, whose voice they are as it is known since: goes with the next line that is said.
     known_since: Vec<VoiceOf>,
+    /// The pause that was told last, of which line and since when.
+    told_pause: Option<(String, u64)>,
+    /// The voice that a short word was guessed to be of, after its pause had been told without: whom the line is for is being judged by
+    /// then. It goes with what comes after the line, and never changes who spoke in the middle of that.
+    guessed: Option<VoiceOf>,
     /// The lines whose voice is known, newest last, as many as anybody is still told of.
     said_by: VecDeque<SaidBy>,
     /// The lines in which more was said than their voice is known by, and no call opened them: somebody else may have spoken
@@ -327,6 +332,12 @@ impl Ear {
         self.care.mark(&mut line);
         if let Err(error) = self.says.publish_json(monotonic_us(), &line) {
             log(&format!("{}: {error}", self.topics.line));
+        }
+        if let Some(until_us) = line.until_us {
+            self.told_pause = Some((line.line, until_us));
+        } else if line.r#final {
+            self.known_since
+                .extend(self.guessed.take_if(|known| known.of == line.line));
         }
     }
 
@@ -513,7 +524,7 @@ impl Ear {
             Step::Quiet => {}
             // Its voice is known before it is over.
             Step::Goes => {
-                self.asks_whose(WhoseVoice::ASKED_SAMPLES);
+                self.asks_whose(WhoseVoice::ASKED_SAMPLES, 0);
                 self.says_more();
             }
             Step::Began {
@@ -553,7 +564,7 @@ impl Ear {
     fn paused(&mut self, since_us: u64) {
         self.pauses(true, since_us);
         self.asks_the_ears(since_us);
-        self.asks_whose(WhoseVoice::LIKE_SAMPLES);
+        self.asks_whose(WhoseVoice::LIKE_SAMPLES, since_us);
         // Of another's line nobody waits for whether they have finished: how it sounded ends it.
         if !self.another && !self.judges().is_empty() {
             self.turn.ask(since_us);
@@ -623,7 +634,7 @@ impl Ear {
     /// Whose voice the open line is said in, asked once, when so much of it has been spoken. Not of one the lamp sounded in: what
     /// it left is in the sound, too. A shorter one is asked about at its pause as well, and anew once more of it has been said:
     /// "Eight." may be all there is.
-    fn asks_whose(&mut self, least: usize) {
+    fn asks_whose(&mut self, least: usize, since_us: u64) {
         if self.whose_asked {
             return;
         }
@@ -638,7 +649,7 @@ impl Ear {
                 self.whose.ask(Asked {
                     line: line.to_owned(),
                     of: Of::Line,
-                    since_us: 0,
+                    since_us: if self.whose_asked { 0 } else { since_us },
                     sound,
                 });
             }
@@ -832,7 +843,18 @@ impl Ear {
                     let voice = whose.voice;
                     if of == Of::Line {
                         // Like nobody's, it is told as before. By a short word it may have been taken for somebody: that was a guess.
-                        if voice.is_some() || self.said_by.iter().any(|said| said.line == line) {
+                        // What was guessed of less of it is over.
+                        self.guessed.take_if(|known| known.of == line);
+                        let told = (self.told_pause.as_ref())
+                            .is_some_and(|(of, at)| *of == line && *at == since_us);
+                        if told && self.lines.has(&line) {
+                            self.guessed = voice.map(|voice| VoiceOf {
+                                of: line,
+                                voice: Some(voice),
+                            });
+                        } else if voice.is_some()
+                            || self.said_by.iter().any(|said| said.line == line)
+                        {
                             self.known_better(VoiceOf { of: line, voice });
                         }
                     } else if self.lines.open() == Some(line.as_str()) {
@@ -1003,6 +1025,7 @@ impl Ear {
     /// The senses shut: no sound is kept, and none goes out any more.
     fn shut(&mut self) {
         self.said_by.clear();
+        (self.told_pause, self.guessed) = (None, None);
         self.more_said.clear();
         self.woke = Woke::No;
         self.over();
@@ -1143,6 +1166,8 @@ pub fn serve(
         whose_asked: false,
         asked_samples: 0,
         known_since: Vec::new(),
+        told_pause: None,
+        guessed: None,
         said_by: VecDeque::new(),
         more_said: VecDeque::new(),
         owed: None,

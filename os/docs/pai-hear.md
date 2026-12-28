@@ -269,7 +269,8 @@ told apart by this.
 voice and says which of those heard lately it is, by a passing number, never who somebody is. The number goes with the line's
 `sound`, at a pause and at its end, and no words wait for it. With the second line of a voice it is known whose the first one was,
 and `voices` on the next line says so ([contract 0.512](contract/0.512.md)). A line with less than 1.2 s of speech, and at
-least 0.5 s, has the number only of a voice that is known already. A shorter one has none, and neither has one the lamp itself sounded in. So the judge is told "voice A" and "voice B" where nobody was seen speaking.
+least 0.5 s, has the number only of a voice that is known already; where that comes
+after its pause has been told, it goes with the next line and changes nothing of this one. A shorter one has none, and neither has one the lamp itself sounded in. So the judge is told "voice A" and "voice B" where nobody was seen speaking.
 
 **A paired computer opens a line** (`hearing/open`, [contract 0.316](contract/0.316.md)): whoever speaks next speaks to
 the lamp, without its name. `pai-hear` hears as always and says that line with `opened: computer`; `pai-control`, which

@@ -434,6 +434,14 @@ impl Lines {
         }
     }
 
+    /// Whether `line` is open, or over and not told whole yet.
+    pub fn has(&self, line: &str) -> bool {
+        self.open
+            .iter()
+            .chain(&self.ended)
+            .any(|told| told.line == line)
+    }
+
     /// `line` is said in this voice, or it is like nobody's. False for one that has been told already.
     pub fn voice(&mut self, line: &str, voice: Option<u64>) -> bool {
         let mut told = self.open.iter_mut().chain(&mut self.ended);
