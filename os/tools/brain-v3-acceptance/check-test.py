@@ -1854,7 +1854,7 @@ def first_minute_test():
     expect("first-hold-stop: no stop asked fails", hold_scene("stop", gate=False), 1, "FAIL gate-stop")
     expect("first-hold-stop: speaking after the stop fails", hold_scene("stop", spoke=True), 1, "FAIL stays-stopped")
 
-    def mood_scene(felt_after_ms=300, drop_after_s=5.4, named="happy"):
+    def mood_scene(felt_after_ms=300, drop_after_s=5.4, named="happy", told_late_ms=None):
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [],
                                      "answers": {"mood": named and named + ", big", "seeing": "someone came in"}})
@@ -1863,10 +1863,16 @@ def first_minute_test():
         from_s, to_s = 5.4 + felt_after_ms / 1000, 5.4 + drop_after_s if drop_after_s else 1e9
         for at in [1.0 + n for n in range(139)] + [from_s] + ([to_s] if drop_after_s else []):
             felt = {"felt": {"kind": "happy", "until_us": int(to_s * S)}} if from_s <= at < to_s else {}
+            if felt and told_late_ms is not None:
+                felt["felt"]["since_us"] = int((from_s - told_late_ms / 1000) * S)
             r.add(at, "expression/state", {"mood": felt})
         r.world(140.0)
         return r.run("thought-mood")
     expect("thought-mood: happy in 300 ms, ended by calm after 5 s, passes", mood_scene(), 0, "PASS calm-ends-it-after-5s")
+    expect("thought-mood: told 68 ms after it began, and gone after its whole 5 s, passes",
+           mood_scene(felt_after_ms=68, drop_after_s=5.0, told_late_ms=68), 0, "PASS calm-ends-it-after-5s")
+    expect("thought-mood: told 68 ms after it began, and gone 100 ms too soon, fails",
+           mood_scene(felt_after_ms=68, drop_after_s=4.9, told_late_ms=68), 1, "FAIL calm-ends-it-after-5s")
     expect("thought-mood: happy 2 s late fails", mood_scene(felt_after_ms=2000), 1, "FAIL felt-within-1s")
     expect("thought-mood: ended at once fails", mood_scene(drop_after_s=2), 1, "FAIL calm-ends-it-after-5s")
     expect("thought-mood: ended only after 20 s fails", mood_scene(drop_after_s=21), 1, "FAIL calm-ends-it-after-5s")
