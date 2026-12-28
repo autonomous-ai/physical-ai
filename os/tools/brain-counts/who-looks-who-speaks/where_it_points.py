@@ -14,6 +14,7 @@ A line is as in `nobody_near.py`; its turn is the one in the middle of it.
 - it points away from every such place in half or more: it looks the wrong way, and that is one cause for rows 4 and 6
 - it points there in three of four or more: they are out of its sight or turned from it, and no turning helps
 - between the two: both, and nothing is said of what weighs more
+- it saw near faces nowhere often enough for a place: nothing is said (28 Dec, 15:00: 86 of 6,232 looks, and the print called that "the wrong way")
 *What it can't see:* people who were never in view at all in that time have no place here. Lines of theirs count as "points there" or not by chance."""
 import argparse
 import bisect
@@ -68,7 +69,7 @@ def show(found):
     for name, those in (("lines with no near face", [one for one in lines if not one[1]]), ("lines with one", [one for one in lines if one[1]]), ("taken for the lamp, no near face", [one for one in lines if one[2] and not one[1]])):
         points = sum(one[0] for one in those)
         verdict = "" if name != "lines with no near face" else " · " + (
-            "**too few**" if len(those) < 20 else "**it looks the wrong way**" if 2 * points <= len(those) else "**out of its sight there too**" if 4 * points >= 3 * len(those) else "**both**")
+            "**no place where people are: nothing can be said**" if not places else "**too few**" if len(those) < 20 else "**it looks the wrong way**" if 2 * points <= len(those) else "**out of its sight there too**" if 4 * points >= 3 * len(those) else "**both**")
         print(f"- {name}: it pointed there in {points} of {len(those)}{verdict}")
 
 
@@ -93,6 +94,7 @@ def test():
     assert found[2:] == (1, 3) and read(rows[:1]) is None
     show(found)
     show((found[0] * 10, *found[1:]))
+    show(([(False, False, False)] * 30, found[1], 0, 3))
     print("the script's own test: green")
 
 
