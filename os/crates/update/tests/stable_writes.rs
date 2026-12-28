@@ -514,7 +514,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: posture comes with sit-back as one of its kinds, and the FAQ names both so.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "25d8c2b2cf7a8b23d3ecb5fc5bf69396d1737c6912f801faa4c9700436423c38",
+            "713ab19b8378c0578a4d371b9f11ec2e3fd5d298959c17d2536347f7a628b896",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
