@@ -3,6 +3,8 @@
 
     on_the_lamp.py --judge                                   30 made-up answers of which it is known, 30 short calls
     on_the_lamp.py --facts RECORD...                         no model: how many answers are asked about, and which states the record has
+    on_the_lamp.py --show said.jsonl                         no model: the words of those found, FOR PLAYED LISTS ALONE, never for people
+    on_the_lamp.py --two [--from HH:MM] [--to HH:MM] RECORD...  no model: answers that switched two lasting things or more, by their names
     on_the_lamp.py --out said.jsonl [--from HH:MM] [--to HH:MM] RECORD...
 
 RECORD as in `../promised/promised.py` (Sounds), whose pairs of a line and its answer these are; it wants the states too: `speaker/volume`, `setup/voice`,
@@ -94,6 +96,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--judge", action="store_true")
     parser.add_argument("--facts", action="store_true")
+    parser.add_argument("--show")
+    parser.add_argument("--two", action="store_true")
     parser.add_argument("--from", dest="begins", default="00:00")
     parser.add_argument("--to", dest="ends", default="24:00")
     parser.add_argument("--out")
@@ -108,7 +112,12 @@ def main():
                 print(f"WRONG {want} | {they} | {lamp} | {word}", flush=True)
         print(f"the judge: says so {right['says so']} of 15, doesn't {right['none']} of 15 ·", dict(P.USED))
         return
-    P.TOPICS = (*P.TOPICS, "hearing/line", *{topic for topic, _ in STATES.values()})
+    if args.show:
+        for one in map(json.loads, open(args.show, encoding="utf-8")):
+            if one.get("how", "changed") != "changed":
+                print(f"{one['line'][-10:]} | {one['says']} ({one['how']}) | {one['they']} | {one['lamp'][:200]} | {', '.join(one['with'] + one['back'])}")
+        return
+    P.TOPICS = (*P.TOPICS, *(["act/progress"] if args.two else []), "hearing/line", *{topic for topic, _ in STATES.values()})
     told = sorted((row for name in args.records for row in P.rows(name)), key=lambda one: one[0])
     kept = states(told)
     begun = {}
@@ -117,6 +126,19 @@ def main():
             begun.setdefault(body["line"], at)
     clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, P.ZONE).strftime("%d %H:%M:%S")
     answers = [one for one in P.pairs(told) if args.begins <= clock(one["at"])[3:8] < args.ends]
+    if args.two:
+        # What each line's acts switched, by the act's own end: a skill's name isn't in the decision.
+        ends = collections.defaultdict(dict)
+        for at, topic, body in told:
+            if topic == "act/progress" and body.get("status") == "done" and str(body.get("what", "")).split(".")[0] in ("set_setting", "turn_skills"):
+                things = [str(one.get("thing")) + f" -> {one.get('now')}" for one in body.get("changes") or [] if one.get("was") != one.get("now")] or [str(body.get("what"))]
+                for line in {body.get("asked_by"), body.get("cause")}:
+                    ends[line].update(dict.fromkeys(things, at))
+        print(f"{len(answers)} answers")
+        for one in answers:
+            if len(ends.get(one["line"], ())) > 1:
+                print(f"| {clock(one['at'])} | {', '.join(ends[one['line']])} | {one['line'][-18:]} |")
+        return
     some = [one for one in answers if ABOUT.search(one["they"] + " " + one["lamp"])]
     print(f"{len(answers)} answers, {len(some)} with a word about a setting. Changes told in the record: " + ", ".join(f"{name} {len(of)}" for name, of in kept.items()))
     if args.facts or not some:
