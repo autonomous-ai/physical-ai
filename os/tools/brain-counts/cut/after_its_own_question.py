@@ -8,7 +8,7 @@ could wait, as it does behind a question for their yes. But then their next line
 - `later`   as it would be today: that rest is one from before what was said last (`rest_later.md`, with what was said since)
 - `just`    it still counts as just cut (`rest.md`), and nobody tells of the question
 - `asked`   the same, with one line more: what they wanted first, and what the lamp asked them then
-Each with the model that thinks first, as the program asks both.
+The first of the model that answers at once and writes a few words before its one, the other two of the one that thinks, as the program asks them.
 
 - `answers`  20 lines that answer that question, or let it be and listen on. The rest is wanted
 - `leaves`   12 that turn away, want quiet, or talk with somebody else
@@ -25,6 +25,7 @@ import tell_on as T
 import tell_on_to_the_end as E
 
 S, Q = T.S, T.Q
+WITHOUT = {"temperature": 0, "chat_template_kwargs": {"enable_thinking": False}}
 MIDDLE = 'Somebody said then: {wanted}\nThe robot answered that, and asked them: {asked}\n'
 # The questions are the lamp's own, from the count before.
 BEAR, PLANT, VIKINGS, TIDES, KNIFE = T.STORIES[0], T.STORIES[2], T.STORIES[3], T.STORIES[1], E.STORIES[1]
@@ -60,12 +61,12 @@ def main():
     assert (len(ANSWERS), len(LEAVES)) == (20, 12)
     if sys.argv[1:] == ["dry"]:
         return print(*(asks(way, *each[0][1:])[1] for way in ("later", "asked")), sep="\n\n=====\n\n")
-    S.os.environ["THINKS"] = json.dumps({"reasoning_effort": "low"})
     count, wrong, took = collections.defaultdict(lambda: [0, 0]), collections.Counter(), collections.defaultdict(list)
     for _ in range(2):
         for kind, story, between, words in each:
             for way in ("later", "just", "asked"):
                 when, text = asks(way, story, between, words)
+                S.os.environ["THINKS"] = json.dumps(WITHOUT if way == "later" else {"reasoning_effort": "low"})
                 began = time.monotonic()
                 try:
                     said = S.ask(text)
