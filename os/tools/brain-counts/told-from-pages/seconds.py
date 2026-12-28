@@ -18,6 +18,10 @@ Then what lies between, for the middle, for nine in ten, and for those over 8 s.
 - *the model writes to its end before anything is said* a second or more: its first sentence could go as it is there
 - *whole, and the voice still says "Let me look."*: nothing is lost there, the bridge does its work
 - *whole and the voice free, and nothing sounds* half a second or more: turn or sound come late, `pai-act`'s, `pai-speak`'s or `pai-mind`'s, by the turn's own steps
+First print (`0509-2592-…`): the find is whole at 4.0 s in the middle and heard at 7.1. For 2.4 s of that the voice still says that it looks, "Ooh, Berlin. Let me look. One second.". So the last table tells
+who wrote those words: the talk beside its call (then the find waits for their end by design), or the call's own `say` (then it may go in at their next break); in how many sentences; when the turn was
+asked for, and when it was heard after that. *Set before its run:* two thirds or more the talk's own: the find has to know that such words only bridge, mine · two thirds or more the call's: the break isn't
+taken, and it's looked for in who asks for the turn (`pai-mind`) or who grants it (`pai-act`), by the larger of the two waits.
 If none takes half a second, the time is the model's and the search's own, and I build nothing."""
 import argparse
 import base64
@@ -60,6 +64,16 @@ def bus(name):
             pass
 
 
+def bridge(row):
+    """Who wrote what they hear meanwhile, and in how many sentences: ("the talk", n), ("the call", n) or None."""
+    own = re.sub(r"\[[^\]]*\]", "", with_me.of(row, "words", "text") or "").strip()
+    says = [((call.get("args") or call.get("arguments") or {}) if isinstance(call, dict) else {}) for call in with_me.of(row, "words", "calls") or []]
+    says = [json.loads(one) if isinstance(one, str) else one for one in says]
+    say = next((one["say"].strip() for one in says if isinstance(one, dict) and one.get("say")), "")
+    words = own or say
+    return (("the talk" if own else "the call"), min(3, len(re.findall(r"[^.!?]+[.!?]*", words)))) if words else None
+
+
 def read(record, rows, since, until):
     """Each look-up's steps, in ms after the question's last word."""
     parts, talks, notes, answers = {}, [], [], {}
@@ -78,7 +92,7 @@ def read(record, rows, since, until):
                 talks.append((at, name, row["facts"].get("cause_id")))
         elif what == "answered":
             calls = json.dumps(with_me.of(row, "words", "calls") or [])
-            answers.setdefault(name, []).append((at, row["facts"].get("first_ms"), row["facts"].get("took_ms"), "web_search" in calls))
+            answers.setdefault(name, []).append((at, row["facts"].get("first_ms"), row["facts"].get("took_ms"), "web_search" in calls, bridge(row)))
     own, offsets, ends = [], [], {}
     for at, topic, body in rows:
         own.append((at, topic, body))
@@ -91,12 +105,13 @@ def read(record, rows, since, until):
     offset = min(offsets) / 1000
     looks = []
     for at, name, line in talks:
-        called = next((when for when, _, _, looked in answers.get(name, []) if looked), None)
+        called = next((when for when, _, _, looked, _ in answers.get(name, []) if looked), None)
+        by = next((by for _, _, _, looked, by in answers.get(name, []) if looked), None)
         if called and line in ends:
-            looks.append((ends[line][0] + offset, at, called))
-    looks.sort()
+            looks.append((ends[line][0] + offset, at, called, by))
+    looks.sort(key=lambda one: one[0])
     out = []
-    for n, (end, asked, called) in enumerate(looks):
+    for n, (end, asked, called, by) in enumerate(looks):
         till = min(looks[n + 1][0] if n + 1 < len(looks) else end + 60_000, end + 60_000)
         steps = {"asked": asked, "called": called}
         note = next(((at, name) for at, name in notes if called - 50 <= at < till), None)
@@ -128,7 +143,7 @@ def read(record, rows, since, until):
             steps[HEARD] = heard
             if steps.get("voice ends", heard + 1) > heard:
                 steps["voice ends"] = heard
-        out.append({name: at - end for name, at in steps.items()})
+        out.append({name: at - end for name, at in steps.items()} | ({"by": by} if by else {}))
     return out
 
 
@@ -139,7 +154,7 @@ def middle(values, of=0.5):
 
 def show(looks):
     print(f"{len(looks)} look-ups\n")
-    order = sorted({name for one in looks for name in one}, key=lambda name: middle([one[name] for one in looks if name in one]))
+    order = sorted({name for one in looks for name in one if name != "by"}, key=lambda name: middle([one[name] for one in looks if name in one]))
     late = [one for one in looks if one.get(HEARD, 0) > 8000]
     print(f"| step | seen in | middle | nine in ten | of the {len(late)} over 8 s, middle |\n|---|---:|---:|---:|---:|")
     for name in order:
@@ -158,6 +173,14 @@ def show(looks):
         have = [(ms, one) for ms, one in have if ms is not None]
         slow = [ms for ms, one in have if one in late]
         print(f"| {name} | {len(have)} | {middle([ms for ms, _ in have]):.2f} | {middle([ms for ms, _ in have], 0.9):.2f} | {middle(slow):.2f} | {sum(ms >= 500 for ms, _ in have)} |")
+    print("\n| the words they hear meanwhile | of | the find is whole | its turn is asked for | the voice is through with them | the find is heard | asked for after it was whole | heard after it was asked for |\n|---|---:|---:|---:|---:|---:|---:|---:|")
+    request = "turn, act/request is there"
+    for by in sorted({one.get("by") for one in looks}, key=str):
+        those = [one for one in looks if one.get("by") == by and all(what in one for what in ("whole", request, "voice ends", HEARD))]
+        if those:
+            steps = [middle([one[what] for one in those]) for what in ("whole", request, "voice ends", HEARD)]
+            waits = middle([one[request] - one["whole"] for one in those]), middle([one[HEARD] - one[request] for one in those])
+            print(f"| {by[0]}'s, {by[1]} sentence{'s' * (by[1] > 1)} | {len(those)} | " .replace("3 sentences", "3 sentences or more") + " | ".join(f"{one:.2f}" for one in (*steps, *waits)) + " |" if by else f"| none | {len(those)} |" + " |" * 6)
     print("\neach, in seconds: asked, called, told, first words, whole, voice begins, ends, the find is heard")
     for one in looks:
         print(" ".join(f"{one[name] / 1000:5.1f}" if name in one else "    –" for name in ("asked", "called", "told", "first words", "whole", "voice begins", "voice ends", HEARD)))
@@ -168,7 +191,7 @@ def test():
     note = {"role": "user", "content": NOTE + ' "q".'}
     row = lambda what, name, at, facts, words: {"what": what, "id": name, "at_ms": t + at, "facts": facts, "words": words}
     record = [row("asked", "d-1", 900, {"round": 1, "cause": "line", "cause_id": "l-1"}, {"messages": [{"role": "user", "content": "x"}]}),
-              row("answered", "d-1", 1900, {"first_ms": 700, "took_ms": 1000}, {"calls": [{"name": "web_search"}]}),
+              row("answered", "d-1", 1900, {"first_ms": 700, "took_ms": 1000}, {"text": "[curious] ", "calls": [{"name": "web_search", "args": {"query": "q", "say": "Ooh, look. One second."}}]}),
               row("asked", "d-2", 2700, {"round": 1}, {"messages": [note]}), row("answered", "d-2", 4700, {"first_ms": 600, "took_ms": 2000}, {"text": "y", "calls": []})]
     host = 7_000
     rows = [(t + 500, "act/progress", {"at_us": (t + 500 - host) * 1000, "id": "x"}), (t + 300, "hearing/line", {"line": "l-1", "final": True, "start_us": (t - 2000 - host) * 1000, "sound": {"for_ms": 2000}}),
@@ -180,7 +203,7 @@ def test():
         name.write_text("".join(json.dumps({"t": topic, "at": at, "b": body}) + "\n" for at, topic, body in rows), encoding="utf-8")
         looks = read(folder, sorted(bus(name), key=lambda one: one[0]), t - 1000, t + 60_000)
     assert looks == [{"asked": 900, "called": 1900, "told": 2700, "whole": 4700, "first words": 3300, "voice begins": 2100, "voice ends": 3000, "voice begins again": 6000,
-                      "turn, act/request is there": 5000, "turn, act/progress started": 5600, HEARD: 5600}], looks
+                      "turn, act/request is there": 5000, "turn, act/progress started": 5600, HEARD: 5600, "by": ("the call", 2)}], looks
     show(looks)
     print("the script's own test: green")
 
