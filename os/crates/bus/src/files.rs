@@ -257,14 +257,20 @@ fn make_root(path: &Path, mode: u32) -> io::Result<()> {
     }
 }
 
-/// The clock the kernel gives a folder its time by. Read before that time: once it says anything but
-/// the folder's, every later change has another. (Behind it, after the clock was set back.)
+/// The clock the kernel gives a folder its time by. Read before that time.
 fn folders_clock() -> (i64, i64) {
     #[cfg(target_os = "linux")]
     let now = rustix::time::clock_gettime(rustix::time::ClockId::RealtimeCoarse);
     #[cfg(not(target_os = "linux"))]
     let now = rustix::time::clock_gettime(rustix::time::ClockId::Realtime);
     (now.tv_sec, now.tv_nsec)
+}
+
+/// Whether a change after this look could still bear the time `changed` that the folder has, the clock having said `now`
+/// before. Only once the clock is past that time has every later one another. A clock still behind it says nothing: the
+/// folder changed between the two questions, or the clock was set back.
+fn is_fresh(now: (i64, i64), changed: (i64, i64)) -> bool {
+    now <= changed
 }
 
 /// Which folder has a name, and when a name was last put in it or taken out. Two that are equal are the
@@ -291,7 +297,7 @@ impl Stamp {
         Ok(Some(Self {
             id: (stat.st_dev as u64, stat.st_ino),
             changed,
-            fresh: now == changed,
+            fresh: is_fresh(now, changed),
         }))
     }
 
@@ -463,7 +469,7 @@ impl Held {
     pub(crate) fn changed(&self) -> io::Result<Option<(i64, i64)>> {
         let now = folders_clock();
         let changed = self.changed_at()?;
-        Ok((now != changed).then_some(changed))
+        Ok((!is_fresh(now, changed)).then_some(changed))
     }
 
     /// The time this folder bears now.
@@ -772,6 +778,16 @@ pub(crate) fn read_regular(path: &Path, most: u64) -> io::Result<Option<Vec<u8>>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The clock is read, a tick goes by, something is put in the folder, and then its time is asked: another thing put in
+    /// right behind it bears the same time. That time told nothing yet.
+    #[test]
+    fn a_folders_time_tells_nothing_until_the_clock_is_past_it() {
+        let (before, tick, after) = ((7, 996_000_000), (8, 0), (8, 4_000_000));
+        assert!(is_fresh(before, tick), "changed between the two questions");
+        assert!(is_fresh(tick, tick));
+        assert!(!is_fresh(after, tick));
+    }
     use std::os::unix::fs::{PermissionsExt, symlink};
 
     fn root(name: &str) -> std::path::PathBuf {
