@@ -1273,6 +1273,10 @@ impl GateSenses {
     /// `why` while the ears are open on a lamp that somebody sent to sleep, as a hand has just touched it. The sleep still
     /// stands (`gate/muted`), so the eyes stay shut ([`Self::may_see`]).
     pub const TOUCHED: &str = "touched";
+    /// `why` while the ears are open on such a lamp because something like its name was heard, until it is known whether
+    /// anybody spoke to it. Nobody has asked for anything yet, so nothing shows it, and no sound of it leaves for a reader
+    /// outside.
+    pub const LIKE_ITS_NAME: &str = "like_its_name";
     /// `why` as the gate is stopped on purpose: nobody reads the slide or a
     /// person's mute from then on.
     pub const STOPPING: &str = "gate_stopping";
@@ -1290,16 +1294,16 @@ impl GateSenses {
             .lasting(Self::LASTS)
     }
 
-    /// Whether the camera may look: a hand on a sleeping lamp opens its ears alone.
+    /// Whether the camera may look: on a sleeping lamp the ears open alone.
     pub fn may_see(&self) -> bool {
-        self.open && self.why.as_deref() != Some(Self::TOUCHED)
+        self.open && !self.asleep()
     }
 
-    /// Whether it sleeps because somebody sent it to sleep, also while a hand has opened its ears.
+    /// Whether it sleeps because somebody sent it to sleep, also while its ears are open.
     pub fn asleep(&self) -> bool {
         matches!(
             self.why.as_deref(),
-            Some(Self::PUT_TO_SLEEP | Self::TOUCHED)
+            Some(Self::PUT_TO_SLEEP | Self::TOUCHED | Self::LIKE_ITS_NAME)
         )
     }
 
