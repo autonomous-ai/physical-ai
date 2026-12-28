@@ -138,9 +138,9 @@ pub struct Heard {
     pub speech_ms: Option<u32>,
     /// What the lamp itself was saying as the line was heard: its last words aren't among those before until it is over.
     pub saying: Option<String>,
-    /// What it began to say behind their last sound, while the line was still open: that is in the sound its words were read
-    /// from, too. Only for the question whether they are its own ([`own_words`]).
-    pub came_after: Option<String>,
+    /// What it said from the line's start to its end, also behind their last sound: all of that is in the sound its words were
+    /// read from. Only for the question whether they are its own ([`own_words`]).
+    pub until_its_end: Option<String>,
     /// Whether the sentence it was in then is a question.
     pub asking: bool,
     /// What the lamp has said that isn't among those before yet, up to where the line began: an answer is in the room's list
@@ -365,7 +365,7 @@ impl Heard {
             speech_ms: line.sound.map(|sound| sound.for_ms),
             person_sure: line.person_sure,
             saying: None,
-            came_after: None,
+            until_its_end: None,
             asking: false,
             so_far: None,
             waits: None,
@@ -810,7 +810,7 @@ pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> bool {
 /// a line, and the lamp's voice begin before it ends: "One oh four" was read as "104." there, nobody asked, and the lamp broke
 /// off its own answer for it (the test lamp, 29 Dec).
 pub async fn own_words(model: &dyn Model, heard: &Heard) -> bool {
-    let Some(own) = heard.saying.as_ref().or(heard.came_after.as_ref()) else {
+    let Some(own) = heard.until_its_end.as_ref().or(heard.saying.as_ref()) else {
         return false;
     };
     let asking = if heard.asking {
@@ -1158,7 +1158,7 @@ mod tests {
             person_sure: None,
             speech_ms: None,
             saying: None,
-            came_after: None,
+            until_its_end: None,
             asking: false,
             so_far: None,
             waits: None,
@@ -1771,7 +1771,7 @@ mod tests {
             person_sure: None,
             speech_ms: None,
             saying: None,
-            came_after: None,
+            until_its_end: None,
             asking: false,
             so_far: None,
             waits: None,
@@ -1949,7 +1949,7 @@ mod tests {
         let model = Scripted::new(vec![Turn::says(&["yes"])]);
         let behind = Heard {
             words: "104.".into(),
-            came_after: Some("One oh four at".into()),
+            until_its_end: Some("One oh four at".into()),
             ..logo()
         };
         assert!(own_words(&*model, &behind).await);

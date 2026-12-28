@@ -944,6 +944,68 @@ async fn its_voice_that_began_behind_the_last_sound_of_a_line_is_asked_about() {
     }
 }
 
+/// The same where it was speaking already as the noise came: "Sure." was over it, and "One oh four" behind it. Both are asked about.
+#[tokio::test]
+async fn its_voice_that_went_on_behind_the_last_sound_is_asked_about_whole() {
+    for (ended_ms, own) in [(2_070, true)] {
+        let model = Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["yes"])]);
+        let mut lamp = Lamp::new(&format!("went-on-{own}"), Some(model.clone()));
+        lamp.room();
+        let bus = lamp.bus.clone();
+        let says = |topic: &str, of: &pai_bus::Declaration, who: &str| {
+            bus.publisher_declared(topic, of, who).unwrap()
+        };
+        let mut turns = says(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear");
+        let mut saying = says(VoiceSaying::TOPIC, &VoiceSaying::declaration(), "speak");
+        let mut played = says(SpeakerPlayed::TOPIC, &SpeakerPlayed::declaration(), "sound");
+        let start_us = monotonic_us() - 2_500_000;
+        let turn = |state: &str, since_us: u64| json!({"line": "l-1", "state": state, "since_us": since_us});
+        turns
+            .publish_json(monotonic_us(), &turn("speaking", start_us))
+            .unwrap();
+        for (at, words, from, to) in [
+            (0, "Sure.", 0, 9_600),
+            (6, "One oh four at", 24_000, 43_200),
+        ] {
+            let piece = json!({"of": "say-1", "at": at, "words": words, "from": from, "to": to});
+            saying.publish_json(monotonic_us(), &piece).unwrap();
+        }
+        let sound = SpeakerPlayed {
+            of: Some("say-1".into()),
+            from: 0,
+            to: 43_200,
+            start_us: start_us + 100_000,
+            end_us: start_us + 1_900_000,
+            level: 0.5,
+            coming: Vec::new(),
+            ended: None,
+        };
+        played.publish_json(monotonic_us(), &sound).unwrap();
+        let ended = turn("ended", start_us + ended_ms * 1_000);
+        turns.publish_json(monotonic_us(), &ended).unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let over = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null}, "who": null,
+            "start_us": start_us, "words": "104.", "sound": {"for_ms": 560, "heard_by": "nova"}});
+        lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+        let verdict = lamp.settled("l-1").await;
+        assert_eq!(verdict.called.open, !own, "{verdict:?}");
+        let asked = model.asked();
+        assert_eq!(asked.len(), if own { 2 } else { 1 });
+        let all = asked
+            .iter()
+            .map(|asked| asked.words.as_str())
+            .collect::<Vec<_>>()
+            .join("\n--\n");
+        assert!(
+            asked
+                .iter()
+                .any(|asked| asked.words.contains("Are these your own words")
+                    && asked.words.contains("One oh four")),
+            "{all}"
+        );
+    }
+}
+
 /// "Stop" by the quicker reader's words ends the story, and the better reading that follows asks nothing more.
 #[tokio::test]
 async fn a_stop_word_is_known_by_its_first_reading() {

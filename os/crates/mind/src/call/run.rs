@@ -547,10 +547,10 @@ impl Asking {
         let better = beside.better;
         let so_far = (beside.own).so_far(world.happened.as_ref(), now_us, line.start_us);
         // Its words were read from all of its sound, and that goes on behind their last one.
-        let (_, spoke_us) = said_from(line, now_us);
+        let (from_us, _) = said_from(line, now_us);
         let heard = Heard {
             sounds: beside.sounds,
-            came_after: (beside.own).between(spoke_us, beside.ended_us.unwrap_or(now_us)),
+            until_its_end: (beside.own).between(from_us, beside.ended_us.unwrap_or(now_us)),
             saying: beside.saying,
             asking: beside.asking,
             waits: for_me::waits(line, now_us, &world, so_far.as_deref()),
