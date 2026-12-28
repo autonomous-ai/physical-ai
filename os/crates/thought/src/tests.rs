@@ -728,6 +728,45 @@ async fn until_said(stream: &mut Stream, now_us: u64, view: &View) -> Vec<Out> {
     Vec::new()
 }
 
+/// A line that its better words show was for somebody else is told so from then on, whatever its first words were taken for. A verdict
+/// that only says that the second reading was had changes nothing.
+#[tokio::test]
+async fn a_verdict_its_better_words_corrected_is_the_lines_from_then_on() {
+    for (second, theirs) in [
+        (json!({"open": false}), false),
+        (json!({"open": true, "why": "for_me"}), true),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&[RECORD]); 4]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut first = worded(1_000_000, "put it over there");
+        let id = first.line_ids[0].clone();
+        let verdict = |called: &serde_json::Value, more: serde_json::Value| {
+            let mut verdict =
+                json!({"line": id, "called": called, "waited_ms": 9, "at_us": 9, "settled": true});
+            verdict
+                .as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            serde_json::from_value::<pai_msgs::CallVerdict>(verdict).unwrap()
+        };
+        first.judged(verdict(&json!({"open": true, "why": "for_me"}), json!({})));
+        stream.poll(1_000_000, &awake(), first);
+        until_said(&mut stream, 2_000_000, &awake()).await;
+        let mut corrected = Fresh::default();
+        let to = match theirs {
+            true => json!({"again": "had"}),
+            false => json!({"again": "had", "said_to": "person"}),
+        };
+        corrected.judged(verdict(&second, to));
+        stream.poll(3_000_000, &awake(), corrected);
+        until_said(&mut stream, 4_000_000, &awake()).await;
+        until_said(&mut stream, 5_000_000, &awake()).await;
+        let told = json!(model.asked().last().unwrap().messages).to_string();
+        assert_eq!(told.contains("they said to you: "), theirs, "{told}");
+        assert!(told.contains("put it over there"), "{told}");
+    }
+}
+
 /// What came of a moment it chose to keep is told to the stream itself (contract 0.116).
 #[tokio::test]
 async fn the_stream_is_told_what_came_of_a_moment_it_kept() {

@@ -422,6 +422,10 @@ A step is a **change** when one of eleven `world/events` kinds came since the la
 id; otherwise it is the **clock**'s. Any other line heard, and every other event, is part of the
 moment, like a frame, and never makes a step a change.
 
+**For whom a line was** is `call/verdict`'s word (`Fresh::judged`). One that comes with `again: had` only says that the line's second
+reading was had, and is passed over; but where the better words showed that it was for somebody else after all, it is so from then on,
+in the moment and in the time so far.
+
 **What they left there** (contract [0.527](contract/0.527.md), `Stream::they_left`). An exchange that memory calls left there, in which
 the lamp asked something and they went on to something else, is in neither the time so far nor the moment any more: not their line, nor
 what the lamp said to it. With it there the lamp asked again as they came back. As the mark comes, its notes for the next step go once

@@ -678,7 +678,8 @@ pub struct Fresh {
 impl Fresh {
     /// Takes `pai-call`'s word on a line: a call at once, a "not called" only once it is settled.
     /// An early one is no no: the stream itself may still take that line as for the lamp. That a line's second
-    /// reading was had (contract 0.265) is nothing new about it.
+    /// reading was had (contract 0.265) is nothing new about it, unless the better words say that it was for somebody else after all:
+    /// then that is so from now on. Seven of a day's 74 lines for the lamp were none, and it was told of each "said to you" (28 Dec).
     pub fn judged(&mut self, verdict: pai_msgs::CallVerdict) {
         // A stop or a "wait" is said to the lamp and opens nothing: there is nothing to say to it.
         if verdict.to_the_lamp() == Some(true) && !verdict.called.open && !verdict.line.is_empty() {
@@ -693,7 +694,8 @@ impl Fresh {
         } else if verdict.called.open || verdict.kind == Some(pai_msgs::CallKind::Pause) {
             self.is_over(verdict.at_us, "they spoke to you");
         }
-        if verdict.again.is_none()
+        let corrected = verdict.again.is_some() && verdict.to_the_lamp() == Some(false);
+        if (verdict.again.is_none() || corrected)
             && !verdict.line.is_empty()
             && (verdict.settled || verdict.called.open)
         {
