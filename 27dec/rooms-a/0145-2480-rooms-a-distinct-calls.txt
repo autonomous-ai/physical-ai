@@ -1,0 +1,51 @@
+list.case.play | next and first observation in ms from play | T speaking turn, L reading only, w words
+1.1.1 mixed turn next 7808 +1214Tw=acted +8735Tw=played+said+whole
+1.1.2 overlap turn next - +927Tw=played+said+whole
+1.4.1 mixed turn next 7579 +1323Tw=acted +8805Tw=played+said+whole
+1.4.2 overlap turn next - +1226Tw=played+said+whole +7148T_=-
+1.7.1 mixed turn next 8296 +1733Tw=acted +9294Tw=played+said+whole
+1.7.2 overlap turn next - +998Tw=played+said+whole +4659T_=-
+1.8.1 mixed turn next 7553 +983Tw=acted +8464Tw=played+said+whole
+1.8.2 overlap turn next - +911Tw=played+said+whole
+1.9.1 mixed turn next 8162 +1843Tw=acted +9984Tw=played+said+whole
+1.9.2 overlap turn next - +1822Tw=played+said+whole
+1.10.1 mixed turn next 8537 +1960Tw=acted +10341Tw=played+said+whole
+1.10.2 overlap turn next - +1804Tw=played+said+whole
+1.12.1 mixed no-separate-answer next 7935 -1001Lw=acted +9240Tw=played+said+whole
+1.12.2 overlap turn next - +1305Tw=played+said+whole
+1.14.1 mixed turn next 7495 +942Tw=acted +8543Tw=said
+1.14.2 mixed multiple-text next - +1048Tw=said +8170Tw=cut+interrupted+said
+1.19.1 mixed turn next 7664 +1302Tw=acted +8824Tw=played+said+whole
+1.19.2 overlap turn next - +1160Tw=played+said+whole
+1.20.1 mixed turn next 7411 +1052Tw=acted +8493Tw=played+said+whole
+1.20.2 overlap turn next - +1082Tw=played+said+whole
+1.24.1 overlap no-separate-answer next 7718 +8359Tw=played+said+whole
+1.24.2 overlap turn next - +641Tw=played+said+whole +8084T_=-
+1.28.1 mixed turn next 7956 +1674Tw=acted +9295Tw=played+said+whole
+1.28.2 overlap turn next - +1339Tw=played+said+whole +6601T_=-
+1.29.1 mixed turn next 7992 +1520Tw=acted +8942Tw=played+said+whole
+1.29.2 overlap turn next - +950Tw=played+said+whole
+1.30.1 mixed turn next 7582 +445T_=- +1304Tw=acted +7827T_=- +8727Tw=played+said+whole
+1.30.2 overlap turn next - +245T_=- +1145Tw=played+said+whole
+1.33.1 mixed turn next 8243 +1824Tw=acted +9626Tw=played+said+whole
+1.33.2 overlap turn next - +1383Tw=played+said+whole +7383T_=-
+1.36.1 mixed turn next 7758 +1151Tw=acted +7653T_=- +8792Tw=played+said+whole
+1.36.2 overlap turn next - -105T_=- +1034Tw=played+said+whole
+1.37.1 mixed turn next 9150 +2860Tw=acted +10421Tw=played+said+whole
+1.37.2 overlap turn next - +1271Tw=played+said+whole
+1.39.1 mixed turn next 8636 +2347Tw=acted +10409Tw=played+said+whole
+1.39.2 overlap turn next - +1773Tw=played+said+whole
+1.40.1 mixed turn next 7754 +1356Tw=acted +9178Tw=played+said+whole
+1.40.2 overlap turn next - +1424Tw=played+said+whole
+1.44.1 mixed turn next 7829 +62T_=- +1443Tw=acted +8885Tw=played+said+whole
+1.44.2 overlap turn next - +1056Tw=played+said+whole
+1.45.1 mixed turn next 7758 +1178Tw=acted +8559Tw=played+said+whole
+1.45.2 overlap turn next - +801Tw=played+said+whole +7222T_=-
+1.48.1 mixed turn next 7870 +1594Tw=acted +9295Tw=played+said+whole
+1.48.2 overlap turn next - +1425Tw=played+said+whole
+list 1 {'mixed': 22, 'turn': 41, 'overlap': 22, 'no-separate-answer': 2, 'multiple-text': 1}
+2.6.1 mixed turn next 7977 +1795Tw=cut+interrupted+said +9418Tw=played+said+whole
+2.7.1 mixed turn next 8119 +1994Tw=cut+interrupted+said +9139Tw=played+said+whole
+2.10.1 mixed turn next 7558 +1127Tw=cut+interrupted+said +8730Tw=played+said+whole
+list 2 {'mixed': 3, 'turn': 3}
+total {'mixed': 25, 'turn': 44, 'overlap': 22, 'no-separate-answer': 2, 'multiple-text': 1}
