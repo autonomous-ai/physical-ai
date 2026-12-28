@@ -1530,9 +1530,10 @@ pub struct Job {
     /// [`Asd::clear`]'s generation when the frame was offered: a frame from
     /// before a clear is never decoded.
     pub generation: u64,
-    /// When the line the speaking read is on began, as the eyes know it when
-    /// the frame is offered (`PAI_EYES_SPEAKING_SPAN`'s span covering the
-    /// frame, `own_speech::Shared::span_at`); `None` with no line. A face's
+    /// When the line the frame is in began, as known when it is offered: the
+    /// speaking read's own (`PAI_EYES_SPEAKING_SPAN`'s span covering the
+    /// frame, `own_speech::Shared::span_at`), else the ear's
+    /// ([`crate::ears_line`]); `None` with no line. A face's
     /// second is read only if a line began before its end and was heard
     /// within [`LINE_TAIL_US`] of it, and a frame is decoded only for such a
     /// second ([`Cropper::lazy`]); `Some(0)` reads every second.
