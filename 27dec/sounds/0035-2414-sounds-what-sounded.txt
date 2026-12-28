@@ -1,0 +1,15 @@
+in it: hearing/turn 0, hearing/line 3282, ears/classes 0, ears/level 0, act/progress 968, body/joint_states 44861
+
+## 23:26:00 to 00:03:00: 774 lines, 20.9 a minute
+- the base's microphone, while a line was open: 0 windows, first kind: none; how sure, in the middle None
+- the base's microphone, between lines: 0 windows, first kind: none; how sure, in the middle None
+- from one line's end to the next one's begin: 1779 ms in the middle, 21 of 773 within 0.5 s
+- from begin to begin: 2681 ms in the middle; best beat 2.69 s, 10 in 100 more on it than by chance
+- a line that began within 1 s of an act's word: 108 of 774
+
+## 00:03:00 to 00:25:49: 29 lines, 1.3 a minute
+- the base's microphone, while a line was open: 0 windows, first kind: none; how sure, in the middle None
+- the base's microphone, between lines: 0 windows, first kind: none; how sure, in the middle None
+- from one line's end to the next one's begin: 29845.0 ms in the middle, 0 of 28 within 0.5 s
+- from begin to begin: 31174.0 ms in the middle; best beat 1.39 s, 30 in 100 more on it than by chance
+- a line that began within 1 s of an act's word: 9 of 29
