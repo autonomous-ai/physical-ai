@@ -42,6 +42,7 @@ fn turn(state: TurnState, since_us: u64) -> HearingTurn {
         since_us,
         request: None,
         words: None,
+        began_after: false,
     }
 }
 
