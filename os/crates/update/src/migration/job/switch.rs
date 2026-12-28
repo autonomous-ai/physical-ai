@@ -53,7 +53,28 @@ impl Phase {
     fn switched(self) -> bool {
         matches!(self, Self::Switch | Self::Started)
     }
+
+    /// The phase as `update/status` names it: the record's own word, in
+    /// lower case.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Programs => "programs",
+            Self::Parking => "parking",
+            Self::Stopping => "stopping",
+            Self::Graph => "graph",
+            Self::Settings => "settings",
+            Self::Switch => "switch",
+            Self::Started => "started",
+        }
+    }
 }
+
+/// Every name [`Phase::name`] gives, and `unknown` for a record that can't
+/// be read.
+#[cfg(test)]
+pub(crate) const PHASES: [&str; 8] = [
+    "programs", "parking", "stopping", "graph", "settings", "switch", "started", "unknown",
+];
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -225,11 +246,79 @@ struct Reversal {
 /// Why the last move was put back, by its fixed name ([`crate::refusal`]),
 /// as `migration-reversed.json` keeps it. None with no such record, and for
 /// a return the person chose.
+#[cfg(test)]
 pub(crate) fn put_back(records: &Records) -> Option<&'static str> {
+    put_back_and_site(records).map(|(name, _)| name)
+}
+
+/// [`put_back`], and the line of lamp-update's source that wrote the
+/// failure it keeps (`crate::site::of`), when one did.
+pub(crate) fn put_back_and_site(records: &Records) -> Option<(&'static str, Option<String>)> {
     let seen = reversal(records)?;
     seen.failure
         .filter(|_| !seen.chosen_return)
-        .map(|why| crate::refusal::put_back(&why))
+        .map(|why| (crate::refusal::put_back(&why), crate::site::of(&why)))
+}
+
+/// Which record stops the automatic migration, as `update/status` says it
+/// beside the old product: fixed names only, never a record's text.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Blocking {
+    /// The first record there of `kept`, `self` and `reversed` (the ones
+    /// `automatic::blocked` reads, in its order), then `held`.
+    pub record: Option<&'static str>,
+    /// For `reversed`: the phase the move was put back from, one of
+    /// [`PHASES`].
+    pub phase: Option<&'static str>,
+    /// For `reversed`: the marks it keeps, of [`FLAGS`], in that order.
+    pub flags: Vec<&'static str>,
+    /// For `reversed`: when it was last written, if it keeps no failure and
+    /// was not the person's own return: a return keeps its failure only
+    /// when putting the move back failed too. Its job's journal may still
+    /// say why ([`crate::refusal::put_back_in_journal`]).
+    pub untold_since: Option<std::time::SystemTime>,
+}
+
+/// The marks a `migration-reversed.json` may keep, as [`Blocking::flags`]
+/// names them.
+pub(crate) const FLAGS: [&str; 3] = ["body_only", "after_body_only", "chosen_return"];
+
+/// [`Blocking`] as the records folder has it now.
+pub(crate) fn blocking(records: &Records) -> Blocking {
+    let found = [
+        ("kept", KEPT),
+        ("self", "self.json"),
+        ("reversed", "migration-reversed.json"),
+        ("held", HELD),
+    ]
+    .into_iter()
+    .find(|(_, file)| !super::absent(&record(records, file)));
+    let Some((name, file)) = found else {
+        return Blocking::default();
+    };
+    let mut said = Blocking {
+        record: Some(name),
+        ..Blocking::default()
+    };
+    if name != "reversed" {
+        return said;
+    }
+    let Some(seen) = reversal(records) else {
+        said.phase = Some("unknown");
+        return said;
+    };
+    said.phase = Some(seen.phase.name());
+    said.flags = FLAGS
+        .into_iter()
+        .zip([seen.body_only, seen.after_body_only, seen.chosen_return])
+        .filter_map(|(flag, on)| on.then_some(flag))
+        .collect();
+    if seen.failure.is_none() && !seen.chosen_return {
+        said.untold_since = fs::symlink_metadata(record(records, file))
+            .and_then(|m| m.modified())
+            .ok();
+    }
+    said
 }
 
 /// Whether a forward now follows a Body-only return. A reversal before the
@@ -1490,6 +1579,10 @@ mod tests {
                 prior.running
             );
             finish(&records, "migration-reversed.json").unwrap();
+            // Put back by the steps alone: its record keeps no failure, so
+            // its journal is read for one.
+            assert_eq!(put_back(&records), None);
+            assert!(blocking(&records).untold_since.is_some());
         } else {
             prior.undo(&root, &build, &records, &mut manager).unwrap();
         }
@@ -2232,5 +2325,84 @@ mod tests {
             ]
         );
         assert!(settle(|| Ok(()), Duration::ZERO).is_empty());
+    }
+
+    /// Which record blocks, by its fixed name, and for a reversal its phase
+    /// and marks: never the record's text. Kept, self and reversed in the
+    /// order automatic migration reads them, then held.
+    #[test]
+    fn the_record_that_blocks_is_said_by_fixed_names_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        let records = Records::new(tmp.path().to_owned());
+        assert_eq!(blocking(&records), Blocking::default());
+        let reversed = record(&records, "migration-reversed.json");
+        for phase in [
+            Phase::Programs,
+            Phase::Parking,
+            Phase::Stopping,
+            Phase::Graph,
+            Phase::Settings,
+            Phase::Switch,
+            Phase::Started,
+        ] {
+            let text = serde_json::to_string(&phase).unwrap();
+            fs::write(
+                &reversed,
+                format!(r#"{{"phase":{text},"release":"/home/x"}}"#),
+            )
+            .unwrap();
+            let said = blocking(&records);
+            assert_eq!(said.record, Some("reversed"));
+            assert_eq!(said.phase, Some(phase.name()));
+            assert!(PHASES.contains(&phase.name()));
+            assert_eq!(said.flags, Vec::<&str>::new());
+            // No failure kept: its journal may say why.
+            assert!(said.untold_since.is_some());
+        }
+        fs::write(
+            &reversed,
+            r#"{"phase":"Graph","body_only":true,"chosen_return":true,"failure":"x"}"#,
+        )
+        .unwrap();
+        let said = blocking(&records);
+        assert_eq!(said.flags, ["body_only", "chosen_return"]);
+        assert_eq!(said.untold_since, None);
+        fs::write(
+            &reversed,
+            r#"{"phase":"Graph","after_body_only":true,"failure":"/home/x broke"}"#,
+        )
+        .unwrap();
+        let said = blocking(&records);
+        assert_eq!(said.flags, ["after_body_only"]);
+        assert_eq!(said.untold_since, None);
+        // The person's own return asks no journal, a failure kept or not.
+        fs::write(&reversed, r#"{"phase":"Switch","chosen_return":true}"#).unwrap();
+        assert_eq!(blocking(&records).untold_since, None);
+        // A record that can't be read: its phase is unknown, nothing else.
+        fs::write(&reversed, b"older").unwrap();
+        assert_eq!(
+            blocking(&records),
+            Blocking {
+                record: Some("reversed"),
+                phase: Some("unknown"),
+                ..Blocking::default()
+            }
+        );
+        fs::write(record(&records, HELD), b"{}").unwrap();
+        assert_eq!(blocking(&records).record, Some("reversed"));
+        for (file, name) in [("self.json", "self"), (KEPT, "kept")] {
+            fs::write(record(&records, file), b"{}").unwrap();
+            assert_eq!(
+                blocking(&records),
+                Blocking {
+                    record: Some(name),
+                    ..Blocking::default()
+                }
+            );
+        }
+        for file in [KEPT, "self.json", "migration-reversed.json"] {
+            fs::remove_file(record(&records, file)).unwrap();
+        }
+        assert_eq!(blocking(&records).record, Some("held"));
     }
 }
