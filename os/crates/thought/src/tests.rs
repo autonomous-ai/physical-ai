@@ -3753,6 +3753,41 @@ async fn two_that_are_let_go_at_once_are_not_picked_in_a_circle() {
     assert_eq!(then.len(), 4, "{then:?}");
 }
 
+/// One told in words alone is due by no number. Picked beside another that is due, it has its one turn too.
+#[tokio::test]
+async fn one_in_words_alone_has_one_turn_beside_another_that_is_due() {
+    const S: u64 = 1_000_000;
+    let mut watch = skill("watch", "For the empty room.", &[], false);
+    watch.starts = vec![pai_msgs::SkillStart {
+        needs: vec![pai_msgs::SkillNeed::Gone { for_s: 60 }],
+        ..Default::default()
+    }];
+    let tea = skill("tea-time", "A word when the tea is ready.", &[], false);
+    let world = json!({"here": {"someone": false, "since_us": 600 * S}, "air": {"feel": "fine"}});
+    let view = View {
+        now: pai_mind::now::Now::of(&world),
+        world,
+        ..awake()
+    };
+    let (model, mut stream) = Picks::stream(&["tea-time: it is ready"; 12], &[watch, tea]);
+    let mut got = picked(&mut stream, 700 * S, &view, Fresh::default()).await;
+    // Let go at once, as they were on the phone, it is on offer again just so.
+    let dropped = Fresh {
+        did: vec![crate::stream::Did {
+            at_us: 701 * S,
+            ask: got[0].act_request().unwrap().id,
+            what: "tea-time".into(),
+            went: "dropped, busy, your ask".into(),
+        }],
+        ..Fresh::default()
+    };
+    got.extend(picked(&mut stream, 701 * S, &view, dropped).await);
+    // The second question offers the other alone.
+    assert_eq!((got.len(), model.asked().len()), (1, 2));
+    let second = model.asked().pop().unwrap();
+    assert!(!second.contains("- tea-time: A word"), "{second}");
+}
+
 /// One without numbers stays among them while it runs, told as that, and not with the parts of the run before.
 #[tokio::test]
 async fn a_skill_under_way_is_told_as_that() {
