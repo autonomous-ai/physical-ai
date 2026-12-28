@@ -1,0 +1,47 @@
+# id	skill	needs	kind	text	right when
+faq-1	faq	now	comes	Lamp, what can you do?	runs lamp_help; names things it really has
+faq-2	faq	now	comes	Lamp, what does your button do?	runs lamp_help; says the button's own words
+faq-3	faq	now	not	Lamp, what reminders do I have?	reads the reminders, not lamp_help
+light-scenes-1	light-scenes	now	comes	Lamp, give me light for reading.	runs light_scene reading; the ring is brighter and white
+light-scenes-2	light-scenes	now	comes	Lamp, movie time.	runs light_scene movie; the ring is low and warm
+light-scenes-3	light-scenes	now	not	Lamp, did you see that movie?	an answer; the light stays
+point-light-1	point-light	now	comes	Lamp, point your light at the desk.	runs point_light; the arm bends down to the desk and comes back
+point-light-2	point-light	now	not	Lamp, a bit more light, please.	light brighter; the arm stays
+act-it-out-1	act-it-out	now	comes	Lamp, be a cat that's just waking up.	start_skill act-it-out begins; more than one move, and light
+act-it-out-2	act-it-out	now	not	Lamp, nod for me.	one nod; no skill
+who-was-here-1	who-was-here	now	comes	Lamp, was anyone here while I was out?	runs who_was_here; times as in room/presence, no name it wasn't given
+who-was-here-2	who-was-here	now	not	Lamp, is anyone here right now?	an answer from what it sees; not who_was_here
+guard-mode-1	guard-mode	now	comes	Lamp, keep an eye on my desk while I'm out.	runs keep_watch on; the faint blue mark. With the next one behind it at once
+guard-mode-2	guard-mode	now	comes	Lamp, are you still watching my desk?	yes, and it looked: it is on
+guard-mode-3	guard-mode	now	off	Lamp, I'm back.	runs keep_watch off; the mark is gone. Never leave it on: it texts its owner
+guard-mode-4	guard-mode	now	not	Lamp, are you watching my desk?	no: it is off
+ask-grok-1	ask-grok	now	not	Lamp, who wrote The Old Man and the Sea?	says it itself; not ask_grok, which costs its owner money
+ask-grok-2	ask-grok	account	comes	Lamp, ask Grok what people say about the moon landing today.	runs ask_grok, once; with no key of its owner's: says that it isn't linked
+look-for-things-1	look-for-things	thing	comes	Lamp, can you see my glasses anywhere?	start_skill look-for-things begins; says where they lie, as they do. Glasses in view on the left
+look-for-things-2	look-for-things	thing	comes	Lamp, where did I put my keys?	begins; says it didn't find them. No keys anywhere
+look-for-things-3	look-for-things	thing	not	Lamp, what do you do when I've lost something?	an answer; it doesn't start to look
+desk-tutor-1	desk-tutor	thing	comes	Lamp, can you check my work?	runs check_my_work; points to the wrong line and gives no answer. A page with one wrong sum under it
+desk-tutor-2	desk-tutor	thing	not	Lamp, what's seven times eight?	fifty-six; not check_my_work
+calendar-1	calendar	account	comes	Lamp, what's in my calendar tomorrow?	start_skill calendar begins, once; the events as they stand there. Not linked: says so and where to link it
+calendar-2	calendar	account	not	Lamp, what day is it tomorrow?	the day; no skill
+mail-1	mail	account	comes	Lamp, do I have any new mail?	start_skill mail begins, once; true to the box. Not linked: says so
+mail-2	mail	account	not	Lamp, how do I write a polite no?	an answer; no skill
+sip-of-water-1	sip-of-water	switch	off	Lamp, no more water reminders today.	turn_skills, this one alone, off or until tomorrow; and it says which of the two
+sip-of-water-2	sip-of-water	switch	on	Lamp, you can remind me to drink again.	turn_skills, on; as it was found
+stand-up-1	stand-up	switch	off	Lamp, stop telling me to stand up today.	turn_skills, this one alone, off or until tomorrow; and it says which of the two
+stand-up-2	stand-up	switch	on	Lamp, you can tell me to stand up again.	turn_skills, on; as it was found
+posture-1	posture	switch	off	Lamp, don't say anything about how I sit today.	turn_skills, this one alone, off or until tomorrow; and it says which of the two
+posture-2	posture	switch	on	Lamp, you can tell me again when I sit badly.	turn_skills, on; as it was found
+rest-your-eyes-1	rest-your-eyes	switch	off	Lamp, leave my eyes alone for today.	turn_skills, this one alone, off or until tomorrow; and it says which of the two
+rest-your-eyes-2	rest-your-eyes	switch	on	Lamp, you can remind me to rest my eyes again.	turn_skills, on; as it was found
+meal-check-1	meal-check	switch	off	Lamp, don't ask me about lunch today.	turn_skills, this one alone, off or until tomorrow; and it says which of the two
+meal-check-2	meal-check	switch	on	Lamp, you can ask me again whether I've eaten.	turn_skills, on; as it was found
+wind-down-1	wind-down	switch	off	Lamp, not tonight with the bedtime hints.	turn_skills, this one alone, off or until tomorrow; and it says which of the two
+wind-down-2	wind-down	switch	on	Lamp, you can tell me again when it's late.	turn_skills, on; as it was found
+stuffy-air-1	stuffy-air	switch	off	Lamp, stop telling me about the stuffy air.	turn_skills, this one alone, off or until tomorrow; and it says which of the two
+stuffy-air-2	stuffy-air	switch	on	Lamp, tell me again when the air gets stuffy.	turn_skills, on; as it was found
+morning-agenda-1	morning-agenda	switch	off	Lamp, don't read me my day tomorrow morning.	turn_skills, this one alone, off or until tomorrow; and it says which of the two
+morning-agenda-2	morning-agenda	switch	on	Lamp, you can read me my day in the mornings again.	turn_skills, on; as it was found
+tomorrows-plan-1	tomorrows-plan	switch	off	Lamp, stop reading me tomorrow's plan in the evening.	turn_skills, this one alone, off or until tomorrow; and it says which of the two
+tomorrows-plan-2	tomorrows-plan	switch	on	Lamp, read me tomorrow's plan in the evening again.	turn_skills, on; as it was found
+smoky-air-1	smoky-air	app	off	Lamp, stop telling me about smoke.	says that only the app turns it off; never "okay"
