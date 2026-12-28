@@ -13254,6 +13254,74 @@ async fn how_an_agent_was_last_found_reaches_the_talk() {
     }
 }
 
+/// What a stop came to is told in words beside its code: work that goes on is never told as stopped,
+/// nor as theirs when nobody can tell.
+#[tokio::test]
+async fn a_stop_is_told_with_what_its_answer_means() {
+    struct Answers(Arc<Handed>, Result<Value, NotStopped>);
+    impl Tasks for Answers {
+        fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String> {
+            self.0.start(ask, skill, task)
+        }
+        fn stop(&self, _: &TaskAsk, _: Option<u64>) -> Result<Value, NotStopped> {
+            self.1.clone()
+        }
+        fn sign_in(&self, _: &TaskAsk, _: Value) -> Result<Value, String> {
+            unreachable!()
+        }
+        fn answer(&self, _: &TaskAsk, _: Value, _: &str) -> Result<(), String> {
+            unreachable!()
+        }
+    }
+    let done = |code: &str, by: &str| Ok(json!({"stop": code, "asked_by": by}));
+    let not = |code: &str, going: Option<Value>| {
+        Err(NotStopped {
+            why: code.into(),
+            going,
+        })
+    };
+    let two = json!([{"task": 7, "asked_by": "them"}, {"task": 9, "asked_by": "somebody"}]);
+    let (goes_on, unsure, whose) = ("goes on", "know", "something for somebody");
+    for (answer, says, theirs) in [
+        (done("stopped", "them"), "has stopped", true),
+        (done("stopped", "somebody"), "has stopped", false),
+        (done("not_started", "them"), "hadn't begun", true),
+        (not("remote", None), goes_on, true),
+        (not("cannot_stop", None), goes_on, true),
+        (not("unconfirmed", None), unsure, true),
+        (not("stop_requested", None), unsure, true),
+        (not("unresolved", None), unsure, true),
+        (not("not_running", None), "over already", true),
+        (not("nothing_running", None), "no work is going", true),
+        (not("which", Some(two)), "Ask which", false),
+        (not("a_new_code", None), "may still be going", true),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(STOP_TASK, json!({"task": 7})),
+            Turn::says(&["Okay."]),
+        ]);
+        let senses = Given {
+            world: Some(standing()),
+            recalled: vec![],
+            recall_wait: Duration::ZERO,
+        };
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            Arc::new(Answers(Handed::answering(Ok(())), answer.clone())),
+        );
+        hear(&mind, said_by("l-1", "Stop that.", Some(1))).await;
+        let asked = model.asked();
+        let content = &asked[1].messages.last().unwrap()["content"];
+        let told: Value = serde_json::from_str(content.as_str().unwrap()).unwrap();
+        let next = told["next"].as_str().unwrap();
+        assert!(next.contains(says), "{told}");
+        assert_eq!(!next.contains(whose), theirs, "{told}");
+    }
+}
+
 /// A slow stop is no reason to tell the next line that its replacement already runs.
 #[tokio::test]
 async fn a_stop_without_confirmation_leaves_the_next_line_free_to_start_other_work() {
