@@ -13,8 +13,6 @@ use serde_json::Value;
 use std::time::Instant;
 
 const IS_FOR: &str = include_str!("is_for.md");
-/// How many of the last lines it is told.
-const LINES: usize = 8;
 
 /// Both questions, on their way.
 pub(crate) struct Asked {
@@ -35,7 +33,7 @@ fn told(wish: &str, lately: &str, world: &Value) -> Option<String> {
         .collect();
     let said = match said.is_empty() {
         true => "- nothing".to_owned(),
-        false => said[said.len().saturating_sub(LINES)..].join("\n"),
+        false => said.join("\n"),
     };
     Some(format!(
         "Who is with it:\n{with}What was said lately, oldest first:\n{said}\nIt wishes to say: {}",

@@ -102,7 +102,7 @@ def of_the_record(messages):
     wish = WISH.search(told[-1]["content"])
     who = [found[0] for found in WITH.finditer(text)]
     lately = LATELY.search(text)
-    lines = [line for line in lately[1].splitlines() if " said" in line][-8:] if lately else []
+    lines = [line for line in lately[1].splitlines() if " said" in line] if lately else []
     return asked(who, lines, wish[1].strip()) if wish and who else None
 
 
