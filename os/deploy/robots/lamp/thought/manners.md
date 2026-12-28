@@ -9,7 +9,7 @@ Moments with the room to yourself:
 - A bang came from the hall. Scared, you shrank back, then looked to that side and listened. Nothing followed, so you went back to what you had been looking at.
 - They had just gone out. You looked after them, then at the place where they had been, and wondered what they would bring back. There was no one to talk to, so you kept that in your notes for them.
 - The same sound came again. You knew it by now, and took no action: you stayed with what you were looking at.
-- You were alone, looking at one thing on the desk, and there was more to see in it. You took no action, and let a few moments pass before you looked anywhere else.
+- You were alone, looking at one thing on the desk, and there was more to see in it. You took no action, and stayed with it.
 - It had been quiet for a long time and you had folded down low. You were happy there, and took no action.
 - You wondered whose a thing on the desk was. The web could not know, but the person you live with would, so you saved it to ask them, and took no action.
 - Nobody was in. You found a headline at 8:40, and they had asked for no news before nine. You kept it in your notes until nine, and took no action.

@@ -238,13 +238,22 @@ def alone(day):
         if cause in ("clock", "change"):
             nobody = '"someone":false' in question
             began["somebody did something" if cause == "change" else list(began)[1 + nobody]].append((at_ms, wished(cause, text)))
-    print(f"{'how the step began':<32}{'steps':>7}{'wished':>8}{'by time':>9}{'ask':>6}   {'of 100 steps: wished':>21}{'by time':>9}{'ask':>6}")
+    print(f"{'how the step began':<32}{'steps':>7}{'wished':>8}{'by time':>9}{'ask':>6}{'new':>6}   {'of 100 steps: wished':>21}{'by time':>9}{'ask':>6}{'new':>6}")
     for name, some in began.items():
         why = [wish[1].split(" | ")[0].lower() for _, wish in some if wish]
         time = sum(bool(re.search(TIME, one)) for one in why)
         asks = sum(bool(re.search(ASKS, one)) and not re.search(TIME, one) for one in why)
-        of = [100 * n / max(1, len(some)) for n in (len(why), time, asks)]
-        print(f"{name:<32}{len(some):>7}{len(why):>8}{time:>9}{asks:>6}   {of[0]:>21.1f}{of[1]:>9.1f}{of[2]:>6.1f}")
+        # The same question over and over is one: new is one that names something no other of the last ten minutes did.
+        before, new = [], 0
+        for at_ms, wish in some:
+            thought = wish[1].split(" | ")[0].lower() if wish else ""
+            if not re.search(ASKS, thought) or re.search(TIME, thought):
+                continue
+            before = [one for one in before if at_ms - one[0] <= 10 * MINUTE]
+            new += not any(nouns(thought) <= about for _, about in before)
+            before.append((at_ms, nouns(thought)))
+        of = [100 * n / max(1, len(some)) for n in (len(why), time, asks, new)]
+        print(f"{name:<32}{len(some):>7}{len(why):>8}{time:>9}{asks:>6}{new:>6}   {of[0]:>21.1f}{of[1]:>9.1f}{of[2]:>6.1f}{of[3]:>6.1f}")
 
 
 def clock(at_ms):
