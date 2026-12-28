@@ -266,7 +266,8 @@ def show(name, minutes, remarks):
     print(f"- **Why worded and not said:** {tally(one['kept'] for one in worded)}\n- **Why not even worded:** {tally(one['kept'] for one in kept if not one['worded'])}")
     again = [one for one in said if one["same"] and one["same"][2]]
     print(f"- **Said twice in an hour:** {tally(one['same'][0] + (', after a restart' if one['same'][3] else '') for one in again)}. Minutes between: {sorted(one['same'][1] // 60_000 for one in again)}")
-    print(f"- **Wished again** though the first was kept back: said then {sum(bool(one['same']) and not one['same'][2] for one in said)}, kept back again {sum(bool(one['same']) for one in worded)}")
+    print(f"- **Wished again** though the first was kept back: said then {sum(bool(one['same']) and not one['same'][2] for one in said)}, kept back again {sum(bool(one['same']) and not one['same'][2] for one in worded)}. "
+          f"Kept back, and it had said the same: {sum(bool(one['same']) and one['same'][2] for one in worded)}")
     wishes = collections.defaultdict(list)
     for one in said + worded:
         wishes[one["wish"]].append(one)
