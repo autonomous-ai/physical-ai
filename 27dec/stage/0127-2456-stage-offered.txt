@@ -1,0 +1,81 @@
+
+13999 questions, 10:03 to 17:55
+
+| skill | on offer | answered whole | named | clock of the first ones |
+|---|---:|---:|---:|---|
+| not-feeling-well | 13883 | 3857 | 3 | 10:47 12:09 12:50 |
+| wind-down | 13841 | 3850 | 0 |  |
+| light-out | 13841 | 3850 | 15 | 10:41 11:10 11:39 11:50 13:02 13:33 13:58 14:20 |
+| morning-agenda | 13841 | 3850 | 0 |  |
+| quiet-focus | 13841 | 3850 | 0 |  |
+| sip-of-water | 13841 | 3850 | 0 |  |
+| tomorrows-plan | 13841 | 3850 | 0 |  |
+| stuffy-air | 13841 | 3850 | 0 |  |
+| rest-your-eyes | 13841 | 3850 | 0 |  |
+| stand-up | 13841 | 3850 | 0 |  |
+| meal-check | 13841 | 3850 | 0 |  |
+| morning-mail | 13841 | 3850 | 0 |  |
+| posture | 9920 | 1695 | 2 | 16:17 17:03 |
+| sit-back | 3963 | 2162 | 0 |  |
+| comfort-break | 3935 | 2159 | 0 |  |
+| dusty-air | 3935 | 2159 | 24 | 10:04 10:05 10:09 10:48 10:49 10:49 10:49 10:55 |
+| stretch-break | 3935 | 2159 | 0 |  |
+| blue-pebble | 42 | 7 | 0 |  |
+
+Named something that was never on offer: 118, 2 words.
+In 116 the list couldn't be read: their part isn't in these files.
+
+**The fact `CO₂: (?:very )?stuffy`** was told in 12731 of them. By the hour:
+
+| hour | told | `stuffy-air` on offer | of these answered whole | "none" | itself | another | let go |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 11 | 744 | 744 | 455 | 448 | 0 | 7 | 289 |
+| 12 | 1206 | 1190 | 627 | 624 | 0 | 3 | 563 |
+| 13 | 838 | 829 | 429 | 422 | 0 | 7 | 400 |
+| 14 | 892 | 882 | 431 | 416 | 0 | 15 | 451 |
+| 15 | 1312 | 1271 | 562 | 539 | 0 | 23 | 709 |
+| 16 | 4929 | 4911 | 311 | 303 | 0 | 8 | 4600 |
+| 17 | 2810 | 2758 | 343 | 322 | 0 | 21 | 2415 |
+| all | 12731 | 12585 | 3158 | 3074 | 0 | 84 | 9427 |
+
+How those ended: moment_over 9413 · whole 3158 · failed 10 · no answer in the record 4
+**By what I wrote beforehand:** the asking is in the way.
+
+## sip-of-water, sitting for 40 min and more
+
+13999 questions, 10:03 to 17:55
+
+| skill | on offer | answered whole | named | clock of the first ones |
+|---|---:|---:|---:|---|
+| not-feeling-well | 13883 | 3857 | 3 | 10:47 12:09 12:50 |
+| light-out | 13841 | 3850 | 15 | 10:41 11:10 11:39 11:50 13:02 13:33 13:58 14:20 |
+| wind-down | 13841 | 3850 | 0 |  |
+| morning-agenda | 13841 | 3850 | 0 |  |
+| quiet-focus | 13841 | 3850 | 0 |  |
+| rest-your-eyes | 13841 | 3850 | 0 |  |
+| stand-up | 13841 | 3850 | 0 |  |
+| meal-check | 13841 | 3850 | 0 |  |
+| stuffy-air | 13841 | 3850 | 0 |  |
+| morning-mail | 13841 | 3850 | 0 |  |
+| sip-of-water | 13841 | 3850 | 0 |  |
+| tomorrows-plan | 13841 | 3850 | 0 |  |
+| posture | 9920 | 1695 | 2 | 16:17 17:03 |
+| sit-back | 3963 | 2162 | 0 |  |
+| comfort-break | 3935 | 2159 | 0 |  |
+| stretch-break | 3935 | 2159 | 0 |  |
+| dusty-air | 3935 | 2159 | 24 | 10:04 10:05 10:09 10:48 10:49 10:49 10:49 10:55 |
+| blue-pebble | 42 | 7 | 0 |  |
+
+Named something that was never on offer: 118, 2 words.
+In 116 the list couldn't be read: their part isn't in these files.
+
+**The fact `sitting at the desk for (?:\d+ h|[4-9]\d min)`** was told in 1640 of them. By the hour:
+
+| hour | told | `sip-of-water` on offer | of these answered whole | "none" | itself | another | let go |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 16 | 1433 | 1426 | 45 | 42 | 0 | 3 | 1381 |
+| 17 | 207 | 204 | 34 | 31 | 0 | 3 | 170 |
+| all | 1640 | 1630 | 79 | 73 | 0 | 6 | 1551 |
+
+How those ended: moment_over 1550 · whole 79 · no answer in the record 1
+**By what I wrote beforehand:** the asking is in the way.
