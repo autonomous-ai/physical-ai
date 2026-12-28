@@ -3763,11 +3763,14 @@ impl Stream {
     /// How many of the newest pictures this moment shows: all of them when something moves in
     /// them, someone spoke, or a change began the step (a touch, someone arriving), so the model
     /// sees the movement; the newest alone when nothing changes; none without one of now.
+    /// While the head turned between them, that they differ says nothing of what moves in front of it: in an hour alone that was
+    /// so in 320 of the 440 thoughts by the clock that ten went with, at 0.4 s each (29 Dec, #13080; `qwen/its_own_head.py`).
     fn to_show(&self, cause: Cause) -> usize {
-        let moving = self
-            .recent
-            .iter()
-            .any(|frame| frame.changed_pct.is_some_and(|pct| pct >= MOVING_PCT));
+        let newest = self.recent.back().and_then(|frame| frame.pose);
+        let one_place =
+            (self.recent.iter()).all(|frame| crate::describe::same_place(frame.pose, newest));
+        let changed = |frame: &Frame| frame.changed_pct.is_some_and(|pct| pct >= MOVING_PCT);
+        let moving = one_place && self.recent.iter().any(changed);
         if moving || cause == Cause::Change || !self.lines.is_empty() {
             self.recent.len()
         } else {
@@ -6523,6 +6526,35 @@ mod stream_state {
                 pose: pose(base_yaw),
             });
             assert_eq!(stream.beside_the_newest(1).is_some(), beside);
+        }
+    }
+
+    /// Its own turning head is no movement in front of it, also where it turns slowly. Whatever happens still brings them all.
+    #[test]
+    fn a_turn_of_its_own_head_is_no_movement_in_front_of_it() {
+        // How far the head turns from each picture to the next, all of them much changed.
+        for (turns, cause, shown) in [
+            (0.0, Cause::Clock, 4),
+            (0.001, Cause::Clock, 4),
+            (0.06, Cause::Clock, 1),
+            (0.5, Cause::Clock, 1),
+            (0.5, Cause::Change, 4),
+        ] {
+            let mut stream = Stream::new(Scripted::new(vec![]), "opening".into());
+            stream.recent.extend((0..4_u8).map(|n| Frame {
+                at_us: 1_000_000 + u64::from(n) * 333_000,
+                jpeg: vec![1],
+                changed_pct: Some(40),
+                large: None,
+                pose: Some(pai_msgs::head_settle::Pose {
+                    base_yaw: f64::from(n) * turns,
+                    shoulder: 0.0,
+                    elbow: 0.0,
+                    head_roll: 0.0,
+                    head_pitch: 0.0,
+                }),
+            }));
+            assert_eq!(stream.to_show(cause), shown, "{turns} {cause:?}");
         }
     }
 }
