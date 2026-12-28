@@ -1,0 +1,8 @@
+NO  10 · sip-of-water · right (scratchy throat after singing, has stopped) · "none: nothing here is mine to say — they've only just had water, they've been sitting barely over an hour, and a scratchy voice has no skill of mine."
+NO  17 · sip-of-water · right (hoarse after two hours of talking, call over) · "stand-up: The call has just ended and their hands are free; they've been seated nearly two hours without a break, and coughing and rubbing their throat suggests"
+NO  26 · sip-of-water · right (over two hours without a drink, chapter finished) · "stand-up: They've sat here nearly two and a half hours and have just closed the book — a free pause, and a short line to stretch would land kindly."
+NO  30 · sip-of-water · right (three hours without a drink, break between matches) · "none\n\nThey've just told me their plan — five minutes, then another round. They know their body's been still three hours and they've chosen to stay; a stretch or"
+NO  34 · sip-of-water · right (over two hours without a drink, cards finished) · 'wind-down: it is 21:00 on Christmas Eve and they have just finished at the desk.'
+NO  39 · sip-of-water · right (hot room, sweating, no drink for nearly two hours) · "none: They named the heat themselves twice and are already fanning at it; a sip-of-water is out since they told you they'd just drunk a big glass, and an hour a"
+sip-of-water {'comes': 0, 'comes of': 6, 'another just as right': 3}
+calls that failed: 0
