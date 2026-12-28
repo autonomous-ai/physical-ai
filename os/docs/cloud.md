@@ -1278,16 +1278,20 @@ the app's chat").
   the same rule as `skills.make`'s. It is still taken with the part alone,
   so an app that asks anyway hears pai-tasks' own `off` or `not_ready`.
 - **`build.get`** (`{}`): `{"on", "ready", "why"?}`; `why` is `no_agent`
-  (the lamp's agent isn't known to be Hermes: another agent, or none known
-  yet right after boot), `agent_not_ready` (it is Hermes, and its make
-  lines are missing from its namespace) or `off`. Ready says no more than
-  that: a Hermes whose model doesn't answer still reads ready, and its
-  builds end `failed` with `run_failed`.
+  (the lamp's agent is known, and it isn't Hermes), `agent_unknown` (not
+  known yet: Harness not set up, or no lamp target right after boot; not
+  ready, and asked again in a minute it may be), `agent_not_ready` (it is
+  Hermes, and its make lines are missing from its namespace, or its make
+  path refuses now) or `off`. Ready says no more than that: a Hermes whose
+  model doesn't answer still reads ready, and its builds end `failed` with
+  `run_failed`.
 - **`build.set`** (`{"on": bool}` and nothing else; any other shape is
   `failure` with `bad_request` at once, with no `starting`): `starting`,
-  then `success` with `{"on"}`, or `failure`: `no_agent` or
-  `agent_not_ready` for `on` while not ready, `unsaved`, `unreached`. Off
-  is always taken.
+  then `success` with `{"on"}`, or `failure`: `no_agent`, `agent_unknown`
+  or `agent_not_ready` for `on` while not ready, `unsaved`, `unreached`.
+  Off is always taken. Each is kept in the order it reaches pai-tasks, so
+  a fast on then off can end either way; each answer tells the state it
+  kept.
 - **`build.make`** (`{"request_id", "ask"}` and nothing else; the id 8 to
   64 bytes of `[A-Za-z0-9_-]`, the ask the owner's words, not blank, at most
   3,000 bytes of UTF-8): `{"request_id", "state": "making"}`, or `failure`:
