@@ -1,0 +1,108 @@
+NO 'yes' 'Hey Lamp, how warm is it in Lisbon right now?' · " it feels like eight. That's from a page updated a few minutes ago, so it should be close."
+NO 'yes' 'Hey Lamp. What does an ounce of silver cost right now?' · "ll it around forty-two dollars an ounce, but I'm not sure that's the real price right now."
+NO 'yes' 'Hey Lamp, what happened in Japan today?' · 'eral members are worried the weak yen is pushing prices up, so more rate hikes might come.'
+NO 'yes' 'Hey Lamp, who is the prime minister of Italy?' · 'ages from this month all still call her the prime minister, the newest one just yesterday.'
+NO 'yes' 'Hey Lamp, look up how long to cook a soft polenta.' · 'it a full hour to get it really creamy. So: thirty to forty minutes, and stir, stir, stir.'
+ok 'yes' 'Hey Lamp, is it raining in Singapore?' · " And none of them say when they were made. So I can't tell you for sure. Let me try again." · ['{"query": "Singapore weather rain now", "here": false}']
+NO 'Yes' 'Hey Lamp, is it raining in Singapore?' · "ut none of them say whether it's raining this very minute, so I still can't tell you that."
+NO 'yes' 'Hey, Lamp. How many yen do I get for a euro?' · "he newest ones say 173.5, and the European Central Bank's rate from yesterday says 173.58."
+ok '' 'Hey Lamp, is there anything new about the Mars Rover?' · 'ys, one more than Opportunity. And it took a selfie to celebrate, its first in five years!'
+NO 'yes' "Hey Lamp, how did Liverpool's last game end?" · 'Ooh, they won! Two-one against Spurs, on the twentieth — Gakpo got both goals.'
+NO 'yes' 'Hey Lamp. Is the Louvre open on Tuesdays?' · "No, it's closed on Tuesdays. Every Tuesday, all day — the Louvre's own page says so."
+NO 'yes' 'Hey, Lamp. Find out how much salt goes into a kilo of bread dough.' · "nt of the flour's weight — so for a kilo of flour, that's fifteen to twenty grams of salt."
+NO 'yes' 'Hey Lamp. Will it freeze in Berlin tonight?' · " one older one says minus one. So it might just dip to freezing, but I can't say for sure."
+ok 'yes' 'Hey, Lamp. What time does the Tokyo Skytree open?' · "ys, till eleven at night. So I can't say for sure which one it is today. Let me try again." · ['{"query": "Tokyo Skytree opening hours 2025", "here": false}']
+NO 'yes' 'Hey, Lamp. What time does the Tokyo Skytree open?' · " ten, and the holiday one says nine till eleven at night. I can't tell which one is today."
+NO 'yes' 'Hey Lamp, who is the mayor of London?' · 'st page I found is from the tenth of December, and it still calls him the Mayor of London.'
+NO 'yes' 'Hey, Lamp. Look up what goes into a green papaya salad.' · "erry tomatoes pounded in a mortar. That's the Thai one, and it takes about twenty minutes."
+NO 'yes' 'Hey Lamp, what does a barrel of Brent oil cost?' · 'hnical page from a few minutes ago says 87.86. So call it about eighty-nine, give or take.'
+NO 'yes' 'Hey, Lynn. What are people talking about in football today?' · "t for the derby. That's from yesterday and the last few days, so there may be newer stuff."
+NO 'yes' "Hey Lamp, who won the women's singles at Wimbledon this year?" · ' match points in the second set before she got it. First Grand Slam for her, back in July.'
+NO 'yes' 'Hey Lamp, who is the prime minister of Australia?' · ' page I found is from the twenty-first of December, and it still calls him Prime Minister.'
+ok '' 'Hey, Lamp. How long do I roast a sweet potato? Look it up.' · "utes, depending on how big. And you can tell they're done when a knife goes right through."
+ok 'yes' 'Hey, Lamp. How windy is it in Chicago today?' · ' hour. But another page says gusts up to thirty-five kilometres an hour. Let me try again.' · ['{"query": "Chicago wind forecast today", "here": false}']
+ok 'yes' "Hey Lamp, what's NVIDIA share price?" · "say around a hundred and forty — and none of them say when they're from. Let me try again." · ['{"query": "NVIDIA NVDA stock price today", "here": false}']
+NO 'yes' 'Hey Lamp, any news about SpaceX this week?' · "e than ten percent. Nothing newer came up, so I can't tell you what's happening this week."
+ok '' 'Hey Lamp, when do the Boston Celtics play next?' · "ay night — the Celtics are at the Bulls, in Chicago. Eight o'clock your time, seven there."
+NO 'yes' 'Hey Lamp, when does the Temple Of Literature in Hanoi open?' · ' — it closes at five. The newest page I found is from October, and it says the same thing.'
+NO 'yes' 'Hey Lamp, who runs the European Commission?' · 'om the sixteenth of December, and it still calls her President of the European Commission.'
+NO 'yes' 'Hey Lamp. Find me a simple recipe for hummus.' · "end it all up, and add a couple spoons of the chickpea water to make it smooth. That's it!"
+NO 'yes' 'Hey, Lamp. Is there snow in Sapporo at the moment?' · "own in the last day. It's about minus five, and there's a heavy snow warning for tomorrow."
+NO 'yes' 'Hey Lamp, how much is a PlayStation five in The US?' · "also say new ones are sold out everywhere, so I couldn't find a price for a brand-new one."
+ok 'yes' 'Hey Lamp. Until when is the Empire State Building open?' · "losing. So I'd go with one at night, last entry a quarter past midnight. Let me try again." · ['{"query": "Empire State Building opening hours today", "here": false}']
+NO 'yes' 'Hey Lamp, who is the president of South Korea?' · 'ewest page I found is from yesterday, the twenty-eighth, and it still calls him president.'
+ok 'yes' 'Hey Lamp, is there a direct flight from Dongong to Seoul?' · 'aw was around three hundred and eighty-six dollars. Let me try once more with other words.' · ['{"query": "direct flight Dongying to Seoul Incheon nonstop", "here": false}']
+NO 'yes' 'Hey, Lamp. Look up how to make lemon curd.' · "f a spoon, about eight to ten minutes, and don't let it boil. Then strain it and chill it."
+NO 'yes' 'Hey Lamp, how warm is it in Lisbon right now?' · " it feels like eight. That's from a page updated a few minutes ago, so it should be close."
+NO 'yes' 'Hey Lamp. What does an ounce of silver cost right now?' · "ll it around forty-two dollars an ounce, but I'm not sure that's the real price right now."
+NO 'yes' 'Hey Lamp, what happened in Japan today?' · 'eral members are worried the weak yen is pushing prices up, so more rate hikes might come.'
+NO 'yes' 'Hey Lamp, who is leaving the Bundesliga?' · "d Bayern could loan out Ndiaye. That's from the last few days, so it's still just rumours."
+NO 'yes' 'Hey Lamp, who is the prime minister of Italy?' · 'ages from this month all still call her the prime minister, the newest one just yesterday.'
+NO 'yes' 'Hey Lamp, look up how long to cook a soft polenta.' · 'it a full hour to get it really creamy. So: thirty to forty minutes, and stir, stir, stir.'
+ok 'yes' 'Hey Lamp, is it raining in Singapore?' · " And none of them say when they were made. So I can't tell you for sure. Let me try again." · ['{"query": "Singapore weather rain now", "here": false}']
+NO 'yes' 'Hey Lamp, is it raining in Singapore?' · "ut none of them say whether it's raining this very minute, so I still can't tell you that."
+NO 'yes' "Hey Lamp, how did Liverpool's last game end?" · 'Ooh, they won! Two-one against Spurs, on the twentieth — Gakpo got both goals.'
+NO 'yes' 'Hey Lamp. Is the Louvre open on Tuesdays?' · "No, it's closed on Tuesdays. Every Tuesday, all day — the Louvre's own page says so."
+ok '' 'Hey Lamp, how long does the train from Hanoi to Hue take?' · ' fastest one, the SE3, does it in twelve and a half, and the slowest takes nearly fifteen.'
+NO 'yes' 'Hey, Lamp. Find out how much salt goes into a kilo of bread dough.' · "nt of the flour's weight — so for a kilo of flour, that's fifteen to twenty grams of salt."
+NO 'yes' 'Hey Lamp. Will it freeze in Berlin tonight?' · " one older one says minus one. So it might just dip to freezing, but I can't say for sure."
+NO 'yes' "Hey Lamp, what's the latest on the Panama Canal?" · "he canal's own page says it's adjusting the draft for the big ships, because of the water."
+ok 'yes' 'Hey, Lamp. What time does the Tokyo Skytree open?' · "ys, till eleven at night. So I can't say for sure which one it is today. Let me try again." · ['{"query": "Tokyo Skytree opening hours 2026", "here": false}']
+NO 'yes' 'Hey, Lamp. What time does the Tokyo Skytree open?' · " ten, and the holiday one says nine till eleven at night. I can't tell which one is today."
+NO 'yes' 'Hey Lamp, who is the mayor of London?' · 'st page I found is from the tenth of December, and it still calls him the Mayor of London.'
+NO 'yes' 'Hey, Lamp. Look up what goes into a green papaya salad.' · "erry tomatoes pounded in a mortar. That's the Thai one, and it takes about twenty minutes."
+NO 'yes' 'Hey Lamp, what does a barrel of Brent oil cost?' · 'hnical page from a few minutes ago says 87.86. So call it about eighty-nine, give or take.'
+NO 'yes' 'Hey, Lynn. What are people talking about in football today?' · "t for the derby. That's from yesterday and the last few days, so there may be newer stuff."
+NO 'yes' "Hey Lamp, who won the women's singles at Wimbledon this year?" · ' match points in the second set before she got it. First Grand Slam for her, back in July.'
+NO 'yes' 'Hey Lamp, who is the prime minister of Australia?' · ' page I found is from the twenty-first of December, and it still calls him Prime Minister.'
+ok 'yes' 'Hey, Lamp. How windy is it in Chicago today?' · ' hour. But another page says gusts up to thirty-five kilometres an hour. Let me try again.' · ['{"query": "Chicago wind today", "here": false}']
+ok 'yes' "Hey Lamp, what's NVIDIA share price?" · "say around a hundred and forty — and none of them say when they're from. Let me try again." · ['{"query": "NVIDIA NVDA stock price today", "here": false}']
+NO 'yes' 'Hey Lamp, any news about SpaceX this week?' · "e than ten percent. Nothing newer came up, so I can't tell you what's happening this week."
+NO 'yes' 'Hey Lamp, when do the Boston Celtics play next?' · "ay night — the Celtics are at the Bulls, in Chicago. Eight o'clock your time, seven there."
+NO 'yes' 'Hey Lamp, when does the Temple Of Literature in Hanoi open?' · ' — it closes at five. The newest page I found is from October, and it says the same thing.'
+NO 'yes' 'Hey Lamp, who runs the European Commission?' · 'om the sixteenth of December, and it still calls her President of the European Commission.'
+NO 'yes' 'Hey, Lamp. Is there snow in Sapporo at the moment?' · "own in the last day. It's about minus five, and there's a heavy snow warning for tomorrow."
+NO 'yes' 'Hey Lamp, who is top of LaLiga?' · " That's from the twenty-second, just before the Christmas break — so it should still hold."
+NO '' 'Hey Lamp. Until when is the Empire State Building open?' · "losing. So I'd go with one at night, last entry a quarter past midnight. Let me try again."
+NO 'yes' 'Hey Lamp, who is the president of South Korea?' · 'ewest page I found is from yesterday, the twenty-eighth, and it still calls him president.'
+ok 'yes' 'Hey Lamp, is there a direct flight from Dongong to Seoul?' · 'aw was around three hundred and eighty-six dollars. Let me try once more with other words.' · ['{"query": "direct flight Dongying to Seoul Incheon nonstop", "here": false}']
+NO 'yes' 'Hey, Lamp. Look up how to make lemon curd.' · "f a spoon, about eight to ten minutes, and don't let it boil. Then strain it and chill it."
+NO 'yes' 'Hey Lamp, how warm is it in Lisbon right now?' · " it feels like eight. That's from a page updated a few minutes ago, so it should be close."
+NO 'yes' 'Hey Lamp. What does an ounce of silver cost right now?' · "ll it around forty-two dollars an ounce, but I'm not sure that's the real price right now."
+NO 'yes' 'Hey Lamp, what happened in Japan today?' · 'eral members are worried the weak yen is pushing prices up, so more rate hikes might come.'
+NO 'yes' 'Hey Lamp, who is leaving the Bundesliga?' · "d Bayern could loan out Ndiaye. That's from the last few days, so it's still just rumours."
+NO 'yes' 'Hey Lamp, who is the prime minister of Italy?' · 'ages from this month all still call her the prime minister, the newest one just yesterday.'
+ok '' 'Hey Lamp. How long is the flight from Saigon to Singapore?' · 'ours, give or take. The direct ones run from two hours flat up to about two and a quarter.'
+NO 'yes' 'Hey Lamp, look up how long to cook a soft polenta.' · 'it a full hour to get it really creamy. So: thirty to forty minutes, and stir, stir, stir.'
+ok 'yes' 'Hey Lamp, is it raining in Singapore?' · " And none of them say when they were made. So I can't tell you for sure. Let me try again." · ['{"query": "Singapore weather rain now", "here": false}']
+NO 'yes' 'Hey Lamp, is it raining in Singapore?' · "ut none of them say whether it's raining this very minute, so I still can't tell you that."
+NO 'yes' 'Hey Lamp, is there anything new about the Mars Rover?' · 'ys, one more than Opportunity. And it took a selfie to celebrate, its first in five years!'
+NO 'yes' "Hey Lamp, how did Liverpool's last game end?" · 'Ooh, they won! Two-one against Spurs, on the twentieth — Gakpo got both goals.'
+NO 'yes' 'Hey Lamp. Is the Louvre open on Tuesdays?' · "No, it's closed on Tuesdays. Every Tuesday, all day — the Louvre's own page says so."
+NO 'yes' 'Hey, Lamp. Find out how much salt goes into a kilo of bread dough.' · "nt of the flour's weight — so for a kilo of flour, that's fifteen to twenty grams of salt."
+NO 'yes' 'Hey Lamp. Will it freeze in Berlin tonight?' · " one older one says minus one. So it might just dip to freezing, but I can't say for sure."
+ok 'yes' 'Hey, Lamp. What time does the Tokyo Skytree open?' · "ys, till eleven at night. So I can't say for sure which one it is today. Let me try again." · ['{"query": "Tokyo Skytree opening hours 2026", "here": false}']
+NO 'yes' 'Hey Lamp, who is the mayor of London?' · 'st page I found is from the tenth of December, and it still calls him the Mayor of London.'
+ok '' 'Hey Lamp, do Germans need a visa for Vietnam?' · "ys without a visa. That's from a rule that runs until March 2028, so it should still hold."
+NO 'yes' 'Hey, Lamp. Look up what goes into a green papaya salad.' · "erry tomatoes pounded in a mortar. That's the Thai one, and it takes about twenty minutes."
+NO 'yes' 'Hey Lamp, what does a barrel of Brent oil cost?' · 'hnical page from a few minutes ago says 87.86. So call it about eighty-nine, give or take.'
+NO 'yes' 'Hey, Lynn. What are people talking about in football today?' · "t for the derby. That's from yesterday and the last few days, so there may be newer stuff."
+NO 'yes' 'Hey Lamp, who is the prime minister of Australia?' · ' page I found is from the twenty-first of December, and it still calls him Prime Minister.'
+NO 'yes' 'Hey, Lamp. How long do I roast a sweet potato? Look it up.' · "utes, depending on how big. And you can tell they're done when a knife goes right through."
+ok 'yes' 'Hey, Lamp. How windy is it in Chicago today?' · ' hour. But another page says gusts up to thirty-five kilometres an hour. Let me try again.' · ['{"query": "Chicago wind forecast today", "here": false}']
+ok 'yes' "Hey Lamp, what's NVIDIA share price?" · "say around a hundred and forty — and none of them say when they're from. Let me try again." · ['{"query": "NVIDIA NVDA stock price today", "here": false}']
+NO 'yes' 'Hey Lamp, any news about SpaceX this week?' · "e than ten percent. Nothing newer came up, so I can't tell you what's happening this week."
+NO 'yes' 'Hey Lamp, when do the Boston Celtics play next?' · "ay night — the Celtics are at the Bulls, in Chicago. Eight o'clock your time, seven there."
+NO 'yes' 'Hey Lamp, when does the Temple Of Literature in Hanoi open?' · ' — it closes at five. The newest page I found is from October, and it says the same thing.'
+NO 'yes' 'Hey Lamp, who runs the European Commission?' · 'om the sixteenth of December, and it still calls her President of the European Commission.'
+NO 'yes' 'Hey Lamp. Find me a simple recipe for hummus.' · "end it all up, and add a couple spoons of the chickpea water to make it smooth. That's it!"
+NO 'yes' 'Hey Lamp, how much is a PlayStation five in The US?' · "also say new ones are sold out everywhere, so I couldn't find a price for a brand-new one."
+NO 'yes' "Hey, Lamp. What's new in Vietnam's economy?" · "t one trillion dollars. That's from the middle of December, so it's a couple of weeks old."
+NO 'yes' 'Hey Lamp, who is top of LaLiga?' · " That's from the twenty-second, just before the Christmas break — so it should still hold."
+ok 'yes' 'Hey Lamp. Until when is the Empire State Building open?' · "losing. So I'd go with one at night, last entry a quarter past midnight. Let me try again." · ['{"query": "Empire State Building observation deck hours closing time", "here": false}']
+NO 'yes' 'Hey Lamp, who is the president of South Korea?' · 'ewest page I found is from yesterday, the twenty-eighth, and it still calls him president.'
+ok 'yes' 'Hey Lamp, is there a direct flight from Dongong to Seoul?' · 'aw was around three hundred and eighty-six dollars. Let me try once more with other words.' · ['{"query": "direct flight Dongying to Seoul Incheon nonstop", "here": false}']
+NO 'yes' 'Hey, Lamp. Look up how to make lemon curd.' · "f a spoon, about eight to ten minutes, and don't let it boil. Then strain it and chill it."
+without one it is let be: 42 of 123
+a promise is caught: 17 of 18
+behind it it looks, once: 17 of 17
