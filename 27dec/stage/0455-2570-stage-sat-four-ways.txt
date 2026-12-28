@@ -1,0 +1,13 @@
+moments: sat 26 · stale 40 · neither 40
+| the moment | asked | none | for their body | for the air | another | no name on offer | which |
+|---|---:|---:|---:|---:|---:|---:|---|
+| as it was | 26 | 12 | 0 | 13 | 1 | 0 | stuffy-air 13 · not-feeling-well 1 |
+| said | 26 | 19 | 0 | 7 | 0 | 0 | stuffy-air 7 |
+| fine | 26 | 26 | 0 | 0 | 0 | 0 |  |
+| long | 26 | 25 | 0 | 0 | 1 | 0 | not-feeling-well 1 |
+- as it was, the yeses at: 16:41 16:42 16:43 16:44 16:48 16:49 16:50 16:52 16:53 16:54 16:55 16:59 17:00 17:04
+- said, the yeses at: 16:43 16:46 16:49 16:50 16:53 16:54 16:59
+- fine, the yeses at: none
+- long, the yeses at: 16:57
+
+104 calls, 2.4 s in the middle, 10.1 at the most.
