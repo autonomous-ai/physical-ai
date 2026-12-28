@@ -2473,6 +2473,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             );
         }
         if let Some(unplug) = &unplug {
+            unplug.in_a_hand(glimpse.arm_held);
             // A read missed or bad is no evidence either way: nothing is sampled.
             if !glimpse.unplug_gap {
                 unplug.sample(glimpse.unplug_safe, glimpse.unplug_unsafe);

@@ -1862,7 +1862,6 @@ fn serve(
                     picture_yes: &picture_yes,
                 });
                 let (mut skills, errors) = load_all_with(dir, pushed);
-                skills.retain(|skill| !skill.prepares_unplug() || pai_body::unplug::enabled());
                 // A partner's add-on stays installed but never runs: their
                 // judge, pai-addons, is gone (Brain v3, 20 Dec), and no lamp
                 // ever turned add-ons on.
@@ -1881,6 +1880,7 @@ fn serve(
                         eprintln!("pai-skills: {line}");
                     }
                 }
+                pai_skills::unplug::bind_body(&mut skills, pai_body::unplug::enabled());
                 seen = Some(snapshot);
                 for error in errors {
                     eprintln!("pai-skills: not loaded: {error}");
@@ -3069,7 +3069,13 @@ impl SkillsTold {
 fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
     let mut list = Vec::new();
     let now_us = clock::now_us();
-    for skill in engine.skills().iter().filter(|skill| skill.enabled) {
+    // The body exposes its fold directly as a function. It is never an
+    // installed skill for the thinking to pick or the owner to switch.
+    for skill in engine
+        .skills()
+        .iter()
+        .filter(|skill| skill.enabled && !skill.prepares_unplug())
+    {
         let does =
             one_line(&skill.description).or_else(|| engine.brief(&skill.name).and_then(one_line));
         let Some(does) = does else { continue };
@@ -5535,11 +5541,14 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
     // start a fold, wait for a later proof or borrow one from a cancelled fold.
     let started = !answering && since == began;
     if asks_them {
+        let held = || {
+            let _ = say_unplug_line(skill, sockets, "held", |lines| &lines.held);
+        };
         // Observe the body from the start, even while the first line is sounding.
         // Both belong to this run. A warning follows the line, never overlaps it.
         let proof = if started {
             std::thread::scope(|scope| {
-                let proof = scope.spawn(|| folded(bus, &request, since));
+                let proof = scope.spawn(|| folded(bus, &request, since, held));
                 let _ = say_unplug_folding(skill, sockets);
                 let seen = proof
                     .join()
@@ -5547,12 +5556,12 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
                     .and_then(|seen| seen);
                 // A cancellation or lost proof while speaking must still win.
                 match seen {
-                    Ok(Fold::Proven) => folded(bus, &request, since),
+                    Ok(Fold::Proven) => folded(bus, &request, since, held),
                     other => other,
                 }
             })
         } else {
-            folded(bus, &request, since)
+            folded(bus, &request, since, held)
         };
         match proof {
             Ok(Fold::Proven) => {}
@@ -5587,7 +5596,9 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
             Ok(Progress::Ready) => turn_off(sockets, bus, &request, since, Path::new(&socket)),
             Ok(Progress::TakenBack) => taken_back(&request),
             Ok(Progress::Failed(why)) => unconfirmed(&why),
-            Ok(Progress::Waiting) => unconfirmed("no current proof for this answer"),
+            Ok(Progress::Waiting | Progress::Held) => {
+                unconfirmed("no current proof for this answer")
+            }
             Err(error) => unconfirmed(&error.to_string()),
         };
     }
@@ -5608,7 +5619,7 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
             Ok(Progress::Failed(why)) => break why,
             Ok(Progress::TakenBack) => return taken_back(&request),
             Err(error) => break format!("completion evidence could not be read: {error}"),
-            Ok(Progress::Waiting) => {}
+            Ok(Progress::Waiting | Progress::Held) => {}
         }
         if clock::now_us().saturating_sub(since) >= unplug::WAIT_US {
             break "the body and asleep presentation were not confirmed in time".into();
@@ -5644,8 +5655,10 @@ fn taken_back(request: &str) -> (String, RunWent) {
 }
 
 /// Waits until the fold `request` asks for is proven or not wanted any more, or why it isn't proven.
-fn folded(bus: &Bus, request: &str, since: u64) -> Result<Fold, String> {
+/// `held` is told once, the first time somebody holds the arm: the body waits for them for as long as that takes.
+fn folded(bus: &Bus, request: &str, since: u64, held: impl FnOnce()) -> Result<Fold, String> {
     use pai_skills::unplug::{self, Progress};
+    let mut held = Some(held);
     loop {
         match unplug::read(bus, request, since, clock::now_us()) {
             Ok(Progress::Ready) => return Ok(Fold::Proven),
@@ -5654,6 +5667,11 @@ fn folded(bus: &Bus, request: &str, since: u64) -> Result<Fold, String> {
             Err(error) => return Err(format!("completion evidence could not be read: {error}")),
             Ok(Progress::Waiting) if !unplug::body_here(bus) => {
                 return Err("the body stopped reporting".into());
+            }
+            Ok(Progress::Held) => {
+                if let Some(held) = held.take() {
+                    held();
+                }
             }
             Ok(Progress::Waiting) => {}
         }
@@ -11237,26 +11255,18 @@ mod tests {
         }
     }
 
-    /// The prepare-unplug skill's own words, as a lamp loads them.
     fn unplug_lines() -> pai_skills::UnplugLines {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/prepare-unplug");
-        pai_skills::load(&dir)
-            .expect("the prepare-unplug skill loads")
-            .unplug
-            .expect("it says its [unplug] words")
+        pai_skills::unplug::body_fold().unplug.unwrap()
     }
 
-    /// The first move of "Everything is a skill" (#940) is a move, not a
-    /// change: the skill's words are the five pai-skills said before,
-    /// byte for byte, and so are the built-in ones a file from before
-    /// `[unplug]` says for one release.
     #[test]
-    fn the_unplug_words_are_the_skills_and_what_the_lamp_said_before() {
+    fn the_unplug_words_are_built_in() {
         assert_eq!(unplug_lines(), pai_skills::UnplugLines::built_in());
         assert_eq!(
             unplug_lines(),
             pai_skills::UnplugLines {
                 folding: "Please leave me plugged in while I fold my arm.".into(),
+                held: "Let go of my arm, and I'll lower it.".into(),
                 ready: "My arm is folded. You can unplug me now.".into(),
                 failed: "I couldn't fold my arm. Please keep your hands clear. My arm could drop if I lose power."
                     .into(),
@@ -11478,6 +11488,43 @@ mod tests {
             self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
             self.thread.join()
         }
+    }
+
+    /// Somebody holds the arm it folds: they are told once, however long they hold it, and the fold goes on from there.
+    #[test]
+    fn a_held_fold_says_once_to_let_go_and_waits() {
+        let dir = tempfile::Builder::new()
+            .prefix("uh")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        latched(&bus, "folding");
+        let since = clock::now_us();
+        let says = bus.clone();
+        let body = std::thread::spawn(move || {
+            let mut body = says
+                .publisher_declared(
+                    pai_body::unplug::State::TOPIC,
+                    &pai_body::unplug::State::declaration(),
+                    "body",
+                )
+                .unwrap();
+            for step in 0..60 {
+                let (phase, why) = match step {
+                    0..10 | 40..50 => ("folding", ""),
+                    10..40 => ("folding", pai_body::unplug::State::HELD),
+                    _ => ("failed", "the end of this test"),
+                };
+                let state = json!({"request": "r1", "phase": phase, "why": why});
+                body.publish_json(clock::now_us(), &state).unwrap();
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let mut told = 0;
+        let went = folded(&bus, "r1", since, || told += 1);
+        body.join().unwrap();
+        assert_eq!(told, 1);
+        assert_eq!(went.err().as_deref(), Some("the end of this test"));
     }
 
     #[test]
@@ -15036,32 +15083,16 @@ mod tests {
     /// The voice receives the full tool description. The shorter brief
     /// must keep the same warning, even when the examples no longer fit.
     #[test]
-    fn the_unplug_warning_survives_the_brief_limit() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
-        let unplug = pai_skills::load_with(&root.join("prepare-unplug"), true).unwrap();
-        let engine = Engine::new(vec![unplug]);
-        let list = listed(&engine);
-        let row = list
-            .iter()
-            .find(|row| row.skill == "prepare-unplug")
-            .unwrap();
-        assert!(row.asked);
-        assert!(row.when.is_none());
-        assert!(row.does.len() <= pai_msgs::SkillsBriefReply::BRIEF_MOST);
-        assert!(
-            row.does
-                .contains("the initial answer is not permission to unplug"),
-            "{}",
-            row.does
-        );
-        assert!(row.does.contains("Only the skill can confirm readiness."));
-        assert!(row.does.contains("Cutting power can drop your arm."));
-        assert!(
-            row.does
-                .contains("ask whether they can disconnect your power")
-        );
+    fn the_body_fold_is_a_function_and_not_a_switchable_skill() {
+        let mut skills = Vec::new();
+        pai_skills::unplug::bind_body(&mut skills, true);
+        let engine = Engine::new(skills);
+        assert!(listed(&engine).is_empty());
         let tools = pai_skills::tools_file(engine.skills());
         let full = tools["tools"][0]["description"].as_str().unwrap();
+        assert!(full.contains("Only the body can confirm readiness."));
+        assert!(full.contains("Cutting power can drop your arm."));
+        assert!(full.contains("ask whether they can disconnect your power"));
         assert!(full.contains("the initial answer is not permission to unplug"));
         assert!(full.contains("quoted/example unplug sentence"));
     }
@@ -15222,7 +15253,7 @@ mod tests {
             "smoky-air",
             "wind-down",
         ];
-        let asked = ["pose", "mail", "look-for-things", "faq", "prepare-unplug"];
+        let asked = ["pose", "mail", "look-for-things", "faq"];
         // One made on the lamp that its own words start, with neither a trigger nor a time (Reviewer 4's case), and the
         // same one with a moment beside them.
         let made = |name: &str, when: Option<&str>| {
@@ -15308,7 +15339,11 @@ mod tests {
     fn a_run_for_skills_run_is_refused_what_a_function_call_is() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
-        let (looks, unplug, pose) = (load("desk-tutor"), load("prepare-unplug"), load("pose"));
+        let (looks, unplug, pose) = (
+            load("desk-tutor"),
+            pai_skills::unplug::body_fold(),
+            load("pose"),
+        );
         let granted = May {
             skill: unplug.name.clone(),
             permissions: unplug.permissions.clone(),

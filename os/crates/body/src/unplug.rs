@@ -14,6 +14,13 @@ use std::{
     time::Duration,
 };
 
+/// The body's own fold, also on a lamp with no installed skills. The name on
+/// the bus and the function the talk calls are unchanged for older callers.
+pub const FOLD: &str = "prepare-unplug";
+pub const PREPARE_TOOL: &str = "prepare_to_unplug";
+pub const PREPARE_DESCRIPTION: &str = "Cutting power can drop your arm. Only the body can confirm readiness. If they ask whether they can disconnect your power or are about to do so, call prepare_to_unplug before saying anything else. Tell them to wait because the initial answer is not permission to unplug. Only a function call starts the fold. This protective fold is always on and cannot be disabled. It covers \"I'm unplugging you now\", \"I'm going to unplug you\", \"I'll unplug you\" and \"turning you off\". A bedtime, a light switch, another device or a quoted/example unplug sentence is different.";
+pub const PREPARE_WHEN: &str = "If they ask if they can disconnect your power or intend to do so, call it before speaking. Cutting power can drop your arm. Only the body can confirm readiness.";
+
 pub const ENVIRONMENT: &str = "PAI_UNPLUG";
 pub const REQUEST_TOPIC: &str = "body/unplug_request";
 pub const STATE_TOPIC: &str = "body/unplug_state";
@@ -84,11 +91,14 @@ pub enum Phase {
 pub struct State {
     pub request: String,
     pub phase: Phase,
+    /// Why it failed; while it folds, [`State::HELD`] or nothing.
     pub why: String,
 }
 impl State {
     pub const TOPIC: &str = STATE_TOPIC;
     pub const TYPE: &str = "pai_body/UnplugState";
+    /// `why` while it folds: somebody holds the arm, and it waits for them to let go.
+    pub const HELD: &str = "held";
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, 1, Kind::Latest)
             .every(PERIOD)
@@ -183,6 +193,8 @@ struct Shared {
     /// Why the latest unsafe sample was: one more than its index in
     /// `UNPLUG_UNSAFE`.
     why: AtomicU64,
+    /// Somebody holds the arm on its way down.
+    held: AtomicBool,
 }
 
 impl Shared {
@@ -231,6 +243,7 @@ impl Shared {
         // look like future evidence against an earlier clock read.
         let now = now();
         let why = self.why.load(Ordering::SeqCst);
+        prepared.held(now, self.held.load(Ordering::SeqCst));
         let (state, stand) = prepared.step(now, evidence, invalid, why, stopping, cancel);
         if publisher.publish_json(now, &state).is_err() {
             // The latch remains authoritative even if publication fails.
@@ -336,6 +349,10 @@ impl Adapter {
             Ordering::SeqCst,
         );
     }
+    /// Whether somebody holds the arm on its way down.
+    pub fn in_a_hand(&self, held: bool) {
+        self.shared.held.store(held, Ordering::SeqCst);
+    }
     pub fn stop(&self) {
         self.shared.stopped.store(true, Ordering::SeqCst);
     }
@@ -383,6 +400,8 @@ struct Preparation {
     was_ready: bool,
     /// When a matching Skills cancel was first seen while not failed.
     cancelled_at: Option<u64>,
+    /// When it was last seen in a hand, while it is.
+    held_at: Option<u64>,
 }
 impl Preparation {
     fn new(accepted: Request, now: u64) -> Self {
@@ -393,7 +412,15 @@ impl Preparation {
             failed: None,
             was_ready: false,
             cancelled_at: None,
+            held_at: None,
         }
+    }
+    /// The time somebody holds the arm is none of the fold's.
+    fn held(&mut self, now: u64, held: bool) {
+        if let Some(before) = self.held_at.take() {
+            self.began += now.saturating_sub(before);
+        }
+        self.held_at = held.then_some(now);
     }
     /// The state to publish, and whether the lamp may now stand. A cancel
     /// during Folding lets the fold finish first; a Failed preparation is
@@ -451,7 +478,11 @@ impl Preparation {
         let state = State {
             request: self.accepted.request.clone(),
             phase,
-            why: self.failed.clone().unwrap_or_default(),
+            why: match (&self.failed, phase) {
+                (Some(why), _) => why.clone(),
+                (None, Phase::Folding) if self.held_at.is_some() => State::HELD.to_owned(),
+                _ => String::new(),
+            },
         };
         (state, stand)
     }
@@ -581,6 +612,30 @@ mod tests {
             stand,
             Some(6_500),
             "stands only once the fold is proven (500 ms settled), never mid-fold"
+        );
+    }
+
+    /// Somebody holds the arm for a minute: it says so while it folds, that minute is none of the fold's thirty seconds, and a
+    /// fold that then doesn't come still fails.
+    #[test]
+    fn a_hand_on_the_arm_is_told_and_takes_nothing_from_the_folds_time() {
+        let mut prepared = accepted();
+        let mut failed_at = None;
+        for ms in (50..=120_000u64).step_by(50) {
+            let now = ms * 1_000;
+            let held = (5_000..65_000).contains(&ms);
+            prepared.held(now, held);
+            let (state, _) = prepared.step(now, now << 1, ms / 50, 1, false, false);
+            if state.phase == Phase::Failed {
+                failed_at.get_or_insert(ms);
+                continue;
+            }
+            assert_eq!(state.phase, Phase::Folding);
+            assert_eq!(state.why, if held { State::HELD } else { "" }, "{ms}");
+        }
+        assert!(
+            failed_at.is_some_and(|at| (89_900..=90_100).contains(&at)),
+            "{failed_at:?}"
         );
     }
 

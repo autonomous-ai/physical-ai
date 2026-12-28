@@ -2179,6 +2179,8 @@ pub struct Glimpse {
     pub unplug_unsafe: Option<u8>,
     /// A read was missed since the last step: no evidence either way.
     pub unplug_gap: bool,
+    /// Somebody holds the arm on its way: it gave way, felt its way on and was still held.
+    pub arm_held: bool,
     pub arm_goals: [u16; 2],
     /// What the arm's lead added to the shoulder's and the elbow's goals on this step, signed as written (counts; `crate::lead`).
     #[serde(skip)]
@@ -6536,6 +6538,8 @@ struct HeldOnItsWay {
     was: [u16; 2],
     wait: u16,
     lag: u16,
+    /// It has felt its way on, and was held still.
+    still: bool,
     /// How far ahead of itself it feels: twice as far as it was behind, and twice that at each further try. A stiff joint turns
     /// once its goal is far enough off (13 degrees on the trial lamp, 28 Dec), and is a hand for no longer than that takes.
     lead: u16,
@@ -6553,9 +6557,13 @@ impl HeldOnItsWay {
             was: at,
             wait: EASE_STEPS,
             lag: 0,
-            lead: behind.unwrap_or(0).max(KeptStop::LEAD),
+            still: false,
+            lead: behind
+                .unwrap_or(0)
+                .max(KeptStop::LEAD)
+                .saturating_mul(2)
+                .min(Standing::TRACKING),
         }
-        .again(at)
     }
 
     /// Given way to again, at `is`.
@@ -6565,6 +6573,7 @@ impl HeldOnItsWay {
             was: is,
             wait: EASE_STEPS,
             lag: 0,
+            still: true,
             lead: self.lead.saturating_mul(2).min(Standing::TRACKING),
         }
     }
@@ -13693,6 +13702,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // A hand from the test input is said as a push too, so what
             // ends on a push (a skill's search, the voice's) can be run
             // from it (#2904).
+            arm_held: held_on_its_way.is_some_and(|held| held.still),
             hand: (0..3).any(|index| (held[index] && felt[index]) || stalled_hand[index] > 0)
                 || arm_in_hand != [0; 2]
                 || test_held,

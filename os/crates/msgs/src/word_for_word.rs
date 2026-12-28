@@ -8,9 +8,9 @@ use std::borrow::Cow;
 /// The languages of the tables, English first.
 const LANGUAGES: [&str; 8] = ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"];
 
-/// Each whole line, in the order of [`LANGUAGES`]: turning off (`skills/prepare-unplug`), and the air
+/// Each whole line, in the order of [`LANGUAGES`]: turning off (the body's fold), and the air
 /// (`skills/smoky-air`).
-const LINES: [[&str; 8]; 11] = [
+const LINES: [[&str; 8]; 12] = [
     [
         "My arm is folded. You can unplug me now.",
         "Mình gập tay xong rồi. Giờ bạn rút điện cho mình được rồi nhé.",
@@ -50,6 +50,16 @@ const LINES: [[&str; 8]; 11] = [
         "Je n’ai pas pu replier mon bras. Gardez vos mains à distance, s’il vous plaît. Mon bras pourrait tomber si le courant est coupé.",
         "Jeg kunne ikke folde armen sammen. Hold hænderne væk, tak. Min arm kan falde ned, hvis jeg mister strømmen.",
         "No pude plegar el brazo. Por favor, mantén las manos alejadas. Si me quedo sin corriente, el brazo podría caer.",
+    ],
+    [
+        "Let go of my arm, and I'll lower it.",
+        "Bạn buông tay mình ra nhé, rồi mình hạ tay xuống.",
+        "アームから手を離してね。そうしたら下ろすよ。",
+        "请放开我的手臂，我就把它放下来。",
+        "제 팔을 놓아 주세요. 그러면 제가 내릴게요.",
+        "Lâchez mon bras, s'il vous plaît, et je l'abaisserai.",
+        "Slip min arm, så sænker jeg den.",
+        "Suelta mi brazo y lo bajaré.",
     ],
     [
         "Okay, I'll stay.",
@@ -185,7 +195,7 @@ mod tests {
     #[test]
     fn each_line_is_its_askers_own() {
         let askers = [
-            include_str!("../../../../skills/prepare-unplug/skill.toml"),
+            include_str!("../../skills/tests/fixtures/prepare-unplug/skill.toml"),
             include_str!("../../../../skills/smoky-air/skill.toml"),
             include_str!("../../skills/src/lines.rs"),
             // Older installed unplug skills still ask for the previous warning.

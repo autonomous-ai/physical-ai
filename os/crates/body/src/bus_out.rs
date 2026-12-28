@@ -1269,6 +1269,7 @@ mod tests {
             unplug_safe: false,
             unplug_unsafe: None,
             unplug_gap: false,
+            arm_held: false,
             step,
             mood: Mood::Listening,
             // Pitch, roll, yaw.

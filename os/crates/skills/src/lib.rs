@@ -1410,6 +1410,9 @@ pub struct UnplugLines {
     /// Said while the body folds, before it has proved anything.
     #[serde(default = "UnplugLines::built_in_folding")]
     pub folding: String,
+    /// Said as written, once, while somebody holds the arm it folds.
+    #[serde(default = "UnplugLines::built_in_held")]
+    pub held: String,
     /// Said as written, once the fold and the asleep look are confirmed.
     pub ready: String,
     /// Said as written (#5777) when the fold isn't confirmed.
@@ -1457,6 +1460,7 @@ impl UnplugLines {
     pub fn built_in() -> Self {
         Self {
             folding: Self::built_in_folding(),
+            held: Self::built_in_held(),
             ready: crate::lines::UNPLUG_READY.into(),
             failed: crate::lines::UNPLUG_FAILED.into(),
             stay: crate::lines::UNPLUG_STAY.into(),
@@ -1473,6 +1477,9 @@ impl UnplugLines {
         "Please leave me plugged in while I fold my arm.".into()
     }
 
+    fn built_in_held() -> String {
+        crate::lines::UNPLUG_HELD.into()
+    }
     fn built_in_not_off() -> String {
         crate::lines::UNPLUG_NOT_OFF.into()
     }
@@ -1490,6 +1497,7 @@ impl UnplugLines {
     fn checked(self) -> Result<Self, String> {
         for (name, line) in [
             ("folding", &self.folding),
+            ("held", &self.held),
             ("ready", &self.ready),
             ("failed", &self.failed),
             ("stay", &self.stay),
@@ -2967,7 +2975,6 @@ impl Skill {
         Ok(args)
     }
 
-    /// The core unplug skill is not advertised until all parts are enabled.
     /// An add-on's proposals, as its folder writes them, not yet numbered.
     pub fn proposals(&self) -> Vec<&pai_msgs::AddonProposal> {
         self.steps
@@ -2979,6 +2986,7 @@ impl Skill {
             .collect()
     }
 
+    /// The guarded fold uses the body's own tool slot.
     pub fn prepares_unplug(&self) -> bool {
         self.steps
             .iter()
@@ -6849,6 +6857,7 @@ fn retired(folder: &Path) -> bool {
         "music-sway",
         "night-sleep",
         "onboarding",
+        "prepare-unplug",
         "reminders",
         "rest-your-eyes",
         "seen-celebrate",
@@ -14304,7 +14313,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 39);
+        assert_eq!(all.len(), 38);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14344,7 +14353,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 39);
+        assert_eq!(skills.len(), 38);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus

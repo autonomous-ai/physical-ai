@@ -6,6 +6,9 @@ pub const UNPLUG_READY: &str = "My arm is folded. You can unplug me now.";
 pub const UNPLUG_FAILED: &str =
     "I couldn't fold my arm. Please keep your hands clear. My arm could drop if I lose power.";
 
+/// Said once while the arm folds and somebody holds it. Whether it then turns off, it asks first (contract 0.320).
+pub const UNPLUG_HELD: &str = "Let go of my arm, and I'll lower it.";
+
 pub const UNPLUG_STAY: &str = "Okay, I'll stay.";
 
 pub const UNPLUG_TIMEOUT: &str = "I'm still plugged in, so I'm getting back up.";
