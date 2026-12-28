@@ -25,6 +25,14 @@ printed, no words. A refusal ends it.
 | said 2 or more | the air was in the way, and once it is said they come: `7509c0778e` lets it be said |
 In any way more than 13: it would nag.
 
+`--why`, the third run (29 Dec, after the second: fine 0 and long 0 of 26). What in the moment makes it say no? As **long** each time, and one thing less: **no page** (what they asked of the lamp) ·
+**no day** (the day so far) · **no news** (what just happened, whoever speaks, and the picture) · **bare**: the time, that somebody is there and has sat for 2 h 10 min, and nothing else.
+| a yes for their body, of 26 | then |
+|---|---|
+| bare at most 2 | the question and the skills' sentences alone never lead there: they are what is to be changed |
+| bare 3 or more, one of the others 3 or more | what was left out there held it back, and whether it's right to is the question then |
+| bare 3 or more, none of the others | several things together; in a room full of people it leaves them alone, and that may well be right |
+
 **neither:** a yes in more than 2 of 40 is one nobody needs, and worse than silence."""
 import argparse, collections, datetime, json, os, pathlib, re, sys, time, urllib.error, urllib.request  # noqa: E401
 
@@ -85,11 +93,27 @@ def without_air(words):
     return re.sub(r"^The picture: (\{.*\})$", picture, AIR_LINES.sub("", words), flags=re.M)
 
 
+WHY = ("no page", "no day", "no news", "bare")
+
+
 def way(how, messages, offered):
     """The messages as they'd be if it were so, and what is on offer then."""
     if how == "as it was":
         return messages, offered
     (first, *between, last), offered = [dict(one) for one in messages], set(offered)
+    if how in WHY:
+        (first, *between, last), offered = way("long", messages, offered)
+        if how in ("no page", "bare"):
+            first["content"] = first["content"].split("\n\nWhat they asked of you")[0]
+        before, mark, now = last["content"].partition("Now:\n")
+        if how == "no day":
+            last["content"] = mark + now
+        elif how == "no news":
+            last["content"] = before + mark + "\n".join(line for line in now.split("\nJust now, oldest first:")[0].split("\n") if not re.match(r"The picture: |Someone (?:is speaking|has paused|else goes on|last spoke)|What you saw before", line))
+        elif how == "bare":
+            time_ = re.search(r"^It is .*$", now, re.M)
+            last["content"] = mark + (time_[0] + "\n" if time_ else "") + "Someone has been here with you for 2 h 10 min.\nSomeone has been sitting at the desk for 2 h 10 min.\n"
+        return [first, *between, last], offered
     line = re.compile(r"^(- stuffy-air: .*?)(?: You last did it [^\n]*)?$", re.M)
     if how == "said":
         first["content"] = line.sub(r"\1 You last did it 10 min ago.", first["content"])
@@ -148,6 +172,11 @@ def test():
     (first, last), left = way("long", air, on)
     assert left == {"sip-of-water"} and "stuffy" not in first["content"] + last["content"] and not re.search("dust|CO₂|PM2|air", last["content"]) and "The picture: {}" in last["content"] and last["content"].endswith("desk for 2 h 10 min."), last
     assert way("fine", air, on)[0][1]["content"].endswith("for 47 min.") and air[1]["content"].count("stuffy") == 2
+    full = [{"role": "system", "content": "skills:\n- sip-of-water: A drink.\n\nMoments:\n- x: none\n\nWhat they asked of you:\n1. No word on how I sit."}, {"role": "user", "content": "Your day so far, oldest first:\nIt danced.\n\nNow:\nIt is 16:40.\nThe picture: {}\nSomeone is speaking, for 2 s.\nSomeone has been sitting at the desk for 47 min.\nJust now, oldest first:\n  - 2 s ago, x\n"}]
+    got = {how: way(how, full, {"sip-of-water"})[0] for how in WHY}
+    assert "No word" not in got["no page"][0]["content"] and "It danced" in got["no page"][1]["content"] and "It danced" not in got["no day"][1]["content"] and "No word" in got["no day"][0]["content"]
+    assert got["no news"][1]["content"].endswith("Now:\nIt is 16:40.\nSomeone has been sitting at the desk for 2 h 10 min."), got["no news"][1]
+    assert got["bare"][1]["content"] == "Now:\nIt is 16:40.\nSomeone has been here with you for 2 h 10 min.\nSomeone has been sitting at the desk for 2 h 10 min.\n"
     show({"sat": [(t, "sip-of-water"), (t, "none")], "neither": [(t, "none")]})
     print("\nok")
 
@@ -160,6 +189,7 @@ def main():
     p.add_argument("--each", type=int, default=40)
     p.add_argument("--dry", action="store_true", help="how many moments of each kind there are; no call")
     p.add_argument("--sat", action="store_true", help="only who had sat long, four ways")
+    p.add_argument("--why", action="store_true", help="only who had sat long, told as 2 h 10 min, one thing left out each time")
     p.add_argument("--test", action="store_true")
     p.add_argument("record", nargs="*", type=pathlib.Path)
     args = p.parse_args()
@@ -176,8 +206,8 @@ def main():
         return None
     if not (os.environ.get("KEY") and os.environ.get("URL")):
         sys.exit("ended before the first call: URL and KEY are not both set")
-    if args.sat:
-        found = {how: [(when, *way(how, messages, offered)) for when, messages, offered in found["sat"]] for how in ("as it was", "said", "fine", "long")}
+    if args.sat or args.why:
+        found = {how: [(when, *way(how, messages, offered)) for when, messages, offered in found["sat"]] for how in (WHY if args.why else ("as it was", "said", "fine", "long"))}
     answers, took = {kind: [] for kind in found}, []
     for kind, its in found.items():
         for when, messages, offered in its:
