@@ -29,13 +29,19 @@ pub(crate) struct Light {
     pub burns: bool,
     /// How dark it is there without it, as far as it has seen.
     dark: Option<bool>,
-    /// The newest thing that happened there, once it is out: a sound may be somebody who comes in.
-    happened_us: Option<u64>,
+    /// The newest sudden sound there, once it is out ([`may_be_somebody`]).
+    sound_us: Option<u64>,
+}
+
+/// Whether an event of the world, as the thinking is told it, may be somebody who comes in where it is dark. That the room got busy or quiet
+/// comes from the talk next door, 34 times in four hours with nobody there (Builder 3, 28 Dec), and the air is nobody.
+pub(crate) fn may_be_somebody(event: &str) -> bool {
+    event.split(' ').next() == Some("sudden_sound")
 }
 
 /// Its light as it has to do with an empty place now, and what it is told of it. That nobody counts as there says less than that its
 /// eyes have seen the place empty: who sleeps at the desk with their face down no longer does (contract 0.390).
-pub(crate) fn of(view: &View, happened_us: Option<u64>, now_us: u64) -> Option<(Light, String)> {
+pub(crate) fn of(view: &View, sound_us: Option<u64>, now_us: u64) -> Option<(Light, String)> {
     let light = view.now.light.as_ref().filter(|_| view.nobody_here)?;
     let gone = view.world["seen"]["face_ms_ago"].as_u64();
     let gone = gone.map_or(String::new(), |ms| {
@@ -63,7 +69,7 @@ pub(crate) fn of(view: &View, happened_us: Option<u64>, now_us: u64) -> Option<(
         let light = Light {
             burns: true,
             dark,
-            happened_us: None,
+            sound_us: None,
         };
         return Some((light, told));
     }
@@ -74,7 +80,7 @@ pub(crate) fn of(view: &View, happened_us: Option<u64>, now_us: u64) -> Option<(
         let light = Light {
             burns: false,
             dark,
-            happened_us,
+            sound_us,
         };
         return Some((
             light,

@@ -3919,10 +3919,11 @@ async fn it_looks_again_at_its_light_when_it_said_it_would() {
     ];
     let (model, mut stream) = Lights::stream(&says);
     let line = |at_s: u64| worded(at_s * 1_000_000, "And then she missed the train.");
-    let sound = || Fresh {
-        events: vec!["there was a sudden sound".into()],
+    let event = |what: &str| Fresh {
+        events: vec![what.into()],
         ..Fresh::default()
     };
+    let sound = || event("sudden_sound (they asked you not to start at noises, and it holds)");
     let quiet = Fresh::default;
     for (n, (at_s, out, dark, fresh, asks)) in [
         (1_200, false, false, quiet(), 1),
@@ -3938,7 +3939,10 @@ async fn it_looks_again_at_its_light_when_it_said_it_would() {
         (40_060, true, false, quiet(), 3),
         (40_120, true, true, quiet(), 4),
         (40_200, true, true, line(40_200), 4),
+        (40_250, true, true, event("room_busy"), 4),
+        (40_260, true, true, event("air (stuffy)"), 4),
         (40_300, true, true, sound(), 5),
+        (40_400, true, true, event("room_quiet"), 5),
         (80_000, true, true, quiet(), 5),
     ]
     .into_iter()
@@ -3965,14 +3969,11 @@ async fn a_question_about_its_light_that_came_to_nothing_is_asked_again() {
         let (model, mut stream) = Lights::stream(&[first, "out: nobody is here"]);
         let mut acts = Vec::new();
         for n in 0..6 {
-            let (at_us, view) = empty_place(
-                1_200 + n * 60,
-                60 + n * 60,
-                true,
-                PERSONS,
-                false,
-                Some(false),
-            );
+            // Let out, it is out, but where that was refused.
+            let is_out = acts.len() > usize::from(first == "out: refused");
+            let light = if is_out { LET_OUT } else { PERSONS };
+            let (at_us, view) =
+                empty_place(1_200 + n * 60, 60 + n * 60, true, light, false, Some(false));
             let refused = (first == "out: refused" && n == 1)
                 .then(|| acts.first())
                 .flatten();
@@ -4007,6 +4008,27 @@ async fn a_question_about_its_light_that_came_to_nothing_is_asked_again() {
         let us = minutes.map(|min: u64| min * 60_000_000);
         assert_eq!(crate::own_light::again_us(said), us, "{said}");
     }
+}
+
+/// It asked for its light to go out, and never hears what came of that: once the ask is no longer in its list and the light still burns, it is
+/// asked again (Brain Loop, 28 Dec). Its own acts push the ask out of that list here.
+#[tokio::test]
+async fn an_end_that_got_lost_leaves_no_light_burning() {
+    let (model, mut stream) =
+        Lights::stream(&["out: gone", "out: still gone", "on, again in 9 h: enough"]);
+    let mut acts = Vec::new();
+    for n in 0..12 {
+        let (at_us, view) = empty_place(
+            1_200 + n * 60,
+            60 + n * 60,
+            true,
+            PERSONS,
+            false,
+            Some(false),
+        );
+        acts.extend(turned(&mut stream, at_us, &view, Fresh::default()).await);
+    }
+    assert_eq!((acts.len(), model.asked().len()), (2, 3));
 }
 
 /// It went out as it wished, and at once it is dark there: that is another light, and it is asked about it though its wish hasn't ended.
@@ -4173,7 +4195,7 @@ async fn light_for_nobody_count() {
                 let sound = kind == "out, a sound" || kind.starts_with("lit again");
                 let talk = kind.ends_with("next door");
                 if sound {
-                    fresh.events = vec!["there was a sudden sound".into()];
+                    fresh.events = vec!["sudden_sound".into()];
                 }
                 // What just happened is told once a step has taken it.
                 if talk {

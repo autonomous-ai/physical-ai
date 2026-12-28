@@ -1845,6 +1845,8 @@ pub struct Stream {
     light_asked: Option<LightAsking>,
     light_n: u64,
     own_light: crate::own_light::Asked,
+    /// When a sudden sound was last heard there: it may be somebody who comes in. It never goes back, as the day is written up.
+    sound_us: Option<u64>,
     /// The skills it picked and did, and what they did then.
     taken: crate::taken::Taken,
     /// When words were last heard in the room or said by the lamp, or the stream began: a long
@@ -2066,6 +2068,7 @@ impl Stream {
             light_asked: None,
             light_n: 0,
             own_light: Default::default(),
+            sound_us: None,
             taken: crate::taken::Taken::default(),
             recent: std::collections::VecDeque::new(),
             look_failed_us: None,
@@ -3770,9 +3773,11 @@ impl Stream {
 
     /// Asks what its own light does while nobody is there ([`crate::own_light`]), and takes the answer: what is to be asked of it.
     fn own_light(&mut self, now_us: u64, view: &View) -> Option<Out> {
-        let events = (self.past.iter()).filter(|past| matches!(past.what, What::World(_)));
-        let happened_us = events.map(|past| past.at_us).max();
-        let now = crate::own_light::of(view, happened_us, now_us).filter(|_| !view.closed);
+        // Whether anybody is there isn't said just now: nothing is new.
+        if view.world["here"].is_null() {
+            return None;
+        }
+        let now = crate::own_light::of(view, self.sound_us, now_us).filter(|_| !view.closed);
         let Some((light, told)) = now else {
             // Somebody is there, or it is out as it wished.
             self.light_asked = None;
@@ -3786,7 +3791,9 @@ impl Stream {
                 What::Act(act) if act.did.ask == *ask => Some(act.did.went.as_str()),
                 _ => None,
             });
-            if ended.is_some_and(|went| went != "did") {
+            // Its end got lost, or its day was written up with it: it burns still, so nothing came of it.
+            let lost = !self.asked.iter().any(|(id, _)| id == ask);
+            if lost || ended.is_some_and(|went| went != "did") {
                 self.own_light.came_to_nothing();
             }
         }
@@ -5094,6 +5101,9 @@ impl Stream {
             .drain(..events.min(self.events.len()))
             .collect();
         for (at_us, what) in told {
+            if crate::own_light::may_be_somebody(&what) {
+                self.sound_us = self.sound_us.max(Some(at_us));
+            }
             match self.once.iter().position(|once| *once == what) {
                 Some(n) => drop(self.once.remove(n)),
                 None => self.happens(at_us, at_us, What::World(what)),
