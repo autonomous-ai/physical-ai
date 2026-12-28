@@ -85,11 +85,11 @@ fn run(args: &Args) -> io::Result<()> {
     let set = settings::read(&args.settings, args.key.as_deref(), args.own.as_deref())?
         .nearer(|| Near::follow(&bus, ear::NAME, near::Service::Listening));
     let services = Services {
+        witness: Witness::bind(&bus, &set.whole)?,
         live: set.live,
         by: set.by,
         talk: set.talk,
         whole: set.whole,
-        witness: Witness::bind(&bus, &set.whole)?,
         door: Door::bind(&bus)?,
     };
     let stop = Arc::new(AtomicBool::new(false));
