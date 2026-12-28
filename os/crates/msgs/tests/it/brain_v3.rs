@@ -3108,12 +3108,19 @@ fn an_act_goes_under_its_askers_own_name() {
         "pai-light",
         "light",
         "light-theirs",
+        "light-away",
         "pai-act-said",
         "agent:7",
         "expression",
         feelings,
     ] {
         assert_eq!(ask("computer", lamps.into()), None, "{lamps}");
+    }
+    // Each name the lamp's own lights go by is the lamp's: one that wasn't, and the lamp let its light go out and never knew that it was its
+    // own (Light, 28 Dec).
+    for own in LightRequest::NAMES {
+        assert_eq!(LightOwner::of(own), LightOwner::Lamp, "{own}");
+        assert_eq!(ask("computer", own.into()), None, "{own}");
     }
     assert_eq!(ask("computer", "".into()), None);
     assert_eq!(ask("computer", "control:".into()), None);
