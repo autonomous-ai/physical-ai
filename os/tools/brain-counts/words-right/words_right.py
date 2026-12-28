@@ -7,17 +7,25 @@ A line is right only when every word is: spelling, numbers as digits or words, a
 as `name/heard` and the judge have it from elsewhere too. Of a wrong line the played words that were lost are named, as they stand in the list; what was heard in their place is only counted. `-v` prints that
 too, for the Mac it is on alone.
 """
-import collections, datetime, difflib, gzip, json, math, os, re, statistics, sys
+import collections, datetime, difflib, gzip, json, math, os, re, statistics, sys, unicodedata
 
 ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
 TENS = {word: 10 * n for n, word in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
 SAME = {"colour": "color", "okay": "ok", "grey": "gray", "favourite": "favorite", "whats": "what is", "its": "it is", "im": "i am", "thats": "that is", "ill": "i will",
         "youre": "you are", "dont": "do not", "cant": "can not", "cannot": "can not", "lets": "let us", "wheres": "where is", "whos": "who is", "hows": "how is"}
+VIETNAMESE = {word: str(n) for n, word in enumerate("không một hai ba bốn năm sáu bảy tám chín mười".split())}
 CALL = re.compile(r"\W*(hey|hi|ok|okay)?\W*lamp\b", re.I)
 
 
+def vowel(word):
+    """Where the tone stands in a Vietnamese word is a matter of the hand: "hoà" and "hòa" are one."""
+    marks = [mark for mark in unicodedata.normalize("NFD", word) if mark in "\u0300\u0301\u0303\u0309\u0323"]
+    bare = "".join(mark for mark in unicodedata.normalize("NFD", word) if mark not in marks)
+    return unicodedata.normalize("NFC", bare) + "".join(marks)
+
+
 def plain(words):
-    words = re.sub(r"\[\[.*?\]\]", " ", words).lower().replace("’", "'")
+    words = unicodedata.normalize("NFC", re.sub(r"\[\[.*?\]\]", " ", words)).lower().replace("’", "'")
     words = re.sub(r"\b([ap])\.\s?m\b\.?", r"\1m", words).replace("'", "").replace("%", " percent ").replace("°", " degrees ")
     out = []
     for word in re.findall(r"\d+|[^\W\d_]+", words):
@@ -27,6 +35,8 @@ def plain(words):
             tens = out and out[-1] in map(str, TENS.values()) and out[-1] != "0"
             if one in ONES and tens and 0 < ONES.index(one) < 10:
                 out[-1] = str(int(out[-1]) + ONES.index(one))
+            elif not one.isascii() or one in ("hai", "ba"):
+                out.append(VIETNAMESE.get(one) or vowel(one))
             else:
                 out.append(str(ONES.index(one)) if one in ONES else str(TENS[one]) if one in TENS else one)
     return out

@@ -1,4 +1,4 @@
-import io, json, os, tempfile, unittest
+import io, json, os, tempfile, unicodedata, unittest
 from contextlib import redirect_stdout
 
 import words_right as w
@@ -47,6 +47,12 @@ class Words(unittest.TestCase):
         self.assertEqual(list(w.extra("Hey Lamp, what time what time is it?", "Hey Lamp, what time is it?")), ["in front, played words again, 2"])
         self.assertEqual(list(w.extra("Hey Lamp, what time is it? Yes.", "Hey Lamp, what time is it?")), ["behind, other words, 1"])
         self.assertEqual(list(w.extra("Hey Lamp, what time is it? Hey Lamp.", "Hey Lamp, what time is it?")), ["behind, the lamp's name again, 2"])
+
+    def test_vietnamese(self):
+        two_ways = unicodedata.normalize("NFD", "Mấy giờ rồi?")
+        for heard, said, why in [(two_ways, "mấy giờ rồi", "right"), ("Hẹn 7 giờ sáng.", "hẹn bảy giờ sáng", "right"), ("Hoà bình", "hòa bình", "right"),
+                                 ("Hey Lamp, mấy giờ rồi?", "Hey Lamp, mấy giờ rồi?", "right"), ("mây giờ rồi", "mấy giờ rồi", "another word"), ("may gio roi", "mấy giờ rồi", "another word")]:
+            self.assertEqual(w.judge(heard, said)[0], why, (heard, said))
 
     def test_what_was_lost(self):
         self.assertEqual(w.lost("Hey ma'am, how warm is it in Hannah now?", "Hey Lamp, how warm is it in Hanoi?"), ("hanoi", 2))
