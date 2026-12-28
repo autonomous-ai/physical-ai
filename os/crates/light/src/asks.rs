@@ -76,7 +76,9 @@ impl ForAWhile {
     fn over(&mut self, here: Option<Here>) -> bool {
         match self.until {
             None => false,
-            Some(Until::Someone) => here.is_none_or(|here| here.someone),
+            // Light is for whoever is in the room: who sits down across it has not come to the lamp, and no longer counts as
+            // `someone` (contract 0.539), but they would sit in the dark (Light, 28 Dec).
+            Some(Until::Someone) => here.is_none_or(|here| here.someone || here.in_view),
             Some(Until::Nobody) => here.is_some_and(|here| {
                 // Who asked from their bed never was in the place: that it is empty says nothing of them.
                 self.was_seen |= here.in_view;
@@ -954,7 +956,23 @@ mod tests {
     /// what it was for. So it does once nobody can tell, and it never shows to one who is there already.
     #[test]
     fn a_light_for_while_nobody_is_there_ends_as_somebody_comes() {
-        let cases: [(&str, Says, u64, Went); 4] = [
+        let cases: [(&str, Says, u64, Went); 5] = [
+            // They sit down across the room: seen, and not come to the lamp (contract 0.539).
+            (
+                "the sofa",
+                |at| {
+                    Some(if at < 50 {
+                        unseen(false, true)
+                    } else {
+                        Here {
+                            in_view: true,
+                            ..unseen(false, false)
+                        }
+                    })
+                },
+                49,
+                Went::Did,
+            ),
             (
                 "comes",
                 |at| {
