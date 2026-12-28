@@ -127,15 +127,29 @@ pub(super) fn opening_of(words: &str, heard: &pai_msgs::HearingLine) -> Opening 
     }
 }
 
+/// The two words a line opens with, behind whatever is only a sound. Who says hello first and then calls ("Hi. Hey Lamp") opens with the
+/// call: by the first two words alone it was a greeting and another word, and the call was taken back (Hearing on #13080, 29 Dec).
+fn first_two(words: &[String]) -> (Option<&str>, Option<&str>) {
+    let sound = |word: &&String| SOUNDS.contains(&word.as_str());
+    let words = &words[words.iter().take_while(sound).count()..];
+    let greets = |at: usize| {
+        words
+            .get(at)
+            .is_some_and(|word| GREETINGS.contains(&word.as_str()))
+    };
+    let named = words
+        .get(2)
+        .is_some_and(|word| NAMES.contains(&word.as_str()));
+    let from = usize::from(greets(0) && greets(1) && named);
+    let word = |at: usize| words.get(at).map(String::as_str);
+    (word(from), word(from + 1))
+}
+
 /// The reader may have timed words before the detector heard the name.
 fn opening_at(text: &str, words_before_name: bool) -> Opening {
     let words = plain(text);
-    let mut words = words
-        .iter()
-        .map(String::as_str)
-        .skip_while(|word| SOUNDS.contains(word));
-    let greets = words.next().is_some_and(|word| GREETINGS.contains(&word));
-    let next = words.next();
+    let (first, next) = first_two(&words);
+    let greets = first.is_some_and(|word| GREETINGS.contains(&word));
     Opening {
         nearly: greets && next.is_none_or(|word| word.starts_with("la")),
         names: greets && next.is_some_and(|word| NAMES.contains(&word)),
@@ -190,12 +204,7 @@ pub fn addressed(text: &str, confirmed: bool) -> Cow<'_, str> {
 
 /// What kind of opening `text` has, for the journal: never a word of it.
 pub fn opens_with(text: &str) -> &'static str {
-    let words = plain(text);
-    let mut words = words
-        .iter()
-        .map(String::as_str)
-        .skip_while(|word| SOUNDS.contains(word));
-    match (words.next(), words.next()) {
+    match first_two(&plain(text)) {
         (None, _) => "no word",
         (Some(first), None) if GREETINGS.contains(&first) => "a greeting alone",
         (Some(first), Some(next)) if GREETINGS.contains(&first) => {
@@ -283,6 +292,12 @@ mod tests {
             ("Hey Lamp, what time is it?", "a greeting and the name"),
             ("Um, hey, Lap.", "a greeting and nearly the name"),
             ("Hey man, what time is it?", "a greeting and another word"),
+            ("Hi. Hey Lamp, what time is it?", "a greeting and the name"),
+            ("Oh, hello. Hello Lamp.", "a greeting and the name"),
+            // Only the name makes it a call: on the phone, and to somebody else.
+            ("Hello? Hello?", "a greeting and another word"),
+            ("Hi. Hey Max, look.", "a greeting and another word"),
+            ("Hello. Hey Lap.", "a greeting and another word"),
             ("Lamp, what time is it?", "the name with no greeting"),
             ("What time is it?", "another word"),
         ] {

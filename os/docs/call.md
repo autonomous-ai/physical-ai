@@ -115,6 +115,8 @@ A line is called, in this order:
    spoke calls nothing by itself. No rule of this program's weighs the answer. **So a line it takes
    wrongly as the lamp's is answered.** `pai-mind` starts its answer on the settled verdict.
 
+**Who says hello first and then calls** ("Hi. Hey Lamp, what time is it?") opens with the call. Only the written name does that: "Hello? Hello?" on the phone, and "Hi. Hey Max", are a greeting and another word.
+
 **Behind a greeting and another word** ("Hey, mom, what time is it?") a second question goes out beside that one: is this
 word the lamp's name, written down wrong? Its yes counts only where the line is for the lamp, and calls nothing by itself. A line
 for anybody else doesn't wait for it. Asked behind the first instead, it held a clear call for 1.5 s more on the test lamp on
