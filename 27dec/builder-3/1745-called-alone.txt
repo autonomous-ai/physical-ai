@@ -1,0 +1,4 @@
+how the step began                steps  wished  by time   ask    of 100 steps: wished  by time   ask
+somebody did something              680     263        6   102                    38.7      0.9  15.0
+by the clock, somebody there       3185     682       84   183                    21.4      2.6   5.7
+by the clock, nobody there         6236    1661      728   244                    26.6     11.7   3.9

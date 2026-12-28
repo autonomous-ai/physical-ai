@@ -1,0 +1,88 @@
+
+## 10:00 to 13:55
+
+Asked 3977 times. Apart: middle 1.9 s, longest 170.0 s, of 3976. With a face in view 109.
+How they ended: whole 2167 · moment_over 1806
+
+| what was different from the question before | in | alone | alone, in 100 |
+|---|---:|---:|---:|
+| a line heard | 1481 | 725 | 18 |
+| for whom a line was | 1415 | 668 | 17 |
+| nothing of these | 1294 | 1294 | 33 |
+| another minute | 230 | 76 | 2 |
+| the person's own light | 172 | 45 | 1 |
+| a face with another track | 150 | 96 | 2 |
+| somebody here or not, or since when | 66 | 0 | 0 |
+| the room busy or quiet | 44 | 0 | 0 |
+| at the desk | 36 | 15 | 0 |
+| a hand on it | 35 | 6 | 0 |
+| it happened: health | 34 | 17 | 0 |
+| it happened: arrived | 30 | 0 | 0 |
+| the air | 30 | 10 | 0 |
+| it happened: left | 29 | 0 | 0 |
+| it happened: conversation | 28 | 1 | 0 |
+| it happened: air | 28 | 5 | 0 |
+| it happened: conversation_over | 27 | 4 | 0 |
+| it happened: face_came | 27 | 0 | 0 |
+| it happened: face_gone | 22 | 5 | 0 |
+| it happened: room_busy | 20 | 0 | 0 |
+| it happened: room_quiet | 19 | 0 | 0 |
+| it happened: called | 18 | 2 | 0 |
+| it happened: facing | 14 | 0 | 0 |
+| it happened: hand_on | 14 | 0 | 0 |
+| it happened: hand_off | 14 | 0 | 0 |
+| it happened: near | 13 | 0 | 0 |
+| it happened: facing_away | 8 | 0 | 0 |
+| dark or light before its eyes | 7 | 4 | 0 |
+| it happened: touch | 4 | 3 | 0 |
+| it happened: laughed | 3 | 1 | 0 |
+| it happened: moved_back | 2 | 0 | 0 |
+| muted, private or quiet hours | 1 | 0 | 0 |
+| it happened: unmuted | 1 | 0 | 0 |
+| it happened: sign | 1 | 0 | 0 |
+
+**What ended the 1806 that were let go,** by what was different in the next, after middle 0.5 s, longest 7.4 s, of 1806: nothing of these 897 · a sentence alone 598 · several 138 · a face alone 96 · one other thing: another minute 20 · a sentence and a face 19 · one other thing: the person's own light 12 · one other thing: the air 6 · one other thing: at the desk 5 · one other thing: dark or light before its eyes 4 · one other thing: it happened: health 4 · one other thing: a hand on it 3 · one other thing: it happened: conversation_over 2 · one other thing: it happened: called 1 · one other thing: it happened: conversation 1
+
+`picks`, any skill, by what was different: nothing of these 9 · a line heard and for whom a line was 7 · for whom a line was 4 · three or more 3 · a line heard 2 · it happened: air and it happened: conversation_over 1 · a line heard and the person's own light 1 · a line heard and another minute 1 · another minute and for whom a line was 1
+
+## 13:55 to 16:16
+
+Asked 2834 times. Apart: middle 1.5 s, longest 66.5 s, of 2833. With a face in view 546.
+How they ended: moment_over 1625 · whole 1199 · failed 9
+
+| what was different from the question before | in | alone | alone, in 100 |
+|---|---:|---:|---:|
+| a line heard | 1021 | 386 | 14 |
+| for whom a line was | 972 | 349 | 12 |
+| nothing of these | 858 | 858 | 30 |
+| a face with another track | 379 | 286 | 10 |
+| the person's own light | 157 | 35 | 1 |
+| another minute | 140 | 53 | 2 |
+| it happened: facing | 45 | 5 | 0 |
+| it happened: facing_away | 43 | 4 | 0 |
+| somebody here or not, or since when | 39 | 0 | 0 |
+| at the desk | 36 | 16 | 1 |
+| it happened: conversation | 24 | 1 | 0 |
+| it happened: conversation_over | 24 | 2 | 0 |
+| it happened: health | 20 | 4 | 0 |
+| it happened: arrived | 19 | 0 | 0 |
+| it happened: left | 18 | 0 | 0 |
+| the room busy or quiet | 18 | 0 | 0 |
+| it happened: near | 18 | 1 | 0 |
+| it happened: face_came | 17 | 1 | 0 |
+| it happened: called | 17 | 0 | 0 |
+| it happened: face_gone | 15 | 5 | 0 |
+| a hand on it | 14 | 1 | 0 |
+| it happened: moved_back | 11 | 0 | 0 |
+| it happened: room_quiet | 8 | 0 | 0 |
+| it happened: room_busy | 8 | 0 | 0 |
+| it happened: hand_on | 6 | 0 | 0 |
+| it happened: hand_off | 6 | 0 | 0 |
+| just stood up | 4 | 3 | 0 |
+| dark or light before its eyes | 2 | 1 | 0 |
+| it happened: laughed | 1 | 0 | 0 |
+| it happened: sudden_sound | 1 | 0 | 0 |
+
+**What ended the 1624 that were let go,** by what was different in the next, after middle 0.5 s, longest 8.2 s, of 1624: nothing of these 656 · a sentence alone 485 · a face alone 285 · several 110 · a sentence and a face 41 · one other thing: another minute 22 · one other thing: the person's own light 10 · one other thing: at the desk 10 · one other thing: just stood up 2 · one other thing: it happened: conversation 1 · one other thing: a hand on it 1 · one other thing: dark or light before its eyes 1
+
+`picks`, any skill, by what was different: a line heard and for whom a line was 6 · three or more 5 · a line heard 5 · for whom a line was 4 · a line heard and the person's own light 2 · nothing of these 1
