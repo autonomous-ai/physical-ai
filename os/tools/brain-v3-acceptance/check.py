@@ -2873,6 +2873,8 @@ def scene_held_at_the_last(messages, report, args, requests):
                      + (f", {(told[0].at_us - over.at_us) / 1e6:.1f} s after it was over" if told and told[0].n > over.n else ""))
         words = [(at, text) for at, text in asks if f'"text":"{name}"' in text and "is due now" in text]
         anew = [text for at, text in words if at >= over.at_us]
+        # Only a mind that writes them before the time can say them after it: with none written, this scene shows that it is told, and no more.
+        report.say("INFO", f"written-ahead-{name}", f"the model was asked for its words {sum(at < due.at_us for at, _ in words)} time(s) before it was due")
         ok = any('"was_due"' in text for text in anew)
         report.check(ok, f"asked-anew-{name}", "the model was told how long ago it was due" if ok else
                      f"the model was asked {len(words)} time(s) for its words, {len(anew)} of them after it was over, and never told how late it is")
