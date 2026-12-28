@@ -13,6 +13,7 @@
 //!   question brings no word it is the same: a question too many costs less than what holds for good and nobody asked for.
 //! - **Said again meanwhile,** a wish is in doubt no more: only the newest line's own question counts, and nothing is owed of the
 //!   one before it. Else the no to a line badly heard would take what they plainly asked for a moment later.
+//! - **Ended by themselves meanwhile,** it is in doubt no more either: what a line ends is asked of these too ([`crate::let_off`]).
 //! - **Not asked about:** one that takes another's place, as with it the older one would be gone; one between the two of them,
 //!   which isn't said aloud again; and where there was no sound to mishear, a line typed or a program's note.
 use crate::acts::{self, NOT_ANY_MORE};
@@ -93,7 +94,7 @@ impl Mind {
             kept: kept.to_owned(),
         };
         // Said again, or their yes: what was still in doubt of it isn't any more, and this line's own question counts.
-        let in_doubt = self.said_again(&wish);
+        let in_doubt = self.settled(&wish);
         let stood = result["effect"] == json!(pai_msgs::Effect::Already) && !in_doubt;
         let changes = call.name != acts::FROM_NOW_ON || !args["number"].is_null();
         if stood || changes || answer.whose_yes(call).is_some() {
@@ -142,8 +143,9 @@ impl Mind {
         });
     }
 
-    /// Lets go of what is still in doubt of a wish: its question and what they are owed of it. Whether there was any.
-    fn said_again(&self, wish: &Of) -> bool {
+    /// They have said it again, or ended it themselves: lets go of what is still in doubt of a wish, its question and what they are
+    /// owed of it. Whether there was any.
+    pub(crate) fn settled(&self, wish: &Of) -> bool {
         let asking = self.heard.asking.lock().is_ok_and(|mut asking| {
             let before = asking.len();
             asking.retain(|(of, _)| of != wish);
@@ -153,7 +155,7 @@ impl Mind {
     }
 
     /// Takes back the wish `of`, which nobody seems to have asked for, and owes them the question.
-    async fn let_go_of_wish(
+    pub(crate) async fn let_go_of_wish(
         &self,
         (line, asked_as): (&str, &str),
         (of, id): (Of, u64),
@@ -178,6 +180,8 @@ impl Mind {
         let mut call = shown.clone();
         call.args[acts::TAKES] = json!(wish.back);
         call.args[acts::WAS] = json!(wish.text);
+        // Owed before it is off the list: what they say of it meanwhile finds it on one of the two.
+        self.owe_whether_meant(asked_as, of.clone(), args);
         let (actors, cause, ask) = (Arc::clone(&self.actors), line.to_owned(), id.clone());
         let result = tokio::task::spawn_blocking(move || {
             acts::act(actors.as_ref(), &[], &call, &ask, &cause).1
@@ -187,7 +191,8 @@ impl Mind {
         if result["ok"] == true {
             let now_us = clock::now_us();
             (self.held).did(line, now_us, vec![(id, shown, result)]);
-            self.owe_whether_meant(asked_as, of, args);
+        } else {
+            self.owes_no_more(&of);
         }
     }
 

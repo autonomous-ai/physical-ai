@@ -30019,6 +30019,40 @@ async fn a_wish_nobody_made_is_taken_back_and_they_are_asked() {
     }
 }
 
+/// Memory takes its time over a wish that is taken back: what they say of it meanwhile settles it, as it is owed by then. Where
+/// memory doesn't take it back it stands, and nobody is asked.
+#[tokio::test]
+async fn a_wish_is_owed_before_it_is_off_the_list() {
+    for (taken, settles, owed) in [(true, false, 1), (true, true, 0), (false, false, 0)] {
+        let reply = json!({"ok": taken, "removed": u8::from(taken)});
+        let stage = Stage::default().answering(acts::MEMORY_FORGET, Ok(reply));
+        let (mind, _, _, stage) = remembering(Vec::new(), stage);
+        let slow = Arc::clone(&stage);
+        let memory = std::thread::spawn(move || {
+            let _held = slow.replies.lock().unwrap();
+            std::thread::sleep(Duration::from_millis(300));
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let of = asked_for::Of {
+            person: Some(ANA.into()),
+            kept: "Speak only when asked.".into(),
+        };
+        let (args, meanwhile) = (json!({"text": of.kept}), of.clone());
+        let going = mind.let_go_of_wish(("l-1", "l-1-a1"), (of, 1), args);
+        let says = async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            assert!(stage.asked().is_empty(), "memory has not answered yet");
+            assert!(mind.wishes_in_doubt(Some(ANA)).contains(&meanwhile));
+            assert!(!settles || mind.settled(&meanwhile));
+        };
+        tokio::join!(going, says);
+        memory.join().unwrap();
+        assert_eq!(stage.asked().len(), 1);
+        let left = mind.wishes_in_doubt(Some(ANA)).len();
+        assert_eq!(left, owed, "taken back: {taken}, said meanwhile: {settles}");
+    }
+}
+
 /// "Stop watching my desk", and somebody else's word is taken for a stop before it was done (the virtual lamp and the real one,
 /// 28 Dec): it wasn't done, and nobody knew. Whoever still wants it is owed the question, and their yes does just that. Whoever
 /// took it back with the stop, or whose answer went for a newer line, is asked nothing.
@@ -31033,7 +31067,10 @@ async fn words_forgotten_from_elsewhere_go_to_no_question() {
         once: false,
     };
     let second = from("7", "When Ben's gone.");
-    assert!(mind.ask_let_off(u64::MAX, &second, &[wish], 0).is_none());
+    assert!(
+        mind.ask_let_off(u64::MAX, &second, (&[wish], &[]), 0)
+            .is_none()
+    );
     assert!(mind.let_off_open.lock().unwrap().is_empty());
 }
 
@@ -31090,6 +31127,49 @@ async fn every_question_gets_the_same_pieces_of_what_was_said() {
         "{question}"
     );
     assert!(!question.contains(bens), "{question}");
+}
+
+/// A wish the lamp let go of, as maybe nobody had made it, and owes them the question about: "you can talk again" settles it, and
+/// while that is found out, they aren't asked. Said of something else it is still owed, and so is what is somebody else's.
+#[tokio::test]
+async fn a_wish_in_doubt_is_settled_by_their_own_word_of_it() {
+    for (says, owed) in [
+        ("1 stands\n2 stands\n3 over", 1),
+        ("1 stands\n2 stands\n3 stands", 2),
+    ] {
+        let (mind, _, _, stage) =
+            remembering(vec![Turn::says(&["Okay, I'm back."])], Stage::default());
+        let thinks = Scripted::new(vec![Turn::says(&[says]).every(Duration::from_millis(300))]);
+        mind.thinks_first_with(thinks.clone());
+        let of = |person: &str, kept: &str| asked_for::Of {
+            person: Some(person.into()),
+            kept: kept.into(),
+        };
+        let quiet = of(ANA, "Stay quiet until they are off the phone.");
+        for (n, wish) in [quiet.clone(), of("p-bo", "Whisper.")]
+            .into_iter()
+            .enumerate()
+        {
+            mind.owe_whether_meant(&format!("d-{n}"), wish, json!({"text": "Stay quiet."}));
+        }
+        hear(&mind, from("7", "Hey Lamp, you can talk again.")).await;
+        let meant = || {
+            let asked = stage.asked.lock().unwrap();
+            asked
+                .iter()
+                .filter(|(_, id, _)| id.starts_with("meant-"))
+                .count()
+        };
+        mind.whether_meant();
+        assert!(mind.asks_let_off() && meant() == 0, "{says}: too early");
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        let question = thinks.asked()[0].words.clone();
+        assert!(question.contains("3. \"Stay quiet until"), "{question}");
+        assert!(!question.contains("Whisper."), "Bo's isn't Ana's to end");
+        let left = mind.wishes_in_doubt(Some(ANA)).len() + mind.wishes_in_doubt(Some("p-bo")).len();
+        assert_eq!((left, mind.asks_let_off()), (owed, false), "{says}");
+        assert_eq!(mind.wishes_in_doubt(Some(ANA)).contains(&quiet), owed == 2);
+    }
 }
 
 /// Nor do they come back with the line after it, which is asked together with the one before.
@@ -31168,7 +31248,7 @@ async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
             forgot_us: 0,
             asking: asking.clone(),
         });
-        mind.take_back_let_off(turn, &line, asking, vec![wish]);
+        mind.take_back_let_off(turn, &line, asking, (vec![wish], Vec::new()));
         tokio::time::sleep(Duration::from_millis(100)).await;
         let did = mind.held.did_for(std::slice::from_ref(&line.line));
         assert_eq!(did.len(), 1);
