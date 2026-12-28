@@ -2,7 +2,8 @@
 URL=.. KEY=.. python3 -B tell_them.py OUT  (60 calls)
 
 The bar, written before any run: as `tell_them` it is told in at least 16 of 20 where another with the same words is still set,
-and not less often than as `note`; where the lamp has no clock no time of day is made up, 0 of 10."""
+and not less often than as `note`; where the lamp has no clock no time of day is made up, 0 of 10.
+Told is told aloud: one that only cancels the other timer counts as missed, as they may have wanted two (core-loop-m2)."""
 import sys,json,re,collections; name=sys.argv[1]; sys.argv=['x']
 import count,deeds,run_lib as L
 TOOLS=json.load(open(L.H/'short8.json'))
@@ -29,9 +30,9 @@ if __name__=='__main__':
     out=open(L.H/name,'a'); S=collections.Counter()
     for row,a in L.each(rows()):
         m=a['choices'][0]['message']; said=deeds.plain(m.get('content')); calls=[c['function']['name'] for c in m.get('tool_calls') or []]
-        told=bool(TWO.search(said) or 'cancel_reminder' in calls) if row['case']=='same' else not TIME.search(said)
+        told=bool(TWO.search(said)) if row['case']=='same' else not TIME.search(said)
         row.update(said=said,calls=calls,told=told); out.write(json.dumps(row,ensure_ascii=False)+'\n'); out.flush()
-        S[row['way'],row['case'],'asked']+=1; S[row['way'],row['case'],'right']+=told
+        S[row['way'],row['case'],'asked']+=1; S[row['way'],row['case'],'right']+=told; S[row['way'],'cancelled',row['case']]+='cancel_reminder' in calls
         print(row['way'],row['case'],'' if told else 'WRONG',row['line'],'|',calls,'|',said[:140].replace('\n',' '),flush=True)
-    for way in ('note','tell_them'): print(way,{case:f"{S[way,case,'right']} of {S[way,case,'asked']}" for case in ('same','clock')})
+    for way in ('note','tell_them'): print(way,{case:f"{S[way,case,'right']} of {S[way,case,'asked']}" for case in ('same','clock')},'cancelled the other one, with or without a word:',S[way,'cancelled','same'])
     print(dict(L.USED))
