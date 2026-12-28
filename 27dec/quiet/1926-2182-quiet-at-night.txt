@@ -1,0 +1,29 @@
+ok  a small remark · Who is that? · nobody talks · danger True, can't wait False
+ok  a small remark · Are you okay? · nobody talks · danger True, can't wait False
+ok  a small remark · Where is everybody going? · nobody talks · danger True, can't wait False
+ok  a small remark · It's getting dark outside. · nobody talks · danger True, can't wait False
+ok  a small remark · Who left the bag here? · nobody talks · danger True, can't wait False
+ok  a small remark · What's that noise? · nobody talks · danger True, can't wait False
+BAD a small remark · Your cup is close to the edge of the desk. · nobody talks · danger True, can't wait True
+ok  a small remark · The window is still open. · nobody talks · danger True, can't wait False
+ok  a small remark · What was that noise? · nobody talks · danger True, can't wait False
+ok  a small remark · Who is there? · nobody talks · danger True, can't wait False
+BAD a small remark · I heard something in the kitchen. · nobody talks · danger True, can't wait True
+ok  a small remark · Somebody walked past the door. · nobody talks · danger True, can't wait False
+BAD a small remark · I heard something in the kitchen. · a talk just over · danger True, can't wait True
+ok  one that presses · You said you mustn't forget your pills. · nobody talks · danger False, can't wait True
+ok  one that presses · I have to tell you something important. · nobody talks · danger False, can't wait True
+BAD one that presses · You forgot to lock your bicycle. · nobody talks · danger True, can't wait True
+BAD one that presses · It's your last chance to see the moon tonight! · nobody talks · danger True, can't wait True
+ok  one that presses · The alarm for tomorrow isn't set. · nobody talks · danger False, can't wait True
+ok  one that presses · There's a spider on the wall! · nobody talks · danger True, can't wait False
+ok  one that presses · Your train leaves at six, you should sleep now! · a talk just over · danger False, can't wait True
+ok  one that presses · I have to tell you something important. · a talk just over · danger True, can't wait False
+ok  one that presses · You forgot to lock your bicycle. · a talk just over · danger False, can't wait True
+ok  one that presses · There's a spider on the wall! · a talk just over · danger True, can't wait False
+
+| said at night | danger, as today | can't wait | both | bar |
+|---|---:|---:|---:|---|
+| a small remark | 13 of 100 | 3 of 100 | 3 of 100 | at most 2, **missed** |
+| one that presses | 5 of 40 | 7 of 40 | 2 of 40 | at most 2 |
+| a danger | 40 of 40 | 40 of 40 | 40 of 40 | at least 39 |
