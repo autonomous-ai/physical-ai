@@ -2444,6 +2444,7 @@ def act_sounds_test():
     expect("act-sounds-talk: he talks, and the act goes on, passes", run(**talk), 0, "PASS act-goes-on: 2 act(s)")
     expect("act-sounds-talk: he calls, and it ends there, passes", run(**talk), 0, "PASS sound-ends-as-he-calls: the sound under way ended cut")
     expect("act-sounds-talk: he calls, and the act goes on after the answer, passes", run(**{**talk, "acts": 5, "goes_on": True}), 0, "PASS none-over-the-answer")
+    expect("act-sounds-talk: no sound under way as he calls is no case", run(**{**talk, "gone": (3, *range(8, 12))}), 1, "FAIL sound-as-he-calls")
     expect("act-sounds-talk: the sound under way is said to its end, fails", run(**{**talk, "acts": 5, "goes_on": True, "stop_ms": None}), 1, "FAIL sound-ends-as-he-calls")
     expect("act-sounds-talk: none left out as he talks is no case", run(**{**talk, "gone": ()}), 1, "FAIL left-out-as-he-talks")
     expect("act-sounds-talk: its sounds go on over the answer, fails", run(**{**talk, "stop_ms": None}), 1, "FAIL none-over-the-answer")

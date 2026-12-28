@@ -4915,8 +4915,9 @@ def scene_act_sounds_talk(messages, report, args, requests):
     if not need(report, ended, "answer-ended", "the end of the answer"):
         return
     under_way = [m for m, line, _ in sounds if line and line.n < called.n < m.n]
-    report.check(all(m.payload.get("outcome") == "cut" for m in under_way), "sound-ends-as-he-calls",
-                 "the sound under way ended " + ", ".join(str(m.payload.get("outcome")) for m in under_way) if under_way else "no sound was under way as he called")
+    if need(report, under_way, "sound-as-he-calls", "a sound under way as he called"):
+        report.check(all(m.payload.get("outcome") == "cut" for m in under_way), "sound-ends-as-he-calls",
+                     "the sound under way ended " + ", ".join(str(m.payload.get("outcome")) for m in under_way))
     over = [m.payload["ask"] for m, line, _ in sounds if line and called.n < line.n < ended[0].n]
     report.check(not over, "none-over-the-answer",
                  "no sound of the act was said from his call to the end of the answer" if not over else f"said over the answer: {', '.join(over)}")
