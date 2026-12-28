@@ -68,7 +68,7 @@ SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("thought-no-room",)
-SCENES += ("due-no-model", "rings-on-the-phone", "news-on-the-phone", "made-unnamed")
+SCENES += ("due-no-model", "rings-on-the-phone", "news-on-the-phone", "held-at-the-last", "made-unnamed")
 SCENES += ("skill-light-scenes", "skill-point-light", "skill-light-out")
 SCENES += ("made-one-gone", "made-world-gap")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
@@ -2847,6 +2847,40 @@ def the_call(messages, report):
     over = next((m for m in doing if began and m.n > began.n and m.payload.get("kind") != "on_a_call"), None)
     report.check(bool(over), "case-phone", "the world says that they are on a call, and when it is over" if over else "no call begins and ends on `world/doing`")
     return (began, over) if over else None
+
+
+def scene_held_at_the_last(messages, report, args, requests):
+    """A call begins in the last seconds before a timer is due, and a mute before another. Each is told once, after it is over, in words the
+    model wrote then: what it wrote before the time says that it is due now."""
+    call = the_call(messages, report)
+    muted = [m for m in on(messages, "gate/muted") if call and m.n > call[1].n]
+    begun = next((m for m in muted if m.payload.get("muted")), None)
+    ended = next((m for m in muted if begun and m.n > begun.n and not m.payload.get("muted")), None)
+    if not call or not report.check(bool(ended), "case-mute", "muted and unmuted after the call" if ended else "no mute begins and ends after the call"):
+        return
+    kept = {item.get("text"): item["id"] for m in on(messages, "schedule/next") for item in m.payload.get("items") or []}
+    said = [m for m in lines_of_its_own(messages) if really_said(messages, m)]
+    asks = [(request_us(r), request_text(r).replace('\\"', '"')) for r in requests or []]
+    for name, (began, over) in (("rice", call), ("bread", (begun, ended))):
+        due = next((m for m in on(messages, "schedule/due") if (m.payload.get("oldest") or {}).get("id") == kept.get(name, 0)), None)
+        if not report.check(bool(due) and began.n < due.n < over.n, f"case-{name}",
+                            f"due {(due.at_us - began.at_us) / 1e6:.1f} s after it began" if due and began.n < due.n < over.n else "it wasn't due meanwhile: nothing is shown"):
+            continue
+        told = [m for m in said if name in m.payload["text"].lower()]
+        early = [m for m in told if began.n < m.n < over.n]
+        report.check(not early, f"held-{name}", "no word of it meanwhile" if not early else f"said meanwhile ({ns(early)})")
+        report.check(len(told) == 1 and told[0].n > over.n, f"told-{name}", f"told {len(told)} time(s)"
+                     + (f", {(told[0].at_us - over.at_us) / 1e6:.1f} s after it was over" if told and told[0].n > over.n else ""))
+        words = [(at, text) for at, text in asks if f'"text":"{name}"' in text and "is due now" in text]
+        anew = [text for at, text in words if at >= over.at_us]
+        # Only a mind that writes them before the time can say them after it: with none written, this scene shows that it is told, and no more.
+        report.say("INFO", f"written-ahead-{name}", f"the model was asked for its words {sum(at < due.at_us for at, _ in words)} time(s) before it was due")
+        ok = any('"was_due"' in text for text in anew)
+        report.check(ok, f"asked-anew-{name}", "the model was told how long ago it was due" if ok else
+                     f"the model was asked {len(words)} time(s) for its words, {len(anew)} of them after it was over, and never told how late it is")
+        # The script answers a question that says how late it is in other words than one from before the time.
+        report.check(bool(told) and "a while ago" in told[-1].payload["text"].lower(), f"new-words-{name}", "it said the words it was asked anew for"
+                     if told and "a while ago" in told[-1].payload["text"].lower() else "it didn't say the words it was asked anew for")
 
 
 def scene_news_on_the_phone(messages, report, args, requests):
