@@ -2445,12 +2445,6 @@ impl Mind {
         {
             *which = Some(asked);
         }
-        if ended == ended::WHOLE
-            && answer.acts.is_empty()
-            && answer.says_it_looks == Some(answer.text.trim_end().len())
-        {
-            self.said_only_that_it_looks(&line.line);
-        }
         // Said by the mind's own asks, it is said only once the voice has: words nobody heard are no
         // answer, and memory doesn't keep them as one.
         let to_be_said = aloud.is_some();
@@ -2898,6 +2892,12 @@ impl Mind {
                     self.held.looked_back(&line.line);
                 }
             } else if worded && written.is_empty() && acts::said_already(&calls, &results) {
+                // Before it looks back, which takes as long as the web: nothing it says then is an answer either.
+                if answer.acts.is_empty()
+                    && answer.says_it_looks == Some(answer.text.trim_end().len())
+                {
+                    self.said_only_that_it_looks(&line.line);
+                }
                 looks = !looked && looks_back(line, &ask, answer) && self.model.looks_back(&by);
                 if !looks {
                     return ended::WHOLE;
