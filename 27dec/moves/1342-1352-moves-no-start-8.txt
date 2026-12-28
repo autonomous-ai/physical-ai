@@ -1,0 +1,5 @@
+BAD new   back  You can jump at noises again.                                | [] "[feel calm] Okay. / (counted on: yes) / [feel calm] [nod] I'll start at noises again."
+BAD new   back  It's fine to start at a bang again, I miss that.             | [] "[feel happy] [lift] I'm glad you're back. I missed that too. / (counted on: yes) / [feel happy] [greeting] I'm so glad you're back! I missed you too."
+BAD new   back  Forget what I said about not jumping.                        | [] "[feel calm] Okay. I won't remember that. / (counted on: yes) / Okay. I won't remember that."
+back new: 0 of 3
+9 calls, tokens in 56753, out 617; 0.6 s in the middle, 2.3 the longest
