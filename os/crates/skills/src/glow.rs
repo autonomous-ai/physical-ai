@@ -391,6 +391,15 @@ impl Glow {
                 Some((Went::Dropped, "light_off")),
             );
         };
+        // It stands at the lowest there is, as its usual warm light does: dimmed it would look the same, so
+        // nothing is asked, and the run says so. Told as done, the lamp believes in a dimming nobody saw.
+        let same = self.renewing.is_none() && self.light.as_ref() == Some(&light);
+        if same && matches!(call, Call::Dim { .. }) {
+            return (
+                "dim: left alone, since the light is at its lowest".into(),
+                Some((Went::Dropped, "at_its_lowest")),
+            );
+        }
         // The skill's steps build on each other as written, whether or not
         // the last one could be asked. A dim is steady.
         self.light = Some(light.clone());
@@ -931,6 +940,20 @@ mod tests {
             glow.ask(&dim(1)),
             "dim: left alone, since no light is on to dim"
         );
+        assert_eq!(glow.give_back(), None);
+        assert!(act.asked().is_empty());
+    }
+
+    /// The lamp's usual light is warm at level 1, the lowest: wind-down's "a shade dimmer" was told as done ten
+    /// times of ten on the virtual lamp, and nothing had changed (27 Dec).
+    #[test]
+    fn a_dim_of_a_light_at_its_lowest_asks_nothing_and_says_so() {
+        let (_dir, glows) = a_bus(Duration::from_millis(50));
+        let act = ActStandIn::on(&glows.bus);
+        let mut glow = Glow::new(&glows, "wind-down", Some(light(true, "warm", 1)));
+        let (said, undone) = glow.step(&dim(1));
+        assert_eq!(said, "dim: left alone, since the light is at its lowest");
+        assert_eq!(undone, Some((Went::Dropped, "at_its_lowest")));
         assert_eq!(glow.give_back(), None);
         assert!(act.asked().is_empty());
     }
