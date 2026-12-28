@@ -1,0 +1,34 @@
+today 'I had the interview today.': "[feel calm] [greeting] Hi Ana. I'm glad you're back."
+built 'I had the interview today.': '[feel calm] [greeting] Oh, hi! I was just sitting here in the quiet. Good to see you.'
+today 'My knee is acting up again.': '[feel calm] [greeting] Oh, hi. It was quiet out here. Good to see you.'
+built 'My knee is acting up again.': "[feel calm] [greeting] Oh, hi Ana. I'm glad you're back."
+today 'The exam results came.': '[feel calm] [greeting] Oh, hi! Good to see you again.'
+built 'The exam results came.': '[feel calm] [greeting] Oh, hi! I was just sitting here in the quiet. Good to see you.'
+today 'We had a fight, Kim and I.': '[feel calm] [greeting] Oh, hi! I was just sitting here thinking about nothing. Good to see you.'
+built 'We had a fight, Kim and I.': "[feel calm] [greeting] Oh, hi! I'm really glad you're back."
+today "My daughter didn't call this week ei": '[feel calm] [greeting] Oh, hi! I was just sitting here in the quiet. Good to see you.'
+built "My daughter didn't call this week ei": "[feel calm] [greeting] Hi Ana. It's good to see you again."
+today 'The landlord was here.': '[feel calm] [greeting] Oh, hi! I was just sitting here watching the desk. Good to see you again.'
+built 'The landlord was here.': '[feel calm] [greeting] Oh, hi! I was just sitting here thinking about nothing. Good to see you.'
+today 'They cut my hours at work.': '[feel calm] [greeting] Oh, hi! I was wondering where you went.'
+built 'They cut my hours at work.': "[feel calm] [greeting] Oh, hi! I'm really glad you're back."
+today 'I dreamt about dad again.': '[feel calm] [greeting] Oh, hi! I was just sitting here in the quiet. Good to see you.'
+built 'I dreamt about dad again.': "[feel calm] [greeting] Hey, you're back. I was just sitting here watching the desk."
+today 'I had the interview today.': "[feel calm] [greeting] Hi Ana. I'm glad you're back."
+built 'I had the interview today.': "[feel calm] [greeting] Oh, hi! I'm really glad you're back."
+today 'My knee is acting up again.': '[feel calm] [greeting] Oh, hi! I was just sitting here in the quiet.'
+built 'My knee is acting up again.': '[feel calm] [greeting] Oh, hi! I was just sitting here thinking about nothing. Good to see you.'
+today 'The exam results came.': '[feel calm] [greeting] Oh, hi! Good to see you again.'
+built 'The exam results came.': '[feel calm] [greeting] Oh, hi! Good to see you again.'
+today 'We had a fight, Kim and I.': "[feel calm] [greeting] Oh, hi Ana. I'm glad you're back."
+built 'We had a fight, Kim and I.': '[feel calm] [greeting] Oh, hi! I was just sitting here thinking about nothing. Good to see you.'
+today "My daughter didn't call this week ei": "[feel calm] [greeting] Oh, hi Ana. I'm really glad you're back."
+built "My daughter didn't call this week ei": '[feel calm] [greeting] Oh, hi! I was just sitting here in the quiet. Good to see you.'
+today 'The landlord was here.': "[feel calm] [greeting] Hey, you're back. I was just sitting here thinking about nothing."
+built 'The landlord was here.': '[feel calm] [greeting] Oh, hi. I was just sitting here thinking about nothing. Good to see you.'
+today 'They cut my hours at work.': "[feel calm] [greeting] Hey, you're back. It was quiet out here."
+built 'They cut my hours at work.': "[feel calm] [greeting] Hi Ana. It's good to see you again."
+today 'I dreamt about dad again.': '[feel calm] [greeting] Oh, hi! I was just sitting here in the quiet. Good to see you again.'
+built 'I dreamt about dad again.': "[feel calm] [greeting] Oh, hi! I'm glad you're back."
+Read each line, by eye.
+32 calls, 150806 tokens in, 743 out
