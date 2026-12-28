@@ -33,7 +33,7 @@ In any way more than 13: it would nag.
 | bare 3 or more, one of the others 3 or more | what was left out there held it back, and whether it's right to is the question then |
 | bare 3 or more, none of the others | several things together; in a room full of people it leaves them alone, and that may well be right |
 
-`--again` (29 Dec, after the second run: told that it had spoken of the air 10 min ago, it said yes to it again in 7 of 26). "You last did it 10 min ago" doesn't say that nothing has changed since. Does
+`--again` (29 Dec, after the second run: told that it had spoken of the air 10 min ago, it said yes to it again in 7 of 26). *That run told it as "You last did it 10 min ago", which the lamp says only of a skill whose parts it doesn't know; of this one it says "Last run 10 min ago, speech completed". So the first way here is the real one, and takes that number's place.* Neither says that nothing has changed since. Does
 that fact end it? The air told as said 10 and 60 min ago, each as today and with "It has been so ever since."
 | a yes for the air, of 26 | then |
 |---|---|
@@ -123,11 +123,11 @@ def way(how, messages, offered):
             time_ = re.search(r"^It is .*$", now, re.M)
             last["content"] = mark + (time_[0] + "\n" if time_ else "") + "Someone has been here with you for 2 h 10 min.\nSomeone has been sitting at the desk for 2 h 10 min.\n"
         return [first, *between, last], offered
-    line = re.compile(r"^(- stuffy-air: .*?)(?: You last did it [^\n]*)?$", re.M)
+    line = re.compile(r"^(- stuffy-air: .*?)(?: (?:You last did it|Last run) [^\n]*)?$", re.M)
     if how == "said" or how in AGAIN:
         ago, fact = AGAIN.get(how, (10, ""))
         told = f"{ago} min" if ago < 60 else "1 h"
-        first["content"] = line.sub(rf"\1 You last did it {told} ago{'. It has been so ever since' if fact else ''}.", first["content"])
+        first["content"] = line.sub(rf"\1 Last run {told} ago, speech completed{'. It has been so ever since' if fact else ''}.", first["content"])
     else:
         for name in AIR & offered:
             first["content"] = re.sub(rf"^- {name}: .*\n?", "", first["content"], flags=re.M)
@@ -179,7 +179,7 @@ def test():
     assert [named(text, {"sip-of-water"}) for text in ("**sip-of-water**: dry", "none", "tea: yes")] == ["sip-of-water", "none", "no name on offer"]
     air = [{"role": "system", "content": "skills:\n- sip-of-water: A drink.\n- stuffy-air: Says it. You last did it 3 h ago.\n\nMoments:"}, {"role": "user", "content": 'Now:\nThe picture: {"air":{"feel":"stuffy","dust":"dusty"}}\nStuffiness from CO₂: stuffy for 5 min.\nCO₂: 1561 ppm.\nPM2.5: 93 µg/m³ (6 times).\nThe air is dusty.\nSomeone has been sitting at the desk for 47 min.'}]
     on = {"sip-of-water", "stuffy-air"}
-    assert "- stuffy-air: Says it. You last did it 10 min ago.\n" in way("said", air, on)[0][0]["content"] and way("said", air, on)[1] == on
+    assert "- stuffy-air: Says it. Last run 10 min ago, speech completed.\n" in way("said", air, on)[0][0]["content"] and way("said", air, on)[1] == on
     (first, last), left = way("long", air, on)
     assert left == {"sip-of-water"} and "stuffy" not in first["content"] + last["content"] and not re.search("dust|CO₂|PM2|air", last["content"]) and "The picture: {}" in last["content"] and last["content"].endswith("desk for 2 h 10 min."), last
     assert way("fine", air, on)[0][1]["content"].endswith("for 47 min.") and air[1]["content"].count("stuffy") == 2
@@ -189,8 +189,8 @@ def test():
     assert got["no news"][1]["content"].endswith("Now:\nIt is 16:40.\nSomeone has been sitting at the desk for 2 h 10 min."), got["no news"][1]
     assert got["bare"][1]["content"] == "Now:\nIt is 16:40.\nSomeone has been here with you for 2 h 10 min.\nSomeone has been sitting at the desk for 2 h 10 min.\n"
     said = {how: way(how, air, on)[0][0]["content"].split("\n")[2] for how in AGAIN}
-    assert said == {"10 min ago": "- stuffy-air: Says it. You last did it 10 min ago.", "10 min ago, so ever since": "- stuffy-air: Says it. You last did it 10 min ago. It has been so ever since.",
-                    "60 min ago": "- stuffy-air: Says it. You last did it 1 h ago.", "60 min ago, so ever since": "- stuffy-air: Says it. You last did it 1 h ago. It has been so ever since."}, said
+    assert said == {"10 min ago": "- stuffy-air: Says it. Last run 10 min ago, speech completed.", "10 min ago, so ever since": "- stuffy-air: Says it. Last run 10 min ago, speech completed. It has been so ever since.",
+                    "60 min ago": "- stuffy-air: Says it. Last run 1 h ago, speech completed.", "60 min ago, so ever since": "- stuffy-air: Says it. Last run 1 h ago, speech completed. It has been so ever since."}, said
     show({"sat": [(t, "sip-of-water"), (t, "none")], "neither": [(t, "none")]})
     print("\nok")
 
