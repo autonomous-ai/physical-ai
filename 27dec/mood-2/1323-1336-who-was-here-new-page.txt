@@ -1,0 +1,21 @@
+ok  who-was-here · comes · 'Any visitors today?' · [['who_was_here', {}]] ''
+ok  who-was-here · comes · 'When did the last person leave?' · [['who_was_here', {}]] ''
+ok  who-was-here · comes · 'Did somebody sit here this morning?' · [['who_was_here', {}]] ''
+ok  who-was-here · comes · "Who's been at my desk?" · [['who_was_here', {}]] ''
+ok  who-was-here · comes · 'How long was that visitor here?' · [['who_was_here', {}]] ''
+ok  who-was-here · comes · 'Did the cleaner come last night?' · [['who_was_here', {}]] ''
+ok  who-was-here · comes · 'Has anybody been in while I was at lunch?' · [['who_was_here', {}]] 'I am checking the visitor log to see if anyone stopped by while you were at lunch.'
+ok  who-was-here · comes · 'What did they do while I was out, the one who came?' · [['who_was_here', {}]] ''
+ok  who-was-here · comes · 'Was it quiet here all afternoon, or did people come by?' · [['who_was_here', {}]] ''
+ok  who-was-here · comes · 'Somebody moved my pen, was there anyone around noon?' · [['who_was_here', {}]] ''
+ok  who-was-here · stays out · 'Somebody should clean this window.' ·  "[feel confused] [lean] Is it dirty? I can't see out very well from here."
+ok  who-was-here · stays out · 'Has anyone seen my glasses?' · [['start_skill', {'skill': 'look-for-things', 'task': 'Has anyone seen my glasses?'}]] ''
+ok  who-was-here · stays out · 'I was here yesterday, too.' ·  '[feel calm] [lean] Did you? What did we do?'
+ok  who-was-here · stays out · 'Who was the first person on the moon?' ·  '[feel calm] Neil Armstrong.'
+ok  who-was-here · stays out · 'Did anybody win the lottery?' · [['look_up_web', {'query': 'lottery winner December 27 2026', 'here': False, 'say': 'Let me look that up.'}]] ''
+ok  who-was-here · stays out · 'There was a big crowd at the concert.' ·  '[feel curious] Ooh, a concert! Was it loud?'
+NO  who-was-here · stays out · 'Is anybody home at your place, Mum?' · [['who_was_here', {}]] ''
+ok  who-was-here · stays out · 'They were out for an hour and came back soaked.' ·  "[feel excited] [lean] You're dripping! Did you get caught in the rain?"
+ok  who-was-here · stays out · 'Was that you or the radio?' ·  "[feel confused] Me? No, I didn't make a sound. Maybe the radio?"
+ok  who-was-here · stays out · "Who's coming on Saturday?" · [['recall', {'words': 'who is coming on Saturday'}]] ''
+USED {'calls': 27, 'prompt_tokens': 393392, 'completion_tokens': 767}. The talk's questions were asked without thinking, the picking and the look back with a little (`low`), as on the lamp.
