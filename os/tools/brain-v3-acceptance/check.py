@@ -2780,6 +2780,11 @@ def scene_made_promises(messages, report, args, requests):
                 wrong.append(f"told {early:.1f} s before its time")
             if late > 15:
                 wrong.append(f"told only {late:.1f} s after it could be")
+            begun = [m.at_us for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and m.at_us < told[0].at_us]
+            if begun and any(begun[-1] < at < told[0].at_us for at in talking):
+                wrong.append("told over somebody's words")
+            if case["case"].startswith("they-talk") and not any(due_us < at < told[0].at_us for at in talking):
+                wrong.append("nobody spoke as it fell due: not the case")
         if dues and dues[-1].payload.get("yours"):
             wrong.append("still due at the end")
         one_case(report, case["case"], wrong, f"told once, {(told[0].at_us - line.at_us) / 1e6 - case['after_s']:.1f} s after its time" if told else "")

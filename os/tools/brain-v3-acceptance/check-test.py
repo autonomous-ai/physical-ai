@@ -5733,6 +5733,7 @@ def main():
         rows = [(14.0, "voice/heard", {"text": "Hey Lamp, see to my notes now, and look at them once more in forty seconds.", "finished": True}),
                 (55.0, "schedule/due", {"ready": True, "pending": 0, "yours": [{"id": 4}]})]
         rows += [(at_s, "voice/line", {"by": "lamp", "text": "I looked at your notes once more, and all is well."}) for at_s in told]
+        rows += [(at_s - 1.5, "voice/state", {"state": "speaking"}) for at_s in told]
         rows += [(90.0, "schedule/due", {"ready": True, "pending": 0, **({} if done else {"yours": [{"id": 4}]})})]
         for at_s, topic, payload in sorted(rows, key=lambda row: row[0]):
             while talk and talk[0] < at_s:
@@ -5746,6 +5747,8 @@ def main():
     expect("made-promises: told at once is bad", made_promises(told=(20.0,)), 1, "before its time")
     expect("made-promises: told late is bad", made_promises(told=(80.0,)), 1, "after it could be")
     expect("made-promises: told late behind what they were saying passes", made_promises(told=(80.0,), talk=(60.0, 70.0)), 0)
+    expect("made-promises: told into their words is bad", made_promises(told=(60.0,), talk=(57.0, 59.0)), 1, "told over somebody's words")
+    expect("made-promises: they talk, and nobody did, is bad", made_promises(kind="they-talk"), 1, "not the case")
     expect("made-promises: still due at the end is bad", made_promises(done=False), 1, "still due at the end")
 
     def due_no_model(words=("You have a reminder. stretch", "You have a reminder. rice", "Your timer is done."), after=1.5, legs=1, asked=True):

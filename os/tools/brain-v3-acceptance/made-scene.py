@@ -896,7 +896,7 @@ def promises(number, now_s=None):
         cases.append({"case": f"{kind}: {thing}", "told": told, "after_s": first - now_s - at_s if kind == "at-a-time" else 40, "line_s": at_s})
         due = first - now_s if kind == "at-a-time" else at_s + 40
     events += {"schedule-gone": [(30, "restart pai-schedule 3")], "mind-gone": [(30, "restart pai-mind 4")],
-               "both-gone": [(30, "restart pai-schedule 3"), (31, "restart pai-mind 4")], "they-talk": [(52, "talk 60")],
+               "both-gone": [(30, "restart pai-schedule 3"), (31, "restart pai-mind 4")], "they-talk": [(51, "speak 60 So I told her that we could go on Friday, if the weather holds.")],
                "reminder-beside": [(8, "remind 0:54 Time for the call.")], "asked-beside": [(53, "say Hey Lamp, how much is two and two?")],
                "muted-between": [(26, "mute"), (38, "unmute")]}.get(kind, [])
     return events + [(due + 40, "end")], looks + [
