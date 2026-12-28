@@ -112,9 +112,9 @@ fn run(args: &Args) -> io::Result<()> {
         .enable_all()
         .build()?;
     // `pai-eyes` is given this model, and it lies there for both.
-    let speech = Speech::silero(Path::new(pai_silero::MODEL_FILE)).unwrap_or_else(|error| {
-        eprintln!("pai-hear: whether somebody speaks is told by the older detector: {error}");
-        Speech::sonora()
+    let speech = Speech::both(Path::new(pai_silero::MODEL_FILE)).unwrap_or_else(|error| {
+        eprintln!("pai-hear: whether somebody speaks is told by the older detector alone: {error}");
+        Speech::older()
     });
     let turn = Turn::new(Box::new(judge), speech);
     ear::serve(

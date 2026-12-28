@@ -1,71 +1,103 @@
-//! How likely it is that somebody speaks, for each 10 ms of sound.
+//! Whether somebody speaks, for each 10 ms of sound. Two are asked, as each is wrong where the other is right: the echo canceller's own
+//! detector takes nearly every piece of music and every other knock for a voice, and Silero VAD, which `pai-eyes` reads too, goes on for
+//! 0.2 s after a voice, as long as it rings on in the room (`tools/brain-counts/when-speech-begins`).
 use crate::turn::BLOCK;
 use pai_silero::{Vad, WINDOW};
 use sonora_agc2::vad_wrapper::VoiceActivityDetectorWrapper;
 use std::path::Path;
 
-pub enum Speech {
-    /// Silero VAD, which the eyes read too. It judges 32 ms at a time: a block has what was said of the last ones that are whole.
-    Silero {
-        vad: Box<Vad>,
-        waits: Vec<f32>,
-        score: f32,
-    },
-    /// The echo canceller's own, where that model isn't there. It takes nearly every piece of music for somebody who speaks.
-    Sonora(VoiceActivityDetectorWrapper),
+/// The canceller's: from this on it's speech.
+const OLDER: f32 = 0.35;
+/// Silero's, by its makers: from the first on somebody begins to speak, from the second on whoever speaks goes on.
+const BEGINS: f32 = 0.5;
+const GOES_ON: f32 = 0.35;
+
+/// What the two say of a block.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Said {
+    pub older: bool,
+    /// For somebody who begins, by Silero.
+    pub begins: bool,
+    /// For whoever speaks already, by both.
+    pub goes_on: bool,
+}
+
+impl Said {
+    pub fn by_all(speaks: bool) -> Self {
+        Self {
+            older: speaks,
+            begins: speaks,
+            goes_on: speaks,
+        }
+    }
+}
+
+struct Silero {
+    vad: Vad,
+    /// It judges 32 ms at a time: a block has what was said of the last ones that are whole.
+    waits: Vec<f32>,
+    score: f32,
+}
+
+pub struct Speech {
+    older: VoiceActivityDetectorWrapper,
+    silero: Option<Box<Silero>>,
 }
 
 impl Speech {
-    pub fn sonora() -> Self {
-        let backend = sonora_simd::detect_backend();
-        Self::Sonora(VoiceActivityDetectorWrapper::new(backend, 16_000))
+    /// The older one alone, where Silero's file isn't there.
+    pub fn older() -> Self {
+        Self {
+            older: older(),
+            silero: None,
+        }
     }
 
-    pub fn silero(model: &Path) -> Result<Self, String> {
+    pub fn both(model: &Path) -> Result<Self, String> {
         let vad = Vad::load(model).map_err(|error| error.to_string())?;
-        Ok(Self::Silero {
-            vad: Box::new(vad),
-            waits: Vec::with_capacity(WINDOW + BLOCK),
-            score: 0.0,
+        Ok(Self {
+            older: older(),
+            silero: Some(Box::new(Silero {
+                vad,
+                waits: Vec::with_capacity(WINDOW + BLOCK),
+                score: 0.0,
+            })),
         })
     }
 
-    /// From this on it is somebody who begins to speak. Silero's makers take two bars, a higher one for that than for who goes on.
-    pub fn begins(&self) -> f32 {
-        match self {
-            Self::Silero { .. } => 0.5,
-            Self::Sonora(_) => crate::turn::SPEECH,
-        }
-    }
-
-    pub fn score(&mut self, block: &[i16; BLOCK]) -> f32 {
+    pub fn of(&mut self, block: &[i16; BLOCK]) -> Said {
         // A test's tone is no speech to either: there loud is.
         if cfg!(test) {
-            return f32::from(u8::from(block[0] != 0));
+            return Said::by_all(block[0] != 0);
         }
-        match self {
-            Self::Silero { vad, waits, score } => {
-                waits.extend(block.iter().map(|sample| f32::from(*sample) / 32_768.0));
-                if let Some(window) = waits.first_chunk::<WINDOW>() {
-                    *score = vad.speaks(window);
-                    waits.drain(..WINDOW);
-                }
-                *score
-            }
-            // It takes samples at their 16-bit size, not from -1 to 1.
-            Self::Sonora(vad) => vad.analyze(&block.map(f32::from)),
+        // It takes samples at their 16-bit size, not from -1 to 1.
+        let older = self.older.analyze(&block.map(f32::from)) >= OLDER;
+        let Some(silero) = &mut self.silero else {
+            return Said::by_all(older);
+        };
+        (silero.waits).extend(block.iter().map(|sample| f32::from(*sample) / 32_768.0));
+        if let Some(window) = silero.waits.first_chunk::<WINDOW>() {
+            silero.score = silero.vad.speaks(window);
+            silero.waits.drain(..WINDOW);
+        }
+        Said {
+            older,
+            begins: silero.score >= BEGINS,
+            goes_on: older && silero.score >= GOES_ON,
         }
     }
 
     /// What comes next follows nothing.
     pub fn forget(&mut self) {
-        match self {
-            Self::Silero { vad, waits, score } => {
-                vad.forget();
-                waits.clear();
-                *score = 0.0;
-            }
-            Self::Sonora(_) => *self = Self::sonora(),
+        self.older = older();
+        if let Some(silero) = &mut self.silero {
+            silero.vad.forget();
+            silero.waits.clear();
+            silero.score = 0.0;
         }
     }
+}
+
+fn older() -> VoiceActivityDetectorWrapper {
+    VoiceActivityDetectorWrapper::new(sonora_simd::detect_backend(), 16_000)
 }

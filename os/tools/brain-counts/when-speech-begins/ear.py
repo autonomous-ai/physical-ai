@@ -1,4 +1,4 @@
-# ear.py : the ear's lines by the older detector (e/NAME.old) and by Silero (e/NAME.new), as `lines_of NAME.raw NO.tsv [SILERO.onnx]`
+# ear.py : the ear's lines by the older detector alone (e/NAME.old) and with Silero beside it (e/NAME.new), as `lines_of NAME.raw NO.tsv [SILERO.onnx]`
 # prints them of make.py's files; NO.tsv is a "no" for each 20 ms: the lamp is silent. How many voices began a line and how near their
 # true beginning, how many noises did, and how long after the last word the line was over.
 import collections,statistics as s

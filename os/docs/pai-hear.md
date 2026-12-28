@@ -57,9 +57,11 @@ acts on those; only the comparison reads them.
 
 ## How a line goes
 
-1. **It begins** when the speech detector hears speech, and takes the 300 ms before that along. That is Silero VAD, the model
-   `pai-eyes` reads too (`crates/silero`, `models/speech/SOURCE.md`), with its makers' two bars: 0.5 for somebody who begins, 0.35 for one
-   who goes on. Where the file isn't there, the echo canceller's own detector does it, which takes nearly every piece of music for a voice.
+1. **It begins** when two speech detectors have both heard somebody within 300 ms, and takes those 300 ms along. It **goes on** while both
+   hear speech. One is the echo canceller's own, which takes nearly every piece of music for a voice. The other is Silero VAD, which
+   `pai-eyes` reads too (`crates/silero`, `models/speech/SOURCE.md`), with its makers' two bars, 0.5 to begin and 0.35 to go on; it hears a
+   voice 0.2 s longer than it lasts, as long as it rings on in the room. Without Silero's file the older one decides alone.
+   Counted: `tools/brain-counts/when-speech-begins`.
 2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova, from their
    first sound, on a connection kept open while the talk is (the product owner's split; `world/state`'s
    `conversation_open` as the line begins). A room's line that is called is read again whole by Nova (contract 0.265).
@@ -305,7 +307,7 @@ what the system had already taken of that one request may still go out.
 
 | Part | From |
 |---|---|
-| The speech detector | `crates/silero`; without its model `sonora-agc2`, the version `pai-voice` pins |
+| The speech detectors | `sonora-agc2`, the version `pai-voice` pins, and `crates/silero` |
 | Smart Turn, in its own process | `pai-turn-end-wire`, `pai-turn-end` |
 | Deepgram's and Parakeet's stream, and the one-request reading | `voice/src/second_provider/net/stt.rs`, `stt_upload.rs`, without their switches |
 | Whose voice it was | `pai-same-voice` |

@@ -1,4 +1,4 @@
-//! Which lines a recording opens, by the older detector or by Silero: `lines_of FILE.raw [OWN.tsv [SILERO.onnx]]` (16 kHz, one channel, signed 16-bit little-endian). Prints
+//! Which lines a recording opens, by the older detector alone or with Silero beside it: `lines_of FILE.raw [OWN.tsv [SILERO.onnx]]` (16 kHz, one channel, signed 16-bit little-endian). Prints
 //! each line's begin, last speech and end in milliseconds from the recording's start. No words and no service: with
 //! no end-of-turn model beside it, a line ends after 600 ms of quiet.
 use pai_hear::{
@@ -39,10 +39,7 @@ fn main() -> std::io::Result<()> {
     });
     let own: Vec<Option<bool>> = own.collect();
     let model = std::env::args().nth(3);
-    let speech = model.map_or_else(
-        || Ok(Speech::sonora()),
-        |model| Speech::silero(model.as_ref()),
-    );
+    let speech = model.map_or_else(|| Ok(Speech::older()), |model| Speech::both(model.as_ref()));
     let speech = speech.map_err(std::io::Error::other)?;
     let mut turn = Turn::new(Box::new(NoJudge), speech);
     let mut began = 0;

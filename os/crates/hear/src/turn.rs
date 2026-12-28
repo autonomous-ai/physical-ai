@@ -8,7 +8,7 @@
 //! the mind says of a pause ([`Turn::judged`]) comes before all of these, also that it is asking: for as long as it says so
 //! the line waits for the answer (contract 0.377). A mind that says nothing at all holds a pause no longer than the sound
 //! does that is least sure, 1.5 s.
-use crate::speech::Speech;
+use crate::speech::{Said, Speech};
 use pai_msgs::{CallPause, Finished};
 use pai_turn_end_wire::{Classifier, Submit, Token};
 use std::collections::VecDeque;
@@ -21,8 +21,6 @@ pub const BLOCK_US: u64 = 10_000;
 pub(crate) const LEAD: usize = 30;
 /// Speech blocks that begin a line.
 const BEGINS: u32 = 6;
-/// A block scored this is speech.
-pub(crate) const SPEECH: f32 = 0.35;
 
 /// Quiet blocks after which Smart Turn is asked.
 const ASKED_AT: u16 = 20;
@@ -44,10 +42,12 @@ const ASKS_FOR: u16 = (CallPause::LASTS.as_micros() as u64 / BLOCK_US) as u16;
 /// The longest line kept, in samples: two minutes. Sound that never pauses goes on as the next line.
 const LONGEST: usize = 12_000 * BLOCK;
 
-/// Whether somebody begins to speak in the last 300 ms, by their scores: enough of them are `begins` or more. A soft syllable or a gap
-/// between two doesn't begin the count again.
-fn speaks(scores: impl Iterator<Item = f32>, begins: f32) -> bool {
-    scores.filter(|score| *score >= begins).count() as u32 >= BEGINS
+/// Whether somebody begins to speak in the last 300 ms: each of the two has heard enough of them, not both in the same moment. A soft
+/// syllable or a gap between two doesn't begin the count again.
+fn speaks(said: impl Iterator<Item = Said> + Clone) -> bool {
+    let older = said.clone().filter(|said| said.older).count() as u32;
+    let begins = said.filter(|said| said.begins).count() as u32;
+    older.min(begins) >= BEGINS
 }
 
 /// What a block of sound changed.
@@ -124,7 +124,7 @@ struct Open {
 pub struct Turn {
     speech: Speech,
     judge: Box<dyn Classifier>,
-    before: VecDeque<(u64, [i16; BLOCK], f32)>,
+    before: VecDeque<(u64, [i16; BLOCK], Said)>,
     open: Option<Open>,
     /// How much of the newest line's sound had come by its last speech.
     spoke: usize,
@@ -237,10 +237,10 @@ impl Turn {
     /// isn't known whose it is, it isn't known that anybody spoke: that begins no line either, but one that is open
     /// goes on by it, as whoever speaks in it may still do so.
     pub fn hear(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) -> Step {
-        let score = self.speech.score(block);
+        let said = self.speech.of(block);
         let nobodys = own == Some(true) || own.is_none() && self.open.is_none();
-        let score = if nobodys { 0.0 } else { score };
-        self.scored(at_us, block, score)
+        let said = if nobodys { Said::default() } else { said };
+        self.said(at_us, block, said)
     }
 
     /// Before the block heard from `at_us` on: the lamp itself sounded until `lamp_us`, in a line that a voice goes on with
@@ -333,28 +333,28 @@ impl Turn {
         self.open.take().map(|open| open.spoke_us)
     }
 
-    fn scored(&mut self, at_us: u64, block: &[i16; BLOCK], score: f32) -> Step {
+    fn said(&mut self, at_us: u64, block: &[i16; BLOCK], said: Said) -> Step {
         if self.open.is_some() {
-            self.goes(at_us, block, score)
+            self.goes(at_us, block, said.goes_on)
         } else {
-            self.waits(at_us, block, score)
+            self.waits(at_us, block, said)
         }
     }
 
-    fn waits(&mut self, at_us: u64, block: &[i16; BLOCK], score: f32) -> Step {
+    fn waits(&mut self, at_us: u64, block: &[i16; BLOCK], said: Said) -> Step {
         if self.before.len() == LEAD {
             self.before.pop_front();
         }
-        self.before.push_back((at_us, *block, score));
-        let scores = self.before.iter().map(|(_, _, score)| *score);
-        if !speaks(scores.clone(), self.speech.begins()) {
+        self.before.push_back((at_us, *block, said));
+        let said = self.before.iter().map(|(_, _, said)| *said);
+        if !speaks(said.clone()) {
             return Step::Quiet;
         }
-        let speaks: Vec<bool> = scores.map(|score| score >= SPEECH).collect();
+        let speaks: Vec<bool> = said.map(|said| said.older).collect();
         let speech = speaks.iter().filter(|speaks| **speaks).count();
         self.utterance += 1;
         let began_us = self.before.front().map_or(at_us, |(at_us, ..)| *at_us);
-        let first = self.before.iter().find(|(_, _, score)| *score >= SPEECH);
+        let first = self.before.iter().find(|(_, _, said)| said.older);
         let first_us = first.map_or(at_us, |(at_us, ..)| *at_us);
         let sound: Vec<i16> = (self.before.drain(..))
             .flat_map(|(_, block, _)| block)
@@ -378,19 +378,19 @@ impl Turn {
         }
     }
 
-    fn goes(&mut self, at_us: u64, block: &[i16; BLOCK], score: f32) -> Step {
+    fn goes(&mut self, at_us: u64, block: &[i16; BLOCK], speaks: bool) -> Step {
         let Some(open) = self.open.as_mut() else {
             return Step::Quiet;
         };
         open.sound.extend_from_slice(block);
-        open.speaks.push(score >= SPEECH);
+        open.speaks.push(speaks);
         while let Some(outcome) = self.judge.poll() {
             if open.judged == Judged::Asked(outcome.token) {
                 open.judged = (outcome.result)
                     .map_or(Judged::Cannot, |verdict| Judged::Heard(verdict.probability));
             }
         }
-        if score >= SPEECH {
+        if speaks {
             let paused = std::mem::take(&mut open.paused);
             open.speech = open.speech.saturating_add(1);
             open.quiet = 0;
@@ -512,7 +512,7 @@ mod tests {
             let judge = Judge::default();
             judge.0.lock().unwrap().done = done;
             Self {
-                turn: Turn::new(Box::new(judge.clone()), Speech::sonora()),
+                turn: Turn::new(Box::new(judge.clone()), Speech::older()),
                 judge,
                 at: 0,
             }
@@ -522,7 +522,9 @@ mod tests {
         fn hears(&mut self, blocks: usize, score: f32) -> Vec<(usize, Step)> {
             let mut steps = Vec::new();
             for block in 1..=blocks {
-                let step = self.turn.scored(self.at * BLOCK_US, &[1; BLOCK], score);
+                let step =
+                    self.turn
+                        .said(self.at * BLOCK_US, &[1; BLOCK], Said::by_all(score >= 0.35));
                 self.at += 1;
                 if !matches!(step, Step::Quiet | Step::Goes) {
                     steps.push((block, step));
