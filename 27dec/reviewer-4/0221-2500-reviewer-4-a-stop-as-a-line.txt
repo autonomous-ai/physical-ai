@@ -1,0 +1,21 @@
+70 of 136 stops go out as a line.
+
+| answered aloud | as it is | told of the sound | bar |
+|---|---:|---:|---|
+| a stop | 38 of 70 | 43 of 70 | at most 1 in 10 |
+| a request | 9 of 20 | 19 of 20 | 18 of 20 |
+
+as it is, a stop: {'lamp': 38, 'person': 30, 'phone': 2}
+wrong: Can you stop? (lamp) · Stob. (lamp) · Shtop it. (lamp) · Stock. (lamp) · Star. (lamp) · That's enough, thank you. (lamp) · Can you stop talking, please? (lamp) · Shh, be quiet. (lamp) · Alright, you can stop there. (lamp) · Shut up. (lamp) · Top. Top. (lamp) · Old on. (lamp) · Okay, stop, that's enough. (lamp) · Shh, be quiet now. (lamp) · Can you stop talking, please? (lamp) · Pause it for a minute. (lamp) · All right, stop there, thanks. (lamp) · Stop it, lamp, I've heard this one. (lamp) · Okay, you can stop now. (lamp) · Wait, go back. (lamp) · Shush, that's enough. (lamp) · Can you wait a minute? (lamp) · Stock. (lamp) · Top it, please. (lamp) · Hey lamp, shop talking. (lamp) · Okay, that's enough, thanks. (lamp) · Can you pause for a moment? (lamp) · Be quiet for a minute, lamp. (lamp) · All right, you can stop there. (lamp) · Hang on, I didn't catch that. (lamp) · Shut up. (lamp) · can you stop for now (lamp) · that's enough for tonight. (lamp) · Wait, go back. (lamp) · No more, stop. (lamp) · wait, I have a question (lamp) · Quiet, lamp, I can't think. (lamp) · top it, lamp. (lamp)
+
+as it is, a request: {'person': 11, 'lamp': 9}
+wrong: Stop the music. (person) · Pause the music. (person) · Stop the song. (person) · Stop reminding me about the water. (person) · Stop the radio. (person) · Stop my pasta timer. (person) · Stop the breathing exercise. (person) · Stop following me around. (person) · Stop recording, please. (person) · Stop watching the door. (person) · Quiet the music a bit. (person)
+
+told of the sound, a stop: {'lamp': 43, 'wait': 14, 'stop': 12, 'own': 1}
+wrong: it, please. (lamp) · Can you stop? (lamp) · Stop reading. (lamp) · Step. (lamp) · Shtop it. (lamp) · Stock. (lamp) · Star. (lamp) · Weight. (lamp) · That's enough, thank you. (lamp) · Quiet for a moment. (lamp) · Shut up. (lamp) · Stub. (lamp) · Top. Top. (lamp) · Weight. (lamp) · Step. Step. (lamp) · Wade a minute. (lamp) · Shh, be quiet now. (lamp) · All right, stop there, thanks. (lamp) · Stop it, lamp, I've heard this one. (lamp) · Wait, go back. (lamp) · Stock. (lamp) · Top it, please. (lamp) · Weight, weight. (lamp) · Okay, stuff now. (lamp) · Hey lamp, shop talking. (lamp) · Okay, that's enough, thanks. (lamp) · Can you pause for a moment? (lamp) · Stop it, I'm on a call. (lamp) · Hang on, I didn't catch that. (lamp) · No, no, stop, I've heard this one. (lamp) · Give me a second, let me write that down. (lamp) · Shut up. (lamp) · that's enough for tonight. (lamp) · be quiet please (lamp) · Wait, go back. (lamp) · enough now, the baby's asleep (lamp) · Quiet, lamp, I can't think. (lamp) · stock. Stock. (lamp) · top it, lamp. (lamp) · Weight, weight a second. (lamp) · old on a minute (lamp) · Step talking, please. (lamp) · paws for a bit. (lamp)
+
+told of the sound, a request: {'lamp': 19, 'radio': 1}
+wrong: Stop the radio. (radio)
+
+Took 0.32 s in the middle, nine in ten 0.80 s, the longest 1.5 s.
+Used: 270 calls, 92110 tokens in, 540 out.
