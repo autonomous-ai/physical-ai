@@ -94,15 +94,9 @@ Something like its name opens a sleeping lamp's ears (`gate/senses`, `like_its_n
 comes from `pai-name` (`hearing/its_name`, [asleep.rs](../crates/hear/src/asleep.rs)) and is heard first; the microphone's sound waits for
 it, for 1 s at most. So "Hey Lamp" alone is a line, too. **Until a line was for the lamp, only the room's own reader hears it:** the lock is
 in the one place where sound would leave to be read whole (`Whole::stays_here`), and no connection to the better reader is chosen. After a
-settled "for the lamp" that is no stop, the line is read again as any.
-
-## Asleep
-
-Something like its name opens a sleeping lamp's ears (`gate/senses`, `like_its_name`, [0.543](contract/0.543.md)). What was said until then
-comes from `pai-name` (`hearing/its_name`, [asleep.rs](../crates/hear/src/asleep.rs)) and is heard first; the microphone's sound waits for
-it, for 1 s at most. So "Hey Lamp" alone is a line, too. **Until a line was for the lamp, only the room's own reader hears it:** the lock is
-in the one place where sound would leave to be read whole (`Whole::stays_here`), and no connection to the better reader is chosen. After a
-settled "for the lamp" that is no stop, the line is read again as any.
+settled "for the lamp" that is no stop, the line is read again as any. **And no word of a line is told to anybody unless its name was in
+it,** surely heard or written by that reader (`Asleep::may_tell`): neither the judge, who asks a model, nor the memory gets what people say near
+a sleeping lamp. Such a line is over as one without words.
 
 ## Called beside a radio, or while others talk
 
