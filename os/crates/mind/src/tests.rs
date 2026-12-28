@@ -29588,6 +29588,31 @@ async fn what_was_said_again_and_done_since_is_asked_about_no_more() {
     }
 }
 
+/// Two reminders for the same hour in one sentence, and a stop between them: the first was set, and that is no word about the
+/// second.
+#[tokio::test]
+async fn what_was_done_of_the_same_sentence_is_another_part_of_it() {
+    let remind = |text: &str| Call {
+        id: "c1".into(),
+        name: "set_reminder".into(),
+        args: json!({"text": text, "time": "17:00"}),
+    };
+    let (mind, ..) = remembering(Vec::new(), Stage::default());
+    let said_us = crate::clock::now_us();
+    std::thread::sleep(Duration::from_millis(2));
+    let first = ("d-1-a1".into(), remind("Call Mum"), json!({"ok": true}));
+    (mind.held).did("l-1", said_us, vec![first]);
+    mind.owe_whether_still(
+        "d-1-a2",
+        (Some(ANA.to_owned()), said_us),
+        "Remind me at five to call Mum and to take the bins out.",
+        remind("Take the bins out"),
+    );
+    let note = mind.owed_note("l-2", crate::timers::To::One(Some(ANA)));
+    let note = note.expect("the second one is owed");
+    assert!(note.contains("Take the bins out"), "{note}");
+}
+
 /// They say it again while the first line's question is open, or before the lamp has asked them: the no to the first line
 /// takes nothing back, and nobody is asked whether they meant it (Reviewer 4 on #13006, 28 Dec).
 #[tokio::test]
