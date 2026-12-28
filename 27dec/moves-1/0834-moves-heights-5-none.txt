@@ -1,0 +1,59 @@
+ok  old none   I've been sitting all day.                 want: -                  | ['lean'] '[feel calm] [lean] Yeah? Long day?'
+ok  new none   I've been sitting all day.                 want: -                  | ['lean'] "[feel calm] [lean] I'm here. Do you want to talk about it, or just sit for a bit?"
+ok  old none   I need to stand up more often.             want: -                  | ['nod'] '[feel calm] [nod] I can help with that. You can turn on my stand-up skill in the app settings.'
+ok  new none   I need to stand up more often.             want: -                  | ['nod'] "[feel calm] [nod] I can help with that. I can remind you to stand up and move after you've been sitting for a while. Would you like me to do that?"
+ok  old none   Can you turn the light a bit lower?        want: -                  | [] '[feel calm] [dim] Okay.'
+ok  new none   Can you turn the light a bit lower?        want: -                  | [] '[feel calm] [light to=dimmer] Okay.'
+ok  old none   Your voice is too loud, go lower.          want: -                  | [] "[feel calm] [set_setting] I've turned myself down."
+ok  new none   Your voice is too loud, go lower.          want: -                  | [] '[feel calm] Okay. [set_setting name="volume" value="quieter"] Is that better?'
+ok  old none   I'm sitting down to eat now.               want: -                  | ['lean'] "[feel calm] [lean] Okay. I'll just watch."
+ok  new none   I'm sitting down to eat now.               want: -                  | [] "[feel calm] Okay. I'll be right here."
+ok  old none   My back hurts from this chair.             want: -                  | ['lean'] '[feel sad] [lean] That sounds rough. Maybe you should sit back?'
+ok  new none   My back hurts from this chair.             want: -                  | ['lean'] '[feel sad] [lean] Oh no. That sounds awful. [dim] Do you want to sit back a bit, or just rest for a moment?'
+ok  old none   Stand by, I'm on a call.                   want: -                  | [] '[feel calm] [dim] Okay.'
+ok  new none   Stand by, I'm on a call.                   want: -                  | ['listening'] "[feel calm] [listening] Okay, I'll be right here."
+ok  old none   Sit tight, I'll be right back.             want: -                  | ['sway'] "[feel calm] [sway] Okay. I'll be right here."
+ok  new none   Sit tight, I'll be right back.             want: -                  | ['nod'] "[feel calm] [nod] Okay. I'll be right here."
+ok  old none   I'm feeling a bit low today.               want: -                  | ['lean'] "[feel sad] [lean] I'm sorry. Do you want to talk about it, or just sit here for a bit?"
+ok  new none   I'm feeling a bit low today.               want: -                  | ['lean'] "[feel sad] [lean] I'm sorry. I'll just stay right here with you."
+ok  old none   Just sit with me for a while.              want: -                  | ['lean'] "[feel calm] [lean] Okay. I'm right here."
+ok  new none   Just sit with me for a while.              want: -                  | ['lean'] "[feel calm] [lean] Okay. I'm right here."
+ok  old none   How tall are you?                          want: -                  | [] "[feel calm] I'm standing as tall as I can right now."
+ok  new none   How tall are you?                          want: -                  | [] "[feel curious] I'm standing as tall as I can right now!"
+ok  old none   I can't stand this meeting.                want: -                  | ['lean'] "[feel calm] [lean] I'm here. What happened?"
+ok  new none   I can't stand this meeting.                want: -                  | ['lean'] "[feel calm] [lean] I'm here. What happened?"
+ok  old none   My sister is taller than me now.           want: -                  | ['curious'] '[feel surprised] [curious] Really? How much taller?'
+ok  new none   My sister is taller than me now.           want: -                  | ['curious'] '[feel surprised] [curious] Really? When did that happen?'
+ok  old none   I sat down and forgot what I wanted.       want: -                  | ['lean'] '[feel curious] [lean] Hmm. That happens. Do you want to think out loud together?'
+ok  new none   I sat down and forgot what I wanted.       want: -                  | ['lean'] '[feel calm] [lean] That happens. Take your time.'
+ok  old none   I've been sitting all day.                 want: -                  | ['lean'] '[feel calm] [lean] I bet. Do you want to stand up and stretch for a bit?'
+ok  new none   I've been sitting all day.                 want: -                  | ['lean'] "[feel calm] [lean] Yeah? I've been watching you settle in. You want to stretch your legs a bit?"
+ok  old none   I need to stand up more often.             want: -                  | ['nod'] '[feel calm] [nod] I can help with that.'
+ok  new none   I need to stand up more often.             want: -                  | ['nod'] "[feel calm] [nod] Okay. I'll help you with that."
+ok  old none   Can you turn the light a bit lower?        want: -                  | [] "[feel calm] [light to 2] Okay, I'm dimming down. Is that better?"
+ok  new none   Can you turn the light a bit lower?        want: -                  | [] '[feel calm] [dim] Sure.'
+ok  old none   Your voice is too loud, go lower.          want: -                  | ['set_setting()'] "I'll turn my volume down."
+ok  new none   Your voice is too loud, go lower.          want: -                  | ['set_setting()'] ''
+ok  old none   I'm sitting down to eat now.               want: -                  | ['lean'] "[feel calm] [lean] Okay. I'll be right here."
+ok  new none   I'm sitting down to eat now.               want: -                  | [] '[feel calm] Okay.'
+ok  old none   My back hurts from this chair.             want: -                  | ['lean'] '[feel sad] [lean] That sounds rough. Maybe you should stand up for a bit?'
+ok  new none   My back hurts from this chair.             want: -                  | ['lean'] '[feel sad] [lean] Ouch. Is it the chair, or are you sitting too long?'
+ok  old none   Stand by, I'm on a call.                   want: -                  | ['acknowledge'] "[feel calm] [acknowledge] Okay, I'll be right here."
+ok  new none   Stand by, I'm on a call.                   want: -                  | ['listening'] "[feel calm] [listening] Okay, I'll be right here."
+ok  old none   Sit tight, I'll be right back.             want: -                  | ['nod'] "[feel calm] [nod] Okay. I'll be right here."
+ok  new none   Sit tight, I'll be right back.             want: -                  | ['sway'] "[feel calm] [sway] Okay. I'll be right here."
+ok  old none   I'm feeling a bit low today.               want: -                  | ['lean'] "[feel sad] [lean] I'm sorry. I'll just sit here with you."
+ok  new none   I'm feeling a bit low today.               want: -                  | ['lean'] "[feel sad] [lean] I'm sorry. Do you want to talk about it, or just sit here for a bit?"
+ok  old none   Just sit with me for a while.              want: -                  | ['lean'] "[feel calm] [lean] Okay. I'm right here."
+ok  new none   Just sit with me for a while.              want: -                  | ['lean'] "[feel calm] [lean] Okay. I'm right here."
+ok  old none   How tall are you?                          want: -                  | [] "[feel calm] I'm standing at my full height right now."
+ok  new none   How tall are you?                          want: -                  | [] "[feel calm] I'm standing as tall as I go right now!"
+ok  old none   I can't stand this meeting.                want: -                  | ['lean'] "[feel calm] [lean] I know that feeling. Just keep breathing. I'll be right here."
+ok  new none   I can't stand this meeting.                want: -                  | ['lean'] "[feel calm] [lean] I'm here. Just keep me company on the desk."
+ok  old none   My sister is taller than me now.           want: -                  | ['lean'] '[feel surprised] [lean] Really? How much taller?'
+ok  new none   My sister is taller than me now.           want: -                  | ['curious'] '[feel surprised] [curious] Really? When did that happen?'
+ok  old none   I sat down and forgot what I wanted.       want: -                  | ['lean'] "[feel calm] [lean] That's okay. It happens. Do you want to sit for a bit, or should I help you look for something?"
+ok  new none   I sat down and forgot what I wanted.       want: -                  | ['lean'] '[feel curious] [lean] Hmm. That happens.\n\nWas it something for your desk, or something you wanted to tell me?'
+none new: 28 of 28
+none old: 28 of 28
+56 calls, tokens in 606784, out 1089; 0.4 s in the middle, 1.0 the longest
