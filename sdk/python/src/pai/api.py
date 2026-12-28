@@ -263,8 +263,6 @@ class topics:
     """Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left ou…"""
     schedule_due = Topic("schedule/due")
     """Counts and, while enabled and ready, the identity and timing of the first pending speech."""
-    seen_opt_in = Topic("seen/opt_in")
-    """Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no."""
     selftest_speaker = Topic("selftest/speaker")
     """The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played (speaker-check.md)"""
     selftest_speaker_request = Topic("selftest/speaker/request")
@@ -401,6 +399,8 @@ class topics:
     """No longer sent: no topic says whether the setup walk is under way."""
     peek_monitor = Topic("peek/monitor")
     """No longer sent: nothing on the robot says it any more, and nothing replaces it."""
+    seen_opt_in = Topic("seen/opt_in")
+    """No longer sent: whether the owner lets the robot notice what somebody does is not told any more, and nothing replaces it."""
     skills_ask = Topic("skills/ask")
     """No longer sent: skills do not ask before they act this way any more, and nothing replaces it."""
     tasks_step = Topic("tasks/step")

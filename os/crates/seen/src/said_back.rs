@@ -435,7 +435,7 @@ mod act_says_tests {
             Heard::NotBegun(_)
         ));
         let mut ends = ["spoken", "refused:shut", "late", "held"].into_iter();
-        let asks = fake_act(&bus, "pai-seen.service", move |_| ends.next().unwrap());
+        let asks = fake_act(&bus, "pai-eyes.service", move |_| ends.next().unwrap());
         assert_eq!(heard(&mut mouth, OFF_LINE, false), Heard::Begun);
         let ask = asks.recv().unwrap();
         assert_eq!(ask.source(), Some("part:seen"));

@@ -40,7 +40,6 @@ The body supervisor and worker share a package.
 | [`pai-same-voice`](pai-same-voice.md) | compares short voice samples | `cargo test --locked -p pai-same-voice` |
 | [`pai-schedule`](pai-schedule.md) | keeps track of what is due and announces it | `cargo test --locked -p pai-schedule --lib` |
 | [`pai-search`](pai-search.md) | answers short web searches | `cargo test --locked -p pai-search` |
-| [`pai-seen`](pai-seen.md) | turns permitted camera observations into activity reports | `cargo test --locked -p pai-seen --lib` |
 | [`pai-selftest`](pai-selftest.md) | checks the parts of one lamp and saves the result | `cargo test --locked -p pai-selftest --lib` |
 | [`pai-services`](pai-services.md) | manages the person’s linked services | `cargo test --locked -p pai-services --lib` |
 | [`pai-settings`](pai-settings.md) | stores guarded changes to local settings | `cargo test --locked -p pai-settings --lib` |

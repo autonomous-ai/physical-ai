@@ -20,7 +20,7 @@ Type=simple
 User=root
 # PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). Root's helper reads it from
 # this unit, never from pai-setup's or pai-cloud's (change::apply): with it on, the app's offs keep a no. The
-# same line in pai-seen, pai-eyes, pai-ears, pai-skills, pai-cloud, pai-setup and pai-voice.
+# same line in pai-eyes, pai-ears, pai-skills, pai-cloud, pai-setup and pai-voice.
 Environment=PAI_NOTICING_BY_DEFAULT=on
 ExecStart=/opt/pai/setup/current/pai-setup change --config /etc/pai/setup/serve.json --bus-root /run/pai-bus --enable
 StandardInput=socket

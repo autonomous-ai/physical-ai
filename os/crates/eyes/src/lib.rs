@@ -23,7 +23,8 @@
 //! frame in a file the `lampos` group may read and says it on
 //! `camera/image`, where subscribers can find it (#9416). [`visits`] says
 //! whether visits are counted (`humans/familiar`, #1670): the owner's
-//! opt-in on `seen/opt_in`, from `pai-seen` alone. With
+//! opt-in, as `pai_seen::serve` holds it on a thread of its own
+//! (docs/seen.md). With
 //! `PAI_EYES_NPU=shadow` or `on`, [`npu`] sends each look's 320x256
 //! picture to pai-npu's `faces` on the bus's private call `npu/look` for
 //! YuNet on the NPU, kept by neither side past the ask (#8964, #10152). With `PAI_EYES_SPEECH_OWN=on`,

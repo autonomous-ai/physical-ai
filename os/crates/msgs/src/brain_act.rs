@@ -425,7 +425,7 @@ impl ActAskReply {
         // As a person's Update now is about to start the lamp again.
         pai_bus::Writer::new(Self::UPDATER, "root"),
         // The eyes' promise: what they look for, said before they look.
-        pai_bus::Writer::new("pai-seen.service", "pai"),
+        pai_bus::Writer::new("pai-eyes.service", "pai"),
     ];
     /// Set-up's own: a changed Wi-Fi, the hotspot, the pinhole, the wipe and the shutdown.
     pub const PARTS: [&str; 5] = [

@@ -16,8 +16,8 @@ After=local-fs.target
 # The first update after setup (#6284, docs/setup.md "The first update after setup"): the first-update file written
 # just before the marker. With lamp-update's and the voice's.
 Environment=PAI_FIRST_UPDATE=on
-# PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-seen,
-# pai-eyes, pai-ears, pai-skills, pai-cloud, pai-setup, lamp-setup-change@ and pai-voice.
+# PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-eyes,
+# pai-ears, pai-skills, pai-cloud, pai-setup, lamp-setup-change@ and pai-voice.
 Environment=PAI_NOTICING_BY_DEFAULT=on
 Type=simple
 # Root: the radio scripts, wpa_supplicant's file, /etc/localtime, nginx.

@@ -115,7 +115,6 @@ pub const OFFERED: &[&str] = &[
     "room/state",
     "room/stood_up",
     "schedule/due",
-    "seen/opt_in",
     "selftest/speaker",
     "selftest/speaker/request",
     "setup/language",
@@ -399,6 +398,11 @@ pub const GONE: &[(&str, &str, &str)] = &[
     ),
     ("privacy/state", "json", "read privacy in world/state"),
     ("privacy/switch", "json", "read privacy in world/state"),
+    (
+        "seen/opt_in",
+        "pai_msgs/SeenOptIn",
+        "whether the owner lets the robot notice what somebody does is not told any more, and nothing replaces it",
+    ),
     (
         "skills/ask",
         "pai_msgs/SkillAsk",

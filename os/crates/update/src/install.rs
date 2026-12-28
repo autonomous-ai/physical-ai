@@ -61,6 +61,7 @@ macro_rules! embedded {
 /// `pai-expression`'s. It kept nothing on disk.
 /// `pai-call`, the judge of whether a line was for the lamp, runs inside
 /// `pai-mind` (24 Dec 2026); it kept nothing on disk either.
+/// `pai-seen` runs inside `pai-eyes` (28 Dec 2026), which keeps its state folder.
 /// `pai-voice` is three programs now, `pai-sound`, `pai-hear` and `pai-speak`
 /// (docs/hear-and-speak.md). Its settings in `/etc/pai/voice` are theirs, and
 /// what it kept in `/var/lib/pai/voice` stays.
@@ -79,6 +80,7 @@ pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-choice.service", &["/opt/pai/choice"]),
     ("pai-mood.service", &["/opt/pai/mood"]),
     ("pai-call.service", &["/opt/pai/call"]),
+    ("pai-seen.service", &["/opt/pai/seen"]),
     // Stop the persistent hourly timer before either worker. Retire executables
     // only. The owner's sessions under /var/lib/pai/voice stay untouched.
     ("pai-records.timer", &[]),
@@ -153,8 +155,6 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
     // person chooses it in the app, which writes /etc/lampOS/voice/own/phonon.voice.
     embedded!("pai-phonon.service"),
-    // What the lamp sees for its skills (#6543, docs/seen.md). Before the eyes, which count visits by its seen/opt_in.
-    embedded!("pai-seen.service"),
     // The NPU's one owner (#7415, docs/npu.md); LAMP_NPU=on in the unit (with
     // it unset it idles touching nothing). lamp-control forwards `pose`.
     embedded!("pai-npu.service"),
@@ -277,7 +277,6 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-same-voice.service",
     "pai-schedule.service",
     "pai-search.service",
-    "pai-seen.service",
     "pai-selftest.service",
     "pai-services.service",
     "pai-setup-change@.service",

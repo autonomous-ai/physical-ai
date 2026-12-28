@@ -46,7 +46,7 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `expression/body` | – | `pai-body`, `pai-selftest` |
 | `expression/rest_state` | – | `pai-skills` |
-| `expression/state` | kept | `pai-light`, `pai-seen`, `pai-skills`, `pai-world` |
+| `expression/state` | kept | `pai-eyes`, `pai-light`, `pai-skills`, `pai-world` |
 | `expression/unplug_state` | – | `pai-light`, `pai-skills` |
 
 ## Services and actions

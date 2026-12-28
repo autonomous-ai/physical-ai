@@ -256,8 +256,6 @@ export declare const topics: {
   readonly room_stood_up: Topic<"room/stood_up", StoodUp>;
   /** Counts and, while enabled and ready, the identity and timing of the first pending speech. */
   readonly schedule_due: Topic<"schedule/due", ScheduleDue>;
-  /** Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. */
-  readonly seen_opt_in: Topic<"seen/opt_in", SeenOptIn>;
   /** The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played (speaker-check.md) */
   readonly selftest_speaker: Topic<"selftest/speaker", SpeakerCheck>;
   /** pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md) */
@@ -394,6 +392,8 @@ export declare const topics: {
   readonly onboarding_pending: Topic<"onboarding/pending", OnboardingPending>;
   /** @deprecated No longer sent: nothing on the robot says it any more, and nothing replaces it. */
   readonly peek_monitor: Topic<"peek/monitor", PeekMonitor>;
+  /** @deprecated No longer sent: whether the owner lets the robot notice what somebody does is not told any more, and nothing replaces it. */
+  readonly seen_opt_in: Topic<"seen/opt_in", SeenOptIn>;
   /** @deprecated No longer sent: skills do not ask before they act this way any more, and nothing replaces it. */
   readonly skills_ask: Topic<"skills/ask", SkillAsk>;
   /** @deprecated No longer sent: read tasks/status for the tasks under way; think_slow tells its own steps to on_step. */
@@ -1277,7 +1277,7 @@ export type SeatReason = "hot_until_cool" | "hot_until_hold" | "strained_until_h
 /** What showed someone at the lamp. */
 export type SeenBy = "face" | "voice";
 
-/** Whether the owner's opt-in to seen activity stands, as `pai-seen` holds it: the kept yes (or, with `PAI_NOTICING_BY_DEFAULT`, no answer yet), not taken back, and not undone by a forget since. */
+/** @deprecated No longer sent: whether the owner lets the robot notice what somebody does is not told any more, and nothing replaces it. */
 export type SeenOptIn = { on: boolean };
 
 /** One whole run (`robot/selftest`). */
