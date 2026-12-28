@@ -10763,14 +10763,16 @@ fn a_watch_is_turned_only_by_its_tool_and_holds_to_its_permissions() {
     let loaded = load(&skills_root().join("guard-mode")).unwrap();
     let watch = loaded.watch.as_ref().unwrap();
     assert_eq!(watch.every_us, 600_000_000);
-    assert_eq!(watch.asked_within_us, 30_000_000);
     assert_eq!(watch.most_us, 12 * 3_600_000_000);
-    assert!(
-        watch
-            .if_heard
-            .contains(&vec!["keep".to_owned(), "an".into(), "eye".into()])
-    );
     assert_eq!(loaded.tool.as_deref(), Some("keep_watch"));
+    // One installed before 28 Dec has the words its call was held against: it loads as ever, and is the same watch.
+    let older = repo_skill_with(
+        &dir.path().join("older"),
+        "guard-mode",
+        "every = \"10m\"",
+        "asked_within = \"30s\"\nif_heard = [\"keep an eye\"]\nevery = \"10m\"",
+    );
+    assert_eq!(load(&older).unwrap().watch, loaded.watch);
     assert!(loaded.triggers.is_empty());
     for (from, to, why) in [
         (
@@ -10809,11 +10811,6 @@ fn a_watch_is_turned_only_by_its_tool_and_holds_to_its_permissions() {
         ),
         ("every = \"10m\"", "every = \"10s\"", "every is 1m to 24h"),
         (
-            "asked_within = \"30s\"",
-            "asked_within = \"10m\"",
-            "asked_within is 5s to 2m",
-        ),
-        (
             "every = \"10m\"",
             "every = \"10m\"\npicture = true",
             "unknown field `picture`",
@@ -10821,16 +10818,6 @@ fn a_watch_is_turned_only_by_its_tool_and_holds_to_its_permissions() {
         ("most = \"12h\"", "most = \"30m\"", "most is 1h to 24h"),
         ("most = \"12h\"", "most = \"25h\"", "most is 1h to 24h"),
         ("most = \"12h\"", "", "missing field `most`"),
-        (
-            "if_heard = [",
-            "if_heard = [\"\", ",
-            "if_heard is 1 to 16 entries",
-        ),
-        (
-            "if_heard = [",
-            "if_heard = [] #",
-            "if_heard is 1 to 16 entries",
-        ),
         (
             "[watch]\nevery",
             "[[do]]\nlight = { colour = \"blue\" }\n\n[watch]\nevery",
@@ -11150,11 +11137,13 @@ fn guard_visit(through_act: bool) {
         assert!(Instant::now() < deadline, "guard mode was never loaded");
         std::thread::sleep(Duration::from_millis(50));
     }
+    let asked_aloud = std::cell::Cell::new(false);
     let call = |turn: &str| {
         let stream = UnixStream::connect(tools.join("call.sock")).unwrap();
         writeln!(
             &stream,
-            r#"{{"op":"call","name":"keep_watch","args":{{"turn":"{turn}"}}}}"#
+            r#"{{"op":"call","name":"keep_watch","args":{{"turn":"{turn}"}},"spoken_ask":{}}}"#,
+            asked_aloud.get()
         )
         .unwrap();
         let mut line = String::new();
@@ -11202,6 +11191,13 @@ fn guard_visit(through_act: bool) {
     if through_act {
         let before = run("guard-before");
         assert_eq!(before["accepted"], false, "{before}");
+        // Typed on the lamp's page, the very same words: nobody at the lamp asked for it aloud.
+        let mut typed = heard_line("Lamp, keep an eye on things while I'm out", 1);
+        typed["opened"] = "typed".into();
+        assert_eq!(heard.publish_json(1, &typed).unwrap().delivered, 1);
+        clock.skip(Duration::ZERO);
+        let by_text = run("guard-typed");
+        assert_eq!(by_text["accepted"], false, "{by_text}");
     }
     // Asked by a text: nothing heard at the lamp, refused, no mark.
     let refused = call("on");
@@ -11216,10 +11212,12 @@ fn guard_visit(through_act: bool) {
     let asked = heard
         .publish_json(
             1,
-            &heard_line("Lamp, keep an eye on things while I'm out", 1),
+            // In any language: no list of words is behind it.
+            &heard_line("Đèn ơi, trông bàn giúp mình nhé, mình ra ngoài", 1),
         )
         .unwrap();
     assert_eq!(asked.delivered, 1, "the words reached pai-skills");
+    asked_aloud.set(true);
     let on = if through_act {
         let answer = run("guard-after");
         assert_eq!(answer["accepted"], true, "{answer}");
@@ -11547,7 +11545,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
     let stream = UnixStream::connect(tools.join("call.sock")).unwrap();
     writeln!(
         &stream,
-        r#"{{"op":"call","name":"keep_watch","args":{{"turn":"on"}}}}"#
+        r#"{{"op":"call","name":"keep_watch","args":{{"turn":"on"}},"spoken_ask":true}}"#
     )
     .unwrap();
     let mut line = String::new();
@@ -11753,7 +11751,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
         let stream = UnixStream::connect(tools.join("call.sock")).unwrap();
         writeln!(
             &stream,
-            r#"{{"op":"call","name":"keep_watch","args":{{"turn":"on"}}}}"#
+            r#"{{"op":"call","name":"keep_watch","args":{{"turn":"on"}},"spoken_ask":true}}"#
         )
         .unwrap();
         let mut line = String::new();
@@ -11967,7 +11965,7 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
     let stream = UnixStream::connect(tools.join("call.sock")).unwrap();
     writeln!(
         &stream,
-        r#"{{"op":"call","name":"keep_watch","args":{{"turn":"on"}}}}"#
+        r#"{{"op":"call","name":"keep_watch","args":{{"turn":"on"}},"spoken_ask":true}}"#
     )
     .unwrap();
     let mut line = String::new();

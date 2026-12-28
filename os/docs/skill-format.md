@@ -189,7 +189,7 @@ outside ASCII can pass the schema and still be too long on the lamp.
 | `[apart]` | `{ group, for, per_day? }` | in a skill with no `[budget]` and no `[stop] apart` (#9053): joins the `[stop] apart` of `group` from outside its `[stop] group`, `for` 1 s to 1 h: held by and holding its members as one of them, a minute after a talk too; `per_day`, 1 to 48, as `[stop] per_day` (the four seen reactions: `wellbeing`, `60m`, `6`) |
 | `[search]` | `{ looks 1–8, give_up, found, note, walk, looked }` | a search a person asked for, its looks and what the model is told past the last |
 | `[history]` | `{ topic = "room/presence", within, words }` | the room's presence over the last hours, for the model (who-was-here) |
-| `[watch]` | `{ every, asked_within, if_heard, most, mark, words }` | a watch the skill's tool turns on and off, with a faint `mark` light while on (guard-mode). Needs `light`, `messages` and `known_faces`; no trigger and no steps |
+| `[watch]` | `{ every, most, mark, words }` | a watch the skill's tool turns on and off, with a faint `mark` light while on (guard-mode). Needs `light`, `messages` and `known_faces`; no trigger and no steps |
 | `[[do]]` | list | the steps |
 
 **A skill that is a page** (`page = true`, contract 0.200). The lamp's agent does it: it is given

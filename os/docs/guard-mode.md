@@ -24,15 +24,15 @@ product's `pai-cloud.service` sets it since 9 Nov (#5752).
 
 - **On only when asked, out loud.** "Lamp, keep an eye on things while I'm
   out." The model calls `keep_watch` with `turn = "on"`. The watch turns on
-  only if the newest thing the lamp heard, within 30 s of the call
-  (`[watch] asked_within`), asks for it in words: one of `[watch] if_heard`
-  ("keep an eye", "keep watch", "watch my desk", "guard", "while I'm out",
-  and a few more) among its whole words, any case. So a typed message from
-  the app can't turn it on, nor can the model's own call after talk of
-  something else (the peer read's P3 on #1807). It also needs its mark to be
+  only if that call answers a line somebody said aloud at the lamp: the call
+  names its line, and `pai-skills` knows by `hearing/line` which ones were
+  (`Watches::said_aloud`). In whatever words and whatever language: until
+  28 December one of ten English phrases had to be in it, so "keep my seat for
+  me" and every other language was refused. A typed message can't turn it on,
+  nor can a call of the lamp's own. Whether what was said asks for a watch is
+  the model's to judge. It also needs its mark to be
   showable. Any voice at the lamp can ask, not only yours: the texts still
-  go only to you, and the mark shows. Tying the call to the very turn that
-  asked waits for the voice to give a skill's call its request number. Refused, the model is told why in words the lamp
+  go only to you, and the mark shows. On the older socket the voice's own word counts (`spoken_ask`). Refused, the model is told why in words the lamp
   can say ("I keep an eye on things only when someone asks me out loud, at
   the lamp."). It never turns itself on: a watch has no trigger, and a load,
   a reload or a restart of `pai-skills` leaves it off.
@@ -48,7 +48,7 @@ product's `pai-cloud.service` sets it since 9 Nov (#5752).
   an eye on things", "thanks, I'm here now", "no need to keep watch"); on
   only when you ask it to start (`watch::WORDS_V2_DESCRIPTION`,
   `watch::WORDS_V2_TURN`). Without it, both are as the skill says, byte for
-  byte. Only the words change: `[watch] if_heard` still gates on. Not yet
+  byte. Only the words change. Not yet
   measured on the real model.
 - **It says so, and shows it.** The model says in one short line that it's
   on. While it's on, the ring keeps a faint mark, blue at level 1, asked of
@@ -225,7 +225,7 @@ the text's type `pai_msgs::MessageOut` (`crates/msgs/src/chat.rs`).
 ```toml
 [watch]
 every = "10m"
-asked_within = "30s"
+most = "12h"
 mark = { colour = "blue", level = 1 }
 ```
 

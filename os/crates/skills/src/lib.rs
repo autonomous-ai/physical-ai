@@ -13420,7 +13420,10 @@ pub fn replay_watch(
         }
     };
     let mut known_now: Option<&str> = None;
+    // A recording has no line's name: a call in it answers what was heard before it, if anything was.
+    let mut aloud = false;
     for (at, _, event) in events {
+        aloud |= matches!(&event, Event::Message(message) if message.header.topic == "voice/heard");
         let outs = match event {
             // What the ring says of the mark, as the program takes it.
             Event::Message(message) => match ring_said(message) {
@@ -13448,7 +13451,7 @@ pub fn replay_watch(
                 } else {
                     serde_json::to_value(&tool.args).map_err(|error| error.to_string())?
                 };
-                match watches.tool(&tool.name, &args, at, known_now, true) {
+                match watches.tool(&tool.name, &args, aloud, at, known_now, true) {
                     Some(Ok((_, _, outs))) => outs,
                     _ => Vec::new(),
                 }

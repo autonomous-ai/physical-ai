@@ -2644,7 +2644,11 @@ impl ImpulseSide {
             if !by_function || act != ActFor::Person || engine.stopped(skill, now_us) {
                 return refuse("not_runnable");
             }
-            let answer = match turn_watch(tool, &args, out, runner) {
+            // The line it answers, if it was said aloud at the lamp: nobody is watched on a text's word.
+            let aloud = body["cause"]
+                .as_str()
+                .is_some_and(|line| runner.watching.borrow().watches.was_aloud(line));
+            let answer = match turn_watch(tool, &args, aloud, out, runner) {
                 Ok(answer) => answer,
                 Err(why) => {
                     eprintln!("pai-skills: {skill} not turned: {why}");
@@ -3452,6 +3456,7 @@ fn observe_one(
         let Some(said) = as_heard(&line, message) else {
             return;
         };
+        runner.watching.borrow_mut().watches.said_aloud(&line.line);
         if line.said_whole().is_some() && !first_told(&line.line) {
             return;
         }
@@ -4025,7 +4030,7 @@ fn stop_disabled_watches(engine: &Engine, out: &mut Publisher, runner: &Runner) 
 /// nothing; then turned on or off, the model told what to say, and what the
 /// watch does done.
 fn watch_call(
-    (name, args, _, reply, admission, _, _): ToolAsk,
+    (name, args, _, reply, admission, _, aloud): ToolAsk,
     out: &mut Publisher,
     runner: &Runner,
 ) {
@@ -4033,15 +4038,18 @@ fn watch_call(
         eprintln!("pai-skills: {name} with {args} not run: the caller gave up");
         return;
     }
-    let answer = turn_watch(&name, &args, out, runner).unwrap_or_else(|why| json!({"error": why}));
+    let answer =
+        turn_watch(&name, &args, aloud, out, runner).unwrap_or_else(|why| json!({"error": why}));
     let _ = reply.send(answer);
 }
 
-/// The same watch, mark, privacy and spoken request on both doors.
+/// The same watch, mark, privacy and spoken request on both doors: `aloud`, by the line that a run on
+/// `skills/run` answers, or by the voice's word on its own socket.
 /// A watch has no ordinary steps to run.
 fn turn_watch(
     name: &str,
     args: &serde_json::Value,
+    aloud: bool,
     out: &mut Publisher,
     runner: &Runner,
 ) -> Result<serde_json::Value, String> {
@@ -4058,7 +4066,7 @@ fn turn_watch(
     let marks = can_mark(runner);
     match watching
         .watches
-        .tool(name, args, clock::now_us(), asker.as_deref(), marks)
+        .tool(name, args, aloud, clock::now_us(), asker.as_deref(), marks)
     {
         Some(Ok((skill, answer, outs))) => {
             publish(
@@ -10762,12 +10770,9 @@ mod tests {
         let guard = pai_skills::load(&folder).unwrap();
         let mut watches = Watches::hearing(true);
         watches.replace(std::slice::from_ref(&guard));
-        let words =
-            json!({"text": "keep an eye on things while I'm out", "finished": true}).to_string();
-        watches.observe("voice/heard", words.as_bytes(), 1_000 * S, None);
         let on = json!({"turn": "on"});
         watches
-            .tool("keep_watch", &on, 1_001 * S, None, true)
+            .tool("keep_watch", &on, true, 1_001 * S, None, true)
             .unwrap()
             .unwrap();
         watches.ring_said(GUARD, true, None, 1_001 * S);

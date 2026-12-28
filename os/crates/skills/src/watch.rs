@@ -4,11 +4,11 @@
 //! out?" can count the same visits.
 //!
 //! - **On only when asked, by voice.** Its tool's `[choice]` turns it `on`
-//!   or `off`. It is turned on only when the lamp heard someone ask for it,
-//!   in words: the newest thing heard, within `[watch] asked_within` of the
-//!   call, has one of `[watch] if_heard`'s entries among its whole words (a
-//!   request typed in the app is not heard, and a call after talk of
-//!   something else is refused), and only when its mark can be shown. Any
+//!   or `off`. It is turned on only by a call that answers a line somebody
+//!   said aloud at the lamp, in whatever words and whatever language: the
+//!   call names its line, and [`Watches::said_aloud`] knows those that were
+//!   (a request typed in the app isn't one, nor is a call of the lamp's
+//!   own), and only when its mark can be shown. Any
 //!   voice at the lamp can ask: the texts go to the lamp's person, and the
 //!   mark shows. It never starts itself: a watch has no trigger, and a load
 //!   or a restart leaves it off.
@@ -60,11 +60,11 @@
 //! lamp is known, from the eyes on the bus (`known.rs`). A
 //! name read there is kept in the program only to tell the person who asked
 //! from anyone else. A visit never includes their name.
-use crate::{Call, LightFile, Skill, Words as SayWords, duration_us, light_call, words};
+use crate::{Call, LightFile, Skill, Words as SayWords, duration_us, light_call};
 use pai_msgs::{Faces, OwnVoiceEvidence, SoundClasses, Voice, VoiceState};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 /// The topics a watch listens to: who is at the lamp, the faces in view,
 /// and what was heard (a call is turned on only just after someone spoke).
@@ -142,6 +142,8 @@ pub const TURN_EVERY_US: u64 = 120_000_000;
 pub const CONFIRMED_WITHIN_US: u64 = 30_000_000;
 /// What the journal says when the ring has gone that long without a word.
 pub const UNCONFIRMED: &str = "its mark has not been confirmed for 30 s: no visit counted";
+/// How many lines said aloud are remembered by their ids.
+const LINES_KEPT: usize = 64;
 
 /// `[watch]` as `skill.toml` says it.
 #[derive(Deserialize)]
@@ -149,10 +151,12 @@ pub const UNCONFIRMED: &str = "its mark has not been confirmed for 30 s: no visi
 pub(crate) struct WatchFile {
     /// At most one text in this long.
     every: String,
-    /// Turned on only when someone was heard at the lamp this lately...
-    asked_within: String,
-    /// ...asking for it: one of these, each one or more whole words.
-    if_heard: Vec<String>,
+    /// Of files from before 28 Dec, whose call was held against these words of English: read, and gone by
+    /// no more.
+    #[serde(default, rename = "asked_within")]
+    _asked_within: Option<String>,
+    #[serde(default, rename = "if_heard")]
+    _if_heard: Option<Vec<String>>,
     /// It ends by itself this long after it was asked.
     most: String,
     /// The faint light shown while it is on.
@@ -402,9 +406,6 @@ fn slots_in(text: &str) -> Option<Vec<&str>> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spec {
     pub every_us: u64,
-    pub asked_within_us: u64,
-    /// Each entry's whole words, lowercase.
-    pub if_heard: Vec<Vec<String>>,
     pub most_us: u64,
     /// A light, at level 1 or 2, steady.
     pub mark: Call,
@@ -415,27 +416,12 @@ pub struct Spec {
     pub built_in_words: bool,
 }
 
-/// `[watch]` checked: a text at most every 1 minute to a day, asked within 5
-/// seconds to 2 minutes in words from 1 to 16 entries, at most 1 to 24
-/// hours on, and a faint, steady mark.
+/// `[watch]` checked: a text at most every 1 minute to a day, at most 1 to
+/// 24 hours on, and a faint, steady mark.
 pub(crate) fn spec(file: WatchFile) -> Result<Spec, String> {
     let every_us = duration_us(&file.every)?;
     if !(60_000_000..=86_400_000_000).contains(&every_us) {
         return Err("[watch] every is 1m to 24h".into());
-    }
-    let asked_within_us = duration_us(&file.asked_within)?;
-    if !(5_000_000..=120_000_000).contains(&asked_within_us) {
-        return Err("[watch] asked_within is 5s to 2m".into());
-    }
-    let if_heard: Vec<Vec<String>> = file.if_heard.iter().map(|entry| words(entry)).collect();
-    if !(1..=16).contains(&if_heard.len())
-        || if_heard.iter().any(Vec::is_empty)
-        || file.if_heard.iter().any(|entry| entry.len() > 64)
-    {
-        return Err(
-            "[watch] if_heard is 1 to 16 entries, each one or more words in at most 64 bytes"
-                .into(),
-        );
     }
     let most_us = duration_us(&file.most)?;
     if !(3_600_000_000..=86_400_000_000).contains(&most_us) {
@@ -464,8 +450,6 @@ pub(crate) fn spec(file: WatchFile) -> Result<Spec, String> {
         .map_or_else(|| Ok(Words::built_in()), Words::checked)?;
     Ok(Spec {
         every_us,
-        asked_within_us,
-        if_heard,
         most_us,
         mark,
         words,
@@ -695,9 +679,8 @@ impl Watch {
         self.on.is_some()
     }
 
-    /// Its tool's call: `on` only when someone was heard at the lamp within
-    /// `asked_within` (`heard`: when, and what), asking for it in words
-    /// (`if_heard`), and the mark can be shown; `off` always. `asker` is the
+    /// Its tool's call: `on` only when it answers what somebody said aloud at
+    /// the lamp (`aloud`), and the mark can be shown; `off` always. `asker` is the
     /// known person at the lamp as it is asked. The model's answer and what
     /// to do, or why not, in words the lamp can say.
     pub fn turn(
@@ -705,7 +688,7 @@ impl Watch {
         on: bool,
         spec: &Spec,
         now_us: u64,
-        heard: Option<(u64, &str)>,
+        aloud: bool,
         asker: Option<&str>,
         can_mark: bool,
     ) -> Result<(Value, Vec<Out>), String> {
@@ -718,22 +701,13 @@ impl Watch {
                 None => (json!({ "next": spec.words.was_off }), Vec::new()),
             });
         }
-        let asked = heard.is_some_and(|(heard_us, text)| {
-            let said = words(text);
-            heard_us <= now_us
-                && now_us - heard_us <= spec.asked_within_us
-                && spec
-                    .if_heard
-                    .iter()
-                    .any(|entry| said.windows(entry.len()).any(|run| run == entry.as_slice()))
-        });
         if let Some(on) = &mut self.on {
             if !on.paused {
                 return Ok((json!({ "next": spec.words.already_on }), Vec::new()));
             }
-            // Paused by their own light: asked again in words, it goes on,
+            // Paused by their own light: asked again aloud, it goes on,
             // its mark asked for anew; it counts once the ring shows it.
-            if !asked {
+            if !aloud {
                 return Err(spec.words.not_asked.clone());
             }
             on.paused = false;
@@ -745,7 +719,7 @@ impl Watch {
                 ],
             ));
         }
-        if !asked {
+        if !aloud {
             return Err(spec.words.not_asked.clone());
         }
         if !can_mark {
@@ -1027,8 +1001,9 @@ struct Entry {
 #[derive(Debug, Default)]
 pub struct Watches {
     each: BTreeMap<String, Entry>,
-    /// When the newest thing was heard at the lamp, and what.
-    heard: Option<(u64, String)>,
+    /// The lines somebody said aloud at the lamp, by their ids, the newest last: as many as it hears in a
+    /// few minutes, far more than any call is behind.
+    aloud: VecDeque<String>,
     /// Arrivals by sound are taken (#2562): off unless the program says so.
     pub sounds: bool,
     /// The privacy switch was last seen closed: no watch goes on.
@@ -1138,17 +1113,34 @@ impl Watches {
         outs
     }
 
-    /// A call of a watch's `tool` with `args`: none if no watch has it;
+    /// Somebody said the line `id` aloud at the lamp: a call that answers it may turn a watch on.
+    pub fn said_aloud(&mut self, id: &str) {
+        if self.aloud.back().is_some_and(|last| last == id) {
+            return;
+        }
+        if self.aloud.len() == LINES_KEPT {
+            self.aloud.pop_front();
+        }
+        self.aloud.push_back(id.to_owned());
+    }
+
+    /// Whether the line `id` was said aloud at the lamp, as far as is still known.
+    pub fn was_aloud(&self, id: &str) -> bool {
+        self.aloud.iter().any(|line| line == id)
+    }
+
+    /// A call of a watch's `tool` with `args`, which answers what somebody
+    /// said `aloud` at the lamp or doesn't: none if no watch has it;
     /// else the skill, the model's answer and what to do, or why not.
     pub fn tool(
         &mut self,
         tool: &str,
         args: &Value,
+        aloud: bool,
         now_us: u64,
         asker: Option<&str>,
         can_mark: bool,
     ) -> Option<Result<Turned, String>> {
-        let heard = self.heard.clone();
         let (name, entry) = self.each.iter_mut().find(|(_, entry)| entry.tool == tool)?;
         let turn = match args {
             Value::Object(given) if given.len() == 1 => {
@@ -1169,14 +1161,7 @@ impl Watches {
         Some(
             entry
                 .watch
-                .turn(
-                    on,
-                    &entry.spec,
-                    now_us,
-                    heard.as_ref().map(|(at, text)| (*at, text.as_str())),
-                    asker,
-                    can_mark,
-                )
+                .turn(on, &entry.spec, now_us, aloud, asker, can_mark)
                 .map(|(answer, outs)| (name.clone(), answer, outs)),
         )
     }
@@ -1213,11 +1198,7 @@ impl Watches {
         let mut made = Vec::new();
         match topic {
             "voice/heard" => {
-                if let Some(text) = value["text"]
-                    .as_str()
-                    .filter(|text| !text.trim().is_empty())
-                {
-                    self.heard = Some((now_us, text.to_owned()));
+                if (value["text"].as_str()).is_some_and(|text| !text.trim().is_empty()) {
                     // Speech after a door or footsteps (#2562).
                     made = self.sounded(false, true, false, now_us, minute);
                 }
@@ -1436,25 +1417,14 @@ mod tests {
     const MINUTE: u64 = 60 * SECOND;
 
     /// What the person said as they asked.
-    const ASKED: &str = "Lamp, keep an eye on things while I'm out";
     /// The largest face in view, near the desk and far off, as the body's
     /// gaze takes it.
     const NEAR_FACE: Option<(f32, f32, f32)> = Some((0.1, -0.2, 0.2));
     const FAR_FACE: Option<(f32, f32, f32)> = Some((-0.5, 0.0, 0.05));
 
-    /// Heard at `at`, asking for it.
-    fn heard(at: u64) -> Option<(u64, &'static str)> {
-        Some((at, ASKED))
-    }
-
     fn spec() -> Spec {
         Spec {
             every_us: 10 * MINUTE,
-            asked_within_us: 30 * SECOND,
-            if_heard: vec![
-                vec!["keep".into(), "an".into(), "eye".into()],
-                vec!["guard".into()],
-            ],
             most_us: 12 * 60 * MINUTE,
             mark: Call::Light {
                 colour: "blue".into(),
@@ -1522,7 +1492,7 @@ mod tests {
     fn on(asker: Option<&str>) -> Watch {
         let mut watch = Watch::default();
         watch
-            .turn(true, &spec(), SECOND, heard(0), asker, true)
+            .turn(true, &spec(), SECOND, true, asker, true)
             .unwrap();
         watch.mark_shown(true, None, SECOND);
         watch
@@ -1536,7 +1506,7 @@ mod tests {
         let spec = spec();
         let mut watch = Watch::default();
         watch
-            .turn(true, &spec, SECOND, heard(0), Some("known-a"), true)
+            .turn(true, &spec, SECOND, true, Some("known-a"), true)
             .unwrap();
         assert!(watch.presence(false, MINUTE, None, &spec).is_empty());
         assert!(
@@ -1608,49 +1578,16 @@ mod tests {
         );
         assert!(watch.privacy(true, &the_spec()).is_empty());
         assert!(!watch.is_on());
-        // Asked with nothing heard at the lamp (a text), or heard too long
-        // before, or after talk of something else: refused.
-        let not_asked = watch.turn(true, &spec, MINUTE, None, None, true);
+        // Asked by what nobody said aloud at the lamp, as a text or a pick of the lamp's own: refused.
+        let not_asked = watch.turn(true, &spec, MINUTE, false, None, true);
         assert_eq!(not_asked.unwrap_err(), guard_words().not_asked);
-        let long_ago = watch.turn(true, &spec, MINUTE, heard(MINUTE - 31 * SECOND), None, true);
-        assert_eq!(long_ago.unwrap_err(), guard_words().not_asked);
-        for other in ["what's the weather", "keep the light on", "an eye test"] {
-            let elsewhere = watch.turn(
-                true,
-                &spec,
-                MINUTE,
-                Some((MINUTE - SECOND, other)),
-                None,
-                true,
-            );
-            assert_eq!(elsewhere.unwrap_err(), guard_words().not_asked, "{other}");
-        }
-        // Whole words, any case: "Guard the desk" asks; "guardian" does not.
-        let guardian = watch.turn(
-            true,
-            &spec,
-            MINUTE,
-            Some((MINUTE - SECOND, "my guardian")),
-            None,
-            true,
-        );
-        assert_eq!(guardian.unwrap_err(), guard_words().not_asked);
         assert!(!watch.is_on());
         // No mark to show: refused.
-        let unmarked = watch.turn(true, &spec, MINUTE, heard(MINUTE - SECOND), None, false);
+        let unmarked = watch.turn(true, &spec, MINUTE, true, None, false);
         assert_eq!(unmarked.unwrap_err(), guard_words().no_mark);
         assert!(!watch.is_on());
         // Asked out loud, the mark shown.
-        let (answer, outs) = watch
-            .turn(
-                true,
-                &spec,
-                MINUTE,
-                Some((MINUTE - 30 * SECOND, "Guard the desk")),
-                None,
-                true,
-            )
-            .unwrap();
+        let (answer, outs) = watch.turn(true, &spec, MINUTE, true, None, true).unwrap();
         assert!(watch.is_on());
         assert_eq!(outs[0], Out::Mark(spec.mark.clone()));
         assert!(
@@ -1899,26 +1836,12 @@ mod tests {
                 .is_empty()
         );
         assert!(watch.presence(false, 4 * MINUTE, None, &spec).is_empty());
-        // Asked with no words for it: still paused.
-        let quiet = watch.turn(
-            true,
-            &spec,
-            5 * MINUTE,
-            Some((5 * MINUTE - SECOND, "hello")),
-            None,
-            true,
-        );
+        // Asked, but not aloud: still paused.
+        let quiet = watch.turn(true, &spec, 5 * MINUTE, false, None, true);
         assert_eq!(quiet.unwrap_err(), guard_words().not_asked);
-        // Asked again in words: the mark asked for anew, counted once shown.
+        // Asked again aloud: the mark asked for anew, counted once shown.
         let (answer, outs) = watch
-            .turn(
-                true,
-                &spec,
-                6 * MINUTE,
-                heard(6 * MINUTE - SECOND),
-                None,
-                true,
-            )
+            .turn(true, &spec, 6 * MINUTE, true, None, true)
             .unwrap();
         assert_eq!(answer["next"], guard_words().on_again);
         assert_eq!(outs[0], Out::Mark(spec.mark.clone()));
@@ -1932,14 +1855,7 @@ mod tests {
         );
         // Not paused, asked again: already on.
         let (answer, outs) = watch
-            .turn(
-                true,
-                &spec,
-                13 * MINUTE,
-                heard(13 * MINUTE - SECOND),
-                None,
-                true,
-            )
+            .turn(true, &spec, 13 * MINUTE, true, None, true)
             .unwrap();
         assert_eq!(answer["next"], guard_words().already_on);
         assert!(outs.is_empty());
@@ -2011,14 +1927,28 @@ mod tests {
         let mut watches = guard();
         watches.privacy(true);
         watches.observe("voice/heard", HEARD, SECOND, None);
-        let refused = watches.tool("keep_watch", &json!({"turn": "on"}), 2 * SECOND, None, true);
+        let refused = watches.tool(
+            "keep_watch",
+            &json!({"turn": "on"}),
+            true,
+            2 * SECOND,
+            None,
+            true,
+        );
         assert_eq!(refused.unwrap().unwrap_err(), guard_words().closed);
         assert!(!watches.any_on());
         // Open, asked again: on.
         watches.privacy(false);
         assert!(
             watches
-                .tool("keep_watch", &json!({"turn": "on"}), 3 * SECOND, None, true)
+                .tool(
+                    "keep_watch",
+                    &json!({"turn": "on"}),
+                    true,
+                    3 * SECOND,
+                    None,
+                    true
+                )
                 .unwrap()
                 .is_ok()
         );
@@ -2030,20 +1960,20 @@ mod tests {
         let spec = spec();
         let mut watch = on(None);
         let (answer, outs) = watch
-            .turn(false, &spec, 5 * MINUTE, None, None, false)
+            .turn(false, &spec, 5 * MINUTE, false, None, false)
             .unwrap();
         assert_eq!(outs[0], Out::Unmark);
         assert_eq!(answer["next"], guard_words().off);
         assert!(!watch.is_on());
         let (answer, outs) = watch
-            .turn(false, &spec, 6 * MINUTE, None, None, false)
+            .turn(false, &spec, 6 * MINUTE, false, None, false)
             .unwrap();
         assert!(outs.is_empty());
         assert_eq!(answer["next"], guard_words().was_off);
         // On twice is on once.
         let mut watch = on(None);
         let (answer, outs) = watch
-            .turn(true, &spec, 2 * SECOND, heard(SECOND), None, true)
+            .turn(true, &spec, 2 * SECOND, true, None, true)
             .unwrap();
         assert!(outs.is_empty());
         assert_eq!(answer["next"], guard_words().already_on);
@@ -2068,7 +1998,14 @@ mod tests {
             None,
         );
         watches
-            .tool("keep_watch", &json!({"turn":"on"}), 2 * SECOND, None, true)
+            .tool(
+                "keep_watch",
+                &json!({"turn":"on"}),
+                true,
+                2 * SECOND,
+                None,
+                true,
+            )
             .unwrap()
             .unwrap();
         assert!(watches.stop_disabled(|_| false).is_empty());
@@ -2095,19 +2032,23 @@ mod tests {
         assert!(watches.replace(std::slice::from_ref(&skill)).is_empty());
         assert!(!watches.any_on());
         assert_eq!(watches.owner("keep_watch"), Some("guard-mode"));
-        assert!(watches.tool("dance", &on, SECOND, None, true).is_none());
+        assert!(
+            watches
+                .tool("dance", &on, true, SECOND, None, true)
+                .is_none()
+        );
         for wrong in [
             json!({"turn": "maybe"}),
             json!({}),
             Value::Null,
             json!({"on": true}),
         ] {
-            let refused = watches.tool("keep_watch", &wrong, SECOND, None, true);
+            let refused = watches.tool("keep_watch", &wrong, true, SECOND, None, true);
             assert!(matches!(refused, Some(Err(_))), "{wrong}");
         }
         watches.observe("voice/heard", heard, SECOND, None);
         let (name, _, outs) = watches
-            .tool("keep_watch", &on, 2 * SECOND, None, true)
+            .tool("keep_watch", &on, true, 2 * SECOND, None, true)
             .unwrap()
             .unwrap();
         assert_eq!(name, "guard-mode");
@@ -2125,7 +2066,7 @@ mod tests {
         // On again, then the skill removed: off, and its tool no one's.
         watches.observe("voice/heard", heard, 3 * SECOND, None);
         watches
-            .tool("keep_watch", &on, 4 * SECOND, None, true)
+            .tool("keep_watch", &on, true, 4 * SECOND, None, true)
             .unwrap()
             .unwrap();
         let outs = watches.replace(&[]);
@@ -2335,7 +2276,14 @@ mod tests {
             let mut watches = guard();
             watches.sounds = sounds;
             watches.observe("voice/heard", HEARD, SECOND, None);
-            watches.tool("keep_watch", &json!({"turn": "on"}), 2 * SECOND, None, true);
+            watches.tool(
+                "keep_watch",
+                &json!({"turn": "on"}),
+                true,
+                2 * SECOND,
+                None,
+                true,
+            );
             watches.ring_said(GUARD, true, None, 3 * SECOND);
             watches.observe("room/presence", empty, 4 * SECOND, None);
             if let Some(state) = state {
@@ -2358,7 +2306,14 @@ mod tests {
         // Speaking within the window, resting before and after it: nothing.
         let mut watches = guard();
         watches.observe("voice/heard", HEARD, SECOND, None);
-        watches.tool("keep_watch", &json!({"turn": "on"}), 2 * SECOND, None, true);
+        watches.tool(
+            "keep_watch",
+            &json!({"turn": "on"}),
+            true,
+            2 * SECOND,
+            None,
+            true,
+        );
         watches.ring_said(GUARD, true, None, 3 * SECOND);
         watches.observe("room/presence", empty, 4 * SECOND, None);
         voice(&mut watches, "resting", 5 * SECOND, 9 * SECOND);
@@ -2385,7 +2340,14 @@ mod tests {
         // A state gone stale before the window says nothing of it.
         let mut watches = guard();
         watches.observe("voice/heard", HEARD, SECOND, None);
-        watches.tool("keep_watch", &json!({"turn": "on"}), 2 * SECOND, None, true);
+        watches.tool(
+            "keep_watch",
+            &json!({"turn": "on"}),
+            true,
+            2 * SECOND,
+            None,
+            true,
+        );
         watches.ring_said(GUARD, true, None, 3 * SECOND);
         watches.observe("room/presence", empty, 4 * SECOND, None);
         voice(&mut watches, "resting", 4 * SECOND, 5 * SECOND);
@@ -2400,7 +2362,14 @@ mod tests {
         // Speech on the classes follows a door too.
         let mut watches = guard();
         watches.observe("voice/heard", HEARD, SECOND, None);
-        watches.tool("keep_watch", &json!({"turn": "on"}), 2 * SECOND, None, true);
+        watches.tool(
+            "keep_watch",
+            &json!({"turn": "on"}),
+            true,
+            2 * SECOND,
+            None,
+            true,
+        );
         watches.ring_said(GUARD, true, None, 3 * SECOND);
         watches.observe("room/presence", empty, 4 * SECOND, None);
         voice(&mut watches, "resting", 5 * SECOND, 10 * SECOND);
@@ -2450,7 +2419,14 @@ mod tests {
         let mut outs: Outs = Vec::new();
         watches.observe("voice/heard", HEARD, 0, None);
         watches
-            .tool("keep_watch", &json!({"turn":"on"}), SECOND, None, true)
+            .tool(
+                "keep_watch",
+                &json!({"turn":"on"}),
+                true,
+                SECOND,
+                None,
+                true,
+            )
             .unwrap()
             .unwrap();
         outs.extend(watches.ring_said(GUARD, true, None, SECOND));
@@ -2495,6 +2471,7 @@ mod tests {
             .tool(
                 "keep_watch",
                 &json!({"turn":"on"}),
+                true,
                 SECOND,
                 Some("known-a"),
                 true,
@@ -2571,6 +2548,7 @@ mod tests {
                 .tool(
                     "keep_watch",
                     &json!({"turn":"on"}),
+                    true,
                     SECOND,
                     Some("known-a"),
                     true,
