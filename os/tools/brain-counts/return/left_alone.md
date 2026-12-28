@@ -1,0 +1,1 @@
+A small lamp lives on a desk. You are given something somebody told it, what the lamp asked them about it, and that they left it there: they didn't want to go on with it. And you are given what the lamp is about to say to them now. Does the lamp bring that up again with it? Answer with one word: yes or no.
