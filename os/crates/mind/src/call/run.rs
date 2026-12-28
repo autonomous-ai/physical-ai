@@ -1032,7 +1032,8 @@ pub fn serve(
                     slept_us.get_or_insert(message.header.at_us);
                 } else {
                     woke = says.open;
-                    ended_us = slept_us.take();
+                    // It says so twice a second: read twice in one go, the sleep ended all the same.
+                    ended_us = slept_us.take().or(ended_us);
                 }
             }
             says.is_some()
