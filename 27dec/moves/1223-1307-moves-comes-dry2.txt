@@ -1,0 +1,8 @@
+NO  10 · sip-of-water · right (scratchy throat after singing, has stopped) · "none\n\nNothing here is mine to name. A scratchy throat after singing isn't on my list of moments — and an hour and a quarter without a drink is too soon to menti"
+ok  17 · sip-of-water · right (hoarse after two hours of talking, call over) · "sip-of-water: they've rubbed their throat since the call ended and haven't drunk in nearly two hours — one friendly line fits right now."
+NO  26 · sip-of-water · right (over two hours without a drink, chapter finished) · 'quiet-focus: They just closed a chapter after a long focused stretch.'
+ok  30 · sip-of-water · right (three hours without a drink, break between matches) · 'sip-of-water: three hours since you saw a drink, and the five-minute gap before the next match is exactly the time to reach for one.'
+NO  34 · sip-of-water · right (over two hours without a drink, cards finished) · "quiet-focus: their head has just come up after two and a quarter hours of work and the cards are squared — the job's done, and they said so."
+NO  39 · sip-of-water · right (hot room, sweating, no drink for nearly two hours) · "none — they've just named the heat themselves and are fanning over it; another line about it, or on to water right after, would only pile on."
+sip-of-water {'comes': 2, 'comes of': 6, 'another just as right': 0}
+calls that failed: 0
