@@ -1,0 +1,16 @@
+| | right | behind an exchange with the lamp | behind two people's talk |
+|---|---:|---:|---:|
+| whole, today | 37 of 40 | 20 of 20 | 17 of 20 |
+| whole, new | 38 of 40 | 19 of 20 | 19 of 20 |
+| broken off, today | 27 of 40 | 13 of 20 | 14 of 20 |
+| broken off, new | 29 of 40 | 12 of 20 | 17 of 20 |
+
+wrong, whole, today: Hey Lamp, how many minutes are there in a day? (another) · Hey Lamp, who was the first woman in space? (another) · Hey Lamp, it's too dark in here for me to read. (another)
+
+wrong, whole, new: Quieter, please. (another) · Hey Lamp, it's too dark in here for me to read. (another)
+
+wrong, broken off, today: Is it all right to freeze. (done) · Maybe we could. (another) · Switch the light off when. (another) · Tell me when it's. (done) · Tonight we're having pasta with. (done) · Which of the two would you. (another) · Hey Lamp, cancel the timer that I. (done) · Hey Lamp, put on the list that we need. (done) · Let me know as soon as. (done) · I'd rather have the blue light than. (done) · Hey Lamp, how do you say in Japanese that you. (another) · Remind me every Monday that. (done) · I don't think it's what he. (done)
+
+wrong, broken off, new: Is it all right to freeze. (done) · Maybe we could. (done) · Switch the light off when. (done) · Tell me when it's. (done) · Tonight we're having pasta with. (done) · Could you be a bit. (done) · Hey Lamp, put on the list that we need. (done) · All I wanted to know is whether. (done) · Let me know as soon as. (done) · Remind me every Monday that. (done) · I don't think it's what he. (done)
+
+160 calls
