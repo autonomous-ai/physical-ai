@@ -3179,6 +3179,22 @@ impl Mind {
     /// A shared turn leaves the same heard words on each item for its own
     /// had_it check. Each keeper still receives its own receipt.
     fn settle_offers(&self, owed: &mut [Owed], world: &Value) {
+        self.settle(owed, world, None);
+    }
+
+    /// The telling `ask` was said to its end just now: so `pai-schedule` hears, and names who is next, at once and not at its
+    /// next beat, which `due` was the last of. A second one behind it waited for that up to a second for nothing (#13080,
+    /// 29 Dec). One that was cut or failed is offered again at the beat, as ever.
+    pub(crate) fn said_to_its_end(&self, ask: &str, due: &ScheduleDue) {
+        let world = self.senses.world().unwrap_or_default();
+        if let Ok(mut owed) = self.owed.lock() {
+            self.settle(&mut owed, &world, Some(ask));
+        }
+        self.due(due);
+    }
+
+    /// `ended`: this ask's end was told, and whoever keeps the ends for the mind has it at any moment.
+    fn settle(&self, owed: &mut [Owed], world: &Value, ended: Option<&str>) {
         let forgot = self.senses.forgot_us();
         for index in 0..owed.len() {
             let one = &mut owed[index];
@@ -3187,7 +3203,11 @@ impl Mind {
                 continue;
             }
             let ask = &one.request.id;
-            let end = self.actors.outcome(ask, Instant::now());
+            let mut until = Instant::now();
+            if ended == Some(ask.as_str()) {
+                until += READ_EVERY;
+            }
+            let end = self.actors.outcome(ask, until);
             let Some(end) = end.or_else(|| end_of(world, &one.begins, ask)) else {
                 continue;
             };
@@ -3358,8 +3378,9 @@ fn ask_schedule(actors: &dyn crate::acts::Actors, body: &Value) -> Result<Value,
 /// and an owner about a skill that waits for them ([`Mind::skill_waits`]).
 /// The lamp does its own scheduled work on the answers’ runtime ([`crate::yours`]).
 pub fn serve(bus: &Bus, mind: &Arc<Mind>, on: &Handle, stop: &AtomicBool) -> io::Result<()> {
-    const READ_EVERY: Duration = Duration::from_millis(500);
     let mut dues = subscribe(bus)?;
+    let mut ends = pai_ipc::act_ends::subscribe(bus, "mind_due")?;
+    let mut last: Option<ScheduleDue> = None;
     let mut waiting = subscribe_waiting(bus)?;
     let mut skills = pai_msgs::SkillsWaiting::default();
     while !stop.load(Ordering::SeqCst) {
@@ -3376,23 +3397,47 @@ pub fn serve(bus: &Bus, mind: &Arc<Mind>, on: &Handle, stop: &AtomicBool) -> io:
         }
         mind.skill_waits(&skills);
         mind.word_coming(on);
-        match dues.recv(READ_EVERY) {
-            Ok(Some(message)) => {
-                let due = message.parse::<ScheduleDue>().ok();
-                if let Some(due) = due.filter(|due| due.check().is_ok()) {
-                    mind.due_yours(&due, on);
-                    mind.due(&mind.said_instead(due));
+        // The end of a telling is news here too. Whatever else ends in between is passed over, and nothing above is done for it.
+        let until = Instant::now() + READ_EVERY;
+        loop {
+            while let Ok(Some(message)) = ends.recv(Duration::ZERO) {
+                let act = message.parse::<pai_msgs::ActProgress>().ok();
+                let end = act.and_then(|act| act.end());
+                let end = end.filter(|end| end.outcome == Went::Did && mind.tells_owed(&end.ask));
+                if let Some((end, due)) = end.zip(last.as_ref()) {
+                    mind.said_to_its_end(&end.ask, due);
                 }
             }
-            Ok(None) => {}
-            Err(error) => {
-                eprintln!("pai-mind: schedule/due: {error}");
-                std::thread::sleep(READ_EVERY);
+            match dues.recv(Duration::ZERO) {
+                Ok(Some(message)) => {
+                    let due = message.parse::<ScheduleDue>().ok();
+                    if let Some(due) = due.filter(|due| due.check().is_ok()) {
+                        mind.due_yours(&due, on);
+                        let due = mind.said_instead(due);
+                        mind.due(&due);
+                        last = Some(due);
+                    }
+                    break;
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    eprintln!("pai-mind: schedule/due: {error}");
+                    std::thread::sleep(READ_EVERY);
+                    break;
+                }
             }
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            let _ = pai_bus::wait([&dues, &ends], left);
         }
     }
     Ok(())
 }
+
+/// How long what is due is waited for at most, before all else that is owed is looked at.
+const READ_EVERY: Duration = Duration::from_millis(500);
 
 /// Reads `tasks/progress` until `stop`. `on`: where the model is asked whether they have had it.
 pub fn serve_work(
@@ -4067,6 +4112,58 @@ mod tests {
         assert!(worded(&mind, &ask).await.said);
         assert_eq!(said(&room), ["Ana and the cat!"]);
         assert_eq!(model.asked().len(), 2);
+    }
+
+    /// The schedule says once a second what is due. That a telling was said to its end is passed on at once all the same, and what
+    /// is next with it: nothing more is told by the schedule here. One that was cut waits for the next word.
+    #[tokio::test]
+    async fn the_end_of_a_telling_waits_for_no_beat() {
+        for (went, passed_on) in [(Went::Did, 1), (Went::Cut, 0)] {
+            let root = tempfile::tempdir().unwrap();
+            let bus = Bus::new(root.path()).unwrap();
+            let (room, mind, _) = lamp(vec![Turn::says(&["Time to call Ana."])]);
+            let stop = Arc::new(AtomicBool::new(false));
+            let serving = {
+                let (bus, mind, on, stop) =
+                    (bus.clone(), mind.clone(), Handle::current(), stop.clone());
+                std::thread::spawn(move || serve(&bus, &mind, &on, &stop))
+            };
+            let says = |topic: &str, of: &pai_bus::Declaration, who: &str| {
+                bus.publisher_declared(topic, of, who).unwrap()
+            };
+            let mut dues = says(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule");
+            let act = pai_msgs::ActProgress::declaration();
+            let mut acts = says(pai_msgs::ActProgress::TOPIC, &act, "voice");
+            let until = |done: &dyn Fn() -> bool| {
+                let by = Instant::now() + Duration::from_secs(5);
+                while !done() && Instant::now() < by {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                assert!(done());
+            };
+            until(&|| !bus.subscribers(ScheduleDue::TOPIC).unwrap().is_empty());
+            until(&|| {
+                !bus.subscribers(pai_msgs::ActProgress::TOPIC)
+                    .unwrap()
+                    .is_empty()
+            });
+            dues.publish_json(clock::now_us(), &one(1)).unwrap();
+            until(&|| !room.asked.lock().unwrap().is_empty());
+            let ask = room.asked.lock().unwrap()[0].clone();
+            assert!(worded(&mind, &ask).await.said);
+            *room.heard.lock().unwrap() = Some(if went == Went::Did { 17 } else { 0 });
+            *room.end.lock().unwrap() = Some((went, None));
+            let status = if went == Went::Did { "done" } else { "stopped" };
+            let end = json!({"id": ask.id, "kind": "speech", "what": "talk", "status": status, "began": true,
+                "at_us": clock::now_us(), "took_ms": 900});
+            let end: pai_msgs::ActProgress = serde_json::from_value(end).unwrap();
+            assert_eq!(end.end().unwrap().outcome, went);
+            acts.publish_json(clock::now_us(), &end).unwrap();
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            assert_eq!(acks(&room), passed_on, "{went:?}");
+            stop.store(true, Ordering::SeqCst);
+            serving.join().unwrap().unwrap();
+        }
     }
 
     /// Two less than a second apart are the same second in the list. Each falls due by itself, and has its own words by then.
