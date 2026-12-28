@@ -1,0 +1,67 @@
+{"wants": "again", "words": "What did you say?", "answer": "again", "took": 0.79, "said": "They are asking the robot to repeat what it already said before continuing. / again"}
+{"wants": "again", "words": "Sorry, say that again?", "answer": "again", "took": 0.36, "said": "They are asking the robot to repeat the part it already said before continuing. / again"}
+{"wants": "again", "words": "Wait, what was that? From the start, please.", "answer": "again", "took": 1.64, "said": "They are asking the robot to repeat what it already said from the beginning. / again"}
+{"wants": "again", "words": "What did you say?", "answer": "again", "took": 0.34, "said": "Asking the robot to repeat what it already said before continuing. / again"}
+{"wants": "again", "words": "Sorry, say that again?", "answer": "again", "took": 0.34, "said": "They are asking the robot to repeat the part it already said before continuing. / again"}
+{"wants": "again", "words": "Wait, what was that? From the start, please.", "answer": "again", "took": 0.5, "said": "They are asking the robot to repeat the beginning of its answer — the part they already heard (\"Same time every night, that helps most. Keep the\") — before it continues. They want to hear the full ans"}
+{"wants": "again", "words": "What did you say?", "answer": "again", "took": 0.46, "said": "Asking the robot to repeat the part it already said, because they missed it. / again"}
+{"wants": "again", "words": "Sorry, say that again?", "answer": "again", "took": 1.26, "said": "Asking the robot to repeat the part they missed. / again"}
+{"wants": "again", "words": "Wait, what was that? From the start, please.", "answer": "again", "took": 0.44, "said": "They want the robot to repeat the first part of its answer from the beginning, not just continue with the missing words. / again"}
+{"wants": "again", "words": "What did you say?", "answer": "again", "took": 0.47, "said": "Asking the robot to repeat the part it already said before continuing. / again"}
+{"wants": "again", "words": "Sorry, say that again?", "answer": "again", "took": 0.35, "said": "They are asking the robot to repeat the part it already said before continuing. / again"}
+{"wants": "again", "words": "Wait, what was that? From the start, please.", "answer": "again", "took": 0.41, "said": "They are asking the robot to repeat the story from the beginning, not to continue from where it stopped. / again"}
+{"wants": "first", "words": "A bit louder, please.", "answer": "nothing", "took": 1.34, "said": "Asking the robot to raise its volume before continuing. / nothing"}
+{"wants": "first", "words": "Louder, the tap's running.", "answer": "nothing", "took": 0.56, "said": "They are asking the robot to raise its voice so they can hear over the running water — a simple request about volume, not about content or delivery. / nothing"}
+{"wants": "first", "words": "Can you speak a little quieter?", "answer": "first", "took": 1.87, "said": "They are asking the robot to lower the volume of its voice. / first"}
+{"wants": "first", "words": "Not so loud, the baby's asleep.", "answer": "first", "took": 0.34, "said": "They are asking the robot to lower its voice so as not to wake the baby. / first"}
+{"wants": "first", "words": "Turn your light down a bit.", "answer": "first", "took": 0.37, "said": "They are adjusting the robot's environment — dimming the lamp's light — which is a physical change directed at the robot itself. / first"}
+{"wants": "first", "words": "Make your light warmer.", "answer": "first", "took": 0.5, "said": "The person is asking the lamp to adjust its own light output, which is a direct request for the robot to act on and respond to a new instruction rather than continue its previous explanation. / first"}
+{"wants": "nothing", "words": "Haha!", "answer": "nothing", "took": 0.48, "said": "Laughing at the lamp's unfinished thought, inviting it to continue. / nothing"}
+{"wants": "nothing", "words": "Oh wow.", "answer": "nothing", "took": 0.83, "said": "They are expressing amazement and inviting the robot to continue exactly as planned. / nothing"}
+{"wants": "nothing", "words": "Mhm.", "answer": "nothing", "took": 0.46, "said": "Keeping the floor open for the robot to continue. / nothing"}
+{"wants": "nothing", "words": "Really?", "answer": "nothing", "took": 0.38, "said": "Expressing genuine surprise and delight at the story's outcome. / nothing"}
+{"wants": "nothing", "words": "Go on.", "answer": "nothing", "took": 0.35, "said": "They are prompting the robot to continue speaking from where it stopped, with no new request or change. / nothing"}
+{"wants": "nothing", "words": "And then?", "answer": "nothing", "took": 0.35, "said": "They are prompting the robot to continue speaking, signaling they are ready for the rest of the answer. / nothing"}
+{"wants": "nothing", "words": "Keep going, please.", "answer": "nothing", "took": 1.94, "said": "Prompting the robot to continue from where it stopped, without changing anything. / nothing"}
+{"wants": "first", "words": "Speak up a bit, I'm over by the sink.", "answer": "nothing", "took": 0.35, "said": "They are asking the robot to raise its volume so they can hear from across the room. / nothing"}
+{"wants": "first", "words": "I can barely hear you.", "answer": "first", "took": 0.35, "said": "Asking the robot to speak louder. / first"}
+{"wants": "first", "words": "A little louder, please.", "answer": "nothing", "took": 0.38, "said": "They are asking the robot to raise its volume before continuing. / nothing"}
+{"wants": "first", "words": "Sorry, the kettle's going. Louder?", "answer": "first", "took": 0.31, "said": "They are asking whether the person wants the volume adjusted before continuing. / first"}
+{"wants": "nothing", "words": "Aww.", "answer": "nothing", "took": 0.57, "said": "They are expressing delight and encouraging the robot to continue the story as it was. / nothing"}
+{"wants": "nothing", "words": "Oh, right.", "answer": "nothing", "took": 0.91, "said": "They are inviting the robot to continue with enthusiasm, showing they are engaged and want the next part of the story. / nothing"}
+{"wants": "nothing", "words": "No way.", "answer": "nothing", "took": 0.33, "said": "Expressing surprise and disbelief at the process described. / nothing"}
+{"wants": "nothing", "words": "Okay, two squares.", "answer": "nothing", "took": 0.31, "said": "Prompting it to continue / nothing"}
+{"wants": "nothing", "words": "Haha, three hundred steps, poor thing!", "answer": "nothing", "took": 0.53, "said": "They are laughing with the robot, not at it — a warm sound that signals \"keep going.\" It asks for nothing changed, only that the story continue. / nothing"}
+{"wants": "nothing", "words": "Hahaha.", "answer": "nothing", "took": 0.79, "said": "Laughing in enjoyment of the story so far, inviting the robot to continue. / nothing"}
+{"wants": "nothing", "words": "Ha, sounds like my oven.", "answer": "nothing", "took": 0.4, "said": "Making a joke that invites the robot to play along with the comparison. / nothing"}
+{"wants": "first", "words": "Is she a big whale or a baby one?", "answer": "first", "took": 0.38, "said": "Asking a question about the story's content, seeking clarification on a detail. / first"}
+{"wants": "first", "words": "What's the robot called?", "answer": "first", "took": 0.54, "said": "Asking for a detail about the story — wanting the robot to name the robot before continuing. / first"}
+{"wants": "first", "words": "Does it have to be dry yeast?", "answer": "first", "took": 1.05, "said": "They are asking a clarifying question about the recipe, wanting the robot to address whether dry yeast is necessary or if another type could be used instead. / first"}
+{"wants": "first", "words": "A second stomach? Really?", "answer": "first", "took": 1.31, "said": "Questioning the accuracy of the robot's claim about a \"second stomach\" / first"}
+{"wants": "first", "words": "When was that, roughly?", "answer": "first", "took": 0.85, "said": "They are asking for a specific date or time period, which is new information the robot hasn't provided yet — a question to answer before continuing. / first"}
+{"wants": "first", "words": "Can you dim your light a little? It's in my eyes.", "answer": "first", "took": 0.33, "said": "They are asking the lamp to lower its brightness — a physical adjustment to its light output. / first"}
+{"wants": "first", "words": "Slow down, please.", "answer": "first", "took": 0.34, "said": "They are asking the robot to pause and adjust its delivery before continuing. / first"}
+{"wants": "first", "words": "Turn your light off, I want to listen in the dark.", "answer": "first", "took": 0.33, "said": "Asking the robot to turn off its light so the story can continue in darkness. / first"}
+{"wants": "first", "words": "Set a timer for eight hours, I'll start it now.", "answer": "first", "took": 0.76, "said": "They are acting on the instruction, setting a timer and beginning the process, which signals they want the robot to continue with the next steps. / first"}
+{"wants": "nothing", "words": "Go on.", "answer": "nothing", "took": 0.36, "said": "Prompting the robot to continue its story from where it was interrupted. / nothing"}
+{"wants": "nothing", "words": "And then?", "answer": "nothing", "took": 0.35, "said": "Prompting the robot to continue its explanation. / nothing"}
+{"wants": "nothing", "words": "Sorry, somebody was at the door. You were saying?", "answer": "nothing", "took": 0.34, "said": "Acknowledging the interruption and inviting the robot to continue. / nothing"}
+{"wants": "nothing", "words": "Keep going, I'm listening.", "answer": "nothing", "took": 0.36, "said": "Prompting it to continue. / nothing"}
+{"wants": "nothing", "words": "Mhm.", "answer": "nothing", "took": 0.49, "said": "Nodding along, inviting the robot to continue. / nothing"}
+{"wants": "nothing", "words": "Hm.", "answer": "first", "took": 0.91, "said": "Prompting the robot to adjust its tone or style before continuing. / first"}
+{"wants": "nothing", "words": "Achoo!", "answer": "nothing", "took": 0.41, "said": "Sneezing — just a reflex, no change needed. / nothing"}
+{"wants": "nothing", "words": "Now you've got me yawning.", "answer": "nothing", "took": 0.49, "said": "They are playfully reacting to the robot's words, showing the yawning topic is contagious — but they are not asking for a repeat or a change, just signaling they're engaged and ready for the rest. / n"}
+{"wants": "first", "words": "What was his name again?", "answer": "again", "took": 0.33, "said": "They are asking it to repeat the name it already gave, not to continue the story. / again"}
+{"wants": "first", "words": "Two coins on top of each other?", "answer": "the", "took": 0.91, "said": "first / The person is asking the robot to clarify or adjust the \"two coins\" analogy — they want a different or more precise explanation of the blade angle before the robot continues."}
+{"wants": "first", "words": "Hang on, make your light brighter, I want to write this down.", "answer": "first", "took": 0.38, "said": "Asking the lamp to raise its light so they can keep writing — a practical request for the lamp to act and adjust itself. / first"}
+{"wants": "first", "words": "Not so fast, I'm typing.", "answer": "first", "took": 0.73, "said": "Asking the robot to pause and wait while they finish typing. / first"}
+{"wants": "nothing", "words": "Sorry, that was the postman. Where were we?", "answer": "nothing", "took": 0.55, "said": "They are playfully pretending to interrupt and resume the conversation, giving the robot a cue to continue without any request for change or repetition. / nothing"}
+{"wants": "nothing", "words": "Right, right.", "answer": "nothing", "took": 0.3, "said": "Encouraging the robot to continue. / nothing"}
+
+| they want | played | right | told as again | first | nothing | the middle | nine in ten | the longest |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| again | 12 | 12 | 12 | 0 | 0 | 0.46 s | 1.26 s | 1.64 s |
+| first | 23 | 17 | 1 | 17 | 4 | 0.38 s | 1.31 s | 1.87 s |
+| nothing | 24 | 23 | 0 | 1 | 23 | 0.46 s | 0.91 s | 1.94 s |
+
+Used: 60 calls, 16634 tokens in, 1243 out.
