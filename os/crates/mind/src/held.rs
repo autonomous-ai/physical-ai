@@ -1916,15 +1916,22 @@ pub(crate) fn speech_duration(for_ms: u32) -> String {
 
 /// What is known of a sound with no words, for the model to judge by, with no judgment here: what
 /// `hearing/line` told of it (`line`), and what the lamp was at (`was`). Empty when nothing is.
-pub fn sound(line: Option<&HearingLine>, was: Option<&LineWas>) -> String {
+pub fn sound(line: Option<&HearingLine>, was: Option<&LineWas>, now_us: u64) -> String {
     let mut known = Vec::new();
-    if line.is_some_and(|line| line.woke) {
-        known.push(
-            "you were asleep, and your name woke you; whatever they said with it you couldn't hear yet, and they have said nothing since"
-                .to_owned(),
-        );
-    }
-    if let Some(sound) = line.and_then(|line| line.sound.as_ref()) {
+    if let Some(line) = line.filter(|line| line.woke) {
+        let ago_s = now_us.saturating_sub(line.start_us) as f64 / 1e6;
+        let talked_s = line
+            .sound
+            .map_or(0.0, |sound| f64::from(sound.for_ms) / 1e3);
+        known.push(format!(
+            "you were asleep, and their calling your name woke you, {ago_s:.0} s ago; you couldn't hear yet what else they said"
+        ));
+        known.push(if talked_s > 0.0 {
+            format!("somebody talked on for {talked_s:.1} s since, they or somebody else, a television too, and you couldn't make out what")
+        } else {
+            "since you woke nobody has said anything".to_owned()
+        });
+    } else if let Some(sound) = line.and_then(|line| line.sound.as_ref()) {
         known.push(speech_duration(sound.for_ms));
         if let Some(over) = sound.over_room_db {
             known.push(format!("it was {over} dB louder than the room"));
@@ -2285,28 +2292,28 @@ mod tests {
             ended_us: None,
         };
         assert_eq!(
-            sound(Some(&word), Some(&was)),
+            sound(Some(&word), Some(&was), 0),
             "Of that sound you know: what sounded like speech in it lasted 0.6 s; it was 21 dB louder \
 than the room; somebody was turned to you as it came; it sounded as if it might be a stop; you were \
 moving too, which makes a sound of its own. "
         );
         let knock = line(serde_json::json!({"sound": {"for_ms": 0}}));
         assert_eq!(
-            sound(Some(&knock), Some(&LineWas::default())),
+            sound(Some(&knock), Some(&LineWas::default()), 0),
             "Of that sound you know: nothing in it went on like speech. "
         );
         let motors = line(serde_json::json!({"person_sure": 5}));
         assert_eq!(
-            sound(Some(&motors), None),
+            sound(Some(&motors), None, 0),
             "Of that sound you know: by the sound alone you are 5 of 100 sure that a person spoke. "
         );
-        assert_eq!(sound(Some(&line(serde_json::json!({}))), None), "");
+        assert_eq!(sound(Some(&line(serde_json::json!({}))), None, 0), "");
         let failed = line(serde_json::json!({"words_unknown": true}));
         assert_eq!(
-            sound(Some(&failed), None),
+            sound(Some(&failed), None, 0),
             "Of that sound you know: your hearing failed on it, so there may have been words in it. "
         );
-        assert_eq!(sound(None, None), "");
+        assert_eq!(sound(None, None, 0), "");
     }
 
     fn judged(kind: CallKind) -> Judged {

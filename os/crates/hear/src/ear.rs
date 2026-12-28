@@ -130,8 +130,8 @@ enum OnceAwake {
     Line,
     /// A sentence that began in its sleep.
     Half,
-    /// Nobody speaks on: whoever woke it waits.
-    Waits,
+    /// Nobody speaks on. Who was speaking as it woke did for so many microseconds since: whoever called it, or somebody else.
+    Quiet(u64),
 }
 
 impl Woke {
@@ -153,11 +153,11 @@ impl Woke {
             // Their name said and nothing since, for as long as ends any line that nobody can judge by its sound.
             (Self::Since(since_us), Step::Quiet) if at_us >= since_us + ENDS_US => {
                 *self = Self::No;
-                OnceAwake::Waits
+                OnceAwake::Quiet(0)
             }
-            (Self::MidSentence(_), Step::Ended { .. }) => {
+            (Self::MidSentence(since_us), Step::Ended { spoke_us }) => {
                 *self = Self::No;
-                OnceAwake::Waits
+                OnceAwake::Quiet(spoke_us.saturating_sub(since_us))
             }
             (Self::MidSentence(_), _) => OnceAwake::Half,
             _ => OnceAwake::Line,
@@ -438,7 +438,7 @@ impl Ear {
         match self.woke.hears(at_us, &step, self.name_woke_it()) {
             OnceAwake::Line => {}
             OnceAwake::Half => return,
-            OnceAwake::Waits => return self.waits_awake(),
+            OnceAwake::Quiet(talked_us) => return self.called_awake(talked_us),
         }
         if self.sound.is_some() && step != Step::Resumed {
             self.give(Sound::Heard(read.to_vec()));
@@ -480,11 +480,11 @@ impl Ear {
         (self.named_us.zip(self.slept_us)).is_some_and(|(named_us, slept_us)| named_us >= slept_us)
     }
 
-    /// Whoever woke it says no more. By its name, it is told that they called, and that none of what they said is known: a hand
-    /// that woke it asks for nothing but to be heard.
-    fn waits_awake(&mut self) {
+    /// It is quiet for the first time since it woke. By its name, it is told that they called, and for how long somebody has talked
+    /// since, whom it couldn't make out: they, or a television that they had called it beside. A hand asks for nothing but to be heard.
+    fn called_awake(&mut self, talked_us: u64) {
         if let Some(called_us) = self.named_us.filter(|_| self.name_woke_it()) {
-            let line = self.lines.woke(called_us);
+            let line = self.lines.woke(called_us, talked_us);
             self.say_line(&line);
         }
     }

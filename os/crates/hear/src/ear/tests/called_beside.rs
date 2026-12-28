@@ -779,6 +779,7 @@ fn wakes(name: &str, called: Option<bool>) -> (WithRadio, u64) {
 fn whoever_called_it_awake_and_waits_is_told_once() {
     for (name, called, on_ms, calls, lines) in [
         ("silent", Some(true), 0, 1, false),
+        ("long", Some(true), 6_000, 1, false),
         ("half", Some(true), 1_500, 1, false),
         ("hand", None, 0, 0, false),
         ("hand-half", None, 1_500, 0, true),
@@ -790,6 +791,9 @@ fn whoever_called_it_awake_and_waits_is_told_once() {
         assert_eq!((woke.len(), others > 0), (calls, lines), "{name}");
         if let Some(line) = woke.first() {
             assert_eq!((line.start_us, line.r#final), (called_us, true), "{name}");
+            // And how long somebody talked on, whoever that was (Hear 2, 28 Dec: a television, a minute).
+            let talked_ms = u64::from(line.sound.unwrap().for_ms);
+            assert!(talked_ms.abs_diff(on_ms) <= 100, "{name}: {talked_ms}");
         }
     }
 }

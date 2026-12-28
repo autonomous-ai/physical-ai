@@ -1369,7 +1369,10 @@ impl Mind {
                 tools.clear();
             }
             let heard = self.senses.heard_sound(&line.line);
-            held::called_no_words(line.why, &held::sound(heard.as_ref(), line.was.as_ref()))
+            held::called_no_words(
+                line.why,
+                &held::sound(heard.as_ref(), line.was.as_ref(), clock::now_us()),
+            )
         };
         let moved_for = |line: &str| self.held.moved_for(line);
         let words = all_said(line, &left.open, words, world, clock::now_us(), moved_for);

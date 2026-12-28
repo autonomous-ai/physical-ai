@@ -200,11 +200,19 @@ impl Lines {
         format!("{}-line-{}", self.run, self.count + 1)
     }
 
-    /// Somebody called at `called_us`, which woke the lamp, and now they wait: a line of its own, over, with none of their words.
-    pub fn woke(&mut self, called_us: u64) -> HearingLine {
+    /// Somebody called at `called_us`, which woke the lamp, and it is quiet now: a line of its own, over, with none of their words.
+    /// Somebody talked on for `talked_us` since.
+    pub fn woke(&mut self, called_us: u64, talked_us: u64) -> HearingLine {
         let line = HearingLine {
             r#final: true,
             woke: true,
+            sound: Some(HeardSound {
+                for_ms: u32::try_from(talked_us / 1_000).unwrap_or(u32::MAX),
+                over_room_db: None,
+                heard_by: None,
+                early: false,
+                voice: None,
+            }),
             ..Told::began(self.next(), called_us, HeardBy::Nova, OpenedBy::Person).line()
         };
         self.count += 1;

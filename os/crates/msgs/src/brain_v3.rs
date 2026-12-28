@@ -1325,9 +1325,9 @@ pub struct HearingLine {
     /// holds a turn open for what the mind says now.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cut_answer: bool,
-    /// Somebody called the sleeping lamp by its name and that woke it, and now they wait (contract 0.530): a final line with no
-    /// `words`, begun as they called. What else they said with it was not heard. Said by `pai-hear` once, and not where a line
-    /// has begun since.
+    /// Somebody called the sleeping lamp by its name and that woke it, and now it is quiet (contract 0.530): a final line with no
+    /// `words`, begun as they called. `sound.for_ms` is how long somebody has talked since, they or another, and nobody could make
+    /// out what. Said by `pai-hear` once, and not where a line has begun since.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub woke: bool,
     /// Speech to text failed on it, so what was said is not known (contract
