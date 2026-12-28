@@ -16292,7 +16292,8 @@ async fn the_talk_reads_the_picture_itself_and_no_record_has_it() {
     assert_eq!(
         serde_json::from_str::<Value>(told[0]["text"].as_str().unwrap()).unwrap(),
         json!({"ok": true, "taken": "1.5 s after they said it", "your_head": "was moving",
-            "print": "small or blurred print is easily misread: say so when you aren't sure of it"})
+            "print": "small or blurred print is easily misread: say so when you aren't sure of it",
+            "somebody": "whether somebody is a he or a she can't be seen, only told: until then they are \"they\""})
     );
     let picture = told[1]["image_url"]["url"].as_str().unwrap().to_owned();
     assert_eq!(
