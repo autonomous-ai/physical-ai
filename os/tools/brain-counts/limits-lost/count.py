@@ -29,13 +29,13 @@ CRATES = HERE.parents[2] / "crates"
 # group: (function, argument or None for its own text, the words as they are, the words with what went, the file they stand in)
 BACK = {
     "language": ("set_setting", None, "language, for good: en, vi, ja, zh, ko, fr, da, es; to say one thing in another, just say it.",
-                 "language: the one you speak from now on, only when asked for that: en, vi, ja, zh, ko, fr, da, es. To say one thing in another, or that you can, just say it.",
-                 "msgs/src/setting.rs"),  # Radio's, `06b5fda901`
+                 "language, for good, only when asked to change it: en, vi, ja, zh, ko, fr, da, es; to say one thing in another, or that you can, just say it.",
+                 "msgs/src/setting.rs"),  # Radio's limit; its words, with "from now on", got "speak French with me from now on" 2 of 6
     "later": ("set_reminder", None, "Set one reminder at a clock time.", "Set one reminder at a clock time. A time from now (\"in two hours\") is set_timer's.",
               "schedule/src/tools.rs"),  # tests-9674's, `65a38d6e6b`
     "face": ("remember_face", "name", "theirs, as they said it", "theirs, as they said it; left out if they haven't", "msgs/src/robot_tools.rs"),
-    "voice": ("set_setting", None, "voice: its name;", "voice, the one you speak in from now on: its name;", "msgs/src/setting.rs"),
-    "work": ("set_setting", None, "work_goes_to, who does their work when they name nobody:", "work_goes_to, who does their work from now on when they name nobody:",
+    "voice": ("set_setting", None, "voice: its name;", "voice, for good, only when asked to change it: its name;", "msgs/src/setting.rs"),
+    "work": ("set_setting", None, "work_goes_to, who does their work when they name nobody:", "work_goes_to, for good: who does their work when they name nobody:",
              "msgs/src/setting.rs"),
     "camera": ("set_setting", None, "watching_desk: off for \"stop looking at me\", on.",
                "watching_desk: off for \"stop looking at me\", on. While off you still take a picture they ask for.", "msgs/src/setting.rs"),
