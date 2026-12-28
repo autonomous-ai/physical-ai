@@ -10,9 +10,6 @@ use std::{fs, io, path::Path, time::Duration};
 /// drop-in does. Written at the first step, so it holds by the later boot.
 const DROP_IN: &str = "lamp-update.service.d/91-old-voice.conf";
 const GRANT: &str = "[Service]\nReadWritePaths=-/opt/pai -/var/lib/pai-gate -/var/lib/pai/voice/mute -/var/lib/pai-policy\n";
-/// A delete the person asked for and the account hasn't had yet.
-const FORGET: &str = "/var/lib/pai/voice/history-forget.json";
-
 /// A unit of the former build that the new one no longer carries.
 pub(super) type Former = (&'static str, &'static [&'static str]);
 
@@ -194,11 +191,6 @@ impl super::Run<'_, '_> {
         let boot = crate::own::boot_id(&self.config.root).ok_or("this boot is not known")?;
         if boot == off.boot {
             return Err("waiting for a later boot".into());
-        }
-        match fs::read(self.config.on(FORGET)) {
-            Ok(bytes) if bytes.trim_ascii().is_empty() => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            _ => return Err("a delete the person asked for has not been sent".into()),
         }
         let programs = question::folders(self.config, manifest, &[])?;
         // Reports of this boot, each still inside its own lifetime.
