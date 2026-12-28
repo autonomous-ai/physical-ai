@@ -14851,6 +14851,35 @@ async fn the_rest_of_an_answer_comes_alone_or_once_what_was_asked_is_done() {
     }
 }
 
+/// "What was the keeper's name?", over a story. "What should we call him?", and it told on at once (the PM, 28 Dec, #13038).
+/// Where its answer asks them something, the rest waits, and follows once they have answered.
+#[tokio::test]
+async fn the_rest_waits_where_its_answer_asks_them_something() {
+    let begun = || Turn::says(&["Hm."]).ending(End::Hang);
+    let (mind, _, _, _) = acting(
+        vec![
+            Turn::says(&["Once upon a time. ", "Then a ship came."]),
+            begun(),
+            Turn::says(&["I hadn't got to that. What should we call him?"]),
+            begun(),
+            Turn::says(&["Tom it is."]),
+        ],
+        Stage::default(),
+    );
+    let answers = ["yes", "first", "1", "first"].map(|word| Turn::says(&[word]));
+    mind.thinks_first_with(Scripted::new(answers.into()));
+    hear(&mind, line("l-1", "tell me a story")).await;
+    let over = over("l-2", "what was the keeper's name?", "l-1", 14);
+    let (_, came) = hear(&mind, over).await;
+    assert_eq!(
+        came.concat().trim(),
+        "I hadn't got to that. What should we call him?"
+    );
+    assert_eq!(mind.held.rests().len(), 1, "it is kept");
+    let (_, came) = hear(&mind, line("l-3", "Tom")).await;
+    assert_eq!(came.concat().trim(), "Tom it is. Then a ship came.");
+}
+
 /// The talk's own answer is whole before the question's: that is no "no". One that fails leaves the talk's answer, and the
 /// rest is kept for the next line.
 #[tokio::test]

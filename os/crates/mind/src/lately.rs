@@ -628,7 +628,12 @@ fn just_said<'a>(
 
 /// Whether `line` is the lamp's, heard to its end, and ends by asking something.
 fn is_question(line: &Own) -> bool {
-    line.lamps() && !line.cut && line.text.trim_end().ends_with('?')
+    line.lamps() && !line.cut && ends_in_a_question(&line.text)
+}
+
+/// Whether the lamp's words `said` end by asking something.
+pub(crate) fn ends_in_a_question(said: &str) -> bool {
+    said.trim_end().ends_with('?')
 }
 
 fn own_line(line: &Own, told: &Told<'_>, mind: Option<&Mind>) -> String {

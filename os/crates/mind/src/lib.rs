@@ -2412,6 +2412,8 @@ impl Mind {
             && answer.asks_first.is_none()
             && answer.which.is_none()
             && !answer.forgot
+            // Asked something, they are to answer it: the rest is kept, and what they say then decides of it.
+            && !lately::ends_in_a_question(&answer.text)
             && let Err(code) = self.say_rest(turn, &rest, &mut answer).await
         {
             ended = code;

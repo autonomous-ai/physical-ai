@@ -28,7 +28,8 @@
 //! - **Not of words that no line after them is told,** a sign-in's code: the talk gives it again by its own tool.
 //! - **Not before somebody who came in since:** nobody can tell which words are private. It is looked at as they are
 //!   asked, and once more right before the rest is said.
-//! - **Not behind a question of the lamp's own** that waits for their yes, or a story would stand between the two.
+//! - **Not behind a question of the lamp's own,** or a story would stand between it and their answer: "What should we call
+//!   him?", and it told on (the PM, 28 Dec, #13038). The rest is kept, and what they say then decides of it.
 use crate::asked_first::whole_of;
 use crate::for_me::first_word_of;
 use crate::held::squeezed;

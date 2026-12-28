@@ -149,6 +149,8 @@ no stop: the person may want the rest.
     longer for seven than for one. What they want before that rest is asked once it is the one they want, and then it goes
     as above.
   - The rest of a sign-in's code is never asked of nor said: its tool gives the code again.
+- **Where that answer ends by asking them something, the rest waits for their reply:** it stays kept, and what they say then decides
+  of it (`lately::ends_in_a_question`).
 - **The rest waits while somebody is there who came in since,** as nobody can tell which words are private: it isn't asked of, and
   the talk is told that it waits, without its words. It is looked at once more right before the rest is said. Where everybody may
   hear everything (`PAI_PRIVATE_ROOM`) it doesn't wait.
