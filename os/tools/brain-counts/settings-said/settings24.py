@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""The 24 lines of `settings24.json`, played at the lamp: does each setting stand as they asked, did anything else change, and what did the lamp say of it?
+
+    settings24.py --try            the reader on made cases, no lamp
+    settings24.py FOLDER           a folder with the list's `cases.jsonl` (or `.gz`); no model
+
+**The cases have to keep these topics from the bus, besides the usual ones:** speaker/volume setup/voice reports/state light/state act/progress skills/events. (`consent/state` they keep already.)
+Where one of them is missing its lines are told as "not known" and never as right.
+
+Right is a line when the setting stands afterwards as the list wants it, and no act of that answer changed anything else. A line that only asks how it stands is right when nothing changed; whether
+what it *says* is so can't be told here: its words stand beside how it was, and a person reads them. A line that the ear got wrong is told apart: its own words are printed.
+Bar, the PM's (#13080): 20 of 20, so none of these 24 wrong, by state and by words.
+
+It prints the played lines as they were heard, and the lamp's own answers. Nobody else is to be in the room; of a line heard that isn't the list's only its length is told."""
+import argparse
+import gzip
+import json
+import pathlib
+import re
+import tempfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+LIST = json.loads((HERE / "settings24.json").read_text())
+STATES = {
+    "volume": ("speaker/volume", lambda b: b.get("volume")),
+    "pace": ("setup/voice", lambda b: b.get("speed")),
+    "colour": ("light/state", lambda b: b.get("colour") if b.get("on") else "off"),
+    "level": ("light/state", lambda b: b.get("level")),
+    "looking": ("consent/state", lambda b: "on" if (b.get("seen_activity") or {}).get("allowed") else "off"),
+    "reports": ("reports/state", lambda b: "on" if b.get("share") else "off"),
+}
+up, down, same = (lambda was, now: now > was), (lambda was, now: now < was), (lambda was, now: now == was)
+to = lambda value: lambda was, now: now == value
+# What of the lamp each line is about, and how that is to stand afterwards.
+WANT = dict(zip((row["id"] for row in LIST), (
+    ("volume", up), ("volume", down), ("volume", same), ("pace", to("slow")), ("pace", same), ("pace", to("normal")), ("pace", to("fast")), ("pace", to("normal")),
+    ("colour", to("blue")), ("colour", to("warm")), ("level", down), ("level", up), ("looking", to("off")), ("looking", same), ("looking", to("on")),
+    ("posture", to("off")), ("posture", same), ("posture", to("on")), ("watch", to("on")), ("watch", same), ("watch", to("off")), ("watch", same), ("reports", same), ("reports", same))))
+# An act's own word for what it changed.
+THING = (("volume", "your volume"), ("pace", "how fast"), ("looking", "looking at"), ("reports", "reports"), ("posture", "posture"), ("colour", "light"), ("level", "light"))
+
+
+def of_event(topic, body):
+    """What an event says of how something stands: `(name, value)` each."""
+    for name, (its, value) in STATES.items():
+        if topic == its and value(body) is not None:
+            yield name, value(body)
+    if topic == "act/progress" and body.get("status") == "done":
+        for one in body.get("changes") or []:
+            if "posture" in str(one.get("thing")) and one.get("now") is not None:
+                yield "posture", one["now"]
+    if topic == "skills/events" and body.get("skill") == "guard-mode" and body.get("stage") == "done":
+        if found := re.match(r"(on|off)\b", str(body.get("why"))):
+            yield "watch", found[1]
+
+
+def as_played(heard, asked):
+    """What was heard, where it is the list's own line, be it misheard; of anybody else's not a word."""
+    words = lambda text: set(re.findall(r"[a-z']+", text.lower())) - {"hey", "lamp"}
+    return heard if len(words(heard) & words(asked)) * 3 >= len(words(asked)) else f"(another line, {len(heard.split())} words)"
+
+
+def cases(folder):
+    path = pathlib.Path(folder) / "cases.jsonl"
+    with (open(path) if path.exists() else gzip.open(f"{path}.gz", "rt")) as rows:
+        return [json.loads(row) for row in rows if row.strip()]
+
+
+def read(folder):
+    """Each line of the list in its order: `(row, before, after, what else changed, heard, said)`."""
+    played = {case["id"]: case for case in cases(folder) if case.get("id") in WANT}
+    topics = {one.get("t") for case in played.values() for one in case.get("events") or []}
+    # Before anybody has touched them these two are so by themselves: the habits on, no watch.
+    stands, out = {"posture": "on", "watch": "off"}, []
+    for gone in (name for name, need in (("posture", "act/progress"), ("watch", "skills/events")) if need not in topics):
+        del stands[gone]
+    for row in LIST:
+        case = played.get(row["id"])
+        if case is None:
+            out.append((row, None, None, [], "", "not played"))
+            continue
+        events = sorted((one for one in case.get("events") or [] if isinstance(one.get("b"), dict)), key=lambda one: one["at"])
+        begun = min((one["from"] for one in case.get("said") or [] if one.get("from")), default=events[0]["at"] if events else 0)
+        about, _ = WANT[row["id"]]
+        else_, heard, said = [], {}, []
+        for one in (one for one in events if one["at"] < begun):
+            stands.update(of_event(one["t"], one["b"]))
+        before = stands.get(about)
+        for one in (one for one in events if one["at"] >= begun):
+            first = {name: value for name, value in of_event(one["t"], one["b"]) if name not in stands}
+            stands.update(of_event(one["t"], one["b"]))
+            if before is None and about in first and one["t"] != "act/progress":
+                before = first[about]
+            body = one["b"]
+            if one["t"] == "act/progress" and body.get("status") == "done":
+                for change in body.get("changes") or []:
+                    thing = str(change.get("thing"))
+                    its = any(name == about and word in thing for name, word in THING)
+                    if change.get("was") != change.get("now") and not its:
+                        else_.append(f"{thing}: {change.get('was')} -> {change.get('now')}")
+            if one["t"] == "hearing/line" and body.get("final") and body.get("words"):
+                heard[body.get("line")] = as_played(body["words"], row["say"][0][1])
+            if one["t"] == "voice/line" and body.get("text") and body["text"] not in said:
+                said.append(body["text"])
+        out.append((row, before, stands.get(about), else_, " / ".join(heard.values()), " / ".join(said)))
+    return out
+
+
+def told(folder):
+    rows, count = read(folder), {"right": 0, "wrong": 0, "not known": 0, "not played": 0}
+    for row, before, after, else_, heard, said in rows:
+        about, want = WANT[row["id"]]
+        if said == "not played":
+            word = "not played"
+        elif before is None or after is None:
+            word = "not known"
+        else:
+            word = "right" if want(before, after) and not else_ else "wrong"
+        count[word] += 1
+        print(f"{word.upper() if word == 'wrong' else word:10} {row['id']} {row['kind']:7} {row['say'][0][1]} | {about}: {before} -> {after} | {'ALSO ' + '; '.join(else_) if else_ else 'nothing else'}")
+        print(f"           heard: {heard[:160]!r} · it said: {said[:300]!r}")
+    print("\nby how it stands: " + ", ".join(f"{word} {many}" for word, many in count.items()) + f" · of {len(rows)}\n*Whether its words fit is read by a person, from the lines above.*")
+    return count
+
+
+def try_out():
+    """All 24 done as asked; then one that did nothing, one that did more, one said too softly to be told, and a list whose cases kept too little."""
+    values = {"volume": 50, "speed": "normal", "colour": "warm", "level": 3, "looking": True, "share": True}
+    does = {1: ("volume", 70), 2: ("volume", 50), 4: ("speed", "slow"), 6: ("speed", "normal"), 7: ("speed", "fast"), 8: ("speed", "normal"), 9: ("colour", "blue"), 10: ("colour", "warm"),
+            11: ("level", 2), 12: ("level", 3), 13: ("looking", False), 15: ("looking", True)}
+
+    def made(skip=(), more=(), keep=lambda topic: True):
+        now, out = dict(values), []
+        for n, row in enumerate(LIST, 1):
+            at, events = n * 100_000, []
+
+            def tell(ms):
+                for topic, body in (("speaker/volume", {"volume": now["volume"], "muted": False}), ("setup/voice", {"speed": now["speed"], "voice": "Piper"}), ("reports/state", {"share": now["share"]}),
+                                    ("light/state", {"on": True, "colour": now["colour"], "level": now["level"]}), ("consent/state", {"seen_activity": {"allowed": now["looking"]}})):
+                    events.append({"at": at + ms, "t": topic, "b": body})
+            tell(0)
+            events.append({"at": at + 1_500, "t": "hearing/line", "b": {"line": f"l-{n}", "final": True, "words": row["say"][0][1]}})
+            if n in does and n not in skip:
+                now[does[n][0]] = does[n][1]
+            for skill, which in ((16, "off"), (18, "on")):
+                if n == skill and n not in skip:
+                    events.append({"at": at + 2_000, "t": "act/progress", "b": {"status": "done", "changes": [{"thing": "posture skill (leaning in)", "was": "on" if which == "off" else "off", "now": which}]}})
+            for watch, which in ((19, "on, asked at the lamp"), (21, "off, as asked")):
+                if n == watch and n not in skip:
+                    events.append({"at": at + 2_000, "t": "skills/events", "b": {"skill": "guard-mode", "stage": "done", "why": which}})
+            if n in more:
+                events.append({"at": at + 2_100, "t": "act/progress", "b": {"status": "done", "changes": [{"thing": "stuffy-air skill", "was": "on", "now": "off"}]}})
+            tell(3_000)
+            events.append({"at": at + 2_500, "t": "voice/line", "b": {"line": f"v-{n}", "answers": f"l-{n}", "text": "Okay."}})
+            out.append({"id": row["id"], "said": [{"from": at + 1_000, "to": at + 1_400}], "events": [one for one in events if keep(one["t"])]})
+        return out
+    with tempfile.TemporaryDirectory() as folder:
+        def count(some):
+            (pathlib.Path(folder) / "cases.jsonl").write_text("".join(json.dumps(one) + "\n" for one in some))
+            return told(folder)
+        assert count(made())["right"] == 24
+        for n in (1, 4, 9, 11, 13, 16, 19, 21):
+            assert count(made(skip=(n,)))["wrong"] >= 1, n
+        assert count(made(more=(21,)))["wrong"] == 1
+        few = count(made(keep=lambda topic: topic in ("consent/state", "hearing/line", "voice/line")))
+        assert few["not known"] == 21 and few["right"] == 3, few
+        assert count(made()[:-1])["not played"] == 1
+    assert as_played("Hey Lamp, a little louder.", LIST[0]["say"][0][1]).startswith("Hey") and as_played("See you at eight.", LIST[0]["say"][0][1]) == "(another line, 4 words)"
+    print("ok")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--try", dest="tries", action="store_true")
+    parser.add_argument("folder", nargs="?")
+    args = parser.parse_args()
+    try_out() if args.tries else told(args.folder)
