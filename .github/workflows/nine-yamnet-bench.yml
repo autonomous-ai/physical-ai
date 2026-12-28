@@ -1,0 +1,81 @@
+# A one-off measurement, on this branch only: the classifier under tract (the
+# base) and computed in pai-ears (the branch), on one ARM64 machine, the same
+# made sounds. Never merged.
+name: nine-yamnet-bench
+on:
+  push:
+    branches: ['nine/yamnet-own-network-bench']
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 60
+    env:
+      BASE: 55bd2021be1486152aba15df6187f1962fafa9d7
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends clang libclang-dev libasound2-dev pkg-config
+          rustup toolchain install 1.96.0 --profile minimal -c clippy -c rustfmt
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install -q piper-tts==1.8.0 'numpy<2.3' scipy
+      - name: Model and voice
+        run: |
+          mkdir -p "$RUNNER_TEMP/models" "$RUNNER_TEMP/voice"
+          release=https://github.com/autonomous-ai/lampOS/releases/download/models-2026-11-11
+          cd "$RUNNER_TEMP/models"
+          curl -sSL --fail --retry 5 -O "$release/yamnet.onnx" -O "$release/yamnet.data"
+          sha256sum -c <<'EOF'
+          c7e501792262e7335b309e67ed68f8e99773a869719397b479593a82fa69657d  yamnet.onnx
+          26771b4915f21765ec6605f89cfb6da9121631c2e1c6a1e767d9ef95248cc6bd  yamnet.data
+          EOF
+          for f in en_US-libritts-high.onnx en_US-libritts-high.onnx.json; do
+            curl -sSL --fail --retry 5 -o "$RUNNER_TEMP/voice/$f" "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/libritts/high/$f"
+          done
+      - name: Sounds
+        run: |
+          "$RUNNER_TEMP/py/bin/python" .github/bench/sounds.py "$RUNNER_TEMP/sounds" "$RUNNER_TEMP/voice/en_US-libritts-high.onnx"
+      - name: Build the base, then the branch
+        run: |
+          git fetch -q --depth=1 origin "$BASE"
+          git worktree add -q "$RUNNER_TEMP/tree-base" "$BASE"
+          cp os/crates/ears/examples/yamnet_answers.rs "$RUNNER_TEMP/tree-base/os/crates/ears/examples/"
+          # The base keeps its 521 logits to itself; the example asks for them.
+          sed -i 's/^    fn logits(/    pub fn logits(/' "$RUNNER_TEMP/tree-base/os/crates/ears/src/classes.rs"
+          for side in base branch; do
+            dir=$GITHUB_WORKSPACE; [ $side = base ] && dir=$RUNNER_TEMP/tree-base
+            (cd "$dir/os" && CARGO_TARGET_DIR="$RUNNER_TEMP/target-$side" cargo +1.96.0 build --release --locked -p pai-ears --example yamnet_answers)
+            cp "$RUNNER_TEMP/target-$side/release/examples/yamnet_answers" "$RUNNER_TEMP/$side"
+          done
+          sha256sum "$RUNNER_TEMP/base" "$RUNNER_TEMP/branch"
+          ! cmp -s "$RUNNER_TEMP/base" "$RUNNER_TEMP/branch"
+      - name: Every answer of every window
+        run: |
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/a-base" "$RUNNER_TEMP/a-branch"
+          for side in base branch; do
+            "$RUNNER_TEMP/$side" answers "$RUNNER_TEMP/models/yamnet.onnx" "$RUNNER_TEMP/a-$side" "$RUNNER_TEMP"/sounds/*.wav
+          done
+          "$RUNNER_TEMP/py/bin/python" .github/bench/compare.py "$RUNNER_TEMP/a-base" "$RUNNER_TEMP/a-branch" \
+            "$RUNNER_TEMP/out" os/crates/ears/src/named_kinds.txt | tee "$RUNNER_TEMP/out/compare.txt"
+      - name: Time per run, by turns
+        run: |
+          nproc; lscpu | grep 'Model name'
+          for round in 1 2 3 4 5; do
+            for side in base branch; do
+              echo "round $round $side: $("$RUNNER_TEMP/$side" time "$RUNNER_TEMP/models/yamnet.onnx" "$RUNNER_TEMP/sounds/dance-18.wav")"
+            done
+          done | tee "$RUNNER_TEMP/out/time.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nine-yamnet-bench
+          path: ${{ runner.temp }}/out
+      - name: The branch's own tests
+        run: |
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/target-branch"
+          cd os
+          cargo +1.96.0 fmt --check -p pai-ears
+          cargo +1.96.0 clippy --locked -p pai-ears --all-targets -- -D warnings
+          PAI_EARS_CLASSES_TEST_MODEL="$RUNNER_TEMP/models/yamnet.onnx" cargo +1.96.0 test --release --locked -p pai-ears -- --nocapture
