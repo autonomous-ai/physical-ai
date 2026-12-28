@@ -179,6 +179,8 @@ pub struct Now {
     /// When it was told to wait, while nobody has spoken to it or touched it since
     /// (`signals.told_to_wait`, contract 0.346).
     pub told_to_wait: Option<u64>,
+    /// It is the quiet night that its owner set (`quiet_hours`).
+    pub quiet_night: bool,
     /// What was asked and still waits for its turn, from `act/now` ([`Now::waits`]).
     pub waiting: Vec<Waiting>,
     /// What a new lamp has not met yet (`self.meeting`, contract 0.212).
@@ -305,6 +307,7 @@ impl Now {
             light: crate::light_of(world),
             sign: serde_json::from_value(lamp["sign"].clone()).ok(),
             told_to_wait: world["signals"]["told_to_wait"]["since_us"].as_u64(),
+            quiet_night: world["quiet_hours"] == true,
             waiting: Vec::new(),
             meeting: serde_json::from_value(lamp["meeting"].clone()).ok(),
             first_start: serde_json::from_value(lamp["first_start"].clone()).ok(),
@@ -489,6 +492,15 @@ impl Now {
             text.push_str(&format!(
                 "Someone told you to wait, {} ago, and nobody has told you to go on since. When to go on is theirs to say.\n",
                 long(since)
+            ));
+        }
+        if self.quiet_night {
+            let until = pai_local_time::quiet_window()
+                .map_or_else(String::new, |night| format!(", until {}", night.to_hhmm()));
+            text.push_str(&format!(
+                "It is the quiet night the person you live with set for you{until}. They asked you to say nothing by \
+                 yourself then: no hello, no remark. What someone asks you, you answer, and a danger you tell. What you \
+                 would like to say you keep in your notes for the day.\n"
             ));
         }
         // What it waits for the body itself says: that is told here, and not once more among what is unwell.

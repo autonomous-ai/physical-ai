@@ -282,7 +282,7 @@ impl LightPattern {
         let every_us = u64::from(self.beat_ms?).max(1) * 1_000;
         let low_us = self
             .high_us
-            .map_or(now_us, |high_us| high_us + every_us / 2);
+            .map_or(now_us, |high_us| high_us % every_us + every_us / 2);
         let into_us = (now_us % every_us + every_us - low_us % every_us) % every_us;
         Some(now_us.saturating_sub(into_us))
     }

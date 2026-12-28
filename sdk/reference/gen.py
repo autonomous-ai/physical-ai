@@ -480,7 +480,7 @@ class Rust:
                     continue
                 # Contract 0.430. leaving_the_lamp strips these from schedule/due
                 # before the bridge sends it. Keep them out of client types and examples.
-                if (name, fname) in {("ScheduleNotice", "words"), ("ScheduleNotice", "rang"), ("ScheduleDue", "told")}:
+                if (name, fname) in {("ScheduleNotice", "words"), ("ScheduleNotice", "rang"), ("ScheduleNotice", "wake"), ("ScheduleDue", "told")}:
                     continue
                 wire = serde_attr(fattrs, "rename") or field_renamed(fname, rule)
                 if any("flatten" in a for a in fattrs):

@@ -36,8 +36,8 @@ fn copy(from: &Path, to: &Path) {
 /// `skill.toml` made `to`.
 fn copied(dir: &Path, name: &str, from: &str, to: &str) -> PathBuf {
     let skill = dir.join(name);
-    let own = a_core_skill();
-    let of = if own.ends_with(name) {
+    let own = a_core_skill().with_file_name(name);
+    let of = if own.is_dir() {
         own
     } else {
         skills_root().join(name)
@@ -643,10 +643,10 @@ fn a_disabled_core_stays_in_inventory_and_cannot_be_packaged_replaced_or_removed
     let dir = tempfile::tempdir().unwrap();
     let skills = dir.path().join("skills");
     fs::create_dir(&skills).unwrap();
-    // Bedtime and Morning, turned off as it shipped before #5753.
+    // A core skill with limits alone, turned off.
     let core = copied(
         &dir.path().join("source"),
-        "bedtime-morning",
+        "low-evenings",
         "enabled = true",
         "enabled = false",
     );
@@ -661,16 +661,16 @@ fn a_disabled_core_stays_in_inventory_and_cannot_be_packaged_replaced_or_removed
             .unwrap_err()
             .contains("says kind = \"core\"")
     );
-    copy(&core, &skills.join("bedtime-morning"));
-    let before = read_folder(&skills.join("bedtime-morning")).unwrap();
+    copy(&core, &skills.join("low-evenings"));
+    let before = read_folder(&skills.join("low-evenings")).unwrap();
     let listed = package::list(&skills).unwrap();
     let row = listed
         .lines()
-        .find(|line| line.starts_with("bedtime-morning "))
+        .find(|line| line.starts_with("low-evenings "))
         .unwrap();
     assert_eq!(
         row.split_whitespace().take(4).collect::<Vec<_>>(),
-        ["bedtime-morning", "core", "1.0.0", "disabled;"]
+        ["low-evenings", "core", "1.0.0", "disabled;"]
     );
     assert!(listed.ends_with("The skills here give the model no function.\n"));
     assert_eq!(pai_skills::load_each(&skills).len(), 1);
@@ -679,7 +679,7 @@ fn a_disabled_core_stays_in_inventory_and_cannot_be_packaged_replaced_or_removed
     assert!(errors.is_empty());
     let replacement = copied(
         &dir.path().join("replacement"),
-        "bedtime-morning",
+        "low-evenings",
         "kind = \"core\"",
         "kind = \"installable\"",
     );
@@ -712,14 +712,11 @@ body = { gesture = "nod" }
             .contains("is a core skill on this lamp")
     );
     assert!(
-        package::remove(&skills, None, "bedtime-morning")
+        package::remove(&skills, None, "low-evenings")
             .unwrap_err()
             .contains("can't be removed")
     );
-    assert_eq!(
-        read_folder(&skills.join("bedtime-morning")).unwrap(),
-        before
-    );
+    assert_eq!(read_folder(&skills.join("low-evenings")).unwrap(), before);
 }
 
 #[test]

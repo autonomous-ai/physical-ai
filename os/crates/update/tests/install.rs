@@ -2710,18 +2710,13 @@ fn the_product_folds_for_an_unplug_in_every_part_that_reads_it() {
     );
 }
 
-/// Bedtime and Morning comes on in the product with its night caps (#5753):
-/// the skill installed enabled, and the output caps on in each part that
-/// keeps them, `pai-sound` (the store and the mixer) and Skills (its
-/// `[limits]`), so the light and volume stay under the night's
-/// ceilings from 21:00 to 06:00 (#2804's nights on lamp-06c1, 22-23 Oct).
+/// The light and the volume stay low at night in the product (#5753), with the output caps on in each part that
+/// keeps them, `pai-sound` (the store and the mixer) and Skills, whose the night's are. No skill has it any more.
 #[test]
-fn the_product_runs_bedtime_and_morning_with_its_night_caps() {
+fn the_product_keeps_its_nights_low() {
     let mut lamp = Lamp::new(197, &[]);
     lamp.install().unwrap();
-    let bedtime = pai_skills::load(&lamp.on("/var/lib/pai/skills/bedtime-morning")).unwrap();
-    assert!(bedtime.enabled, "Bedtime and Morning is installed off");
-    assert!(bedtime.permissions.output_limits);
+    assert!(!lamp.on("/var/lib/pai/skills/bedtime-morning").exists());
     for name in ["pai-skills.service", "pai-sound.service"] {
         let unit = install::PRODUCT
             .iter()
@@ -3747,43 +3742,19 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
-    assert_eq!(installed.len(), 12);
+    assert_eq!(installed.len(), 11);
     assert!(!root.join("prepare-unplug").exists());
+    assert!(!root.join("bedtime-morning").exists());
     assert!(
         installed
             .iter()
             .any(|skill| skill.name == "posture" && skill.enabled)
     );
     assert!(!root.join("sit-back").exists());
-    let bedtime = installed
-        .iter()
-        .find(|skill| skill.name == "bedtime-morning")
-        .unwrap();
-    assert!(bedtime.enabled);
-    assert!(bedtime.tool.is_none());
-    assert_eq!(bedtime.kind, pai_skills::SkillKind::Core);
-    assert_eq!(bedtime.version.as_deref(), Some("1.0.0"));
-    assert_eq!(
-        bedtime.permissions,
-        pai_skills::Permissions {
-            output_limits: true,
-            ..Default::default()
-        }
-    );
-    assert!(root.join("bedtime-morning/SKILL.md").is_file());
     let inventory = pai_skills::load_each(&root);
-    assert_eq!(inventory.len(), 12);
+    assert_eq!(inventory.len(), 11);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = pai_skills::package::list(&root).unwrap();
-    let row = listed
-        .lines()
-        .find(|line| line.split_whitespace().next() == Some("bedtime-morning"))
-        .unwrap();
-    assert_eq!(
-        row.split_whitespace().take(3).collect::<Vec<_>>(),
-        ["bedtime-morning", "core", "1.0.0"]
-    );
-    assert!(!row.contains("disabled;"), "{row}");
     assert!(
         listed
             .lines()
@@ -3796,18 +3767,13 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     let (live, errors) = pai_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 12);
-    assert!(live.iter().any(|skill| skill.name == bedtime.name));
+    assert_eq!(live.len(), 11);
     assert!(installed.iter().all(|skill| skill.enabled));
     assert_eq!(
         pai_skills::tools_file(&installed),
         pai_skills::tools_file(&live)
     );
     // Live, it adds no function of its own.
-    assert_eq!(
-        pai_skills::tools_file(std::slice::from_ref(bedtime)),
-        serde_json::json!({"tools":[]})
-    );
 }
 
 #[test]

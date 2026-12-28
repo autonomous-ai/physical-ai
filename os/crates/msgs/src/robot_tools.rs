@@ -500,13 +500,14 @@ pub const ROBOT_TOOLS: [RobotTool; 21] = [
             object(
                 json!({
                     "name": {"type": "string", "enum": ["volume", "language", "voice", crate::SPEECH_SPEED, "usage_reports", "watching_desk",
-                                                        "work_goes_to", "tell_others_i_was_here", "ask_my_name"]},
+                                                        crate::QUIET_AT_NIGHT, "work_goes_to", "tell_others_i_was_here", "ask_my_name"]},
                     "value": {"type": ["string", "integer"],
                         "description": "volume: louder or quieter for a step, 0 to 100 when they say a number, mute or \
                                         unmute. language: what you hear and speak from then on, by its name. voice: \
                                         its name. speech_speed: slow, normal or fast. usage_reports: off; back on is done in the app. watching_desk: on \
                                         or off; off when they don't want to be looked at or watched, as your camera \
-                                        stays on when you only turn your head away. work_goes_to, who does their \
+                                        stays on when you only turn your head away. quiet_at_night: two times as \
+                                        22:00-07:00, when your light and voice stay low and you don't speak first; or off. work_goes_to, who does their \
                                         longer work: robot, that is you, or a computer's own name, as status tells \
                                         it. Of the person who said it: tell_others_i_was_here, yes or no; \
                                         ask_my_name, no."},

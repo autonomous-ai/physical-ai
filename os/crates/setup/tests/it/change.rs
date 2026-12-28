@@ -786,11 +786,11 @@ fn auto_update_off_writes_lamp_updates_mark_and_on_and_the_reset_remove_it() {
 }
 
 /// The owner's quiet hours (`quiet.set`): a window kept as one line, 0644,
-/// where every part reads it; off removes it; nothing restarts; a bad
+/// where every part reads it; off is kept as well, as something they set; nothing restarts; a bad
 /// window refused with nothing written; the product's path is the one the
 /// parts read, and the reset forgets it.
 #[test]
-fn quiet_hours_are_kept_as_one_line_and_off_and_the_reset_remove_them() {
+fn quiet_hours_are_kept_as_one_line_and_off_too_and_the_reset_removes_them() {
     let root = Root::new();
     let config = root.config();
     let file = &config.quiet_hours;
@@ -799,8 +799,10 @@ fn quiet_hours_are_kept_as_one_line_and_off_and_the_reset_remove_them() {
         reply,
         json!({"done": {"on": false, "from": "22:00", "to": "07:00"}})
     );
+    assert_eq!(done.unwrap().said, "quiet hours are off");
+    assert_eq!(fs::read_to_string(file).unwrap(), "off\n");
+    let (_, done) = answer(r#"{"quiet_hours": "off"}"#, &config, true);
     assert_eq!(done.unwrap().said, "quiet hours are off already");
-    assert!(!file.exists());
     let (reply, done) = answer(r#"{"quiet_hours": "23:30-06:15"}"#, &config, true);
     assert_eq!(
         reply,
@@ -840,7 +842,8 @@ fn quiet_hours_are_kept_as_one_line_and_off_and_the_reset_remove_them() {
     assert_eq!(fs::read_to_string(file).unwrap(), "23:30-06:15\n");
     let (reply, _) = answer(r#"{"quiet_hours": "off"}"#, &config, true);
     assert_eq!(reply["done"]["on"], json!(false));
-    assert!(!file.exists());
+    assert_eq!(pai_local_time::quiet_window_in(file), None);
+    assert_eq!(pai_local_time::quiet_setting_in(file), Some(None));
     let own: Config =
         serde_json::from_str(include_str!("../../fixtures/serve-own-page.json")).unwrap();
     assert_eq!(

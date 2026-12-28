@@ -66,7 +66,6 @@ check "a skill not in the product is not written" '[[ ! -e $D/desk-tutor && ! -e
 for skill in light-out smoky-air sit-back; do
   check "$skill is absent from a fresh sync" '[[ ! -e $D/$skill ]]'
 done
-check "bedtime-morning keeps its own file" 'cmp -s "$D/bedtime-morning/skill.toml" "$REPO/skills/bedtime-morning/skill.toml"'
 check "files are 0644 and folders 0755" '[[ $(mode "$D/startle/skill.toml") == 644 && $(mode "$D/startle") == 755 ]]'
 check "nothing is left unpacked beside the folder" '[[ -z $(find "$T" -maxdepth 1 -name ".sync-skills.*") ]]'
 
