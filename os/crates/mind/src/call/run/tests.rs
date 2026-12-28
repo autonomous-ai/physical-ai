@@ -818,7 +818,7 @@ async fn a_tap_calls_when_the_gate_asked_no_stop_for_that_hand() {
 /// that moment beside it, and the stop is said before the word is known. Its next word is one of the story: nothing is said.
 #[tokio::test]
 async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
-    let model = Scripted::new(vec![Turn::says(&["stop"]), Turn::says(&["person"])]);
+    let model = Scripted::new(vec![Turn::says(&["stop"]), Turn::says(&["no"])]);
     let mut lamp = Lamp::new("over", Some(model.clone()));
     lamp.room();
     let bus = lamp.bus.clone();
@@ -871,13 +871,12 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
         );
     }
     let asked = model.asked();
-    assert_eq!(asked.len(), 2);
-    assert!(
-        asked[0].words.contains(
-            "while you yourself were saying \"and then the little fox\", your microphone heard: \"then the little stop fox\""
-        ),
-        "{}",
-        asked[0].words
+    assert_eq!(asked.len(), 2, "its own words alone ask nothing");
+    assert_eq!(
+        asked[1].words,
+        "You were saying: \"and then the little fox\"\nYour microphone heard: \"then the little stop fox\"\n\
+         What differs: \"stop\", where you said nothing else.\nYour ears noticed nobody speaking just then.\n\
+         Is all of it your own voice?"
     );
 }
 
