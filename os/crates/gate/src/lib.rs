@@ -87,6 +87,15 @@ pub fn slide_of(state: &ControlsState) -> Slide {
     }
 }
 
+/// The hearings of its name in one sleep, by [`pai_msgs::NameHeard::hearing`]. No program alone decides that it was called: the
+/// sound has to be surely the name, and the words of that sound have to have it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Called {
+    since_us: u64,
+    sure: std::collections::BTreeSet<u64>,
+    named: std::collections::BTreeSet<u64>,
+}
+
 /// The gate's state: the newest of each input, timed by when it was read on
 /// this host's clock.
 #[derive(Debug, Default)]
@@ -118,6 +127,8 @@ pub struct Gate {
     word_us: Option<u64>,
     /// What a person last let the lamp say, and since when that is less than before.
     wanted: Option<(MaySay, Option<u64>)>,
+    /// What was heard of its name since it was put to sleep.
+    called: Called,
     /// Until when `pai-mind`'s word holds that a line may begin now, as somebody touched the lamp (`call/open`).
     ear_until_us: u64,
     /// The hand that touched the lamp in its sleep, while it may be followed by a word.
@@ -450,13 +461,51 @@ impl Gate {
         }
     }
 
-    /// Whether `heard`, said at `sent_us`, wakes the lamp: put to sleep and with its slide open, it was called since, as
-    /// surely as a name has to be heard to call it awake.
-    pub fn woken_by(&self, heard: &pai_msgs::NameHeard, sent_us: u64, now_us: u64) -> bool {
+    /// The first witness of a call, `heard` at `sent_us`: put to sleep and with its slide open, its name was heard since, as
+    /// surely as a name has to be. Whether that wakes it: only with the second ([`Self::named`]) of the same hearing.
+    pub fn woken_by(&mut self, heard: &pai_msgs::NameHeard, sent_us: u64, now_us: u64) -> bool {
+        let Some(called) = self.called_since(now_us) else {
+            return false;
+        };
+        if heard.hearing == 0
+            || heard.score < pai_msgs::NameHeard::ITS_NAME
+            || heard.first_us(sent_us) < called.since_us
+        {
+            return false;
+        }
+        called.sure.insert(heard.hearing);
+        called.named.contains(&heard.hearing)
+    }
+
+    /// The second: whether its name stands in the words of what was heard (contract 0.536). Whether that wakes it. A yes says that
+    /// somebody did call, however long it took to read; one of a sleep before this one, or while nothing may be listened for,
+    /// is forgotten.
+    pub fn named(&mut self, said: &pai_msgs::HearingNamed, now_us: u64) -> bool {
+        let Some(called) = self.called_since(now_us) else {
+            return false;
+        };
+        if said.named != Some(true) {
+            return false;
+        }
+        called.named.insert(said.hearing);
+        called.sure.contains(&said.hearing)
+    }
+
+    /// What was heard of its name in this sleep, while it may be listened for.
+    fn called_since(&mut self, now_us: u64) -> Option<&mut Called> {
         let since = self.wanted.and_then(|(_, since)| since);
-        heard.score >= pai_msgs::NameHeard::ITS_NAME
-            && self.senses(now_us).name
-            && since.is_some_and(|since| heard.first_us(sent_us) >= since)
+        let since_us = since.filter(|_| self.senses(now_us).name);
+        let Some(since_us) = since_us else {
+            self.called = Called::default();
+            return None;
+        };
+        if self.called.since_us != since_us {
+            self.called = Called {
+                since_us,
+                ..Called::default()
+            };
+        }
+        Some(&mut self.called)
     }
 
     /// What a person lets the lamp say, by their mute and the slide as last known. None: not known yet.

@@ -1152,7 +1152,7 @@ fn a_tap_on_a_sleeping_lamp_ends_the_alarm_that_sounds() {
 #[test]
 fn its_name_wakes_a_lamp_put_to_sleep_and_never_a_muted_one() {
     let name = |score: f32, ago_ms: u32| pai_msgs::NameHeard {
-        hearing: 0,
+        hearing: 20 * S - u64::from(ago_ms) * 1_000,
         score,
         ago_ms,
         rising: false,
@@ -1174,10 +1174,66 @@ fn its_name_wakes_a_lamp_put_to_sleep_and_never_a_muted_one() {
         let hears = (mute, closed) == (Mute::PutToSleep, false);
         assert_eq!(senses.name, hears, "{mute:?} {closed}");
         assert!(!senses.open || mute == Mute::Open);
-        assert_eq!(gate.woken_by(&name(0.95, 300), 20 * S, 20 * S), hears);
+        // Two of them say so, whichever comes first, and of the same hearing.
+        let says = |hearing: u64, named| pai_msgs::HearingNamed { hearing, named };
+        let (it, yes) = (name(0.95, 300), Some(true));
+        assert!(!gate.woken_by(&it, 20 * S, 20 * S), "the sound alone");
+        for (hearing, named) in [
+            (it.hearing, None),
+            (it.hearing, Some(false)),
+            (it.hearing + 1, yes),
+        ] {
+            assert!(!gate.named(&says(hearing, named), 20 * S), "{named:?}");
+        }
+        assert_eq!(gate.named(&says(it.hearing, yes), 20 * S), hears);
+        // The words first, of a later call.
+        let later = name(0.95, 100);
+        assert!(
+            !gate.named(&says(later.hearing, yes), 20 * S),
+            "the words alone"
+        );
+        assert_eq!(gate.woken_by(&later, 20 * S, 20 * S), hears);
         // Not as sure as a call, or called before it slept.
-        assert!(!gate.woken_by(&name(0.89, 300), 20 * S, 20 * S));
-        assert!(!gate.woken_by(&name(0.95, 11_000), 20 * S, 20 * S));
+        for (score, ago_ms) in [(0.89, 200), (0.95, 11_000)] {
+            let it = name(score, ago_ms);
+            assert!(!gate.named(&says(it.hearing, yes), 20 * S));
+            assert!(!gate.woken_by(&it, 20 * S, 20 * S));
+        }
+    }
+}
+
+/// What was heard in one sleep says nothing in the next, nor what was heard before a mute, however late the words come.
+#[test]
+fn a_call_is_of_the_sleep_it_was_heard_in() {
+    const S: u64 = 1_000_000;
+    let it = pai_msgs::NameHeard {
+        hearing: 12 * S,
+        score: 0.95,
+        ago_ms: 0,
+        rising: false,
+    };
+    let yes = pai_msgs::HearingNamed {
+        hearing: 12 * S,
+        named: Some(true),
+    };
+    let slides = |gate: &mut Gate, at: u64| {
+        gate.controls(&controls(Some(switch(Some(false))), false), at);
+        let _ = gate.may_say(at);
+    };
+    for between in [Mute::Open, Mute::Muted] {
+        let mut gate = Gate::new();
+        gate.muted(Mute::PutToSleep);
+        slides(&mut gate, 10 * S);
+        assert!(!gate.woken_by(&it, 12 * S, 12 * S));
+        gate.muted(between);
+        slides(&mut gate, 13 * S);
+        gate.muted(Mute::PutToSleep);
+        slides(&mut gate, 14 * S);
+        assert!(!gate.named(&yes, 15 * S), "{between:?}");
+        assert!(
+            !gate.woken_by(&it, 15 * S, 15 * S),
+            "{between:?}: told once more"
+        );
     }
 }
 
@@ -1340,11 +1396,19 @@ fn a_word_after_the_touch_wakes_it_and_a_stop_does_not() {
 /// it. With a computer's mute beside the sleep a touch opens nothing either.
 #[test]
 fn a_touch_and_its_name_in_one_sleep() {
-    let name = pai_msgs::NameHeard {
-        hearing: 0,
-        score: 0.95,
-        ago_ms: 0,
-        rising: false,
+    // Called at that moment, in the sound and in the words.
+    let calls = |gate: &mut Gate, at: u64| {
+        let name = pai_msgs::NameHeard {
+            hearing: at,
+            score: 0.95,
+            ago_ms: 0,
+            rising: false,
+        };
+        let words = pai_msgs::HearingNamed {
+            hearing: at,
+            named: Some(true),
+        };
+        gate.woken_by(&name, at, at) || gate.named(&words, at)
     };
     let mut gate = touched_asleep();
     let _ = gate.may_say(9 * S);
@@ -1352,14 +1416,14 @@ fn a_touch_and_its_name_in_one_sleep() {
     let senses = gate.senses(at);
     assert!(senses.open && !senses.name && senses.check().is_ok());
     assert!(
-        !gate.woken_by(&name, at, at),
+        !calls(&mut gate, at),
         "the line that follows says whom it is for"
     );
     gate.controls(&pressed(1, true), 12 * S);
     gate.ear(&ear(None), 12 * S);
     let senses = gate.senses(12 * S);
     assert!(!senses.open && senses.name && senses.asleep(), "{senses:?}");
-    assert!(gate.woken_by(&name, 12 * S, 12 * S));
+    assert!(calls(&mut gate, 12 * S));
     gate.muted(Mute::PutToSleepAndMuted);
     gate.touched(&touch(13 * S, 13 * S + 60_000, true), 13 * S + 70_000);
     gate.ear(&ear(Some(18 * S)), 13 * S + 80_000);

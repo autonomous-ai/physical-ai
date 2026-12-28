@@ -15,9 +15,9 @@ use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
     ActNow, ActProgress, ActRequest, ActSort, ActStatus, Acting, AgainHad, BodyLease, BodyNow,
     BodyPosture, CallKind, CallOpen, CallPause, CallVerdict, Called, Diagnostic, Finished,
-    GateHold, GateSenses, GateStop, HearingHeard, HearingLine, HearingTurn, HearingWord, Level,
-    LineSource, MindHearRequest, NameHeard, ReadAgain, SaidLine, SkillEvent, StopHeard,
-    StopSettled, StopWord, TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState,
+    GateHold, GateSenses, GateStop, HearingHeard, HearingLine, HearingNamed, HearingTurn,
+    HearingWord, Level, LineSource, MindHearRequest, NameHeard, ReadAgain, SaidLine, SkillEvent,
+    StopHeard, StopSettled, StopWord, TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState,
     WorldState, WorldView,
 };
 use std::cell::RefCell;
@@ -878,7 +878,8 @@ pub fn serve(
     let mut names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
     let mut senses = bus.subscribe_typed(GateSenses::TOPIC, SUBSCRIBER, GateSenses::TYPE)?;
-    // Put to sleep since when, by the gate, and its name surely heard last: since when, and told when. By their own time: read late, a
+    let mut named = bus.subscribe_typed(HearingNamed::TOPIC, SUBSCRIBER, HearingNamed::TYPE)?;
+    // Put to sleep since when, by the gate, and called by its name last, in the sound and in the words: since when, and told when. By their own time: read late, a
     // name from before the sleep would be one that ended it.
     let (mut slept_us, mut ended_us, mut named_us) = (None, None, None);
     let mut voice = bus.subscribe_typed(VoiceState::TOPIC, SUBSCRIBER, VoiceState::TYPE)?;
@@ -1070,9 +1071,17 @@ pub fn serve(
                         heard.began_us(message.header.at_us),
                         heard.hearing,
                     );
-                    if heard.score >= NameHeard::ITS_NAME {
-                        let at_us = message.header.at_us;
-                        named_us = Some((heard.first_us(at_us), at_us));
+                    true
+                }
+                _ => false,
+            }
+        });
+        // Its sound alone wakes no lamp (contract 0.536): surely heard while it slept, it may still be a hand that woke it.
+        any |= take(&mut named, &mut counts, |message| {
+            match message.parse::<HearingNamed>() {
+                Ok(said) if said.check().is_ok() => {
+                    if said.named == Some(true) {
+                        named_us = Some((said.hearing, message.header.at_us));
                     }
                     true
                 }

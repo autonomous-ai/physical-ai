@@ -700,7 +700,7 @@ fn a_gate_begun_again_ends_nothing_that_is_said() {
 /// called anew it hears at once. A gate begun again meanwhile sleeps on, and hears its name as well.
 #[test]
 fn a_sleeping_lamp_wakes_at_its_name_and_not_at_the_one_before() {
-    use pai_msgs::{GateMuteBy, GateMuteRequest, MuteReason, MutedBy, NameHeard};
+    use pai_msgs::{GateMuteBy, GateMuteRequest, HearingNamed, MuteReason, MutedBy, NameHeard};
     let root = root("gn");
     let state = root.path().join("state");
     std::fs::create_dir(&state).unwrap();
@@ -713,6 +713,9 @@ fn a_sleeping_lamp_wakes_at_its_name_and_not_at_the_one_before() {
         .unwrap();
     let mut names = bus
         .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "test")
+        .unwrap();
+    let mut words = bus
+        .publisher_declared(HearingNamed::TOPIC, &HearingNamed::declaration(), "test")
         .unwrap();
     let start = || {
         Running(
@@ -743,7 +746,8 @@ fn a_sleeping_lamp_wakes_at_its_name_and_not_at_the_one_before() {
             assert!(Instant::now() < deadline, "never said {want:?}: {said:?}");
         }
     };
-    let mut heard = |hearing: u64| {
+    // By its sound, and with what its words say.
+    let mut heard = |hearing: u64, named: Option<bool>| {
         let name = NameHeard {
             hearing,
             score: 0.97,
@@ -751,6 +755,8 @@ fn a_sleeping_lamp_wakes_at_its_name_and_not_at_the_one_before() {
             rising: false,
         };
         names.publish_json(pai_bus::monotonic_us(), &name).unwrap();
+        let said = HearingNamed { hearing, named };
+        words.publish_json(pai_bus::monotonic_us(), &said).unwrap();
     };
     let first = start();
     says((true, false));
@@ -769,7 +775,7 @@ fn a_sleeping_lamp_wakes_at_its_name_and_not_at_the_one_before() {
         .unwrap();
     says((false, true));
     // "Hey Lamp, go to sleep": the hearing of that name is over only now.
-    heard(called_us);
+    heard(called_us, Some(true));
     std::thread::sleep(Duration::from_millis(400));
     says((false, true));
     drop(first);
@@ -790,7 +796,13 @@ fn a_sleeping_lamp_wakes_at_its_name_and_not_at_the_one_before() {
     }
     std::thread::sleep(Duration::from_millis(300));
     says((false, true));
-    heard(0);
+    // Nobody called it, or nobody could read what was said: it sleeps on.
+    for named in [Some(false), None] {
+        heard(pai_bus::monotonic_us(), named);
+        std::thread::sleep(Duration::from_millis(300));
+        says((false, true));
+    }
+    heard(pai_bus::monotonic_us(), Some(true));
     let called = Instant::now();
     says((true, false));
     assert!(
