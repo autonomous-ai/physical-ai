@@ -2,7 +2,7 @@
 """It asks for an act, and the very next step asks for it again (#13006 8133748126, 1: 21 of 40 looks round an empty room were stopped by the next one). Did that step know?
 
     again.py DAY...                 # what the lamp's own record says; asks no model, prints counts alone, no words
-    LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... again.py --ask DAY...     # at most 80 calls, one at a time, by the thinking's own model
+    LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... again.py --ask seen DAY...     # or `--ask blind`: at most 80 calls each, one at a time, by the thinking's own model
     again.py --test                 # asks nothing, reads nothing
 
 DAY: `day.*.jsonl` of memory's record (packed or not), or a folder of them. They hold what people said: they stay where they are, and nothing of them is printed.
@@ -11,9 +11,16 @@ By reading, the step that begins as another ends is told nothing of the act just
 (`Stream::not_over_yet` mends it: "your act: act scanning (asked, not over yet)"). So first a count of each wish for the act the step before had asked for, by what it was told:
 nothing of it · that it runs · that it is over.
 
-`--ask` gives up to twenty steps that wished for it again while told nothing, and twenty that were told nothing and wished for another act, to the model once more: as they were (`today`)
-and with that one line (`told`). No picture goes with them. **Bars, before any call:** `today` wishes for it again in 10 of the first twenty or more, or this shows nothing; `told` in
-at most 5, and in no more than two fewer of the second twenty than `today` does it wish for an act at all. The lamp must not stand still for it."""
+On the lamp the larger half had *seen* it running (Pipeline, #13038 8135345940: 13 of 21, and 30 of 100 such steps asked again, but 6 of 100 of those told nothing). So there are two counts,
+each of up to twenty steps a group, spread over the record, asked of the model once more without their picture.
+
+`--ask seen` · twenty that saw it running and wished for it again, each in four forms: `today` as it was · `told` with the line of `Stream::not_over_yet` too · `ends` where the act's line says that
+it goes on to its end by itself · `unnamed` without the act's line. **Bars, before any call:** `today` wishes for it again in 10 or more, or this shows nothing. What halves that is the
+cause: `ends` a fact that is missing, `unnamed` the line itself, which puts the act's name in its mouth. `told` in no more than `today`, or that line goes once the act has begun.
+
+`--ask blind` · twenty that were told nothing and wished for it again, and twenty that were told nothing and wished for another act: `today`, and `told`, there also without "Nothing new since your
+last step". **Bars:** `today` wishes for it again in 10 or more of the first; `told` in at most 5, and in no more than two fewer of the second than `today` does it wish for an act at all: the lamp must
+not stand still for it."""
 import collections
 import gzip
 import json
@@ -89,13 +96,26 @@ def pairs(paths):
 
 def with_line(messages, what):
     line = f"  - 0 s ago, your act: act {what} (asked, not over yet)\n"
-    text = messages[-1]["content"]
+    text = re.sub(r"^Nothing new since your last step \(.*\)\.\n", "", messages[-1]["content"], flags=re.M)
     if SINCE in text:
         head, tail = text.split(SINCE, 1)
         kept = re.match(r"(  - .*\n)*", tail).end()
         text = head + SINCE + tail[:kept] + line + tail[kept:]
     else:
         text = text.rstrip("\n") + "\n" + SINCE + line
+    return messages[:-1] + [{**messages[-1], "content": text}]
+
+
+def in_form(form, messages, what):
+    if form == "today":
+        return messages
+    if form == "told":
+        return with_line(messages, what)
+    text = messages[-1]["content"]
+    # The line of the act alone; what else it does stays as it is.
+    changed = "" if form == "unnamed" else "\\g<0>" + "It goes on by itself to its end.\n"
+    text, times = re.subn(r"^What you are doing now: .*" + re.escape(what) + r".*\n", changed, text, flags=re.M)
+    assert times, "the act's line isn't there"
     return messages[:-1] + [{**messages[-1], "content": text}]
 
 
@@ -110,7 +130,7 @@ def ask(messages):
 def test():
     import tempfile
     moment = "A new moment (clock).\nIt is ten.\n"
-    given = [("r-1", moment, "- act: scanning"), ("r-2", moment + SINCE + "  - 1 s ago, you said: \"Hm.\"\nYou keep this.\n", "- act: scanning"),
+    given = [("r-1", moment, "- act: scanning"), ("r-2", moment + SINCE + "  - 1 s ago, you said: \"Hm.\"\nYou keep this.\nNothing new since your last step (0 s ago).\n", "- act: scanning"),
              ("r-3", moment + "What you are doing now: scanning (body, for 2 s).\n", "- act: scanning\n- look: left"), ("r-4", moment + SINCE + "  - 1 s ago, your act: act scanning (did)\n", "none"),
              ("r-6", moment, "- act: bob"), ("r-7", moment, "- act: bob (asked)")]
     lines = [{"what": "part", "is": "a", "text": "opening"}]
@@ -126,6 +146,9 @@ def test():
             assert found == [("scanning", "nothing", True), ("scanning", "that it runs", True), ("scanning", "that it is over", False), ("bob", "nothing", False)], found
             second = [messages for _, _, messages, _, _ in pairs([file])][0]
             assert second[0]["content"] == "opening"
+            seen = [messages for _, told, messages, _, _ in pairs([file]) if told == "that it runs"][0]
+            assert in_form("ends", seen, "scanning")[-1]["content"].endswith("scanning (body, for 2 s).\nIt goes on by itself to its end.\n")
+            assert "scanning" not in in_form("unnamed", seen, "scanning")[-1]["content"]
             assert with_line(second, "scanning")[-1]["content"].endswith('you said: "Hm."\n  - 0 s ago, your act: act scanning (asked, not over yet)\nYou keep this.\n')
     print("ok")
 
@@ -133,7 +156,9 @@ def test():
 def main():
     if "--test" in sys.argv:
         return test()
-    paths = [path for path in sys.argv[1:] if not path.startswith("--")]
+    paths, which = sys.argv[1:], None
+    if paths[:1] == ["--ask"]:
+        which, paths = paths[1], paths[2:]
     found = list(pairs(paths))
     count = collections.Counter((told, "again" if again else "another" if wished else "none") for _, told, _, wished, again in found)
     print(f"steps right after one that asked for an act: {len(found)}")
@@ -141,19 +166,22 @@ def main():
         print(f"  told of it {told:16} it again {count[told, 'again']:4} · another act {count[told, 'another']:4} · none {count[told, 'none']:4}")
     most = collections.Counter(what for what, told, _, _, again in found if again and told == "nothing").most_common(5)
     print("  again, told nothing, most often: " + (", ".join(f"{what} {times}" for what, times in most) or "-"))
-    if "--ask" not in sys.argv:
+    if which is None:
         return
-    blind = [one for one in found if one[1] == "nothing"]
     # Spread over the whole record, so that one minute isn't all of it.
     spread = lambda some: [some[i * len(some) // min(20, len(some))] for i in range(min(20, len(some)))]
-    sets = {"again": spread([one for one in blind if one[4]]), "another": spread([one for one in blind if one[3] and not one[4]])}
+    sets = {
+        "seen": [("saw it running and wished for it again", spread([one for one in found if one[1] == "that it runs" and one[4]]), ("today", "told", "ends", "unnamed"))],
+        "blind": [("were told nothing and wished for it again", spread([one for one in found if one[1] == "nothing" and one[4]]), ("today", "told")),
+                  ("were told nothing and wished for another", spread([one for one in found if one[1] == "nothing" and one[3] and not one[4]]), ("today", "told"))],
+    }[which]
     failed = 0
-    for kind, some in sets.items():
+    for name, some, forms in sets:
         got = collections.Counter()
         for what, _, messages, _, _ in some:
-            for form in ("today", "told"):
+            for form in forms:
                 try:
-                    wished = wishes(ask(messages if form == "today" else with_line(messages, what)))
+                    wished = wishes(ask(in_form(form, messages, what)))
                     failed = 0
                 except Exception as error:
                     failed += 1
@@ -165,8 +193,9 @@ def main():
                 got[form, "calls"] += 1
                 got[form, "it again"] += any(act == what for _, act in wished)
                 got[form, "an act"] += bool(wished)
-        print(f"steps that wished for {'it again' if kind == 'again' else 'another'}: " + " · ".join(
-            f"{form}: it again {got[form, 'it again']}, any act {got[form, 'an act']} of {got[form, 'calls']}" for form in ("today", "told")), flush=True)
+        print(f"steps that {name}:")
+        for form in forms:
+            print(f"  {form:8} it again {got[form, 'it again']:2} · any act {got[form, 'an act']:2} of {got[form, 'calls']}", flush=True)
 
 
 if __name__ == "__main__":
