@@ -1931,7 +1931,6 @@ fn one_look_alone_is_no_turn() {
         json!(false),
         json!(true),
         json!(null),
-        json!(null),
         json!(true),
     ];
     for (n, to) in at_a.into_iter().enumerate() {

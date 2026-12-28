@@ -279,7 +279,7 @@ struct Seen {
     speaking: bool,
     /// Turned to the lamp, as two looks in a row had it ([`Self::turns_from`]).
     facing: bool,
-    /// As the newest look that could tell had it.
+    /// As the newest look had it.
     faced: bool,
     first_us: u64,
     last_us: u64,
@@ -329,11 +329,10 @@ impl Seen {
     }
 
     /// One look alone is no turn: of somebody who looks at the lamp 7 in 100 said that they don't, with both beside it saying that they do
-    /// (28 Dec). So whoever `was` turned to it still is until a second look says otherwise, and the same the other way round. A look that
-    /// can't tell (`told` is none) says nothing.
-    fn turns_from(&mut self, was: &Self, told: Option<bool>) {
-        self.faced = told.unwrap_or(was.faced);
-        if self.faced != was.faced || told.is_none() {
+    /// (28 Dec). So whoever `was` turned to it still is until a second look says otherwise, and the same the other way round. Looks
+    /// that can't tell are of one who doesn't: of somebody turned right away the marks can't be read.
+    fn turns_from(&mut self, was: &Self) {
+        if self.faced != was.faced {
             self.facing = was.facing;
         }
     }
@@ -569,7 +568,7 @@ impl Attention {
             if let Some(was) =
                 (self.seen.get(&track)).filter(|was| at_us.saturating_sub(was.last_us) < GONE_US)
             {
-                seen.turns_from(was, face.turned_to_lamp());
+                seen.turns_from(was);
             }
             self.seen.insert(track, seen);
         }
