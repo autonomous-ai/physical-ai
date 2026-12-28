@@ -1,0 +1,5 @@
+436 answers
+| 27 21:13:30 | stand-up skill -> off, stretch-break skill -> off | 71c585c89-line-188 |
+| 27 21:19:00 | dusty-air skill -> off, smoky-air skill -> off, stuffy-air skill -> off | 71c585c89-line-218 |
+| 28 05:54:44 | how fast you speak -> normal, your volume -> 55 | 54f7eb941-line-782 |
+| 28 20:45:54 | your looking at the people here -> off, stuffy-air skill (dusty) -> off, stuffy-air skill (stuffy) -> off | 94e78e1a9-line-117 |
