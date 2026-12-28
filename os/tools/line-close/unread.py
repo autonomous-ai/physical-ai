@@ -46,6 +46,22 @@ def called(verdict):
     return verdict.get("why") or "called" if verdict.get("open") else "not for it"
 
 
+def near(lines):
+    """Were they as near as whoever could be read? By length and loudness, held against the day's lines with words."""
+    sounds = lambda of: [(sound["for_ms"], sound["over_room_db"]) for sound in of if sound.get("for_ms") is not None and sound.get("over_room_db") is not None]
+    people = lambda what: [line.get("sound") or {} for line, _ in lines if kind(line) == what and person(line) == "a person"]
+    read, unread = sounds(people(None)), sounds(people("no word") + people("taken back"))
+    if not read or not unread:
+        return
+    long, loud = statistics.median(ms for ms, _ in read), statistics.median(db for _, db in read)
+    print(f"\nA person by the ears, against the middle line with words ({long / 1000:.1f} s, {loud:.0f} dB over the room):\n\n| | lines | as long | as loud | both | neither |\n|---|---:|---:|---:|---:|---:|")
+    for name, of in (("with words", read), ("without", unread)):
+        share = lambda fits: f"{100 * sum(fits(ms, db) for ms, db in of) / len(of):.0f}%"
+        print(f"| {name} | {len(of)} | {share(lambda ms, db: ms >= long)} | {share(lambda ms, db: db >= loud)} | {share(lambda ms, db: ms >= long and db >= loud)} | {share(lambda ms, db: ms < long and db < loud)} |")
+    by = collections.Counter((line.get("sound") or {}).get("heard_by") or "?" for line, _ in lines if kind(line) in ("no word", "taken back") and person(line) == "a person")
+    print("\nRead without a word by: " + ", ".join(f"{name} {count}" for name, count in by.most_common()))
+
+
 def main(runs):
     lines = [one for run in runs for one in lines_of(run if os.path.isfile(run) else run + "/bus.jsonl")]
     if not lines:
@@ -61,6 +77,7 @@ def main(runs):
             sure = [line["person_sure"] for line, _ in of if line.get("person_sure") is not None]
             whom = collections.Counter(called(verdict) for _, verdict in of).most_common()
             print(f"| {what} | {who} | {len(of)} | {statistics.median(spoke):.1f} | {max(spoke):.1f} | {statistics.median(sure) if sure else '-'} | {', '.join(f'{name} {count}' for name, count in whom)} |")
+    near(lines)
     print("\nEach that a person spoke in by the ears, and that was for the lamp:\n\n| line | what | speech in it, s | sure | why |\n|---|---|---:|---:|---|")
     for line, verdict in lines:
         if kind(line) and person(line) == "a person" and verdict.get("open"):
