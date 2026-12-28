@@ -29,6 +29,16 @@ mind chose what it attends to is counted once, as its word changes: counted at
 each repeat, an old choice would look newer than someone who has just come.
 With no `pai-world` it sees nobody, and the head follows nobody.
 
+## Among people who are busy with each other
+
+`world/state` says `room: busy` after several lines in a minute that weren't for the lamp, and ends it by itself. While it
+does, and no conversation is open, each sentence, each mouth that moves and each new face is theirs. Then only three are
+attended to: who calls, who is turned to the lamp, and who has come to it where nobody was. For anybody else there is no
+focus, so no turn is asked and the head follows nobody. On 28 December, among people in an office, the head had turned 505
+times in two hours, and in 219 of 1,135 changes of its focus it went to and fro. *What it costs:* somebody in such a room who talks to it
+without its name and without turning to it is attended to only once their line is settled as for the lamp, as that opens
+a conversation.
+
 ## The order
 
 The focus goes to the face with the best reason, in this order:

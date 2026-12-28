@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Why the head turned to somebody (`pai-attention`), from a day's record: by reason, by what the room was like, to and fro, and what would be left if it
-turned to nobody but callers and newcomers while people are busy with each other. No model is asked and nothing is written; it prints counts alone.
+turned to nobody but who calls, comes or is turned to it while people are busy with each other. No model is asked and nothing is written; it prints counts alone.
 
     python3 -B -I why_it_turned.py --from 16:00 [--to 18:17] [--day YYYY-MM-DD] FILE...
     python3 -B -I why_it_turned.py --test
@@ -10,7 +10,7 @@ FILE: `bus.jsonl` ({"t", "at", "b"} a line) or `pai-bus record` ({"header", "pay
 
 *Busy with each other*: `world/state` says `room: busy` (three lines in a minute that weren't for the lamp; it ends by itself) and no conversation is open.
 *To and fro*: the turn before went to somebody else, and the one before that to this one, both within five seconds. *Came*: `here.someone` turned true in
-the three seconds before. A turn's line is *for the lamp* by the last settled word on it.
+the three seconds before. *Turned to it*: `people[].facing` of whom it turned to. A turn's line is *for the lamp* by the last settled word on it.
 
 Bars, before any run:
 - turns in the busy room, of those that aren't for a call or somebody who came: at least half of all, else this is not the cause
@@ -26,9 +26,15 @@ AT = re.compile(r'"at"\s*:\s*(\d+)')
 ROOM, OPEN, HERE = re.compile(r'"room"\s*:\s*"(\w+)"'), re.compile(r'"conversation_open"\s*:\s*(true|false)'), re.compile(r'"here"\s*:\s*\{[^{}]*?"someone"\s*:\s*(true|false)')
 
 
+PEOPLE, DECODE = re.compile(r'"people"\s*:\s*(?=\[)'), json.JSONDecoder().raw_decode
+
+
 def world(text):
+    found = PEOPLE.search(text)
+    people = DECODE(text, found.end())[0] if found else []
+    faces = {one["track"] for one in people if isinstance(one, dict) and one.get("facing") and one.get("track")}
     room, open_, here = ROOM.search(text), OPEN.search(text), HERE.search(text)
-    return {"room": room and room[1], "open": bool(open_ and open_[1] == "true"), "here": here and here[1] == "true"}
+    return {"room": room and room[1], "open": bool(open_ and open_[1] == "true"), "here": here and here[1] == "true", "facing": faces}
 
 
 def messages(name):
@@ -60,7 +66,7 @@ def messages(name):
 def read(rows):
     """Every turn it asked for, with how things were then; and what became of the lines."""
     turns, to_it, bad = [], {}, 0
-    now, track, came_at = {"room": None, "open": False, "here": None}, None, None
+    now, track, came_at = {"room": None, "open": False, "here": None, "facing": set()}, None, None
     for at, topic, body in rows:
         if topic is None:
             bad += 1
@@ -73,6 +79,7 @@ def read(rows):
             # The focus is told in the same step as its turn, before or behind it.
             if turns and turns[-1]["to"] is None and at - turns[-1]["at"] < 300:
                 turns[-1]["to"] = track
+                turns[-1]["facing"] = track in now["facing"]
         elif topic == VERDICT:
             if body.get("settled"):
                 halts = body.get("kind") in ("stop", "pause")
@@ -80,7 +87,7 @@ def read(rows):
         elif body.get("from") == "attention" and (body.get("action") or {}).get("what") == "look":
             args = body["action"].get("args") or {}
             turns.append({"at": at, "why": args.get("why"), "line": args.get("line"), "to": track, "busy": now["room"] == "busy" and not now["open"],
-                          "open": now["open"], "came": came_at is not None and at - came_at <= 3000})
+                          "open": now["open"], "facing": track in now["facing"], "came": came_at is not None and at - came_at <= 3000})
     return turns, to_it, bad
 
 
@@ -92,8 +99,8 @@ def to_and_fro(turns):
 
 
 def stays(turn):
-    """Whether it would still turn: to who calls, to who came, and to anybody outside a busy room."""
-    return not turn["busy"] or turn["why"] == "called" or turn["why"] == "arrived" and turn["came"]
+    """Whether it would still turn: to who calls, came or is turned to it, and to anybody outside a busy room (`Attention::reason`)."""
+    return not turn["busy"] or turn["why"] == "called" or turn["came"] or turn["facing"]
 
 
 def show(turns, to_it, bad, hours):
@@ -116,14 +123,14 @@ def show(turns, to_it, bad, hours):
         was_for_it, at = to_it.get(one["line"], (False, 0))
         lost += was_for_it and not any(at - 1000 <= other["at"] <= at + 2000 for other in left)
     bar = lambda ok: "held" if ok else "**missed**"  # noqa: E731
-    print(f"\nWith callers and newcomers alone in a busy room:\n- goes: {len(goes)} of {len(turns)} · bar at least half: {bar(len(goes) * 2 >= len(turns))}")
+    print(f"\nWith who calls, comes or is turned to it alone, in a busy room:\n- goes: {len(goes)} of {len(turns)} · bar at least half: {bar(len(goes) * 2 >= len(turns))}")
     print(f"- of these for a line to the lamp, with no other turn near its verdict: {lost} · bar at most 1 in 20: {bar(lost * 20 <= len(goes))}")
     print(f"- left: {len(left)}, {len(left) / hours:.0f} an hour · bar at most 60: {bar(len(left) <= 60 * hours)}")
     print(f"- of these to and fro: {to_and_fro(left)} · bar at most 1 in 10: {bar(to_and_fro(left) * 10 <= len(left))}")
 
 
 def test():
-    world_of = lambda room, open_, here: {"room": room, "open": open_, "here": here}  # noqa: E731
+    world_of = lambda room, open_, here, *facing: {"room": room, "open": open_, "here": here, "facing": set(facing)}  # noqa: E731
     ask = lambda why, line=None: {"from": "attention", "action": {"what": "look", "args": {"why": why, "line": line}}}  # noqa: E731
     say = lambda line, open_, kind=None: {"line": line, "settled": True, "called": {"open": open_}, "kind": kind}  # noqa: E731
     rows = [(0, WORLD, world_of("quiet", False, False)), (100, FOCUS, {"track": "a"}), (101, ASK, ask("arrived")), (5000, WORLD, world_of("busy", False, True)),
@@ -133,8 +140,11 @@ def test():
     turns, to_it, bad = read(rows)
     assert bad == 1 and [stays(one) for one in turns] == [True, True, False, False, False, False, True], [stays(one) for one in turns]
     assert to_and_fro(turns) == 1 and to_it["l-1"][0] is False
-    text = json.dumps({"at": 5, "t": WORLD, "b": {"room": "busy", "conversation_open": True, "here": {"since_us": 1, "someone": True}}})
-    assert world(text) == world_of("busy", True, True)
+    text = json.dumps({"at": 5, "t": WORLD, "b": {"room": "busy", "conversation_open": True, "here": {"since_us": 1, "someone": True},
+                                                        "people": [{"track": "a", "facing": True}, {"track": "b", "facing": False}]}})
+    assert world(text) == world_of("busy", True, True, "a")
+    busy = [(0, WORLD, world_of("busy", False, True, "b")), (9000, FOCUS, {"track": "a"}), (9001, ASK, ask("heard")), (9900, FOCUS, {"track": "b"}), (9901, ASK, ask("heard"))]
+    assert [stays(one) for one in read(busy)[0]] == [False, True]
     show(turns, to_it, bad, 1.0)
 
 

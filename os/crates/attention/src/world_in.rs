@@ -11,7 +11,9 @@
 //! it, is counted once, as it comes: counted at each repeat, an old choice
 //! would look newer than whoever came after it.
 use crate::Attention;
-use pai_msgs::{Actor, CallKind, MindState, ThoughtAttends, TurnState, WorldSignals, WorldView};
+use pai_msgs::{
+    Actor, CallKind, MindState, Room, ThoughtAttends, TurnState, WorldSignals, WorldView,
+};
 
 /// How sure `pai-name` is, in percent, when the head turns to a name still being said. The light
 /// lifts sooner; a turn of the head at nobody is seen by the whole room.
@@ -45,6 +47,7 @@ impl WorldIn {
     /// own clock. True if the eyes have looked again, at nobody too.
     pub fn feed(&mut self, attention: &mut Attention, view: &WorldView, now_us: u64) -> bool {
         attention.conversation(view.state.conversation_open);
+        attention.room_busy(view.state.room == Room::Busy);
         attention.here(view.here.map(|here| here.someone));
         attention.lamp_speaks(view.lamp.as_ref().is_some_and(|lamp| {
             lamp.doing

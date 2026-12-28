@@ -609,6 +609,77 @@ fn a_call_from_behind_is_theirs_once_they_are_seen_and_not_a_far_strangers() {
     }
 }
 
+/// Two people talk with each other beside the lamp for a minute, each looking at the other, their faces told under new ids
+/// now and then. Once the room is busy with that the head stays where it is: no turn, no aim, for either of them. Who then
+/// calls is turned to at once, who turns to the lamp is attended to, and in an open talk every speaker is again.
+#[test]
+fn people_who_talk_with_each_other_are_left_alone() {
+    let turns = |busy: bool| {
+        let mut attention = Attention::new();
+        attention.here(Some(true));
+        attention.room_busy(busy);
+        let (mut turns, mut aims) = (0, 0);
+        for half in 0..120_u64 {
+            let now = T0 + half * 500 * MS;
+            let (left, right) = (
+                face(&format!("a{}", half / 25), 0.2, 0.3),
+                face(&format!("b{}", half / 35), 0.8, 0.3),
+            );
+            let left_speaks = half / 6 % 2 == 0;
+            let faces = match left_speaks {
+                true => vec![speaking(left), right],
+                false => vec![left, speaking(right)],
+            };
+            look(&mut attention, now, faces);
+            attention.line_heard(&format!("l-{}", half / 6), now);
+            turns += usize::from(attention.ask(now, "boot").is_some());
+            aims += usize::from(aimed(&mut attention, now).is_some());
+        }
+        (turns, aims, attention)
+    };
+    let (before, followed, _) = turns(false);
+    assert!(before >= 20 && followed >= 100, "{before} {followed}");
+    let (none, still, mut attention) = turns(true);
+    assert_eq!((none, still), (0, 0));
+
+    let now = T0 + 61 * S;
+    let both = || vec![speaking(face("a9", 0.2, 0.3)), face("b9", 0.8, 0.3)];
+    look(&mut attention, now, both());
+    attention.line_called("l-99", now);
+    assert_eq!(focus(&mut attention, now), on("a9", Why::Called));
+    assert!(attention.ask(now, "boot").is_some(), "called");
+
+    let later = now + CALLED_US + 2 * S;
+    look(&mut attention, later, both());
+    assert_eq!(attention.focus(later).why, None);
+    let turned = later + S;
+    look(
+        &mut attention,
+        turned,
+        vec![
+            speaking(face("a9", 0.2, 0.3)),
+            looking(face("b9", 0.8, 0.3)),
+        ],
+    );
+    assert_eq!(focus(&mut attention, turned), on("b9", Why::Facing));
+
+    attention.conversation(true);
+    look(&mut attention, turned + S, both());
+    assert_eq!(focus(&mut attention, turned + S), on("a9", Why::Speaking));
+}
+
+/// Somebody comes to a lamp with nobody at it, in a room that is busy: they have come, and are turned to.
+#[test]
+fn who_comes_to_it_in_a_busy_room_is_turned_to() {
+    let mut attention = Attention::new();
+    attention.here(Some(false));
+    attention.room_busy(true);
+    look(&mut attention, T0, vec![]);
+    attention.here(Some(true));
+    look(&mut attention, T0 + S, vec![face("f1", 0.5, 0.3)]);
+    assert!(attention.ask(T0 + S, "boot").is_some());
+}
+
 #[test]
 fn a_focused_face_missing_from_the_look_gives_no_aim_until_the_focus_moves() {
     let mut attention = Attention::new();
