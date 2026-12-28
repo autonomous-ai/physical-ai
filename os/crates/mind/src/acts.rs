@@ -757,6 +757,34 @@ pub(crate) fn skill_note(
     text
 }
 
+/// Whether it keeps watch over the desk now, always told where a skill can. The watch also ends by itself, so what was asked
+/// doesn't say it. Told only that `watching_desk` is on, which is its own looking, the lamp said "yes, I'm still watching"
+/// and took it back, a minute after the watch had ended (the real lamp, 28 Dec, #13038). With this and what the two are, 91 of
+/// 96 such questions were answered as it is, without it 82 (`settings-said/keeps.py --again`, 29 Dec).
+pub(crate) fn watch_note(watch: Option<&pai_msgs::SkillWatch>, now_us: u64) -> String {
+    let Some(watch) = watch else {
+        return String::new();
+    };
+    let stands = match watch.since_us {
+        None => "You aren't keeping watch over the desk.".to_owned(),
+        Some(since_us) => {
+            let since = crate::ago(Duration::from_micros(now_us.saturating_sub(since_us)));
+            let paused = match watch.paused {
+                true => {
+                    " It is paused: a light somebody chose is over your mark, and it goes on when they ask for it aloud."
+                }
+                false => "",
+            };
+            format!("You are keeping watch over the desk, since {since}.{paused}")
+        }
+    };
+    format!(
+        "\n\n{stands} That is keep_watch, for while they are away. {} is something else: whether you look at them by yourself \
+         while they are here.",
+        pai_msgs::WATCHING_DESK
+    )
+}
+
 /// The skills as one `skills/brief` answer with `all` lists them, for a line.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Listed {
@@ -772,6 +800,8 @@ pub struct Listed {
     told_by: Vec<(String, Vec<String>)>,
     wholes: Vec<Whole>,
     pub(crate) states: Vec<SkillState>,
+    /// The watch it keeps over the desk while somebody is away; none where no skill keeps one, or doesn't say.
+    pub(crate) watch: Option<pai_msgs::SkillWatch>,
 }
 
 /// A skill with parts that have a switch each.
@@ -923,6 +953,7 @@ impl Listed {
             serde_json::from_value(reply["skills"].clone()).unwrap_or_default();
         Self {
             paged: crate::tasks::paged(reply),
+            watch: listed.iter().find_map(|row| row.watch.clone()),
             states: listed
                 .iter()
                 .filter_map(|row| {
