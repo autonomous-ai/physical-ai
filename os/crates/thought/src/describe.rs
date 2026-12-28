@@ -63,8 +63,10 @@ pub(crate) fn same_place(one: Option<Pose>, other: Option<Pose>) -> bool {
 /// how a colleague sat now, and each asked the thinking what it wants to do (28 Dec, #13080).
 #[derive(Clone, PartialEq, Eq)]
 pub struct New {
-    /// Who came into the picture or went out of it, and which thing came, left, lies somewhere else or is otherwise than before.
-    pub new: Option<String>,
+    /// Who came into the picture or went out of it.
+    pub who: Option<String>,
+    /// Which thing came, is gone, lies somewhere else or is otherwise than before.
+    pub thing: Option<String>,
     /// What is different about somebody who is in both pictures.
     pub they: Option<String>,
     /// When the newer picture was taken.
@@ -77,7 +79,7 @@ impl New {
     /// As the stream is told it, once, as something that happened: also what left is different. How long lay between the
     /// two looks stays true however long it is told.
     pub fn told(&self) -> String {
-        let what: Vec<&str> = (self.new.iter().chain(&self.they))
+        let what: Vec<&str> = (self.thing.iter().chain(&self.who).chain(&self.they))
             .map(String::as_str)
             .collect();
         format!(
@@ -127,10 +129,11 @@ pub struct Said {
     pub changed: Option<bool>,
     pub new: Option<String>,
     pub they: Option<String>,
+    pub who: Option<String>,
     pub seen: Option<String>,
 }
 
-/// Reads the `changed:`, `new:`, `they:` and `seen:` lines that end the answer, as the stream's own records are
+/// Reads the `changed:`, `new:`, `they:`, `who:` and `seen:` lines that end the answer, as the stream's own records are
 /// read ([`labelled`]). What stands before them is the model's working, a `seen:` in it too; with
 /// anything after them the answer has no such end, and nothing of it is read.
 pub fn read(answer: &str) -> Said {
@@ -147,6 +150,9 @@ pub fn read(answer: &str) -> Said {
             Some((label, rest)) if label == "they" && said.they.is_none() => {
                 said.they = Some(rest.to_owned());
             }
+            Some((label, rest)) if label == "who" && said.who.is_none() => {
+                said.who = Some(rest.to_owned());
+            }
             Some((label, rest)) if label == "changed" && said.changed.is_none() => {
                 let word = rest.trim_matches(|c: char| !c.is_alphanumeric());
                 said.changed = match word {
@@ -161,6 +167,7 @@ pub fn read(answer: &str) -> Said {
     said.seen = said.seen.filter(|seen| !seen.is_empty());
     said.new = said.new.filter(|new| !empty(new));
     said.they = said.they.filter(|they| !empty(they));
+    said.who = said.who.filter(|who| !empty(who));
     said
 }
 
@@ -321,6 +328,7 @@ impl Describer {
                     seen: Some(text),
                     new,
                     they,
+                    who: passed,
                     ..
                 }),
                 _,
@@ -343,9 +351,10 @@ impl Describer {
                     at_ms,
                     text,
                     new: beside
-                        .filter(|_| new.is_some() || they.is_some())
+                        .filter(|_| new.is_some() || passed.is_some() || they.is_some())
                         .map(|beside| New {
-                            new,
+                            thing: new,
+                            who: passed,
                             they,
                             at_us,
                             within_us: beside.within_us,
@@ -488,10 +497,11 @@ mod tests {
         let (_model, mut describer) = describer(&[
             "seen: Somebody at a desk.",
             "changed: yes\nnew: none\nthey: leaning back now\nseen: Somebody leans back.",
-            "changed: yes\nnew: a cup beside the keyboard\nthey: holding a pen\nseen: A cup.",
+            "changed: yes\nthey: holding a pen\nwho: somebody at the door\nnew:\nseen: A cup.",
+            "changed: yes\nthey: nothing\nwho: none\nnew: a cup beside the keyboard\nseen: A cup.",
         ]);
         let mut all = Vec::new();
-        for n in 0..3 {
+        for n in 0..4 {
             let at_us = n * 60 * S;
             assert!(describer.show(&frame(at_us, n as u8), at_us, n));
             let Ended::Written { new, .. } = ended(&mut describer).await else {
@@ -501,7 +511,11 @@ mod tests {
             if let Some(new) = &new {
                 fresh.saw(new);
             }
-            all.push((fresh.new, fresh.looked.pop().map(|(_, told)| told)));
+            all.push((
+                fresh.new,
+                fresh.passed,
+                fresh.looked.pop().map(|(_, told)| told),
+            ));
         }
         let told = |what| {
             Some(format!(
@@ -511,9 +525,10 @@ mod tests {
         assert_eq!(
             all,
             [
-                (false, None),
-                (false, told("leaning back now")),
-                (true, told("a cup beside the keyboard; holding a pen")),
+                (false, false, None),
+                (false, false, told("leaning back now")),
+                (false, true, told("somebody at the door; holding a pen")),
+                (true, false, told("a cup beside the keyboard")),
             ]
         );
     }

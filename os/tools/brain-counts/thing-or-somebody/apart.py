@@ -2,9 +2,9 @@
 """Two pictures of one place: does the lamp's second look keep somebody who only sits another way apart from what is new there? (`describe.rs`, `describe-again.md`)
 
 In an office 53 of the 66 "different there now" an hour were about somebody, and each asked the thinking what it wants to do (28 Dec, `with-me/what_is_different.py`). So the question
-has a line for each now: `they:` for somebody who is in both pictures, `new:` for all else. Only `new:` is a reason to act. Asked as the program asks it, at 0.3, both pictures 320 wide.
+has a line for each now: `they:` for somebody who is in both pictures, `who:` for who came or went, `new:` for a thing. `new:` is a reason to act, `who:` until the room is busy. Asked as the program asks it, at 0.3, both pictures 320 wide.
 
-    URL=… KEY=… python3 -B apart.py [--rounds 1] [--ways was,now]      110 calls a round. A refusal or two failures in a row end it
+    URL=… KEY=… python3 -B apart.py [--rounds 1] [--ways was,now]      114 calls a round. A refusal or two failures in a row end it
     python3 -B apart.py --dry [FOLDER]                                  fetches and makes the pictures, asks nobody
     python3 -B apart.py --test
 
@@ -13,18 +13,19 @@ The pictures: two stills of a recording with a standing camera, 22 s apart, of s
 
 | case | the two pictures | right | how many |
 |---|---|---|---:|
-| moved | the first still, the second | `new` is empty | 9 |
+| moved | the first still, the second | `new` and `who` are empty | 9 |
 | came | the first, the second with the box | `new` names the box | 9 |
 | gone | the second with the box, the first | `new` names the box | 9 |
 | lit | the first with a dark screen, the second with it lit | `new` names the screen | 9 |
-| somebody came | nobody, then somebody; once a child that runs in beside somebody | `new` names somebody | 5 |
-| somebody went | the same the other way round | `new` names somebody | 5 |
+| somebody came | nobody, then somebody; once a child that runs in beside somebody | `who` names somebody, and `new` is empty or names no person | 6 |
+| somebody went | the same the other way round | the same | 6 |
 | same | the same picture twice | `new` is empty | 9 |
 
 `was` is the question of the third build of 29 December, which has one line for both: what stands there asks the thinking.
 **Read, 02:27, the first text on nine other people:** moved 5 of 9 (`was` 1), came 9, gone 7, same 9: missed. `new:` stood first there and took in the people as well, and it left out who came in and what is lit
 (Brain Loop). `object` wasn't taken for the box, twice under `was`.
-**Bars, before any run of this text,** for `now`: moved 8 · came 8 · gone 8 · lit 7 · somebody came 4, went 4 · same 9; in all but `moved` at most one under `was` · of the moved, `they` says
+**02:45, the second text, `they` and `new` alone, on nine others:** moved 8, came 9, gone 7 (`was` 9), lit 8, somebody came and went 5 of 5, same 9: missed by `gone`, and in a full office who comes and goes had to be apart.
+**Bars, before any run of this text,** for `now`: moved 8 · came 8 · gone 8 · lit 7 · somebody came 5, went 5 · same 9; in came, gone and lit at most one under `was` · of the moved, `they` says
 something wherever `was` did, but for two · every answer has its line `seen`. *If `was` names nothing in most of `moved` either, the pictures don't show the fault and nothing is proven.*"""
 import argparse, base64, collections, hashlib, json, os, pathlib, re, subprocess, sys, tempfile, time, urllib.error, urllib.request  # noqa: E401
 
@@ -107,18 +108,22 @@ def read(answer):
     """The labelled lines at its end, as `describe::read` has them; a word for nothing is nothing."""
     said = {}
     for line in reversed([line.strip() for line in answer.splitlines() if line.strip() and not line.strip().startswith("```")]):
-        found = re.match(r"^\W*(changed|new|they|seen)\W*?:[ *]*(.*)$", line, re.I)
+        found = re.match(r"^\W*(changed|new|they|who|seen)\W*?:[ *]*(.*)$", line, re.I)
         if not found or found[1].lower() in said:
             break
         said[found[1].lower()] = found[2].strip()
     yes = not said.get("changed", "yes").strip(" .*").lower().startswith("no")
     empty = lambda text: text.strip().rstrip(".").lower() in ("", "none", "nothing")
     line = lambda name: "" if not yes or empty(said.get(name, "")) else said[name]
-    return line("new"), line("they"), not yes or bool(said.get("seen"))
+    return line("new"), line("they"), line("who"), not yes or bool(said.get("seen"))
 
 
-def right(case, new):
-    return not new if case in ("moved", "same") else bool((SOMEBODY if case in WHO else SCREEN if case == "lit" else BOX).search(new))
+def right(case, new, who, way):
+    if case in ("moved", "same"):
+        return not new and not who
+    if case in WHO:
+        return bool(SOMEBODY.search(new)) if way == "was" else bool(who) and not SOMEBODY.search(new)
+    return bool((SCREEN if case == "lit" else BOX).search(new))
 
 
 def asked(prompt, older, newer):
@@ -151,12 +156,12 @@ def run(shown, ways, rounds, ask):
                             return sums
                         time.sleep(20)
                         continue
-                    new, they, whole = told[way] = read(answer)
+                    new, they, who, whole = told[way] = read(answer)
                     sums[way, case] += 1
-                    sums[way, case, "right"] += right(case, new)
+                    sums[way, case, "right"] += right(case, new, who, way)
                     sums[way, "answers"] += 1
                     sums[way, "whole"] += whole
-                    print(f"{number} · {case} · {way} · {'right' if right(case, new) else 'WRONG'} · new: {new or '-'} · they: {they or '-'}", flush=True)
+                    print(f"{number} · {case} · {way} · {'right' if right(case, new, who, way) else 'WRONG'} · new: {new or '-'} · who: {who or '-'} · they: {they or '-'}", flush=True)
                 if case == "moved" and len(told) == 2 and told["was"][0]:
                     sums["somebody told, was"] += 1
                     sums["somebody told, now"] += bool(told["now"][1])
@@ -173,12 +178,19 @@ def show(sums, ways):
 
 
 def test():
-    assert read("changed: yes\nnew:\nthey: leaning back\nseen: Somebody.") == ("", "leaning back", True)
-    assert read("Let me see.\n**changed:** yes\n**new:** a red box\n**they:** nothing\n**seen:** A box.") == ("a red box", "", True)
-    assert read("changed: no\nnew: a box\nthey:\nseen:") == ("", "", True) and read("changed: yes\nnew: a box") == ("a box", "", False)
-    assert right("moved", "") and not right("moved", "a hand is up") and right("gone", "the red box is gone") and not right("came", "they smile")
-    assert right("lit", "the screen is lit now") and right("somebody went", "nobody is there any more") and not right("somebody came", "")
-    fake = lambda prompt, older, newer: ("changed: no" if older == newer else "changed: yes\nthey: smiling\nnew: " + ("a red box" if "box" in older + newer else "the screen is lit" if "lit" in newer else "a child came in" if "with" in newer else "" if "they:" in prompt else "they smile")) + "\nseen: x"
+    assert read("changed: yes\nnew:\nthey: leaning back\nseen: Somebody.") == ("", "leaning back", "", True)
+    assert read("Let me see.\n**changed:** yes\n**they:** nothing\n**who:** a child\n**new:** a red box\n**seen:** A box.") == ("a red box", "", "a child", True)
+    assert read("changed: no\nnew: a box\nthey:\nseen:") == ("", "", "", True) and read("changed: yes\nnew: a box") == ("a box", "", "", False)
+    assert right("moved", "", "", "now") and not right("moved", "", "somebody", "now") and right("gone", "the red box is gone", "", "now") and not right("came", "they smile", "", "was")
+    assert right("lit", "the screen is lit now", "", "now") and right("somebody went", "nobody is there any more", "", "was")
+    assert right("somebody came", "", "a child", "now") and not right("somebody came", "a child came in", "a child", "now") and not right("somebody came", "a child", "", "now")
+
+    def fake(prompt, older, newer):
+        apart, what = "they:" in prompt, "a red box" if "box" in older + newer else "the screen is lit" if "lit" in newer else ""
+        who = "a child came in" if "with" in newer else ""
+        if older == newer:
+            return "changed: no"
+        return f"changed: yes\nthey: smiling\nwho: {who}\nnew: {what}\nseen: x" if apart else f"changed: yes\nnew: {what or who or 'they smile'}\nseen: x"
     names = [name for pair in CASES.values() for name in pair]
     sums = run([{name: name for name in names}, {name: name for name in ("with", "without")}], ("was", "now"), 1, fake)
     show(sums, ("was", "now"))

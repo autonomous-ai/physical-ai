@@ -271,9 +271,8 @@ thought of the clock's. With the same before it, what it chose last still stands
 - **In its own time only** (`View::with_it`). With somebody there it is asked every time, as before, and to wake somebody who hasn't stirred.
 - **New is** what somebody or something did: who came, left, turned, came near, touched it or spoke to it, a sudden sound, the air, the
   slide, a mute, a part of it that fails, work that has ended, and of what people say to each other only that the room gets busy or
-  quiet. Beside that what its second look finds new where it looked before (who came into the picture, a thing that came, left or changed, never how somebody sits now), what it looked up, a routine as it falls due, and a
-  voice where nobody is, until the room is `busy`: that nobody is there says only that nobody is at the lamp, and it was so for two thirds
-  of a day in an office full of voices. **Never what it did itself**, nor a face that came or went by its number alone.
+  quiet. Beside that what its second look finds new where it looked before (a thing that came, is gone or changed, and until the room is `busy` who came into the picture or went; never how somebody sits now), what it looked up, a routine as it falls due, and a
+  voice where nobody is, until the room is `busy`: that nobody is there says only that nobody is at the lamp. **Never what it did itself**, nor a face that came or went by its number alone.
 - **What somebody is seen to do is new too,** once each time: a yawn, a stretch, a cheer, a drink, a bite, a hand that lets go of its head, and
   music that begins or ends. The world tells these as facts that change and with no event (`Deeds`). A fact that is gone for a moment and there
   again is of the same time, and music nobody can make out just now hasn't ended.
@@ -738,7 +737,7 @@ the day.
 - **What is asked** ([contract 0.123](contract/0.123.md)): what the picture of now shows
   (`deploy/robots/lamp/thought/describe.md`), beside the picture the last description *of the same place* is of, each with
   its age (`describe-again.md`). It never gets its old words: a mistake in them would be read as seen.
-- **What is read of the answer:** its `changed:`, `new:`, `they:` and `seen:` lines alone. On `changed: no` nothing is
+- **What is read of the answer:** its `changed:`, `they:`, `who:`, `new:` and `seen:` lines alone. On `changed: no` nothing is
   written but until when the scene was seen the same.
 - **The same place** is one that the lamp's own move between the two (`Glimpse::pose`) shifted by at most 5 % of the
   picture's width and height, by the turn of the camera's aim or by any one joint alone (`Pose::moved`,
@@ -749,11 +748,13 @@ the day.
 - **The pictures kept for it:** the last one written down of each place, small, of the newest 32 places, in this
   program's memory alone. A closed camera (the slide, a mute) and a forget end them all at once. One with somebody in it stays while nobody is
   there, so what came to an empty desk is new, and goes once they have left and somebody else is there.
-- **Somebody who only moved, apart:** `they:` is what is different about somebody who is in both pictures, `new:` all else: who came into the
-  picture or went out of it, and which thing came, left, lies somewhere else or is otherwise than before. Both are told; only `new:` is a reason to ask the thinking what it wants to do (`Fresh::saw`). In an office on 28 December 53 of 66
-  differences an hour were about somebody, mostly how they sat, and in 49 nothing else was new (#13080). Of somebody who comes in at the far
-  end of the room, or with their back to it, nothing else tells: the world's `arrived` is for who comes to the lamp.
-- **What the stream is told of it:** `new:` and `they:` alone, what is different there, once, among what happened since
+- **Three kinds of it, apart:** `they:` is what is different about somebody who is in both pictures, `who:` who came into the picture or
+  went out of it, `new:` which thing came, is gone, lies somewhere else or is otherwise than before. All are told. What is a reason to ask the
+  thinking what it wants to do (`Fresh::saw`): a thing, always; who came or went, until the room is `busy`; how somebody sits, never. In an
+  office on 28 December 53 of 66 differences an hour were about somebody. In 18 an hour they only sat otherwise and nothing else was new, and in 31
+  somebody came or went, in a busy room each time (#13080). Of somebody who comes in at the far end of a quiet room, or with their back to it,
+  nothing else tells: the world's `arrived` is for who comes to the lamp, and holds in a busy room too.
+- **What the stream is told of it:** `new:`, `who:` and `they:` alone, what is different there, once, among what happened since
   the last moment, at the time its picture was taken and with how long before it had last looked there, also where that
   look found nothing new. A step's own older picture is of the same place as its newest too, or there is none. It is the lamp's own look: it
   starts no step, and is no news from the room, so no question is asked anew for it or let go. A thing that came while the lamp looked elsewhere

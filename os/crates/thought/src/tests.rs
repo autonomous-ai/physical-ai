@@ -10694,10 +10694,11 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
         nobody_here: true,
         ..awake()
     };
-    let looked = |new: Option<&str>, they: Option<&str>| {
+    let looked = |thing: Option<&str>, who: Option<&str>, they: Option<&str>| {
         let mut fresh = Fresh::default();
         fresh.saw(&crate::describe::New {
-            new: new.map(str::to_owned),
+            thing: thing.map(str::to_owned),
+            who: who.map(str::to_owned),
             they: they.map(str::to_owned),
             at_us: 1,
             within_us: 1,
@@ -10721,15 +10722,38 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
         stirred: true,
         ..Fresh::default()
     };
-    let busy = View {
+    let busy = || View {
         world: json!({"room": "busy"}),
         ..nobody()
     };
     for (what, fresh, view, asked) in [
-        ("a cup came", looked(Some("a cup"), None), awake(), true),
+        (
+            "a cup came",
+            looked(Some("a cup"), None, None),
+            awake(),
+            true,
+        ),
+        (
+            "a cup came in a busy room",
+            looked(Some("a cup"), None, None),
+            busy(),
+            true,
+        ),
+        (
+            "somebody came in at the back",
+            looked(None, Some("somebody at the door"), None),
+            awake(),
+            true,
+        ),
+        (
+            "somebody walks by in a busy room",
+            looked(None, Some("somebody at the door"), None),
+            busy(),
+            false,
+        ),
         (
             "somebody sits another way",
-            looked(None, Some("they lean back")),
+            looked(None, None, Some("they lean back")),
             awake(),
             false,
         ),
@@ -10739,7 +10763,7 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
         (
             "the same in a talk that goes on, with nobody at the lamp",
             says(),
-            busy,
+            busy(),
             false,
         ),
         (
