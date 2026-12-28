@@ -5023,6 +5023,8 @@ async fn each_act_is_told_once_with_what_came_of_it_and_starts_no_step() {
             "your act: move.look_up (did, 2 times in a row)",
             "you said: \"Hi!\"",
             "your act: move.look_up (did)",
+            // What the step before this one asked for: nobody has told its end.
+            "your act: act glance (asked, not over yet)",
         ],
         "{words}"
     );
@@ -8322,7 +8324,7 @@ async fn what_it_asked_its_voice_to_say_is_told_until_it_is_said() {
         format!("  - {ago}, your talk: ask what the 'thud' was (asked, not said yet)\n")
     };
     let voice = |said_us: u64, held: &[&str]| View {
-        voice: Some((said_us, held.iter().map(|id| (*id).to_owned()).collect())),
+        turns: Some((said_us, held.iter().map(|id| (*id).to_owned()).collect())),
         ..awake()
     };
     let expired = crate::stream::Did {
@@ -8386,7 +8388,7 @@ async fn what_it_is_saying_now_is_told_as_that() {
     for (at_us, held, began) in looks {
         tokio::time::sleep(Duration::from_millis(20)).await;
         let view = View {
-            voice: Some((at_us, held.iter().map(|id| (*id).to_owned()).collect())),
+            turns: Some((at_us, held.iter().map(|id| (*id).to_owned()).collect())),
             ..awake()
         };
         let fresh = Fresh {
@@ -8405,6 +8407,75 @@ async fn what_it_is_saying_now_is_told_as_that() {
             assert!(told.contains(&format!("{its}{stands}")), "{told}");
         }
     }
+}
+
+/// The next step begins as one ends, before the act it asked for has: with nothing told of it, it asked for the same act
+/// again, which took the first one's place. 21 of 40 looks round an empty room ended so (the test lamp, 28 Dec, #13006). It is told until
+/// `pai-act` tells its end, or no longer has it.
+#[tokio::test]
+async fn an_act_it_asked_for_is_told_until_it_is_over() {
+    for (kind, what, told) in [
+        ("act", "scanning", "act scanning"),
+        ("look", "left", "act aim_left"),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&[
+                format!("seeing: a desk\nactions:\n- {kind}: {what}\n- light: warm").leak(),
+            ]),
+            Turn::says(&["seeing: a desk\nactions: none"]),
+            Turn::says(&["seeing: a desk\nactions: none"]),
+            Turn::says(&["seeing: a desk\nactions: none"]),
+        ]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let held = |said_us: u64, held: &[&str]| View {
+            turns: Some((said_us, held.iter().map(|id| (*id).to_owned()).collect())),
+            ..awake()
+        };
+        stream.poll(1_000_000, &awake(), Fresh::default());
+        // Its answer is there: the next step begins at once, and `pai-act` hasn't said a word of the ask.
+        let mut looks = vec![(2_000_000, held(1_500_000, &[]))];
+        looks.push((4_000_000, held(3_900_000, &["1-0"])));
+        looks.push((6_000_000, held(5_900_000, &[])));
+        let mut asked = Vec::new();
+        for (at_us, view) in looks {
+            until_said(&mut stream, at_us, &view).await;
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            asked.push(model.asked().last().unwrap().words.clone());
+        }
+        let line = format!("your act: {told} (asked, not over yet)");
+        let has: Vec<bool> = asked.iter().map(|words| words.contains(&line)).collect();
+        assert_eq!(has, [true, true, false], "{line}: {asked:?}");
+        // A light is told where it is.
+        assert!(!asked[0].contains("your act: light"), "{}", asked[0]);
+    }
+}
+
+/// With its end told it stands there once, with what came of it.
+#[tokio::test]
+async fn an_act_that_is_over_is_told_with_its_end_alone() {
+    let act = || Turn::says(&["seeing: a desk\nactions:\n- act: scanning"]);
+    let model = Scripted::new(vec![act(), Turn::says(&["actions: none"])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let over = Fresh {
+        did: vec![crate::stream::Did {
+            at_us: 2_000_000,
+            ask: "1-0".into(),
+            what: "act.scanning".into(),
+            went: "did, your ask".into(),
+        }],
+        ..Fresh::default()
+    };
+    // The step is over in this look, and the end comes with the one after it.
+    let mut out = stream.poll(1_900_000, &awake(), Fresh::default());
+    out.extend(until_said(&mut stream, 1_950_000, &awake()).await);
+    stream.poll(2_000_001, &awake(), over);
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    stream.poll(3_000_000, &awake(), Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let words = json!(model.asked().last().unwrap().messages).to_string();
+    assert!(!words.contains("not over yet"), "{words}");
 }
 
 /// The word for no action behind a kind is no action: `act: none` was asked of the body as an act by that name.

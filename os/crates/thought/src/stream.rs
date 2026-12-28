@@ -439,9 +439,9 @@ pub struct View {
     /// The work there is, from `tasks/progress`; none while nobody says. Of it only a skill's name
     /// is told, and its own words of what it asked for itself: a person's stay on the lamp.
     pub works: Option<pai_msgs::TasksProgress>,
-    /// What has the voice or waits for it, by the ids of the asks, and when `act/now` said so. None
+    /// What has the voice or the body, or waits for it, by the ids of the asks, and when `act/now` said so. None
     /// while it isn't heard.
-    pub voice: Option<(u64, Vec<String>)>,
+    pub turns: Option<(u64, Vec<String>)>,
     /// The talk its voice is in now (`world/state`'s `signals.talk`, contract 0.162).
     pub talk: Option<Talk>,
     /// Somebody here is in need, since when (`signals.in_need_us`, contract 0.339).
@@ -565,7 +565,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         now: Now::of(state),
         knows_us: 0,
         works: None,
-        voice: None,
+        turns: None,
         talk: Talk::of(state),
         in_need_us: state["signals"]["in_need_us"].as_u64(),
         owes: Owed::of(state),
@@ -1624,7 +1624,7 @@ struct Starting {
     at_us: u64,
 }
 
-/// Something a step asked its voice to say, until it is said or let go.
+/// Something a step asked its voice to say, or its body to do, until that is over or let go.
 #[derive(Clone, Debug)]
 struct Saying {
     ask: String,
@@ -1632,6 +1632,8 @@ struct Saying {
     at_us: u64,
     /// Its first sound went ([`Fresh::began`]).
     began: bool,
+    /// Words, and not a move.
+    talk: bool,
 }
 
 /// An act as the stream keeps it.
@@ -1742,7 +1744,7 @@ pub struct Stream {
     asked: std::collections::VecDeque<(String, String)>,
     /// The skills its own steps asked for, of which nothing has been said yet.
     starting: Vec<Starting>,
-    /// What its steps asked its voice to say that isn't said yet ([`Stream::not_said_yet`]).
+    /// What its steps asked its voice to say or its body to do that isn't over yet ([`Stream::not_over_yet`]).
     saying: Vec<Saying>,
     /// What its steps asked to look up that hasn't come back, with when ([`Stream::not_found_yet`]).
     looking: Vec<(u64, crate::lookup::Ask)>,
@@ -2724,8 +2726,14 @@ impl Stream {
     /// Told so, it asked again in 0 of 24 steps, not 8 (core-loop-m2, c8066931281). Of this moment
     /// alone: what became of it is told when it is known. From its first sound on they are hearing it: told
     /// as not said yet until its last word, it asked for the same offer again meanwhile (the test lamp, 27 Dec).
-    fn not_said_yet(&self) -> impl Iterator<Item = (u64, String)> {
+    ///
+    /// So it is with a move. What it does now is told once that has begun, and what came of it once it is over; the step
+    /// right after the ask knew of neither, and asked for the same act again, which took the first one's place.
+    fn not_over_yet(&self) -> impl Iterator<Item = (u64, String)> {
         let told = |say: &Saying| {
+            if !say.talk {
+                return format!("your act: {} (asked, not over yet)", quoted(&say.what));
+            }
             let stands = match say.began {
                 true => "you are saying it now",
                 false => "asked, not said yet",
@@ -2793,6 +2801,7 @@ impl Stream {
                 what: say.action.what.clone(),
                 at_us: now_us,
                 began: false,
+                talk: true,
             });
             return Some(Out::Say(Box::new(say)));
         }
@@ -3151,7 +3160,7 @@ impl Stream {
         }
         let since = self.conversation.until_us();
         let mut happened = self.happened(since, now_us, ANSWERS_NOW, &self.line_ids);
-        happened.extend(self.not_said_yet());
+        happened.extend(self.not_over_yet());
         happened.extend(self.not_found_yet());
         happened.sort_by_key(|(at_us, _)| *at_us);
         // Said plainly when nothing came, so a quiet room reads as quiet (the PM's 13:46). A
@@ -3585,7 +3594,7 @@ impl Stream {
         let since = self.conversation.until_us().map(before);
         // A line just said is in nothing else it is told.
         let mut happened = self.happened(since, now_us, ANSWERS_NOW, &[]);
-        happened.extend(self.not_said_yet());
+        happened.extend(self.not_over_yet());
         happened.sort_by_key(|(at_us, _)| *at_us);
         let mut text = String::new();
         if !happened.is_empty() {
@@ -4303,7 +4312,7 @@ impl Stream {
         keep_newest(&mut self.answered, MOST_KEPT);
         // `pai-act` has had the ask and no longer names it: it was said, or let go. Not heard, nobody
         // knows, and nothing is told.
-        match &view.voice {
+        match &view.turns {
             Some((said_us, held)) => {
                 (self.saying).retain(|say| *said_us <= say.at_us || held.contains(&say.ask));
             }
@@ -4743,12 +4752,17 @@ impl Stream {
                                 if action.waits_for_a_turn() && step.check().is_ok() {
                                     self.to_say = Some(request(&step, n, action, step.at_us));
                                     self.to_say_to.clone_from(&who);
-                                } else if action.kind == ActionKind::Talk && step.check().is_ok() {
+                                } else if step.check().is_ok()
+                                    && let ActionKind::Talk | ActionKind::Act | ActionKind::Body =
+                                        action.kind
+                                {
+                                    let talk = action.kind == ActionKind::Talk;
                                     self.saying.push(Saying {
                                         ask: ask.clone(),
-                                        what: action.what.clone(),
+                                        what: if talk { &action.what } else { &words }.clone(),
                                         at_us: now_us,
                                         began: false,
+                                        talk,
                                     });
                                 }
                                 self.asked.push_back((ask, words));

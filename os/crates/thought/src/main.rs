@@ -760,11 +760,13 @@ fn view(bus: &Bus, known: &mut Known) -> View {
         .filter(|act| !act.expired)
         .and_then(|act| Some((act.header.at_us, act.parse::<pai_msgs::ActNow>().ok()?)));
     if let Some((at_us, mut act)) = act.filter(|(_, act)| act.check().is_ok()) {
-        let voice = act.voice.now.iter().chain(&act.voice.waiting);
-        view.voice = Some((at_us, voice.map(|held| held.id.clone()).collect()));
-        // Its own are told by their words (`Stream::not_said_yet`).
+        let queues = [&act.voice, &act.head].into_iter();
+        let held = queues.flat_map(|queue| queue.now.iter().chain(&queue.waiting));
+        view.turns = Some((at_us, held.map(|held| held.id.clone()).collect()));
+        // Its own are told by their words (`Stream::not_over_yet`).
         let own = pai_msgs::ActFrom::Thought;
         act.voice.waiting.retain(|held| held.from != own);
+        act.head.waiting.retain(|held| held.from != own);
         view.now.chosen(&act);
         view.now.waits(&act);
     }
