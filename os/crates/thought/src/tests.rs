@@ -3589,7 +3589,8 @@ async fn a_skill_isnt_picked_again_while_its_run_goes_on_or_has_just_ended() {
             did: vec![crate::stream::Did {
                 at_us: 706 * S,
                 ask: first[0].act_request().unwrap().id,
-                what: "empty-room".into(),
+                // As `pai-skills` names the end of a run that spoke; one that didn't is `run`.
+                what: "say".into(),
                 went: went.into(),
             }],
             ..Fresh::default()
