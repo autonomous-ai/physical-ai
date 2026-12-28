@@ -144,8 +144,7 @@ enum OpenedAsleep {
     Hand,
     /// Until the ear has listened past this moment, the hearing's end by `pai-name`'s stamp, and nobody spoke; then no longer
     /// than their one line.
-    /// `sure`: as sure as a call has to be.
-    Name { over_us: u64, sure: bool },
+    Name { over_us: u64 },
 }
 
 impl Gate {
@@ -388,12 +387,12 @@ impl Gate {
         if turn.may_ask() && may_begin {
             ajar.line = Some(turn.line.clone());
         } else if turn.words == Some(false) && ajar.line.as_ref() == Some(&turn.line) {
-            let sure = matches!(ajar.by, OpenedAsleep::Name { sure: true, .. });
+            let by_its_name = ajar.by != OpenedAsleep::Hand;
             // "Lamp?" and no more: surely heard, and no reader made a word of it. They may go on; once it is over, it was a call.
-            if sure && turn.state != TurnState::Ended {
+            if by_its_name && turn.state != TurnState::Ended {
                 return;
             }
-            self.spoken_awake |= sure;
+            self.spoken_awake |= by_its_name;
             ajar.line = None;
             self.name_alone_shuts();
         }
@@ -405,7 +404,7 @@ impl Gate {
         let new = !self.ear_there(now_us);
         self.ear_us = Some(now_us);
         let nobody = |ajar: &mut Ajar| {
-            let OpenedAsleep::Name { over_us, .. } = ajar.by else {
+            let OpenedAsleep::Name { over_us } = ajar.by else {
                 return false;
             };
             let none_begun = ajar.line.is_none() && said.line.is_none();
@@ -527,8 +526,8 @@ impl Gate {
         }
     }
 
-    /// Something like its name, `heard` at `sent_us`: put to sleep and with its slide open, the lamp pricks up its ears, however
-    /// sure that sound was. Whether somebody called it is told by what they said, as awake. Not while it is still being said:
+    /// Its name, `heard` at `sent_us` as surely as a call has to be: put to sleep and with its slide open, the lamp pricks up its ears.
+    /// Whether somebody called it is told by what they said, as awake. Not while it is still being said:
     /// open ears are given another sound than sleeping ones, and `pai-name` would hear the name cut in two.
     ///
     /// Whether that wakes it: only where no ear is there to listen, and then as surely as a name has to be heard to call it.
@@ -539,15 +538,16 @@ impl Gate {
         if !called {
             return false;
         }
+        // Open ears send what they hear out to be read, to a server: a lamp that somebody sent to sleep does that for its name alone.
+        if heard.score < NameHeard::ITS_NAME {
+            return false;
+        }
         if !self.ear_there(now_us) {
-            return heard.score >= NameHeard::ITS_NAME;
+            return true;
         }
         if !heard.rising {
             self.ajar = Some(Ajar {
-                by: OpenedAsleep::Name {
-                    over_us: sent_us,
-                    sure: heard.score >= NameHeard::ITS_NAME,
-                },
+                by: OpenedAsleep::Name { over_us: sent_us },
                 line: None,
             });
         }

@@ -886,17 +886,25 @@ fn a_sleeping_lamp_pricks_up_its_ears_until_the_ear_knows_that_nobody_spoke_to_i
     let began = Instant::now();
     says(over_us + 1, None, asleep);
     eprintln!("and shut {:?} after nobody spoke", began.elapsed());
-    let over_us = heard(0.55);
+    // Only a little like it: nothing opens.
+    let little_us = heard(0.7);
+    let since = Instant::now();
+    while since.elapsed() < Duration::from_millis(300) {
+        says(little_us, None, asleep);
+    }
+    let over_us = heard(0.92);
     says(over_us, None, listens);
     let now = pai_bus::monotonic_us();
     let turn = serde_json::json!({"line": "l-1", "state": "speaking", "since_us": now});
     turns.publish_json(now, &turn).unwrap();
     says(over_us + 1, Some("l-1"), listens);
+    let kept = || std::fs::read_to_string(state.join("mute.json")).unwrap();
+    assert!(kept().contains("\"sleep\":true"), "{}", kept());
+    // "Lamp?", and no reader could write it.
     let now = pai_bus::monotonic_us();
-    let cough =
+    let bare =
         serde_json::json!({"line": "l-1", "state": "ended", "since_us": now, "words": false});
-    turns.publish_json(now, &cough).unwrap();
-    says(over_us + 2, None, asleep);
-    let kept = std::fs::read_to_string(state.join("mute.json")).unwrap();
-    assert!(kept.contains("\"sleep\":true"), "{kept}");
+    turns.publish_json(now, &bare).unwrap();
+    says(over_us + 2, None, (true, None));
+    assert!(!kept().contains("\"sleep\":true"), "{}", kept());
 }

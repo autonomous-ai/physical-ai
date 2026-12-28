@@ -460,7 +460,7 @@ impl Ear {
     /// The open line is called, or something like the lamp's name was heard in it, however unsure `pai-name` is, which calls
     /// nothing by itself: the better reading begins, at once if they pause. One the better reader hears needs none.
     fn begins_better(&mut self) {
-        // Asleep, nothing of it is read outside.
+        // Asleep, nobody but whoever hears the room is given it.
         if self.services.asleep.stays_here() {
             return;
         }
@@ -1309,9 +1309,7 @@ pub fn serve(
         ear.another_goes_on();
         let now = Instant::now();
         ear.talks(talk_until.is_some_and(|until| now < until));
-        // Where the room's own lines go to the better reader too, nobody here can hear a sleeping lamp's: its ears stay shut.
-        let heard_here = !like_its_name || ear.services.by == HeardBy::Parakeet;
-        let opens = open_until.is_some_and(|until| now < until) && heard_here;
+        let opens = open_until.is_some_and(|until| now < until);
         // Somebody may just have called a sleeping lamp: what was being said is a line, with the sound from before.
         let like_its_name = ear.services.asleep.opened(opens && like_its_name);
         ear.whole.stays_here(ear.services.asleep.stays_here());

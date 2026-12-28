@@ -1055,7 +1055,7 @@ impl HearingWord {
 
 /// What a sleeping lamp heard before its ears opened at something like its name (private service `hearing/its_name`, contract 0.543):
 /// `pai-name` attaches it from [`crate::NameHeard::BEFORE_US`] before the name's first sign on (16 kHz, one channel, S16LE). Taken only
-/// while [`crate::GateSenses::LIKE_ITS_NAME`] stands, as the beginning of what the ears hear, and kept nowhere.
+/// while [`crate::GateSenses::LIKE_ITS_NAME`] stands, as the beginning of what the ears hear, which the room's own reader, a server, is given. Kept nowhere.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HearingItsName {
     /// Which hearing, as [`crate::NameHeard::hearing`] names it.

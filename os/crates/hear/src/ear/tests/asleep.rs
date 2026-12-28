@@ -221,8 +221,8 @@ fn asleep_no_word_is_told_unless_its_name_was_in_it() {
 #[test]
 fn each_line_of_a_sleeping_lamp_needs_the_name_itself() {
     for (name, voice, score) in [
-        ("name-next", ITS_NAME, 0.7),
-        ("name-next-sure", called_beside::CALLER, 0.95),
+        ("next-read", ITS_NAME, 0.7),
+        ("next-sure", called_beside::CALLER, 0.95),
     ] {
         let (mut room, _says) = asleep(name);
         room.voice = voice;

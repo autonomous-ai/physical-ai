@@ -1440,7 +1440,7 @@ fn like_its_name(score: f32, rising: bool) -> pai_msgs::NameHeard {
     }
 }
 
-/// A lamp put to sleep, whose ear is there, and something a little like its name at 10 s.
+/// A lamp put to sleep, whose ear is there, and its name at 10 s, as sure as `score`.
 fn pricks_up_its_ears(score: f32) -> Gate {
     let mut gate = read_unmuted();
     gate.controls(&pressed(1, true), 9 * S);
@@ -1465,15 +1465,15 @@ fn pricks_up_its_ears(score: f32) -> Gate {
     gate
 }
 
-/// However sure the sound was, whether it was called is told by what they said: for the lamp, it wakes; to somebody else, a cough,
-/// or "stop", and it has slept on, its ears shut at once.
+/// Surely heard, whether it was called is told by what they said: for the lamp, it wakes; to somebody else, or "stop", and it has slept on,
+/// its ears shut at once. That no word of it could be read says nothing against a sure name: "Lamp?" is a call.
 #[test]
 fn a_sound_like_its_name_opens_its_ears_and_what_was_said_decides() {
-    for score in [0.55, 0.97] {
+    for score in [0.9, 0.97] {
         for (said, wakes) in [
             ("lamp", true),
             ("others", false),
-            ("cough", false),
+            ("nothing to read", true),
             ("stop", false),
         ] {
             let mut gate = pricks_up_its_ears(score);
@@ -1484,7 +1484,7 @@ fn a_sound_like_its_name_opens_its_ears_and_what_was_said_decides() {
             gate.controls(&pressed(1, true), 12 * S);
             assert!(gate.senses(12 * S).open, "{said}: somebody is speaking");
             assert_eq!(gate.may_say(12 * S).unwrap().may, MaySay::All);
-            if said == "cough" {
+            if said == "nothing to read" {
                 gate.turn(&turn("l-1", "ended", Some(false)), 12 * S);
             } else {
                 let kind = (said == "stop").then_some(CallKind::Stop);
@@ -1492,8 +1492,6 @@ fn a_sound_like_its_name_opens_its_ears_and_what_was_said_decides() {
                 (verdict.called.open, verdict.settled) = (said != "others", true);
                 gate.verdict(&verdict, 12 * S);
             }
-            // Surely heard, and no word of it could be read: "Lamp?" is a call.
-            let wakes = wakes || said == "cough" && score >= pai_msgs::NameHeard::ITS_NAME;
             assert_eq!(gate.spoken_awake(), wakes, "{said} {score}");
             assert!(!gate.senses(12 * S).open, "{said}: its ears are shut again");
             assert!(gate.senses(12 * S).name, "{said}: it hears its name again");
@@ -1505,14 +1503,14 @@ fn a_sound_like_its_name_opens_its_ears_and_what_was_said_decides() {
 /// Nobody spoke, by the ear's own word: the sleep goes on with no wait. Sound from before the name's end says nothing of it.
 #[test]
 fn a_sound_like_its_name_with_nobody_there_is_over_once_the_ear_has_listened() {
-    let mut gate = pricks_up_its_ears(0.6);
+    let mut gate = pricks_up_its_ears(0.9);
     gate.listened(&listened(10 * S + 400_000, None), 10 * S + 600_000);
     assert!(gate.senses(10 * S + 600_000).open, "not listened to yet");
     gate.listened(&listened(10 * S + 600_000, None), 10 * S + 800_000);
     let senses = gate.senses(10 * S + 800_000);
     assert!(!senses.open && senses.name && !gate.spoken_awake());
     // A line is open there that this gate hasn't been told of.
-    let mut gate = pricks_up_its_ears(0.6);
+    let mut gate = pricks_up_its_ears(0.9);
     gate.listened(&listened(11 * S, Some("l-1")), 11 * S);
     gate.controls(&pressed(1, true), 11 * S);
     assert!(gate.senses(11 * S).open);
@@ -1548,7 +1546,7 @@ fn with_no_ear_there_its_name_alone_wakes_it() {
 /// Lines are told of only while somebody speaks. In the quiet before one, and while it is judged, the ear is there all the same.
 #[test]
 fn ears_a_sound_opened_go_by_the_ear_and_not_by_whether_a_line_is_told_of() {
-    let mut gate = pricks_up_its_ears(0.6);
+    let mut gate = pricks_up_its_ears(0.9);
     gate.deaf();
     gate.turn(&turn("l-1", "speaking", None), 11 * S);
     gate.listened(&listened(11 * S, Some("l-1")), 11 * S);
@@ -1588,7 +1586,7 @@ fn a_sound_like_its_name_opens_no_muted_lamp_and_a_touch_goes_before_it() {
     let mut muted = pricks_up_its_ears(0.97);
     muted.muted(Mute::PutToSleepAndMuted);
     assert!(!muted.senses(10 * S + 600_000).open);
-    let mut gate = pricks_up_its_ears(0.6);
+    let mut gate = pricks_up_its_ears(0.9);
     let at = 10 * S + 600_000;
     gate.turn(&turn("l-1", "speaking", None), at);
     gate.touched(&touch(10 * S + 500_000, at, true), at);
@@ -1608,7 +1606,7 @@ fn a_sound_like_its_name_opens_no_muted_lamp_and_a_touch_goes_before_it() {
 #[test]
 fn a_lost_verdict_leaves_no_ears_open_and_no_call_unheard() {
     let lost = || {
-        let mut gate = pricks_up_its_ears(0.55);
+        let mut gate = pricks_up_its_ears(0.9);
         gate.turn(&turn("l-1", "speaking", None), 10 * S + 900_000);
         gate.turn(&turn("l-1", "ended", Some(true)), 11 * S);
         gate.listened(&listened(11 * S, None), 11 * S);
@@ -1644,25 +1642,41 @@ fn a_lost_verdict_leaves_no_ears_open_and_no_call_unheard() {
     gate.missed_a_verdict(None);
     assert!(!gate.senses(11 * S).open && gate.senses(11 * S).name);
     // Before anybody spoke none is awaited.
-    let mut gate = pricks_up_its_ears(0.55);
+    let mut gate = pricks_up_its_ears(0.9);
     gate.missed_a_verdict(Some(&said("l-0", false, true)));
     assert!(gate.senses(10 * S + 600_000).open);
 }
 
-/// "Lamp?" and no more, surely heard, and the reader made no word of it: that is a call. A cough that only sounded a little like it isn't.
+/// "Lamp?" and no more, surely heard, and the reader made no word of it: that is a call, once it is over. Until then they may go on.
 #[test]
 fn a_bare_name_that_no_reader_could_write_is_a_call_all_the_same() {
-    for called in [true, false] {
-        let mut gate = pricks_up_its_ears(if called { 0.97 } else { 0.55 });
-        gate.turn(&turn("l-1", "speaking", None), 11 * S);
-        gate.listened(&listened(11 * S, Some("l-1")), 11 * S);
-        gate.turn(&turn("l-1", "pausing", Some(false)), 11 * S + S / 4);
-        assert!(!gate.spoken_awake(), "they may go on");
-        gate.turn(&turn("l-1", "ended", Some(false)), 11 * S + S / 2);
-        gate.controls(&pressed(1, true), 12 * S);
-        assert_eq!(gate.spoken_awake(), called);
-        gate.listened(&listened(12 * S, None), 12 * S);
-        gate.controls(&pressed(1, true), 12 * S);
-        assert!(!gate.senses(12 * S).open);
+    let mut gate = pricks_up_its_ears(0.97);
+    gate.turn(&turn("l-1", "speaking", None), 11 * S);
+    gate.listened(&listened(11 * S, Some("l-1")), 11 * S);
+    gate.turn(&turn("l-1", "pausing", Some(false)), 11 * S + S / 4);
+    assert!(!gate.spoken_awake(), "they may go on");
+    gate.turn(&turn("l-1", "ended", Some(false)), 11 * S + S / 2);
+    gate.controls(&pressed(1, true), 12 * S);
+    assert!(gate.spoken_awake());
+    assert!(!gate.senses(12 * S).open);
+}
+
+/// Something only a little like its name opens nothing. What open ears hear goes out to be read, to a server, and whoever sent the lamp to
+/// sleep was told that it listens for its name alone.
+#[test]
+fn a_sound_only_a_little_like_its_name_opens_no_ears() {
+    for score in [0.5, 0.7, 0.89] {
+        let mut gate = read_unmuted();
+        gate.controls(&pressed(1, true), 9 * S);
+        gate.muted(Mute::PutToSleep);
+        let _ = gate.may_say(9 * S);
+        let at = 10 * S + 500_000;
+        gate.controls(&pressed(1, true), at);
+        gate.listened(&listened(9 * S, None), at);
+        for rising in [true, false] {
+            assert!(!gate.woken_by(&like_its_name(score, rising), at, at));
+            let senses = gate.senses(at);
+            assert!(!senses.open && senses.name, "{score}");
+        }
     }
 }

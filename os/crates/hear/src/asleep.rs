@@ -1,6 +1,7 @@
-//! A sleeping lamp whose ears something like its name has opened (`gate/senses`, `like_its_name`). Nobody has asked it for anything yet.
+//! A sleeping lamp whose ears its name has opened (`gate/senses`, `like_its_name`). Whether anybody asked it for anything isn't known yet.
 //! What was said until then comes from `pai-name`, which alone hears it asleep, and goes before what the microphone gives from there on.
-//! Until a line was for the lamp, only the room's own reader hears it: no sound of it leaves for a reader outside.
+//! Until a line was for the lamp, only the room's own reader hears it, a server of ours, and none of others: what it hears leaves the lamp
+//! all the same, and that is why nothing less than a sure name opens the ears.
 use crate::{
     ear::{NAME, log},
     line::Read,
