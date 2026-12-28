@@ -2634,6 +2634,7 @@ Fields of `SpeakerPlay` (`crates/msgs/src/speaker_play.rs`):
 | `before` | string (may be absent) | — | On a first block, the answer paused between sentences for this scheduled call. |
 | `last` | boolean (may be absent) | — | Nothing more comes of it: with `from` and this block's samples, its whole length is known. |
 | `drop` | boolean (may be absent) | — | What is still in hand of it is not played, nor any block of it that arrives later. |
+| `warns` | boolean (may be absent) | — | On each block of a warning, that somebody may be hurt (contract 0.529): it sounds as loud as the lamp may ever be, whatever volume was set, and never through a mute. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -2643,7 +2644,8 @@ Example values (made up from the type, not from a lamp):
   "from": 1,
   "before": "example",
   "last": true,
-  "drop": true
+  "drop": true,
+  "warns": true
 }
 ```
 
@@ -3379,6 +3381,7 @@ Fields of `VoiceSaying` (`crates/msgs/src/phrase.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `private_read` | boolean (may be absent) | — | A private read. |
+| `warns` | boolean (may be absent) | — | A warning (`crate::ActRequest::WARNS`): whoever hears the lines after it asks whether they show that somebody heard it (contract 0.529). |
 | `of` | string | — | The ask, as `speaker/played` names it. |
 | `at` | integer | — | How many characters of the ask's words come before it. |
 | `words` | string | — | Its own. |
@@ -3390,6 +3393,7 @@ Example values (made up from the type, not from a lamp):
 ```json
 {
   "private_read": true,
+  "warns": true,
   "of": "example",
   "at": 1,
   "words": "example",
@@ -7294,7 +7298,7 @@ Fields of `CallVerdict` (`crates/msgs/src/brain_v3.rs`):
 | `over` | list of one of `words`, `move` (may be absent) | — | With `settled` (contract 0.122): what the lamp was at as the line was said, each at most once. |
 | `stop_sound` | boolean (may be absent) | — | `pai-stop` heard what may be a stop in the line, or just before it began (contract 0.122), and this verdict says what it was. |
 | `ended_us` | integer (may be absent) | µs | With `settled`, or on a stop (contract 0.122): when the line ended, the time of a stop asked in it. |
-| `again` | one of `had` (may be absent) | — | The mind has how the line's second reading went (contract 0.265): until this is said, `hearing/line` says it again and again, as an event may be lost. |
+| `again` | one of `had`, `heard_a_warning` (may be absent) | — | The mind has how the line's second reading went (contract 0.265): until this is said, `hearing/line` says it again and again, as an event may be lost. |
 
 Example values (made up from the type, not from a lamp):
 

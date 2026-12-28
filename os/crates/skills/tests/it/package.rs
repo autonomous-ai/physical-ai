@@ -984,7 +984,7 @@ fn a_list_says_each_skills_name_kind_version_and_what_it_may_use() {
         [
             "smoky-air",
             "core",
-            "1.2.0",
+            "1.3.0",
             "reads air/state; speak, light, body"
         ]
     );

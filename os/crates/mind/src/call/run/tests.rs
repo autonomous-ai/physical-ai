@@ -261,6 +261,74 @@ async fn a_line_nobody_answers_is_asked_about_once_more_and_told_so() {
     );
 }
 
+/// The lamp called a warning. Each line begun after it is asked about once it is judged, to the lamp or not, and the verdict is
+/// said once more where it shows that somebody heard: on a yes, never on a no or with no answer. The verdict itself waits for
+/// none of that.
+#[tokio::test]
+async fn a_line_after_a_warning_tells_whether_somebody_heard_it() {
+    let model = Scripted::new(vec![
+        Turn::says(&["yes"]),
+        Turn::says(&["no"]),
+        Turn {
+            end: End::Failed,
+            ..Turn::says(&[])
+        },
+        Turn::says(&["yes"]),
+    ]);
+    let talks = Scripted::new(vec![
+        Turn::says(&["person"]),
+        Turn::says(&["person"]),
+        Turn::says(&["lamp"]),
+        Turn::says(&["radio"]),
+        Turn::says(&["lamp"]),
+    ]);
+    let (streams, first) = (
+        Some(model.clone() as Arc<dyn Model>),
+        Some(talks.clone() as Arc<dyn Model>),
+    );
+    let mut lamp = Lamp::looking_for_answers("warned", streams, first, None, None);
+    lamp.room();
+    lamp.says("l-0", "Did you feed the cat?");
+    assert!(!lamp.settled("l-0").await.called.open);
+    let mut sentences = (lamp.bus)
+        .publisher_declared(VoiceSaying::TOPIC, &VoiceSaying::declaration(), "speak")
+        .unwrap();
+    let mut sounds = (lamp.bus)
+        .publisher_declared(SpeakerPlayed::TOPIC, &SpeakerPlayed::declaration(), "sound")
+        .unwrap();
+    let now_us = monotonic_us();
+    let warning = json!({"warns": true, "of": "skill-1", "at": 0, "words": "It smells of smoke.", "from": 0, "to": 48_000});
+    sentences.publish_json(now_us, &warning).unwrap();
+    let sounded = json!({"of": "skill-1", "from": 0, "to": 240, "start_us": now_us - 10_000, "end_us": now_us, "level": 0.5});
+    sounds.publish_json(now_us, &sounded).unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    for (line, words, whom, shows) in [
+        ("l-1", "I'm on it!", "somebody else", true),
+        ("l-2", "Will it rain?", "said to you", false),
+        ("l-3", "And now the news.", "a television", false),
+        ("l-4", "I know, I know.", "said to you", true),
+    ] {
+        lamp.says(line, words);
+        lamp.settled(line).await;
+        let until = Instant::now() + Duration::from_millis(500);
+        let mut told = None;
+        while Instant::now() < until && told.is_none() {
+            if let Some(message) = lamp.verdicts.recv(Duration::from_millis(1)).unwrap() {
+                told = Some(message.parse::<CallVerdict>().unwrap());
+            }
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        let again = told.as_ref().map(|told| (told.line.as_str(), told.again));
+        let heard = (line, Some(pai_msgs::AgainHad::HeardAWarning));
+        assert_eq!(again, shows.then_some(heard), "{line}");
+        let asked = &model.asked().pop().unwrap().words;
+        for has in ["Your warning: \"It smells of smoke.\"", words, whom] {
+            assert!(asked.contains(has), "{has}: {asked}");
+        }
+    }
+    assert_eq!(model.asked().len(), 4, "nothing was asked before it");
+}
+
 /// With `--judge talk` the talk's model is asked both times, and the stream's not at all.
 #[tokio::test]
 async fn the_talks_model_is_asked_both_times() {

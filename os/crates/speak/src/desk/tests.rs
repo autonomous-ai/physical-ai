@@ -2419,3 +2419,43 @@ fn an_answer_that_a_line_leaves_alone_is_said_to_its_end() {
         assert_eq!(told.contains("user_interrupted"), !said, "{told}");
     }
 }
+
+/// The speaker's last word on a story is lost, and just then the air reads like smoke. The warning waits for that word, and
+/// what went last is said again until it comes.
+#[test]
+fn a_warning_waits_for_no_word_that_is_lost() {
+    let mut room = Room::new();
+    let story = "And so the old lamp went down to the harbour every evening. And it was glad.";
+    let story = piece("t-story", 1, story, Some(AnswerEnd::Whole));
+    room.desk.ask(answer("story"), story).unwrap();
+    room.steps(20);
+    let smoke = Ask {
+        warns: true,
+        by_us: room.now + 30 * S,
+        ..waits("smoke")
+    };
+    room.desk.ask(smoke, line("t-smoke")).unwrap();
+    let words = room.desk.words("smoke").unwrap();
+    while let Some((nth, text)) = words.to_ask() {
+        words.sound(nth, &vec![9; text.len() * 1_600]);
+        words.sounded(nth);
+    }
+    let mut lost = None;
+    for _ in 0..100 {
+        assert!(room.desk.sounding().is_none(), "no more of the story");
+        room.now += 20_000;
+        if let Some(mut played) = room.speaker.plays() {
+            played.start_us += room.now;
+            played.end_us += room.now;
+            lost = Some(played);
+        }
+    }
+    let again = room.desk.again().expect("what went last of the story");
+    assert_eq!(again.header.of.as_deref(), Some("story"));
+    room.desk.played(&lost.expect("what was heard last"));
+    let told = room.steps(400);
+    assert_eq!(
+        told[..3],
+        ["story: begun", "smoke: begun", "smoke: Did - - 8"]
+    );
+}

@@ -145,9 +145,11 @@ impl Running {
     }
 }
 
-/// Plays what `plays` brings until `stop`, or until nobody can send any more.
+/// Plays what `plays` brings until `stop`, or until nobody can send any more. `loudness` is told each time whether a warning
+/// is to sound now, and says whether the speaker is raised for it; none where nothing raises it.
 pub fn run(
     mut open: impl FnMut() -> io::Result<Card>,
+    loudness: impl Fn(bool) -> Option<bool>,
     plays: &Receiver<(SpeakerPlay, Vec<i16>)>,
     reference: &Sender<FromCard>,
     mut played: impl FnMut(SpeakerPlayed),
@@ -188,6 +190,7 @@ pub fn run(
                 }
             }
         }
+        player.speaker_is(loudness(player.warns()));
         match running
             .as_mut()
             .map(|card| card.pass(&mut player, reference, &mut played))
@@ -280,6 +283,7 @@ mod tests {
                                 from: from as u64,
                                 last: from + 480 == words.len(),
                                 drop: false,
+                                warns: false,
                             };
                             let samples = words[from..from + 480].to_vec();
                             player.take(play, samples);

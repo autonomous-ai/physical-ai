@@ -118,6 +118,7 @@ impl Sense {
                         said_to: None,
                         to_the_lamp: None,
                         judged: None,
+                        heard_a_warning: false,
                         said: None,
                         went: None,
                         sign: None,

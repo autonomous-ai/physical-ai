@@ -32,6 +32,10 @@ pub struct SpeakerPlay {
     /// comes with it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub drop: bool,
+    /// On each block of a warning, that somebody may be hurt (contract 0.529): it sounds as loud as the lamp may ever be,
+    /// whatever volume was set, and never through a mute.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub warns: bool,
 }
 
 impl SpeakerPlay {
@@ -194,6 +198,7 @@ mod tests {
             from: 480,
             last,
             drop,
+            warns: false,
         }
     }
 

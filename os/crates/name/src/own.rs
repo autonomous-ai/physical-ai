@@ -460,6 +460,7 @@ mod tests {
         let samples = |s: f64| (s * f64::from(Audio::SPEAKER_SAMPLE_RATE)) as u64;
         VoiceSaying {
             private_read: false,
+            warns: false,
             of: "say-1".to_owned(),
             at,
             words: words.to_owned(),

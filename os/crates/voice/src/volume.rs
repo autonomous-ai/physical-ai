@@ -45,7 +45,7 @@ impl Volume {
                     eprintln!("pai-voice: the volume keeps the voice's scheduling: {error}");
                 }
                 while !stopped.load(Ordering::Acquire) {
-                    if let Err(error) = run(&place, &stopped) {
+                    if let Err(error) = run(&place, place.speaker(), &stopped) {
                         eprintln!("pai-voice: the volume begins again: {error}");
                         std::thread::park_timeout(AGAIN);
                     }

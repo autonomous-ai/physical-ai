@@ -2,14 +2,18 @@
 //! ordinary scheduling, so that a slow mixer or disk never takes a turn from the sound.
 use crate::log;
 use pai_bus::Bus;
-use pai_volume::service::{Place, run};
+use pai_volume::{
+    loud::Loud,
+    service::{Place, run},
+    sound::Mixer,
+};
 use std::{
     io,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    thread::{self, JoinHandle},
+    thread::{self, JoinHandle, Thread},
     time::Duration,
 };
 
@@ -20,6 +24,70 @@ const AGAIN: Duration = Duration::from_secs(2);
 pub struct Volume {
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    /// Raises the speaker for a warning, on a thread of its own: the volume's may wait for a disk.
+    raises: Option<(Loudness, JoinHandle<()>)>,
+}
+
+/// The speaker's own thread asks for the raise by this, and never waits for the mixer.
+#[derive(Clone)]
+pub struct Loudness {
+    asked: Arc<Asked>,
+    raises: Thread,
+}
+
+struct Asked {
+    warns: AtomicBool,
+    up: AtomicBool,
+    stop: AtomicBool,
+}
+
+impl Loudness {
+    /// Whether a warning is to sound now: whether the speaker is raised for it. Where the control can't be raised it is
+    /// as good as raised, since the warning is said all the same.
+    pub fn raised(&self, warns: bool) -> bool {
+        if self.asked.warns.swap(warns, Ordering::AcqRel) != warns {
+            self.raises.unpark();
+        }
+        self.asked.up.load(Ordering::Acquire)
+    }
+}
+
+/// Raises `speaker` while a warning is to sound. What an earlier start left raised, or couldn't be put back, is put back
+/// before anything else sounds, tried until it is.
+fn raises<M: Mixer>(speaker: &Loud<M>, asked: &Asked) {
+    if let Err(error) = ordinary() {
+        log(&format!(
+            "a warning's loudness keeps the sound's scheduling: {error}"
+        ));
+    }
+    let mut failed = false;
+    while !asked.stop.load(Ordering::Acquire) {
+        let warns = asked.warns.load(Ordering::Acquire);
+        if warns == asked.up.load(Ordering::Acquire) {
+            thread::park();
+            continue;
+        }
+        let done = if warns {
+            speaker.warns()
+        } else {
+            speaker.over()
+        };
+        match done {
+            Err(error) if !warns => {
+                if !std::mem::replace(&mut failed, true) {
+                    log(&format!("the volume isn't back after a warning: {error}"));
+                }
+                thread::park_timeout(AGAIN);
+                continue;
+            }
+            Err(error) => log(&format!("a warning is no louder than the volume: {error}")),
+            Ok(()) => failed = false,
+        }
+        asked.up.store(warns, Ordering::Release);
+    }
+    if let Err(error) = speaker.over() {
+        log(&format!("the volume isn't back after a warning: {error}"));
+    }
 }
 
 impl Volume {
@@ -36,6 +104,21 @@ impl Volume {
 
     pub fn start(bus: &Bus, place: Place) -> io::Result<Self> {
         pai_ipc::robot_outcome::start(bus, pai_msgs::Actor::Voice, crate::serve::NAME)?;
+        let speaker = place.speaker();
+        let warning = |speaker: Loud<_>| {
+            let asked = Arc::new(Asked {
+                warns: AtomicBool::new(false),
+                up: AtomicBool::new(true),
+                stop: AtomicBool::new(false),
+            });
+            let told = asked.clone();
+            let thread = thread::Builder::new()
+                .name("sound-warning".into())
+                .spawn(move || raises(&speaker, &told))?;
+            let raises = thread.thread().clone();
+            Ok::<_, io::Error>((Loudness { asked, raises }, thread))
+        };
+        let raises = speaker.clone().map(warning).transpose()?;
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = stop.clone();
         let serves = move || {
@@ -43,7 +126,7 @@ impl Volume {
                 log(&format!("the volume keeps the sound's scheduling: {error}"));
             }
             while !stopped.load(Ordering::Acquire) {
-                if let Err(error) = run(&place, &stopped) {
+                if let Err(error) = run(&place, speaker.clone(), &stopped) {
                     log(&format!("the volume begins again: {error}"));
                     thread::park_timeout(AGAIN);
                 }
@@ -55,12 +138,23 @@ impl Volume {
         Ok(Self {
             stop,
             thread: Some(thread),
+            raises,
         })
+    }
+
+    /// None on a robot without a control: a warning is as loud there as all else.
+    pub fn loudness(&self) -> Option<Loudness> {
+        self.raises.as_ref().map(|(loudness, _)| loudness.clone())
     }
 }
 
 impl Drop for Volume {
     fn drop(&mut self) {
+        if let Some((loudness, raised)) = self.raises.take() {
+            loudness.asked.stop.store(true, Ordering::Release);
+            loudness.raises.unpark();
+            let _ = raised.join();
+        }
         self.stop.store(true, Ordering::Release);
         if let Some(thread) = self.thread.take() {
             thread.thread().unpark();
@@ -117,5 +211,65 @@ mod tests {
         drop(volume);
         assert!(!answers(), "nobody serves it any more");
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A control that takes its time, and refuses while it is told to.
+    #[derive(Clone)]
+    struct Control(Arc<(std::sync::atomic::AtomicU8, AtomicBool)>);
+    impl Mixer for Control {
+        fn get(&mut self) -> io::Result<u8> {
+            Ok(self.0.0.load(Ordering::SeqCst))
+        }
+        fn set(&mut self, level: u8) -> io::Result<()> {
+            if self.0.1.load(Ordering::SeqCst) {
+                return Err(io::Error::other("refused"));
+            }
+            self.0.0.store(level, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    /// The speaker is never said to be as it was before it is, and a raise that fails keeps no warning back.
+    #[test]
+    fn the_speaker_is_down_before_it_is_said_to_be() {
+        let kept = std::env::temp_dir().join(format!("pai-sound-warning-{}", std::process::id()));
+        std::fs::create_dir_all(&kept).unwrap();
+        let control = Control(Arc::default());
+        control.0.0.store(30, Ordering::SeqCst);
+        let speaker = Loud::new(control.clone(), 100, Some(&kept));
+        let asked = Arc::new(Asked {
+            warns: AtomicBool::new(false),
+            up: AtomicBool::new(true),
+            stop: AtomicBool::new(false),
+        });
+        let told = asked.clone();
+        let thread = thread::spawn(move || raises(&speaker, &told));
+        let raises = thread.thread().clone();
+        let loudness = Loudness { asked, raises };
+        let until = |warns: bool| {
+            let began = std::time::Instant::now();
+            while loudness.raised(warns) != warns {
+                assert!(began.elapsed() < Duration::from_secs(20), "{warns}");
+                thread::sleep(Duration::from_millis(1));
+            }
+            control.0.0.load(Ordering::SeqCst)
+        };
+        assert_eq!(until(false), 30);
+        assert_eq!(until(true), 100);
+        control.0.1.store(true, Ordering::SeqCst);
+        for _ in 0..50 {
+            assert!(loudness.raised(false), "it isn't back yet");
+            thread::sleep(Duration::from_millis(1));
+        }
+        control.0.1.store(false, Ordering::SeqCst);
+        assert_eq!(until(false), 30);
+        control.0.1.store(true, Ordering::SeqCst);
+        assert_eq!(until(true), 30, "said all the same");
+        control.0.1.store(false, Ordering::SeqCst);
+        assert_eq!(until(false), 30);
+        loudness.asked.stop.store(true, Ordering::SeqCst);
+        loudness.raises.unpark();
+        thread.join().unwrap();
+        std::fs::remove_dir_all(&kept).unwrap();
     }
 }

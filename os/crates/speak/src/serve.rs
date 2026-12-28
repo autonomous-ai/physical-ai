@@ -722,25 +722,24 @@ impl Serve {
                 return Ok(());
             }
         }
-        let Some(talk) = self.desk.sounding() else {
-            return Ok(());
-        };
         let mut handed = false;
-        while let Some(block) = talk.way.due() {
-            let payload = block.header.block(&block.samples)?;
-            let sent = self.play.publish_bytes(now_us, Audio::ENCODING, &payload)?;
-            if sent.delivered == 0 {
-                if sent.dropped == 0 {
-                    talk.way.nobody();
+        if let Some(talk) = self.desk.sounding() {
+            while let Some(block) = talk.way.due() {
+                let payload = block.header.block(&block.samples)?;
+                let sent = (self.play).publish_bytes(now_us, Audio::ENCODING, &payload)?;
+                if sent.delivered == 0 {
+                    if sent.dropped == 0 {
+                        talk.way.nobody();
+                    }
+                    return Ok(());
                 }
-                return Ok(());
+                talk.way.taken(block);
+                handed = true;
             }
-            talk.way.taken(block);
-            handed = true;
         }
         if nothing_told
             && !handed
-            && let Some(block) = talk.way.again()
+            && let Some(block) = self.desk.again()
         {
             let payload = block.header.block(&block.samples)?;
             self.play.publish_bytes(now_us, Audio::ENCODING, &payload)?;

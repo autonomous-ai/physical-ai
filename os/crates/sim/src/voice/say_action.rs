@@ -396,7 +396,7 @@ fn speak(
                 words,
                 &ask.id,
                 &voices.talks.sound,
-                body[pai_msgs::ActRequest::PRIVATE_READ] == true,
+                (body[pai_msgs::ActRequest::PRIVATE_READ] == true, warns),
                 |begun| uttered(body, cancelled, voices, begun, None),
             )
         }

@@ -59,6 +59,11 @@ impl Saying {
         self.own.asks_between(from_us, until_us)
     }
 
+    /// The warning that somebody who began to speak at `from_us` may answer: the last one that began to sound before.
+    pub(super) fn warned_before(&self, from_us: u64) -> Option<String> {
+        self.own.warned_before(from_us)
+    }
+
     /// Its words that sounded before `until_us` and that `told`, the room's list, didn't have yet at `now_us`.
     pub(super) fn so_far(
         &self,
@@ -152,6 +157,20 @@ impl Own {
 
     fn between(&self, from_us: u64, until_us: u64) -> Option<String> {
         self.sounded_of(from_us, until_us, |_| true)
+    }
+
+    fn warned_before(&self, from_us: u64) -> Option<String> {
+        let warns = |of: &str| {
+            self.pieces
+                .iter()
+                .any(|piece| piece.of == of && piece.warns)
+        };
+        let of = (self.played.iter().rev())
+            .find(|played| played.start_us < from_us && warns(&played.of))
+            .map(|played| played.of.as_str())?;
+        let its = self.pieces.iter().filter(|piece| piece.of == of);
+        let words: String = its.map(|piece| piece.words.as_str()).collect();
+        (!words.trim().is_empty()).then(|| words.trim().to_owned())
     }
 
     /// The sentence goes on in the pieces that follow: of an answer's first the voice sends its first four words alone. It
@@ -252,6 +271,7 @@ mod tests {
     fn piece(at: u32, words: &str, from: u64, to: Option<u64>) -> VoiceSaying {
         VoiceSaying {
             private_read: false,
+            warns: false,
             of: "say-1".into(),
             at,
             words: words.into(),
@@ -344,6 +364,41 @@ mod tests {
         assert_eq!(over_the_gap.as_deref(), Some("tiny owls"));
         let last = own.between(105 * S + 600_000, 120 * S);
         assert_eq!(last.as_deref(), Some("flew Then came rain"));
+    }
+
+    /// A line that began before the warning did answers nothing, and all of the warning is told, however little of it was heard.
+    #[test]
+    fn a_warning_is_told_to_what_begins_after_it() {
+        let mut own = Own::default();
+        let warns = |of: &str, words: &str| VoiceSaying {
+            warns: true,
+            of: of.into(),
+            ..piece(0, words, 0, Some(4 * 24_000))
+        };
+        own.says(piece(0, "once upon a time", 0, Some(4 * 24_000)));
+        sounds(&mut own, 0, 4, 50 * S);
+        assert_eq!(own.warned_before(60 * S), None, "a story");
+        own.says(warns("skill-1", "It smells of smoke. "));
+        let sounded = |own: &mut Own, of: &str, at_us: u64| {
+            own.sounded(&SpeakerPlayed {
+                of: Some(of.into()),
+                from: 0,
+                to: 24_000,
+                start_us: at_us,
+                end_us: at_us + S,
+                ended: None,
+                level: 0.0,
+                coming: Vec::new(),
+            });
+        };
+        sounded(&mut own, "skill-1", 100 * S);
+        assert_eq!(own.warned_before(99 * S), None);
+        let first = own.warned_before(100 * S + 1);
+        assert_eq!(first.as_deref(), Some("It smells of smoke."));
+        own.says(warns("skill-2", "The pan!"));
+        sounded(&mut own, "skill-2", 110 * S);
+        assert_eq!(own.warned_before(105 * S), first);
+        assert_eq!(own.warned_before(111 * S).as_deref(), Some("The pan!"));
     }
 
     /// "Do you want tea, or" and somebody says "Tea.": it was asking, though the rest of the question never came.

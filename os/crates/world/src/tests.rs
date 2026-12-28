@@ -455,6 +455,30 @@ fn a_line_whose_words_only_the_second_reading_found_is_judged() {
     assert_eq!(now.talking_to, TalkingTo::Lamp);
 }
 
+/// The mind says a verdict once more, as the line shows that somebody heard the lamp's warning: that is told once, and who
+/// was talked to last stays as it was. One said again for another reason tells nothing.
+#[test]
+fn that_somebody_heard_a_warning_is_told_of_a_verdict_said_again() {
+    let mut world = World::new();
+    world.verdict(&judged(1, false), T0);
+    world.verdict(&judged(2, true), T0 + S);
+    for (again, told) in [
+        (pai_msgs::AgainHad::Had, 0),
+        (pai_msgs::AgainHad::HeardAWarning, 1),
+    ] {
+        let verdict = pai_msgs::CallVerdict {
+            again: Some(again),
+            at_us: T0 + 2 * S,
+            ..judged(1, false)
+        };
+        world.verdict(&verdict, T0 + 2 * S);
+        let list = world.happened();
+        let heard = list.entries.iter().filter(|entry| entry.heard_a_warning);
+        let heard: Vec<_> = heard.map(|entry| entry.r#ref.as_deref()).collect();
+        assert_eq!(heard, vec![Some("l-1"); told], "{again:?}");
+    }
+}
+
 #[test]
 fn two_people_talking_with_each_other() {
     let mut world = World::new();

@@ -42,6 +42,8 @@ pub struct Way {
     pub(crate) through: Option<u64>,
     /// The answer that is yielding to this call.
     pub(crate) before: Option<String>,
+    /// It is a warning's: the speaker is told so with each block.
+    pub(crate) warns: bool,
     /// How many were heard, as told.
     heard: u64,
     /// Up to here it goes on at once, a full block or not: a part of the words ends there, and the next
@@ -68,6 +70,7 @@ impl Way {
             sent: 0,
             through: None,
             before: None,
+            warns: false,
             heard: 0,
             at_once: 0,
             whole: false,
@@ -223,6 +226,7 @@ impl Way {
                 from: self.sent,
                 last,
                 drop,
+                warns: self.warns && !drop,
             },
             samples: samples.flat_map(|sample| sample.to_le_bytes()).collect(),
         }

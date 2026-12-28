@@ -299,8 +299,69 @@ fn the_traces_are_air_states_in_the_sensors_range_and_as_their_readme_says() {
 /// Smoke still makes the warning run. No second, unsolicited dust line.
 #[test]
 fn only_the_smoke_warning_starts_itself() {
-    assert_eq!(does("smoky-air", "smoke"), smoky_run(230, Some(415)));
+    // It is called until the air is under 150 again, though it rises no more after a minute.
+    assert_eq!(does("smoky-air", "smoke"), smoky_run(230, Some(625)));
     assert_eq!(does("dusty-air", "smoke"), []);
+}
+
+/// Smoke, well again, and smoke once more a quarter of an hour after the first: called again. Smoke that wobbles and never
+/// clears is one spell.
+#[test]
+fn a_second_smoke_is_a_new_warning() {
+    let smoke = trace("smoke");
+    let twice = |apart: u64| {
+        let later = smoke.iter().map(|(at, air)| (at + apart, air.clone()));
+        smoke.iter().cloned().chain(later).collect::<Vec<_>>()
+    };
+    let begins = |ran: &[(u64, String)]| -> Vec<u64> {
+        let lines = ran.iter().filter(|(_, call)| call == "say");
+        lines.map(|(at, _)| *at).collect()
+    };
+    for apart in [900, 695] {
+        let ran = does_on("smoky-air", &twice(apart));
+        assert_eq!(begins(&ran), [230, 230 + apart], "{ran:?}");
+    }
+    let wobbles: Vec<(u64, String)> = (smoke.iter().take_while(|(at, _)| *at < 300))
+        .cloned()
+        .chain((300..3_000).step_by(STEP_S as usize).map(|at| {
+            let pm2_5 = if at / 120 % 2 == 0 { 460.0 } else { 300.0 };
+            let mut air: serde_json::Value = serde_json::from_str(&smoke[60].1).unwrap();
+            for size in ["pm1_0", "pm2_5"] {
+                air[size] = pm2_5.into();
+            }
+            (at, air.to_string())
+        }))
+        .collect();
+    assert_eq!(begins(&does_on("smoky-air", &wobbles)), [230]);
+}
+
+/// An hour of air round the skill's own mark. Wavering a little over and under it is no new warning, and the first dip ends the
+/// calls; only a swing of 100 and more within three minutes, held for 30 s, is smoke anew, each time.
+#[test]
+fn air_that_wavers_round_the_mark_is_one_warning() {
+    let smoke = trace("smoke");
+    let hour = |low: f32, high: f32, each_s: u64| -> (usize, usize) {
+        let wavers = (300..3_900).step_by(STEP_S as usize).map(|at| {
+            let mut air: serde_json::Value = serde_json::from_str(&smoke[60].1).unwrap();
+            for size in ["pm1_0", "pm2_5"] {
+                air[size] = if (at / each_s).is_multiple_of(2) {
+                    high
+                } else {
+                    low
+                }
+                .into();
+            }
+            (at, air.to_string())
+        });
+        let before = smoke.iter().take_while(|(at, _)| *at < 300).cloned();
+        let ran = does_on("smoky-air", &before.chain(wavers).collect::<Vec<_>>());
+        let count = |what: &str| ran.iter().filter(|(_, call)| call == what).count();
+        (count("say"), count("ends"))
+    };
+    assert_eq!(hour(140.0, 160.0, 60), (1, 1));
+    assert_eq!(hour(60.0, 155.0, 60), (1, 1));
+    assert_eq!(hour(40.0, 160.0, 300), (7, 6));
+    assert_eq!(hour(40.0, 160.0, 60), (31, 30));
 }
 
 /// Ordinary dust without a pick starts neither skill.
@@ -325,7 +386,7 @@ fn dust_alone_starts_nothing() {
 fn a_cooking_spike_gets_smoky_airs_line_once_as_its_design_allows() {
     assert_eq!(
         does("smoky-air", "cooking-spike"),
-        smoky_run(255, Some(390))
+        smoky_run(255, Some(395))
     );
     assert_eq!(does("dusty-air", "cooking-spike"), []);
 }
@@ -364,7 +425,10 @@ fn a_rooms_own_readings_between_a_traces_spoil_the_replay() {
         crossed.push((at, payload));
         crossed.push((at + 2, ROOM.to_owned()));
     }
-    assert_eq!(does_on("smoky-air", &crossed), smoky_run(4_230, None));
+    assert_eq!(
+        does_on("smoky-air", &crossed),
+        smoky_run(4_230, Some(4_232))
+    );
 }
 
 /// A skill's `[trigger]` table as `tools/air-replay.sh` reads it on a lamp:

@@ -150,6 +150,10 @@ pub struct VoiceSaying {
     /// A private read. Local echo rejection needs these words, but they must not enter a model request.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub private_read: bool,
+    /// A warning ([`crate::ActRequest::WARNS`]): whoever hears the lines after it asks whether they show that somebody heard
+    /// it (contract 0.529).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub warns: bool,
     /// The ask, as `speaker/played` names it.
     pub of: String,
     /// How many characters of the ask's words come before it.

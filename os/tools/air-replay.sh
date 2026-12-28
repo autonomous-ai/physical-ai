@@ -70,7 +70,7 @@ BUS=${PAI_BUS_BIN:-${LAMP_BUS_BIN:-$(command -v pai-bus 2>/dev/null || echo /usr
 SKILLS_UNIT=pai-skills.service
 AIR_UNIT=pai-air.service
 SKILLS="smoky-air dusty-air"
-# Smoky air says nothing for this long after a run: its 30 m cooldown, and a margin.
+# A call of Smoky air under way goes on until the air is well: no run in this long, and none is.
 MASK_MIN=45
 
 say() { printf '%s\n' "$*"; }
@@ -100,8 +100,7 @@ above = 149.95
 rise = { by = 100, within = "3m" }
 for = "30s"
 gap = "10s"
-rearm = { below = 150, for = "10m" }
-cooldown = "30m"
+rearm = { below = 150 }
 EOF
       ;;
     dusty-air) : ;;  # No trigger. An old timed copy would give a different verdict.
@@ -240,7 +239,7 @@ check_as_root() {
   if journalctl -u "$SKILLS_UNIT" -n 1 -o cat --no-pager -q 2>/dev/null | grep -q .; then
     ran=$(journal_since "$(($(date +%s) - MASK_MIN * 60))" | grep -c -E 'smoky-air (Triggered|Done):')
     if [ "$ran" -gt 0 ]; then
-      no "Smoky air ran on this lamp in the last $MASK_MIN minutes: once a spell and its 30 m cooldown would keep it silent whatever the trace. Come back later"
+      no "Smoky air ran on this lamp in the last $MASK_MIN minutes: it may still be calling, and the trace would be the same spell. Come back later"
     else
       ok "the journal of pai-skills can be read, and Smoky air has not run in the last $MASK_MIN minutes"
     fi
@@ -555,7 +554,7 @@ cat "$OUT/verdict.txt"
 # The builder's to copy off without sudo: nothing in it but the two topics and the two skills' own lines.
 [ -z "${SUDO_USER:-}" ] || chown -R "$SUDO_USER" "$OUT" 2>/dev/null
 say "$ME: the recording, the journal lines and the verdict are in $OUT (copy them off; /tmp goes at a reboot)"
-say "$ME: Smoky air's own cooldown runs on in pai-skills for 30 minutes after a run; with the skill off again it holds nothing back. Another replay on this lamp: after $MASK_MIN minutes."
+say "$ME: another replay on this lamp: after $MASK_MIN minutes."
 [ "${PUT_BACK_FAILED:-no}" = yes ] && exit 4
 [ "$VALID" = yes ] || exit 1
 exit 0

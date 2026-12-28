@@ -9,6 +9,7 @@
 pub mod caps;
 pub mod caps_service;
 pub mod kept_volume;
+pub mod loud;
 pub mod service;
 pub mod sound;
 pub mod speaker_state;

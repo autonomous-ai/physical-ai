@@ -52,6 +52,13 @@ thread: a change is answered before it.
 
 **A person's mute is kept too.** It is written to `kept-mute`, beside the level, before it is answered, with the level their unmute goes back to. A restart sets it back, so nothing but the person undoes it. The file goes once they unmute or turn the volume up. A build from before 0.174 doesn't read this file and starts at the kept level.
 
+**A warning is said at the top of the control** (`loud.rs`, contract [0.529](contract/0.529.md)), whatever volume was set, at night
+too, and never through a mute. The control raises all that sounds, so `pai-sound` lets everything else fall silent first, raises
+it, plays the warning, puts it back and only then goes on. It is no change of the volume: whoever reads or changes it is told the
+person's own level meanwhile, and what they choose meanwhile holds afterwards. A mute is silent at once. The person's level is
+noted in `volume-under-a-warning`, beside `kept-volume`, before the control goes up, so a program that dies in the middle of
+a warning puts it back at its next start, before anything sounds. If the raise fails, the warning is said at the level there is.
+
 ## What others read
 
 - **`speaker/volume`** (`pai_msgs::SpeakerVolume`, `{volume, muted}`, latest): from one read at the start, and after any call that read a different level. pai-control makes `volume.changed` from it.

@@ -7112,7 +7112,7 @@ một quãng nghỉ, 29 s sau câu cuối của người.
 **Lời cảnh báo (`gate::WARNINGS`, Smoky air) không chờ gì cả** (#13006, 27/12): nó được gửi với `warns`, `pai-act` không bắt
 nó đợi lượt, và `pai-speak` nói ngay, cả khi có người đang nói và cả khi chính đèn đang nói; lời của đèn đi tiếp sau đó.
 Rồi đèn nhìn trong một nhịp thở của ánh sáng xem có ai cho thấy đã nghe chưa, và gọi lại (`heeded.rs`, `until_heeded`):
-một câu bắt đầu sau lời cảnh báo, do một khuôn mặt đang trong tầm nhìn nói hoặc nói với đèn, một lời "stop", một bàn tay
+một câu bắt đầu sau lời cảnh báo và cho thấy điều đó, do `pai-mind` xét (contract 0.529), một lời "stop", một bàn tay
 đặt lên đèn hoặc giơ lên với đèn. Tắt tiếng, đóng nắp trượt, hoặc không khí sạch lại cũng kết thúc nó.
 
 Một câu bị giữ vẫn chờ và không được báo gì, như một câu đang chờ khoảng yên

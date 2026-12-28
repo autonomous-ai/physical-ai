@@ -260,6 +260,8 @@ enum Told {
     },
     /// What a stop word was.
     Word { word_us: u64, answer: Answer },
+    /// Of a line that is judged: it shows that somebody there heard the lamp's warning.
+    HeardAWarning(CallVerdict),
     /// Whether they had finished at a pause.
     Finished {
         line: String,
@@ -592,6 +594,34 @@ impl Asking {
         Some(room)
     }
 
+    /// Asks whether `words`, of the line that `verdict` is on, show that somebody heard the lamp's `warning`.
+    fn ask_if_warned(
+        &self,
+        warning: String,
+        words: String,
+        verdict: CallVerdict,
+        questions: &Questions,
+    ) {
+        let (model, told) = (Arc::clone(&self.model), questions.told.clone());
+        self.runtime.spawn(async move {
+            let began = Instant::now();
+            let shows = for_me::heard_a_warning(&*model, &warning, &words, &verdict).await;
+            eprintln!(
+                "pai-call: line {} after a warning: {} ({} ms)",
+                verdict.line,
+                match &shows {
+                    Ok(true) => "somebody heard it",
+                    Ok(false) => "no sign that anybody heard it",
+                    Err(why) => &why.0,
+                },
+                began.elapsed().as_millis()
+            );
+            if shows == Ok(true) {
+                let _ = told.send(Told::HeardAWarning(verdict));
+            }
+        });
+    }
+
     /// Asks whom `line` is said to by its words so far, while they speak on. The talk's own model is asked, not the judge:
     /// of 28 lines between people the judge took 20 for the lamp's before they were whole, and this one none or one
     /// (#12992, 26 Dec). The judge has the last word. False when there is nothing to ask with.
@@ -872,6 +902,8 @@ pub fn serve(
     let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
     // The lines just over, until the look they came in has asked about them.
     let mut over: Vec<HearingLine> = Vec::new();
+    // Those with words that began after a warning of the lamp's, with it and their words, until they are judged.
+    let mut after_a_warning: Vec<(String, String, String)> = Vec::new();
     let mut settled = Settled::default();
     let (told, answers) = mpsc::channel::<Told>();
     let questions = Questions {
@@ -1119,6 +1151,12 @@ pub fn serve(
                             }
                         );
                     }
+                    if line.r#final
+                        && let Some(words) = &line.words
+                        && let Some(warning) = own.warned_before(line.start_us)
+                    {
+                        after_a_warning.push((line.line.clone(), warning, words.clone()));
+                    }
                     over.push(line);
                     true
                 }
@@ -1216,6 +1254,15 @@ pub fn serve(
                     let _ = pauses.publish_json(now_us, &said);
                 }
                 Told::Word { word_us, answer } => call.word_judged(word_us, answer, clock_now()),
+                Told::HeardAWarning(verdict) => {
+                    let now_us = clock_now();
+                    let said = CallVerdict {
+                        again: Some(AgainHad::HeardAWarning),
+                        at_us: now_us,
+                        ..verdict
+                    };
+                    let _ = out.publish_json(now_us, &said);
+                }
                 Told::Finished {
                     line,
                     until_us,
@@ -1552,7 +1599,19 @@ pub fn serve(
                 tell_what_it_leaves(&mut pauses, answering, &line, now_us);
             }
             let _ = out.publish_json(now_us, &verdict);
+            // The verdict doesn't wait for this. A warning goes on until it is known, and no answer is no sign.
+            let answered = after_a_warning
+                .iter()
+                .position(|(of, ..)| *of == verdict.line);
+            if verdict.settled
+                && let Some(at) = answered
+                && let Some(asking) = asking
+            {
+                let (_, warning, words) = after_a_warning.swap_remove(at);
+                asking.ask_if_warned(warning, words, verdict, &questions);
+            }
         }
+        after_a_warning.retain(|(line, ..)| call.knows(line));
         // After the verdicts, so whoever reads that a word is known has read that it was a stop.
         let settled_now = StopSettled {
             until_us: call.settled_us(),

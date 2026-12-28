@@ -11017,12 +11017,19 @@ impl Engine {
                     rose = rose || (kept && waited.is_some_and(|waited| waited < trigger.wait_us));
                 }
                 watch.unknown_us = None;
+                // Smoke that no longer rises is still smoke: a warning's run ends once its field is past the line that ends
+                // the spell, not when the rise does.
+                let spell = gate::warning(&skill.name)
+                    && rearm_line.is_some_and(|line| line.test.is_some());
                 if let Some(line) = rearm_line {
                     match &line.test {
                         Some(test) if !test.holds(&value) => watch.past_line_us = None,
                         Some(_) => {
                             if now_us - *watch.past_line_us.get_or_insert(now_us) >= line.for_us {
                                 watch.disarmed = false;
+                                if spell {
+                                    ends(watch, skill, &mut runs);
+                                }
                             }
                         }
                         // `still` (#7668): the last rise was long enough
@@ -11086,7 +11093,9 @@ impl Engine {
                             ));
                         }
                         watch.since_us = None;
-                        ends(watch, skill, &mut runs);
+                        if !(spell && watch.disarmed) {
+                            ends(watch, skill, &mut runs);
+                        }
                     }
                     continue;
                 }
@@ -11112,7 +11121,9 @@ impl Engine {
                             ),
                         ));
                     }
-                    ends(watch, skill, &mut runs);
+                    if !(spell && watch.disarmed) {
+                        ends(watch, skill, &mut runs);
+                    }
                     watch.since_us = Some(now_us);
                     watch.away_us = now_us - watch.visited_us.unwrap_or(started);
                     watch.spent = false;

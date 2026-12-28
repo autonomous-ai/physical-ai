@@ -794,7 +794,8 @@ def signals_as_said(messages, report, speed=1):
         # What the mind noticed before a forget goes with it (contract 0.162): the world leaves it out, though the mind may still say it.
         gone = lambda k, v, at: name == "mind" and k in ("aware", "saw", "withheld") and any(v["at_us"] <= f <= at + within_us for f in forgets)
         what = lambda p, at: in_32_bits({k: v for k, v in p.items() if v is not None and not (timed and k == "at_us") and not gone(k, v, at)})
-        said = [m for m in on(messages, topic) if views[0].at_us <= m.at_us <= until]
+        # A verdict said again is no newer one: another line may have been judged since.
+        said = [m for m in on(messages, topic) if views[0].at_us <= m.at_us <= until and not (name == "verdict" and m.payload.get("again"))]
         k = 0
         for i, m in enumerate(said):
             while k < len(views) and views[k].at_us < m.at_us:

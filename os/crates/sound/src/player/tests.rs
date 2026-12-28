@@ -9,6 +9,7 @@ fn say(of: &str, from: u64) -> SpeakerPlay {
         from,
         last: false,
         drop: false,
+        warns: false,
     }
 }
 
@@ -468,4 +469,74 @@ fn whoever_says_a_played_block_again_is_told_where_the_ask_stands() {
     let heard: Vec<i16> = card.out.iter().copied().filter(|s| *s != 0).collect();
     assert_eq!(heard, sound(0, 5 * STRETCH));
     assert_eq!(card.told.last().unwrap().ended, Some(PlayedEnd::Whole));
+}
+
+/// The speaker is raised for a warning, and that raises all that sounds: music that runs is silent before it goes up, and goes
+/// on where it was only once it is down again. The warning waits for the raise, whole.
+#[test]
+fn nothing_but_the_warning_sounds_while_the_speaker_is_raised() {
+    for ended_by_a_stop in [false, true] {
+        let mut player = Player::default();
+        let music = sound(0, BLOCK * 200);
+        player.take(last("music", 0), music.clone());
+        let (mut raised, mut asked) = (Some(false), 0);
+        let (mut now, mut out, mut ended) = (0, Vec::new(), Vec::new());
+        for look in 0..600 {
+            if look == 50 {
+                let warning = SpeakerPlay {
+                    before: Some("music".into()),
+                    warns: true,
+                    ..last("smoke", 0)
+                };
+                player.take(warning, vec![-7; BLOCK * 40]);
+            }
+            if ended_by_a_stop && look == 90 {
+                player.take(drop_of("smoke"), Vec::new());
+            }
+            // The mixer needs a while for each.
+            asked = if Some(player.warns()) == raised {
+                0
+            } else {
+                asked + 1
+            };
+            if asked == 5 {
+                raised = Some(player.warns());
+            }
+            player.speaker_is(raised);
+            let mut block = [9; BLOCK];
+            player.fill(&mut block);
+            player.given(BLOCK, now);
+            now += us(BLOCK);
+            out.extend(block.map(|sample| (sample, raised)));
+            // The card holds two blocks: the raise is heard on them too.
+            let heard = out.len().saturating_sub(BLOCK * 2);
+            for (sample, at) in &mut out[heard..] {
+                if *sample > 0 {
+                    *at = (*at).max(raised);
+                }
+            }
+            ended.extend(
+                (player.sounded(BLOCK * 2, now).into_iter())
+                    .filter_map(|told| Some((told.of?, told.ended?))),
+            );
+        }
+        let of = |is: fn(i16) -> bool| {
+            let samples = out.iter().filter(move |(sample, _)| is(*sample));
+            samples.copied().collect::<Vec<_>>()
+        };
+        let (music_heard, smoke) = (of(|sample| sample > 0), of(|sample| sample < 0));
+        assert!(music_heard.iter().all(|(_, up)| *up == Some(false)));
+        assert!(smoke.iter().all(|(_, up)| *up == Some(true)));
+        let whole: Vec<i16> = music_heard.iter().map(|(sample, _)| *sample).collect();
+        assert!(whole == music, "{} of {}", whole.len(), music.len());
+        assert_eq!(smoke.len() == BLOCK * 40, !ended_by_a_stop);
+        let how = if ended_by_a_stop {
+            PlayedEnd::Dropped
+        } else {
+            PlayedEnd::Whole
+        };
+        let ends = [("smoke".into(), how), ("music".into(), PlayedEnd::Whole)];
+        assert_eq!(ended, ends);
+        assert!(!player.warns());
+    }
 }

@@ -4,6 +4,7 @@
 //! stop comes from the gate too. Each ask that is taken ends exactly once, and its end names who
 //! ended it. No clock of its own: whoever holds it says what time it is.
 use crate::talk::{How, Refused, Talk};
+use crate::way::Block;
 use pai_msgs::{
     ActFor, CallKind, CallPause, CallVerdict, GateHold, GateMaySay, GateStop, HearingTurn,
     LineSource, MindCause, MindDecision, Output, Ring, RobotOutcome, SaidLine, SpeakerPlayed,
@@ -272,7 +273,8 @@ impl Desk {
         Ok(())
     }
 
-    fn takes(&mut self, ask: Ask, talk: String, words: Talk) {
+    fn takes(&mut self, ask: Ask, talk: String, mut words: Talk) {
+        words.way.warns = ask.warns;
         let at = self.asks.iter().position(|one| one.stands_behind(&ask));
         let at = at.unwrap_or(self.asks.len());
         let source = ask.source.clone();
@@ -782,6 +784,16 @@ impl Desk {
         (!quiet).then_some(&mut first.words)
     }
 
+    /// What went last to the speaker, to be said again, as nothing is told of it any more. A warning that waits for the end
+    /// of what sounds gets no more of that handed over; without this, that end lost on the way was never told, and the
+    /// warning waited until its time was over.
+    pub fn again(&mut self) -> Option<Block> {
+        if self.warning_first() {
+            return self.asks.first()?.words.way.again();
+        }
+        self.sounding()?.way.again()
+    }
+
     /// The person's line it answers, or owes an answer: from when it is settled that the line was said to
     /// the lamp until that answer is over, or it is known that none comes (contract 0.120). What it said
     /// only once the answer was asked let a remark of the lamp's own come between the two. And whether
@@ -869,6 +881,7 @@ impl Desk {
         for saying in &mut self.asks {
             for mut piece in saying.words.saying(&saying.ask.id) {
                 piece.private_read = saying.ask.private_read;
+                piece.warns = saying.ask.warns;
                 self.tell.push(Tell::Saying(piece));
             }
         }

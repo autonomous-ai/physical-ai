@@ -24,10 +24,10 @@ pai-skills`, which runs every skill's cases).
 | `never-on-a-short-puff` | Puffs to 300 for 15 s and to 320 for 25 s | Pass: nothing (neither held 30 s) |
 | `never-on-noise-or-haze` | An hour of 100 ± 25, with 10 minutes of 130 and 170 by turns | Pass: nothing |
 | `never-after-a-gap-or-a-dropout` | 5 minutes with no message, then 400; later 5 minutes of nulls, then 400 | Pass: nothing (no reading in the 3 minutes before to rise from) |
-| `rearms-after-ten-minutes-under-150` | The rise; 400 to 1,500 s; under 150 for 11.5 minutes; a second sharp rise | Pass: twice, at 360 and 2,300 s |
-| `a-second-spell-within-the-cooldown-is-silent` | The rise; under 150 for 12 minutes; a second sharp rise 23 minutes after the line | Pass: once (the 30-minute cooldown) |
-| `a-short-dip-does-not-rearm` | The rise; under 150 for 7 minutes; slowly back to 300; a rise to 450 past the cooldown | Pass: once (not 10 minutes under 150) |
-| `pm-at-its-cap-still-alerts` | **Synthetic**: 40, then up to 1,000 (the sensor's cap, `AirState::check`) in 30 s (300 to 330 s), held capped to 2,700 s, past the cooldown | Pass: once at 335 s; nothing more while capped (no 10 minutes under 150, no new rise) |
+| `two-spells-far-apart` | The rise; 400 to 1,500 s; under 150 for 11.5 minutes; a second sharp rise | Pass: twice, at 360 and 2,300 s |
+| `a-second-spell-is-called-again` | The rise; under 150 for 12 minutes; a second sharp rise 23 minutes after the line | Pass: twice, at 360 and 1,760 s |
+| `a-sharp-rise-after-a-short-dip-is-called-again` | The rise; under 150 for 7 minutes; slowly back to 300; a sharp rise to 450 | Pass: twice, at 360 and 2,590 s |
+| `pm-at-its-cap-still-alerts` | **Synthetic**: 40, then up to 1,000 (the sensor's cap, `AirState::check`) in 30 s (300 to 330 s), held capped to 2,700 s | Pass: one run at 335 s, which calls until the air is under 150 |
 | `steam-humidity-jump-with-pm-rise` | **Synthetic; documents today's behaviour; the humidity guard is not decided (#1684)**: humidity 55 % to 95 % and PM2.5 80 to 300 in the same minute (300 to 360 s), held to 900 s | Pass: once at 360 s: the rule reads no humidity, so steam that fools the optical sensor speaks today |
 | `kettle-steam` | **Placeholder**: no recording | Counted, not run |
 | `toast` | **Placeholder**: no recording | Counted, not run |
@@ -50,7 +50,10 @@ lamp, toast, a candle blown out, a match"). Each holds only its
 the kettle, the candle and the match never; burnt toast, once. A case with
 no recording is counted and not run (`pai-skills test` says "4 have no
 recording yet"). To fill one, record it with `os/tools/air-trace.sh`
-(below). The skill's numbers (the rise, the level, the hold) and any steam
+(below). The PM decided on 28 Dec: the kettle and the toast are
+recorded where somebody makes them anyway; no candle and no match is lit for
+this, so those two stay without a recording. The skill's numbers (the rise,
+the level, the hold: chosen, none of them measured) and any steam
 or combustion rule are decided from those replays, and the skill is
 installed disabled (`install::PRODUCT_SKILLS_OFF`) until then.
 
@@ -106,11 +109,7 @@ orangepi@<lamp>.local` once first.
    for three runs at 50 cm (`kettle-steam-2`, `kettle-steam-3`) if there
    is time.
 2. **Toast** browned in a toaster 1 m away: `toast`.
-3. **A candle** burning 1 minute at 50 cm, then blown out (Enter at the
-   blow): `candle-blown-out`.
-4. **A match** struck and blown out at 50 cm (Enter, Enter at once):
-   `match`.
-5. **Dust**, for Dusty air (`--skill dusty-air`, which also records
+3. **Dust**, for Dusty air (`--skill dusty-air`, which also records
    `humans/faces/tracked`): a duster shaken 1 m from the base for 1
    minute, the person at the desk:
 

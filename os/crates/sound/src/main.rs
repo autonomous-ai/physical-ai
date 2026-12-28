@@ -82,7 +82,9 @@ fn run(args: &Args) -> io::Result<()> {
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
     let bus = Bus::new(args.root.clone())?;
-    let _volume = Volume::from_environment(&bus);
+    let volume = Volume::from_environment(&bus);
+    let loudness = volume.as_ref().and_then(Volume::loudness);
+    let loudness = |warns| Some(loudness.as_ref()?.raised(warns));
     let speaker = || {
         if args.speaker == virtual_lamp::SPEAKER {
             return virtual_lamp::speaker(&bus);
@@ -95,10 +97,10 @@ fn run(args: &Args) -> io::Result<()> {
     if args.microphone == virtual_lamp::MICROPHONE {
         let root = args.root.to_str();
         let root = root.ok_or_else(|| io::Error::other("the bus's directory has no plain name"))?;
-        return serve::<virtual_lamp::BusMicrophone>(&bus, root, speaker, &stop);
+        return serve::<virtual_lamp::BusMicrophone>(&bus, root, speaker, loudness, &stop);
     }
     #[cfg(target_os = "linux")]
-    return serve::<lamp::Microphone>(&bus, &args.microphone, speaker, &stop);
+    return serve::<lamp::Microphone>(&bus, &args.microphone, speaker, loudness, &stop);
     #[cfg(not(target_os = "linux"))]
     Err(io::Error::other(format!(
         "{} needs the lamp's Linux",
