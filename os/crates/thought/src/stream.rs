@@ -1147,8 +1147,8 @@ impl Who {
         self.0.iter().any(same)
     }
 
-    /// Whether somebody of these whom it knows has left, where all who are `there` are known too: a face without a name may be theirs.
-    fn somebody_left(&self, there: &Self) -> bool {
+    /// Whether somebody of these whom it knows is out of view, where all who are `there` are known: a face without a name may be theirs.
+    fn misses_somebody(&self, there: &Self) -> bool {
         let known = |who: &[Value; 2]| !who[1].is_null();
         !there.0.is_empty()
             && there.0.iter().all(known)
@@ -3058,23 +3058,24 @@ impl Stream {
         let chosen = kept.say.action.args.get(pai_msgs::MindTalk::CHOSEN_US);
         let chosen_us = chosen.and_then(Value::as_u64).unwrap_or(kept.say.at_us);
         let theirs = Self::is_theirs(&kept.to, view);
-        // A wish doesn't say for which of them it is (Welcome, 28 Dec): asked of whoever stayed, it may be the wrong one.
-        let left = kept.to.somebody_left(&Who::of(&view.world));
+        // A wish doesn't say for which of them it is (Welcome, 28 Dec): asked of whoever stayed, it may be the wrong one. So it waits
+        // for the other. Whoever talks with somebody looks at them: of 1,033 faces that went out of view beside others, half were
+        // back within five seconds (Builder 3, 28 Dec).
+        let misses = kept.to.misses_somebody(&Who::of(&view.world));
         let room = stepped
             && self.saying.is_empty()
             && (self.quiet_us(view, now_us)).is_some_and(|quiet_us| quiet_us > not_in_us);
         let why = self
             .over_since(chosen_us)
             .or((view.nobody_here).then_some("they went before there was room for it"))
-            .or((room && theirs == Some(false)).then_some("somebody else is there"))
-            .or((room && left).then_some("somebody it may have been for has left"));
+            .or((room && theirs == Some(false)).then_some("somebody else is there"));
         if let Some(why) = why {
             let kept = self.for_room.take()?;
             self.not_in_us = 0;
             self.lets_go(kept.say.id, why, now_us);
             return None;
         }
-        if !room || theirs.is_none() {
+        if !room || theirs.is_none() || misses {
             return None;
         }
         let ForRoom {

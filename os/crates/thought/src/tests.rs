@@ -9919,7 +9919,8 @@ async fn what_waits_for_room_is_let_go_as_what_waits_for_a_turn_is() {
 }
 
 /// Who was in view as it was wished for, and who is as there is room. The wish doesn't say for which of them it was, so it is said only
-/// where nobody it knows of them has left; a face it doesn't know yet may be theirs, and is waited for.
+/// where all it knows of them are there. One who is out of view, as whoever looks at somebody else is, is waited for; so is a face it
+/// doesn't know yet.
 #[tokio::test]
 async fn what_waits_for_room_is_said_to_none_but_those_who_were_there() {
     let with = |view: View, who: &[(u64, Option<&str>)]| {
@@ -9935,11 +9936,7 @@ async fn what_waits_for_room_is_said_to_none_but_those_who_were_there() {
         (vec![ana], vec![ana], "said"),
         (vec![ana], vec![ben], "somebody else is there"),
         (vec![ana], vec![(3, None)], "waits"),
-        (
-            vec![ana, ben],
-            vec![ben],
-            "somebody it may have been for has left",
-        ),
+        (vec![ana, ben], vec![ben], "waits"),
         (vec![ana, ben], vec![ben, (3, None)], "said"),
         (vec![ana, ben], vec![ben, ana], "said"),
         (vec![ana], vec![ana, ben], "said"),
@@ -9959,6 +9956,11 @@ async fn what_waits_for_room_is_said_to_none_but_those_who_were_there() {
         let asked = goes_on(&mut stream, 20, &with(among(false), &after)).await;
         let what = format!("{before:?} to {after:?}");
         assert_eq!(asked.len(), usize::from(comes == "said"), "{what}");
+        if comes == "waits" {
+            // As they are in view again, they have it.
+            let back = goes_on(&mut stream, 40, &with(among(false), &before)).await;
+            assert_eq!(back.len(), 1, "{what}");
+        }
         let told = all_told(&stream, &model);
         assert_eq!(
             told.contains("let go, "),
