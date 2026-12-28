@@ -60,10 +60,14 @@ def table(name, some):
     return out
 
 
-def tell(told):
+def of_run(told):
+    """Its lines, and those of them that began behind a line for the lamp."""
     every = lives(sorted(told, key=lambda one: one[0]))
     calls = [one["ended"] for one in every if one["for_it"]]
-    behind = [one for one in every if any(0 <= one["began"] - at <= BEHIND for at in calls)]
+    return every, [one for one in every if any(0 <= one["began"] - at <= BEHIND for at in calls)]
+
+
+def tell(every, behind):
     return table("all", every), table("begun within 10.6 s behind a line for the lamp", behind)
 
 
@@ -76,7 +80,7 @@ def test():
             told.append((began + word, "hearing/line", {"line": name, "words": "x"}))
         told += [(began + long, "hearing/turn", {"line": name, "state": "ended"}), (began + long, "hearing/line", {"line": name, "final": True, "words": "x y" if word else ""}),
                  (began + long + 50, "call/verdict", {"line": name, "at_us": (began + long + 50) * us, "settled": True, "called": {"open": for_it, **({"why": "name"} if name == "c" else {})}})]
-    every, behind = tell(told)
+    every, behind = tell(*of_run(told))
     assert every[500] == (3, 2) and every[1_000] == (2, 1) and every[3_000] == (2, 1) and every[4_000] == (1, 0), every
     assert behind[1_000] == (1, 0), behind
     assert [one["named"] for one in lives(sorted(told, key=lambda one: one[0]))] == [False, False, True]
@@ -87,8 +91,15 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--test"]:
         test()
     elif sys.argv[1:]:
+        together = [], []
         for run in sys.argv[1:]:
             print(f"## {os.path.basename(os.path.normpath(run))}")
-            tell(list(slow.rows(run)))
+            its = of_run(list(slow.rows(run)))
+            tell(*its)
+            for some, more in zip(together, its):
+                some += more
+        if sys.argv[2:]:
+            print("## all of these together")
+            tell(*together)
     else:
         sys.exit(__doc__)
