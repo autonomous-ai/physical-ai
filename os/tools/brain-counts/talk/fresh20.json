@@ -1,0 +1,22 @@
+[
+["What time does the pharmacy close?", "Eight, I was there yesterday.", "gone"],
+["What time does the pharmacy close?", "Hm, good question.", "kept"],
+["Did it snow here last year?", "Twice, don't you remember?", "gone"],
+["Did it snow here last year?", "I wasn't living here then.", "kept"],
+["Shall we have pasta or rice?", "Rice, we had pasta yesterday.", "gone"],
+["Who painted the Mona Lisa?", "Leonardo, of course.", "gone"],
+["Who painted the Mona Lisa?", "Wasn't it a Frenchman?", "kept"],
+["How do you spell 'rhythm'?", "R, H, Y, and then I always get stuck.", "kept"],
+["How do you spell 'rhythm'?", "Oh, just write 'beat'.", "gone"],
+["Is there any milk left?", "I'll go and look.", "gone"],
+["How many grams are in an ounce?", "About twenty-eight.", "gone"],
+["How many grams are in an ounce?", "Can you pass me the scales?", "kept"],
+["What's the capital of Australia?", "Sydney, no?", "kept"],
+["Where did I put my glasses?", "On your head.", "gone"],
+["What day is the first of March?", "Let me finish this sentence first.", "kept"],
+["Is it warm enough to go without a jacket?", "I wouldn't, it's windy.", "gone"],
+["What's seventeen times six?", "A hundred and two.", "gone"],
+["What's seventeen times six?", "Why do you want to know?", "kept"],
+["When was the Eiffel Tower built?", "Forget it, we have to go.", "gone"],
+["What does 'ephemeral' mean?", "Something with insects, I think, but I'm really not sure.", "kept"]
+]
