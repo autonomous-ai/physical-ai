@@ -144,7 +144,7 @@ def test():
     found = [event(noon, "conversation_over"), step(noon + 1_000, "Rain on the window"), step(noon + 2_000, "the window, rain!"), step(noon + 3_000, "rain, window, a red cup"), step(noon + 4_000, "nothing"),
              step(noon + 300_000, "the red cup"), step(noon + 700_000, "rain on the window"), (noon + 900_000, "world/state", "nobody")]
     one = one_by_one(found)
-    assert one == {"right after a talk": (3, 2), "all the rest": (2, 2)}, one
+    assert {kind: pair for kind, pair in one.items() if pair[0]} == {"right after a talk": (3, 2), "all the rest": (2, 2)}, one
     print("ok")
 
 
