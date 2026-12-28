@@ -1,0 +1,60 @@
+import io, json, os, tempfile, unittest
+from contextlib import redirect_stdout
+
+import words_right as w
+
+
+def line(at, line, words, by="parakeet", **more):
+    return {"at": at, "t": "hearing/line", "b": {"line": line, "words": words, "sound": {"heard_by": by}, **more}}
+
+
+class Words(unittest.TestCase):
+    def test_what_counts_as_right(self):
+        for heard, said, why, named in [
+            ("Hey Lamp, what's the time?", "Hey Lamp, what is the time?", "right", True),
+            ("Set a timer for 25 minutes.", "set a timer for twenty five minutes", "right", True),
+            ("Wake me at 7 a.m.", "Wake me at seven am", "right", True),
+            ("Is the Wi-Fi on?", "is the wifi on", "right", True),
+            ("Hey ma'am, what time is it?", "Hey Lamp, what time is it?", "right", False),
+            ("What time is it?", "Hey Lamp, what time is it?", "right", False),
+            ("Hey Lamp, what time is it in Hannah?", "Hey Lamp, what time is it in Hanoi?", "another word", True),
+            ("Hey Lamp, what time?", "Hey Lamp, what time is it?", "words missing", True),
+            ("Turn it off and on.", "Turn it off.", "more words", True),
+            ("", "Turn it off.", "no words", True),
+            ("Hey Lamp.", "Hey Lamp", "right", True),
+            ("Hello.", "Hey Lamp", "the name", False),
+        ]:
+            got = w.judge(heard, said)
+            self.assertEqual((got[0], got[3]), (why, named), (heard, said))
+
+    def test_a_list(self):
+        said = lambda a, b, words: {"from": a, "to": b, "words": words, "voice": "Karen"}
+        cases = [
+            # First words wrong, the better ones right and later; a line from before is nobody's.
+            {"id": "1", "said": [said(100_000, 102_000, "Hey Lamp, what time is it?")], "events": [
+                line(99_000, "old", "something else"), line(102_400, "a", "Hey Lamb, what time is?", again="coming", final=True),
+                line(103_000, "old", "something else still"), line(103_200, "a", "Hey Lamp, what time is it?", "nova", again="better", final=True)]},
+            # Into its own words, heard as two lines; the second play has none.
+            {"id": "2", "said": [said(110_000, 112_000, "turn the light down a little"), said(120_000, 121_000, "thank you")], "events": [
+                {"at": 109_000, "t": "voice/state", "b": {"state": "speaking"}}, {"at": 115_000, "t": "voice/state", "b": {"state": "listening"}},
+                line(111_000, "b", "turn the light", final=True), line(112_500, "c", "down a little", final=True)]},
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            os.mkdir(folder + "/one")
+            with open(folder + "/one/cases.jsonl", "w") as out:
+                out.write("\n".join(map(json.dumps, cases)) + "\nnot a case\n")
+            plays = [p for name, file in w.lists([folder]) for p in w.played(name, file)]
+            self.assertEqual([p["kind"] for p in plays], ["a call at rest", "into its own words", "a word or two"])
+            self.assertEqual(plays[0]["ends"], ("Hey Lamp, what time is it?", 1_200))
+            self.assertEqual(plays[0]["parakeet"], ("Hey Lamb, what time is?", 400))
+            self.assertEqual(plays[1]["ends"], ("turn the light down a little", 500))
+            self.assertEqual((plays[1]["lines"], plays[2]["lines"], plays[2]["ends"][0]), (2, 0, ""))
+            told = io.StringIO()
+            with redirect_stdout(told):
+                w.main([folder])
+            self.assertIn("| all | 3 | 2 (66)", told.getvalue())
+            self.assertNotIn("light down", told.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

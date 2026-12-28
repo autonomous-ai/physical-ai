@@ -1,0 +1,183 @@
+"""Are the words right, and how soon? Every line that was played to a lamp, against what its ear made of it.
+
+  words_right.py FOLDER ... [--day 2026-12-28] [-v]      a list's folder (cases.jsonl[.gz]), or one that holds such folders
+
+Three rows out of one reading: `pai-hear` (the words that count in the end), Parakeet (the first words) and Deepgram's Nova (the better ones).
+A line is right only when every word is: spelling, numbers as digits or words, and "a"/"the" don't count. The name in front is told apart,
+as `name/heard` and the judge have it from elsewhere too. No word is printed; `-v` prints them, for the Mac they are on alone.
+"""
+import collections, datetime, difflib, gzip, json, os, re, statistics, sys
+
+ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+TENS = {word: 10 * n for n, word in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+SAME = {"colour": "color", "okay": "ok", "grey": "gray", "favourite": "favorite", "whats": "what is", "its": "it is", "im": "i am", "thats": "that is", "ill": "i will",
+        "youre": "you are", "dont": "do not", "cant": "can not", "cannot": "can not", "lets": "let us", "wheres": "where is", "whos": "who is", "hows": "how is"}
+CALL = re.compile(r"\W*(hey|hi|ok|okay)?\W*lamp\b", re.I)
+
+
+def plain(words):
+    words = re.sub(r"\[\[.*?\]\]", " ", words).lower().replace("’", "'")
+    words = re.sub(r"\b([ap])\.\s?m\b\.?", r"\1m", words).replace("'", "").replace("%", " percent ").replace("°", " degrees ")
+    out = []
+    for word in re.findall(r"\d+|[^\W\d_]+", words):
+        for one in SAME.get(word, word).split():
+            if one in ("a", "an", "the"):
+                continue
+            tens = out and out[-1] in map(str, TENS.values()) and out[-1] != "0"
+            if one in ONES and tens and 0 < ONES.index(one) < 10:
+                out[-1] = str(int(out[-1]) + ONES.index(one))
+            else:
+                out.append(str(ONES.index(one)) if one in ONES else str(TENS[one]) if one in TENS else one)
+    return out
+
+
+def judge(heard, said):
+    """What became of the words: right, or what is wrong with them; how many of the words said are there; was the name written."""
+    called = CALL.match(re.sub(r"\[\[.*?\]\]", " ", said)) is not None
+    want, got = plain(said), plain(heard)
+    named = not called or "lamp" in got[:4]
+    if called:
+        want = want[want.index("lamp") + 1:]
+        # Whatever stands in the name's place is the name's matter: up to three words in front.
+        starts = [got[got.index("lamp") + 1:]] if "lamp" in got[:4] else [got[k:] for k in range(min(4, len(got) + 1))]
+    else:
+        starts = [got]
+    if not want:
+        return "right" if named else "the name", 1 if named else 0, 1, named
+    best = max(starts, key=lambda g: difflib.SequenceMatcher(None, g, want, autojunk=False).ratio())
+    there = sum(m.size for m in difflib.SequenceMatcher(None, best, want, autojunk=False).get_matching_blocks())
+    if "".join(best) == "".join(want):
+        return "right", len(want), len(want), named
+    if not got:
+        why = "no words"
+    elif there == len(want):
+        why = "more words"
+    elif there == len(best):
+        why = "words missing"
+    else:
+        why = "another word"
+    return why, there, len(want), named
+
+
+def lists(paths):
+    for path in paths:
+        for folder, _, files in os.walk(path):
+            name = next((f for f in ("cases.jsonl", "cases.jsonl.gz") if f in files), None)
+            if name:
+                yield os.path.basename(folder.rstrip("/")), os.path.join(folder, name)
+
+
+def cases(file):
+    with (gzip.open if file.endswith("gz") else open)(file, "rt") as stream:
+        for line in stream:
+            try:
+                case = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(case, dict) and case.get("said"):
+                yield case
+
+
+def kind(said, words, quiet_ms, over_voice):
+    if not words.isascii():
+        return "another language"
+    if over_voice:
+        return "into its own words"
+    n = len(plain(words)) - 2 * bool(CALL.match(words))
+    if n <= 2:
+        return "a word or two"
+    if n >= 12:
+        return "a long one"
+    if CALL.match(words):
+        return "a call at rest" if quiet_ms > 35_000 else "a call in a talk"
+    return "without its name"
+
+
+def played(list_name, file):
+    last = 0
+    for case in cases(file):
+        events = sorted((e for e in case.get("events", []) if isinstance(e.get("b"), dict)), key=lambda e: e["at"])
+        lines = [e for e in events if e["t"] == "hearing/line" and e["b"].get("line")]
+        said = [s for s in case["said"] if s.get("from") and s.get("to") and s.get("words")]
+        voice = [e for e in events if e["t"] == "voice/state"]
+        spoke = [e["at"] for e in events if e["t"] in ("voice/phrase", "voice/saying")]
+        for k, s in enumerate(said):
+            begin, end = s["from"], s["to"]
+            upto = said[k + 1]["from"] if k + 1 < len(said) else end + 6_000
+            old = {e["b"]["line"] for e in lines if e["at"] < begin - 300}
+            mine = list(dict.fromkeys(e["b"]["line"] for e in lines if begin - 300 <= e["at"] < upto and e["b"]["line"] not in old))
+            told = [e for e in lines if e["b"]["line"] in mine and e["at"] < end + 9_000 and not e["b"].get("since_name") and e["b"].get("opened") != "typed"]
+            state = next((e["b"].get("state") for e in reversed(voice) if e["at"] <= begin), None)
+            words = re.sub(r"\[\[.*?\]\]", " ", s["words"]).strip()
+            before = max([last] + [at for at in spoke if at < begin])
+            last = max(last, end)
+            def put(which):
+                """The words of each of its lines by `which`, joined, and when the last of them had come."""
+                parts, at = [], None
+                for line in mine:
+                    has = [e for e in told if e["b"]["line"] == line and e["b"].get("words") and which(e["b"])]
+                    if has:
+                        newest = has[-1]["b"]["words"]
+                        first = next(e["at"] for e in has if plain(e["b"]["words"]) == plain(newest))
+                        parts.append(newest)
+                        at = max(first, at or first)
+                return " ".join(parts), None if at is None else at - end
+            by = lambda e: (e.get("sound") or {}).get("heard_by")
+            yield dict(list=list_name, id=case.get("id"), voice=s.get("voice"), at=begin, said=words, kind=kind(s, words, begin - before, state == "speaking"),
+                       lines=len(mine), unknown=any(e["b"].get("words_unknown") for e in told),
+                       ends=put(lambda b: b.get("again") != "coming"),
+                       parakeet=put(lambda b: by(b) == "parakeet"), nova=put(lambda b: by(b) == "nova"))
+
+
+def middle(values):
+    values = sorted(v for v in values if v is not None)
+    return f"{statistics.median(values) / 1000:.2f} s, nine in ten by {values[int(.9 * (len(values) - 1))] / 1000:.2f}" if values else "-"
+
+
+def show(name, plays, key, of_all):
+    """One row. `of_all`: a line it has no words for counts as wrong."""
+    have = [p for p in plays if of_all or p[key][0]]
+    print(f"\n## {name}: {len(have)} of {len(plays)} played lines")
+    print("| kind | lines | every word right | words right | the name, of the calls | after the last sound |\n|---|---:|---:|---:|---:|---|")
+    why = collections.Counter()
+    for one in sorted({p["kind"] for p in have}) + ["all"]:
+        these = [p for p in have if one in (p["kind"], "all")]
+        found = [judge(p[key][0], p["said"]) for p in these]
+        calls = [f for f, p in zip(found, these) if CALL.match(p["said"])]
+        right, there, words = sum(f[0] == "right" for f in found), sum(f[1] for f in found), sum(f[2] for f in found)
+        print(f"| {one} | {len(these)} | {right} ({100 * right // max(1, len(these))}) | {100 * there / max(1, words):.1f} | {sum(f[3] for f in calls)} of {len(calls)} | {middle([p[key][1] for p in these])} |")
+        if one == "all":
+            why.update(f[0] for f in found if f[0] != "right")
+    print("what is wrong:", ", ".join(f"{k} {v}" for k, v in why.most_common()) or "nothing")
+
+
+def main(arguments):
+    loud = "-v" in arguments
+    day = arguments[arguments.index("--day") + 1] if "--day" in arguments else None
+    paths = [a for a in arguments if a not in ("-v", "--day", day)]
+    plays = [p for name, file in sorted(set(lists(paths))) for p in played(name, file)]
+    if day:
+        plays = [p for p in plays if str(datetime.datetime.fromtimestamp(p["at"] / 1000).date()) == day]
+    if not plays:
+        raise SystemExit("no played lines there")
+    print(len(plays), "played lines in", len({p["list"] for p in plays}), "lists;", sum(not p["lines"] for p in plays), "with no line at all,",
+          sum(p["lines"] > 1 for p in plays), "heard as two or more,", sum(p["unknown"] for p in plays), "where a reader failed")
+    show("pai-hear, the words that count", plays, "ends", True)
+    show("Parakeet, the first words", plays, "parakeet", False)
+    show("Nova, the better words", plays, "nova", False)
+    both = [p for p in plays if p["parakeet"][0] and p["nova"][0]]
+    a, b = ([judge(p[k][0], p["said"])[0] == "right" for p in both] for k in ("parakeet", "nova"))
+    print(f"\nboth had it, {len(both)}: right both {sum(x and y for x, y in zip(a, b))}, Parakeet alone {sum(x and not y for x, y in zip(a, b))}, Nova alone {sum(y and not x for x, y in zip(a, b))}")
+    print("\n| | lines | every word right in the end |\n|---|---:|---:|")
+    for by in ("voice", "list"):
+        for one in sorted({str(p[by]) for p in plays}):
+            these = [p for p in plays if str(p[by]) == one]
+            print(f"| {by} {one} | {len(these)} | {sum(judge(p['ends'][0], p['said'])[0] == 'right' for p in these)} |")
+    if loud:
+        for p in plays:
+            if judge(p["ends"][0], p["said"])[0] != "right":
+                print("--", p["list"], p["id"], p["voice"], p["kind"], judge(p["ends"][0], p["said"])[0], "|", p["said"], "->", p["ends"][0], "| first:", p["parakeet"][0])
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
