@@ -1,12 +1,35 @@
 use super::*;
 use std::os::unix::fs::symlink;
 
+/// A folder of one test's own, gone when it is dropped.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new() -> Self {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("old-talks-{}-{next}", std::process::id()));
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
 const DAY: u64 = 24 * 60 * 60;
 const OLD_RUN: &str = "0123456789abcdef0123456789abcdef";
 const NEW_RUN: &str = "fedcba9876543210fedcba9876543210";
 
 struct Lamp {
-    root: tempfile::TempDir,
+    root: Folder,
     now: SystemTime,
     sent: Vec<(String, String, String)>,
 }
@@ -14,7 +37,7 @@ struct Lamp {
 impl Lamp {
     fn new() -> Self {
         Self {
-            root: tempfile::tempdir().unwrap(),
+            root: Folder::new(),
             now: SystemTime::now(),
             sent: Vec::new(),
         }
@@ -192,9 +215,8 @@ fn it_ends_once_the_last_record_is_gone() {
     lamp.now += Duration::from_secs(DAY);
     assert_eq!(lamp.run(true).removed, 1);
     assert!(lamp.done());
-    let service = include_str!("../../../../deploy/product/pai-old-talks.service");
-    assert!(service.contains("ConditionPathExists=!/var/lib/pai-old-talks/done"));
-    assert!(service.contains("StateDirectory=pai-old-talks"));
+    let service = include_str!("../../../../deploy/product/pai-setup-old-talks.service");
+    assert!(service.contains("ConditionPathExists=!/var/lib/pai/voice/old-talks-done"));
     assert!(
         service
             .contains("ExecCondition=/bin/sh -c '! systemctl is-active --quiet pai-voice.service'")

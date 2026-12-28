@@ -45,6 +45,8 @@ pub(super) const ADDED: &[&str] = &[
     "lamp-setup-language.service",
     "lamp-setup-meeting.service",
     "lamp-setup-settings.service",
+    "lamp-setup-old-talks.service",
+    "lamp-setup-old-talks.timer",
 ];
 /// Of [`ADDED`], Brain v3's parts: the old names of units no build before
 /// the brain branch has, which the 21233 image's inventory never held.
@@ -68,6 +70,8 @@ pub(super) const BRAIN_V3_ADDED: &[&str] = &[
     "lamp-setup-language.service",
     "lamp-setup-meeting.service",
     "lamp-setup-settings.service",
+    "lamp-setup-old-talks.service",
+    "lamp-setup-old-talks.timer",
 ];
 /// 21233's units no build carries now (#10152: the eyes' camera socket and
 /// its template, whose helper answers the bus). Left as found they would

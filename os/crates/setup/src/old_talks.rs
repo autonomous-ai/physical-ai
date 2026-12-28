@@ -23,7 +23,7 @@ pub const FORGET: &str = "history-forget.json";
 /// Where the old voice's second route has the account's address and the file
 /// with the lamp's key.
 pub const ACCOUNT: &str = "/etc/pai/voice/second.json";
-pub const DONE: &str = "/var/lib/pai-old-talks/done";
+pub const DONE: &str = "/var/lib/pai/voice/onboarding/old-talks-done";
 
 /// With one run a day, gone by 14 days of age.
 const MOST_AGE: Duration = Duration::from_secs(13 * 24 * 60 * 60);
@@ -73,6 +73,40 @@ impl Pending {
             }
         }
         self.ids.retain(|_, ids| !ids.is_empty());
+    }
+}
+
+/// One delete posted to the account: `Ok` when the answer is 2xx. https only,
+/// no redirect followed.
+pub async fn post(url: &str, key: &str, body: Vec<u8>) -> Result<(), String> {
+    let roots = rustls::RootCertStore {
+        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+    };
+    let tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .map_err(|error| error.to_string())?
+    .with_root_certificates(roots)
+    .with_no_client_auth();
+    let answer = reqwest::Client::builder()
+        .tls_backend_preconfigured(tls)
+        .https_only(true)
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(30))
+        .build()
+        .map_err(|error| error.to_string())?
+        .post(url)
+        .header("x-api-key", key)
+        .header("content-type", "application/json")
+        .body(body)
+        .send()
+        .await
+        .map_err(|error| error.to_string())?;
+    if answer.status().is_success() {
+        Ok(())
+    } else {
+        Err(format!("HTTP {}", answer.status().as_u16()))
     }
 }
 

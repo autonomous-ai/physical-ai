@@ -186,8 +186,8 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // six hours (#812). Its service is started by its timer alone.
     embedded!("pai-selftest.service"),
     embedded!("pai-selftest.timer"),
-    embedded!("pai-old-talks.service"),
-    embedded!("pai-old-talks.timer"),
+    embedded!("pai-setup-old-talks.service"),
+    embedded!("pai-setup-old-talks.timer"),
     // Setup at first boot, its reset, and the start of the lamp once it is
     // set up (#806, #811).
     embedded!("pai-setup.service"),
@@ -286,6 +286,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-setup-keys@.service",
     "pai-setup-language.service",
     "pai-setup-meeting.service",
+    "pai-setup-old-talks.service",
     "pai-setup-recover.service",
     "pai-setup-reset.service",
     "pai-setup-settings.service",
@@ -1314,7 +1315,7 @@ fn wifi_helper_whole(listed: &[&str], enabled: &[String]) -> bool {
 /// A template (`NAME@.service`) is started by its socket, never enabled.
 const TIMED: &[&str] = &[
     "pai-selftest.service",
-    "pai-old-talks.service",
+    "pai-setup-old-talks.service",
     "lamp-update-back.service",
 ];
 
@@ -1354,7 +1355,7 @@ pub(crate) fn enabled() -> Vec<String> {
         .chain([
             "pai.target",
             "pai-selftest.timer",
-            "pai-old-talks.timer",
+            "pai-setup-old-talks.timer",
             "lamp-update-back.timer",
             "pai-setup-done.path",
             "pai-region.path",
@@ -4204,7 +4205,7 @@ mod tests {
         // setup's seven helpers (the names', the Wi-Fi's and its boot
         // restore, the own keys', #8367, the owner's language at boot,
         // #10709's A41, what a new lamp has met, contract 0.212, and the
-        // settings asked for at the lamp) share one binary, and so do the air and its bus clock,
+        // settings asked for at the lamp, and the old voice's records) share one binary, and so do the air and its bus clock,
         // the skills and their manage helper, the eyes and their camera
         // helper (#2892), pai-act and the unit of one act under way (contract 0.197), the apps' manage helper with its boot start, its folders and its two app templates, and lamp-update
         // and its region one-shot (#6256) and the body's port one-shot (#8594);
@@ -4212,7 +4213,7 @@ mod tests {
         let services = PRODUCT.iter().filter(|(name, _)| linked(name)).count();
         assert_eq!(
             parts.len(),
-            services - 20,
+            services - 21,
             "every product service is a part"
         );
         for part in &parts {

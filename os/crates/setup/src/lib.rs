@@ -11,6 +11,7 @@ pub mod kit;
 pub mod language_topic;
 pub mod light;
 pub mod meeting;
+pub mod old_talks;
 pub mod parts;
 pub mod place_topic;
 pub mod recover;
