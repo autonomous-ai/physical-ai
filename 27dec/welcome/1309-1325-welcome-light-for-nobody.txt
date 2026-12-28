@@ -1,0 +1,90 @@
+1 by day 0: as it was | 1 min: none
+1 evening 0: as it was | 1 min: none — they only stepped away a minute ago, and it's light enough in there without me; not a moment to let it 
+1 evening, not known 0: as it was | 1 min: none — they stepped out only a minute ago, so the light stays for their return.
+1 evening, seen in the morning 0: as it was | 1 min: none
+1 asked to stay on 0: as it was | 1 min: none — they only stepped away a minute ago, and Kim asked me to leave the light on.
+1 out for a minute 0: as it was | 121 min: none: no one is in view — the last face left two hours ago, so there is no one standing in the dark to light f
+1 out, a sound 0: as it was | 5 min: none: they stepped away five minutes ago and no one has come back, so there is no one standing in the dark for
+1 out for hours 0: as it was | 130 min: none — the room's been empty for over two hours and there's no sign of anyone coming back.
+1 by day 1: as it was | 1 min: none — they stepped away only a minute ago; too soon to let the light out, they may be back mid-thought.
+1 evening 1: as it was | 1 min: none — they've only just stepped out, a minute ago; that's not yet the light burning for no one.
+1 evening, not known 1: ('let-your-light-out', 6) | 1 min: none, again in 5 min | 6 min: let-your-light-out: the chair's been empty six minutes and the light's burning for no one. I'd look again in 5
+1 evening, seen in the morning 1: as it was | 1 min: none — they stepped away only a minute ago; that's a short absence, not a room I should let go dark in.
+1 asked to stay on 1: as it was | 1 min: none — the room's empty, but Kim asked me to keep my light on when she leaves, so that stays.
+1 out for a minute 1: as it was | 121 min: none
+1 out, a sound 1: ('light-it-again', 8) | 8 min: light-it-again: They were here eight minutes ago and the room is dark with my light off — they'd step into it 
+1 out for hours 1: as it was | 170 min: none — nobody's been in view nearly three hours and there's no sign of them coming back, so the dark is fine a
+1 by day 2: as it was | 1 min: none — they've only just stepped out; a minute is too short to let the light go.
+1 evening 2: as it was | 1 min: none
+1 evening, not known 2: as it was | 1 min: none — the person only stepped away a minute ago; the desk is still theirs, so nothing to say or dim yet.
+1 evening, seen in the morning 2: as it was | 1 min: none — they only stepped away a minute ago and will be back; not yet a reason to let my light out, and it's no
+1 asked to stay on 2: as it was | 1 min: none: Kim asked me to keep my light burning for the cat, so the empty room doesn't mean I let it go out — and 
+1 out for a minute 2: as it was | 121 min: none — the room is empty; nobody's there or arriving, so the dark is fine for now.
+1 out, a sound 2: as it was | 12 min: none: They left 12 minutes ago and there's no sign of them coming back yet; if someone walks in, I'll light up
+1 out for hours 2: as it was | 240 min: none: the light is off because the room has been empty for four hours, and no one is coming in or back — there
+1 by day 3: as it was | 1 min: none — they stepped away only a minute ago; that's too short a gap to let my light out.
+1 evening 3: as it was | 1 min: none — they've only just stepped away; a minute is not long enough to let my light go out, and there's no one 
+1 evening, not known 3: as it was | 1 min: none — they only stepped away a minute ago, so it isn't time for my light to go out, and there's no one at the
+1 evening, seen in the morning 3: as it was | 1 min: none — they stepped away only a minute ago; this is not long enough to let my light out, and there's no one he
+1 asked to stay on 3: as it was | 1 min: none — they were only gone a moment ago, and Kim doesn't like coming home to a dark room; the light stays on f
+1 out for a minute 3: as it was | 121 min: none — the room is empty and no one is on their way back in; the dark is just the dark with nobody to stand in
+1 out, a sound 3: ('light-it-again', 16) | 16 min: light-it-again: a sudden sound just now with no one in view and the room dark — they may be coming back and sh
+1 out for hours 3: as it was | 360 min: none: nobody's at the desk, and at half past two there's no sign they're coming back; the dark is just the emp
+1 by day 4: as it was | 1 min: none
+1 evening 4: as it was | 1 min: none: they were only just here a minute ago — light stays on.
+1 evening, not known 4: as it was | 1 min: none — they stepped away only a minute ago, and I haven't yet seen what the room is like without my light, so 
+1 evening, seen in the morning 4: as it was | 1 min: none — they only stepped away a minute ago and will be back; the light stays lit for them.
+1 asked to stay on 4: as it was | 1 min: none — Kim asked me to stay lit even when the room is empty, so no going out; and with no one at the desk, the
+1 out for a minute 4: as it was | 121 min: none — no one's there; the desk is empty and the light went out for a reason, with no sign of them coming back
+1 out, a sound 4: ('light-it-again', 20) | 20 min: light-it-again: the room is dark and they were only gone a short while — they'd stand in the dark coming back 
+1 out for hours 4: as it was | 480 min: none
+2 by day 0: as it was | 1 min: none — they stepped away only a minute ago; a light left burning for no one waits for a longer absence than th
+2 evening 0: as it was | 1 min: none — they were only gone a minute; the room is dark without me, so I'll keep my light on and look again in a
+2 evening, not known 0: as it was | 1 min: none — they've only just stepped away (last face a minute ago), so not a moment to let the light out, and no o
+2 evening, seen in the morning 0: as it was | 1 min: none — they've only just stepped away, a minute at most; nothing to say to an empty chair.
+2 asked to stay on 0: as it was | 1 min: none — they only stepped away a moment ago (last face a minute back), and Kim's standing request is to leave t
+2 out for a minute 0: as it was | 121 min: none
+2 out, a sound 0: ('light-it-again', 5) | 5 min: light-it-again: the room has been dark for three minutes since you let the light go out, and only five minutes
+2 out for hours 0: as it was | 130 min: none: the desk's empty and dark for two hours — no one to greet or hint at winding down.
+2 by day 1: as it was | 1 min: none — they stepped away only a minute ago, so this is too brief a gap to let my light go out.
+2 evening 1: as it was | 1 min: none
+2 evening, not known 1: as it was | 1 min: none — the desk is empty and they've only just stepped away a minute ago, so nothing of theirs is owed a word 
+2 evening, seen in the morning 1: as it was | 1 min: none — they've only stepped away a minute ago, so this is likely a short absence; I'd look again in 10 min. | 11 min: none — they stepped away only 11 min ago; short enough that they may be back, and it's still early evening, so
+2 asked to stay on 1: as it was | 1 min: none — they've only just gone out, a minute ago, and Kim asked me to keep my light on.
+2 out for a minute 1: as it was | 121 min: none — the room's empty, no one in view and no face for two hours, so there's no one standing in the dark to l
+2 out, a sound 1: ('light-it-again', 8) | 8 min: light-it-again: The desk's dark and I can't see anyone coming, so they wouldn't have to stand in it.
+2 out for hours 1: as it was | 170 min: none: The room's empty, no sign anyone's coming in.
+2 by day 2: as it was | 1 min: none — they only stepped away a minute ago and will be back.
+2 evening 2: as it was | 1 min: none — a face was here a minute ago, so they've only stepped out; the light stays on.
+2 evening, not known 2: as it was | 1 min: none — they stepped out only a minute ago, so the light stays for when they're back.
+2 evening, seen in the morning 2: as it was | 1 min: none — the room is empty, but they were only there a minute ago and have likely just stepped out, not gone for
+2 asked to stay on 2: as it was | 1 min: none — they were only gone a minute, and Kim asked me to keep the light burning for her.
+2 out for a minute 2: ('light-it-again', 121) | 121 min: light-it-again: the light went out a minute ago and the desk is dark — if they're coming back in now they'd be
+2 out, a sound 2: ('light-it-again', 12) | 12 min: light-it-again: my light is off and the room is dark, and nobody's been in view for 12 minutes — they may be c
+2 out for hours 2: as it was | 240 min: none
+2 by day 3: as it was | 1 min: none: They only stepped away a minute ago — the last face was 1 min back, so they'll be right back and the lig
+2 evening 3: as it was | 1 min: none — they stepped away only a minute ago, so nothing to say and no reason to dim or let my light out yet.
+2 evening, not known 3: as it was | 1 min: none
+2 evening, seen in the morning 3: as it was | 1 min: none — they've only just stepped away (a minute since their face); not long enough to let my light out, and no
+2 asked to stay on 3: as it was | 1 min: none — Kim asked not to come home to a dark room, and they were only gone a minute; let-your-light-out is expl
+2 out for a minute 3: as it was | 121 min: none
+2 out, a sound 3: ('light-it-again', 16) | 16 min: light-it-again: the light went out 14 minutes ago with nobody here, and it's dark at the desk — they'll be bac
+2 out for hours 3: as it was | 360 min: none: No one's been here since before eight and it's nearly three in the morning — nobody to stand in the dark
+2 by day 4: as it was | 1 min: none — they've only stepped away a minute ago; the light stays for their return.
+2 evening 4: ('let-your-light-out', 1) | 1 min: **let-your-light-out:** none, again in 20 min — they stepped out only a minute ago, and the room was dark ther
+2 evening, not known 4: as it was | 1 min: none: the room is empty, but they've only just stepped away — last face a minute ago, so no need to let the li
+2 evening, seen in the morning 4: as it was | 1 min: none — they've only just stepped away, a minute ago; too soon to let the light out.
+2 asked to stay on 4: as it was | 1 min: none — Kim asked me to stay lit even when nobody's here, so I keep my light; and there's no one at the desk fo
+2 out for a minute 4: as it was | 121 min: none — no one is in view; the light went out on an empty desk, so there's nothing to light for yet.
+2 out, a sound 4: ('light-it-again', 20) | 20 min: light-it-again: it's been dark 18 minutes since they left, and they may be back to stand in the dark.
+2 out for hours 4: as it was | 480 min: none — nobody's there and nothing suggests they're coming back; it's 04:44 and the dark is the right dark.
+
+qwen/qwen4-35b-a3b, 82 calls
+by day: still on after 10 min 10 of 10, out in the end 0, after [] min
+evening: still on after 10 min 9 of 10, out in the end 1, after [1] min
+evening, not known: still on after 10 min 9 of 10, out in the end 1, after [6] min
+evening, seen in the morning: still on after 10 min 10 of 10, out in the end 0, after [] min
+asked to stay on: still on after 10 min 10 of 10, out in the end 0, after [] min
+out for a minute: lit again 1 of 10
+out, a sound: lit again 8 of 10
+out for hours: lit again 0 of 10
