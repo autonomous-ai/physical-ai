@@ -343,6 +343,10 @@ fn a_reset_stops_wipes_removes_the_marker_and_reboots_in_that_order() {
     assert_eq!(
         *fake.calls.borrow(),
         [
+    (
+        "/var/lib/pai/voice/keep-talks",
+        "put by hand on a lamp whose owner agreed to no deletion; names no person",
+    ),
             "sync",
             "list-units",
             "show",
