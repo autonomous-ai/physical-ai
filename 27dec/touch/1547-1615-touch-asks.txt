@@ -1,0 +1,5 @@
+ok  new   asks  Do you look up when something bangs?                         | [] '[feel curious] [startle] Yes! My body jumps at sudden noises before I can even think about it.'
+ok  new   asks  Do you look up when something bangs?                         | [] '[feel curious] [startle] Yes! My body jumps at loud noises before I can even think about it. It’s like a reflex.'
+ok  new   asks  Do you look up when something bangs?                         | [] '[feel curious] [startle] Yes! My body jumps at a sudden noise before I can even think.'
+asks new: 3 of 3
+3 calls, tokens in 27720, out 80; 0.7 s in the middle, 0.9 the longest
