@@ -3480,15 +3480,15 @@ def made_timers_test():
 
 def made_timers_behind_test():
     """Tea is due at 34.0 and told from 34.1 to 37.0; cake is due in the middle of that, and soup alone."""
-    def run(scene, cake, cake_due=35.0, soup=(50.2, 50.0)):
+    def run(scene, cake, cake_due=35.0, soup=(50.2, 50.0), tea_due=34.0):
         cases = [{"timer": name, "seconds": 20, "set_s": at, "off": False, "answers": False} for name, at in (("tea", 14), ("cake", 15), ("soup", 30))]
-        r, dues = Recording().world(4.0), {"tea": 34.0, "cake": cake_due, "soup": soup[1]}
+        r, dues = Recording().world(4.0), {"tea": tea_due, "cake": cake_due, "soup": soup[1]}
         for n in range(14, 70):
             r.add(float(n), "schedule/next", {"items": [{"id": i, "text": name, "set_unix_ms": 0, "due_unix_ms": 20000} for i, name in enumerate(dues, 1)
                                                         if dues[name] - 20 <= n < dues[name]], "more": 0})
         for i, (name, at, took) in enumerate((("tea", 34.1, 2.9), ("cake", cake, 2.0), ("soup", soup[0], 2.0)), 1):
             r.add(max(at - 0.05, dues[name]), "schedule/due", {"pending": 1, "revision": i, "oldest": {
-                "id": i, "late_by_ms": int((max(at - 0.05, dues[name]) - dues[name]) * 1000)}})
+                "id": i, "late_by_ms": round((max(at - 0.05, dues[name]) - dues[name]) * 1000)}})
             r.add(at + took, "voice/line", {"text": f"Your {name} timer is done.", "by": "lamp", "ask": f"d-{i}"})
             r.add(at + took, "act/progress", {"id": f"d-{i}", "status": "done", "kind": "speech", "what": "say", "at_us": int((at + took) * S), "took_ms": int(took * 1000)}, source="voice")
         r.files = {"cases.json": json.dumps({"cases": cases})}
@@ -3500,6 +3500,13 @@ def made_timers_behind_test():
     expect("made-timers-prompt: right behind another in time passes", run("made-timers-prompt", 37.4), 0, "CASE ok cake: told 0.40 s after the one before it")
     expect("made-timers-prompt: over half a second behind another is bad", run("made-timers-prompt", 37.6), 1, "CASE bad cake: told 0.60 s after the one before it")
     expect("made-timers-prompt: due together, the second waits for the first", run("made-timers-prompt", 37.4, cake_due=34.05), 0, "CASE ok cake: told 0.40 s after the one before it")
+    # The first is late by itself: a second that fell due in the silence before it has waited for nothing that was in time.
+    expect("made-timers-prompt: the first just in time excuses the second", run("made-timers-prompt", 37.4, cake_due=34.05, tea_due=33.8), 0, "CASE ok cake: told 0.40 s after the one before it")
+    expect("made-timers-prompt: the first just late excuses nobody", run("made-timers-prompt", 37.4, cake_due=34.05, tea_due=33.799), 1, "CASE bad cake: told 3.35 s after its time")
+    expect("made-timers-prompt: the first long late excuses nobody", run("made-timers-prompt", 37.4, cake_due=34.05, tea_due=29.0), 1, "CASE bad cake: told 3.35 s after its time")
+    expect("made-timers-prompt: the first long late, but being told as the second falls due", run("made-timers-prompt", 37.4, cake_due=35.0, tea_due=29.0), 1, "CASE ok cake: told 0.40 s after the one before it")
+    expect("made-timers-prompt: the third, due in the gap before the second", run("made-timers-prompt", 37.4, soup=(39.8, 37.1)), 0, "CASE ok soup: told 0.40 s after the one before it")
+    expect("made-timers-prompt: the third, due in the gap before a second that came late", run("made-timers-prompt", 37.6, soup=(39.8, 37.1)), 1, "CASE bad soup: told 2.70 s after its time")
     expect("made-timers-prompt: due in a silence, and the later one told first, is late", run("made-timers-prompt", 37.4, cake_due=33.95), 1, "CASE bad cake: told 3.45 s after its time")
     expect("made-timers-prompt: due long before the other began is late", run("made-timers-prompt", 37.4, cake_due=29.0), 1, "CASE bad cake: told 8.40 s after its time")
     expect("made-timers-prompt: due as the other ends is alone", run("made-timers-prompt", 37.4, cake_due=37.0), 1, "CASE bad cake: told 0.40 s after its time")

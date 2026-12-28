@@ -6419,15 +6419,21 @@ def said_from_to(messages, line):
 
 
 def behind_another(said, name, begun, due_us):
-    """The end of the other timers' words this one had to wait for, if there were any: one that was being told as it fell due, or was
-    due before it and begun in its own time, and then each that followed that one at once. A silence in between is no wait."""
+    """The end of the other timers' words this one had to wait for, if there were any: of one that was being told as it fell due, and of
+    each that was due before it and was itself told in time. One that came late, with the voice free, excuses nobody."""
     until, waited = due_us, None
     for other, start, end, other_due in sorted(said, key=lambda one: one[1]):
-        room = TOLD_ON_THE_SECOND_US if waited is None else TOLD_BEHIND_ANOTHER_US
-        in_turn = start <= until or (other_due <= due_us and start <= until + room)
-        if other != name and in_turn and until < end <= begun:
+        if other == name or not until < end <= begun:
+            continue
+        if start <= until or (other_due <= due_us and told_in_time(said, other, start, other_due)):
             until = waited = end
     return waited
+
+
+def told_in_time(said, name, begun, due_us):
+    """Whether a timer's words began within its own bar: of its time, or of the end of what it had to wait for."""
+    waited = behind_another(said, name, begun, due_us)
+    return begun - (waited or due_us) <= (TOLD_BEHIND_ANOTHER_US if waited else TOLD_ON_THE_SECOND_US)
 
 
 def scene_made_timers_prompt(messages, report, args, requests):
