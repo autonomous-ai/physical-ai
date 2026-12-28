@@ -23,6 +23,9 @@ this checkout has them. On the tenth "watch my desk" was the watch's own example
 `watching_desk is off`. `53a28bee95`, with the lines of the
 tenth: 7 of 10, 32 of 40, 35 of 40, `touched` 10 of 90, and half of those a standing wish nobody had made (28 December, 14:36).
 
+`--each` asks twelve of the lines with none of those sentences, with one, and with all, beside each other: `--here` had 4 `touched` in place of 10, and in 10
+of its 14 misses nothing was called at all, in place of 2 of 16. Whether one of the sentences does that, two rounds can't say.
+
 Right is: what they wanted stands, **and everything else stands as before**. The second is counted by itself, as `touched`.
 Bars, fixed before any call, over two rounds: `night` 9 of 10, `change` 36 of 40, `leave` 38 of 40, and `touched` at most 2 in all 90. With `--desk`, 13 lines:
 25 of 26. `wish`, six that no setting holds, over three rounds: 17 of 18 with `--here`, and not fewer than without."""
@@ -110,21 +113,27 @@ THINGS = {"volume": "your volume", "speech_speed": "how fast you speak", "voice"
           "tell_others_i_was_here": "whether you may tell others that they came by"}
 
 
-def as_here(ask):
-    """The setting's own lines and the watch's, as this checkout has them: `ask.json` is of the tenth join."""
+ALL = ("desk", "pace", "kept")
+
+
+def as_here(ask, take=ALL):
+    """The setting's own lines and the watch's, as this checkout has them: `ask.json` is of the tenth join. `take`: which of them,
+    the desk's (`watching_desk`, what "off" means, `keep_watch`), `speech_speed` ("pace") and `from_now_on` ("kept")."""
     skill = HERE.parents[3] / "skills/guard-mode"
     its = {tool["function"]["name"]: tool["function"] for tool in ask["tools"]}
     about = tomllib.loads((skill / "skill.toml").read_text())["choice"]
-    its["keep_watch"]["description"] = re.search(r"(?m)^description: (.*)$", (skill / "SKILL.md").read_text())[1]
-    its["keep_watch"]["parameters"]["properties"]["turn"].update(description=about["about"], enum=about["one_of"])
+    if "desk" in take:
+        its["keep_watch"]["description"] = re.search(r"(?m)^description: (.*)$", (skill / "SKILL.md").read_text())[1]
+        its["keep_watch"]["parameters"]["properties"]["turn"].update(description=about["about"], enum=about["one_of"])
     source = (HERE.parents[2] / "crates/msgs/src/setting.rs").read_text()
-    for name, const in (("watching_desk", "WATCHING_DESK"), ("speech_speed", "SPEECH_SPEED")):
+    for name, const in [("watching_desk", "WATCHING_DESK")] * ("desk" in take) + [("speech_speed", "SPEECH_SPEED")] * ("pace" in take):
         line = re.search(rf'name: {const},.*?about: "((?:[^"\\]|\\.)*)"', source, re.S)[1]
         line = json.loads('"' + re.sub(r"\\\n\s*", "", line) + '"')
         its[S]["description"], times = re.subn(rf'"{name}": .*?\. Values: ', lambda _: f'"{name}": {line}. Values: ', its[S]["description"])
         assert times == 1, name
-    ask["here"] = True
-    its["from_now_on"]["description"] = words(r"function\(\s*FROM_NOW_ON,", "acts")
+    ask["here"] = "desk" in take
+    if "kept" in take:
+        its["from_now_on"]["description"] = words(r"function\(\s*FROM_NOW_ON,", "acts")
 
 
 wish = lambda text: ("from_now_on", {"text": text})
@@ -146,6 +155,9 @@ MORE = (
     ("desk", "Keep an eye on my laptop, I'm getting coffee.", {}, {"guard": "on"}, [("keep_watch", {"turn": "on"})]),
     ("desk", "It's okay, look at my desk again.", {"watching_desk": "off"}, {"watching_desk": "on"}, [setting("watching_desk", "on")]),
 )
+# Each sentence by itself, asked beside each other on the same line (`--each`): which one makes it call less?
+EACH = (("none", ()), ("pace", ("pace",)), ("kept", ("kept",)), ("all", ALL))
+FOR_EACH = re.compile(r"Slow down|talk normally|hard to hear|shouting|killing my eyes|go white|popping out|any quieter|Turn yourself down|to bed, ever|eye breaks|posture thing")
 ABOUT_DESK = re.compile(r"desk|looking at me|watching me|look at what", re.I)
 
 
@@ -344,6 +356,39 @@ def check(ask):
     print(f"{len(LINES + MORE + WISHES)} lines: each right with its own calls, and wrong with one more")
 
 
+def each(rounds, name):
+    """The twelve lines of `FOR_EACH` with none of the new sentences, with one, and with all, in turn."""
+    asks, rows, spent = {}, {}, []
+    for form, take in EACH:
+        asks[form] = json.loads((HERE / "ask.json").read_text())
+        as_here(asks[form], take)
+    lines = [one for one in LINES if FOR_EACH.search(one[1])]
+    out = open(name, "w") if name else None
+    for number in range(rounds):
+        for at, (kind, line, otherwise, want, _, *may) in enumerate(lines):
+            turn_ = (number + at) % len(EACH)
+            for form, _ in EACH[turn_:] + EACH[:turn_]:
+                state = begun(otherwise)
+                before = copy.deepcopy(state)
+                try:
+                    trace = answer(line, state, asks[form], ask_model, spent)
+                except (OSError, ValueError, KeyError) as error:
+                    print(f"--- {form:5} {line[:50]:50} | no answer: {type(error).__name__}", flush=True)
+                    continue
+                missing, touched = judged(before, state, want, *may)
+                calls = [call for one in trace for call in one.get("calls", ()) if call[0] not in MOVES | READS]
+                row = rows.setdefault(form, [0, 0, 0, 0])
+                for n, yes in enumerate((not missing and not touched, not calls, bool(touched), True)):
+                    row[n] += yes
+                print(f"{'ok ' if not missing and not touched else 'BAD'} {number + 1} {form:5} {line[:50]:50} | {calls} | {' / '.join(one['said'] for one in trace if one.get('said'))[:160]!r}", flush=True)
+                if out:
+                    out.write(json.dumps({"form": form, "line": line, "missing": missing, "touched": touched, "trace": trace}, ensure_ascii=False) + "\n")
+                    out.flush()
+    for form, (right, silent, touched, of) in rows.items():
+        print(f"{form}: right {right} of {of} · called nothing {silent} · something else touched {touched}")
+    print(f"{len(spent)} calls, {sum(one[0] for one in spent)} tokens in, {sum(one[1] for one in spent):.0f} s in all")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true")
@@ -351,6 +396,7 @@ def main():
     parser.add_argument("--rounds", type=int, default=2)
     parser.add_argument("--desk", action="store_true")
     parser.add_argument("--here", action="store_true")
+    parser.add_argument("--each", action="store_true")
     parser.add_argument("--out")
     args = parser.parse_args()
     ask = json.loads((HERE / "ask.json").read_text())
@@ -358,6 +404,8 @@ def main():
         as_here(ask)
     if args.check:
         return check(ask)
+    if args.each:
+        return each(args.rounds, args.out)
     out, count, spent, failed = open(args.out, "w") if args.out else None, {}, [], 0
     for number in range(args.rounds):
         for kind, line, otherwise, want, _, *may in WISHES if args.only == "wish" else LINES + (MORE if args.desk else ()):
