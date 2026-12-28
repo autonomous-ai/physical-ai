@@ -55,6 +55,7 @@ Socket: `/run/pai-say/say.sock`
 | `quiet` | boolean | Changes nothing, as `priority`. |
 | `skill` | string | Who asks: `bridge` unless given. |
 | `cue` | string | Refused, with why: a lamp has no hum any more. |
+| `voice` | string | A line cannot be asked in another of the lamp's voices: it is said in the usual one, and the answer of a line said, whole or in part, has `voice`: `usual` and `asked`: what you asked. Empty, or none, is the voice in use. |
 
 Response: The voice's outcome: `{"outcome":"spoken"}` once played whole; `dropped` (with `why`) when begun and not finished; `expired`; `refused` (with `why`) when it cannot be said now (paused, muted, or held while the lamp says nothing by itself, as while it sleeps); `unsaid` (with `why`).
 
