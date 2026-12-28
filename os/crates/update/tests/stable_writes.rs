@@ -514,7 +514,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: the body owns the guarded fold. No installable files for it remain in the bundle.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "d28559b0451b9e6e526454f97b2077512077413f07c75a3f8bd97f64407c4320",
+            "9dd7c73239404649c3e21bb5e863976a4a5e2e1c0ebeea74e643d1a2516a2de9",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
