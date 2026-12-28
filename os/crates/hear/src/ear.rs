@@ -101,6 +101,8 @@ enum Heard {
     First(Told),
     /// Whether the lamp's name is written in the piece up to it, of which hearing.
     ItsName(u64, bool),
+    /// The piece up to something like the lamp's name was read by itself: the line that it calls the lamp in, if it does.
+    Named(Option<String>),
     /// The line's sound, after its first words.
     Sound(Vec<i16>, Ahead),
     Again(Read, Option<OfTwo>, Option<String>),
@@ -337,6 +339,12 @@ impl Ear {
             && let Some((_, address)) = self.addresses.iter().find(|(id, _)| id == &line.line)
         {
             line.words_before_name = address.words_before_name_in(words);
+        }
+        // At a pause, in whatever words it is told.
+        if let (Some(until_us), Some(sound), false) =
+            (line.until_us, &mut line.sound, line.since_name)
+        {
+            sound.finished = self.turn.sounded_finished(until_us);
         }
         line.voices = std::mem::take(&mut self.known_since);
         self.care.mark(&mut line);
@@ -831,6 +839,12 @@ impl Ear {
                 other => other,
             };
             match told {
+                Heard::Named(calls) => {
+                    self.readings.retain(|reading| reading.line != line);
+                    if let Some(line) = calls {
+                        self.lines.named(&line);
+                    }
+                }
                 Heard::ItsName(hearing, written) => {
                     self.readings.retain(|reading| reading.line != line);
                     self.services.asleep.its_name_read(hearing, written);
@@ -1189,21 +1203,65 @@ impl Ear {
 
     /// The piece up to the lamp's name is read by itself, beside the line that begins with it: the two readings lose different names.
     fn reads_its_name(&mut self, slept: &Slept) {
-        let (hearing, tells) = (slept.hearing, self.tells.clone());
-        let (_, service) = self.reader();
+        let hearing = slept.hearing;
         let its = |(name, sent_us): &(NameHeard, u64)| name.first_us(*sent_us) == hearing;
         let surest_us = (self.services.asleep.name.filter(its))
             .map_or(hearing, |(name, sent_us)| name.began_us(sent_us));
-        let mut sound = slept.up_to_the_name(surest_us).to_vec();
+        self.services.asleep.reads_its_name(hearing);
+        let piece = slept.up_to_the_name(surest_us).to_vec();
+        self.reads_by_itself(hearing, piece, move |words| {
+            let written = words.is_some_and(pai_msgs::address::has_name);
+            Heard::ItsName(hearing, written)
+        });
+    }
+
+    /// The same awake, in the open line, where the sound alone is no call. Asked of the room's own reader only: that one was counted, and
+    /// hears the room anyhow. An ordinary "the lamp" in the piece is no call.
+    fn reads_a_name(&mut self, heard: NameHeard, sent_us: u64) {
+        let told = heard.rising || heard.score >= NameHeard::ITS_NAME;
+        if told || self.services.by != HeardBy::Parakeet || self.services.asleep.stays_here() {
+            return;
+        }
+        let Some(line) = self.lines.open().map(str::to_owned) else {
+            return;
+        };
+        let first_us = heard.first_us(sent_us);
+        if first_us + NameHeard::SAID_BEFORE_US < self.began_us {
+            return;
+        }
+        // Behind other words whom it was said to is asked, as ever. The mind can't tell: only a sure sound says what was before it.
+        if (self.turn).spoke_before(first_us.saturating_sub(NameHeard::SAID_BEFORE_US)) {
+            return;
+        }
+        let at = |at_us: u64| {
+            usize::try_from(at_us.saturating_sub(self.began_us) * 16 / 1_000).unwrap_or(usize::MAX)
+        };
+        let sound = self.turn.sound();
+        let to = at(heard.began_us(sent_us) + Slept::NAME_ENDS_US).min(sound.len());
+        let from = at(first_us.saturating_sub(NameHeard::BEFORE_US)).min(to);
+        let piece = sound[from..to].to_vec();
+        self.reads_by_itself(first_us, piece, move |words| {
+            use pai_msgs::address::{has_name, needs_judge};
+            let calls = words.is_some_and(|words| has_name(words) && !needs_judge(words));
+            Heard::Named(calls.then_some(line))
+        });
+    }
+
+    /// The piece of sound up to the name heard at `hearing` is read alone, by who hears the room, and told as `tell` has it.
+    fn reads_by_itself(
+        &mut self,
+        hearing: u64,
+        mut sound: Vec<i16>,
+        tell: impl FnOnce(Option<&str>) -> Heard + Send + 'static,
+    ) {
         // A reader makes the last word of what is cut off behind it: it has the quiet that a line has before it.
         sound.resize(sound.len() + LEAD * BLOCK, 0);
-        self.services.asleep.reads_its_name(hearing);
+        let (tells, (_, service)) = (self.tells.clone(), self.reader());
         let line = format!("name-{hearing}");
         let of = line.clone();
         let task = self.runtime.spawn(async move {
             let words = reading::read_at_once(&service, &sound).await;
-            let written = words.is_some_and(|words| pai_msgs::address::has_name(&words));
-            let _ = tells.send((of, Heard::ItsName(hearing, written)));
+            let _ = tells.send((of, tell(words.as_deref())));
         });
         // A mute ends it as every other reading.
         self.readings.push(Reading {
@@ -1508,6 +1566,7 @@ pub fn serve(
             {
                 ear.services.asleep.heard(heard, message.header.at_us);
                 ear.begins_better();
+                ear.reads_a_name(heard, message.header.at_us);
                 if heard.score >= NameHeard::ITS_NAME {
                     ear.named_us = Some(heard.first_us(message.header.at_us));
                     ear.named(heard, message.header.at_us);

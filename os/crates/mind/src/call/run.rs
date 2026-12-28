@@ -841,8 +841,11 @@ impl Asking {
                     Finished::NotKnown
                 }
             };
+            let sounded = heard.sounded_finished.map_or(String::new(), |sure| {
+                format!(", by the sound {sure} of 100")
+            });
             eprintln!(
-                "pai-call: line {line}, quiet for {} ms, finished: {finished:?} (asked, {took} ms)",
+                "pai-call: line {line}, quiet for {} ms, finished: {finished:?} (asked, {took} ms){sounded}",
                 silence.word.as_millis()
             );
             let _ = told.send(Told::Finished {

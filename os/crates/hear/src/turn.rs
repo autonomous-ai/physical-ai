@@ -280,6 +280,18 @@ impl Turn {
         }
     }
 
+    /// How sure the ear is, by the sound alone, that they had finished at the pause since `until_us`, in hundredths. None while
+    /// it is still asked, and where it can't say.
+    pub fn sounded_finished(&self, until_us: u64) -> Option<u8> {
+        let open = self.open.as_ref()?;
+        match open.judged {
+            Judged::Heard(done) if open.quiet > 0 && open.spoke_us == until_us => {
+                Some((done.clamp(0.0, 1.0) * 100.0).round() as u8)
+            }
+            _ => None,
+        }
+    }
+
     /// The open line is for nobody who judges it: how it sounds ends it.
     pub fn asks_nobody(&mut self) {
         if let Some(open) = &mut self.open {
@@ -822,6 +834,23 @@ mod tests {
             ]
         );
         assert_eq!(heard.judge.0.lock().unwrap().asks, 2);
+    }
+
+    #[test]
+    fn how_they_sounded_is_told_of_the_pause_they_are_in_alone() {
+        for (done, told) in [(Some(0.954), Some(95)), (Some(0.0), Some(0)), (None, None)] {
+            let mut heard = Heard::new(done);
+            heard.hears(100, 0.9);
+            let until_us = heard.at * BLOCK_US;
+            heard.hears(19, 0.0);
+            assert_eq!(heard.turn.sounded_finished(until_us), None, "not asked yet");
+            heard.hears(3, 0.0);
+            assert_eq!(heard.turn.sounded_finished(until_us), told);
+            assert_eq!(heard.turn.sounded_finished(until_us - BLOCK_US), None);
+            // They go on: what it sounded like is nothing of this any more.
+            heard.hears(10, 0.9);
+            assert_eq!(heard.turn.sounded_finished(until_us), None);
+        }
     }
 
     #[test]

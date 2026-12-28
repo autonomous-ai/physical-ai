@@ -44,6 +44,8 @@ struct Told {
     /// The pause up to which that is known.
     none_us: Option<u64>,
     by: HeardBy,
+    /// The piece up to something like the lamp's name was read by itself, and calls it.
+    named: bool,
     /// It goes on beside whoever is owed an answer, and began behind them.
     began_after: bool,
     /// How sure the ears are that a person speaks in it, up to where they last spoke.
@@ -149,6 +151,8 @@ impl Told {
             heard_by: Some(self.by),
             early: false,
             voice: self.voice,
+            finished: None,
+            named: self.named,
         }
     }
 
@@ -237,6 +241,7 @@ impl Lines {
             none: None,
             none_us: None,
             by,
+            named: false,
             person_sure: None,
             voice: None,
             over_room_db: None,
@@ -484,6 +489,14 @@ impl Lines {
     /// `line` is open, or over and waiting for its words.
     pub fn waits(&self, line: &str) -> bool {
         self.open() == Some(line) || self.ended.iter().any(|told| told.line == line)
+    }
+
+    /// `line` calls the lamp by its name, by the piece up to it read by itself.
+    pub fn named(&mut self, line: &str) {
+        let told = self.open.iter_mut().chain(&mut self.ended);
+        for told in told.filter(|told| told.line == line) {
+            told.named = true;
+        }
     }
 
     /// The ears are so sure that a person speaks in `line`, up to its pause since `since_us`. It says nothing of a line

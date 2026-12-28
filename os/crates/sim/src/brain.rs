@@ -1017,6 +1017,8 @@ fn sounded(start_us: u64, end_us: u64) -> HeardSound {
         heard_by: None,
         early: false,
         voice: None,
+        finished: None,
+        named: false,
     }
 }
 

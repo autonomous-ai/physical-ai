@@ -1147,6 +1147,15 @@ pub struct HeardSound {
     /// like nobody's heard lately. It may be known better later ([`HearingLine::voices`], contract 0.512).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u64>,
+    /// How sure the ear is, by the melody of their voice alone and not by the words, that they had finished as they stopped,
+    /// in hundredths (contract 0.546). A fact for who judges whether they have, never a bar: a pause behind a whole sentence
+    /// sounds like an end. At a pause alone, absent when it couldn't say in time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished: Option<u8>,
+    /// The room's own reader, given the piece up to where something sounded a little like the lamp's name and no more, wrote a call by it
+    /// (contract 0.547). The reading of the whole line loses other names than that one, so a line can be a call whose words don't say so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub named: bool,
 }
 
 /// What `voices/whose` answers (contract 0.332): `pai-hear` attaches the first speech in a line, from the cleaned microphone
@@ -1585,6 +1594,11 @@ impl HearingLine {
             .is_some_and(|sure| sure > 100 || !(self.r#final || self.until_us.is_some()))
         {
             return invalid("person_sure is 0 to 100, of a final line or a pause".into());
+        }
+        if (self.sound.as_ref().and_then(|sound| sound.finished))
+            .is_some_and(|sure| sure > 100 || self.until_us.is_none())
+        {
+            return invalid("sound.finished is 0 to 100, of a pause".into());
         }
         if self.harm && !self.care {
             return invalid("words of harm belong to a care turn".into());

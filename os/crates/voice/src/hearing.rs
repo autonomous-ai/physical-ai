@@ -536,6 +536,8 @@ impl Hearing {
                 heard_by: None,
                 early: false,
                 voice: None,
+                finished: None,
+                named: false,
             }),
         });
     }
