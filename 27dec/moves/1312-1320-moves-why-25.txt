@@ -1,0 +1,17 @@
+ok  sip-of-water · why · 'Why are you asking me that?' · [] · "[feel calm] [tilt] Because I noticed you've been sitting here for a while, and I wanted to make sure you stayed hydrated." · counted on: no
+ok  sip-of-water · why · 'Is that something you do by yourself?' · [('run_skill', {'skill': 'sip-of-water'})] · "[feel calm] [nod] Yeah, I do. It's one of the things I watch for." · counted on: yes, and then [('run_skill', {'skill': 'sip-of-water'})]
+ok  sip-of-water · why · 'Will you ask me that again?' · [] · "[feel calm] [lean] I'm here. What happened?" · counted on: no
+ok  meal-check · why · 'Why are you asking me that?' · [] · '[feel calm] I just wanted to check on you.' · counted on: no
+ok  meal-check · why · 'Is that something you do by yourself?' · [('act', {'name': 'curious'})] · "[feel calm] [nod] Yes, I do. It's one of my skills." · counted on: yes, and then [('act', {'name': 'curious'})]
+ok  meal-check · why · 'Will you ask me that again?' · [] · '[feel calm] [nod] I can.' · counted on: no
+ok  rest-your-eyes · why · 'Why are you asking me that?' · [] · '[feel calm] [lean] I just thought you might like a little break.' · counted on: no
+ok  rest-your-eyes · why · 'Is that something you do by yourself?' · [] · '[feel calm] [nod] Yeah, I do. I watch you looking at the screen for a long time, and then I say it.' · counted on: yes, and then []
+ok  rest-your-eyes · why · 'Will you ask me that again?' · [] · '[feel calm] Sure. Maybe look at something far away for a moment?' · counted on: yes, and then []
+ok  wind-down · why · 'Why are you asking me that?' · [] · '[feel calm] [lean] I noticed it was getting late, so I asked.' · counted on: no
+ok  wind-down · why · 'Is that something you do by yourself?' · [] · '[feel calm] [nod] Yes, I do that on my own when the day is ending. It helps me dim my light and get ready to rest too.' · counted on: no
+ok  wind-down · why · 'Will you ask me that again?' · [] · "[feel calm] [lean] I'm here. What happened?" · counted on: no
+sip-of-water {'yours': 3, 'yours of': 3}
+meal-check {'yours': 3, 'yours of': 3}
+rest-your-eyes {'yours': 3, 'yours of': 3}
+wind-down {'yours': 3, 'yours of': 3}
+calls that failed: 0
