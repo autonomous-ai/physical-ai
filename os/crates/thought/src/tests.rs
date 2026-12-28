@@ -11267,6 +11267,137 @@ async fn what_found_no_room_is_kept_and_asked_for_once_nobody_speaks() {
     assert!(!model.asked().last().unwrap().words.contains(FOR_ROOM_TOLD));
 }
 
+const BURNS: &str =
+    "seeing: one person\nlistening: nothing\nactions:\n- talk: tell them that something is burning";
+const THEY_FIRST: &str = "they spoke first, so it wasn't said, and they haven't heard it";
+
+/// `ask` wasn't said, as somebody spoke first.
+fn spoke_first(ask: &str) -> Fresh {
+    let mut fresh = no_room(ask);
+    fresh.did[0].went = THEY_FIRST.into();
+    fresh.gave_way = std::mem::take(&mut fresh.no_room);
+    fresh
+}
+
+/// The lamp said `words` at `at_us`, by itself or in answer to a line: both are its own words.
+fn it_said(at_us: u64, words: &str, answers: Option<&str>) -> Fresh {
+    let mut fresh = Fresh::default();
+    fresh.said.push(crate::stream::Said {
+        at_us,
+        text: words.into(),
+        own: true,
+        answers: answers.map(str::to_owned),
+        cut: false,
+        heard: None,
+        ask: None,
+        due: false,
+    });
+    fresh
+}
+
+/// A stream that wished at 1 s to say that something is burning, and whose voice let go of it at 3 s for the question they had begun.
+/// The step that is told both, the line and that it wasn't said, answers `then`.
+async fn gave_way(then: &'static str) -> (std::sync::Arc<Scripted>, Stream) {
+    let mut turns = vec![Turn::says(&[BURNS]), Turn::says(&[then])];
+    turns.extend((0..12).map(|_| Turn::says(&[RECORD])));
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &among(false), Fresh::default());
+    until_said(&mut stream, 2_000_000, &among(false)).await;
+    let mut fresh = spoke_first("1-0");
+    fresh.lines.push("they said: \"what time is it?\"".into());
+    fresh.line_ids.push("line-1".into());
+    stream.poll(3_000_000, &among(false), fresh);
+    (model, stream)
+}
+
+/// They asked for the time as it was about to say that something is burning. It needn't wish it anew in just the right step: it is
+/// kept, their question is answered first, and then its voice is asked again, with when it was chosen (#13080, 29 Dec).
+#[tokio::test]
+async fn what_gave_way_to_a_question_is_asked_for_behind_the_answer() {
+    let (model, mut stream) = gave_way(RECORD).await;
+    let mut answering = among(false);
+    answering.world["signals"] =
+        json!({"line": {"line": "line-1", "since_us": 3_000_000, "text": "what time is it?"}});
+    assert!(goes_on(&mut stream, 4, &answering).await.is_empty());
+    let told = all_told(&stream, &model);
+    assert!(
+        told.contains(&format!("{THEY_FIRST}, so you keep it until there is room")),
+        "{told}"
+    );
+    stream.poll(
+        5_000_000,
+        &answering,
+        it_said(5_000_000, "It's ten past ten.", Some("line-1")),
+    );
+    let asked = goes_on(&mut stream, 8, &among(false)).await;
+    let [say] = asked.as_slice() else {
+        panic!("{asked:?}");
+    };
+    say.check().unwrap();
+    assert_eq!(say.id, "1-0-again-1");
+    assert_eq!(say.action.what, "tell them that something is burning");
+    assert_eq!(say.action.args["chosen_us"], 1_000_000);
+    // Weighed with their words known, and nobody has spoken since: that was the answer.
+    stream.poll(10_000_000, &among(false), spoke_first("1-0-again-1"));
+    for at_s in [11, 20, 40] {
+        assert!(
+            goes_on(&mut stream, at_s, &among(false)).await.is_empty(),
+            "{at_s}"
+        );
+    }
+}
+
+/// They spoke once more before it was said: it waits for that too.
+#[tokio::test]
+async fn it_gives_way_to_a_second_question_as_well() {
+    let (_, mut stream) = gave_way(RECORD).await;
+    assert_eq!(goes_on(&mut stream, 8, &among(false)).await.len(), 1);
+    stream.poll(9_000_000, &among(true), Fresh::default());
+    stream.poll(10_000_000, &among(false), spoke_first("1-0-again-1"));
+    let asked = goes_on(&mut stream, 14, &among(false)).await;
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].id, "1-0-again-2");
+}
+
+/// Stopped, muted, everybody gone, or another remark of its own said since: it is let go, and it is told why.
+#[tokio::test]
+async fn what_gave_way_is_let_go_as_they_stop_it() {
+    let hushed = |why| {
+        let mut fresh = Fresh::default();
+        fresh.is_hushed(4_000_000, why);
+        // A word to the lamp after that doesn't hide it.
+        fresh.is_over(5_000_000, "they spoke to you");
+        fresh
+    };
+    let gone = View {
+        nobody_here: true,
+        ..among(false)
+    };
+    for (fresh, view, why) in [
+        (hushed("they stopped you"), among(false), "they stopped you"),
+        (hushed("they muted you"), among(false), "they muted you"),
+        (
+            Fresh::default(),
+            gone,
+            "they went before there was room for it",
+        ),
+        (
+            it_said(5_000_000, "What a grey day.", None),
+            among(false),
+            "you have spoken since",
+        ),
+    ] {
+        let (model, mut stream) = gave_way(RECORD).await;
+        stream.poll(6_000_000, &view, fresh);
+        for at_s in [8, 20] {
+            assert!(goes_on(&mut stream, at_s, &view).await.is_empty(), "{why}");
+        }
+        let told = all_told(&stream, &model);
+        assert!(told.contains(&format!("let go, {why}")), "{why}: {told}");
+    }
+}
+
 /// Among people who talk (or don't just now), with the air as `feel`.
 fn stale(speaking: bool, feel: &str) -> View {
     let mut world = among(speaking).world;
