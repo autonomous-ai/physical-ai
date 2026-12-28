@@ -3763,14 +3763,16 @@ impl Stream {
     /// How many of the newest pictures this moment shows: all of them when something moves in
     /// them, someone spoke, or a change began the step (a touch, someone arriving), so the model
     /// sees the movement; the newest alone when nothing changes; none without one of now.
-    /// While the head turned between them, that they differ says nothing of what moves in front of it: in an hour alone that was
-    /// so in 320 of the 440 thoughts by the clock that ten went with, at 0.4 s each (29 Dec, #13080; `qwen/its_own_head.py`).
-    fn to_show(&self, cause: Cause) -> usize {
+    /// With nobody in view, neither a face nor a body, a picture that differs as the head turned shows no movement: in an hour alone
+    /// that was so in 320 of the 440 thoughts by the clock that ten went with, at 0.4 s each (29 Dec, #13080;
+    /// `qwen/its_own_head.py`). With somebody there it may be them, also while the head follows them.
+    fn to_show(&self, cause: Cause, view: &View) -> usize {
+        let somebody = view.people > 0 || !view.world["signals"]["body"].is_null();
         let newest = self.recent.back().and_then(|frame| frame.pose);
         let one_place =
             (self.recent.iter()).all(|frame| crate::describe::same_place(frame.pose, newest));
         let changed = |frame: &Frame| frame.changed_pct.is_some_and(|pct| pct >= MOVING_PCT);
-        let moving = one_place && self.recent.iter().any(changed);
+        let moving = (somebody || one_place) && self.recent.iter().any(changed);
         if moving || cause == Cause::Change || !self.lines.is_empty() {
             self.recent.len()
         } else {
@@ -4754,7 +4756,7 @@ impl Stream {
         self.recent
             .retain(|frame| newest.saturating_sub(frame.at_us) <= keeps);
         self.keep_no_picture_of_who_has_gone(view);
-        let shown = self.to_show(cause);
+        let shown = self.to_show(cause, view);
         let mut urls: Vec<String> = self
             .recent
             .iter()
@@ -6472,7 +6474,7 @@ mod stream_state {
         const S: u64 = 1_000_000;
         let model = Scripted::new(vec![]);
         let told = |stream: &Stream, now_us| {
-            let shown = stream.to_show(Cause::Clock);
+            let shown = stream.to_show(Cause::Clock, &View::default());
             let moment = stream.moment(Cause::Clock, &View::default(), now_us, shown);
             [NEW, FAILED, NONE].map(|what| moment.contains(what))
         };
@@ -6529,16 +6531,28 @@ mod stream_state {
         }
     }
 
-    /// Its own turning head is no movement in front of it, also where it turns slowly. Whatever happens still brings them all.
+    /// With nobody in view its own turning head is no movement in front of it, also where it turns slowly. Whatever happens, and
+    /// somebody it sees, by their face or their body alone, still brings them all.
     #[test]
     fn a_turn_of_its_own_head_is_no_movement_in_front_of_it() {
         // How far the head turns from each picture to the next, all of them much changed.
-        for (turns, cause, shown) in [
-            (0.0, Cause::Clock, 4),
-            (0.001, Cause::Clock, 4),
-            (0.06, Cause::Clock, 1),
-            (0.5, Cause::Clock, 1),
-            (0.5, Cause::Change, 4),
+        let nobody = View::default();
+        let face = View {
+            people: 1,
+            ..View::default()
+        };
+        let body = View {
+            world: json!({"signals": {"body": {"score": 0.8}}}),
+            ..View::default()
+        };
+        for (turns, cause, view, shown) in [
+            (0.0, Cause::Clock, &nobody, 4),
+            (0.001, Cause::Clock, &nobody, 4),
+            (0.06, Cause::Clock, &nobody, 1),
+            (0.5, Cause::Clock, &nobody, 1),
+            (0.5, Cause::Change, &nobody, 4),
+            (0.5, Cause::Clock, &face, 4),
+            (0.5, Cause::Clock, &body, 4),
         ] {
             let mut stream = Stream::new(Scripted::new(vec![]), "opening".into());
             stream.recent.extend((0..4_u8).map(|n| Frame {
@@ -6554,7 +6568,7 @@ mod stream_state {
                     head_pitch: 0.0,
                 }),
             }));
-            assert_eq!(stream.to_show(cause), shown, "{turns} {cause:?}");
+            assert_eq!(stream.to_show(cause, view), shown, "{turns} {cause:?}");
         }
     }
 }

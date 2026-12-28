@@ -347,8 +347,8 @@ second while awake and keeps the newest ten. **When something moves in them, som
 a change began the step (a touch, someone arriving), the moment shows all ten** (`PICTURES_SHOWN`, by the PM's daytime test of 24 December, or `--pictures N`, 1 to 10), oldest first, so the model
 sees the movement; **when nothing changes, the newest alone** (`Stream::to_show`). Something moves
 when at least `MOVING_PCT` = 2% of a picture changed since the one before it, as `pai-eyes`
-measured it (`changed_pct`), and the ten are all of one place (`describe::same_place`): while the lamp's own head turned between
-them, that they differ says nothing of the room. In an hour alone that was so in 320 of the 440 thoughts by the clock that ten went
+measured it (`changed_pct`), and, with neither a face nor a body in view, the ten are all of one place (`describe::same_place`): with
+nobody there a picture that differs because the lamp's own head turned shows no movement. With somebody there it may be them, also while the head follows them. In an hour alone that was so in 320 of the 440 thoughts by the clock that ten went
 with, and ten take 0.4 s longer (29 December, #13080; `os/tools/brain-counts/qwen/its_own_head.py`). That number is a first one,
 not measured on a lamp yet. The moment's words say `Your camera's newest picture is attached (0 s
 ago).` or `Your camera's last 10 pictures are attached, oldest first, about a third of a second
