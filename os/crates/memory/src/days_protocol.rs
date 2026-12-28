@@ -2061,6 +2061,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
     let mut who = "?".to_owned();
     // Only this request's forgets are told in its answer.
     store.take_forgot();
+    store.take_forgot_from();
     store.take_unsent();
     store.unsent_asked = false;
     let result = (|| -> Result<Value> {

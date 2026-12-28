@@ -1,4 +1,4 @@
-# `pai-expression`: idle life, listening signs, reactions
+# `pai-expression`: coordinates the lamp’s resting pose and visible reactions
 
 ## What it owns
 
@@ -28,39 +28,41 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 | `body/unplug_request` | – | `pai-skills` |
 | `body/unplug_state` | – | `pai-body` |
 | `expression/rest_request` | – | `pai-skills` |
-| `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `speaker/played` | – | `pai-hear`, `pai-sound` |
-| `voice/now` | – | `pai-speak`, `pai-voice` |
-| `voice/playout` | – | `pai-voice` |
-| `voice/progress` | kept | `pai-voice` |
-| `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
-| `voice/sound` | – | `pai-voice` |
-| `voice/state` | – | `pai-speak`, `pai-voice` |
-| `voice/timing` | – | `pai-voice` |
+| `gate/senses` | kept | `pai-gate` |
+| `speaker/played` | – | `pai-sound` |
+| `voice/now` | – | `pai-speak` |
+| `voice/playout` | – | – |
+| `voice/progress` | kept | – |
+| `voice/sound` | – | – |
+| `voice/state` | – | `pai-speak` |
+| `voice/timing` | – | – |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-voice`, `pai-world` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
+| `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `expression/body` | – | `pai-body`, `pai-selftest` |
 | `expression/rest_state` | – | `pai-skills` |
-| `expression/state` | kept | `pai-seen`, `pai-skills`, `pai-voice`, `pai-world` |
-| `expression/unplug_state` | – | `pai-skills` |
+| `expression/state` | kept | `pai-light`, `pai-seen`, `pai-skills`, `pai-world` |
+| `expression/unplug_state` | – | `pai-light`, `pai-skills` |
 
-## Asks
+## Services and actions
 
 | It answers | Asked by |
 |---|---|
 | `expression/feel` | `pai-act` |
 
+No fixed bus service or action called.
+
 ## Its code and tests
 
-- **Code:** `os/crates/expression`
+- Start in [`os/crates/expression/src/main.rs`](../../../os/crates/expression/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-expression.service`
 - **Tests:** beside the code and in `os/crates/expression/tests`
-- **Run them,** from `os/`: `cargo test --locked -p pai-expression`
+- From `os/` run `cargo test --locked -p pai-expression`.
 - **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-joke`, `first-two-talking`, `go-on-after-wait`, `idle-shift`, `light-at-its-lowest`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `slide-sleeps`, `thought-feeling-acts`, `thought-feelings`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-mood`, `thought-tools`, `thought-waited`, `thought-welcome`
 
 ## Judgments in the register

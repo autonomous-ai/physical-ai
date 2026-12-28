@@ -98,6 +98,8 @@ fn line_of(words: String, at_us: u64) -> HearingLine {
         },
         who: None,
         face: None,
+        seen_by: None,
+        not_by: Vec::new(),
         faced: false,
         start_us: at_us,
         words: Some(words),

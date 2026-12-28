@@ -80,6 +80,8 @@ impl Told {
             },
             who: None,
             face: None,
+            seen_by: None,
+            not_by: Vec::new(),
             faced: false,
             start_us: self.start_us,
             words: self.words.clone(),
@@ -321,7 +323,7 @@ impl Lines {
         })
     }
 
-    /// The same, read again by the better reader. What it grew by stays the first reader's: this is told once more, whole,
+    /// The same, read again by the better reader, or by it in one piece. What it grew by stays the first reader's: this is told once more, whole,
     /// when the line is over.
     pub fn better(&self, until_us: u64, words: &str) -> Option<HearingLine> {
         let told = self.open.as_ref()?;

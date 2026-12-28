@@ -200,7 +200,7 @@ fn welcome_back_with(dir: &Path, from: &str, to: &str) -> PathBuf {
 fn every_skill_folder_passes_its_own_recorded_tests() {
     let mut skills = 0;
     for entry in fs::read_dir(skills_root()).unwrap().flatten() {
-        if entry.file_name().to_string_lossy().starts_with('.') {
+        if !entry.path().is_dir() || entry.file_name().to_string_lossy().starts_with('.') {
             continue;
         }
         // Every folder loads; a case with no recording yet is not run.
@@ -485,10 +485,10 @@ fn every_skill_folder_says_its_kind_and_version() {
     for skill in &skills {
         let version = match skill.name.as_str() {
             "meal-check" => "1.3.0",
-            "quiet-focus" => "1.2.0",
+            "quiet-focus" | "dusty-air" | "smoky-air" => "1.2.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
-            "comfort-break" | "dusty-air" | "light-out" | "morning-agenda" | "morning-mail"
+            "comfort-break" | "light-out" | "morning-agenda" | "morning-mail"
             | "not-feeling-well" | "posture" | "rest-your-eyes" | "room-humidity"
             | "room-temperature" | "sip-of-water" | "sit-back" | "stand-up" | "stretch-break"
             | "stuffy-air" | "tomorrows-plan" | "wind-down" => "1.1.0",
@@ -8871,6 +8871,7 @@ fn air_runs(skill: &Path, readings: &[(u64, &'static str, String)]) -> Vec<u64> 
         .collect();
     runs_at(skill, &messages)
         .into_iter()
+        .filter(|(_, calls)| *calls != [Call::Ends])
         .map(|(at, _)| at)
         .collect()
 }
@@ -10102,6 +10103,41 @@ fn a_person_turns_any_skill_off_and_on_and_hears_how_it_stands() {
     }
 }
 
+/// "Stop that", said after the smoke warning: its page has no way to be stopped by voice, on purpose, and the talk could turn
+/// it off for good (27 Dec). In the app it still goes off, and by voice it comes on again.
+#[test]
+fn a_warning_is_turned_off_by_nobodys_word() {
+    use pai_msgs::{Effect, SkillTurn, SkillsTurnReply, SkillsTurnRequest};
+    let (dir, state) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    let smoke = load(&shipped.join("smoky-air")).unwrap();
+    let mut engine = Engine::new(vec![load(&stoppable(dir.path())).unwrap(), smoke]);
+    engine.keep_off_in(state.path()).unwrap();
+    let mut turn = |skills: &[&str], to: Option<SkillTurn>| {
+        let skills = skills.iter().map(|name| (*name).to_owned()).collect();
+        engine.turn(&SkillsTurnRequest { skills, to }, 1_000_000)
+    };
+    for to in [SkillTurn::Off, SkillTurn::OffUntilTomorrow] {
+        let refused = turn(&["smoky-air"], Some(to));
+        assert_eq!(refused, Err(SkillsTurnReply::ONLY_IN_THE_APP));
+    }
+    // With others: they are turned, and it is told that this one stays.
+    let both = turn(&["sip", "smoky-air"], Some(SkillTurn::Off)).unwrap();
+    assert_eq!(both.skills["sip"], SkillTurn::Off);
+    assert_eq!(both.skills["smoky-air"], SkillTurn::On);
+    assert_eq!(both.effect, Some(Effect::Partly));
+    // Said once more, nothing changes, and it isn't "so already": one of the two is still on.
+    let again = turn(&["sip", "smoky-air"], Some(SkillTurn::Off)).unwrap();
+    assert_eq!(again.skills, both.skills);
+    assert_eq!(again.effect, Some(Effect::Partly));
+    // Off in the app: how it stands is told, and a word turns it on.
+    fs::write(state.path().join(pai_skills::OFF_FILE), "smoky-air\n").unwrap();
+    let now = turn(&["smoky-air"], None).unwrap();
+    assert_eq!(now.skills["smoky-air"], SkillTurn::Off);
+    let on = turn(&["smoky-air"], Some(SkillTurn::On)).unwrap();
+    assert_eq!(on.skills["smoky-air"], SkillTurn::On);
+}
+
 #[test]
 fn a_skill_switch_read_sees_the_apps_last_change_without_waiting_for_reload() {
     use pai_msgs::SkillsTurnRequest;
@@ -10884,7 +10920,17 @@ impl KnownEyes {
 /// (#10152); an older unit's `--known-file` is taken and ignored.
 #[test]
 fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
+    guard_visit(false);
+}
+
+#[test]
+fn guard_mode_starts_through_skills_run_only_after_the_spoken_request() {
+    guard_visit(true);
+}
+
+fn guard_visit(through_act: bool) {
     use pai_msgs::{LightReached, MessageOut, RoomPresence};
+    use serde_json::json;
     // Short: a socket's whole path has to fit in 103 bytes.
     let dir = tempfile::Builder::new()
         .prefix("gm")
@@ -10925,6 +10971,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
     let _running = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-skills"))
             .env("PAI_SKILLS_ANY_ASKER", "on")
+            .env("LAMPOS_CONTAINER", "1")
             .args([
                 "--dir".as_ref(),
                 root.join("skills").as_os_str(),
@@ -10995,6 +11042,21 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
             }
         }
     };
+    let run = |id: &str| {
+        use pai_msgs::SkillsRunRequest as Ask;
+        let body = json!({"id": id, "cause": "l-1", "skill": "guard-mode", "args": {"turn":"on"},
+            "claim":{"source":"talk","priority":"person","cause":"l-1",
+                "clock_id":pai_bus::kernel_boot_id().unwrap_or("host"),
+                "until_us":pai_ipc::monotonic_us()+5_000_000}});
+        pai_bus::service::Client::new_private(&bus, Ask::SERVICE, Ask::STEM, "act")
+            .unwrap()
+            .call(id, &body, Duration::from_secs(5))
+            .unwrap()
+    };
+    if through_act {
+        let before = run("guard-before");
+        assert_eq!(before["accepted"], false, "{before}");
+    }
     // Asked by a text: nothing heard at the lamp, refused, no mark.
     let refused = call("on");
     assert_eq!(refused["ok"], false, "{refused}");
@@ -11012,10 +11074,17 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
         )
         .unwrap();
     assert_eq!(asked.delivered, 1, "the words reached pai-skills");
-    let on = call("on");
-    assert_eq!(on["ok"], true, "{on}");
+    let on = if through_act {
+        let answer = run("guard-after");
+        assert_eq!(answer["accepted"], true, "{answer}");
+        answer
+    } else {
+        let answer = call("on");
+        assert_eq!(answer["ok"], true, "{answer}");
+        answer["result"].clone()
+    };
     assert!(
-        on["result"]["next"]
+        on["next"]
             .as_str()
             .unwrap()
             .contains("keep an eye on things"),
@@ -14354,6 +14423,7 @@ say = "Something is waiting."
             missed_skill: false,
             oldest: (pending > 0 && ready && enabled).then_some(ScheduleNotice {
                 words: None,
+                rang: false,
                 id: 188,
                 delivery: 1,
                 due_unix_ms: 1_792_130_400_000,

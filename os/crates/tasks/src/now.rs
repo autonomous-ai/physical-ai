@@ -77,7 +77,9 @@ impl Now {
     /// Brought up to date at `now_unix_ms` from the store's tasks for it
     /// (`recent`) and the progress read. A task no longer among them
     /// leaves; a settled one leaves [`TOLD_KEPT_MS`] after it was told or
-    /// [`SETTLED_KEPT_MS`] after it settled, whichever is first.
+    /// [`SETTLED_KEPT_MS`] after it settled, whichever is first. One that
+    /// waits for the person isn't over, and stays while it waits: their
+    /// stop finds it here.
     pub fn refresh(&mut self, recent: &[Recent], tracker: &Tracker, now_unix_ms: u64) {
         self.tasks
             .retain(|id, _| recent.iter().any(|task| task.task_id == *id));
@@ -110,6 +112,11 @@ impl Now {
                 }
             }
             let (state, since) = match &task.settled {
+                Some(settled) if agent_state(settled) == AgentState::NeedsInput => {
+                    entry.settled_unix_ms = None;
+                    let ago = task.settled_ago_ms.unwrap_or(0);
+                    (AgentState::NeedsInput, now_unix_ms.saturating_sub(ago))
+                }
                 Some(settled) => {
                     let at = *entry.settled_unix_ms.get_or_insert_with(|| {
                         now_unix_ms.saturating_sub(task.settled_ago_ms.unwrap_or(0))
@@ -125,6 +132,8 @@ impl Now {
             if state != entry.state {
                 entry.state = state;
                 entry.since_unix_ms = since;
+                // What was told of it before is no telling of this.
+                entry.told_unix_ms = None;
             }
             if task.told {
                 entry.told_unix_ms.get_or_insert_with(|| {
@@ -446,6 +455,34 @@ mod tests {
         );
         now.refresh(&[], &empty, T0 + 1);
         assert!(now.tasks.is_empty(), "a task no longer recent leaves");
+    }
+
+    /// A question that was told is still open: "stop that job" finds it hours later. Its answer, once there,
+    /// has its own thirty minutes from its own telling.
+    #[test]
+    fn a_question_stays_until_it_is_answered() {
+        let empty = Tracker::started(T0);
+        let told = |state: &str, ago: u64| Recent {
+            told: true,
+            told_ago_ms: Some(ago),
+            ..settled(1, state, ago)
+        };
+        let mut now = Now::new();
+        now.refresh(&[told("idle", 0)], &empty, T0);
+        now.refresh(&[told("needs-input", 1)], &empty, T0 + 1);
+        let late = T0 + 2 * SETTLED_KEPT_MS;
+        now.refresh(&[told("needs-input", late - T0)], &empty, late);
+        let body = now.body(late);
+        assert_eq!(body["tasks"][0]["state"], "needs_input");
+        assert_eq!(body["tasks"][0]["since_ms"], late - T0);
+        now.refresh(&[told("idle", 0)], &empty, late + 1);
+        assert_eq!(now.body(late + 1)["tasks"][0]["state"], "idle");
+        now.refresh(
+            &[told("idle", TOLD_KEPT_MS)],
+            &empty,
+            late + 1 + TOLD_KEPT_MS,
+        );
+        assert_eq!(now.body(late + 1 + TOLD_KEPT_MS)["tasks"], json!([]));
     }
 
     #[test]

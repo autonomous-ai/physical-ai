@@ -137,6 +137,7 @@ impl WithRadio {
             theirs,
             to_others: None,
             others_follow: false,
+            leaves: None,
             // The room's clock runs ahead of the real one.
             at_us: self.room.clock.unwrap(),
         };
@@ -314,6 +315,32 @@ fn another_voice_after_the_callers_is_told_once_it_is_heard() {
     }
 }
 
+/// Words go on while it is asked whose voice they are in. What is told of a voice is true of the words it names, and those
+/// after them aren't said to be in it: a radio right behind the caller's words was told as the caller's own voice.
+#[test]
+fn a_voice_is_told_of_the_words_it_was_compared_in() {
+    let mut with = WithRadio::new("beside-which");
+    knows_the_voices(&with.bus);
+    with.speaks(RADIO, 4_000);
+    with.calls(CALLER, 4_000);
+    let (mut same, mut other) = (0, 0);
+    while other == 0 {
+        let asked = with.asked();
+        let words: Vec<&str> = asked.words.as_deref().unwrap().split(' ').collect();
+        let name = asked.name_in_line.unwrap();
+        assert_eq!(name.after_other.is_some(), name.after_words.is_some());
+        if let Some((from, to)) = name.after_words {
+            let is_other = name.after_other.unwrap();
+            let middle = words[usize::from(from.midpoint(to))];
+            assert_eq!(middle == "news", is_other, "{words:?}: {name:?}");
+            same += usize::from(!is_other);
+            other += usize::from(is_other);
+        }
+        with.says(&asked, Finished::No, None);
+    }
+    assert!(same > 0, "the caller's own words were compared too");
+}
+
 /// While they may not have finished, or nobody could say, the line stays as it is, and the mind is asked again as more is said.
 #[test]
 fn while_they_speak_on_the_mind_is_asked_again_with_more_words() {
@@ -464,6 +491,7 @@ impl WithRadio {
             theirs: None,
             to_others: None,
             others_follow,
+            leaves: None,
             at_us: self.room.clock.unwrap(),
         };
         answer.check().unwrap();

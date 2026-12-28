@@ -378,12 +378,12 @@ fn run(args: Args) -> Result<(), String> {
             .map_err(|error| format!("schedule/due thread: {error}"))?;
     }
     {
-        let (mind, bus) = (mind.clone(), bus.clone());
+        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
         std::thread::Builder::new()
             .name("mind-work".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);
-                if let Err(error) = pai_mind::owed::serve_work(&bus, &mind, &stop) {
+                if let Err(error) = pai_mind::owed::serve_work(&bus, &mind, &handle, &stop) {
                     eprintln!("pai-mind: what came of work is not said: {error}");
                 }
             })
