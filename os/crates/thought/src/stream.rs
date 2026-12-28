@@ -1465,6 +1465,13 @@ impl Conversation {
         self.history.push(step);
     }
 
+    /// What the last step noted for the next one is told no more.
+    fn lets_go_of_notes(&mut self) {
+        if let Some(last) = self.history.last_mut() {
+            last.notes.clear();
+        }
+    }
+
     /// The newest entry.
     pub fn newest(&self) -> Option<&Entry> {
         self.history.last()
@@ -1866,6 +1873,8 @@ pub struct Stream {
     line_ids: Vec<String>,
     /// The lines of theirs after which they left there what the lamp asked, as memory says it ([`Self::they_left`]).
     left: std::collections::BTreeSet<String>,
+    /// When the newest of them was called so: what a step begun by then notes for the next one may still be about it.
+    left_at_us: Option<u64>,
     /// `pai-call`'s newest word on each line, of the newest [`MOST_KEPT`]: it may come before the line
     /// itself, or while the line waits for its step.
     called: Vec<(String, pai_msgs::Called)>,
@@ -2074,6 +2083,7 @@ impl Stream {
             lines: Vec::new(),
             line_ids: Vec::new(),
             left: std::collections::BTreeSet::new(),
+            left_at_us: None,
             called: Vec::new(),
             said_to: Vec::new(),
             said_to_through: None,
@@ -2862,10 +2872,13 @@ impl Stream {
         })
     }
 
-    /// What memory tells `last` of those in view, at `wall_ms` by the clock and `now_us` on the bus: of a line that they left
+    /// What memory tells `last` of anybody it has told of, at `wall_ms` by the clock and `now_us` on the bus: of a line that they left
     /// there (contract 0.527) neither it nor what the lamp said to it is told any more, as in what is told of them. With it
     /// still in the time so far the lamp brought it up in 6 visits of 8, without it in none (#13038, 28 Dec). Held for as long as
     /// the line itself is, for memory tells of the newest few alone.
+    /// Its own notes can have it too ("ask about the knee, later"), and each step is given the last one's and writes them on. As the
+    /// mark comes they are let go of once, whatever they say, and the next step writes them from what it is told then (Brain Loop,
+    /// #13038, 28 Dec). Memory calls it so some minutes after the talk, mostly while they are away.
     pub fn they_left(
         &mut self,
         last: impl IntoIterator<Item = pai_msgs::LastLine>,
@@ -2885,7 +2898,15 @@ impl Stream {
                 }
                 _ => None,
             });
-            self.left.extend(theirs);
+            if let Some(theirs) = theirs
+                && self.left.insert(theirs)
+            {
+                self.left_at_us = Some(now_us);
+            }
+        }
+        if self.left_at_us == Some(now_us) {
+            self.conversation.lets_go_of_notes();
+            self.notes.clear();
         }
         let past = &self.past;
         self.left.retain(|line| {
@@ -4791,6 +4812,9 @@ impl Stream {
                                 actions,
                             };
                             self.last_whole_us = Some(now_us);
+                            // It was told what they have left there since.
+                            let noted_before_left =
+                                (self.left_at_us).is_some_and(|left| running.at_us <= left);
                             let notice = |at_us: u64, what: &str| pai_msgs::MindNotice {
                                 at_us,
                                 what: what.to_owned(),
@@ -4841,7 +4865,7 @@ impl Stream {
                                 let at_us = step.at_us;
                                 self.last_withheld = Some(pai_msgs::MindWithheld { at_us, why });
                             }
-                            if step.check().is_ok() {
+                            if step.check().is_ok() && !noted_before_left {
                                 for action in &step.actions {
                                     if action.kind == record::Kind::Note
                                         && !kept_nowhere(&step, action)
@@ -4907,6 +4931,9 @@ impl Stream {
                             let new = self.news(after, running.at_us);
                             self.conversation
                                 .keep(Entry::new(running.at_us, &running.when, text), new);
+                            if noted_before_left {
+                                self.conversation.lets_go_of_notes();
+                            }
                         }
                         // A refused answer is not kept: the model isn't shown it as its own turn.
                         Err(why) => out.push(Out::Refused(running.id, why)),

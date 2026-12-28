@@ -1671,8 +1671,7 @@ fn run(args: Args) -> Result<(), String> {
             }
             view.who = pai_thought::who::told(&view.world, clock, |person| people.of(person));
             if let Some((wall_ms, _)) = clock {
-                let of_them = in_view.iter().filter_map(|person| people.of(person));
-                stream.they_left(of_them.flat_map(|of| of.last), wall_ms, now);
+                stream.they_left(people.last_lines(), wall_ms, now);
             }
             if let Some(note) = learned.ready().await {
                 view.who.push(note.to_owned());

@@ -420,7 +420,8 @@ moment, like a frame, and never makes a step a change.
 
 **What they left there** (contract [0.527](contract/0.527.md), `Stream::they_left`). An exchange that memory calls left there, in which
 the lamp asked something and they went on to something else, is in neither the time so far nor the moment any more: not their line, nor
-what the lamp said to it. With it there the lamp asked again as they came back.
+what the lamp said to it. With it there the lamp asked again as they came back. As the mark comes, its notes for the next step go once
+too, and the next step writes them anew.
 
 **Who is with it** (contract 0.245, `src/who.rs`). Each moment has a line for every person in view: their
 name when memory has it; whether they are the one it lives with, somebody it knows, or somebody whose face the eyes don't name (a visitor, one not matched yet, or a doubt: nobody has said which); how long they have been

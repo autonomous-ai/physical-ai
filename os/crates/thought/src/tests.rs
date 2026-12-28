@@ -5150,6 +5150,59 @@ async fn what_they_left_there_goes_out_of_the_time_so_far() {
     assert_eq!(has(&all_told(&stream, &model)), left);
 }
 
+/// What it noted for its next step goes once as they are said to have left something there, also what a step under way then
+/// writes, and the notes after that come back as ever. A mark known already takes nothing (Brain Loop, #13038, 28 Dec).
+#[tokio::test]
+async fn its_notes_of_before_go_once_as_they_left_it_there() {
+    const S: u64 = 1_000_000;
+    let noting = |what: &str| {
+        let said = format!("the mood: calm\nmy notes: {what}\nactions:\n- note: {what}, kept\n");
+        Turn::says(&[said.as_str()])
+    };
+    let later = "ask about the interview, later";
+    let slow = noting("the interview once more").every(Duration::from_millis(60));
+    let model = Scripted::new(vec![
+        noting(later),
+        noting(later),
+        slow,
+        noting("a bird"),
+        noting("a bird"),
+        noting("a bird"),
+    ]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let sent = |at: usize| json!(model.asked()[at].messages[1..]).to_string();
+    stream.poll(S, &awake(), worded(S, "I had the interview."));
+    until_said(&mut stream, 2 * S, &awake()).await;
+    until_said(&mut stream, 10 * S, &awake()).await;
+    assert!(sent(1).contains(later), "{}", sent(1));
+    // The third step has begun, and is told the note still.
+    stream.poll(20 * S, &awake(), Fresh::default());
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    assert!(sent(2).contains(later));
+    let wall_ms = 1_798_189_200_000;
+    let left = || pai_msgs::LastLine {
+        at_unix_ms: wall_ms - 18_000,
+        heard: "I had the interview.".into(),
+        said: "How did it go?".into(),
+        left: true,
+    };
+    stream.they_left([left()], wall_ms, 20 * S + 1);
+    tokio::time::sleep(Duration::from_millis(1_000)).await;
+    until_said(&mut stream, 21 * S, &awake()).await;
+    until_said(&mut stream, 30 * S, &awake()).await;
+    let last = model.asked().len() - 1;
+    assert!(last >= 3 && !sent(3).contains("interview"), "{}", sent(3));
+    stream.they_left([left()], wall_ms + 11_000, 31 * S);
+    until_said(&mut stream, 40 * S, &awake()).await;
+    until_said(&mut stream, 50 * S, &awake()).await;
+    let last = model.asked().len() - 1;
+    assert!(
+        last >= 4 && sent(last).contains("Your notes from your last step: \\\"a bird"),
+        "{}",
+        sent(last)
+    );
+}
+
 /// What the world said is new once, and stays among what has happened: a knock is still known when
 /// its step is over. What only says that somebody talks isn't kept: the line itself is.
 #[tokio::test]
