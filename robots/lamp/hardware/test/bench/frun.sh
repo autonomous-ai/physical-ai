@@ -7,6 +7,7 @@
 # The run is told which kit it is (KIT, ../tools/kit-id.sh) and which board it is for (END0, the lamp's end0 address, read first; END0=<address> given: only that
 # board). A name repeats, so a board of the same name this Mac has records of is said and recorded, and only another board than the one started for stops the run.
 D=$(cd "$(dirname "$0")" && pwd)  # this bench folder
+[ -n "$FRUN_AFTER_REBOOT" ] || { bash "$D/../tools/kit-newest.sh"; case $? in 3) exec bash "$0" "$@" ;; 0) ;; *) echo "nothing started"; exit 1 ;; esac; }   # the newest kit on GitHub, always; not in the middle of a run
 LC=$(printf %s "${LAMP_COLOR:-charcoal}" | tr "[:upper:] " "[:lower:]-" | tr -cd "a-z0-9-"); LC=${LC:-charcoal}  # the lamp colour (the lead, each run)
 ID=$1; T=$D/../tools; K=~/.factory-lamp/kit; O="-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR"; H=orangepi@$2
 # Prompts made by an older kit do not ask for the privacy slide, and the inputs fail when nobody moves it: the missing ones are made.

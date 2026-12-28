@@ -3,6 +3,7 @@
 # the steps are the lamp's own build's (../tools/steps-for.sh), at 50.
 LC=$(printf %s "${LAMP_COLOR:-charcoal}" | tr "[:upper:] " "[:lower:]-" | tr -cd "a-z0-9-"); LC=${LC:-charcoal}  # the lamp colour (the lead, each run)
 D=$(cd "$(dirname "$0")" && pwd)  # this bench folder
+bash "$D/../tools/kit-newest.sh"; case $? in 3) exec bash "$0" "$@" ;; 0) ;; *) echo "nothing started"; exit 1 ;; esac   # the newest kit on GitHub, always
 ID=$1; T=$D/../tools; K=~/.factory-lamp/kit; S=$D
 O="-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ConnectTimeout=6"; H=orangepi@$2
 # the hostname first, before anything is written: a wrong IP must never reach another lamp

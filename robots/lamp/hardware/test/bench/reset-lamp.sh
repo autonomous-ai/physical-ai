@@ -4,6 +4,7 @@
 # results did not reach this Mac is not reset. Names repeat, and this wipes a lamp: the board at IP has to be the one whose
 # results this Mac saved last under that name. END0=<its end0 address> says that another one of the name is meant.
 D=$(cd "$(dirname "$0")" && pwd); ID=$1; IP=$2; MODE=$3
+bash "$D/../tools/kit-newest.sh"; case $? in 3) exec bash "$0" "$@" ;; 0) ;; *) echo "lamp-$ID not reset"; exit 1 ;; esac   # the newest kit on GitHub, always
 O="-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ConnectTimeout=6"
 G=$(base64 < "$D/../tools/lamp-guard.sh" | tr -d '\n'); N=$(base64 < "$D/../tools/lamp-names.sh" | tr -d '\n')
 [ -n "$G" ] && [ -n "$N" ] || { echo "lamp-$ID not reset: no ../tools/lamp-guard.sh or lamp-names.sh here"; exit 1; }

@@ -186,6 +186,9 @@ saved() { LAMP_PASS=$PASS STATE=$STATE KH=$KH PC=$PC python3 "$HERE/results.py" 
 unit() { echo "systemctl reset-failed factory-run >/dev/null 2>&1; systemctl is-active -q factory-run && { echo ALREADY RUNNING; exit 3; }; $*"; }
 
 LC=$(printf %s "${LAMP_COLOR:-charcoal}" | tr "[:upper:] " "[:lower:]-" | tr -cd "a-z0-9-"); LC=${LC:-charcoal}  # the lamp colour (the lead, each run)
+if [[ $MODE == start || $MODE == selftest ]]; then   # the newest kit on GitHub, always
+  bash "$HERE/kit-newest.sh"; case $? in 3) exec bash "$0" "$MODE" "$@" ;; 0) ;; *) die "nothing started" ;; esac
+fi
 KIT=$(bash "$HERE/kit-id.sh")                 # which kit runs: in the lamp's record, and the pass-mode reset asks for it
 if [[ $MODE == start || $MODE == selftest ]]; then
   [[ $KIT != unknown ]] || die "this kit is a copy outside git: no reset would take a PASS of it, as nothing says which kit it is. Run it from the repository"

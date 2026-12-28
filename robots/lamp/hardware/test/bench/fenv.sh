@@ -1,6 +1,8 @@
 # usage: fenv.sh ID IP — factory env only, watched to PASS or FAIL, its results saved (../tools/results.py); exit 1 when the run did not start,
 # or was gone before its PASS or FAIL
-D=$(dirname "$0"); O="-n -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ConnectTimeout=6"; H=orangepi@$2
+D=$(dirname "$0")
+bash "$D/../tools/kit-newest.sh"; case $? in 3) exec bash "$0" "$@" ;; 0) ;; *) echo "nothing started"; exit 1 ;; esac   # the newest kit on GitHub, always
+O="-n -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ConnectTimeout=6"; H=orangepi@$2
 h=$(sshpass -p orangepi ssh $O $H hostname 2>/dev/null); [ "$h" = "lamp-$1" ] || { echo "at $2: '${h:-no answer}', not lamp-$1; not started"; exit 1; }
 SAVES=caller bash "$D/frun.sh" "$1" "$2" </dev/null || { echo "STOPPED: the factory run did not start, or not go on (above; no result read)"; exit 1; }
 bash "$D/run-watch.sh" "$1" "$2"; gone=$?
