@@ -70,6 +70,17 @@ impl Again {
         Coming { line, sound }
     }
 
+    /// A called line is over, and its second reading was there before it, of all that was said in it: it is told once, with
+    /// those `words`, as one the better reader heard. By the first ones it would be judged anew, on the worse of two known readings.
+    pub fn read_before(&mut self, mut line: HearingLine, words: String) -> HearingLine {
+        self.called.retain(|called| *called != line.line);
+        if let Some(sound) = &mut line.sound {
+            (sound.heard_by, sound.early) = (Some(HeardBy::Nova), false);
+        }
+        (line.words, line.words_unknown) = (Some(words), false);
+        line
+    }
+
     /// Whether `line`, not over yet, is to be read again once it is: it was called already.
     pub fn comes(&self, line: &str) -> bool {
         self.called.iter().any(|called| called == line)

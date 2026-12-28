@@ -778,12 +778,16 @@ fn a_line_called_already_is_read_again_from_its_pause_on() {
     // With nobody there to ask, the first words aren't told at a pause: these are.
     assert!(paused.is_empty() || paused.last() == Some(last_us));
     room.hears(1_000, false);
-    assert_eq!(room.over().again, Some(ReadAgain::Coming));
-    let better = room.over();
+    // Over in that pause it is told once, with the words that are known already, and never with the first ones again (the lamp, 28 Dec:
+    // judged by those, a clear call got no answer).
+    let over = room.over();
     assert_eq!(
-        (better.again, better.words.as_deref()),
-        (Some(ReadAgain::Better), Some("better words and more"))
+        (over.again, over.words.as_deref()),
+        (None, Some("better words and more"))
     );
+    assert_eq!(over.sound.unwrap().heard_by, Some(HeardBy::Nova));
+    let more = room.lines.recv(Duration::from_millis(300)).unwrap();
+    assert!(more.is_none(), "nothing follows");
     assert!(room.asked.try_recv().is_err(), "read a third time");
 }
 
@@ -971,8 +975,11 @@ fn a_line_called_in_its_pause_has_its_better_words_there() {
             (Some(ReadAgain::Better), Some("better words"), false)
         );
         room.hears(1_000, false);
-        assert_eq!(room.over().again, Some(ReadAgain::Coming));
-        assert_eq!(room.over().words.as_deref(), Some("better words"));
+        let over = room.over();
+        assert_eq!(
+            (over.again, over.words.as_deref()),
+            (None, Some("better words"))
+        );
         while room.asked.try_recv().is_ok() {
             assert!(!named, "read a second time");
         }
