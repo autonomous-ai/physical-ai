@@ -6,8 +6,11 @@
 //! - **Two, side by side:** do they want the rest, a yes or no, and what do they want before it: something to change, do or
 //!   answer first, what they have heard once more, or nothing? The first alone was right in 69 of 70 lines (the same
 //!   count), but "What did you say?" is a yes to it in 12 of 12, and as a yes or no the second lost 3 of those 12.
-//! - **Asked of the model that thinks first:** without thinking it kept 6 of 20 requests ("Louder, the tap's running":
-//!   nothing to do), and thinking all 20 (Bench M2 (b), 27 Dec).
+//! - **What everybody waits for is asked without thinking, what only those who want it wait for with it.** Whether they want
+//!   a rest at all is asked at each line while one is kept, and most want none. Thinking, it held 10 of 13 answers that went
+//!   on late, by up to 4 s, with the talk's own there already (the lamp, 28 Dec). What they want before it needs the
+//!   thinking: without, it kept 6 of 20 requests ("Louder, the tap's running": nothing to do), and thinking all 20 (Bench
+//!   M2 (b), 27 Dec).
 //! - **The rest has one teller.** Given its words and told that it follows, the talk told it too, in 14 of 39. So where it
 //!   is said, the talk hasn't its words.
 //! - **The rest and nothing else:** it is said as it was written, and nothing of the talk's. **The rest and something
@@ -243,10 +246,16 @@ fn answer(
     }
 }
 
+/// Who is asked: whether they want a rest `at_once`, and what they want before it of the one that `thinks`.
+struct Asked {
+    at_once: Arc<dyn Model>,
+    thinks: Arc<dyn Model>,
+}
+
 /// What `words` want of `rest`, which was cut just now; none without a yes to it, and then the other question is let go.
-async fn wanted_of(model: &dyn Model, rest: &Rest, words: &str) -> Option<Wants> {
-    let wanted = answer(model, WANTED, rest, words);
-    let first = answer(model, FIRST, rest, words);
+async fn wanted_of(asked: &Asked, rest: &Rest, words: &str) -> Option<Wants> {
+    let wanted = answer(asked.at_once.as_ref(), WANTED, rest, words);
+    let first = answer(asked.thinks.as_ref(), FIRST, rest, words);
     tokio::pin!(wanted, first);
     let mut before = None;
     let wanted = loop {
@@ -268,14 +277,14 @@ async fn wanted_of(model: &dyn Model, rest: &Rest, words: &str) -> Option<Wants>
 /// newest first, by the one question `later` of them all. Both are asked at once. Where they want to hear once more what was
 /// cut just now, no older rest is said in its place: the talk has all the words for that. Dropped, nothing is asked any more.
 async fn wanted(
-    model: Arc<dyn Model>,
+    asked: Asked,
     just: Option<Rest>,
     (mut before, later): (Vec<Rest>, Option<Ask>),
     words: String,
 ) -> Option<(Rest, Wants)> {
-    let later = later.map(|ask| whole_of(model.ask(ask)));
+    let later = later.map(|ask| whole_of(asked.at_once.ask(ask)));
     if let Some(rest) = just
-        && let Some(wants) = wanted_of(model.as_ref(), &rest, &words).await
+        && let Some(wants) = wanted_of(&asked, &rest, &words).await
     {
         return (wants != Wants::Again).then_some((rest, wants));
     }
@@ -291,7 +300,7 @@ async fn wanted(
         }
     );
     let rest = before.swap_remove(at.flatten()?);
-    let first = answer(model.as_ref(), FIRST, &rest, &words).await;
+    let first = answer(asked.thinks.as_ref(), FIRST, &rest, &words).await;
     wants(Some("yes"), first.as_deref())
         .filter(|wants| *wants != Wants::Again)
         .map(|wants| (rest, wants))
@@ -306,17 +315,27 @@ fn place(answer: &str, many: usize) -> Option<usize> {
 }
 
 impl Mind {
+    /// The model that answers without thinking first, for a question that a person's answer waits for. With none it is the
+    /// one that thinks ([`Self::thinks_first_with`]).
+    pub fn at_once_with(&self, model: Arc<dyn Model>) {
+        let _ = self.at_once.set(model);
+    }
+
     /// Asks whether `line` leaves them wanting one of `rests`; none where nothing is kept for them, for a program's note
     /// and for a care turn. It goes out at a pause in the line already, beside the talk that is begun there.
     pub(crate) fn ask_rest(&self, line: &Line, rests: Vec<Rest>) -> Option<Asking> {
         if rests.is_empty() || line.is_note() || line.care || !line.worded() {
             return None;
         }
-        let model = Arc::clone(self.thinks_first.get()?);
+        let thinks = Arc::clone(self.thinks_first.get()?);
+        let asked = Asked {
+            at_once: self.at_once.get().unwrap_or(&thinks).clone(),
+            thinks,
+        };
         let words = line.said().theirs().words();
-        let asked = rests.iter().rev();
-        let asked = asked.filter(|rest| self.untold([&rest.decision]).is_none());
-        let (just, before): (Vec<Rest>, Vec<Rest>) = asked.cloned().partition(|rest| rest.just_cut);
+        let kept = rests.iter().rev();
+        let kept = kept.filter(|rest| self.untold([&rest.decision]).is_none());
+        let (just, before): (Vec<Rest>, Vec<Rest>) = kept.cloned().partition(|rest| rest.just_cut);
         let later = before
             .last()
             .map(|oldest| ask_later(&before, &self.since(oldest, &rests, line), &words));
@@ -324,7 +343,7 @@ impl Mind {
             return None;
         }
         let just = just.into_iter().next();
-        let task = tokio::spawn(wanted(model, just, (before, later), words.clone()));
+        let task = tokio::spawn(wanted(asked, just, (before, later), words.clone()));
         Some(Asking { rests, words, task })
     }
 

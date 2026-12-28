@@ -14953,6 +14953,43 @@ async fn the_question_of_the_rest_is_waited_for_and_may_fail() {
     assert_eq!(came.concat().trim(), "Then a ship came.");
 }
 
+/// Whether they want a rest is asked of the model that answers at once, of what was cut just now and before alike: a no holds
+/// nothing back while the other one still thinks of what they want first. A yes waits for that one.
+#[tokio::test]
+async fn nobody_who_wants_no_rest_waits_for_the_model_that_thinks() {
+    for (word, said) in [("no", "Sure."), ("yes", "And it's sunny.")] {
+        let (mind, _, _, _) = acting(
+            vec![
+                Turn::says(&["Once upon a time. ", "Then a ship came."]),
+                Turn::says(&["It's ten. ", "And it's sunny."]),
+                Turn::says(&["Sure."]),
+            ],
+            Stage::default(),
+        );
+        let slow = Duration::from_secs(3);
+        let thinks = Scripted::new(vec![Turn::says(&["nothing"]).every(slow); 2]);
+        // Of the older one, which goes out first, they want nothing.
+        let at_once = Scripted::new(
+            (["no", "none", word].iter())
+                .map(|word| Turn::says(&[word]))
+                .collect(),
+        );
+        mind.thinks_first_with(thinks.clone());
+        mind.at_once_with(at_once.clone());
+        hear(&mind, line("l-1", "tell me a story")).await;
+        let began = std::time::Instant::now();
+        hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
+        let (_, came) = hear(&mind, over("l-3", "and tomorrow?", "l-2", 8)).await;
+        assert_eq!(came.concat().trim(), said, "{word}");
+        assert_eq!(began.elapsed() < slow, word == "no", "{word}");
+        assert_eq!(
+            (at_once.asked().len(), thinks.asked().len()),
+            (3, 2),
+            "{word}"
+        );
+    }
+}
+
 /// Two answers were cut. That of just now is asked of by itself, and beside it the one from before, by its own question: a
 /// line waits no longer for seven than for two. What comes before the older one is asked once that is the one they want.
 #[tokio::test]

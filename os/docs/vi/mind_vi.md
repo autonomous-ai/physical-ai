@@ -111,7 +111,8 @@ nói. Nếu không có lời nào như thế, mô hình được cho biết `not
 
 **Lời bị cắt được giữ lại** (`src/held.rs`), dù bị cắt bởi một câu "chờ" hay bởi điều gì khác. Câu ngay sau đó được cho biết họ đã nghe
 gì và chưa nghe gì; mỗi câu sau nữa chỉ được cho biết rằng vẫn còn một phần được giữ. Có nói tiếp ngay bây giờ hay không được hỏi
-riêng (`src/rest.rs`), hỏi mô hình được suy nghĩ trước, ngay khi họ vừa ngừng.
+riêng (`src/rest.rs`), ngay khi họ vừa ngừng. Họ có muốn phần còn lại không thì hỏi mô hình trả lời ngay, không suy nghĩ trước, vì ai cũng phải
+chờ câu này; trước đó họ muốn gì thì hỏi mô hình được suy nghĩ trước, và chỉ người muốn phần còn lại mới chờ.
 Về phần vừa bị cắt ngay trước câu này có hai câu hỏi cùng lúc, mỗi câu trả lời bằng một từ: họ có muốn nghe phần còn lại không, và trước đó họ muốn gì: có gì cần đổi, cần làm hay cần trả lời, muốn nghe lại phần đã nghe, hay không gì cả. Trước khi có trả lời thì chưa nói và chưa làm gì, kể cả khi câu trả lời của cuộc trò chuyện đã xong.
 Về mọi phần bị cắt từ trước đó chỉ có một câu hỏi (`src/rest_later.md`), mới nhất trước, kèm mỗi câu trả lời bắt đầu cách đây bao lâu và từ đó đã nói những gì: điều họ nói bây giờ có phải về một trong những câu trả lời ấy không? Trước phần đó họ muốn gì thì chỉ hỏi khi đó là phần họ muốn. Mã đăng nhập bị cắt giữa chừng thì không hỏi và không tự nói tiếp. Câu hỏi nào
 hỏng vì dịch vụ im lặng thì coi như không có trả lời. Nếu họ chỉ muốn phần còn lại,

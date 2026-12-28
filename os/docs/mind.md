@@ -131,8 +131,10 @@ no stop: the person may want the rest.
 - The next line is given a note in place of the cut-in's: what the person heard of the last
   answer and what they did not (its talk's `act/progress`, `heard`). The model
   answers what they say now.
-- **Whether the rest is said now is asked by itself** (`src/rest.rs`), at each line while one is kept, of the model that
-  thinks first (without thinking it kept 6 of 20 requests). The questions go out at a pause in the line already, beside the
+- **Whether the rest is said now is asked by itself** (`src/rest.rs`), at each line while one is kept. Whether
+  they want one is asked of the stream's model as it is, without thinking first, as everybody waits for that; what they want
+  before it of the same model thinking first (without, it kept 6 of 20 requests), and only who wants the rest waits for it. The
+  questions go out at a pause in the line already, beside the
   talk that is begun there, and end as every question does: answered, or failed as the service goes silent. A newer line ends
   them.
   - **Of what was cut just now, two questions side by side:** do they want the rest, and what before it: something to
