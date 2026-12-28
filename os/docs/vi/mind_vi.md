@@ -421,7 +421,8 @@ Một câu có nói với đèn hay không là một câu hỏi ngắn riêng ch
 bàn tay nào gọi, ngay khi câu nói xong ([call.md](../call.md)). Trong lúc người ta còn đang nói, mô hình của phần trò chuyện
 được hỏi đúng câu ấy về những lời đã nghe được, chỉ để đèn sáng lên ([hợp đồng 0.399](../contract/0.399.md)). Nó được cho biết ai đang trong tầm nhìn, người nói quay về đèn
 thế nào, những gì đã nói trước đó, cả lời của chính đèn, và câu vừa nói cùng với lời chính đèn đang nói lúc nghe câu ấy
-(`voice/saying`, [hợp đồng 0.356](../contract/0.356.md)). Giọng nói được gọi là
+(`voice/saying`, [hợp đồng 0.356](../contract/0.356.md)). Khi lời cuối của đèn là một câu hỏi đã nói trọn và từ đó chưa có câu nào nói với đèn, bộ phán đoán
+được cho biết điều đó ngay trước câu đang xét: "You asked something 8 s ago, and nobody has answered you yet." Giọng nói được gọi là
 "voice A" và "voice B", không bao giờ bằng mã hay tên.
 Khi trong tiếng của câu có âm giống "stop" hoặc "wait" (`stop/heard`) mà lời không nói rõ, nó được trả lời thêm `stop` hoặc `wait`,
 và được cho biết hai từ ấy nghĩa là gì: người ta chỉ muốn đèn dừng, hoặc chỉ muốn đèn chờ. Câu nào muốn nhiều hơn

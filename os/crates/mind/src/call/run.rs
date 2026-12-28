@@ -514,6 +514,7 @@ impl Asking {
             so_far: beside
                 .own
                 .so_far(world.happened.as_ref(), now_us, line.start_us),
+            waits_s: for_me::waits_s(line, now_us, &world),
             ..heard
         };
         let room = heard.room(&world);
@@ -631,12 +632,16 @@ impl Asking {
         questions: &Questions,
         (sounds, saying): (Sounds, Option<String>),
     ) -> bool {
-        let (Some(mind), Some(heard)) = (&self.talk, heard_in_the_room(bus, line, now_us)) else {
+        let (Some(mind), Some(world)) = (&self.talk, room_now(bus)) else {
+            return false;
+        };
+        let Some(heard) = Heard::of(line, now_us, &world) else {
             return false;
         };
         let heard = Heard {
             sounds,
             saying,
+            waits_s: for_me::waits_s(line, now_us, &world),
             ..heard
         };
         let (model, told) = (Arc::clone(&mind.model), questions.told.clone());
