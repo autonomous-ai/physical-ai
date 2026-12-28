@@ -1,0 +1,28 @@
+15:15:00 to 16:16:45: 1301 steps, 381 of its answers wished something, 223 of them with nobody there
+
+everything it wished: 381
+the fact that called for itwho writes it                         all  against  others'      old      now  nobody there
+a change it was told      pai-thought (describe.rs)             104        3       57       12       32            69
+only time has passed      pai-thought (its eyes), pai-body       91        0        0       91        0            73
+somebody is there         pai-eyes, pai-world                    71        3       16       51        1            19
+a thing in the picture    pai-eyes' picture                      54        0        0       15       39            29
+the air                   pai-air                                24        0        0       23        1            12
+nobody is there           pai-world                              20        1        0       18        1            16
+a line                    pai-hear, the judge (pai-mind)         14        0        0        7        7             2
+none of these             -                                       3        0        0        2        1             3
+all                                                             381        7       73      219       82           223
+
+of these, to say something: 59
+the fact that called for itwho writes it                         all  against  others'      old      now  nobody there
+the air                   pai-air                                16        0        0       15        1             7
+somebody is there         pai-eyes, pai-world                    14        1        2       10        1             3
+a change it was told      pai-thought (describe.rs)              11        0        2        2        7             2
+a thing in the picture    pai-eyes' picture                       7        0        0        0        7             4
+only time has passed      pai-thought (its eyes), pai-body        6        0        0        6        0             1
+a line                    pai-hear, the judge (pai-mind)          4        0        0        2        2             0
+nobody is there           pai-world                               1        0        0        1        0             1
+all                                                              59        1        4       36       18            18
+
+of these, a skill picked: 0
+the fact that called for itwho writes it                         all  against  others'      old      now  nobody there
+all                                                               0        0        0        0        0             0
