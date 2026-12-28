@@ -101,7 +101,8 @@ A line is called, in this order:
    more in the same place, and words that open with "hey", "hi" or "hello" and
    then end, or go on with a word begun "la" ("Hey, Lap, what time is it?"). On lamp-dbda on 24 Dec, 4
    of 16 "Hey Lamp"s scored 0.850 to 0.869 and waited 4.7 to 8.7 s, or got no
-   answer. "Hey man" and "Hello Max" are no call; "Hey, Lan" said beside the
+   answer. The same where "Hey Lamp" itself is
+   written behind other words: a reader makes one of a beep in front, "Yes. Hey Lamp, who am I?" (29 Dec). "Hey man" and "Hello Max" are no call; "Hey, Lan" said beside the
    lamp is one, if the name scores 0.8. The verdict's `kind` is `start`, and
    so is that of a line called by a tap with the name in it: the
    lamp turns to who said it.
