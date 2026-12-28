@@ -1445,6 +1445,31 @@ fn a_hand_on_it_beside_a_far_face_is_somebody_at_the_lamp() {
     }
 }
 
+/// A near face that the eyes' own word takes for nobody brings nobody, then and later (Light on #13038). Told before that word,
+/// as well as after it, one near look is a coming.
+#[test]
+fn a_near_look_counts_by_the_eyes_next_word() {
+    let near = json!({"faces": [face_json("f1", 0.3, true, None)]});
+    for somebody in [false, true] {
+        let mut run = Replay::new();
+        desk_second(&mut run, T0, 100, &[]);
+        run.feed(Input::Faces, "eyes", T0 + S, near.clone());
+        run.presence(T0 + S + 10 * MS, somebody, if somebody { 0 } else { 101 });
+        assert_eq!(at_it(&mut run, T0 + S + 10 * MS).0, somebody);
+        if somebody {
+            continue;
+        }
+        for s in 2..=600 {
+            desk_second(&mut run, T0 + s * S, 100 + s as u32, &[]);
+        }
+        let far = json!({"faces": [face_json("f2", 0.05, true, None)]});
+        run.presence(T0 + 601 * S, true, 0);
+        run.feed(Input::Faces, "eyes", T0 + 601 * S, far);
+        run.presence(T0 + 602 * S, true, 0);
+        assert!(!at_it(&mut run, T0 + 602 * S).0, "ten minutes later");
+    }
+}
+
 /// Before the first look nobody knows how far they are: the eyes' word stands, and who sits there has not just come.
 #[test]
 fn who_was_there_as_it_began_is_taken_by_the_eyes_word() {

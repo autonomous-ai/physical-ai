@@ -263,6 +263,10 @@ impl World {
         self.grown.looks(at_us);
         self.seen_here = Some((at_us, nobody_since));
         self.who_is_here(at_us);
+        // A near face the eyes themselves took for nobody: whoever is seen next has yet to come to it.
+        if self.unseen_since.is_some() && !self.grown.someone_here() {
+            self.came_to_it = false;
+        }
     }
 
     /// Somebody in the room whom the eyes didn't see said something to the lamp.
