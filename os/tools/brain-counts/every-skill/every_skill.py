@@ -18,6 +18,7 @@ pass beside it (told apart in the print); where it isn't, anything but this skil
 **yours**: `YOURS`, said right after the skill has come in its own play: off for today in three ways, off in three, on again in two (from the question asked
 when it was off for today), what it does there, and thanks. An answer that called nothing is looked back at as the program does it (`undone.rs`). I wrote
 these ten, so they are the weaker measure.
+With `PAGE=…/SKILL.md` and one skill named, `asked` tells the talk that page's description of it in place of today's, to hold two against each other.
 `marks` puts these together with the plays: `runs`, did it come and do what its file promises, before "not today" and again after "you can do that again", and
 `switch`, did it stay away between the two. A play's talk is a stand-in, its accounts are linked to nothing and its camera sees a test picture: whether what
 the skill then says is true and whole is for its own scene and a reader, so `runs` is the lower half of "does it whole". Smoky air is picked by nobody: its own sensor
@@ -50,6 +51,14 @@ YOURS = (("today", "Not today, thanks."), ("today", "Leave that for today, pleas
          ("on", "You can do that again."), ("on", "I've changed my mind, go back to doing that."),
          ("what", "What is it that you do there?"), ("nothing", "Good, thank you."))
 TO = {"today": "off_until_tomorrow", "off": "off", "on": "on"}
+
+
+def as_told(tools, skill, page):
+    """The talk's functions with this skill's as another `SKILL.md` has it."""
+    told = re.search(r"(?m)^description: (.*)$", pathlib.Path(page).read_text(encoding="utf-8"))[1]
+    was = [one for one in tools if one["function"]["name"] == OWN_FUNCTION.get(skill)]
+    assert len(was) == 1 and told != was[0]["function"]["description"], f"{skill}: no function of its own, or the same words"
+    return [{**one, "function": {**one["function"], "description": told}} if one is was[0] else one for one in tools]
 
 
 def rows(name):
@@ -237,6 +246,8 @@ def run(out, only, skills):
     for ask in rows("asks.jsonl"):
         # What only makes sense while the skill is on is asked in its own play, where it is.
         question = real["yours"][ask["skill"]]["on"] if ask.get("while") == "on" else real["first"]
+        if wanted("asked", ask["skill"]) and os.environ.get("PAGE"):
+            question = {**question, "tools": as_told(question["tools"], ask["skill"], os.environ["PAGE"])}
         if wanted("asked", ask["skill"]) and (answer := lane.ask(with_line(question, ask["said"]), question["tools"])):
             said, calls = answer
             # A promise with nothing called is taken up by the program itself, so the mark is for what it came to; `first` is for what was called at once.
