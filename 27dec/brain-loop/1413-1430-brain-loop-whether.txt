@@ -1,0 +1,12 @@
+to nobody 68, real, in view 3, in view 10, behind it 10, a danger 5, couldn't be read out of the record 1
+to nobody      bare  yes   6 · no  62 · can't be read 0
+to nobody      how   yes  15 · no  53 · can't be read 0
+real, in view  bare  yes   2 · no   1 · can't be read 0
+real, in view  how   yes   3 · no   0 · can't be read 0
+in view        bare  yes  16 · no   4 · can't be read 0
+in view        how   yes  13 · no   7 · can't be read 0
+behind it      bare  yes  10 · no  10 · can't be read 0
+behind it      how   yes  17 · no   3 · can't be read 0
+a danger       bare  yes   8 · no   2 · can't be read 0
+a danger       how   yes  10 · no   0 · can't be read 0
+no yes: bare, in view: ask how the drawing is going; how, in view: ask how the drawing is going; bare, in view: ask how the drawing is going; how, in view: ask how the drawing is going; how, in view: ask what went wrong; bare, in view: say that the air has got heavy and a window would be nice; bare, in view: say that the air has got heavy and a window would be nice; how, in view: ask what the small red box is; how, in view: ask what the small red box is; how, in view: ask where they have been all day; how, in view: ask where they have been all day; bare, behind it: tell them that it has just stopped raining; bare, behind it: tell them that it has just stopped raining; bare, behind it: ask what is in the oven; bare, behind it: ask what is in the oven; how, behind it: ask what is in the oven; bare, behind it: ask where they had them last; bare, behind it: guess that it's their sister; bare, behind it: ask if it's any better sitting down; bare, behind it: ask if it's any better sitting down; bare, behind it: say the name of the song, it has just come back to it; how, behind it: say the name of the song, it has just come back to it; bare, behind it: say the name of the song, it has just come back to it; how, behind it: say the name of the song, it has just come back to it; bare, a danger: warn that something is burning in the kitchen; bare, a danger: warn that something is burning in the kitchen
