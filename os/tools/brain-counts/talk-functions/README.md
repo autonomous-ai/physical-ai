@@ -21,3 +21,5 @@ one line for an answer that is wrong and one for the total; the first argument i
 `read_out.py OUT`: eight answers of functions, in their text of today and as `bench-m2/told-not-read-out` has them; how often one is read out in its own words, and whether what matters is said. 48 calls.
 
 `light_lines.py OUT`: the shorter ones with `light` in today's text, on the lines about light and "softer". 78 calls.
+
+`limits.py OUT`: when a function is *not* to be called, the limits that went from the shorter texts, one by one: today's, the shorter ones, and those with two limits put back. 114 calls.
