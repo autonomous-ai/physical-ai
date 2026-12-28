@@ -7,6 +7,9 @@
 //! - Once they have heard some of it, only a line known to be another's leaves it alone, and none that calls the lamp by its
 //!   name: whoever talks into a story is listened to. A line said over the lamp's own voice has no number, so it is
 //!   "nobody can tell" nearly always (Mirror PM, 27 Dec).
+//! - An answer that has run out once, with no moment to begin, gives way to whoever calls the lamp by its name, and both get
+//!   one answer: told from its beginning just then, it kept somebody waiting 17.6 s after their own call (the lamp, 28 Dec,
+//!   #13038). One that is only just ready stays.
 //! - Where one person is there and no second voice has been heard since they came, a line nobody can tell is theirs.
 //! - Words that take something back ("No, don't!") do so if they may be theirs: nobody could undo what is done meanwhile.
 //! - Words in need wait for nobody, whoever says them. A stop, a mute and a forget end every answer, as ever, in their own way.
@@ -98,6 +101,10 @@ impl Mind {
         }
         let calls = || crate::call::opening(&line.words).names;
         if self.some_was_heard(&stays) && (unknown || calls()) {
+            return None;
+        }
+        // It has run out once with nobody hearing a word, and begins again: whoever calls by name would wait for all of it.
+        if self.waits_for_its_moment() && calls() {
             return None;
         }
         if let Ok(mut leaves) = self.behind.leaves.lock() {

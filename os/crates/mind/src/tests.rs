@@ -18835,6 +18835,83 @@ async fn whoever_talks_into_a_story_does_not_wait_for_its_end() {
     }
 }
 
+/// An answer to somebody else has run out once without a moment to begin, and begins again. Whoever calls the lamp by name now
+/// isn't kept waiting behind it: 17.6 s of silence after one's own call (the lamp, 28 Dec, #13038). Both get one answer then.
+/// One that is only just ready stays, as does one that ran out where nobody calls by name (0.506).
+#[tokio::test]
+async fn a_call_by_name_comes_before_an_answer_that_ran_out_once() {
+    for (ran_out, words, waits) in [
+        (true, "Hey Lamp, what time is it?", false),
+        (true, "What time is it?", true),
+        (false, "Hey Lamp, what time is it?", true),
+    ] {
+        let turns = vec![
+            Turn::says(&["Once upon a time."]),
+            Turn::says(&["It's three."]),
+        ];
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), None, turns);
+        // Two people are there, and nobody can tell which of them speaks.
+        *room.world.lock().unwrap() = Some(json!({"here": {"someone": true}, "people": []}));
+        let said = |n: usize| stage.said.lock().unwrap().get(n).map(|said| said.0.clone());
+        let calls = async {
+            let ask = loop {
+                match said(0) {
+                    Some(ask) => break ask,
+                    None => tokio::time::sleep(Duration::from_millis(5)).await,
+                }
+            };
+            if ran_out {
+                let end = json!({"ask": ask, "who": "voice", "what": "say", "at_us": 1, "took_ms": 1, "outcome": "dropped", "why": "expired"});
+                stage.outcomes.keep(serde_json::from_value(end).unwrap());
+                while said(1).is_none() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            }
+            let second = Line {
+                voice: Some(8),
+                ..said_ago("h-1.2-4", words, 0)
+            };
+            // Taken back, the voice tells its end.
+            let taken_back = async {
+                loop {
+                    let unsaid = stage.unsaid.lock().unwrap().first().cloned();
+                    if let Some(goal) = unsaid {
+                        let ask = goal.trim_start_matches("goal-");
+                        let end = json!({"ask": ask, "who": "voice", "what": "say", "at_us": 1, "took_ms": 1, "outcome": "dropped", "why": "user_interrupted"});
+                        stage.outcomes.keep(serde_json::from_value(end).unwrap());
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            };
+            tokio::select! {
+                _ = mind.hear_aloud(second) => {}
+                () = taken_back => {}
+                () = tokio::time::sleep(Duration::from_secs(1)) => {}
+            }
+        };
+        let first = Line {
+            voice: Some(7),
+            ..said_ago("h-1.2-3", "Tell me a story.", 3)
+        };
+        tokio::select! {
+            _ = mind.hear_aloud(first) => {}
+            () = calls => {}
+        }
+        let asked = model.asked();
+        let what = format!("ran out {ran_out}: {words}");
+        assert_eq!(asked.len(), if waits { 1 } else { 2 }, "{what}");
+        if !waits {
+            let last = asked[1].messages.last().unwrap().to_string();
+            assert!(
+                last.contains("Tell me a story.") && last.contains("what time is it?"),
+                "{last}"
+            );
+        }
+    }
+}
+
 /// "No, don't!" is too short for a voice's number. Whoever may have asked, a deed not done yet can be asked for again, and one
 /// done can't be taken back (core-loop-m2, 27 Dec): it isn't done. One known to be another's takes nothing back.
 #[tokio::test]
