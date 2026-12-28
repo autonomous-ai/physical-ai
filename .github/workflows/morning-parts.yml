@@ -32,6 +32,9 @@ jobs:
               .head_sha == $sha and .head_repository.full_name == $repo and
               .path == ".github/workflows/lampos-arm64.yml"'
           echo "Software V3 $SOURCE, prebuilt by run $BUILD"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
