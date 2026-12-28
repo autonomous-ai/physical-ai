@@ -1,11 +1,15 @@
 """Synthetic records only. Run python3 -B -m unittest test_soft_call."""
 import base64
+import gzip
 import io
 import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from contextlib import redirect_stdout
 
-from soft_call import cases, events, show, trace, trials
+from soft_call import cases, events, listed, show, trace, trials
+from soft15 import order
 
 WORDS = "Hey Lamp, what time is it?"
 OPEN = (100, "hearing/turn", {"line": "a", "state": "speaking"})
@@ -77,6 +81,43 @@ class TestCalls(unittest.TestCase):
         self.assertIn("'intact+addressed+whole': 1", text.getvalue())
         self.assertNotIn("Lamp", text.getvalue())
         self.assertNotIn("Never", text.getvalue())
+
+
+    def test_paired_list(self):
+        cases = list(order())
+        self.assertEqual(len(set((voice, level) for _, voice, level in cases)), 15)
+        self.assertEqual({loss for _, _, loss in cases}, {0, 10, 20})
+        with TemporaryDirectory() as work:
+            path = Path(work) / "cases.jsonl"
+            rows, bus = [], []
+            for i, (key, voice, level) in enumerate(cases):
+                a = 1_798_400_000_000 + 70000*i
+                observed = [] if level == 20 else [OPEN, final(), YES, REPLY]
+                records = [dict(at=a+t, t=topic, b=body) for t, topic, body in observed]
+                bus.extend(dict(event, at=event["at"]+1350) for event in records)
+                rows.append(dict(id=key, said=[{"voice": voice, "from": a, "to": a+3000}], events=records))
+
+            def run(records, sources=(), offset=0):
+                path.write_text("".join(json.dumps(row)+"\n" for row in records))
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    listed(path, sources, offset)
+                return out.getvalue()
+
+            direct = run(rows)
+            with gzip.open(Path(work) / "bus.jsonl.gz", "wt") as f:
+                for event in bus:
+                    print(json.dumps(event), file=f)
+            self.assertEqual(run(rows, [Path(work)], 1350), direct)
+            self.assertEqual(direct.count("no-turn-observed"), 5)
+            self.assertEqual(direct.count("'intact+addressed+whole': 5"), 2)
+            with self.assertRaisesRegex(SystemExit, "Duplicate"):
+                run(rows+rows[:1])
+            with self.assertRaisesRegex(SystemExit, "Incomplete"):
+                run(rows[:-1])
+            rows[0]["said"][0]["to"] += 10000
+            with self.assertRaisesRegex(SystemExit, "short gap"):
+                run(rows)
 
 
 if __name__ == "__main__":

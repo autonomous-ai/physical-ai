@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Trace isolated plays of "Hey Lamp, what time is it?" without printing anyone's words.
 
+soft_call.py RUN                            # soft15 cases.jsonl and optional bus.jsonl
+soft_call.py RUN --bus SESSION... --offset-ms 0   # raw recordings, lamp minus play clock
 soft_call.py cases.json                         # exported list with said and events per case
 soft_call.py RUN --soft FROM:TO ... --control FROM:TO ...  # input intervals, bus clock, Unix ms
 
@@ -206,17 +208,98 @@ def interval(s):
     return int(a), int(z)
 
 
+def packed(path):
+    return path if path.exists() else Path(str(path) + ".gz")
+
+
+def read_stream(path):
+    return (gzip.open if path.suffix == ".gz" else open)(path, "rt")
+
+
+def session_files(paths):
+    for path in paths:
+        if not path.is_dir():
+            yield path
+        elif (bus := packed(path / "bus.jsonl")).exists():
+            yield bus
+        else:
+            for topic in TOPICS:
+                part = packed(path / (topic.replace("/", "_") + ".jsonl"))
+                if part.exists():
+                    yield part
+
+
+def listed(path, recordings, offset):
+    """Use the runner's actual times. Missing playback, repeats or short gaps invalidate the set."""
+    plays, seen, rows = [], set(), []
+    with read_stream(path) as stream:
+        for text in stream:
+            case = json.loads(text)
+            key = case.get("id", "")
+            match = re.fullmatch(r"soft15-([1-5])-(00|10|20)", key)
+            if not match:
+                continue
+            if key in seen:
+                raise SystemExit("Duplicate soft15 case. Use one run.")
+            seen.add(key)
+            said = case.get("said") or []
+            if len(said) != 1 or not said[0].get("from") or not said[0].get("to"):
+                raise SystemExit("Missing playback interval for " + key)
+            a, z = said[0]["from"], said[0]["to"]
+            plays.append((a + offset, z + offset, match[2] + "dB-down", int(match[1])))
+            if not recordings:
+                for event in case.get("events", []):
+                    if event.get("t") in TOPICS and isinstance(event.get("b"), dict):
+                        rows.append((event["at"], event["t"], event["b"]))
+    if not plays:
+        raise SystemExit("No soft15 playbacks found")
+    plays.sort()
+    intervals = [(a, z, group) for a, z, group, _ in plays]
+    if recordings:
+        for source in session_files(recordings):
+            with read_stream(source) as stream:
+                rows.extend(events(stream, intervals))
+    rows.sort(key=lambda r: r[0])
+    print("topics near plays", dict(Counter(t for _,t,_ in rows)))
+    print("recorded", len(plays), "of 15")
+    invalid = len(plays) != 15
+    for (_, z, _, _), (a, _, _, _) in zip(plays, plays[1:]):
+        if a - z < 60000:
+            print("short play gap, ms", a - z)
+            invalid = True
+    if not rows or rows[-1][0] < plays[0][0] or rows[0][0] > plays[-1][1]:
+        raise SystemExit("No recording in the playback window")
+    def results():
+        for (_, _, _, voice), (group, (status, facts)) in zip(plays, trials(rows, intervals)):
+            yield group, (status, dict(voice=voice, **facts))
+    show(results())
+    if invalid:
+        raise SystemExit("Incomplete list or short gap. Do not use as a matched comparison.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     for group in ("soft", "control"):
         parser.add_argument("--" + group, type=interval, action="append", default=[])
+    parser.add_argument("--bus", nargs="+", type=Path)
+    parser.add_argument("--offset-ms", type=int, default=0, help="recording clock minus playback clock")
     args = parser.parse_args()
     path = args.run
-    if path.is_dir():
-        path = path / "bus.jsonl" if (path / "bus.jsonl").exists() else path / "bus.jsonl.gz"
     times = [(a, z, group) for group in ("soft", "control") for a, z in getattr(args, group)]
-    with (gzip.open if path.suffix == ".gz" else open)(path, "rt") as stream:
+    if not times and (path.is_dir() or path.name.startswith("cases.jsonl")):
+        recordings = args.bus or []
+        if path.is_dir():
+            path = packed(path / "cases.jsonl")
+        if not recordings and packed(path.parent / "bus.jsonl").exists():
+            recordings = [path.parent]
+        if args.offset_ms and not recordings:
+            raise SystemExit("Use --offset-ms only with a separate recording")
+        listed(path, recordings, args.offset_ms)
+        return
+    if path.is_dir():
+        path = packed(path / "bus.jsonl")
+    with read_stream(path) as stream:
         if times:
             rows = sorted(events(stream, times), key=lambda r:r[0])
             print("topics near plays", dict(Counter(t for _,t,_ in rows)))
