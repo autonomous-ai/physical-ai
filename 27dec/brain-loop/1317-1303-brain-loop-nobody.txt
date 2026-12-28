@@ -1,0 +1,16 @@
+step 1670: nobody · nobody with it for 13 min, others had spoken since: yes · wished: look, talk
+step 1823: nobody · nobody with it for 2 min, others had spoken since: yes · wished: look, talk
+step 1824: nobody · nobody with it for 2 min, others had spoken since: yes · wished: talk
+behind it: 1061 steps, in 933 others had spoken since · talk 19 · kept until they turn 1 · note 6
+in view: 121 steps, in 0 others had spoken since · talk 9 · kept until they turn 0 · note 1
+nobody: 2284 steps, in 2284 others had spoken since · talk 23 · kept until they turn 1 · note 5
+nobody, 8 steps that talked, asked again:
+  today  talk  1 · kept until they turn  0 · note  0 of 32
+  since  talk  0 · kept until they turn  0 · note  0 of 32
+  whom   talk  2 · kept until they turn  0 · note  0 of 32
+behind it, 8 steps that talked, asked again:
+  today  talk  7 · kept until they turn  1 · note  0 of 16
+  whom   talk  6 · kept until they turn  0 · note  0 of 16
+in view, 8 steps that talked, asked again:
+  today  talk  6 · kept until they turn  0 · note  0 of 16
+  whom   talk  4 · kept until they turn  0 · note  2 of 16
