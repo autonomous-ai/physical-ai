@@ -34,38 +34,43 @@ struct Told {
     parted: Option<Duration>,
 }
 
-/// Each stretch before the call, who speaks and for how long; then "Hey Lamp" and what they want, 3 s; then the first one talks on
-/// for `on`.
-fn called_in_a_room(name: &str, before: &[(u8, u64)], on: Duration) -> Told {
+/// Who speaks, and for how many ms, one after the other.
+type Before = &'static [(u8, u64)];
+
+/// Each stretch before the call, who speaks and for how long; then "Hey Lamp", 1 s that sounds as `called`, and what they want, 2 s;
+/// then somebody talks on for `on`.
+fn called_in_a_room(name: &str, before: Before, called: u8, on: Duration) -> Told {
     let mut with = WithRadio::with_readers(name, true);
     // The clock of the room is the real one here.
     with.room.clock = Some(monotonic_us());
     for (voice, ms) in before {
         live(&mut with, *voice, *ms, |_, _| false);
     }
-    live(&mut with, CALLER, 1_000, |_, _| false);
+    live(&mut with, called, 1_000, |_, _| false);
     let said_us = with.room.clock.unwrap() - 500_000;
     with.name_told(said_us, true);
-    live(&mut with, CALLER, 2_000, |_, _| false);
-    let over = Instant::now();
+    let over = Instant::now() + Duration::from_secs(2);
     let mut told = Told {
         asked: None,
         parted: None,
     };
-    live(&mut with, RADIO, on.as_millis() as u64, |with, line| {
+    // The mind answers from the name on, also what it is asked while they still speak.
+    let mut hears = |with: &mut WithRadio, line: &HearingLine| {
         let words = line.words.as_deref().unwrap_or_default();
-        let others_follow = words.contains("call") && words.ends_with("news");
+        let since = Instant::now().saturating_duration_since(over);
         if line.since_name && words.contains("call") {
-            if others_follow {
-                told.asked.get_or_insert_with(|| over.elapsed());
+            if words.ends_with("news") {
+                told.asked.get_or_insert(since);
             }
             with.reads(line);
         }
         if line.r#final && words.contains("call") && !words.contains("news") {
-            told.parted = Some(over.elapsed());
+            told.parted = Some(since);
         }
         told.parted.is_some()
-    });
+    };
+    live(&mut with, CALLER, 2_000, &mut hears);
+    live(&mut with, RADIO, on.as_millis() as u64, &mut hears);
     told
 }
 
@@ -98,21 +103,27 @@ fn live(
 #[test]
 #[ignore = "a minute long, and it judges nothing"]
 fn how_long_until_somebody_among_others_is_known() {
-    let rooms: [(&str, &[(u8, u64)]); 6] = [
-        ("room-2", &[(RADIO, 2_000)]),
-        ("room-5", &[(RADIO, 5_000)]),
-        ("room-15", &[(RADIO, 15_000)]),
-        ("room-30", &[(RADIO, 30_000)]),
-        ("room-unread", &[(RADIO, 5_000), (UNREAD, 25_000)]),
-        ("room-all-unread", &[(UNREAD, 30_000)]),
+    // How long somebody had talked, and whether the readers wrote it; and whether they wrote the name.
+    let rooms: [(&str, Before, u8); 7] = [
+        ("room-2", &[(RADIO, 2_000)], CALLER),
+        ("room-5", &[(RADIO, 5_000)], CALLER),
+        ("room-15", &[(RADIO, 15_000)], CALLER),
+        ("room-30", &[(RADIO, 30_000)], CALLER),
+        (
+            "room-half-unread",
+            &[(RADIO, 5_000), (UNREAD, 25_000)],
+            CALLER,
+        ),
+        (
+            "room-name-unread",
+            &[(RADIO, 5_000), (UNREAD, 25_000)],
+            UNREAD,
+        ),
+        ("room-all-unread", &[(UNREAD, 30_000)], CALLER),
     ];
-    let rooms = rooms.map(|(name, before)| {
-        thread::spawn(move || {
-            (
-                name,
-                called_in_a_room(name, before, Duration::from_secs(40)),
-            )
-        })
+    let rooms = rooms.map(|(name, before, called)| {
+        let on = Duration::from_secs(40);
+        thread::spawn(move || (name, called_in_a_room(name, before, called, on)))
     });
     for room in rooms {
         let (name, told) = room.join().unwrap();
@@ -127,4 +138,13 @@ fn how_long_until_somebody_among_others_is_known() {
             s(told.parted)
         );
     }
+}
+
+/// Hearing's bar (#13038, 28 Dec, 17:54): that others follow a call is asked about within 5 s. With the live reader given all that was said
+/// before, it took 7 s after 5 s of talk and 17 after 15.
+#[test]
+fn a_call_among_others_is_asked_about_in_time() {
+    let told = called_in_a_room("room", &[(RADIO, 5_000)], CALLER, Duration::from_secs(8));
+    let in_time = |one: Option<Duration>| one.is_some_and(|one| one < Duration::from_secs(5));
+    assert!(in_time(told.asked) && in_time(told.parted), "{told:?}");
 }
