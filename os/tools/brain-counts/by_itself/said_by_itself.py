@@ -23,7 +23,12 @@ import argparse, collections, datetime, gzip, json, pathlib, re, sys  # noqa: E4
 
 HOUR, WITH_IT_MS, ANSWER_MS = 3_600_000, 120_000, 20_000
 LATE_MS, TOO_LATE_MS, FEWEST = 5_000, 15_000, 20
-SKILLS = {page.parent.name for page in (pathlib.Path(__file__).resolve().parents[4] / "skills").glob("*/SKILL.md")}
+# Ours, those of today and the retired. They stand here so that this file can be run by itself; any other is somebody's own, and its name isn't printed.
+SKILLS = set("act-it-out apart ask-grok bedtime-morning calendar comfort-break company-lean company-look core dance desk-tutor dusty-air faq feelings group guard- "
+             "mode head-pat head-pat-wiggle kind laugh-glance light-out light-scenes light-show look-for-things mail meal-check morning-agenda morning-mail move "
+             "music-sway night-sleep not-feeling-well onboarding point-light pose posture prepare-unplug quiet-focus reminders rest-your-eyes room-humidity room- "
+             "temperature seen-celebrate seen-drink seen-eat seen-tired sip-of-water sit-back smoky-air stand-up startle stop stretch-break stuffy-air task-news "
+             "tomorrows-plan watch-you-leave welcome-back who-was-here wind-down".split())
 # What they had asked for before, by who asks for the line and by the voice's own name for it.
 OWED = {"schedule", "tasks", "reminder"}
 SMALL = set("a an and are as at be but by do for from had has have i i'm im in is it it's its me my of on or so that that's the their then there they this to up was we were what "
@@ -161,7 +166,7 @@ class Record:
         if source in OWED or own in OWED or talk.get("asked_by"):
             kind = "asked for before"
         elif skill or source == "skill":
-            kind = f"skill {skill if skill in SKILLS else 'that this checkout has not'}"
+            kind = f"skill {skill if skill in SKILLS else 'whose name is not ours or not told'}"
         elif source == "thought":
             kind = "its own thought"
         else:
@@ -190,6 +195,7 @@ class Record:
         for one in remarks:
             bare = re.sub(r"\[[^\]]*\]", " ", one["text"].lower()).replace("’", "'")
             every = re.findall(r"[^\W_]+(?:'[^\W_]+)?", bare)
+            one["wish"] = one["ask"]
             one["same"], one["words"] = None, (every, set(every) - SMALL)
             for other in reversed(before):
                 if one["at"] - other["at"] > HOUR or not every:
@@ -198,6 +204,7 @@ class Record:
                 least = min(len(one["words"][1]), len(other["words"][1]))
                 same = "same words" if every == other["words"][0] else "nearly" if least >= 3 and len(shared) * 5 >= least * 3 else None
                 if same and not (one["warning"] and other["warning"]):
+                    one["wish"] = other["wish"]
                     one["same"] = (same, one["at"] - other["at"], other["said"] is not None, bool(one["run"] and other["run"]) and one["run"] != other["run"])
                     if other["said"]:
                         break
@@ -260,6 +267,15 @@ def show(name, minutes, remarks):
     again = [one for one in said if one["same"] and one["same"][2]]
     print(f"- **Said twice in an hour:** {tally(one['same'][0] + (', after a restart' if one['same'][3] else '') for one in again)}. Minutes between: {sorted(one['same'][1] // 60_000 for one in again)}")
     print(f"- **Wished again** though the first was kept back: said then {sum(bool(one['same']) and not one['same'][2] for one in said)}, kept back again {sum(bool(one['same']) for one in worded)}")
+    wishes = collections.defaultdict(list)
+    for one in said + worded:
+        wishes[one["wish"]].append(one)
+    many = [sorted(wish, key=lambda one: one["at"]) for wish in wishes.values() if len(wish) > 1]
+    gaps = [later["at"] - before["at"] for wish in many for before, later in zip(wish, wish[1:])]
+    print(f"- **How many different wishes those {len(said) + len(worded)} worded ones are:** {len(wishes)}. Wished more than once {len(many)}, up to {max(map(len, many), default=1)} times, "
+          f"at last said {sum(any(one['said'] for one in wish) for wish in many)}. Between two times: {seconds(gaps)}")
+    print(f"  - *whose:* {tally(wish[0]['kind'] for wish in many)}\n  - *kept back the time before, because:* {tally(before['kept'] for wish in many for before in wish[:-1] if not before['said'])}")
+    print(f"- **Said to nobody, by whose it was:** {tally(one['kind'] for one in said if one['world'] and one['world'][0] == 'nobody')}")
     print(f"- **Not so, as far as a program sees it:** {tally(wrong for one in said for wrong in checks(one['text'], one['said'], one))}")
     if len(said) < FEWEST:
         print(f"- **Bars:** fewer than {FEWEST} said, so no verdict")
@@ -328,6 +344,7 @@ def test():
     assert (water["kind"], water["said"] - water["began"]) == ("skill sip-of-water", 2000), water
     assert checks(water["text"], water["said"], water) == ["says it will do something, and called nothing"]
     assert found["due-1"]["kind"] == "asked for before" and found["voice"]["kind"] == "the program's own: offline"
+    assert again["wish"] == parcel["wish"] == late["wish"] != first["wish"]
     show("a test", 12, record.remarks())
     print("\nok")
 
