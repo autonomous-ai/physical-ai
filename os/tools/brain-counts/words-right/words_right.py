@@ -74,6 +74,21 @@ def lost(heard, said):
     return " ".join(gone) or "none", more
 
 
+def extra(heard, said):
+    """Of a line with every played word and more: where the others stand, and whether they are played words over again."""
+    want, got = plain(said), plain(heard)
+    called = CALL.match(re.sub(r"\[\[.*?\]\]", " ", said)) is not None
+    if called:
+        want = want[want.index("lamp") + 1:]
+        got = got[got.index("lamp") + 1:] if "lamp" in got[:4] else got
+    out = collections.Counter()
+    for what, a, b, c, d in difflib.SequenceMatcher(None, want, got, autojunk=False).get_opcodes():
+        if d > c and what != "equal":
+            where = "in front" if a == 0 else "behind" if a == len(want) else "in the middle"
+            out[f"{where}, {'the lamp\'s name again' if set(got[c:d]) <= {'hey', 'lamp'} else 'played words again' if set(got[c:d]) <= set(want) else 'other words'}, {d - c}"] += 1
+    return out
+
+
 def lists(paths):
     for path in paths:
         for folder, _, files in os.walk(path):
@@ -168,6 +183,12 @@ def show(name, plays, key, of_all):
         print(f"| {one} | {len(these)} | {right} ({100 * right // max(1, len(these))}) | {100 * there / max(1, words):.1f} | {sum(f[3] for f in calls)} of {len(calls)} | {sum(f[0] == "right" and p[key][1] is not None and p[key][1] <= 500 for f, p in zip(found, these))} | {middle([p[key][1] for p in these])} |")
         if one == "all":
             why.update(f[0] for f in found if f[0] != "right")
+    more = collections.Counter()
+    for p in have:
+        if judge(p[key][0], p["said"])[0] == "more words":
+            more[" + ".join(sorted(extra(p[key][0], p["said"]))) + (", heard as two lines or more" if p["lines"] > 1 else "")] += 1
+    if more:
+        print("the words too many:", "; ".join(f"{k}: {v} lines" for k, v in more.most_common()))
     print("what is wrong:", ", ".join(f"{k} {v}" for k, v in why.most_common()) or "nothing")
 
 

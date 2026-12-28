@@ -27,6 +27,11 @@ class Words(unittest.TestCase):
             got = w.judge(heard, said)
             self.assertEqual((got[0], got[3]), (why, named), (heard, said))
 
+    def test_what_was_too_many(self):
+        self.assertEqual(list(w.extra("Hey Lamp, what time what time is it?", "Hey Lamp, what time is it?")), ["in front, played words again, 2"])
+        self.assertEqual(list(w.extra("Hey Lamp, what time is it? Yes.", "Hey Lamp, what time is it?")), ["behind, other words, 1"])
+        self.assertEqual(list(w.extra("Hey Lamp, what time is it? Hey Lamp.", "Hey Lamp, what time is it?")), ["behind, the lamp's name again, 2"])
+
     def test_what_was_lost(self):
         self.assertEqual(w.lost("Hey ma'am, how warm is it in Hannah now?", "Hey Lamp, how warm is it in Hanoi?"), ("hanoi", 2))
         self.assertEqual(w.lost("", "Turn it off."), ("turn it off", 0))
