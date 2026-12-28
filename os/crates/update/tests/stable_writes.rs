@@ -558,7 +558,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: a watch asks for no words any more, only that somebody asked aloud, and says how it stands; a record of the room says where it begins.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "ea5b84d71505e46847a9b83c310abcd46aca817a9b95497122b1233d7906ecd2",
+            "1402882685966626c91a94616ee58e02c36323b4b5d89f6271da1dd43347c00e",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
