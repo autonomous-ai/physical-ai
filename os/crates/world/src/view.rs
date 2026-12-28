@@ -1028,7 +1028,7 @@ impl Grown {
             .filter(theirs)
             .max_by_key(|kept| kept.seen);
         if let Some(track) = before.map(|kept| kept.track.clone()) {
-            self.goes_on_as(face, &track);
+            self.goes_on_as(face, &track, false);
         }
     }
 
@@ -1039,7 +1039,14 @@ impl Grown {
         let (Some(now), Some(before)) = (self.kept(id), self.kept(was)) else {
             return;
         };
-        if now.person().is_some() || before.guessed {
+        if now.person().is_some() {
+            return;
+        }
+        // Whom the one was only taken for, the other is taken for too, and no more: where they would be somebody new, and for as long as
+        // the time alone is good enough to go on with. In a busy room nearly everybody is a guess at some time, and each who came back
+        // after it was new. Beyond that a guess isn't handed on, or a stranger would keep somebody's number.
+        let guessed = before.guessed;
+        if guessed && (now.track != now.id || !self.same_stay(before.seen, now.came)) {
             return;
         }
         let track = before.track.clone();
@@ -1051,6 +1058,7 @@ impl Grown {
         let since = before.seen > self.camera_shut_us;
         if since
             && !both
+            && !guessed
             && let Some(now) = self.tracks.iter_mut().find(|kept| kept.id == id)
         {
             numbers.retain(|n| *n != now.n && !now.was.contains(n));
@@ -1058,7 +1066,7 @@ impl Grown {
             let over = now.was.len().saturating_sub(TRACKS_KEPT);
             now.was.drain(..over);
         }
-        self.goes_on_as(id, &track);
+        self.goes_on_as(id, &track, guessed);
     }
 
     /// The face with this passing id is plainly none of those who had the ids `others`, by the eyes' prints of both. Taken
@@ -1094,12 +1102,17 @@ impl Grown {
         }
     }
 
+    /// Whether whoever `came` then, after one was last seen, may go on with their stay.
+    fn same_stay(&self, seen_us: u64, came_us: u64) -> bool {
+        seen_us > self.stay_over && came_us.saturating_sub(seen_us) < STAY_US
+    }
+
     /// `face` is told as `track` from now on, by a name or a print: a guess that said so already is none
-    /// any more. Their stay goes on if they were away for less than [`STAY_US`]. Not while that one is
+    /// any more, unless whom the print names was a guess (`guessed`). Their stay goes on if they were away for less than [`STAY_US`]. Not while that one is
     /// in view: two faces in one look are two people.
-    fn goes_on_as(&mut self, face: &str, track: &str) {
+    fn goes_on_as(&mut self, face: &str, track: &str, guessed: bool) {
         for kept in &mut self.tracks {
-            kept.guessed &= kept.id != face || kept.track != track;
+            kept.guessed &= guessed || kept.id != face || kept.track != track;
         }
         let Some(now) = self.tracks.iter().find(|kept| kept.id == face) else {
             return;
@@ -1114,15 +1127,17 @@ impl Grown {
         let Some(before) = before.filter(|_| now.track != track && !in_look) else {
             return;
         };
-        let same_stay =
-            before.seen > self.stay_over && now.came.saturating_sub(before.seen) < STAY_US;
+        let same_stay = self.same_stay(before.seen, now.came);
         let gone = before.seen;
         let (since, away) = match same_stay {
             true => (before.since, before.away),
             false => (now.came, Some(now.came.saturating_sub(gone))),
         };
         self.tell_as(face, track, since, away);
-        if same_stay {
+        for kept in self.tracks.iter_mut().filter(|kept| kept.id == face) {
+            kept.guessed = guessed;
+        }
+        if same_stay && !guessed {
             self.the_other_one(gone);
         }
     }
@@ -2100,14 +2115,26 @@ impl World {
     /// Who said a line that is over, or that nobody in view did, is known once its last second is read,
     /// after its words are told: its entry in `happened` says it from then on. A name that was told never
     /// changes.
-    pub(crate) fn told_late(&mut self) {
+    pub(crate) fn told_late(&mut self, at_us: u64) {
         let whose = |id: &str, at_us: u64| self.grown.whose(id, at_us);
+        let mut late = None;
         for line in self.mouths.told_late(whose) {
             let (n, person) = self.whose_line(&line);
             let not_by = self.not_by(&line);
             if let Some(by) = self.mouths.said_by(&line) {
                 self.grown.happened.said_by(&line, by, (n, person), not_by);
             }
+            // Said to the lamp, and only now it is known that nobody in view said it: a call by its name is over before one second
+            // of lips is read.
+            let to_it = self.to_it.iter().find(|(to_it, _)| *to_it == line);
+            if let Some((_, judged_us)) = to_it
+                && self.said_unseen(&line)
+            {
+                late = late.max(Some(*judged_us));
+            }
+        }
+        if let Some(judged_us) = late {
+            self.somebody_heard(judged_us, at_us);
         }
     }
 

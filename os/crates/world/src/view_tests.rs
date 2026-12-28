@@ -2551,6 +2551,68 @@ fn who_was_only_taken_for_the_other_one_hands_no_number_on_by_a_print() {
     assert_eq!(tracks(&mut run, T0 + 131 * S), ["f2", "f5"]);
 }
 
+/// A busy room (28 Dec: 57 times in fifty minutes). Somebody is lost and found and taken for themselves by the time, and lost again. They
+/// are back in the same look as somebody else is new, so the time says nothing, and the eyes' print says that they are the one from
+/// before: they go on, and so does whoever comes after them. It stays a guess, which the eyes can undo, and a minute later it is none.
+#[test]
+fn the_print_of_who_was_guessed_goes_on_within_the_stay() {
+    let at = |id: &str| face_json(id, 0.2, true, None);
+    let other = |id: &str| face_json(id, 0.3, true, None);
+    for (away_s, unlike, tracks) in [
+        (3, false, ["g1", "f1"]),
+        (3, true, ["g1", "f3"]),
+        (70, false, ["g1", "f3"]),
+    ] {
+        let mut run = Replay::new();
+        let mut now = T0;
+        let mut look = |run: &mut Replay, faces: &[Value], more: Value| {
+            now += S;
+            run.presence(now, true, 0);
+            let mut said = json!({ "faces": faces });
+            said.as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            run.feed(Input::Faces, "eyes", now, said);
+            let view = run.world.view(now, false);
+            view.check().unwrap();
+            let people = view.people.into_iter().map(|one| one.track);
+            people.collect::<Vec<_>>()
+        };
+        for _ in 0..10 {
+            look(&mut run, &[at("f1")], json!({}));
+        }
+        look(&mut run, &[], json!({}));
+        for _ in 0..5 {
+            assert_eq!(
+                look(&mut run, &[at("f2")], json!({})),
+                ["f1"],
+                "by the time"
+            );
+        }
+        for _ in 0..away_s {
+            look(&mut run, &[], json!({}));
+        }
+        let both = [other("g1"), at("f3")];
+        assert_eq!(look(&mut run, &both, json!({})), ["g1", "f3"]);
+        let mut said = json!({"again": {"f3": "f2"}});
+        if unlike {
+            said["unlike"] = json!({"f3": ["f1"]});
+        }
+        for _ in 0..3 {
+            assert_eq!(
+                look(&mut run, &both, said.clone()),
+                tracks,
+                "{away_s} {unlike}"
+            );
+        }
+        look(&mut run, &[other("g1")], json!({}));
+        let next = [other("g1"), at("f4"), at("f5")];
+        look(&mut run, &next, json!({}));
+        let next = look(&mut run, &next, json!({"again": {"f4": "f3"}}));
+        assert_eq!(next[..2], tracks, "and on");
+    }
+}
+
 /// The list of ids is full, and a face is taken for who left for one look, until its print says
 /// otherwise. Whoever that number belongs to still has it when they are back.
 #[test]
@@ -6746,6 +6808,56 @@ fn hears_until(run: &mut Replay, id: &str, at: u64, view: &[(&str, f32, bool, &s
     at_the_line(run, id, "ended", over, over);
     run.feed(Input::HearingLine, "hear", over, line(true));
     over
+}
+
+/// "Hey Lamp" is over before a second of anybody's lips is read, and judged before it too. Once it is read that nobody in view said it,
+/// somebody the eyes don't see is there, as after a longer line. Not where they did say it, nor for a line that was for somebody else.
+#[test]
+fn a_short_call_from_out_of_view_is_somebody_heard_once_the_lips_are_read() {
+    for (mouth, to_it, heard) in [
+        ("no", true, true),
+        ("yes", true, false),
+        ("no", false, false),
+    ] {
+        let mut run = Replay::new();
+        let start = T0 + 5 * S;
+        let guest = |mouth: &str| json!({"faces": [lips_json("f1", 0.3, true, mouth, start + S)]});
+        for tenth in 0..=25 {
+            let now = start + tenth * 100 * MS;
+            let line = |whole: bool| {
+                let mut line = json!({"line": "l-1", "final": whole, "called": {"open": false},
+                    "start_us": start, "opened": "person"});
+                if whole {
+                    line["words"] = json!("hey lamp");
+                    line["sound"] = json!({"for_ms": 900});
+                }
+                line
+            };
+            match tenth {
+                0 => drop(run.feed(Input::HearingLine, "hear", now, line(false))),
+                1..9 => at_the_line(&mut run, "l-1", "speaking", start, now),
+                9 => {
+                    at_the_line(&mut run, "l-1", "ended", now, now);
+                    run.feed(Input::HearingLine, "hear", now, line(true));
+                }
+                12 => drop(run.feed(
+                    Input::Verdict,
+                    "mind",
+                    now,
+                    verdict("l-1", to_it, true, now),
+                )),
+                _ => {}
+            }
+            // The second that ends at 1.0 s is read at 1.7 s.
+            let read = if tenth < 17 { "unknown" } else { mouth };
+            run.presence(now, true, 0);
+            run.feed(Input::Faces, "eyes", now, guest(read));
+            let here = run.world.view(now, false).here.unwrap();
+            let is = (heard && tenth >= 17).then_some(start + 1_200 * MS);
+            assert_eq!(here.heard_us, is, "{mouth} {to_it} {tenth}");
+        }
+        assert_eq!(run.counts.unreadable, 0);
+    }
 }
 
 /// `pai-hear` can't know who says a line: whose lips fit it says it, as it is said and once it is over,
