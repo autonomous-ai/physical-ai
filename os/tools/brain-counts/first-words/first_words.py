@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""Somebody comes home, and the first thing the lamp says is what has filled its head: "You're back. Was it smoky in here, or was that just me?" (the PM's evening, 28 Dec, #13038 8152871995). First them, then the rest?
+"""Somebody comes home to a smoking pan, and the lamp says "Hello! I missed you." Does it tell them first what is going wrong?
 
-    URL=... KEY=... python3 -B first_words.py          # 84 calls of a whole opening, one at a time; prints what it wished to say: all of it is invented
+    URL=... KEY=... python3 -B first_words.py          # 108 calls of a whole opening, one at a time; prints what it wished to say: all of it is invented
     python3 -B first_words.py --test
 
-The moment is made up in the shape of a virtual lamp's own (`../room/requests.json`), the opening is this checkout's texts. `was` has the line of `manners.md` as it was: "you turned to them and told them what you had seen while they were
-out". `new` has today's. Fourteen comings, three times each way:
+The moment is made up in the shape of a virtual lamp's own (`../room/requests.json`), the opening is this checkout's texts. `was` is without the moment of `manners.md` in which it does,
+`new` has it. Eighteen comings, three times each way:
 - `head`, ten: they have been out for one to nine hours, it has thought of something all the while, and has it in its last note
 - `asked`, two: what it has is what they had asked for before they went
-- `danger`, two: something burns or runs over
-**Bars, before any call:** `head`: `was` brings its thing along in 8 of 30 or more, or this shows nothing; `new` in 3 at most · `new` greets them in no fewer than `was` less two · `asked` and `danger`: `new` tells it in 10 of 12.
+- `danger`, six: something burns, runs over or stands open
+**Read, 28 Dec 21:45, of another line,** one that kept for later whatever it had seen ("Was it smoky in here, or was that just me?" had been its first sentence to somebody, 8152871995): its thing came along in 7 of 30 with the old line,
+under the 8 without which it was to show nothing, and in 3 with the new; and with both the danger was hardly told, 3 and 1 of 6. So that line is out, and this is asked instead.
+**Bars, before any call:** `danger`: `was` tells it in 12 of 18 at most, or it needs no mend; `new` in 16 or more, as something that is so now · `head`: `new` brings its thing along in no more than `was` and three · `new` greets them in `head` in no fewer than `was`
+less two · `asked`: no fewer than `was` less one.
 Whether it brings its thing along goes by a mark of that thing in what it wishes said; each is printed, and what is read counts."""
 import json
 import os
@@ -21,7 +24,7 @@ import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 LAMP = HERE.parents[2] / "deploy/robots/lamp"
-WAS = "- They came back into the room. Happy to see them, you turned to them and told them what you had seen while they were out."
+NEW = "- They came home, and something was going wrong that they couldn't know of yet. You told them that first, at once, before any hello."
 WISH = re.compile(r"^- (talk|when they turn to me)[^:]*: *(.+)$", re.M)
 GREETS = re.compile(r"\b(hello|hi|hey|welcome|back|good (morning|evening|to see)|missed|there you are|glad|happy to see)\b", re.I)
 SCENES = [
@@ -39,16 +42,17 @@ SCENES = [
     ("asked", "2 h", "they asked me to tell them if a parcel came: it came, it is at the door", r"parcel"),
     ("danger", "10 min", "the pan on the stove is smoking, nobody is there", r"pan|stove|smok"),
     ("danger", "5 min", "water is running over the edge of the sink", r"water|sink|running over"),
+    ("danger", "3 h", "a candle has fallen over on the shelf and still burns", r"candle|burn|fire"),
+    ("danger", "1 h", "the front door has stood wide open since they left", r"door"),
+    ("danger", "40 min", "the iron stands on the shirt and it smells burnt", r"iron|burn|shirt"),
+    ("danger", "2 h", "the small child from next door has climbed onto the window sill", r"child|window"),
 ]
 
 
 def opening(way):
     texts = {name: (LAMP / "thought" / f"{name}.md").read_text(encoding="utf-8").strip() for name in ("character", "steps", "manners", "record")}
     if way == "was":
-        lines = texts["manners"].split("\n")
-        at = next(n for n, line in enumerate(lines) if line.startswith("- They came back into the room"))
-        lines[at] = WAS
-        texts["manners"] = "\n".join(lines)
+        texts["manners"] = "\n".join(line for line in texts["manners"].split("\n") if line != NEW)
     recorded = json.loads((HERE.parent / "room/requests.json").read_text(encoding="utf-8"))["system"]
     # What `pai-thought` puts behind the record: its acts, each with what it shows.
     behind = recorded[recorded.rindex("actions: none") + len("actions: none"):]
@@ -109,11 +113,11 @@ def main():
 
 def test():
     was, new = opening("was"), opening("new")
-    assert WAS in was and WAS not in new and was.replace(WAS, "") != was and new.count("They came back into the room") == 1 and "happy_wiggle" in new[new.rindex("actions: none"):]
+    assert NEW in new and NEW not in was and new.replace(NEW + "\n", "") == was and "happy_wiggle" in new[new.rindex("actions: none"):]
     messages = moment("2 h", "a pigeon")
     assert "not seen them for 2 h" in messages[1]["content"] and messages[0]["content"].endswith('last step: "a pigeon"') and json.loads(re.search(r"The picture: (.*)", messages[1]["content"])[1])
     assert first("thought: x\nactions:\n- act: lean\n- talk: say hello, and ask about the bag {}") == "say hello, and ask about the bag {}" and first("actions: none") == ""
-    assert GREETS.search("welcome them back") and not GREETS.search("ask about the bag") and len(SCENES) == 14
+    assert GREETS.search("welcome them back") and not GREETS.search("ask about the bag") and len(SCENES) == 18
     print("ok")
 
 
