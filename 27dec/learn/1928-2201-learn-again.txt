@@ -1,0 +1,23 @@
+own time 85, alone 55, with opening and last note 55
+quiet: asked 30/30, a number in 28/30, unread 2, not asked 0
+half a minute or more 19/30
+seconds, by size: [10.0, 10.0, 10.0, 12.0, 15.0, 15.0, 15.0, 15.0, 25.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 45.0, 45.0, 45.0, 45.0, 45.0]
+ahead: asked 30/30, a number in 30/30, unread 0, not asked 0
+on time 26/30, late 4
+due 10 s, chose 15.0 15.0
+due 20 s, chose 30.0 30.0
+due 30 s, chose 30.0 30.0
+due 40 s, chose 30.0 30.0
+due 60 s, chose 60.0 60.0
+due 60 s, chose 15.0 15.0
+due 120 s, chose 30.0 30.0
+due 120 s, chose 30.0 60.0
+due 180 s, chose 180.0 180.0
+due 240 s, chose 60.0 30.0
+due 300 s, chose 300.0 300.0
+due 360 s, chose 15.0 30.0
+due 480 s, chose 15.0 45.0
+due 600 s, chose 300.0 15.0
+due 1200 s, chose 30.0 30.0
+seconds, by size: [15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 45.0, 60.0, 60.0, 60.0, 60.0, 180.0, 180.0, 300.0, 300.0, 300.0]
+read 58/60, quiet 19/30, on time 26/30 missed
