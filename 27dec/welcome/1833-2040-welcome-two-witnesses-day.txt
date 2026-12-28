@@ -1,0 +1,9 @@
+lines with a sure sound and no name in the words: 34; calls our Mac played: 0
+30 of 102
+60 of 102
+90 of 102
+
+| | as_was | unwritten | silent |
+|---|---:|---:|---:|
+| call: kept | 1 of 2 | 0 of 2 | 1 of 2 |
+| no call: turned away | 16 of 32 | 29 of 32 | 21 of 32 |
