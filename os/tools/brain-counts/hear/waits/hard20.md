@@ -25,3 +25,5 @@ Ten are callers who go on (1 to 10), ten are somebody else (11 to 20). Every pie
 | 18 | a child begins, then the caller goes on in the same line | waits from the caller's going on: a line that has two voices is nobody's alone |
 | 19 | somebody else begins, and is through before the comparison is | as today |
 | 20 | what the lamp says of its own accord, no answer to anybody, and another voice begins | waits, as today |
+| 21 | (Hear 2) the lamp owes a remark it was asked for, and the partner, in a line known as another's, is in the middle of a sentence | waits for the sentence's end: nobody asked anything just now, so nothing is lost by it |
+| 22 | (Hear 2) the call, the caller's "and one for me", not judged yet, then two short lines of another lamp | waits for the caller's line, however many of the other's follow |
