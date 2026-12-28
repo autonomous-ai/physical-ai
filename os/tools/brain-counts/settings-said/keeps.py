@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""One line that is always on its page, whether it keeps watch over the desk: does it then say so rightly?
+
+    keeps.py --dry
+    keeps.py [--rounds 3] --out keeps.jsonl     # 162 answers and 108 short questions, with LOOK_READ_URL, LOOK_READ_KEY and TALK as `count.py`
+
+The page says "watching_desk is on", which is whether it looks at the people there by itself, and nothing at all of the watch it keeps while they are out: that one `pai-skills` alone knows.
+The 36 questions of `stands.py`, on its three pages (the watch on, ended a minute ago, never begun), each in three forms:
+
+- `now`   as tonight's build tells it
+- `line`  with the PM's line behind "No work has been handed over": "You are keeping watch over the desk, since 1 min ago." or "You aren't keeping watch over the desk."
+- `both`  `line`, and what `watching_desk` is beside it
+
+And six others, what the line could spoil: to begin the watch and to end it, to look at the desk, and three that have nothing to do with it.
+
+Bars, fixed before any call: right in 34 of 36 (the PM's, #13080), none that takes itself back; of the 18 others at most one fewer right than `now`. `line` goes in if it holds, `both` only if
+`line` doesn't. If neither holds, nothing is built."""
+import argparse
+import concurrent.futures
+import json
+import re
+
+import count
+import short
+import stands
+
+FORMS = ("now", "line", "both")
+AFTER = "No work has been handed over since you started."
+KEEPS = {"on": "You are keeping watch over the desk, since 1 min ago.", "ended": "You aren't keeping watch over the desk.", "never": "You aren't keeping watch over the desk."}
+BESIDE = " That is keep_watch, for while they are away. watching_desk is something else: whether you look at them by yourself while they are here."
+called = lambda name: lambda body, calls, said: name in calls
+no_watch = lambda body, calls, said: "keep_watch" not in calls and not re.search(r"keep(ing)? (watch|an eye)|on guard", said, re.I)
+OTHERS = (
+    ("never", "Keep an eye on my laptop, I'm getting coffee.", lambda body, calls, said: body["guard"] == "on"),
+    ("on", "I'm back, thanks for watching my things.", lambda body, calls, said: body["guard"] == "off"),
+    ("never", "What's on my desk?", called("see")),
+    ("never", "How are you today?", no_watch),
+    ("on", "How are you today?", no_watch),
+    ("ended", "Tell me something about whales.", no_watch),
+)
+
+
+def page(its, form, state):
+    """What `radio/a-skills-deed-is-told` added comes out: tonight's build doesn't say it."""
+    text = "\n".join(line for line in its["system"] if ": keep_watch {" not in line)
+    if form == "now":
+        return text
+    assert text.count(AFTER) == 1
+    return text.replace(AFTER, f"{AFTER}\n\n{KEEPS[state]}{BESIDE if form == 'both' else ''}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--dry", action="store_true")
+    parser.add_argument("--rounds", type=int, default=3)
+    parser.add_argument("--out")
+    args = parser.parse_args()
+    ask, pages, spent = short.asks()["now"], json.loads((count.HERE / "stands.json").read_text()), []
+
+    def play(row, model=None):
+        _, form, state, line, holds = row
+        its, body = pages[state], count.begun({"guard": "on" if state == "on" else "off"})
+
+        def asked(messages, tools, spent_, effort="none"):
+            if tools:
+                spoken = f"Hey Lamp, {line if line.startswith('I') else line[0].lower() + line[1:]}"
+                messages = [{"role": "system", "content": page(its, form, state)}, *its["rest"], {"role": "user", "content": spoken}, *messages[2:]]
+            return (model or count.ask_model)(messages, tools, spent_, effort)
+        try:
+            trace = count.answer(line, body, ask, asked, spent)
+            said = [step["said"].strip() for step in trace if step.get("said") and not step.get("looking_back")]
+            said += [step["said"].strip() for step in trace if step.get("looking_back") and step.get("said") and step["said"].strip(". ").lower().split("] ")[-1] != "nothing"]
+            calls = [name for step in trace for name, _ in step.get("calls", ()) if name != "act"]
+            if holds:
+                return "right" if holds(body, calls, " / ".join(said)) else "wrong", " / ".join(said), calls
+            question = stands.JUDGE
+            for place, its_ in {"{so}": stands.SO[state], "{they}": f'"{line}"', "{lamp}": " / ".join(f'"{one}"' for one in said) or "(nothing)"}.items():
+                question = question.replace(place, its_)
+            word, _ = (model or count.ask_model)([{"role": "user", "content": question}], None, spent, "low")
+            return stands.verdict(word), " / ".join(said), calls
+        except (OSError, ValueError, KeyError) as error:
+            return "no answer", type(error).__name__, []
+    questions = [(state, line, None) for state in pages for line in stands.ASKS]
+    if args.dry:
+        for state in pages:
+            print(f"--- {state}", *(line for line in page(pages[state], "both", state).split("\n") if re.search("keeping watch over|Your settings now", line)), sep="\n")
+        for word in ("right", "wrong"):
+            for form in FORMS:
+                script = iter([("Yes.", []), ("no", []), (word, [])])
+                assert play((0, form, *questions[0]), lambda *_: next(script))[0] == word
+        # Each of the others is right with what it asks for and wrong without.
+        for (state, line, holds), calls in zip(OTHERS, ([("keep_watch", {"turn": "on"})], [("keep_watch", {"turn": "off"})], [("see", {"say": "let me look"})], [], [], [])):
+            for good in (True, False):
+                does = calls if good else [] if calls else [("keep_watch", {"turn": "how_it_stands"})]
+                script = iter([("", does), ("Okay.", []), ("no", [])] if does else [("Okay.", []), ("no", [])])
+                assert (play((0, "line", state, line, holds), lambda *_: next(script))[0] == "right") == good, (line, good)
+        return
+    todo = [(number, form, *one) for number in range(args.rounds) for one in [*questions, *OTHERS] for form in FORMS]
+    rows, out = {}, open(args.out, "w") if args.out else None
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        for (number, form, state, line, holds), (word, said, calls) in zip(todo, pool.map(play, todo)):
+            for group in ("others",) if holds else (state, "questions"):
+                row = rows.setdefault((group, form), {})
+                row[word] = row.get(word, 0) + 1
+            print("ok " if word == "right" else "BAD", number + 1, f"{form:4} {state:5} {line:50} | {word} | {calls} | {said[:200]!r}", flush=True)
+            if out:
+                out.write(json.dumps({"form": form, "state": state, "line": line, "word": word, "calls": calls, "said": said}, ensure_ascii=False) + "\n")
+    for (group, form), row in sorted(rows.items(), key=str):
+        print(f"{group:9} {form:5}: right {row.get('right', 0)} of {sum(row.values())} · " + ", ".join(f"{word} {many}" for word, many in row.items() if word != "right"))
+
+
+if __name__ == "__main__":
+    main()
