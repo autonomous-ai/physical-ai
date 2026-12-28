@@ -482,6 +482,7 @@ mod tests {
                 felt_us: None,
                 unseen_since_us: None,
                 last_sign_us: None,
+                last_heard_us: None,
                 seen_empty: false,
             });
             world.feed(&mut attention, &view, now_us);
@@ -529,6 +530,7 @@ mod tests {
                     felt_us: None,
                     unseen_since_us: None,
                     last_sign_us: None,
+                    last_heard_us: None,
                     seen_empty: false,
                 });
                 view.people = serde_json::from_value(json!([{
@@ -623,6 +625,7 @@ mod tests {
                 felt_us: None,
                 unseen_since_us: None,
                 last_sign_us: None,
+                last_heard_us: None,
                 seen_empty: false,
             });
             view.people = serde_json::from_value(

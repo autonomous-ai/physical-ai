@@ -33,6 +33,7 @@ pub mod forget_me;
 mod guest;
 pub mod held;
 pub mod http;
+mod is_for;
 pub mod last_seen;
 pub mod lately;
 mod let_off;
@@ -1499,7 +1500,7 @@ fn not_seen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 37] = [
+const NOT_TOLD: [&str; 38] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1532,6 +1533,7 @@ const NOT_TOLD: [&str; 37] = [
     "/here/felt_us",
     "/here/unseen_since_us",
     "/here/last_sign_us",
+    "/here/last_heard_us",
     "/here/seen_empty",
     "/turn",
     "/self/doing",
@@ -5313,13 +5315,6 @@ impl Mind {
             .unwrap_or_default()
     }
 
-    /// `web_search` as the model may call it now ([`search::tool`]).
-    async fn search_tool(&self, says: bool) -> Value {
-        let senses = self.senses.clone();
-        let placed = tokio::task::spawn_blocking(move || senses.area().is_some()).await;
-        search::tool(placed.unwrap_or_default(), says)
-    }
-
     /// The running apps' tools, as pai-control lists them.
     async fn apps_running(&self) -> Vec<pai_msgs::AppsTools> {
         let actors = self.actors.clone();
@@ -5785,7 +5780,7 @@ impl Mind {
             return reply;
         }
         let Some(of) = (status::OF.into_iter())
-            .chain([status::YOURSELF])
+            .chain([status::YOURSELF, status::VOICES])
             .find(|of| call.args["of"].as_str() == Some(of))
         else {
             return status::none(status::why::UNKNOWN);
@@ -5800,6 +5795,7 @@ impl Mind {
             status::YOURSELF => {
                 status::runs_on(&model.name(), model.by_their_key(), senses.agent())
             }
+            status::VOICES => status::voices(),
             status::COMPUTER => status::with_agent(senses.status(of), senses.agent()),
             _ => senses.status(of),
         });

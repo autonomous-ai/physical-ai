@@ -89,9 +89,9 @@ A line is called, in this order:
    or up to 1.5 s before it. A caller can enter a radio's line at any time.
    When hearing separates the two, the sound belongs to the line that
    contains it, even if the earlier line was reported over much later.
-   With no word read, or a greeting and a word that may stand for the name ("Hey, mom"), the sound calls. With words
-   and nothing in them that may be the name, the sound and the words say two different things: the ordinary judge is
-   told both and decides. So it is with a mention such as "I bought a new lamp". Or the line's words open with
+   An address or a name missed by the reader can call the lamp. A mention
+   such as "I bought a new lamp" goes to the ordinary judge, even if the
+   detector fired. Or the line's words open with
    "Hey Lamp", "Hi Lamp" or "Hello Lamp" ("lamb" and "lam" count), when
    the detector missed it. **Or both nearly have it:** a hearing of 0.8 or
    more in the same place, and words that open with "hey", "hi" or "hello" and

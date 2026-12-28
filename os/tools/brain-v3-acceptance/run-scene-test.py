@@ -131,7 +131,7 @@ class Table(unittest.TestCase):
                  "made-asleep", "made-timers-whole", "made-timers-restarted", "made-forgets", "made-forgets-more",
                  "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-settings", "made-settings-more", "made-wishes",
                  "made-new-lamp", "made-world-gap", "made-one-gone", "made-room", "made-room-night", "made-airs", "made-skill-lines",
-                 "made-touches", "made-slide", "made-company", "made-stops", "made-beside"),
+                 "made-touches", "made-slide", "made-company", "made-stops", "made-beside", "made-promises"),
             "the update waits for the product owner's word": ("made-updates",),
         }
         with open(against.WORKFLOW) as text:
