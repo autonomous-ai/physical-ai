@@ -7141,14 +7141,16 @@ fn a_held_lean_folds_with_the_arm_without_a_jump() {
     for until in [ms(11_500), ms(15_000)] {
         let (report, seen) = held_lean_run(ms(11_000), &[(6_000, 12_000)], elbow(until, false));
         assert_eq!(report.stalls[4], 1, "{report:?}");
-        // Giving way takes the goal back to the joint, and no nearer than that: it stops pushing. Every other step counts.
+        // Giving way takes the goal back toward the joint, from ahead of it and not past it: it pushes less. Every other
+        // step counts.
         let late: Vec<_> = seen.iter().filter(|step| step.0 >= ms(10_000)).collect();
         let largest = (late.windows(2))
             .flat_map(|pair| {
                 let (was, is) = (&pair[0].1, &pair[1].1);
                 let gives_way = |index: usize| {
-                    is.arm_goals[index].abs_diff(was.arm_positions[index]) <= 2
-                        && was.arm_goals[index].abs_diff(was.arm_positions[index]) > 2
+                    let ahead = |goal: u16| i32::from(goal) - i32::from(was.arm_positions[index]);
+                    let (before, after) = (ahead(was.arm_goals[index]), ahead(is.arm_goals[index]));
+                    after.abs() < before.abs() && (after * before > 0 || after.abs() <= 2)
                 };
                 (0..2)
                     .filter(move |&index| !gives_way(index))

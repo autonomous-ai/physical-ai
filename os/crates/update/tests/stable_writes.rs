@@ -1198,6 +1198,13 @@ const EDITED: &[(&str, &str, &str)] = &[
         "After=local-fs.target pai-voice.service\n",
         "After=local-fs.target pai-speak.service\n",
     ),
+    // Told to stop, the body stays with an arm that somebody holds (#13038).
+    (
+        "product/pai-body.service",
+        "# A standing lamp folds down before it leaves.\nTimeoutStopSec=25s\n",
+        "# A standing lamp folds down before it leaves, and one that somebody holds only once they have let go: two minutes at most\n\
+         # (`HELD_LEAVE`), and the fold after it.\nTimeoutStopSec=150s\n",
+    ),
     (
         "product/pai-body.service",
         "After=pai-voice.service\n",

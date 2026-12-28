@@ -6606,9 +6606,11 @@ impl HeldOnItsWay {
         let most = behind(0, self.at).max(behind(1, self.at));
         if self.wait > 0 {
             self.wait -= 1;
-            // The hand moves it: it goes along.
+            // The hand moves it: it goes along, half the way at a time. A goal put right where the joint was a step ago, and the
+            // joint, chase each other for ever.
             if most > HAND_MOVED {
-                (self.at, self.wait) = (is, self.wait.max(EASE_STEPS));
+                self.at = [0, 1].map(|index| self.at[index].midpoint(is[index]));
+                self.wait = self.wait.max(EASE_STEPS);
             }
             return (self.at, TheWay::Waits);
         }
