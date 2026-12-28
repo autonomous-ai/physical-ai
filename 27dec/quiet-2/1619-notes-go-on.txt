@@ -1,0 +1,51 @@
+8907 steps, 8906 with a note; word for word the one before: 5556
+211 things carried on for 10 steps or more, in 7083 steps
+
+| it lasts | things | not told of from outside in most steps | of those, with a picture | wished to say it 3 times or more | ended: said | news | by itself |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| under 1 min | 123 | 20 | 20 | 4 | 4 | 14 | 105 |
+| 1 to 10 min | 88 | 3 | 3 | 10 | 4 | 15 | 69 |
+| 10 to 60 min | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| an hour or more | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+The fifteen longest:
+
+| from | min | steps | told of from outside | with a picture alone | wished to say it | ended |
+|---|---:|---:|---:|---:|---:|---|
+| 13:46 | 8 | 212 | 212 | 0 | 3 | by itself |
+| 11:28 | 8 | 212 | 212 | 0 | 0 | by itself |
+| 12:36 | 7 | 180 | 93 | 87 | 3 | by itself |
+| 10:54 | 6 | 147 | 143 | 4 | 0 | news |
+| 12:54 | 6 | 154 | 127 | 27 | 0 | by itself |
+| 13:42 | 5 | 147 | 147 | 0 | 0 | by itself |
+| 12:08 | 5 | 137 | 137 | 0 | 0 | by itself |
+| 10:23 | 5 | 105 | 105 | 0 | 0 | news |
+| 13:28 | 5 | 131 | 131 | 0 | 6 | by itself |
+| 12:22 | 5 | 123 | 123 | 0 | 3 | by itself |
+| 11:00 | 5 | 112 | 112 | 0 | 0 | by itself |
+| 13:08 | 5 | 124 | 124 | 0 | 0 | by itself |
+| 15:01 | 5 | 98 | 98 | 0 | 0 | by itself |
+| 11:08 | 5 | 118 | 118 | 0 | 0 | news |
+| 11:40 | 4 | 134 | 134 | 0 | 0 | by itself |
+
+Bar 1: of 0 of ten minutes or more, 0 are not told of from outside in most of their steps (half or more: a fault of its own)
+Bar 2: in 0 of 0 it wished to say it three times or more (one in three)
+
+## Wishes
+
+198 wishes to say something, of 71 things
+
+| wished | in min | in the note it was given | told from outside | its own doing in the time so far | from the note alone | none of the three, with a picture | none, without |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 20 | 30 | 7 | 20 | 16 | 0 | 0 | 0 |
+| 12 | 25 | 12 | 12 | 8 | 0 | 0 | 0 |
+| 12 | 59 | 3 | 10 | 8 | 0 | 1 | 0 |
+| 11 | 32 | 6 | 11 | 9 | 0 | 0 | 0 |
+| 11 | 10 | 3 | 11 | 10 | 0 | 0 | 0 |
+| 8 | 40 | 4 | 8 | 6 | 0 | 0 | 0 |
+| 7 | 21 | 4 | 5 | 7 | 0 | 0 | 0 |
+| 6 | 0 | 2 | 5 | 6 | 0 | 0 | 0 |
+| 5 | 1 | 5 | 5 | 4 | 0 | 0 | 0 |
+| 5 | 2 | 0 | 5 | 3 | 0 | 0 | 0 |
+
+Of the 97 wishes that came five times or more: in its note 46, from outside 92, its own doing 77, from the note alone 0
