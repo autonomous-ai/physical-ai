@@ -182,9 +182,12 @@ And what "not known begins no line" does, on the same three recordings (`lines_o
 
 **A "stop" over its voice** is taken out of `mic2/audio` with the lamp, so no line has it. `pai-stop` hears it in
 `mic2/over_voice`. The sound it was heard in is read whole by Nova, for that word alone, and goes out on `hearing/word`:
-no line begins by it. The word is the last thing in that sound, so the reader is given 0.3 s of quiet behind it. Beginning lines by that sound isn't the way: it found 3 more of 40 "stop"s at volume 71, and the
+no line begins by it. Beginning lines by that sound isn't the way: it found 3 more of 40 "stop"s at volume 71, and the
 lamp opened 10 lines in five minutes for its own voice, not 5 (26 Dec). It is read so also while a line is open: beside a
 radio that one can go on for minutes.
+
+The word is the last thing in that sound, and a reader makes the last word of what is cut off behind it. So it is given 0.3 s of
+quiet behind it, as the piece with the lamp's name is.
 
 ## One microphone
 
