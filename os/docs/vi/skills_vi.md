@@ -8555,6 +8555,14 @@ kind = "posture"`, với `[stop] group = "wellbeing"`, nên nó dùng chung
 `posture_reads_the_posture_alone_and_names_a_region_never_a_condition`, và
 ca `a-bad-posture-alone-is-let-be` của Ngồi thẳng lại.
 
+**Một kỹ năng trở thành một loại của kỹ năng khác (hợp đồng 0.520).** Hai kỹ năng cho cùng một lúc giành nhau, và lời từ chối cái này thì
+một giờ sau cái kia lại nhắc. Vì vậy giờ đây cái này là một loại của cái kia: một bước có tên (`on`), được chọn bằng câu hỏi thứ hai. `[was]` ghi
+tên cũ của nó: `stretch = "stretch-break"` trong `skills/stand-up/skill.toml`; `posture` có `leaning_in = "sit-back"`.
+- **Đã tắt thì vẫn tắt.** Ai đã tắt `stretch-break`, hẳn hay đến sáng mai, sẽ không được mời giãn người nữa, và bật lại bằng chính tên đó
+  (`skills/turn` nhận tên này). Tên của kỹ năng thì bật tắt tất cả các loại của nó.
+- **Thư mục cũ nhường chỗ** khi kỹ năng mới cũng có trên đèn, và ở lại khi không có.
+- Không được ghi hết mọi loại ở đó: nếu tất cả đều tắt, kỹ năng vẫn bật mà không làm gì.
+
 Một lệnh dừng nói ra trước khi Tư thế thành kỹ năng riêng được chuyển sang nó
 một lần (P2 của Reviewer-lead trên #8377): trước đó "posture" và "slouch" là
 từ dừng của Ngồi thẳng lại, nên ai đã nói "stop the posture nudges" thì

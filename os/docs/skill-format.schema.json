@@ -222,6 +222,15 @@
       "maxLength": 300,
       "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
     },
+    "was": {
+      "description": "The skill's steps by name that were a skill of their own once, each with that skill's name: whoever turned it off keeps that step off.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
+      }
+    },
     "most_a_day": {
       "type": "integer",
       "minimum": 1,

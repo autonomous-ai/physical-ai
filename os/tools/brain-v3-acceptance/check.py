@@ -41,7 +41,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-two-talking", "first-faced", "first-rest",
           "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "told-to-sleep", "slide-sleeps", "slide-waits", "sleeps-and-rings", "story-due", "asleep-called-off", "slide-job", "slide-look", "act-rank", "first-pause", "thought-mood", "first-stop-word")
 # The skill the question picks in `thought-welcome`: matched by its name exactly.
-PICKED_SKILL = "sit-back"
+PICKED_SKILL = "posture"
 PICK_ANSWERED = "thanks, i will"
 # Later scenes, apart from the list above so that two PRs that each add one don't conflict there.
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
@@ -6939,8 +6939,11 @@ def scene_made_skills(messages, report, args, requests):
         if heard is None:
             one_case(report, skill, ["his words were never heard: nothing is shown"], "")
             continue
-        picks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "skill"
+        of_it = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "skill"
                  and (m.payload.get("action") or {}).get("what") == skill]
+        # One skill may be picked for two of its kinds in one play.
+        kind = case.get("kind")
+        picks = [m for m in of_it if not kind or (m.payload["action"].get("args") or {}).get("on") == kind]
         if len(picks) != 1:
             wrong.append(f"asked for {len(picks)} time(s)")
         for pick in picks[:1]:
@@ -6949,7 +6952,7 @@ def scene_made_skills(messages, report, args, requests):
             turns = [m.payload.get("turn") for m in on(messages, "act/turns") if m.payload.get("id") == pick.payload.get("id")]
             wrong += [] if "given" in turns else [f"its turn: {turns or 'none'}"]
             runs = [m for m in on(messages, "skills/events") if m.payload.get("skill") == skill and m.payload.get("stage") == "answered"]
-            wrong += [] if len(runs) == 1 else [f"run {len(runs)} time(s)"]
+            wrong += [] if len(runs) == len(of_it) else [f"run {len(runs)} time(s), asked for {len(of_it)}"]
             its = [m for m in said if m.payload.get("ask") == pick.payload.get("id")]
             own.update(id(m) for m in its)
             ends = [m.payload.get("outcome") for m in its]

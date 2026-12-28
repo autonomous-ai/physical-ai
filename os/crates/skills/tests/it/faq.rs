@@ -350,13 +350,11 @@ fn knowledge_is_refused_out_of_its_place() {
 }
 
 #[test]
-fn nudge_help_keeps_sit_back_and_omits_the_withdrawn_reactions() {
-    let answer = told_of(json!({ "topic": "nudges" }), &["sit-back"], &[]);
+fn nudge_help_keeps_posture_and_omits_the_withdrawn_reactions() {
+    let answer = told_of(json!({ "topic": "nudges" }), &["posture"], &[]);
     let text = answer["next"].as_str().unwrap();
-    assert!(text.contains("sit-back is on"));
-    for name in ["seen-", "posture"] {
-        assert!(!text.contains(name), "{name}");
-    }
+    assert!(text.contains("posture is on"));
+    assert!(!text.contains("seen-"));
 }
 
 /// The FAQ must describe what the product installs and flag missing extras.

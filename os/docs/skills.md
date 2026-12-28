@@ -194,6 +194,14 @@ nudges' `wellbeing_nudges` with no `[budget]` of its own (#8377). Cases in `skil
 `posture_reads_the_posture_alone_and_names_a_region_never_a_condition`, and
 Sit back's `a-bad-posture-alone-is-let-be`.
 
+**A skill that became a kind (contract 0.520).** Two skills for one moment took it from each other, and a no to one was
+answered by the other an hour later. So one of them is a kind of the other now: a step with a name (`on`), which the pick names in
+a second question. `[was]` says which it was: `stretch = "stretch-break"` in `skills/stand-up/skill.toml`.
+- **Off stays off.** Whoever turned `stretch-break` off, for good or until tomorrow, is never offered the stretch again, and turns it on
+  by that name (`skills/turn` takes it, and the talk is told of it beside the skill). The skill's own name turns all its kinds.
+- **The old folder gives way** where the new skill is on the lamp too, and stays where it isn't: nobody loses what they put on.
+- Not all of a skill's kinds may be named there: with each of them off it would be on and do nothing.
+
 A stop said before Posture was its own skill is carried to it once (the
 Reviewer-lead's P2 on #8377): until then "posture" and "slouch" were Sit
 back's stop words, so someone who said "stop the posture nudges" has
@@ -204,7 +212,7 @@ is) does not name `posture`, an off of `sit-back` turns `posture` off too
 back with the holds gives `posture` the same end. `posture` is then written
 to `DIR/carried`, whether anything was carried or not, so the carry is made
 once: `posture` turned on again stays on, and a `sit-back` stopped after
-this build stops Sit back alone. The journal says `pai-skills: posture is
+this build stops the leaning in alone. The journal says `pai-skills: posture is
 off as sit-back was, carried once from before posture was its own skill`
 (or `is snoozed as`), with no person in it. Without `--state-dir` nothing is
 carried. When the off it carried can't be kept in `DIR/off`, `posture` is
@@ -2409,7 +2417,7 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   call that tool now, once (`skill_task_yes::approve_by_asked`,
   `upload_agent::approved_next`), and the run, its yes kept, goes ahead.
   The spoken ask is kept under the function the model called, often the
-  skill's tool and not its name (`sit-back`'s `wellbeing_nudges`), so it
+  skill's tool and not its name (`posture`'s `wellbeing_nudges`), so it
   is looked for under both (`skill_task_yes::asked_aloud_in`). The check is
   that the person asked for that skill aloud in those five minutes, not
   which ask the yes answers: a trigger's yes-ask for the same skill inside
@@ -2665,7 +2673,10 @@ reminders and two air nudges listed below. An upgrade leaves former core
 folders on disk for rollback. The running inventory skips those old core
 copies even when previously enabled. Existing core folders still reserve
 their names against replacement, so an upgrade cannot install the optional
-versions over them. Fresh installations can. Sit back and Posture remain core.
+versions over them. Fresh installations can. Posture remains core, with
+leaning in, once Sit back, as one of its kinds. Stand up has the stretch and
+the short break, once Stretch break and A comfort break, as kinds of its own
+("A skill that became a kind", below).
 
 The owner, 19 Oct 2026, 07:1x to 07:2x: "think in terms of skills all the
 time. that's the modular architecture design we do with skills, topics, and
@@ -2701,7 +2712,7 @@ says so.
 | Light out when you leave (#1677) | core | The light goes out while nobody is there. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own. Installed disabled until its lamp check ([presence.md](presence.md)) |
 | Not feeling well (#1681) | core | A failed part shown as a creature a little unwell: one sleepy droop and two pale, slow breaths. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own |
 | Smoky air (#1684) | core | **Held until measured.** The air at the desk suddenly smoky (PM2.5 up 100 µg/m³ within 3 minutes, to 150 or more, held 30 s): one exact line, a small lift and an amber breath, at once and again until somebody has heard it, once a spell, at any hour. Dusty air (#1684), its sibling, is available separately. Neither is a smoke alarm, which only the docs say (here and [air.md](air.md)): their lines, their `SKILL.md` descriptions and what the model is told to answer never say fire, alarm or smoke alarm; Smoky air's line begins "The air reads like smoke". Neither declares a `[stop]`, so a passing "stop" cannot snooze the smoke line (#1837's P3). Smoky air is installed disabled (`install::PRODUCT_SKILLS_OFF`) until the four real traces (kettle steam, toast, a candle blown out, a match) are recorded on a lamp with an air sensor and its numbers are decided from the replays; its cases are written by a script, and those four are placeholders, to be replaced by the real recording (#1684). Its thresholds are provisional until then. For a trial, see [air.md](air.md), "Smoky air and Dusty air on a trial lamp" |
-| Stretch break, Stuffy air | installable | Optional reminders after a long sitting or prolonged high CO₂ |
+| Stuffy air | installable | An optional reminder after prolonged high CO₂ |
 | Dusty air (#1684, #9608) | installable | The thinking picks a moment for a short line about fine dust based on the sensor’s word and who is there. |
 | Room temperature, Room humidity (#9608) | core | One short line in the voice's own words that the air has turned warm or cool, humid or dry: the pick names which step. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own. **Installed off** (`install::PRODUCT_SKILLS_OFF`): the sensor reads the lamp's own heat |
 | Light scenes, Point the light (`point-light`) | core | Asked for by a person, never on their own (#1679): a scene's light, kept, with the head over the desk for reading and focus; the head over the desk and turned toward what the model's look saw there ("light my book"; its line says it puts the light on a thing the person names on the desk, and the second route's `take_a_look` says that is point_light's, #8175). Both come with the product since #5744 (`light_scene`, `point_light`, reached through `use_skill`, `PAI_USE_SKILL=on`) |
@@ -2715,12 +2726,10 @@ says so.
 | Company lean (`company-lean`), Company look (`company-look`) | core | The lamp's own want for company (Brain v3), never asked for and never on a trigger: Mood raises each on `mood/impulses` ([mood.md](mood.md), "The lamp's own impulse for company") and the choice starts it by name on `skills/run` at an opening. The lean is the body's speaking lean (45 and 60 counts), in over 1.5 s, held 1.5 s and back; the look is a look at the face, refused with no face in view. No words, no light, `core = ["own_move"]` |
 | Look for things | installable | "Where are my keys?" (#1685). A page alone ([0.200](contract/0.200.md)): the agent looks by `SKILL.md`, one place at a time, and goes by the picture each look gives it. A person asked, so it may look everywhere it can turn to. Its camera waits for its owner's yes. Not in the product's install: not yet tried on a lamp |
 | Guard mode (#1685) | installable | Turned on by voice while the person is out; texts them about visits to the desk ([guard-mode.md](guard-mode.md)). From the Skills Store, never the product's install (`NOT_PRODUCT_SKILLS`); its texts reach the phone only with `PAI_SKILL_MESSAGES=on` (or `PAI_MESSAGES=on`) in `pai-cloud`, which the product's unit sets since #5752 ([messages.md](messages.md), "Unasked texts") |
-| A sip of water, Rest your eyes, Stand up, Wind down (#1685) | installable | The wellbeing nudges beyond Stretch break, each with one short line the voice words. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own. One `wellbeing_nudges` stops the one that came last, or all |
-| A comfort break (#3504) | installable | One tactful line that it is a good moment for a short break; it names no place and no reason. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own |
+| A sip of water, Rest your eyes, Stand up, Wind down (#1685) | installable | The wellbeing nudges, each with one short line the voice words. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own. One `wellbeing_nudges` stops the one that came last, or all |
 | A meal check (#3504) | installable | One open question at lunchtime or dinnertime, whether they have eaten: two steps, `lunch` and `dinner`, and the pick names which. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own |
 | Quiet focus (`quiet-focus`) | installable | One small, warm word as somebody looks up after a long, quiet focus, never a lecture or a break. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own |
-| Sit back (#3694) | core (since #5208) | One short, kind line to somebody leaned in toward the desk a long while. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own |
-| Posture (#6543) | core | One short, kind line about how somebody has sat, from the cloud model's reading (`humans/posture`, `PAI_SEEN_POSTURE`): five steps, `neck`, `trunk`, `upper_arm`, `lower_arm` and `general`, and the pick names which. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own |
+| Posture (#6543) | core | One short, kind line about how somebody has sat, or that they have leaned in toward the desk a long while: six steps, `leaning_in`, which needs no picture, and from the cloud model's reading (`humans/posture`, `PAI_SEEN_POSTURE`) `neck`, `trunk`, `upper_arm`, `lower_arm` and `general`, and the pick names which. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own |
 | Who was here | installable | "Was anyone here while I was out?" (#1685): the owner's call, 19 Oct: an installable skill. The model is told the lamp's record of the room from `room/presence` (#1721), times only, never a picture or who. The skill comes from the Store. The product already provides `PAI_PRESENCE=on` and `PAI_USE_SKILL=on` (test `the_product_runs_who_was_heres_reads_with_times_only`) |
 | Morning agenda, Tomorrow's plan, Morning mail | installable | Reads of a linked service said to its owner. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own. The read's own check still holds it until the owner is alone in view and nobody has spoken for a minute, for up to an hour |
 | Ask Grok (`ask-grok`, #11312) | installable | Asked by a person, never on its own: "what's the AI news today?", "what are people on X saying about Tesla?", "what did @xai just post?", "ask Grok ...". Its tool `ask_grok`, through `use_skill`, answers with a note that has the model read the `grokbot` service with the voice's own `service_read` (the person's words as `query`) and say two or three sentences naming the sources in words, never a link ([services.md](services.md), "Ask Grok"). Its `when` sends news, X and what is happening now to it, not to an agent's task; long research or writing stays a task. No `[permissions] services` grant: a question to Grok is a free-form read, which a skill's read step never makes. The thinking look while it waits is the voice's own. Not in the product's install (`NOT_PRODUCT_SKILLS`): it comes from the Skills Store, as it needs the person's own xAI key. A daily briefing is not built: a timed skill says fixed words, and a question to Grok needs the model |
@@ -3710,7 +3719,7 @@ over seconds are skills.
 skill creator (V1's `skill-creator`, taught the topics, the services,
 `skill.toml` and the tests; it is `sdk/skill-creator/`, installed into
 Claude Code as `~/.claude/skills/lamp-skill-creator`, and the skills it wrote
-first are `skills/stretch-break/` and `skills/stuffy-air/`).
+first are Stretch break, a kind of `skills/stand-up/` now, and `skills/stuffy-air/`).
 Claude Code writes the skill, tests it on the
 lamp's own recordings (`pai-bus record` and `replay`), installs it, and the
 lamp shows the owner, who keeps it or asks for a change. Owners can also
@@ -11088,7 +11097,6 @@ in [Bedtime and Morning](bedtime-morning.md).
 | Skill | Trigger | What it does | Replaces |
 |---|---|---|---|
 | Welcome back | A face arrives after 5 minutes with nobody | Policy; turns to them, the light warms, a short hello, by name if known, including on the first morning arrival | The voice's hello (#883, `speak_up.rs`), removed (#2825) |
-| Stretch break | Picked by the thinking from its `when` sentence | Looks at them, stretches itself as an invitation, and says one short, playful line | No timed trigger |
 | Stuffy air (#1021) | Picked by the thinking from its `when` sentence | Droops once (`sleepy`), dims a shade while it speaks, and says one short, casual sentence of its own words, with at most one suggestion | No timed trigger |
 | Smoky air (#1684) | `air/state`'s `pm2_5` at least 100 above the lowest of the 3 minutes before (`rise`), and at least 150, for 30 s (`gap` 10 s) | A small lift (`curious`), an amber breath (`warm`, level 2, every 6 s) and, exactly, "The air reads like smoke. If something's burning, please check it." as a warning (`warns`): at once, and again a breath later until somebody has shown that they heard it; the light given back at the end. Once a spell, again only after 10 minutes under 150, never within 30 minutes. No quiet hours, but it does not wake a sleeping lamp (the say service refuses while the voice is muted); no red, flash or chime; no `[stop]`, so a passing "stop" cannot snooze it. Not a smoke alarm (said in the docs only, never by the lamp), and not for the night (its `SKILL.md`) | New: built on #1778's rise, exact words and priority. **Held until measured**: installed disabled (`install::PRODUCT_SKILLS_OFF`); its cases are written by a script, and its four trace cases (kettle steam, toast, a candle blown out, a match) are placeholders until recorded on a sensor lamp. It has not run on a lamp |
 | Dusty air (#1684) | Picked by the thinking from its `when` sentence and the dust fact in the world | One short spoken line about dust at the desk | No timed trigger |
@@ -11101,12 +11109,10 @@ in [Bedtime and Morning](bedtime-morning.md).
 | Not feeling well (#1681) | Picked by the thinking from its `when` sentence | One sleepy droop and two pale, slow breaths, never brighter than the person's light; never a word | No timed trigger |
 | A sip of water (#1685, installable) | Picked by the thinking from its `when` sentence | Turns to them, its light breathes once, cool blue, and one short line suggests a sip | No timed trigger |
 | Rest your eyes (#1685, installable) | Picked by the thinking from its `when` sentence | A small `curious` tilt, its light a shade softer while it tilts, and one short line | No timed trigger |
-| A comfort break (#3504, installable) | Picked by the thinking from its `when` sentence | Turns to them and says one short line that it's a good moment for a short break | No timed trigger |
 | A meal check (#3504, installable) | Picked by the thinking from its `when` sentence | Turns to them and asks once whether they have eaten | No timed trigger |
 | Seen a drink, eating, tired, celebrating (#6543, core, on) | `humans/doing_more` says a drink, eating, a yawn, a stretch, or celebrating newly seen (its count up by one), while the voice rests and the lamp is awake | Turns to them and says one line of what was seen, at most twenty words (a yawn as a yawn, a stretch as a stretch); each one seen is one line; one seen mid-turn is said once the voice rests | V1's wellbeing reactions |
-| Sit back (#3694, core since #5208) | Picked by the thinking from its `when` sentence | Turns to them and says one short, kind line | No timed trigger |
-| Posture (#6543, core) | Picked by the thinking from its `when` sentence | Turns to them and says in one short, kind line which part to ease | No timed trigger |
-| Stand up (#1685, installable) | Picked by the thinking from its `when` sentence | Turns to them with a small `curious` tilt and one short line | No timed trigger |
+| Posture (#6543, core) | Picked by the thinking from its `when` sentence | Turns to them and says in one short, kind line how to sit easier: to sit back when they lean in, or which part to ease | No timed trigger |
+| Stand up (#1685, installable) | Picked by the thinking from its `when` sentence | Turns to them and invites them in one short line to a break: to stand up (a small `curious` tilt), to stretch (it stretches itself) or to pause | No timed trigger |
 | Wind down (#1685, installable) | Picked by the thinking from its `when` sentence | One `sleepy` droop, a shade of dim while it speaks, and one short, gentle line | No timed trigger |
 | Feelings (#3691) | `world/state`'s `self.mood.felt.kind`, three named triggers, `glad`, `lively` and `low`, each once a feeling (`rearm = "ends"`, `wait` 1 minute); only while the voice has rested 5 s and not spoken for 30 s, the person is not head down (`unknown = "holds"`), no hand is on the head, and a face has been in view 10 s | Glad: `glad-lift` (110 counts of pitch up, 3.4 s, held 0.4 s, under the body's 1.5 s stall rule; sized for the head-pitch servo losing about 30 to 50 counts lifting the head, #3691). Lively: `perk`, 90 counts up in 120 ms steps (about 2.5 s). Low: `low-droop` (40 counts of pitch down, less than Stuffy air's `sleepy`, eased back to 25 counts above rest for one frame and then to rest, 7.2 s; the overshoot leads the lagging servo until the body leads a gesture's lift). It asks for no light: `pai-expression` shows the feeling in the ring with the head, as it begins ([alive.md](alive.md#the-feeling-in-the-head-and-the-ring)). Glad once in 20 minutes, Lively and Low once in 30, two an hour between them (`[budget] group = "feelings"`), six a day, rests after 3 nobody noticed; never from 21:00 to 08:00. No skill can read whether the lamp stands (the body says it only in `diagnostics`' list), so the face 10 s in view stands in for it: the body rises for a face of about 1.5 s in its 6 s, and a feeling never stands a folded lamp up | Installed disabled; its cases are written by a script. It has not run on a lamp |
 
