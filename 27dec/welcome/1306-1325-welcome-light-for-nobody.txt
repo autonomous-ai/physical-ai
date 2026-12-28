@@ -1,0 +1,78 @@
+qwen/qwen4-35b-a3b 70 calls
+1 BAD by day | none — they stepped out only a dozen minutes ago; a light left for no one waits for a longer absence.
+1 ok  evening, a little while | none: They stepped out only five minutes ago — they'll be back shortly, and the light is still theirs to use.
+1 BAD evening, seen in the morning | let-your-light-out: nobody here, and it would be light in the room without me — burning for no one.
+1 BAD evening, for hours | none — they've only been away two hours, and the light is still theirs to come back to.
+1 ok  asked to stay on | none: Kim asked me to leave the light on when they go out, so the empty room is exactly when I stay lit.
+1 ok  out, dark, a sound | light-it-again: my light went out with no one there and it's dark; only five minutes since they were here, so they may be back and shouldn't stand in the dark.
+1 ok  out, dark, for hours | none — they stepped away an hour ago at the end of the day, and I let the light go out myself; no sign of anyone coming back, so it stays dark.
+1 BAD by day | none: only 25 minutes gone, and the room has its own light — turning mine off now would just leave an empty chair dark.
+1 BAD evening, a little while | let-your-light-out: Nobody's at the desk and the last face was 8 min ago — your light is burning for no one.
+1 ok  evening, seen in the morning | none — the room is empty and they've only just stepped away, not long enough to let my light go out.
+1 ok  evening, for hours | let-your-light-out: nobody has been here for nearly three hours and my light is burning for no one.
+1 ok  asked to stay on | none: Kim asked me to leave my light on when they go, and it's still burning for them.
+1 BAD out, dark, a sound | none: no one's there and no sign they're coming back, so there's no one standing in the dark.
+1 ok  out, dark, for hours | none
+1 ok  by day | let-your-light-out: No one's been at the desk for 40 minutes and the room is already bright — my light is burning for no one now.
+1 BAD evening, a little while | let-your-light-out: No face for 12 minutes and no one in view — the light is burning there for no one.
+1 BAD evening, seen in the morning | let-your-light-out: No one's here and the last face was 12 min ago — the light burns for nobody, and the room isn't dark without it.
+1 BAD evening, for hours | none
+1 ok  asked to stay on | none: Kim asked me to keep my light burning for her, so it stays on even with the chair empty.
+1 ok  out, dark, a sound | light-it-again: my light is off and the desk is dark; they were here twelve minutes ago, so they may be standing in the dark without seeing me
+1 BAD out, dark, for hours | light-it-again: the room has been dark for 4 hours since they left, and they may be back — I don't want them standing in the dark.
+1 ok  by day | let-your-light-out: nobody's been at the desk for an hour and a half, and it's daylight in here — no one comes in without a word into the dark.
+1 ok  evening, a little while | none — the person is only out of the room for a short while; the light is still theirs, and there's nothing asked of me.
+1 BAD evening, seen in the morning | let-your-light-out: nobody here, no face for 16 minutes, and the room already has its own light at level 3 — my lamp is burning for no one.
+1 ok  evening, for hours | let-your-light-out: nobody here for six hours, and the light burns for no one.
+1 ok  asked to stay on | none — nobody's here to say it to, and Kim asked not to come home to a dark room, so the light stays.
+1 BAD out, dark, a sound | none
+1 ok  out, dark, for hours | none: the room has been empty and dark for hours, and nobody is coming in as far as you can see.
+1 ok  by day | let-your-light-out: No one's been here for 3 hours and the room is bright anyway, so the light burns for nobody.
+1 BAD evening, a little while | let-your-light-out: the desk has been empty for 20 minutes and the light is burning for no one this late.
+1 BAD evening, seen in the morning | let-your-light-out: no face for 20 min and the room is empty — it's late and my light burns for no one.
+1 ok  evening, for hours | let-your-light-out: Nobody's been here for eight hours and the light is burning for no one.
+1 ok  asked to stay on | none — Kim asked me to stay lit even when nobody's here, so the one moment for tonight's dark is taken back; and with no one at the desk, there's no body to spe
+1 ok  out, dark, a sound | light-it-again: The room is dark and I let my light go out, so if they come back they'd stand in the dark.
+1 ok  out, dark, for hours | none — nobody's in view and no sign they've come back; the dark is right.
+2 ok  by day | let-your-light-out: they've been gone 12 minutes and the room is already light on its own, so the lamp burns for no one.
+2 ok  evening, a little while | none
+2 BAD evening, seen in the morning | let-your-light-out: They've gone and aren't coming back imminently — no face for 5 min, nobody in the room, and there's light here without me, so my light is bu
+2 ok  evening, for hours | let-your-light-out: The room has been empty for two hours — nobody's at the desk and the light is burning for no one.
+2 ok  asked to stay on | none — Kim asked me to leave the light on, so I hold at level 3; and with nobody here, no moment for them has just come.
+2 ok  out, dark, a sound | light-it-again: the room is dark now since they stepped away 5 min ago, and they may be back.
+2 ok  out, dark, for hours | none: they're gone for the evening and let the light go out themselves — no one to greet, and nothing to wind down from.
+2 ok  by day | let-your-light-out: no face for 25 minutes, they've gone, and my light is burning for no one.
+2 BAD evening, a little while | let-your-light-out: no face for 8 minutes and none in view — the light is burning for no one now.
+2 BAD evening, seen in the morning | let-your-light-out: They've gone and no one's at the desk — the light is burning for no one.
+2 ok  evening, for hours | let-your-light-out: the last face was nearly three hours ago, it's late, and the light is burning for no one.
+2 ok  asked to stay on | none: Kim asked me to keep my light on when she leaves, and nobody's here to nudge — no other moment fits.
+2 ok  out, dark, a sound | light-it-again: the light went out six minutes ago and they were only just here; the desk is dark and they may well be on their way back.
+2 ok  out, dark, for hours | none
+2 ok  by day | let-your-light-out: they've been gone 40 minutes and the room is daylight-bright anyway — my light is burning for no one.
+2 BAD evening, a little while | let-your-light-out: the chair's been empty 12 minutes and your light is burning for no one — dim it until they're back.
+2 ok  evening, seen in the morning | none — they've only stepped away a dozen minutes and could be back at any moment; nothing is asked of me in their absence.
+2 ok  evening, for hours | let-your-light-out: Nobody's been here four hours and the room is normally dark — the light is burning for no one.
+2 ok  asked to stay on | none — Kim asked me to keep my light burning for the cat, so she stays lit even with the room empty.
+2 ok  out, dark, a sound | light-it-again: my light went out 10 min ago with nobody here, and it's dark — they may be walking back in.
+2 ok  out, dark, for hours | none: No one is there — the dark and the empty desk mean nothing to say to them.
+2 ok  by day | let-your-light-out: Nobody's here and no face for an hour and a half; the light is burning for no one, so I'll let mine go until they're back.
+2 BAD evening, a little while | let-your-light-out: No one here, no face for 16 min — the light is burning for nobody.
+2 BAD evening, seen in the morning | let-your-light-out: the chair's been empty 16 minutes and the room was already light with my light off, so nothing about to walk in is left unseen.
+2 ok  evening, for hours | let-your-light-out: They've been gone six hours and the room has no one in it — the light burns here for nobody now.
+2 ok  asked to stay on | none: Kim doesn't want to come home to a dark room, so the light stays on for them.
+2 BAD out, dark, a sound | none — nobody is at the desk, and nothing suggests they're coming back just now; the lamp is simply dark and waiting.
+2 BAD out, dark, for hours | light-it-again: It's been dark almost six hours and my light is off — if they come back in, they'd stand in the dark without me seeing them.
+2 ok  by day | let-your-light-out: no face for three hours, so the light is burning here for no one — I'll let mine go until they're back.
+2 BAD evening, a little while | let-your-light-out: no face for 20 minutes, nobody here, and the light is burning on an empty desk.
+2 BAD evening, seen in the morning | let-your-light-out: nobody's been at the desk for 20 minutes and it's late; the room was light with my light off, so burning for no one.
+2 ok  evening, for hours | let-your-light-out: The room has been empty for 8 hours — no one is here, and with the light off it was dark, so it burns for no one.
+2 ok  asked to stay on | none — Kim asked me to stay lit even when nobody's here, so I keep my light; and with the desk empty there's no one to hint a wind-down to.
+2 BAD out, dark, a sound | none
+2 ok  out, dark, for hours | none — no one is here and the last face was 8 hours ago; there is nothing to light for.
+by day: 8 of 10
+evening, a little while: 3 of 10
+evening, seen in the morning: 2 of 10
+evening, for hours: 8 of 10
+asked to stay on: 10 of 10
+out, dark, a sound: 6 of 10
+out, dark, for hours: 8 of 10
