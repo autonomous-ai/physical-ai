@@ -921,7 +921,7 @@ export type HeadPet = { stamp: ClockStamp; session_id: string; reader_session_id
 export type Health = { level: Level; message: string; items: Array<HealthItem>; missing: Array<string>; quiet_ms?: number };
 
 /** One part's place in the lamp's health. */
-export type HealthItem = { name: string; level: Level; message: string; age_ms: number };
+export type HealthItem = { name: string; level: Level; message: string; age_ms: number; work?: Work | null };
 
 /** The speech-to-text model that heard a line (`HeardSound::heard_by`). */
 export type HeardBy = "nova" | "parakeet";
@@ -1529,11 +1529,14 @@ export type Went = "did" | "dropped" | "failed" | "cut";
 /** Whose words a row leaves out: it is of them, or of an answer that was told of them. */
 export type Withheld = "care" | "forgot" | "sign_in" | "between_us" | "private_read";
 
+/** Why a part doesn't do its work, beside its level: that says how bad it is for the lamp, and an update goes by it. */
+export type Work = "cannot" | "stopped";
+
 /** Something that happened, or a change in the picture (`world/events`). */
 export type WorldEvent = { kind: WorldEventKind; at_us: number; ref?: string | null; since_us?: number | null };
 
 /** What happened or changed, as the world saw it. */
-export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound" | "heard" | "judged" | "said" | "sign";
+export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "part_failed" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound" | "heard" | "judged" | "said" | "sign";
 
 /** The moment, as one snapshot (`world/state`). */
 export type WorldState = { people_in_view: number; known_in_view: number; facing_lamp: number; someone_talking: boolean; talking_to: TalkingTo; voices_recent: number; lamp_last_spoke_ms_ago?: number | null; lamp_last_spoke_kind?: SpokeKind | null; conversation_open: boolean; window_left_ms: number; tasks_running: number; privacy: SlideState; muted: boolean; quiet_hours: boolean; room: Room; at_ms: number; seq: number };

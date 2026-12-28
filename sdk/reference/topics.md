@@ -6292,7 +6292,7 @@ Example, as a lamp sent it (redacted):
 The computer's numbers: each temperature by sensor (°C), load per processor, memory in use and disk free as fractions, uptime, and the Wi-Fi signal and whether the clock is set if they could be asked
 
 - **Published by:** the health program (health.md)
-- **Listened to by:** `pai-health`, the command; `pai-skills` (Not feeling well reads `robot/health`'s `level` and `quiet_ms`, skills.md)
+- **Listened to by:** `pai-health`, the command; `pai-world`, which tells the brain of a part that isn't well
 
 Fields of `BoardState` (`crates/msgs/src/lib.rs`):
 
@@ -6402,7 +6402,7 @@ Example values (made up from the type, not from a lamp):
 How the whole lamp is: the worst level, one sentence, every part that has reported with its level, message and age, worst first, and the parts that are expected and never reported
 
 - **Published by:** the health program (health.md)
-- **Listened to by:** `pai-health`, the command; `pai-skills` (Not feeling well reads `robot/health`'s `level` and `quiet_ms`, skills.md)
+- **Listened to by:** `pai-health`, the command; `pai-world`, which tells the brain of a part that isn't well
 
 Fields of `Health` (`crates/msgs/src/lib.rs`):
 
@@ -6425,7 +6425,8 @@ Example values (made up from the type, not from a lamp):
       "name": "example",
       "level": "ok",
       "message": "example",
-      "age_ms": 1
+      "age_ms": 1,
+      "work": "cannot"
     }
   ],
   "missing": [
@@ -6824,7 +6825,8 @@ Example values (made up from the type, not from a lamp):
       "says": [
         "example"
       ],
-      "reflex": true
+      "reflex": true,
+      "stays": true
     }
   ]
 }
@@ -9203,6 +9205,7 @@ One part's place in the lamp's health.
 | `level` | one of `ok`, `warn`, `error`, `stale` | — | — |
 | `message` | string | — | What is the matter, for a person. |
 | `age_ms` | integer | ms | How long ago it last reported, in milliseconds. |
+| `work` | one of `cannot`, `stopped` (may be absent) | — | Whether it does its work, where its level doesn't say (contract 0.525). |
 
 <a id="type-heardsound"></a>
 
@@ -9447,6 +9450,7 @@ One act the lamp can do: its file's name, and what it shows.
 | `voice_only` | boolean (may be absent) | — | It has that and asks nothing of the body or the light. |
 | `says` | list of string (may be absent) | — | What the act itself says as it goes (contract 0.256), as its file has it written out: the voice makes each ahead. |
 | `reflex` | boolean (may be absent) | — | Its file says that it is a reflex (contract 0.304): the lamp does it by itself for what was done to it, and no mind is offered it. |
+| `stays` | boolean (may be absent) | — | Its file says that the lamp stays as the act leaves it, how tall it stands (contract 0.526): a mind that answers somebody is offered it as something to call, never as a move that goes with its words. |
 
 <a id="type-openline"></a>
 
@@ -10264,6 +10268,7 @@ What happened or changed, as the world saw it.
 | `quiet_hours` | — |
 | `quiet_hours_over` | — |
 | `health` | The lamp's health is another. |
+| `part_failed` | A part of the lamp that worked doesn't any more (contract 0.525): once, as it goes. |
 | `laughed` | A laugh began in the room (`ears/classes`), after none for a few seconds (the Dec 22 build, piece 16). |
 | `called` | It heard its name (`name/heard`): one each time, also in the middle of a conversation. |
 | `faced_line` | A line said by someone turned to the lamp is over (`hearing/line`, final), whoever it was for; `ref` is the line's id. |
