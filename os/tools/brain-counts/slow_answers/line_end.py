@@ -5,9 +5,12 @@ Only numbers leave the process. Matching text is a hindsight upper bound, never
 a reason to decide someone has finished. All elapsed times below are in ms.
 """
 import argparse
+import sys
 from collections import defaultdict
+from pathlib import Path
 from statistics import median
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import among
 from among import slow
 
@@ -30,7 +33,7 @@ def inspect(events):
             if b.get("final"):
                 if final is None:
                     final = at, b
-            elif b.get("until_us") and words(b):
+            elif b.get("until_us") and words(b) and not b.get("since_name"):
                 readings.append((at, b))
         elif topic == "call/pause":
             calls.append(b)
@@ -75,7 +78,7 @@ def inspect(events):
         # A missing better reading isn't evidence that the words stayed the same.
         settled = next((b for _, t, b in events if t == "hearing/line" and b.get("final")
                         and b.get("again") != "coming"), None)
-        if settled and settled.get("again") != "none" and words(settled):
+        if settled and settled.get("again") == "better" and words(settled):
             result["same settled"] = words(first) == words(settled)
         if pausing is not None:
             result["pause to words"] = at - pausing

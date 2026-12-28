@@ -61,6 +61,17 @@ class Wait(unittest.TestCase):
         self.assertFalse(r["same last"])
         self.assertTrue(r["other"])
 
+    def test_failed_or_absent_reread_cannot_confirm_early_words(self):
+        for state in ("none", "not_read", None):
+            seq = events()
+            seq[12][2].update(again=state, words="test phrase")
+            self.assertIsNone(inspect(seq)["same settled"])
+
+    def test_name_fragment_is_not_pause_text(self):
+        seq = events()
+        seq[6][2].update(since_name=True)
+        self.assertNotIn("words before close", inspect(seq))
+
     def test_same_cohort_counts_no_words(self):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
