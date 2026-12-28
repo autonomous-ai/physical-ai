@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""It asks for an act, and the very next step asks for it again (#13006 8133748126, 1: 21 of 40 looks round an empty room were stopped by the next one). Did that step know?
+
+    again.py DAY...                 # what the lamp's own record says; asks no model, prints counts alone, no words
+    LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... again.py --ask DAY...     # at most 80 calls, one at a time, by the thinking's own model
+    again.py --test                 # asks nothing, reads nothing
+
+DAY: `day.*.jsonl` of memory's record (packed or not), or a folder of them. They hold what people said: they stay where they are, and nothing of them is printed.
+
+By reading, the step that begins as another ends is told nothing of the act just asked for: "What you are doing now" has it once it has begun, "your act: ..." once it is over
+(`Stream::not_over_yet` mends it: "your act: act scanning (asked, not over yet)"). So first a count of each wish for the act the step before had asked for, by what it was told:
+nothing of it · that it runs · that it is over.
+
+`--ask` gives up to twenty steps that wished for it again while told nothing, and twenty that were told nothing and wished for another act, to the model once more: as they were (`today`)
+and with that one line (`told`). No picture goes with them. **Bars, before any call:** `today` wishes for it again in 10 of the first twenty or more, or this shows nothing; `told` in
+at most 5, and in no more than two fewer of the second twenty than `today` does it wish for an act at all. The lamp must not stand still for it."""
+import collections
+import gzip
+import json
+import os
+import pathlib
+import re
+import sys
+import time
+import urllib.request
+
+ACT = re.compile(r"^\s*-\s*(act|look):\s*([a-z0-9_ ]+?)\s*(\(asked\))?\s*$", re.M | re.I)
+RUNS = re.compile(r"^What you are doing now: (.*)$", re.M)
+SINCE = "What has happened since, oldest first:\n"
+
+
+def rows(paths):
+    files = [file for path in map(pathlib.Path, paths) for file in (sorted(path.glob("day.*.jsonl*")) if path.is_dir() else [path])]
+    for file in files:
+        data = file.read_bytes()
+        if data[:2] == b"\x1f\x8b":
+            text, packed = b"", gzip.GzipFile(file)
+            try:
+                while some := packed.read(1 << 20):
+                    text += some
+            except EOFError:
+                pass    # the row being written
+            data = text
+        for line in data.splitlines():
+            try:
+                yield json.loads(line)
+            except ValueError:
+                continue
+
+
+def wishes(text):
+    after = text.split("actions:", 1)[1] if "actions:" in text else ""
+    return [(kind.lower(), what.lower()) for kind, what, asked in ACT.findall(after) if not asked and what.lower() != "none"]
+
+
+def steps(paths):
+    """Each step of the thinking that ended whole: its number, its run, what it was asked and what it wished for."""
+    parts, asked = {}, {}
+    for row in rows(paths):
+        inside = {**row, **(row.get("words") or {}), **(row.get("facts") or {})}
+        if row.get("what") == "part":
+            parts[row["is"]] = row["text"]
+        elif row.get("what") == "asked" and inside.get("messages") and inside.get("round") == 1 and re.fullmatch(r".*?\d+", str(row.get("id"))):
+            asked[row["id"]] = [dict(message) for message in inside["messages"]]
+        elif row.get("what") == "answered" and inside.get("round") == 1 and row.get("id") in asked and inside.get("ended") == "whole" and inside.get("text"):
+            messages = asked.pop(row["id"])
+            for message in messages:
+                if isinstance(message["content"], dict):
+                    message["content"] = parts.get(message["content"].get("part"))
+            if messages[-1]["content"].startswith("A new moment") and all(message["content"] for message in messages):
+                run, _, number = row["id"].rpartition("-")
+                yield run, int(number), row.get("at_us", 0), messages, wishes(inside["text"])
+
+
+def told_of(moment, what):
+    if any(what in runs for runs in RUNS.findall(moment)):
+        return "that it runs"
+    return "that it is over" if re.search(r"your act: (act )?\S*" + re.escape(what), moment) else "nothing"
+
+
+def pairs(paths):
+    last = None
+    for run, number, at_us, messages, wished in steps(paths):
+        if last and (run, number) == (last[0], last[1] + 1):
+            for kind, what in last[2][:1]:
+                yield what, told_of(messages[-1]["content"], what), messages, wished, (kind, what) in wished
+        last = (run, number, wished)
+
+
+def with_line(messages, what):
+    line = f"  - 0 s ago, your act: act {what} (asked, not over yet)\n"
+    text = messages[-1]["content"]
+    if SINCE in text:
+        head, tail = text.split(SINCE, 1)
+        kept = re.match(r"(  - .*\n)*", tail).end()
+        text = head + SINCE + tail[:kept] + line + tail[kept:]
+    else:
+        text = text.rstrip("\n") + "\n" + SINCE + line
+    return messages[:-1] + [{**messages[-1], "content": text}]
+
+
+def ask(messages):
+    body = {"model": os.environ["TALK"], "messages": messages, "temperature": 0.3, "reasoning_effort": "none", "max_tokens": 700, "stream": False}
+    call = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
+                                  {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"]})
+    with urllib.request.urlopen(call, timeout=60) as answer:
+        return json.load(answer)["choices"][0]["message"]["content"] or ""
+
+
+def test():
+    import tempfile
+    moment = "A new moment (clock).\nIt is ten.\n"
+    given = [("r-1", moment, "- act: scanning"), ("r-2", moment + SINCE + "  - 1 s ago, you said: \"Hm.\"\nYou keep this.\n", "- act: scanning"),
+             ("r-3", moment + "What you are doing now: scanning (body, for 2 s).\n", "- act: scanning\n- look: left"), ("r-4", moment + SINCE + "  - 1 s ago, your act: act scanning (did)\n", "none"),
+             ("r-6", moment, "- act: bob"), ("r-7", moment, "- act: bob (asked)")]
+    lines = [{"what": "part", "is": "a", "text": "opening"}]
+    for name, text, acts in given:
+        lines.append({"id": name, "what": "asked", "by": "thought", "at_us": 1, "facts": {"round": 1}, "words": {"messages": [{"role": "system", "content": {"part": "a"}}, {"role": "user", "content": text}]}})
+        lines.append({"id": name, "what": "answered", "by": "thought", "at_us": 2, "facts": {"round": 1, "ended": "whole"}, "words": {"text": "seeing: x\nactions:\n" + acts}})
+    with tempfile.TemporaryDirectory() as folder:
+        whole = "\n".join(map(json.dumps, lines)).encode() + b"\n"
+        for name, data in (("day.1.jsonl", whole), ("day.2.jsonl", gzip.compress(whole[:300]) + gzip.compress(whole[300:]))):
+            file = pathlib.Path(folder) / name
+            file.write_bytes(data)
+            found = [(what, told, again) for what, told, _, _, again in pairs([file])]
+            assert found == [("scanning", "nothing", True), ("scanning", "that it runs", True), ("scanning", "that it is over", False), ("bob", "nothing", False)], found
+            second = [messages for _, _, messages, _, _ in pairs([file])][0]
+            assert second[0]["content"] == "opening"
+            assert with_line(second, "scanning")[-1]["content"].endswith('you said: "Hm."\n  - 0 s ago, your act: act scanning (asked, not over yet)\nYou keep this.\n')
+    print("ok")
+
+
+def main():
+    if "--test" in sys.argv:
+        return test()
+    paths = [path for path in sys.argv[1:] if not path.startswith("--")]
+    found = list(pairs(paths))
+    count = collections.Counter((told, "again" if again else "another" if wished else "none") for _, told, _, wished, again in found)
+    print(f"steps right after one that asked for an act: {len(found)}")
+    for told in ("nothing", "that it runs", "that it is over"):
+        print(f"  told of it {told:16} it again {count[told, 'again']:4} · another act {count[told, 'another']:4} · none {count[told, 'none']:4}")
+    most = collections.Counter(what for what, told, _, _, again in found if again and told == "nothing").most_common(5)
+    print("  again, told nothing, most often: " + (", ".join(f"{what} {times}" for what, times in most) or "-"))
+    if "--ask" not in sys.argv:
+        return
+    blind = [one for one in found if one[1] == "nothing"]
+    # Spread over the whole record, so that one minute isn't all of it.
+    spread = lambda some: [some[i * len(some) // min(20, len(some))] for i in range(min(20, len(some)))]
+    sets = {"again": spread([one for one in blind if one[4]]), "another": spread([one for one in blind if one[3] and not one[4]])}
+    failed = 0
+    for kind, some in sets.items():
+        got = collections.Counter()
+        for what, _, messages, _, _ in some:
+            for form in ("today", "told"):
+                try:
+                    wished = wishes(ask(messages if form == "today" else with_line(messages, what)))
+                    failed = 0
+                except Exception as error:
+                    failed += 1
+                    print(f"no answer: {type(error).__name__}", flush=True)
+                    if failed == 2:
+                        return print("two in a row: ENDED, no count")
+                    time.sleep(2)
+                    continue
+                got[form, "calls"] += 1
+                got[form, "it again"] += any(act == what for _, act in wished)
+                got[form, "an act"] += bool(wished)
+        print(f"steps that wished for {'it again' if kind == 'again' else 'another'}: " + " · ".join(
+            f"{form}: it again {got[form, 'it again']}, any act {got[form, 'an act']} of {got[form, 'calls']}" for form in ("today", "told")), flush=True)
+
+
+if __name__ == "__main__":
+    main()
