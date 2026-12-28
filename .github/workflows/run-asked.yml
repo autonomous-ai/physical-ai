@@ -1,4 +1,4 @@
-name: lampOS run, who said it, by then
+name: lampOS run, the count goes through the program
 on:
   push:
     branches: ['mirror/run-asked*']
@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: 9be002aa737ac807970c5b17c54938b7642dd432
+          ref: 5851caedd9607cd3dd1fde858b256ec313e95738
           fetch-depth: 0
       - uses: actions/checkout@v4
         with:
@@ -22,19 +22,21 @@ jobs:
         run: |
           sudo timeout -k 10 180 apt-get update >/dev/null
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config clang libclang-dev libasound2-dev >/dev/null
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal -c clippy --default-toolchain 1.96.0
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - name: before and after
+      - name: the script through the program, before and after
         working-directory: os
         env:
           CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_DEV_DEBUG: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
         run: |
-          F='FAILED|failed|test result|panicked|left:|right:|^error|^ *-->|^warning: unus'
-          python3 - <<'P'
-          f='crates/mind/src/lib.rs'; s=open(f).read(); a='map(|one| one.by_now(world.as_ref()))'
-          assert s.count(a)==1; open(f,'w').write(s.replace(a,'map(|one| one)'))
-          P
-          echo "== without the mend"; cargo test --locked -p pai-mind --lib a_line_is_written_down_as_theirs 2>&1 | grep -E "$F" | tail -20
-          git checkout -q HEAD -- crates/mind/src/lib.rs
-          echo "== with it, all of pai-mind"; cargo test --locked -p pai-mind 2>&1 | grep -E "$F" | tail -30
+          S=tools/brain-counts/whose-sitting/named_to_the_end.py
+          git checkout -q 603038c9fb74f37d8784e51fd2ee692f8ba97414 -- crates/world/src/speaker.rs crates/world/src/happened.rs crates/world/src/view.rs
+          echo "== the world without the mend"; cargo build --locked -p pai-world 2>&1 | grep -E '^error|^ *-->' || true
+          python3 -B -I $S --test target/debug/pai-world 2>&1 | tail -14 || true
+          git checkout -q HEAD -- crates/world/src
+          echo "== with it"; cargo build --locked -p pai-world 2>&1 | grep -E '^error|^ *-->' || true
+          python3 -B -I $S --test target/debug/pai-world 2>&1 | tail -14
+          echo "== tests and Clippy"; cargo test --locked -p pai-world 2>&1 | grep -E 'FAILED|test result|panicked|^error|^ *-->' | tail -20
+          cargo clippy --locked -p pai-world --all-targets -- -D warnings 2>&1 | grep -E '^error|^warning|^ *-->|Finished' | tail
