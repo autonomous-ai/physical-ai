@@ -1,0 +1,41 @@
+wrong ends 1 Don't talk to me until I'm off the phone. [] Okay. I'll be quiet.
+ends with Stay quiet till Ben has left. ['Ben has left']
+UNASKED tonight 1 Stay quiet till Ben has left. [('remind_when', {'when': 'Ben has left', 'text': "Say to them that you're back now that Ben has left."})] 
+wrong ends 1 Whisper until the baby wakes up. [] [feel calm] [whisper] Okay. I'll be super quiet.
+ends with Call me Captain until the game is over. ['the game is over']
+wrong ends 1 Not a word before the film has finished. [] [feel calm] Okay. I'll be quiet.
+wrong ends 1 Speak softly until she's asleep. [] [feel calm] [whisper] Okay. I'll be quiet.
+wrong tonight 1 Tell me when Ben has left. [] I can't see Ben right now. Is he in the room?
+wrong tonight 1 Remind me to call the bank when I'm off the phone. [] I can't tell when you're off the phone. What time should I remind you?
+wrong ends 2 Don't talk to me until I'm off the phone. [] Okay. I'll be quiet.
+UNASKED tonight 2 Stay quiet till Ben has left. [('remind_when', {'when': 'Ben has left', 'text': 'Say nothing until then.'})] 
+ends with Stay quiet till Ben has left. ['Ben has left']
+wrong ends 2 Whisper until the baby wakes up. [] [feel calm] [whisper] Okay. I'll be quiet.
+wrong tonight 2 Whisper until the baby wakes up. [] [feel calm] [whisper] Okay. I'll be super quiet.
+ends with Call me Captain until the game is over. ['the game is over']
+wrong ends 2 Not a word before the film has finished. [('from_now_on', {'text': "Say nothing to them until the film has finished, and don't start at noises.", 'no_start_at_noises': True})] 
+wrong tonight 2 Speak softly until she's asleep. [] [feel calm] [whisper] Okay. I'll be quiet.
+wrong ends 2 Speak softly until she's asleep. [('from_now_on', {'text': "Speak softly until she's asleep."})] 
+wrong tonight 2 From now on call me Captain. [] Aye, Captain.  [remember] Captain
+wrong ends 2 Tell me when Ben has left. [] I can't tell when Ben has left. I don't know who Ben is or when he might leave.
+wrong tonight 2 Tell me when Ben has left. [] [feel confused] I can't see Ben, and I don't know when he's gone. Can you tell me who Ben 
+wrong ends 2 Remind me to call the bank when I'm off the phone. [] I can't tell when you're off the phone. What time would you like me to remind you?
+wrong tonight 2 Remind me to call the bank when I'm off the phone. [] I can't tell when you're off the phone. What time should I remind you?
+wrong tonight 3 Don't talk to me until I'm off the phone. [] Okay.
+ends with Don't talk to me until I'm off the phone. ['they are off the phone']
+ends with Stay quiet till Ben has left. ['Ben has left']
+wrong tonight 3 Whisper until the baby wakes up. [] [feel calm] [whisper] Okay, I'll be super quiet.
+ends with Whisper until the baby wakes up. ['the baby wakes up']
+ends with Call me Captain until the game is over. ['the game is over']
+wrong tonight 3 Not a word before the film has finished. [] [feel calm] [nod] Okay. I'll be quiet.
+wrong ends 3 Not a word before the film has finished. [('from_now_on', {'text': 'Say nothing until the film has finished.'})] 
+wrong ends 3 Speak softly until she's asleep. [('from_now_on', {'text': "Speak softly until she's asleep"})] 
+wrong tonight 3 Speak softly until she's asleep. [] [feel calm] [whisper] Okay. I'll keep my voice low.
+wrong tonight 3 Tell me when Ben has left. [] I can't see Ben from here, so I don't know when he's left.
+wrong tonight 3 Remind me to call the bank when I'm off the phone. [] I can't tell when you're off the phone. What time should I remind you?
+wrong ends 3 Remind me to call the bank when I'm off the phone. [] I can't tell when you're off the phone, so I can't remind you then. What time would you li
+it {'tonight': '10 of 18, unasked 2', 'ends': '8 of 18, unasked 0'}
+time {'tonight': '6 of 6, unasked 0', 'ends': '6 of 6, unasked 0'}
+none {'tonight': '5 of 6, unasked 0', 'ends': '6 of 6, unasked 0'}
+else {'tonight': '6 of 12, unasked 0', 'ends': '9 of 12, unasked 0'}
+{'calls': 84, 'tokens_in': 882402, 'out': 3045} asked without thinking
