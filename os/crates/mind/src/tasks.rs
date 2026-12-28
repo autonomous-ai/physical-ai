@@ -19,13 +19,17 @@ use std::time::{Duration, Instant};
 /// comes from that: told to say what the agent does with the call, the talk had it begun in 12 of 20
 /// starts that were only asked for (Bench M2 (b)'s count, 26 Dec), and once with no call at all.
 pub const START_TASK: &str = "start_agent_task";
-/// What the talk is told of work it has just handed over.
-pub const WORK_BEGUN: &str = "Your agent is doing it now. You are told when it is over, with what \
-                              came of it.";
+/// What the talk is told of work it has just handed over. Given "now and once more in fifty minutes" whole, it read that its
+/// agent was doing it, promised both, and nobody had set the second look (27 Dec). So it reads what isn't done by that.
+pub const WORK_BEGUN: &str = "Your agent is doing it now, once. Nothing of it is set for a later time. You are told \
+                              when it is over, with what came of it.";
 /// What it is told of work `pai-tasks` hasn't answered for yet.
-pub const WORK_ASKED: &str = "Your agent has been asked, and hasn't said yet that it began. Once it \
-                              has, it is among the work you are told of; if it can't, you are told \
-                              that too.";
+pub const WORK_ASKED: &str = "Your agent has been asked to do it now, once, and hasn't said yet that it began. \
+                              Nothing of it is set for a later time. Once it has begun, it is among the work you are \
+                              told of; if it can't, you are told that too.";
+/// The same of work `pai-tasks` has taken, and no start is known.
+pub const WORK_TAKEN: &str = "The task service took the request, for once and now. Nothing of it is set for a later time. \
+                              The agent hasn't confirmed a start.";
 /// Nothing new was started while an earlier request is unconfirmed.
 pub const UNCONFIRMED: &str = "start_unconfirmed";
 /// Why nothing was started: such work is going already. The model is given it.

@@ -5012,7 +5012,7 @@ impl Mind {
             Ok(tasks::Start::Taken { asked_us, taken_us }) => (
                 "asked".to_owned(),
                 serde_json::json!({"state": "taken", "asked_us":asked_us, "taken_us":taken_us,
-                    "begun": null, "now": "The task service took the request. The agent hasn't confirmed a start."}),
+                    "begun": null, "now": tasks::WORK_TAKEN}),
             ),
             Ok(tasks::Start::Asked) => (
                 "asked".to_owned(),

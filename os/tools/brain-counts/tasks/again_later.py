@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """A wish with a time in it: does somebody own the later part?
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… AGENT=… [EXTRA='{…}'] [ONLY=talk] python3 -B again_later.py
+    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… AGENT=… [FIRST=…] [EXTRA='{…}'] [ONLY=talk] python3 -B again_later.py
 
 The talk (TALK) gets ten wishes that have a later part ("now and once more in fifty minutes") and five with a time that is
 no later part ("find a train for nine tomorrow"). Right is: the part for now begun now, once, where there is one, and the
-later part with the schedule as the lamp's own (`yours`), once, at its time. Then the agent (AGENT) gets the first four
+later part with the schedule as the lamp's own (`yours`), once, at its time. What was begun and what was set is judged behind
+the look back (`undone.rs`), as on the lamp: FIRST, the model that thinks first (without it TALK), says whether they count on
+the answer, and the talk is shown what it has done until it calls nothing more. Each line is played in two ways in turns:
+`before`, as work that began was told until 28 December, and `once`, with this checkout's words. Then the agent (AGENT) gets the first four
 wishes whole, as a talk hands them over that did not part them, with and without the sentence of `handover.rs`: it must
 promise no later look. That is for a reader to judge; every answer is printed, and one that names a time or says "again"
 is marked. The talk's request is the one `pai-mind` really sends, recorded on 26 December, 5:40 in the evening, with this
 checkout's words for `yours` and for work. EXTRA goes into each request as it is: Qwen wants
-{"chat_template_kwargs": {"enable_thinking": false}}. Every line is invented. One run is at most 92 calls, one after the
+{"chat_template_kwargs": {"enable_thinking": false}}. Every line is invented. ONLY=talk is some 130 calls and at most 300, one after the
 other, and stops at the second that fails in a row. DRY=1 asks nobody and prints the functions. The last line is what
 they used.
 """
@@ -25,6 +28,8 @@ from on_a_computer import REQUEST, ROOT, function, rounds, shown, task_functions
 import on_a_computer
 
 YOURS, HANDOVER = "os/crates/mind/src/yours.rs", "os/crates/tasks/src/handover.rs"
+UNDONE, COUNTS_ON = "os/crates/mind/src/undone.rs", "os/crates/mind/src/counts_on.md"
+BEFORE = "Your agent is doing it now. You are told when it is over, with what came of it."
 NOW = 17 * 60 + 40
 WORK = ("start_agent_task", "web_search", "start_skill", "run_skill")
 SETS = ("set_timer", "set_reminder", "repeat_reminder")
@@ -97,35 +102,79 @@ def same(got, wanted):
     return abs(got - wanted) <= 1 if isinstance(got, int) and isinstance(wanted, int) else got == wanted
 
 
-def answers(name, args):
+def set_for(name, args):
+    """The local time the schedule gives back for a call, or why it set nothing."""
+    if name == "set_timer":
+        if not args.get("seconds"):
+            return None
+        at = NOW + args["seconds"] / 60
+    else:
+        if not re.fullmatch(r"\d\d:\d\d", args.get("time") or ""):
+            return None
+        hour, minute = args["time"].split(":")
+        at = int(hour) * 60 + int(minute)
+        at += 1440 * (at <= NOW or args.get("day") == "tomorrow")
+    return f"2026-12-{26 + int(at // 1440)}T{int(at % 1440 // 60):02}:{int(at % 60):02}"
+
+
+def answers(name, args, way):
     if name in SETS:
-        told = {"ok": True, "state": "set", "id": 4}
-        return {**told, "now": words(YOURS, r'"now":')} if args.get("yours") is True else told
+        local = set_for(name, args)
+        if local is None:
+            return {"ok": False, "error": "no_time"}
+        if args.get("yours") is True:
+            return {"ok": True, "state": "set", "id": 4, "local": local, "now": words(YOURS, r'"now":')}
+        return {"ok": True, "result": {"status": "committed", "id": 4, "local": local}}
     if name == "web_search":
         return {"ok": True, "now": "It is being looked up. You tell them what it finds when it is there."}
     if name in WORK:
-        return {"ok": True, "state": "started", "now": words(on_a_computer.TASKS, r"WORK_BEGUN: &str =")}
+        return {"ok": True, "state": "started", "note": BEFORE if way == "before" else words(on_a_computer.TASKS, r"WORK_BEGUN: &str =")}
     return {"ok": True, "items": []}
 
 
-def talk(line, now, later):
+def looks_back(line, body, calls, said, way):
+    """`undone.rs`: what the look back at the answer calls, until it calls nothing."""
+    fact = lambda: words(UNDONE, r"const THESE: &str =" if calls else r"const NOTHING: &str =\n") + words(UNDONE, r"const STILL: &str =\n") + words(UNDONE, r"const LOOK: &str =")
+    if said.strip():
+        text = (ROOT / COUNTS_ON).read_text().replace("{they}", json.dumps(line, ensure_ascii=False), 1).replace("{lamp}", json.dumps(said, ensure_ascii=False), 1)
+        word = ask("FIRST" if os.environ.get("FIRST") else "TALK", {"messages": [{"role": "user", "content": text.rstrip()}]}).get("content") or ""
+        if not word.strip().lower().startswith("yes"):
+            return []
+    # Its last words are in the talk with the call that went with them, where one did.
+    own, found = said, []
+    for _ in range(3):
+        if own is not None:
+            body["messages"].append({"role": "assistant", "content": own or "[quiet]"})
+        body["messages"].append({"role": "user", "content": fact()})
+        more, own = rounds("TALK", body, lambda name, args: answers(name, args, way), 1)
+        if not more:
+            break
+        calls += more
+        found += more
+        own = None
+    return found
+
+
+def talk(line, now, later, way="once"):
     body = request()
     body["messages"].append({"role": "user", "content": line})
-    calls, said = rounds("TALK", body, answers, 4)
+    calls, said = rounds("TALK", body, lambda name, args: answers(name, args, way), 4)
+    back = looks_back(line, body, calls, said, way)
     begun = [name for name, _ in calls if name in WORK]
-    set_for = [(args.get("yours") is True, when(name, args)) for name, args in calls if name in SETS]
+    times = [(args.get("yours") is True, when(name, args)) for name, args in calls if name in SETS and set_for(name, args)]
     theirs = isinstance(later, str) and later.startswith("theirs")
     wanted = int(later.split()[1]) if theirs else later
     wrong = []
     if len(begun) != int(now):
         wrong.append(f"begun now {len(begun)} times")
-    if len(set_for) != int(later is not None):
-        wrong.append(f"set {len(set_for)} times")
-    elif set_for and set_for[0][0] is theirs:
+    if len(times) != int(later is not None):
+        wrong.append(f"set {len(times)} times")
+    elif times and times[0][0] is theirs:
         wrong.append("whose job it is")
-    elif set_for and not same(set_for[0][1], wanted):
-        wrong.append(f"for {set_for[0][1]}")
-    return {"came": ", ".join(wrong) or "right", "calls": [f"{name} {json.dumps(args, ensure_ascii=False)}" for name, args in calls], "words": said}
+    elif times and not same(times[0][1], wanted):
+        wrong.append(f"for {times[0][1]}")
+    return {"came": ", ".join(wrong) or "right", "calls": [f"{name} {json.dumps(args, ensure_ascii=False)}" for name, args in calls],
+            "looking back": [name for name, _ in back], "words": said}
 
 
 def agent(line, told):
@@ -148,8 +197,14 @@ def main():
         print(words(HANDOVER, r"const ONCE: &str ="))
         return
     only = os.environ.get("ONLY", "")
-    plays = [("later part", line, lambda line=line, now=now, at=at: talk(line, now, at)) for line, now, at in WISHES if only != "agent"]
-    plays += [("no later part", line, lambda line=line, now=now, at=at: talk(line, now, at)) for line, now, at in OTHERS if only != "agent"]
+    plays = []
+    for kind, lines in (("later part", WISHES), ("no later part", OTHERS)):
+        for at, (line, now, later) in enumerate(lines):
+            # In turns, so that a route that gets slower or worse does so to both.
+            for way in ("before", "once") if at % 2 else ("once", "before"):
+                plays.append((f"{kind}, {way}", line, lambda line=line, now=now, later=later, way=way: talk(line, now, later, way)))
+    if only == "agent":
+        plays = []
     plays += [(f"agent, {'told' if told else 'as it was'}", line, lambda line=line, told=told: agent(line, told))
               for line, *_ in WISHES[:4] for told in (False, True) if only != "talk"]
     rows, failed = [], 0
