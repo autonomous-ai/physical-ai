@@ -1,0 +1,105 @@
+2026-12-28, recorded: 10:07:02 to 18:16:36
+messages: act/request 13201, act/progress 14405, hearing/turn 72578, hearing/line 21346, call/verdict 8783, mind/decision 705, speaker/played 74, voice/saying 550, tasks/progress 0, schedule/due 29137, body/now 32244
+**Not in this record, so its row says nothing:** tasks/progress
+
+| an ask | its end is there, of 100 | bar | asked | **no end** | can't be told: a switch, the record's end, or the topic wasn't recorded then |
+|---|---:|---|---:|---:|---:|
+| an act that began (`started`) | 99.6 | 100 | 3569 | **13** | 1 |
+| an act that waited and never began | 99.8 | 99 | 529 | **1** | 1 |
+| an act with no start told | 99.7 | 99 | 1431 | **4** | 2 |
+| what a part began by itself | 99.8 | 100 | 1530 | **3** | 1 |
+| a line that began (`hearing/turn`) | 99.9 | 99 | 1626 | **1** | 1 |
+| a line that is over, for whom it was | 99.6 | 99 | 1624 | **6** | 1 |
+| a line that calls, a decision | 100.0 | 99 | 74 | 0 | 0 |
+| an answer that was said, that it is over | 98.5 | 99 | 68 | **1** | 0 |
+| a talk at the speaker (`speaker/played`) | 63.8 | 100 | 118 | **21** | 60 |
+
+## an act that began (`started`): 13 without an end
+whose: thought: body 6, attention: body 3, thought: act 2, talk: act 1, thought: call 1
+  10:34:56  thought: body · body aim_right · 85cf484c-1798418222597-601-0 · last: started at 10:34:57, the body was on to something else at 10:35:00
+  10:40:01  thought: body · body aim_right · 85cf484c-1798418222597-698-1 · last: started at 10:40:13, the body was on to something else at 10:40:18
+  14:20:22  thought: body · body aim_down · 85cf484c-1798440868595-633-0 · last: started at 14:20:22, the body was on to something else at 14:20:27
+  14:45:22  thought: body · body stand · 85cf484c-1798440868595-1252-0 · last: started at 14:45:22, the body was on to something else at 14:45:29
+  14:57:28  thought: body · body shift · 85cf484c-1798440868595-1545-1 · last: started at 14:57:31, the body was on to something else at 14:57:33
+  15:12:11  thought: act · act scanning · 85cf484c-1798445298379-86-0 · last: started at 15:12:11
+  15:58:42  thought: body · body stand · 85cf484c-1798445298379-1039-0 · last: started at 15:58:42, the body was on to something else at 15:58:48
+  16:00:29  talk: act · act curious · d-1a2bbb17af3.33bcde-3306-m1 · last: started at 16:00:29
+  16:20:07  attention: body · body look · ntion-85cf484c-193829068468-94 · last: started at 16:20:07, the body was on to something else at 16:20:07
+  16:56:33  attention: body · body look · tion-85cf484c-196014675928-401 · last: started at 16:56:33, the body was on to something else at 16:56:34
+  17:31:13  attention: body · body look · tion-85cf484c-198095346350-505 · last: started at 17:31:14, the body was on to something else at 17:31:14
+  17:40:44  thought: call · call light · 85cf484c-1798445298379-3196-0 · last: started at 17:40:44
+  17:49:57  thought: act · act happy_wiggle · 85cf484c-1798445298379-3397-0 · last: started at 17:49:57
+
+## an act that waited and never began: 1 without an end
+whose: thought: act 1
+  13:46:00  thought: act · act curious · 85cf484c-1798434186149-2581-1 · last: waits at 13:46:00
+
+## an act with no start told: 4 without an end
+whose: thought: talk 3, expression: light 1
+  16:25:38  expression: light · light warm · notice-85cf484c-194159456562 · last: nothing told of it
+  16:27:40  thought: talk · talk · 85cf484c-1798445298379-1689-0 · last: nothing told of it
+  17:04:32  thought: talk · talk · 85cf484c-1798445298379-2470-1 · last: nothing told of it
+  18:05:50  thought: talk · talk · 85cf484c-1798445298379-3751-1 · last: nothing told of it
+
+## what a part began by itself: 3 without an end
+whose: move 2, speech 1
+  12:11:59  move · move.drawn · act-178940664249.23-0 · last: started at 12:11:59, the body was on to something else at 12:12:02
+  14:42:43  speech · talk · 3321177.1798440926445884255.18 · last: started at 14:42:43
+  16:00:29  move · move.drawn · act-192650872435.165-0 · last: started at 16:00:29, the body was on to something else at 16:00:37
+
+## a line that began (`hearing/turn`): 1 without an end
+whose: pai-hear 1
+  15:33:32  pai-hear · line 3bb727fee113acf8-line-252
+
+## a line that is over, for whom it was: 6 without an end
+whose: pai-mind's judge 6
+  15:17:35  pai-mind's judge · line 3bb727fee113acf8-line-100
+  17:02:29  pai-mind's judge · line 3bb727fee113acf8-line-869
+  17:04:30  pai-mind's judge · line 3bb727fee113acf8-line-884
+  17:08:05  pai-mind's judge · line 3bb727fee113acf8-line-933
+  17:09:38  pai-mind's judge · line 3bb727fee113acf8-line-960
+  18:15:21  pai-mind's judge · line 3bb727fee113acf8-line-1378
+
+## an answer that was said, that it is over: 1 without an end
+whose: pai-mind 1
+  15:12:25  pai-mind · answer d-1a2bbb17af3.33bcde-395
+
+## a talk at the speaker (`speaker/played`): 21 without an end
+whose: pai-sound 21
+  16:28:35  pai-sound · d-1a2bbb17af3.33bcde-4611-s1
+  16:28:42  pai-sound · d-1a2bbb17af3.33bcde-4620-s1
+  16:28:47  pai-sound · d-1a2bbb17af3.33bcde-4626-s1
+  16:30:19  pai-sound · d-1a2bbb17af3.33bcde-4683-s1
+  16:30:23  pai-sound · d-1a2bbb17af3.33bcde-4692-s1
+  16:30:27  pai-sound · d-1a2bbb17af3.33bcde-4695-s1
+  16:30:38  pai-sound · d-1a2bbb17af3.33bcde-4698-s1
+  16:30:44  pai-sound · d-1a2bbb17af3.33bcde-4704-s1
+  16:30:47  pai-sound · d-1a2bbb17af3.33bcde-4710-s1
+  16:31:18  pai-sound · d-1a2bbb17af3.33bcde-4713-s1
+  16:31:26  pai-sound · d-1a2bbb17af3.33bcde-4716-s1
+  16:31:40  pai-sound · d-1a2bbb17af3.33bcde-4724-s1
+  16:31:47  pai-sound · d-1a2bbb17af3.33bcde-4728-s1
+
+Two ends that differ: **0**, bar 0
+
+Is it the lamp or the recording? Moves begun with no end: 16 of 3771, of these the body was on to something else in 12. Moves done with no start: 93 of 3104. *About the same share of both would mean that the recording lost them.*
+
+Answers first told as said, then that nobody heard them: 1, 10:21:36
+
+No end by contract: a feeling's light 2895, feel 813, note 78, stop 4
+
+## Asked of a private service (`…/done`), the bar: 99 of 100 `ok`
+
+| service | asked by | asked | ok | refused | error | the asker was gone | slowest, clock |
+|---|---|---:|---:|---:|---:|---:|---|
+| `memory/recall` | pai-learn | 100 | 100 | 0 | 0 | 0 | 0.04 s, 11:36:02 |
+| `memory/recall` | pai-mind | 13857 | 13857 | 0 | 0 | 0 | 1.42 s, 16:42:55 |
+| `search/ask` | pai-thought | 7 | 7 | 0 | 0 | 0 | 0.99 s, 14:42:58 |
+
+## Owed for more than 5 minutes, bar 0 with somebody there (whether somebody was isn't looked at here)
+
+0
+
+## What the recording itself lost, by the messages' own numbers
+
+Can't be told: this record has left the numbers out. The original of `pai-bus record` has them.
