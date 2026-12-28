@@ -1066,6 +1066,16 @@ impl Grown {
             let over = now.was.len().saturating_sub(TRACKS_KEPT);
             now.was.drain(..over);
         }
+        // Whoever has their number in this look by the time alone is somebody else: the print says whose it is, as a name does
+        // ([`Self::knows`]). Left so, the one who is back was new, and a stranger stayed them.
+        let taken: Vec<String> = (self.faces.iter())
+            .flat_map(|(_, seen)| seen)
+            .filter(|one| one.track == track && one.id != id && !guessed && !both)
+            .map(|one| one.id.clone())
+            .collect();
+        for face in taken {
+            self.as_itself(&face);
+        }
         self.goes_on_as(id, &track, guessed);
     }
 

@@ -10034,3 +10034,54 @@ fn whether_it_could_make_out_sounds_is_told_and_since_when() {
         "the ears are gone: nobody knows"
     );
 }
+
+/// A stranger sat down where somebody had just been, and is taken for them by the time. The one who had been there is back beside them,
+/// and the eyes' print says so: they are themselves again, and the stranger is somebody of their own. Also where the stranger was lost
+/// and found meanwhile, and the guess went on with them.
+#[test]
+fn who_is_back_by_their_print_has_their_number_and_not_who_was_taken_for_them() {
+    let at = |id: &str| face_json(id, 0.2, true, None);
+    let other = |id: &str| face_json(id, 0.3, true, None);
+    for lost in 0..3 {
+        let mut run = Replay::new();
+        let mut now = T0;
+        let mut look = |run: &mut Replay, faces: &[Value], again: Value| {
+            now += S;
+            run.presence(now, true, 0);
+            let said = json!({"faces": faces, "again": again});
+            run.feed(Input::Faces, "eyes", now, said);
+            let view = run.world.view(now, false);
+            view.check().unwrap();
+            let people = view.people.into_iter().map(|one| one.track);
+            people.collect::<Vec<_>>()
+        };
+        for _ in 0..10 {
+            look(&mut run, &[at("f1")], json!({}));
+        }
+        look(&mut run, &[], json!({}));
+        for _ in 0..5 {
+            assert_eq!(look(&mut run, &[at("s0")], json!({})), ["f1"], "a guess");
+        }
+        for n in 1..=lost {
+            for _ in 0..3 {
+                look(&mut run, &[], json!({}));
+            }
+            let both = [other(&format!("g{n}")), at(&format!("s{n}"))];
+            look(&mut run, &both, json!({}));
+            let again = json!({format!("s{n}"): format!("s{}", n - 1)});
+            for _ in 0..3 {
+                look(&mut run, &both, again.clone());
+            }
+        }
+        let stranger = format!("s{lost}");
+        look(&mut run, &[at(&stranger)], json!({}));
+        let both = [other("f9"), at(&stranger)];
+        look(&mut run, &both, json!({}));
+        for _ in 0..3 {
+            let told = look(&mut run, &both, json!({"f9": "f1"}));
+            // Whom the time may take the stranger for else is another matter.
+            assert_eq!(told[0], "f1", "lost {lost}");
+            assert_ne!(told[1], "f1", "lost {lost}");
+        }
+    }
+}
