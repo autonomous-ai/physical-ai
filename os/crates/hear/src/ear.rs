@@ -21,7 +21,8 @@ use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
     Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy, HearingHeard,
     HearingLine, HearingTurn, HearingWord, Level, MicrophoneSound, NameHeard, OpenLine, OpenedBy,
-    RoomSound, SetupLanguage, SpeakerPlayed, StopHeard, VoiceOf, WhoseVoice, WorldState,
+    RoomSound, SetupLanguage, SpeakerPlayed, StopHeard, VoiceNow, VoiceOf, WhoseVoice,
+    WorldHappened, WorldState,
 };
 use std::{
     collections::VecDeque,
@@ -156,6 +157,12 @@ struct Ear {
     whose_asked: bool,
     /// Of lines told already, whose voice they are as it is known since: goes with the next line that is said.
     known_since: Vec<VoiceOf>,
+    /// The lines whose voice is known, newest last, as many as anybody is still told of.
+    said_by: VecDeque<(String, u64)>,
+    /// The line that somebody is owed an answer to, or is answered now (`voice/now`).
+    owed: Option<String>,
+    /// The open line goes on beside whoever is owed one, by its voice alone ([`Self::another_goes_on`]).
+    another: bool,
     /// The calls in the open line whose words haven't been cut out, oldest first.
     calls: Vec<called_beside::Called>,
     /// The pause of the open line at which it was known that no word is in it, and the one of which the judge said last that
@@ -233,6 +240,7 @@ impl Ear {
         (self.sound, self.called, self.asked_whose) = (None, false, None);
         self.calls.clear();
         (self.no_word_us, self.middle_us) = (None, None);
+        self.another = false;
     }
 
     fn say_turn(&mut self, turn: &HearingTurn) {
@@ -266,9 +274,46 @@ impl Ear {
             {
                 self.voices.known_better(since_us, known.voice);
             }
-        } else if !self.lines.voice(&known.of, known.voice) {
-            self.known_since.retain(|before| before.of != known.of);
-            self.known_since.push(known);
+        } else {
+            self.said_by.retain(|(line, _)| *line != known.of);
+            if let Some(voice) = known.voice {
+                if self.said_by.len() == WorldHappened::ENTRIES_MOST {
+                    self.said_by.pop_front();
+                }
+                self.said_by.push_back((known.of.clone(), voice));
+            }
+            if !self.lines.voice(&known.of, known.voice) {
+                self.known_since.retain(|before| before.of != known.of);
+                self.known_since.push(known);
+            }
+            self.another_goes_on();
+        }
+    }
+
+    /// Whoever called has finished and is owed an answer, and the open line is in another voice than theirs: it isn't them going on,
+    /// and the answer waits for it no more than for a radio that was there before (contract 0.331). Known only where both lines have a
+    /// number. A name in it makes it a call, and once nobody is owed an answer, or the numbers say otherwise, it is a line like any.
+    fn another_goes_on(&mut self) {
+        let voice = |line: &str| {
+            let mut said = self.said_by.iter().rev();
+            said.find(|(of, _)| of == line).map(|(_, voice)| *voice)
+        };
+        let owed = self.owed.as_deref();
+        let open = self.lines.open().filter(|open| owed != Some(*open));
+        let two = owed.and_then(voice).zip(open.and_then(voice));
+        let another = self.calls.is_empty() && two.is_some_and(|(owed, open)| owed != open);
+        if another == self.another || another && self.lines.is_beside() {
+            return;
+        }
+        self.another = another;
+        if another {
+            // What was asked of a pause in it holds it open no longer.
+            self.turn.asks_nobody();
+        } else if !self.lines.is_beside() {
+            return;
+        }
+        if let Some(turn) = self.lines.beside(another, monotonic_us()) {
+            self.say_turn(&turn);
         }
     }
 
@@ -817,6 +862,7 @@ impl Ear {
 
     /// The senses shut: no sound is kept, and none goes out any more.
     fn shut(&mut self) {
+        self.said_by.clear();
         self.over();
         self.somebody.forget();
         self.whose.forget();
@@ -896,6 +942,8 @@ pub fn serve(
     let writers = SpeakerPlayed::WRITERS;
     let mut played = from(bus, SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE, writers)?;
     let mut levels = bus.subscribe_typed(RoomSound::TOPIC, NAME, RoomSound::TYPE)?;
+    let mut answers = bus.subscribe_typed(VoiceNow::TOPIC, NAME, VoiceNow::TYPE)?;
+    let mut owed_until: Option<Instant> = None;
     let mut world = bus.subscribe_typed(WorldState::TOPIC, NAME, WorldState::TYPE)?;
     let mut talk_until: Option<Instant> = None;
     // Kept, and said by programs that end once they have: nobody there to check.
@@ -949,6 +997,9 @@ pub fn serve(
         whose,
         whose_asked: false,
         known_since: Vec::new(),
+        said_by: VecDeque::new(),
+        owed: None,
+        another: false,
         calls: Vec::new(),
         no_word_us: None,
         middle_us: None,
@@ -998,6 +1049,18 @@ pub fn serve(
                 talk_until = (state.conversation_open && !message.expired).then_some(until);
             }
         }
+        while let Some(message) = answers.recv(Duration::ZERO)? {
+            if let Ok(now) = message.parse::<VoiceNow>()
+                && now.check().is_ok()
+            {
+                ear.owed = now.answers.filter(|_| !message.expired);
+                owed_until = Some(Instant::now() + VoiceNow::GOOD_FOR);
+            }
+        }
+        if owed_until.is_none_or(|until| until <= Instant::now()) {
+            ear.owed = None;
+        }
+        ear.another_goes_on();
         let now = Instant::now();
         ear.talks(talk_until.is_some_and(|until| now < until));
         let opens = open_until.is_some_and(|until| now < until);
@@ -1134,6 +1197,10 @@ pub fn serve(
                 // Also true once they have spoken on: it is what stands in the words.
                 if answer.others_follow {
                     ear.others_follow();
+                }
+                // Nobody waits for one that only goes on, so nothing said of its pauses keeps it open.
+                if ear.another {
+                    continue;
                 }
                 ear.turn.judged(answer.until_us, answer.finished);
                 if answer.finished != Finished::Asked {

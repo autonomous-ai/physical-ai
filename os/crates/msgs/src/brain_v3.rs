@@ -872,7 +872,8 @@ pub enum TurnState {
     Resumed,
     /// Somebody speaks who did so already before the line that was just cut out of the same sound: a radio, or people in
     /// a talk of their own (contract 0.331). Said until that line ends, in its pauses too. Whoever asked the lamp has
-    /// finished, and nobody who asks waits for this voice.
+    /// finished, and nobody who asks waits for this voice. Also somebody who begins while an answer is owed and whose voice is
+    /// another than that of whoever asked; `speaking` again once they call the lamp, or nobody is owed one any more.
     GoesOn,
 }
 

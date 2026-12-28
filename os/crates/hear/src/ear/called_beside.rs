@@ -96,6 +96,7 @@ impl Ear {
             Some(call) => call.began_us = began_us,
             None => self.calls.push(Called { hearing, began_us }),
         }
+        self.another = false;
         // Each call is cut out in its turn, the first one first.
         if self.called {
             return;

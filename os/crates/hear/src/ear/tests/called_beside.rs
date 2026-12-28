@@ -493,6 +493,43 @@ impl WithRadio {
         panic!("no words at the pause");
     }
 
+    /// Until the turn is `state`: it is said again and again, and a busy machine takes its time.
+    fn comes(&mut self, state: TurnState) {
+        let began = Instant::now();
+        loop {
+            let turn = self.turn();
+            if turn.state == state {
+                return;
+            }
+            assert!(
+                began.elapsed() < Duration::from_secs(4),
+                "{state:?}, not {turn:?}"
+            );
+        }
+    }
+
+    /// Whoever speaks pauses, and the mind says of it whether they have finished.
+    fn others_pause(&mut self, finished: Finished) -> HearingLine {
+        self.room.hears(300, false);
+        let paused = self.pause();
+        self.answers(&paused, finished, false);
+        paused
+    }
+
+    /// The next line that is `one`, with nobody speaking.
+    fn told_quietly(&mut self, one: impl Fn(&HearingLine) -> bool) -> HearingLine {
+        for _ in 0..500 {
+            while let Some(message) = self.room.lines.recv(Duration::ZERO).unwrap() {
+                let line: HearingLine = message.parse().unwrap();
+                if one(&line) {
+                    return line;
+                }
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        panic!("no such line in the quiet");
+    }
+
     fn answers(&mut self, line: &HearingLine, finished: Finished, others_follow: bool) {
         let answer = CallPause {
             line: line.line.clone(),
@@ -663,4 +700,70 @@ fn a_second_call_can_finish_before_the_first_is_cut_out() {
     with.name(new, false);
     with.speaks(RADIO, 1_000);
     with.radio_after(&[&one, &two]);
+}
+
+/// Somebody is owed an answer, and a line begins. In another voice than theirs it goes on beside them, as a radio's does: the
+/// answer needn't wait until it is over. In their own voice it is them, and nothing is said of one whose voice nobody knows. It is a
+/// line like any again once somebody calls in it, once nobody is owed an answer, and once the voices are known better.
+#[test]
+fn another_voice_than_that_of_whoever_is_owed_an_answer_goes_on_beside_them() {
+    use pai_msgs::VoiceNow;
+    let mut with = WithRadio::new("beside-owed");
+    knows_the_voices(&with.bus);
+    let mut now = (with.bus)
+        .publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "speak")
+        .unwrap();
+    let mut answers = |line: Option<&str>| {
+        let said = VoiceNow {
+            answers: line.map(str::to_owned),
+            at_us: monotonic_us(),
+            owed: line.is_some(),
+            silent: false,
+            heard: None,
+        };
+        now.publish_json(monotonic_us(), &said).unwrap();
+        thread::sleep(Duration::from_millis(60));
+    };
+    let ends = |with: &mut WithRadio| {
+        let paused = with.others_pause(Finished::Yes);
+        with.room.hears(1_000, false);
+        with.told_quietly(|line| line.r#final && line.line == paused.line)
+    };
+    with.speaks(CALLER, 2_500);
+    let first = ends(&mut with);
+    assert_eq!(first.sound.unwrap().voice, Some(u64::from(CALLER)));
+
+    // Theirs, and they go on: the answer waits, and the pause is theirs.
+    answers(Some(&first.line));
+    with.speaks(CALLER, 2_500);
+    thread::sleep(Duration::from_millis(100));
+    assert_ne!(with.turn().state, TurnState::GoesOn, "it is them");
+    ends(&mut with);
+
+    // Somebody else, who pauses early. "In the middle" was said of that pause before it was known that it isn't them, and holds it open no longer.
+    answers(None);
+    with.speaks(RADIO, 1_300);
+    let paused = with.others_pause(Finished::No);
+    thread::sleep(Duration::from_millis(100));
+    answers(Some(&first.line));
+    with.comes(TurnState::GoesOn);
+    with.room.hears(2_000, false);
+    with.comes(TurnState::Ended);
+    with.told_quietly(|line| line.r#final && line.line == paused.line);
+
+    // Somebody else, and nobody has asked the lamp in it.
+    answers(Some(&first.line));
+    with.speaks(RADIO, 1_000);
+    assert_eq!(with.turn().state, TurnState::Speaking, "not known yet");
+    with.speaks(RADIO, 1_500);
+    with.comes(TurnState::GoesOn);
+    // The answer is over: whoever speaks now may be asking.
+    answers(None);
+    with.comes(TurnState::Speaking);
+    answers(Some(&first.line));
+    with.comes(TurnState::GoesOn);
+    // They call it: somebody waits there for an answer.
+    let said_us = with.room.clock.unwrap() - 300_000;
+    with.name(said_us, true);
+    with.comes(TurnState::Speaking);
 }

@@ -122,6 +122,12 @@ made in (`name_in_line.after_words`, [contract 0.495](contract/0.495.md)), and t
 are in. Said of "the latest voice", it made a radio's or a guest's first word behind the caller's the caller's own. An answer about
 a call before this one counts for nothing.
 
+**Somebody else begins a line while an answer is owed.** Until it is known who that is, the answer waits: it may be whoever asked,
+who only paused. Its voice is known after 1.8 s of it. Where it has another number than the line that is answered (`voice/now`), it is told
+as `goes_on` too: the answer needn't wait until a radio or the other lamp in the room is through. It is judged when it is over, as ever.
+Nothing is told where one of the two has no number. Once they call the lamp in it, once nobody is owed an answer, or once the voices are
+known better (`voices`), it is a line like any, and the answer waits for it again.
+
 **A voice that begins only after the call** is not there to be known as the name is heard. The words show it: at each pause
 the mind says whether they have finished, and also when somebody else has spoken on after them (`others_follow`, contract
 [0.450](contract/0.450.md)). From then on it goes as above, also when the voice has spoken on before that answer came. Where
