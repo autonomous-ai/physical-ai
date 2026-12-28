@@ -784,10 +784,6 @@
       "$ref": "#/$defs/core_table",
       "description": "Prepare to unplug's lines; needs the prepare_unplug core grant."
     },
-    "startle": {
-      "$ref": "#/$defs/core_table",
-      "description": "The startle's move; needs the startle core grant; checked by lamp-expression."
-    },
     "do": {
       "type": "array",
       "items": {
@@ -920,8 +916,7 @@
           "items": {
             "enum": [
               "own_move",
-              "prepare_unplug",
-              "startle"
+              "prepare_unplug"
             ]
           }
         },

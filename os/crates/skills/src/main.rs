@@ -15453,13 +15453,7 @@ mod tests {
     fn the_list_says_what_each_skill_does_by_itself() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
-        let own = [
-            "light-out",
-            "bedtime-morning",
-            "startle",
-            "smoky-air",
-            "wind-down",
-        ];
+        let own = ["light-out", "bedtime-morning", "smoky-air", "wind-down"];
         let asked = ["pose", "mail", "look-for-things", "faq"];
         // One made on the lamp that its own words start, with neither a trigger nor a time (Reviewer 4's case), and the
         // same one with a moment beside them.
