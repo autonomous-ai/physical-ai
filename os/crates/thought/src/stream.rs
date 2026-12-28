@@ -3316,7 +3316,9 @@ impl Stream {
         let misses = kept.to.misses_somebody(&Who::of(&view.world));
         let gave_way = kept.gave_way;
         // What it gave way to is answered first.
-        let answered = view.talk.is_none() && !view.world["signals"]["line"].is_object();
+        let answered = view.talk.is_none()
+            && !view.world["signals"]["line"].is_object()
+            && !line_under_way(&view.world);
         let room = stepped
             && self.saying.is_empty()
             && (answered || !gave_way)
