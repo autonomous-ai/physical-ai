@@ -3182,19 +3182,19 @@ impl Mind {
         self.settle(owed, world, None);
     }
 
-    /// The telling `ask` was said to its end just now: so `pai-schedule` hears, and names who is next, at once and not at its
+    /// A telling was said to its `end` just now: so `pai-schedule` hears, and names who is next, at once and not at its
     /// next beat, which `due` was the last of. A second one behind it waited for that up to a second for nothing (#13080,
     /// 29 Dec). One that was cut or failed is offered again at the beat, as ever.
-    pub(crate) fn said_to_its_end(&self, ask: &str, due: &ScheduleDue) {
+    pub(crate) fn said_to_its_end(&self, end: &RobotOutcome, due: &ScheduleDue) {
         let world = self.senses.world().unwrap_or_default();
         if let Ok(mut owed) = self.owed.lock() {
-            self.settle(&mut owed, &world, Some(ask));
+            self.settle(&mut owed, &world, Some(end));
         }
         self.due(due);
     }
 
-    /// `ended`: this ask's end was told, and whoever keeps the ends for the mind has it at any moment.
-    fn settle(&self, owed: &mut [Owed], world: &Value, ended: Option<&str>) {
+    /// `told`: an end that was heard just now, and that whoever keeps the ends for the mind may not have yet.
+    fn settle(&self, owed: &mut [Owed], world: &Value, told: Option<&RobotOutcome>) {
         let forgot = self.senses.forgot_us();
         for index in 0..owed.len() {
             let one = &mut owed[index];
@@ -3203,11 +3203,8 @@ impl Mind {
                 continue;
             }
             let ask = &one.request.id;
-            let mut until = Instant::now();
-            if ended == Some(ask.as_str()) {
-                until += READ_EVERY;
-            }
-            let end = self.actors.outcome(ask, until);
+            let told = told.filter(|end| end.ask == *ask).cloned();
+            let end = told.or_else(|| self.actors.outcome(ask, Instant::now()));
             let Some(end) = end.or_else(|| end_of(world, &one.begins, ask)) else {
                 continue;
             };
@@ -3405,7 +3402,7 @@ pub fn serve(bus: &Bus, mind: &Arc<Mind>, on: &Handle, stop: &AtomicBool) -> io:
                 let end = act.and_then(|act| act.end());
                 let end = end.filter(|end| end.outcome == Went::Did && mind.tells_owed(&end.ask));
                 if let Some((end, due)) = end.zip(last.as_ref()) {
-                    mind.said_to_its_end(&end.ask, due);
+                    mind.said_to_its_end(&end, due);
                 }
             }
             match dues.recv(Duration::ZERO) {
