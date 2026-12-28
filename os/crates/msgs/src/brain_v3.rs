@@ -1150,7 +1150,7 @@ pub struct WhoseVoice {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u64>,
     /// How sure `voice` is, in hundredths, rounded down: against all others known by then and somebody new together. Absent where it was no
-    /// voice's yet that had a number before this line, and from an older server: then nobody knows. At people's meetings 1 to 7 of 100
+    /// voice's yet that had a number before this line, and from an older server: then nobody knows (contract 0.549). At people's meetings 1 to 7 of 100
     /// with 99 were another's, and 20 to 50 of 100 of the others (`docs/same-voice.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sure: Option<u8>,
