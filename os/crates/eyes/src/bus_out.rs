@@ -136,6 +136,8 @@ pub fn follows_on(known_hold: bool, refound: bool) -> bool {
 struct Here {
     /// Their newest id.
     id: u32,
+    /// The newest of their ids that was told: a face found in one look alone never is ([`Ids::matched`]).
+    told: Option<u32>,
     /// The sum of the prints read of them, each time they came.
     print: Vec<f32>,
     /// How many those are.
@@ -303,6 +305,7 @@ impl Ids {
         let mut here = match self.prints.iter().position(|here| here.id == id) {
             None => Here {
                 id,
+                told: self.matched(id).then_some(id),
                 print: one_long(print),
                 times: 1,
                 seen_us: self.looked_us,
@@ -352,7 +355,10 @@ impl Ids {
             let Some(kept) = self.prints.remove(at) else {
                 continue;
             };
-            first.get_or_insert(was);
+            // Whoever hears of it can only go on with one they were told.
+            if let Some(told) = kept.told {
+                first.get_or_insert(told);
+            }
             for (all, one) in here.print.iter_mut().zip(kept.print) {
                 *all += one;
             }
@@ -368,6 +374,7 @@ impl Ids {
         }
         if let Some(was) = first {
             self.again.push((id, was));
+            here.told = here.told.or(Some(was));
         }
         // Room is made by whoever was seen longest ago, and not by who came first: that is whoever sits
         // there all day, and a busy room made them a stranger each time they turned away.
@@ -397,6 +404,9 @@ impl Ids {
         let (last, prints, looked_us) = (&self.last, &mut self.prints, self.looked_us);
         for here in prints.iter_mut().filter(|here| last.contains(&here.id)) {
             here.seen_us = looked_us;
+            if here.id <= self.before_look {
+                here.told = Some(here.id);
+            }
         }
         let in_look: Vec<u32> = (prints.iter().map(|here| here.id))
             .filter(|id| last.contains(id))
@@ -469,7 +479,7 @@ impl Ids {
         read.by_ref()
             .filter(|here| !self.last.contains(&here.id))
             .filter(|here| who::likeness(&one_long(&here.print), &this) < who::HOLD_LIKENESS)
-            .map(|here| here.id)
+            .filter_map(|here| here.told)
             .collect()
     }
 
@@ -1664,6 +1674,7 @@ mod tests {
         ids.printed(1, &print_of(1));
         ids.printed(2, &print_of(2));
         assert_eq!((ids.was(1), ids.was(2)), (None, None));
+        assert_eq!(ids.of(&[at(0.1), at(0.5)], 250_000), [1, 2]);
         // The first is away a minute; somebody else sits at their place.
         for s in 1..60 {
             assert_eq!(ids.of(&[at(0.5)], s * 1_000_000), [2]);
@@ -1718,6 +1729,8 @@ mod tests {
         ids.printed(2, &plainly(2));
         ids.printed(2, &plainly(2));
         assert_eq!((ids.was(2), ids.unlike(2)), (None, vec![]));
+        // Found in a second look, so told.
+        assert_eq!(look(&mut ids, &[at(0.1)]), [2]);
         for _ in 0..3 {
             assert!(look(&mut ids, &[]).is_empty());
         }
@@ -1727,6 +1740,7 @@ mod tests {
         assert_eq!(ids.unlike(3), Vec::<u32>::new());
         ids.printed(3, &plainly(3));
         assert_eq!(ids.unlike(3), [2]);
+        assert_eq!(look(&mut ids, &[at(0.1)]), [3]);
         for _ in 0..3 {
             assert!(look(&mut ids, &[]).is_empty());
         }
@@ -1837,6 +1851,7 @@ mod tests {
             );
             ids.printed(n, print);
             assert_eq!(ids.was(n), n.checked_sub(1).filter(|was| *was > 0));
+            ids.of(&[[0.1, 0.2, 0.2, 0.4]], u64::from(n) * 5_000_000 + 250_000);
         }
     }
 
@@ -1857,6 +1872,7 @@ mod tests {
         for (n, print) in (1..).zip([&one, &other, &both]) {
             assert_eq!(ids.of(&[at(0.1)], u64::from(n) * 5_000_000), [n]);
             ids.printed(n, print);
+            ids.of(&[at(0.1)], u64::from(n) * 5_000_000 + 250_000);
         }
         assert_eq!((ids.was(3), ids.prints.len()), (Some(2), 1));
 
@@ -1864,11 +1880,13 @@ mod tests {
         ids.of(&[at(0.1), at(0.5)], 0);
         ids.printed(1, &one);
         ids.printed(2, &other);
+        ids.of(&[at(0.1), at(0.5)], 250_000);
         // The second leaves and is back under a new id.
         ids.of(&[at(0.1)], 5_000_000);
         ids.of(&[at(0.5)], 10_000_000);
         ids.printed(3, &other);
         assert_eq!(ids.was(3), Some(2));
+        ids.of(&[at(0.5)], 10_250_000);
         ids.of(&[at(0.8)], 15_000_000);
         ids.printed(4, &both);
         assert_eq!((ids.was(4), ids.prints.len()), (Some(3), 2));
@@ -1950,6 +1968,41 @@ mod tests {
         assert_ne!(back, 1);
         ids.printed(back, &print_of(1));
         assert_eq!(ids.was(back), Some(1));
+    }
+
+    /// A face found in one look alone is read for a print and never told. Who came back after it was told
+    /// as that one, whom nobody had heard of, and so as somebody new (28 Dec: 82 of 156 in fifty minutes).
+    #[test]
+    fn who_was_here_is_told_by_an_id_that_was_told() {
+        let at = |x: f32| [x, 0.2, x + 0.1, 0.4];
+        let mut ids = Ids::default();
+        ids.of(&[at(0.1)], 0);
+        ids.printed(1, &print_of(1));
+        ids.of(&[at(0.1)], 250_000);
+        // Twice for one look alone, each time elsewhere: known, and out of view before anybody is told.
+        for (id, at_us) in [(2, 5_000_000), (3, 10_000_000)] {
+            assert_eq!(ids.of(&[at(0.5)], at_us), [id]);
+            ids.printed(id, &print_of(1));
+            assert!(!ids.matched(id));
+            assert_eq!(ids.was(id), Some(1));
+            ids.of(&[], at_us + 250_000);
+        }
+        // Back to stay.
+        ids.of(&[at(0.8)], 15_000_000);
+        ids.printed(4, &print_of(1));
+        ids.of(&[at(0.8)], 15_250_000);
+        assert_eq!((ids.matched(4), ids.was(4)), (true, Some(1)));
+        // And the next time by this one, which was told.
+        ids.of(&[at(0.2)], 20_000_000);
+        ids.printed(5, &print_of(1));
+        assert_eq!(ids.was(5), Some(4));
+        // Somebody nobody was ever told of is no "again".
+        ids.printed(5, &print_of(1));
+        ids.of(&[at(0.5)], 25_000_000);
+        ids.printed(6, &print_of(7));
+        ids.of(&[at(0.1)], 30_000_000);
+        ids.printed(7, &print_of(7));
+        assert_eq!(ids.was(7), None);
     }
 
     /// #4885: two lost faces near the new one, a gap past the 1.5 s an id

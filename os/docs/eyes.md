@@ -2638,7 +2638,8 @@ nearest. That print says whether the face was here before
 (`bus_out::Ids::printed`): the one most alike of those out of view, when the
 two are one person's by `SAME_PERSON` (0.363). `humans/faces/tracked` then has
 `"again":{"f7":"f3"}` beside `faces`, from the next look on and while the new
-id is kept.
+id is kept. The id it names was told before: a face found in one look alone is
+printed and never told, so the last one that was stands for them (`Here::told`).
 
 **Somebody else, by all their prints** (#13006, contract [0.504](contract/0.504.md)).
 One print often fails, and the eyes read a face again every few seconds. Each
