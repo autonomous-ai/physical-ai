@@ -20,6 +20,7 @@ the other, and stops at the second that fails in a row. DRY=1 asks nobody and pr
 import json
 import os
 import re
+import subprocess
 import time
 import urllib.request
 
@@ -28,6 +29,7 @@ import on_a_computer
 
 YOURS, HANDOVER, SCHEDULE = "os/crates/mind/src/yours.rs", "os/crates/tasks/src/handover.rs", "os/crates/schedule/src/tools.rs"
 UNDONE, COUNTS_ON = "os/crates/mind/src/undone.rs", "os/crates/mind/src/counts_on.md"
+READS = (YOURS, HANDOVER, SCHEDULE, UNDONE, COUNTS_ON, on_a_computer.TASKS, on_a_computer.STATUS)
 # What `start_agent_task` said of its work until then, in place of today's.
 WHOLE = {"start_agent_task": (r" It works once, now: .*? with yours\.", ""), "task": (r"^the work for now, whole,", "the work, whole,"),
          "set_timer": (r" A time of day .*? is set_reminder's\.", "")}
@@ -217,6 +219,13 @@ def main():
         print(json.dumps(request()["tools"], ensure_ascii=False, indent=1))
         print(words(HANDOVER, r"const ONCE: &str ="))
         return
+    # Everything it reads is read once before anybody is asked: a file that isn't there is no fault of the route.
+    try:
+        for way in ("before", "split"):
+            request(way)
+        (ROOT / COUNTS_ON).read_text(), words(UNDONE, r"const LOOK: &str ="), words(HANDOVER, r"const ONCE: &str =")
+    except (OSError, subprocess.CalledProcessError, AttributeError) as error:
+        raise SystemExit(f"nobody asked: something it reads isn't here: {error}. It wants {', '.join(READS)}, skills/ and, by `git show`, {REQUEST}")
     only = os.environ.get("ONLY", "")
     plays = []
     for kind, lines in (("later part", WISHES), ("no later part", OTHERS)):
