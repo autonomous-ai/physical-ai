@@ -4042,6 +4042,36 @@ async fn once_its_light_is_out_it_is_asked_about_the_dark() {
     assert_eq!((out.len(), on.len(), model.asked().len()), (1, 1, 2));
 }
 
+/// When it last saw the place without its light is told by the clock, over midnight too, and in the dark the sound that it is asked for.
+#[tokio::test]
+async fn its_light_is_told_with_the_hour_it_was_seen_at_and_the_sound() {
+    let (model, mut stream) = Lights::stream(&["on, again in 9 h: tea"]);
+    let (at_us, mut view) = empty_place(90_000, 300, true, PERSONS, false, Some(false));
+    view.world["seen"]["unlit"]["at_us"] = json!(at_us - 11 * 3_600_000_000);
+    view.clock = Some((5, 1));
+    turned(&mut stream, at_us, &view, Fresh::default()).await;
+    let asked = &model.asked()[0];
+    assert!(
+        asked.contains("it was light there, 11 h ago, at 13:05."),
+        "{asked}"
+    );
+    let (model, mut stream) = Lights::stream(&["out: nobody", "on: the door"]);
+    let (at_us, view) = empty_place(90_000, 300, false, LET_OUT, true, Some(true));
+    turned(&mut stream, at_us, &view, Fresh::default()).await;
+    let sound = Fresh {
+        events: vec!["sudden_sound".into()],
+        ..Fresh::default()
+    };
+    let on = turned(&mut stream, at_us + 1_000_000, &view, sound).await;
+    let asked = model.asked();
+    assert_eq!((on.len(), asked.len()), (1, 2));
+    assert!(!asked[0].contains("You heard a sudden sound"), "{asked:?}");
+    assert!(
+        asked[1].contains("You heard a sudden sound there "),
+        "{asked:?}"
+    );
+}
+
 /// Somebody comes in while it is asked, or its light goes out by another hand: what it answers then is of a moment that is over.
 #[tokio::test]
 async fn an_answer_about_its_light_counts_for_the_moment_it_was_asked_of() {
@@ -4191,6 +4221,7 @@ async fn light_for_nobody_count() {
                 let day = ["Tuesday", "Wednesday"][day];
                 view.time = format!("{:02}:{:02} on {day}", minute / 60, minute % 60);
                 view.due = Vec::new();
+                view.clock = Some((minute as u16, 1));
                 let mut fresh = Fresh::default();
                 let sound = kind == "out, a sound" || kind.starts_with("lit again");
                 let talk = kind.ends_with("next door");

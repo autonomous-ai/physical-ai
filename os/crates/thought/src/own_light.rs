@@ -12,14 +12,17 @@ use serde_json::json;
 /// What it is asked, ASKS being [`BURNS`] or [`OUT`].
 const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/light.md");
 const BURNS: &str = "It burns there for no one. Do you let it go out until somebody is back, or leave it on? \
-A light that nobody sees is for nothing. It stays on for somebody: one who asked you to leave it on, or one who is back soon and would \
-come in from the light into the dark. Where it is dark without it, who comes in without a word stands in the dark, and you don't see \
-them. Where it is light without it, nobody misses it. Once they have been gone for long, nobody is back soon.\n\
+Whoever has only just gone is mostly back in a little while, by day too, and a light that goes out behind everybody who gets up is \
+restless: leave it on, and look again. Once they are away for longer, a light that nobody sees is for nothing, and it goes out. Where \
+it is dark without it, it waits longer: who comes in without a word would stand in the dark, and you don't see them. How it was with \
+your light off holds for that hour of the day: what was light in the morning is dark in the evening. Once they have been gone for long, \
+nobody is back soon.\n\
 Answer with one line. Either \"out: \" and why. Or \"on, again in N min: \" and why, N being in how long you look at it again: \
 nobody asks you before.";
 const OUT: &str = "You had let it go out as nobody was there, and without it it is dark. Do you light it again until \
-somebody is there? Only for somebody who is just coming in, by what you heard, or who said that they would be back about now. Else a \
-light goes on and off in a dark room.\n\
+somebody is there? Yes for somebody who is just coming in, or who said that they would be back about now. A sudden sound in the dark just \
+now may be somebody at the door, and better a light for nobody than them in the dark. With nothing heard and nobody expected it stays \
+out: else a light goes on and off in a dark room.\n\
 Answer with one line: \"on: \" and why, or \"out: \" and why.";
 
 /// Its light in an empty place, for one question.
@@ -55,9 +58,10 @@ pub(crate) fn of(view: &View, sound_us: Option<u64>, now_us: u64) -> Option<(Lig
     if light.light.on && view.world["here"]["seen_empty"] == true {
         let without = match unlit {
             Some(unlit) => format!(
-                "With your light off it was {} there, {} ago.",
+                "With your light off it was {} there, {} ago{}.",
                 if unlit.dark { "dark" } else { "light" },
-                since(unlit.at_us)
+                since(unlit.at_us),
+                at_the_clock(view, now_us.saturating_sub(unlit.at_us))
             ),
             None => "How dark it is there with your light off you haven't seen yet.".to_owned(),
         };
@@ -77,6 +81,11 @@ pub(crate) fn of(view: &View, sound_us: Option<u64>, now_us: u64) -> Option<(Lig
         let out = light.since_us.map_or(String::new(), |at_us| {
             format!(" You let your light go out {} ago.", since(at_us))
         });
+        let since_out = |at_us: &u64| light.since_us < Some(*at_us);
+        let heard = sound_us.filter(since_out).map_or(String::new(), |at_us| {
+            let ago = crate::stream::ago(now_us.saturating_sub(at_us));
+            format!(" You heard a sudden sound there {ago}.")
+        });
         let light = Light {
             burns: false,
             dark,
@@ -84,10 +93,22 @@ pub(crate) fn of(view: &View, sound_us: Option<u64>, now_us: u64) -> Option<(Lig
         };
         return Some((
             light,
-            format!("It is dark, and nobody is there.{gone}{out}\n"),
+            format!("It is dark, and nobody is there.{gone}{out}{heard}\n"),
         ));
     }
     None
+}
+
+/// What the clock said `ago_us` ago: ", at 09:05". Told how long ago alone, it took how light it was in the morning for how it is in the
+/// evening, 8 of 10 times (Qwen, 28 Dec).
+fn at_the_clock(view: &View, ago_us: u64) -> String {
+    let Some((minute, _)) = view.clock else {
+        return String::new();
+    };
+    let day = 24 * 60;
+    let ago = (ago_us / 60_000_000) % day;
+    let at = (u64::from(minute) + day - ago) % day;
+    format!(", at {:02}:{:02}", at / 60, at % 60)
 }
 
 /// The question: `asked` is what everybody asked of it, and `moment` its day and how things are.
