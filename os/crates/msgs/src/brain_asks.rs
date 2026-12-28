@@ -604,15 +604,16 @@ impl DrawnMove {
     /// How long one there-and-back of the move is, by the joint that goes the furthest in all. None for a move that doesn't go
     /// there and back at least twice: a sinking or a bow has no beat.
     pub fn beat_ms(&self) -> Option<u32> {
-        let steps = u32::try_from(self.beat_steps()?).ok()?;
+        let steps = u32::try_from(self.beat_steps()?.0).ok()?;
         Some(steps * u32::from(self.step_ms))
     }
 
-    /// Its beat ([`Self::beat_ms`]), and how long after it begins the head is first high in it, both in ms. The elbow lifts the
+    /// Its beat ([`Self::beat_ms`]), how long after it begins the head is first high in it, and how long it goes on: to half a
+    /// beat after its last turn, though the move may take longer to come to rest. All in ms. The elbow lifts the
     /// head and a nod its face: between them they say when it is high, on the 3D lamp to a twentieth of a beat for every
     /// recording in which that can be seen.
-    pub fn beat(&self) -> Option<(u32, u32)> {
-        let steps = self.beat_steps()?;
+    pub fn beat(&self) -> Option<(u32, u32, u32)> {
+        let (steps, last) = self.beat_steps()?;
         let high = |frame: &[i16; 5]| f32::from(frame[4]) - f32::from(frame[0]);
         // How it goes by itself, a slow rise or sinking of the whole left out.
         let mean =
@@ -628,11 +629,13 @@ impl DrawnMove {
         }
         let part = (across.atan2(along) / std::f32::consts::TAU).rem_euclid(1.0);
         let every_ms = self.beat_ms()?;
-        Some((every_ms, (part * every_ms as f32) as u32))
+        let over = (last + steps / 2).min(self.frames.len());
+        let over_ms = u32::try_from(over).ok()? * u32::from(self.step_ms);
+        Some((every_ms, (part * every_ms as f32) as u32, over_ms))
     }
 
-    /// One there-and-back in steps ([`Self::beat_ms`]).
-    fn beat_steps(&self) -> Option<usize> {
+    /// One there-and-back in steps ([`Self::beat_ms`]), and the step in which it turns for the last time.
+    fn beat_steps(&self) -> Option<(usize, usize)> {
         let way = |joint: usize| -> u32 {
             let steps = self.frames.windows(2);
             steps
@@ -673,7 +676,8 @@ impl DrawnMove {
             return None;
         }
         spans.sort_unstable();
-        Some(spans[spans.len() / 2]).filter(|steps| *steps > 0)
+        let steps = spans[spans.len() / 2];
+        Some((steps, *turns.last()?)).filter(|_| steps > 0)
     }
 }
 

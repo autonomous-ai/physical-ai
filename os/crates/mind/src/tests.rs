@@ -3528,6 +3528,8 @@ async fn a_setting_is_asked_for_by_its_name_and_a_value_it_takes() {
         ("speech_speed", "fast"),
         ("speech_speed", "normal"),
         ("language", "es"),
+        ("quiet_at_night", "off"),
+        ("quiet_at_night", "22:00-07:00"),
     ] {
         let (mind, _, _, stage) = acting(turns(name, value), lamp());
         let (decision, _) = hear(&mind, line("l-1", "stop that")).await;
@@ -3710,29 +3712,34 @@ fn a_volume_the_night_keeps_low_says_so_and_until_when() {
         (bus.publisher_declared(SpeakerVolume::TOPIC, &volume, SpeakerVolume::SOURCE)).unwrap();
     let mut held = (bus.publisher_declared(OutputCaps::TOPIC, &caps, OutputCaps::SOURCE)).unwrap();
     let now_ms = clock::wall_ms().unwrap();
-    let cap = |skill: &str, for_ms: i64, light, volume| OutputCap {
-        source: format!("skill-{skill}"),
+    let cap = |source: &str, for_ms: i64, light, volume| OutputCap {
+        source: source.into(),
         token: "window-1".into(),
         issued_unix_ms: now_ms - 3_600_000,
         valid_until_unix_ms: now_ms.checked_add_signed(for_ms).unwrap(),
         light_channel_max: light,
         volume_raw_max: volume,
     };
-    let night = |for_ms, volume| cap("bedtime-morning", for_ms, Some(24), volume);
+    let night = |for_ms, volume| cap(OutputCap::NIGHT, for_ms, Some(24), volume);
     let (zone, _) = time::zone_now().unwrap();
     let until = time::local_of(&zone, now_ms + 3_600_000);
-    let low = format!(
-        " Your voice is quiet now because your skill bedtime-morning keeps it so until {}, unless somebody asks for louder.",
-        &until[11..]
-    );
-    let hush = cap("a-hush", 60_000, None, Some(60));
-    let low = low.as_str();
+    let because = |why| {
+        let until = &until[11..];
+        format!(
+            " Your voice is quiet now because {why} so until {until}, unless somebody asks for louder."
+        )
+    };
+    let low = because("it is your quiet night, and stays");
+    let skills = because("your skill hush keeps it");
+    let hush = |volume| cap("skill-hush", 3_600_000, None, Some(volume));
+    let (low, skills) = (low.as_str(), skills.as_str());
     for (level, entries, more) in [
         (35, vec![night(3_600_000, Some(35))], low),
         (15, vec![night(3_600_000, Some(35))], low),
         // The tightest of them is the one that counts.
-        (35, vec![hush, night(3_600_000, Some(35))], low),
-        // Muted by somebody, it isn't the skill that did it.
+        (35, vec![hush(60), night(3_600_000, Some(35))], low),
+        (20, vec![hush(20), night(3_600_000, Some(35))], skills),
+        // Muted by somebody, it isn't the night that did it.
         (0, vec![night(3_600_000, Some(35))], ""),
         // Somebody asked for more, or the night is over, or nothing holds.
         (55, vec![night(3_600_000, None)], ""),
@@ -17196,7 +17203,8 @@ fn what_is_set_up_is_read_from_the_bus() {
     assert_eq!(
         settings,
         json!({"ok": true, "volume": 40, "language": "vi", "voice": "Ngan", "speech_speed":"fast", "camera": "shut",
-            "may_notice_what_people_do": true, "may_read_faces": false})
+            "may_notice_what_people_do": true, "may_read_faces": false,
+            "quiet_at_night": "not set. Your light and voice are low from 21:00 to 06:00 unless somebody turned that off before, and you may still speak first"})
     );
     assert_eq!(
         senses.status(status::REPORTS),
@@ -26256,6 +26264,71 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
             let means = format!("The lamp means to say: \"{words}\"");
             assert_eq!(ask.words, means, "{what}");
         }
+    }
+}
+
+/// In the quiet night its owner set, the lamp keeps what it would say by itself, a hello too, unless it warns of a danger. With no
+/// answer to that it is asked once more, and with none again the words are said. By day nobody asks. An answer is no such word.
+#[tokio::test]
+async fn in_their_quiet_night_only_a_danger_is_said_unasked() {
+    let word = |word: &str| Turn::says(&[word]);
+    let hangs = || word("").ending(crate::model::End::Hang);
+    for (what, night, says, asked, said) in [
+        (
+            "a hello",
+            true,
+            "Oh, hello!",
+            [word("no"), word("no")],
+            false,
+        ),
+        (
+            "a danger",
+            true,
+            "The pan is on fire!",
+            [word("yes"), word("no")],
+            true,
+        ),
+        (
+            "a danger, known late",
+            true,
+            "The pan is on fire!",
+            [hangs(), word("yes")],
+            true,
+        ),
+        (
+            "a hello, known late",
+            true,
+            "Oh, hello!",
+            [hangs(), word("no")],
+            false,
+        ),
+        (
+            "a danger, never known",
+            true,
+            "The pan is on fire!",
+            [hangs(), hangs()],
+            true,
+        ),
+        (
+            "by day",
+            false,
+            "Oh, hello!",
+            [word("no"), word("no")],
+            true,
+        ),
+    ] {
+        let mut turns = vec![Turn::says(&[says])];
+        turns.extend(asked);
+        let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        *room.world.lock().unwrap() = Some(json!({"quiet_hours": night}));
+        let talk = json!({"id": "s-7-1", "what": "say it"});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(2);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(decision.said, said, "{what}");
+        assert_eq!(!stage.said.lock().unwrap().is_empty(), said, "{what}");
+        let quiet = (!said).then_some(moment::quiet::HELD);
+        assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
     }
 }
 

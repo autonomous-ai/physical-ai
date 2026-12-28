@@ -961,7 +961,7 @@ impl BusSenses {
         (!message.expired).then(|| message.parse().ok())?
     }
 
-    /// Which skill keeps the volume low now, and until when (`output/caps`). Nothing once somebody asked for more.
+    /// What keeps the volume low now, the night or a skill, and until when (`output/caps`). Nothing once somebody asked for more.
     fn held_quiet(&self) -> Option<String> {
         let caps: pai_msgs::OutputCaps = self.kept(pai_msgs::OutputCaps::TOPIC)?;
         let now_ms = crate::clock::wall_ms()?;
@@ -969,13 +969,16 @@ impl BusSenses {
         let tightest = holds
             .filter(|cap| cap.volume_raw_max.is_some())
             .min_by_key(|cap| cap.volume_raw_max)?;
-        let who = tightest.source.strip_prefix("skill-")?;
+        let why = match tightest.source.as_str() {
+            pai_msgs::OutputCap::NIGHT => "it is your quiet night, and stays".to_owned(),
+            source => format!("your skill {} keeps it", source.strip_prefix("skill-")?),
+        };
         let until = crate::time::zone_now().map_or_else(String::new, |(zone, _)| {
             let at = crate::time::local_of(&zone, tightest.valid_until_unix_ms);
             format!(" until {}", &at[at.len() - 5..])
         });
         Some(format!(
-            " Your voice is quiet now because your skill {who} keeps it so{until}, unless somebody asks for louder."
+            " Your voice is quiet now because {why} so{until}, unless somebody asks for louder."
         ))
     }
 
@@ -996,6 +999,18 @@ impl BusSenses {
         #[cfg(not(all(target_os = "linux", not(test))))]
         let client = Client::new_private(&self.asks, service, kind, SOURCE);
         client
+    }
+}
+
+/// The lamp's quiet night as its owner `set` it, or what it does before they set any.
+fn quiet_at_night(set: Option<Option<pai_local_time::QuietWindow>>) -> Value {
+    match set {
+        Some(Some(night)) => json!(night.setting()),
+        Some(None) => json!("off"),
+        None => json!(format!(
+            "not set. Your light and voice are low from {} unless somebody turned that off before, and you may still speak first",
+            pai_local_time::UNSET_NIGHT
+        )),
     }
 }
 
@@ -1295,6 +1310,20 @@ impl BusSenses {
     }
 }
 
+impl BusSenses {
+    /// The gate's newest word on what may come in, while it is good.
+    fn gate_senses(&self) -> Option<pai_msgs::GateSenses> {
+        use pai_msgs::GateSenses;
+        let gate = self.bus.latest(GateSenses::TOPIC).ok().flatten();
+        (gate.filter(|said| !said.expired)).and_then(|said| said.parse::<GateSenses>().ok())
+    }
+
+    /// Whether somebody sent it to sleep, and it sleeps still.
+    fn asleep(&self) -> bool {
+        self.gate_senses().is_some_and(|gate| gate.asleep())
+    }
+}
+
 impl Senses for BusSenses {
     fn acts(&self) -> Arc<pai_msgs::ActLibrary> {
         self.library.now()
@@ -1306,15 +1335,18 @@ impl Senses for BusSenses {
         gate.filter(|said| !said.expired)
             .and_then(|said| said.parse::<GateMaySay>().ok())
             .filter(|may| may.check().is_ok())
+            // Somebody speaks to it after a touch in its sleep, and it may answer them (contract 0.470). An answer goes to
+            // `pai-act` and asks nothing here. What it would say by itself, news, something it looked up, waits as long as the
+            // sleep stands.
+            .map(|may| match self.asleep() {
+                true if may.may == MaySay::All => GateMaySay::of(MaySay::Set),
+                _ => may,
+            })
             .unwrap_or_else(|| GateMaySay::of(MaySay::Nothing))
     }
 
     fn open(&self) -> bool {
-        use pai_msgs::GateSenses;
-        let gate = self.bus.latest(GateSenses::TOPIC).ok().flatten();
-        gate.filter(|said| !said.expired)
-            .and_then(|said| said.parse::<GateSenses>().ok())
-            .is_some_and(|gate| gate.open)
+        self.gate_senses().is_some_and(|gate| gate.open)
     }
     fn time(&self) -> Option<String> {
         crate::time::told_now()
@@ -1724,13 +1756,17 @@ impl Senses for BusSenses {
                     now.map_or(0, |since| since.as_secs()),
                 )
             }
-            status::SETTINGS => status::settings(
-                self.kept(pai_msgs::SpeakerVolume::TOPIC).as_ref(),
-                self.kept(pai_msgs::SetupLanguage::TOPIC).as_ref(),
-                self.kept(pai_msgs::SetupVoice::TOPIC).as_ref(),
-                self.open(),
-                self.consents().as_ref(),
-            ),
+            status::SETTINGS => {
+                let mut told = status::settings(
+                    self.kept(pai_msgs::SpeakerVolume::TOPIC).as_ref(),
+                    self.kept(pai_msgs::SetupLanguage::TOPIC).as_ref(),
+                    self.kept(pai_msgs::SetupVoice::TOPIC).as_ref(),
+                    self.open(),
+                    self.consents().as_ref(),
+                );
+                told[pai_msgs::QUIET_AT_NIGHT] = quiet_at_night(pai_local_time::quiet_setting());
+                told
+            }
             status::COMPUTER => self
                 .with_computers(status::WITHIN, |answer| match answer {
                     Ok(answer) => status::computer(&answer),
@@ -2077,6 +2113,46 @@ impl Decisions for BusDecisions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Touched in its sleep and spoken to, it may answer (contract 0.470), and what it would say by itself waits for the morning:
+    /// news told while two people talk beside a sleeping lamp would wake somebody (Reviewer 4, #13038).
+    #[test]
+    fn asleep_it_says_nothing_by_itself_though_it_may_answer() {
+        use pai_msgs::{GateMaySay, GateSenses, MaySay};
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let senses = BusSenses::reading(bus.clone(), bus.clone());
+        assert_eq!(senses.may_say().may, MaySay::Nothing, "nobody has said");
+        let mut says =
+            (bus.publisher_declared(GateMaySay::TOPIC, &GateMaySay::declaration(), "gate"))
+                .unwrap();
+        let mut gate =
+            (bus.publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate"))
+                .unwrap();
+        for (open, why, may, by_itself) in [
+            (
+                false,
+                Some(GateSenses::PUT_TO_SLEEP),
+                MaySay::Set,
+                MaySay::Set,
+            ),
+            (true, Some(GateSenses::TOUCHED), MaySay::Set, MaySay::Set),
+            (true, Some(GateSenses::TOUCHED), MaySay::All, MaySay::Set),
+            (true, None, MaySay::All, MaySay::All),
+            (false, Some("slide"), MaySay::Nothing, MaySay::Nothing),
+        ] {
+            let now = pai_bus::monotonic_us();
+            says.publish_json(now, &GateMaySay::of(may)).unwrap();
+            let word = GateSenses {
+                open,
+                why: why.map(str::to_owned),
+                name: false,
+            };
+            gate.publish_json(now, &word).unwrap();
+            assert_eq!(senses.may_say().may, by_itself, "{word:?} {may:?}");
+            assert_eq!(senses.open(), open);
+        }
+    }
 
     #[test]
     fn vector_wait_is_a_duration_or_unavailable() {

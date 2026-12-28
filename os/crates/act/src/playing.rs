@@ -27,8 +27,11 @@ pub(crate) struct Playing {
     did_some: bool,
     /// The move its script was told of last, as the body began to play it.
     begun: Option<String>,
-    /// Its moves that go there and back, by their ids, each with its beat and when the head is first high in it, ms.
-    beats: Vec<(String, (u32, u32))>,
+    /// Its moves that go there and back, by their ids, each with its beat, when the head is first high in it, and when
+    /// it is over, ms.
+    beats: Vec<(String, (u32, u32, u32))>,
+    /// When the going to and fro of the move it plays is over.
+    beat_over_us: Option<u64>,
     /// It has had the head, and let it go: it lost nothing when somebody else took it since.
     let_go: bool,
     /// Its moves that wait for the end of the body's look to someone who called, in the order asked.
@@ -246,6 +249,7 @@ impl Act {
                     begun: None,
                     let_go: false,
                     beats: Vec::new(),
+                    beat_over_us: None,
                     waits: Vec::new(),
                     with: Vec::new(),
                     hushed: Vec::new(),
@@ -288,16 +292,22 @@ impl Act {
                 .iter()
                 .find(|(id, _)| plays.as_ref() == Some(id));
             // An act that lights the ring itself has a light of its own time.
-            let beat = beat
-                .filter(|_| !playing.lit)
-                .map(|(_, (every_ms, high_ms))| pai_msgs::ActBeat {
-                    every_ms: *every_ms,
-                    since_us: begun_us,
-                    high_us: Some(begun_us + u64::from(*high_ms) * 1_000),
-                });
+            let beat = beat.filter(|_| !playing.lit);
+            playing.beat_over_us =
+                beat.map(|(_, (_, _, over_ms))| begun_us + u64::from(*over_ms) * 1_000);
+            let beat = beat.map(|(_, (every_ms, high_ms, _))| pai_msgs::ActBeat {
+                every_ms: *every_ms,
+                since_us: begun_us,
+                high_us: Some(begun_us + u64::from(*high_ms) * 1_000),
+            });
             self.turns.beats(&id, beat);
             playing.begun = plays;
-        } else if plays.is_none() || playing.lit {
+        } else if plays.is_none()
+            || playing.lit
+            || playing
+                .beat_over_us
+                .is_some_and(|over_us| now_us >= over_us)
+        {
             self.turns.beats(&id, None);
         }
         let has = self.turns.has_head(&id);
@@ -909,7 +919,12 @@ mod tests {
             }
         }
         // When the head is first high in it: as the 3D lamp has it, to a tenth of a beat, and later or sooner with the pace.
-        for (name, high) in [("happy_wiggle", 0.10), ("excited", 0.58), ("laugh", 0.68)] {
+        // And it is over as the head comes to rest, though the recordings go on for up to 1.7 s.
+        for (name, high, rests) in [
+            ("happy_wiggle", 0.10, 7_300_u32),
+            ("excited", 0.58, 6_500),
+            ("laugh", 0.68, 5_040),
+        ] {
             let move_of = |faster| {
                 let file = std::fs::read(folder.join(format!("{name}.json"))).unwrap();
                 let mut file: Value = serde_json::from_slice(&file).unwrap();
@@ -922,7 +937,9 @@ mod tests {
                 }
             };
             for faster in [1, 2] {
-                let (every, at) = move_of(faster).beat().unwrap();
+                let (every, at, over) = move_of(faster).beat().unwrap();
+                let over = over * u32::from(faster);
+                assert!(over.abs_diff(rests) < 200, "{name}: {over}, wanted {rests}");
                 let off = (at as f32 / every as f32 - high + 0.5).rem_euclid(1.0) - 0.5;
                 assert!(off.abs() < 0.1, "{name}: {at} of {every}, wanted {high}");
             }
@@ -943,7 +960,8 @@ mod tests {
     /// none, nor of an act that lights the ring itself.
     #[test]
     fn the_beat_goes_with_the_move_that_is_played() {
-        for lights in [false, true] {
+        // The last: its going to and fro is over, and the move goes on to its rest.
+        for (nth, lights, ago_us) in [(1, false, 0), (2, true, 0), (3, false, 4_500_000)] {
             let light = r#"echo '{"id": "light", "action": {"kind": "light", "what": "blue", "args": {"level": 4}}}'; "#;
             let up_and_down = "[0,0,0,0,0], [90,0,0,0,0], [180,0,0,0,0], [90,0,0,0,0]";
             let frames = [up_and_down; 5].join(", ");
@@ -951,7 +969,7 @@ mod tests {
                 r#"{}echo '{{"id": "one", "action": {{"kind": "body", "what": "drawn"}}, "drawn": {{"step_ms": 200, "frames": [{frames}, [0,0,0,0,0]]}}}}'; read ended; echo '{{"done": true}}'"#,
                 if lights { light } else { "" }
             );
-            let mut lamp = Lamp::new(if lights { "beat2" } else { "beat1" }, &script);
+            let mut lamp = Lamp::new(&format!("beat{nth}"), &script);
             let beat = |lamp: &Lamp| lamp.act.turns.now().head.now.and_then(|act| act.beat);
             lamp.until("the list", |lamp| lamp.act.library.has("sway"));
             lamp.ask("a1", "act", "sway");
@@ -959,14 +977,14 @@ mod tests {
             lamp.turn();
             assert_eq!(beat(&lamp), None, "the body hasn't begun it");
             // The body said so a moment before this program read it.
-            let begun_us = pai_ipc::monotonic_us();
+            let begun_us = pai_ipc::monotonic_us() - ago_us;
             lamp.act.plays_since = Some((lamp.move_id(0), begun_us));
-            lamp.act.plays_at = Some((begun_us + 40_000, Some(lamp.move_id(0))));
+            lamp.act.plays_at = Some((begun_us + ago_us + 40_000, Some(lamp.move_id(0))));
             for _ in 0..5 {
                 lamp.turn();
             }
             let told = beat(&lamp);
-            assert_eq!(told.map(|beat| beat.every_ms), (!lights).then_some(800));
+            assert_eq!(told.map(|beat| beat.every_ms), (nth == 1).then_some(800));
             assert!(told.is_none_or(|beat| beat.since_us == begun_us));
             // Its head goes down first and comes back: it is high as it begins, and each 800 ms after that.
             let high_us = told.map_or(0, |beat| (beat.high_us.unwrap() - begun_us) % 800_000);

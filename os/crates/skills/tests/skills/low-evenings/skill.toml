@@ -1,0 +1,14 @@
+# Night limits apply independently of presence, speech or conversation.
+enabled = true
+needs = ["voice", "light"]
+kind = "core"
+version = "1.0.0"
+
+[permissions]
+output_limits = true
+
+[limits]
+during = { from = "21:00", to = "06:00" }
+# A core skill may have limits alone.
+light_channel_max = 12
+volume_raw_max = 35

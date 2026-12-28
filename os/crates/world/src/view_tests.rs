@@ -3618,7 +3618,11 @@ fn a_wait_the_gate_knows_of_is_told_while_the_gate_says_it() {
 #[test]
 fn an_ear_a_touch_opened_is_told_until_it_shuts() {
     let mut run = Replay::new();
+    let gate = |run: &mut Replay, at_us, senses: Value| {
+        run.feed(Input::Camera, "gate", at_us, senses);
+    };
     let told = |run: &mut Replay, at_us| {
+        gate(run, at_us, json!({"open": true}));
         let signals = run.world.view(at_us, false).signals.unwrap();
         signals.open.map(|ear| ear.since_us)
     };
@@ -3637,6 +3641,20 @@ fn an_ear_a_touch_opened_is_told_until_it_shuts() {
     run.feed(Input::CallOpen, "call", T0 + 7 * S, open(T0 + 9 * S));
     run.feed(Input::CallOpen, "call", T0 + 8 * S, json!({}));
     assert_eq!(told(&mut run, T0 + 8 * S), None);
+    // Whatever the mind says, a microphone that is shut hears no line: asleep with a computer's mute beside it, or the slide
+    // closed. A sleeping lamp that is touched does hear (contract 0.470). A gate that says nothing any more is no yes.
+    for (senses, hears) in [
+        (json!({"open": false, "why": "put_to_sleep"}), false),
+        (json!({"open": false, "why": "slide"}), false),
+        (json!({"open": true, "why": "touched"}), true),
+        (json!({"open": true}), true),
+    ] {
+        run.feed(Input::CallOpen, "call", T0 + 10 * S, open(T0 + 15 * S));
+        gate(&mut run, T0 + 11 * S, senses.clone());
+        let ear = |run: &mut Replay, at_us| run.world.view(at_us, false).signals.unwrap().open;
+        assert_eq!(ear(&mut run, T0 + 11 * S).is_some(), hears, "{senses}");
+        assert!(ear(&mut run, T0 + 12 * S + 600_000).is_none(), "{senses}");
+    }
 }
 
 #[test]

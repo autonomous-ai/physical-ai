@@ -41,6 +41,10 @@ pub struct OutputCap {
 }
 
 impl OutputCap {
+    /// The source of the lamp's own night: its owner's quiet hours, or nine to six before they set any. A skill's is
+    /// `skill-<name>`.
+    pub const NIGHT: &str = "quiet-at-night";
+
     pub fn check(&self) -> Result<(), Invalid> {
         if !name(&self.source)
             || !name(&self.token)

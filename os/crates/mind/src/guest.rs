@@ -273,6 +273,22 @@ impl Mind {
         fits
     }
 
+    /// Whether the lamp's own `words` may warn of a danger: in the quiet night its owner set it says nothing else by itself. No
+    /// answer is no "no": it is asked once more, and with none again they are said. One remark too many at night costs less than
+    /// a fire nobody is told of (the laptop team, 28 Dec).
+    pub(crate) async fn may_be_a_warning(&self, words: &str, until: Instant) -> bool {
+        let means = format!("The lamp means to say: {}", quoted(words));
+        let halfway = Instant::now() + until.saturating_duration_since(Instant::now()) / 2;
+        for until in [halfway, until] {
+            let ask = self.guest_ask(IN_DANGER, means.clone());
+            if let Some(danger) = Self::guest_word(ask, until).await {
+                return danger == "yes";
+            }
+        }
+        eprintln!("pai-mind: nobody can tell whether its words warn of a danger: they are said");
+        true
+    }
+
     pub(crate) fn guest_ask(&self, question: &str, asked: String) -> Answer {
         let ask =
             Ask::line(question.trim_end(), &asked, Vec::new()).of("whether a guest may", A_WORD);
