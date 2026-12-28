@@ -1290,7 +1290,8 @@ impl Model for ChatModel {
                 eprintln!("pai-mind: an ask: {sizes}; {tokens}; headers at {heads_ms} ms, {began}");
             };
             let mut partial: Vec<u8> = Vec::new();
-            let mut within = FIRST_WITHIN;
+            // By when its next piece is to be here. That it is still there, said without one, is none.
+            let mut by = tokio::time::Instant::now() + FIRST_WITHIN;
             let mut finished = false;
             // A word of it was handed on: nobody else is asked the same any more.
             let mut handed_on = false;
@@ -1305,8 +1306,8 @@ impl Model for ChatModel {
             let mut too_long = false;
             loop {
                 if let Some(since) = left {
-                    within = BODY_END_WITHIN.saturating_sub(since.elapsed());
-                    if within.is_zero() {
+                    by = (since + BODY_END_WITHIN).into();
+                    if since.elapsed() >= BODY_END_WITHIN {
                         eprintln!(
                             "pai-mind: an ask was given up, and its answer didn't end: {sizes}"
                         );
@@ -1325,7 +1326,7 @@ impl Model for ChatModel {
                         left = Some(std::time::Instant::now());
                         continue;
                     }
-                    read = tokio::time::timeout(within, response.chunk()) => read,
+                    read = tokio::time::timeout_at(by, response.chunk()) => read,
                 };
                 let chunk = match read {
                     Ok(Ok(Some(chunk))) => chunk,
@@ -1350,7 +1351,6 @@ impl Model for ChatModel {
                         return;
                     }
                 };
-                within = NEXT_WITHIN;
                 came = true;
                 partial.extend_from_slice(&chunk);
                 while let Some(end) = partial.iter().position(|&byte| byte == b'\n') {
@@ -1361,6 +1361,7 @@ impl Model for ChatModel {
                     };
                     if !only_counts(data.trim_start()) {
                         pieces = pieces.saturating_add(1);
+                        by = tokio::time::Instant::now() + NEXT_WITHIN;
                     }
                     if ran_out(data.trim_start()) || most.is_some_and(|most| pieces > most) {
                         too_long = true;

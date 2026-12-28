@@ -2719,6 +2719,74 @@ async fn the_minds_chat_client_reads_a_streamed_answer() {
     );
 }
 
+/// A service that says only "still here" (a comment line, or an event with none of the answer in it) stands still like one
+/// that says nothing: the answer has failed `NEXT_WITHIN` after its last piece. One that is slow and goes on is read to its end. In real time.
+#[tokio::test]
+async fn a_service_that_only_says_it_is_there_stands_still() {
+    use crate::model::{ChatModel, Model, NEXT_WITHIN, Piece, Route};
+    let second = std::time::Duration::from_secs(1);
+    let case = |goes_on: bool| async move {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0; 4096];
+            let _ = stream.read(&mut request).await.unwrap();
+            let says = |text: &str| {
+                format!(
+                    "data: {}\n\n",
+                    json!({"choices": [{"delta": {"content": text}}]})
+                )
+            };
+            let head =
+                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+            let mut sent = stream
+                .write_all((head.to_owned() + &says("One moment. ")).as_bytes())
+                .await;
+            let mut n = 0;
+            while sent.is_ok() {
+                tokio::time::sleep(second).await;
+                n += 1;
+                let line = match n {
+                    4 | 8 | 12 if goes_on => says("And on. "),
+                    13 if goes_on => "data: [DONE]\n\n".into(),
+                    n if n % 2 == 0 => "data: {\"choices\": []}\n\n".to_owned(),
+                    _ => ": still here\n\n".to_owned(),
+                };
+                sent = stream.write_all(line.as_bytes()).await;
+                if line.contains("[DONE]") {
+                    return;
+                }
+            }
+        });
+        let route = Route {
+            url: format!("http://{address}/v1/chat/completions"),
+            model: MODEL_NAME.into(),
+            extra: serde_json::Map::new(),
+            deepseek: false,
+        };
+        let model = ChatModel::new(route, "local").unwrap();
+        let mut pieces = model.ask(crate::model::Ask::line("be brief", "go on", vec![]));
+        assert_eq!(
+            pieces.recv().await,
+            Some(Piece::Text("One moment. ".into()))
+        );
+        let mut came = Vec::new();
+        let read = async {
+            while let Some(piece) = pieces.recv().await {
+                came.push(piece);
+            }
+        };
+        let ended = tokio::time::timeout(NEXT_WITHIN + 5 * second, read).await;
+        assert!(ended.is_ok(), "it was waited for on and on");
+        let on = || Piece::Text("And on. ".into());
+        let whole = [on(), on(), on(), Piece::Done];
+        let failed = [Piece::Failed("stalled".into())];
+        assert_eq!(came, if goes_on { &whole[..] } else { &failed[..] });
+    };
+    tokio::join!(case(false), case(true));
+}
+
 /// A service that hands a call on as text: the words before it are the answer's, and it has failed.
 #[tokio::test]
 async fn a_call_the_service_hands_on_as_text_is_never_words() {
