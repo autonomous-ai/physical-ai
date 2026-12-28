@@ -1,0 +1,76 @@
+messages: light/show 47483, world/state 39672, attention/focus 14649, act/progress 14405, act/request 13201, speaker/played 9408, thought/step 4721
+
+## 10:07 to 13:55: 3.8 h
+
+| where people were | minutes | thoughts an hour | the thinking's own moves an hour | moves of 100 thoughts |
+|---|---:|---:|---:|---:|
+| with it | 16 | 0 | 153 | 0 |
+| in the room | 208 | 0 | 256 | 0 |
+| nobody | 4 | 0 | 276 | 0 |
+
+| an hour, by who asked | moves | their seconds | lights | lines |
+|---|---:|---:|---:|---:|
+| its answer | 6.8 | 39 | 0.3 | 0.0 |
+| thought | 249.5 | 1489 | 41.3 | 1.8 |
+| expression | 0.0 | 0 | 39.0 | 0.0 |
+| a reflex | 12.6 | 6 | 0.0 | 0.0 |
+| not known | 2.1 | 13 | 0.3 | 8.2 |
+| attention | 3.9 | 3 | 0.0 | 0.0 |
+
+- **Unasked, an hour:** moves 268.2 (bar 20, missed) · lights 80.5 (bar 12, missed) · lines 10.0 (bar 4, missed)
+- **Still minutes:** 5 of 228 (bar 3 of 4, missed), the longest stretch 2 min
+- **Most unasked moves in one minute:** 11 (bar 3, missed), minutes over 3: 147. The worst five: 10:21 11, 11:31 11, 12:29 11, 11:02 10, 10:14 9
+- **Which moves, unasked:** move, one of somebody's own by thought 437 · act.scanning by thought 219 · act.curious by thought 165 · act.listening by thought 46 · move.called by a reflex 34 · act.stretching by thought 34 · move.look_at_face by attention 15 · move, one of somebody's own by a reflex 14 · act.lean by thought 9 · act.tilt by thought 8 · act.acknowledge by thought 6 · move, one of somebody's own by not known 6 · move.look_up by thought 5 · act.nod by thought 3
+- **The head turns to somebody:** 0.0 an hour, to and fro 0 of 0 (bar 1 in 10)
+- **Lights shown over the person's own:** light 139 · expression-called 107 · a skill 49 · pai-act 43 · expression-feeling 32 · expression-notice 19 · pai-act-said 1
+- **It sounded:** 0 s an hour
+
+## 13:55 to 16:00: 2.1 h
+
+| where people were | minutes | thoughts an hour | the thinking's own moves an hour | moves of 100 thoughts |
+|---|---:|---:|---:|---:|
+| with it | 13 | 700 | 210 | 30 |
+| in the room | 111 | 902 | 282 | 31 |
+| nobody | 0 | 622 | 0 | 0 |
+
+| an hour, by who asked | moves | their seconds | lights | lines |
+|---|---:|---:|---:|---:|
+| its answer | 13.4 | 79 | 1.4 | 0.0 |
+| thought | 274.1 | 1679 | 97.0 | 2.9 |
+| expression | 1.4 | 5 | 61.4 | 0.0 |
+| a reflex | 20.2 | 13 | 0.0 | 0.0 |
+| not known | 1.9 | 9 | 0.5 | 17.3 |
+| attention | 9.6 | 14 | 0.0 | 0.0 |
+
+- **Unasked, an hour:** moves 307.2 (bar 20, missed) · lights 158.9 (bar 12, missed) · lines 20.2 (bar 4, missed)
+- **Still minutes:** 0 of 125 (bar 3 of 4, missed), the longest stretch 0 min
+- **Most unasked moves in one minute:** 16 (bar 3, missed), minutes over 3: 93. The worst five: 15:38 16, 15:48 10, 14:14 9, 14:57 9, 15:13 9
+- **Which moves, unasked:** move, one of somebody's own by thought 226 · act.scanning by thought 148 · act.curious by thought 65 · act.lean by thought 58 · move.called by a reflex 36 · act.listening by thought 34 · move.look_at_face by attention 20 · act.stretching by thought 15 · act.happy_wiggle by thought 7 · move, one of somebody's own by a reflex 6 · move, one of somebody's own by not known 4 · act.greeting by thought 3 · act.tilt by thought 3 · act.nod by thought 2
+- **The head turns to somebody:** 18.2 an hour, to and fro 0 of 38 (bar 1 in 10)
+- **Lights shown over the person's own:** light 156 · pai-act 90 · expression-called 86 · expression-feeling 22 · a skill 13 · expression-notice 4 · light-theirs 2 · pai-act-said 2
+- **It sounded:** 14 s an hour
+
+## 16:00 to 18:17: 2.3 h
+
+| where people were | minutes | thoughts an hour | the thinking's own moves an hour | moves of 100 thoughts |
+|---|---:|---:|---:|---:|
+| with it | 97 | 1296 | 160 | 12 |
+| in the room | 39 | 1222 | 192 | 16 |
+| nobody | 0 | 0 | 0 | 0 |
+
+| an hour, by who asked | moves | their seconds | lights | lines |
+|---|---:|---:|---:|---:|
+| its answer | 11.4 | 45 | 0.0 | 0.0 |
+| thought | 168.7 | 679 | 103.2 | 6.1 |
+| attention | 221.8 | 215 | 0.0 | 0.0 |
+| expression | 4.0 | 2 | 106.7 | 0.0 |
+| a reflex | 38.7 | 19 | 0.0 | 0.0 |
+| not known | 2.2 | 0 | 0.9 | 15.4 |
+
+- **Unasked, an hour:** moves 435.3 (bar 20, missed) · lights 210.8 (bar 12, missed) · lines 21.5 (bar 4, missed)
+- **Still minutes:** 4 of 137 (bar 3 of 4, missed), the longest stretch 2 min
+- **Most unasked moves in one minute:** 22 (bar 3, missed), minutes over 3: 100. The worst five: 16:30 22, 16:53 22, 16:36 20, 16:17 19, 16:32 19
+- **Which moves, unasked:** move.look_at_face by attention 505 · act.listening by thought 103 · move.called by a reflex 76 · act.lean by thought 68 · act.curious by thought 50 · move, one of somebody's own by thought 45 · act.happy_wiggle by thought 38 · act.scanning by thought 36 · act.sway by thought 18 · move, one of somebody's own by a reflex 12 · act.stretching by thought 7 · act.acknowledge by thought 6 · move.look_at_face by not known 5 · act.nod by thought 5
+- **The head turns to somebody:** 498.5 an hour, to and fro 219 of 1135 (bar 1 in 10, missed)
+- **Lights shown over the person's own:** light 151 · expression-notice 96 · expression-called 93 · pai-act 67 · expression-feeling 42 · expression-startled 2 · expression-feeling-199674183276 1 · expression-feeling-199794409701 1 · expression-feeling-199932232070 1 · expression-feeling-200145874166 1
+- **It sounded:** 50 s an hour
