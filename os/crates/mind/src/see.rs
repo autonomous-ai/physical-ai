@@ -110,7 +110,12 @@ pub fn found(answer: &str) -> Option<Found> {
     let mut said = serde_json::from_str::<Value>(json).ok()?;
     let tell = said["tell"].as_str()?.trim().to_owned();
     let again = match said["again"].take() {
-        Value::Object(args) if !args.is_empty() => Some(args),
+        Value::Object(mut args) => {
+            // `{"toward": null}` is "nowhere else", written into the shape it was shown: run with that, it was refused, and a
+            // book right under the light was told as off to the side.
+            args.retain(|_, value| !value.is_null());
+            (!args.is_empty()).then_some(args)
+        }
         _ => None,
     };
     (!tell.is_empty()).then_some(Found { tell, again })
