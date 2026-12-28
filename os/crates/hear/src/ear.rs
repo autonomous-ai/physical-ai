@@ -1229,6 +1229,10 @@ impl Ear {
         if first_us + NameHeard::SAID_BEFORE_US < self.began_us {
             return;
         }
+        // Behind other words whom it was said to is asked, as ever. The mind can't tell: only a sure sound says what was before it.
+        if (self.turn).spoke_before(first_us.saturating_sub(NameHeard::SAID_BEFORE_US)) {
+            return;
+        }
         let at = |at_us: u64| {
             usize::try_from(at_us.saturating_sub(self.began_us) * 16 / 1_000).unwrap_or(usize::MAX)
         };
