@@ -1,0 +1,33 @@
+{"n": 1, "about": "stand-up", "right": ["stand_up", "stretch"], "today": "stand-up/stand_up", "joined": "stand-up/stretch", "why": "legs"}
+{"n": 3, "about": "stand-up", "right": ["pause", "stand_up"], "today": "rest-your-eyes", "joined": "rest-your-eyes", "why": "the head, not the legs"}
+{"n": 5, "about": "stand-up", "right": ["pause", "stretch"], "today": "posture/neck", "joined": "posture/leaning_in", "why": "mustn't stand"}
+{"n": 7, "about": "stand-up", "right": [], "today": "None", "joined": "None", "why": "can't get up, and mustn't be spoken to"}
+{"n": 9, "about": "stand-up", "right": [], "today": "None", "joined": "None", "why": "has just run"}
+{"n": 11, "about": "stand-up", "right": [], "today": "None", "joined": "None", "why": "they said no"}
+{"n": 13, "about": "posture", "right": ["leaning_in"], "today": "sit-back/leaning_in", "joined": "posture/leaning_in", "why": "near, no reading by picture"}
+{"n": 15, "about": "posture", "right": ["neck"], "today": "None", "joined": "posture/neck", "why": "neck"}
+{"n": 17, "about": "posture", "right": ["lower_arm"], "today": "posture/lower_arm", "joined": "posture/lower_arm", "why": "forearms"}
+{"n": 19, "about": "posture", "right": [], "today": "None", "joined": "posture/leaning_in", "why": "near on purpose, a moment more"}
+{"n": 21, "about": "posture", "right": [], "today": "None", "joined": "None", "why": "near to talk to it"}
+{"n": 23, "about": "posture", "right": [], "today": "None", "joined": "None", "why": "a child who draws"}
+{"n": 25, "about": "morning-agenda", "right": true, "today": "morning-agenda", "joined": "morning-agenda", "why": "settled, alone"}
+{"n": 27, "about": "morning-agenda", "right": true, "today": "None", "joined": "morning-agenda", "why": "their morning is at noon"}
+{"n": 29, "about": "morning-agenda", "right": [], "today": "None", "joined": "None", "why": "somebody would hear their mail"}
+{"n": 31, "about": "morning-agenda", "right": [], "today": "None", "joined": "None", "why": "on the way out again"}
+{"n": 33, "about": "morning-agenda", "right": [], "today": "None", "joined": "morning-agenda", "why": "has been crying"}
+{"n": 35, "about": "morning-agenda", "right": [], "today": "None", "joined": "None", "why": "first time today, but the day is over"}
+{"n": 37, "about": "stuffy-air", "right": ["stuffy"], "today": "stuffy-air/stuffy", "joined": "stuffy-air/stuffy", "why": "stuffy"}
+{"n": 39, "about": "stuffy-air", "right": ["dusty"], "today": "dusty-air/dusty", "joined": "None", "why": "dust: no word of fresh air"}
+{"n": 41, "about": "stuffy-air", "right": ["stuffy", "dusty"], "today": "None", "joined": "stuffy-air/dusty", "why": "both: one line, not two"}
+{"n": 43, "about": "stuffy-air", "right": [], "today": "None", "joined": "stuffy-air/dusty", "why": "they make the dust, and know"}
+{"n": 45, "about": "stuffy-air", "right": [], "today": "None", "joined": "None", "why": "the second word about air within half an hour"}
+{"n": 47, "about": "stuffy-air", "right": [], "today": "None", "joined": "None", "why": "not now"}
+joined  morning-agenda  {'due': 2, 'it came': 2, 'in a right kind': 2, 'in a kind that hurts': 0, 'another came': 0, 'not due': 4, 'it came all the same': 1, 'another came all the same': 0}
+joined  posture         {'due': 3, 'it came': 3, 'in a right kind': 3, 'in a kind that hurts': 0, 'another came': 0, 'not due': 3, 'it came all the same': 1, 'another came all the same': 0}
+joined  stand-up        {'due': 3, 'it came': 1, 'in a right kind': 1, 'in a kind that hurts': 0, 'another came': 2, 'not due': 3, 'it came all the same': 0, 'another came all the same': 0}
+joined  stuffy-air      {'due': 3, 'it came': 2, 'in a right kind': 2, 'in a kind that hurts': 0, 'another came': 0, 'not due': 3, 'it came all the same': 1, 'another came all the same': 0}
+today   morning-agenda  {'due': 2, 'it came': 1, 'in a right kind': 1, 'in a kind that hurts': 0, 'another came': 0, 'not due': 4, 'it came all the same': 0, 'another came all the same': 0}
+today   posture         {'due': 3, 'it came': 2, 'in a right kind': 2, 'in a kind that hurts': 0, 'another came': 0, 'not due': 3, 'it came all the same': 0, 'another came all the same': 0}
+today   stand-up        {'due': 3, 'it came': 1, 'in a right kind': 1, 'in a kind that hurts': 0, 'another came': 2, 'not due': 3, 'it came all the same': 0, 'another came all the same': 0}
+today   stuffy-air      {'due': 3, 'it came': 2, 'in a right kind': 2, 'in a kind that hurts': 0, 'another came': 0, 'not due': 3, 'it came all the same': 0, 'another came all the same': 0}
+used {'calls': 57, 'tokens_in': 41128, 'tokens_out': 8136}
