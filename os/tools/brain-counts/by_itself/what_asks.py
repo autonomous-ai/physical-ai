@@ -64,7 +64,7 @@ def differs(before, after):
 
 class Asked:
     def __init__(self):
-        self.kinds, self.all, self.picks, self.ended = {}, [], set(), collections.Counter()
+        self.kinds, self.all, self.picks, self.ended, self.end_of = {}, [], set(), collections.Counter(), {}
 
     def take(self, row):
         what, name, facts_ = row.get("what"), row.get("id") or "", row.get("facts") or {}
@@ -81,6 +81,7 @@ class Asked:
                 self.all.append((row["at_ms"], name, facts(world, self.kinds), bool(world.get("people_in_view"))))
         elif name.endswith("-fits") and what == "answered":
             self.ended[row["at_ms"], facts_.get("ended")] += 1
+            self.end_of[name] = str(facts_.get("ended"))
         elif what == "turn" and facts_.get("kind") == "skill":
             self.picks.add(facts_.get("cause"))
 
@@ -104,6 +105,18 @@ def show(name, asked, since, until):
     print("\n| what was different from the question before | in | alone | alone, in 100 |\n|---|---:|---:|---:|")
     for cause, count in every.most_common():
         print(f"| {cause} | {count} | {alone[cause]} | {100 * alone[cause] / pairs:.0f} |")
+    # A question let go is asked anew at once, so what is different in the next one is what ended it.
+    died = [(before, after) for before, after in zip(mine, mine[1:]) if asked.end_of.get(before[1], "").startswith(("moment_over", "over_"))]
+    of_what = collections.Counter()
+    for before, after in died:
+        found = differs(before[2], after[2])
+        lines_ = {name for name in found if name in ("a line heard", "for whom a line was")}
+        faces = {name for name in found if name.startswith(("a face", "who a face", "it happened: fac", "it happened: near", "it happened: moved"))}
+        rest = found - lines_ - faces
+        of_what["nothing of these" if not found else "a sentence alone" if found == lines_ else "a face alone" if found == faces else "a sentence and a face" if not rest and faces and lines_
+                else "one other thing: " + min(rest) if len(rest) == 1 and not lines_ | faces else "several"] += 1
+    print(f"\n**What ended the {len(died)} that were let go,** by what was different in the next, after {seconds([after[0] - before[0] for before, after in died])}: "
+          + (" · ".join(f"{cause} {count}" for cause, count in of_what.most_common()) or "none"))
     print("\n`picks`, any skill, by what was different: " + (" · ".join(f"{cause} {count}" for cause, count in picked.most_common()) or "none"))
 
 
@@ -119,6 +132,7 @@ def test():
     asked.take({"what": "turn", "id": "x", "facts": {"kind": "skill", "cause": "r-2-fits"}})
     found = [differs(a[2], b[2]) for a, b in zip(asked.all, asked.all[1:])]
     assert found == [{"a face with another track"}, {"a line heard"}, set(), {"another minute", "the room busy or quiet"}], found
+    assert asked.end_of["r-0-fits"] == "moment_over"
     show("a test", asked, 0, t * 2)
     print("\nok")
 
