@@ -259,9 +259,7 @@ so the bundle omits Posture and the four seen reactions. Sit back still
 uses the local leaning-in signal. Earlier installations retain their files.
 Night sleep (#940) is still installed, and Expression refuses its rest: `pai-thought`
 says when the lamp sleeps ([alive.md](alive.md#one-sleep-rule)).
-Not feeling well (#1681) came with the product after its lamp check, row 8
-on lamp-52e6 with the lead (20 Oct 11:35): one slow droop for a failed
-part, and the light back after; it adds no function. Prepare-to-unplug is
+Prepare-to-unplug is
 enabled but stays hidden and inactive unless `PAI_UNPLUG=on`, which the
 product's Skills, Body, Expression and Voice units set since #5747.
 Bedtime and Morning is included enabled since #5753, after its nights on

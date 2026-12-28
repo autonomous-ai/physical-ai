@@ -510,7 +510,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // written entries and pictures are kept.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "8cf1b025e8f56b0094679b7e10196fe56f7c4acb70649aaab69b6cef5a86fe18",
+            "1a3c5ee57aeb5201a810a2f97df0cac1000c4d3a869d4c9f8b1fe2d7595ac42e",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.

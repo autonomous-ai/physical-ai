@@ -318,9 +318,6 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     "calendar",
     "mail",
     "bedtime-morning",
-    // A failed part shown as a creature a little unwell (#1681): row 8 on
-    // lamp-52e6 with the lead, 20 Oct 11:35, read it as unwell, not broken.
-    "not-feeling-well",
     "prepare-unplug",
     // Sit back (#3694, #5208): V1's posture reminder brought back, a core
     // skill since its played check with a person on lamp-9adf (4 Nov). It
@@ -519,8 +516,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("mail", "skill.toml"),
     skill_file!("bedtime-morning", "skill.toml"),
     skill_file!("bedtime-morning", "SKILL.md"),
-    skill_file!("not-feeling-well", "skill.toml"),
-    skill_file!("not-feeling-well", "SKILL.md"),
     // Core skill #1674 is installed but not advertised until LAMP_UNPLUG=on (set in the product, #5747).
     skill_file!("prepare-unplug", "skill.toml"),
     skill_file!("prepare-unplug", "SKILL.md"),

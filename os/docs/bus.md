@@ -1202,7 +1202,7 @@ that owns it:
 | `light/outranked` | `pai-light` ([light.md](light.md)) | `pai-skills`, a run's own subscription: the run says what was over its light in its journal and at its give-back ([skills.md](skills.md)) |
 | `eyes/light` | the eyes, with `PAI_BUS=on` ([eyes.md](eyes.md), "A dark picture") | `pai-world`, its `dark` alone, for `world/state`'s `seen` ([world.md](world.md)); a skill may read it |
 | `diagnostics` | every part that says how it is: the voice, the eyes, the body, the policy, and the board through the health program | the health program; `pai-voice`, to know whether `pai-mind` runs |
-| `robot/health`, `board/state` | the health program ([health.md](health.md)) | `pai-health`, the command; `pai-skills` (Not feeling well reads `robot/health`'s `level` and `quiet_ms`, [skills.md](skills.md)) |
+| `robot/health`, `board/state` | the health program ([health.md](health.md)) | `pai-health`, the command; `pai-world`, which tells the brain of a part that isn't well |
 
 The policy also reads `voice/heard`, `voice/said`, `voice/state` and
 `humans/faces/tracked`.

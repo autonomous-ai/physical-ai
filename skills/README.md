@@ -285,7 +285,6 @@ it's already watching. I'll compare the first calls with 4/10 and 10/10.”
 | [desk-tutor](desk-tutor/) | 8/10 | 10/10 | 6/10 | 2/5 | [Look-up](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122695082) | — |
 | [guard-mode](guard-mode/) | 4/10 | 10/10 | 10/10 | 5/5 | [Rooms 16](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122771830) | **Free** · Rooms 16 |
 | [look-for-things](look-for-things/) | 7/10 | 10/10 | — | 2/5 | [Look-up](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122695082) | **Free** · Look-up |
-| [not-feeling-well](not-feeling-well/) | 19/20 | 20/20 | 10/10 | 2/5 | [Rebrand](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123759779) | — |
 | [rest-your-eyes](rest-your-eyes/) | 7/10 | 9/10 | 10/10 | 2/5 | [Builder 3](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123641871) | **Free** · Builder 3 |
 | [stuffy-air](stuffy-air/) | 10/10 | 10/10 | 10/10 | 4/10 | [Stage](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123774530) | **Free** · Stage |
 | [dusty-air](dusty-air/) | 4/4 | 2/2 | 10/10 | 5/10 | [Stage](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123774530) | **Free** · Stage |

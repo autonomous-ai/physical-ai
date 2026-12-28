@@ -23,11 +23,9 @@ the health service provides three things:
    status a script can use.
 
 It is its own process. With it gone nothing else on the lamp changes, and
-a part reports whether or not anybody listens. The skill Not feeling well
-(#1681, [skills.md](skills.md)) reads `robot/health`'s `level`: `error` for
-30 s, and the lamp droops once and dims a shade until it ends, or until
-`robot/health` has said nothing for its 15 s. It comes with the product
-since its lamp check, row 8 on lamp-52e6 (20 Oct; `install::PRODUCT_SKILLS`).
+a part reports whether or not anybody listens. The talk and the
+thinking are told of a part that isn't well (`world/state`'s `self.unwell`,
+[world.md](world.md)), and the thinking may droop once for it, by the act `unwell`.
 
 Asked how it is, the lamp answers from `world/state` ([world.md](world.md)), whose `self.health` is this
 topic's level with the worst part's name, and whose `self.unwell` has each part that isn't well in its
@@ -211,8 +209,7 @@ time go in, a `Health` comes out):
   lamp's `error` already, nor one that said it is stopping (above). A
   part restarting for a few seconds is in it
   only for those seconds. It is for a part that came up well and then
-  stopped: Not feeling well droops at 5 minutes of it
-  ([skills.md](skills.md)). It is an age, so it is no news on its own
+  stopped. It is an age, so it is no news on its own
   (below). Forgotten when `serve` restarts: a part that stopped before
   that, and never reports again, is not counted.
 

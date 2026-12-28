@@ -45,7 +45,7 @@ pub const ERROR_BELOW_CRITICAL_C: i64 = 10;
 /// it. Ten under 50 is the case's working heat: on lamp-4ace on 24 Oct it
 /// read 40 to 42 °C all afternoon with the voice and eyes at work, its
 /// health said error, and the lamp drooped as unwell 18 times in three
-/// hours (the not-feeling-well skill).
+/// hours.
 pub const LOW_CRITICAL_C: i64 = 60;
 pub const ERROR_BELOW_LOW_CRITICAL_C: i64 = 4;
 pub const WARN_BELOW_LOW_CRITICAL_C: i64 = 8;

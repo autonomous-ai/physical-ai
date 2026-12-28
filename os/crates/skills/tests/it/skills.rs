@@ -451,7 +451,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "light-out",
             "light-scenes",
             "mail",
-            "not-feeling-well",
             "point-light",
             "posture",
             "prepare-unplug",
@@ -493,10 +492,10 @@ fn every_skill_folder_says_its_kind_and_version() {
             "quiet-focus" | "dusty-air" | "smoky-air" => "1.2.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
-            "comfort-break" | "light-out" | "morning-agenda" | "morning-mail"
-            | "not-feeling-well" | "posture" | "rest-your-eyes" | "room-humidity"
-            | "room-temperature" | "sip-of-water" | "sit-back" | "stand-up" | "stretch-break"
-            | "stuffy-air" | "tomorrows-plan" | "wind-down" => "1.1.0",
+            "comfort-break" | "light-out" | "morning-agenda" | "morning-mail" | "posture"
+            | "rest-your-eyes" | "room-humidity" | "room-temperature" | "sip-of-water"
+            | "sit-back" | "stand-up" | "stretch-break" | "stuffy-air" | "tomorrows-plan"
+            | "wind-down" => "1.1.0",
             _ => "1.0.0",
         };
         assert_eq!(skill.version.as_deref(), Some(version), "{}", skill.name);

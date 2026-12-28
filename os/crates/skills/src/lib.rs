@@ -6812,6 +6812,7 @@ fn retired(folder: &Path) -> bool {
         "move",
         "music-sway",
         "night-sleep",
+        "not-feeling-well",
         "onboarding",
         "pose",
         "reminders",

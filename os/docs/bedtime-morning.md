@@ -20,8 +20,7 @@ off through an install or update round (`/var/lib/pai-skills-state/off`,
 It copies every file of each product skill's folder but its `tests/`
 (`install::PRODUCT_SKILLS`). Those in `install::PRODUCT_SKILLS_OFF` are
 installed disabled by install itself; the rest, Bedtime and Morning among
-them, are installed enabled (Not feeling well came with
-the product after its lamp check, #1681). Desk tutor, Desk tutor marks and the
+them, are installed enabled. Desk tutor, Desk tutor marks and the
 other installable skills remain outside the product install
 (`install::NOT_PRODUCT_SKILLS`); [skills.md](skills.md), "Core and
 installable skills", has each one's row. Bedtime's
