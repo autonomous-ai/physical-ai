@@ -184,6 +184,9 @@ pub fn runs_for(seconds: u64) -> String {
 /// says how to speak of a change that is done, as the light's does: nothing is missing there.
 pub const TELL_THEM: &str = "tell_them";
 
+/// Those with the same words that run beside the new one ([`same_words_run`]).
+pub const STILL_RUNNING: &str = "still_running";
+
 /// Told when one is set or put off while the time of day isn't known.
 pub const NO_CLOCK: &str = "It is saved, and is counted from now. You don't know the time of day just now: say how long it takes, and no time.";
 
@@ -568,6 +571,10 @@ impl<'a> Tools<'a> {
                 return Ok(set);
             }
         }
+        let new_text = match &call {
+            Call::Set { text, .. } => Some(text.clone()),
+            _ => None,
+        };
         let same = match &call {
             Call::Set {
                 text,
@@ -682,10 +689,13 @@ impl<'a> Tools<'a> {
             .filter(|one| one["id"].as_u64() != new)
             .collect();
         if done["status"] == "committed" && !same.is_empty() {
-            done["same_words_set"] = json!(same);
+            let text = new_text.as_deref().unwrap_or_default();
+            let told = same_words_run(text, &same, done["runs_for"].is_string());
+            done[STILL_RUNNING] = json!(same);
+            done["message"].take();
             done[TELL_THEM] = match done[TELL_THEM].as_str() {
-                Some(too) => json!(format!("{too} {SAME_WORDS}")),
-                None => json!(SAME_WORDS),
+                Some(too) => json!(format!("{too} {told}")),
+                None => json!(told),
             };
         }
         Ok(done)
@@ -1327,13 +1337,35 @@ fn words(text: &str) -> Vec<String> {
     text.split_whitespace().map(str::to_lowercase).collect()
 }
 
-/// Told beside a set when the line already has another timer or reminder
-/// with the same words, not yet due (29e7, 2 Nov: a five-minute and a
-/// two-minute water timer, both left set).
-pub const SAME_WORDS: &str = "Another timer or reminder with the same words is still set (same_words_set). If the new one replaces it, cancel the old one by its id now; if both are wanted, say there are two.";
+/// Told where another with the same words, `text`, runs still (29e7, 2 Nov: a five-minute and a two-minute water timer,
+/// both left set). It says what is so. With what to do *if* the new one replaces it and *if* both are wanted, beside "saved",
+/// it was taken for saved: told aloud in 2 of 20, and in 18 of 20 as it stands here (our Qwen, 28 Dec, #13038).
+pub fn same_words_run(text: &str, before: &[Value], timer: bool) -> String {
+    let timers = timer && before.iter().all(|one| one["kind"] == "timer");
+    let what = if timers {
+        "timers"
+    } else {
+        "timers or reminders"
+    };
+    let (many, still, which) = match before.len() {
+        1 => (
+            "two".to_owned(),
+            "the one from before still runs",
+            "the one from before",
+        ),
+        more => (
+            (more + 1).to_string(),
+            "those from before still run",
+            "those from before",
+        ),
+    };
+    format!(
+        "They have {many} {what} \"{text}\" now: this one, and {still}. Tell them that, and ask whether {which} should go."
+    )
+}
 
 /// The items in a `list_set` page with the same words as `text`, set and
-/// not yet due, as `{id, kind, clock}`; none from a reply without items.
+/// not yet due, as `{id, kind, text, rings_at}`; none from a reply without items.
 fn same_words_set(page: &Value, text: &str) -> Vec<Value> {
     page["items"]
         .as_array()
@@ -1344,8 +1376,8 @@ fn same_words_set(page: &Value, text: &str) -> Vec<Value> {
         })
         .filter_map(|item| {
             Some(
-                json!({"id":item["id"].as_u64()?,"kind":item["kind"].as_str()?,
-                "clock":item["local"].as_str().and_then(clock_of)}),
+                json!({"id":item["id"].as_u64()?,"kind":item["kind"].as_str()?,"text":item["text"].as_str()?,
+                "rings_at":item["local"].as_str().and_then(clock_of)}),
             )
         })
         .collect()

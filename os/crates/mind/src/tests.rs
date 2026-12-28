@@ -33912,14 +33912,14 @@ async fn whose_line_it_was_stands_at_the_line() {
 /// after a light: its answer says how to speak of it, and that was done.
 #[tokio::test]
 async fn what_a_timer_has_left_to_tell_is_told_though_it_was_spoken_of_already() {
-    use pai_schedule::tools::{NO_CLOCK, SAME_WORDS, TELL_THEM};
+    use pai_schedule::tools::{NO_CLOCK, TELL_THEM};
     let timer = |left: Option<&str>| json!({"ok": true, "result": {"status": "committed", "id": 16, "runs_for": "10 minutes", TELL_THEM: left}});
     let light =
         pai_ipc::settled::Outcome::Done("Your light is blue.".into()).line_for("light_blue");
     assert!(light["result"]["next"].is_string(), "{light}");
     for (name, result, rounds) in [
         ("set_timer", timer(None), 1),
-        ("set_timer", timer(Some(SAME_WORDS)), 2),
+        ("set_timer", timer(Some("They have two timers now.")), 2),
         ("set_timer", timer(Some(NO_CLOCK)), 2),
         ("light", light, 1),
     ] {
