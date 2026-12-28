@@ -32,6 +32,9 @@ change, the updater resumes. If it stops after the switch begins, use `back` and
   may be from different moments. Before writing, the lamp budgets the backup, twice the transfer and
   2 GiB spare on each affected filesystem.
 - Let the lamp settle, then run `check` to see the branch, commit date, mute and arm service status.
+  The `hears with` line gives the running hearing service’s model selection. Split uses
+  Parakeet for the room and Nova for conversation. Unknown means the selection could
+  not be verified. This checks settings only. Say “Hey Lamp” to try the microphone.
   If a switch is interrupted, use `check` and then `back`. If the versions disagree about mute the
   switch stops. Check privacy on the lamp. The tool never writes either mute record.
 - `back` returns to the installed software. The arm stays on. If the motor service stopped during the trial,

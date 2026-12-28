@@ -230,6 +230,41 @@ def prop(unit, name):
     return subprocess.check_output(["systemctl", "show", "-p", name, "--value", unit], text=True).strip()
 
 
+def hearing_model():
+    # pai-hear starts with a systemd snapshot. /etc can have changed since.
+    unit = "pai-hear.service"
+    try:
+        pid = prop(unit, "MainPID")
+        if not pid.isdecimal() or int(pid) == 0 or prop(unit, "ActiveState") != "active":
+            return "unknown (pai-hear is not active)"
+        folder = PROC / pid / "root/run/credentials" / unit
+        settings = json.loads((folder / "second").read_bytes())
+        if not isinstance(settings, dict):
+            return "unknown"
+        # See pai-hear's settings.rs. The unit supplies a newline when there
+        # is no personal key. Never read a key or echo any configuration.
+        model = settings.get("stt_model")
+        if model in (None, "", "nova"):
+            result = "Nova alone"
+        elif model in ("split", "parakeet"):
+            result = "split (Parakeet for the room, Nova for conversation)"
+            if (folder / "own_deepgram.key").stat().st_size > 1:
+                # Only this service start can confirm the personal override.
+                invocation = prop(unit, "InvocationID")
+                if not invocation:
+                    return "unknown"
+                notice = "pai-hear: speech to text by Deepgram, with the person's own key"
+                seen = subprocess.run(["journalctl", "_SYSTEMD_INVOCATION_ID=" + invocation,
+                                       "-o", "cat", "--no-pager", "-g", "^" + notice + "$", "-n", "1"],
+                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5)
+                result = "Nova alone" if not seen.returncode and seen.stdout.strip() == notice.encode() else "unknown"
+        else:
+            return "unknown"
+        return result if prop(unit, "MainPID") == pid else "unknown (pai-hear restarted)"
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return "unknown"
+
+
 def updates_off():
     for unit in UPDATES:
         require(prop(unit, "LoadState") == "masked" and prop(unit, "ActiveState") in ("inactive", "failed"),
@@ -351,6 +386,8 @@ def run(action, *args):
     live = (MARK / "placed").exists()
     foreign = any(Path("/run/systemd/system").glob("*.service.d/*b-arm.conf"))
     require(not foreign and (not live or STATE.exists()), "Another trial is on. Use its own back command first.")
+    if action == "check":
+        print("hears with:", hearing_model(), flush=True)
     if action in ("inventory", "on"):
         require(not STATE.exists() and not MARK.exists(), "A trial already started. Use back first.")
         same_mute()

@@ -270,6 +270,8 @@ class Home(unittest.TestCase):
         process("125", lamp.TRIAL / "shown/opt", "act")
 
         def status(unit, key):
+            if unit == "pai-hear.service":
+                return "0"
             if unit in (lamp.BODY, "pai-act.service"):
                 pid = "124" if lamp.MARK.exists() else "123"
                 return {"LoadState": "loaded", "ActiveState": "active", "MainPID": pid if unit == lamp.BODY else "125"}[key]
@@ -404,7 +406,7 @@ class Home(unittest.TestCase):
         lamp.STATE.write_text(json.dumps(dict(branch=host.TESTED, sha="a" * 40, date="today")))
         lamp.MARK.mkdir(parents=True)
         (lamp.MARK / "placed").touch()
-        with patch.object(lamp, "updates_off"), patch.object(lamp, "switch"), \
+        with patch.object(lamp, "hearing_model", return_value="unknown"), patch.object(lamp, "updates_off"), patch.object(lamp, "switch"), \
                 patch.object(lamp, "prop", side_effect=["loaded", "failed"]), \
                 patch.object(subprocess, "run") as run, contextlib.redirect_stdout(io.StringIO()), \
                 self.assertRaisesRegex(SystemExit, "arm service"):
@@ -444,12 +446,51 @@ class Home(unittest.TestCase):
                 lamp.apply("back")
             self.assertEqual(resume.called, returned)
 
+    def test_hearing_is_the_running_services_snapshot(self):
+        folder = lamp.PROC / "123/root/run/credentials/pai-hear.service"
+        folder.mkdir(parents=True)
+        (folder / "own_deepgram.key").write_text("\n")
+        def prop(unit, key):
+            self.assertEqual(unit, "pai-hear.service")
+            return {"MainPID": "123", "ActiveState": "active"}[key]
+        with patch.object(lamp, "prop", side_effect=prop), patch.object(subprocess, "run") as journal:
+            self.assertEqual(lamp.hearing_model(), "unknown")
+            for raw in ("{}", '{"stt_model":"nova"}', '{"stt_model":null}', '{"stt_model":""}'):
+                (folder / "second").write_text(raw)
+                self.assertEqual(lamp.hearing_model(), "Nova alone")
+            for model in ("split", "parakeet"):
+                (folder / "second").write_text(json.dumps({"stt_model": model}))
+                self.assertTrue(lamp.hearing_model().startswith("split ("))
+            for raw in ("broken", "[]", '{"stt_model":"unrecognized"}'):
+                (folder / "second").write_text(raw)
+                self.assertEqual(lamp.hearing_model(), "unknown")
+            journal.assert_not_called()
+        with patch.object(lamp, "prop", side_effect=["123", "active", "456"]):
+            (folder / "second").write_text("{}")
+            self.assertIn("restarted", lamp.hearing_model())
+
+    def test_private_model_override_requires_evidence_from_this_start(self):
+        folder = lamp.PROC / "123/root/run/credentials/pai-hear.service"
+        folder.mkdir(parents=True)
+        (folder / "second").write_text('{"stt_model":"split"}')
+        (folder / "own_deepgram.key").write_text("fixture")
+        def prop(unit, key):
+            return {"MainPID": "123", "ActiveState": "active", "InvocationID": "abcd"}[key]
+        with patch.object(lamp, "prop", side_effect=prop), patch.object(subprocess, "run") as journal:
+            journal.return_value = subprocess.CompletedProcess([], 0, stdout=b"unrelated")
+            self.assertEqual(lamp.hearing_model(), "unknown")
+            journal.return_value.stdout = b"pai-hear: speech to text by Deepgram, with the person's own key\n"
+            self.assertEqual(lamp.hearing_model(), "Nova alone")
+            self.assertIn("_SYSTEMD_INVOCATION_ID=abcd", journal.call_args.args[0])
+
     def test_after_boot_back_does_not_reapply_trial_state(self):
-        with patch.object(lamp, "installed") as installed, patch.object(lamp, "switch") as switch:
+        with patch.object(lamp, "installed") as installed, patch.object(lamp, "switch") as switch, \
+                patch.object(lamp, "hearing_model", return_value="Nova alone"), contextlib.redirect_stdout(io.StringIO()) as out:
             lamp.run("back")
             lamp.run("check")
             switch.assert_not_called()
             self.assertEqual(installed.call_count, 2)
+            self.assertEqual(out.getvalue(), "hears with: Nova alone\n")
 
 
 if __name__ == "__main__":
