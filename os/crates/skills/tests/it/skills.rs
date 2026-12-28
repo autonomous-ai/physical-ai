@@ -381,13 +381,14 @@ fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
     .unwrap();
     // Two that are gone from the repository, as an earlier build left them.
     for name in ["company-lean", "company-look"] {
-        copy(&skills_root().join("sit-back"), &root.path().join(name));
+        copy(&skills_root().join("sip-of-water"), &root.path().join(name));
         for file in ["skill.toml", "SKILL.md"] {
             let path = root.path().join(name).join(file);
             let text = fs::read_to_string(&path).unwrap();
             fs::write(
                 path,
-                text.replace("name: sit-back", &format!("name: {name}")),
+                text.replace("name: sip-of-water", &format!("name: {name}"))
+                    .replace(r#"kind = "installable""#, r#"kind = "core""#),
             )
             .unwrap();
         }
