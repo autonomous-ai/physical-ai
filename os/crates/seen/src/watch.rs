@@ -68,8 +68,8 @@ pub struct Track {
 pub struct OnTrack {
     /// The one face in view; `None` for no face, two, or not known.
     pub track: Option<Track>,
-    /// The passing ids of all the faces in view.
-    pub in_view: Vec<String>,
+    /// All the faces in view that have a passing id, or an empty one for each that has none.
+    pub in_view: Vec<Track>,
     /// Whose each passing id is, by the world's number for them; `None` while the world says nothing.
     pub whose: Option<HashMap<String, String>>,
 }
@@ -93,15 +93,29 @@ impl OnTrack {
         self.whose.as_ref()?.get(id).map(String::as_str)
     }
 
+    /// The face in view of whoever has the `number`.
+    pub fn theirs(&self, number: &str) -> Option<&Track> {
+        (self.in_view.iter()).find(|face| self.number(&face.id) == Some(number))
+    }
+
+    /// Whether the world has taken the `number` back from the face `id`. Whoever comes just after somebody left has that one's
+    /// number by the time alone, until their print says otherwise: then the world tells them as themselves, by their face's own
+    /// passing id. Known again as somebody from before they get an earlier one, and that is no taking back.
+    pub fn taken_back(&self, id: Option<&str>, number: Option<&str>) -> bool {
+        let (Some(id), Some(number)) = (id, number) else {
+            return false;
+        };
+        number != id && self.number(id) == Some(id)
+    }
+
     /// Whether whoever has the `number` is in view.
     pub fn again(&self, number: Option<&str>) -> Again {
         let (Some(number), Some(_)) = (number, &self.whose) else {
             return Again::ByIdAlone;
         };
-        let theirs = || self.in_view.iter().map(|id| self.number(id));
-        if theirs().any(|one| one == Some(number)) {
+        if self.theirs(number).is_some() {
             Again::Yes
-        } else if theirs().all(|one| one.is_some()) {
+        } else if (self.in_view.iter()).all(|face| self.number(&face.id).is_some()) {
             Again::No
         } else {
             Again::NotYet
@@ -119,8 +133,8 @@ pub struct Readings {
     /// The one face in view, by its passing id, and its box in the newest
     /// list; `None` while not exactly one valid face with a non-empty id.
     alone: Option<(String, [f32; 4])>,
-    /// The passing ids of the newest list.
-    in_view: Vec<String>,
+    /// All the faces of the newest list.
+    in_view: Vec<Track>,
     whose: Option<(HashMap<String, String>, u64)>,
     asleep: Option<(Option<bool>, u64)>,
     /// `room/presence` held 20 s, as the gate read it before the eyes could
@@ -153,7 +167,11 @@ impl Readings {
     pub fn faces(&mut self, faces: &Faces, now_us: u64) {
         let count = faces.check().is_ok().then_some(faces.faces.len());
         self.faces = Some((count, now_us));
-        self.in_view = faces.faces.iter().map(|face| face.id.clone()).collect();
+        let track = |face: &pai_msgs::Face| Track {
+            id: face.id.clone(),
+            edges: [face.xmin, face.ymin, face.xmax, face.ymax],
+        };
+        self.in_view = faces.faces.iter().map(track).collect();
         self.alone = match (count, faces.faces.first()) {
             // An empty id is no one face's: it would match another.
             (Some(1), Some(face)) if !face.id.is_empty() => Some((

@@ -671,7 +671,10 @@ fn held_with_no_one_face_kept_any_face_after_a_far_answer_ends_it() {
 #[test]
 fn held_whoever_is_back_goes_by_the_worlds_number() {
     let seen = |id: &str, number: Option<&str>| OnTrack {
-        in_view: vec![id.to_owned()],
+        in_view: vec![Track {
+            id: id.to_owned(),
+            edges: [0.3, 0.3, 0.5, 0.6],
+        }],
         whose: Some(
             number
                 .map(|number| (id.to_owned(), number.to_owned()))
@@ -709,5 +712,42 @@ fn held_whoever_is_back_goes_by_the_worlds_number() {
         };
         assert!(!hold_step(9 * S, None), "the world hasn't said yet");
         assert_eq!(hold_step(10 * S, Some(number)), ends, "{number}");
+        // It was a guess: the world tells them as themselves now.
+        assert!(hold_step(16 * S, Some("f2")), "{number}");
     }
+}
+
+/// Back with somebody beside them, whoever it is held for has another passing id: when the world takes the number back from that
+/// face, it was somebody else, though no one face was ever alone in view.
+#[test]
+fn held_beside_somebody_a_number_taken_back_ends_it() {
+    let two = |f2: &str| {
+        let face = |id: &str| Track {
+            id: id.to_owned(),
+            edges: [0.3, 0.3, 0.5, 0.6],
+        };
+        let whose = [("f1", "a"), ("f2", f2), ("f3", "b")];
+        OnTrack {
+            in_view: vec![face("f2"), face("f3")],
+            whose: Some(
+                (whose.iter())
+                    .map(|(id, number)| ((*id).to_owned(), (*number).to_owned()))
+                    .collect(),
+            ),
+            ..OnTrack::default()
+        }
+    };
+    let opened = open();
+    let mut hold = Hold::default();
+    let mut ends = |at: u64, seen: &OnTrack, face: Option<&str>| {
+        let now = Now {
+            seen,
+            ..with_face(at, &opened, face)
+        };
+        wire(Some(&mut hold), &[CLOSE], &now);
+        ended_on_other_face(&hold.notes())
+    };
+    assert!(!ends(0, &two("a"), Some("f1")));
+    assert!(!ends(5 * S, &two("a"), None));
+    assert!(ends(11 * S, &two("f2"), None));
 }

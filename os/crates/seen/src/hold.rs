@@ -233,6 +233,20 @@ struct Held {
     far_while_away: bool,
 }
 
+impl Held {
+    /// Whether it is another in the chair than whoever it is held for: the world took their number back, or after a loss in which
+    /// the chair may have emptied a face is in view that isn't theirs, by the number or, without one, by the passing id.
+    fn somebody_else(&self, now: &Now<'_>) -> bool {
+        let (face, whose) = (self.face.as_deref(), self.whose.as_deref());
+        let other = || now.face.is_some_and(|new| face != Some(new));
+        now.seen.taken_back(face, whose)
+            || self.away
+                && self.far_while_away
+                && other()
+                && matches!(now.seen.again(whose), Again::No | Again::ByIdAlone)
+    }
+}
+
 /// The hold's state.
 #[derive(Default)]
 pub struct Hold {
@@ -299,16 +313,7 @@ impl Hold {
             Some(End::Gate(Closed::PrivacyClosed))
         } else if inputs.asleep == Some(true) {
             Some(End::Gate(Closed::Asleep))
-        } else if held.away
-            && held.far_while_away
-            && now
-                .face
-                .is_some_and(|face| held.face.as_deref() != Some(face))
-            && matches!(
-                now.seen.again(held.whose.as_deref()),
-                Again::No | Again::ByIdAlone
-            )
-        {
+        } else if held.somebody_else(now) {
             Some(End::OtherFace)
         } else if open {
             None
@@ -335,8 +340,12 @@ impl Hold {
             self.notes.push(Note::Ended(end));
         }
         if open {
-            let face = now.face.map(str::to_owned);
-            let number = now.face.and_then(|face| now.seen.number(face));
+            // Beside somebody else too, whoever it is held for is known by their number.
+            let whose = self.held.as_ref().and_then(|held| held.whose.as_deref());
+            let theirs = || Some(now.seen.theirs(whose?)?.id.as_str());
+            let face = now.face.or_else(theirs);
+            let number = face.and_then(|face| now.seen.number(face));
+            let face = face.map(str::to_owned);
             let number = number.map(str::to_owned);
             match self.held.as_mut() {
                 Some(held) => {

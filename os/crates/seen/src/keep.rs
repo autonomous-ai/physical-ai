@@ -44,7 +44,9 @@
 //!   the world says one: then it goes on for them under any passing id, after
 //!   any closing within [`KEEP_US`], and with somebody beside them; and not
 //!   for another number, in the same place either. A face the world has no
-//!   number for yet is waited for, unsaid. The rule by the passing id above
+//!   number for yet is waited for, unsaid. If the world takes the number
+//!   back from the face it went on for, it was somebody else all along, and
+//!   it is wiped then. The rule by the passing id above
 //!   is what is left while the world says nothing.
 //! - **Timers only.** The keep holds posture's window and the sitting's
 //!   timers (break, drink, eating, desk time and the counts), never a
@@ -300,9 +302,8 @@ impl Away {
             }
             if let Some(since) = self.since_us.take() {
                 if again == Again::Yes {
-                    if face.is_some() {
-                        self.belongs_to(face, seen);
-                    }
+                    let theirs = self.whose.as_deref().and_then(|whose| seen.theirs(whose));
+                    self.belongs_to(theirs, seen);
                     return Step::Resumed;
                 }
                 self.whose = None;
@@ -333,6 +334,12 @@ impl Away {
                         Step::Wiped(Why::OtherFace)
                     }
                 };
+            }
+            let id = self.face.as_ref().map(|face| face.id.as_str());
+            if self.carries && seen.taken_back(id, self.whose.as_deref()) {
+                self.belongs_to(face, seen);
+                self.detail = Some("the world took their number back".to_owned());
+                return Step::Wiped(Why::OtherFace);
             }
             if face.is_some() {
                 self.belongs_to(face, seen);
