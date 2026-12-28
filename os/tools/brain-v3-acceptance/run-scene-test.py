@@ -120,7 +120,6 @@ class Table(unittest.TestCase):
         why = {"thought-step": "played as the programs are built", "come-back": "more than an hour long",
                "sleep-": "they want `thought/state`, and since the thinking alone puts it to rest no program says that",
                "split-": "they want `voice/stt` and who heard a line, and no program says either",
-               "thought-finds-thing": "its head is at the thing after 1.5 s in one play and after more than 5 in the next, and nobody knows why yet",
                "made-": "drawn by a number: plays.json and the workflow name which"}
         with open(against.WORKFLOW) as text:
             played = {scene.split()[0] for scene in against.asked_for(text.read())}
