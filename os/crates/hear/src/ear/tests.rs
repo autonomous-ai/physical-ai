@@ -1654,6 +1654,15 @@ fn what_was_being_said_as_it_woke_is_no_line_and_the_next_is() {
         room.senses.lock().unwrap().2 = asleep;
         room.senses(false);
         thread::sleep(Duration::from_millis(100));
+        if asleep {
+            let bus = Bus::new(&room.root).unwrap();
+            let names = bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name");
+            let name = serde_json::json!({"score": 0.95, "ago_ms": 0});
+            // A second into its sleep.
+            let at_us = monotonic_us() + 1_000_000;
+            names.unwrap().publish_json(at_us, &name).unwrap();
+            thread::sleep(Duration::from_millis(50));
+        }
         room.senses(true);
         // "... what time is it?"
         room.hears(100, false);
@@ -1662,12 +1671,10 @@ fn what_was_being_said_as_it_woke_is_no_line_and_the_next_is() {
         room.hears(500, true);
         if asleep {
             room.hears(1_000, false);
-            assert!(
-                room.lines
-                    .recv(Duration::from_millis(300))
-                    .unwrap()
-                    .is_none()
-            );
+            // That they called is told, and none of it.
+            let told = room.lines.recv(Duration::from_secs(5)).unwrap();
+            let told: HearingLine = told.unwrap().parse().unwrap();
+            assert!(told.woke && told.words.is_none(), "{told:?}");
             while let Some(message) = room.turns.recv(Duration::from_millis(20)).unwrap() {
                 let turn: HearingTurn = message.parse().unwrap();
                 assert!(

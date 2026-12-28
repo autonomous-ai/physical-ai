@@ -44,7 +44,7 @@ The default private room setting lets anyone speaking out loud at the lamp ask t
 Touch controls on my head
 - a tap gets my attention or wakes me if I'm asleep.
 - touch it while I'm talking to interrupt me.
-- keep your hand on it for three seconds and I go to sleep.
+- keep your hand on it for three seconds and I go to sleep. Asleep I hear only my name: call me, and I wake up.
 - pet it by sliding your hand from side to side. I may respond with a movement.
 <!-- PAI_HEAD_TOUCH: on in the product; head pets: always -->
 Power button on my base

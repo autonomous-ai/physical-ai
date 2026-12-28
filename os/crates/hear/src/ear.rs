@@ -135,14 +135,15 @@ enum OnceAwake {
 }
 
 impl Woke {
-    /// The next step, at `at_us`.
-    fn hears(&mut self, at_us: u64, step: &Step) -> OnceAwake {
+    /// The next step, at `at_us`. Half a sentence is what goes on behind its name: a hand woke it `by_name` false, and nobody was
+    /// speaking to it before.
+    fn hears(&mut self, at_us: u64, step: &Step, by_name: bool) -> OnceAwake {
         if *self == Self::Now {
             *self = Self::Since(at_us);
         }
         match (*self, step) {
             (Self::Since(since_us), Step::Began { spoke_us, .. }) => {
-                if *spoke_us < since_us + PAUSE_US {
+                if by_name && *spoke_us < since_us + PAUSE_US {
                     *self = Self::MidSentence(since_us);
                     return OnceAwake::Half;
                 }
@@ -434,7 +435,7 @@ impl Ear {
         }
         let step = self.turn.hear(at_us, block, own);
         let read = self.is_read(at_us, block);
-        match self.woke.hears(at_us, &step) {
+        match self.woke.hears(at_us, &step, self.name_woke_it()) {
             OnceAwake::Line => {}
             OnceAwake::Half => return,
             OnceAwake::Waits => return self.waits_awake(),
@@ -474,13 +475,15 @@ impl Ear {
         }
     }
 
+    /// Whether its name woke it: surely heard, and begun since it was put to sleep. Else a hand did.
+    fn name_woke_it(&self) -> bool {
+        (self.named_us.zip(self.slept_us)).is_some_and(|(named_us, slept_us)| named_us >= slept_us)
+    }
+
     /// Whoever woke it says no more. By its name, it is told that they called, and that none of what they said is known: a hand
     /// that woke it asks for nothing but to be heard.
     fn waits_awake(&mut self) {
-        let slept_us = self.slept_us.take();
-        if let Some((called_us, slept_us)) = self.named_us.zip(slept_us)
-            && called_us >= slept_us
-        {
+        if let Some(called_us) = self.named_us.filter(|_| self.name_woke_it()) {
             let line = self.lines.woke(called_us);
             self.say_line(&line);
         }
