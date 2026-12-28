@@ -82,6 +82,8 @@ As scene 3, with the same checks, but the scripted model never answers (every tu
 
 **A promised second look (`promise-kept`):** at 0:12 "tidy my notes now, and look at them once more in thirty seconds". The talk gives its agent all of it, reads in the answer that nothing of it is set for later, and sets the later part. `pai-schedule` is gone from 0:24 for 3 s, `pai-mind` from 0:29 for 4 s. Its checks: `in-time` (due 30 to 40 s after the line); `promised` and `told-once` (each said once); `set-once`; `done-in-the-schedule`. The model is scripted: whether the real one sets the later part is `again_later.py`'s count.
 
+**Ten promised looks (`made-promises`, numbers 1 to 10):** the same wish, and ten different things until its time: nothing; `pai-schedule` gone, `pai-mind` gone, both; they talk just then; two such wishes at once; a reminder due beside it; a question just before; a time of day instead of forty seconds; a mute that is over by then. Each look is told once (`CASE`), not before its time and within fifteen seconds of it, or of the end of what they were saying. One of the two gone *at that very second* isn't among them: then the lamp says that it missed it, and asks ([0.382](contract/0.382.md)).
+
 ## Beyond the first four: rules the audit found untested
 
 Those scenes are the first loop's bar. These test rules of the contract and the design that none of them reaches (the audit on #11876, c7886604384, list C). Whether one joins the bar is the PM's call.

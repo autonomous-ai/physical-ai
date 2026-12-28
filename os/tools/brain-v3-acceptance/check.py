@@ -56,7 +56,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing", "light-at-its-lowest")
 SCENES += ("made-asleep", "made-timers-whole")
-SCENES += ("yours-later", "promise-kept")
+SCENES += ("yours-later", "promise-kept", "made-promises")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
@@ -2753,6 +2753,36 @@ def scene_promise_kept(messages, report, args, requests):
     report.check(len(numbers) == 1, "set-once", f"{len(numbers)} set")
     last = dues[-1].payload
     report.check(not last.get("yours"), "done-in-the-schedule", f"{'still' if last.get('yours') else 'nothing'} due at the end (n={dues[-1].n})")
+
+
+def scene_made_promises(messages, report, args, requests):
+    """Each look that was promised for later is told once: not before its time, and within fifteen seconds of it, or of the end of what they were
+    saying just then. At the end nothing is due."""
+    dues, lines = on(messages, "schedule/due"), heard_lines(messages)
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp"]
+    talking = [m.at_us for m in on(messages, "world/state")
+               if m.payload.get("someone_talking") or any(one.get("speaking") for one in m.payload.get("people") or [])]
+    for case in the_cases(report, args):
+        thing, wrong = case["case"].split(": ")[1], []
+        line = next((m for m in lines if f"see to my {thing}" in m.payload["text"].lower()), None)
+        told = [m for m in said if case["told"].lower() in str(m.payload.get("text")).lower()]
+        if line is None:
+            one_case(report, case["case"], ["the scene didn't say it"], "")
+            continue
+        if len(told) != 1:
+            wrong.append(f"told {len(told)} time(s)")
+        if told:
+            due_us = line.at_us + case["after_s"] * 1e6
+            quiet_us = max([due_us, *(at for at in talking if at < told[0].at_us)])
+            early, late = (due_us - told[0].at_us) / 1e6, (told[0].at_us - quiet_us) / 1e6
+            # A time of day is a whole minute of the host's clock, which the scene knows to a second or two.
+            if early > 3:
+                wrong.append(f"told {early:.1f} s before its time")
+            if late > 15:
+                wrong.append(f"told only {late:.1f} s after it could be")
+        if dues and dues[-1].payload.get("yours"):
+            wrong.append("still due at the end")
+        one_case(report, case["case"], wrong, f"told once, {(told[0].at_us - line.at_us) / 1e6 - case['after_s']:.1f} s after its time" if told else "")
 
 
 def scene_due_no_model(messages, report, args, requests):

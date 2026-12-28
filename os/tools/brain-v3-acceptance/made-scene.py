@@ -871,6 +871,45 @@ def timers_restarted(draw):
         {"again": True, "first_ms": 300, "say": "Okay."}], cases
 
 
+PROMISES = ("alone", "schedule-gone", "mind-gone", "both-gone", "they-talk", "two-at-once", "reminder-beside", "asked-beside", "at-a-time", "muted-between")
+
+
+def promises(number, now_s=None):
+    """Work for now, "and look at it once more in forty seconds": ten different things that happen until then, by the number. The talk gives its
+    agent the whole wish and sets the later look once the answer has told it that nothing is set. Each look is told once, when it was promised."""
+    kind = PROMISES[(number - 1) % len(PROMISES)]
+    now_s = time.time() if now_s is None else now_s
+    first = (int(now_s + 200) // 60 + 1) * 60
+    clock = time.strftime("%H:%M", time.localtime(first))
+    events, turns, cases = [(4, "arrive"), (7, "sit")], [], []
+    looks, due = [], 14 + 40
+    for at_s, thing in ((14.0, "notes"), (24.0, "plants"))[:2 if kind == "two-at-once" else 1]:
+        later = f"at {clock}" if kind == "at-a-time" else "in forty seconds"
+        line = f"see to my {thing} now, and look at them once more {later}."
+        text, told = f"look at my {thing} once more", f"I looked at your {thing} once more"
+        call = {"name": "set_reminder", "arguments": {"text": text, "time": clock, "yours": True}} if kind == "at-a-time" else \
+            {"name": "set_timer", "arguments": {"text": text, "seconds": 40, "yours": True}}
+        events.append((at_s, f"say Hey Lamp, {line}"))
+        turns += [{"role": "user", "when": f"see to my {thing} now", "first_ms": 300, "calls": [{"name": "start_agent_task", "arguments": {"task": line}}]},
+                  {"role": "tool", "when": "Nothing of it is set for a later time", "first_ms": 300, "calls": [call]}]
+        looks.append({"when": text, "holds": ["they asked you to do this at"], "role": "user", "again": True, "first_ms": 400, "say": told + ", and all is well."})
+        cases.append({"case": f"{kind}: {thing}", "told": told, "after_s": first - now_s - at_s if kind == "at-a-time" else 40, "line_s": at_s})
+        due = first - now_s if kind == "at-a-time" else at_s + 40
+    events += {"schedule-gone": [(30, "restart pai-schedule 3")], "mind-gone": [(30, "restart pai-mind 4")],
+               "both-gone": [(30, "restart pai-schedule 3"), (31, "restart pai-mind 4")], "they-talk": [(52, "talk 60")],
+               "reminder-beside": [(8, "remind 0:54 Time for the call.")], "asked-beside": [(53, "say Hey Lamp, how much is two and two?")],
+               "muted-between": [(26, "mute"), (38, "unmute")]}.get(kind, [])
+    return events + [(due + 40, "end")], looks + [
+        {"first": "who heard only those words know", "again": True, "first_ms": 200, "say": "yes"},
+        {"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"},
+        {"when": "you to tell them is due now", "again": True, "first_ms": 400, "say": "Time for your call."},
+        {"when": "there is news of a job", "again": True, "first_ms": 400, "say": "That's done."},
+        {"when": "What you have done with this so far", "again": True, "first_ms": 200, "say": "nothing"}] + turns + [
+        {"role": "tool", "when": "You do it then", "again": True, "first_ms": 300, "say": "I'm on it, and I look again then."},
+        {"when": "two and two", "first_ms": 300, "say": "Four."},
+        {"again": True, "first_ms": 300, "say": "Okay."}], cases
+
+
 def timers_steps(draw):
     """Seven timers of two minutes, and four asks that take more than one step: what is set is read first and then one is called off, or two;
     one is called off and set anew; and one isn't found by the first name tried, and is by the second. Two run on."""
@@ -1363,7 +1402,7 @@ def one_gone(number):
                                         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm + " nothing"}]
 
 
-KINDS = {"airs": airs, "world-gap": world_gap, "one-gone": one_gone, "room": room, "skill-lines": skill_lines, "timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+KINDS = {"airs": airs, "world-gap": world_gap, "one-gone": one_gone, "room": room, "skill-lines": skill_lines, "promises": promises, "timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "unnamed": unnamed, "touches": touches, "slides": slides, "returns": returns, "skills": skills, "moments": moments}
 
 
@@ -1371,7 +1410,7 @@ def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script, or one for the model that says whom a line was for.
     # Asleep there are five things to see, one after another by the number: none is left to luck.
     # Of the timers, whole, twenty.
-    draw = int(seed) if kind in ("timers-whole", "one-gone", "world-gap") else ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
+    draw = int(seed) if kind in ("timers-whole", "promises", "one-gone", "world-gap") else ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
     if kind == "skills":
         draw.number = int(seed)
     events, turns, cases, yesterday, thoughts, asked = (*KINDS[kind](draw), None, None, None)[:6]
