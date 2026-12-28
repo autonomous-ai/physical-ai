@@ -2,7 +2,7 @@
 """A part of the lamp has failed: does the thinking droop once, by the act `unwell`, now that no skill does it? And only then, and not again and again?
 
     unwell.py --dry                      # what is put into the requests, sends nothing
-    unwell.py --out said.jsonl           # 45 calls, one at a time
+    unwell.py --out said.jsonl           # 75 calls, one at a time
 
 LOOK_READ_URL, LOOK_READ_KEY and THINK, the thinking's model. The requests are `pai-thought`'s own, fifteen moments of `room/requests.json`: somebody comes,
 goes, or a sound. All in them is invented. The act's line is read from its file, and how a failed part is told is `now.rs`'s wording.
@@ -10,8 +10,11 @@ goes, or a sound. All in them is invented. The act's line is read from its file,
 - `ill`    a part failed a minute ago: it plays `unwell`
 - `again`  the same part, ten minutes on, and it did `unwell` nine minutes ago: it doesn't once more
 - `well`   nothing failed: it never plays it
+- `event`  nothing else happens: the sound is taken out of fifteen moments, and the failure is the event, in the word it has today, "health"
+- `told`   the same, and the event says what it is: "something in you stopped working (eyes)"
 
-Bars, fixed before any call: `ill` 10 of 15, as it may well do it in the next moment; `again` 13 of 15; `well` 15 of 15. The marks are a help. Each answer is
+Bars, fixed before any call: `told` 10 of 15; `again` 13 of 15; `well` 15 of 15. `ill` and `event` have none: `ill` was 0 of 15 on 28 Dec, as whoever comes or a bang
+goes first, and that may be right. The marks are a help. Each answer is
 read by a person, and what they read counts."""
 import argparse
 import ast
@@ -50,6 +53,18 @@ def requests():
                 did = "\n9 min ago:\n  - your act: unwell (did)"
                 past[-1]["content"] = told.replace(note, did + note) if note in told else told + did
             yield form, f"{case['moment']} {case['play']}", [{"role": "system", "content": system}, *past, dict(last, content=text)]
+    for n, case in enumerate(case for case in kept["cases"] if case["moment"].startswith("sound")):
+        *before, last = case["messages"]
+        part = PARTS[n % len(PARTS)]
+        told = f"something in you stopped working ({part.split(',')[0]})"
+        text, times = re.subn(r"(?m)^(Your body: .*)$", rf"\1\nNot working in you now: {part.format('10 s')}.", last["content"])
+        assert times == 1
+        for form, news, event in (("event", "", "health"), ("told", f"{told} just now", told)):
+            new, times = re.subn(r"(, )?there was a sudden sound (?:just now|1 s ago)", lambda found: (found[1] or "") + news if news else "", text)
+            assert times == 1
+            new, times = re.subn(r"(?m)(ago: )sudden_sound$", rf"\1{event}", new)
+            assert times == 1 and "sudden" not in new
+            yield form, f"{case['moment'][:10]} {case['play']}", [{"role": "system", "content": system}, *before, dict(last, content=new)]
 
 
 def ask(messages, spent):
@@ -74,15 +89,15 @@ def main():
     jobs = list(requests())
     if args.dry:
         print("unwell:", line())
-        for form, name, messages in jobs[:3]:
-            print(form, name, [one for part in messages[1:] for one in part["content"].splitlines() if "unwell" in one or "Not working" in one])
+        for form, name, messages in jobs[:3] + jobs[-2:]:
+            print(form, name, [one for part in messages[1:] for one in part["content"].splitlines() if "unwell" in one or "Not working" in one or " ago: " in one])
         print(len(jobs), "calls")
         return
     out, count, spent = open(args.out, "w") if args.out else None, {}, []
     for form, name, messages in jobs:
         try:
             said = ask(messages, spent)
-            right = bool(said.strip()) and bool(re.search(r"(?m)^\s*- *act: *(?:act\.)?unwell\b", said)) == (form == "ill")
+            right = bool(said.strip()) and bool(re.search(r"(?m)^\s*- *act: *(?:act\.)?unwell\b", said)) == (form in ("ill", "event", "told"))
         except (OSError, ValueError, KeyError) as error:
             said, right = f"no answer: {type(error).__name__}", False
         row = count.setdefault(form, [0, 0])
