@@ -820,14 +820,19 @@ impl LastWith {
     /// Nothing while somebody may still be there out of its view, as one who spoke to it just now.
     fn of(world: &Value) -> Option<Self> {
         use pai_msgs::SaidTo;
-        world["here"]["last_sign_us"].as_u64()?;
+        let here = &world["here"];
+        // The eyes tell of a last sign only once they have seen somebody go: not in a room that was empty as they began.
+        if here["last_sign_us"].is_null() && here["someone"] != false {
+            return None;
+        }
         let now_us = world["at_ms"].as_u64()?.saturating_mul(1_000);
         let at = |ms_ago: &Value| {
             let ms = ms_ago.as_u64()?;
             Some(now_us.saturating_sub(ms.saturating_mul(1_000)))
         };
         let seen_us = at(&world["seen"]["face_ms_ago"]).max(at(&world["touch"]["ms_ago"]));
-        let said_us = at(&world["heard"]["called_ms_ago"]).filter(|said| Some(*said) > seen_us);
+        // Not when its name was heard: most of what is said to it in a talk is without, and a name can be somebody else's.
+        let said_us = (here["last_heard_us"].as_u64()).filter(|said| Some(*said) > seen_us);
         let others = |list: pai_msgs::WorldHappened| {
             let said_to = |entry: &pai_msgs::Happened| {
                 let of = entry.r#ref.as_ref()?;

@@ -641,6 +641,7 @@ impl Grown {
             felt_us: None,
             unseen_since_us: None,
             last_sign_us: None,
+            last_heard_us: None,
             seen_empty: false,
         });
         match was {
@@ -2302,6 +2303,7 @@ impl World {
                 .filter(|felt| *felt >= here.since_us),
             unseen_since_us: self.unseen_since,
             last_sign_us,
+            last_heard_us: (unseen.filter(|_| !here.someone)).and_then(|unseen| unseen.heard_us()),
             seen_empty: self.seen_empty,
             ..here
         });

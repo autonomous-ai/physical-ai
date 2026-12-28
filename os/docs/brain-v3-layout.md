@@ -161,6 +161,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.504 | `humans/faces/tracked`: `unlike`, who is plainly somebody else than one who was here before; `happened.entries[].unlike` | a visitor who came between two visits of the same person was told as that person (#13006) | World | built, not yet tested on a lamp | no |
 | 0.508 | `waking` as `sound` on `speak/say` and in `robot.sound`; `hm` and `breath` made anew, as a throat makes them | the sound model called "hm?" a busy signal, and waking had no sound of its own (#13006) | Sounds | built, not yet heard on a lamp | no |
 | 0.522 | `section` on the skills list | one order for the lamp, the app and the skill pages | Customize | #13038 | no |
+| 0.537 | `last_heard_us` on `here` | when somebody unseen last spoke to it, with nobody here | Brain Loop | #13038 | no |
 | 0.511 | `rang` on `schedule/due`'s `oldest`: it sounded during a call and its words are held | with the mind gone `pai-act` would have read such a reminder aloud (#13006) | tests-9674; Rebrand and Reviewer 4 found it | built, not yet tested on a lamp | no |
 | 0.512 | `voices` on `hearing/line` and `changed` from `voices/whose`: whose voice an earlier line was, as it is known now; the two fixed bars go | a line kept the number it got at its first 1.8 s, and at a voice's second line nobody can know yet (#13006) | hear-m2; read by `pai-world` and the judge | built, not yet tested on a lamp | no |
 

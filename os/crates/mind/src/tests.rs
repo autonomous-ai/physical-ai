@@ -14158,9 +14158,13 @@ fn a_new_lamp_is_told_what_it_has_not_met_yet() {
 #[test]
 fn with_nobody_with_it_the_talk_is_told_since_when_and_that_the_others_talk_to_each_other() {
     const S: u64 = 1_000_000;
-    let world = |here: serde_json::Value, called: serde_json::Value, entries: serde_json::Value| {
+    let world = |mut here: serde_json::Value,
+                 said: serde_json::Value,
+                 entries: serde_json::Value| {
+        // Its name heard says nothing of whom a line was for.
+        here["last_heard_us"] = said;
         json!({"at_ms": 6_000_000, "here": here, "seen": {"face_ms_ago": 5_040_000}, "touch": {"ms_ago": 5_400_000},
-            "heard": {"spoke_ms_ago": 9_000, "called_ms_ago": called}, "happened": {"n": 9, "entries": entries}})
+            "heard": {"spoke_ms_ago": 9_000, "called_ms_ago": 1_000}, "happened": {"n": 9, "entries": entries}})
     };
     let heard = |n: u64, at_s: u64, line: &str| {
         json!({"n": n, "kind": "heard", "at_us": at_s * S, "since_us": at_s * S, "ref": line,
@@ -14175,12 +14179,12 @@ fn with_nobody_with_it_the_talk_is_told_since_when_and_that_the_others_talk_to_e
     let said = " What you took as said to you 2 min ago came from nobody you saw.";
     let others = " People have talked here meanwhile, to each other or on the phone, not to you.";
     let theirs = json!([heard(1, 5_991, "l-1"), judged(2, "l-1", "person")]);
-    for (called, entries, also) in [
+    for (said_us, entries, also) in [
         (json!(null), theirs.clone(), others.to_owned()),
-        (json!(130_000), theirs.clone(), format!("{said}{others}")),
-        (json!(130_000), json!([]), said.to_owned()),
+        (json!(5_870 * S), theirs.clone(), format!("{said}{others}")),
+        (json!(5_870 * S), json!([]), said.to_owned()),
         // Said before it last saw them, it is no news of them.
-        (json!(5_100_000), json!([]), String::new()),
+        (json!(900 * S), json!([]), String::new()),
         (
             json!(null),
             json!([heard(1, 5_991, "l-1"), judged(2, "l-1", "phone")]),
@@ -14199,7 +14203,7 @@ fn with_nobody_with_it_the_talk_is_told_since_when_and_that_the_others_talk_to_e
             String::new(),
         ),
     ] {
-        let told = now_note(&world(away.clone(), called, entries.clone()));
+        let told = now_note(&world(away.clone(), said_us, entries.clone()));
         assert!(
             told.ends_with(&format!("\n{seen}{also}")),
             "{entries}: {told}"
@@ -14207,7 +14211,20 @@ fn with_nobody_with_it_the_talk_is_told_since_when_and_that_the_others_talk_to_e
     }
     // Somebody it heard or felt just now may still be there: no last sign is told.
     let near = json!({"someone": true, "since_us": 1});
-    assert!(!now_note(&world(near, json!(5_000), theirs)).contains("You last saw or felt"));
+    assert!(!now_note(&world(near, json!(5_995 * S), theirs)).contains("You last saw or felt"));
+    // It began to look in an empty room: no last sign, and nobody there all the same.
+    let mut began = world(
+        json!({"someone": false, "since_us": 1}),
+        json!(null),
+        json!([heard(1, 5_991, "l-1"), judged(2, "l-1", "person")]),
+    );
+    (began["seen"], began["touch"], began["watching_s"]) = (json!(null), json!(null), json!(180));
+    let told = now_note(&began);
+    assert!(
+        told.contains("You have seen no face since you began to watch, 3 min ago.")
+            && told.ends_with(others.trim_start()),
+        "{told}"
+    );
 }
 
 /// With nobody seen here the talker is told when it last saw a face, and when someone last spoke or
