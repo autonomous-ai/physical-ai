@@ -56,6 +56,8 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
     // The action layer: without the scene's clock it takes every scene message as another boot's, expired, and hears
     // nothing (Stop's find, 23 Dec); its claims stay on the host's.
     "pai-act",
+    // What the lamp learns (`--learn`): without it no talk was ever over for it. What it asks of memory stays on the host's.
+    "pai-learn",
     // What a new lamp has met (`--new`), whose times are the scene's.
     "pai-setup",
     // The lamp's own voice (`--lamp-speaks`): what it says and when; its asks' times stay the host's.
@@ -2046,6 +2048,7 @@ mod tests {
                 include_str!("../../expression/src/main.rs"),
             ),
             ("pai-act", include_str!("../../act/src/main.rs")),
+            ("pai-learn", include_str!("../../learn/src/main.rs")),
             ("pai-setup", include_str!("../../setup/src/main.rs")),
             ("pai-speak", include_str!("../../speak/src/main.rs")),
         ];

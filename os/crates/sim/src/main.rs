@@ -1567,7 +1567,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         match pai_sim::brain::learn(&bin, &bus_root, args, _thought_model.as_ref()) {
             Some(Ok(part)) => {
-                let child = watched_group(part.program).args(part.args).spawn_part()?;
+                let mut args = part.args;
+                pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
+                let child = watched_group(part.program).args(args).spawn_part()?;
                 extras.push((part.name, child));
             }
             Some(Err(line)) => eprintln!("pai-sim: {line}"),
