@@ -31,6 +31,9 @@
 //! head stays with the one it talks to, and its motor's sound does not cut
 //! the answer.
 //!
+//! **Among people who talk with each other** (`world/state`'s `room: busy`, with no conversation open) it leaves them
+//! alone: only who calls, who is turned to the lamp and who has come to it is attended to.
+//!
 //! It also aims the head (`body/gaze_command`, `pai-body` its reader): after
 //! each look of the eyes, the focused face as a sight when it is in that look
 //! and near enough ([`NEAR`]). A look with no face at all, while the eyes see
@@ -358,6 +361,8 @@ pub struct Attention {
     /// The line the last look for one heard was asked for ([`Self::ask`]).
     line_asked: Option<String>,
     conversation_open: bool,
+    /// The room is busy with talk that isn't for the lamp ([`Self::room_busy`]).
+    room_busy: bool,
     /// Whether the lamp speaks now ([`Self::lamp_speaks`]).
     lamp_speaks: bool,
     held: Option<Held>,
@@ -844,6 +849,11 @@ impl Attention {
         self.line_settled = Some(line.to_owned());
     }
 
+    /// Whether the room is busy (`world/state`'s `room`): several lines lately, and none of them for the lamp.
+    pub fn room_busy(&mut self, busy: bool) {
+        self.room_busy = busy;
+    }
+
     /// Whether a conversation is open (`world/state`'s `conversation_open`).
     pub fn conversation(&mut self, open: bool) {
         self.conversation_open = open;
@@ -860,8 +870,22 @@ impl Attention {
             .filter(move |(_, seen)| now_us.saturating_sub(seen.last_us) < GONE_US)
     }
 
-    /// The best reason `track` has now, if any.
+    /// Whether people here are busy with each other, and none of them with the lamp.
+    fn among_themselves(&self) -> bool {
+        self.room_busy && !self.conversation_open
+    }
+
+    /// The best reason `track` has now, if any. While people are busy with each other, each sentence and each mouth that
+    /// moves is theirs, and a new face is somebody walking past: only who calls, who is turned to the lamp, and who has
+    /// come to it where nobody was, is a reason. Turned to every one of them, the head went to and fro 219 times in two
+    /// hours of an office (28 Dec).
     fn reason(&self, track: &str, seen: &Seen, now_us: u64) -> Option<Why> {
+        let why = self.any_reason(track, seen, now_us)?;
+        let with_it = why == Why::Called || seen.facing || self.came;
+        (with_it || !self.among_themselves()).then_some(why)
+    }
+
+    fn any_reason(&self, track: &str, seen: &Seen, now_us: u64) -> Option<Why> {
         // A rising name's caller, for its glance, else the line's.
         let rising = self
             .rising
@@ -910,6 +934,10 @@ impl Attention {
     /// Works the focus out at `now_us`, and forgets faces long gone.
     fn settle(&mut self, now_us: u64) {
         self.caller_seen(now_us);
+        // Whoever sat down beside them meanwhile is no news once it gets quiet.
+        if self.among_themselves() && !self.came {
+            self.arrivals.clear();
+        }
         // Over is over: a talk that opens later, by the lamp's own words, isn't that call's.
         let over = |at: u64| !self.conversation_open && now_us.saturating_sub(at) > CALLED_US;
         self.called = self.called.take().filter(|(_, at)| !over(*at));
@@ -1044,6 +1072,8 @@ impl Attention {
         let person = self
             .person
             .filter(|(_, at)| no_face_in_look && now_us.saturating_sub(*at) <= PERSON_FRESH_US)
+            // A back or a side near it, among people busy with each other, is looked at no more than their faces are.
+            .filter(|_| !self.among_themselves() || self.came || self.called.is_some())
             .map(|(sight, _)| sight);
         // The picture's age is the look's. A person's place is from a run of
         // the body model, on another picture, whose age isn't said.

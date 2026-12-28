@@ -12,7 +12,7 @@
 //! would look newer than whoever came after it.
 use crate::Attention;
 use pai_msgs::{
-    Actor, CallKind, MindState, SaidBy, ThoughtAttends, TurnState, WorldSignals, WorldView,
+    Actor, CallKind, MindState, Room, SaidBy, ThoughtAttends, TurnState, WorldSignals, WorldView,
 };
 
 /// How sure `pai-name` is, in percent, when the head turns to a name still being said. The light
@@ -47,6 +47,7 @@ impl WorldIn {
     /// own clock. True if the eyes have looked again, at nobody too.
     pub fn feed(&mut self, attention: &mut Attention, view: &WorldView, now_us: u64) -> bool {
         attention.conversation(view.state.conversation_open);
+        attention.room_busy(view.state.room == Room::Busy);
         attention.here(view.here.map(|here| here.someone));
         attention.lamp_speaks(view.lamp.as_ref().is_some_and(|lamp| {
             lamp.doing
@@ -566,6 +567,21 @@ mod tests {
             }
             let again = T0 + 21 * S;
             assert_eq!(asks(Some(again), again), (true, called), "{rising}");
+        }
+    }
+
+    /// The world's word that the room is busy is what leaves people alone.
+    #[test]
+    fn a_busy_room_is_taken_from_the_world() {
+        for room in ["quiet", "busy"] {
+            let (mut world, mut attention) = (WorldIn::default(), Attention::new());
+            let mut view = picture(json!({}));
+            view.state.room = serde_json::from_value(json!(room)).unwrap();
+            let face = json!({ "faces": [{ "id": "a", "xmin": 0.2, "ymin": 0.3, "xmax": 0.4, "ymax": 0.6,
+                "confidence": 0.9, "speaking": { "state": "yes", "score": 0.05 } }] });
+            attention.faces(&serde_json::from_value(face).unwrap(), T0);
+            world.feed(&mut attention, &view, T0);
+            assert_eq!(attention.focus(T0).why.is_some(), room == "quiet");
         }
     }
 
