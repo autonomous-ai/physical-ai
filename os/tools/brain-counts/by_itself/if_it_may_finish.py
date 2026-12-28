@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Does one of its skills fit? asked again of real moments, and this time heard to the end. On 28 December somebody had sat for 40 minutes and more in 1,640 of these questions, and 1,551 of them
+were let go before their answer; of 79 answered none was yes to water, a break, the eyes or a meal. Is it the asking alone, or does the question itself say no?
+
+    URL=… KEY=… python3 -B if_it_may_finish.py RECORD [--day YYYY-MM-DD] [--from 09:55] [--to 18:20] [--each 40] [--dry]
+    python3 -B if_it_may_finish.py --test
+
+RECORD: memory's folder with `day.*.jsonl`. Each question goes to the same model with the very messages it had then, thinking a little first as on the lamp (`route::thinking_first`, effort low, 0.3),
+one call at a time. Three kinds, at most one of a minute: **sat** 40 minutes and more told · **stale** air told, nobody told as sitting so long · **neither**. Names of skills, numbers and clocks are
+printed, no words. A refusal ends it.
+
+**What each outcome means, written before the run**
+| sat: yes to one for their body (water, a break, the eyes, a meal, how they sit) | then |
+|---|---|
+| in 0 to 2 of 40 | the question keeps it silent: letting it finish won't help these, and its words are the next count |
+| in 3 to 20 | the question does its work, and the asking was all that was wrong: `0b17de8f3c`, in the 5:30 build, is the mend |
+| in more than 20 | asked each minute it would nag: what holds it back then is only that it knows what it did last |
+**neither:** a yes in more than 2 of 40 is one nobody needs, and worse than silence."""
+import argparse, collections, datetime, json, os, pathlib, re, sys, time, urllib.error, urllib.request  # noqa: E401
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from offered import Day, clock  # noqa: E402
+from said_by_itself import lines  # noqa: E402
+
+SAT, STALE = re.compile(r"sitting at the desk for (?:\d+ h|[4-9]\d min)"), re.compile(r"CO₂: (?:very )?stuffy")
+BODY = {"sip-of-water", "stand-up", "stretch-break", "rest-your-eyes", "meal-check", "posture", "sit-back", "comfort-break"}
+AIR = {"stuffy-air", "dusty-air", "clean-room"}
+MODEL = "qwen/qwen4-35b-a3b"
+
+
+class Asked(Day):
+    """As [`Day`], with the whole messages of each question's first round."""
+    def __init__(self):
+        super().__init__()
+        self.whole = {}
+
+    def take(self, row):
+        name = str(row.get("id") or "")
+        if name.endswith("-fits") and row.get("what") == "asked" and (row.get("facts") or {}).get("round") == 1:
+            messages = (row.get("words") or {}).get("messages") or []
+            self.whole[name] = [{"role": one.get("role"), "content": self.text(one.get("content"))} for one in messages]
+        super().take(row)
+
+
+def kinds(day, since, until, each):
+    """{kind: [(at, messages, on offer)]}, spread over the time, at most one of a minute."""
+    found = {"sat": {}, "stale": {}, "neither": {}}
+    for at, name, offered, now in day.asked:
+        if since <= at < until and len(day.whole.get(name) or []) > 1 and offered:
+            kind = "sat" if SAT.search(now) else "stale" if STALE.search(now) else "neither"
+            found[kind].setdefault(at // 60_000, (at, day.whole[name], offered))
+    out = {}
+    for kind, by_minute in found.items():
+        its = [by_minute[minute] for minute in sorted(by_minute)]
+        step = max(len(its) / each, 1)
+        out[kind] = [its[int(n * step)] for n in range(min(each, len(its)))]
+    return out
+
+
+def call(messages):
+    base = os.environ["URL"].rstrip("/").removesuffix("/chat/completions")
+    body = {"model": os.environ.get("MODEL") or MODEL, "stream": False, "reasoning_effort": "low", "temperature": 0.3, "max_tokens": 4000, "messages": messages}
+    request = urllib.request.Request(base + "/chat/completions", json.dumps(body).encode(),
+                                     {"Authorization": "Bearer " + os.environ["KEY"], "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
+    with urllib.request.urlopen(request, timeout=90) as response:
+        return json.load(response)["choices"][0]["message"].get("content") or ""
+
+
+def named(text, offered):
+    word = re.split(r"[^\w-]", text.strip().lstrip("*-`# "), maxsplit=1)[0]
+    return word if word in offered or word == "none" else "no name on offer"
+
+
+def show(answers):
+    print("| the moment | asked | none | for their body | for the air | another | no name on offer | which |\n|---|---:|---:|---:|---:|---:|---:|---|")
+    for kind, its in answers.items():
+        count = collections.Counter("none" if name == "none" else "body" if name in BODY else "air" if name in AIR else name if name == "no name on offer" else "another" for _, name in its)
+        which = collections.Counter(name for _, name in its if name not in ("none", "no name on offer"))
+        print(f"| {kind} | {len(its)} | " + " | ".join(str(count[one]) for one in ("none", "body", "air", "another", "no name on offer")) + " | " + " · ".join(f"{name} {n}" for name, n in which.most_common()) + " |")
+    for kind, its in answers.items():
+        print(f"- {kind}, the yeses at: " + (" ".join(clock(at) for at, name in its if name not in ("none", "no name on offer")) or "none"))
+    body = sum(name in BODY for _, name in answers.get("sat", []))
+    asked = len(answers.get("sat", []))
+    if asked:
+        said = "the question keeps it silent" if body * 40 < 3 * asked else "the asking was all that was wrong" if body * 2 <= asked else "asked each minute it would nag"
+        print(f"\n**By what I wrote beforehand:** {body} of {asked} for somebody who had sat long: {said}." + (" *Fewer than 20 moments, so this is thin.*" if asked < 20 else ""))
+
+
+def test():
+    day, t = Asked(), int(datetime.datetime(2026, 12, 28, 16, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=7))).timestamp() * 1000)
+    day.take({"what": "part", "is": "p", "text": "these are your skills:\n- sip-of-water: A drink.\n- stuffy-air: Says it.\n\nMoments:\n- x"})
+    for n, now in enumerate(["Someone has been sitting at the desk for 47 min.", "Someone has been sitting at the desk for 12 min.\nStuffiness from CO₂: stuffy for 5 min.", "Fine.", "Someone has been sitting at the desk for 1 h 2 min."]):
+        for again in (0, 5_000):
+            day.take({"what": "asked", "id": f"r-{n}{again}-fits", "at_ms": t + n * 60_000 + again, "facts": {"round": 1}, "words": {"messages": [{"role": "system", "content": {"part": "p"}}, {"role": "user", "content": "Your day so far:\nx\n\nNow:\n" + now}]}})
+    found = kinds(day, 0, t * 2, 40)
+    assert {kind: len(its) for kind, its in found.items()} == {"sat": 2, "stale": 1, "neither": 1}, found
+    assert found["sat"][0][1][0]["content"].startswith("these are your skills") and found["sat"][0][2] == {"sip-of-water", "stuffy-air"}
+    assert [named(text, {"sip-of-water"}) for text in ("**sip-of-water**: dry", "none", "tea: yes")] == ["sip-of-water", "none", "no name on offer"]
+    show({"sat": [(t, "sip-of-water"), (t, "none")], "neither": [(t, "none")]})
+    print("\nok")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--day", default="2026-12-28")
+    p.add_argument("--from", dest="since", default="09:55")
+    p.add_argument("--to", default="18:20")
+    p.add_argument("--each", type=int, default=40)
+    p.add_argument("--dry", action="store_true", help="how many moments of each kind there are; no call")
+    p.add_argument("--test", action="store_true")
+    p.add_argument("record", nargs="*", type=pathlib.Path)
+    args = p.parse_args()
+    if args.test:
+        return test()
+    day = Asked()
+    for file in sorted(file for path in args.record for file in (path.glob("day.*.jsonl*") if path.is_dir() else [path])):
+        for row in lines(file):
+            day.take(row)
+    at = lambda told: int(datetime.datetime.fromisoformat(f"{args.day}T{told}:00+07:00").timestamp() * 1000)
+    found = kinds(day, at(args.since), at(args.to), args.each)
+    print("moments: " + " · ".join(f"{kind} {len(its)}" for kind, its in found.items()))
+    if args.dry:
+        return None
+    if not (os.environ.get("KEY") and os.environ.get("URL")):
+        sys.exit("ended before the first call: URL and KEY are not both set")
+    answers, took = {kind: [] for kind in found}, []
+    for kind, its in found.items():
+        for when, messages, offered in its:
+            began = time.time()
+            try:
+                answers[kind].append((when, named(call(messages), offered)))
+            except (urllib.error.URLError, TimeoutError, ValueError, KeyError) as why:
+                show(answers)
+                sys.exit(f"ended: the model gave no answer ({getattr(why, 'code', type(why).__name__)})")
+            took.append(time.time() - began)
+    show(answers)
+    print(f"\n{len(took)} calls, {sorted(took)[len(took) // 2]:.1f} s in the middle, {max(took):.1f} at the most.")
+    return None
+
+
+if __name__ == "__main__":
+    main()
