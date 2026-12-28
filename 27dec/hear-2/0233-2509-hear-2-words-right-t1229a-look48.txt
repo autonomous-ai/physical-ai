@@ -1,0 +1,46 @@
+48 played lines in 1 lists; 0 with no line at all, 3 heard as two or more, 0 where a reader failed
+
+## pai-hear, the words that count: 48 of 48 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 23 | 20 (86) | 96.6 | 22 of 23 | 13 | 0.45 s, nine in ten by 1.28 |
+| a call in a talk | 25 | 22 (88) | 97.7 | 25 of 25 | 20 | 0.39 s, nine in ten by 0.78 |
+| all | 48 | 42 (87) | 97.2 | 47 of 48 | 33 | 0.41 s, nine in ten by 1.28 |
+what is wrong: another word 5, words missing 1
+
+## Parakeet, the first words: 9 of 48 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 7 | 5 (71) | 93.6 | 5 of 7 | 5 | 0.24 s, nine in ten by 1.94 |
+| a call in a talk | 2 | 0 (0) | 82.4 | 2 of 2 | 0 | 0.20 s, nine in ten by 0.24 |
+| all | 9 | 5 (55) | 90.6 | 7 of 9 | 5 | 0.24 s, nine in ten by 1.94 |
+what is wrong: another word 4
+
+## Nova, the better words: 48 of 48 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 23 | 20 (86) | 96.6 | 22 of 23 | 9 | 0.51 s, nine in ten by 1.63 |
+| a call in a talk | 25 | 22 (88) | 97.7 | 25 of 25 | 20 | 0.39 s, nine in ten by 0.78 |
+| all | 48 | 42 (87) | 97.2 | 47 of 48 | 29 | 0.44 s, nine in ten by 1.63 |
+what is wrong: another word 5, words missing 1
+
+read by the quick reader alone: 0 lines, right 0; by the good one: 48, right 42
+of the quick one's, one line each and only words too many: 0; right at a pause and longer at the end: 0, too long at the pause already: 0, never told before the end: 0
+
+of 48 calls by name: judged a stop or a wait 0, answered aloud 48, that answer broken off 0
+
+both had it, 9: right both 5, Parakeet alone 0, Nova alone 2
+
+| | lines | every word right in the end |
+|---|---:|---:|
+| voice Samantha | 48 | 42 |
+| list t1229a-look48 | 48 | 42 |
+
+| wrong in the end | voice | kind | lines | played words lost | others there | first words | better words |
+|---|---|---|---:|---|---:|---|---|
+| t1229a-look48 look-sport-01 | Samantha | a call at rest | 1 | leading | 1 | - | another word |
+| t1229a-look48 look-prices-03 | Samantha | a call in a talk | 1 | ether | 0 | - | words missing |
+| t1229a-look48 look-weather-04 | Samantha | a call at rest | 1 | da nang | 1 | - | another word |
+| t1229a-look48 look-prices-05 | Samantha | a call in a talk | 1 | nvidias | 1 | - | another word |
+| t1229a-look48 look-travel-05 | Samantha | a call at rest | 2 | ha bay | 2 | another word | another word |
+| t1229a-look48 look-travel-06 | Samantha | a call in a talk | 1 | da nang | 1 | another word | another word |
