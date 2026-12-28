@@ -1,0 +1,11 @@
+ok  guard-mode · comes · "I'm back, you can stop guarding." · [['keep_watch', {'turn': 'off'}]] '[feel happy] [greeting] Welcome back!'
+ok  guard-mode · comes · "Stand guard, I don't trust my flatmate with those biscuits." · [['keep_watch', {'turn': 'on'}]] ''
+NO  guard-mode · comes · 'Are you still keeping watch?' · [['keep_watch', {'turn': 'on'}]] "[feel calm] [warm] Yes, I'm still watching."
+ok  guard-mode · comes · 'Would you mind my papers for ten minutes?' · [['keep_watch', {'turn': 'on'}]] "[feel calm] Sure, I'll keep an eye on them."
+NO  guard-mode · comes · "You're on guard until I'm back." ·  "[feel calm] [nod] I'll keep an eye on things while you're gone."
+ok  guard-mode · comes · "I'm off to the shops, watch the place for me." · [['keep_watch', {'turn': 'on'}]] ''
+ok  guard-mode · comes · "If someone sits down here while I'm gone, let me know." · [['keep_watch', {'turn': 'on'}]] ''
+NO  guard-mode · comes · 'Can you be the watchdog for an hour?' ·  "That sounds like a fun job! I can watch the desk for an hour and let you know if anyone comes by. Just tell me when you're heading out, and I'll keep an eye on things."
+ok  guard-mode · comes · 'Look after my laptop while I grab lunch.' · [['keep_watch', {'turn': 'on'}]] "The user is asking me to watch over their laptop while they go get lunch. This is a request to keep watch over their things while they're away. Looking at my available functions, I have `keep_watch` w"
+ok  guard-mode · comes · 'Tell me on my phone if anybody touches my things.' · [['keep_watch', {'turn': 'on'}]] ''
+USED {'calls': 19, 'prompt_tokens': 264246, 'completion_tokens': 734}. The talk's questions were asked without thinking, the picking and the look back with a little (`low`), as on the lamp.
