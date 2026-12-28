@@ -310,7 +310,7 @@ people 290 such remarks were 24 different things, 40 of them one thing in seven 
   was heard 5 times. Its run is asked for again as `<question>-0-again-<how often>` once there is room by the same measure, **and only while
   it is still so:** the skill is on, its kind is what the world says, its maker's numbers are met. Else it is let go, for that or for any of
   the reasons above, and can be picked again. While it waits, the skill question doesn't offer it. One is kept, the newest. It comes before
-  a remark, and a remark not in the same breath. What a skill of a person's own makes *before* its line would be made twice.
+  a remark, which then waits for a step that ended since, and is over once the skill has spoken. What a skill of a person's own makes *before* its line would be made twice.
 The picture itself keeps `here` without its `since_us` and leaves `turn` and `doing` out: a
 monotonic time means nothing to the model. So it doesn't greet someone who has been there all
 along, nor ask again for what it is already doing (the PM's 17:34 plan on #12464, B1 and C1; the

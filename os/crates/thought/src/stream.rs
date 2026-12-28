@@ -5791,11 +5791,13 @@ impl Stream {
             return out;
         }
         out.extend(self.kept_until_turned(view, turned, now_us));
-        // The skill first: a remark let go for it was small, and it was what the lamp had wished for longest. One at a time.
+        // The skill first: it was what the lamp had wished for longest. The remark then waits for a step that ended since, as after any
+        // "no room", and is over once the skill has spoken. By the run's own end it would wait for ever where that is never told.
         let skill = self.skill_for_room(view, stepped, now_us);
-        let begins = (self.skills_out.back()).is_some_and(|(fit, ..)| fit.again > 0);
-        if skill.is_none() && !begins {
-            out.extend(self.kept_for_room(view, stepped, now_us));
+        match (&skill, &mut self.for_room) {
+            (Some(_), Some(remark)) => remark.stepped = false,
+            (Some(_), None) => {}
+            (None, _) => out.extend(self.kept_for_room(view, stepped, now_us)),
         }
         out.extend(skill);
         // A summary waiting is swapped in between two steps, before the next starts: a stream

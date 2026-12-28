@@ -11055,40 +11055,65 @@ async fn a_skill_that_waits_for_room_is_let_go_once_its_reason_is_gone() {
     }
 }
 
-/// A remark of its own waits too: the skill comes first, and the two don't come in one breath.
+/// A remark of its own waits too: the skill comes first, and the two don't come in one breath. Once the skill has spoken the remark is
+/// over. A run whose end is never told, as of a program that began anew, holds nothing up for good (Quiet on #13080, 29 Dec).
 #[tokio::test]
 async fn a_skill_and_a_remark_that_wait_for_room_come_one_at_a_time() {
-    let (_, mut stream) = air_found_no_room().await;
-    let remark = pai_msgs::ActRequest {
-        id: "9-0".into(),
-        at_us: 63_000_000,
-        action: crate::record::Action {
-            kind: Kind::Talk,
-            what: "ask whose umbrella that is".into(),
-            answers: None,
-            args: Default::default(),
-        },
-        ..skill_act()
-    };
-    stream.keeps_for_room(remark);
-    let _ = picked(
-        &mut stream,
-        70_000_000,
-        &stale(true, "stuffy"),
-        Fresh::default(),
-    )
-    .await;
-    let mut said = Vec::new();
-    for _ in 0..20 {
-        said.extend(stream.poll(90_000_000, &stale(false, "stuffy"), Fresh::default()));
-        tokio::time::sleep(Duration::from_millis(5)).await;
+    use crate::stream::Said;
+    for spoke in [true, false] {
+        let (_, mut stream) = air_found_no_room().await;
+        let remark = pai_msgs::ActRequest {
+            id: "9-0".into(),
+            at_us: 63_000_000,
+            action: crate::record::Action {
+                kind: Kind::Talk,
+                what: "ask whose umbrella that is".into(),
+                answers: None,
+                args: Default::default(),
+            },
+            ..skill_act()
+        };
+        stream.keeps_for_room(remark);
+        let talking = stale(true, "stuffy");
+        let _ = picked(&mut stream, 70_000_000, &talking, Fresh::default()).await;
+        let quiet = stale(false, "stuffy");
+        let mut asked = Vec::new();
+        for n in 0..20 {
+            let out = stream.poll(90_000_000, &quiet, Fresh::default());
+            let what = |out: &Out| match out {
+                Out::Fits(_) => Some("skill"),
+                Out::Say(_) => Some("remark"),
+                _ => None,
+            };
+            let now: Vec<_> = out.iter().filter_map(what).collect();
+            assert!(now.len() < 2, "{n}: {now:?}");
+            if spoke && !now.is_empty() {
+                // Its line, as the voice tells it.
+                let line = Said {
+                    answers: None,
+                    at_us: 91_000_000,
+                    text: "It is stuffy in here.".into(),
+                    cut: false,
+                    heard: None,
+                    ask: None,
+                    own: false,
+                    due: false,
+                };
+                let fresh = Fresh {
+                    said: vec![line],
+                    ..Fresh::default()
+                };
+                stream.poll(91_000_000, &quiet, fresh);
+            }
+            asked.extend(now);
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let expected: &[&str] = match spoke {
+            true => &["skill"],
+            false => &["skill", "remark"],
+        };
+        assert_eq!(asked, expected);
     }
-    let skills = said
-        .iter()
-        .filter(|out| matches!(out, Out::Fits(_)))
-        .count();
-    let talks = said.iter().filter(|out| matches!(out, Out::Say(_))).count();
-    assert_eq!((skills, talks), (1, 0), "{said:?}");
 }
 
 /// Any act, to be filled in.
