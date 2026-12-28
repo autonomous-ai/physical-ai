@@ -90,11 +90,15 @@ impl Listener {
     /// Since when they have heard what is said here, as `old` a look ago. The same face under another track is somebody the world
     /// had taken for another by the time alone, and no longer does, or has known again since: then its own word on it counts.
     fn heard_since(&self, old: &Self) -> u64 {
+        self.there_us
+            .filter(|_| self.was_taken_for_another(old))
+            .unwrap_or(old.since_us)
+    }
+
+    fn was_taken_for_another(&self, old: &Self) -> bool {
         let named = self.who.person.is_some() && self.who.person == old.who.person;
         let another = self.track.is_some() && old.track.is_some() && self.track != old.track;
-        self.there_us
-            .filter(|_| another && !named)
-            .unwrap_or(old.since_us)
+        another && !named
     }
 }
 
@@ -193,7 +197,12 @@ impl Company {
             if let Some(old) = self.people.iter().find(|old| old.continues(person)) {
                 person.since_us = person.heard_since(old);
                 if person.who.person.is_none() {
-                    person.who.person.clone_from(&old.who.person);
+                    // A name they had only by that mistake stays with whose it is, who may come back.
+                    if person.was_taken_for_another(old) {
+                        unknown_arrived = true;
+                    } else {
+                        person.who.person.clone_from(&old.who.person);
+                    }
                 }
             } else if person.who.person.is_none() {
                 unknown_arrived = true;
