@@ -861,20 +861,15 @@ impl LastWith {
     }
 }
 
-/// Whom it sees while nobody is with it: they stand across the room and haven't come to it (contract 0.539). That one of them is turned
-/// to it is told too, as a hello may have waited for just that.
+/// Whom it sees while nobody is with it: they stand across the room and haven't come to it (contract 0.539).
 fn across_the_room(world: &Value) -> Option<String> {
-    let seen = world["people_in_view"].as_u64().filter(|seen| *seen > 0)?;
-    let (who, one) = match seen {
-        1 => ("somebody, who hasn't".to_owned(), "They are"),
-        _ => (format!("{seen} people, who haven't"), "One of them is"),
-    };
-    let turned = match world["facing_lamp"].as_u64() {
-        None | Some(0) => String::new(),
-        Some(_) => format!(" {one} turned to you."),
+    let who = match world["people_in_view"].as_u64()? {
+        0 => return None,
+        1 => "somebody, who hasn't".to_owned(),
+        seen => format!("{seen} people, who haven't"),
     };
     Some(format!(
-        "Nobody is with you. Across the room you see {who} come to you.{turned}\n"
+        "Nobody is with you. Across the room you see {who} come to you.\n"
     ))
 }
 

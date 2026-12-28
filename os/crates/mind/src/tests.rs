@@ -25661,11 +25661,19 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             None,
         ),
         (
+            "two across the room",
+            nobody.clone(),
+            &json!({"chosen_us": 1, "in_view": 2}),
+            Some("no"),
+            true,
+            unsaid,
+        ),
+        (
             "a hello to one of them who has turned to it",
             nobody.clone(),
             &json!({"chosen_us": 1, "in_view": 2, "facing": 1}),
-            Some("yes"),
-            true,
+            Some("no"),
+            false,
             None,
         ),
         (
@@ -25765,7 +25773,7 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
                     "Nobody is with you. Across the room you see somebody, who hasn't come to you."
                 }
                 Some(_) => {
-                    "Nobody is with you. Across the room you see 2 people, who haven't come to you. One of them is turned to you."
+                    "Nobody is with you. Across the room you see 2 people, who haven't come to you."
                 }
             };
             assert_eq!(
