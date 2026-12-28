@@ -5281,6 +5281,8 @@ skill's file. `classical`, `hiphop`, `rock`, `goodbye` and `playful` are kept ou
 names an app's own move may not take stay rc12's. The library's acts of the same names play files of their own, made by
 `crates/body/tools/as_drawn.py` from the designer's recordings frame by frame: at their size and pace, less only where a
 joint's reach, a motor's speed or the balance would not follow.
+Eight of the library's recordings ask more of the shoulder's motor than the 0.98 N m it may give for long, each in a jerk of a
+step or two; `no_recording_but_the_hard_ones_works_the_shoulder_past_its_rating` names them and holds the rest to it.
 
 `look_left`, `look_right` and `look_down` are looks at a thing on
 that side: the base turns up to 200 counts (about 18 degrees) or the head goes
