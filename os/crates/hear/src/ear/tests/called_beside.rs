@@ -12,6 +12,8 @@ struct WithRadio {
     bus: Bus,
     names: Publisher,
     judge: Option<Subscriber>,
+    /// How far the ear has heard.
+    heard: Subscriber,
 }
 
 /// Tells the voices of this test apart, by the sound in the middle of what it is asked about.
@@ -50,11 +52,15 @@ fn count(line: &HearingLine) -> String {
     told.join(" ")
 }
 
+/// How far behind the sound the ear may be, at the worst. No test waits for it but one that fails.
+const CATCHES_UP: Duration = Duration::from_secs(30);
+
 impl WithRadio {
     fn new(name: &str) -> Self {
         let mut room = Room::new(name);
         let bus = Bus::new(&room.root).unwrap();
         let judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+        let heard = bus.subscribe_typed(HearingHeard::TOPIC, "test", HearingHeard::TYPE);
         let names = bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "test");
         room.clock = Some(monotonic_us());
         room.senses(true);
@@ -62,6 +68,7 @@ impl WithRadio {
             room,
             names: names.unwrap(),
             judge: Some(judge),
+            heard: heard.unwrap(),
             bus,
         }
     }
@@ -85,7 +92,20 @@ impl WithRadio {
     }
 
     /// The hearing of the name said at `said_us` is told: `rising` while it is still being said, and again as it is over.
+    /// Both ears hear the same sound at the same time, so not before this one has come as far, however fast the room is told.
     fn name(&mut self, said_us: u64, rising: bool) {
+        let since = Instant::now();
+        loop {
+            assert!(
+                since.elapsed() < CATCHES_UP,
+                "the ear never came as far as the name"
+            );
+            let heard = self.heard.recv(Duration::from_millis(100)).unwrap();
+            if heard.is_some_and(|heard| heard.parse::<HearingHeard>().unwrap().until_us >= said_us)
+            {
+                break;
+            }
+        }
         let now_us = self.room.clock.unwrap();
         let name = NameHeard {
             hearing: said_us,
@@ -101,9 +121,12 @@ impl WithRadio {
         self.told_while(RADIO, one)
     }
 
-    /// The same, while `voice` does.
+    /// The same, while `voice` does. The room is told ten times faster than it speaks, and the ear may be seconds behind on a busy
+    /// machine: what it was told is heard to the end before nobody said such a line.
     fn told_while(&mut self, voice: u8, one: impl Fn(&HearingLine) -> bool) -> HearingLine {
-        for _ in 0..100 {
+        let mut rounds = 0..100;
+        let mut quiet_since = Instant::now();
+        while quiet_since.elapsed() < CATCHES_UP {
             while let Some(message) = self.room.lines.recv(Duration::ZERO).unwrap() {
                 let line: HearingLine = message.parse().unwrap();
                 line.check().unwrap();
@@ -111,7 +134,12 @@ impl WithRadio {
                     return line;
                 }
             }
-            self.speaks(voice, 100);
+            if rounds.next().is_some() {
+                self.speaks(voice, 100);
+                quiet_since = Instant::now();
+            } else {
+                thread::sleep(Duration::from_millis(10));
+            }
         }
         panic!("no such line while they talked");
     }
@@ -180,15 +208,18 @@ impl WithRadio {
     }
 
     /// The radio's own line, open. How many older lines are told as over behind it, and when, nobody knows: each of them once
-    /// more as its words are read. So those are passed over, whichever they are.
+    /// more as its words are read. So those are passed over, and no other
+    /// line may be over.
     fn radio_after(&mut self, ended: &[&HearingLine]) -> HearingTurn {
         for _ in 0..30 {
             let radio = self.turn();
+            let is_over = ended.iter().any(|line| line.line == radio.line);
             if radio.state != TurnState::Ended {
-                assert!(!ended.iter().any(|line| line.line == radio.line));
+                assert!(!is_over);
                 assert_eq!(radio.state, TurnState::GoesOn);
                 return radio;
             }
+            assert!(is_over, "the radio's own line was cut off");
         }
         panic!("the radio has no line of its own");
     }
@@ -479,7 +510,8 @@ impl WithRadio {
 
     /// The words at the pause they are in.
     fn pause(&mut self) -> HearingLine {
-        for _ in 0..200 {
+        let since = Instant::now();
+        while since.elapsed() < CATCHES_UP {
             while let Some(message) = self.room.lines.recv(Duration::ZERO).unwrap() {
                 let line: HearingLine = message.parse().unwrap();
                 assert!(!line.since_name, "nobody has said yet that others speak");
@@ -661,5 +693,5 @@ fn a_second_call_can_finish_before_the_first_is_cut_out() {
     assert!(two.start_us > one.start_us);
     with.name(new, false);
     with.speaks(RADIO, 1_000);
-    with.radio_after(&[&one, &two]);
+    with.radio_after(&[&first, &one, &two]);
 }
