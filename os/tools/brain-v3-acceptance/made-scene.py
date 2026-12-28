@@ -1477,7 +1477,9 @@ def afternoon(draw):
     asked.append({"again": True, "first_ms": 300, "every_ms": 10, "say": "person"})
     nothing = ("seeing: people\nlistening: they talk to each other\nthe people: nobody new\nthe mood: calm\nawareness: the room\nthought: nothing\nattending: nothing\n"
                "habits: nothing\naction selection: no action\nlearning: nothing\nmy notes: nothing\nactions: none")
-    return events + [(end, "end")], turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, [{"again": True, "first_ms": 1200, "every_ms": 5, "say": nothing}], asked
+    return events + [(end, "end")], turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, [
+        {"first": "these are your skills, each with what it is for", "again": True, "first_ms": 900, "say": "none"},
+        {"again": True, "first_ms": 1200, "every_ms": 5, "say": nothing}], asked
 
 
 KINDS = {"airs": airs, "world-gap": world_gap, "one-gone": one_gone, "room": room, "skill-lines": skill_lines, "promises": promises, "timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
