@@ -1159,3 +1159,54 @@ fn a_silence_while_a_slow_chip_starts_gets_not_one_block_from_that_opening() {
         (!(250_000..350_000).contains(&at)).then_some((SESSION, 1, true))
     });
 }
+
+/// Hearing's play (8142211080): permitted all along, and an opening of 200 ms lets the permission run out.
+/// That is nobody's word, so it is not "not permitted", whenever the health is said.
+#[test]
+fn a_permission_that_ran_out_is_nobodys_wish() {
+    let mut gate = LeaseGate::new(CLOCK.into());
+    gate.observe(&envelope(lease(1, START, true)), START, 10_000)
+        .unwrap();
+    let later = START + 200_000;
+    assert!(gate.permit(later).unwrap().is_none());
+    assert_eq!(
+        health_words(false, false, gate.word(), later),
+        "microphone observed closed"
+    );
+}
+
+/// Only a word that shuts is a wish: not one with the slide not known, not one long silent, not after an
+/// opening that failed. No word at all is none either.
+#[test]
+fn not_permitted_takes_somebodys_word() {
+    let said = |permitted, physical_muted| {
+        let mut gate = LeaseGate::new(CLOCK.into());
+        let mut lease = lease(1, START, permitted);
+        lease.physical_muted = physical_muted;
+        lease.observed_us = if physical_muted.is_some() { START } else { 0 };
+        let _ = gate.observe(&envelope(lease), START, 10_000);
+        gate.word()
+    };
+    let words = |word, at| health_words(false, false, word, at);
+    for muted in [true, false] {
+        assert_eq!(
+            words(said(false, Some(muted)), START),
+            RoomSound::SHUT_ON_PURPOSE
+        );
+    }
+    assert_eq!(said(false, None).map(|(_, word)| word), Some(Word::Shut));
+    assert_eq!(
+        words(said(false, None), START),
+        "microphone observed closed"
+    );
+    assert_eq!(words(None, START), "microphone observed closed");
+    let shut = said(false, Some(true));
+    assert_eq!(
+        words(shut, START + WORD_KEPT_US),
+        "microphone observed closed"
+    );
+    assert_eq!(
+        health_words(false, true, shut, START),
+        "microphone observed closed"
+    );
+}

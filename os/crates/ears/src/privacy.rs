@@ -2,7 +2,7 @@
 //! handle to exist; Controls observations and speaking metadata never do.
 use crate::{BLOCK, Heard, Listener, Settings};
 use pai_bus::Message;
-use pai_msgs::MicrophonePrivacy;
+use pai_msgs::{MicrophonePrivacy, RoomSound};
 use std::{
     collections::BTreeMap,
     io,
@@ -107,7 +107,40 @@ pub struct Waited {
     pub lapsed: bool,
 }
 
+/// What a word about the microphone said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Word {
+    Open,
+    /// Somebody shut it: the slide, a mute or sleep.
+    Asked,
+    /// Not permitted, and the slide's level is not known: nobody's wish as far as the word tells.
+    Shut,
+}
+
+/// How long a word is gone by. Past it there is no word.
+pub const WORD_KEPT_US: u64 = 10_000_000;
+
+/// What the ears' health says of their microphone. One that did not open when last tried is only "closed",
+/// whatever was said since; "not permitted" takes somebody's word, never a permission that is only missing.
+pub fn health_words(
+    open: bool,
+    does_not_open: bool,
+    word: Option<(u64, Word)>,
+    now: u64,
+) -> &'static str {
+    let asked = matches!(word, Some((at, Word::Asked)) if now.saturating_sub(at) < WORD_KEPT_US);
+    if open {
+        "microphone observed open"
+    } else if asked && !does_not_open {
+        RoomSound::SHUT_ON_PURPOSE
+    } else {
+        "microphone observed closed"
+    }
+}
+
 pub struct LeaseGate {
+    /// The last word that could be read: when it came, and what it said (8142211080).
+    word: Option<(u64, Word)>,
     clock: String,
     lineage: Option<Lineage>,
     retired: BTreeMap<String, u64>,
@@ -128,6 +161,7 @@ pub struct LeaseGate {
 impl LeaseGate {
     pub fn new(clock_id: String) -> Self {
         Self {
+            word: None,
             clock: clock_id,
             lineage: None,
             retired: BTreeMap::new(),
@@ -145,6 +179,11 @@ impl LeaseGate {
 
     pub fn epoch(&self) -> u64 {
         self.epoch
+    }
+
+    /// The last word that could be read, and when it came.
+    pub fn word(&self) -> Option<(u64, Word)> {
+        self.word
     }
 
     pub fn close(&mut self) {
@@ -277,6 +316,16 @@ impl LeaseGate {
         if lease.physical_muted == Some(true) {
             self.muted_session = Some(lease.session_id.clone());
         }
+        self.word = Some((
+            now,
+            if lease.permitted {
+                Word::Open
+            } else if lease.physical_muted.is_some() || lease.no_slide {
+                Word::Asked
+            } else {
+                Word::Shut
+            },
+        ));
         if gap {
             // Keep this high-water so the following contiguous heartbeat can
             // recover, after the caller has destroyed the old capture era.
@@ -356,6 +405,11 @@ impl<D: Capture> CaptureOwner<D> {
 
     pub fn is_open(&self) -> bool {
         self.handle.is_some()
+    }
+
+    /// [`LeaseGate::word`].
+    pub fn word(&self) -> Option<(u64, Word)> {
+        self.gate.word()
     }
 
     pub fn floor_db(&self) -> Option<f32> {

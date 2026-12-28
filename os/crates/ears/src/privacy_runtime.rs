@@ -149,6 +149,8 @@ enum Output {
     Health {
         open: bool,
         failures: u64,
+        /// [`pai_ears::privacy::health_words`].
+        words: &'static str,
         observed_us: u64,
     },
 }
@@ -386,14 +388,10 @@ fn connected(
                 Ok(Output::Health {
                     open,
                     failures,
+                    words,
                     observed_us,
                 }) => {
-                    let message = if open {
-                        "microphone observed open"
-                    } else {
-                        "microphone observed closed"
-                    };
-                    let report = Diagnostic::new(Level::Ok, NAME, message)
+                    let report = Diagnostic::new(Level::Ok, NAME, words)
                         .with("privacy_controls", "on")
                         .with("capture_open_observed", open)
                         .with("capture_observed_us", observed_us)
@@ -729,6 +727,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     let result = (|| {
         let mut seen_fence = shared.publication.generation();
         let mut failures = 0u64;
+        let mut does_not_open = false;
         let mut retry_at = 0u64;
         let mut reported = 0u64;
         let mut unpermitted = Unpermitted::default();
@@ -840,6 +839,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                     }
                     Ok(None) => {}
                     Err(_) => {
+                        does_not_open = true;
                         failures = failures.saturating_add(1);
                         retry_at = pai_ipc::monotonic_us().saturating_add(RETRY_US);
                         shared.publication.update(None, seen_fence);
@@ -848,11 +848,20 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                     }
                 }
             }
+            if owner.is_open() {
+                does_not_open = false;
+            }
             if pai_ipc::monotonic_us().saturating_sub(reported) >= 950_000 {
                 reported = pai_ipc::monotonic_us();
                 let _ = output.try_send(Output::Health {
                     open: owner.is_open(),
                     failures,
+                    words: pai_ears::privacy::health_words(
+                        owner.is_open(),
+                        does_not_open,
+                        owner.word(),
+                        reported,
+                    ),
                     observed_us: reported,
                 });
             }
