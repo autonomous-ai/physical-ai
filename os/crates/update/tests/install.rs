@@ -3756,7 +3756,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
-    assert_eq!(installed.len(), 14);
+    assert_eq!(installed.len(), 12);
     assert!(!root.join("prepare-unplug").exists());
     assert!(
         installed
@@ -3781,7 +3781,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
     let inventory = pai_skills::load_each(&root);
-    assert_eq!(inventory.len(), 14);
+    assert_eq!(inventory.len(), 12);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = pai_skills::package::list(&root).unwrap();
     let row = listed
@@ -3805,7 +3805,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     let (live, errors) = pai_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 14);
+    assert_eq!(live.len(), 12);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
     assert!(installed.iter().all(|skill| skill.enabled));
     assert_eq!(

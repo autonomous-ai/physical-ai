@@ -203,6 +203,8 @@ pub fn pattern(kind: PatternKind, light: Light) -> Option<(LightPattern, Light)>
         kind,
         period_ms: LightPattern::default_ms(kind),
         low: 1,
+        beat_ms: None,
+        high_us: None,
     };
     let seen = |level: &u8| pattern.check(*level).is_ok();
     let level = (light.level..=Light::BRIGHTEST).find(seen)?;

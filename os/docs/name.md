@@ -112,9 +112,10 @@ that was not there, and it is why it has a switch of its own.
 
 ## Sleep
 
-A hand's sleep closes the microphones. The voice stops publishing on
-`mic2/audio`, the only audio topic pai-name listens to. Neither service
-uses the legacy `mic2/sleep_audio` topic.
+Put to sleep, by a word or a hand, the lamp hears its name and nothing else ([0.521](contract/0.521.md)). `pai-sound` says the
+microphone's sound on `mic2/sleep_audio` then, for `pai-name` alone, and nothing on `mic2/audio`. `pai-name` listens to both, with the
+same models and bars; at most one of the two comes at a time. It says `name/heard` as ever, and `pai-gate` ends the sleep by one that is
+sure enough and began since. With the slide closed or a person's mute there is no sound on either.
 
 ## Its own words
 

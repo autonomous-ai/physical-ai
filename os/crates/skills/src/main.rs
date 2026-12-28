@@ -3106,6 +3106,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
         };
         let listed = pai_msgs::SkillListed {
             skill: skill.name.clone(),
+            section: skill.section.clone(),
             does,
             when,
             by_itself,
@@ -3142,6 +3143,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             list.push(listed);
         }
     }
+    // The thinking reads this order. Only the catalog and the app sort by section.
     list
 }
 
@@ -6660,9 +6662,74 @@ fn perform(
             }
             said.words.extend(begun.words);
             said.went = begun.went;
-            said.went.begun |= was_begun;
-            let undone = undone.into_inner();
-            let first_went = undone.clone();
+            let mut undone = undone.into_inner();
+            // A warning is called again until somebody heard it. A line of it that begins only then brings with it
+            // all that goes with the first, and is the run's own line from there on.
+            let mut heeded = None;
+            if let Some((again, over)) = again.zip(over) {
+                let first_went = undone.clone();
+                let mut said_later = None;
+                let moves: Vec<Call> = (first.iter())
+                    .filter(|call| matches!(call, Call::Move(_)))
+                    .cloned()
+                    .collect();
+                let call = || {
+                    let mut lifts = || {
+                        let (makes, tells) = match was_begun {
+                            true => (&moves, &mut RunSaid::default()),
+                            false => (&first, &mut said),
+                        };
+                        act(
+                            makes,
+                            sockets,
+                            bus,
+                            &mut changed,
+                            &mut played,
+                            &mut glow,
+                            tells,
+                        );
+                        if !std::mem::replace(&mut was_begun, true) {
+                            let _ = made.send(());
+                        }
+                    };
+                    let step = say_with(
+                        &sockets.mouth(),
+                        what,
+                        skill,
+                        again.clone(),
+                        rest_permits,
+                        &mut lifts,
+                        // Nobody waits to take this one's place.
+                        None,
+                    );
+                    if step.undone.is_none() {
+                        said_later = Some(step.words.clone());
+                    }
+                    step
+                };
+                let breath = calls.iter().find_map(|call| match call {
+                    Call::Light {
+                        pattern: Some(pattern),
+                        ..
+                    } => Some(pattern.period_ms),
+                    _ => None,
+                });
+                let breath = breath.unwrap_or(pai_msgs::LightPattern::BREATHE_DEFAULT_MS);
+                heeded = Some(until_heeded(
+                    bus,
+                    began_us,
+                    Duration::from_millis(breath.into()),
+                    &over,
+                    first_went,
+                    call,
+                ));
+                if let Some(words) = said_later {
+                    outcome = words;
+                    undone = None;
+                }
+            }
+            // Said to its end, it had begun, whether that was heard or not.
+            said.went.begun |= was_begun || undone.is_none();
             if says {
                 said.went.spoken = Some(undone.is_none());
             }
@@ -6674,51 +6741,18 @@ fn perform(
                     undone,
                 });
             }
-            if let Some((again, over)) = again.zip(over) {
-                let call = || {
-                    let mut lifts = || {
-                        act(
-                            &first
-                                .iter()
-                                .filter(|call| matches!(call, Call::Move(_)))
-                                .cloned()
-                                .collect::<Vec<_>>(),
-                            sockets,
-                            bus,
-                            &mut changed,
-                            &mut played,
-                            &mut glow,
-                            &mut RunSaid::default(),
-                        );
-                    };
-                    say_with(
-                        &sockets.mouth(),
-                        what,
-                        skill,
-                        again.clone(),
-                        rest_permits,
-                        &mut lifts,
-                        // Nobody waits to take this one's place.
-                        None,
-                    )
-                };
-                let breath = calls.iter().find_map(|call| match call {
-                    Call::Light {
-                        pattern: Some(pattern),
-                        ..
-                    } => Some(pattern.period_ms),
-                    _ => None,
-                });
-                let breath = breath.unwrap_or(pai_msgs::LightPattern::BREATHE_DEFAULT_MS);
-                let why = until_heeded(
-                    bus,
-                    began_us,
-                    Duration::from_millis(breath.into()),
-                    &over,
-                    first_went,
-                    call,
-                );
-                said.words.push(why.to_owned());
+            said.words.extend(heeded.map(str::to_owned));
+            // What goes with the line, or after it, is made as it begins. Never heard to begin, none of it was
+            // made, and the run says so: else the lamp is told it moved when it stood still.
+            if !was_begun {
+                for call in first.iter().chain(&after) {
+                    said.went.undone.push(Undone {
+                        what: act_name(call),
+                        outcome: Went::Dropped,
+                        why: "line_not_begun".into(),
+                        by: None,
+                    });
+                }
             }
             // Nothing after a say never begun, as nothing with it.
             if was_begun && stops.came() {
@@ -10140,6 +10174,7 @@ mod tests {
         GateSenses {
             open,
             why: why.map(Into::into),
+            name: false,
         }
     }
 
@@ -12562,6 +12597,165 @@ mod tests {
                 (undone[0].what.as_str(), undone[0].outcome),
                 ("act.nod", Went::Dropped)
             );
+        }
+    }
+
+    /// The line was said, and nobody told of its beginning: the move and the light that go with it were never made,
+    /// and the next time the skill comes to mind it isn't told that they were (27 Dec: "movement completed" of a
+    /// lamp that stood still, 50 of 50).
+    #[test]
+    fn what_goes_with_a_line_never_heard_to_begin_is_told_as_not_made() {
+        let dir = tempfile::Builder::new()
+            .prefix("sr")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let mut sockets = nowhere(
+            dir.path(),
+            Permissions {
+                body: true,
+                light: true,
+                speak: true,
+                ..Permissions::default()
+            },
+        );
+        let voice = UnixListener::bind(&sockets.say).unwrap();
+        std::thread::spawn(move || {
+            let (mut stream, _) = voice.accept().unwrap();
+            let mut ask = String::new();
+            BufReader::new(stream.try_clone().unwrap())
+                .read_line(&mut ask)
+                .unwrap();
+            writeln!(stream, "{}", json!({"outcome": "spoken"})).unwrap();
+        });
+        let _act = ActStandIn::on(&bus).speaks_at(&sockets.say);
+        sockets.acts = Some(pai_skills::acts::Acts::on(&bus));
+        let calls = [
+            Call::Say("I am getting sleepy.".into()),
+            Call::Gesture("nod".into()),
+            Call::Dim {
+                steps: 1,
+                until_ends: false,
+            },
+        ];
+        let (made, _told) = mpsc::channel();
+        let ran = perform(
+            "wind-down",
+            (&calls, &[], &[]),
+            &sockets,
+            &bus,
+            None,
+            (&Glows::on(&bus), false, None),
+            (made, None),
+        );
+        let mut teller = pai_skills::did::Teller::default();
+        teller.begin("wind-down", false, &calls, None);
+        let dids = teller.ended("wind-down", &ran.joined(), 1);
+        let parts = pai_skills::did::parts(&dids, &ran.went);
+        for part in [
+            (pai_msgs::DidWhat::Spoke, Went::Did),
+            (pai_msgs::DidWhat::Moved, Went::Dropped),
+            (pai_msgs::DidWhat::Lit, Went::Dropped),
+        ] {
+            assert!(parts.contains(&part), "{part:?} of {parts:?}");
+        }
+        let undone: Vec<&str> = (ran.went.undone.iter())
+            .map(|step| step.what.as_str())
+            .collect();
+        assert_eq!(undone, ["act.nod", "light"]);
+        // The line was said: the run as a whole did what it came for.
+        assert_eq!(ran.went.ended().0, Went::Did);
+    }
+
+    /// A warning's first call never began, and its second was heard: what goes with the line was made then, and the
+    /// run tells it so, the line, the move and the light (Reviewer 1, 27 Dec). One called in vain made none of it.
+    #[test]
+    fn a_warning_first_heard_at_its_second_call_made_what_goes_with_it() {
+        for heard in [true, false] {
+            let dir = tempfile::Builder::new()
+                .prefix("sr")
+                .tempdir_in("/tmp")
+                .unwrap();
+            let bus = Bus::new(dir.path().join("bus")).unwrap();
+            let mut sockets = nowhere(
+                dir.path(),
+                Permissions {
+                    body: true,
+                    light: true,
+                    speak: true,
+                    ..Permissions::default()
+                },
+            );
+            let voice = UnixListener::bind(&sockets.say).unwrap();
+            let (clear, over) = mpsc::channel();
+            std::thread::spawn(move || {
+                for call in 0..2 {
+                    let (mut stream, _) = voice.accept().unwrap();
+                    let mut ask = String::new();
+                    BufReader::new(stream.try_clone().unwrap())
+                        .read_line(&mut ask)
+                        .unwrap();
+                    // The air clears as the second ends: nobody calls a third time.
+                    if call == 1 {
+                        clear.send(()).unwrap();
+                    }
+                    if call == 1 && heard {
+                        writeln!(stream, "{}", json!({"event": "begun"})).unwrap();
+                        writeln!(stream, "{}", json!({"outcome": "spoken"})).unwrap();
+                    } else {
+                        writeln!(stream, "{}", json!({"outcome": "expired"})).unwrap();
+                    }
+                }
+            });
+            let _act = ActStandIn::on(&bus).speaks_at(&sockets.say);
+            sockets.acts = Some(pai_skills::acts::Acts::on(&bus));
+            let calls = [
+                Call::Say("The air reads like smoke.".into()),
+                Call::Gesture("nod".into()),
+                Call::Light {
+                    colour: "warm".into(),
+                    level: Some(2),
+                    lasting: None,
+                    keep: false,
+                    until_ends: false,
+                    no_brighter: false,
+                    pattern: Some(pai_msgs::LightPattern {
+                        kind: pai_msgs::PatternKind::Breathe,
+                        period_ms: 1_000,
+                        low: 40,
+                        beat_ms: None,
+                        high_us: None,
+                    }),
+                },
+            ];
+            let (made, told) = mpsc::channel();
+            let ran = perform(
+                "smoky-air",
+                (&calls, &[], &[]),
+                &sockets,
+                &bus,
+                None,
+                (&Glows::on(&bus), false, None),
+                (made, Some(over)),
+            );
+            let joined = ran.joined();
+            let mut teller = pai_skills::did::Teller::default();
+            teller.begin("smoky-air", false, &calls, None);
+            let dids = teller.ended("smoky-air", &joined, 1);
+            let parts = pai_skills::did::parts(&dids, &ran.went);
+            let went = if heard { Went::Did } else { Went::Dropped };
+            for what in [pai_msgs::DidWhat::Moved, pai_msgs::DidWhat::Lit] {
+                assert!(
+                    parts.contains(&(what, went)),
+                    "{heard}: {parts:?}: {joined}"
+                );
+            }
+            assert_eq!(
+                parts.contains(&(pai_msgs::DidWhat::Spoke, Went::Did)),
+                heard
+            );
+            assert_eq!(ran.went.begun, heard, "{joined}");
+            assert_eq!(told.try_recv().is_ok(), heard, "made is told once it is");
         }
     }
 
@@ -15112,6 +15306,54 @@ mod tests {
         assert!(made_for(&mut engine, "pose", Some("i-1"), &json!({"pose": "sit"}), 1).is_err());
     }
 
+    #[test]
+    fn the_lamp_and_the_page_have_the_same_sections_without_changing_the_running_order() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let catalog = pai_skills::catalog::entries(&root, None).unwrap();
+        let (mut skills, _) = pai_skills::load_all(&root);
+        skills.reverse();
+        let engine = Engine::new(skills);
+        let before: Vec<_> = engine.skills().iter().map(|s| &s.name).collect();
+        let brief = listed(&engine);
+        let rows: std::collections::BTreeMap<_, _> = brief
+            .iter()
+            .filter_map(|s| Some((&s.skill, s.section.as_ref()?)))
+            .collect();
+        let cards: Vec<_> = catalog
+            .iter()
+            .filter_map(|s| Some((&s.name, s.section.as_ref()?)))
+            .collect();
+        assert_eq!(rows.len(), 21);
+        assert_eq!(cards.len(), rows.len());
+        assert_eq!(rows, cards.iter().copied().collect());
+        let in_brief = brief
+            .iter()
+            .filter(|s| s.section.is_some())
+            .map(|s| &s.skill);
+        assert!(
+            in_brief.eq(before
+                .iter()
+                .copied()
+                .filter(|name| rows.contains_key(name)))
+        );
+        let mut group = "";
+        let mut index = String::new();
+        for (i, (name, section)) in cards.into_iter().enumerate() {
+            assert_eq!(usize::from(section.order.get()), i + 1);
+            if group != section.group {
+                group = &section.group;
+                index.push_str(&format!("\n## {group}\n\n"));
+            }
+            index.push_str(&format!("- [{name}]({name}/SKILL.md)\n"));
+        }
+        let page = std::fs::read_to_string(root.join("GROUPS.md")).unwrap();
+        assert!(
+            page.ends_with(&index),
+            "Update skills/GROUPS.md with {index}"
+        );
+        assert!(engine.skills().iter().map(|s| &s.name).eq(before));
+    }
+
     /// The voice receives the full tool description. The shorter brief
     /// must keep the same warning, even when the examples no longer fit.
     #[test]
@@ -15245,7 +15487,7 @@ mod tests {
             mail.clone(),
             back,
             load("skills/posture"),
-            load("skills/company-lean"),
+            load("skills/light-scenes"),
         ]));
         let of = |name: &str| listed.iter().find(|one| one.skill == name).unwrap();
         assert_eq!(of("morning-mail").when, when);
@@ -15262,15 +15504,13 @@ mod tests {
         // One of the lamp's own that says when it is for is picked by it, and one that doesn't is the
         // thinking's own small act.
         assert!(of("posture").when.is_some());
-        assert_eq!(of("company-lean").when, None);
-        // What each does by itself is said in the words of `does`, or with its triggers for a file that says its
-        // moment nowhere else.
+        assert_eq!(of("light-scenes").when, None);
+        // What each does by itself is said in the words of `does`, or as its moment.
         assert_eq!(
             of("morning-mail").by_itself.as_ref(),
             Some(&of("morning-mail").does)
         );
         assert_eq!(of("back-at-desk").by_itself, of("back-at-desk").when);
-        assert!(of("company-lean").by_itself.is_some());
     }
 
     /// Whatever the lamp does unasked says so, whoever starts it; what waits for a person's word doesn't.

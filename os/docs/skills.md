@@ -637,7 +637,9 @@ skills".)
   Without either, a skill with quiet hours never starts itself.
 - `--state-dir DIR` is the part's own folder, where the skills a person
   turned off with a skill's `[stop]` are kept across a restart: `DIR/off`,
-  one skill's name a line (#1685). It is read at the start, and the journal
+  one skill's name a line (#1685). Those off until tomorrow stand in
+  `DIR/until-tomorrow`, each with the wall clock of that morning, so "not
+  today" holds for a lamp that was unplugged meanwhile. `DIR/off` is read at the start, and the journal
   says which, and again at each look, every 2 s (of `skills/folder`, #10709), and before
   a `[stop]`'s off or on is written: the app turns a skill off and on there
   too, through the manage helper (#2815, "The manage helper" below), and
@@ -735,7 +737,10 @@ skills".)
   where that user is (`catalog::SKILLS_CATALOG_SERVER`). `{"op": "list"}`
   gives `{"skills": N}` and the N entries as one JSON array in the reply's
   attachment (`bus.md`, "Attachments"), so a lamp of many skills is never
-  past one message's 60,000 bytes: `--dir`'s folders by name, then
+  past one message's 60,000 bytes. Pages with [a section](skill-format.md)
+  come first by position. The same sections appear on `skills/brief`
+  in the order the thinking already uses. Other catalog pages follow
+  in the previous order, `--dir`'s folders by name, then
   `--dev-dir`'s, each a real folder with its `.pushed.json`, loaded together
   as this program runs them (`load_each_with`, under its own unit's
   switches: a pushed skill held to its refusals, never a lamp skill's name
@@ -828,7 +833,8 @@ skills".)
   `skill:<name>` (cut to 64 characters): a colour at its `level`, or at the
   level the light has (3, the middle, when that is not known, so a skill
   that needs a level names it); a dim steps down from the light so far,
-  never below 1, and is left out when no light is on. Each ask holds 15 s and
+  never below 1, and is left out when no light is on, or when it stands at 1
+  already, where nothing would be seen (`at_its_lowest`). Each ask holds 15 s and
   is asked again under its id every 10 s while the run keeps the light: until
   the say ends, however it ends, or after the run's longest `for` in a run
   with no say, and after its last move ends (as `act/progress` says, so a
@@ -1237,7 +1243,11 @@ executive's and the services' catalogs stay in their own folders. Beside `tools`
 the file's `body` names the tools whose skill asks for the body
 (`[permissions] body`), when any does: a text from the Autonomous app never
 runs one (#1673, [messages.md](messages.md)). The file's `skills` gives, by tool, the name of the
-skill it runs, when any does: `pai-mind` offers its model these functions and asks for the skill by
+skill it runs, when any does, and its `looks` the tools whose skill has a look step (contract 0.499): `pai-mind` answers
+such a call with a picture, taken once the head has come to rest where the skill put it, and without one tells the model
+that nothing was seen, in place of the skill's note. A skill with a `look.md` has that picture asked its question first,
+unheard, and the talk is told the one sentence that came out; Desk tutor checks a page so, line by line, before a word
+is said of it. `pai-mind` offers its model these functions and asks for the skill by
 that name on `skills/run` ([mind.md](mind.md)). Primary declared tools of disabled
 skills, and requested-audio tools while their switch is off, enter neither
 `tools`, `body` nor `core`. The optional `core` list gives emitted primary
@@ -2711,7 +2721,6 @@ says so.
 | Calendar | core | "What's on my calendar today?", "when is the dentist?" (#12964). A page alone ([0.200](contract/0.200.md)): the agent reads the linked Google Calendar with the robot's own `account` ([0.311](contract/0.311.md)), and the talk tells what came. "Put the dentist in, tomorrow at three": `account_change` ([0.328](contract/0.328.md)) puts all of it to the person, and does it on their yes. Its file names that one account, and its work reaches no other. No camera |
 | Mail | core | "Is there anything from Anna?", "write to her that I'll be late" (#12964). A page alone, as Calendar: `account` finds mail in the linked Gmail, never a security mail, and `account_change` sends one once the person heard whom it goes to and what it says, and said yes. Its file names that one account. No camera |
 | Startle (#2822) | core | A creature glances at a sudden sound, a bang or something dropped, then lets it go. Its move is this skill's own file (`[startle]`), which `pai-expression serve` reads once when it starts ([expression.md](expression.md), "The startle: a glance at a sudden sound") |
-| Company lean (`company-lean`), Company look (`company-look`) | core | The lamp's own want for company (Brain v3), never asked for and never on a trigger: Mood raises each on `mood/impulses` ([mood.md](mood.md), "The lamp's own impulse for company") and the choice starts it by name on `skills/run` at an opening. The lean is the body's speaking lean (45 and 60 counts), in over 1.5 s, held 1.5 s and back; the look is a look at the face, refused with no face in view. No words, no light, `core = ["own_move"]` |
 | Look for things | installable | "Where are my keys?" (#1685). A page alone ([0.200](contract/0.200.md)): the agent looks by `SKILL.md`, one place at a time, and goes by the picture each look gives it. A person asked, so it may look everywhere it can turn to. Its camera waits for its owner's yes. Not in the product's install: not yet tried on a lamp |
 | Guard mode (#1685) | installable | Turned on by voice while the person is out; texts them about visits to the desk ([guard-mode.md](guard-mode.md)). From the Skills Store, never the product's install (`NOT_PRODUCT_SKILLS`); its texts reach the phone only with `PAI_SKILL_MESSAGES=on` (or `PAI_MESSAGES=on`) in `pai-cloud`, which the product's unit sets since #5752 ([messages.md](messages.md), "Unasked texts") |
 | A sip of water, Rest your eyes, Stand up, Wind down (#1685) | installable | The wellbeing nudges beyond Stretch break, each with one short line the voice words. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own. One `wellbeing_nudges` stops the one that came last, or all |
@@ -11093,7 +11102,7 @@ in [Bedtime and Morning](bedtime-morning.md).
 | Dusty air (#1684) | Picked by the thinking from its `when` sentence and the dust fact in the world | One short spoken line about dust at the desk | No timed trigger |
 | Room temperature (#9608) | Picked by the thinking from its `when` sentence | One short, casual sentence that the air has turned warm, or cool. Installed off | No timed trigger |
 | Room humidity (#9608) | Picked by the thinking from its `when` sentence | One short, casual sentence that the air has turned humid, or dry. Installed off | No timed trigger |
-| Desk tutor (the owner, 09:45) | "Lamp, check my work" or "I'm stuck" | Tips its head over the page and brightens it, takes one full-resolution still, tutors by voice (a hint or a question, never the answer), a small nod where a step is right, a curious tilt where it is wrong, then faces the person again when the page's 2-minute light ends | Built: `skills/desk-tutor` (#1002, the look #1125, the reading pose #1011/#1098) and its marks, `skills/desk-tutor-marks` (the nod or the tilt, by the model's `show_verdict`, #941); the camera stays at 1280×960 (#987) |
+| Desk tutor (the owner, 09:45) | "Lamp, check my work" or "I'm stuck" | Tips its head over the page and brightens it, takes one full-resolution still, tutors by voice (a hint or a question, never the answer), a small nod where a step is right, a curious tilt where it is wrong, then faces the person again when the page's 2-minute light ends | Built: `skills/desk-tutor` (#1002, the look #1125, the reading pose #1011/#1098), which nods or tilts its head with its words, and checks the page in a question of its own before it says any (`look.md`, contract 0.499); the camera stays at 1280×960 (#987) |
 | Light out when you leave (#1677, the owner, 19 Oct 07:2x, a core skill) | Picked by the thinking from its `when` sentence | The light goes out as something falling asleep, and is the person's again as somebody comes (`until = "someone"`, asked of `pai-light` once) | No timed trigger |
 | Guard mode (#1685, the first builder's design, 19 Oct 12:08; installable) | Its tool, `keep_watch(turn)`, when the person asks out loud ("keep an eye on things while I'm out") | A faint blue mark on the ring while on; once the desk is empty, one text on `messages/out` when a visit ends, at most one in 10 minutes ("Someone was at your desk at 14:31, for about 2 minutes."), known or not and never a name; ends on "stop", `guard.off` from the app, or the asker's own face back (saying "I'm off guard"); the privacy switch closed ends it with one text; with #2562's switches, arrivals by a door or footsteps followed by a face or speech, `guard.on` from the owner's app, and one turn of the head to an arrival ([guard-mode.md](guard-mode.md)) | New: the watch (`[watch]`), the `messages` and `known_faces` permissions, `--known-file` (since #10152 the eyes' answer, waited for on the bus's `eyes/known`) and `messages/out` were added for it. Not in the product (`NOT_PRODUCT_SKILLS`). Its cases are written by a script; it has not run on a lamp |
 
