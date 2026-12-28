@@ -19,9 +19,10 @@ use std::collections::BTreeMap;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum StepCause {
-    /// A new moment: a line heard, an event in the world, a new look.
+    /// One of the world's events began it ([`crate::WorldEventKind::starts_a_step`]), or, while nobody was there, anything that
+    /// happened and any line said ([`crate::WorldEventKind::starts_a_step_alone`]).
     Change,
-    /// Nothing changed: the step the stream takes every 5 to 15 s awake.
+    /// None of those: the next step begins as the last one ends.
     Clock,
 }
 
