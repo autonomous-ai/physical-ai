@@ -1267,10 +1267,14 @@ impl Call {
     }
 
     /// What the word was by that: a stop or a "wait" counts at once. Anything else is left to the better reading, and so is a word
-    /// that has been judged by then.
+    /// that has been judged by then, and one that the name was heard in: "Hey" sounds much like a stop word, and by its first
+    /// reading 4 of 14 calls of a lamp that moved were a "wait" (the test lamp, 29 Dec).
     pub fn first_judged(&mut self, word_us: u64, answer: Answer, now_us: u64) {
         let waits = self.words.iter().any(|word| word.at_us == word_us);
-        if waits && matches!(answer, Answer::Asks(CallKind::Stop | CallKind::Pause)) {
+        if waits
+            && !self.is_the_name(word_us)
+            && matches!(answer, Answer::Asks(CallKind::Stop | CallKind::Pause))
+        {
             self.known_first_us.push(word_us);
             self.word_judged(word_us, answer, now_us);
         }

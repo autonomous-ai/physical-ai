@@ -3350,6 +3350,33 @@ fn over_a_story(line: bool, heard_us: u64) -> Call {
     call
 }
 
+/// "Hey Lamp" beside a lamp that moves: the stop model hears one in "Hey", and the quicker reader's words are taken for a "wait".
+/// It was the name, so that says nothing: the call stands, and the better reading decides. A stop word after the name is one.
+#[test]
+fn a_first_reading_of_the_name_is_no_stop() {
+    let (heard_us, name_us) = (100 * S + 250 * MS, 100 * S + 450 * MS);
+    for (word_us, counts) in [(heard_us, false), (name_us + 40 * MS, true)] {
+        for kind in [CallKind::Stop, CallKind::Pause] {
+            let mut call = over_a_move();
+            stop_heard(&mut call, None, word_us);
+            call.heard(0.97, name_us, 0);
+            take(&mut call, name_us + 100 * MS);
+            let first = HearingWord {
+                first: true,
+                ..around(word_us, Some("Hey"))
+            };
+            assert!(call.first_read(&first));
+            call.first_judged(word_us, Answer::Asks(kind), word_us + 700 * MS);
+            let told = take(&mut call, word_us + 700 * MS);
+            let told = told.iter().any(|verdict| verdict.kind == Some(kind));
+            assert_eq!(told, counts, "{kind:?} at {word_us}");
+            // The better one is asked about as ever, where nothing is known yet.
+            let better = around(word_us, Some("Hey Lamp"));
+            assert_eq!(call.word_read(&better, word_us + 2 * S), !counts);
+        }
+    }
+}
+
 /// The quicker reader has it seconds before the better one. A stop or a "wait" by its words counts at once, and what the better one
 /// makes of it says nothing more. Anything else by its words says nothing, and the better one decides as ever. Judged by that
 /// already, a first reading that is answered late begins nothing.
