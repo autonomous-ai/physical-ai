@@ -1,0 +1,70 @@
+# A raised hand in pai-eyes
+
+Two counts, each read-only. Neither needs the camera, a service or a model key.
+The 28 December bars are on [#13038](https://github.com/autonomous-ai/physical-ai/issues/13038#issuecomment-8149999647).
+
+## Did six looks fit?
+
+Run `python3 -B -I looks.py PATH` on a bus recording or its folder. Use one
+copy of each recording. The three topics are `humans/faces/tracked`,
+`humans/gestures` and `humans/hands/tracked`. The last is published only
+when a computer requests tracking. Its absence tells us nothing about palms.
+
+Each near look starts an opportunity. Count it only if the observed run
+continues for 1.5 seconds or more. At least 90% of those starts should fit
+six looks within 1.5 seconds, including the first. No verdict under 100
+opportunities. A face below a tenth of frame height by itself, a gap over
+700 ms or a clock restart breaks the run. The same person may account for
+many starts. This measures the clock available before inference. The bus
+cannot show how many times the NPU answered. Check the minute totals in
+`pai-eyes: hands:` separately.
+
+## What changed when we sampled the same video twice as often?
+
+Use Python 3 with NumPy and the two reference modules in the
+[11607 release](https://github.com/autonomous-ai/physical-ai/releases/tag/lampos-rows-11607).
+Use the copy from that release to match the earlier measurement.
+Starting in this directory with the archive already unpacked, run
+
+```sh
+export PYTHONPATH=/path/to/lampos-rows-11607/tools
+python3 -B test_video.py
+python3 -B video.py /path/to/lamp-vision-evals
+```
+
+The three inputs under that root are
+`data/gestures-wave-20261216/final-all/jester-features-all.jsonl`,
+`data/gestures-wave-20261216/hibye/video-features-15fps.jsonl` and
+`datasets/hibye/aligned.tsv`. Only counts and medians leave the program.
+
+Use the same nearest frames, initial phase and windows as
+`raised_video_recall.py`. Score the whole Jester clip. For hi/bye, merge
+adjacent identical labels within 50 ms and count from 1 s before each
+open gesture to 1.5 s after it. Tracks persist across the windows.
+No verdict for a set unless 4 Hz reproduces its earlier score.
+
+| Rate | Looks held | Time from first to last | Question |
+| --- | ---: | ---: | --- |
+| 4 Hz | 6 | 1.25 s | Baseline |
+| 8 Hz | 6 | 0.625 s | Does a shorter hold help? |
+| 8 Hz | 11 | 1.25 s | Does faster sampling help at the same hold duration? |
+
+For each set separately, call cadence the main loss only if the last row
+recovers **more than half the baseline misses**, after subtracting lost
+hits. Motion is still checked at each look, so faster sampling can reduce
+displacement per look. A shorter hold would need a new false-positive
+count before any change to the lamp.
+
+Report the furthest stage seen anywhere in each window. Six consecutive
+candidates could be different hands. A broken hold may reflect motion,
+a missed look, a track change or rearming. “No hand” covers both the palm
+detector and the landmark pass. The files cannot distinguish those two.
+The size estimate uses the widest detected palm in reach each look,
+then the median over the window, scaled to the detector's 192-pixel
+square around the face (whole image when the crop would be too large).
+A missing hand has no measured size. Smaller hands among misses would
+motivate another crop on the same frames, without establishing causation.
+
+Run `python3 -B test_looks.py` for the bus fixtures. The video tests
+use invented landmarks and include a short stationary hold and a moving
+hand that only passes when sampled more often.
