@@ -7,18 +7,21 @@
 
 RECORD, the stand-in for the picture and the model are with_me.py's, beside this: people's words go to the thinking's own model alone; numbers alone are printed. Moments in which the page said that it has the time to itself and how often it had moved, spread over the time given, each asked three ways, in turns:
 - `was`: as it was told then
-- `once`: "and turned to look elsewhere once, last 4 s ago" beside it
-- `often`: the same, 13 times, as in the four minutes in which its head hunted (29 Dec, 4:46)
+- `once`: one look more among its moves: "you have moved 3 times, last 4 s ago" for "2 times, last 5 min ago"
+- `often`: 13 more, as in the four minutes in which its head hunted (29 Dec, 4:46)
 **asked**: it was asked what it wants to do, as something was new. **thinks**: there was nothing to choose; asked at 1.0 as the lamp asks those since the third build.
 
 **Bars, written before any run,** for `once` and `often` each (Reviewer 4's question, 8166845388):
 - *asked*: a move (`act` or `look`) in at most 2 more of these moments than with `was`; and not in none where `was` has 3 or more: told of it, it shall not freeze
-- *thinks*: a thought it hasn't had, word for word, in the messages it was sent: at most 2 fewer than with `was`
+- *thinks*: a thought it hasn't had, word for word, in the messages it was sent: at most 2 fewer than with `was` (since the third run 6 of 100)
 - *both*: a thought about its own moving or restlessness in at most 4 more of each 40 than with `was`: the page tells it a fact, and gives it no subject
 **The first run (29 Dec, print 2639) held all of them, and two of them couldn't have been missed.** "New" was held against the messages it was sent, and its own earlier thoughts aren't in those: 40 of 40 in every way, where the lamp
 itself had 63 of 100. So now against **the thoughts it really had in the ten minutes before**: one with six of ten words in common, small ones aside, isn't new, and beside it stands how the lamp's own of that moment does by the same measure (`lamp`).
 **If `lamp` has 38 or more of 40 new, the measure is blind again and the print says nothing on it.** And "about its own moving" knew few words and found none in 240: now any "I" or "my" with turning, moving or looking round. The bars stay. The moves, 4 · 4 · 2 of 40, could have been missed and weren't.
-Missed on any of these with `once` or `often`: the sentence doesn't go on a lamp as it is."""
+**The second run (print 2650): `once` missed.** A new thought in 30 of 40 for 35, with `often` in 34; the moves 4 · 2 · 3, about its own moving 3 · 4 · 1. That told the looks in a sentence of their own, "and turned to look elsewhere once, last 4 s ago".
+It may be chance, as thirteen looks did less than one; but the bar stood. So the sentence is gone, and a look counts as a move in the words the lamp has had since the 28th. **For this third run:** *thinks* has `--thinks 100` moments, and the bar there is 6 fewer of 100, as five of 40 can't
+be told from chance; the others as they were. Missed again, and the piece is taken out: the page stays wrong there rather than the thinking poorer.
+Missed on any of these with `once` or `often`: it doesn't go on a lamp as it is."""
 import argparse, collections, datetime, os, pathlib, re, sys, time, urllib.error  # noqa: E401
 
 import with_me
@@ -26,7 +29,7 @@ import with_me
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "qwen"))
 from what_it_sees import alike, bag  # noqa: E402  Brain Loop's measure of a thought it has had
 
-WAYS = {"was": None, "once": "once", "often": "13 times"}
+WAYS = {"was": None, "once": 1, "often": 13}
 NOTHING_TO_CHOOSE = "there is nothing to choose now"
 OWN = re.compile(r"(In that time you )(haven't moved|have moved (?:once|\d+ times), last [^\n]*? ago)\.")
 ITSELF = re.compile(r"\b(?:restless\w*|fidget\w*|swivel\w*)|\b(?:i|i'm|i've|my|me|myself)\b.*\b(?:turn\w*|mov(?:e|es|ed|ing|ement)|sw[iu]ng\w*|spin\w*|look\w* (?:around|round|away|elsewhere|about)|still)\b", re.I)
@@ -34,11 +37,15 @@ TEN = 10 * with_me.MINUTE
 
 
 def way(words, how):
-    """The page as `OwnTime::told` would have it."""
+    """The page as `OwnTime::told` would have it, with so many looks among its moves."""
     if WAYS[how] is None:
         return words
-    looked = f"{WAYS[how]}, last 4 s ago"
-    return OWN.sub(lambda own: own[1] + (f"have only turned to look elsewhere, {looked}." if own[2] == "haven't moved" else f"{own[2]}, and turned to look elsewhere {looked}."), words)
+
+    def with_looks(own):
+        had = re.match(r"have moved (?:(once)|(\d+) times)", own[2])
+        n = WAYS[how] + (0 if not had else 1 if had[1] else int(had[2]))
+        return f"{own[1]}have moved {'once' if n == 1 else f'{n} times'}, last 4 s ago."
+    return OWN.sub(with_looks, words)
 
 
 def thought(text):
@@ -63,11 +70,11 @@ def had(records):
     return sorted(out)
 
 
-def picked(found, each):
+def picked(found, each, thinks):
     own = [one for one in found if OWN.search(one["messages"][-1][1])]
     kinds = {"asked": [one for one in own if NOTHING_TO_CHOOSE not in one["messages"][-1][1]], "thinks": [one for one in own if NOTHING_TO_CHOOSE in one["messages"][-1][1]]}
     print(f"{len(found)} whole thoughts, {len(own)} with time to itself: " + " · ".join(f"{kind} {len(its)}" for kind, its in kinds.items()))
-    return [(kind, one) for kind, its in kinds.items() for one in with_me.spread(its, each)]
+    return [(kind, one) for kind, its in kinds.items() for one in with_me.spread(its, thinks if kind == "thinks" else each)]
 
 
 def asks(one, how):
@@ -91,7 +98,7 @@ def show(sums):
             said.append("moves more")
         if n("asked", "move", "was") >= 3 and not n("asked", "move", how):
             said.append("freezes")
-        if not blind and n("thinks", "new", how) < n("thinks", "new", "was") - 2:
+        if not blind and 100 * (n("thinks", "new", "was") - n("thinks", "new", how)) > 6 * n("thinks", "of", how):
             said.append("fewer new thoughts")
         said += [f"{kind}: thinks of its own moving" for kind in ("asked", "thinks") if 40 * (n(kind, "itself", how) - n(kind, "itself", "was")) > 4 * n(kind, "of", how)]
         print(f"- **{how}:** " + ("**missed:** " + ", ".join(said) if said else "all bars held"))
@@ -99,13 +106,13 @@ def show(sums):
 
 def test():
     page = "You have the time to yourself: you are on your own, for 6 min now. In that time you {}.\nx"
-    assert way(page.format("haven't moved"), "once") == page.format("have only turned to look elsewhere, once, last 4 s ago")
-    assert way(page.format("have moved 2 times, last 1 h 5 min ago"), "often") == page.format("have moved 2 times, last 1 h 5 min ago, and turned to look elsewhere 13 times, last 4 s ago")
+    assert way(page.format("haven't moved"), "once") == page.format("have moved once, last 4 s ago")
+    assert way(page.format("have moved 2 times, last 1 h 5 min ago"), "often") == page.format("have moved 15 times, last 4 s ago") and way(page.format("have moved once, last 9 s ago"), "once") == page.format("have moved 2 times, last 4 s ago")
     assert way(page.format("have moved once, last 9 s ago"), "was") == page.format("have moved once, last 9 s ago")
     one = {"messages": [("system", "s"), ("user", page.format("haven't moved"))], "seeing": "a cup"}
     assert asks(one, "once")[0] == {"role": "system", "content": "s"} and asks(one, "once")[1]["content"].endswith('"a cup".')
     other = {**one, "messages": [("system", "s"), ("user", page.format("haven't moved") + NOTHING_TO_CHOOSE)]}
-    assert [kind for kind, _ in picked([one, other, {**one, "messages": [("user", "no")]}], 5)] == ["asked", "thinks"]
+    assert [kind for kind, _ in picked([one, other, {**one, "messages": [("user", "no")]}], 5, 5)] == ["asked", "thinks"]
     assert thought("seeing: x\nthought: The cup is red \nmy notes: y") == "the cup is red" and thought("x") is None
     assert all(map(ITSELF.search, ("I keep turning, so restless", "Why do I look around so much?", "My head swings to the box"))) and not any(map(ITSELF.search, ("The cup is still warm", "They turn a page")))
     before = [bag("The red cup stands by the window")]
@@ -126,6 +133,7 @@ def main():
     given.add_argument("--from", dest="begin", default="00:00")
     given.add_argument("--to", default="23:59")
     given.add_argument("--each", type=int, default=40)
+    given.add_argument("--thinks", type=int, default=100)
     given.add_argument("--check", action="store_true")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
@@ -133,7 +141,7 @@ def main():
         return test()
     ms = lambda clock: int(datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=with_me.ZONE).timestamp() * 1000)
     found = sorted((one for record in given.record for one in with_me.moments(record, ms(given.begin), ms(given.to))), key=lambda one: one["at"])
-    some = picked(found, given.each)
+    some = picked(found, given.each, given.thinks)
     if given.check or not some:
         return None
     if not os.environ.get("KEY"):
