@@ -2786,7 +2786,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             // softer voices: the read decodes frames and
                             // reads seconds only for one (`asd::Cropper::lazy`).
                             let line = ears_line.of_picture(
-                                own.heard_at(at_us),
+                                own.heard_since(at_us),
                                 ear_bus.as_ref(),
                                 pai_ipc::monotonic_us(),
                             );

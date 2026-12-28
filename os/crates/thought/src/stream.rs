@@ -742,8 +742,10 @@ pub struct Fresh {
     /// What its second look found new in a place, and when that picture was taken
     /// ([`crate::describe::New`]): told while there is room, never a change and no news from the room.
     pub looked: Vec<(u64, String)>,
-    /// Something is new that it may want to do something about ([`crate::weigh::is_new`]), beside what it looked up or saw.
+    /// Something is new that it may want to do something about ([`crate::weigh::is_new`]), beside what it looked up.
     pub new: bool,
+    /// Somebody came into its picture or went out of it ([`Self::saw`]).
+    pub passed: bool,
     /// The talks of its own that weren't said as others were talking, by their asks ([`Stream::kept_for_room`]).
     pub no_room: Vec<String>,
     /// Somebody turned to the lamp, as the world tells it (`facing`): a turn that held, not a face that
@@ -760,6 +762,15 @@ pub struct Fresh {
 }
 
 impl Fresh {
+    /// Takes what its second look found different. A thing that came, is gone or is otherwise than before may be a reason to do something,
+    /// and so may who came into the picture or went, until the room is busy: then a thing that changed with them is none of its own, as whoever
+    /// goes lays something bare each time. How somebody sits now, who was there already, is told as well and is none.
+    pub fn saw(&mut self, new: &crate::describe::New) {
+        self.new |= new.thing && !new.who;
+        self.passed |= new.who;
+        self.looked.push((new.at_us, new.told()));
+    }
+
     /// Takes `pai-call`'s word on a line: a call at once, a "not called" only once it is settled.
     /// An early one is no no: the stream itself may still take that line as for the lamp. That a line's second
     /// reading was had (contract 0.265) is nothing new about it, unless the better words say that it was for somebody else after all:
@@ -1143,10 +1154,13 @@ fn visit_of(one: &Value) -> &str {
 
 /// Whether anybody speaks just now, somebody in the room or the lamp itself. Somebody who has paused in the middle of a line isn't through.
 fn speaks(now: &pai_mind::now::Now) -> bool {
-    let line = now
-        .turn
-        .is_some_and(|(state, _)| state != pai_msgs::TurnState::Ended);
-    line || its_voice_speaks(now)
+    somebody_speaks(now) || its_voice_speaks(now)
+}
+
+/// Whether somebody in the room does.
+fn somebody_speaks(now: &pai_mind::now::Now) -> bool {
+    now.turn
+        .is_some_and(|(state, _)| state != pai_msgs::TurnState::Ended)
 }
 
 /// Whether the lamp itself speaks just now.
@@ -2042,8 +2056,15 @@ pub struct Stream {
     /// When words were last heard in the room or said by the lamp, or the stream began: a long
     /// quiet is told in words.
     words_us: Option<u64>,
+    /// When the stream began to listen: a quiet in which nobody was heard began then.
+    listens_us: Option<u64>,
+    /// When each line was heard or being said ([`crate::voices`]), and when each that had words was whole.
+    voices: crate::voices::Voices,
+    worded: crate::voices::Voices,
     /// When the lamp's own words were last said: known also once the page of the day has them.
     spoke_us: Option<u64>,
+    /// When its voice was last out. A skill's line and a timer's are told as they begin, and may last for seven seconds more.
+    voice_us: Option<u64>,
     /// Whether those words were its own ([`Said::own`]).
     spoke_own: bool,
     /// The scheduled call that nobody has answered, as this look has it ([`Stream::unanswered`]): a sleeper hasn't been told.
@@ -2295,7 +2316,11 @@ impl Stream {
             larger: None,
             look_failed_us: None,
             words_us: None,
+            listens_us: None,
+            voices: Default::default(),
+            worded: Default::default(),
             spoke_us: None,
+            voice_us: None,
             spoke_own: false,
             unanswered_call: None,
             called_again_us: 0,
@@ -3855,7 +3880,9 @@ impl Stream {
             && self.no_answer_since(said)
             && !its_voice_speaks(&view.now)
         {
-            let when = ago(now_us.saturating_sub(said));
+            // From when it was silent again: some lines are told as they begin.
+            let until = self.voice_us.map_or(said, |out| out.max(said));
+            let when = ago(now_us.saturating_sub(until));
             let last = self.heard_us.is_none_or(|heard| heard < said);
             // Nobody owes an answer to a timer's line or to one a computer had it read out.
             let own = self.spoke_own || self.unanswered_call == Some(said);
@@ -3934,11 +3961,16 @@ impl Stream {
     /// How many of the newest pictures this moment shows: all of them when something moves in
     /// them, someone spoke, or a change began the step (a touch, someone arriving), so the model
     /// sees the movement; the newest alone when nothing changes; none without one of now.
-    fn to_show(&self, cause: Cause) -> usize {
-        let moving = self
-            .recent
-            .iter()
-            .any(|frame| frame.changed_pct.is_some_and(|pct| pct >= MOVING_PCT));
+    /// With nobody in view, neither a face nor a body, a picture that differs as the head turned shows no movement: in an hour alone
+    /// that was so in 320 of the 440 thoughts by the clock that ten went with, at 0.4 s each (29 Dec, #13080;
+    /// `qwen/its_own_head.py`). With somebody there it may be them, also while the head follows them.
+    fn to_show(&self, cause: Cause, view: &View) -> usize {
+        let somebody = view.people > 0 || !view.world["signals"]["body"].is_null();
+        let newest = self.recent.back().and_then(|frame| frame.pose);
+        let one_place =
+            (self.recent.iter()).all(|frame| crate::describe::same_place(frame.pose, newest));
+        let changed = |frame: &Frame| frame.changed_pct.is_some_and(|pct| pct >= MOVING_PCT);
+        let moving = (somebody || one_place) && self.recent.iter().any(changed);
         if moving || cause == Cause::Change || !self.lines.is_empty() {
             self.recent.len()
         } else {
@@ -4914,7 +4946,7 @@ impl Stream {
         self.recent
             .retain(|frame| newest.saturating_sub(frame.at_us) <= keeps);
         self.keep_no_picture_of_who_has_gone(view);
-        let shown = self.to_show(cause);
+        let shown = self.to_show(cause, view);
         let mut urls: Vec<String> = self
             .recent
             .iter()
@@ -5065,6 +5097,9 @@ impl Stream {
         let mut out = Vec::new();
         // The lamp's own lines are kept awake or not (it answers its name asleep too).
         let mut fresh = fresh;
+        if its_voice_speaks(&view.now) {
+            self.voice_us = Some(now_us);
+        }
         for mut said in std::mem::take(&mut fresh.said) {
             said.due &= !view.nobody_here;
             // Called once more, a sleeper hadn't had the call before.
@@ -5119,15 +5154,24 @@ impl Stream {
             }
             own
         });
-        // A line for it, what it looked up, what its eyes tell as different there, a routine that is due now, what somebody was seen to
-        // do, and a voice where nobody is. That nobody is there says no more than that nobody is at the lamp: it was so for two thirds of a day in an office, in a
-        // room full of voices (Quiet on #13038, 28 Dec). In a talk that goes on a sentence is nothing new.
+        // A line for it, what it looked up, a routine that is due now, what somebody was seen to
+        // do, and a voice where nobody is. That nobody is there says no more than that nobody is at the lamp.
+        // In a talk that goes on a sentence is nothing new.
         let called = fresh.called.iter().any(|(_, called)| called.open);
         let due = view.due.iter().any(|due| !self.due_before.contains(due));
-        let seen = !fresh.looked.is_empty() || !fresh.found.is_empty();
-        let nobody = (self.alone || view.nobody_here) && view.world["room"] != "busy";
+        // And who comes into its picture or goes: a cat looks up at them in a quiet room, and not at each who walks by in a full office, where
+        // the room was busy in every one of 31 an hour (28 Dec, #13080). Whoever comes to the lamp has `arrived` in a busy one too.
+        let busy = view.world["room"] == "busy";
+        let nobody = (self.alone || view.nobody_here) && !busy;
         let deed = self.deeds.came(&view.now, &view.world);
-        if fresh.new || called || due || seen || deed || fresh.worded && nobody {
+        if fresh.new
+            || called
+            || due
+            || !fresh.found.is_empty()
+            || deed
+            || fresh.worded && nobody
+            || fresh.passed && !busy
+        {
             self.weigh.comes();
         }
         self.due_before.clone_from(&view.due);
@@ -5184,6 +5228,10 @@ impl Stream {
                 })
             }) {
                 self.said_to.retain(|(line, _)| line != id);
+                if to.is_none() {
+                    self.voices.is_somebodys(id);
+                    self.worded.is_somebodys(id);
+                }
             }
             if let Some(to) = to
                 && !self.said_to.iter().any(|(line, _)| line == id)
@@ -5334,27 +5382,38 @@ impl Stream {
             .extend(fresh.events.into_iter().map(|event| (now_us, event)));
         self.events
             .extend(fresh.own.into_iter().map(|event| (now_us, event)));
+        // A noise that was read as words is nobody speaking, once that is said: in an empty office a fan had made 774 lines in 37 min,
+        // and by each the quiet began anew, so what waits for a pause never found one (29 Dec, #13080).
+        let named = |n: usize| fresh.line_ids.get(n).map(String::as_str);
+        for n in 0..fresh.lines.len() {
+            self.voices.heard(named(n), now_us);
+        }
+        if fresh.worded {
+            for heard in &fresh.heard {
+                self.worded.heard(Some(&heard.line), now_us);
+            }
+            if fresh.heard.is_empty() {
+                self.worded.heard(None, now_us);
+            }
+        }
+        // A quiet begins when the last who spoke has stopped: counted from when a line began, or from the last one that was read,
+        // the page said "Someone is speaking, for 40 s" and right below "Nothing has been said for 10 s", 590 of 752 times in an
+        // afternoon among people (28 Dec).
+        if somebody_speaks(&view.now) {
+            let line = view.world["signals"]["turn"]["line"].as_str();
+            self.voices.heard(line, now_us);
+        }
+        self.voices.judged(&self.said_to);
+        self.worded.judged(&self.said_to);
+        self.heard_us = self.worded.last_us();
+        // Its own words count too.
+        let words = self.voices.last_us();
+        let began = *self.listens_us.get_or_insert(now_us);
+        self.words_us = words.max(self.spoke_us).max(self.voice_us).or(Some(began));
         for heard in fresh.heard {
             self.happens(now_us, heard.at_us, What::Heard(heard));
         }
         self.keep_to_room();
-        if !fresh.lines.is_empty() {
-            self.words_us = Some(now_us);
-        }
-        if fresh.worded {
-            self.heard_us = Some(now_us);
-        }
-        // Its own words count too.
-        if let Some(said) = self.spoke_us {
-            self.words_us = Some(self.words_us.map_or(said, |words| words.max(said)));
-        }
-        self.words_us.get_or_insert(now_us);
-        // A quiet begins when the last who spoke has stopped: counted from when a line began, or from the last one that was read,
-        // the page said "Someone is speaking, for 40 s" and right below "Nothing has been said for 10 s", 590 of 752 times in an
-        // afternoon among people (28 Dec).
-        if speaks(&view.now) {
-            self.words_us = Some(now_us);
-        }
         self.lines
             .extend(fresh.lines.into_iter().map(|line| (now_us, line)));
         self.line_ids.extend(fresh.line_ids);
@@ -6646,7 +6705,7 @@ mod stream_state {
         const S: u64 = 1_000_000;
         let model = Scripted::new(vec![]);
         let told = |stream: &Stream, now_us| {
-            let shown = stream.to_show(Cause::Clock);
+            let shown = stream.to_show(Cause::Clock, &View::default());
             let moment = stream.moment(Cause::Clock, &View::default(), now_us, shown);
             [NEW, FAILED, NONE].map(|what| moment.contains(what))
         };
@@ -6700,6 +6759,47 @@ mod stream_state {
                 pose: pose(base_yaw),
             });
             assert_eq!(stream.beside_the_newest(1).is_some(), beside);
+        }
+    }
+
+    /// With nobody in view its own turning head is no movement in front of it, also where it turns slowly. Whatever happens, and
+    /// somebody it sees, by their face or their body alone, still brings them all.
+    #[test]
+    fn a_turn_of_its_own_head_is_no_movement_in_front_of_it() {
+        // How far the head turns from each picture to the next, all of them much changed.
+        let nobody = View::default();
+        let face = View {
+            people: 1,
+            ..View::default()
+        };
+        let body = View {
+            world: json!({"signals": {"body": {"score": 0.8}}}),
+            ..View::default()
+        };
+        for (turns, cause, view, shown) in [
+            (0.0, Cause::Clock, &nobody, 4),
+            (0.001, Cause::Clock, &nobody, 4),
+            (0.06, Cause::Clock, &nobody, 1),
+            (0.5, Cause::Clock, &nobody, 1),
+            (0.5, Cause::Change, &nobody, 4),
+            (0.5, Cause::Clock, &face, 4),
+            (0.5, Cause::Clock, &body, 4),
+        ] {
+            let mut stream = Stream::new(Scripted::new(vec![]), "opening".into());
+            stream.recent.extend((0..4_u8).map(|n| Frame {
+                at_us: 1_000_000 + u64::from(n) * 333_000,
+                jpeg: vec![1],
+                changed_pct: Some(40),
+                large: None,
+                pose: Some(pai_msgs::head_settle::Pose {
+                    base_yaw: f64::from(n) * turns,
+                    shoulder: 0.0,
+                    elbow: 0.0,
+                    head_roll: 0.0,
+                    head_pitch: 0.0,
+                }),
+            }));
+            assert_eq!(stream.to_show(cause, view), shown, "{turns} {cause:?}");
         }
     }
 }

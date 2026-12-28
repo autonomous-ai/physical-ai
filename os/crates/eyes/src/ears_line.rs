@@ -8,7 +8,9 @@
 //!
 //! And only where the eyes listened and heard nobody. While the lamp speaks they don't listen, and what a person says over its voice
 //! comes with part of it taken out: lips held against that may fit so badly that `pai-world` says nobody in view said it, of
-//! somebody who sits right there (Reviewer 4 on #13080, 29 Dec).
+//! somebody who sits right there (Reviewer 4 on #13080, 29 Dec). A line that began over the lamp's voice and goes on behind it begins
+//! for the lips where the eyes listen again: from its first word on, whole seconds from before that were read late in 13 of 25 such
+//! lines (Rooms 16).
 use crate::own_speech::Heard;
 use pai_bus::{Bus, Message};
 use pai_msgs::{HearingTurn, TurnState};
@@ -21,10 +23,16 @@ pub struct EarsLine {
 
 impl EarsLine {
     /// When the line began that a picture is in: the eyes' own, by what they `heard` as it was taken, else the ear's.
-    pub fn of_picture(&mut self, heard: Heard, bus: Option<&Bus>, now_us: u64) -> Option<u64> {
+    /// They have listened without a break `since_us`.
+    pub fn of_picture(
+        &mut self,
+        (heard, since_us): (Heard, u64),
+        bus: Option<&Bus>,
+        now_us: u64,
+    ) -> Option<u64> {
         match heard {
             Heard::Line(began) => Some(began),
-            Heard::Nobody => self.began(bus?, now_us),
+            Heard::Nobody => Some(self.began(bus?, now_us)?.max(since_us)),
             Heard::NotListening => None,
         }
     }
@@ -115,14 +123,16 @@ mod tests {
             .unwrap();
         assert_eq!(ear.began(&bus, at_us + 400_000), Some(began));
         // Its own ears go first, and where they don't listen, as the lamp speaks, nobody is asked.
+        // A line from before they listened again begins there.
         for (heard, line) in [
-            (Heard::Line(7), Some(7)),
-            (Heard::Nobody, Some(began)),
-            (Heard::NotListening, None),
+            ((Heard::Line(7), 5), Some(7)),
+            ((Heard::Nobody, 5), Some(began)),
+            ((Heard::Nobody, began + 90_000), Some(began + 90_000)),
+            ((Heard::NotListening, 0), None),
         ] {
             assert_eq!(ear.of_picture(heard, Some(&bus), at_us), line, "{heard:?}");
         }
-        assert_eq!(ear.of_picture(Heard::Nobody, None, at_us), None);
+        assert_eq!(ear.of_picture((Heard::Nobody, 5), None, at_us), None);
         assert_eq!(ear.began(&bus, at_us + 600_000), None);
         std::fs::remove_dir_all(dir).unwrap();
     }

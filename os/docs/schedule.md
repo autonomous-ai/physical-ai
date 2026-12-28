@@ -1781,7 +1781,8 @@ the voice says it, as any talk.
 **It is worded before its time and told at it.** Up to ten seconds before (as long as a model may take to begin, and its few
 words), the mind has the model write what it will say, asked as it would be asked then and told the time it is for. Nothing is said and no turn is asked for
 until `schedule/due` names it: then the words are there, and the model isn't asked again. They are for that item, that time and
-who is in the room. Called off or changed, it takes its words with it. When somebody else has come in, they are written anew.
+who is in the room. Called off or changed, it takes its words with it. When somebody else has come in, they are written anew. Each time
+words are let go so, the journal has one line that says why ("the words written ahead are let go: …"), never what they were.
 So they are when it only rang, as they were on the phone, or when its turn comes later than they were early: then the model
 is told how long ago it was.
 Muted, on the phone or with no voice service none are asked for. On the virtual lamp the words of a quick model began 0.66 s
@@ -1799,7 +1800,8 @@ itself: when the next one is the oldest, the model is asked whether the words al
 (and is given what else they were to tell, so that "the pasta" isn't taken for "the pasta sauce"),
 and it is said again only when they didn't. A line said meanwhile is told of all that are due.
 
-The mind sends `ack` once it was heard to its end, or the person stopped it.
+The mind sends `ack` once it was heard to its end, or the person stopped it. It goes by the voice's own word for that end and
+not by the schedule's next beat, so what is due behind it is named at once.
 Cut or never begun, it is still due and is asked again. Begun and cut, the
 model is told so with the very words that were heard, and its quiet then means that they
 have had it. Words nobody heard any of are said at the next ask as they were written. A newer

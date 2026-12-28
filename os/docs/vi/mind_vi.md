@@ -536,6 +536,14 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
   lại: trong một trăm câu hỏi đầu tiên (26 tháng 12) 11 câu trả lời
   xin phép trong khi vẫn thiếu câu trả lời, và 2 lần nó tự tra lại. Nó được cho biết đã nói gì với họ sau mỗi lần
   tra trước: khi không biết điều đó, nó kể nửa câu trả lời chín lần liền cho một câu hỏi.
+- **Nói tra nữa thì phải tra** (`keeps_its_word`): "Để mình thử lại." mà không gọi hàm nào là câu cuối cùng họ nghe được, 4
+  trên 6 lần (đèn thật, 29/12). Vì vậy, khi một câu trả lời như thế đã nói ra mà không gọi gì, mô hình suy nghĩ trước được hỏi
+  liệu lời ấy có kết thúc bằng việc đèn nói sẽ tra thêm một lần không (`says_it_looks.md`). Nếu có, mô hình trò chuyện được xem lời của
+  chính nó cùng việc chưa có lần tra nào khác bắt đầu, và có thể tra. Nó giữ 48 trên 48 lời hứa như vậy, và để yên 165 trên 165 câu
+  trả lời không hứa gì, 42 câu trong đó được viết ra để làm khó. Không ai phải chờ: mỗi bước có 3 giây (`PROMISED_WITHIN`). Lời
+  đã nói vẫn được nghe hết và vào trí nhớ như trước, một lần. Kể lại vì chưa ai nghe thì một lời hứa vẫn là một lần tra (`kept_word`). Nếu nó
+  hứa cả ở kết quả tiếp theo, nó được cho biết đã tra bao nhiêu lần, và phần lớn dừng ở đó (nó tra 8 trên 48 lần), như ghi chú của lượt ấy bảo. Không có sau một lượt chăm sóc, vì lời ở đó không đi tới câu hỏi nào khác, và
+  không có sau khi bảo dừng, tắt tiếng hay quên.
 - **Về nơi này** (0.302): hàm có `here`; khu vực là nơi có người đã đặt trong ứng dụng (`setup/place`).
   Mô hình đặt nó cho câu hỏi về nơi đèn đang đứng, và chỉ được cho biết là đã có khu vực, không biết là khu vực nào.
   `pai-mind` đặt tên khu vực và quốc gia trước các từ cần tra, và lượt kể kết quả đọc được chúng, nên lamp nói
