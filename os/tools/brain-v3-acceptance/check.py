@@ -7366,8 +7366,8 @@ def scene_made_afternoon(messages, report, args, requests):
             for look in on(messages, "humans/faces/tracked"):
                 for face in look.payload.get("faces") or []:
                     first.setdefault(str(face.get("id")), look.at_us)
-            anew = [at for face, at in first.items() if re.fullmatch(r"guest\d+-[1-9]\d*", face)]
-            came = [at for face, at in first.items() if face.endswith("-0") or face.startswith("scene")]
+            anew = [at for face, at in first.items() if face in case["again"]]
+            came = [at for face, at in first.items() if face not in case["again"]]
             news = [m for m in events(messages, "arrived", "face_came")]
             told = [at for at in anew if any(at <= m.at_us < at + NEW_NUMBER_US for m in news) and not any(at - NEW_NUMBER_US < one <= at + NEW_NUMBER_US for one in came)]
             wrong = ["no face got a new number, so nothing is shown"] if not anew else [f"{len(told)} of {len(anew)} new numbers told as somebody who came"] if told else []

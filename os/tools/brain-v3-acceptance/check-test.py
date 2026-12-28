@@ -4144,7 +4144,7 @@ def made_afternoon_test():
     """Two calls, one with somebody talking on behind it, a line for nobody, and a face with a new number."""
     cases = [{"how": "alone", "call": "Hey Lamp, what do bees make?", "answer": "Honey."},
              {"how": "among", "call": "Hey Lamp, what is seven times eight?", "answer": "Fifty six.", "talks_on_s": 14, "told_apart": False},
-             {"how": "beside", "asides": 1}, {"how": "same face", "turned": 1}]
+             {"how": "beside", "asides": 1}, {"how": "same face", "again": ["guest1-1"]}]
 
     def run(first=12.0, second=(33.0,), cut=True, more=None, came=None, turned=True, asks=4):
         r = Recording().world(4.0)
