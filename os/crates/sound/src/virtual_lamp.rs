@@ -149,7 +149,8 @@ mod tests {
     };
 
     /// The program as `pai-sim` has it: a microphone's blocks go in on `mic1/audio` and come out cleaned; an ask goes
-    /// in on `speaker/play` and comes out on `speaker1/play`, to the sample.
+    /// in on `speaker/play` and comes out on `speaker1/play`, to the sample. What it tells can be lost to a reader that stood
+    /// still, its end too: whoever asked says its last block again then, as `pai-speak` does.
     #[test]
     fn it_runs_with_the_virtual_lamps_microphone_and_speaker() {
         let root = std::env::temp_dir().join(format!("snd-{}-virtual", std::process::id()));
@@ -172,15 +173,24 @@ mod tests {
                 samples.iter().flat_map(|s| s.to_le_bytes()).collect()
             };
             let (mut asked, mut sequence, mut heard) = (false, 0, 0);
-            let (mut sounds, mut end) = (Vec::new(), None);
+            let (mut sounds, mut end, mut newest) = (Vec::new(), None, None);
+            let (mut told, mut opened) = (Instant::now(), None);
             let began = Instant::now();
             while end.is_none() || heard < 10 {
-                assert!(began.elapsed() < Duration::from_secs(20), "{heard} {end:?}");
+                if began.elapsed() > Duration::from_secs(20) {
+                    // Else the program goes on, and the test never ends.
+                    stop.store(true, Ordering::Relaxed);
+                    panic!("{heard} {end:?}");
+                }
                 let open = GateSenses {
                     open: true,
                     why: None,
                 };
-                senses.publish_json(monotonic_us(), &open).unwrap();
+                // As often as the gate: a kept value is a file each time, and a slow disk held this loop up.
+                if opened.is_none_or(|at: Instant| at.elapsed() >= GateSenses::EVERY) {
+                    senses.publish_json(monotonic_us(), &open).unwrap();
+                    opened = Some(Instant::now());
+                }
                 let header = Audio {
                     sample_rate: 16_000,
                     channels: 1,
@@ -206,7 +216,16 @@ mod tests {
                         plays
                             .publish_bytes(monotonic_us(), Audio::ENCODING, &payload)
                             .unwrap();
+                        (newest, told) = (Some(payload), Instant::now());
                     }
+                } else if let Some(newest) = &newest
+                    && end.is_none()
+                    && told.elapsed() > Duration::from_millis(200)
+                {
+                    plays
+                        .publish_bytes(monotonic_us(), Audio::ENCODING, newest)
+                        .unwrap();
+                    told = Instant::now();
                 }
                 thread::sleep(Duration::from_millis(20));
                 while let Some(message) = out.recv(Duration::ZERO).unwrap() {
@@ -218,6 +237,7 @@ mod tests {
                 }
                 while let Some(message) = played.recv(Duration::ZERO).unwrap() {
                     end = message.parse::<SpeakerPlayed>().unwrap().ended.or(end);
+                    told = Instant::now();
                 }
             }
             assert_eq!(end, Some(PlayedEnd::Whole));
