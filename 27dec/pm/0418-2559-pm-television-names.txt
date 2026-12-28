@@ -1,0 +1,13 @@
+| ears opened | the name's sound | readings of the line | "lamp" in the first | in the second | said to be |
+|---|---:|---:|---|---|---|
+| 03:30:07 | 1.00 | 21 | no | no (not_read) | 13 wordings |
+| 03:33:10 | 0.96 | 21 | yes | none came () | 13 wordings |
+| 03:35:57 | 0.93 | 11 | no | no (not_read) | 8 wordings |
+| 03:42:25 | 0.99 | 22 | no | no (not_read) | 14 wordings |
+| 03:51:51 | 0.98 | 10 | no | no (not_read) | 7 wordings |
+| 03:53:28 | 0.93 | 4 | no | no (not_read) | 3 wordings |
+| 03:53:53 | 0.91 | 3 | no | no (not_read) | 1 wordings |
+| 03:54:31 | 0.97 | 5 | no | no (not_read) | 3 wordings |
+| 03:55:09 | 0.94 | 3 | yes | yes (not_read) | 2 wordings |
+| 04:04:45 | 0.94 | 5 | no | no (not_read) | 2 wordings |
+| 04:09:20 | 0.99 | 7 | no | no (not_read) | 4 wordings |
