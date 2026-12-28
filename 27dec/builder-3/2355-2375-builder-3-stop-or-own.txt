@@ -1,0 +1,11 @@
+| ends its talk | as it is | as mended | the question alone, without its sentence |
+|---|---:|---:|---:|
+| its own voice | 2 of 32 | 0 of 32 | 12 of 32 |
+| somebody | 18 of 32 | 18 of 32 | 21 of 32 |
+
+wrong, as it is: It was. Wait, and the baker. (wait; wait, own yes) · You'd need a. Stop. A lid and (stop; stop, own yes) · And every evening the stop. (own; lamp, own no) · The dough has to rest for. Stop. (own; stop, own no) · River gets wider. Stop. There, and (own; lamp, own yes) · A robot who had never. Wait. (own; wait, own no) · The violin lay in the snow. Stop. (own; stop, own yes) · Then the little stop fox (own; lamp, own yes) · Wolf put his. Lamp, stop. (lamp; lamp, own no) · Start. (lamp; lamp, own no) · Stock. (own; lamp, own no) · Top. (lamp; lamp, own no) · They pressed the cheese. Start. (lamp; lamp, own no) · Her chair had only. Stap it. (lamp; lamp, own no) · The bus came to its last stop. Stop. (own; stop, own yes) · He waited. Stop it. (lamp; lamp, own no)
+
+wrong, as mended: And every evening the stop. (own; lamp, own no) · So the postman. Stop it. Boots. (stop; lamp, own no) · River gets wider. Stop. There, and (own; lamp, own yes) · The bridge was fin. Stop, please. (stop; stop, own yes) · The violin lay in the snow. Stop. (own; stop, own yes) · Then the little stop fox (own; lamp, own yes) · Wolf put his. Lamp, stop. (lamp; lamp, own no) · Start. (lamp; lamp, own no) · Stock. (own; lamp, own no) · Top. (lamp; lamp, own no) · They pressed the cheese. Start. (lamp; lamp, own no) · Her chair had only. Stap it. (lamp; lamp, own no) · The bus came to its last stop. Stop. (own; stop, own yes) · He waited. Stop it. (lamp; lamp, own no)
+
+Took 0.39 s in the middle, nine in ten 1.01 s, the longest 2.2 s.
+Used: 192 calls, 71003 tokens in, 384 out.
