@@ -72,7 +72,7 @@ impl Lamp {
     }
 
     fn run(&mut self) -> Ran {
-        run(self.root.path(), self.now).unwrap()
+        run(self.root.path(), self.now, true).unwrap()
     }
 
     fn done(&self) -> bool {
@@ -183,7 +183,7 @@ fn no_right_to_ask_for_the_keep_file_keeps_every_record() {
     // Root may ask whatever the mode says.
     let barred = fs::symlink_metadata(lamp.voice("keep-talks"))
         .is_err_and(|error| error.kind() == io::ErrorKind::PermissionDenied);
-    let ran = run(lamp.root.path(), lamp.now);
+    let ran = run(lamp.root.path(), lamp.now, true);
     mode(0o700);
     if barred {
         let ran = ran.unwrap();
@@ -243,4 +243,14 @@ fn a_record_that_cannot_be_removed_is_left_and_the_rest_go() {
         assert!(!lamp.voice(&format!("sessions/{NEW_RUN}")).exists());
         assert!(!lamp.done());
     }
+}
+
+#[test]
+fn until_the_clock_is_set_no_record_is_removed() {
+    let mut lamp = Lamp::new();
+    lamp.session(&format!("sessions/{OLD_RUN}"), 40);
+    let ran = run(lamp.root.path(), lamp.now, false).unwrap();
+    assert_eq!((ran.removed, ran.left), (0, 1));
+    assert!(!lamp.done());
+    assert_eq!(lamp.run().removed, 1);
 }

@@ -54,15 +54,17 @@ pub struct Ran {
     pub keep: Option<Keep>,
 }
 
-/// One run.
-pub fn run(root: &Path, now: SystemTime) -> io::Result<Ran> {
+/// One run. `clock_set`: the clock has been set from the network this boot
+/// (`pai_ipc::clock_synced`). Until then an age says nothing, as one read by a
+/// clock that stands ahead would take a new record for an old one.
+pub fn run(root: &Path, now: SystemTime, clock_set: bool) -> io::Result<Ran> {
     let at = |path: &str| root.join(path.trim_start_matches('/'));
     let voice = at(VOICE);
     let mut ran = Ran {
         keep: Keep::ask(&at(KEEP)),
         ..Ran::default()
     };
-    if ran.keep.is_some() {
+    if ran.keep.is_some() || !clock_set {
         // Only for the journal: a folder that cannot be read counts none.
         ran.left = records(&voice).map_or(0, |records| records.len());
         return Ok(ran);

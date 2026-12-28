@@ -2006,7 +2006,11 @@ fn stop_on_terminate(
 /// ([`pai_setup::old_talks`]).
 fn old_talks() -> Result<bool, Box<dyn std::error::Error>> {
     use pai_setup::old_talks;
-    let ran = old_talks::run(Path::new("/"), std::time::SystemTime::now())?;
+    let clock_set = pai_ipc::clock_synced() == Some(true);
+    if !clock_set {
+        eprintln!("pai-setup: old-talks: the clock is not set yet: no record is removed");
+    }
+    let ran = old_talks::run(Path::new("/"), std::time::SystemTime::now(), clock_set)?;
     match &ran.keep {
         Some(old_talks::Keep::There) => eprintln!(
             "pai-setup: old-talks: {} is there: no record of the old voice is removed",
@@ -2018,7 +2022,7 @@ fn old_talks() -> Result<bool, Box<dyn std::error::Error>> {
         ),
         None => {}
     }
-    if ran.keep.is_none() {
+    if ran.keep.is_none() && clock_set {
         eprintln!(
             "pai-setup: old-talks: no keep file: {} of the old voice's records removed, {} kept",
             ran.removed, ran.left
