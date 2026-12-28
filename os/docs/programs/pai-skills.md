@@ -103,7 +103,7 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 - **On a lamp:** `os/deploy/product/pai-skills.service`
 - **Tests:** beside the code and in `os/crates/skills/tests`
 - From `os/` run `cargo test --locked -p pai-skills --bin pai-skills`.
-- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `skill-light-out`, `story-talked-into`, `task-long-talk`, `thought-gave-way`, `thought-pale`, `thought-welcome`, `unplug-asks`
+- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `skill-light-out`, `story-talked-into`, `task-long-talk`, `thought-gave-way`, `thought-no-room`, `thought-pale`, `thought-welcome`, `unplug-asks`
 
 <!-- /facts -->
 

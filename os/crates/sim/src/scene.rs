@@ -70,6 +70,8 @@
 //! - `pat UNTIL`: a hand laid there strokes to and fro until then (`controls/pet`, with the pads' `controls/touch_state` all scene long).
 //! - `does drink`, `does eat`, `does yawn`, `does stretch`, `does celebrate`: the eyes see them do it at the desk, once
 //!   (`humans/doing`, `humans/doing_more`). Said again every 30 s while they sit, as `pai-seen` does.
+//! - `phone UNTIL`: they are on the phone from now until then, as the eyes read it (`humans/doing_now`): every 5 s while they
+//!   are in view, and `working` once it is over. To the lamp the words said meanwhile are like any others: `say` them too.
 //! - `camera open`, `camera shut`: the privacy slide opened or closed, which the gate goes by (`gate/senses`), and with it
 //!   the camera's newest frame, the kit's test picture, given to the stream on `camera/glimpse` by the eyes' own code.
 //!   Before the first, no camera: the stream sees nothing. A scene with either plays at real time, since a permission's
@@ -123,11 +125,11 @@ use pai_ipc::speak;
 use pai_msgs::known::KnownAnswer;
 use pai_msgs::{
     ActAskReply, ActProgress, ActRequest, ActStatus, Activity, AirState, BodyLimits, CallKind,
-    DeskWork, Doing, DoingsSeen, EyesNear, Face, Faces, FacesAged, GateMuteBy, GateMuteRequest,
-    HeadPet, HumanDoing, HumanDoingMore, JointLimits, JointState, LipsRead, MusicStyle, MutedBy,
-    NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SoundClasses, SoundScores,
-    SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, SuddenSound,
-    TouchEvent, TouchState, UpdateRound, UpdateStatus, Voice, VoiceState,
+    DeskWork, Doing, DoingNow, DoingsSeen, EyesNear, Face, Faces, FacesAged, GateMuteBy,
+    GateMuteRequest, HeadPet, HumanDoing, HumanDoingMore, HumanDoingNow, JointLimits, JointState,
+    LipsRead, MusicStyle, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence,
+    SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp,
+    StopHeard, SuddenSound, TouchEvent, TouchState, UpdateRound, UpdateStatus, Voice, VoiceState,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -389,6 +391,8 @@ pub enum Act {
     SoundOver,
     /// Laughing until this scene time.
     Laugh(Duration),
+    /// On the phone until this scene time.
+    Phone(Duration),
     /// Music in the room until this scene time.
     Music(Duration),
     /// A hand that strokes the lamp's head to and fro until this scene time.
@@ -571,6 +575,10 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                 Some(until) if until > at => Act::Laugh(until),
                 _ => return Err(bad("laugh takes the time the laugh ends, after its own")),
             },
+            ("phone", until) => match time_of(until) {
+                Some(until) if until > at => Act::Phone(until),
+                _ => return Err(bad("phone takes the time the call ends, after its own")),
+            },
             ("music", until) => match time_of(until) {
                 Some(until) if until > at => Act::Music(until),
                 _ => return Err(bad("music takes the time the music ends, after its own")),
@@ -647,7 +655,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, laugh UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
                 ));
             }
         };
@@ -767,6 +775,8 @@ struct Person {
     lips: Lips,
     /// Laughing until then, by the scene's monotonic clock (us).
     laughing_until_us: Option<u64>,
+    /// On the phone until then, by the scene's monotonic clock (us).
+    phoning_until_us: Option<u64>,
     /// What they were seen doing since they sat down.
     done: Done,
     /// Turned away from the lamp (`look away`), until `look back`.
@@ -1031,6 +1041,8 @@ struct Out {
     pads: Option<Publisher>,
     /// `humans/doing` and `humans/doing_more`, only for a scene with a `does`.
     doing: Option<(Publisher, Publisher)>,
+    /// `humans/doing_now`, only for a scene with a `phone`, and what it last said and when.
+    doing_now: Option<(Publisher, Option<(DoingNow, u64)>)>,
     /// The camera, only for a scene with a `camera` word.
     camera: Option<Camera>,
     /// Who asks the gate for a mute, made at the first `mute` or `unmute`.
@@ -1155,6 +1167,7 @@ impl Out {
             pet: None,
             pads: None,
             doing: None,
+            doing_now: None,
             camera: None,
             name: stamped(bus.publisher_declared(
                 NameHeard::TOPIC,
@@ -1587,6 +1600,11 @@ fn play_paced(
             ))?,
         ));
     }
+    if (events.iter()).any(|event| matches!(event.act, Act::Phone(_))) {
+        let said = HumanDoingNow::declaration();
+        let publisher = stamped(bus.publisher_declared(HumanDoingNow::TOPIC, &said, "eyes"))?;
+        out.doing_now = Some((publisher, None));
+    }
     if (events.iter()).any(|event| event.act == Act::Touch || pats(event)) {
         out.touch = Some(stamped(bus.publisher_declared(
             TouchEvent::TOPIC,
@@ -1833,6 +1851,9 @@ fn play_paced(
                 }
                 Act::Laugh(until) => {
                     person.laughing_until_us = Some(start_us + until.as_micros() as u64);
+                }
+                Act::Phone(until) => {
+                    person.phoning_until_us = Some(start_us + until.as_micros() as u64);
                 }
                 Act::Remind(due, text) => {
                     let root = options.schedule_root.as_deref().ok_or_else(|| {
@@ -2152,6 +2173,19 @@ fn play_paced(
             doing.publish_json(now_us, &its)?;
             more.publish_json(now_us, &others)?;
             doing_said = Some(now_us);
+        }
+        if let Some((doing_now, said)) = out.doing_now.as_mut().filter(|_| person.in_view) {
+            let doing = match person.phoning_until_us {
+                Some(until) if now_us < until => DoingNow::OnACall,
+                Some(_) => DoingNow::Working,
+                None => DoingNow::None,
+            };
+            let every = HumanDoingNow::EVERY.as_micros() as u64;
+            if said.is_none_or(|(last, at)| last != doing || now_us.saturating_sub(at) >= every) {
+                let confidence = 0.9;
+                doing_now.publish_json(now_us, &HumanDoingNow { doing, confidence })?;
+                *said = Some((doing, now_us));
+            }
         }
         if let Some(camera) = &mut out.camera {
             camera.look();
@@ -3306,6 +3340,32 @@ mod tests {
         // 0:05 to 0:07, a look at a time, and no speech.
         assert_eq!((played.laughing, played.talking), (10, 0));
         assert_eq!(scores, [(0.9, 0.0, OwnVoiceEvidence::Clear)]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// On the phone is said as the eyes read it: at once, every five seconds, and that they work again as soon as it is over.
+    #[test]
+    fn somebody_on_the_phone_is_said_as_the_eyes_read_it() {
+        assert!(parse("0 arrive\n0:05 phone 0:05\n").is_err());
+        let dir = folder("phone");
+        let events = parse("0 arrive\n0:05 phone 0:17\n0:20 end\n").unwrap();
+        assert_eq!(events[1].act, Act::Phone(Duration::from_secs(17)));
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let (mut last, mut said) = (0, Vec::new());
+        play(&events, &clock, &bus, |at| {
+            let read = bus.latest(HumanDoingNow::TOPIC).ok().flatten();
+            if let Some(read) = read.filter(|read| read.header.seq != last) {
+                last = read.header.seq;
+                let doing = read.parse::<HumanDoingNow>().unwrap().doing;
+                said.push((at.as_secs(), doing));
+            }
+            true
+        })
+        .unwrap();
+        let on = |at| (at, DoingNow::OnACall);
+        let (before, after) = ((0, DoingNow::None), (17, DoingNow::Working));
+        assert_eq!(said, [before, on(5), on(10), on(15), after]);
         let _ = fs::remove_dir_all(&dir);
     }
 

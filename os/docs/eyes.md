@@ -2638,7 +2638,8 @@ nearest. That print says whether the face was here before
 (`bus_out::Ids::printed`): the one most alike of those out of view, when the
 two are one person's by `SAME_PERSON` (0.363). `humans/faces/tracked` then has
 `"again":{"f7":"f3"}` beside `faces`, from the next look on and while the new
-id is kept.
+id is kept. The id it names was told before: a face found in one look alone is
+printed and never told, so the last one that was stands for them (`Here::told`).
 
 **Somebody else, by all their prints** (#13006, contract [0.504](contract/0.504.md)).
 One print often fails, and the eyes read a face again every few seconds. Each
@@ -2658,7 +2659,8 @@ eyes can't tell, and say nothing.
   small or too turned for a print is told as nobody's.
 - **Not `follows`:** no name hangs on it, no line waits for it, and the hold
   above never carries over it. It is for who counts people.
-- **In memory only,** one sum a person and at most 16 (`PRINTED_IDS_KEPT`),
+- **In memory only,** one sum a person and at most 16 (`PRINTED_IDS_KEPT`): for one
+  more, whoever was seen longest ago goes, never who sits there while others pass,
   never written, said or compared with the people kept. They go when the
   camera closes, and all of them when somebody asks to be forgotten.
 
@@ -4397,7 +4399,7 @@ and it is never said.
   guards a hung pai-npu). Each minute the journal says `gaze, last
   minute: N crops meshed by the NPU, M not answered (R over its budget); P
   patches read by the gaze model, Q not answered, W not cut while it doesn't
-  answer; L offers too late, D patches past the deadline, S faces too small;
+  answer; L offers too late, D patches past the deadline, S faces too small, T pictures too soft for the irises;
   a gaze p50 A p95 B ms; NPU failed: …`. A linear map, fitted on MPIIFaceGaze, gives the fused gaze's
   angle from the ray to the camera, and another the mesh's alone; the eyes'
   reader (`gaze::Blend`) says 0.4 of the fused angle and 0.6 of the mesh's
@@ -4423,6 +4425,16 @@ and it is never said.
 
   Nine people who look and nine who don't, sharp photos in good light, the same photo at several sizes: not a dim room, a head
   on the move or the edge of the lamp's wide lens. More faces read are more asks of pai-npu, within `gaze_mesh`'s own budget.
+- **A soft picture** (28 Dec 2026, #13038). Where the picture is soft or the person moves, the mesh keeps the head right and
+  puts the irises anywhere, and the map then says "elsewhere" of nearly everybody: among people by day the eyes were on the
+  lamp in 22 of 32 looks with a large face straight to it, and in 20 of 87 with a smaller one. So the crop is asked whether
+  the irises show at all (`gaze::iris_blur`: how wide the edge between iris and white is, by the steepest step of brightness
+  against all of it, as a share of the iris). From half an iris on (`SOFT_FROM`), and with no answer of the gaze model, the
+  head alone may say that they look at it, by the same 16 degrees (`head_angle_deg`). "Looks at it" of the eyes always
+  stands, and so does all they say where no edge is found at all, as with lids that are shut. Known looks put soft and in motion (`os/tools/brain-counts/looks/soft_looks.py`, 15 people): looking into the
+  camera read right in 85 of 119 (before 48), elsewhere in 66 of 77 (75); sharp ones as before. *Not* the detector's
+  `facing` in its place: that allows 60 degrees, and with it 104 and 15 were right. The journal's minute says how many
+  pictures were too soft.
 - **The vote.** Each passing id keeps its gaze angles, each at its own
   look's time (`gaze::Votes`, in memory, forgotten with the id), and each
   look says the median's call over the second before it: `true` at 16

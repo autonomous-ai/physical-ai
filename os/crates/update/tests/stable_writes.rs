@@ -92,6 +92,18 @@ const STABLE: &str = "tests/fixtures/21233";
 /// Each 21233 text must be there once, so the rest of the file is held to its
 /// shipped bytes.
 const CHANGED: &[(&str, &str, &str)] = &[
+    // #13050: exit-note also takes the unit's own stop note, of which it
+    // reads only the kind and file:line.
+    (
+        "exit-note.conf",
+        "# sandbox, so it can write /run/pai-exits; it reads only systemd's $SERVICE_RESULT, $EXIT_CODE\n\
+         # and $EXIT_STATUS and `systemctl show`'s restarts and times, never a journal. A success writes\n\
+         # nothing, and the note never fails a stop.\n",
+        "# sandbox, so it can write /run/pai-exits; it reads only systemd's $SERVICE_RESULT, $EXIT_CODE\n\
+         # and $EXIT_STATUS, `systemctl show`'s restarts and times, and of the unit's own stop note only its\n\
+         # kind and file:line, never a message or the journal. A success writes nothing, and the note never\n\
+         # fails a stop.\n",
+    ),
     // #10152: pai-eyes asks its camera helper on the bus's private call
     // camera/reauthorize, so it names no helper socket; the helper is
     // pai-eyes-camera-helper.service (pinned below, `added_digest`).
@@ -748,6 +760,12 @@ const EDITED: &[(&str, &str, &str)] = &[
         "ProtectSystem=strict\n\
          # The bus, for services/linked, services/read and services/change.\n\
          ReadWritePaths=-/run/pai-bus\n",
+    ),
+    (
+        "product/pai-services.service",
+        "RestrictSUIDSGID=yes\n",
+        "# No RestrictSUIDSGID here: every folder of the bus carries its group's bit on, so with it this program could open\n\
+         # none of its own there, and no account could be read or changed (docs/bus.md). It is root with no capability.\n",
     ),
     // `PAI_DESK_TIME` is out: the mind knows the sitting from `world/state` (contract 0.170, 0.326).
     (

@@ -685,10 +685,11 @@ fn start_somebody(bus: &Bus, model: Arc<OneModel>, shared: Arc<Shared>) -> io::R
         .spawn(move || {
             let frontend = pai_ears::classes::Frontend::new();
             let model = model.get();
+            let mut kept = somebody::Kept::default();
             while !shared.stop.load(Ordering::Acquire) {
-                let open = || shared.publication.live(pai_ipc::monotonic_us());
+                let open = || shared.publication.opening(pai_ipc::monotonic_us());
                 if let Err(error) =
-                    somebody::serve_one(&mut server, &frontend, model, open, STOP_SEEN)
+                    somebody::serve_one(&mut server, &frontend, model, &mut kept, open, STOP_SEEN)
                 {
                     log(&format!("{}: {error}", Somebody::SERVICE));
                     thread::sleep(AFTER_A_FAULT);

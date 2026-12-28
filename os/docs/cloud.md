@@ -2279,7 +2279,26 @@ Every report has:
   `start-limit-hit`, or `other`), `exit_code` (with `$EXIT_CODE=exited`),
   `signal` (`SIGSEGV` and fifteen others by name, when `killed` or
   `dumped`), `ran_s`, `restarts_since_boot`, `level_before` (that part's
-  level in the last `robot/health` read) and `panic`, null until step 2.
+  level in the last `robot/health` read), `panic` and `stop`. Both come
+  from the unit's own stop note (`pai_ipc::stop_note`): a small file the
+  unit's main process writes in its runtime folder as it stops, which its
+  `exit-note` takes only when it names that run's main process
+  (`ExecMainPID`). `stop` is `{kind, at}`: why, a name of a fixed list
+  (pai-body's: [body.md](body.md), "Why it stopped: its stop note"), and
+  `at`, `<file>:<line>` of the line of source that decided it, or null when
+  not known; left out when the unit kept no note. With the report's
+  `build`, `at` names one line of one commit. `panic` is
+  `{file, line}` for a note of kind `panic` (no unit
+  writes one yet): where it panicked; said only when the unit exited with
+  101, a Rust panic's exit, so a panic the process lived through (caught,
+  or on a thread that ended alone) is never said of a later stop; null for
+  any other stop. Never a
+  message, a payload or any text the unit was given:
+  `kind` must be one of the lists, and every `file` one of this build's own
+  source files (`crates/cloud/build.rs`), or it is null. A signal (a
+  segfault, an OOM kill, the watchdog) writes no note: it says only
+  `result` and `signal`. pai-body is the first unit to write one. Added
+  fields, so still `lamp-report/1`.
 - **`stopped`** adds nothing: the last word when the person says no, so the
   backend deletes what it has of this lamp.
 

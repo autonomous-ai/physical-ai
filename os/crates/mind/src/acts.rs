@@ -208,17 +208,24 @@ pub fn changes_the_view(name: &str) -> bool {
     turns_the_head(name) || name == LIGHT
 }
 
+/// Whether an actor gave something to be worded with its act: `next`, a skill's note or the answer the person asked for, or
+/// what the schedule has them told ([`pai_schedule::tools::TELL_THEM`]): "Ten minutes!" was said, and nobody heard that
+/// another timer with the same words was still set (28 Dec). A `next` inside a `result` is none: the light's says how to
+/// speak of a change that is done.
+pub(crate) fn has_more_to_tell(result: &Value) -> bool {
+    !result["next"].is_null() || !result["result"][pai_schedule::tools::TELL_THEM].is_null()
+}
+
 /// Whether the words the person already heard are the whole answer to a round's acts: each did
 /// what was asked ([`all_did`]), or it is under way: a motion ([`goes_on`]), or work the agent has begun, whose
 /// end is told as a line of its own. A second call could only say the same again ("Like this!", then "I'm
 /// wiggling!"; a job announced twice in one breath, 3 of the 3 with words before the call, 26 Dec). Never when the
-/// actor gave something to be worded (`next`: a skill's note, the answer the person asked for), nor when more may be
-/// meant ([`CLOSEST`]).
+/// actor gave something to be worded ([`has_more_to_tell`]), nor when more may be meant ([`CLOSEST`]).
 pub fn said_already(calls: &[Call], results: &[Value]) -> bool {
     !results.is_empty()
         && calls.len() == results.len()
         && calls.iter().zip(results).all(|(call, result)| {
-            result["next"].is_null()
+            !has_more_to_tell(result)
                 && result[CLOSEST].is_null()
                 && (all_did(std::slice::from_ref(result))
                     || crate::tasks::is_preparing(&call.name, result)
@@ -763,7 +770,18 @@ pub struct Listed {
     pub by_itself: Vec<(String, String)>,
     /// Of the parts of a skill, by the name of their switch: the facts that tell them, where nothing else does (contract 0.520).
     told_by: Vec<(String, Vec<String>)>,
+    wholes: Vec<Whole>,
     pub(crate) states: Vec<SkillState>,
+}
+
+/// A skill with parts that have a switch each.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Whole {
+    name: String,
+    /// The name of each part's switch, and what it does.
+    parts: Vec<(String, String)>,
+    /// That its own name is all of it, and what its parts are.
+    all_of_it: String,
 }
 
 /// What [`Listed::by_itself_now`] says beside a part whose fact isn't there.
@@ -772,19 +790,43 @@ const NO_READING: &str =
 
 /// Each switch of a skill with kinds: its name, what it does for somebody, and how it stands.
 fn switches_of(listed: &pai_msgs::SkillListed) -> Vec<(String, String, pai_msgs::SkillTurn)> {
+    let part = |does| format!("A part of {}. {does}", listed.skill);
+    (parts_of(listed).into_iter())
+        .map(|(name, does, turned)| (name, part(does), turned))
+        .collect()
+}
+
+/// [`switches_of`], without whose part it is.
+fn parts_of(listed: &pai_msgs::SkillListed) -> Vec<(String, String, pai_msgs::SkillTurn)> {
     let mut switches: Vec<(String, String, _)> = Vec::new();
     for kind in &listed.kinds {
         let named = || format!("Its {}.", kind.kind.replace('_', " "));
         let does = kind.does.clone().unwrap_or_else(named);
         match switches.iter_mut().find(|(name, ..)| *name == kind.skill) {
             Some((_, all, _)) => all.push_str(&format!(" {does}")),
-            None => {
-                let does = format!("A part of {}. {does}", listed.skill);
-                switches.push((kind.skill.clone(), does, kind.turned));
-            }
+            None => switches.push((kind.skill.clone(), does, kind.turned)),
         }
     }
     switches
+}
+
+impl Whole {
+    fn of(listed: &pai_msgs::SkillListed) -> Option<Self> {
+        let parts: Vec<_> = (parts_of(listed).into_iter())
+            .map(|(name, does, _)| (name, does))
+            .collect();
+        // Read as one of its own parts, its name turned off all of them where one was meant (28 Dec).
+        let names: Vec<_> = parts.iter().map(|(name, _)| name.as_str()).collect();
+        let all_of_it = format!(
+            "This name is all of it. Its parts can each be off or on by themselves: {}.",
+            names.join(", ")
+        );
+        (listed.turned.is_some() && !parts.is_empty()).then(|| Self {
+            name: listed.skill.clone(),
+            parts,
+            all_of_it,
+        })
+    }
 }
 
 impl Listed {
@@ -799,9 +841,22 @@ impl Listed {
             let mut told_by = self.told_by.iter();
             told_by.any(|(its, facts)| its == name && !facts.iter().any(there))
         };
-        let told = |(name, does): &(String, String)| match blind(name) {
-            true => (name.clone(), format!("{does} {NO_READING}")),
-            false => (name.clone(), does.clone()),
+        // The whole of it promises no more than what of it can come: "I watch how you sit, and when you slouch I tell you", asked
+        // what it does there, with no picture of anybody's sitting since November (28 Dec, #13038).
+        let whole = |name: &str| {
+            let whole = self.wholes.iter().find(|whole| whole.name == name)?;
+            let can: Vec<&str> = (whole.parts.iter().filter(|(part, _)| !blind(part)))
+                .map(|(_, does)| does.as_str())
+                .collect();
+            let some = !can.is_empty() && can.len() < whole.parts.len();
+            some.then(|| format!("{} {}", can.join(" "), whole.all_of_it))
+        };
+        let told = |(name, does): &(String, String)| {
+            let does = match blind(name) {
+                true => format!("{does} {NO_READING}"),
+                false => whole(name).unwrap_or_else(|| does.clone()),
+            };
+            (name.clone(), does)
         };
         self.by_itself.iter().map(told).collect()
     }
@@ -895,30 +950,25 @@ impl Listed {
                 .filter_map(|row| {
                     let does = row.by_itself.clone()?;
                     let parts = switches_of(row);
-                    let does = match row.turned {
-                        None => format!("{does} {PART_OF_YOU}"),
-                        // Read as one of its own parts, its name turned off all of them where one was meant (28 Dec).
-                        Some(_) if !parts.is_empty() => {
-                            let names: Vec<_> = parts.iter().map(|(name, ..)| name.as_str()).collect();
-                            format!(
-                                "{does} This name is all of it. Its parts can each be off or on by themselves: {}.",
-                                names.join(", ")
-                            )
-                        }
-                        Some(_) => does,
+                    let does = match (row.turned, Whole::of(row)) {
+                        (None, _) => format!("{does} {PART_OF_YOU}"),
+                        (Some(_), Some(whole)) => format!("{does} {}", whole.all_of_it),
+                        (Some(_), None) => does,
                     };
                     let parts = parts.into_iter().map(|(name, does, _)| (name, does));
                     Some(std::iter::once((row.skill.clone(), does)).chain(parts))
                 })
                 .flatten()
                 .collect(),
+            wholes: listed.iter().filter_map(Whole::of).collect(),
             told_by: (listed.iter())
                 .flat_map(|row| {
                     let names: std::collections::BTreeSet<&String> =
                         row.kinds.iter().map(|kind| &kind.skill).collect();
                     names.into_iter().filter_map(|name| {
                         let its = row.kinds.iter().filter(|kind| kind.skill == *name);
-                        let facts: Option<Vec<String>> = its.map(|kind| kind.seen.clone()).collect();
+                        let facts: Option<Vec<String>> =
+                            its.map(|kind| kind.seen.clone()).collect();
                         Some((name.clone(), facts?))
                     })
                 })

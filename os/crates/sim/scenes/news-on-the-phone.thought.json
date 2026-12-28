@@ -1,0 +1,17 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "when": "laughed",
+      "first_ms": 1200,
+      "every_ms": 10,
+      "say": "seeing: one, at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: they laughed\nthought: nothing\nhabits: nothing\naction selection: a word on it\nlearning: nothing\nactions:\n- talk: tell them that laugh was lovely"
+    },
+    {
+      "again": true,
+      "first_ms": 200,
+      "every_ms": 10,
+      "say": "seeing: one, at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    }
+  ]
+}

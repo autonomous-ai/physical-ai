@@ -1122,7 +1122,11 @@ link it to `/run/lampos-bus`, the real directory the updater still uses.
 Its owner and group are `root:pai` and its mode is 2770. The set-group-ID
 bit makes new entries inherit the group. Use `pai-bus` to inspect topics.
 A unit with `ProtectSystem=strict` needs `ReadWritePaths=/run/pai-bus`
-to publish or subscribe.
+to publish or subscribe. It can't have `RestrictSUIDSGID=yes`: systemd then
+refuses every `chmod` with that bit. `pai-services` had it until 28 Dec 2026, so
+its folders stayed 0700 and none of its services could be bound or reached. A
+folder of a program's own that its group can't enter is opened as the program
+next starts (`files::make_folders`); any other that is there is left as it is.
 
 The first time two users used one root, it failed: a topic made by root
 could not be entered by the other user, and a kept value written by root

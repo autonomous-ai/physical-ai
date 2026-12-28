@@ -858,6 +858,48 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    /// A write of what was made findable can fail: the disk is full, or somebody else reads the database.
+    /// Nothing of it is lost, no line is embedded again, and the database isn't left in the middle of a write.
+    #[test]
+    fn what_could_not_be_written_is_written_later() {
+        let (mut store, dir) = open("write-fails");
+        let asked = Arc::new(Mutex::new(0));
+        let counted = Arc::clone(&asked);
+        let embed: Embed = Box::new(move |text: &str| {
+            *counted.lock().unwrap() += 1;
+            fake(text)
+        });
+        let mut local = Local::new("fake", embed).with_exchanges(true);
+        local.open(&store.db).unwrap();
+        for n in 0..3 {
+            let text = format!("kept thing {n}");
+            let id = store.remember(&olivia(), NOW + n, &text).unwrap();
+            local.index(&store.db, &olivia(), id, &text).unwrap();
+        }
+        let before = vectors(&store);
+        let reader = Connection::open(dir.join(crate::days::DATABASE)).unwrap();
+        reader.execute_batch("BEGIN").unwrap();
+        let _: u64 = reader
+            .query_row("SELECT count(*) FROM entries", [], |r| r.get(0))
+            .unwrap();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while local.settle(&store.db).is_ok() {
+            assert!(std::time::Instant::now() < until, "nothing to write");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert!(store.db.is_autocommit(), "no write is left begun");
+        assert_eq!(vectors(&store), before);
+        reader.execute_batch("COMMIT").unwrap();
+        while vectors(&store) < 3 {
+            assert!(std::time::Instant::now() < until, "{}", vectors(&store));
+            local.idle(&store.db, &[olivia()]).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert_eq!(*asked.lock().unwrap(), 3, "each line once");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     /// A backlog is never embedded by a find (#9388): with BACKLOG kept
     /// before the switch was on, every find embeds its question alone on
     /// the caller's thread and answers from the vectors there are; the

@@ -11,6 +11,8 @@ msgs/arbitration.rs LightPattern::CIRCLE_DEFAULT_MS	signal	the pace of the point
 msgs/arbitration.rs LightRequest::NAMES	plumbing	the lamp's own three names at the ring, which no program may take
 msgs/bodies.rs Body::SHOULDERS_APART	signal	moved from pai-eyes' bodies.rs, so that the eyes and the world have one bar for a sure body; measured on 2,086 recorded looks (#11135)
 msgs/bodies.rs Body::SHOULDER_SURE	signal	the same
+msgs/body_stop.rs PORT_STEPS	plumbing	the names of the steps that make the servo port ready, for the crash report; decides nothing
+msgs/body_stop.rs STOPS	plumbing	the fixed names of why the body stopped, so that no text of its own leaves the lamp; decides nothing
 msgs/brain_act.rs ActAskReply::PARTS	plumbing	the names of set-up's own units, which may ask to have something said and nothing else
 msgs/brain_act.rs ActAskReply::TURNS	plumbing	the contract's codes for what became of an ask
 msgs/brain_act.rs ActNow::EVERY	plumbing	how often the topic is said
@@ -38,6 +40,7 @@ msgs/brain_v3.rs BodyMotors::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyMotors::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_v3.rs BodyNow::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyNow::LASTS	plumbing	three periods: a body that is gone plays nothing
+msgs/brain_v3.rs BodyPosture::AIM_STEP	signal	pai-posture's own step (about 3 degrees), moved here: what a joint's reading wavers by is no change of where the head points. pai-world asks by it whether the head points where it did
 msgs/brain_v3.rs CallOpen::EVERY	plumbing	how often it is said again with nothing new, so that one lost message leaves the ring dark no longer than this
 msgs/brain_v3.rs CallOpen::LASTS	plumbing	three periods: with a mind that is gone nothing is known to be open
 msgs/brain_v3.rs CallPause::EVERY	plumbing	how often it is said again that the question is being asked
@@ -63,6 +66,7 @@ msgs/faced.rs FACED_KEPT	plumbing	a bound on memory: the looks kept; moved from 
 msgs/head_settle.rs CAMERA_TURN	signal	how far a turn moves the camera's picture, as measured on four lamps; it was `pai-body`'s `PRODUCT_TURN`, and the eyes use it too
 msgs/known.rs MEMORY_FOLDERS	plumbing	the memory's own folders in its store, so the updater takes none for a person
 msgs/lib.rs FACE_WIDE_BY_TALL	signal	how wide a whole face is by its height in the camera's picture, measured on 420 people: where the picture's side cuts a face, it says how far out its middle is, and nothing is decided by it
+msgs/lib.rs Light::LOOKS	plumbing	the names a caller may ask the light for, as Light::COLOURS; it matches no words of a person's
 msgs/lib.rs NameHeard::AT_THE_START_US	signal	how far into a line the name may begin and still be its opening: pai-mind's own, moved here so that pai-act goes by the same while no mind is there
 msgs/lib.rs NameHeard::BEFORE_US	signal	how long before a line the name may begin and still be its opening: pai-mind's own, moved here so that pai-act goes by the same while no mind is there
 msgs/lib.rs NameHeard::ITS_NAME	plumbing	0.9 as before, in one place: it was pai-name's own bar for `name/heard`

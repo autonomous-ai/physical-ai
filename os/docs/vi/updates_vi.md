@@ -349,15 +349,26 @@ lần thử bị hoãn mang thêm các thông tin đó sau tên bước, dạng 
 | Tên | Cho biết |
 |---|---|
 | `detail` | điều gì chặn lần thử ([các tên](#vì-sao-một-lượt-cập-nhật-bị-từ-chối)) |
+| `at` | nơi trong mã nguồn của lamp-update đã viết ra văn bản lý do từ chối: `crates/update/src/<file>.rs:<line>`; cùng với `build` của báo cáo, đó là đúng một dòng của một commit. `build.rs` đối chiếu với mọi chuỗi ký tự trong mã nguồn của chính lamp-update (`src/site.rs`): chuỗi có đủ các từ trong văn bản, ưu tiên nguyên nhân mở đầu phần lời bao quanh nó, rồi chuỗi dài nhất. Chuỗi chỉ dùng để đọc lời của chương trình khác (của systemd: để tìm, so sánh, làm mẫu khớp) không bao giờ được tính, nên lời lamp-update chỉ trích lại sẽ chỉ tới dòng đã bao nó; mọi dòng viết giống nhau đều được báo, cách nhau bằng `+`, nên dòng đã viết ra nó luôn nằm trong đó. Bỏ qua khi không chuỗi nào khớp. Không bao giờ gửi văn bản |
 | `unit` | dịch vụ đầu tiên của sản phẩm mà lý do trong nhật ký nhắc tới, nếu có |
 | `run` | mục trong `/run` mà lý do `runtime_path` nói tới, nếu có |
-| `before` | vì sao lần chuyển trước bị trả về, dùng cùng các tên như `detail`: chỉ khi `migration-reversed.json` có ghi lỗi và không phải do người dùng tự trả về |
+| `before` | vì sao lần chuyển trước bị trả về, dùng cùng các tên như `detail`: chỉ khi `migration-reversed.json` có ghi lỗi và không phải do người dùng tự trả về. Lần chuyển thất bại trước khi OS mới khởi động sẽ ghi lý do vào bản ghi của tác vụ trước, rồi mới trả về, nên bản ghi trả về vẫn giữ lý do đó; lần trả về mà chính việc trả về cũng thất bại cũng vậy. Lần trả về do trình cập nhật trước thay đổi này thực hiện, hoặc từ bản ghi không ghi được lý do, thì không có: khi đó trường này bị bỏ qua và `journal` có thể cho biết lý do thay thế |
+| `before_at` | dòng đã viết ra lỗi mà `before` gọi tên, tìm theo cách giống `at`, trong mã nguồn của bản dựng này: bản ghi do trình cập nhật cũ hơn để lại có thể chỉ tới một dòng đã dời chỗ |
+| `record` | khi `detail=migration_blocked`, bản ghi đang chặn: bản đầu tiên có mặt trong `kept` (`migration-kept.json`), `self` (`self.json`, đang chờ chuyển trình cập nhật) và `reversed` (`migration-reversed.json`), theo thứ tự lần thử đọc chúng, sau đó là `held` (`migration-held.json`) |
+| `phase` | khi `record=reversed`, bước của tác vụ lúc bị trả về: `programs`, `parking` (cả hai trước hàng rào: thử lại sau 6 giờ), `stopping`, `graph`, `settings`, `switch`, `started`, hoặc `unknown` nếu không đọc được bản ghi |
+| `flags` | khi `record=reversed`, các dấu mà bản ghi giữ, nối bằng `+`: `body_only` (trả về với Body đang chờ: thử lại khi Body chạy), `after_body_only` (lần thử thứ hai sau lần trả về như vậy: không thử lại nữa), `chosen_return` (người dùng tự trả về: không thử lại nữa) |
+| `journal` | khi `record=reversed` không ghi lỗi và không phải do người dùng tự trả về: vì sao tác vụ trả về lần chuyển, theo dòng cuối của chính nó `migration failed (…), old product restored` trong nhật ký của `lamp-product-migration.service` kể từ khi bản ghi được ghi, dùng cùng các tên như `detail`; `unknown` khi không có dòng đó hoặc không đọc được nhật ký. Đọc một lần cho mỗi bản ghi, bằng `journalctl -o json -n 50`, trong 5 giây và tối đa 1 MiB; không bao giờ báo nội dung dòng |
+| `guard` | `held`: lamp-update này đã giữ khóa bảo vệ chuyển đổi khi khởi động, lúc một tác vụ đang chạy, và giữ đến khi khởi động lại, nên trong lúc đó không thử. Mỗi lượt bị từ chối báo điều này như một lần thử dừng ở `checking` do `migration_blocked`, kèm các bản ghi như một lần thử sẽ thấy. Chỉ báo, khi bản ghi của tác vụ đó đã không còn: bản thân khóa không thay đổi |
 | `updater` | mức của trình cập nhật đang chạy và 12 ký tự đầu của mã băm |
 | `hat`, `body`, `sound` | [phần cứng](#phần-cứng-của-đèn-hardware): `hat` kèm nơi đọc được, các card âm thanh nối bằng `+` |
 
 Tên nào không có thông tin thì được bỏ qua. Chỉ báo các tên cố định, dịch vụ
 và mục do chính sản phẩm liệt kê, và mã băm, không bao giờ báo dịch vụ của
-ứng dụng hay nội dung lý do. Bên đọc lấy tên bước đến dấu `;` đầu tiên. Cảnh
+ứng dụng hay nội dung lý do. Bên đọc lấy tên bước đến dấu `;` đầu tiên, và bỏ
+qua tên nó không biết: các tên trước `updater` được thêm theo thứ tự này, nên
+bên đọc lấy mỗi thông tin theo tên, không theo vị trí. Ví dụ, đèn có lần
+chuyển bị trả về sau hàng rào báo
+`checking;detail=migration_blocked;at=crates/update/src/migration/job/automatic.rs:203;record=reversed;phase=graph;journal=health_missing;updater=…`. Cảnh
 báo cập nhật của 21233 chỉ biết các tên bước đứng một mình, nên cảnh báo cho
 lần thử này không có mã. `reason` của đèn đã đổi tên vẫn chỉ là tên bước.
 Đèn còn chạy sản phẩm cũ mà `reason` chỉ có tên bước là đang chạy trình cập

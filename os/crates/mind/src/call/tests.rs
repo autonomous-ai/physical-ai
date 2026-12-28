@@ -645,6 +645,8 @@ fn final_line(line: &str, words: &str, start_us: u64) -> HearingLine {
         cut_answer: false,
         words_unknown: false,
         again: None,
+        language: None,
+        other_reading: None,
     }
 }
 
@@ -902,6 +904,8 @@ fn a_stop_belongs_to_the_line_first_said_with_its_words() {
             cut_answer: false,
             words_unknown: false,
             again: None,
+            language: None,
+            other_reading: None,
         };
         call.words(&line, 100 * S + after_ms * MS);
         (said(&mut call, 100 * S + after_ms * MS), call.to_ask())
@@ -986,6 +990,64 @@ fn a_near_hearing_calls_a_line_that_nearly_opens_with_the_call() {
     call.heard(0.85, 103 * S, 0);
     words(&mut call, "l-1", "Hey, Lap, what time is it?", 104 * S);
     assert_eq!(why(&mut call, 104 * S), Some(CalledWhy::Name));
+}
+
+/// In a home with two languages the surer reading can be the one that never writes the lamp's name. In the other it may be the lamp's, or
+/// made of what the surer one read rightly, somebody else's: with its sound it calls, and without only the judge can.
+#[test]
+fn a_name_in_the_other_languages_reading_calls_with_its_sound() {
+    for (score, words, other, called) in [
+        (
+            Some(0.85),
+            "Mấy giờ rồi?",
+            Some("Hey Lamp, may you roy"),
+            true,
+        ),
+        (
+            Some(0.85),
+            "Này Lâm, mấy giờ rồi?",
+            Some("Hey Lam, may you roy"),
+            true,
+        ),
+        (
+            None,
+            "Này Lâm, mấy giờ rồi?",
+            Some("Hey Lam, may you roy"),
+            false,
+        ),
+        (None, "Mấy giờ rồi?", Some("Hey Lamp, may you roy"), false),
+        (
+            Some(0.85),
+            "Mấy giờ rồi?",
+            Some("Hey man, may you roy"),
+            false,
+        ),
+        (
+            Some(0.85),
+            "Mấy giờ rồi?",
+            Some("The lamp may you roy"),
+            false,
+        ),
+        (Some(0.85), "Mấy giờ rồi?", None, false),
+    ] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        if let Some(score) = score {
+            call.heard(score, 100 * S + 300 * MS, 0);
+        }
+        let line = HearingLine {
+            language: Some("vi".into()),
+            other_reading: other.map(|words| pai_msgs::OtherReading {
+                language: "en".into(),
+                words: words.into(),
+            }),
+            ..final_line("l-1", words, 101 * S)
+        };
+        line.check().unwrap();
+        call.words(&line, 102 * S);
+        let name = called.then_some(CalledWhy::Name);
+        assert_eq!(why(&mut call, 102 * S), name, "{score:?} {words} {other:?}");
+    }
 }
 
 #[test]
@@ -1748,6 +1810,8 @@ fn a_typed_line_is_called_at_once() {
             cut_answer: false,
             words_unknown: false,
             again: None,
+            language: None,
+            other_reading: None,
         };
         assert_eq!(line.check(), Ok(()));
         call.words(&line, 100 * S);

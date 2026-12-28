@@ -67,7 +67,8 @@ SCENES += ("thought-hello-waits",)
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
-SCENES += ("due-no-model", "made-unnamed")
+SCENES += ("thought-no-room",)
+SCENES += ("due-no-model", "rings-on-the-phone", "news-on-the-phone", "made-unnamed")
 SCENES += ("skill-light-scenes", "skill-point-light", "skill-light-out")
 SCENES += ("made-one-gone", "made-world-gap")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
@@ -568,12 +569,13 @@ WORLD = "lamp_world"   # the name `pai-world` signs with (`WorldState::SOURCE`; 
 
 def still_says(was, now):
     """Whether an entry says what it did. Who said a line may be read only after it was told, so an entry that names nobody may get its `face`, `who` and
-    `person` later (contract 0.354), and with them that face's number beside them, and `unseen`, that nobody in view said it, may come and go until then (0.373). A name that was told stays.
+    `person` later (contract 0.354), and with them that face's number beside them, and `unseen`, that nobody in view said it, may come and go until then (0.373). How
+    that was seen, and which faces it plainly wasn't (`seen_by`, `not_by`, 0.486), come with the same word. A name that was told stays.
     How the ring looked for an act (`went.looks`, 0.487) comes once that sign is over, and whom a face is plainly not (`unlike`, 0.504) once it was read:
     either may come later, and what was told of it stays."""
     def parts(entry):
         heard = dict(entry.get("heard") or {})
-        by = {part: heard.pop(part, None) for part in ("face", "who", "person", "unseen")}
+        by = {part: heard.pop(part, None) for part in ("face", "who", "person", "unseen", "seen_by", "not_by")}
         by["number"] = entry.get("face")
         went, others = dict(entry.get("went") or {}), set(entry.get("unlike") or [])
         later = went.pop("looks", None), others
@@ -711,8 +713,8 @@ def happened_once(messages, report):
             continue
         p, there = ask.payload, went.count(ask.payload.get("ask"))
         what = str(p.get("what", "")).split(".")[0]
-        # An answer that ended whole with no words (`heard` 0): nothing was said, so nothing happened.
-        if what == "say" and p.get("outcome") == "did" and p.get("heard") == 0 and not there and not any(ref == p.get("ask") for ref, _ in said):
+        # An answer that ended whole with no words (`heard` 0), or a timer's ring alone: nothing was said, so it is no entry.
+        if what in ("say", "talk") and p.get("outcome") == "did" and p.get("heard") == 0 and not there and not any(ref == p.get("ask") for ref, _ in said):
             continue
         # Words that were told are the entry; the end of the same words isn't a second thing. A reply and a fixed line have no
         # ask on `voice/line` (Reviewer 1, #12831 c8031639007), so theirs is known by what it is.
@@ -1167,7 +1169,8 @@ def aims_the_focus(messages, report, speed=1.0):
 # count of what holds their line. The virtual lamp answers them itself (`SMALL_QUESTIONS`, crates/sim/src/brain.rs).
 SMALL_QUESTIONS = ("waits_new", "waits_over", "waits_still", "may_be_hurt", "same_again", "guest", "guest-wait", "counts_on",
                    "rest", "rest_first", "rest_later", "same_job", "still_on", "own_words",
-                   "turn-belongs", "turn-now", "turn-still", "asked_for")
+                   "turn-belongs", "turn-now", "turn-still", "asked_for", "a_no", "is_for", "harm", "answers",
+                   "taken_back", "unheard")
 
 
 def talk_requests(requests):
@@ -2779,8 +2782,8 @@ def scene_made_promises(messages, report, args, requests):
 
 
 def scene_due_no_model(messages, report, args, requests):
-    """Three timers fall due while the model answers nothing. Each is told once and soon in the lamp's own words, with what it was for, and
-    what somebody wanted to be told of isn't called a timer. Once the model is back it answers as ever. A line said word for word is
+    """Three fall due while the model answers nothing. Each is told once and soon in the lamp's own words, with what it was for: what
+    somebody wanted to be told of is no timer, and a timer, named or not, is one that is done. Once the model is back it answers as ever. A line said word for word is
     signed `skill` on `voice/line`, one of a model's `lamp`."""
     dues, seen = [], 0
     for m in on(messages, "schedule/due"):
@@ -2803,11 +2806,76 @@ def scene_due_no_model(messages, report, args, requests):
         report.check(len(told) == 1, f"told-once-{name}", f"told {len(told)} time(s)" + (f", {late:.1f} s after it was due" if told else ""))
         if told:
             report.check(0 <= late <= 10, f"told-soon-{name}", f"its words began {late:.1f} s after it was due")
-    wrong = [name for name, told in named.items() if any("timer is done" in low(m) for m in told)]
-    report.check(not wrong, "says-what-for", f"called a timer that is done: {', '.join(wrong)}" if wrong else "what they wanted to be told of comes as a reminder")
-    report.check(all("timer is done" in low(m) for m in bare), "says-a-timer", "the one with nothing said of what for is a timer that is done")
+    wrong = any("timer is done" in low(m) for m in named["stretch"])
+    report.check(not wrong, "says-what-for", "what they wanted to be told of is called a timer that is done" if wrong else "what they wanted to be told of comes as a reminder")
+    report.check(all("timer is done" in low(m) for m in named["rice"] + bare), "says-a-timer", "both timers are timers that are done")
     legs = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and "eight legs" in low(m)] if last else []
     report.check(len(legs) == 1, "answered-after", f"the question after it was answered {len(legs)} time(s)")
+
+
+def scene_rings_on_the_phone(messages, report, args, requests):
+    """A wish to be told of something in fifty seconds and a timer fall due while they are on the phone. Each rings once then, and no word is said
+    of it. After the call each is told, once: a sound didn't tell them what it was for."""
+    call = the_call(messages, report)
+    if not call:
+        return
+    began, over = call
+    # What rang: a turn for something due, `due-STORE-ID-DELIVERY-…`, that ended whole.
+    rang = {}
+    for m in on(messages, "robot/outcome"):
+        ask = str(m.payload.get("ask"))
+        if ask.startswith("due-") and m.payload.get("outcome") == "did" and began.n < m.n < over.n:
+            rang.setdefault(tuple(ask.split("-")[1:4]), []).append(m)
+    times = sorted(len(those) for those in rang.values())
+    report.check(times == [1, 1], "rings-in-the-call", "each of the two rang once in the call" if times == [1, 1] else f"rang in the call, each: {times}, wanted twice one")
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") in ("lamp", "skill") and m.payload.get("text") and m.n > began.n]
+    low = lambda m: m.payload["text"].lower()
+    early = [m for m in said if m.n < over.n and ("anna" in low(m) or "rice" in low(m))]
+    report.check(not early, "only-the-sound", "no word of it during the call" if not early else f"{len(early)} said in the call ({ns(early)})")
+    after = {word: [m for m in said if m.n > over.n and word in low(m)] for word in ("anna", "rice")}
+    for name, those in (("told-after", after["anna"]), ("timer-told-after", after["rice"])):
+        report.check(len(those) == 1, name, f"told {len(those)} time(s)" + (f", {(those[0].at_us - over.at_us) / 1e6:.1f} s after the call" if those else ""))
+    last = on(messages, "schedule/due")
+    left = last[-1].payload.get("pending") if last else None
+    report.check(left == 0, "done-in-the-schedule", f"{left} still due at the end")
+
+
+def the_call(messages, report):
+    """The first message that says they are on a call and the one that says it is over, or nothing where the scene shows none."""
+    doing = on(messages, "world/doing")
+    began = next((m for m in doing if m.payload.get("kind") == "on_a_call"), None)
+    over = next((m for m in doing if began and m.n > began.n and m.payload.get("kind") != "on_a_call"), None)
+    report.check(bool(over), "case-phone", "the world says that they are on a call, and when it is over" if over else "no call begins and ends on `world/doing`")
+    return (began, over) if over else None
+
+
+def scene_news_on_the_phone(messages, report, args, requests):
+    """While they are on the phone their work is done and the lamp has a remark of its own: neither is said into the call. What they ask the lamp
+    themselves is answered in it. The news is told after the call, once."""
+    call = the_call(messages, report)
+    if not call:
+        return
+    began, over = call
+    untold = next((m for m in on(messages, "tasks/progress") if any(w.get("untold") is not None for w in m.payload.get("tasks") or [])), None)
+    remark = next((m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "talk"), None)
+    for what, m in (("case-news", untold), ("case-remark", remark)):
+        if not report.check(bool(m) and began.n < m.n < over.n, what, "it came during the call" if m and began.n < m.n < over.n else "it didn't come during the call: nothing is shown"):
+            return
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") in ("lamp", "skill") and (m.payload.get("text") or "").strip()]
+    of = lambda words: [m for m in said if words in m.payload["text"].lower()]
+    news, laugh, mile = of("notes are tidy"), of("lovely laugh"), of("one point six")
+    into = [m for m in news + laugh if began.n < m.n < over.n]
+    report.check(not into, "not-into-the-call", "neither the news nor the remark was said in the call" if not into else f"said in the call: {ns(into)}")
+    asked = next((m for m in heard_lines(messages) if "how long is a mile" in m.payload["text"].lower()), None)
+    spoke = words_began(messages, mile[0]) if mile else None
+    late = (spoke - asked.at_us) / 1e6 if asked and spoke is not None else None
+    report.check(len(mile) == 1 and mile[0].n < over.n and late is not None and late <= ANSWER_MS / 1000, "answered-in-the-call",
+                 "their question got no answer" if not mile else "nothing shows when its answer began" if late is None
+                 else f"their question was answered {late:.1f} s after it, " + ("in" if mile[0].n < over.n else "only after") + " the call")
+    report.check(len(news) == 1 and news[0].n > over.n, "told-after", f"the news was told {len(news)} time(s)"
+                 + (f", {(news[0].at_us - over.at_us) / 1e6:.1f} s after the call" if news else ""))
+    work_told_once(messages, report)
+    print(f"the remark: said {len(laugh)} time(s)" + (f", {(laugh[0].at_us - over.at_us) / 1e6:.1f} s after the call" if laugh else ""))
 
 
 def scene_first_stop(messages, report, args, requests):
@@ -4273,6 +4341,30 @@ def scene_thought_gave_way(messages, report, args, requests):
                  else "the thinking was never told why its words weren't said")
     if report.check(len(remark) == 1, "said-after", f"the remark was heard {len(remark)} time(s) after his question"):
         report.check(True, "said-after-s", f"{(remark[0].at_us - asked[0].at_us) / 1e6:.1f} s after his question was heard")
+
+
+NO_ROOM = "green umbrella"   # the remark of thought-no-room
+
+
+def scene_thought_no_room(messages, report, args, requests):
+    """A remark that isn't said as others are talking is kept: wished for once, told so, and heard once when they are through."""
+    theirs = heard_lines(messages)
+    wished = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and (m.payload.get("action") or {}).get("kind") == "talk"]
+    if not need(report, theirs, "the-talk", "a line of theirs") or not need(report, wished, "wished", "a remark of the thinking's"):
+        return
+    first, last = wished[0].payload["id"], theirs[-1].at_us
+    no_room = [m for m in on(messages, "act/progress") if m.payload.get("id") == first and m.payload.get("why") == "others_are_talking"]
+    report.check(bool(no_room), "no-room", "it wasn't said, as they were talking" if no_room else "nothing says that others were talking as it was let go")
+    anew = [m for m in wished[1:] if not m.payload["id"].startswith(first + "-again-")]
+    report.check(not anew, "wished-once", f"its voice was asked {len(wished)} time(s) for one wish" if not anew else f"wished for anew at {ns(anew)}")
+    told = [r for r in (args.thought_requests or []) if "you keep this until there is room for it" in " ".join(texts(r, newest=True))]
+    report.check(bool(told), "told-it-keeps-it", f"{len(told)} moment(s) say that it keeps it")
+    lines = [m for m in on(messages, "voice/line") if m.payload.get("text")]
+    early = [m for m in lines if m.at_us <= last]
+    report.check(not early, "not-into-their-talk", "nothing was said while they talked" if not early else f"said at {ns(early)}")
+    heard = [m for m in lines if NO_ROOM in m.payload["text"].lower()]
+    if report.check(len(heard) == 1, "said-once-there-is-room", f"it was heard {len(heard)} time(s)"):
+        report.check(True, "after-them-s", f"{(heard[0].at_us - last) / 1e6:.1f} s after their last line")
 
 
 WAITED = "walk in the forest"          # the remark of thought-waited, as the thinking chose it
@@ -7015,7 +7107,9 @@ def scene_made_skills(messages, report, args, requests):
         wrong += [] if worded else ["the talk was never given its note"]
         why = f"you do it now because: they said that {case['words'].lower()}"
         wrong += [] if not worded or any(why in t for r in worded for t in texts(r, newest=True)) else ["the talk was never told why it was picked"]
-        last = next(texts(asks[-1]), "") if asks else ""
+        # One that comes only while a fact is so isn't offered once it isn't: the air is clean again by the last question.
+        openings = [next(texts(ask), "") for ask in asks]
+        last = next((text for text in reversed(openings) if f"\n- {skill}:" in text), openings[-1] if openings else "")
         told = next((line for line in last.split("\n") if line.startswith(f"- {skill}:")), None)
         # Older recordings have a whole-run receipt. With parts, a finished
         # gesture or a light alone doesn't tell the next pick that we spoke.

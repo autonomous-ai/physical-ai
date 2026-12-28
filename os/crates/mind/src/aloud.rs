@@ -5,6 +5,7 @@
 //! (`for_me`) comes after its words, when the voice has let its turn go: the voice opens one
 //! for its talk, and nothing else differs.
 
+use crate::for_me::noise_likelier;
 use crate::moment::LineEnd;
 use crate::{
     BEGINS_WITHIN, Decision, Heard, Line, Mind, SPOKEN_CHARS, WordMarks, clock, new_id, quiet,
@@ -366,21 +367,27 @@ pub(crate) fn how_it_went(heard: &HearingLine) -> Option<MindHearRequest> {
     })
 }
 
-/// The second reading `read` of a line is over: the line that waited for it goes on.
-pub(crate) fn goes_on(mind: &Arc<Mind>, runtime: &tokio::runtime::Handle, read: MindHearRequest) {
+/// The second reading `read` of a line is over: the line that waited for it goes on. Whether it is let go by that.
+pub(crate) fn goes_on(
+    mind: &Arc<Mind>,
+    runtime: &tokio::runtime::Handle,
+    read: MindHearRequest,
+) -> bool {
     let read = mind.read_again(read);
+    let let_go = matches!(read, Some(Reread::NoLine(..)));
     let mind = Arc::clone(mind);
     runtime.spawn(async move {
         match read {
             Some(Reread::Answered(line)) => drop(mind.hear_aloud(line).await),
             Some(Reread::Forgotten(line)) => mind.has_no_answer(&line.line, line.why).await,
-            Some(Reread::NoLine(line)) => {
-                mind.had_no_words(&line);
+            Some(Reread::NoLine(line, why)) => {
+                mind.is_no_line(&line, why);
                 mind.nothing_to_say(&line).await;
             }
             None => {}
         }
     });
+    let_go
 }
 
 /// Whether the voice reads `heard` a second time before it is answered (the speech split): any line
@@ -423,6 +430,10 @@ pub(crate) struct ToSleep {
     awake: bool,
     /// Somebody waits for the moment to do it ([`Mind::sleep_soon`]).
     watched: bool,
+    /// Whether they want it at all, while the question is still out ([`crate::unheard`]), with the mind's own call for a yes.
+    wanted: Option<(crate::unheard::Asking, crate::model::Call, u64)>,
+    /// The mind's own call ([`crate::unheard`]), or one it makes with a yes.
+    own: bool,
 }
 
 impl ToSleep {
@@ -437,7 +448,28 @@ impl ToSleep {
             open_line: None,
             awake: false,
             watched: false,
+            wanted: None,
+            own: call == crate::unheard::call_of(line),
         }
+    }
+
+    /// One nobody has asked for yet: `call`, under `ask`, is made with a yes to `asking`.
+    pub(crate) fn if_wanted(
+        line: &Line,
+        call: crate::model::Call,
+        ask: String,
+        asking: crate::unheard::Asking,
+    ) -> Self {
+        let sleep = Self::asked(&line.line, &call.id, ask);
+        Self {
+            wanted: Some((asking, call, line.said_us())),
+            ..sleep
+        }
+    }
+
+    /// Whether nobody wants it, as the answer to that question is no.
+    pub(crate) fn unwanted(&self) -> bool {
+        (self.wanted.as_ref()).is_some_and(|(asking, ..)| asking.over() == Some(false))
     }
 }
 
@@ -482,8 +514,8 @@ enum Reread {
     Answered(Line),
     /// A forget came since.
     Forgotten(Line),
-    /// There were no words in it.
-    NoLine(String),
+    /// There were no words in it, or none for the lamp: by its code ([`no_line`]).
+    NoLine(String, &'static str),
 }
 
 /// Lines whose second reading is still to come, and the newest readings that came before their line.
@@ -495,7 +527,9 @@ pub(crate) struct Readings {
 
 /// `line` with the words its second reading brought. With none brought it keeps its first ones, but
 /// for a line only the stream took as for the lamp, by its words, when that reading found that there
-/// were none in its sound, or none for the lamp: it is no line, as by a first reading ([`line_of`]); one of a care turn is
+/// were none in its sound, or none for the lamp: it is no line, as by a first reading ([`line_of`]), unless the ears have a person
+/// in it likelier than a noise. Then somebody spoke whom nobody could read, in another language say, and it goes on as a line
+/// with no words: the first reader's were made of what it couldn't read. One of a care turn is
 /// answered all the same. Its better words are judged as the first ones were ([`Mind::care_of`]), so
 /// the lamp's own line heard back is nobody's call for help. The same words in
 /// another spelling change nothing, so the talk begun for the line is its answer still.
@@ -508,7 +542,15 @@ pub(crate) fn read_better(mind: &Mind, mut line: Line, read: MindHearRequest) ->
     // Its better words were for somebody else, or there were none. Words in need are answered whoever they were said to.
     let in_need = line.care || care && !read.words.trim().is_empty();
     if read.none_heard && line.why == Some(CalledWhy::ForMe) && !in_need {
-        return None;
+        // Better words that were for somebody else are no unread ones.
+        let sure = (mind.senses.heard_line(&line.line))
+            .filter(|_| read.words.trim().is_empty())
+            .and_then(|heard| heard.person_sure);
+        if sure.is_none() || noise_likelier(sure).is_some() {
+            return None;
+        }
+        line.words.clear();
+        return Some(line);
     }
     line.care |= care;
     if !read.words.trim().is_empty() {
@@ -520,6 +562,14 @@ pub(crate) fn read_better(mind: &Mind, mut line: Line, read: MindHearRequest) ->
         }
     }
     Some(line)
+}
+
+/// Why the second reading `read` leaves no line for the lamp, where it does ([`read_better`]).
+fn no_line(read: &MindHearRequest) -> &'static str {
+    match read.words.trim().is_empty() {
+        true => quiet::NO_WORDS,
+        false => quiet::TO_OTHERS,
+    }
 }
 
 /// Whether `one` and `other` differ in case and marks alone. A mark parts two words ("1.5" is not
@@ -854,10 +904,10 @@ impl Mind {
             .position(|read| read.line == line.line);
         if let Some(read) = early.and_then(|at| readings.early.remove(at)) {
             drop(readings);
-            let id = line.line.clone();
+            let (id, why) = (line.line.clone(), no_line(&read));
             let better = read_better(self, line, read);
             if better.is_none() {
-                self.had_no_words(&id);
+                self.is_no_line(&id, why);
             }
             return better;
         }
@@ -869,12 +919,12 @@ impl Mind {
         None
     }
 
-    /// `line`, which only the stream took as for the lamp, had no words in it: the talk begun for it
-    /// is not said.
-    fn had_no_words(&self, line: &str) {
-        eprintln!("pai-mind: line {line}: no words in it when read again: not answered");
-        self.drop_begun(line, "no_words");
-        self.decides_nothing(line, quiet::NO_WORDS);
+    /// `line`, which only the stream took as for the lamp, is none of its by its second reading, as `why` says: the
+    /// talk begun for it is not said.
+    fn is_no_line(&self, line: &str, why: &'static str) {
+        eprintln!("pai-mind: line {line}: {why} when read again: not answered");
+        self.drop_begun(line, why);
+        self.decides_nothing(line, why);
     }
 
     /// How many lines wait for their second reading, and how many readings for their line.
@@ -903,8 +953,8 @@ impl Mind {
         drop(readings);
         Some(match one.at_us > self.senses.forgot_us() {
             true => {
-                let id = read.line.clone();
-                read_better(self, one.line, read).map_or(Reread::NoLine(id), Reread::Answered)
+                let (id, why) = (read.line.clone(), no_line(&read));
+                read_better(self, one.line, read).map_or(Reread::NoLine(id, why), Reread::Answered)
             }
             false => Reread::Forgotten(one.line),
         })
@@ -1193,6 +1243,10 @@ impl Mind {
         let Ok(mut to_sleep) = self.to_sleep.lock() else {
             return;
         };
+        to_sleep.take_if(|sleep| sleep.unwanted());
+        if let Some(sleep) = to_sleep.as_mut() {
+            self.is_wanted(sleep);
+        }
         let Some(sleep) =
             (to_sleep.as_mut()).filter(|sleep| sleep.line != line.line && !line.is_note())
         else {
@@ -1215,6 +1269,51 @@ impl Mind {
             .collect();
         sleep.still = self.ask_still_sleep(&words.join("\n"));
         sleep.awake = false;
+    }
+
+    /// Whether the mind itself puts the lamp to sleep for `line`, by what is known now. There is nothing to look back at then:
+    /// the look turned the voice off after "Mute your microphone now", twice of 34, for when it is awake again (28 Dec).
+    pub(crate) fn sleeps_by_itself(&self, line: &str) -> bool {
+        self.to_sleep.lock().is_ok_and(|sleep| {
+            let its = sleep
+                .as_ref()
+                .filter(|sleep| sleep.own && sleep.line == line);
+            its.is_some_and(|sleep| {
+                let wanted = sleep.wanted.as_ref();
+                wanted.is_none_or(|(asking, ..)| asking.over() == Some(true))
+            })
+        })
+    }
+
+    /// The same once the question is over, where it is still out: for what is done after the words, when nobody waits.
+    pub(crate) async fn will_sleep_by_itself(&self, line: &str) -> bool {
+        let told = self.to_sleep.lock().ok().and_then(|sleep| {
+            let its = (sleep.as_ref()).filter(|sleep| sleep.own && sleep.line == line)?;
+            Some((its.wanted.as_ref()?).0.told())
+        });
+        if let Some(mut told) = told {
+            let _ = told.wait_for(Option::is_some).await;
+        }
+        self.sleeps_by_itself(line)
+    }
+
+    /// With a yes to whether they want it ([`ToSleep::wanted`]) it is a call like any other: what the next lines are told of
+    /// it goes by that.
+    fn is_wanted(&self, sleep: &mut ToSleep) {
+        let yes = sleep
+            .wanted
+            .take_if(|(asking, ..)| asking.over() == Some(true));
+        if let Some((_, call, said_us)) = yes {
+            let act = format!("{} {}", call.name, call.args);
+            (self.held).acted(&sleep.line, (call.id.as_str(), sleep.ask.clone()), act);
+            let result =
+                serde_json::json!({"ok": true, "state": "you sleep once that answer is over"});
+            (self.held).did(
+                &sleep.line,
+                said_us,
+                vec![(sleep.ask.clone(), call, result)],
+            );
+        }
     }
 
     /// Asks whether they still want it asleep after `since`; none where no model thinks first.
@@ -1300,9 +1399,13 @@ impl Mind {
     /// still awake.
     async fn sleeps(&self) {
         let sleep = loop {
-            let line = (self.to_sleep.lock().ok()).and_then(|sleep| {
-                let sleep = sleep.as_ref()?;
-                let asking = (sleep.still.as_ref()).is_some_and(|still| still.over().is_none());
+            let line = (self.to_sleep.lock().ok()).and_then(|mut sleep| {
+                // Nobody asked for it after all.
+                sleep.take_if(|sleep| sleep.unwanted());
+                let sleep = sleep.as_mut()?;
+                self.is_wanted(sleep);
+                let asking = sleep.wanted.is_some()
+                    || (sleep.still.as_ref()).is_some_and(|still| still.over().is_none());
                 Some((sleep.line.clone(), asking))
             });
             let Some((line, asking)) = line else {

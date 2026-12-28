@@ -227,23 +227,41 @@ impl Settled {
         }
     }
 
-    /// What the model said of `line`'s better words, if it was asked: for somebody else, they are no words for the lamp,
-    /// and the line is let go as one with none.
-    fn judged_anew(&mut self, line: &str, answer: Answer, answering: Option<&Answering>) {
+    /// What the model said of `line`'s better words, if it was asked: for somebody else, `said_to`, they are no words for
+    /// the lamp, and the line is let go.
+    fn judged_anew(
+        &mut self,
+        line: &str,
+        (answer, said_to): (Answer, Option<pai_msgs::SaidTo>),
+        answering: Option<&Answering>,
+    ) {
         let Some(at) = self.asked.iter().position(|read| read.line == line) else {
             return;
         };
         let mut read = self.asked.remove(at);
+        let mut others = None;
         if answer == Answer::NotForIt {
-            eprintln!("pai-call: line {line}: its better words are for somebody else: let go");
+            eprintln!("pai-call: line {line}: its better words are for somebody else");
             read.none_heard = true;
+            others = Some(said_to.unwrap_or(pai_msgs::SaidTo::NotKnown));
         }
-        self.read_again(read, answering);
+        self.goes_on(read, others, answering);
     }
 
     /// How a line's second reading went, said until it is had. One that isn't settled yet is said again, and
     /// had then: the talk begins on its settled verdict.
     fn read_again(&mut self, read: MindHearRequest, answering: Option<&Answering>) {
+        self.goes_on(read, None, answering);
+    }
+
+    /// [`Self::read_again`] of a line whose better words were said to `others`, if they were. Let go by that, its verdict
+    /// says so with the word that the reading was had: everybody else had it as the lamp's (seven lines of 74, 28 Dec).
+    fn goes_on(
+        &mut self,
+        read: MindHearRequest,
+        others: Option<pai_msgs::SaidTo>,
+        answering: Option<&Answering>,
+    ) {
         let of = (self.verdicts.iter_mut()).find(|(verdict, _)| verdict.line == read.line);
         let Some((verdict, handed)) = of else {
             self.early.retain(|one| one.line != read.line);
@@ -255,7 +273,16 @@ impl Settled {
             && !std::mem::replace(handed, true)
             && let Some((mind, runtime)) = answering
         {
-            aloud::goes_on(mind, runtime, read);
+            let let_go = aloud::goes_on(mind, runtime, read);
+            // Words in need are answered whoever they were said to, and stay the lamp's.
+            if let Some(to) = others.filter(|_| let_go) {
+                verdict.called = Called {
+                    open: false,
+                    why: None,
+                };
+                (verdict.said_to, verdict.kind) = (Some(to), None);
+                (verdict.name_confirmed, verdict.at_us) = (false, clock_now());
+            }
         }
         self.had.push(CallVerdict {
             again: Some(AgainHad::Had),
@@ -425,6 +452,8 @@ fn as_said(word: &HearingWord) -> HearingLine {
         cut_answer: false,
         words_unknown: false,
         again: None,
+        language: None,
+        other_reading: None,
     }
 }
 
@@ -508,13 +537,13 @@ impl Asking {
         let world = room_now(bus)?;
         let heard = Heard::of(line, now_us, &world)?;
         let better = beside.better;
+        let so_far = (beside.own).so_far(world.happened.as_ref(), now_us, line.start_us);
         let heard = Heard {
             sounds: beside.sounds,
             saying: beside.saying,
             asking: beside.asking,
-            so_far: beside
-                .own
-                .so_far(world.happened.as_ref(), now_us, line.start_us),
+            waits: for_me::waits(line, now_us, &world, so_far.as_deref()),
+            so_far,
             ..heard
         };
         let room = heard.room(&world);
@@ -564,7 +593,9 @@ impl Asking {
                                 said => said,
                             }
                         };
-                        // Beside it, whether it heard its own voice. A stop's question has that in it already.
+                        // Beside it, whether they answer what the lamp asked, if it waits for that.
+                        let whom = for_me::whom_or_answers(whom, for_me::answers_it(&*model, &heard));
+                        // And whether it heard its own voice. A stop's question has that in it already.
                         let own = async { !heard.sounds.stop && for_me::own_words(&*judge, &heard).await };
                         Ok(match for_me::whom_and(whom, own).await? {
                             (_, true) => for_me::To::Own,
@@ -1181,6 +1212,9 @@ pub fn serve(
                         let (from, to) = said_from(&seen, now_us);
                         heard.saying = own.between(from, to);
                         heard.sounds = sounds;
+                        // As it was asked at the pause, or what was said there counts for nothing.
+                        let so_far = own.so_far(world.happened.as_ref(), now_us, seen.start_us);
+                        heard.waits = for_me::waits(&seen, now_us, &world, so_far.as_deref());
                         Some(heard.room(&world))
                     });
                     // The other reading's words change nothing in it.
@@ -1299,7 +1333,7 @@ pub fn serve(
                         }
                     } else {
                         call.judged_line(&line, answer, said_to);
-                        settled.judged_anew(&line, answer, answering);
+                        settled.judged_anew(&line, (answer, said_to), answering);
                     }
                     if let Some((mind, to)) = mind.zip(to) {
                         mind.was_said_to(&line, to);

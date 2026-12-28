@@ -38,7 +38,9 @@ keep the talk going by asking.";
 const ELSE: &str = " To anything else you say what you think of it";
 /// And before that, of a question that a skill had it ask. It will ask again, and a no to it is more than words: with
 /// [`ASKED`] alone "Okay, I won't ask again" turned nothing off.
-const A_SKILL_ASKED: &str = " That question came from a skill. With turn_skills, off_until_tomorrow pauses it for today. \
+/// That it asks again was told nowhere near: "will you ask me that again?" got "I can't do it on my own".
+const A_SKILL_ASKED: &str = " That question came from a skill, which asks it again by itself when its moment comes, on \
+another day too. With turn_skills, off_until_tomorrow pauses it for today. \
 With off it stays off until somebody turns it on again.";
 
 /// Before the lamp's last deeds ([`Mind::deeds`]), which are the last of what the model is told: so [`renew`] finds them.
@@ -651,7 +653,13 @@ fn own_line(line: &Own, told: &Told<'_>, mind: Option<&Mind>) -> String {
         };
         // Told apart from its own words: "stop that" is said of what a skill does, and by its name it is turned off.
         return match mind.and_then(|mind| mind.held.skill_of(&line.of)) {
-            Some(skill) => format!("{said} (one of your skills: {skill})"),
+            Some(skill) => {
+                let why = mind.and_then(|mind| mind.held.why_it_did(&line.of));
+                let why = why.map_or(String::new(), |why| {
+                    format!(". Why you did it then: {}", in_a_row(&why))
+                });
+                format!("{said} (one of your skills: {skill}){why}")
+            }
             None => said,
         };
     }

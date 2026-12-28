@@ -10,6 +10,7 @@
 use crate::acts::SaidFor;
 use crate::asked_before::{Open, Warning, Words};
 use crate::clauses::Clauses;
+use crate::guest::Guest;
 use crate::marks::{self, Marked};
 use crate::model::{Ask, Call, Piece};
 use crate::owed::{Drafted, Wording as Owed};
@@ -385,7 +386,16 @@ impl Mind {
     pub fn talk_of(&self, talk: &pai_msgs::MindTalk) -> Talk {
         let source = (talk.args.get(pai_msgs::ActRequest::SOURCE)).and_then(Value::as_str);
         if let Some(skill) = source.and_then(|source| source.strip_prefix(crate::held::A_SKILLS)) {
-            (self.held).is_a_skills(&talk.id, skill, crate::clock::now_us());
+            // It is told beside the line to whoever speaks next. So none that may have the words of somebody in need, or
+            // what was forgotten since.
+            let why = (talk.args.get(pai_msgs::MindTalk::WHY)).and_then(Value::as_str);
+            let why = (why.map(str::trim)).filter(|why| !why.is_empty() && talk.withheld.is_none());
+            let why = (why.map(|why| crate::held::Why {
+                words: why.to_owned(),
+                forgot_us: talk.forgot_us.unwrap_or_default(),
+            }))
+            .filter(|why| why.forgot_us >= self.senses.forgot_us());
+            (self.held).is_a_skills(&talk.id, skill, why, crate::clock::now_us());
         }
         Talk {
             id: talk.id.clone(),
@@ -767,7 +777,10 @@ impl Mind {
                 Owed::Absent
             };
             (Some(call), None)
-        } else if self.tells_owed(&talk.id) || talk.id.starts_with(pai_msgs::ArmSeat::NOTICE) {
+        } else if self.tells_owed(&talk.id)
+            || Self::asks_about_a_wish(&talk.id)
+            || talk.id.starts_with(pai_msgs::ArmSeat::NOTICE)
+        {
             self.owed_as_it_is().await;
             let recent = self.last_lines(&[]).await;
             let owed = self.owed_wording(&talk.id, &recent).await;
@@ -1529,11 +1542,13 @@ impl Mind {
                 Words::Again => Ok(Some(quiet::ASKED_BEFORE)),
                 Words::Unknown => Ok(Some(quiet::MODEL)),
                 // It isn't what it said already: a warning waits for no other question.
-                Words::New | Words::Another if open.danger => Err(Warning),
+                Words::New | Words::Another if open.danger || open.worry => Err(Warning),
                 Words::New | Words::Another => Ok(None),
             }
         };
         let mut danger = false;
+        // What is known of others' talk, for a warning that shows later.
+        let mut beside = Guest::default();
         let unfit = if to != SaidFor::Own {
             None
         } else if in_need {
@@ -1552,37 +1567,63 @@ impl Mind {
             (!danger).then_some(quiet::HELD)
         } else {
             // A known warning goes out even if the question about the room
-            // is still unanswered. A missing answer is never a warning.
-            let guest = self.guest(&own_words, deadline, checking);
+            // is still unanswered by then. A missing answer is never a warning.
+            let mut guest = std::pin::pin!(self.guest(&own_words, deadline, checking));
+            // Its answer may come before the warning does, and is needed beside it.
+            let mut known = None;
             let turn = self.is_their_turn(their_turn, &own_words, deadline);
-            match tokio::try_join!(left_open, async { Ok(guest.await) }, turn) {
+            let asked = async {
+                known = Some(guest.as_mut().await);
+                Ok(())
+            };
+            match tokio::try_join!(left_open, asked, turn) {
                 Err(Warning) => {
-                    danger = true;
+                    let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
+                    let guest = async {
+                        match known {
+                            Some(guest) => guest,
+                            None => guest.await,
+                        }
+                    };
+                    danger = self.talks_over(guest, wish, &own_words, until).await;
                     None
                 }
-                // Let into their talk because it can't wait, it is a warning to the voice too.
-                Ok((repeat, guest, turn)) => {
-                    let guest = if repeat.is_none() && wish != Some(own_words.as_str()) {
+                // Let into their talk because it can't wait, it is a warning to the voice too if somebody may be hurt.
+                Ok((repeat, (), turn)) => {
+                    let guest = known.unwrap_or_default();
+                    let held = guest.quiet.is_some() && repeat.is_none();
+                    let guest = if held && wish != Some(own_words.as_str()) {
                         self.check_draft(guest, &own_words, deadline).await
                     } else {
                         guest
                     };
-                    danger = guest.cant_wait;
-                    guest.quiet.or(repeat).or(turn.filter(|_| !danger))
+                    let quiet = (guest.quiet.or(repeat)).or(turn.filter(|_| !guest.cant_wait));
+                    let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
+                    danger = guest.cant_wait
+                        && quiet.is_none()
+                        && self.may_hurt(&guest, &own_words, until).await;
+                    beside = guest;
+                    quiet
                 }
             }
         };
         // A thought from before what they said last isn't said behind the answer to that: "are you okay?", chosen while their
         // words weren't clear yet, came a second after the whole answer to them (#13006, 28 Dec). A danger is as true then,
-        // and the finished words may name one that the wish left out.
+        // and the finished words may name one that the wish left out. What can't wait isn't old yet: "Your train leaves in five
+        // minutes!" (Quiet on #13038, 28 Dec).
         let unfit = match &before_theirs {
             Some(lately)
-                if to == SaidFor::Own && !danger && unfit.is_none() && !own_words.is_empty() =>
+                if to == SaidFor::Own
+                    && !danger
+                    && !beside.cant_wait
+                    && unfit.is_none()
+                    && !own_words.is_empty() =>
             {
                 let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
                 match self.may_be_hurt(lately, &own_words, until).await {
                     Err(Warning) => {
-                        danger = true;
+                        let guest = std::future::ready(beside);
+                        danger = self.talks_over(guest, wish, &own_words, until).await;
                         None
                     }
                     Ok(_) => Some(quiet::SUPERSEDED),
@@ -1695,6 +1736,11 @@ impl Mind {
         }
         let within = by.saturating_duration_since(Instant::now());
         let mut sent = words.clone();
+        if self.wish_is_settled(&ids) {
+            self.let_go(&ids);
+            let decision = decide(false, Some(quiet::UNSAID));
+            return self.quiet(reply, nothing, decision).await;
+        }
         if matches!(to, SaidFor::Due { .. }) {
             self.owed_words(&ids, id, &sent, whole);
             // With a call, what it wrote isn't all it did: it is asked again.

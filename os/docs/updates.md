@@ -5275,15 +5275,26 @@ try's `reason` also carries them after the step, as `;name=value`
 | Name | What it says |
 |---|---|
 | `detail` | what stopped the try ([the names](#why-a-round-was-refused)) |
+| `at` | where in lamp-update's source the refusal's text was written: `crates/update/src/<file>.rs:<line>`, with the report's build one line of one commit. Matched against every string literal of lamp-update's own source by `build.rs` (`src/site.rs`): the literal whose words are all in the text, a cause that begins the words wrapped around it before them, then the longest. A literal that only reads such words (systemd's, another program's: looked for, compared, a pattern) is never one, so words lamp-update only quotes name the line that wrapped them; every line that writes it alike is said, `+` between, so the one that wrote it is always among them. Left out when no literal matches. Never the text |
 | `unit` | the first of the product's own units the journal's reason names, if any |
 | `run` | the entry of `/run` that a `runtime_path` stop is about, if it names one |
-| `before` | why the last move was put back, by the same names as `detail`: only with a `migration-reversed.json` that keeps a failure and was not the person's own return |
+| `before` | why the last move was put back, by the same names as `detail`: only with a `migration-reversed.json` that keeps a failure and was not the person's own return. A move that fails before the new OS starts writes why into its job's record first, before anything moves back, so the return it leaves keeps it; so does a return whose putting back failed too. A return made by an updater from before this, or from a record that could not take it, keeps none: then this is left out, and `journal` may say why instead |
+| `before_at` | the line that wrote the failure `before` names, found the same way as `at`, in this build's source: a record kept by an older updater may name a line that has moved since |
+| `record` | with `detail=migration_blocked`, the record that blocks: the first there of `kept` (`migration-kept.json`), `self` (`self.json`, an updater switch pending) and `reversed` (`migration-reversed.json`), in the order the try reads them, then `held` (`migration-held.json`) |
+| `phase` | with `record=reversed`, the job's step it was put back from: `programs`, `parking` (both before the fence: tried again after 6 h), `stopping`, `graph`, `settings`, `switch`, `started`, or `unknown` for a record that can't be read |
+| `flags` | with `record=reversed`, the marks it keeps, joined by `+`: `body_only` (put back with Body queued: tried again once Body is live), `after_body_only` (a second try after such a return: never again), `chosen_return` (the person's own return: never again) |
+| `journal` | with `record=reversed` that keeps no failure and was not the person's own return: why the job put the move back, as its own last line `migration failed (…), old product restored` in the journal of `lamp-product-migration.service` since the record was written names it, by the same names as `detail`; `unknown` when no such line is there or the journal can't be read. Read once for each record, with `journalctl -o json -n 50`, within 5 s and 1 MiB; the line's text is never said |
+| `guard` | `held`: this lamp-update took the migration guard as it started, while a job ran, and holds it until it restarts, so it makes no try meanwhile. Each round that refused says so as a try stopped at `checking` by `migration_blocked`, with the records as a try would find them. Only said, once that job's record is gone: the guard itself is unchanged |
 | `updater` | the running updater's level and the first 12 hex of its hash |
 | `hat`, `body`, `sound` | the [hardware](#the-lamps-hardware), `hat` with where it was read and the sound cards joined by `+` |
 
 A name with nothing to say is left out. Only fixed names, units and entries
 the product itself lists, and the hash are said, never an app's unit or the
-reason's text. A reader takes the step up to the first `;`. 21233's update
+reason's text. A reader takes the step up to the first `;`, and a name it
+does not know is left alone: the names above `updater` came in this order,
+so a reader takes each by its name, never by its place. For example, a lamp
+whose move was put back after the fence says
+`checking;detail=migration_blocked;at=crates/update/src/migration/job/automatic.rs:203;record=reversed;phase=graph;journal=health_missing;updater=…`. 21233's update
 alert knows only the bare step names, so its alert for such a try has no
 code. A renamed lamp's `reason` stays a bare name. A lamp on the old product
 whose `reason` is still bare runs an updater from before this.

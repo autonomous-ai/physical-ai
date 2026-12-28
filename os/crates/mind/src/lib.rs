@@ -66,12 +66,14 @@ mod skill_yes;
 pub mod status;
 mod stays;
 mod still_on;
+mod taken_back;
 pub mod tasks;
 mod their_turn;
 pub mod time;
 pub mod timers;
 pub mod typed;
 pub mod undone;
+mod unheard;
 mod whose;
 pub mod work;
 pub mod yours;
@@ -709,6 +711,8 @@ pub mod ended {
 pub mod quiet {
     /// The line had no words.
     pub const NO_WORDS: &str = "no_words";
+    /// Its better words were said to somebody else: `call/verdict` says so too.
+    pub const TO_OTHERS: &str = "to_others";
     /// The model failed, timed out or its stream was cut.
     pub const MODEL_FAILED: &str = "model_failed";
     /// The model's service has given all it gives for now ([`Heard::back_at`]).
@@ -1609,6 +1613,20 @@ pub fn prompt_remembering(
     time: Option<&str>,
     recalled: &[String],
 ) -> String {
+    prompt_now(
+        who_it_is(acts, character, remembered),
+        world,
+        time,
+        recalled,
+    )
+}
+
+/// What of the prompt is the same from line to line, its first part: who the lamp is, and what it remembers.
+pub(crate) fn who_it_is(
+    acts: &pai_msgs::ActLibrary,
+    character: Option<&str>,
+    remembered: &remembered::Remembered,
+) -> String {
     let mut text = String::from(PERSONA);
     if let Some(character) = character {
         text.push_str("\n\n");
@@ -1616,6 +1634,16 @@ pub fn prompt_remembering(
     }
     text.push_str(&marks::note(acts));
     text.push_str(&remembered.told());
+    text
+}
+
+/// `text` ([`who_it_is`]) with what is so now behind it.
+pub(crate) fn prompt_now(
+    mut text: String,
+    world: Option<&Value>,
+    time: Option<&str>,
+    recalled: &[String],
+) -> String {
     match world {
         Some(world) => {
             let mut json = told_world(world).to_string();
@@ -1659,6 +1687,9 @@ pub fn prompt_remembering(
 /// What is on and off now of what the lamp does by itself, by the names `set_setting` takes. Told
 /// nothing, the talker took "stop watching my desk" for talk and said that it had stopped, and "send
 /// the reports again" for a stop (the main test lamp, 25 Dec).
+///
+/// What it means that it doesn't watch is told beside it: of the bare "off", "look at my desk again" went to the watch it keeps
+/// while they are out, or to nothing at all, 45 of 64 times; with this 21 (`settings-said/past.py --away`, 28 Dec).
 pub fn set_note(set: &[(&str, bool)]) -> String {
     if set.is_empty() {
         return String::new();
@@ -1666,12 +1697,20 @@ pub fn set_note(set: &[(&str, bool)]) -> String {
     let each: Vec<String> = (set.iter())
         .map(|(name, on)| format!("{name} is {}", if *on { "on" } else { "off" }))
         .collect();
+    let away = match set.contains(&(pai_msgs::WATCHING_DESK, false)) {
+        true => LOOKS_AWAY,
+        false => "",
+    };
     format!(
-        "\n\nYour settings now: {}. Only {} changes one.",
+        "\n\nYour settings now: {}. Only {} changes one.{away}",
         each.join(", "),
         acts::SET_SETTING
     )
 }
+
+/// Behind the settings, while it doesn't look at the people here by itself.
+const LOOKS_AWAY: &str = " While watching_desk is off you don't look at them, or at their desk and what they do there, by \
+yourself. Only watching_desk on begins that again: a picture you take when they ask is that one alone.";
 
 /// What the talker is told when the stream has said nothing of what it sees. Told nothing, it made
 /// a thing up when asked about it: a mug it had not seen was "a nice deep blue" (24 Dec).
@@ -2216,15 +2255,17 @@ impl Mind {
         }
     }
 
+    /// Whether the judge confirmed that the line `id` opens with the lamp's name.
+    fn is_named(&self, id: &str) -> bool {
+        (self.named.lock()).is_ok_and(|names| names.iter().any(|name| name == id))
+    }
+
     /// A second reading may have given the same line quite different words.
     /// The judge confirmed only the address it was shown.
     fn name_in(&self, id: &str, words: &str, why: Option<pai_msgs::CalledWhy>) -> bool {
         use pai_msgs::CalledWhy::{ForMe, Name};
         matches!(why, Some(ForMe | Name))
-            && self
-                .named
-                .lock()
-                .is_ok_and(|names| names.iter().any(|name| name == id))
+            && self.is_named(id)
             && self
                 .senses
                 .heard_line(id)
@@ -2640,6 +2681,14 @@ impl Mind {
             }
             None => (self.rest_first((turn, line), &mut asking, &mut begun, answer)).await,
         };
+        // They want not to be heard: the mind sees to that itself, and what is said comes after it ([`unheard`]).
+        if with_yes.is_none()
+            && only_the_rest.is_none()
+            && let Some(call) =
+                (self.unheard_first((turn, line), &mut asking, &mut begun, answer)).await
+        {
+            with_yes = Some(vec![call]);
+        }
         if begun.is_some() {
             answer.telling.begun_by(asking.by);
         }
@@ -2725,6 +2774,19 @@ impl Mind {
                 let calls: Vec<Call> = (calls.into_iter())
                     .filter(|call| undone::may_follow(&acts::as_run(call.clone(), &skills).name))
                     .collect();
+                // What it found waits for whether the lamp goes to sleep, and a newer line for nothing.
+                if !calls.is_empty() {
+                    let turned = self.turned.notified();
+                    let sleeps = self.newest.load(Ordering::SeqCst) != turn
+                        || tokio::select! {
+                            () = turned => true,
+                            sleeps = self.will_sleep_by_itself(&line.line) => sleeps,
+                        };
+                    if sleeps {
+                        self.held.looked_back(&line.line);
+                        return ended::WHOLE;
+                    }
+                }
                 // Where nothing was left to do, a no to what a skill had it say can still have gone by.
                 let calls = match calls.is_empty() && !std::mem::replace(&mut asked_a_no, true) {
                     true => (self.told_of_a_skill(turn, line, &ask, answer).await)
@@ -2770,6 +2832,7 @@ impl Mind {
                     if looks
                         || looked
                         || !looks_back(line, &ask, answer)
+                        || self.sleeps_by_itself(&line.line)
                         || !self.model.looks_back(&by)
                     {
                         return ended::WHOLE;
@@ -2839,7 +2902,7 @@ impl Mind {
             }
             self.whole_so_far(answer, told).await;
             let before = answer.acts.len();
-            let results = self
+            let mut results = self
                 .act(
                     turn,
                     line,
@@ -2848,6 +2911,15 @@ impl Mind {
                     answer,
                 )
                 .await;
+            for (call, result) in calls.iter().zip(&mut results) {
+                if call.name == acts::ACT
+                    && result["why"] == "unknown_act"
+                    && let Some(name) = call.args["name"].as_str()
+                    && let Some(is) = tasks::is_no_move(name, &ask.tools)
+                {
+                    result["next"] = is.into();
+                }
+            }
             if answer.forgot {
                 self.withhold_reply(answer, Withheld::Forgot);
             }
@@ -2857,6 +2929,14 @@ impl Mind {
             for (at, (call, result)) in calls.iter().zip(&results).enumerate() {
                 let ask = answer.ask_id(at);
                 answer.telling.result(&ask, &call.name, result);
+            }
+            // A stop came before they were done, and nobody has told them.
+            if answer.out.is_closed() && results.iter().any(|one| one["why"] == rules::why::CUT) {
+                let missed = (calls.iter().zip(asked.iter().zip(&results)).enumerate())
+                    .filter(|(_, (call, (_, came)))| taken_back::is_missed(call, came))
+                    .map(|(at, (_, (asked, _)))| (answer.ask_id(at), asked.clone()));
+                let missed = missed.collect();
+                self.was_it_taken_back(line, self.who_said_it(answer).await, missed);
             }
             // As the model asked them: so the next lines are told of them ([`Mind::deeds`]).
             let lasting = (calls.iter().zip(asked.iter().zip(&results)).enumerate())
@@ -3792,6 +3872,7 @@ impl Mind {
                     "ok": true,
                     "state": "you sleep once your answer is said, and then see nothing, and hear nothing but your name",
                     "woken_by": "your name, a hand kept on your head, your button, or a tap on your head if they then speak to you",
+                    "how_long": "until somebody wakes you, also when they named a time",
                 });
                 // Said only where there is one: told so every time, it could promise an alarm nobody set.
                 let world = self.world().await;

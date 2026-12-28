@@ -73,7 +73,7 @@ The handoff was written for the old `autonomous-lamp` repo (lelamp); [docs/04](d
 3. **Camera fails at USB high speed** (open). The ZVCAI camera on hub port 1 (through the Type-C cable to the head) logs `device descriptor read/64, error -71`, and the HAT's CH343 drops and reconnects when the camera is plugged in. A full-speed USB mic in the same place works. Suspects: the camera's 5 V at the head sagging at camera start-up, and/or 480 Mbps signal integrity (D+/D− impedance, the 24-pin connector, stubs). To test: external 5 V for the camera, a USB-C cable with twisted pairs, scope the head's 5 V while plugging the camera. Fix: 90 Ω differential D+/D− with no stubs; bulk capacitance and a separate LDO/load switch for the camera at the head.
 4. **Speaker hum / hiss.** Suspected ground loop: the ReSpeaker's line out goes single-ended into the TPA3138, but LINN/RINN are not tied to the jack's sleeve. Fix: tie LINN/RINN to the sleeve (the source's GND) through a capacitor, or go truly differential; check the GND path between amp, buck and jack.
 5. **Fan runs full speed with no software.** The PWM is inverted (duty 100 % = off), so at boot or unconfigured the fan runs at maximum. Handled by `lamp-fan.service`; for a fan that is off by default, change the PWM line's pull or remove the inverting stage.
-6. Other: the TOUCH2 net (PD4) and the encoder (PD6/PD7/PL13) are unused and can go or stay as spares. The head touch is **active LOW**: check the TTP223s run at **3.3 V**, since at 5 V their output level damages the OPi's GPIO.
+6. Other: the encoder's pins (PD6/PD7/PL13) are unused and can go or stay as spares. The TOUCH2 net (PD4) is unused too, but the head's touch chip still pulls it low in short pulses: never drive it, and take it off the next PCB. The head touch is **active LOW**: check the TTP223s run at **3.3 V**, since at 5 V their output level damages the OPi's GPIO.
 
 ## Test results (test board, 30 Nov – 2 Dec 2026, ReSpeaker variant)
 
@@ -118,7 +118,7 @@ lamp-4b27 is a HAT v2 lamp, ReSpeaker variant (ReSpeaker Lite `2886:0019`, mic a
 | chip0 / 100 (PD4) | unused | reset button | harmless |
 | chip1 / 9 (PL9) | slide switch position 1 | privacy switch, LOW = muted | usable: position 1 = mic off |
 | chip1 / 4, 12, 5 | switch position 2, BT_2, BT_3 | not read | BT_2 and BT_3 do nothing |
-| chip0 / 100 (PD4) | unused TOUCH2 net | reset button (held, then let go, asks a factory reset) | the floating net drops low about 9 times a second; lampOS logs a reset press for each |
+| chip0 / 100 (PD4) | unused TOUCH2 net | reset button (held, then let go, asks a factory reset) | the head's touch chip pulls this net low; lampOS logs a reset press about 9 times a second |
 | PD5 (pwm5) | fan PWM | overlay not enabled (only `spi3-cs0-cs1-spidev i2c0`) | fan runs at full speed |
 | UART7 | expansion | overlay not enabled | no `/dev/ttyS7` |
 | ReSpeaker Lite, card `Lite` | speaker + mic | lamp-voice opens card `device_cmedia` (the v1 C-Media speaker) | lamp-voice fails at start; no voice, the mic stays closed, the ring (owned by lamp-voice) is dark |

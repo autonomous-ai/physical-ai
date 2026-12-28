@@ -50,6 +50,8 @@ use std::{collections::BTreeMap, fmt, io, time::Duration};
 // this crate. The canonical schema is defined once in pai_bus::logging.
 pub use pai_bus::logging::{Log, LogLevel};
 
+/// Why `pai-body` stopped: a fixed list.
+pub mod body_stop;
 /// The independent root-controlled kit choice, shared by runtime readers.
 pub mod kit;
 pub mod lan;
@@ -2109,6 +2111,9 @@ impl Light {
     pub const COLOURS: [&str; 10] = [
         "yellow", "red", "green", "blue", "cyan", "purple", "orange", "pink", "white", "warm",
     ];
+    /// What a light may be asked for by a scene and not by a colour: several colours that move slowly. `pai-light` draws them. A skill asks for
+    /// them; the talk's own `light` doesn't list them, so that one wish has one way.
+    pub const LOOKS: [&str; 5] = ["candlelight", "sunset", "sea", "party", "festive"];
     pub const BRIGHTEST: u8 = 5;
     /// Each colour as the ring draws it, each channel a share of the
     /// brightest, in the order of [`Light::COLOURS`]. The ring's face and

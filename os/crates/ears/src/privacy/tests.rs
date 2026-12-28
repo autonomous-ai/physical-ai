@@ -402,6 +402,49 @@ fn listener_history_and_queued_metadata_do_not_cross_a_mute() {
     assert!(!publications.allows(next, generation, next.until_us));
 }
 
+/// The owner says the same permission again on every tick, and whoever looks meanwhile never finds it gone.
+#[test]
+fn a_permission_said_again_is_there_all_the_while() {
+    use std::sync::atomic::AtomicBool;
+    let publication = PublicationGate::default();
+    let permit = |more: u64| Permit {
+        epoch: 1,
+        until_us: START + 1 + more,
+    };
+    publication.update(Some(permit(0)), 0);
+    let over = AtomicBool::new(false);
+    let (looks, gone) = std::thread::scope(|threads| {
+        let looking = threads.spawn(|| {
+            let (mut looks, mut gone) = (0u64, 0u64);
+            while !over.load(Ordering::Acquire) || looks == 0 {
+                looks += 1;
+                gone += u64::from(!publication.allows(permit(0), 0, START));
+            }
+            (looks, gone)
+        });
+        for more in 0..2_000_000 {
+            publication.update(Some(permit(more)), 0);
+        }
+        over.store(true, Ordering::Release);
+        looking.join().unwrap()
+    });
+    assert_eq!(gone, 0, "of {looks} looks");
+    // It is gone at once when it is said to be, when another era begins, and once it was fenced.
+    publication.update(None, 0);
+    assert!(!publication.allows(permit(0), 0, START));
+    publication.update(Some(permit(0)), 0);
+    let next = Permit {
+        epoch: 2,
+        ..permit(0)
+    };
+    publication.update(Some(next), 0);
+    assert!(!publication.allows(permit(0), 0, START));
+    assert!(publication.allows(next, 0, START));
+    let generation = publication.fence();
+    publication.update(Some(next), 0);
+    assert!(!publication.allows(next, 0, START) && !publication.allows(next, generation, START));
+}
+
 /// A gate that is stopped says shut and never comes back with the same number: each new one opens again,
 /// however often that happens.
 #[test]

@@ -26,6 +26,7 @@ use tokio_tungstenite::tungstenite::{
 };
 
 mod called_beside;
+mod in_a_room;
 
 /// Smart Turn isn't there: 600 ms of quiet end a line.
 struct NoJudge;
@@ -92,6 +93,43 @@ fn so_far(speech: &[u8], timed: bool) -> Option<String> {
     })
 }
 
+/// How many bytes of sound a request with a WAV file has.
+fn spoken_in(request: &[u8]) -> usize {
+    let at = request.windows(4).position(|four| four == b"data");
+    at.and_then(|at| request.get(at + 4..at + 8))
+        .map_or(0, |size| {
+            u32::from_le_bytes(size.try_into().unwrap()) as usize
+        })
+}
+
+/// What the live reading says of a sound, as the answer to a whole recording.
+fn read_whole(said: &str) -> String {
+    let said: serde_json::Value = serde_json::from_str(said).unwrap();
+    let body = serde_json::json!({"results": {"channels": [said["channel"]]}}).to_string();
+    let length = body.len();
+    format!("HTTP/1.1 200 OK\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n{body}")
+}
+
+/// The same of what comes behind the first `from` bytes, `settled` or still open. A reader settles what it has listened to every few
+/// seconds, also where it made no word of it.
+fn part_of(all: &[u8], from: usize, settled: bool) -> Option<String> {
+    let seconds = |bytes: usize| bytes as f64 / 32_000.0;
+    let nothing = || {
+        serde_json::json!({"type": "Results", "duration": seconds(all.len() - from),
+            "channel": {"alternatives": [{"transcript": "", "words": []}]}})
+    };
+    let said = so_far(&all[from..], true).map(|said| serde_json::from_str(&said).unwrap());
+    let mut said: serde_json::Value = said.or_else(|| settled.then(nothing))?;
+    (said["is_final"], said["start"]) = (settled.into(), seconds(from).into());
+    let words = said["channel"]["alternatives"][0]["words"].as_array_mut();
+    for word in words.into_iter().flatten() {
+        for at in ["start", "end"] {
+            word[at] = (word[at].as_f64().unwrap() + seconds(from)).into();
+        }
+    }
+    Some(said.to_string())
+}
+
 /// The language a request asks for.
 fn language_of(asked: &str) -> String {
     let language = asked.split("language=").nth(1).unwrap_or_default();
@@ -102,9 +140,10 @@ fn language_of(asked: &str) -> String {
 }
 
 /// Speech to text that hears each piece as "words", and as "words over its voice" when all of it is from `mic2/over_voice`.
-async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
+async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, slow: bool) {
+    let once = Arc::new(Mutex::new(false));
     while let Ok((socket, _)) = listener.accept().await {
-        let opened = opened.clone();
+        let (opened, broke) = (opened.clone(), once.clone());
         tokio::spawn(async move {
             let (mut language, mut timed) = (String::new(), false);
             // The refusal it never gives is the library's own type.
@@ -124,16 +163,35 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
             let mut speech = Vec::new();
             let mut all = Vec::new();
             let mut quiet = 0;
+            let mut read_by = tokio::time::Instant::now();
+            let mut settled = 0;
             while let Some(Ok(frame)) = socket.next().await {
                 match frame {
                     Frame::Binary(sound) => {
+                        if slow && timed {
+                            read_by = in_a_room::reads_live(read_by, sound.len()).await;
+                        }
                         // As Parakeet does: 0.12 s of each message, and the rest is dropped.
                         let kept = &sound[..sound.len().min(3_840)];
+                        if timed
+                            && kept.contains(&called_beside::BREAKS_OFF)
+                            && !std::mem::replace(&mut broke.lock().unwrap(), true)
+                        {
+                            return;
+                        }
                         samples += kept.len() as u32 / 2;
                         let words = all.len() / 16_000;
                         all.extend_from_slice(kept);
+                        let said = if slow && timed {
+                            let from = settled;
+                            let through = all.len() - from >= 3 * 32_000;
+                            settled = if through { all.len() } else { from };
+                            part_of(&all, from, through)
+                        } else {
+                            so_far(&all, timed)
+                        };
                         if all.len() / 16_000 > words
-                            && let Some(said) = so_far(&all, timed)
+                            && let Some(said) = said
                         {
                             let _ = socket.send(Frame::text(said)).await;
                         }
@@ -188,11 +246,12 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
     }
 }
 
-/// Reads a whole recording: as the same words, and more of them when it is longer than two seconds.
-async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, String)>) {
-    let answer = |words: &str| {
+/// Reads a whole recording: as the same words, and more of them when it is longer than two seconds. Told that it is Vietnamese, it
+/// has other words and is surer of them.
+async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, String)>, slow: bool) {
+    let answer = |words: &str, sure: f64| {
         let body = format!(
-            r#"{{"results":{{"channels":[{{"alternatives":[{{"transcript":"{words}"}}]}}]}}}}"#
+            r#"{{"results":{{"channels":[{{"alternatives":[{{"transcript":"{words}","words":[{{"word":"{words}","confidence":{sure}}}]}}]}}]}}}}"#
         );
         let length = body.len();
         format!("HTTP/1.1 200 OK\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n{body}")
@@ -207,14 +266,25 @@ async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, Str
                 Some(head.len() + 4 + length.parse::<usize>().ok()?)
             });
             if whole.is_some_and(|whole| got.len() >= whole) {
-                let _ = asked.send((got.len(), language_of(&text)));
+                let language = language_of(&text);
+                let _ = asked.send((got.len(), language.clone()));
+                if slow {
+                    in_a_room::reads_whole(got.len()).await;
+                }
                 let longer = got.len() > 2 * 32_000 + 1_000;
                 let words = if longer {
                     "better words and more"
                 } else {
                     "better words"
                 };
-                let _ = socket.write_all(answer(words).as_bytes()).await;
+                // Voices that are told apart by their words have a time for each, as live.
+                let speech = &got[got.len() - spoken_in(&got)..];
+                let answer = match (language.as_str(), so_far(speech, true)) {
+                    ("vi", _) => answer("mấy giờ rồi", 0.9),
+                    (_, Some(said)) => read_whole(&said),
+                    (_, None) => answer(words, 0.5),
+                };
+                let _ = socket.write_all(answer.as_bytes()).await;
                 break;
             }
         }
@@ -271,6 +341,16 @@ impl Room {
     }
 
     fn on(name: &str, topics: Topics) -> Self {
+        Self::with(name, topics, None, false)
+    }
+
+    /// `slow`: speech to text takes as long as the real one ([`in_a_room`]).
+    fn with_readers(name: &str, topics: Topics, slow: bool) -> Self {
+        Self::with(name, topics, None, slow)
+    }
+
+    /// In a home where `also` is spoken too.
+    fn with(name: &str, topics: Topics, also: Option<&str>, slow: bool) -> Self {
         // A socket's path is short, and a Mac's own folder for such files is not.
         let short = Some(std::env::temp_dir()).filter(|at| at.as_os_str().len() < 32);
         let root = short.unwrap_or("/tmp".into());
@@ -281,11 +361,11 @@ impl Room {
         let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
         let at = listener.local_addr().unwrap();
         let (opens, opened) = mpsc::unbounded_channel();
-        runtime.spawn(hearing(listener, opens));
+        runtime.spawn(hearing(listener, opens, slow));
         let reads = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
         let read_at = reads.local_addr().unwrap();
         let (asks, asked) = mpsc::unbounded_channel();
-        runtime.spawn(reading(reads, asks));
+        runtime.spawn(reading(reads, asks, slow));
         let service = |address: String| Service {
             address,
             key: "the-key".into(),
@@ -305,6 +385,7 @@ impl Room {
         let (door, of) = (HearingOpen::SERVICE, HearingOpen::TYPE);
         let door = Server::bind_private_for_test(&bus, door, of, "hear", allowed, caller);
         let services = Services {
+            also: also.map(str::to_owned),
             door: Door::new(door.unwrap()),
             live: service(format!("ws://{at}/listen")),
             by: HeardBy::Parakeet,
@@ -578,6 +659,20 @@ fn a_line_without_a_word_in_one_piece_is_not_held_by_the_judge() {
                 thread::sleep(Duration::from_millis(50));
             }
         }
+        // Whoever waits for them to finish is told as well, in this very pause and not only at the end: an answer stood
+        // still for a chair. Not of a called line, whose words are those of its whole reading: said before the call, it
+        // is taken back.
+        let by = Instant::now() + Duration::from_millis(500);
+        let mut words = None;
+        while Instant::now() < by {
+            if let Ok(Some(message)) = room.turns.recv(Duration::from_millis(20)) {
+                let turn = message.parse::<HearingTurn>().unwrap();
+                if turn.state == TurnState::Pausing {
+                    words = turn.words;
+                }
+            }
+        }
+        assert_eq!(words, Some(!chair || called.is_some()), "{name}");
         room.hears(1_000, false);
         // A called line comes once more with its better words while it is open.
         let last = std::iter::from_fn(|| room.lines.recv(Duration::from_millis(600)).unwrap())
@@ -1085,6 +1180,39 @@ fn lines_are_heard_in_the_language_the_owner_chose() {
     assert_eq!(again.unwrap().unwrap().1, "es");
     chosen("en");
     assert_eq!(room.opens(), "en");
+}
+
+/// A home with two languages: a called line is read again in both, the surer one's words are its words, and the other's go along
+/// for whoever judges it. A line that nobody calls is read once, as in every home.
+#[test]
+fn a_called_line_is_read_in_both_languages_of_a_home() {
+    let mut room = Room::with("two", FOR_THE_LAMP, Some("vi"), false);
+    room.senses(true);
+    room.hears(1_000, true);
+    room.hears(700, false);
+    let line = room.over();
+    assert_eq!((&line.language, &line.other_reading), (&None, &None));
+    assert!(room.asked.try_recv().is_err(), "nobody called it");
+    room.called(&line.line);
+    assert_eq!(room.over().again, Some(ReadAgain::Coming));
+    let better = room.over();
+    assert_eq!(better.check(), Ok(()));
+    assert_eq!(
+        (better.words.as_deref(), better.language.as_deref()),
+        (Some("mấy giờ rồi"), Some("vi"))
+    );
+    let other = better.other_reading.expect("what the English one had");
+    assert_eq!(
+        (other.language.as_str(), other.words.as_str()),
+        ("en", "better words")
+    );
+    let mut asked = [
+        room.asked.try_recv().unwrap().1,
+        room.asked.try_recv().unwrap().1,
+    ];
+    asked.sort();
+    assert_eq!(asked, ["en", "vi"]);
+    assert!(room.asked.try_recv().is_err(), "each once");
 }
 
 #[test]

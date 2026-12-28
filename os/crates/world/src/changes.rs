@@ -122,12 +122,13 @@ impl Changes {
     /// called, or a line of theirs is open. The lamp's own words open the
     /// window too, and that alone is its doing, no conversation yet. With each
     /// change comes when its new value was first read, and whether it is only what a face was found with.
-    /// `moved_us` is when the lamp's own head moved last.
+    /// `moved_us` is when the lamp's own head moved last, and `sits` is whose body is there, face or none.
     pub(crate) fn take(
         &mut self,
         view: &WorldView,
         person_in: bool,
         moved_us: u64,
+        sits: Option<&str>,
         now_us: u64,
     ) -> Vec<Changed> {
         self.look(view, now_us);
@@ -194,7 +195,12 @@ impl Changes {
             let vouched = arriving && new_face;
             // While someone is still here, a face out of view is not gone yet: found again within the
             // stay it is the same person's, whoever else is in view, and neither is news.
+            // Nor for as long as their body is seen: they sit there with their head down.
+            let sits = key.1.is_some() && key.1.as_deref() == sits;
             let hold = match (key.0, &value) {
+                (Fact::Face, Value::Is(false)) if someone && sits => {
+                    continue;
+                }
                 (Fact::Face, Value::Is(false)) if someone => crate::view::STAY_US,
                 (fact, value) => holds(fact, value),
             };

@@ -13,6 +13,7 @@ mod listening;
 mod open_line;
 pub mod read;
 pub mod replay;
+mod same_body;
 mod signals;
 mod speaker;
 mod talk;
@@ -113,9 +114,13 @@ pub struct World {
     /// Somebody the eyes see has come to the lamp since nobody was there: near it, or they said something to it or
     /// laid a hand on it. A face across the room alone hasn't (contract 0.539).
     came_to_it: bool,
+    /// The one body in view, while it is seen without a break.
+    same_body: same_body::SameBody,
     /// Somebody who said something to the lamp and wasn't seen saying it, or had a hand on it with
     /// nobody in view.
     unseen_here: Option<here::Unseen>,
+    /// The line that is the newest sign of them, and what was known of them before it.
+    heard_by: Option<(String, Option<here::Unseen>, Option<pai_msgs::WorldHere>)>,
     /// What lies on its pads, and a pat's hand while it rests.
     laid: here::Laid,
     laid_pat: here::Laid,
@@ -139,6 +144,8 @@ pub struct World {
     line_heard_at: Option<u64>,
     /// The lines said aloud that nobody has judged yet.
     pending: VecDeque<String>,
+    /// The newest lines settled as said to the lamp, and when: who said one may be known only after that.
+    to_it: VecDeque<(String, u64)>,
     /// The line somebody is saying, and those whose judgment the talk waits for.
     open_lines: open_line::OpenLines,
     /// The mouths the eyes saw, and who said each of the newest lines by them.
@@ -200,11 +207,12 @@ impl World {
             self.came_to_it = true;
             self.who_is_here(at_us);
         }
-        self.grown.faces(faces, at_us);
+        (self.same_body).looked(at_us, self.signals.moved_us(at_us));
+        self.grown.faces(faces, at_us, &self.same_body);
         self.grown.named(&self.known_faces);
         self.mouths.look(faces, self.grown.mouths(), at_us);
         self.who_speaks(at_us);
-        self.told_late();
+        self.told_late(at_us);
         // Nobody in view: whoever the eyes recognised has gone, and a face
         // that comes next is someone to recognise again (#9161).
         if faces.faces.is_empty() {
@@ -269,15 +277,56 @@ impl World {
         }
     }
 
-    /// Somebody in the room whom the eyes didn't see said something to the lamp.
-    fn somebody_heard(&mut self, at_us: u64) {
-        self.unseen_here = Some(here::Unseen::heard(self.unseen_here, at_us));
+    /// Somebody in the room whom the eyes didn't see said `line` to the lamp.
+    fn somebody_heard(&mut self, line: &str, heard_us: u64, at_us: u64) {
+        self.sign_by(line);
+        self.unseen_here = Some(here::Unseen::heard(self.unseen_here, heard_us));
         self.who_is_here(at_us);
+    }
+
+    /// `line` is a sign of somebody who isn't seen: what was known before it is kept, once for its two steps, as who said it can be
+    /// known later than that it was for the lamp.
+    fn sign_by(&mut self, line: &str) {
+        if (self.heard_by.as_ref()).is_none_or(|(by, ..)| by != line) {
+            self.heard_by = Some((line.to_owned(), self.unseen_here, self.grown.here));
+        }
+    }
+
+    /// By its better words a line that was told as said to the lamp wasn't: what stood on it alone falls. What came of it
+    /// meanwhile, as that somebody arrived, was told and stays told.
+    fn taken_back(&mut self, verdict: &CallVerdict, at_us: u64) {
+        if verdict.to_the_lamp() != Some(false) {
+            return;
+        }
+        self.to_it.retain(|(line, _)| *line != verdict.line);
+        // Nobody has been heard or felt since: whoever was there before it is.
+        let sign = self.heard_by.take_if(|(line, ..)| *line == verdict.line);
+        if let Some((_, unseen, here)) = sign {
+            self.unseen_here = unseen;
+            // Nobody was at the lamp before it: who is in view across the room hasn't come to it by that line.
+            let nobody_before = here.filter(|here| !here.someone);
+            self.came_to_it &= nobody_before.is_none();
+            self.who_is_here(at_us);
+            let nobody = (self.presence).is_some_and(|(_, nobody_since)| nobody_since.is_some());
+            if let Some(here) = nobody_before.filter(|_| nobody) {
+                self.grown.nobody_came(here);
+            }
+        }
+        if self.called_line.as_ref() == Some(&verdict.line) {
+            self.called_at = None;
+        }
+        if self.signals.judged_last(&verdict.line) {
+            self.verdict = Some((at_us, false));
+            self.signals.verdict(verdict);
+        }
+        let over = verdict.over.contains(&OverWhat::Words);
+        self.talk.for_somebody_else(at_us, over);
     }
 
     /// Its pads feel a hand. With somebody in view it is taken for theirs, and they are the eyes' to
     /// follow.
     pub fn somebody_felt(&mut self, at_us: u64) {
+        self.heard_by = None;
         if self.unseen_since.is_some() {
             self.unseen_here = Some(here::Unseen::felt(self.unseen_here, at_us));
         } else {
@@ -293,9 +342,19 @@ impl World {
         }
     }
 
+    /// How the lamp's own head is: when it moved last, and where it points since.
+    fn head(&self, at_us: u64) -> same_body::Head {
+        let moved_us = self.signals.moved_us(at_us);
+        let known = self.grown.posture_since(moved_us, at_us);
+        let aim = known.filter(|is| !is.moving).map(|is| is.aim);
+        same_body::Head { moved_us, aim }
+    }
+
     /// A sure body is in view. The eyes tell of one at most: with somebody there by their word, it is
     /// theirs.
-    pub fn body_seen(&mut self, at_us: u64) {
+    pub fn body_seen(&mut self, body: &pai_msgs::Body, at_us: u64) {
+        let head = self.head(at_us);
+        self.same_body.seen(body, at_us, head);
         let sees_nobody = (self.seen_here).is_some_and(|(_, unseen_since)| unseen_since.is_some());
         if let Some(unseen) = self.unseen_here.as_mut().filter(|_| sees_nobody) {
             unseen.body(at_us);
@@ -455,6 +514,14 @@ impl World {
             || (self.called_at).is_some_and(|at| now_us.saturating_sub(at) <= CALL_CARRIES_US)
     }
 
+    /// Whether it is known that nobody in view said `line`.
+    fn said_unseen(&self, line: &str) -> bool {
+        matches!(
+            self.mouths.said_by(line),
+            Some(speaker::SaidBy::Unseen(_) | speaker::SaidBy::NotLooked)
+        )
+    }
+
     /// Whom a line said aloud was for (`call/verdict`), once that is settled.
     fn judged(&mut self, verdict: &CallVerdict, at_us: u64) {
         if verdict.settled {
@@ -467,15 +534,18 @@ impl World {
         self.pending.remove(line);
         // Whoever was seen saying it is the eyes' to follow, also as they leave. So is somebody in view
         // of whom it can't be told.
-        let by = self.mouths.said_by(&verdict.line);
-        let unseen = matches!(
-            by,
-            Some(speaker::SaidBy::Unseen(_) | speaker::SaidBy::NotLooked)
-        );
+        let unseen = self.said_unseen(&verdict.line);
+        if to_it {
+            if self.to_it.len() == PENDING_MOST {
+                self.to_it.pop_front();
+            }
+            self.to_it.push_back((verdict.line.clone(), at_us));
+        }
         if to_it && unseen {
-            self.somebody_heard(at_us);
+            self.somebody_heard(&verdict.line, at_us, at_us);
         } else if to_it && !self.came_to_it {
             // Nor were they at the lamp until now, if they were across the room. Who has turned away since is there, and was seen.
+            self.sign_by(&verdict.line);
             self.came_to_it = true;
             if self.unseen_since.is_some() {
                 self.unseen_here = Some(here::Unseen::sign(self.unseen_here, at_us));

@@ -377,6 +377,19 @@ impl List {
         });
     }
 
+    /// The last word on a line, once more by its better words: whether it says something else than the one told, which stands from
+    /// now on.
+    pub(crate) fn corrected(&mut self, verdict: &CallVerdict) -> bool {
+        let known = self.line(&verdict.line);
+        let was = known.to_the_lamp;
+        let other = verdict.settled && was.is_some() && was != verdict.to_the_lamp();
+        if other {
+            known.called = None;
+            self.judged(verdict);
+        }
+        other
+    }
+
     /// What `pai-mind` decided: an answer whose words no record may have is told so with them. It is
     /// told before they are heard, and read here in any order.
     pub(crate) fn decision(&mut self, decision: &MindDecision) {

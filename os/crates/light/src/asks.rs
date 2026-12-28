@@ -5,6 +5,7 @@ use crate::{
     SOURCE, SceneClock,
     calls::{Above, Lit},
     jobs::Until,
+    looks::Look,
     requests::{End, Requests, SDK, sent_by_its_own},
 };
 use pai_bus::{Bus, Message, Publisher, Subscriber};
@@ -58,6 +59,8 @@ struct ForAWhile {
     until: Option<Until>,
     /// Somebody has been in view while it stood.
     was_seen: bool,
+    /// The scene it is, and how far into it, in ms, what is drawn of it now begins.
+    look: Option<(Look, u64)>,
 }
 
 /// Who is there, as `world/state`'s `here` has it.
@@ -104,7 +107,7 @@ fn breathing(
             let one = &held.request;
             one.claim.source == SOURCE && one.id == request.id && held.said_us.is_none()
         });
-    if !own || !request.light.on || request.pattern.is_some() {
+    if !own || !request.light.on || request.pattern.is_some() || request.pixels.is_some() {
         return None;
     }
     let deep = glow.level.saturating_sub(breath.low).max(1);
@@ -228,6 +231,9 @@ impl Asks {
         let goes_out = lit.until == Some(Until::Someone) && !lit.light.on;
         let someone = self.here.map(|(here, _)| here.someone);
         let late = (lit.until).is_some_and(|until| until.for_no_one(someone).is_some());
+        // From another moment each time, so that no evening begins as the last one did.
+        let look = lit.look.map(|look| (look, now_us / 1_000));
+        let level = lit.light.level;
         let request = LightRequest {
             claim: Claim {
                 source: lit.source,
@@ -239,7 +245,7 @@ impl Asks {
             pattern: lit.pattern,
             fade_ms: goes_out.then_some(GOES_OUT_MS),
             pixels: None,
-            drawn: None,
+            drawn: look.map(|(look, from_ms)| look.drawn(from_ms, level)),
             id: Some(lit.id),
             cause: lit.cause,
         };
@@ -258,6 +264,7 @@ impl Asks {
             said_us: lit.said_us,
             until: lit.until,
             was_seen: self.here.is_some_and(|(here, _)| here.in_view),
+            look,
         });
     }
 
@@ -383,6 +390,15 @@ impl Asks {
             let Some(shown) = requests.goes_on(id) else {
                 return false;
             };
+            // A scene goes on: once what is drawn of it is over, the next part.
+            if let Some((look, from_ms)) = &mut held.look
+                && requests.played_out(id, now_us)
+            {
+                *from_ms += Look::DRAWN_MS;
+                let request = &mut held.request;
+                request.drawn = Some(look.drawn(*from_ms, request.light.level));
+                requests.take(request.clone(), now_us, false);
+            }
             let first_shown = shown && held.shown_us.is_none();
             if first_shown {
                 held.shown_us = Some(now_us);
@@ -818,6 +834,7 @@ mod tests {
             cause: Some("l-1".into()),
             light: light.clone(),
             pattern: None,
+            look: None,
             seconds,
             priority: Priority::Conversation,
             said_us: match then {
@@ -912,6 +929,7 @@ mod tests {
             cause: Some("l-1".into()),
             light: light.clone(),
             pattern: None,
+            look: None,
             seconds: Some(4),
             priority: Priority::Conversation,
             said_us: None,
@@ -1165,6 +1183,7 @@ mod tests {
                 cause: None,
                 light: Light::new(true, colour, 3).unwrap(),
                 pattern: None,
+                look: None,
                 seconds: Some(seconds),
                 priority,
                 said_us: None,
@@ -1205,6 +1224,7 @@ mod tests {
             cause: None,
             light: Light::new(true, colour, 3).unwrap(),
             pattern: None,
+            look: None,
             seconds,
             priority: Priority::Conversation,
             said_us: Some(S),
@@ -1261,6 +1281,7 @@ mod tests {
             cause: None,
             light: Light::new(true, colour, 3).unwrap(),
             pattern: None,
+            look: None,
             seconds,
             priority: Priority::Conversation,
             said_us: Some(S),
@@ -1320,6 +1341,7 @@ mod tests {
                 cause: None,
                 light: light.clone(),
                 pattern: None,
+                look: None,
                 seconds: Some(60),
                 priority: Priority::Skill,
                 said_us: None,
@@ -1398,6 +1420,55 @@ mod tests {
             "it goes on, not again"
         );
         assert!(!asks.requests.plays(5 * S));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A scene goes on for as long as it is held, one part after another without a seam, whether the ring shows it or
+    /// something is drawn over it; and a mood breathes in none of them, as they move by themselves.
+    #[test]
+    fn a_scene_goes_on_past_what_is_drawn_of_it_at_once() {
+        let root = std::path::PathBuf::from(format!("/tmp/pl-scene-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut asks = Asks::on(&bus, "boot").unwrap();
+        let mut ring = bus
+            .publisher_declared(LightReached::TOPIC, &LightReached::declaration(), "voice")
+            .unwrap();
+        let light = Light::new(true, "orange", 3).unwrap();
+        let lit = Lit {
+            id: "a-1".into(),
+            source: SOURCE.into(),
+            cause: None,
+            light: light.clone(),
+            pattern: None,
+            look: Some(Look::Sunset),
+            seconds: None,
+            until: Some(Until::Nobody),
+            priority: Priority::Conversation,
+            said_us: None,
+        };
+        let begun = 7 * S;
+        asks.light_for(lit, begun);
+        let reached = LightReached {
+            source: SOURCE.into(),
+            light,
+        };
+        ring.publish_json(begun, &reached).unwrap();
+        let mut last: Option<Vec<[u8; 3]>> = None;
+        for tick in 0..=(65_000 / 40) {
+            let now_us = begun + tick * 40_000;
+            asks.look(now_us);
+            let (shown, _) = asks.requests.shown_taken(now_us).expect("it is held");
+            let pixels = shown.pixels.expect("it is drawn");
+            assert!(asks.requests.plays(now_us), "it stands at {tick}");
+            if let Some(last) = &last {
+                let pairs = last.iter().flatten().zip(pixels.iter().flatten());
+                let step = pairs.map(|(a, b)| a.abs_diff(*b)).max();
+                assert!(step <= Some(6), "a seam of {step:?} at {tick}");
+            }
+            last = Some(pixels);
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1546,6 +1617,7 @@ mod tests {
             cause: None,
             light: Light::new(true, colour, 3).unwrap(),
             pattern: None,
+            look: None,
             seconds: Some(seconds),
             priority,
             said_us,
@@ -1674,6 +1746,7 @@ mod tests {
                 cause: None,
                 light: asked.clone(),
                 pattern: moves,
+                look: None,
                 seconds: Some(10),
                 priority: Priority::Skill,
                 said_us,

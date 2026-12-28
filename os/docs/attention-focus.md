@@ -29,6 +29,17 @@ mind chose what it attends to is counted once, as its word changes: counted at
 each repeat, an old choice would look newer than someone who has just come.
 With no `pai-world` it sees nobody, and the head follows nobody.
 
+## Among people who are busy with each other
+
+`world/state` says `room: busy` after several lines in a minute that weren't for the lamp, and ends it by itself. While it
+does, and no conversation is open, each sentence, each mouth that moves and each new face is theirs. Then only three are
+attended to: who calls, who is turned to the lamp, and who has come to it where nobody was. For anybody else there is no
+focus, so no turn is asked and the head follows nobody, a back or a body near it neither. Who sat down meanwhile is no news once it gets quiet. On 28 December, among people in an office, the head had turned 505
+times in two hours, and in 219 of 1,135 changes of its focus it went to and fro. *What it costs:* somebody in such a room who talks to it
+without its name and without turning to it is attended to only once their line is settled as for the lamp, as that opens
+a conversation; and somebody close whose
+face the picture cuts off is looked up at only once they call.
+
 ## The order
 
 The focus goes to the face with the best reason, in this order:
@@ -41,6 +52,11 @@ The focus goes to the face with the best reason, in this order:
    into view meanwhile made it, and is turned to. So does one that went to somebody
    far off who neither speaks nor looks at the lamp: it may be them, and they are turned
    to, but they may be passing by while somebody calls from behind.
+   Who is picked at the name is a guess. `pai-world` finds by the line's sound and their lips who said it, and tells it on
+   the line's own entry (`happened`), as it ends or once its last lips are read. Said by nobody in view, they are let go
+   of, and the call waits for its caller: none of those who were there, unless their mouth is seen to speak. Said by
+   somebody else in view, or by them after all, it is theirs, and they are turned to. Where it can't be told the guess
+   stays, and another line of the same talk takes nothing from who called.
    **The name rising** (its first sign, about half a second
    before the line is heard called) picks the caller the same way, as it is
    read, and holds them for 2 s alone, whether a conversation is open or not:

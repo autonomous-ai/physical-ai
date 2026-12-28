@@ -175,7 +175,6 @@ pub(crate) fn remove(root: &Path, path: &Path) -> io::Result<()> {
 /// when the parent has one. The root is made by its path if it isn't there:
 /// the bus's, as the caller named it.
 pub(crate) fn make_folders(root: &Path, path: &Path, mode: u32) -> io::Result<()> {
-    const SET_GROUP_ID: u32 = 0o2000;
     let below = path.strip_prefix(root).map_err(|_| {
         invalid(format!(
             "{} is not below {}",
@@ -202,7 +201,16 @@ pub(crate) fn make_folders(root: &Path, path: &Path, mode: u32) -> io::Result<()
             )
         };
         dir = match open(&dir) {
-            Ok(next) => next,
+            Ok(next) => {
+                // One of its own that nobody else can enter was made and never opened up: a program
+                // that was refused the bit below, or killed before it. It stayed so for every start after.
+                let found = rustix::fs::fstat(&next).map_err(errno)?;
+                let closed = found.st_mode as u32 & 0o070 == 0 && mode & 0o070 != 0;
+                if closed && found.st_uid == rustix::process::geteuid().as_raw() {
+                    open_up(&dir, &next, mode)?;
+                }
+                next
+            }
             Err(rustix::io::Errno::NOENT) => {
                 let made = rustix::fs::mkdirat(&dir, name, Mode::from_bits_truncate(mode as _));
                 match made {
@@ -213,10 +221,7 @@ pub(crate) fn make_folders(root: &Path, path: &Path, mode: u32) -> io::Result<()
                 let next = open(&dir).map_err(errno)?;
                 if made.is_ok() {
                     // The umask may have taken bits away.
-                    let parent = rustix::fs::fstat(&dir).map_err(errno)?.st_mode as u32;
-                    let wanted = mode | (parent & SET_GROUP_ID);
-                    rustix::fs::fchmod(&next, Mode::from_bits_truncate(wanted as _))
-                        .map_err(errno)?;
+                    open_up(&dir, &next, mode)?;
                 }
                 next
             }
@@ -224,6 +229,14 @@ pub(crate) fn make_folders(root: &Path, path: &Path, mode: u32) -> io::Result<()
         };
     }
     Ok(())
+}
+
+/// Gives the folder `made` its `mode`, and the shared-group bit of its parent `above`.
+fn open_up(above: &OwnedFd, made: &OwnedFd, mode: u32) -> io::Result<()> {
+    const SET_GROUP_ID: u32 = 0o2000;
+    let parent = rustix::fs::fstat(above).map_err(errno)?.st_mode as u32;
+    let wanted = mode | (parent & SET_GROUP_ID);
+    rustix::fs::fchmod(made, Mode::from_bits_truncate(wanted as _)).map_err(errno)
 }
 
 /// The bus root, and whatever is missing above it, by its path (the bus's,

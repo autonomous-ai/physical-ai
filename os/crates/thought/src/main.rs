@@ -465,6 +465,13 @@ fn why_not_said(code: &str) -> Option<&'static str> {
 fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fresh) {
     let told = pai_mind::looked::was_told(outcome);
     fresh.ended.push((outcome.ask.clone(), told));
+    // What an act of its own is drawn with ends too, and is no second move.
+    let moved = outcome.who == Actor::Body
+        && outcome.what != "move.drawn"
+        && matches!(outcome.outcome, Went::Did | Went::Cut);
+    if moved && !fresh.did.iter().any(|did| did.ask == outcome.ask) {
+        fresh.moved.push(now_us);
+    }
     // What was said is told by its words (`voice/line`), cut short or not.
     if outcome.who == Actor::Voice && matches!(outcome.outcome, Went::Did | Went::Cut) {
         return;
@@ -508,6 +515,10 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     let of_its_voice = own && outcome.who == Actor::Voice && what == "talk";
     if let Some(why) = (outcome.why.as_deref().filter(|_| of_its_voice)).and_then(why_not_said) {
         went = why.to_owned();
+        use pai_mind::moment::quiet::{ON_A_CALL, OTHERS_TALK};
+        if (outcome.why.as_deref()).is_some_and(|why| [OTHERS_TALK, ON_A_CALL].contains(&why)) {
+            fresh.no_room.push(outcome.ask.clone());
+        }
     }
     // What a skill keeps for them alone. Its code read as over and done: with them alone again, none of 24
     // picked it once more, 10 of 16 told so, and none of 8 with the other one still there (Qwen, 27 Dec).
@@ -596,7 +607,7 @@ fn line_told(message: &Message, world: Option<&Value>, now_us: u64) -> Option<To
         fields.insert("who".to_owned(), who.into());
     }
     // Its `face` is an id for programs, as the times are, and `again` is a word between programs. `person_sure` is for
-    // the mind, as is the position of the name. Its verdict is what is told here.
+    // the mind, as is the position of the name, and what the less sure reader of two languages had. Its verdict is what is told here.
     for not_told in [
         "start_us",
         "end_us",
@@ -606,6 +617,8 @@ fn line_told(message: &Message, world: Option<&Value>, now_us: u64) -> Option<To
         "again",
         "person_sure",
         "words_before_name",
+        "language",
+        "other_reading",
     ] {
         fields.remove(not_told);
     }
@@ -1169,6 +1182,15 @@ fn run(args: Args) -> Result<(), String> {
                     if event.kind.is_of_a_line() {
                         fresh.once.push(event_told(&event, no_start));
                     }
+                    if event.kind.starts_a_step_alone() {
+                        fresh.stirred = true;
+                        fresh.stirred_id = event.r#ref.clone().or(fresh.stirred_id);
+                    }
+                    if event.kind.is_of_a_face()
+                        && let Some(track) = &event.r#ref
+                    {
+                        (fresh.of_faces).push((event_told(&event, no_start), track.clone()));
+                    }
                     if !event.kind.starts_a_step() {
                         fresh.own.push(event_told(&event, no_start));
                     } else {
@@ -1209,7 +1231,11 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     Takes::Nothing => continue,
                 }
-                fresh.worded |= heard.is_some();
+                if heard.is_some() {
+                    fresh.worded = true;
+                    fresh.stirred = true;
+                    fresh.stirred_id = Some(id.clone());
+                }
                 fresh.heard.extend(heard);
                 fresh.lines.push(told);
                 fresh.care |= care;
@@ -1279,7 +1305,9 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(now) = message.parse::<TaskSignIn>()
                     && now.check().is_ok()
                 {
-                    fresh.own.extend(sign_in_told(&sign_in, &now));
+                    let told = sign_in_told(&sign_in, &now);
+                    fresh.stirred |= told.is_some();
+                    fresh.own.extend(told);
                     sign_in = now;
                 }
             }
@@ -1990,7 +2018,7 @@ mod tests {
         }
     }
 
-    /// That a line is read a second time, and how sure the ears are of a person in it, is between programs: the model is
+    /// That a line is read a second time and in two languages, and how sure the ears are of a person in it, is between programs: the model is
     /// told what it would be told without them, and the call only once.
     #[test]
     fn nothing_is_told_of_a_second_reading() {
@@ -2009,6 +2037,8 @@ mod tests {
         line["again"] = "coming".into();
         line["person_sure"] = 5.into();
         line["words_before_name"] = true.into();
+        line["language"] = "en".into();
+        line["other_reading"] = serde_json::json!({"language": "vi", "words": "Bờ lây xăm chát"});
         says.publish_json(2, &line).unwrap();
         let mut told = || {
             let message = lines.recv(Duration::from_secs(5)).unwrap().unwrap();
@@ -2351,6 +2381,20 @@ mod tests {
             outcome.check().unwrap();
             outcome
         };
+        // A gesture ends twice, as itself and as what it is drawn with, in either order: it moved once. What never began is no move.
+        let ends = [
+            ended("run-9-0", "body", "act.curious", "did", None),
+            ended("act-1-d", "body", "move.drawn", "did", None),
+            ended("run-9-1", "body", "move.nod", "dropped", Some("busy")),
+            ended("run-9-2", "light", "light.blue", "did", None),
+        ];
+        for order in [[0, 1, 2, 3], [1, 0, 3, 2]] {
+            let mut fresh = Fresh::default();
+            for n in order {
+                outcome_told(&ends[n], "run", 9, &mut fresh);
+            }
+            assert_eq!(fresh.moved, [9]);
+        }
         let mut fresh = Fresh::default();
         for outcome in [
             ended("run-4-0", "body", "move.nod", "did", None),
@@ -2444,6 +2488,12 @@ mod tests {
             let talk = ended("run-5-3", "voice", "talk", "dropped", Some(why));
             outcome_told(&talk, "run", 9, &mut fresh);
             assert_eq!(fresh.did.pop().unwrap().went, told);
+            let kept = ["others_are_talking", "on_a_call"].contains(&why);
+            assert_eq!(
+                std::mem::take(&mut fresh.no_room).len(),
+                usize::from(kept),
+                "{why}"
+            );
             // Whatever it is told as, nobody heard it: what was asked for once waits on. Said to them already, it is done.
             let over = why == "already_said";
             assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));

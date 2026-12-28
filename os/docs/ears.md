@@ -124,6 +124,9 @@ an error; it does not merely stop publishing levels. This closes software captur
 not microphone electrical power. Device setup and driver calls still need native
 latency qualification; a late return is checked before any sound is used.
 
+That tick also says the permission again for whoever hands sound on (`PublicationGate`): while it is the same
+opening only its end moves, in one step, and it is never none in between.
+
 One separate Bus pump performs filesystem/socket I/O. Input and metadata-output
 queues each hold at most 16 items, drained at most 16 per tick. PCM never enters
 these queues; the optional PCM handoff below uses a separate single slot. Input loss, queue overflow, source restart and failed pump work

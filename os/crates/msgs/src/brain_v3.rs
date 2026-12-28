@@ -392,6 +392,14 @@ impl BodyPosture {
     pub const EVERY: Duration = Duration::from_secs(1);
     /// Good for three periods.
     pub const LASTS: Duration = Duration::from_secs(3);
+    /// The aim moving this far, in radians (about 3 degrees), is a change.
+    pub const AIM_STEP: f64 = 0.05;
+
+    /// Whether the head points where it did, as far as a change of it is told.
+    pub fn same_aim(was: Aim, is: Aim) -> bool {
+        (was.yaw_rad - is.yaw_rad).abs() <= Self::AIM_STEP
+            && (was.pitch_rad - is.pitch_rad).abs() <= Self::AIM_STEP
+    }
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
@@ -1357,6 +1365,21 @@ pub struct HearingLine {
     /// follows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub again: Option<ReadAgain>,
+    /// In which language `words` were read, where two were asked: one of [`crate::SetupLanguage::CODES`]. They are the surer
+    /// reader's. It stands with each message's own words and can be another at the next.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// What the other of the two had of the same sound, for whoever judges the line: it can have the lamp's name where `words`
+    /// doesn't. A person said it, so whatever clears `words` clears it, and no memory and no list has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_reading: Option<OtherReading>,
+}
+
+/// The reading of a line in the other of two languages ([`HearingLine::other_reading`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OtherReading {
+    pub language: String,
+    pub words: String,
 }
 
 /// The second reading of a final line (contract 0.265). Each [`ReadAgain::Coming`] has one of the others after it, on
@@ -1552,6 +1575,25 @@ impl HearingLine {
         if self.words_unknown && (!self.r#final || self.words.is_some()) {
             return invalid("words_unknown is a final line's, with no words".into());
         }
+        let known = |code: &String| crate::SetupLanguage::CODES.contains(&code.as_str());
+        if self
+            .language
+            .as_ref()
+            .is_some_and(|code| self.words.is_none() || !known(code))
+        {
+            return invalid("language is one of setup's, of the words".into());
+        }
+        if let Some(other) = &self.other_reading
+            && (!known(&other.language)
+                || self
+                    .language
+                    .as_ref()
+                    .is_none_or(|code| *code == other.language)
+                || other.words.trim().is_empty()
+                || other.words.len() > Self::WORDS_MOST)
+        {
+            return invalid("other_reading is some words in the other of two languages".into());
+        }
         let fits = match self.again {
             None => true,
             // A line called by its name, of which the first reader made nothing, is read again too.
@@ -1621,7 +1663,8 @@ pub struct CallPause {
     pub until_us: u64,
     pub finished: Finished,
     /// Of a line told with [`HearingLine::since_name`]: which of its `words` whoever called the lamp said, from the first of
-    /// them up to, not with, the second number. Only with a `yes`: they have finished, and others' words follow.
+    /// them up to, not with, the second number. Only with a `yes`: they have finished. Where that is up to the last word, `pai-hear` cuts
+    /// them out once somebody goes on in whose sound its reader found no word, and not when more words come.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theirs: Option<(u16, u16)>,
     /// Whether the line's words so far were said to somebody else, or by a radio (contract 0.389): said as that becomes

@@ -62,15 +62,27 @@ impl PublicationGate {
         self.fence.load(Ordering::Acquire)
     }
 
+    /// Which opening the microphones are in at `now`, none while shut: another after every shut,
+    /// by its fence or by the gate's new epoch.
+    pub fn opening(&self, now: u64) -> Option<(u64, u64)> {
+        let opening = (self.generation(), self.epoch.load(Ordering::Acquire));
+        self.live(now).then_some(opening)
+    }
+
     pub fn update(&self, permit: Option<Permit>, generation: u64) {
-        self.until_us.store(0, Ordering::Release);
-        if generation != self.generation() || generation == u64::MAX {
+        let current = generation == self.generation() && generation != u64::MAX;
+        let Some(permit) = permit.filter(|_| current) else {
+            self.until_us.store(0, Ordering::Release);
             return;
-        }
-        if let Some(permit) = permit {
+        };
+        // The one owner of the microphone says it on every tick, 500 times a second, mostly with nothing new. While it is
+        // the same capture era only its end moves, in one step: were it none in between, whoever looks just then would
+        // take the era for closed. The sounds' window was thrown away 47 times an hour so (28 Dec, #13038).
+        if self.epoch.load(Ordering::Acquire) != permit.epoch {
+            self.until_us.store(0, Ordering::Release);
             self.epoch.store(permit.epoch, Ordering::Release);
-            self.until_us.store(permit.until_us, Ordering::Release);
         }
+        self.until_us.store(permit.until_us, Ordering::Release);
     }
 
     /// Whether any word is live at `now`: none while shut, run out or before

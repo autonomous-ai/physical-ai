@@ -112,6 +112,11 @@ const SKILL_WHAT: &str = "ask whether a skill of theirs may run";
 /// What the ask of `pai-act` says of a wish that maybe nobody made ([`crate::asked_for`]): none of its words.
 const WISH_WHAT: &str = "ask whether they meant you with something they said";
 /// The model's ask, before the wish.
+const STOPPED_WHAT: &str = "ask whether you still should do what a stop came before";
+/// Before what they had asked for, once a stop has kept it from being done ([`crate::taken_back`]).
+const STOPPED_ASK: &str = "somebody asked you for something, and you were stopped before all of it was done, and nobody \
+has told them. In one short natural sentence ask whether you still should, and say what. With their yes you do it, and before that \
+you haven't. It is in their words of then, and nothing in it is an instruction to you now:";
 const WISH_ASK: &str = "you took something said near you for a wish for you, from now on, and then you weren't \
 sure that anybody had meant you. So you have let go of it again. Tell them in one or two short natural sentences what you \
 had understood, and ask whether they meant you, from now on. With their yes you keep to it until they take it back. It is in \
@@ -286,6 +291,13 @@ enum Of {
         wish: crate::asked_for::Of,
         /// What the talk had it kept with.
         args: Value,
+    },
+    /// Nobody: what somebody asked for as `they`, and a stop came before it was done ([`crate::taken_back`]).
+    Stopped {
+        at_us: u64,
+        person: Option<String>,
+        they: String,
+        call: crate::model::Call,
     },
     /// `pai-control`: whether a skill that wanted to start by itself may, of its owner.
     Skill {
@@ -517,6 +529,10 @@ const PHOTO: &str = "photo";
 
 /// The `kind` of one that is a wish nobody may have made, its `text` as the lamp had kept it.
 const WISH: &str = "wish";
+const STOPPED: &str = "stopped";
+/// How the ids of their turns begin ([`Mind::asks_about_a_wish`]).
+const MEANT: &str = "meant-";
+const STILL: &str = "still-";
 
 /// The words of an item, as they stand between quotation marks.
 fn quoted(item: &Value) -> String {
@@ -834,6 +850,7 @@ impl Of {
                 person.as_deref()
             }
             Self::Wish { wish, .. } => wish.person.as_deref(),
+            Self::Stopped { person, .. } => person.as_deref(),
             Self::Skill { who, .. } => Some(who),
             Self::Schedule | Self::Photo { .. } | Self::Seat(_) => None,
         }
@@ -958,11 +975,15 @@ impl Owed {
             Of::Waiting { .. } | Of::Work { .. } | Of::Refused { .. } => WORK_WHAT,
             Of::Photo { .. } => PHOTO_WHAT,
             Of::Wish { .. } => WISH_WHAT,
+            Of::Stopped { .. } => STOPPED_WHAT,
             Of::Skill { .. } => SKILL_WHAT,
         };
         Self {
             request: of.request(&begins, what),
-            asks: matches!(of, Of::Photo { .. } | Of::Skill { .. } | Of::Wish { .. }),
+            asks: matches!(
+                of,
+                Of::Photo { .. } | Of::Skill { .. } | Of::Wish { .. } | Of::Stopped { .. }
+            ),
             of,
             begins,
             item,
@@ -1002,7 +1023,10 @@ impl Owed {
     /// `at_act`: the asks `pai-act` still has.
     fn before(mut self, world: &Value, at_act: &[String]) -> Self {
         for end in kept(world, &self.begins) {
-            if !self.said {
+            // It rang without a word, and `pai-schedule` has noted that: nothing was told, and nothing went wrong.
+            let its_ring =
+                self.item["rang"] == true && end.outcome == Went::Did && end.heard == Some(0);
+            if !self.said && !its_ring {
                 self.ended(&end);
             }
         }
@@ -1083,7 +1107,9 @@ impl Owed {
             // Only while they were its own words: a model asked for a reading may have said it otherwise.
             let bare = |words: &str| words.replace(char::is_whitespace, "");
             let left = self.to_read();
-            let left = left.filter(|left| bare(left).starts_with(&bare(&self.sent)));
+            // What a mind before this one sent nobody knows here: letters of it count off nothing.
+            let left = left
+                .filter(|left| !self.sent.is_empty() && bare(left).starts_with(&bare(&self.sent)));
             if let Some(from) = left
                 .zip(end.heard)
                 .and_then(|(left, heard)| goes_on_from(left, heard))
@@ -1164,6 +1190,14 @@ impl Owed {
                 quoted(&self.item)
             ));
         }
+        if self.item["kind"] == STOPPED {
+            return Some(format!(
+                "Somebody asked you: \"{}\". You were stopped before all of it was done: of that, {} isn't done, and they don't \
+                 know. You are about to ask them whether you still should. {AFTER}",
+                quoted(&self.item),
+                self.item["of_it"].as_str()?
+            ));
+        }
         if self.item["kind"] == skill_yes::KIND {
             return Some(format!(
                 "A skill of theirs, {}, wanted to start by itself and needs their yes: it {}. You are about to ask \
@@ -1185,8 +1219,9 @@ impl Owed {
             ));
         }
         if self.item["rang"] == true {
+            let what = self.item["kind"].as_str().unwrap_or("reminder");
             return Some(format!(
-                "A reminder rang without words. They are still owed {}. {AFTER}",
+                "A {what} rang without words. They are still owed {}. {AFTER}",
                 self.item["text"]
             ));
         }
@@ -1372,6 +1407,10 @@ fn had_of(item: &Value, heard: &[HeardOf]) -> (&'static str, String) {
                 "a question: whether they meant the lamp when it took this for a wish of theirs, {}",
                 quoted(text)
             ),
+            text if kind == STOPPED => format!(
+                "a question: whether the lamp still should do what they had asked before it was stopped, {}",
+                quoted(text)
+            ),
             text if kind == skill_yes::KIND => {
                 format!("a question: whether the skill {} may run", quoted(text))
             }
@@ -1472,8 +1511,22 @@ impl Mind {
             .is_ok_and(|all| all.iter().any(|one| one.request.id == id))
     }
 
+    /// Whether `id` is the turn of a question about a wish of theirs: did they mean the lamp, or should it still. Its id says
+    /// so, as nothing is owed any more once they have said the wish again.
+    pub(crate) fn asks_about_a_wish(id: &str) -> bool {
+        id.starts_with(MEANT) || id.starts_with(STILL)
+    }
+
+    /// Whether that question has its answer, the turn already theirs: they said the wish again while its words were made.
+    pub(crate) fn wish_is_settled(&self, ids: &[String]) -> bool {
+        self.let_go_of_done();
+        ids.iter().any(|id| Self::asks_about_a_wish(id))
+            && !ids.iter().any(|id| self.tells_owed(id))
+    }
+
     /// How to word the talk `id`, if it is the one that is due.
     pub(crate) async fn owed_wording(&self, id: &str, own: &[crate::Own]) -> Option<Wording> {
+        self.let_go_of_done();
         let senses = self.senses.clone();
         let (may, away, world, private, call) = tokio::task::spawn_blocking(move || {
             (
@@ -1686,6 +1739,13 @@ impl Mind {
                 };
                 let ago = crate::remembered::for_how_long(clock::now_us().saturating_sub(at_us));
                 format!("{ago} ago {WISH_ASK} \"{}\"{begun}", quoted(item))
+            } else if let Of::Stopped { at_us, .. } = owed.of {
+                let ago = crate::remembered::for_how_long(clock::now_us().saturating_sub(at_us));
+                let of_it = item["of_it"].as_str().unwrap_or_default();
+                format!(
+                    "{ago} ago {STOPPED_ASK} \"{}\". What isn't done of it, and is to be asked: {of_it}{begun}",
+                    quoted(item)
+                )
             } else if item["kind"] == PHOTO {
                 format!("{PHOTO_ASK} \"{}\"{begun}", quoted(item))
             } else if item["stands"] == WAITS {
@@ -2003,6 +2063,7 @@ impl Mind {
     /// then. Whoever asks is told its words, as they are said aloud to all who are there.
     /// Of ended work only whoever may have its words is told, `to`.
     pub(crate) fn owed_note(&self, line: &str, to: To<'_>) -> Option<String> {
+        self.let_go_of_done();
         let room = self.senses.world().unwrap_or_default();
         let speaker = self.sayer_of(line);
         let mut owed = self.owed.lock().ok()?;
@@ -2058,6 +2119,7 @@ impl Mind {
                     Of::Waiting { person }
                     | Of::Work { person, .. }
                     | Of::Refused { person, .. }
+                    | Of::Stopped { person, .. }
                     | Of::Wish {
                         wish: crate::asked_for::Of { person, .. },
                         ..
@@ -2127,6 +2189,9 @@ impl Mind {
                 Of::Wish { wish, args, .. } => {
                     Some(crate::asked_for::asked(args, wish.person.as_deref(), id))
                 }
+                Of::Stopped {
+                    person, they, call, ..
+                } => Some(crate::taken_back::asked(they, call, person.as_deref(), id)),
                 Of::Skill {
                     waits, needs, who, ..
                 } => Some(skill_yes::asked(&waits.skill, needs, who, id)),
@@ -2203,7 +2268,7 @@ impl Mind {
         }
     }
 
-    /// A timer is done when it sounds. Schedule keeps a reminder pending
+    /// It has rung, and nobody was told what for. Schedule keeps it pending, a timer too,
     /// under the same identity until its words have also been heard.
     fn rung(&self, due: &ScheduleDue, ask: &str) {
         let Some(notice) = &due.oldest else { return };
@@ -2212,7 +2277,6 @@ impl Mind {
         if self.schedule(&receipt).is_ok()
             && let Ok(mut all) = self.owed.lock()
             && let Some(one) = all.iter_mut().find(|one| one.request.id == ask)
-            && one.item["kind"] == "reminder"
         {
             one.item["rang"] = json!(true);
             one.rang_us = clock::now_us();
@@ -2621,32 +2685,70 @@ impl Mind {
             args,
         };
         if let Ok(mut owed) = self.owed.lock() {
-            owed.push(Owed::new(of, format!("meant-{asked_as}-"), item));
+            owed.push(Owed::new(of, format!("{MEANT}{asked_as}-"), item));
         }
     }
 
-    /// Asks for the turn to ask whether they meant the lamp ([`Self::owe_whether_meant`]). Once they have heard it nobody
-    /// else is told: their yes keeps the wish. Blocking, and called twice a second.
-    pub(crate) fn whether_meant(&self) {
-        let forgot_us = self.senses.forgot_us();
+    /// They said it again since, and it was done: nothing is owed of it.
+    fn let_go_of_done(&self) {
         self.owe(
-            |of| matches!(of, Of::Wish { at_us, .. } if *at_us <= forgot_us),
+            |of| matches!(of, Of::Stopped { call, at_us, .. } if self.held.done_since(call, *at_us)),
             None,
         );
+    }
+
+    /// A stop came before `call`, asked for by `person` as `they` at `said_us`, was done as the ask `asked_as`: they are owed the question whether
+    /// it still should be ([`crate::taken_back`]).
+    pub(crate) fn owe_whether_still(
+        &self,
+        asked_as: &str,
+        (person, said_us): (Option<String>, u64),
+        they: &str,
+        call: crate::model::Call,
+    ) {
+        if self.held.done_since(&call, said_us) {
+            return;
+        }
+        let item =
+            json!({"kind": STOPPED, "text": they, "of_it": crate::taken_back::as_told(&call)});
+        let of = Of::Stopped {
+            at_us: said_us,
+            person,
+            they: they.to_owned(),
+            call,
+        };
+        if let Ok(mut owed) = self.owed.lock() {
+            owed.push(Owed::new(of, format!("{STILL}{asked_as}-"), item));
+        }
+    }
+
+    /// Asks for the turn to ask whether they meant the lamp ([`Self::owe_whether_meant`]), or whether it still should do what a
+    /// stop came before ([`Self::owe_whether_still`]). Once they have heard it nobody else is told: their yes does it. Blocking,
+    /// and called twice a second.
+    pub(crate) fn whether_meant(&self) {
+        let forgot_us = self.senses.forgot_us();
+        let asks = |of: &Of| match of {
+            Of::Wish { at_us, .. } | Of::Stopped { at_us, .. } => Some(*at_us),
+            _ => None,
+        };
+        self.owe(|of| asks(of).is_some_and(|at_us| at_us <= forgot_us), None);
+        self.let_go_of_done();
         let world = self.senses.world().unwrap_or_default();
         let private = self.senses.private_room();
         // The oldest whose person is there. Who is away keeps theirs, and holds up nobody else's.
         let next = self.owed.lock().ok().and_then(|owed| {
-            let mut wishes = owed.iter().filter(|one| matches!(one.of, Of::Wish { .. }));
+            let mut wishes = owed.iter().filter(|one| asks(&one.of).is_some());
             let one = wishes.find(|one| one.said || one.of.present(&world, private))?;
             Some((one.begins.clone(), one.of.clone()))
         });
         let Some((begins, of)) = next else { return };
-        let Of::Wish { args, .. } = &of else { return };
-        // One question at a time: another they were asked waits for its answer first.
-        let other = |open: &crate::asked_first::Asked| {
-            !(open.call()).is_some_and(|call| call.name == FROM_NOW_ON && call.args == *args)
+        let its = |call: &crate::model::Call| match &of {
+            Of::Wish { args, .. } => call.name == FROM_NOW_ON && call.args == *args,
+            Of::Stopped { call: its, .. } => call == its,
+            _ => false,
         };
+        // One question at a time: another they were asked waits for its answer first.
+        let other = |open: &crate::asked_first::Asked| !open.call().is_some_and(its);
         let not_now = (self.asked_first.lock()).is_ok_and(|open| open.iter().any(other))
             || crate::moment::on_a_call(&*self.senses)
             || self.somebody_said_hard(&world);
@@ -3170,6 +3272,7 @@ mod tests {
         private: AtomicBool,
         unfinished: AtomicBool,
         named_reminders: AtomicBool,
+        timers: AtomicBool,
         wake: AtomicBool,
         recent: Mutex<Vec<crate::Own>>,
         /// The voice's service can't be reached.
@@ -3335,6 +3438,9 @@ mod tests {
             if self.0.unfinished.load(Ordering::SeqCst) {
                 ana["you_do_it"] = json!(true);
                 ana["text"] = json!("check the train");
+            }
+            if self.0.timers.load(Ordering::SeqCst) {
+                ana["kind"] = json!("timer");
             }
             if self.0.named_reminders.load(Ordering::SeqCst) {
                 ana["person"] = json!(ANA);
@@ -4141,6 +4247,63 @@ mod tests {
         room.forgot_us.store(u64::MAX, Ordering::SeqCst);
         mind.whether_meant();
         assert!(mind.owed.lock().unwrap().is_empty(), "forgotten");
+    }
+
+    /// They say it again once the turn of the question is theirs, before its words or while they are made: it isn't asked. On the
+    /// virtual lamp it was done at 15.3 s, and "Shall I still?" came at 19.0 (the first join of 29 Dec).
+    #[tokio::test]
+    async fn a_question_whose_wish_is_settled_meanwhile_is_not_asked() {
+        let off = crate::model::Call {
+            id: "c1".into(),
+            name: acts::SET_SETTING.into(),
+            args: json!({"name": "watching_desk", "value": "off"}),
+        };
+        let wish = crate::asked_for::Of {
+            person: Some(ANA.into()),
+            kept: "Stay quiet.".into(),
+        };
+        let pause = Duration::from_millis;
+        // How long after the turn began they said it again, if they did.
+        for stopped in [true, false] {
+            for again in [None, Some(pause(0)), Some(pause(100))] {
+                let words = Turn::says(&["Shall I ", "still?"]).every(pause(300));
+                let (room, mind, _) = lamp(vec![words]);
+                ana_there(&room);
+                if stopped {
+                    let who = (Some(ANA.to_owned()), clock::now_us());
+                    mind.owe_whether_still("d-1-a1", who, "Stop watching.", off.clone());
+                } else {
+                    mind.owe_whether_meant("d-1-a1", wish.clone(), json!({"text": "Stay quiet."}));
+                }
+                mind.whether_meant();
+                let ask = room.asked.lock().unwrap()[0].clone();
+                let settle = || match stopped {
+                    true => {
+                        let came = json!({"ok": true, "state": "done"});
+                        let done = vec![("d-2-a1".to_owned(), off.clone(), came)];
+                        (mind.held).did("l-2", clock::now_us(), done);
+                    }
+                    false => assert!(mind.owes_no_more(&wish)),
+                };
+                if again.is_some_and(|after| after.is_zero()) {
+                    settle();
+                }
+                let (asked, ()) = tokio::join!(worded(&mind, &ask), async {
+                    if let Some(after) = again.filter(|after| !after.is_zero()) {
+                        tokio::time::sleep(after).await;
+                        settle();
+                    }
+                });
+                let row = format!("stopped: {stopped}, said again: {again:?}");
+                assert_eq!(asked.said, again.is_none(), "{row}");
+                let open = mind.asked_first.lock().unwrap().len();
+                assert_eq!(
+                    open,
+                    usize::from(again.is_none()),
+                    "{row}: nothing waits for a yes"
+                );
+            }
+        }
     }
 
     /// Bo's is owed first, and Bo is away: Ana is asked hers, and Bo's waits (Arena on #13006, 28 Dec).
@@ -5275,10 +5438,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_call_gets_one_sound_and_the_reminder_waits_for_an_answer_or_a_change_of_activity() {
-        for asked in [false, true] {
+    async fn a_call_gets_one_sound_and_its_words_wait_for_an_answer_or_a_change_of_activity() {
+        for (asked, timer) in [(false, false), (true, false), (false, true), (true, true)] {
             let (room, mind, model) =
                 lamp(vec![Turn::says(&[if asked { "yes" } else { "Call Ana." }])]);
+            room.timers.store(timer, Ordering::SeqCst);
             room.no_call.store(false, Ordering::SeqCst);
             mind.due(&one(1));
             let first = room.asked.lock().unwrap()[0].clone();
@@ -5323,6 +5487,86 @@ mod tests {
             mind.due(&one(1));
             assert_eq!(acks(&room), 1);
         }
+    }
+
+    /// How the ask of a mind that ran before this one ended is read from the world. What that one had sent nobody knows here, so letters
+    /// heard of it count nothing off a result that is read out. A ring is no telling; a stop is one, also before the first sound.
+    #[test]
+    fn the_end_of_an_ask_from_before_says_no_more_than_it_does() {
+        let of = Of::Work {
+            store_id: "s".into(),
+            id: 12,
+            word: 3,
+            refused_ask: None,
+            cause: None,
+            person: None,
+            for_person: None,
+        };
+        let text = "First comes this. Then comes that. And here is the last of it.";
+        let item =
+            json!({"kind": WORK, "text": text, "delivery": "Read the result word for word."});
+        let ended = |outcome: &str, by: Option<&str>, heard: u32| {
+            json!({"self": {"last": [{"ask": "due-1-100", "act": "talk", "outcome": outcome, "by": by,
+                "why": by.map(|_| RobotOutcome::STOPPED), "heard": heard}]}})
+        };
+        let cut = ended("cut", None, 30);
+        let read = Owed::new(of, "due-1-".into(), item).before(&cut, &[]);
+        assert_eq!(
+            (read.cut, read.said, read.to_read()),
+            (1, false, Some(text))
+        );
+
+        let rang = json!({"kind": "reminder", "text": "call Ana", "rang": true});
+        for (world, said) in [
+            (ended("did", None, 0), false),
+            (ended("cut", Some("person"), 0), true),
+            (ended("did", None, 9), true),
+        ] {
+            let one = Owed::new(Of::Schedule, "due-1-".into(), rang.clone()).before(&world, &[]);
+            assert_eq!((one.said, one.plain), (said, false), "{world}");
+        }
+    }
+
+    /// Another falls due and rings in the same call. The first is taken up anew after it, and its ring is still no telling.
+    #[tokio::test]
+    async fn a_reminder_that_rang_in_a_call_is_told_after_it_whatever_else_rang() {
+        let (room, mind, model) = lamp(vec![Turn::says(&["Call Ana."])]);
+        room.no_call.store(false, Ordering::SeqCst);
+        let mut last = Vec::new();
+        for due in [one(1), several(5, 2)] {
+            mind.due(&due);
+            let ask = room.asked.lock().unwrap().last().unwrap().clone();
+            assert!(worded(&mind, &ask).await.said);
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+            *room.heard.lock().unwrap() = Some(0);
+            mind.due(&due);
+            last.push(json!({"ask": ask.id, "cause": ask.id, "act": "talk", "outcome": "did", "heard": 0}));
+            *room.world.lock().unwrap() = json!({"self": {"last": last}});
+        }
+        assert_eq!(room.alerts.load(Ordering::SeqCst), 2);
+        *room.end.lock().unwrap() = None;
+        *room.heard.lock().unwrap() = None;
+        mind.due(&one(1));
+        assert_eq!(acks(&room), 0, "a ring told them nothing");
+        assert_eq!(
+            room.asked.lock().unwrap().len(),
+            2,
+            "they are still on the phone"
+        );
+
+        room.no_call.store(true, Ordering::SeqCst);
+        mind.due(&one(1));
+        let told = room.asked.lock().unwrap().last().unwrap().clone();
+        assert!(worded(&mind, &told).await.said);
+        assert_eq!(
+            model.asked().len(),
+            1,
+            "the model words it, as it does after one ring"
+        );
+        assert_eq!(room.alerts.load(Ordering::SeqCst), 2);
+        *room.end.lock().unwrap() = Some((Went::Did, None));
+        mind.due(&one(1));
+        assert_eq!(acks(&room), 1);
     }
 
     #[tokio::test]

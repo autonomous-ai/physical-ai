@@ -128,13 +128,17 @@ impl Lamp {
     }
 
     fn played(&mut self) -> Vec<SpeakerPlayed> {
-        std::iter::from_fn(|| self.played.recv(Duration::ZERO).unwrap())
-            .map(|message| {
-                let played: SpeakerPlayed = message.parse().unwrap();
-                played.check().unwrap();
-                played
-            })
-            .collect()
+        self.played_by_number().map(|(_, played)| played).collect()
+    }
+
+    /// What was told, each with its number on the bus: one is missing where the bus dropped what waited too long
+    /// to be read, as it does on a busy computer.
+    fn played_by_number(&mut self) -> impl Iterator<Item = (u64, SpeakerPlayed)> + '_ {
+        std::iter::from_fn(|| self.played.recv(Duration::ZERO).unwrap()).map(|message| {
+            let played: SpeakerPlayed = message.parse().unwrap();
+            played.check().unwrap();
+            (message.header.seq, played)
+        })
     }
 
     /// What the self-test is told of the loudspeaker.
@@ -223,7 +227,10 @@ fn it_plays_what_it_is_given_and_hears_meanwhile() {
     let mut gated = Instant::now();
     let began = Instant::now();
     let mut fed = 0;
-    while !told.iter().any(|told: &SpeakerPlayed| told.ended.is_some()) {
+    while !told
+        .iter()
+        .any(|(_, told): &(u64, SpeakerPlayed)| told.ended.is_some())
+    {
         assert!(began.elapsed() < Duration::from_secs(20));
         if gated.elapsed() > Duration::from_secs(1) {
             gated = Instant::now();
@@ -272,26 +279,35 @@ fn it_plays_what_it_is_given_and_hears_meanwhile() {
             assert_eq!((of.audio, of.own), (header.audio, header.own));
             kept += 1;
         }
-        told.extend(lamp.played());
+        told.extend(lamp.played_by_number());
         thread::sleep(Duration::from_millis(1));
     }
     // No sample of it is 0, so what is left without the pauses is what was given.
     let out = lamp.out.lock().unwrap();
     let played: Vec<i16> = out.iter().copied().filter(|&sample| sample != 0).collect();
     assert!(played == words, "to the sample, and in order");
-    let mut at = 0;
-    for told in &told {
-        assert_eq!((told.of.as_deref(), told.from), (Some("a"), at));
-        at = told.to;
+    // Each goes on where the one before it ended, and none is told twice. Only where the bus dropped one is there a gap.
+    let (mut next, mut at) = (1, 0);
+    for (number, told) in &told {
+        assert_eq!(told.of.as_deref(), Some("a"));
+        let goes_on = if *number == next {
+            told.from == at
+        } else {
+            *number > next && told.from > at
+        };
+        assert!(goes_on, "{number} after {next}: {} after {at}", told.from);
+        (next, at) = (number + 1, told.to);
     }
     assert_eq!(
         at,
         words.len() as u64,
         "all of it was heard, each sample once"
     );
-    assert_eq!(told.last().unwrap().ended, Some(PlayedEnd::Whole));
-    let took = told.last().unwrap().end_us - told[0].start_us;
-    assert!(took > 4_960_000, "{took} us for five seconds");
+    let last = &told.last().unwrap().1;
+    assert_eq!(last.ended, Some(PlayedEnd::Whole));
+    let took = last.end_us - told[0].1.start_us;
+    let lasts = (words.len() as u64 - told[0].1.from) * 1_000 / 24;
+    assert!(took + 40_000 > lasts, "{took} us for {lasts}");
     assert!(blocks > 100 && kept >= blocks - 1, "{blocks} and {kept}");
     // The end of what it said is over once the speaker was silent for 0.64 s.
     drop(out);

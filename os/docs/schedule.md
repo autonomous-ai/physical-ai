@@ -1369,7 +1369,7 @@ The line and setter stay out of the list shown to the model.
 - With no line id, there is no evidence of a retry. An agent's own work
   keeps its existing request id prefix.
 - A different duration on the same line can set another timer. The first
-  page still supplies `same_words_set` for matching labels. To change the
+  page still supplies `still_running` for matching labels. To change the
   end of an existing timer, use `change_timer`.
 
 The Schedule service tests in `crates/schedule/tests/it/tools.rs` cover
@@ -1813,9 +1813,10 @@ matching, completed playback with `heard: 0` earns a private `rung` request.
 It uses the same store, revision, request id and occurrence guard as `ack`.
 A refused or interrupted sound stays due. A person's stop dismisses it.
 
-* A timer ends there. Its entry in `told` has `ring_only: true`. The talk
-  can name it if asked. The thinking gets no spoken announcement from it.
-* A reminder keeps its words on the original occurrence. Only the talk sees
+* Nothing ends there, a timer neither (contract 0.538): a sound tells nobody
+  what it was for. An entry in `told` with `ring_only: true` is from a build
+  before that.
+* It keeps its words on the original occurrence. Only the talk sees
   `rang: true` on a pending read. Other alerts take their turns first.
   The talk can answer a question about it. Once another activity is visible,
   it says the words without another sound. When activity is unknown, a

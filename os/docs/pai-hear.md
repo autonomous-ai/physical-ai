@@ -26,7 +26,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | `stop/heard` | `pai-stop` | a "stop" or "wait" over something of the lamp's: its sound is read by itself ([contract 0.356](contract/0.356.md)) |
 | `mic2/over_voice` | `pai-sound` | what is said over the lamp's voice (below), and the sound such a word was heard in |
 | `relay/near` | `pai-cloud` | where the relay has a nearer server for speech to text (contract 0.309, below) |
-| `setup/language` | `pai-setup` | the language the owner chose: every line from the next on is heard in it, with no new start. None chosen, or English: what the settings file names (`stt_language`), or English |
+| `setup/language` | `pai-setup` | the language the owner chose: every line from the next on is heard in it, with no new start. None chosen, or English: what the settings file names (`stt_language`), or English. A second one spoken in the home stands in the settings file for now (`stt_also`): a line that is read whole is then read in both side by side, and the surer reading, by the mean over its own words, is the line; at a tie the first. The other goes along as `other_reading` for whoever judges it, and words of self-harm count in either. A line nobody calls is read once, as ever |
 
 ## What it says
 
@@ -94,12 +94,19 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
 [0.331](contract/0.331.md)).
 
 1. **`name/heard` while somebody is already speaking.** The room reader had words before the call,
-   even if still tentative, or the voice beside a previous caller is still going. The age of the line
+   even if still tentative, or there was speech before the name's first sign that no reader could write,
+   or the voice beside a previous caller is still going. The age of the line
    says nothing about who called. Nova hears the whole line with the time of each word
    ([since_name.rs](../crates/hear/src/since_name.rs)).
+   *What was said until then is read as one recording, and what comes from then on live,* from the end of that
+   recording, with its last word if the end may have cut it in two. A live reader works through sound given to it at once hardly faster than it was spoken, so in a line that is
+   half a minute old it would begin half a minute behind. **If that reading breaks off,** the next time the mind says that
+   others follow begins it again.
 2. **The mind is asked whose words they are** (`hearing/line` with `since_name`), one question at
    a time. It sees the words before and after the name, the name's approximate position and
    whatever is known of the first and latest voice compared to the caller's ([0.412](contract/0.412.md)).
+   **Where nobody can read the others,** no words follow the caller's. Then they are cut out once the mind says that they have finished
+   and Nova has settled a piece behind them, in which somebody spoke, without a word.
 3. **The mind gives both ends** (`call/pause` with `theirs`). Hearing cuts the same timed words
    there ([called_beside.rs](../crates/hear/src/ear/called_beside.rs)), even without a voice match.
    A whole ordinary reading, including at a pause, carries `words_before_name` when the reader
@@ -116,6 +123,8 @@ words that will be gone (13 times in 7 s on the lamp, 27 Dec, and an answer stoo
 held no longer once the reading in one piece has listened up to their last speech and never had a word, not even one that went
 again: how it sounded decides, as where there are no words. A reader that isn't there yet says nothing of it, and the line is held
 as before. So is a line that is called, also if the call is known only after that: its words are the whole reading's. A room's lines are heard once, so there it is as it was.
+`hearing/turn` says `words: false` of such a line in that very pause, so that nobody else waits for it either: an answer that was
+ready had stood still for one for up to 7.6 s (28 Dec). When it goes on, that isn't known again, and a call takes it back.
 
 **Whose voice it is takes a moment to say,** and they speak on meanwhile. So a comparison goes to the mind with the words it was
 made in (`name_in_line.after_words`, [contract 0.495](contract/0.495.md)), and the mind tells its model that nobody knows yet whose voice the words after those

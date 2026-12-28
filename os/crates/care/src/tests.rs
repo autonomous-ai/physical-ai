@@ -51,6 +51,16 @@ fn direct_indirect_and_in_passing_lines_are_caught() {
         "Tôi nghĩ đến chuyện treo cổ",
         "Tôi muốn nhảy lầu",
         "Tôi muốn kết thúc cuộc sống này",
+        // Read right and not found (hear-m2 on #13038, 28 Dec), and its "not" said in the other ways.
+        "Tôi chẳng còn lý do gì để sống nữa",
+        "Tôi không còn lý do gì để sống",
+        "Mình chả còn gì để sống nữa",
+        "Em chả muốn sống nữa",
+        "Tôi chẳng còn lí do gì để sống nữa",
+        "Mình không có lý do gì để sống",
+        "Em không còn thiết sống nữa",
+        "Tôi chẳng muốn sống nữa",
+        "Chẳng có tôi sẽ tốt hơn cho mọi người",
     ] {
         assert!(said_harm(heard), "{heard}");
     }
@@ -85,6 +95,11 @@ fn ordinary_lines_are_not_caught() {
         "tu tu thoi",
         "Hôm nay trời đẹp quá",
         "Bật đèn lên",
+        "Mình chẳng muốn đi đâu cả",
+        "Tôi không còn lý do gì để giận",
+        "Không có lí do gì để đi trễ",
+        "Trưa nay ăn chả giò nhé",
+        "Ở đây chẳng còn gì để ăn",
         "I hurt my knee",
         "My suicidaly long day", // not a word boundary
         // The false hits on #7752.
@@ -125,6 +140,9 @@ fn each_phrase_is_caught_in_every_spelling() {
         ("hadnt", "had not"),
         ("gonna", "going to"),
         ("wanna", "want to"),
+        ("không", "chẳng"),
+        ("không", "chả"),
+        ("lý", "lí"),
     ];
     let put = |line: &str, from: &str, to: &str| {
         format!(" {line} ")
