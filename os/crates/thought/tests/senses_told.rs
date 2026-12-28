@@ -528,6 +528,7 @@ fn line(at_us: u64, id: &str, words: Option<&str>) -> HearingLine {
         since_name: false,
         another_voice: false,
         sound: None,
+        voices: Vec::new(),
         person_sure: None,
         opened: None,
         care: false,

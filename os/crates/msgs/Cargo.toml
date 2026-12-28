@@ -24,7 +24,7 @@ sha2.workspace = true
 unicode-normalization = "0.1"
 # The desk noticing mark's lock and careful opens (`consent::lock_mark`,
 # #6543): `O_NOFOLLOW | O_NONBLOCK`, as the crates that write beside it.
-rustix = { version = "=1.1.5", features = ["fs"] }
+rustix = { version = "=1.1.5", features = ["fs", "time"] }
 
 [lints]
 workspace = true

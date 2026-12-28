@@ -1419,6 +1419,66 @@ fn whose_voice_it_is_goes_with_the_line() {
     assert_eq!(sent, Ok(WhoseVoice::ASKED_SAMPLES), "the lamp was silent");
 }
 
+/// Like nobody's at first, a line is known by the next one of the same voice: that is told with the next one.
+#[test]
+fn whose_voice_an_earlier_line_is_goes_with_the_next_one() {
+    let mut room = Room::new("known-since");
+    let bus = Bus::new(&room.root).unwrap();
+    let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+    let caller = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some("pai-hear.service".into()),
+    };
+    let allowed = &[Writer::new("pai-hear.service", "root")];
+    let (service, of) = (WhoseVoice::SERVICE, WhoseVoice::TYPE);
+    let knows = Server::bind_private_for_test(&bus, service, of, "test", allowed, caller);
+    let mut knows = knows.unwrap();
+    let (asks, asked) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        let mut before: Option<String> = None;
+        while let Ok(request) = knows.recv(Duration::from_millis(20)) {
+            let Some(request) = request else { continue };
+            let of = request.body["of"].as_str().unwrap().to_owned();
+            let answer = match &before {
+                None => serde_json::json!({}),
+                Some(first) => {
+                    let changed = serde_json::json!([{"of": first, "voice": 5}]);
+                    serde_json::json!({"voice": 5, "changed": changed})
+                }
+            };
+            knows.reply(request, Ok(answer)).unwrap();
+            before = Some(of.clone());
+            if asks.send(of).is_err() {
+                return;
+            }
+        }
+    });
+    room.clock = Some(monotonic_us());
+    room.senses(true);
+    let mut says = || {
+        room.hears(2_000, true);
+        let of = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+        thread::sleep(Duration::from_millis(200));
+        room.hears(2_000, false);
+        let mut known = Vec::new();
+        loop {
+            let line = room.line().expect("a line that is over");
+            known.extend(line.voices);
+            if line.r#final {
+                assert_eq!(line.line, of, "it is called by its line's id");
+                return (line.line, line.sound.unwrap().voice, known);
+            }
+        }
+    };
+    let (first, voice, known) = says();
+    assert_eq!((voice, known), (None, Vec::new()));
+    let (_, voice, known) = says();
+    assert_eq!(voice, Some(5));
+    let voice = Some(5);
+    assert_eq!(known, [VoiceOf { of: first, voice }]);
+}
+
 /// Up to where it has listened: whoever heard a word in the same sound knows by it whether a line has that word, or
 /// nobody spoke. It reaches the end of all the sound on a mute, and when no more comes.
 #[test]

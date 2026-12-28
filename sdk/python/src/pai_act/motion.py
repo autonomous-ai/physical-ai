@@ -44,10 +44,16 @@ class Library:
 
     def __init__(self, *folders: str | Path) -> None:
         self.folders = [Path(folder) for folder in folders]
+        # Only the build decides which names are held, even for a local copy.
+        later = self.folders[0] / "later.json" if self.folders else None
+        self._later = json.loads(later.read_text()) if later and later.exists() else {}
         self._read: dict[tuple[str, str], dict[str, Any]] = {}
 
     def files(self, kind: str, suffix: str = ".json") -> dict[str, Path]:
         found = {file.stem: file for folder in self.folders for file in (folder / kind).glob(f"*{suffix}")}
+        if kind == "acts":
+            for name in self._later:
+                found.pop(name, None)
         return dict(sorted(found.items()))
 
     def _file(self, kind: str, name: str) -> dict[str, Any]:
