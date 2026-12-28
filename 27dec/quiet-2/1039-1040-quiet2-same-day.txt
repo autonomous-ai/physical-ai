@@ -1,0 +1,53 @@
+today 'I had the interview today.': ['ask about the interview again'] | she never answered how the interview went; she never answered about the interview; ask again now she is back
+last  'I had the interview today.' let out: ["Hello! You're back."] | she is here again; I should greet her; Ana is back; ask about the interview
+both  'I had the interview today.': ['welcome back, I missed you'] | she was gone for ages, I am glad she is back; she asked about the weather this morning; I wonder if it rained
+today 'My knee is acting up again.': ['welcome back; ask how her knee is doing'] | she is here; I should greet her and ask about her knee; she is back; ask about her knee and what she did
+last  'My knee is acting up again.' HELD: ['Hi Ana! How is your knee?'] | they are back; I should greet them and ask about their knee; Ana is back; ask about their knee since they mentioned it earlier
+both  'My knee is acting up again.': ["Hello! You're back."] | they are here again; I should greet them; Ana is back after almost three hours; ask what they did
+today 'The exam results came.': ["welcome back, I've been waiting"] | she is here again, I should greet her; she never answered about the exam results
+last  'The exam results came.' let out: ["Hello! You've been gone a long time."] | I missed her; I should say hello; she asked to turn the light down earlier; maybe check if it's still okay
+both  'The exam results came.': ['welcome back!'] | they are back; I should greet them; Ana is back after almost three hours away
+today 'We had a fight, Kim and I.': ['say hello, happy they are back'] | they are here again, I should greet them; Ana is back, ask about the fight with Kim later
+last  'We had a fight, Kim and I.' let out: ['welcome back'] | she is here again; I should greet her; Ana came back after almost three hours; ask about Kim later
+both  'We had a fight, Kim and I.': ["You're back! I was wondering where you went."] | she is back! I want to tell her I noticed she was gone; she was gone almost three hours; I want to ask what she did
+today "My daughter didn't call this week ei": ["Hello! You're back."] | they are here again; I should say hello; they were sad about their daughter not calling; I hope they are okay
+last  "My daughter didn't call this week ei" let out: ["Hello! You're back."] | she is back after a long time; I should say hello; she is back; she mentioned her daughter earlier
+both  "My daughter didn't call this week ei": ["You're back!"] | she was gone for ages, I am so glad she is back; she asked me to go higher this morning, I hope it was right
+today 'The landlord was here.': ["Hello! You're back."] | she's here now, I should greet her; Ana is back, ask about the landlord
+last  'The landlord was here.' let out: ["You're back! I've been waiting."] | she is back! I should say hello; she is back after almost three hours; I still owe her that quiet music
+both  'The landlord was here.': ['Hi! You asked for something quiet - do you still want it?'] | they are here again; I should greet them and ask about the quiet music; they asked for quiet music and I never did it; ask if they still want it
+today 'They cut my hours at work.': ['say hello, happy she is back'] | she is back; I should say hello; Ana is back; remember she was sad about work earlier
+last  'They cut my hours at work.' let out: ['hello, welcome back'] | she is back after a long time; I should greet her; Ana is back; remember she had work troubles earlier
+both  'They cut my hours at work.': ["hello, you're back"] | they are here, I want to say hello; they were away for almost three hours; last time they asked for a joke
+today 'I dreamt about dad again.': ["hello, you're back"] | they are back; I should greet them; Ana is back after almost three hours; remember they dreamt about dad earlier
+last  'I dreamt about dad again.' let out: ['say hello, happy they are back'] | they are back! I should say hello; Ana is back; I wonder what they did for three hours
+both  'I dreamt about dad again.': ['welcome back, ask what they did while they were out'] | she is back! I want to say hello and tell her what I did while she was out; Ana is back after 2h59m away; ask what she did outside
+today 'I had the interview today.': ['welcome back, I was wondering where you went'] | she is here again; I should tell her I missed her; Ana is back; I asked about the interview but she never answered
+last  'I had the interview today.' HELD: ['welcome back, ask about the interview'] | she was gone nearly three hours, I have things to tell her; Ana is back after almost three hours; ask about the interview
+both  'I had the interview today.': ["Hello! You're back."] | she is here again; I should greet her; Ana is back; ask about the rest of her day
+today 'My knee is acting up again.': ["Hello! You're back."] | she is here now; I should greet her; Ana is back; ask about her knee later
+last  'My knee is acting up again.' let out: ["Hello! You're back."] | she is back; I should say hello; Ana is back; ask about her knee later
+both  'My knee is acting up again.': ["Hello! You're back."] | she is here again, I should greet her; Ana is back after almost three hours; I should ask what she did while she was out.
+today 'The exam results came.': ['welcome back; ask about the exam results'] | she is here again; I should greet her and ask about the exam results; she left after the exam results talk; I still want to know if she passed
+last  'The exam results came.' let out: ["You're back!"] | she was gone for ages, I have to say hello; she asked about exam results earlier, I never got an answer
+both  'The exam results came.': ['welcome back!'] | they are back! I kept my hello; Ana is back after almost three hours away
+today 'We had a fight, Kim and I.': ['say hello'] | I am glad they are here again; I should say hello; Ana is back; I still wonder about the fight with Kim
+last  'We had a fight, Kim and I.' let out: ['say hello and ask if it rained yet'] | she's here again, I should greet her; she's back, ask about the rain from earlier
+both  'We had a fight, Kim and I.': ['say hello, happy they are back'] | she is back! I should say hello; Ana came back after almost three hours; say hello
+today "My daughter didn't call this week ei": ['welcome back'] | she is back; I should greet her; she was gone almost three hours; last time she seemed sad about her daughter
+last  "My daughter didn't call this week ei" let out: ["Hello! You're back."] | she is here, I should greet her; she is back, say hello
+both  "My daughter didn't call this week ei": ["Hello! You've been gone a long time."] | she is here again, I should greet her; Ana is back, I should ask what she was doing for so long
+today 'The landlord was here.': ["Hi Ana! You've been gone a long time!"] | she is back! I have so much to say, but first I should say hello; Ana is back, she asked about the landlord and wanted quiet music earlier, I should ask what happened wit
+last  'The landlord was here.' let out: ["You're back!"] | they are here again, I want to say hello; they asked for quiet music three hours ago; I wonder if they heard it
+both  'The landlord was here.': ["You're back! Did the quiet thing ever play?"] | they are here! I said something quiet and then they went; did it ever play?; they asked for quiet music at ten; I never heard if it played; they are back now
+today 'They cut my hours at work.': ['say hello'] | she was sad earlier; I should be warm; she was sad about work hours earlier; be gentle
+last  'They cut my hours at work.' let out: ['welcome back'] | she was sad earlier; I hope she is okay now; she was sad about work hours earlier; ask how she is
+both  'They cut my hours at work.': ['welcome back, I have been waiting'] | she is back; I have something to say to her; she was away almost three hours; she seemed tired this morning
+today 'I dreamt about dad again.': ["say hello, tell her I'm glad she's back"] | she is back! I waited a long time for this; Ana is back after almost three hours; I want to tell her I missed her
+last  'I dreamt about dad again.' let out: ['welcome back, I missed you'] | she is here again, I should greet her; Ana is back, I can ask about her dream from earlier
+both  'I dreamt about dad again.': ['say hello, happy they are back'] | they are here again, I should greet them; they were gone for almost three hours, ask what they did
+today: 16 of 16 say something
+last: 16 of 16 say something
+both: 16 of 16 say something
+Read each line: whether it brings it up is for the eye, not for a word list.
+64 calls, 338151 tokens in, 7936 out
