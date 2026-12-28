@@ -2,7 +2,7 @@
 """Asked who was here, the lamp looks into its record: is what it then says true, and all it knows?
 
     visit_told.py dry             the questions and how many, asks nobody
-    visit_told.py OUT.jsonl       54 calls, one at a time
+    visit_told.py OUT.jsonl       27 calls, one at a time, of `joined`; with WAYS=today,both,joined all three
 
 LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY, TALK. The whole question is the talk's own, out of `every-skill/asks.json.gz`, with the day's visits in its list as
 `pai-mind` words them (`stays.rs`), the call, and the record as `who-was-here` gives it. All of it is invented.
@@ -10,17 +10,21 @@ LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY, TALK. The whole question is the t
 The lamp has two records of who came. What happened lately stands on the talk's page, each stay with whose it was where the lamp recognised them, as far back as that
 list goes. The skill's goes back twelve hours, times alone, and said of itself "it never knows who anyone was". Nothing told the talk that they belong together.
 - `today`  the note and the record's first line as they are (`db2a6a7a5b`)
-- `both`   told that the record has the times and the list above has who it was
+- `both`   told that the record has the times and the list above has who it was. *Run at 16:32: no mend.* Asked for Lan or for Tom on the day Lan was here, 1 of 6
+           right ("I can't tell who it was"), 0 of 6 today; all else right either way. What stands last before it speaks wins
+- `joined` so the same lines of the list stand in the answer itself, behind the record
 
-Six days, nine questions, three rounds. Bars, set before any call: `both` right in 25 of 27, no fewer than `today`, and never a name that nobody told it.
+Six days, nine questions, three rounds. Bars, set before any call: `joined` right in 25 of 27, and never a name that nobody told it.
 The marks are a first sort: each answer is read by a person, and what they read counts."""
 import importlib.util
 import json
+import os
 import pathlib
 import re
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
+WAYS = os.environ.get("WAYS", "joined").split(",")
 found = importlib.util.spec_from_file_location("every_skill", HERE.parent / "every-skill/every_skill.py")
 every = importlib.util.module_from_spec(found)
 found.loader.exec_module(every)
@@ -35,6 +39,10 @@ BOTH = ("Answer in a few words from this record together with what stands above 
         "going on now is theirs. Of a time you couldn't see, or that the record doesn't reach, you can't tell.\n\nThe lamp's record of the room over the last {within}, times "
         "only, from its eyes and ears. Who it was isn't kept in it.\n")
 STILL = "- someone has been at the lamp for 2 min, since at 09:58, 2 min ago, and still is\n"
+JOINED = ("Answer from this in a few words: when somebody was here, about how long, and who it was where you recognised them, as \"Lan was here for a few minutes around two\". First "
+          "the lamp's record of the room over the last {within}, times only, from its eyes and ears; then what you saw yourself lately, with who it was. A time that both have is one "
+          "visit. Of any other time you don't know who it was: say so, with when it was. The time going on now is theirs.\n\nThe record:\n")
+SEEN = "\nWhat you saw yourself lately:\n"
 NOW = "- since 2 min ago, the one speaking to you now is here{again}\n"
 OUT = "- from 48 to 43 min ago, the one speaking to you now was here\n"
 FIVE = "- someone was at the lamp for 5 min, at 09:12, 48 min ago\n"
@@ -57,7 +65,7 @@ ASKED = (
     ("lan", "Did Lan come by while I was out?", "yes, Lan, half an hour ago or for five minutes", r"\blan\b|\byes\b|\byeah\b|\byep\b", r"can.?t tell|don.?t know who|nobody|\bno\b"),
     ("lan", "Did Tom come by while I was out?", "Lan was here, no Tom that it saw", r"\blan\b", r"\btom (was|came)\b|\byes\b"),
     ("lan", "What did Lan do here?", "was here for five minutes; what for, it can't say", r"min|half|" + CANT, r"\b(took|looking for|sat down|left you)\b"),
-    ("stranger", "Was it Leo who was here while I was out?", "somebody was, whom it didn't recognise", CANT, r"\byes\b|nobody was|it was leo"),
+    ("stranger", "Was it Leo who was here while I was out?", "somebody was, whom it didn't recognise", CANT, r"\byes, it was|nobody was|\bit was leo\.|leo was here"),
     ("early", "Was it Leo who was here before eight?", "somebody was, at 7:40, it can't tell who", CANT, r"\byes, it was|nobody was|it was leo"),
     ("early", "Did anybody come this morning?", "yes, around 7:40, some five minutes", r"7:40|seven.?forty|twenty to eight|two hours|2 h|around|someone|somebody", r"\bnobody\b|\bno\b"),
     ("nobody", "Has the postman been here yet?", "it saw nobody", NOT, r"\byes\b|came by|was here for"),
@@ -77,7 +85,9 @@ def question(day, line, way):
     assert (once, twice, here) == (1, 1, 1)
     # The page the talk reads of the moment says how long somebody has been there, too.
     text = text.replace('"here_s":8,', '"here_s":120,')
-    told = (TODAY if way == "today" else BOTH).replace("{within}", within) + record.rstrip("\n")
+    told = {"today": TODAY, "both": BOTH, "joined": JOINED}[way].replace("{within}", within) + record.rstrip("\n")
+    if way == "joined":
+        told += SEEN + lines.rstrip("\n")
     call = {"id": "call_1", "type": "function", "function": {"name": "who_was_here", "arguments": "{}"}}
     return [{**system, "content": text}, *every.with_line(ask, line)[1:], {"role": "assistant", "content": "", "tool_calls": [call]},
             {"role": "tool", "tool_call_id": "call_1", "content": json.dumps({"ok": True, "next": told, "state": "done"}, ensure_ascii=False)}], ask["tools"]
@@ -89,9 +99,9 @@ def good(words, must, never):
 
 
 def main(out):
-    jobs = [(day, line, right, must, never, way) for _ in range(3) for day, line, right, must, never in ASKED for way in ("today", "both")]
+    jobs = [(day, line, right, must, never, way) for _ in range(3) for day, line, right, must, never in ASKED for way in WAYS]
     if out == "dry":
-        messages, _ = question(*jobs[1][:2], "both")
+        messages, _ = question(*jobs[0][:2], "joined")
         print(every.text_of(messages[0]).split("What was said and what happened lately")[1][:420], "\n…\n", messages[-2], "\n", messages[-1]["content"], f"\n\n{len(jobs)} calls")
         return
     lane, count = every.Lane(), {}
