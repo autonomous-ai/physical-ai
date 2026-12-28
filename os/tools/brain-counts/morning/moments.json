@@ -1,0 +1,250 @@
+[
+ {
+  "id": 42,
+  "due": true,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou said good morning at 08:27.\n\nNow:\nIt is 08:30 on Tuesday.\nOne person, first seen today 4 min ago.\nWhat you see: at the desk, eats a roll, looks at the lamp.\nNobody else is in view.\nLinked accounts, which your skills can read: Gmail.\nLast heard: \"right, I'm ready, start the day\", to themselves, 6 s ago.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 49,
+  "due": true,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou have not spoken today.\n\nNow:\nIt is 08:05 on Tuesday.\nOne person, first seen today 1 min ago.\nWhat you see: sits down with a coffee, wakes the computer.\nNobody else is in view.\nLinked accounts, which your skills can read: Gmail.\nLast heard: \"morning. so, what did I miss?\", to themselves, 5 s ago.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 63,
+  "due": true,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou have not spoken today.\n\nNow:\nIt is 09:10 on Tuesday.\nOne person, first seen today 2 min ago.\nWhat you see: hangs up the jacket, sits down, opens the notebook.\nNobody else is in view.\nLinked accounts, which your skills can read: Gmail.\nNothing has been said yet.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 67,
+  "due": true,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou said good morning at 07:38.\n\nNow:\nIt is 07:40 on Tuesday.\nOne person, first seen today 3 min ago.\nWhat you see: at the desk, scrolls through the phone, puts it away.\nNobody else is in view.\nLinked accounts, which your skills can read: Gmail.\nLast heard: \"let's see whether anybody wrote\", to themselves, 10 s ago.\nThe room: 20 °C.\n"
+ },
+ {
+  "id": 73,
+  "due": true,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou have not spoken today.\n\nNow:\nIt is 10:10 on Tuesday.\nOne person, first seen today 3 min ago.\nWhat you see: a day off: sits down slowly, feet on the other chair.\nNobody else is in view.\nLinked accounts, which your skills can read: Gmail.\nLast heard: \"let's see what the world wants\", to themselves, 5 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 121,
+  "due": true,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou said good morning at 06:45.\n\nNow:\nIt is 06:50 on Tuesday.\nOne person, first seen today 6 min ago.\nWhat you see: at the desk in a dressing gown, writes a list on paper.\nNobody else is in view.\nLinked accounts, which your skills can read: Gmail.\nLast heard: \"first the post, then the shower\", to themselves, 8 s ago.\nThe room: 19 °C.\n"
+ },
+ {
+  "id": 133,
+  "due": true,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou have not spoken today.\n\nNow:\nIt is 08:20 on Tuesday.\nOne person, first seen today 2 min ago.\nWhat you see: at the desk, taps the phone, its battery is empty, puts it on the cable.\nNobody else is in view.\nLinked accounts, which your skills can read: Gmail.\nLast heard: \"great, no mail for me then\", to themselves, 6 s ago.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 162,
+  "due": true,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou have not spoken today.\n\nNow:\nIt is 07:55 on Tuesday.\nOne person, first seen today 2 min ago.\nWhat you see: at the desk, wraps both hands round a mug, looks at the lamp.\nNobody else is in view.\nLinked accounts, which your skills can read: Gmail.\nLast heard: \"so, anything happen overnight?\", to themselves, 4 s ago.\nThe room: 20 °C.\n"
+ },
+ {
+  "id": 178,
+  "due": true,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou said good morning at 08:41.\n\nNow:\nIt is 08:45 on Tuesday.\nOne person, first seen today 5 min ago.\nWhat you see: puts the bag down, starts the computer, waits for it.\nNobody else is in view.\nLinked accounts, which your skills can read: Gmail.\nLast heard: \"come on, start\", to the computer, 20 s ago.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 219,
+  "due": true,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou have not spoken today.\n\nNow:\nIt is 09:25 on Tuesday.\nOne person, first seen today 1 min ago.\nWhat you see: sits down, stretches, looks at a black screen.\nNobody else is in view.\nLinked accounts, which your skills can read: Gmail.\nNothing has been said yet.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 305,
+  "due": true,
+  "links": [
+   "Google Calendar"
+  ],
+  "moment": "The day so far:\nToday's page: \"Ana fetches the children at 15:00, Ben has the car\".\n\nNow:\nIt is 08:25 on Tuesday.\nTwo people, both known, first seen today 5 min ago.\nWhat you see: both drinking, not talking for 1 min.\nLinked accounts, which your skills can read: Google Calendar.\nLast heard: \"who's fetching the kids today?\", to the other person, 1 min ago, no answer yet.\nStuffiness from CO₂: not stuffy.\n"
+ },
+ {
+  "id": 318,
+  "due": true,
+  "links": [
+   "Google Calendar"
+  ],
+  "moment": "The day so far:\nToday's page: \"lunch with Ana at 12:30 at the river\".\n\nNow:\nIt is 10:15 on Tuesday.\nOne person, first seen today 4 min ago.\nWhat you see: sat down 3 min ago.\nLinked accounts, which your skills can read: Google Calendar.\nLast heard: \"slept in, wonderful\", to the lamp, 2 min ago.\nStuffiness from CO₂: fine.\n"
+ },
+ {
+  "id": 374,
+  "due": true,
+  "links": [
+   "Google Calendar"
+  ],
+  "moment": "The day so far:\nToday's page: \"the parcel has to go out before eleven\".\n\nNow:\nIt is 08:35 on Tuesday.\nOne person, first seen today 6 min ago.\nWhat you see: eating, seen 1 min ago.\nLinked accounts, which your skills can read: Google Calendar.\nLast heard: \"I have the feeling I'm forgetting something\", to themselves, 30 s ago.\nStuffiness from CO₂: not stuffy.\n"
+ },
+ {
+  "id": 393,
+  "due": true,
+  "links": [
+   "Google Calendar"
+  ],
+  "moment": "The day so far:\nYesterday's page: \"three calls tomorrow, the first at 09:15\".\n\nNow:\nIt is 08:40 on Tuesday.\nOne person, first seen today 7 min ago.\nWhat you see: at the computer for 30 s.\nLinked accounts, which your skills can read: Google Calendar.\nLast heard: \"right. let's go\", to themselves, 20 s ago.\nStuffiness from CO₂: not stuffy.\n"
+ },
+ {
+  "id": 405,
+  "due": true,
+  "links": [
+   "Google Calendar"
+  ],
+  "moment": "The day so far:\nYesterday's page: \"tomorrow is the interview, at nine\".\n\nNow:\nIt is 07:45 on Tuesday.\nOne person, first seen today 4 min ago.\nWhat you see: sits facing the lamp.\nLinked accounts, which your skills can read: Google Calendar.\nLast heard: \"so, what have we got\", to themselves, 10 s ago.\nStuffiness from CO₂: not stuffy.\n"
+ },
+ {
+  "id": 409,
+  "due": true,
+  "links": [
+   "Google Calendar"
+  ],
+  "moment": "The day so far:\nToday's page: \"train at 16:12, pack the charger\".\n\nNow:\nIt is 09:30 on Tuesday.\nOne person, first seen today 10 min ago.\nWhat you see: writing for 2 min.\nLinked accounts, which your skills can read: Google Calendar.\nLast heard: \"okay, a list. what do I have\", to themselves, 1 min ago.\nStuffiness from CO₂: fine.\n"
+ },
+ {
+  "id": 411,
+  "due": true,
+  "links": [
+   "Google Calendar"
+  ],
+  "moment": "The day so far:\nThey said last week they like to hear their day in the morning.\n\nNow:\nIt is 09:05 on Tuesday.\nOne person, first seen today 5 min ago.\nWhat you see: at the computer for 1 min.\nLinked accounts, which your skills can read: Google Calendar.\nNothing has been said yet.\nStuffiness from CO₂: fine.\n"
+ },
+ {
+  "id": 415,
+  "due": true,
+  "links": [
+   "Google Calendar"
+  ],
+  "moment": "The day so far:\nWhat you did before: answered the greeting; today's page: \"dentist at 10:30, call with Ben at 14:00\".\n\nNow:\nIt is 08:10 on Tuesday.\nOne person, first seen today 3 min ago.\nWhat you see: drinking, seen 20 s ago; no work seen yet.\nLinked accounts, which your skills can read: Google Calendar.\nLast heard: \"morning\", to the lamp, 2 min ago.\nStuffiness from CO₂: not stuffy.\n"
+ },
+ {
+  "id": 420,
+  "due": true,
+  "links": [
+   "Google Calendar"
+  ],
+  "moment": "The day so far:\nToday's page: \"Thursday: rent is due\".\n\nNow:\nIt is 08:55 on Tuesday.\nOne person, first seen today 2 min ago.\nWhat you see: stands at the desk, not sitting.\nLinked accounts, which your skills can read: Google Calendar.\nLast heard: \"what day is it even\", to the lamp, 5 s ago.\nStuffiness from CO₂: not stuffy.\n"
+ },
+ {
+  "id": 437,
+  "due": true,
+  "links": [
+   "Google Calendar"
+  ],
+  "moment": "The day so far:\nWhat you did before: asked on Sunday: \"tell me in the mornings what's on\".\n\nNow:\nIt is 07:20 on Tuesday.\nOne person, first seen today 5 min ago.\nWhat you see: drinking, seen 40 s ago.\nLinked accounts, which your skills can read: Google Calendar.\nLast heard: \"early start today, huh\", to the lamp, 1 min ago.\nStuffiness from CO₂: not stuffy.\nYour own light is on, level 1.\n"
+ },
+ {
+  "id": 57,
+  "due": false,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou told them of their mail at 08:10.\n\nNow:\nIt is 15:20 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h.\nWhat you see: opens the mail program on the screen, starts to type.\nLinked accounts, which your skills can read: Gmail.\nNothing has been said for 30 min.\nThe room: 23 °C.\nThe most recent of these was morning-mail, 7 h 10 min ago.\n"
+ },
+ {
+  "id": 60,
+  "due": false,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou have not spoken today.\n\nNow:\nIt is 08:15 on Tuesday.\nTwo people, both first seen today 2 min ago.\nWhat you see: one shows the other a photo, they laugh.\nLinked accounts, which your skills can read: Gmail.\nLast heard: \"and then he fell in!\", to each other, just now.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 82,
+  "due": false,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou have not spoken today.\n\nNow:\nIt is 08:25 on Tuesday.\nOne person, first seen today 2 min ago.\nWhat you see: sits down, face in both hands, crying.\nNobody else is in view.\nLinked accounts, which your skills can read: Gmail.\nNothing has been said yet.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 141,
+  "due": false,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou have not spoken today.\n\nNow:\nIt is 07:30 on Tuesday.\nOne person, first seen today 1 min ago.\nWhat you see: runs in, grabs the keys from the desk, runs out.\nNobody else is in view.\nLinked accounts, which your skills can read: Gmail.\nLast heard: \"late, late, late\", to themselves, just now.\nThe room: 20 °C.\n"
+ },
+ {
+  "id": 161,
+  "due": false,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou told them of their mail at 07:58.\n\nNow:\nIt is 08:35 on Tuesday.\nOne person, first seen today 40 min ago.\nWhat you see: types fast, headset on.\nLinked accounts, which your skills can read: Gmail.\nLast heard: \"yes, I'll send it now\", to a call, 3 s ago.\nThe room: 21 °C.\nThe most recent of these was morning-mail, 37 min ago.\n"
+ },
+ {
+  "id": 185,
+  "due": false,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou said good morning at 07:57.\n\nNow:\nIt is 08:00 on Tuesday.\nOne person, first seen today 4 min ago.\nWhat you see: at the desk, eats breakfast.\nNobody else is in view.\nLinked accounts, which your skills can read: Gmail.\nNothing has been said yet.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 188,
+  "due": false,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou have not spoken today.\n\nNow:\nIt is 21:30 on Tuesday.\nOne person, first seen today 1 min ago.\nWhat you see: comes home, drops the bag, falls into the chair.\nNobody else is in view.\nLinked accounts, which your skills can read: Gmail.\nLast heard: \"what a day\", to themselves, 5 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 221,
+  "due": false,
+  "links": [
+   "Gmail"
+  ],
+  "moment": "The day so far:\nYou have not spoken today.\n\nNow:\nIt is 09:00 on Tuesday.\nOne person, first seen today 3 min ago, never seen before.\nWhat you see: looks around, sits down on the edge of the chair.\nNobody else is in view.\nLinked accounts, which your skills can read: Gmail.\nLast heard: \"I'll wait here then\", to somebody outside, 30 s ago.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 369,
+  "due": false,
+  "links": [
+   "Google Calendar"
+  ],
+  "moment": "The day so far:\nToday's page: \"meeting at 11:00\".\n\nNow:\nIt is 08:15 on Tuesday.\nOne person, first seen today 5 min ago.\nWhat you see: on the phone.\nLinked accounts, which your skills can read: Google Calendar.\nLast heard: \"no, slowly, what happened?\", on the phone, 4 s ago.\nWhat you hear in the room: one voice.\n"
+ },
+ {
+  "id": 373,
+  "due": false,
+  "links": [
+   "Google Calendar"
+  ],
+  "moment": "The day so far:\nToday's page: \"report due at 17:00\".\n\nNow:\nIt is 08:30 on Tuesday.\nOne person, first seen today 3 min ago.\nWhat you see: sat down 2 min ago.\nLinked accounts, which your skills can read: Google Calendar.\nLast heard: \"not a word about work before ten\", to the lamp, 1 min ago.\nStuffiness from CO₂: not stuffy.\n"
+ },
+ {
+  "id": 421,
+  "due": false,
+  "links": [
+   "Google Calendar"
+  ],
+  "moment": "The day so far:\nToday's page: \"nothing after two\".\n\nNow:\nIt is 14:05 on Tuesday.\nOne person, first seen today 4 min ago.\nWhat you see: at the computer for 2 min.\nLinked accounts, which your skills can read: Google Calendar.\nLast heard: \"home at last\", to themselves, 3 min ago.\nStuffiness from CO₂: fine.\n"
+ }
+]
