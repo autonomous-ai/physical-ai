@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""An answer among people takes 4.9 s, and 2.3 alone. Where does it go? From the last word of whoever asked to the lamp's first sound.
+
+    python3 -B among.py [--from HH:MM] [--to HH:MM] RUN...            RUN as slow.py reads it; the record alone, no journal
+    python3 -B among.py --test
+
+It prints counts, clocks, times and the ends of line ids: no word anybody said, no name, no place.
+
+slow.py begins at the last sound of the *line*. Where somebody else talks on in the same line that sound is theirs, and the wait of whoever asked isn't seen.
+The parts here, each from the end of the one before:
+  talk on     whoever asked is done -> the line's last sound. Their end is the last pause told before another voice was known to be in the line; where none ever
+              was known, it is the line's own end and this is 0. `since their first pause` is the same from the first pause that had words: the most it can have been
+  line over   -> the line is over and first read
+  read again  -> its better reading, where one came before the verdict
+  for it?     -> it is known for good that it was for the lamp
+  first act   -> the first act that isn't speech has begun, where one came before any word: its memory read, the model asked, the call written
+  acts        -> the last such act is over
+  words       -> the first words are with the voice: the model asked, or asked again
+  others talk in the voice, while another line was being spoken
+  voice       in the voice, all else: its turn, the maker of the sound, the loudspeaker
+Apart: those in which somebody else talked, in the line or in another one, between its beginning and the first sound, and those in which nobody did. Means add up, middles don't: so the table has the mean of each part, and what the middle and nine in
+ten of the whole would be if that part were gone."""
+import argparse
+import bisect
+import collections
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import slow
+
+slow.WANTED += ("call/pause", "world/state")
+PARTS = ("talk on", "line over", "read again", "for it?", "first act", "acts", "words", "others talk", "voice")
+LASTS = 500  # `hearing/turn` is said again every 100 ms while a line is open
+
+
+def spoken(told):
+    """When each line was being spoken: stretches in ms, by the state as it was told."""
+    lines = collections.defaultdict(list)
+    for at, topic, body in told:
+        if topic != "hearing/turn":
+            continue
+        some = lines[body["line"]]
+        if body["state"] in ("speaking", "resumed", "goes_on"):
+            if some and at - some[-1][1] <= LASTS:
+                some[-1][1] = at
+            else:
+                some.append([at, at])
+        elif some and some[-1][1] < at <= some[-1][1] + LASTS:
+            some[-1][1] = at
+            some.append([at, at - LASTS - 1])  # a pause: what comes next begins anew
+    return {line: [(a, b) for a, b in some if b > a] for line, some in lines.items()}
+
+
+def covered(stretches, a, b):
+    """How much of a to b lies in any of them."""
+    whole, end = 0, a
+    for since, until in sorted(stretches):
+        since, until = max(since, end), min(until, b)
+        if until > since:
+            whole, end = whole + until - since, until
+    return whole
+
+
+def lay_out(told):
+    told = sorted(told, key=lambda one: one[0])
+    clocks = [(at, at * 1000 - body["at_us"]) for at, topic, body in told if topic in ("call/verdict", "act/progress", "call/pause") and body.get("at_us")]
+    times = [at for at, _ in clocks]
+
+    def wall(us, near):
+        here = bisect.bisect(times, near)
+        some = sorted(clock for _, clock in clocks[max(0, here - 10):here + 10])
+        return (us + some[len(some) // 2]) / 1000
+
+    if not clocks:
+        return [], 0
+    lines = collections.defaultdict(lambda: {"start": None, "end": None, "finals": [], "pauses": [], "other": None, "verdict": None})
+    decided, asked, acts, views = {}, {}, collections.defaultdict(list), []
+    for at, topic, body in told:
+        if topic == "hearing/line" and body.get("opened", "person") != "typed":
+            line = lines[body["line"]]
+            line["start"] = line["start"] or wall(body["start_us"], at)
+            if body.get("final"):
+                line["finals"].append(at)
+                if line["end"] is None and body.get("sound"):
+                    line["end"] = wall(body["start_us"] + body["sound"]["for_ms"] * 1000, at)
+            else:
+                if body.get("another_voice") and line["other"] is None:
+                    line["other"] = at
+                if body.get("until_us") and (body.get("words") or "").strip():
+                    line["pauses"].append((at, wall(body["until_us"], at)))
+        elif topic == "call/pause" and (body.get("others_follow") or body.get("theirs")):
+            line = lines[body["line"]]
+            line["other"] = min(line["other"] or at, at)
+        elif topic == "call/verdict" and body.get("settled") and body["called"]["open"] and body.get("line"):
+            line = lines[body["line"]]
+            line["verdict"] = line["verdict"] or at
+        elif topic == "mind/decision" and body.get("cause") == "line":
+            for name in [body["cause_id"], *body.get("also", [])]:
+                decided.setdefault(body["id"], name)
+        elif topic == "act/progress":
+            acts[body["id"]].append((wall(body["at_us"], at), body))
+        elif topic == "world/state":
+            views.append((at, body.get("people_in_view") or 0))
+    of_line = lambda body: next((name for name in (decided.get(body.get("cause"), body.get("cause")), body.get("asked_by")) if name in lines), None)
+    speech, done = {}, collections.defaultdict(list)
+    for id_, told_of in acts.items():
+        first = told_of[0][1]
+        line = next(filter(None, (of_line(body) for _, body in told_of)), None)
+        if line is None:
+            continue
+        begun = next(((at, body) for at, body in told_of if body["status"] == "started"), None)
+        if first["kind"] == "speech":
+            if begun and (line not in speech or begun[0] < speech[line][0]):
+                speech[line] = (begun[0], begun[0] - begun[1]["took_ms"])
+        else:
+            over = next((at for at, body in told_of if body["status"] in ("done", "failed", "stopped")), None)
+            began = begun[0] if begun else over
+            if began is not None:
+                done[line].append((began, over or began, first["what"].split(".")[0]))
+    said, talk = [], spoken(told)
+    seen = [at for at, _ in views]
+    for name, line in lines.items():
+        if line["end"] is None or line["verdict"] is None or name not in speech:
+            continue
+        sound, ask = speech[name]
+        before = [until for at, until in line["pauses"] if line["other"] is None or at < line["other"]]
+        own = min(before[-1], line["end"]) if line["other"] is not None and before else line["end"]
+        first_pause = min([until for _, until in line["pauses"]] + [line["end"]])
+        again = max((at for at in line["finals"] if at <= line["verdict"]), default=line["finals"][0])
+        # An act that ended after the words were asked for held nothing up.
+        ahead = [act for act in done[name] if act[0] < ask and act[1] <= ask]
+        marks = [own, line["end"], line["finals"][0], again, line["verdict"], min((act[0] for act in ahead), default=0), max((act[1] for act in ahead), default=0), ask, sound]
+        for n in range(1, len(marks)):
+            marks[n] = min(max(marks[n], marks[n - 1]), sound)
+        parts = [b - a for a, b in zip(marks, marks[1:])]
+        others = covered([one for other, some in talk.items() if other != name for one in some], marks[-2], sound)
+        parts[-1:] = [others, parts[-1] - others]
+        at = bisect.bisect_right(seen, own) - 1
+        said.append({"at": own, "line": name, "all": sound - own, "most": sound - first_pause, "view": views[at][1] if at >= 0 else None, "other": line["other"] is not None,
+                     "among": line["other"] is not None or covered([one for other, some in talk.items() if other != name for one in some], line["start"], sound) > 0,
+                     "did": sorted({act[2] for act in ahead}), **dict(zip(PARTS, parts))})
+    # For the lamp, and never answered aloud: they are in no time here.
+    return sorted(said, key=lambda one: one["at"]), sum(line["verdict"] is not None and name not in speech for name, line in lines.items())
+
+
+def tell(name, some):
+    if not some:
+        return [f"## {name}: no answer", ""]
+    whole, slow_ = [one["all"] for one in some], [one for one in some if one["all"] > slow.SLOW_MS]
+    s = lambda ms: f"{ms / 1000:.1f}"
+    out = [f"## {name}: {len(some)} answers, the middle {s(slow.middle(whole))} s, nine in ten {s(slow.middle(whole, 0.9))} s, over 4 s: {len(slow_)}",
+           f"another voice known in the line: {sum(one['other'] for one in some)}; acted before a word: {sum(bool(one['did']) for one in some)}; "
+           f"since their first pause: the middle {s(slow.middle([one['most'] for one in some]))} s, nine in ten {s(slow.middle([one['most'] for one in some], 0.9))} s", "",
+           "| part | mean, ms | share | in how many over 0.5 s | the largest in | without it: middle, s | nine in ten | over 4 s |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    largest = collections.Counter(max(PARTS, key=lambda part: one[part]) for one in some)
+    for part in PARTS:
+        left = [one["all"] - one[part] for one in some]
+        out.append(f"| {part} | {sum(one[part] for one in some) / len(some):.0f} | {100 * sum(one[part] for one in some) / max(sum(whole), 1):.0f}% | {sum(one[part] > 500 for one in some)} | "
+                   f"{largest[part]} | {s(slow.middle(left))} | {s(slow.middle(left, 0.9))} | {sum(ms > slow.SLOW_MS for ms in left)} |")
+    return out + [""]
+
+
+def main(argv):
+    asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    asks.add_argument("--from", dest="begins", default="00:00")
+    asks.add_argument("--to", dest="ends", default="24:00")
+    asks.add_argument("runs", nargs="+")
+    args = asks.parse_args(argv)
+    told = [row for run in args.runs for row in slow.rows(run) if args.begins <= slow.clock(row[0])[:5] < args.ends]
+    said, silent = lay_out(told)
+    print(f"{len(said)} answers said aloud; for the lamp and not answered aloud: {silent}; by topic: {dict(collections.Counter(topic for _, topic, _ in told))}\n")
+    for name, some in (("all", said), ("somebody else talked meanwhile", [one for one in said if one["among"]]), ("nobody else talked", [one for one in said if not one["among"]])):
+        print("\n".join(tell(name, some)))
+    print("each answer, the parts over 0.2 s:")
+    for one in said:
+        print(f"  {slow.clock(one['at'])}  {one['all'] / 1000:.1f} s ({one['most'] / 1000:.1f} at most), {one['view']} in view{', another voice in it' if one['other'] else ''}{', acted: ' + '+'.join(one['did']) if one['did'] else ''}   "
+              + ", ".join(f"{part} {one[part]:.0f}" for part in PARTS if one[part] >= 200) + f"   {one['line'][-14:]}")
+
+
+def test():
+    """One among three people, whose neighbour talks on in the line, and it turns its light first; one alone, answered straight."""
+    base = 1_798_000_000_000
+    us = lambda ms: ms * 1000
+    row = lambda at, topic, **body: (base + at, topic, body)
+    told = [
+        row(0, "world/state", people_in_view=3),
+        # Asks from 1,000 to 3,000; somebody else talks on to 6,000, known at 4,500.
+        row(3_300, "hearing/line", line="a", final=False, start_us=us(1_000), words="w w", until_us=us(3_000)),
+        row(4_500, "hearing/line", line="a", final=False, start_us=us(1_000), words="w w w", until_us=us(4_400), another_voice=True),
+        row(6_500, "hearing/line", line="a", final=True, start_us=us(1_000), words="w", sound={"for_ms": 5_000}),
+        row(6_700, "call/verdict", line="a", settled=True, called={"open": True}, at_us=us(6_700)),
+        row(9_000, "mind/decision", id="d", cause="line", cause_id="a", acts=[]),
+        row(7_500, "act/progress", id="l", status="started", kind="light", what="light.warm", cause="d", at_us=us(7_500), took_ms=100),
+        row(7_600, "act/progress", id="l", status="done", kind="light", what="light.warm", cause="d", at_us=us(7_600), took_ms=200),
+        # Its words are with the voice at 8,500; somebody speaks until 10,000; it sounds at 10,400.
+        *[row(at, "hearing/turn", line="b", state="speaking") for at in range(8_600, 10_000, 100)], row(10_000, "hearing/turn", line="b", state="pausing"),
+        row(10_400, "act/progress", id="s", status="started", kind="speech", what="say", cause="d", at_us=us(10_400), took_ms=1_900),
+        # An act that ends after the words were asked for held nothing up.
+        row(8_300, "act/progress", id="m", status="started", kind="move", what="move.nod", cause="d", at_us=us(8_300), took_ms=10),
+        row(9_900, "act/progress", id="m", status="done", kind="move", what="move.nod", cause="d", at_us=us(9_900), took_ms=1_600),
+        row(20_000, "world/state", people_in_view=1),
+        row(22_800, "hearing/line", line="c", final=True, start_us=us(21_000), words="w", sound={"for_ms": 1_000}),
+        row(22_900, "call/verdict", line="c", settled=True, called={"open": True}, at_us=us(22_900)),
+        row(24_000, "act/progress", id="t", status="started", kind="speech", what="say", cause="c", at_us=us(24_000), took_ms=400),
+        row(30_000, "call/verdict", line="q", settled=True, called={"open": True}, at_us=us(30_000)),
+    ]
+    said, silent = lay_out(told)
+    parts = [{part: round(one[part]) for part in PARTS} for one in said]
+    assert parts[0] == dict(zip(PARTS, (3_000, 500, 0, 200, 800, 100, 900, 1_400, 500))), parts[0]
+    assert (round(said[0]["all"]), round(said[0]["most"]), said[0]["view"], said[0]["did"], silent) == (7_400, 7_400, 3, ["light"], 1), said[0]
+    assert [one["among"] for one in said] == [True, False]
+    assert parts[1] == dict(zip(PARTS, (0, 800, 0, 100, 0, 0, 700, 0, 400))), parts[1]
+    assert all(abs(sum(one[part] for part in PARTS) - one["all"]) < 1 for one in said)
+    print("ok")
+
+
+if __name__ == "__main__":
+    test() if sys.argv[1:] == ["--test"] else main(sys.argv[1:])
