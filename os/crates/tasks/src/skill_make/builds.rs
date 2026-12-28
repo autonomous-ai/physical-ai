@@ -15,17 +15,17 @@
 //! folder, 0600, and goes with it.
 //!
 //! - `{"build_get":{}}`: `{"on", "ready", "why"?}`, `why` one of
-//!   [`NO_AGENT`], [`AGENT_NOT_READY`] or [`OFF`].
+//!   [`NO_AGENT`], [`AGENT_UNKNOWN`], [`AGENT_NOT_READY`] or [`OFF`].
 //! - `{"build_set":{"on"}}`: the same, once kept; or `{"refused"}`:
-//!   [`NO_AGENT`] or [`AGENT_NOT_READY`] for an `on` while not ready,
-//!   [`UNSAVED`].
+//!   [`NO_AGENT`], [`AGENT_UNKNOWN`] or [`AGENT_NOT_READY`] for an `on`
+//!   while not ready, [`UNSAVED`].
 //! - `{"build_make":{"request_id","ask"}}`: `{"request_id","state":"making"}`,
 //!   or `{"refused"}`: [`OFF`], [`BUSY`], [`NOT_READY`], [`BAD_REQUEST`].
 //! - `{"build_made":{"request_id"}}`: `{"request_id","state"}`, `making`,
 //!   `done` with `files` and `note`, `failed` with `why`, or `unknown`.
 use super::*;
 use std::collections::VecDeque;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
@@ -57,13 +57,15 @@ pub const OFF: &str = "off";
 pub const BUSY: &str = "busy";
 pub const NOT_READY: &str = "not_ready";
 pub const BAD_REQUEST: &str = "bad_request";
-/// The lamp's agent isn't known to be Hermes: another agent, or none
-/// known yet (Harness not set up, or no lamp target right after boot).
+/// The lamp's agent is known, and it isn't Hermes.
 pub const NO_AGENT: &str = "no_agent";
+/// The lamp's agent isn't known yet: Harness not set up, or no lamp
+/// target right after boot. Not ready; asked again in a minute, it may be.
+pub const AGENT_UNKNOWN: &str = "agent_unknown";
 /// Hermes is the lamp's agent, and its namespace runner isn't ready
 /// ([`Runner::ready`]: its make-home lines missing, or not held off as
-/// asked). A Hermes whose model doesn't answer still reads ready: its
-/// builds end [`RUN_FAILED`].
+/// asked), or its make path refuses now. A Hermes whose model doesn't
+/// answer still reads ready: its builds end [`RUN_FAILED`].
 pub const AGENT_NOT_READY: &str = "agent_not_ready";
 pub const UNSAVED: &str = "unsaved";
 pub const TOO_LARGE: &str = "too_large";
@@ -153,9 +155,9 @@ pub(crate) struct Builds {
     /// The owner's switch's file ([`SWITCH_FILE`] in the tasks folder);
     /// none, never on.
     switch: Option<PathBuf>,
-    /// Held across a switch's check and write: one at a time, so the last
-    /// asked is the one kept, and two never share the one name
-    /// `write_atomically` writes beside the file.
+    /// Held across a switch's check and write: one at a time, in the order
+    /// they reach it, each answered with the state it kept, and two never
+    /// share the one name `write_atomically` writes beside the file.
     switching: Mutex<()>,
     within: Duration,
     kept_for: Duration,
@@ -172,21 +174,29 @@ impl MakeHandOvers {
     /// be Hermes ([`MakeGateway::agent`]) and the one run path's pick says
     /// so too, as a typed skill's make reads it (its direct session or
     /// not), and its namespace runner is ready. An agent not known yet is
-    /// [`NO_AGENT`]: the pick falls back to the lamp's Hermes then,
-    /// whatever the agent is, as the voice's make guards with the engine
-    /// it is told. A build always runs in that namespace, never in the
-    /// agent's kept session.
+    /// [`AGENT_UNKNOWN`], never ready: the pick falls back to the lamp's
+    /// Hermes then, whatever the agent is, as the voice's make guards with
+    /// the engine it is told. So is a pick naming another agent than the
+    /// one just read (its data changed between the two). Another agent
+    /// known is [`NO_AGENT`]. A build always runs in that namespace, never
+    /// in the agent's kept session.
     pub(crate) fn build_ready(&self) -> Result<(), &'static str> {
         use crate::harness::EngineKind;
+        // No one run path: nothing to know the agent by (never on a lamp:
+        // `MakeHandOvers::lamp` always has one).
         let Some(gateway) = self.one_path.as_deref() else {
-            return Err(NO_AGENT);
+            return Err(AGENT_UNKNOWN);
         };
-        if (gateway.agent)() != Some(EngineKind::Hermes) {
-            return Err(NO_AGENT);
+        match (gateway.agent)() {
+            None => return Err(AGENT_UNKNOWN),
+            Some(EngineKind::Hermes) => {}
+            Some(_) => return Err(NO_AGENT),
         }
         match (gateway.pick)() {
             Ok(MakeAgent::Hermes | MakeAgent::Gateway(EngineKind::Hermes)) => {}
-            Ok(MakeAgent::Gateway(_)) | Err(_) => return Err(NO_AGENT),
+            Ok(MakeAgent::Gateway(_)) => return Err(AGENT_UNKNOWN),
+            // Hermes, its make path refusing now.
+            Err(_) => return Err(AGENT_NOT_READY),
         }
         self.runner.ready().map_err(|_| AGENT_NOT_READY)
     }
@@ -203,7 +213,10 @@ struct Ending<'a> {
 impl Drop for Ending<'_> {
     fn drop(&mut self) {
         let told = self.told.take().unwrap_or_else(|| {
-            eprintln!(
+            // Never a panic here, while unwinding: one from a stderr that
+            // can't be written would abort pai-tasks.
+            let _ = writeln!(
+                std::io::stderr(),
                 "[pai-tasks] build: request_id={} failed {RUN_FAILED}: it ended in a panic",
                 self.id
             );
@@ -1177,17 +1190,17 @@ mod tests {
         let unknown = |writes| knowing(dir.path(), writes, on_hermes(), None);
         for (maker, why) in [
             (not_ready(Some(Ok(MakeAgent::Hermes))), AGENT_NOT_READY),
-            // No one run path: no agent known.
-            (not_ready(None), NO_AGENT),
+            // No one run path: nothing to know the agent by.
+            (not_ready(None), AGENT_UNKNOWN),
             // Harness not set up yet: the pick's fallback Hermes is no
-            // agent known, ready or not (no Hermes on the lamp).
-            (unknown(Writes::default()), NO_AGENT),
+            // agent known yet, Hermes's lines there or not.
+            (unknown(Writes::default()), AGENT_UNKNOWN),
             (
                 unknown(Writes {
                     ready: Err(NO_NAMESPACE.into()),
                     ..Default::default()
                 }),
-                NO_AGENT,
+                AGENT_UNKNOWN,
             ),
             // Known as OpenClaw, and the pick (its fallback) says Hermes.
             (
@@ -1198,6 +1211,27 @@ mod tests {
                     Some(crate::harness::EngineKind::Openclaw),
                 ),
                 NO_AGENT,
+            ),
+            // Known as Hermes, the pick naming OpenClaw: its data changed
+            // between the two reads, so not known yet.
+            (
+                knowing(
+                    dir.path(),
+                    Writes::default(),
+                    Some(Ok(MakeAgent::Gateway(crate::harness::EngineKind::Openclaw))),
+                    Some(crate::harness::EngineKind::Hermes),
+                ),
+                AGENT_UNKNOWN,
+            ),
+            // Known as Hermes, its make path refusing now.
+            (
+                knowing(
+                    dir.path(),
+                    Writes::default(),
+                    Some(Err("the lamp's Hermes takes no make now".into())),
+                    Some(crate::harness::EngineKind::Hermes),
+                ),
+                AGENT_NOT_READY,
             ),
             (
                 maker(

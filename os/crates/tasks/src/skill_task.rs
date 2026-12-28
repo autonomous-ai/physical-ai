@@ -3124,6 +3124,15 @@ impl HarnessRunner {
         (wrapper, gateway_agent)
     }
 
+    /// The lamp's default agent's engine by its data, nothing started and
+    /// nothing checked: `None` while Harness isn't set up or has no lamp
+    /// target ([`Self::make_agent`]'s first step).
+    pub fn lamp_engine(&self) -> Option<crate::harness::EngineKind> {
+        let harness = self.harness.get()?;
+        let lamp = (harness.lamp)()?;
+        Some((harness.default_engine)().unwrap_or(lamp.engine))
+    }
+
     /// #7245: the lamp's default agent for a voice make on the one run
     /// path, by its own data, nothing started: its engine, and whether it
     /// is a gateway agent that takes a run ([`default_agent_takes_runs`]
@@ -3132,13 +3141,9 @@ impl HarnessRunner {
     /// while Harness isn't set up or has no lamp target: no gateway agent
     /// can be reached then, so the make goes as without the field.
     pub fn make_agent(&self) -> Result<Option<(crate::harness::EngineKind, bool)>, String> {
-        let Some(harness) = self.harness.get() else {
+        let Some(engine) = self.lamp_engine() else {
             return Ok(None);
         };
-        let Some(lamp) = (harness.lamp)() else {
-            return Ok(None);
-        };
-        let engine = (harness.default_engine)().unwrap_or(lamp.engine);
         let (wrapper, gateway) = self.default_agent_data(engine);
         let Some(gateway) = gateway else {
             return Ok(Some((engine, false)));

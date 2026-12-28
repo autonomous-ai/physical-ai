@@ -1566,7 +1566,7 @@ impl MakeGateway {
         let looks = runner.clone();
         let knows = runner.clone();
         Self {
-            agent: Box::new(move || knows.make_agent().ok().flatten().map(|(engine, _)| engine)),
+            agent: Box::new(move || knows.lamp_engine()),
             pick: Box::new(move || match looks.make_agent()? {
                 Some((engine, true)) => Ok(MakeAgent::Gateway(engine)),
                 Some((engine @ crate::harness::EngineKind::Hermes, false))

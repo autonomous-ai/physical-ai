@@ -13,11 +13,11 @@
 //! never in a journal.
 //!
 //! - `build.get` (`{}`): `{"on", "ready", "why"?}`, `why` `no_agent`,
-//!   `agent_not_ready` or `off`, as pai-tasks says it.
+//!   `agent_unknown`, `agent_not_ready` or `off`, as pai-tasks says it.
 //! - `build.set` (`{"on"}`): answered `starting`, then `success` with
 //!   `{"on"}`, or `failure` with the code pai-tasks refused it with
-//!   (`no_agent` or `agent_not_ready` for an `on` while not ready,
-//!   `unsaved`), or [`UNREACHED`].
+//!   (`no_agent`, `agent_unknown` or `agent_not_ready` for an `on` while
+//!   not ready, `unsaved`), or [`UNREACHED`].
 //! - `build.make` (`{"request_id", "ask"}`): `{"request_id", "state":
 //!   "making"}`, or a failure: `off`, `busy`, `not_ready`, `bad_request`,
 //!   [`UNREACHED`].
