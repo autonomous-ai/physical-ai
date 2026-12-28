@@ -149,7 +149,7 @@ fn what_a_stop_means(code: &str) -> &'static str {
     match code {
         "stopped" => "Tell them that it has stopped.",
         "not_started" => "Tell them that it hadn't begun, and won't now.",
-        "stop_requested" | "unconfirmed" => {
+        "stop_requested" | "unconfirmed" | "no_answer" => {
             "Tell them that you asked it to stop, and don't know yet whether it has."
         }
         "unresolved" => {
@@ -164,7 +164,9 @@ fn what_a_stop_means(code: &str) -> &'static str {
         "which" => {
             "Ask which of these they mean, and call this again with its number or queued ID."
         }
-        "no_such_work" => "There is no such work: nothing has stopped. Ask which they mean.",
+        "no_such_work" | "not_found" => {
+            "There is no such work: nothing has stopped. Ask which they mean."
+        }
         _ => "Tell them that you couldn't ask it to stop, and that it may still be going.",
     }
 }
