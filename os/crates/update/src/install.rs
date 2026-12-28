@@ -186,6 +186,8 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // six hours (#812). Its service is started by its timer alone.
     embedded!("pai-selftest.service"),
     embedded!("pai-selftest.timer"),
+    embedded!("pai-old-talks.service"),
+    embedded!("pai-old-talks.timer"),
     // Setup at first boot, its reset, and the start of the lamp once it is
     // set up (#806, #811).
     embedded!("pai-setup.service"),
@@ -1310,7 +1312,11 @@ fn wifi_helper_whole(listed: &[&str], enabled: &[String]) -> bool {
 
 /// Services started by a timer of their own, and never enabled themselves.
 /// A template (`NAME@.service`) is started by its socket, never enabled.
-const TIMED: &[&str] = &["pai-selftest.service", "lamp-update-back.service"];
+const TIMED: &[&str] = &[
+    "pai-selftest.service",
+    "pai-old-talks.service",
+    "lamp-update-back.service",
+];
 
 /// Services a round starts, or another unit requires (the apps' folders), and never enabled.
 const STARTED_BY_A_ROUND: &[&str] = &[crate::apply::UNIT, "pai-apps-folders.service"];
@@ -1348,6 +1354,7 @@ pub(crate) fn enabled() -> Vec<String> {
         .chain([
             "pai.target",
             "pai-selftest.timer",
+            "pai-old-talks.timer",
             "lamp-update-back.timer",
             "pai-setup-done.path",
             "pai-region.path",

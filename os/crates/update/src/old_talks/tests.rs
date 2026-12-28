@@ -1,0 +1,202 @@
+use super::*;
+use std::os::unix::fs::symlink;
+
+const DAY: u64 = 24 * 60 * 60;
+const OLD_RUN: &str = "0123456789abcdef0123456789abcdef";
+const NEW_RUN: &str = "fedcba9876543210fedcba9876543210";
+
+struct Lamp {
+    root: tempfile::TempDir,
+    now: SystemTime,
+    sent: Vec<(String, String, String)>,
+}
+
+impl Lamp {
+    fn new() -> Self {
+        Self {
+            root: tempfile::tempdir().unwrap(),
+            now: SystemTime::now(),
+            sent: Vec::new(),
+        }
+    }
+
+    fn at(&self, path: &str) -> PathBuf {
+        self.root.path().join(path.trim_start_matches('/'))
+    }
+
+    fn voice(&self, path: &str) -> PathBuf {
+        self.at(VOICE).join(path)
+    }
+
+    fn put(&self, path: &str, text: &str, days: u64) {
+        let path = self.voice(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, text).unwrap();
+        self.aged(&path, days);
+    }
+
+    fn aged(&self, path: &Path, days: u64) {
+        fs::File::open(path)
+            .unwrap()
+            .set_modified(self.now - Duration::from_secs(days * DAY))
+            .unwrap();
+    }
+
+    /// A run's folder whose every part is `days` old.
+    fn session(&self, folder: &str, days: u64) {
+        self.put(&format!("{folder}/metadata/events-0.jsonl"), "talk", days);
+        for folder in [format!("{folder}/metadata"), folder.to_owned()] {
+            self.aged(&self.voice(&folder), days);
+        }
+    }
+
+    fn account(&self) {
+        for (path, text) in [
+            (
+                ACCOUNT,
+                r#"{"llm_base_url":"https://relay.example.invalid/api/v1/ai","llm_credential_file":"/etc/pai/voice/credential"}"#,
+            ),
+            ("/etc/pai/voice/credential", "pretend-key\n"),
+        ] {
+            fs::create_dir_all(self.at(path).parent().unwrap()).unwrap();
+            fs::write(self.at(path), text).unwrap();
+        }
+    }
+
+    fn run(&mut self, net: bool) -> Ran {
+        let sent = &mut self.sent;
+        run(self.root.path(), self.now, &mut |url, key, body| {
+            if !net {
+                return Err("no network".into());
+            }
+            sent.push((
+                url.into(),
+                key.into(),
+                String::from_utf8(body.to_vec()).unwrap(),
+            ));
+            Ok(())
+        })
+        .unwrap()
+    }
+
+    fn done(&self) -> bool {
+        self.at(DONE).exists()
+    }
+}
+
+#[test]
+fn a_record_of_13_days_stays_and_one_of_15_goes() {
+    let mut lamp = Lamp::new();
+    lamp.session(&format!("sessions/{OLD_RUN}"), 15);
+    lamp.session(&format!("sessions/{NEW_RUN}"), 13);
+    lamp.put("first-output/first-output-1-1.jsonl", "heard", 15);
+    lamp.put("first-output/first-output-2-2.jsonl", "heard", 13);
+    let ran = lamp.run(true);
+    assert_eq!((ran.removed, ran.left), (2, 2));
+    assert!(!lamp.voice(&format!("sessions/{OLD_RUN}")).exists());
+    assert!(!lamp.voice("first-output/first-output-1-1.jsonl").exists());
+    assert!(lamp.voice(&format!("sessions/{NEW_RUN}")).exists());
+    assert!(lamp.voice("first-output/first-output-2-2.jsonl").exists());
+    assert!(!lamp.done());
+}
+
+#[test]
+fn a_run_still_written_to_stays_however_old_its_folder() {
+    let mut lamp = Lamp::new();
+    let folder = format!("sessions/{OLD_RUN}");
+    lamp.session(&folder, 40);
+    lamp.put(&format!("{folder}/metadata/events-1.jsonl"), "talk", 1);
+    lamp.aged(&lamp.voice(&format!("{folder}/metadata")), 40);
+    assert_eq!(lamp.run(true).removed, 0);
+}
+
+#[test]
+fn anything_else_in_the_folder_stays() {
+    let mut lamp = Lamp::new();
+    lamp.session(&format!("sessions/{OLD_RUN}"), 40);
+    let others = [
+        "near-call.json",
+        "history-marks.json",
+        "privacy-pending.json",
+        "onboarding/done.json",
+        "mute/record.json",
+        "marked/copy.jsonl",
+        "sessions/notes.txt",
+        "sessions/not-a-run/events-0.jsonl",
+        "first-output/notes.txt",
+        "first-output/other-1.jsonl",
+    ];
+    for path in others {
+        lamp.put(path, "kept", 400);
+    }
+    // A link named like a record is not followed.
+    symlink(
+        lamp.voice("onboarding"),
+        lamp.voice(&format!("sessions/{NEW_RUN}")),
+    )
+    .unwrap();
+    assert_eq!(lamp.run(true).removed, 1);
+    for path in others {
+        assert!(lamp.voice(path).exists(), "{path}");
+    }
+}
+
+#[test]
+fn a_waiting_forget_goes_out_first_and_without_a_network_nothing_is_removed() {
+    let mut lamp = Lamp::new();
+    lamp.account();
+    lamp.session(&format!("sessions/{OLD_RUN}"), 40);
+    lamp.session(&format!("sessions/.lamp-records-trash/{NEW_RUN}"), 40);
+    let waiting = r#"{"all":["p-1"],"ids":{"":["e.:1","e.:2"]}}"#;
+    lamp.put("history-forget.json", waiting, 1);
+
+    let ran = lamp.run(false);
+    assert_eq!((ran.removed, ran.left), (0, 2));
+    assert_eq!(ran.forget_waits.as_deref(), Some("no network"));
+    assert_eq!(
+        fs::read_to_string(lamp.voice("history-forget.json")).unwrap(),
+        waiting
+    );
+    assert!(!lamp.done());
+
+    let ran = lamp.run(true);
+    assert_eq!((ran.removed, ran.left), (2, 0));
+    let url = "https://relay.example.invalid/api/v1/ai/history/turns/delete";
+    assert_eq!(
+        lamp.sent,
+        [
+            r#"{"all":true,"person":"p-1"}"#,
+            r#"{"ids":["e.:1","e.:2"]}"#
+        ]
+        .map(|body| (url.to_owned(), "pretend-key".to_owned(), body.to_owned()))
+    );
+    assert!(lamp.done());
+}
+
+#[test]
+fn a_forget_that_cannot_be_read_keeps_every_record() {
+    let mut lamp = Lamp::new();
+    lamp.session(&format!("sessions/{OLD_RUN}"), 40);
+    lamp.put("history-forget.json", "{half", 1);
+    let ran = lamp.run(true);
+    assert_eq!((ran.removed, ran.left), (0, 1));
+    assert!(ran.forget_waits.is_some());
+}
+
+#[test]
+fn it_ends_once_the_last_record_is_gone() {
+    let mut lamp = Lamp::new();
+    lamp.session(&format!("sessions/{OLD_RUN}"), 13);
+    assert_eq!(lamp.run(true).left, 1);
+    assert!(!lamp.done());
+    lamp.now += Duration::from_secs(DAY);
+    assert_eq!(lamp.run(true).removed, 1);
+    assert!(lamp.done());
+    let service = include_str!("../../../../deploy/product/pai-old-talks.service");
+    assert!(service.contains("ConditionPathExists=!/var/lib/pai-old-talks/done"));
+    assert!(service.contains("StateDirectory=pai-old-talks"));
+    assert!(
+        service
+            .contains("ExecCondition=/bin/sh -c '! systemctl is-active --quiet pai-voice.service'")
+    );
+}

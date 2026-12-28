@@ -38,6 +38,7 @@ lamp-update writer-probe
 lamp-update writer-refresh
 lamp-update sdk-refresh
 lamp-update retire-rename
+lamp-update old-talks
 lamp-update check-units --cat FILE [--product DIR] [--image DIR [--variant NAME]]
 lamp-update manifest --binaries DIR --deploy DIR --skills DIR --channel NAME --sequence N --commit SHA --files-url URL
                      [--min-updater N] [--models FILE] [--settings on|off] [--image DIR | --journal-image DIR] [--parts-image DIR]
@@ -277,6 +278,7 @@ fn main() -> ExitCode {
         "writer-refresh" => writer_refresh(&options),
         "sdk-refresh" if rest.is_empty() => sdk_refresh(),
         "retire-rename" if rest.is_empty() => pai_update::migration::transaction::retire::reset(),
+        "old-talks" if rest.is_empty() => old_talks(),
         "check-units" => return check_units(&options),
         "manifest" => make_manifest(&options),
         "product-skills" => write_product_skills(&options),
@@ -815,6 +817,32 @@ fn back(options: &BTreeMap<String, String>) -> Result<(), String> {
 fn writer_probe(options: &BTreeMap<String, String>) -> Result<(), String> {
     known(options, &[])?;
     println!("{}", pai_update::fixed_copy::own_answer()?);
+    Ok(())
+}
+
+/// The old voice's records of talks, two weeks at most
+/// ([`pai_update::old_talks`]); a waiting forget goes to the account first.
+fn old_talks() -> Result<(), String> {
+    let web = pai_update::fetch::Web::new().map_err(|error| error.to_string())?;
+    let ran = pai_update::old_talks::run(
+        Path::new("/"),
+        std::time::SystemTime::now(),
+        &mut |url, key, body| {
+            web.post_keyed(url, key, body)
+                .map_err(|error| error.to_string())
+        },
+    )
+    .map_err(|error| error.to_string())?;
+    match ran.forget_waits {
+        Some(why) => println!(
+            "lamp-update: a forget still waits ({why}); none of the {} records is removed",
+            ran.left
+        ),
+        None => println!(
+            "lamp-update: {} of the old voice's records removed, {} kept",
+            ran.removed, ran.left
+        ),
+    }
     Ok(())
 }
 

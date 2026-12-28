@@ -345,6 +345,48 @@ fn again_while_busy(
     }
 }
 
+impl Web {
+    /// One POST of the JSON `body` to `url` with the lamp's key, no redirect
+    /// followed: `Ok` when the answer is 2xx.
+    pub fn post_keyed(&self, url: &str, key: &str, body: &[u8]) -> Result<(), Fetch> {
+        let url = Url::parse(url)?;
+        let until = Instant::now() + self.whole;
+        let mut stream = self.open(&url, until)?;
+        post(&mut stream, &url, key, body, until)
+    }
+}
+
+fn post(
+    stream: &mut dyn Stream,
+    url: &Url,
+    key: &str,
+    body: &[u8],
+    until: Instant,
+) -> Result<(), Fetch> {
+    if key.contains(['\r', '\n']) {
+        return Err(Fetch::Failed("the lamp's key is not one line".into()));
+    }
+    let head = format!(
+        "POST {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: lamp-update\r\nx-api-key: {key}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        url.path,
+        url.host,
+        body.len()
+    );
+    stream.write_all(head.as_bytes()).map_err(lost)?;
+    stream.write_all(body).map_err(lost)?;
+    stream.flush().map_err(lost)?;
+    let head = Held::new(stream, until).head()?;
+    let mut headers = [httparse::EMPTY_HEADER; 64];
+    let mut response = httparse::Response::new(&mut headers);
+    response
+        .parse(&head)
+        .map_err(|error| Fetch::Failed(format!("the answer's head cannot be read: {error}")))?;
+    match response.code {
+        Some(200..=299) => Ok(()),
+        code => Err(Fetch::Failed(format!("{ANSWERED}{}", code.unwrap_or(0)))),
+    }
+}
+
 /// A writer that counts what went through it.
 struct Counted<'a> {
     out: &'a mut dyn Write,

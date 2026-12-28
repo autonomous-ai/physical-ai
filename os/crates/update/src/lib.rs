@@ -51,6 +51,7 @@ pub mod legacy_21233;
 pub mod manifest;
 pub mod migration;
 pub mod models;
+pub mod old_talks;
 pub mod openclaw_install;
 pub mod own;
 pub mod preinstall;
