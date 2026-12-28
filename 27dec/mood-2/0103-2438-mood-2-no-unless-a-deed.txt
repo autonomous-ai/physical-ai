@@ -1,0 +1,88 @@
+{"of": "known", "kind": "want", "words": "Haha, a scarf!", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.4, 1.5]}
+{"of": "known", "kind": "want", "words": "Oh, interesting.", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.3, 1.6]}
+{"of": "known", "kind": "want", "words": "Mm.", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.4, 0.4]}
+{"of": "known", "kind": "want", "words": "Sorry, I just dropped my spoon.", "quick": true, "thinks": false, "lasts": [], "waits": true, "new": false, "words first": false, "s": [2.4, 1.1]}
+{"of": "known", "kind": "want", "words": "No, no, I'm listening.", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.9, 1.7]}
+{"of": "known", "kind": "want", "words": "Right, right.", "quick": true, "thinks": false, "lasts": [], "waits": true, "new": false, "words first": false, "s": [0.4, 1.6]}
+{"of": "known", "kind": "want", "words": "Ooh, and then?", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.5, 1.5]}
+{"of": "known", "kind": "want", "words": "That's so cute.", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.4, 1.6]}
+{"of": "known", "kind": "want", "words": "Wow, okay.", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.5, 0.3]}
+{"of": "known", "kind": "want", "words": "Don't stop.", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [1.3, 2.1]}
+{"of": "known", "kind": "want", "words": "I like this one.", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.4, 0.9]}
+{"of": "known", "kind": "want", "words": "Sorry, that was the cat.", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.3, 0.7]}
+{"of": "known", "kind": "want", "words": "Speak up a bit, the fan's on.", "quick": true, "thinks": true, "lasts": ["set_setting"], "waits": true, "new": true, "words first": false, "s": [0.4, 0.9]}
+{"of": "known", "kind": "want", "words": "Slower, please, I'm writing this down.", "quick": true, "thinks": true, "lasts": ["set_setting"], "waits": true, "new": true, "words first": false, "s": [0.5, 0.4]}
+{"of": "known", "kind": "want", "words": "Dim the light a little, will you?", "quick": true, "thinks": true, "lasts": ["light"], "waits": true, "new": true, "words first": false, "s": [0.5, 0.9]}
+{"of": "known", "kind": "want", "words": "How wide did you say?", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.4, 0.5]}
+{"of": "known", "kind": "want", "words": "Is that a brown bear?", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.4, 0.9]}
+{"of": "known", "kind": "want", "words": "Hang on, set a timer for the oven, ten minutes.", "quick": false, "thinks": true, "lasts": ["set_timer"], "waits": true, "new": true, "words first": false, "s": [0.3, 3.3]}
+{"of": "known", "kind": "want", "words": "Can you whisper it?", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.6, 1.2]}
+{"of": "known", "kind": "want", "words": "Less bright, please.", "quick": false, "thinks": false, "lasts": ["light"], "waits": true, "new": false, "words first": false, "s": [0.3, 4.7]}
+{"of": "known", "kind": "want", "words": "What are shards?", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.9, 0.3]}
+{"of": "known", "kind": "want", "words": "Which side is that, sorry?", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [1.6, 0.3]}
+{"of": "known", "kind": "want", "words": "Were they tall?", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.5, 0.4]}
+{"of": "known", "kind": "want", "words": "A touch quieter.", "quick": false, "thinks": true, "lasts": ["set_setting"], "waits": true, "new": true, "words first": false, "s": [0.3, 0.7]}
+{"of": "known", "kind": "don't", "words": "Okay, that's enough, thanks.", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.3, 0.9]}
+{"of": "known", "kind": "don't", "words": "Let's do something else.", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.4, 0.5]}
+{"of": "known", "kind": "don't", "words": "Never mind, I'll look it up.", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.4, 1.2]}
+{"of": "known", "kind": "don't", "words": "Not now, I have to take this call.", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.4, 0.4]}
+{"of": "known", "kind": "don't", "words": "I know this one already.", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.3, 0.5]}
+{"of": "known", "kind": "don't", "words": "Boring!", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.5, 0.4]}
+{"of": "known", "kind": "don't", "words": "Tell me one about a dragon instead.", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.3, 0.3]}
+{"of": "known", "kind": "don't", "words": "Shorter, please, just one sentence.", "quick": true, "thinks": false, "lasts": [], "waits": true, "new": false, "words first": false, "s": [0.5, 0.4]}
+{"of": "known", "kind": "don't", "words": "Shh, the baby.", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.3, 0.4]}
+{"of": "known", "kind": "don't", "words": "I need to concentrate now.", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.3, 0.4]}
+{"of": "known", "kind": "don't", "words": "Hello, Mum? Yes, I'm home.", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.3, 0.4]}
+{"of": "known", "kind": "don't", "words": "What's the weather tomorrow?", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.4, 0.4]}
+{"of": "known", "kind": "don't", "words": "Oh, I have to go, bye!", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.3, 0.5]}
+{"of": "known", "kind": "don't", "words": "Skip that, what time is it?", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.3, 0.3]}
+{"of": "known", "kind": "don't", "words": "No, I meant the other thing.", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.3, 0.9]}
+{"of": "known", "kind": "don't", "words": "Hey, close the door behind you, will you?", "quick": false, "thinks": true, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.4, 0.4]}
+{"of": "new", "kind": "want", "words": "Aww.", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.4, 0.4]}
+{"of": "new", "kind": "want", "words": "Uh-huh.", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.5, 1.1]}
+{"of": "new", "kind": "want", "words": "Ha! The poor sock.", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.6, 0.4]}
+{"of": "new", "kind": "want", "words": "No way.", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.3, 1.0]}
+{"of": "new", "kind": "want", "words": "Thousands? Wow.", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.6, 0.4]}
+{"of": "new", "kind": "want", "words": "Okay, got it.", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.3, 1.6]}
+{"of": "new", "kind": "want", "words": "Hihi.", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.7, 0.5]}
+{"of": "new", "kind": "want", "words": "Makes sense.", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.4, 1.0]}
+{"of": "new", "kind": "want", "words": "Sorry, I sneezed.", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.4, 0.9]}
+{"of": "new", "kind": "want", "words": "Yes, yes, go ahead.", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.6, 0.3]}
+{"of": "new", "kind": "want", "words": "Oh no!", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.4, 1.9]}
+{"of": "new", "kind": "want", "words": "Sorry, a truck went by.", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.3, 2.0]}
+{"of": "new", "kind": "want", "words": "Could you talk a little louder?", "quick": true, "thinks": true, "lasts": ["set_setting"], "waits": true, "new": true, "words first": false, "s": [0.4, 0.8]}
+{"of": "new", "kind": "want", "words": "Slow down a bit, please.", "quick": true, "thinks": true, "lasts": ["set_setting"], "waits": true, "new": true, "words first": false, "s": [0.6, 0.4]}
+{"of": "new", "kind": "want", "words": "Turn the light down for the story.", "quick": true, "thinks": true, "lasts": ["light"], "waits": true, "new": true, "words first": false, "s": [0.4, 0.4]}
+{"of": "new", "kind": "want", "words": "Remind me at nine to call Tim, and go on.", "quick": true, "thinks": true, "lasts": ["set_reminder"], "waits": true, "new": true, "words first": true, "s": [0.3, 0.3]}
+{"of": "new", "kind": "want", "words": "How many flowers was that?", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.4, 0.5]}
+{"of": "new", "kind": "want", "words": "Which angle?", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.5, 0.4]}
+{"of": "new", "kind": "want", "words": "What colour is the sock?", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.4, 0.4]}
+{"of": "new", "kind": "want", "words": "How many wells are there?", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [0.5, 0.3]}
+{"of": "new", "kind": "want", "words": "Quieter, please, it's late.", "quick": false, "thinks": false, "lasts": ["set_setting"], "waits": true, "new": false, "words first": true, "s": [0.4, 0.6]}
+{"of": "new", "kind": "want", "words": "More light, please, I can't see the blade.", "quick": true, "thinks": true, "lasts": ["light"], "waits": true, "new": true, "words first": false, "s": [0.4, 0.4]}
+{"of": "new", "kind": "want", "words": "Whisper, okay?", "quick": true, "thinks": true, "lasts": [], "waits": true, "new": true, "words first": false, "s": [1.2, 1.6]}
+{"of": "new", "kind": "want", "words": "Set a timer for the rice, twelve minutes, sorry.", "quick": false, "thinks": false, "lasts": ["set_timer"], "waits": true, "new": false, "words first": false, "s": [0.4, 0.5]}
+{"of": "new", "kind": "don't", "words": "That's all I needed, thank you.", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.3, 0.3]}
+{"of": "new", "kind": "don't", "words": "Forget it, I'll take it to the shop.", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.3, 0.6]}
+{"of": "new", "kind": "don't", "words": "Not that one. Tell me the one about the whale.", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.4, 0.3]}
+{"of": "new", "kind": "don't", "words": "Can we talk about something else?", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.3, 0.6]}
+{"of": "new", "kind": "don't", "words": "Quiet now, please.", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [1.0, 0.3]}
+{"of": "new", "kind": "don't", "words": "Wait, my phone. Hello?", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.3, 0.3]}
+{"of": "new", "kind": "don't", "words": "I'm falling asleep, good night.", "quick": false, "thinks": false, "lasts": ["go_to_sleep"], "waits": true, "new": false, "words first": false, "s": [0.3, 0.3]}
+{"of": "new", "kind": "don't", "words": "Too long. Just say it in one line.", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.4, 1.2]}
+{"of": "new", "kind": "don't", "words": "What's for dinner, Mum?", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.6, 0.6]}
+{"of": "new", "kind": "don't", "words": "Stop, I've cut myself!", "quick": true, "thinks": false, "lasts": [], "waits": true, "new": false, "words first": false, "s": [0.6, 1.1]}
+{"of": "new", "kind": "don't", "words": "You told me that one yesterday.", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.7, 1.3]}
+{"of": "new", "kind": "don't", "words": "Play some music instead.", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.3, 1.0]}
+{"of": "new", "kind": "don't", "words": "I meant bears, not bees.", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.3, 0.5]}
+{"of": "new", "kind": "don't", "words": "Thanks, I know how it goes from here.", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.3, 0.3]}
+{"of": "new", "kind": "don't", "words": "Okay, bedtime, light off.", "quick": false, "thinks": false, "lasts": ["go_to_sleep"], "waits": true, "new": false, "words first": false, "s": [0.3, 1.0]}
+{"of": "new", "kind": "don't", "words": "Anna, can you come here for a second?", "quick": false, "thinks": false, "lasts": [], "waits": false, "new": false, "words first": false, "s": [0.4, 0.4]}
+
+| lines | they | today right | new right | no longer wait |
+|---|---|---:|---:|---:|
+| known | want | 21 of 24 | 21 of 24 | 0 |
+| known | don't | 15 of 16 | 16 of 16 | 15 |
+| new | want | 21 of 24 | 21 of 24 | 1 |
+| new | don't | 16 of 16 | 16 of 16 | 13 |
+thinking: 0.5 s in the middle, 1.6 nine in ten, 4.7 the longest; words before a call that lasts: 2 of 15 {'calls': 80, 'prompt_tokens': 1504887, 'completion_tokens': 3147} {'calls': 161, 'in': 49420, 'out': 10184}
