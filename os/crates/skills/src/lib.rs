@@ -6830,6 +6830,8 @@ fn budget_group_in(folder: &Path) -> Option<String> {
 fn retired(folder: &Path) -> bool {
     const RETIRED: &[&str] = &[
         "comfort-break",
+        "company-lean",
+        "company-look",
         "dance",
         "dusty-air",
         "feelings",
