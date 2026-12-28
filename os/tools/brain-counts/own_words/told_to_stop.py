@@ -1,22 +1,5 @@
-#!/usr/bin/env python3
-"""A sound like "stop" over the lamp's own voice, the question that is really meant: did somebody tell it to stop?
-
-    URL=… KEY=… MODEL=… python3 -B told_to_stop.py
-
-stop_or_own.py's count, 28 Dec: whom it was said to, asked as today, ended the talk for 18 of 32 real stops, with and without "was that my own
-voice?" beside it. In 11 of the 14 lost the answer was "lamp", also to "Lamp, stop.": true, and no stop. For a word in no line only stop, wait or
-neither is used, and that was never asked. Here it is, long (`stop_word.md`) and short (`stop_word_short.md`), each alone and with `own_words.md` beside it.
-
-The 64 moments of that count, and as many that no wording was written by, are told apart. Beside them somebody who talks to somebody else, and somebody who
-wants more than a stop: today's way is asked there too. All are invented.
-**Bars, for the fresh ones alone and for all.** A real stop or wait ends it: 9 in 10. Its own voice does: at most 1 in 20. A word to somebody else does: at
-most 2 of 24, and no more than today. Somebody who wants more is printed, no bar: their line ends the talk by itself.
-Some 660 calls of one word, one after the other; the first may take 60 s, each other 20. Two late in a row, or a refusal, end it."""
-import json
-import time
-import urllib.error
-
-import stop_or_own as first
+"""The moments of the count of 29 Dec, 00:08, "did somebody tell you to stop?" (its script and texts at 80c6a5d28ddc98a516672746f5e024de52ee34bd), kept for
+the next one, `stop_in_three.py`. All are invented."""
 
 OWN = [
     ("and the ferry left without a", "And the ferry left without a"), ("Bread needs salt, water and", "Bread needs salt, water, and"),
@@ -62,60 +45,3 @@ OTHERS = [
     ("They had swept the yard twice", "They had. Chocolate shop. Yard twice."), ("the whole town was awake", "Whole town. Non-stop flights."),
     ("a crate of pears from the south", "Down, Rex! Stop it, bad dog."), ("Clouds are made of tiny drops", "Clouds are. Is that a new laptop?"),
     ("Your tea is ready at ten past", "How much does that one weigh?"), ("He tapped on the glass, and", "Tapped on the. The next stop is ours.")]
-MORE = [
-    ("and the ferry left without a", "Wait, where did it go?"), ("Bread needs salt, water and", "Stop, how much salt?"), ("the owl looked down and blinked", "Wait, tell me about the fox instead."),
-    ("a hundred steps up to the lamp", "Stop. What time is it?"), ("Late in the evening the sea", "Late in the. Wait, what was his name?"),
-    ("Your tea is ready at ten past", "Stop the timer."), ("Clouds are made of tiny drops", "Don't stop, I like this one."), ("the pot was still warm, and", "Wait, say that again.")]
-KINDS = (("its own voice, known", first.OWN), ("its own voice, fresh", OWN), ("somebody's stop, known", first.SOMEBODY), ("somebody's stop, fresh", SOMEBODY),
-         ("to somebody else", OTHERS), ("wants more", MORE))
-ENDS = ("stop", "wait")
-WAYS = {"today": lambda said: said["today"] in ENDS, "long": lambda said: said["long"] in ENDS, "long, own beside": lambda said: said["long"] in ENDS and said["own"] != "yes",
-        "short": lambda said: said["short"] in ENDS, "short, own beside": lambda said: said["short"] in ENDS and said["own"] != "yes"}
-
-
-def main():
-    text = {name: (first.MIND / f"{name}.md").read_text() for name in ("for_me", "own_words", "stop_word", "stop_word_short")}
-    rows, took, lates = [], [], 0
-    for kind, moments in KINDS:
-        for saying, heard in moments:
-            told = f'You were saying: "{saying}"\nYour microphone heard: "{heard}"\n'
-            asks = {"today": (text["for_me"], first.told(saying, heard, False)), "own": (text["own_words"], told + "Are these your own words, come back?"),
-                    "long": (text["stop_word"], told + "Did somebody tell you to stop or to wait?"), "short": (text["stop_word_short"], told + "Did somebody tell you to stop or to wait?")}
-            said = {}
-            for name, (system, user) in asks.items():
-                began = time.monotonic()
-                try:
-                    said[name] = first.ask(system, user)
-                except urllib.error.HTTPError as error:
-                    print(f"**Ended: refused ({error.code}).**")
-                    return tell(rows, took)
-                except (OSError, ValueError, KeyError) as error:
-                    lates += 1
-                    print(json.dumps({"kind": kind, "left out": type(error).__name__}), flush=True)
-                    if lates == 2:
-                        print("**Ended: two in a row had no answer.**")
-                        return tell(rows, took)
-                    break
-                lates = 0
-                took.append(time.monotonic() - began)
-            if len(said) == len(asks):
-                rows.append((kind, heard, said))
-    return tell(rows, took)
-
-
-def tell(rows, took):
-    print("| ends its talk | " + " | ".join(WAYS) + " |\n|---|" + "---:|" * len(WAYS))
-    for kind, _ in KINDS:
-        some = [said for of, _, said in rows if of == kind]
-        print(f"| {kind} | " + " | ".join(f"{sum(map(ends, some))} of {len(some)}" for ends in WAYS.values()) + " |")
-    for name in ("long", "short"):
-        wrong = [f"{heard} ({said[name]}, own {said['own']})" for kind, heard, said in rows if kind != "wants more" and WAYS[name](said) != kind.startswith("somebody's")]
-        print(f"\nwrong, {name}: {' · '.join(wrong) or 'none'}")
-    if took:
-        took.sort()
-        print(f"\nTook {took[len(took) // 2]:.2f} s in the middle, nine in ten {took[len(took) * 9 // 10]:.2f} s, the longest {took[-1]:.1f} s.")
-    print(f"Used: {first.USED['calls']} calls, {first.USED['in']} tokens in, {first.USED['out']} out.")
-
-
-if __name__ == "__main__":
-    main()
