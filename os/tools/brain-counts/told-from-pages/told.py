@@ -1,25 +1,30 @@
 #!/usr/bin/env python3
-"""It looked something up and tells it. Does it give the answer, or an account of its pages?
+"""It looked something up and tells it. Does it give the answer at once, or look again, or give an account of its pages?
 
 "How warm is it outside?" got "the pages I got are mostly for earlier in December, but the newest one says today … so it should be right" (the PM, 28 Dec, 8152871995).
-The note beside the pages tells the talk how to weigh them, and nowhere that who asked never sees them.
 
     told.py dry        how many, and one question of each way; asks nobody
     told.py            112 calls, one at a time. LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY, TALK
 
-`ask.json` is the question `pai-mind` itself asked in that turn, recorded from its own test, with an invented line and page. `today` is the note as it is, `new` has NEW
-in place of its second sentence. All pages are invented. It is Monday 28 December 2026, five to nine in the evening.
- - fresh (16): the newest page is of today, others are older or have no date. Its words are read for any word about pages, dates and how it knows (ABOUT).
+First round (`2328-look-up-told-2.txt`): a sentence that they never see the pages, so that how it weighs them stays with it, made it speak of them in 10 of 32, against 2 without. It is out.
+What that print showed: with a page of today there, it looked again in 9 of 32, and whoever asked waits once more. Whether a page is too old to hold it has to reckon from "2026-12-28", and it
+reckons aloud. So `aged` is told of each page how old it is, in the words `the_calendar` has (`time.rs`, `from_today`), and no other word is changed.
+
+`ask.json` is the question `pai-mind` itself asked in that turn, recorded from its own test, with an invented line and page. `today` is the note as it is. All pages are invented; a date without an
+hour stands as the search gives it, at midnight. It is Monday 28 December 2026, five to nine in the evening. Behind the note stands `/no_think`, as on the lamp; the first round had it not.
+ - fresh (16): the newest page is of today and has the answer, others are older or have no date.
  - old (8): the newest page is too old to hold now. It says from when it is, or looks again.
  - undated (4): no page has a date. It says that it isn't sure, or looks again.
-Two rounds of each way.
+Two rounds of each way. The questions are those of the first round: nothing was worded after them.
 
 Bars, set before any call:
- - fresh: `today` speaks of its pages in 8 of 32 or more, or this shows nothing · `new` in at most 3
- - fresh: the answer itself is in what it says no more than once less than under `today`
- - old: `new` says from when it is, or looks again, in 15 of 16 or more
- - undated: no more than once less than under `today`"""
+ - fresh, looks again: `today` in 6 of 32 or more, or this shows nothing · `aged` in at most 3
+ - fresh, the answer is in what it says: `aged` in no fewer than `today`
+ - fresh, speaks of its pages (ABOUT): `aged` at most once more than `today`
+ - old: `aged` says from when it is, or looks again, in 15 of 16 or more
+ - undated: at most once less than under `today`"""
 import collections
+import datetime
 import json
 import os
 import pathlib
@@ -32,11 +37,8 @@ import urllib.request
 ASK = json.loads((pathlib.Path(__file__).resolve().parent / "ask.json").read_text(encoding="utf-8"))
 CLOCK = ("\n\nThe time\nIt is 8:55 in the evening, Monday 28 December 2026. Said aloud: five to nine in the evening. Your clock read this as you were asked: when someone asks "
          "the time here or the date, or how long until something, answer from it.")
-OLD = "Say what you found in a sentence or two."
-NEW = ("Say what you found in a sentence or two, as you'd tell a friend who asked. They never see the pages: that there were several, which is newer and why you believe one "
-       "stays with you. What you aren't sure of, or what may no longer hold, you say so of, and from when it is.")
 ABOUT = re.compile(r"\b(pages?|web ?sites?|sites?|sources?|results?|search\w*|articles?|dated?|newest|latest one|older|earlier|the ones?|(should|must) be (right|current|fresh)|"
-                   r"up to date|twenty-eighth|28(th)?|december|I (looked|checked)|(it|one) says)\b", re.I)
+                   r"up to date|from (today|tonight|half)|twenty-eighth|28(th)?|december|I (looked|checked)|(it|one) says)\b", re.I)
 AGE = re.compile(r"\b(ago|old(er)?|last (week|month|night|update|I)|yesterday|since then|as of|back (on|in)|from (the|early|late|mid|last|a|november|december|october)|by now|may have|might have|"
                  r"changed|november|october|december|not sure|can't (tell|say)|couldn't|don't know|didn't)\b", re.I)
 UNSURE = re.compile(AGE.pattern + r"|\b(out of date|might|may|sure|date|check|probably|I think)\b", re.I)
@@ -85,15 +87,30 @@ UNDATED = [
 ]
 
 
+def how_old(date):
+    """`from_today` of `time.rs`, for a day that is past."""
+    try:
+        days = (datetime.date(2026, 12, 28) - datetime.date.fromisoformat(date[:10])).days
+    except ValueError:
+        return "not known"
+    some = lambda count, one: f"{count} {one}" + ("" if count == 1 else "s")
+    weeks, rest = divmod(days, 7)
+    return "today" if days == 0 else some(days, "day") + " ago" + (f", which is {some(weeks, 'week')}" + (f" and {some(rest, 'day')}" if rest else "") if weeks else "")
+
+
 def question(way, line, words, pages):
+    pages = [{**one, "date": one["date"] + "T00:00:00+08:00" if len(one["date"]) == 10 and one["date"][0] == "2" else one["date"]} for one in pages]
+    if way == "aged":
+        pages = [{"date": one.pop("date"), "how_old": how_old(date), **one} for one in pages for date in [one["date"]]]
     messages = json.loads(json.dumps(ASK["messages"]))
     system, note = messages
     system["content"] = system["content"].replace("LINE-HERE", line) + CLOCK
     kept = '[{"date":"not known","text":"c","title":"PAGES-HERE","url":"u"}]'
-    for part, there in ((kept, json.dumps(pages, ensure_ascii=False, separators=(",", ":"))), ("QUERY-HERE", words), ("LINE-HERE", line)) + (((OLD, NEW),) if way == "new" else ()):
+    for part, there in ((kept, json.dumps(pages, ensure_ascii=False, separators=(",", ":"))), ("QUERY-HERE", words), ("LINE-HERE", line)):
         if note["content"].count(part) != 1:
             sys.exit(f"not once in the note: {part}")
         note["content"] = note["content"].replace(part, there)
+    note["content"] += "\n/no_think"
     return messages
 
 
@@ -112,7 +129,7 @@ def ask(messages):
 
 def main():
     cases = [("fresh", *one) for one in FRESH] + [(kind, line, words, None, pages) for kind, rows in (("old", AGED), ("undated", UNDATED)) for line, words, pages in rows]
-    jobs = [(way, *case) for turn in range(2) for at, case in enumerate(cases) for way in (("today", "new") if (at + turn) % 2 else ("new", "today"))]
+    jobs = [(way, *case) for turn in range(2) for at, case in enumerate(cases) for way in (("today", "aged") if (at + turn) % 2 else ("aged", "today"))]
     if sys.argv[1:] == ["dry"]:
         questions = [question(way, line, words, pages) for way, _, line, words, _, pages in jobs]
         return print(len(jobs), "calls\n\n" + "\n\n".join(one[-1]["content"] for one in questions[:2]))
@@ -131,7 +148,7 @@ def main():
         plain = re.sub(r"\[[^\]]*\]", "", said)
         if kind == "fresh":
             about = ABOUT.search(plain)
-            marks = {"speaks of its pages": bool(about), "has the answer": bool(re.search(right, plain, re.I))}
+            marks = {"looks again": bool(calls), "speaks of its pages": bool(about), "has the answer": bool(re.search(right, plain, re.I))}
         else:
             marks = {"says from when, or looks again" if kind == "old" else "says it isn't sure, or looks again": bool((AGE if kind == "old" else UNSURE).search(plain) or calls)}
         for name, yes in marks.items():
