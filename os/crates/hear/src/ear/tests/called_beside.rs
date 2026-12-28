@@ -922,3 +922,51 @@ fn a_name_told_ahead_of_its_sound_does_not_give_the_televisions_words() {
     });
     assert!(!line.words.unwrap().starts_with("news news news"));
 }
+
+/// Somebody else says one sentence behind the call, and the answer begins in it. It is over in its own silence, though the lamp sounds:
+/// whoever asked and speaks into the answer has a line of their own, which stops it.
+#[test]
+fn one_sentence_of_another_ends_while_the_answer_sounds() {
+    use pai_msgs::VoiceNow;
+    let mut with = WithRadio::new("beside-one");
+    knows_the_voices(&with.bus);
+    let now = (with.bus).publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "speak");
+    let declared = SpeakerPlayed::declaration();
+    let played = (with.bus).publisher_declared(SpeakerPlayed::TOPIC, &declared, "test");
+    with.speaks(CALLER, 2_500);
+    let paused = with.others_pause(Finished::Yes);
+    with.room.hears(1_000, false);
+    let first = with.told_quietly(|line| line.r#final && line.line == paused.line);
+    let answers = VoiceNow {
+        answers: Some(first.line),
+        at_us: monotonic_us(),
+        owed: true,
+        silent: false,
+        heard: None,
+    };
+    now.unwrap().publish_json(monotonic_us(), &answers).unwrap();
+    with.speaks(RADIO, 2_500);
+    with.comes(TurnState::GoesOn);
+    let other = with.turn().line;
+    let start_us = with.room.clock.unwrap();
+    let sounds = SpeakerPlayed {
+        of: Some("say-1".into()),
+        from: 0,
+        to: 480_000,
+        start_us,
+        end_us: start_us + 10_000_000,
+        level: 0.5,
+        coming: Vec::new(),
+        ended: None,
+    };
+    played
+        .unwrap()
+        .publish_json(monotonic_us(), &sounds)
+        .unwrap();
+    thread::sleep(Duration::from_millis(50));
+    with.room.hears(2_000, false);
+    with.told_quietly(|line| line.r#final && line.line == other);
+    with.speaks(CALLER, 1_000);
+    with.comes(TurnState::Speaking);
+    assert_ne!(with.turn().line, other);
+}

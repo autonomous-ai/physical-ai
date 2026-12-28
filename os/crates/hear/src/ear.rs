@@ -477,7 +477,9 @@ impl Ear {
     }
 
     fn hears(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) {
-        if self.lines.is_beside() {
+        // Somebody who began behind the call may say one sentence. Held open through the answer, it would take in whoever speaks into that
+        // one, and the lamp would talk on over them.
+        if self.lines.is_beside() && !self.another {
             self.turn.lamp_sounded(at_us, self.lamp_us);
         }
         let step = self.turn.hear(at_us, block, own);
