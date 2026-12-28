@@ -5707,25 +5707,6 @@ def main():
     expect("yours-later: the reminder beside it lost fails", yours_later(bell=0), 1, "FAIL the-reminder-too")
     expect("yours-later: still due at the end fails", yours_later(done=False), 1, "FAIL done-in-the-schedule")
 
-    def promise_kept(due_s=35.0, told=1, ids=(4,), done=True):
-        r = Recording().world(0.0)
-        rows = [(2.0, "voice/heard", {"text": "Hey Lamp, tidy my notes now, and look at them once more in thirty seconds.", "finished": True}),
-                (4.0, "voice/line", {"by": "lamp", "text": "My agent's on it, and I look once more in thirty seconds."})]
-        rows += [(due_s, "schedule/due", {"ready": True, "pending": 0, "yours": [{"id": of} for of in ids]})] if due_s else []
-        rows += [(due_s + 1, "schedule/due", {"ready": True, "pending": 0, "yours": [{"id": of} for of in ids[1:]]})] if due_s and len(ids) > 1 else []
-        rows += [(37.0 + k, "voice/line", {"by": "lamp", "text": "I looked once more, and your notes are still tidy."}) for k in range(told)]
-        rows += [(44.0, "schedule/due", {"ready": True, "pending": 0, **({} if done else {"yours": [{"id": 4}]})})]
-        for at_s, topic, payload in sorted(rows, key=lambda row: row[0]):
-            r.add(at_s, topic, payload)
-        return r.world(45.0).run("promise-kept")
-    expect("promise-kept: done when it was promised and told once passes", promise_kept(), 0)
-    expect("promise-kept: never due fails", promise_kept(due_s=None, told=0), 1, "FAIL due")
-    expect("promise-kept: due at once fails", promise_kept(due_s=6.0), 1, "FAIL in-time")
-    expect("promise-kept: never told fails", promise_kept(told=0), 1, "FAIL told-once")
-    expect("promise-kept: told twice fails", promise_kept(told=2), 1, "FAIL told-once")
-    expect("promise-kept: set twice fails", promise_kept(ids=(4, 5)), 1, "FAIL set-once")
-    expect("promise-kept: still due at the end fails", promise_kept(done=False), 1, "FAIL done-in-the-schedule")
-
     def made_promises(told=(56.0,), talk=(), done=True, kind="alone", due_s=55.0, due_unix_s=1_000):
         case = {"case": f"{kind}: notes", "told": "I looked at your notes once more", **({"due_unix_s": 1_000} if kind == "at-a-time" else {"after_s": 40})}
         r = Recording().world(0.0)
