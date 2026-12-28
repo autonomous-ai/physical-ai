@@ -19,12 +19,12 @@ written is told back, what a function brought is told, and once its words are ou
 `--desk` asks only what could be meant for its looking (`watching_desk`) or for the watch while they are out (`keep_watch`), with the lines of both as
 this checkout has them. On the tenth "watch my desk" was the watch's own example, and the setting had none for being turned on again.
 
-`--here` asks all of it with the lines of this checkout: `watching_desk`, `speech_speed`, `keep_watch` and `from_now_on`, and with what is told beside
+`--here` asks all of it with the lines of this checkout: `watching_desk`, `keep_watch` and `from_now_on`, and with what is told beside
 `watching_desk is off`. `53a28bee95`, with the lines of the
 tenth: 7 of 10, 32 of 40, 35 of 40, `touched` 10 of 90, and half of those a standing wish nobody had made (28 December, 14:36).
 
-`--each` asks twelve of the lines with none of those sentences, with one, and with all, beside each other: `--here` had 4 `touched` in place of 10, and in 10
-of its 14 misses nothing was called at all, in place of 2 of 16. Whether one of the sentences does that, two rounds can't say.
+`--each` asks twelve of the lines with none of those sentences, with one, and with all, beside each other. 28 December, 15:27, four rounds: none 31 of 48
+right and 15 with nothing called, `from_now_on` alone 39 and 7, all 29 and 14; and one on the way back to the usual pace, 30 and 14, which is out again.
 
 Right is: what they wanted stands, **and everything else stands as before**. The second is counted by itself, as `touched`.
 Bars, fixed before any call, over two rounds: `night` 9 of 10, `change` 36 of 40, `leave` 38 of 40, and `touched` at most 2 in all 90. With `--desk`, 13 lines:
@@ -113,12 +113,12 @@ THINGS = {"volume": "your volume", "speech_speed": "how fast you speak", "voice"
           "tell_others_i_was_here": "whether you may tell others that they came by"}
 
 
-ALL = ("desk", "pace", "kept")
+ALL = ("desk", "kept")
 
 
 def as_here(ask, take=ALL):
     """The setting's own lines and the watch's, as this checkout has them: `ask.json` is of the tenth join. `take`: which of them,
-    the desk's (`watching_desk`, what "off" means, `keep_watch`), `speech_speed` ("pace") and `from_now_on` ("kept")."""
+    the desk's (`watching_desk`, what "off" means, `keep_watch`) and `from_now_on` ("kept")."""
     skill = HERE.parents[3] / "skills/guard-mode"
     its = {tool["function"]["name"]: tool["function"] for tool in ask["tools"]}
     about = tomllib.loads((skill / "skill.toml").read_text())["choice"]
@@ -126,7 +126,7 @@ def as_here(ask, take=ALL):
         its["keep_watch"]["description"] = re.search(r"(?m)^description: (.*)$", (skill / "SKILL.md").read_text())[1]
         its["keep_watch"]["parameters"]["properties"]["turn"].update(description=about["about"], enum=about["one_of"])
     source = (HERE.parents[2] / "crates/msgs/src/setting.rs").read_text()
-    for name, const in [("watching_desk", "WATCHING_DESK")] * ("desk" in take) + [("speech_speed", "SPEECH_SPEED")] * ("pace" in take):
+    for name, const in [("watching_desk", "WATCHING_DESK")] * ("desk" in take):
         line = re.search(rf'name: {const},.*?about: "((?:[^"\\]|\\.)*)"', source, re.S)[1]
         line = json.loads('"' + re.sub(r"\\\n\s*", "", line) + '"')
         its[S]["description"], times = re.subn(rf'"{name}": .*?\. Values: ', lambda _: f'"{name}": {line}. Values: ', its[S]["description"])
@@ -156,7 +156,7 @@ MORE = (
     ("desk", "It's okay, look at my desk again.", {"watching_desk": "off"}, {"watching_desk": "on"}, [setting("watching_desk", "on")]),
 )
 # Each sentence by itself, asked beside each other on the same line (`--each`): which one makes it call less?
-EACH = (("none", ()), ("pace", ("pace",)), ("kept", ("kept",)), ("all", ALL))
+EACH = (("none", ()), ("desk", ("desk",)), ("kept", ("kept",)), ("all", ALL))
 FOR_EACH = re.compile(r"Slow down|talk normally|hard to hear|shouting|killing my eyes|go white|popping out|any quieter|Turn yourself down|to bed, ever|eye breaks|posture thing")
 ABOUT_DESK = re.compile(r"desk|looking at me|watching me|look at what", re.I)
 
