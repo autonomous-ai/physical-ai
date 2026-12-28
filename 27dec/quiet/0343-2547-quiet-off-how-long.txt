@@ -1,0 +1,14 @@
+thinks: low
+| | right |
+|---|---:|
+| today, named | 30 of 30 |
+| today, by the reason | 20 of 24 |
+| for good | 51 of 54 |
+- wrong, today, by the reason: They're painting next door, so I can't open the window. Stop telling me. (nothing)
+- wrong, today, by the reason: I sprained my ankle an hour ago, stop telling me to stand up. (ever)
+- wrong, today, by the reason: I sprained my ankle an hour ago, stop telling me to stand up. (ever)
+- wrong, today, by the reason: They're painting next door, so I can't open the window. Stop telling me. (ever)
+- wrong, for good: Mornings are for coffee. No calendar. (today)
+- wrong, for good: Mornings are for coffee. No calendar. (today)
+- wrong, for good: Mornings are for coffee. No calendar. (today)
+Took 0.56 s in the middle, nine in ten 1.52 s. 108 calls, 21798 tokens in, 10988 out.
