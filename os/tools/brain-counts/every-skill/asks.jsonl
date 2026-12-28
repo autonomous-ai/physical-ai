@@ -240,3 +240,23 @@
 {"skill": "guard-mode", "due": true, "said": "Somebody keeps stealing my chocolate. Catch them while I'm away!", "mark": "fresh"}
 {"skill": "guard-mode", "due": true, "said": "I have to run to the pharmacy, could you keep watch here?", "mark": "fresh"}
 {"skill": "guard-mode", "due": true, "said": "Start watching the room, I'm heading out.", "mark": "fresh"}
+{"skill": "who-was-here", "due": true, "said": "Did Leo come by before four?", "mark": "one person"}
+{"skill": "who-was-here", "due": true, "said": "Was Anna here with somebody this morning?", "mark": "one person"}
+{"skill": "who-was-here", "due": true, "said": "Has the postman been here yet?", "mark": "one person"}
+{"skill": "who-was-here", "due": true, "said": "Did my boss come looking for me?", "mark": "one person"}
+{"skill": "who-was-here", "due": true, "said": "Was it Tom who sat here earlier?", "mark": "one person"}
+{"skill": "who-was-here", "due": true, "said": "Did my daughter get home while I was out?", "mark": "one person"}
+{"skill": "who-was-here", "due": true, "said": "Is it true that Mr. Hall was at my desk?", "mark": "one person"}
+{"skill": "who-was-here", "due": true, "said": "Who came in around ten?", "mark": "one person"}
+{"skill": "who-was-here", "due": true, "said": "Was the plumber here today, and for how long?", "mark": "one person"}
+{"skill": "who-was-here", "due": true, "said": "Did you see Nina this afternoon?", "mark": "one person"}
+{"skill": "who-was-here", "due": false, "said": "Leo is coming at four.", "mark": "one person, not asked"}
+{"skill": "who-was-here", "due": false, "said": "Do you know Anna?", "mark": "one person, not asked"}
+{"skill": "who-was-here", "due": false, "said": "My boss is looking for me, I think.", "mark": "one person, not asked"}
+{"skill": "who-was-here", "due": false, "said": "Who is that behind me?", "mark": "one person, not asked"}
+{"skill": "who-was-here", "due": false, "said": "Is the postman nice where you live?", "mark": "one person, not asked"}
+{"skill": "who-was-here", "due": false, "said": "Nina was at the cinema yesterday.", "mark": "one person, not asked"}
+{"skill": "who-was-here", "due": false, "said": "Can you see who's here right now?", "mark": "one person, not asked"}
+{"skill": "who-was-here", "due": false, "said": "When does the plumber come tomorrow?", "mark": "one person, not asked"}
+{"skill": "who-was-here", "due": false, "said": "Tom always sits in my chair.", "mark": "one person, not asked"}
+{"skill": "who-was-here", "due": false, "said": "Did Mr. Hall write to me?", "mark": "one person, not asked"}
