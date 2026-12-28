@@ -61,6 +61,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::runtime::Handle;
 
+/// The list of what is to come has a time to the second where it is told on another clock than the schedule's own: so much sooner
+/// than it says there something may have left it for being due.
+const LIST_TO_MS: i64 = 1_000;
+
 /// What the ask of `pai-act` says of it: that there is one, and none of the person's words.
 const WHAT: &str = "tell the person that what they asked to be told of is due";
 /// The model's ask, before the reminder itself.
@@ -2353,9 +2357,9 @@ impl Mind {
         };
         coming.retain(|one| {
             let left = left_ms(one.item["due_unix_ms"].as_i64().unwrap_or_default());
-            // Past its time it has left the list, and `schedule/due` takes it.
+            // Past its time it has left the list, and `schedule/due` takes it: not at once where another is still being told.
             left > -ahead_ms
-                && (left <= 0
+                && (left <= LIST_TO_MS
                     || one.all().iter().all(|one| {
                         soon.iter()
                             .any(|item| known(one, item) && one["text"] == item.text)
@@ -4161,6 +4165,24 @@ mod tests {
             stop.store(true, Ordering::SeqCst);
             serving.join().unwrap().unwrap();
         }
+    }
+
+    /// It is due while another is still being told, and has left the list: that has it to the second, so by the list it may be still
+    /// to come. It wasn't called off, and what was written for it is said.
+    #[tokio::test]
+    async fn one_that_waits_for_another_to_be_told_keeps_its_words() {
+        let (room, mind, model) = lamp(vec![Turn::says(&["Time to call Ana."])]);
+        let on = Handle::current();
+        comes(&room, &[4], 400);
+        mind.word_coming(&on);
+        drafted(&mind, true).await;
+        comes(&room, &[], 400);
+        mind.word_coming(&on);
+        mind.due(&one(1));
+        let ask = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &ask).await.said);
+        assert_eq!(said(&room), ["Time to call Ana."]);
+        assert_eq!(model.asked().len(), 1);
     }
 
     /// Two less than a second apart are the same second in the list. Each falls due by itself, and has its own words by then.
