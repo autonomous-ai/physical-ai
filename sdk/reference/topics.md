@@ -5438,7 +5438,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/SkillsChanged` v1 · **Kind** latest · **Rate** at least every 1 s · **Seen** not seen on the lamp read
 
-The skills on the lamp changed: one was added, changed, removed, or turned on or off (contract 0.115): `run`, `n` and `at_us`. Never which. Said by `pai-skills` on a change and each second; `pai-thought` asks for the list again, and `pai-mind` lets go the briefs it kept
+The skills on the lamp changed: one was added, changed, removed, or turned on or off (contract 0.115): `run`, `n` and `at_us`. Never which, but for the startle: `startle_off` once a person turned it off (0.502), as `pai-expression` has no time to ask. Said by `pai-skills` on a change and each second; `pai-thought` asks for the list again, and `pai-mind` lets go the briefs it kept
 
 - **Published by:** `pai-skills`, on a change and each second (contract 0.115)
 - **Listened to by:** `pai-schedule`, `pai-thought` and `pai-mind` ask `skills/brief` again when the count moved
@@ -5450,6 +5450,7 @@ Fields of `SkillsChanged` (`crates/msgs/src/changed.rs`):
 | `run` | string | — | This start of `pai-skills`: the count begins again with it. |
 | `n` | integer | — | — |
 | `at_us` | integer | µs | When they last changed, on the host's monotonic clock. |
+| `startle_off` | boolean (may be absent) | — | A person turned the startle off, for good or until tomorrow. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -5457,7 +5458,8 @@ Example values (made up from the type, not from a lamp):
 {
   "run": "example",
   "n": 1,
-  "at_us": 1
+  "at_us": 1,
+  "startle_off": true
 }
 ```
 

@@ -1299,7 +1299,7 @@ export type SkillTaskStage = "started" | "ran" | "failed" | "held" | "told" | "d
 export type SkillTools = { file: string };
 
 /** Whether the skills on the lamp changed (`skills/changed`): one was added, changed, removed, or turned on or off, so what `skills/brief` answers did. */
-export type SkillsChanged = { run: string; n: number; at_us: number };
+export type SkillsChanged = { run: string; n: number; at_us: number; startle_off?: boolean };
 
 /** Taken, or refused with a short code. */
 export type SkillsRunReply = { accepted: boolean; why?: string | null };
