@@ -44,7 +44,7 @@ pub fn start(bus: &Bus) {
 /// The skills whose runs are warnings, which the gate never holds. #11926's
 /// `impulses::direct(..).warning` says the same of the same skill; once it is
 /// in, this is that.
-pub const WARNINGS: &[&str] = &["smoky-air"];
+pub const WARNINGS: &[&str] = &[pai_services::SMOKE_SKILL];
 
 /// Whether `skill`'s runs are a warning, which the gate never holds.
 pub fn warning(skill: &str) -> bool {

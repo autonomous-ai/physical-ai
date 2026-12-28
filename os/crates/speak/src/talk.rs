@@ -402,6 +402,7 @@ impl Talk {
                 part.told = now;
                 new.push(VoiceSaying {
                     private_read: false,
+                    warns: false,
                     of: of.to_owned(),
                     at,
                     words: part.words.clone(),

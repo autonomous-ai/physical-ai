@@ -4693,6 +4693,9 @@ fn manifest(
         }
     }
     let kind = SkillKind::read(file.kind.as_deref())?;
+    if kind != SkillKind::Core && gate::warning(&name) {
+        return Err(package::own_name_refused(&name));
+    }
     file.permissions.check_core(kind)?;
     file.permissions.check_say(kind)?;
     if kind == SkillKind::Addon {
@@ -11294,12 +11297,19 @@ impl Engine {
                     rose = rose || (kept && waited.is_some_and(|waited| waited < trigger.wait_us));
                 }
                 watch.unknown_us = None;
+                // Smoke that no longer rises is still smoke: a warning's run ends once its field is past the line that ends
+                // the spell, not when the rise does.
+                let spell = gate::warning(&skill.name)
+                    && rearm_line.is_some_and(|line| line.test.is_some());
                 if let Some(line) = rearm_line {
                     match &line.test {
                         Some(test) if !test.holds(&value) => watch.past_line_us = None,
                         Some(_) => {
                             if now_us - *watch.past_line_us.get_or_insert(now_us) >= line.for_us {
                                 watch.disarmed = false;
+                                if spell {
+                                    ends(watch, skill, &mut runs);
+                                }
                             }
                         }
                         // `still` (#7668): the last rise was long enough
@@ -11363,7 +11373,9 @@ impl Engine {
                             ));
                         }
                         watch.since_us = None;
-                        ends(watch, skill, &mut runs);
+                        if !(spell && watch.disarmed) {
+                            ends(watch, skill, &mut runs);
+                        }
                     }
                     continue;
                 }
@@ -11389,7 +11401,9 @@ impl Engine {
                             ),
                         ));
                     }
-                    ends(watch, skill, &mut runs);
+                    if !(spell && watch.disarmed) {
+                        ends(watch, skill, &mut runs);
+                    }
                     watch.since_us = Some(now_us);
                     watch.away_us = now_us - watch.visited_us.unwrap_or(started);
                     watch.spent = false;
@@ -14862,6 +14876,38 @@ not a name!
         )
         .unwrap();
         folder
+    }
+
+    /// The smoke skill's name is the lamp's own, and a skill of another name says its line as any other.
+    #[test]
+    fn only_the_smoke_skill_that_came_with_the_lamp_has_its_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let toml = |kind: &str| {
+            format!(
+                "kind = \"{kind}\"\nversion = \"1.0.0\"\n[trigger]\ntopic = \"air/state\"\nfield = \"pm2_5\"\n\
+                 above = 150\n[ask]\npolicy = \"nudge\"\n[permissions]\ntopics = [\"air/state\"]\nspeak = true\n[[do]]\n\
+                 say = {{ text = \"Tea!\", priority = 8 }}\n"
+            )
+        };
+        for name in gate::WARNINGS {
+            let made = made_here(dir.path(), name, &toml("installable"));
+            let why = load(&made).unwrap_err();
+            assert!(why.contains("the lamp's own name"), "{why}");
+            let put_on = write_skill(dir.path(), name, &toml("installable"));
+            assert!(load(&put_on).is_err());
+            let (skills, errors) = load_all(dir.path());
+            assert!(skills.is_empty() && errors.len() == 1, "{errors:?}");
+            load(&write_skill(dir.path(), name, &toml("core"))).unwrap();
+        }
+        let other = load(&made_here(dir.path(), "tea-air", &toml("installable"))).unwrap();
+        let said = |skill: &str| {
+            let asking = serde_json::json!({"text": "Tea!", "exact": true, "priority": 8, "warns": true, "rings": true});
+            acts::line("l-1".into(), None, skill, &asking, (5, 90))
+                .unwrap()
+                .unwrap()
+        };
+        assert!(!said(&other.name).warns() && !said(&other.name).rings());
+        assert!(said(gate::WARNINGS[0]).warns());
     }
 
     /// The Reviewer-lead's P3 on #8180: a `made: here` folder is Made

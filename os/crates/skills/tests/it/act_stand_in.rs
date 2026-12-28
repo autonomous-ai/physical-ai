@@ -31,6 +31,8 @@ type End = (Went, Option<&'static str>);
 pub struct ActStandIn {
     asked: Arc<Mutex<Vec<ActRequest>>>,
     refuses: Arc<Mutex<Option<String>>>,
+    /// Who wanted it refused, told with a line's end.
+    refused_by: Arc<Mutex<Option<String>>>,
     /// How a move ends as soon as it is asked; none, once [`ActStandIn::end`] says.
     ends: Arc<Mutex<Option<End>>>,
     outcomes: Arc<Mutex<ActEnds>>,
@@ -64,9 +66,11 @@ impl ActStandIn {
         let voice: Arc<Mutex<Option<PathBuf>>> = Arc::default();
         let ends = Arc::new(Mutex::new(Some((Went::Did, None))));
         let (asked, refuses, over) = (Arc::default(), Arc::default(), Arc::default());
+        let refused_by: Arc<Mutex<Option<String>>> = Arc::default();
         let mut stand_in = Self {
             asked: Arc::clone(&asked),
             refuses: Arc::clone(&refuses),
+            refused_by: Arc::clone(&refused_by),
             ends: Arc::clone(&ends),
             outcomes: Arc::clone(&outcomes),
             voice: Arc::clone(&voice),
@@ -113,6 +117,11 @@ impl ActStandIn {
                 let end = (*ends.lock().unwrap()).filter(|_| moves && why.is_none());
                 let goes = line && why.is_none();
                 let turn = if why.is_some() { "refused" } else { "given" };
+                // As `pai-act` does: the end of a line passed over, before its answer.
+                if let (true, Some(why)) = (line, &why) {
+                    let by = refused_by.lock().unwrap().clone();
+                    refused(&outcomes, &ask, why, by);
+                }
                 let said = ActAskReply {
                     turn: turn.into(),
                     why,
@@ -171,6 +180,12 @@ impl ActStandIn {
     /// Every ask from now on is refused for `why`, or taken again.
     pub fn refuse(&self, why: Option<&str>) {
         *self.refuses.lock().unwrap() = why.map(str::to_owned);
+    }
+
+    /// Every ask from now on is refused for `why`, as `by` wanted it: nobody, or a person.
+    pub fn refuse_by(&self, why: &str, by: Option<&str>) {
+        *self.refused_by.lock().unwrap() = by.map(str::to_owned);
+        self.refuse(Some(why));
     }
 
     /// Every move from now on ends so as soon as it is asked, or, with none, stays under way.
@@ -273,6 +288,7 @@ fn say_at(mut voice: UnixStream, ask: &ActRequest, outcomes: &Mutex<ActEnds>) ->
         return match outcome {
             "spoken" | "said" | "played" => (Went::Did, None),
             "expired" => (Went::Dropped, Some("late")),
+            "cut" => (Went::Cut, Some("superseded")),
             _ if told["why"] == "stopped by its asker" => (Went::Dropped, Some("withdrawn")),
             "refused" => (Went::Dropped, Some("busy")),
             _ => (Went::Dropped, Some("dropped")),
@@ -292,6 +308,17 @@ fn says(outcomes: &Mutex<ActEnds>, ask: &ActRequest, end: End) {
     tell_of(outcomes, ask, (Actor::Voice, "say".into()), end);
 }
 
+fn refused(outcomes: &Mutex<ActEnds>, ask: &ActRequest, why: &str, by: Option<String>) {
+    let end = (Went::Dropped, None);
+    let told = RobotOutcome {
+        why: Some(why.to_owned()),
+        by,
+        ..outcome(ask, (Actor::Voice, "say".into()), end)
+    };
+    let mut outcomes = outcomes.lock().unwrap();
+    outcomes.tell(pai_ipc::monotonic_us(), &told).unwrap();
+}
+
 /// The one end of `ask`, as the body's or an act's.
 pub fn tell(outcomes: &Mutex<ActEnds>, ask: &ActRequest, end: End) {
     let verb = if ask.action.kind == ActionKind::Act {
@@ -303,13 +330,14 @@ pub fn tell(outcomes: &Mutex<ActEnds>, ask: &ActRequest, end: End) {
     tell_of(outcomes, ask, (Actor::Body, what), end);
 }
 
-fn tell_of(
-    outcomes: &Mutex<ActEnds>,
-    ask: &ActRequest,
-    (who, what): (Actor, String),
-    (outcome, why): End,
-) {
-    let told = RobotOutcome {
+fn tell_of(outcomes: &Mutex<ActEnds>, ask: &ActRequest, whose: (Actor, String), end: End) {
+    let told = outcome(ask, whose, end);
+    let mut outcomes = outcomes.lock().unwrap();
+    outcomes.tell(told.at_us, &told).unwrap();
+}
+
+fn outcome(ask: &ActRequest, (who, what): (Actor, String), (outcome, why): End) -> RobotOutcome {
+    RobotOutcome {
         ask: ask.id.clone(),
         cause: ask.cause.clone(),
         who,
@@ -325,9 +353,7 @@ fn tell_of(
         took_ms: 0,
         undone: Vec::new(),
         heard: None,
-    };
-    let mut outcomes = outcomes.lock().unwrap();
-    outcomes.tell(told.at_us, &told).unwrap();
+    }
 }
 
 fn light(ask: &ActRequest) -> LightRequest {

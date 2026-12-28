@@ -366,6 +366,31 @@ mod install {
         )
     }
 
+    /// A computer's skill of the smoke skill's name is refused in words.
+    #[test]
+    fn a_push_of_the_smoke_skills_name_is_refused_in_words() {
+        let lamp = lamp();
+        kept(
+            &lamp,
+            "desk-wave",
+            &says("desk_wave"),
+            "c_1",
+            &["speak"],
+            NOW,
+        );
+        let (bytes, _) = crate::package::smoke_named();
+        let sha = sha256_hex(&bytes);
+        fs::write(lamp.push.join(PUSH_PACKAGE), &bytes).unwrap();
+        let index = lamp.push.join(PUSH_INDEX);
+        let mut push: serde_json::Value =
+            serde_json::from_slice(&fs::read(&index).unwrap()).unwrap();
+        push["sha256"] = sha.as_str().into();
+        push["name"] = pai_skills::gate::WARNINGS[0].into();
+        fs::write(&index, push.to_string()).unwrap();
+        let why = install(&lamp, &sha).unwrap_err();
+        assert!(why.contains("the lamp's own name"), "{why}");
+    }
+
     /// As [`install`], with `said` the push said on `skills/push_kept`.
     fn install_said(
         lamp: &Lamp,

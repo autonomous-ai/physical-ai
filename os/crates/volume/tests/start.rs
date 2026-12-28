@@ -51,7 +51,13 @@ fn serves_when_started_by_another_test() {
     };
     let bus = Bus::new(&place.bus).unwrap();
     pai_ipc::robot_outcome::start(&bus, Actor::Voice, "voice").unwrap();
-    let speaker = Speaker::open(&place, &bus).unwrap();
+    let control = place.speaker().unwrap();
+    // As `pai-sound` does before it lets anything sound.
+    control.over().unwrap();
+    if home.join("warns").exists() {
+        control.warns().unwrap();
+    }
+    let speaker = Speaker::open(&place, Some(control), &bus).unwrap();
     let caller = Caller {
         pid: std::process::id(),
         uid: 0,
@@ -182,5 +188,32 @@ fn a_restart_leaves_the_persons_mute_and_its_level() {
         assert_eq!(ask(&bus, "unmute", unmute)["ok"], true);
         assert_eq!(raw(home.path()), "45");
         assert!(!home.path().join("kept/kept-mute").exists());
+    }
+}
+
+/// The program is killed in the middle of a warning: the person's level is back at the next start, also one they chose while it
+/// was raised, and also on a lamp where nobody has ever changed it.
+#[test]
+fn a_program_killed_in_the_middle_of_a_warning_leaves_the_persons_volume() {
+    for chosen in [None, Some(60)] {
+        let home = home(45);
+        let bus = Bus::new(home.path().join("bus")).unwrap();
+        fs::write(home.path().join("warns"), "").unwrap();
+        let service = started(home.path());
+        until("raised, and the level said", || {
+            raw(home.path()) == "100" && said(&bus).is_some()
+        });
+        assert_eq!(said(&bus).unwrap().volume, 45, "nobody is told of another");
+        if let Some(level) = chosen {
+            let to = json!({"op":"call","name":"volume_to","args":{"volume":level}});
+            assert_eq!(ask(&bus, "to", to)["ok"], true);
+            assert_eq!(raw(home.path()), "100", "the warning goes on");
+        }
+        drop(service);
+        assert_eq!(raw(home.path()), "100");
+        fs::remove_file(home.path().join("warns")).unwrap();
+        let _again = started(home.path());
+        let own = chosen.unwrap_or(45).to_string();
+        until("as it was", || raw(home.path()) == own);
     }
 }

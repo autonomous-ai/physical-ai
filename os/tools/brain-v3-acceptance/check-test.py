@@ -3713,6 +3713,36 @@ def made_airs_test():
     expect("made-airs: the other of its two kinds is bad", run(kind="dusty"), 1, "of the kind ['stuffy']")
     expect("made-airs: a droop and a light that its kind hasn't are bad", run(parts=()), 1, "did act.sleepy, light.warm as well")
 
+    def cut_lift(cut=180, why="outranked", by="attention", look="heard", line="l-1", asked="look-1", spoken=True):
+        """The lift of the call at `cut` is cut two seconds in. Somebody speaks at 182 s, into the call at 180 s."""
+        r = Recording().world(0.5).add(1.0, "air/state", {"co2_ppm": 700})
+        r.add(24.5, "act/request", {"id": "s-1", "from": "thought", "action": {"kind": "skill", "what": "stuffy-air", "args": {"on": "stuffy"}}})
+        r.add(26.0, "voice/line", {"text": "The air is stuffy.", "by": "skill"}).outcome(28.0, "a-1", "s-1", who="body", what="act.sleepy", outcome="did")
+        r.outcome(28.1, "l-1", "s-1", who="light", what="light.warm", outcome="did").outcome(29.0, "s-1", "s-1", who="skills", what="say", outcome="did")
+        for at in called:
+            r.add(at, "voice/line", {"text": smoke, "by": "skill"})
+            if at == cut:
+                r.add(at + 2.0, "act/request", {"id": "look-1", "from": "attention", "action": {"kind": "body", "what": "look", "args": {"why": look, "line": line}}})
+                if spoken:
+                    r.add(at + 2.05, "robot/outcome", {"ask": f"v-{at}", "cause": "w-1", "who": "voice", "what": "say", "outcome": "cut", "why": "user_interrupted", "by": "person", "took_ms": 2000})
+                r.add(at + 2.1, "robot/outcome", {"ask": f"a-{at}", "cause": "w-1", "who": "body", "what": "act.curious", "outcome": "cut", "why": why, "by": by, "by_ask": asked, "took_ms": 2000})
+            else:
+                r.outcome(at + 8.4, f"a-{at}", "w-1", who="body", what="act.curious", outcome="did")
+        r.add(192.5, "hearing/line", {"line": "l-1", "final": True, "start_us": 182 * S, "words": "It's the toast."})
+        r.outcome(195.0, "l-2", "w-1", who="light", what="light.warm", outcome="did").outcome(196.0, "w-1", "w-1", who="skills", what="say", outcome="did")
+        r.files = {"cases.json": json.dumps({"cases": [{"skill": "stuffy-air", "kind": "stuffy", "at_s": 24, "line": "The air is stuffy.", "note": note, "parts": ["movement", "light"]},
+                                                       {"skill": "smoky-air", "at_s": 80, "top": 400, "talks_s": None, "heard_s": 192}]}),
+                   "asked.jsonl": json.dumps({"body": {"messages": [{"role": "user", "content": note}]}, "scene_us": 25_000_000}) + "\n"}
+        return r.world(230.0).run("made-airs", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked.jsonl")
+    expect("made-airs: a lift cut by the turn to who spoke is right", cut_lift(), 0, "6 of 6 calls with a lift")
+    expect("made-airs: a lift cut in a call nobody spoke into is bad", cut_lift(cut=144), 1, "5 of 6 calls with a lift")
+    expect("made-airs: a lift cut in a call whose words nobody cut is bad", cut_lift(spoken=False), 1, "5 of 6 calls with a lift")
+    expect("made-airs: a lift cut for another reason is bad", cut_lift(why="expired"), 1, "5 of 6 calls with a lift")
+    expect("made-airs: a lift cut by another part is bad", cut_lift(by="expression"), 1, "5 of 6 calls with a lift")
+    expect("made-airs: a lift cut by a look for another reason is bad", cut_lift(look="face"), 1, "5 of 6 calls with a lift")
+    expect("made-airs: a lift cut by a look at another line is bad", cut_lift(line="l-0"), 1, "5 of 6 calls with a lift")
+    expect("made-airs: a lift cut by no known ask is bad", cut_lift(asked="look-9"), 1, "5 of 6 calls with a lift")
+
 
 def made_skills_test():
     note = "Suggest a sip of water in one short, warm line"

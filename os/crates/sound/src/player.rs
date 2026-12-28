@@ -27,6 +27,8 @@ struct Ask {
     last: Option<SpeakerPlayed>,
     /// A block of it came again that has been played: whoever says it again doesn't know that it was heard.
     asked_again: bool,
+    /// A warning ([`SpeakerPlay::warns`]).
+    warns: bool,
 }
 
 /// What a block for the card is made of, in order.
@@ -87,6 +89,10 @@ pub struct Player {
     /// Given to the card and not yet heard.
     given: VecDeque<Part>,
     heard: Option<Stretch>,
+    /// The warning whose turn it is, until the last of it was heard.
+    warning: Option<Arc<str>>,
+    /// Whether the speaker is raised for a warning now; none where nothing raises it.
+    raised: Option<bool>,
     /// Samples lost on the way, or not taken.
     pub lost: u64,
 }
@@ -98,6 +104,22 @@ impl Player {
             self.over.pop_front();
         }
         self.over.push_back((of, how));
+    }
+
+    /// Whether a warning is to sound now. The control raises all that sounds, so what was given to the card before it is
+    /// heard first.
+    pub fn warns(&self) -> bool {
+        let Some(warning) = &self.warning else {
+            return false;
+        };
+        let others = |part: &Part| matches!(part, Part::Sound { of, .. } if of != warning);
+        !self.given.iter().chain(&self.made).any(others)
+    }
+
+    /// `raised`: whether the speaker is raised for a warning now. The warning waits for that, and all else until it is over
+    /// and the speaker is as it was.
+    pub fn speaker_is(&mut self, raised: Option<bool>) {
+        self.raised = raised;
     }
 
     /// One message of `speaker/play`.
@@ -149,6 +171,7 @@ impl Player {
                         in_hand: 0,
                         last: None,
                         asked_again: false,
+                        warns: play.warns,
                     },
                 );
                 at
@@ -173,10 +196,31 @@ impl Player {
         }
     }
 
+    /// Something else stands before a warning that has begun. Once what the card has of the warning has sounded, the speaker
+    /// comes down for the other, and is raised anew as the warning's turn comes again: else each waits for the other.
+    fn warning_waits(&mut self) {
+        let its = |part: &Part| matches!(part, Part::Sound { of, .. } if Some(of) == self.warning.as_ref());
+        let sounds = self.given.iter().chain(&self.made).any(its);
+        let stands = (self.asks.iter()).any(|ask| Some(&ask.of) == self.warning.as_ref());
+        if stands && !sounds {
+            self.warning = None;
+        }
+    }
+
     /// The next block for the card: sound in hand, silence where there is none.
     pub fn fill(&mut self, block: &mut [i16]) {
         let mut at = 0;
         while let Some(ask) = self.asks.front_mut() {
+            if ask.warns {
+                self.warning = Some(Arc::clone(&ask.of));
+                if self.raised == Some(false) {
+                    break;
+                }
+            } else if self.raised.is_some() && (self.warning.is_some() || self.raised == Some(true))
+            {
+                self.warning_waits();
+                break;
+            }
             let room = block.len() - at;
             while let Some((from, samples)) = ask.blocks.front_mut() {
                 // Told twice, or later than what has been played since.
@@ -407,6 +451,9 @@ impl Player {
         told: &mut Vec<SpeakerPlayed>,
     ) {
         told.extend(self.heard.take().map(Stretch::told));
+        if of.is_none() || of == self.warning {
+            self.warning = None;
+        }
         // On its last stretch, when that is told just now.
         if let Some(last) = told.last_mut()
             && last.ended.is_none()
@@ -430,6 +477,7 @@ impl Player {
     /// The speaker is gone: what it hadn't played by then nobody hears, and each ask has failed.
     pub fn fail(&mut self, now_us: u64) -> Vec<SpeakerPlayed> {
         let mut told: Vec<_> = self.heard.take().map(Stretch::told).into_iter().collect();
+        self.warning = None;
         let mut cut = Vec::new();
         for part in self.given.drain(..).chain(self.made.drain(..)) {
             match part {

@@ -195,6 +195,7 @@ fn count(
                     _ => "The little boat went slowly down the river.",
                 };
                 let sentence = VoiceSaying {
+                    warns: false,
                     private_read: false,
                     of: format!("clip-{request}"),
                     at: 0,

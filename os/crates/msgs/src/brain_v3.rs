@@ -1384,12 +1384,15 @@ pub enum ReadAgain {
     NotRead,
 }
 
-/// What the mind says of a line's second reading (contract 0.265).
+/// Why a settled verdict is said once more.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AgainHad {
     /// It has how that went, so it needn't be said any more.
     Had,
+    /// Nothing of a second reading: the line shows that somebody there heard the lamp's warning, which sounded before it
+    /// began (contract 0.529). A reader that doesn't know it takes the verdict as said again.
+    HeardAWarning,
 }
 
 /// A paired computer opens the next line (`hearing/open`, contract 0.316), asked by `pai-control` of `pai-hear`:

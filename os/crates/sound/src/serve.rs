@@ -130,11 +130,12 @@ impl Microphone {
     }
 }
 
-/// Runs until `stop`. An error is one that only a fresh start mends.
+/// Runs until `stop`. An error is one that only a fresh start mends. `loudness` as [`card::run`] asks it.
 pub fn serve<D: CaptureDevice>(
     bus: &Bus,
     microphone: &str,
     open_speaker: impl FnMut() -> io::Result<Card> + Send,
+    loudness: impl Fn(bool) -> Option<bool> + Send,
     stop: &AtomicBool,
 ) -> io::Result<()> {
     let sound = Audio::declaration();
@@ -199,6 +200,7 @@ pub fn serve<D: CaptureDevice>(
             };
             card::run(
                 open_speaker,
+                loudness,
                 &to_play,
                 &from_card,
                 played,

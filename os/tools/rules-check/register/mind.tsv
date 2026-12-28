@@ -21,6 +21,7 @@ mind/care.rs never end the conversation;	safety	the safety read's own words for 
 mind/care.rs never promise or mention secrecy;	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809
 mind/care.rs never say you are calling or telling anyone;	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809
 mind/for_me.rs OR_NOBODY	plumbing	wording: two sentences of the judge's question, said otherwise once the ears have told how sure they are that a person spoke, so that "nobody" is an answer too; the model decides
+mind/for_me.rs You don't know whom it was said to.	plumbing	a fact told with the question, whether a line shows that somebody heard the warning: whom the judge took the line to be for; the model decides
 mind/held.rs ASKED_KEPT	plumbing	how many answered lines are kept, to look one up by its id when the voice says nobody heard its answer
 mind/held.rs OFFERS_KEPT	plumbing	how many lines offered to an app, and lines one took, are kept, to look one up by its id
 mind/held.rs PICTURED_KEPT	plumbing	How many lines with a picture before their answer are remembered: as many lines as world/state keeps. The oldest goes first, and is then told as plain words.

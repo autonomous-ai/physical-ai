@@ -4,6 +4,7 @@
 //! stop comes from the gate too. Each ask that is taken ends exactly once, and its end names who
 //! ended it. No clock of its own: whoever holds it says what time it is.
 use crate::talk::{How, Refused, Talk};
+use crate::way::Block;
 use pai_msgs::{
     ActFor, CallKind, CallPause, CallVerdict, GateHold, GateMaySay, GateStop, HearingTurn,
     LineSource, MindCause, MindDecision, Output, Ring, RobotOutcome, SaidLine, SpeakerPlayed,
@@ -43,6 +44,9 @@ pub struct Ask {
     pub ring: Option<Ring>,
     /// A warning: somebody may be hurt. It waits for nobody, neither for people who talk nor for the lamp's own words.
     pub warns: bool,
+    /// Said at the top of the speaker's control. Not what the mind warns of by itself: its judge takes a film's fire for one
+    /// here (12 of 12 on 28 Dec 2026), and that is said at the volume that was set.
+    pub loud: bool,
     /// Granted a turn between sentences by the actor or owed to somebody by the mind.
     pub between: bool,
     /// Not for a sound of the lamp's own with no words: a hand that comes while it sounds stops nothing.
@@ -273,7 +277,8 @@ impl Desk {
         Ok(())
     }
 
-    fn takes(&mut self, ask: Ask, talk: String, words: Talk) {
+    fn takes(&mut self, ask: Ask, talk: String, mut words: Talk) {
+        words.way.loud = ask.loud;
         let at = self.asks.iter().position(|one| one.stands_behind(&ask));
         let at = at.unwrap_or(self.asks.len());
         let source = ask.source.clone();
@@ -717,8 +722,7 @@ impl Desk {
     /// A due call can be made while something else sounds. Don't hand over
     /// the following sentence until that call ends. What sounded keeps its
     /// place, its marks, its answer and its one eventual outcome. A remark
-    /// of the lamp's own ends there: nobody waits for the rest of it. A
-    /// warning goes on.
+    /// of the lamp's own ends there: nobody waits for the rest of it.
     fn between_sentences(&mut self) {
         let Some((story, rest)) = self.asks.split_first_mut() else {
             return;
@@ -792,6 +796,16 @@ impl Desk {
         (!quiet).then_some(&mut first.words)
     }
 
+    /// What went last to the speaker, to be said again, as nothing is told of it any more. A warning that waits for the end
+    /// of what sounds gets no more of that handed over; without this, that end lost on the way was never told, and the
+    /// warning waited until its time was over.
+    pub fn again(&mut self) -> Option<Block> {
+        if self.warning_first() {
+            return self.asks.first()?.words.way.again();
+        }
+        self.sounding()?.way.again()
+    }
+
     /// The person's line it answers, or owes an answer: from when it is settled that the line was said to
     /// the lamp until that answer is over, or it is known that none comes (contract 0.120). What it said
     /// only once the answer was asked let a remark of the lamp's own come between the two. And whether
@@ -858,11 +872,11 @@ impl Desk {
     }
 
     /// What there is to tell at `now_us`, in its order. An ask nobody has heard by its time is over. The time of one that
-    /// has the next break counts from that break: people who talk into a story make its sentence long, and what somebody
+    /// has the next break, or comes behind a warning, counts from there: people who talk into a story make its sentence long, and what somebody
     /// set to sound is as true behind it.
     pub fn tell(&mut self, now_us: u64) -> Vec<Tell> {
         if let Some((story, rest)) = self.asks.split_first_mut() {
-            for call in rest.iter_mut().filter(|call| story.lets_in(call)) {
+            for call in rest.iter_mut().filter(|call| story.keeps_waiting(call)) {
                 let by_us = now_us.saturating_add(call.within_us);
                 call.ask.by_us = call.ask.by_us.max(by_us);
             }
@@ -879,6 +893,7 @@ impl Desk {
         for saying in &mut self.asks {
             for mut piece in saying.words.saying(&saying.ask.id) {
                 piece.private_read = saying.ask.private_read;
+                piece.warns = saying.ask.warns;
                 self.tell.push(Tell::Saying(piece));
             }
         }
@@ -929,8 +944,13 @@ impl Saying {
         self.waits_still() && !self.ask.answers() && (!ask.waits || ask.answers())
     }
 
-    /// Whether `call` comes at the next break of this one, which sounds.
+    /// Whether `call` comes at the next break of this one, which sounds. A warning has none: what was set comes behind it.
     fn lets_in(&self, call: &Self) -> bool {
+        !self.ask.warns && self.keeps_waiting(call)
+    }
+
+    /// Whether `call` is kept waiting by this one alone, which sounds: to its next break, or to a warning's end.
+    fn keeps_waiting(&self, call: &Self) -> bool {
         let sounds = self.begun.is_some()
             && self.ended_by.is_none()
             && !self.ask.rings

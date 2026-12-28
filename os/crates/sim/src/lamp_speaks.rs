@@ -169,7 +169,7 @@ mod tests {
             from,
             before: before.map(str::to_owned),
             last,
-            drop: false,
+            ..SpeakerPlay::default()
         }
     }
 

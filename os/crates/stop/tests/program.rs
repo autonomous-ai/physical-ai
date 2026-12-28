@@ -136,6 +136,7 @@ fn played_as(
     if speaks {
         let samples = |ms| ms * u64::from(Audio::SPEAKER_SAMPLE_RATE) / 1000;
         let tell = |at, words: String, from, to| VoiceSaying {
+            warns: false,
             private_read: false,
             of: "test-1".into(),
             at,

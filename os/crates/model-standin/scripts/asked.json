@@ -1,6 +1,7 @@
 {
   "model": "lamp-asked",
   "turns": [
+    {"first": "Does it show that somebody there heard your warning", "when": "that is the toast!", "again": true, "first_ms": 200, "every_ms": 10, "say": "yes"},
     {"ends": ": \"Thanks.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
     {"ends": ": \"go on\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
     {"ends": ": \"I need to focus\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},

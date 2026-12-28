@@ -70,7 +70,8 @@ fn is_true(began: &bool) -> bool {
 /// How one act goes: that it waits, its start, or its end.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActProgress {
-    /// The ask's id; its part's own when nobody asked it by an id.
+    /// The ask's id; its part's own when nobody asked it by an id. A move that goes with a skill's line has that line's id and
+    /// its place beside it: `x-1`.
     pub id: String,
     pub status: ActStatus,
     pub kind: ActSort,

@@ -481,8 +481,8 @@ fn every_skill_folder_says_its_kind_and_version() {
     // reaches a lamp that has the one before.
     for skill in &skills {
         let version = match skill.name.as_str() {
-            "meal-check" => "1.3.0",
-            "quiet-focus" | "sip-of-water" | "stuffy-air" | "smoky-air" => "1.2.0",
+            "meal-check" | "smoky-air" => "1.3.0",
+            "quiet-focus" | "sip-of-water" | "stuffy-air" => "1.2.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
             // Each with others in it as its kinds.
@@ -8781,6 +8781,7 @@ fn smoky(dir: &Path, name: &str, cooldown: &str) -> PathBuf {
         name,
         &format!(
             r#"
+kind = "core"
 needs = ["air", "voice"]
 [trigger]
 topic = "air/state"

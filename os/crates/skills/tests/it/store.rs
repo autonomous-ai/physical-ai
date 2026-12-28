@@ -1015,6 +1015,20 @@ fn an_over_size_package_or_a_path_trick_link_or_core_name_is_refused() {
             ("curtsy/skill.toml", toml.clone(), None),
         ],
     );
+    // The smoke skill's name.
+    let smoke_md = String::from_utf8(skill_md.clone())
+        .unwrap()
+        .replacen("name: desk-tutor", "name: smoky-air", 1)
+        .into_bytes();
+    let smoke = by_hand(
+        &channel,
+        "smoky-air",
+        &[("SKILL.md", &smoke_md), ("skill.toml", &toml)],
+        &[
+            ("smoky-air/SKILL.md", smoke_md.clone(), None),
+            ("smoky-air/skill.toml", toml.clone(), None),
+        ],
+    );
     let core_toml = String::from_utf8(toml.clone())
         .unwrap()
         .replacen("kind = \"installable\"", "kind = \"core\"", 1)
@@ -1034,6 +1048,7 @@ fn an_over_size_package_or_a_path_trick_link_or_core_name_is_refused() {
             dance,
             "curtsy is a core skill on this lamp",
         ),
+        ("the smoke skill's name", smoke, "the lamp's own name"),
         ("says it is core", says_core, "says kind = \"core\""),
     ] {
         let (port, _) = serve(vec![ok(&bytes)]);

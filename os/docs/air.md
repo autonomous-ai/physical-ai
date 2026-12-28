@@ -228,10 +228,15 @@ Their words never say fire, alarm or smoke alarm: Smoky air's line is
 "The air reads like smoke. If something's burning, please check it.", and
 Stuffy air asks for one short sentence about the fine dust at the desk.
 Neither has a `[stop]`, so a passing "stop"
-said to the lamp cannot snooze them (#1837's P3). Smoky air's numbers are
-provisional: four of its cases (kettle steam, toast, a candle blown
-out, a match) are placeholders, to be replaced by the real recording
-(#1684), and the numbers are set again from those traces.
+said to the lamp cannot snooze them (#1837's P3).
+
+Smoky air stays out of the product until real traces show when it should be
+silent: nobody has counted yet how often it would call for nothing. Its
+numbers are chosen, not measured, the 30 seconds over 150 too. The kettle and
+the toast are recorded where somebody makes them anyway, and the numbers are
+set again from them; no candle and no match is lit for it, so those two cases
+stay made by hand. Open until then: "It's only toast" ends the calls for that
+spell, also when the smoke gets worse after it.
 
 ### Smoky air on a trial lamp
 
@@ -268,7 +273,7 @@ through both shipped skills in virtual time. With the present numbers:
 
 | Trace | Smoky air | Stuffy air, dust |
 |---|---|---|
-| Smoke: 12 µg/m³ up to 480 within a minute, 5 minutes there | Speaks once, 230 s in | No sensor trigger |
+| Smoke: 12 µg/m³ up to 480 within a minute, 5 minutes there | Speaks 230 s in, and again until somebody has heard it or the air is under 150, at 625 s | No sensor trigger |
 | Dust: up to 180 over 20 minutes, 65 minutes there | Nothing | No sensor trigger |
 | A cooking spike: up to 300 in 90 s, a minute there, down in 2 | **Speaks once, 255 s in**, as its design allows for a pan | No sensor trigger |
 | A slow rise: 20 up to 200 over 90 minutes | Nothing | No sensor trigger |
@@ -278,7 +283,7 @@ from smoke only by its being over 150 for under 30 s. Its numbers stay as
 they are (the first builder, 16 Nov 2026, #1684): on PM2.5 alone a pan
 frying hard and toast burning are the same shape, the skill's `toast` case
 wants the line within 2 minutes, and its SKILL.md says "Frying in the same
-room may set it off, once".
+room may set it off".
 
 **On a lamp**, `os/tools/air-replay.sh TRACE.jsonl` replays one trace
 on the lamp's bus in real time. It runs on the lamp itself, as the lamp's
@@ -306,8 +311,8 @@ nothing):
   `skill.toml` copied back and read back the same, `pai-air` active with
   its own reading on the bus again. After a power cut, `--put-back`.
 - **Which traces:** `smoke.jsonl` (11.5 minutes) and `cooking-spike.jsonl`
-  (8 minutes), one a slot and 45 minutes apart on one lamp, since after a
-  run Smoky air says nothing for 30 minutes. The dust and the slow rise
+  (8 minutes), one a slot and 45 minutes apart on one lamp, so that
+  no call of the one before goes on into it. The dust and the slow rise
   last 96 minutes and more and are test-only.
 - **While it runs** everything that reads `air/state` sees the trace: the
   app's air readout (pai-cloud's `environment.status`, #9608,
