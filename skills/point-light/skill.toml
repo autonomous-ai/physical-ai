@@ -1,9 +1,10 @@
 # Point the light (#1679, #8175): "light my book", "point the light at my book". Started
 # by its tool alone: no trigger and no [ask], since a person asked. The head
-# comes down over the desk (#1011's reading pose) and the lamp takes a look;
-# the model sees the desk and, only if the thing is off to one side, calls
-# once more to turn toward it (toward, in pai-body's reading pose). The
-# eyes find faces only, so the aim is the model's look, never a search.
+# comes down over the desk (#1011's reading pose) and the lamp takes a look.
+# `look.md` asks that picture where the thing is; if it is off to one side,
+# its `again` turns the light there, once, before a word is said (toward, in
+# pai-body's reading pose): the talk, told the place, said "I see it" and
+# didn't turn. The eyes find faces only, so the aim is that look, never a search.
 needs = ["eyes", "voice", "light", "body"]
 # Comes with the lamp (docs/skills.md, "Core and installable skills").
 kind = "core"
@@ -20,19 +21,19 @@ camera = true
 
 [choice]
 name = "toward"
-about = "ahead first; left or right once more, only if the look showed it there."
+about = "ahead, unless they ask you to go to one side."
 one_of = ["ahead", "left", "right"]
 # A call with none is a first look: ahead.
 default = "ahead"
 
 # Every call: the desk lit a clear white, the person's light, kept; the head
 # down over the desk, held two minutes (a call again holds it again); one
-# look for the model.
+# look, asked by `look.md`.
 [[do]]
 body = { mood = "reading", for = "2m" }
 light = { colour = "white", level = 4, keep = true }
 look = true             # the camera's picture for the model: its grant is camera, above (#3859)
-say = "Say in a few words whether you can see what they asked you to light, and stop. If it is off to the left or the right of the picture, call point_light once more with toward left or right, and only once. If it is not in the picture, say so and ask them to move it in front of you; never search for it."
+say = "Your look is done, and `found` is what came of it. Say that in a few words of your own, and stop."
 
 # Off to one side: the same pose, its base turned toward that side, a
 # quarter of the picture across (pai-body turns 70% of it, as to a face

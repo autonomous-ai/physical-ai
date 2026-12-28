@@ -818,6 +818,9 @@ fn another_scene_is_made_while_the_head_is_still_down_for_the_first() {
                 .unwrap();
         slowest = slowest.max(begun.elapsed());
         assert_eq!(answer["accepted"], true, "{skill} {args}: {answer}");
+        // What to do with the picture goes with it; a cue for a line beside the act is the mind's own.
+        let note = answer["next"].as_str().unwrap_or_default();
+        assert_eq!(note.contains("`found`"), skill == "point-light", "{answer}");
         thread::sleep(Duration::from_millis(700));
         let asked = act.asked();
         let to = asked.iter().filter(|ask| ask.action.what == "light");
@@ -1053,6 +1056,91 @@ fn a_skill_that_is_only_its_note_gives_it_back_to_the_mind() {
         assert_eq!(told["cause"], "l-1", "{told}");
     }
     assert!(listener.accept().is_err(), "no line was asked");
+}
+
+/// Somebody said "not today" of a skill and asks for it again: they are told that it is off, and until when, so the refusal
+/// says so. A skill that runs by its function and one that is a watch are refused in two places. One that is on and can't be
+/// run is still `not_runnable`.
+#[test]
+fn a_skill_that_is_off_is_refused_as_off() {
+    let dir = tempfile::Builder::new()
+        .prefix("of")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = dir.path();
+    for skill in ["faq", "guard-mode", "stand-up"] {
+        let ours = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        copy(&ours.join(skill), &root.join("skills").join(skill));
+    }
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let _act = ActStandIn::on(&bus).speaks_at(&root.join("say.sock"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    command.env("LAMPOS_CONTAINER", "1");
+    command.args([
+        "--boot-id".as_ref(),
+        "impulses-off".as_ref(),
+        "--dir".as_ref(),
+        root.join("skills").as_os_str(),
+        "--bus-root".as_ref(),
+        root.join("bus").as_os_str(),
+        "--actions-socket".as_ref(),
+        root.join("actions.sock").as_os_str(),
+        "--say-socket".as_ref(),
+        root.join("say.sock").as_os_str(),
+    ]);
+    let _running = Running(command.spawn().unwrap());
+    wait_until_started(&bus);
+    // Its start takes seconds, more on a busy machine.
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let ask = |service: &str, stem: &str, id: &str, body: &Value| loop {
+        let answer: Result<Value, _> =
+            pai_bus::service::Client::new_private(&bus, service, stem, "test")
+                .and_then(|mut client| client.call(id, body, Duration::from_secs(3)));
+        match answer {
+            Ok(answer) if answer["why"] != "busy" => break answer,
+            other => assert!(Instant::now() < deadline, "{service}: {other:?}"),
+        }
+        thread::sleep(Duration::from_millis(100));
+    };
+    let run = |id: &str, skill: &str, args: Value| {
+        let body = json!({"id": id, "cause": "l-1", "skill": skill, "impulse": null,
+            "claim": {"source": "mind", "priority": "person",
+                      "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+                      "until_us": pai_bus::monotonic_us() + 10_000_000},
+            "args": args});
+        ask("skills/run", "pai_msgs/SkillsRun", id, &body)
+    };
+    let mut n = 0;
+    for to in ["off_until_tomorrow", "off"] {
+        let both = json!({"skills": ["faq", "guard-mode"], "to": to});
+        let turn = pai_msgs::SkillsTurnRequest::SERVICE;
+        let stem = pai_msgs::SkillsTurnRequest::STEM;
+        ask(turn, stem, &format!("t-{to}"), &both);
+        for (skill, args) in [
+            ("faq", json!({"topic": "abilities"})),
+            ("guard-mode", json!({"turn": "on"})),
+        ] {
+            n += 1;
+            let answer = run(&format!("d-{n}-a1"), skill, args);
+            assert_eq!(answer["accepted"], false, "{skill}: {answer}");
+            assert_eq!(answer["why"], to, "{skill}: {answer}");
+        }
+    }
+    let both = json!({"skills": ["faq", "guard-mode"], "to": "on"});
+    let turn = pai_msgs::SkillsTurnRequest::SERVICE;
+    ask(turn, pai_msgs::SkillsTurnRequest::STEM, "t-on", &both);
+    let answer = run("d-9-a1", "faq", json!({"topic": "abilities"}));
+    assert_eq!(answer["accepted"], true, "{answer}");
+    let answer = run("d-10-a1", "guard-mode", json!({"turn": "sideways"}));
+    assert_eq!(answer["why"], "not_runnable", "{answer}");
+
+    // One kind of a skill is off, and just that one is asked for (Welcome, 28 Dec). The skill itself is on.
+    let one = json!({"skills": ["stretch-break"], "to": "off_until_tomorrow"});
+    ask(turn, pai_msgs::SkillsTurnRequest::STEM, "t-one", &one);
+    let answer = run("d-11-a1", "stand-up", json!({"on": "stretch"}));
+    assert_eq!(answer["why"], "off_until_tomorrow", "{answer}");
+    let answer = run("d-12-a1", "stand-up", json!({"on": "nothing-of-its"}));
+    assert_eq!(answer["why"], "not_runnable", "{answer}");
 }
 
 /// Start the real program with just a saved folder, without a writer,

@@ -156,6 +156,24 @@ impl Days {
     }
 }
 
+impl Days {
+    /// They left there what the lamp asked them in the exchange `number` of the time `at`. One that is gone, whose time is
+    /// another's or that isn't `speaker`'s stays as it is. Whether it has the mark now.
+    pub fn left_there(&mut self, speaker: &str, number: u64, at: u64) -> Result<bool> {
+        if !pai_msgs::known::is_person_id(speaker) {
+            return Err(crate::nightly::bad(
+                "a speaker is the id of one person the eyes know",
+            ));
+        }
+        // In one statement, so that no forget comes between the look and the mark.
+        let marked = self.db.execute(
+            "INSERT OR REPLACE INTO left_there(rid) SELECT e.rid FROM entries e WHERE e.rid=?1 AND e.at_unix_ms=?2 AND e.kind='exchange' AND e.active=1 AND (e.person=?3 OR (e.person=?4 AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker=?3)))",
+            params![number, at, speaker, Person::EVERYONE],
+        )?;
+        Ok(marked == 1)
+    }
+}
+
 /// The exchanges of who is `?1` after the number `?2`.
 const SAID_BY: &str = "SELECT rid,at_unix_ms,heard,said FROM entries WHERE kind='exchange' AND person=?1 AND rid>?2 UNION ALL SELECT e.rid,e.at_unix_ms,e.heard,e.said FROM speakers s JOIN entries e ON e.rid=s.rid WHERE s.speaker=?1 AND s.rid>?2 AND e.kind='exchange' AND e.person!=?1";
 

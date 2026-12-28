@@ -189,8 +189,8 @@ pub struct Config {
     #[serde(default = "default_speaker_boost_dropin")]
     pub speaker_boost_dropin: PathBuf,
     /// The owner's quiet hours from the app (`quiet.set`,
-    /// `pai_local_time::QUIET_HOURS_FILE`): one line, `HH:MM-HH:MM`, there
-    /// while on, root's, 0644, which every part reads at each check. The
+    /// `pai_local_time::QUIET_HOURS_FILE`): one line, `HH:MM-HH:MM` or `off`,
+    /// root's, 0644, which every part reads at each check. The
     /// reset's plan removes it, so quiet hours are off again.
     #[serde(default = "default_quiet_hours")]
     pub quiet_hours: PathBuf,

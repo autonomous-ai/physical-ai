@@ -39,7 +39,7 @@ pub struct Setting {
     pub in_app: &'static [&'static str],
     /// It takes a whole number from 0 to 100 too.
     pub level: bool,
-    /// The model's line on it.
+    /// The model's line on it: its name, what it is, and the values it takes.
     pub about: &'static str,
 }
 
@@ -54,6 +54,9 @@ pub const WATCHING_DESK: &str = "watching_desk";
 pub const LANGUAGE: &str = "language";
 /// Which of its voices the lamp speaks in.
 pub const VOICE: &str = "voice";
+
+/// From when to when the lamp is quiet each night: its owner's quiet hours (`/etc/pai/setup/quiet-hours`).
+pub const QUIET_AT_NIGHT: &str = "quiet_at_night";
 
 /// Where work goes that a person asks for with no agent or computer named.
 pub const WORK_GOES_TO: &str = "work_goes_to";
@@ -92,7 +95,7 @@ pub const SPEECH_SPEED: &str = "speech_speed";
 pub const SPEECH_SPEED_FILE: &str = "speech-speed";
 pub const SPEECH_SPEEDS: [&str; 3] = ["slow", "normal", "fast"];
 
-pub const SETTINGS: [Setting; 8] = [
+pub const SETTINGS: [Setting; 9] = [
     Setting {
         name: VOLUME,
         thing: "your volume",
@@ -100,10 +103,7 @@ pub const SETTINGS: [Setting; 8] = [
         words: &["louder", "quieter", "mute", "unmute"],
         in_app: &[],
         level: true,
-        about: "how loud you speak. Louder and quieter go up and down one step. A number is the final \
-                level out of 100. For a change by an amount, go from your current level. With mute or \
-                level 0 nobody can hear you at all until somebody unmutes you. \"Softer\" alone, and \
-                turning the light up or down, are your light",
+        about: "volume: louder, quieter (one step), 0 to 100, mute, unmute. Whoever says yourself (\"turn yourself down\") means the voice. \"Put it back\": the value just before that change.",
     },
     Setting {
         name: REPORTS,
@@ -112,9 +112,7 @@ pub const SETTINGS: [Setting; 8] = [
         words: &["off"],
         in_app: &["on"],
         level: false,
-        about: "whether you send health and crash reports to Autonomous: \"off\" stops them, and what \
-                was waiting is deleted. \"on\", for \"send them again\", is the person's own tap in \
-                the app, and you are told so",
+        about: "usage_reports: off, which also deletes what still waits; on.",
     },
     Setting {
         name: WATCHING_DESK,
@@ -123,11 +121,7 @@ pub const SETTINGS: [Setting; 8] = [
         words: &["on", "off"],
         in_app: &[],
         level: false,
-        about: "whether you look at the people here by yourself: \"off\" for \"stop looking at me\" \
-                or \"stop watching\", and you take no pictures of your own until someone asks for \
-                \"on\". One that a person asks for, as with \"what is this?\", you still take. None \
-                at all are taken while the slide over your camera is shut or you are muted. \
-                Your head may still turn to a voice. Turning your head away is a move",
+        about: "watching_desk: off for \"stop looking at me\", on.",
     },
     Setting {
         name: LANGUAGE,
@@ -136,8 +130,7 @@ pub const SETTINGS: [Setting; 8] = [
         words: &CODES,
         in_app: &[],
         level: false,
-        about: "the language you speak from now on, only when asked for that. To say one thing in \
-                another language, just say it",
+        about: "language, for good: en, vi, ja, zh, ko, fr, da, es; to say one thing in another, just say it.",
     },
     Setting {
         name: SPEECH_SPEED,
@@ -146,7 +139,7 @@ pub const SETTINGS: [Setting; 8] = [
         words: &SPEECH_SPEEDS,
         in_app: &[],
         level: false,
-        about: "how fast you speak. For slower or faster speech set this before answering. Your words alone cannot change the pace",
+        about: "speech_speed: slow, normal, fast.",
     },
     Setting {
         name: VOICE,
@@ -155,8 +148,16 @@ pub const SETTINGS: [Setting; 8] = [
         words: &VOICES,
         in_app: &[],
         level: false,
-        about: "which of your voices you speak in from now on, never how loud or how fast. Asked \
-                for another voice and no name, offer two or three of these first",
+        about: "voice: its name; if they gave none, read voices in status and offer two or three.",
+    },
+    Setting {
+        name: QUIET_AT_NIGHT,
+        thing: "when you are quiet at night",
+        owner: SettingOwner::Voice,
+        words: &["off"],
+        in_app: &[],
+        level: false,
+        about: "quiet_at_night: every night from one time to another, as \"22:00-07:00\", light and voice stay low and you say nothing by yourself; off for no such night at all. For tonight alone change the light or the volume. No times said: ask, or offer 22:00 to 07:00.",
     },
     Setting {
         name: WORK_GOES_TO,
@@ -165,8 +166,7 @@ pub const SETTINGS: [Setting; 8] = [
         words: &[ROBOT],
         in_app: &[],
         level: false,
-        about: "who does the work they hand over from now on, when they name nobody: \"robot\" for \
-                yourself, or a computer of theirs. Read your status first for which there are",
+        about: "work_goes_to, who does their work when they name nobody: robot (you), or a computer or agent as in status.",
     },
     Setting {
         name: TELL_OTHERS,
@@ -175,11 +175,23 @@ pub const SETTINGS: [Setting; 8] = [
         words: &["yes", "no"],
         in_app: &[],
         level: false,
-        about: "whether you may tell others that the person asking came by: \"no\" for \"don't tell \
-                anyone I was here\". It is theirs alone, never for somebody else, and only about their \
-                having been here: anything else they want kept from others is from_now_on",
+        about: "tell_others_i_was_here: no when nobody is to know the asker came by, yes; any other secret is from_now_on.",
     },
 ];
+
+/// Two different times of the day, `HH:MM-HH:MM`.
+fn is_from_to(value: &str) -> bool {
+    let time = |at: &str| {
+        let two = |part: &str, most: u8| {
+            part.len() == 2
+                && part.bytes().all(|b| b.is_ascii_digit())
+                && part.parse::<u8>().is_ok_and(|n| n <= most)
+        };
+        at.split_once(':')
+            .is_some_and(|(hour, minute)| two(hour, 23) && two(minute, 59))
+    };
+    (value.split_once('-')).is_some_and(|(from, to)| time(from) && time(to) && from != to)
+}
 
 impl Setting {
     /// What the setting `name` was and is, in the words it takes.
@@ -216,6 +228,9 @@ impl Setting {
             None if setting.name == WORK_GOES_TO => {
                 place_named(&value).map(|place| (setting, place))
             }
+            None if setting.name == QUIET_AT_NIGHT => {
+                is_from_to(&value).then_some((setting, value))
+            }
             None => level().then_some((setting, value)),
         }
     }
@@ -230,41 +245,10 @@ impl Setting {
         })
     }
 
-    /// Every value it takes, as the model is told them.
-    fn takes(&self) -> String {
-        let mut words: Vec<String> = match self.name {
-            LANGUAGE => LANGUAGES
-                .iter()
-                .map(|(code, language)| format!("{code} ({language})"))
-                .collect(),
-            _ => (self.words.iter().chain(self.in_app))
-                .map(|word| (*word).to_owned())
-                .collect(),
-        };
-        if self.level {
-            words.push("0 to 100".to_owned());
-        }
-        if self.name == WORK_GOES_TO {
-            words.push("a computer as your status names it".to_owned());
-            words.push("one agent on it (\"claude on\" and its name)".to_owned());
-        }
-        words.join(", ")
-    }
-
     /// The tool's line for the model.
     pub fn description() -> String {
-        let each: Vec<String> = SETTINGS
-            .iter()
-            .map(|setting| {
-                let (name, about) = (setting.name, setting.about);
-                format!("\"{name}\": {about}. Values: {}.", setting.takes())
-            })
-            .collect();
-        format!(
-            "Change one of your settings, only when a person asks for it. You are told what it is \
-             then. {}",
-            each.join(" ")
-        )
+        let each: Vec<&str> = SETTINGS.iter().map(|setting| setting.about).collect();
+        format!("Change a setting, only when asked. {}", each.join(" "))
     }
 
     /// The tool's inputs.
@@ -387,6 +371,13 @@ mod tests {
                 "normal",
             ),
             ("speech_speed", json!("fast"), SettingOwner::Voice, "fast"),
+            ("quiet_at_night", json!("Off"), SettingOwner::Voice, "off"),
+            (
+                "quiet_at_night",
+                json!("23:00-08:00"),
+                SettingOwner::Voice,
+                "23:00-08:00",
+            ),
             ("work_goes_to", json!("robot"), SettingOwner::Tasks, "robot"),
             (
                 "tell_others_i_was_here",
@@ -422,6 +413,10 @@ mod tests {
             ("voice", json!("a woman's")),
             ("speech_speed", json!(100)),
             ("speech_speed", json!("louder")),
+            ("quiet_at_night", json!("on")),
+            ("quiet_at_night", json!("22:00-22:00")),
+            ("quiet_at_night", json!("10pm-7am")),
+            ("quiet_at_night", json!("22:00-24:00")),
             // Which computers there are, `pai-tasks` says; this can be none's name.
             ("work_goes_to", json!(" ")),
             ("tell_others_i_was_here", json!("off")),
@@ -468,10 +463,15 @@ mod tests {
     #[test]
     fn the_model_is_told_of_each_setting() {
         let told = Setting::description();
+        // "Yourself" is the voice's, "softer" the light's, which tells it.
+        assert!(told.contains("yourself") && !told.contains("Softer"));
         for setting in &SETTINGS {
-            assert!(told.contains(&format!("\"{}\": ", setting.name)));
-            for word in setting.words {
-                assert!(told.contains(word), "{word}");
+            assert!(setting.about.starts_with(setting.name), "{}", setting.name);
+            assert!(told.contains(setting.about), "{}", setting.name);
+            // There are some eighty voices: `status` has them, and the line says so.
+            let words = (setting.words.iter()).filter(|_| setting.name != VOICE);
+            for word in words.chain(setting.in_app) {
+                assert!(setting.about.contains(word), "{word}");
             }
         }
     }

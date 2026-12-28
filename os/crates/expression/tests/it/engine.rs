@@ -1045,6 +1045,7 @@ fn turn(at_us: u64, sequence: u64, state: pai_msgs::TurnState, since_us: u64) ->
             since_us,
             request: None,
             words: None,
+            began_after: false,
         },
     }
 }

@@ -1767,6 +1767,9 @@ impl Act {
             in_need: (self.world_at.as_ref().filter(|(at, _)| fresh(*at)))
                 .and(self.world_seen.as_ref())
                 .is_none_or(|world| world["signals"]["in_need_us"].is_u64()),
+            quiet_night: (self.world_at.as_ref().filter(|(at, _)| fresh(*at)))
+                .and(self.world_seen.as_ref())
+                .is_some_and(|world| world["quiet_hours"] == true),
             nobody: (self.world_at.as_ref().filter(|(at, _)| fresh(*at)))
                 .and(self.world_seen.as_ref())
                 .is_some_and(fold::nobody),
@@ -5451,6 +5454,10 @@ mod tests {
             act.world_seen = Some(json!({"signals": says}));
             assert_eq!(act.gate(10 + STALE_US).in_need, in_need);
             assert!(act.gate(11 + STALE_US).in_need, "the world is late");
+        }
+        for quiet in [true, false] {
+            act.world_seen = Some(json!({"quiet_hours": quiet}));
+            assert_eq!(act.gate(10).quiet_night, quiet);
         }
         let _ = std::fs::remove_dir_all(&root);
     }

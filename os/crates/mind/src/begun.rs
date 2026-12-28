@@ -45,7 +45,6 @@ struct Read {
     by_itself: Vec<(String, String)>,
     skill_states: Vec<acts::SkillState>,
     pause_clock: Option<acts::PauseClock>,
-    search: Value,
     running: Vec<pai_msgs::AppsTools>,
     /// The running apps' own phrases, and the installed ones' help ([`crate::app_phrases`]).
     phrases: Vec<pai_msgs::AppsTriggers>,
@@ -725,7 +724,6 @@ impl Mind {
                     self.apps_running(),
                     self.app_phrases(),
                     self.skills_listed(),
-                    self.search_tool(true),
                     self.places()
                 )
             }),
@@ -736,12 +734,13 @@ impl Mind {
             world.1, time.1, recalled.1, offered.1, own.1, learned.1, names.1,
         ];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
-        let (offered, catalog, running, (phrases, helps), (listed, pause_clock), search, places) =
+        let (offered, catalog, running, (phrases, helps), (listed, pause_clock), places) =
             offered.0;
         let settings = rules::settings(&offered);
         // In a private room whoever speaks is taken as the owner, as for reminders and work.
         let owner =
             self.senses.private_room() || remembered.person.as_ref().is_some_and(|who| who.owner);
+        let by_itself = listed.by_itself_now(world.0.as_ref());
         Read {
             speech: self.senses.speech_settings(),
             aware: self.aware(world.0.as_ref()),
@@ -760,10 +759,9 @@ impl Mind {
             paged: listed.paged,
             places,
             turnable: listed.turnable,
-            by_itself: listed.by_itself,
+            by_itself,
             skill_states: listed.states,
             pause_clock,
-            search,
             own: own.0,
             learned: learned.0,
             took,
@@ -1266,7 +1264,7 @@ impl Mind {
         }
         // What the lamp can't know itself (the weather, the news) is looked up through pai-cloud's
         // search, and told in a turn of its own (`looked`): never an agent's task.
-        tools.push(read.search);
+        tools.push(crate::search::tool(true));
         tools.push(status::tool());
         tools.push(crate::remembered::tool());
         tools.push(crate::time::tool());

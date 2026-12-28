@@ -49,6 +49,7 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `robot/health` | – | `pai-health` |
 | `robot/pause` | – | `pai-keeper` |
 | `room/presence` | – | `pai-eyes` |
+| `schedule/due` | – | `pai-schedule` |
 | `setup/language` | – | `pai-setup` |
 | `skills/folder` | – | `lamp-update` |
 | `skills/holds` | – | `pai-skills` |

@@ -128,6 +128,41 @@ the voices that weren't in the talk; with the built-in ones, from all six, it is
 onnxruntime then divides an incomplete last piece of 100 frames by 100. A voice's print changes with the length of the sound that
 way (1.5 s and 1.8 s of one voice: 0.43 alike). tract, which the lamp uses, divides by what the piece holds (0.97). Set it to 0.
 
+**Two at once** (28 December 2026, [contract 0.532](contract/0.532.md)). With somebody else as loud beside them, the caller's next line
+gets the other's number. That print isn't a bad one of the caller, it is a good one of the other person. So it doesn't help to trust
+it less: taken as less certain it goes to the wrong voice more often still (34.5 → 39.7 in 100). What helps is to ask whether
+it is the other's alone or both of theirs: a print of two lies between their voices, and is shorter. The model gives it a length, and
+until then that was only made 1.
+
+What a print of two looks like was learnt from 48 people who read aloud, each in a computed room, from public recordings, and then
+counted on the lamp's own `mic2` with six computer voices that weren't among them, laid over each other two at a time, 5,000 a row
+(hear-m2, 28 Dec). The caller has been heard six times before; their line is told as another person's, in 100:
+
+| The caller goes on | By the numbers | **Where it isn't both of theirs** |
+|---|---:|---:|
+| alone | 0.4 | **0.1** |
+| beside a voice 6 dB softer | 7.8 | **0.9** |
+| beside one as loud | 34 | **5.4** |
+| after a call with one as loud beside it | 35 | **6.4** |
+| *somebody else goes on: found* | *91* | ***83.8*** |
+
+- **Of pairs really heard** on the lamp in two days, one voice's two lines right behind each other: 1 of 40 is told as another's, and it is the
+  same one of 181 within half a minute. That was with numbers learnt from the lamp's other voices, which give nearly the same rows (4.4 beside
+  one as loud, 83.5 found).
+- **The 48 people among themselves,** learnt on half and counted on the other half: 39.5 → 15.0 beside one as loud, 15.1 → 5.4 beside a softer one,
+  96.4 → 83.8 found. For people in a room it lies somewhere between the two.
+- **A piece can be as short as 1.2 s,** where the line pauses, and a shorter one gives a longer print (24.8 in the middle, 23.8 at 1.8 s). Those
+  people with a next line of 1.2 s: 36.1 → 19.4 beside one as loud, 92.4 → 80.1 found. With the time of the piece reckoned in it would be 16.3 and
+  74.4, so it isn't.
+- **A short word from the next person counts as the caller's.** A number needs 1.2 s of speech where the line pauses, else 1.8 s, and "Louder." has
+  a third of a second. Said into a conversation by somebody else, it is taken as the caller going on: that it is louder or softer than the call
+  doesn't part two people, and that the caller had gone quiet is so before every line of their own as well. What can tell is a face: with somebody
+  in view, the lamp is told when nobody it sees said the line.
+- **`ROUND_TWO` goes with `AROUND`:** how far prints lie round their voice differs from microphone to microphone (0.00109 there, 0.00076 on the
+  lamp), and two at once lay 1.37 times as far round theirs. With the two from different microphones it found 37 in place of 84.
+
+`tools/brain-counts/two-voices/alone_or_both.py` counts all of it, with `as-the-lamp` what stands in `lately.rs`.
+
 Whether a line got a number, or why none, stands in the program's journal, once for each ask and with the line's id: how many voices
 were held, and how many earlier lines were told anew; or that there was no print of it. No voice's number is in it. It isn't
 in the `diagnostics`, which an installed program may be given: how many people were heard is nothing for it.

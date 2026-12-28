@@ -259,18 +259,13 @@ so the bundle omits Posture and the four seen reactions. Sit back still
 uses the local leaning-in signal. Earlier installations retain their files.
 Night sleep (#940) is still installed, and Expression refuses its rest: `pai-thought`
 says when the lamp sleeps ([alive.md](alive.md#one-sleep-rule)).
-Startle (#2822) is the startle's move, Expression's glance at a sudden
-sound: Expression reads its `[startle]` when it starts and plays it as its
-reflex ([expression.md](expression.md#the-startle-a-glance-at-a-sudden-sound));
-pai-skills only checks it, and the catalogue no longer carries it.
 Not feeling well (#1681) came with the product after its lamp check, row 8
 on lamp-52e6 with the lead (20 Oct 11:35): one slow droop for a failed
 part, and the light back after; it adds no function. Prepare-to-unplug is
 enabled but stays hidden and inactive unless `PAI_UNPLUG=on`, which the
 product's Skills, Body, Expression and Voice units set since #5747.
-Bedtime and Morning is included enabled since #5753, after its nights on
-lamp-06c1 (#2803, #2804), with `PAI_OUTPUT_CAPS=on` in the Actions, Skills
-and voice units for its night ceilings; it adds no advertised tool. Watches
+The night's low light and volume are the lamp's own ([the night](bedtime-morning.md)),
+with `PAI_OUTPUT_CAPS=on` in the Actions, Skills and voice units; no skill has them any more. Watches
 you leave (#1669) is on in the product since #2834, with
 the eyes' `PAI_ACTIVITY=place`, and Music sway (#1669) since #5770, with
 the ears' sound classes (since #5748, YAMNet's files
@@ -360,7 +355,7 @@ Expression takes
 rest requests for Night sleep (#940): its rest leased to Expression
 and its claim on the night, with Expression's built-in sleep as the
 fallback for one release; `PAI_OUTPUT_CAPS=on` in the same units since
-#5753, for Bedtime and Morning's night caps. Actions
+#5753, for the night's caps. Actions
 requires its caps directory only when `PAI_OUTPUT_CAPS=on`.
 The paths come as `Environment=` lines, not as the binaries' `--daily-state`
 and `--caps-dir` options, so an older Actions or Skills from the channel
@@ -4282,13 +4277,10 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   it sets no ask switch, since every run a skill starts by itself is
   raised as an impulse for `pai-choice`. Only in tests: no
   lamp has run the product unit with them yet.
-- Bedtime and Morning (#1672): an installed skill, enabled since #5753.
-  Host installation tests check that it is live with no function of its
-  own, that the Skills and Actions units declare their private durable
-  paths, and that `PAI_OUTPUT_CAPS=on` is in the Actions, Skills and voice
-  units (`the_product_runs_bedtime_and_morning_with_its_night_caps`). Its
-  nights on lamp-06c1 are #2803 and #2804; a played row on the product
-  build is still owed (#5753).
+- The night's low light and volume (#1672): the lamp's own, by its owner's quiet hours.
+  Host installation tests check that no skill brings them, that the Skills and Actions units
+  declare their private durable paths, and that `PAI_OUTPUT_CAPS=on` is in the Actions, Skills
+  and voice units (`the_product_keeps_its_nights_low`).
 
 ## Preparing to unplug
 

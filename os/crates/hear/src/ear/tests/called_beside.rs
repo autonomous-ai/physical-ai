@@ -6,12 +6,18 @@ use pai_msgs::NameHeard;
 pub const RADIO: u8 = 3;
 pub const CALLER: u8 = 4;
 pub const HURT: u8 = 9;
+/// The caller beside the radio: the piece has the radio's number, and the caller's voice is told beside it.
+pub const BOTH: u8 = 5;
+/// The radio, and that it is alone in it is told only with the next piece.
+pub const NOT_SAID: u8 = 6;
 
 struct WithRadio {
     room: Room,
     bus: Bus,
     names: Publisher,
     judge: Option<Subscriber>,
+    /// How far the ear has heard.
+    heard: Subscriber,
 }
 
 /// Tells the voices of this test apart, by the sound in the middle of what it is asked about.
@@ -26,10 +32,25 @@ fn knows_the_voices(bus: &Bus) {
     let knows = Server::bind_private_for_test(bus, service, of, "test", allowed, caller);
     let mut knows = knows.unwrap();
     thread::spawn(move || {
+        let mut later = Vec::new();
         while let Ok(request) = knows.recv(Duration::from_millis(20)) {
             let Some(mut request) = request else { continue };
             let sound = request.attachment(1 << 20).unwrap().unwrap();
-            let voice = serde_json::json!({"voice": sound[sound.len() / 2]});
+            let of = request.body["of"].clone();
+            let mut beside = std::mem::take(&mut later);
+            let said = sound[sound.len() / 2];
+            let (voice, others) = match said {
+                BOTH => (RADIO, vec![CALLER]),
+                NOT_SAID => (RADIO, vec![]),
+                alone => (alone, vec![]),
+            };
+            let told = serde_json::json!({"of": of, "voices": others});
+            if said == NOT_SAID {
+                later.push(told);
+            } else {
+                beside.push(told);
+            }
+            let voice = serde_json::json!({"voice": voice, "beside": beside});
             if knows.reply(request, Ok(voice)).is_err() {
                 return;
             }
@@ -50,11 +71,15 @@ fn count(line: &HearingLine) -> String {
     told.join(" ")
 }
 
+/// How far behind the sound the ear may be, at the worst. No test waits for it but one that fails.
+const CATCHES_UP: Duration = Duration::from_secs(30);
+
 impl WithRadio {
     fn new(name: &str) -> Self {
         let mut room = Room::new(name);
         let bus = Bus::new(&room.root).unwrap();
         let judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+        let heard = bus.subscribe_typed(HearingHeard::TOPIC, "test", HearingHeard::TYPE);
         let names = bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "test");
         room.clock = Some(monotonic_us());
         room.senses(true);
@@ -62,6 +87,7 @@ impl WithRadio {
             room,
             names: names.unwrap(),
             judge: Some(judge),
+            heard: heard.unwrap(),
             bus,
         }
     }
@@ -85,7 +111,25 @@ impl WithRadio {
     }
 
     /// The hearing of the name said at `said_us` is told: `rising` while it is still being said, and again as it is over.
+    /// Both ears hear the same sound at the same time, so not before this one has come as far, however fast the room is told.
     fn name(&mut self, said_us: u64, rising: bool) {
+        let since = Instant::now();
+        loop {
+            assert!(
+                since.elapsed() < CATCHES_UP,
+                "the ear never came as far as the name"
+            );
+            let heard = self.heard.recv(Duration::from_millis(100)).unwrap();
+            if heard.is_some_and(|heard| heard.parse::<HearingHeard>().unwrap().until_us >= said_us)
+            {
+                break;
+            }
+        }
+        self.name_told(said_us, rising);
+    }
+
+    /// The same at once: the name that woke the lamp was said while this ear was shut, which never hears as far as that.
+    fn name_told(&mut self, said_us: u64, rising: bool) {
         let now_us = self.room.clock.unwrap();
         let name = NameHeard {
             hearing: said_us,
@@ -101,9 +145,12 @@ impl WithRadio {
         self.told_while(RADIO, one)
     }
 
-    /// The same, while `voice` does.
+    /// The same, while `voice` does. The room is told ten times faster than it speaks, and the ear may be seconds behind on a busy
+    /// machine: what it was told is heard to the end before nobody said such a line.
     fn told_while(&mut self, voice: u8, one: impl Fn(&HearingLine) -> bool) -> HearingLine {
-        for _ in 0..100 {
+        let mut rounds = 0..100;
+        let mut quiet_since = Instant::now();
+        while quiet_since.elapsed() < CATCHES_UP {
             while let Some(message) = self.room.lines.recv(Duration::ZERO).unwrap() {
                 let line: HearingLine = message.parse().unwrap();
                 line.check().unwrap();
@@ -111,7 +158,12 @@ impl WithRadio {
                     return line;
                 }
             }
-            self.speaks(voice, 100);
+            if rounds.next().is_some() {
+                self.speaks(voice, 100);
+                quiet_since = Instant::now();
+            } else {
+                thread::sleep(Duration::from_millis(10));
+            }
         }
         panic!("no such line while they talked");
     }
@@ -180,15 +232,18 @@ impl WithRadio {
     }
 
     /// The radio's own line, open. How many older lines are told as over behind it, and when, nobody knows: each of them once
-    /// more as its words are read. So those are passed over, whichever they are.
+    /// more as its words are read. So those are passed over, and no other
+    /// line may be over.
     fn radio_after(&mut self, ended: &[&HearingLine]) -> HearingTurn {
         for _ in 0..30 {
             let radio = self.turn();
+            let is_over = ended.iter().any(|line| line.line == radio.line);
             if radio.state != TurnState::Ended {
-                assert!(!ended.iter().any(|line| line.line == radio.line));
+                assert!(!is_over);
                 assert_eq!(radio.state, TurnState::GoesOn);
                 return radio;
             }
+            assert!(is_over, "the radio's own line was cut off");
         }
         panic!("the radio has no line of its own");
     }
@@ -479,7 +534,8 @@ impl WithRadio {
 
     /// The words at the pause they are in.
     fn pause(&mut self) -> HearingLine {
-        for _ in 0..200 {
+        let since = Instant::now();
+        while since.elapsed() < CATCHES_UP {
             while let Some(message) = self.room.lines.recv(Duration::ZERO).unwrap() {
                 let line: HearingLine = message.parse().unwrap();
                 assert!(!line.since_name, "nobody has said yet that others speak");
@@ -490,6 +546,41 @@ impl WithRadio {
             thread::sleep(Duration::from_millis(5));
         }
         panic!("no words at the pause");
+    }
+
+    /// Until the turn is `state`: it is said again and again, and a busy machine takes its time.
+    fn comes(&mut self, state: TurnState) {
+        let (began, mut newest) = (Instant::now(), None);
+        while newest.as_ref().map(|turn: &HearingTurn| turn.state) != Some(state) {
+            assert!(
+                began.elapsed() < Duration::from_secs(4),
+                "{state:?}, not {newest:?}"
+            );
+            let next = self.room.turns.recv(Duration::from_millis(100)).unwrap();
+            newest = next.map(|next| next.parse().unwrap()).or(newest);
+        }
+    }
+
+    /// Whoever speaks pauses, and the mind says of it whether they have finished.
+    fn others_pause(&mut self, finished: Finished) -> HearingLine {
+        self.room.hears(300, false);
+        let paused = self.pause();
+        self.answers(&paused, finished, false);
+        paused
+    }
+
+    /// The next line that is `one`, with nobody speaking.
+    fn told_quietly(&mut self, one: impl Fn(&HearingLine) -> bool) -> HearingLine {
+        for _ in 0..500 {
+            while let Some(message) = self.room.lines.recv(Duration::ZERO).unwrap() {
+                let line: HearingLine = message.parse().unwrap();
+                if one(&line) {
+                    return line;
+                }
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        panic!("no such line in the quiet");
     }
 
     fn answers(&mut self, line: &HearingLine, finished: Finished, others_follow: bool) {
@@ -661,18 +752,173 @@ fn a_second_call_can_finish_before_the_first_is_cut_out() {
     assert!(two.start_us > one.start_us);
     with.name(new, false);
     with.speaks(RADIO, 1_000);
-    with.radio_after(&[&one, &two]);
+    with.radio_after(&[&first, &one, &two]);
+}
+
+/// Somebody is owed an answer, and a line begins. In another voice than theirs it goes on beside them, as a radio's does: the
+/// answer needn't wait until it is over. In their own voice it is them, and nothing is said of one whose voice nobody knows. It is a
+/// line like any again once somebody calls in it, once nobody is owed an answer, and once the voices are known better.
+#[test]
+fn another_voice_than_that_of_whoever_is_owed_an_answer_goes_on_beside_them() {
+    use pai_msgs::VoiceNow;
+    let mut with = WithRadio::new("beside-owed");
+    knows_the_voices(&with.bus);
+    let mut now = (with.bus)
+        .publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "speak")
+        .unwrap();
+    let mut answers = |line: Option<&str>| {
+        let said = VoiceNow {
+            answers: line.map(str::to_owned),
+            at_us: monotonic_us(),
+            owed: line.is_some(),
+            silent: false,
+            heard: None,
+        };
+        now.publish_json(monotonic_us(), &said).unwrap();
+        thread::sleep(Duration::from_millis(60));
+    };
+    let ends = |with: &mut WithRadio| {
+        let paused = with.others_pause(Finished::Yes);
+        with.room.hears(1_000, false);
+        with.told_quietly(|line| line.r#final && line.line == paused.line)
+    };
+    with.speaks(CALLER, 1_500);
+    let first = ends(&mut with);
+    assert_eq!(first.sound.unwrap().voice, Some(u64::from(CALLER)));
+
+    // Theirs, and they go on: the answer waits, and the pause is theirs.
+    answers(Some(&first.line));
+    with.speaks(CALLER, 2_500);
+    thread::sleep(Duration::from_millis(100));
+    assert_ne!(with.turn().state, TurnState::GoesOn, "it is them");
+    ends(&mut with);
+
+    // Somebody else, who pauses early. "In the middle" was said of that pause before it was known that it isn't them, and holds it open no longer.
+    answers(None);
+    with.speaks(RADIO, 1_300);
+    let paused = with.others_pause(Finished::No);
+    thread::sleep(Duration::from_millis(100));
+    answers(Some(&first.line));
+    with.comes(TurnState::GoesOn);
+    assert!(with.turn().began_after, "not one that was there before");
+    with.room.hears(2_000, false);
+    with.comes(TurnState::Ended);
+    with.told_quietly(|line| line.r#final && line.line == paused.line);
+
+    // Somebody else, and nobody has asked the lamp in it.
+    answers(Some(&first.line));
+    with.speaks(RADIO, 1_000);
+    // Not known yet.
+    with.comes(TurnState::Speaking);
+    with.speaks(RADIO, 1_500);
+    with.comes(TurnState::GoesOn);
+    // The answer is over: whoever speaks now may be asking.
+    answers(None);
+    with.comes(TurnState::Speaking);
+    answers(Some(&first.line));
+    with.comes(TurnState::GoesOn);
+    // They call it: somebody waits there for an answer.
+    let said_us = with.room.clock.unwrap() - 300_000;
+    with.name(said_us, true);
+    with.comes(TurnState::Speaking);
+}
+
+/// A television speaks, and the caller calls into the same line. Where nobody parts it, it has the television's number, and whoever
+/// goes on is the caller (hear-m2, 28 Dec): the answer waits for them.
+#[test]
+fn called_into_a_televisions_line_nobody_who_goes_on_is_another() {
+    let mut with = WithRadio::new("beside-tv");
+    knows_the_voices(&with.bus);
+    let declared = pai_msgs::VoiceNow::declaration();
+    let now = (with.bus).publisher_declared(pai_msgs::VoiceNow::TOPIC, &declared, "speak");
+    with.speaks(RADIO, 2_000);
+    with.calls(CALLER, 2_000);
+    with.room.hears(300, false);
+    let first = with.told_quietly(|line| line.r#final);
+    let answers = pai_msgs::VoiceNow {
+        answers: Some(first.line),
+        at_us: monotonic_us(),
+        owed: true,
+        silent: false,
+        heard: None,
+    };
+    now.unwrap().publish_json(monotonic_us(), &answers).unwrap();
+    with.speaks(CALLER, 3_000);
+    thread::sleep(Duration::from_millis(100));
+    with.room.hears(2_000, false);
+    thread::sleep(Duration::from_millis(300));
+    let mut told = 0;
+    while let Some(turn) = with.room.turns.recv(Duration::ZERO).unwrap() {
+        told += 1;
+        assert_ne!(
+            turn.parse::<HearingTurn>().unwrap().state,
+            TurnState::GoesOn
+        );
+    }
+    assert!(told > 0);
+}
+
+/// The caller goes on beside a radio, and the piece has the radio's number. That their voice may be in it is told, and it is them:
+/// the answer waits. The same where the radio spoke into the call, and where nobody has said who else is in it, until somebody does.
+#[test]
+fn a_caller_who_goes_on_beside_a_radio_is_not_taken_for_it() {
+    for (name, called, then, another) in [
+        ("line", (CALLER, 1_500, false), BOTH, false),
+        ("call", (BOTH, 1_500, false), CALLER, false),
+        ("unsaid", (CALLER, 1_500, false), NOT_SAID, false),
+        ("later", (NOT_SAID, 1_500, false), CALLER, true),
+        ("alone", (CALLER, 1_500, false), RADIO, true),
+        // Its number is only of who spoke first in it, unless they called the lamp with their first words.
+        ("long", (RADIO, 2_500, false), CALLER, false),
+        ("named", (CALLER, 2_500, true), RADIO, true),
+    ] {
+        let mut with = WithRadio::new(&format!("both-{name}"));
+        knows_the_voices(&with.bus);
+        let declared = pai_msgs::VoiceNow::declaration();
+        let now = (with.bus).publisher_declared(pai_msgs::VoiceNow::TOPIC, &declared, "speak");
+        match called {
+            (voice, ms, true) => drop(with.calls(voice, ms)),
+            (voice, ms, false) => with.speaks(voice, ms),
+        }
+        let paused = with.others_pause(Finished::Yes);
+        with.room.hears(1_000, false);
+        let first = with.told_quietly(|line| line.r#final && line.line == paused.line);
+        let answers = pai_msgs::VoiceNow {
+            answers: Some(first.line),
+            at_us: monotonic_us(),
+            owed: true,
+            silent: false,
+            heard: None,
+        };
+        now.unwrap().publish_json(monotonic_us(), &answers).unwrap();
+        with.speaks(then, 3_000);
+        if another {
+            with.comes(TurnState::GoesOn);
+            // Nobody is asked whether they have finished: a second of silence ends it.
+            with.room.hears(1_000, false);
+            with.comes(TurnState::Ended);
+            continue;
+        }
+        thread::sleep(Duration::from_millis(100));
+        let paused = with.others_pause(Finished::Yes);
+        with.room.hears(1_000, false);
+        let theirs = with.told_quietly(|line| line.r#final && line.line == paused.line);
+        assert!(
+            theirs.sound.unwrap().voice.is_some(),
+            "{name}: it was asked about"
+        );
+        while let Some(turn) = with.room.turns.recv(Duration::ZERO).unwrap() {
+            let turn: HearingTurn = turn.parse().unwrap();
+            assert_ne!(turn.state, TurnState::GoesOn, "{name}");
+        }
+    }
 }
 
 /// A television talks on without a pause as the lamp wakes: what it says is no line, but whoever calls the lamp then is heard
 /// (Hear 2, 28 Dec: called and lit, it was deaf to everybody for two minutes).
 #[test]
 fn called_beside_a_radio_that_talked_on_as_it_woke_is_a_line() {
-    let mut with = WithRadio::new("woke-radio");
-    with.room.senses.lock().unwrap().2 = true;
-    with.room.senses(false);
-    thread::sleep(Duration::from_millis(100));
-    with.room.senses(true);
+    let (mut with, _) = wakes("woke-radio", Some(true));
     with.speaks(RADIO, 5_000);
     let quiet = with.room.lines.recv(Duration::from_millis(200)).unwrap();
     assert!(quiet.is_none(), "nobody called it");
@@ -693,14 +939,9 @@ fn called_beside_a_radio_that_talked_on_as_it_woke_is_a_line() {
 #[test]
 fn who_calls_it_again_as_it_wakes_is_heard() {
     for before_ms in [4_000, 0] {
-        let mut with = WithRadio::new(&format!("woke-beside-{before_ms}"));
-        with.room.senses.lock().unwrap().2 = true;
-        with.room.senses(false);
-        let woke_us = with.room.clock.unwrap() - 300_000;
-        thread::sleep(Duration::from_millis(100));
-        with.room.senses(true);
+        let (mut with, woke_us) = wakes(&format!("woke-beside-{before_ms}"), Some(true));
         with.speaks(RADIO, before_ms / 2);
-        with.name(woke_us, false);
+        with.name_told(woke_us, false);
         with.speaks(RADIO, before_ms / 2);
         let told = with.room.lines.recv(Duration::from_millis(200)).unwrap();
         assert!(told.is_none(), "the television's");
@@ -727,11 +968,7 @@ fn who_calls_it_again_as_it_wakes_is_heard() {
 /// nobody's line. Told once more as it is over, it is a call.
 #[test]
 fn a_name_told_ahead_of_its_sound_does_not_give_the_televisions_words() {
-    let mut with = WithRadio::new("woke-ahead");
-    with.room.senses.lock().unwrap().2 = true;
-    with.room.senses(false);
-    thread::sleep(Duration::from_millis(100));
-    with.room.senses(true);
+    let (mut with, _) = wakes("woke-ahead", Some(true));
     with.speaks(RADIO, 4_000);
     let now_us = with.room.clock.unwrap();
     let ahead = NameHeard {
@@ -752,4 +989,113 @@ fn a_name_told_ahead_of_its_sound_does_not_give_the_televisions_words() {
             .is_some_and(|words| words.contains("call"))
     });
     assert!(!line.words.unwrap().starts_with("news news news"));
+}
+
+/// Asleep and awake again: `called` since it slept, before that, or not at all. Gives when it was put to sleep, or called since.
+fn wakes(name: &str, called: Option<bool>) -> (WithRadio, u64) {
+    let mut with = WithRadio::new(name);
+    with.room.senses.lock().unwrap().2 = true;
+    with.room.senses(false);
+    thread::sleep(Duration::from_millis(100));
+    // By the room's own clock, as the gate's word is, and a second into the sleep: the gate says it again and again, and an ear
+    // that missed the first has it from then on.
+    let now_us = monotonic_us() + 1_000_000;
+    with.room.clock = Some(now_us);
+    let called_us = now_us - u64::from(called == Some(false)) * 4_000_000;
+    if called.is_some() {
+        with.name_told(called_us, false);
+        thread::sleep(Duration::from_millis(50));
+    }
+    // It opens once the gate has heard of the call, and not in the same moment.
+    with.room.clock = Some(now_us + 300_000);
+    with.room.senses(true);
+    (with, called_us)
+}
+
+/// What is said right behind the hand that woke it is a line, whole: there was no half sentence (hear-m2, 28 Dec). So with a name from
+/// before the sleep and then a hand. Behind its name, half a sentence is none.
+#[test]
+fn what_is_said_behind_the_hand_that_woke_it_is_a_line() {
+    for (name, called, line) in [
+        ("hand", None, true),
+        ("before", Some(false), true),
+        ("name", Some(true), false),
+    ] {
+        let (mut with, _) = wakes(&format!("behind-{name}"), called);
+        let woke_us = with.room.clock.unwrap();
+        with.speaks(CALLER, 1_500);
+        with.room.hears(1_500, false);
+        let told = with.room.lines.recv(Duration::from_secs(1)).unwrap();
+        assert_eq!(told.is_some(), line, "{name}");
+        if let Some(message) = told {
+            let line: HearingLine = message.parse().unwrap();
+            assert!(
+                line.start_us.abs_diff(woke_us) <= 100_000,
+                "{name}: from its beginning"
+            );
+        }
+    }
+}
+
+/// Somebody else says one sentence behind the call, and the answer begins in it. It is over in its own silence, though the lamp sounds:
+/// whoever asked and speaks into the answer has a line of their own, which stops it.
+#[test]
+fn one_sentence_of_another_ends_while_the_answer_sounds() {
+    use pai_msgs::VoiceNow;
+    let mut with = WithRadio::new("beside-one");
+    knows_the_voices(&with.bus);
+    let mut now = (with.bus)
+        .publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "speak")
+        .unwrap();
+    let declared = SpeakerPlayed::declaration();
+    let played = (with.bus).publisher_declared(SpeakerPlayed::TOPIC, &declared, "test");
+    with.speaks(CALLER, 1_500);
+    let paused = with.others_pause(Finished::Yes);
+    with.room.hears(1_000, false);
+    let first = with.told_quietly(|line| line.r#final && line.line == paused.line);
+    // Said again and again, as long as it is so.
+    let mut owed = || {
+        let answers = VoiceNow {
+            answers: Some(first.line.clone()),
+            at_us: monotonic_us(),
+            owed: true,
+            silent: false,
+            heard: None,
+        };
+        now.publish_json(monotonic_us(), &answers).unwrap();
+    };
+    owed();
+    with.speaks(RADIO, 2_500);
+    with.comes(TurnState::GoesOn);
+    let other = with.turn().line;
+    let start_us = with.room.clock.unwrap();
+    let sounds = SpeakerPlayed {
+        of: Some("say-1".into()),
+        from: 0,
+        to: 480_000,
+        start_us,
+        end_us: start_us + 10_000_000,
+        level: 0.5,
+        coming: Vec::new(),
+        ended: None,
+    };
+    played
+        .unwrap()
+        .publish_json(monotonic_us(), &sounds)
+        .unwrap();
+    thread::sleep(Duration::from_millis(50));
+    let mut over = false;
+    for _ in 0..20 {
+        owed();
+        with.room.hears(100, false);
+        thread::sleep(Duration::from_millis(20));
+        while let Some(line) = with.room.lines.recv(Duration::ZERO).unwrap() {
+            let line: HearingLine = line.parse().unwrap();
+            over |= line.r#final && line.line == other;
+        }
+    }
+    assert!(over, "it is held open through the answer");
+    with.speaks(CALLER, 1_000);
+    with.comes(TurnState::Speaking);
+    assert_ne!(with.turn().line, other);
 }

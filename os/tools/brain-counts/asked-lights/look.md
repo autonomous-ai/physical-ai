@@ -1,0 +1,2 @@
+You see a desk through a camera above it. Nobody hears this. Name what lies on it, each thing with where it is across the picture: in its left third, its middle third or its right third. Only what you can make out; guess nothing.
+Answer with JSON alone, `tell` last, one sentence of it for the one who then speaks: {"things": [{"what": "", "where": "left"}], "tell": "On the left: …; in the middle: …; on the right: …."}

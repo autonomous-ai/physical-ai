@@ -17,6 +17,8 @@ skills/lib.rs PAGE_KEYS	plumbing	The keys of the file format that a skill with p
 skills/lib.rs WHEN_PICKED_MOST_BYTES	plumbing	The bound of a line of the skills' list, the message's own.
 skills/lib.rs at most {most} bytes, not empty, with no control characters	plumbing	A journal line: a skill's when over its bound is left out.
 skills/lib.rs retired::RETIRED	plumbing	The names of former core skills whose folders an update leaves on a lamp, so that pai-skills passes over them. An old list, moved into a function of its own; night-sleep is new in it. A skill installed under one of the names still runs.
+skills/limits.rs NIGHT_LIGHT	plumbing	moved from skills/bedtime-morning/skill.toml, unchanged: two fifths of the day's light, held while the owner's own quiet hours last; their newest word for more light ends it
+skills/limits.rs NIGHT_VOLUME	plumbing	moved from skills/bedtime-morning/skill.toml, unchanged: how loud the lamp is at most in the owner's own quiet hours
 skills/lines.rs I couldn't turn myself off just now, so please don't unplug me yet.	safety	Existing power-down instruction to keep the lamp plugged in until safe.
 skills/lines.rs NOT_READY_WITHIN_MS	plumbing	Same startup diagnostic window for a task whose agent is still starting. It does not schedule a task.
 skills/lines.rs Please do not unplug yet.	safety	Existing power-down instruction to keep the lamp plugged in until safe.
@@ -36,6 +38,7 @@ skills/package/speech.rs HAND_TOPICS	safety	Distinguish a physical request from 
 skills/package/speech.rs Make its [[do]] a task step (task = { task, run }), never a run step;	safety	Package validation error explaining how to return results without speaking from an unattended script.
 skills/package/speech.rs and end the agent's answer with the short spoken summary, never a dash.	safety	Package validation error explaining how to return results without speaking from an unattended script.
 skills/package/speech.rs have its scripts print what they found and never call lamp.say, lamp.sound, the speaker or control.sock;	safety	Package validation error explaining how to return results without speaking from an unattended script.
+skills/watch.rs LINES_KEPT	plumbing	how many ids of lines said aloud are kept in memory: a call names the line it answers, one or two back, and 64 is minutes of talk
 skills/wav.rs MOST_BYTES	safety	Existing size ceiling for a requested recording before reading the asset.
 skills/wav.rs MOST_FRAMES	safety	Existing size ceiling for a requested recording before decoding the PCM samples.
 skills/wav.rs SOUND_LOUDEST_DBFS	safety	Existing maximum window loudness for skill audio.

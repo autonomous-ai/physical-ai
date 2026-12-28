@@ -4962,7 +4962,6 @@ Fields of `Rules` (`crates/msgs/src/lib.rs`):
 | `hello` | object, see [`Unprompted`](#type-unprompted) (may be absent) | — | The greeting on arrival (#883), from rules about it. |
 | `news` | object, see [`Unprompted`](#type-unprompted) (may be absent) | — | News the lamp brings unasked: progress and results of work (#765). |
 | `keep_light_on` | boolean (may be absent) | — | Asked to keep the light on (#1677): the light does not go out when nobody is there. |
-| `no_start` | boolean (may be absent) | — | Asked not to start at a sudden noise (contract 0.502): the body stays still at a bang. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -4984,8 +4983,7 @@ Example values (made up from the type, not from a lamp):
     "not_from_minute": 1,
     "not_while_talking": true
   },
-  "keep_light_on": true,
-  "no_start": true
+  "keep_light_on": true
 }
 ```
 
@@ -5241,14 +5239,16 @@ Example values (made up from the type, not from a lamp):
     "delivery": 1,
     "due_unix_ms": 1,
     "late_by_ms": 1,
-    "late": true
+    "late": true,
+    "wake": true
   },
   "skill": {
     "id": 1,
     "delivery": 1,
     "due_unix_ms": 1,
     "late_by_ms": 1,
-    "late": true
+    "late": true,
+    "wake": true
   },
   "yours": [
     {
@@ -5256,7 +5256,8 @@ Example values (made up from the type, not from a lamp):
       "delivery": 1,
       "due_unix_ms": 1,
       "late_by_ms": 1,
-      "late": true
+      "late": true,
+      "wake": true
     }
   ],
   "missed_skill": true
@@ -5401,6 +5402,15 @@ Example values (made up from the type, not from a lamp):
       },
       "on": [
         "example"
+      ],
+      "kinds": [
+        {
+          "kind": "example",
+          "skill": "example",
+          "turned": "on",
+          "seen": "example",
+          "does": "example"
+        }
       ],
       "takes": [
         {
@@ -7752,6 +7762,7 @@ Fields of `HearingTurn` (`crates/msgs/src/brain_v3.rs`):
 | `since_us` | integer | µs | When this state began. |
 | `request` | integer (may be absent) | — | The voice's own number for the line, as `voice/heard` and `voice/turn` carry it: by it the voice knows which line it is answering. |
 | `words` | boolean (may be absent) | — | Whether it has any words (contract 0.78). |
+| `began_after` | boolean (may be absent) | — | With `goes_on`: this voice wasn't there before whoever is owed an answer spoke. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7761,7 +7772,8 @@ Example values (made up from the type, not from a lamp):
   "state": "speaking",
   "since_us": 1,
   "request": 1,
-  "words": true
+  "words": true,
+  "began_after": true
 }
 ```
 
@@ -9635,6 +9647,7 @@ One pending occurrence, without the person's reminder text.
 | `due_unix_ms` | integer | ms since 1970 | Scheduled instant, in milliseconds since 1970 UTC, through year 9999. |
 | `late_by_ms` | integer (may be absent) | ms | Current known lateness in milliseconds; absent when the clock cannot establish it. |
 | `late` | boolean | — | — |
+| `wake` | boolean (may be absent) | — | On the lamp only: a wake-up call somebody set. |
 
 <a id="type-scheduleditem"></a>
 
@@ -9718,7 +9731,8 @@ One skill in the stream's list: its name, what it does, the steps a `skills/run`
 | `camera_waits` | boolean (may be absent) | — | It needs the camera, and its owner hasn't said yes to that (contract 0.206): started, it is refused with `camera_not_allowed`. |
 | `turned` | one of `on`, `off`, `off_until_tomorrow` (may be absent) | — | How it stands (contract 0.296). |
 | `rest` | object, see [`SkillRest`](#type-skillrest) (may be absent) | — | Current pause, more precise than the switch alone. |
-| `on` | list of string (may be absent) | — | — |
+| `on` | list of string (may be absent) | — | Its kinds by name, for `skills/run` `args.on`: those that aren't off. |
+| `kinds` | list of object, see [`SkillKindListed`](#type-skillkindlisted) (may be absent) | — | Its kinds with a switch of their own (contract 0.520), also those that are off. |
 | `takes` | list of object, see [`SkillTakes`](#type-skilltakes) (may be absent) | — | What `skills/run` takes in `args` for it, checked there as listed here; none for a skill that takes nothing. |
 
 <a id="type-skillswitch"></a>
@@ -10453,6 +10467,20 @@ Who a voice line is, for whose reminders it hears and may change (Reviewer-three
 |---|---|---|---|
 | `person` | string (may be absent) | — | The line's memory person id (`p-` and 16 hex digits), when its reads are a person's: `None` is the room's. |
 | `owner` | boolean (may be absent) | — | The line is the owner's own. |
+
+<a id="type-skillkindlisted"></a>
+
+### `SkillKindListed`
+
+One kind of a skill that can be off by itself (contract 0.520).
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `kind` | string | — | Its name among the skill's steps. |
+| `skill` | string | — | The name `skills/turn` takes for it alone: what it was called as a skill of its own, or the skill's own name with `Self::ALONE`. |
+| `turned` | one of `on`, `off`, `off_until_tomorrow` | — | — |
+| `seen` | string (may be absent) | — | The fact that tells it is so: a path in `world/state` that says this kind's name then. |
+| `does` | string (may be absent) | bytes | What it does for somebody, in the words a person would use for it. |
 
 <a id="type-skillrest"></a>
 

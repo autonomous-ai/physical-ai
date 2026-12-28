@@ -2514,6 +2514,7 @@ mod tests {
                             due_unix_ms: 1_792_130_400_000,
                             late_by_ms: None,
                             late: false,
+                            wake: false,
                         }),
                     },
                 )

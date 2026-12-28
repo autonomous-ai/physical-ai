@@ -626,6 +626,10 @@ pub struct WorldFocus {
 /// Whether someone is at the lamp, seen (`room/presence`), heard saying something to it or felt by
 /// their hand on it, held a minute past the last sign: out of the camera's view is not a leaving, and one stay
 /// keeps its `since_us` through it.
+///
+/// A face seen across the room alone is nobody at the lamp (contract 0.539): they have come once they are near it, say
+/// something to it or lay a hand on it, and stay so for as long as the eyes see them. Until then they stand in
+/// [`WorldView::people`] beside a `someone` that is false.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHere {
     pub someone: bool,
@@ -657,6 +661,11 @@ pub struct WorldHere {
     /// an empty desk goes by this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_sign_us: Option<u64>,
+    /// With nobody in view, once whoever spoke is no longer taken to be there (then it is `heard_us`): when somebody the eyes
+    /// didn't see last said something to the lamp (contract 0.537). It says for how
+    /// long nobody has spoken to it, never that somebody may still be there, as `heard_us` does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_heard_us: Option<u64>,
     /// The eyes have looked at the place since they last saw somebody and there is nobody in it
     /// (`RoomPresence::seen_empty`, contract 0.390). `someone` false alone doesn't say so: whoever sleeps
     /// there with their face down is no longer counted, and is there.
@@ -1270,6 +1279,9 @@ impl GateSenses {
     pub const LASTS: Duration = Duration::from_millis(1_500);
     /// Said again this often while nothing changes, and at once on a change.
     pub const EVERY: Duration = Duration::from_millis(500);
+    /// `why` while the ears are open on a lamp that somebody sent to sleep, as a hand has just touched it. The sleep still
+    /// stands (`gate/muted`), so the eyes stay shut ([`Self::may_see`]).
+    pub const TOUCHED: &str = "touched";
     /// `why` as the gate is stopped on purpose: nobody reads the slide or a
     /// person's mute from then on.
     pub const STOPPING: &str = "gate_stopping";
@@ -1285,6 +1297,19 @@ impl GateSenses {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
             .every(Self::EVERY)
             .lasting(Self::LASTS)
+    }
+
+    /// Whether the camera may look: a hand on a sleeping lamp opens its ears alone.
+    pub fn may_see(&self) -> bool {
+        self.open && self.why.as_deref() != Some(Self::TOUCHED)
+    }
+
+    /// Whether it sleeps because somebody sent it to sleep, also while a hand has opened its ears.
+    pub fn asleep(&self) -> bool {
+        matches!(
+            self.why.as_deref(),
+            Some(Self::PUT_TO_SLEEP | Self::TOUCHED)
+        )
     }
 
     pub fn check(&self) -> Result<(), Invalid> {

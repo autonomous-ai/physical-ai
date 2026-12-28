@@ -584,6 +584,13 @@ enum Extra {
         speaker: String,
         lines: Vec<(u64, u64)>,
     },
+    /// What the lamp asked somebody in this exchange, they left there
+    /// (`Days::left_there`).
+    LeftThere {
+        speaker: String,
+        number: u64,
+        at_unix_ms: u64,
+    },
     /// What was looked up for one of the room's lines, by its id and time
     /// (`Days::found`).
     Found {
@@ -1969,6 +1976,13 @@ fn extra(store: &mut Days, request: Extra) -> Result<Value> {
         Extra::Whose { speaker, lines } => {
             json!({"ok":true,"theirs":store.whose(&speaker, &lines)?})
         }
+        Extra::LeftThere {
+            speaker,
+            number,
+            at_unix_ms,
+        } => {
+            json!({"ok":true,"left":store.left_there(&speaker, number, at_unix_ms)?})
+        }
         Extra::Found {
             id,
             at_unix_ms,
@@ -2127,6 +2141,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "said_by",
             "whose",
             "found",
+            pai_msgs::memory_told::LeftThere::OP,
             "said_after",
             "keep",
             "correct",

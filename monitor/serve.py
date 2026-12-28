@@ -161,6 +161,13 @@ def named_topic(repo, of, name):
     return found.pop() if len(found) == 1 else None
 
 
+def missing(repo=REPO):
+    """What of the checkout this page reads beside its own folder and isn't there: the message types, the tool that
+    reads them, and the contract that tool goes by."""
+    needs = ("os/crates/msgs/src", "os/tools/brain-v3-design", "os/docs", "os/tools/lamp-lock.sh")
+    return [path for path in needs if not os.path.exists(os.path.join(repo, *path.split("/")))]
+
+
 def stays_on_the_lamp(repo=REPO):
     """pai_msgs' STAYS_ON_THE_LAMP, read from this checkout: each `Type::TOPIC` in the list, by the topic
     brain_design reads for the type (its impl's `const TOPIC`), and a type's second topic by its own constant. The topics are not named in any tool file, as
@@ -256,13 +263,15 @@ class Hub:
 
     def set_conn(self, state, error=None, retry_at=None, at=None):
         """`at`: when the session went live, on the robot's clock. In any other state a forget isn't heard, so
-        everything kept goes first."""
+        everything kept goes first. Why the last try failed stays until the robot answers: told only between two
+        tries, a page with a wrong way to the robot said "connecting" for ever."""
         if state == "live":
             KEPT.hear(at or 0)
         else:
             KEPT.let_go(now_ms())
         with self.cond:
-            self.conn = {"state": state, "since": now_ms(), "error": redact(error) if error else None,
+            before = self.conn["error"] if state == "connecting" else None
+            self.conn = {"state": state, "since": now_ms(), "error": redact(error) if error else before,
                          "attempt": self.conn.get("attempt", 0), "retry_at": retry_at}
             self.conn_n += 1
             self.cond.notify_all()
@@ -437,6 +446,8 @@ class Hub:
                         log("process error: %s: %s" % (type(e).__name__, e))
                 proc.wait(timeout=10)
                 why = "the session ended (exit %s)" % proc.returncode
+            except BrokenPipeError:             # ssh ended before it took the script: it says itself why, below
+                why = "no session"
             except Exception as e:
                 why = "%s: %s" % (type(e).__name__, e)
             finally:
@@ -680,6 +691,9 @@ def main(argv=None):
         SSH = ssh_argv(LAMP, args.ssh)
     BESIDE_LOCK, PORT = args.beside_the_lock, args.port
     if not REPLAY:
+        if missing():
+            sys.exit("Robot Monitor needs the whole repository, not its own folder alone. Not found beside %s: %s. "
+                     "Start it in a checkout: python3 monitor/serve.py %s --open" % (HERE, ", ".join(missing()), LAMP))
         try:
             STAYS = stays_on_the_lamp()
         except (OSError, ValueError) as e:
