@@ -250,8 +250,9 @@ impl Settled {
             self.early.push(read);
             return;
         };
-        // Handed on first: once it is said to be had, nobody says it again.
-        if !std::mem::replace(handed, true)
+        // Handed on first: once it is said to be had, nobody says it again. The words of a line that is nobody's call go nowhere.
+        if verdict.called.open
+            && !std::mem::replace(handed, true)
             && let Some((mind, runtime)) = answering
         {
             aloud::goes_on(mind, runtime, read);
