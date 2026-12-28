@@ -3006,7 +3006,7 @@ impl Mind {
             {
                 // The talk's own words beside the call: are they more than that it looks?
                 let said = answer.text.trim_end();
-                let only = self.only_looks(line, said);
+                let only = self.only_looks(line, &calls, said);
                 answer.only_looks = only.map(|only| (said.len(), only));
             }
             self.whole_so_far(answer, told).await;

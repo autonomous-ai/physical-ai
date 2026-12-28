@@ -524,7 +524,7 @@ const SMALL_QUESTIONS: [(&str, &str, &str); 27] = [
     ),
     (
         include_str!("../../mind/src/only_looks.md"),
-        "Would the person miss something then",
+        "Is there something in that which they need and which this look-up doesn't bring",
         "yes",
     ),
     (

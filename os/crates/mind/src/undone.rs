@@ -24,8 +24,7 @@ const COUNTS_ON: &str = include_str!("counts_on.md");
 
 /// Whether what the lamp would say next, while it looks something up, is more than that it looks. "Ooh, Berlin. Let me look. One second."
 /// takes 4.5 s, and what was found, there after 4.0, was heard after 7.1 for it (46 look-ups, the lamp, 29 Dec, #13080). The voice lets it in
-/// behind a whole sentence alone, so what stands behind the first is all that can go unheard: asked about all of it, 5 of 72 lost what
-/// the first had said, which they hear anyway.
+/// behind a whole sentence alone, so what stands behind the first is all that can go unheard.
 const ONLY_LOOKS: &str = include_str!("only_looks.md");
 
 /// Whether an answer that tells what was looked up ends with it saying that it looks once more, filled the same way. Whoever asked for a
@@ -114,15 +113,26 @@ pub(crate) fn says_it_looks(they: &str, lamp: &str) -> Ask {
     filled(SAYS_IT_LOOKS, they, lamp)
 }
 
-/// The question whether they who said `they` would miss something of `next`, what the lamp would say while it looks that up, if they have
-/// `heard` the sentence before it and the find came at once.
-pub(crate) fn would_miss(they: &str, heard: &str, next: &str) -> Ask {
-    let (before, after) = ONLY_LOOKS.split_once("{heard}").unwrap_or((ONLY_LOOKS, ""));
-    let mut ask = filled(after, "", next);
-    let text = before.replacen("{they}", &quoted(they), 1) + &quoted(heard);
-    let after = ask.messages[0]["content"].as_str().unwrap_or_default();
-    ask.messages[0]["content"] = (text + after).into();
-    ask
+/// The question whether they who said `they` would miss something of `next`, what the lamp would say while it looks up `query` for them, if
+/// they have `heard` the sentence before it and the find came at once. Not told what is looked up, it took "It's Lima." for something that
+/// "Lima weather now" brings.
+pub(crate) fn would_miss(they: &str, query: &str, heard: &str, next: &str) -> Ask {
+    let (mut text, mut rest) = (String::new(), ONLY_LOOKS);
+    for (place, words) in [
+        ("{they}", they),
+        ("{query}", query),
+        ("{heard}", heard),
+        ("{lamp}", next),
+    ] {
+        let (before, after) = rest.split_once(place).unwrap_or((rest, ""));
+        text = text + before + &quoted(words);
+        rest = after;
+    }
+    text.push_str(rest.trim_end());
+    Ask {
+        messages: vec![json!({"role": "user", "content": text})],
+        ..Ask::default()
+    }
 }
 
 /// The first sentence of `words` and what is behind it, as the voice cuts them (`pai_speak::cut`): it ends at the space after its mark.
@@ -343,10 +353,11 @@ mod tests {
     fn whether_they_would_miss_what_it_says_next_is_asked_of_that_alone() {
         let said = "Ooh, {lamp}! Your tea is ready. I'll look.";
         let (heard, next) = first_sentence(said);
-        let ask = would_miss("is it {heard} raining?", heard, next);
+        let ask = would_miss("is it {heard} raining?", "rain {lamp}", heard, next);
         let text = ask.messages[0]["content"].as_str().unwrap();
         for part in [
             "They asked: \"is it {heard} raining?\"\n",
+            "It looks up: \"rain {lamp}\"\n",
             "from the lamp already: \"Ooh, {lamp}!\"\n",
             "say next: \"Your tea is ready. I'll look.\"\n",
         ] {

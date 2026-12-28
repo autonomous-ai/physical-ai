@@ -826,8 +826,8 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   sound while they are still heard. The same goes for words of the model's own beside the call, once it is known that they only
   say that it looks: "Ooh, Berlin. Let me look. One second." took 4.5 s, and what came was there after 4.0 and heard after 7.1 (46
   look-ups, the lamp, 29 Dec). The voice lets it in behind a whole sentence alone, so the first is always
-  heard, and one alone asks nobody. Of what stands behind it the model that thinks first is asked whether they'd miss something
-  (`only_looks.md`), while the web is searched and for 3 seconds at most (`PROMISED_WITHIN`), and nobody waits for it. Without a plain no all
+  heard, and one alone asks nobody. Of what stands behind it the model that thinks first is asked, told what is looked up,
+  whether they need something of it that the find doesn't bring (`only_looks.md`), while the web is searched and for 3 seconds at most (`PROMISED_WITHIN`), and nobody waits for it. Without a plain no all
   is heard to its end first, as it may be the answer: "Ooh. Your tea is ready. I'll look." So is all of a care turn. Before, a silent second lay between the two (the lamp, 27 Dec, 11 of 11). Once anything of what
   came is heard, of a second look too, the mind takes back what is left of those words (`is_crossed`): they have nothing to
   bridge any more. "One second."

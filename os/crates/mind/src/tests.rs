@@ -16696,7 +16696,7 @@ async fn a_bridge_ends_as_what_it_bridged_is_told() {
             "{what}: {taken_back:?}"
         );
         let asked = judge.asked().into_iter();
-        let asked = asked.filter(|ask| ask.words.contains("Would the person miss something then?"));
+        let asked = asked.filter(|ask| ask.words.contains("and which this look-up doesn't bring?"));
         assert_eq!(asked.count(), usize::from(missed.is_some()), "{what}");
         assert!(mind.held.rests().is_empty(), "nothing of it is owed");
     }

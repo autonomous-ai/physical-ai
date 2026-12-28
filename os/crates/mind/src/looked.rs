@@ -866,10 +866,16 @@ impl Mind {
     /// Whether what the lamp has `said` beside the call that looks something up for `line` only says that it looks, asked while the web is:
     /// nobody waits for this. The first sentence is heard to its end whatever comes, so one alone is no matter to ask about. Without a
     /// plain no to whether they'd miss something of the others, they may be more.
-    pub(crate) fn only_looks(&self, line: &Line, said: &str) -> Option<oneshot::Receiver<()>> {
+    pub(crate) fn only_looks(
+        &self,
+        line: &Line,
+        calls: &[Call],
+        said: &str,
+    ) -> Option<oneshot::Receiver<()>> {
         let words = self.line_words(&line.line).unwrap_or_default();
+        let looked_up: Vec<String> = queries(calls).map(|query| query.words).collect();
         // The words of a care turn go to no other question.
-        if line.care || words.trim().is_empty() || said.trim().is_empty() {
+        if line.care || looked_up.is_empty() || words.trim().is_empty() || said.trim().is_empty() {
             return None;
         }
         let (known, only) = oneshot::channel();
@@ -878,7 +884,7 @@ impl Mind {
             let _ = known.send(());
             return Some(only);
         }
-        let asked = crate::undone::would_miss(&words, heard, next);
+        let asked = crate::undone::would_miss(&words, &looked_up.join(" and "), heard, next);
         let first = self.thinks_first.get().unwrap_or(&self.model).clone();
         tokio::spawn(async move {
             let word = crate::for_me::one_word(&*first, asked);
