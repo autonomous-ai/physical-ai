@@ -930,21 +930,27 @@ fn one_sentence_of_another_ends_while_the_answer_sounds() {
     use pai_msgs::VoiceNow;
     let mut with = WithRadio::new("beside-one");
     knows_the_voices(&with.bus);
-    let now = (with.bus).publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "speak");
+    let mut now = (with.bus)
+        .publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "speak")
+        .unwrap();
     let declared = SpeakerPlayed::declaration();
     let played = (with.bus).publisher_declared(SpeakerPlayed::TOPIC, &declared, "test");
     with.speaks(CALLER, 2_500);
     let paused = with.others_pause(Finished::Yes);
     with.room.hears(1_000, false);
     let first = with.told_quietly(|line| line.r#final && line.line == paused.line);
-    let answers = VoiceNow {
-        answers: Some(first.line),
-        at_us: monotonic_us(),
-        owed: true,
-        silent: false,
-        heard: None,
+    // Said again and again, as long as it is so.
+    let mut owed = || {
+        let answers = VoiceNow {
+            answers: Some(first.line.clone()),
+            at_us: monotonic_us(),
+            owed: true,
+            silent: false,
+            heard: None,
+        };
+        now.publish_json(monotonic_us(), &answers).unwrap();
     };
-    now.unwrap().publish_json(monotonic_us(), &answers).unwrap();
+    owed();
     with.speaks(RADIO, 2_500);
     with.comes(TurnState::GoesOn);
     let other = with.turn().line;
@@ -964,8 +970,17 @@ fn one_sentence_of_another_ends_while_the_answer_sounds() {
         .publish_json(monotonic_us(), &sounds)
         .unwrap();
     thread::sleep(Duration::from_millis(50));
-    with.room.hears(2_000, false);
-    with.told_quietly(|line| line.r#final && line.line == other);
+    let mut over = false;
+    for _ in 0..20 {
+        owed();
+        with.room.hears(100, false);
+        thread::sleep(Duration::from_millis(20));
+        while let Some(line) = with.room.lines.recv(Duration::ZERO).unwrap() {
+            let line: HearingLine = line.parse().unwrap();
+            over |= line.r#final && line.line == other;
+        }
+    }
+    assert!(over, "it is held open through the answer");
     with.speaks(CALLER, 1_000);
     with.comes(TurnState::Speaking);
     assert_ne!(with.turn().line, other);
