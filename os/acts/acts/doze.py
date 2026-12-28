@@ -5,7 +5,7 @@ from pai_act.flow import Flow, glow
 
 
 async def doze(robot, size=1.0, speed=1.0):
-    """Nods slowly twice, sleepy or agreeing."""
+    """Nods slowly twice, sleepy."""
     side = random.choice((-1, 1))
     await Flow(
         body=[

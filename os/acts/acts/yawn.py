@@ -8,7 +8,7 @@ VOICE = "yawning, sleepy"
 
 
 async def yawn(robot, size=1.0, speed=1.0):
-    """Ducks, then stretches up tall to look."""
+    """Droops, stretches up in a wide golden yawn, then sinks with a sleepy shake of the head."""
     side = random.choice((-1, 1))
     low = COIL | {"nod": -15, "turn": -9 * side, "tilt": 11 * side}
     stretch = CHIN_UP | {"shoulder": 1, "turn": 7 * side, "tilt": -6 * side}
