@@ -2878,6 +2878,9 @@ def scene_held_at_the_last(messages, report, args, requests):
         ok = any('"was_due"' in text for text in anew)
         report.check(ok, f"asked-anew-{name}", "the model was told how long ago it was due" if ok else
                      f"the model was asked {len(words)} time(s) for its words, {len(anew)} of them after it was over, and never told how late it is")
+        # The script answers a question that says how late it is in other words than one from before the time.
+        report.check(bool(told) and "a while ago" in told[-1].payload["text"].lower(), f"new-words-{name}", "it said the words it was asked anew for"
+                     if told and "a while ago" in told[-1].payload["text"].lower() else "it didn't say the words it was asked anew for")
 
 
 def scene_news_on_the_phone(messages, report, args, requests):
