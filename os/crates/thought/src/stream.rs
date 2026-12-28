@@ -2625,7 +2625,11 @@ impl Stream {
             if did.went.starts_with("did") {
                 self.taken.done(&picked.did.what, did.at_us);
             }
-            picked.did = did;
+            // Its end is told as `run` or `say`, by no skill's name.
+            picked.did = Did {
+                what: std::mem::take(&mut picked.did.what),
+                ..did
+            };
             return;
         }
         if let Some(What::Act(last)) = self.past.back_mut().map(|past| &mut past.what)
