@@ -19,7 +19,8 @@ written is told back, what a function brought is told, and once its words are ou
 `--desk` asks only what could be meant for its looking (`watching_desk`) or for the watch while they are out (`keep_watch`), with the lines of both as
 this checkout has them. On the tenth "watch my desk" was the watch's own example, and the setting had none for being turned on again.
 
-`--here` asks all of it with the lines of this checkout: `watching_desk`, `speech_speed`, `keep_watch` and `from_now_on`. `53a28bee95`, with the lines of the
+`--here` asks all of it with the lines of this checkout: `watching_desk`, `speech_speed`, `keep_watch` and `from_now_on`, and with what is told beside
+`watching_desk is off`. `53a28bee95`, with the lines of the
 tenth: 7 of 10, 32 of 40, 35 of 40, `touched` 10 of 90, and half of those a standing wish nobody had made (28 December, 14:36).
 
 Right is: what they wanted stands, **and everything else stands as before**. The second is counted by itself, as `touched`.
@@ -122,6 +123,7 @@ def as_here(ask):
         line = json.loads('"' + re.sub(r"\\\n\s*", "", line) + '"')
         its[S]["description"], times = re.subn(rf'"{name}": .*?\. Values: ', lambda _: f'"{name}": {line}. Values: ', its[S]["description"])
         assert times == 1, name
+    ask["here"] = True
     its["from_now_on"]["description"] = words(r"function\(\s*FROM_NOW_ON,", "acts")
 
 
@@ -160,6 +162,8 @@ def page(ask, state):
         text, times = re.subn(old, lambda _: new, text)
         assert times == 1, (old, times)
     put(r"Your settings now: [^\n]*? Only", f"Your settings now: watching_desk is {state['watching_desk']}, usage_reports is {state['usage_reports']}. Only")
+    if ask.get("here") and state["watching_desk"] == "off":
+        put(r"Only set_setting changes one\.", "Only set_setting changes one." + words("const LOOKS_AWAY: &str =", "lib"))
     put(r"Your speaking volume now: \d+ of 100\. Your speaking pace now: \w+\.",
         f"Your speaking volume now: {state['volume']} of 100. Your speaking pace now: {state['speech_speed']}.")
     put(r"Your light now: [^\n]*", f"Your light now: {state['light']} at level {state['level']} of 5, the person's own light, since 40 min ago."
@@ -357,7 +361,7 @@ def main():
     out, count, spent, failed = open(args.out, "w") if args.out else None, {}, [], 0
     for number in range(args.rounds):
         for kind, line, otherwise, want, _, *may in WISHES if args.only == "wish" else LINES + (MORE if args.desk else ()):
-            if args.only not in (None, kind) or args.desk and not ABOUT_DESK.search(line):
+            if args.only not in (None, kind) or args.desk and kind != "desk" and not ABOUT_DESK.search(line):
                 continue
             state = begun(otherwise)
             before = copy.deepcopy(state)

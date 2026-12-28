@@ -43,7 +43,7 @@ def main():
                     continue
                 try:
                     said, _ = count.ask_model([{"role": "user", "content": question}], None, spent, "low")
-                    took_back = said.strip().strip(".").lower() == "no"
+                    took_back = said.strip().strip("*. ").lower() == "no"
                 except (OSError, ValueError, KeyError) as error:
                     said, took_back = f"none came: {type(error).__name__}", False
                 good = (kind == "back") == took_back
