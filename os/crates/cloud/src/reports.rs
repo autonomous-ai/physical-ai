@@ -3834,16 +3834,16 @@ pub(crate) mod tests {
         assert_eq!(serde_json::to_value(&crash).unwrap()["panic"], Value::Null);
         stopped.stop = Some(pai_ipc::stop_note::Note {
             kind: "panic".into(),
-            at: Some(line("crates/voice/src/main.rs", 40)),
+            at: Some(line("crates/mind/src/main.rs", 40)),
             pid: 9,
         });
-        stopped.unit = "pai-voice.service".into();
+        stopped.unit = "pai-mind.service".into();
         stopped.status = PANIC_EXIT_CODE.to_string();
         let crash = crash_body(&stopped, None).unwrap();
         let sent = serde_json::to_value(&crash).unwrap();
         assert_eq!(
             sent["panic"],
-            json!({"file": "crates/voice/src/main.rs", "line": 40})
+            json!({"file": "crates/mind/src/main.rs", "line": 40})
         );
         assert!(sent.get("stop").is_none());
         // The same panic's note, still in the folder of a run that lived
