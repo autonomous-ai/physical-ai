@@ -1746,6 +1746,11 @@ fn image_reopen_after_publication_preserves_identical_replacements() {
 }
 
 fn question_lamp() -> Lamp {
+    question_lamp_with(None)
+}
+
+/// `old` is the former voice's unit, where the build carries it too.
+fn question_lamp_with(old_unit: Option<&str>) -> Lamp {
     let mut lamp = product_lamp();
     let old = "pai-voice.service";
     // The old service is still running and its file need not change.
@@ -1776,6 +1781,11 @@ fn question_lamp() -> Lamp {
         .iter()
         .map(|(name, text)| (name.as_str(), text.clone()))
         .collect();
+    let mut units: Vec<_> = units;
+    if let Some(text) = old_unit {
+        binaries.push(("pai-voice", "old"));
+        units.push(("pai-voice.service", text.to_owned()));
+    }
     publish(&mut lamp, manifest::UPDATER, &binaries, &units);
     fs::write(lamp.root.join("voice-fixture"), "").unwrap();
     fs::write(lamp.root.join("question-fixture"), "").unwrap();
@@ -1986,4 +1996,129 @@ fn a_removal_cut_short_is_finished_at_a_later_round() {
     fs::remove_dir_all(lamp.root.join(OLD_PROGRAM)).unwrap();
     lamp.round();
     assert!(!lamp.root.join(OLD).exists(), "{:?}", lamp.said);
+}
+
+/// Power lost as the old voice's links go: either the new voice is the lamp's
+/// build, or the old one still has its link. Never neither.
+#[test]
+fn a_cut_as_the_old_voices_links_go_never_leaves_the_lamp_without_a_voice() {
+    let mut lamp = question_lamp();
+    for (path, text) in [
+        (
+            OLD,
+            "[Service]\nExecStart=/opt/pai/voice/current/pai-voice\n[Install]\nWantedBy=pai.target\n",
+        ),
+        (OLD_LINK, ""),
+        (BOOT, "first\n"),
+    ] {
+        let at = lamp.root.join(path);
+        fs::create_dir_all(at.parent().unwrap()).unwrap();
+        fs::write(at, text).unwrap();
+    }
+    let link = lamp.root.join(OLD_LINK);
+    let seen = link.clone();
+    lamp.systemd.at_call = Some(Box::new(move |call| call == "reload" && !seen.exists()));
+    assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lamp.round())).is_err());
+    lamp.systemd.at_call = None;
+    let outcome = lamp.round();
+    assert!(
+        outcome == Outcome::UpToDate(2) && !link.exists(),
+        "{outcome:?} {:?}",
+        lamp.said
+    );
+}
+
+#[test]
+fn a_dry_round_takes_nothing_off() {
+    let mut lamp = switched_from_the_old_voice();
+    next_boot(&lamp);
+    lamp.config.apply = false;
+    lamp.round();
+    assert_eq!(asked(&lamp), 1, "{:?}", lamp.said);
+    assert!(old_files_are_there(&lamp), "{:?}", lamp.said);
+}
+
+/// Nothing is taken off on a lamp that keeps the old voice: a build with no
+/// new voice, and one that carries the old voice beside the new.
+#[test]
+fn nothing_is_taken_off_on_a_lamp_that_keeps_the_old_voice() {
+    let old_unit = "[Service]\nUser=pai\nGroup=pai\nExecStart=/opt/pai/voice/current/pai-voice\n[Install]\nWantedBy=pai.target\n";
+    for also_new in [false, true] {
+        let mut lamp = if also_new {
+            question_lamp_with(Some(old_unit))
+        } else {
+            product_lamp()
+        };
+        for (path, text) in [(OLD, old_unit), (OLD_LINK, ""), (BOOT, "first\n")] {
+            let at = lamp.root.join(path);
+            fs::create_dir_all(at.parent().unwrap()).unwrap();
+            fs::write(at, text).unwrap();
+        }
+        let program = lamp.root.join(OLD_PROGRAM).join("current/pai-voice");
+        fs::create_dir_all(program.parent().unwrap()).unwrap();
+        fs::write(&program, "old").unwrap();
+        if !also_new {
+            publish(
+                &mut lamp,
+                manifest::UPDATER,
+                &[("pai-eyes", "eyes 2"), ("pai-skills", "skills 2")],
+                &[],
+            );
+        }
+        let outcome = lamp.round();
+        assert_eq!(outcome, Outcome::Switched(2), "{also_new} {:?}", lamp.said);
+        next_boot(&lamp);
+        lamp.round();
+        assert!(
+            lamp.root.join(OLD_LINK).exists(),
+            "{also_new} {:?}",
+            lamp.said
+        );
+        assert!(old_files_are_there(&lamp), "{also_new} {:?}", lamp.said);
+        assert!(
+            lamp.said
+                .iter()
+                .any(|line| line.ends_with("nothing is taken off")),
+            "{also_new} {:?}",
+            lamp.said
+        );
+    }
+}
+
+/// Nothing is taken off while a delete the person asked for waits, and it is
+/// once the delete has gone.
+#[test]
+fn nothing_is_taken_off_while_a_forget_waits() {
+    let mut lamp = switched_from_the_old_voice();
+    let forget = lamp.root.join("var/lib/pai/voice/history-forget.json");
+    fs::create_dir_all(forget.parent().unwrap()).unwrap();
+    fs::write(&forget, "{\"ids\":[\"a\"]}").unwrap();
+    next_boot(&lamp);
+    lamp.round();
+    assert!(old_files_are_there(&lamp), "{:?}", lamp.said);
+    fs::remove_file(&forget).unwrap();
+    lamp.round();
+    assert!(!lamp.root.join(OLD).exists(), "{:?}", lamp.said);
+}
+
+/// Power lost after the state names the new build and before the journal is
+/// gone: recovery puts the units back. The old voice keeps its link then,
+/// whatever the state says is owed.
+#[test]
+fn the_old_voice_keeps_its_link_when_the_new_units_are_not_on_the_lamp() {
+    let mut lamp = switched_from_the_old_voice();
+    for part in ["hear", "speak", "sound", "mind", "act", "world", "name"] {
+        fs::remove_file(
+            lamp.root
+                .join(format!("etc/systemd/system/pai-{part}.service")),
+        )
+        .unwrap();
+    }
+    fs::write(lamp.root.join(OLD_LINK), "").unwrap();
+    for boot in ["first\n", "second\n"] {
+        fs::write(lamp.root.join(BOOT), boot).unwrap();
+        lamp.round();
+        assert!(lamp.root.join(OLD_LINK).exists(), "{:?}", lamp.said);
+        assert!(old_files_are_there(&lamp), "{:?}", lamp.said);
+    }
 }
