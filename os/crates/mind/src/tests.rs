@@ -2206,6 +2206,21 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     assert!(moment::TALK_ASK.contains(left_out));
 }
 
+/// Whoever asks who hears or sees them is told what is so: it goes out over the internet, called or not, and the slide stops it. It claims
+/// nothing of what the services out there keep.
+#[test]
+fn it_knows_where_what_it_hears_and_sees_goes() {
+    for says in [
+        "goes out over the internet to be understood, also when nobody calls you",
+        "no longer between you and them alone",
+        "You keep no sound",
+        "What the services out there keep of it, and who can look at it there, is unknown to you",
+        "your slide stops it: shut, you hear and see nothing",
+    ] {
+        assert!(BODY.contains(says), "{says}");
+    }
+}
+
 #[test]
 fn the_talker_is_the_streams_one_character_without_the_streams_form() {
     assert!(CHARACTER.starts_with("You are Lamp: "));
