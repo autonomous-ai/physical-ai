@@ -1,0 +1,12 @@
+# A light for a mood, "festive": red at 3, kept; the head as it is.
+[[call_tool]]
+name = "light_scene"
+at = "0s"
+args = { scene = "festive" }
+
+[[expect]]
+call = "say"
+
+[[expect]]
+call = "light"
+args = { colour = "red", level = 3, keep = true }

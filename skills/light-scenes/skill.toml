@@ -19,12 +19,12 @@ body = true
 
 [choice]
 name = "scene"
-about = "The one asked for."
-one_of = ["reading", "focus", "relax", "movie", "night", "energise"]
+about = "The one asked for; for a mood that isn't here, the nearest."
+one_of = ["reading", "focus", "relax", "movie", "night", "energise", "candle", "sunset", "sea", "party", "festive"]
 
 # The model's line: the note is what it is told to say.
 [[do]]
-say = "Say in a few words that the light is set for it, then stop. If they named no scene, ask which they would like: reading, focus, relax, movie, night or energise."
+say = "Say in a few words that the light is set for it, then stop. If they named no scene, ask which they would like, and name two or three: reading, focus, relax, movie, night, energise, candle, sunset, sea, party or festive."
 
 # V1's six scenes (hal/presets.py): their order of brightness kept on five
 # levels (energise 1.00, reading 0.80, focus 0.70, relax 0.40, movie 0.15,
@@ -58,3 +58,26 @@ light = { colour = "warm", level = 1, keep = true }
 [[do]]
 if_choice = ["night"]
 light = { colour = "orange", level = 1, keep = true }
+
+# Moods. "Something like a sunset", "the colours of the sea", "I'd like a party": the talk said that it could and set
+# nothing, 0 of 6, as none of the six was meant (28 Dec). Still lights, each one colour, until the lamp has better ones to
+# show for them; none looks like another here.
+[[do]]
+if_choice = ["candle"]
+light = { colour = "warm", level = 3, keep = true }
+
+[[do]]
+if_choice = ["sunset"]
+light = { colour = "orange", level = 3, keep = true }
+
+[[do]]
+if_choice = ["sea"]
+light = { colour = "cyan", level = 3, keep = true }
+
+[[do]]
+if_choice = ["party"]
+light = { colour = "pink", level = 5, keep = true }
+
+[[do]]
+if_choice = ["festive"]
+light = { colour = "red", level = 3, keep = true }

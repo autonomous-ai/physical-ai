@@ -14,6 +14,7 @@ call of the tool, as `[[call_tool]]` in `expect.toml` (`docs/skills.md`,
 | `scene-reading` | `light_scene(scene = "reading")` | Pass: the note, the reading pose for a minute, white at 4, kept |
 | `scene-night` | `light_scene(scene = "night")` | Pass: the note, orange at 1, kept, no pose |
 | `scene-energise` | `light_scene(scene = "energise")` | Pass: the note, white at 5, kept |
+| `scene-candle`, `-sunset`, `-sea`, `-party`, `-festive` | `light_scene` with that mood | Pass: the note, its colour at its level, kept |
 | `scene-none` | `light_scene` with no scene | Pass: only the note, which asks which scene |
 | `never-on-its-own` | Talk of a dark room and a reading light, no call | Pass: nothing |
 

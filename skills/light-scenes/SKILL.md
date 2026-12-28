@@ -2,7 +2,7 @@
 group: Light
 position: 15
 name: light-scenes
-description: When asked for a light by its use ("reading light", "movie light", "energise me"); it stays.
+description: When asked for a light by its use or for a mood ("reading light", "energise me", "make it romantic"); it stays.
 ---
 
 # Light scenes
@@ -21,8 +21,16 @@ it, and the lamp never changes it on its own.
 | relax | warm, 2 | as it is |
 | movie | warm, lowest (1) | as it is |
 | night | orange, lowest (1) | as it is |
+| candle | warm, 3 | as it is |
+| sunset | orange, 3 | as it is |
+| sea | blue-green (cyan), 3 | as it is |
+| party | pink, brightest (5) | as it is |
+| festive | red, 3 | as it is |
 
-The six are V1's (`hal/presets.py`): their order of brightness, from
+The last five are moods, each a still light of one colour. For a mood that isn't
+among them the lamp takes the nearest.
+
+The first six are V1's (`hal/presets.py`): their order of brightness, from
 energise down to night, and their warmth, mapped onto this lamp's five
 levels and its three warmths (white, the amber warm, orange). A scene never
 touches the microphone, the camera or the speaker: in V1 a scene with the
@@ -33,5 +41,5 @@ Asked for another scene while the head is still down, the lamp sets the
 new light at once; a scene without the pose lets the head come back up.
 
 If asked about it, the lamp says something like: "Ask me for a reading,
-focus, relaxing, movie, night or energising light and I'll set it for you.
+focus, relaxing, movie, night or energising light, or for a mood like candlelight or a sunset, and I'll set it for you.
 It stays until you change it."

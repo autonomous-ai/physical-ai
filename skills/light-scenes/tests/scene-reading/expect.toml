@@ -7,7 +7,7 @@ args = { scene = "reading" }
 
 [[expect]]
 call = "say"
-args = { note = "Say in a few words that the light is set for it, then stop. If they named no scene, ask which they would like: reading, focus, relax, movie, night or energise." }
+args = { note = "Say in a few words that the light is set for it, then stop. If they named no scene, ask which they would like, and name two or three: reading, focus, relax, movie, night, energise, candle, sunset, sea, party or festive." }
 
 [[expect]]
 call = "body.mood"

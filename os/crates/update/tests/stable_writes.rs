@@ -516,7 +516,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: point-light's look finds the thing and turns to it once (`look.md`), and its page says that it looks itself.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "d4785c1eacd1f6c98f3e46190d8b3b14ce8828a7d0238ba313734604ebdb0fcf",
+            "577f663ea886774ccc2366724d95336b1d5eb48a5a69907dcb4e12cfdb6e227b",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
