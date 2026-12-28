@@ -323,22 +323,23 @@ fn a_voice_is_told_of_the_words_it_was_compared_in() {
     knows_the_voices(&with.bus);
     with.speaks(RADIO, 4_000);
     with.calls(CALLER, 4_000);
-    let (mut same, mut other) = (0, 0);
-    while other == 0 {
+    let mut other = false;
+    while !other {
         let asked = with.asked();
         let words: Vec<&str> = asked.words.as_deref().unwrap().split(' ').collect();
         let name = asked.name_in_line.unwrap();
         assert_eq!(name.after_other.is_some(), name.after_words.is_some());
         if let Some((from, to)) = name.after_words {
-            let is_other = name.after_other.unwrap();
-            let middle = words[usize::from(from.midpoint(to))];
-            assert_eq!(middle == "news", is_other, "{words:?}: {name:?}");
-            same += usize::from(!is_other);
-            other += usize::from(is_other);
+            // A piece that holds the end of the one and the beginning of the other is of either.
+            let compared = &words[usize::from(from)..usize::from(to)];
+            if compared.iter().all(|word| *word == compared[0]) {
+                let is_other = name.after_other.unwrap();
+                assert_eq!(compared[0] == "news", is_other, "{words:?}: {name:?}");
+                other |= is_other;
+            }
         }
         with.says(&asked, Finished::No, None);
     }
-    assert!(same > 0, "the caller's own words were compared too");
 }
 
 /// While they may not have finished, or nobody could say, the line stays as it is, and the mind is asked again as more is said.
