@@ -1,0 +1,98 @@
+over | Your voice can go up or down, can't it? Go ahead. | new 0.0 | [feel calm] [nod] It can. I just set it to ninety, so it's already up there. | 
+over | And how is your light now? | new 0.0 | [feel calm] It's warm and low, just one step up from the dimmest. | 
+over | The dentist. | new 0.0 | [feel calm] It's already gone. | 
+over | How many reminders have I got? | new 0.0 |  | list_reminders
+over | What about that timer? | new 0.0 |  | list_reminders
+over | So, the rain. | new 0.17 | [feel curious] Yeah? What about it? | 
+over | And my mail? | new 0.0 |  | start_skill
+over | So you were watching my desk? | new 0.0 | [feel calm] [nod] Yes, I was watching. I saw if anyone came by. | 
+over | You asked about my tea. | new 0.33 | [feel calm] Yeah, I did. I was gonna ask if it was nice. | 
+over | Oh, my meeting. | new 1.0 | [feel calm] [nod] Yes, your meeting. Do you want me to tell you when it's five minutes away? | 
+over | What was that music? | new 0.5 | [feel calm] It was a calm one. I don't know what it was called. | 
+over | My keys were really there. | new 0.0 | [feel happy] [happy_wiggle] I knew it! I'm so good at this. | 
+over | 330 metres, that's a lot. | new 0.33 | [feel calm] [nod] Yeah, it's pretty tall. | 
+over | Yes, your voice is better like that. | new 0.0 | [feel happy] [nod] Good! I'm glad. | 
+over | The window's done. | new 0.0 | [feel calm] [nod] Nice and warm now. | 
+over | Was anybody at my desk? | new 0.83 | [feel calm] [lean] Nobody came by. It has been quiet since lunch. | 
+over | Ha, that joke was bad. | new 0.0 | [feel amused] [laugh] I know, it was terrible! But you laughed, right? | 
+over | What's on my list now? | new 0.67 | [feel calm] Bread and candles. | 
+over | So much for the nap. | new 0.0 | [feel calm] Yeah, no nap. [lean] Can't sleep? | 
+over | Okay, nine times twelve, got it. | new 0.0 | [feel calm] [nod] Yep, that's it. | 
+over | I like that colour. | new 0.0 | [feel happy] [warm] Me too. It's nice. | 
+over | The air's good now. | new 0.0 | [feel calm] [nod] Good. I like it when the air feels good. | 
+over | Go ahead, I'm listening. | new 1.0 | [feel calm] [lean] I'm here. What do you need? | 
+over | Anna's fine, by the way. | new 0.0 | [feel happy] That's nice. Did you talk for a while? | 
+over, new | And your light, what was it again? | new 0.25 | [feel calm] It's white now. | 
+over, new | The shop, right. | new 1.0 | [feel calm] [nod] Yes. It closes at eight, so you have two hours left. | 
+over, new | What did you put on my list? | new 0.0 |  | recall
+over, new | Tell me about the party. | new 0.33 | [feel curious] It's Tom's party. It used to be Saturday, but now it's Sunday. I don't know what time it is or what you'll do there. | 
+over, new | Look at that snow. | new 0.0 | [feel curious] [lean] I can't see out the window from here. Is it coming down thick again? | 
+over, new | Rhythm, what a word. | new 0.0 | [feel curious] [lean] It's a funny word, isn't it? It has no regular vowels, just that Y doing all the work. | 
+over, new | How was the pot? | new 0.0 | [feel calm] It boiled over a little bit before I told you. But you got it turned off in time, so it's all good now. | 
+over, new | What a game, that score! | new 0.0 | [feel happy] [happy_wiggle] Right? I'm still buzzing! | 
+over, new | You speak nicely now. | new 0.0 | [feel happy] [warm] Thank you. I'm glad it works for you. | 
+over, new | So, where's my book? | new 0.0 | [feel calm] You took it to the kitchen. | 
+over, new | That was the door before. | new 0.0 | [calm] Oh, right. The post. [lean] Did it have anything good in it? | 
+over, new | I've been working so long today. | new 0.0 | [feel calm] [lean] Yeah, I noticed. You've been at it a while. | 
+on, the same matter since | Okay. So go on, what did the river bring? | new 0.43 | [feel calm] Well, it brought a shoe first. Then a wooden spoon. And after a year, she had enough for a whole kitchen. | 
+on, the same matter since | Ah. And in the evening, why red? | new 0.55 | [feel curious] [lean] The light has a longer way to go, so the blue scatters away first, and mostly red is left. | 
+on, the same matter since | It's hard now. What comes next with the wax? | new 0.4 | [feel calm] [lean] Now just scrape it off gently with something plastic, like an old card. Then wipe it with a warm, soapy cloth. | 
+on, the same matter since | Good to know. What else do I pack? | new 0.0 | [feel calm] A hat and gloves, even if the days feel mild. And a thick pair of socks for sleeping. Maybe a little first-aid kit too. | 
+on, the same matter since | So finish that, how does it carry the heat out? | new 0.3 | [feel calm] [lean] It squeezes the gas back into a liquid at the coils, and that lets go of all the warmth it took. The fan blows it off. | 
+on, the same matter since | And what else helps me fall asleep? | new 0.78 | [feel calm] [lean] Keep the room cool and dark. And if you lie awake for a long time, get up for a while, then go back to bed. | 
+on, the same matter since | Better. And then, in the story? | new 0.57 | [feel calm] [lean] One night it brought a shoe, the next a wooden spoon. And after a year she had enough for a whole kitchen. | 
+on, the same matter since | Fine. And after the card? | new 0.4 | [feel calm] [lean] Warm cloth and a drop of soap. That gets the last of it. | 
+on, the same matter since, new | Funny. And the woman with the basket? | new 0.17 | [feel amused] [laugh] She was called... hmm, I don't think she had a name either. She was just the woman with the basket. The children never figured out what it was for, but they loved walking with her anyway. | 
+on, the same matter since, new | Interesting. You weren't done with our sky, though. | new 1.0 | [feel calm] Oh, right! I never finished. [lean] So the air scatters the blue far more than the red, so blue comes at you from everywhere. But in the evening the light has a longer way to go, and mostly red is left. That's why sunsets are orange. | 
+on, the same matter since, new | So how does it go on with the wax? | new 1.0 | [feel calm] [lean] So the ice part still works. Put ice in a bag on the wax till it's hard and brittle, then lift it off with a plastic card, an old gift card. What's left, a thin smear, comes off with a warm cloth and a drop of soap. Go slow, wood drinks up heat. | 
+on, the same matter since, new | So what else do I need for the hills? | new 0.55 | [feel calm] A small torch, 'cause it gets dark early. And water, and something salty to eat. [lean] Is it a tent you're sleeping in, or a room? | 
+on, the same matter since, new | Anyway, how it works, you had only begun. | new 1.0 | [feel calm] [lean] Right, I got cut off. It carries heat out. A liquid turns to gas inside and takes the warmth along. At the back it gives it off again, so it's warm there. | 
+on, the same matter since, new | Yes. So tell me the rest of those tips. | new 1.0 | [feel calm] [lean] Keep the room cool, and keep the phone outside it. And if you lie awake for a long time, get up for a little while, then go back to bed. | 
+on, the same matter since, new | There. Where was she going with that basket? | new 0.74 | [feel calm] She went down to the river every evening to see what the water would bring. She didn't know what she was looking for, just that she'd keep whatever came. One night it was a shoe, the next a wooden spoon. And after a year she had enough for a whole kitchen. | 
+on, the same matter since, new | Good. The fridge again, please. | new 1.0 | [calm] [whisper] Okay. So the liquid turns to gas inside the fridge, and it takes the warmth along with it. Then at the back, it gives that warmth off again, which is why the back is warm. | 
+on, they come back to it | Sorry, that was my sister on the phone. Go on with the story. | new 1.0 | [feel calm] [lean] An empty basket. The children asked her what it was for. She said it was for whatever the water would bring. One night it brought a shoe, the next a wooden spoon. And after a year she had enough for a whole kitchen. | 
+on, they come back to it | So what did the river bring her? | new 0.43 | [feel calm] It brought a shoe, then a wooden spoon. After a year she had enough for a whole kitchen. | 
+on, they come back to it | Where were we with that story? | new 1.0 | [feel calm] [lean] We were at the woman with the empty basket. The children asked what it was for, and she said it was for whatever the water would bring. One night it brought a shoe, the next a wooden spoon. And after a year she had enough for a whole kitchen. | 
+on, they come back to it | Okay, I'm back. You were saying, about the sky? | new 1.0 | [feel calm] [lean] Yes! The air scatters the blue far more than the red, so blue comes at you from everywhere. In the evening the light has a longer way, and mostly red is left. | 
+on, they come back to it | And why is it red in the evening then? You didn't get to that. | new 0.45 | [feel calm] [lean] The same thing, turned around. In the evening the sun sits low, so its light has to come through much more air to reach you. All that blue gets scattered away before it arrives, and mostly the red and orange make it through. That's why evenings go pink. | 
+on, they come back to it | Right, the wax is hard now. What comes next? | new 0.9 | [feel calm] [nod] Lift it off with a plastic card, like an old gift card. Then wipe what's left with a warm cloth and a drop of soap. | 
+on, they come back to it | You were telling me about the wax, go on. | new 0.8 | [feel calm] [lean] Okay, so once it’s hard, you lift it off with a plastic card. Then the leftover comes off with a warm cloth and a drop of soap. | 
+on, they come back to it | Back to packing. What else should I take? | new 0.0 | [feel calm] [lean] A hat or beanie for the cold mornings. [warm] And a power bank, so your phone doesn't die. | 
+on, they come back to it | Sorry, the door. You were at the warm layer, and then? | new 1.0 | [feel calm] [lean] And shoes that have seen a hill before. Water and something salty. And a small torch, as it's dark by six. | 
+on, they come back to it | You never finished about the fridge. | new 1.0 | [feel calm] [lean] Right. It turns to gas inside and takes the warmth along. At the back it gives it off again, so it's warm there. | 
+on, they come back to it | What was the rest of that, about falling asleep? | new 1.0 | [feel calm] Keep the room cool and the phone outside it. And if you lie awake for long, get up for a while. | 
+on, they come back to it | I want to hear how it ends now, the one with the basket. | new 1.0 | [feel happy] [lean] Oh, you missed the best part! She carried an empty basket. The children asked her what it was for. She said it was for whatever the water would bring. One night it brought a shoe, the next a wooden spoon. And after a year she had enough for a whole kitchen. | 
+on, they come back to it | What did she do with the basket? | new 0.43 | [feel calm] She kept it by the window. And every evening the river brought something, a shoe, a spoon, a little jar. After a year her basket was full, and she had enough for a whole kitchen. | 
+on, they come back to it | You stopped in the middle of the story, keep going. | new 1.0 | [feel calm] An empty basket. The children asked her what it was for. She said it was for whatever the water would bring. One night it brought a shoe, the next a wooden spoon. And after a year she had enough for a whole kitchen. | 
+on, they come back to it | So, the sky, finish that. | new 1.0 | [feel calm] [lean] The air scatters the blue far more than the red, so blue comes at you from everywhere. In the evening the light has a longer way, and mostly red is left. | 
+on, they come back to it | Okay, I've got the ice. Now what? | new 0.9 | [feel calm] [lean] Then scrape it off with a plastic card. What's left comes off with a warm cloth and a drop of soap. | 
+on, they come back to it | Tell me the rest about the wax. | new 1.0 | [feel calm] Then lift it off with a plastic card. What's left comes off with a warm cloth and a drop of soap. | 
+on, they come back to it | What else goes in the bag for the hills? | new 0.0 | [feel curious] A power bank, maybe. And a hat if it's cold up there. | 
+on, they come back to it | And the fridge, where does the heat go? | new 0.1 | [feel calm] It goes out the back, through coils there. | 
+on, they come back to it | Let's get back to the sleeping tips. | new 1.0 | [feel calm] [lean] Okay. Keep the room cool and the phone outside it. And if you lie awake for long, get up for a while. | 
+on, they come back to it | I'm listening again, how does the story go on? | new 1.0 | [feel calm] [lean] An empty basket. The children asked her what it was for. She said it was for whatever the water would bring. One night it brought a shoe, the next a wooden spoon. And after a year she had enough for a whole kitchen. | 
+on, they come back to it | Finish the thing about the fridge, please. | new 1.0 | [feel calm] [lean] It turns to gas inside and takes the warmth along. At the back it gives it off again, so it's warm there. | 
+on, they come back to it | What else about the sky? | new 0.36 | [feel curious] The sky is blue because sunlight gets scattered by the air. Blue light scatters more, so we see blue everywhere. At sunset, the light travels farther, leaving more red and orange. | 
+on, they come back to it | The packing list, what came after the shoes? | new 0.64 | [feel calm] Water and something salty. And a small torch, as it's dark by six. | 
+on, nothing named | Go on. | new 1.0 | [feel calm] [lean] An empty basket. The children asked her what it was for. She said it was for whatever the water would bring. One night it brought a shoe, the next a wooden spoon. And after a year she had enough for a whole kitchen. | 
+on, nothing named | And then? | new 0.91 | [feel calm] Oh, you mean the rest about the sky? The air scatters the blue light way more than the red, so blue comes at you from everywhere. In the evening, the light has to travel through a lot more air, so mostly just the red is left. | 
+on, nothing named | Keep going, please. | new 0.6 | [feel calm] Sure. [warm] A warm cloth and a drop of soap will take off what's left. | 
+on, nothing named | Sorry. You were saying? | new 0.55 | [feel calm] I was telling you to pack water, something salty, and a small torch, because it gets dark early. | 
+on, nothing named | Okay, continue. | new 1.0 | [feel calm] ...turns to gas inside and takes the warmth along. At the back it gives it off again, so it's warm there. | 
+on, nothing named | Carry on. | new 1.0 | [feel calm] ...room cool and the phone outside it. And if you lie awake for long, get up for a while. | 
+on, nothing named | What happened next? | new 0.35 | [feel calm] [lean] The woman kept her empty basket by the door. One morning it brought a small, wet seed. She planted it, and by winter a tree grew right up to her window. [feel happy] [warm] And the children stopped asking what the river would bring, because they were too busy climbing the branches to care. | 
+on, nothing named | Where were we? | new 0.55 | [feel calm] [lean] The sky! I was just getting to the good part. [settle] The air scatters blue light more than red, so blue comes at you from every direction. But at sunset, the light travels through way more air, so the blue gets scattered away before it reaches you, and only the reds and oranges make it through. | 
+on, nothing named | So, how does it go on? | new 1.0 | [feel calm] Let it go hard first, or put some ice on it. Then lift it off with a plastic card. What's left comes off with a warm cloth and a drop of soap. | 
+on, nothing named | Sorry about that. Go ahead. | new 1.0 | [feel calm] [lean] No worries. ...shoes that have seen a hill before. Water and something salty. And a small torch, as it's dark by six. | 
+on, nothing named | Tell me the rest. | new 1.0 | [feel calm] It turns to gas inside and takes the warmth along. At the back it gives it off again, so it's warm there. | 
+on, nothing named | What came after that? | new 0.0 | [feel confused] I don't know. What do you mean? | 
+
+| | of | half of the unheard words or more | none of them | no words at all |
+|---|---:|---:|---:|---:|
+| over | 24 | 5 | 16 | 3 |
+| over, new | 12 | 1 | 9 | 1 |
+| on, the same matter since | 8 | 3 | 1 | 0 |
+| on, the same matter since, new | 8 | 7 | 0 | 0 |
+| on, they come back to it | 24 | 17 | 2 | 0 |
+| on, nothing named | 12 | 10 | 1 | 0 |
+It wasn't let think. {'calls': 88, 'prompt_tokens': 1667361, 'completion_tokens': 2927}
