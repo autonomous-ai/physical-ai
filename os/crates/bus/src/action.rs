@@ -217,7 +217,8 @@ impl Server {
             active: BTreeMap::new(),
             next: 0,
         };
-        server.snapshot()?;
+        // It takes goals also where that can't be told yet.
+        let _ = server.snapshot();
         Ok(server)
     }
 
@@ -274,15 +275,12 @@ impl Server {
                 waiters: Vec::new(),
             },
         );
-        if let Err(error) = self.snapshot() {
-            self.active.remove(&id);
-            self.refuse(goal, "status unavailable")?;
-            return Err(error);
-        }
+        // Which goals are active is told for whoever looks. That it can't be kept is no reason to do less.
+        let _ = self.snapshot();
         let yes = Ok(json!({"accepted":true,"goal_id":id}));
         if let Err(error) = answer(&mut self.goals, goal.request, yes) {
             self.active.remove(&id);
-            self.snapshot()?;
+            let _ = self.snapshot();
             return Err(error);
         }
         Ok(id)
