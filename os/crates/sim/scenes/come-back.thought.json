@@ -2,10 +2,32 @@
   "model": "lamp-stream",
   "turns": [
     {
-      "when": "you had not seen them for 1 h",
+      "first": "what somebody said to a small lamp on their desk",
+      "again": true,
+      "first_ms": 200,
+      "every_ms": 5,
+      "when": "They said: \"Hey Lamp, I had the interview",
+      "say": "left"
+    },
+    {
+      "first": "what somebody said to a small lamp on their desk",
+      "again": true,
+      "first_ms": 200,
+      "every_ms": 5,
+      "say": "answered"
+    },
+    {
+      "first": "You keep a desk lamp's list",
+      "again": true,
+      "first_ms": 200,
+      "every_ms": 5,
+      "say": "{\"list\": [\"The person has a sister.\"]}"
+    },
+    {
       "first_ms": 800,
       "every_ms": 5,
-      "say": "seeing: them, back at the desk\nlistening: nothing\nthe people: somebody you know\nthe mood: glad\nawareness: they are back after an hour\nthought: nothing\nhabits: nothing\naction selection: say hello\nlearning: nothing\nactions: \n- talk: they are back, say hello and ask about their driving test"
+      "say": "seeing: the desk\nlistening: nothing\nthe people: them\nthe mood: calm\nawareness: a quiet desk\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions:\n- talk: say hello, happy they are back",
+      "when": "Before that you had not seen them"
     },
     {
       "again": true,

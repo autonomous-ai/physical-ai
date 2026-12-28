@@ -1,7 +1,29 @@
 {
   "model": "lamp-talk",
   "turns": [
-    {"when": "driving test is tomorrow", "first_ms": 400, "every_ms": 20, "say": "Good luck tomorrow!"},
-    {"again": true, "first_ms": 400, "every_ms": 20, "say": "Welcome back, Ana. How did the driving test go?"}
+    {
+      "when": "my sister is coming",
+      "first_ms": 400,
+      "every_ms": 20,
+      "say": "Is she staying?"
+    },
+    {
+      "when": "had the interview today",
+      "first_ms": 400,
+      "every_ms": 20,
+      "say": "How did it go?"
+    },
+    {
+      "when": "weather tomorrow",
+      "first_ms": 400,
+      "every_ms": 20,
+      "say": "Rain in the morning."
+    },
+    {
+      "again": true,
+      "first_ms": 400,
+      "every_ms": 20,
+      "say": "Hello! You're back."
+    }
   ]
 }
