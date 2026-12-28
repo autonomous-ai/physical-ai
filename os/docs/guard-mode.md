@@ -47,7 +47,8 @@ product's `pai-cloud.service` sets it since 9 Nov (#5752).
   lamp is judged before, not here.
 - **Asked whether it is watching,** the call is `turn = "how_it_stands"`: it
   answers by what is so and changes nothing. Off; watching; waiting for the
-  desk to be empty; on with its mark not shown, so that nobody counts; or
+  desk to be empty; on with its mark not shown, or with nothing heard from
+  its eyes for three seconds, so that nobody counts; or
   paused by their own light (`Watch::stands`). It says nothing of who came.
   Anybody may ask, by a typed message too.
 - **It says so, and shows it.** The model says in one short line that it's

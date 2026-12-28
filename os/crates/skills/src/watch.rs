@@ -186,6 +186,9 @@ pub struct Words {
     /// ...on, with its mark not shown, so that nobody counts...
     #[serde(default = "built_in_unshown")]
     pub unshown: String,
+    /// ...on, with nothing said of the room by its eyes just now...
+    #[serde(default = "built_in_unseeing")]
+    pub unseeing: String,
     /// ...or paused by the person's own light.
     #[serde(default = "built_in_now_paused")]
     pub now_paused: String,
@@ -264,6 +267,7 @@ impl Words {
             watching: built_in_watching(),
             waiting: built_in_waiting(),
             unshown: built_in_unshown(),
+            unseeing: built_in_unseeing(),
             now_paused: built_in_now_paused(),
             not_asked: "I keep an eye on things only when someone asks me out loud, at the lamp.".into(),
             no_mark: "I can't show that I'm keeping an eye on things just now, so I won't do it.".into(),
@@ -317,6 +321,7 @@ impl Words {
                 ("watching", &self.watching, &[]),
                 ("waiting", &self.waiting, &[]),
                 ("unshown", &self.unshown, &[]),
+                ("unseeing", &self.unseeing, &[]),
                 ("now_paused", &self.now_paused, &[]),
                 ("not_asked", &self.not_asked, &[]),
                 ("no_mark", &self.no_mark, &[]),
@@ -365,6 +370,11 @@ fn built_in_waiting() -> String {
 /// `unshown` for a `[watch.words]` from before it (28 Dec), as those below.
 fn built_in_unshown() -> String {
     "Keeping watch is on, but your blue mark doesn't show just now, and without it you count nobody. Say so in one short line.".into()
+}
+
+/// `unseeing` for a `[watch.words]` from before it (28 Dec), as those below.
+fn built_in_unseeing() -> String {
+    "Keeping watch is on, but you can't see the room just now, so nobody counts until you can. Say so in one short line.".into()
 }
 
 /// `now_paused` for a `[watch.words]` from before it (28 Dec), as those below.
@@ -781,12 +791,14 @@ impl Watch {
         ))
     }
 
-    /// How it stands, for whoever asks whether it is watching: in the skill's words, and nothing of who came.
-    pub fn stands<'a>(&self, spec: &'a Spec) -> &'a str {
+    /// How it stands, for whoever asks whether it is watching: in the skill's words, and nothing of who came. `sees`:
+    /// whether its eyes say anything of the room now.
+    pub fn stands<'a>(&self, spec: &'a Spec, sees: bool) -> &'a str {
         let words = &spec.words;
         match &self.on {
             None => &words.not_watching,
             Some(on) if on.paused => &words.now_paused,
+            Some(_) if !sees => &words.unseeing,
             Some(on) if on.hidden => &words.unshown,
             Some(on) if !on.away => &words.waiting,
             Some(_) => &words.watching,
@@ -1068,6 +1080,8 @@ pub struct Watches {
     /// see the room empty: a turn away to pack is no leaving, so it never
     /// starts the watch or ends a visit (`pai_msgs::HeldPresence`).
     presence_held: pai_msgs::HeldPresence,
+    /// When the eyes last said whether somebody is at the lamp.
+    room_us: Option<u64>,
 }
 
 /// What a watch skill does, by skill.
@@ -1200,7 +1214,10 @@ impl Watches {
             _ => None,
         };
         if turn == Some(STANDS) {
-            let told = entry.watch.stands(&entry.spec);
+            let sees = (self.room_us).is_some_and(|at| {
+                now_us.saturating_sub(at) <= pai_msgs::RoomPresence::LASTS.as_micros() as u64
+            });
+            let told = entry.watch.stands(&entry.spec, sees);
             return Some(Ok((name.clone(), json!({ "next": told }), Vec::new())));
         }
         let Some(on) = turn.and_then(|turn| match turn {
@@ -1305,6 +1322,7 @@ impl Watches {
             }
             "room/presence" => {
                 if let Some(someone) = value["someone"].as_bool() {
+                    self.room_us = Some(now_us);
                     for (name, entry) in &mut self.each {
                         for out in entry.watch.presence(someone, now_us, minute, &entry.spec) {
                             made.push((name.clone(), out));
@@ -1658,21 +1676,23 @@ mod tests {
     fn asked_how_it_stands_it_says_what_is_so_and_changes_nothing() {
         let (spec, words) = (the_spec(), guard_words());
         let mut watch = Watch::default();
-        assert_eq!(watch.stands(&spec), words.not_watching);
+        assert_eq!(watch.stands(&spec, true), words.not_watching);
         watch.turn(true, &spec, MINUTE, true, None, true).unwrap();
         // Its mark isn't shown yet.
-        assert_eq!(watch.stands(&spec), words.unshown);
+        assert_eq!(watch.stands(&spec, true), words.unshown);
         watch.on.as_mut().unwrap().hidden = false;
-        assert_eq!(watch.stands(&spec), words.waiting);
+        assert_eq!(watch.stands(&spec, true), words.waiting);
         watch.presence(false, 2 * MINUTE, None, &spec);
-        assert_eq!(watch.stands(&spec), words.watching);
+        assert_eq!(watch.stands(&spec, true), words.watching);
+        // Its eyes have gone silent: no "yes".
+        assert_eq!(watch.stands(&spec, false), words.unseeing);
         watch.paused_by_person(&spec);
-        assert_eq!(watch.stands(&spec), words.now_paused);
+        assert_eq!(watch.stands(&spec, true), words.now_paused);
         assert!(watch.is_on());
         watch
             .turn(false, &spec, 3 * MINUTE, false, None, true)
             .unwrap();
-        assert_eq!(watch.stands(&spec), words.not_watching);
+        assert_eq!(watch.stands(&spec, true), words.not_watching);
     }
 
     /// #1685's test: someone arriving and leaving gives one text with the
