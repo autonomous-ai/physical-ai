@@ -10682,6 +10682,7 @@ impl Senses for Offered {
             id,
             text: text.into(),
             secret,
+            no_start: false,
             until_unix_ms: None,
             when: None,
         };
@@ -27609,6 +27610,7 @@ impl Senses for Remembers {
                 text: text.into(),
                 until_unix_ms: None,
                 secret: text == pai_msgs::memory_asked::TO_ITSELF,
+                no_start: false,
                 when: None,
             }]
         };
@@ -28248,6 +28250,7 @@ async fn two_wishes_of_one_answer_are_two() {
                     text: text.into(),
                     until_unix_ms: None,
                     secret: false,
+                    no_start: false,
                     when: None,
                 }],
                 ..Default::default()
@@ -29260,6 +29263,7 @@ impl Senses for AskedOnce {
             text: "When I'm back: call the bank".into(),
             until_unix_ms: None,
             secret: self.secret,
+            no_start: false,
             when: Some("When I'm back".into()),
         };
         crate::remembered::Remembered {
