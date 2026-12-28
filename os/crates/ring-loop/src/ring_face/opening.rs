@@ -1,6 +1,6 @@
 //! The first gesture under a spoken line. The lamp already has a feeling.
 //! Paint its dials, including positions between the familiar poses.
-use super::{Dials, LEVEL_GLOW};
+use super::Dials;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 #[derive(Clone, Copy)]
@@ -9,6 +9,8 @@ pub(super) struct Opening {
     gain: f32,
     weight: [f32; 8],
     release: f32,
+    /// How far it has come over the words that went on before it: a feeling mostly arrives after their first one.
+    comes: f32,
 }
 
 fn ease(x: f32) -> f32 {
@@ -17,7 +19,7 @@ fn ease(x: f32) -> f32 {
 }
 
 impl Opening {
-    pub(super) fn new(d: Dials, seconds: f32, level: u8, voice: f32, dim: f32) -> Self {
+    pub(super) fn new(d: Dials, seconds: f32, voice: f32, dim: f32, comes: f32) -> Self {
         // Crossfade the three regions of warmth. In the cold the light sinks or
         // recoils, in the middle it leans or opens. A warm retreat blushes.
         // The remaining warm arc goes from a closing lid through a glance
@@ -39,12 +41,14 @@ impl Opening {
             forward * smile,
             forward * (1.0 - lid - smile),
         ];
-        let (base, depth) = LEVEL_GLOW[usize::from(level.clamp(1, super::LEVELS) - 1)];
         Self {
             seconds,
-            gain: (base + depth) * dim * (0.71 + 0.29 * voice),
+            // As bright as the words it opens, which no level of the light changes: at level 1, where a lamp stands,
+            // it was four of the ring's thirty steps, and the light swelled up in the middle of the sentence.
+            gain: dim * (0.71 + 0.29 * voice),
             weight,
             release: ease(seconds - 2.25),
+            comes,
         }
     }
 
@@ -121,7 +125,8 @@ impl Opening {
 
         std::array::from_fn(|i| {
             let from = pixel[i] * self.gain;
-            from + (breath[i] - from) * self.release
+            let kept = 1.0 - (1.0 - self.release) * self.comes;
+            from + (breath[i] - from) * kept
         })
     }
 }
