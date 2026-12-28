@@ -42,7 +42,8 @@ def question(way, asked, heard, says):
     text = text.replace(OLD, OLD + f'- 4 s ago, someone said: "{asked}"\n- 2 s ago, you said: "{heard}" (cut short)\n')
     if way == "today":
         name, given, _ = PROMISED[asked]
-        text += f"\n\nWhat you have done lately, newest last, what it was -> what it is since:\n- 0 s ago, as somebody asked: {name} {json.dumps(given, separators=(',', ':'))}, done"
+        assert "lately, newest last" in text[-600:] and text.rstrip().rsplit("\n", 1)[-1].startswith("- ")
+        text = text.rstrip() + f"\n- 0 s ago, as somebody asked: {name} {json.dumps(given, separators=(',', ':'))}, done"
     return [{**ask[0], "content": text}, *ask[1:]], first["tools"]
 
 
