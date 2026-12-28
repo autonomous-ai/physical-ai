@@ -274,6 +274,7 @@ thought of the clock's. With the same before it, what it chose last still stands
   quiet. Beside that what its eyes tell as different where it looked before, what it looked up, a routine as it falls due, and in an
   empty room anything that happens. **Never what it did itself**, nor a face that came or went by its number alone.
 - **It stays new until a step that was asked about it has answered.** One that failed has weighed nothing.
+- **Asked** in its own time, the moment says `Something is new since you last chose what to do.`, and the cat's lines have it lift its head for that.
 - **Not asked,** the moment says `You have weighed all that came, and what you chose stands: …`, and what the step writes to do with its
   body, light or skills isn't taken, nor kept in its history. A note, a look-up and what it feels are. **So is what it has to say:** its
   voice weighs that, and a pan that smokes may be seen by nothing but its own picture. Its eyes stay on what they were on.

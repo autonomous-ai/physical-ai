@@ -3541,6 +3541,8 @@ impl Stream {
         text.push_str(&self.whose_time(view, now_us));
         if !self.is_asked(view, now_us) {
             text.push_str(crate::weigh::WEIGHED);
+        } else if self.own_time.is_some() && self.weigh.is_due() {
+            text.push_str(crate::weigh::NEW);
         }
         text.push_str(&pai_mind::now::hand_told(&view.world, now_us));
         text.push_str(&self.under_way(view, now_us));

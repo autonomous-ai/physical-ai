@@ -10462,6 +10462,10 @@ async fn in_its_own_time_it_is_asked_what_it_wants_to_do_when_something_is_new()
         .map(|told| told.contains(crate::weigh::WEIGHED))
         .collect();
     assert_eq!(weighed, [false, true, true, false, true, true]);
+    // Where it is asked, it is told that something is new.
+    for (told, weighed) in told.iter().zip(weighed) {
+        assert_eq!(told.contains(crate::weigh::NEW), !weighed, "{told}");
+    }
     let kept = stream.history().pop().unwrap().1;
     assert!(
         !kept.contains("scanning") && kept.contains("a quiet day"),
@@ -10479,6 +10483,7 @@ async fn with_somebody_there_it_is_asked_every_time() {
         "{did:?}"
     );
     assert!(!told.iter().any(|told| told.contains(crate::weigh::WEIGHED)));
+    assert!(!told.iter().any(|told| told.contains(crate::weigh::NEW)));
     let (_, told, _) = restless(&[
         (Fresh::default(), awake()),
         (Fresh::default(), awake()),

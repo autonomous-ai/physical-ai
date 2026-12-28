@@ -79,5 +79,9 @@ impl Weigh {
     }
 }
 
+/// Told where it is asked in its own time. Without it the lines of a cat that lies still held also where somebody came in: a move or a word
+/// in 3 of 80 moments in which something was new, where that day's lines had 17 (28 Dec).
+pub const NEW: &str = "Something is new since you last chose what to do.\n";
+
 /// Told in place of the question.
 pub const WEIGHED: &str = "You have weighed all that came, and what you chose stands: there is nothing to choose now. You stay as you are, and watch, listen and wonder.\n";
