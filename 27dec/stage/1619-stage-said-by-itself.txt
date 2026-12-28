@@ -1,0 +1,59 @@
+
+## 10:00 to 13:55: 231 minutes in the record
+
+By itself 96 remarks: said 9, worded and not said 69, not even worded 18. An hour: 2.3 said. Asked for before: 1. Words left out of the record: 0.
+
+| called for by | said | worded, not said | not worded |
+|---|---:|---:|---:|
+| its own thought | 4 | 52 | 16 |
+| skill dusty-air | 4 | 17 | 0 |
+| the program's own: part | 1 | 0 | 2 |
+
+- **How late:** middle 4.6 s, longest 6.2 s, of 8. Over 5 s 2, over 15 s 0. The newest picture by then: middle 4.7 s, longest 4.8 s, of 4
+  - *the thinking, until it asks to talk:* middle 2.9 s, longest 4.7 s, of 8
+  - *the wait until it is worded:* middle 0.1 s, longest 0.1 s, of 8
+  - *the wording, and all asked beside it:* middle 0.9 s, longest 1.1 s, of 8
+  - *from there to the voice:* middle 0.7 s, longest 0.9 s, of 8
+- **With it, said:** nobody, others talking 5 · just before, others talking 3 · just before 1
+- **With it, worded and not said:** just before, others talking 34 · nobody, others talking 31 · just before 3 · in view 1
+- **After it:** nobody spoke 5 · they talked to each other 3 · answered 1. Of those with a face in view: none
+- **How it ended:** whole 8 · broken off: user_interrupted 1
+- **Why worded and not said:** others_are_talking 54 · their_turn 7 · dropped: user_interrupted 2 · superseded 2 · asked_before 2 · already_said 1 · dropped: others_are_talking 1
+- **Why not even worded:** already_said 8 · the_talks 6 · shut 2 · superseded 1 · on_a_call 1
+- **Said twice in an hour:** same words 1. Minutes between: [5]
+- **Wished again** though the first was kept back: said then 2, kept back again 29. Kept back, and it had said the same: 18
+- **How many different wishes those 78 worded ones are:** 28. Wished more than once 6, up to 40 times, at last said 3. Between two times: middle 98.2 s, longest 2393.6 s, of 50
+  - *whose:* its own thought 5 · skill dusty-air 1
+  - *kept back the time before, because:* others_are_talking 36 · their_turn 6 · dropped: user_interrupted 1 · asked_before 1
+- **Said to nobody, by whose it was:** its own thought 4 · skill dusty-air 1
+- **Not so, as far as a program sees it:** says it will do something, and called nothing 1
+- **Bars:** fewer than 20 said, so no verdict
+
+## 13:55 to 16:16: 142 minutes in the record
+
+By itself 155 remarks: said 11, worded and not said 117, not even worded 27. An hour: 4.6 said. Asked for before: 0. Words left out of the record: 0.
+
+| called for by | said | worded, not said | not worded |
+|---|---:|---:|---:|
+| its own thought | 9 | 99 | 27 |
+| skill stuffy-air | 2 | 18 | 0 |
+
+- **How late:** middle 4.5 s, longest 7.6 s, of 11. Over 5 s 5, over 15 s 0. The newest picture by then: middle 4.9 s, longest 5.5 s, of 9
+  - *the thinking, until it asks to talk:* middle 2.9 s, longest 6.1 s, of 11
+  - *the wait until it is worded:* middle 0.1 s, longest 2.1 s, of 11
+  - *the wording, and all asked beside it:* middle 1.0 s, longest 1.5 s, of 11
+  - *from there to the voice:* middle 0.6 s, longest 1.0 s, of 11
+- **With it, said:** just before, others talking 5 · in view 5 · nobody, others talking 1
+- **With it, worded and not said:** nobody, others talking 52 · just before, others talking 49 · in view 12 · just before 4
+- **After it:** they talked to each other 6 · nobody spoke 3 · answered 2. Of those with a face in view: answered 2 · they talked to each other 2 · nobody spoke 1
+- **How it ended:** whole 11
+- **Why worded and not said:** others_are_talking 104 · their_turn 6 · asked_before 5 · model_failed 1 · already_said 1
+- **Why not even worded:** the_talks 13 · withdrawn 8 · already_said 4 · late 1 · on_a_call 1
+- **Said twice in an hour:** same words 1. Minutes between: [6]
+- **Wished again** though the first was kept back: said then 4, kept back again 57. Kept back, and it had said the same: 21
+- **How many different wishes those 128 worded ones are:** 46. Wished more than once 15, up to 48 times, at last said 3. Between two times: middle 58.4 s, longest 2122.7 s, of 82
+  - *whose:* its own thought 14 · skill stuffy-air 1
+  - *kept back the time before, because:* others_are_talking 68 · their_turn 5 · asked_before 4 · model_failed 1
+- **Said to nobody, by whose it was:** its own thought 1
+- **Not so, as far as a program sees it:** none
+- **Bars:** fewer than 20 said, so no verdict
