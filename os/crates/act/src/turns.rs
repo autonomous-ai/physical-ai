@@ -3010,7 +3010,9 @@ fn unasked(request: &ActRequest) -> bool {
             false
         }
     };
-    by_itself && !by_a_person(request) && !request.answers_a_call() && !request.owed()
+    let wanted = by_a_person(request) || request.answers_a_call() || request.owed();
+    // The air reads like smoke: nobody asked, and it can't wait for anybody ([`ActRequest::warns`]).
+    by_itself && !wanted && !request.warns()
 }
 
 /// What a skill, a part of the lamp, a computer or a program has to say by itself, a reminder or a warning: it waits
@@ -3276,6 +3278,31 @@ mod tests {
             own("thought", "talk", "tell them that the pan is on fire"),
         ] {
             assert_eq!(held(&goes, &in_need), None, "{goes:?}");
+        }
+    }
+
+    /// The air reads like smoke as somebody lies on the floor: that is said (the laptop team, 28 Dec, with the marks
+    /// `pai-skills` puts on the smoke line). The same skill's remark waits.
+    #[test]
+    fn a_warning_is_said_beside_somebody_in_need() {
+        let mut smoke = req("a-1", "a", "skill", "talk", "The air smells of smoke.");
+        smoke.action.args = [ActRequest::RINGS, ActRequest::WARNS]
+            .map(|arg| (arg.to_owned(), json!(true)))
+            .into();
+        (smoke.action.args).insert("priority".into(), json!("safety"));
+        let mut remark = smoke.clone();
+        remark.action.args.remove(ActRequest::WARNS);
+        let in_need = Gate {
+            in_need: true,
+            ..open()
+        };
+        for (request, gate, why) in [
+            (&smoke, &open(), None),
+            (&smoke, &in_need, None),
+            (&remark, &open(), None),
+            (&remark, &in_need, Some("held")),
+        ] {
+            assert_eq!(held(request, gate), why, "{request:?}");
         }
     }
 
