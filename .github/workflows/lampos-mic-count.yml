@@ -1,0 +1,96 @@
+name: lampOS microphone count
+
+# Whether every block of microphone 2 reaches its readers, also after the program that makes it and one that reads it start anew
+# (os/tools/bus-count/sound.py): push a branch named `bus/mic-WHAT`. The lamp's own programs, a made-up room, no model, key or network.
+on:
+  push:
+    branches: ['bus/mic-*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lampos-mic-count-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo timeout -k 10 180 apt-get update || true
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config clang libclang-dev libasound2-dev
+      - working-directory: os
+        run: |
+          F=pai-bus/sim-paths,pai-sim/sim-paths
+          P="-p pai-mind -p pai-act -p pai-gate -p pai-controls -p pai-bus -p pai-sim -p pai-sound -p pai-hear -p pai-speak"
+          cargo build --release --features $F $P --bins
+          cargo build --release --features $F $P --example answers_aloud
+          mkdir ../bin
+          cp target/release/pai-{mind,act,gate,controls,bus,sim,sound,hear,speak} target/release/pai-turn-end ../bin/ || cp target/release/pai-{mind,act,gate,controls,bus,sim,sound,hear,speak} ../bin/
+          cp target/release/examples/answers_aloud ../bin/
+          cd ../bin && sha256sum *
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin
+          path: bin
+          retention-days: 3
+
+  play:
+    name: play ${{ matrix.number }}
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        number: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: bin
+          path: bin
+      - run: |
+          sudo timeout -k 10 180 apt-get update || true
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends strace libasound2t64 espeak-ng sox
+          python3 -B os/tools/answers-aloud/clips.py clips
+          chmod +x bin/*
+          ulimit -n 65536
+          mkdir -m 700 /dev/shm/m
+          python3 -B os/tools/bus-count/sound.py bin /dev/shm/m clips --play ${{ matrix.number }}
+      - if: always()
+        run: python3 -B -I os/tools/bus-count/count.py /dev/shm/m --json count-${{ matrix.number }}.json --build "$GITHUB_SHA"
+      - if: always()
+        run: tail -n 25 /dev/shm/m/run/pai-{sound,hear}.log /dev/shm/m/anew-*.log || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: counts-${{ matrix.number }}
+          path: count-*.json
+          retention-days: 7
+
+  count:
+    needs: play
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: counts-*
+          path: counts
+      - run: find counts -name 'count-*.json' -print0 | xargs -0 python3 -B -I os/tools/bus-count/count.py --sum --build "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -7,6 +7,7 @@ asked what each of them sent and took (`strace`, so Linux alone).
 | File | What it does |
 | --- | --- |
 | `play.py BIN FOLDER` | Starts the virtual lamp and plays a quiet lamp, one that talks, one that dances, and then ends each of 16 programs and starts it again |
+| `sound.py BIN FOLDER CLIPS` | The real `pai-sound` and `pai-hear` in the made-up room of `answers_aloud`, each ended and started again twice while somebody talks: for `mic2/audio`, which `play.py`'s stand-in never makes (`.github/workflows/lampos-mic-count.yml`, a branch named `bus/mic-WHAT`) |
 | `count.py FOLDER` | Follows each message to each reader and prints a `ROW` line for each topic. It reads the workflow's `plays.tgz` too, without unpacking it |
 | `lamp.sh END` | On a lamp: how many messages came on each topic and how many were missed, until END, and what each publisher lost for each reader. It counts; it keeps nothing of what a message says, and a topic or a look that got no answer is said as that. `count.py --lamp FILE` adds it to the rows |
 | `test_count.py` | The counter on a record of its own: one taken, one never taken, one with no room, one late, one out of order, one unanswered; and `lamp.sh` with a `pai-bus` that refuses everything |

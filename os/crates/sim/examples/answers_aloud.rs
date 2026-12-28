@@ -1,4 +1,4 @@
-//! `cargo run --release -p pai-sim --example answers_aloud -- DIR BIN CLIPS [SEED] [--part 1/4] [--echo DB [--late MS]]`: every answer
+//! `cargo run --release -p pai-sim --example answers_aloud -- DIR BIN CLIPS [SEED] [--part 1/4] [--echo DB [--late MS]] [--anew]`: every answer
 //! the mind writes is spoken, or its end says who stopped it. The real pai-sound, pai-hear, pai-speak, pai-mind, pai-act,
 //! pai-gate and pai-controls on one bus, asked aloud: 40 times by the bare name, 40 questions by name, 40 with no name in them, in an
 //! order made from the seed. A scene (`made-scene.py`) puts the lines on the bus itself, so it can't show an
@@ -9,6 +9,8 @@
 //! `KIND<TAB>FILE.wav<TAB>WORDS`, KIND `bare`, `named` or `unnamed`, 16 kHz mono 16-bit. No key, no speaker, no network.
 //!
 //! `--echo DB`: the lamp's own sound comes back into its microphone, that much quieter (`--echo -10`).
+//!
+//! `--anew`: it goes on when a program of the voice has ended, as somebody starts it again (`os/tools/bus-count/sound.py`).
 //!
 //! Prints a line for each ask and the counts; exits 1 when an answer was lost or none was written.
 use pai_bus::Bus;
@@ -340,6 +342,7 @@ fn main() -> io::Result<()> {
         .and_then(|(at, of)| Some((at.parse::<usize>().ok()?.checked_sub(1)?, of.parse().ok()?)))
         .unwrap_or((0, 1));
 
+    let anew = rest.iter().any(|arg| arg == "--anew");
     let echo_db: Option<f64> = rest
         .iter()
         .position(|arg| arg == "--echo")
@@ -611,7 +614,8 @@ fn main() -> io::Result<()> {
     let (mut lost, mut written_all, mut none) = (0, 0, 0);
     let (mut answered, mut over) = (0, 0);
     for (number, clip) in asks.iter().enumerate() {
-        if let Some(status) = running.ended(voices)? {
+        // With `--anew` somebody ends its programs and starts them again (`os/tools/bus-count/sound.py`).
+        if !anew && let Some(status) = running.ended(voices)? {
             // Not a count: a computer too busy for the voice, or a fault of its own.
             return Err(io::Error::other(format!(
                 "the voice ended before ask {}: {status}, its log",
