@@ -29966,6 +29966,40 @@ async fn a_wish_nobody_made_is_taken_back_and_they_are_asked() {
     }
 }
 
+/// Memory takes its time over a wish that is taken back: what they say of it meanwhile settles it, as it is owed by then. Where
+/// memory doesn't take it back it stands, and nobody is asked.
+#[tokio::test]
+async fn a_wish_is_owed_before_it_is_off_the_list() {
+    for (taken, settles, owed) in [(true, false, 1), (true, true, 0), (false, false, 0)] {
+        let reply = json!({"ok": taken, "removed": u8::from(taken)});
+        let stage = Stage::default().answering(acts::MEMORY_FORGET, Ok(reply));
+        let (mind, _, _, stage) = remembering(Vec::new(), stage);
+        let slow = Arc::clone(&stage);
+        let memory = std::thread::spawn(move || {
+            let _held = slow.replies.lock().unwrap();
+            std::thread::sleep(Duration::from_millis(300));
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let of = asked_for::Of {
+            person: Some(ANA.into()),
+            kept: "Speak only when asked.".into(),
+        };
+        let (args, meanwhile) = (json!({"text": of.kept}), of.clone());
+        let going = mind.let_go_of_wish(("l-1", "l-1-a1"), (of, 1), args);
+        let says = async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            assert!(stage.asked().is_empty(), "memory has not answered yet");
+            assert!(mind.wishes_in_doubt(Some(ANA)).contains(&meanwhile));
+            assert!(!settles || mind.settled(&meanwhile));
+        };
+        tokio::join!(going, says);
+        memory.join().unwrap();
+        assert_eq!(stage.asked().len(), 1);
+        let left = mind.wishes_in_doubt(Some(ANA)).len();
+        assert_eq!(left, owed, "taken back: {taken}, said meanwhile: {settles}");
+    }
+}
+
 /// "Stop watching my desk", and somebody else's word is taken for a stop before it was done (the virtual lamp and the real one,
 /// 28 Dec): it wasn't done, and nobody knew. Whoever still wants it is owed the question, and their yes does just that. Whoever
 /// took it back with the stop, or whose answer went for a newer line, is asked nothing.

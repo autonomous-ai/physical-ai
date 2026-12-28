@@ -155,7 +155,7 @@ impl Mind {
     }
 
     /// Takes back the wish `of`, which nobody seems to have asked for, and owes them the question.
-    async fn let_go_of_wish(
+    pub(crate) async fn let_go_of_wish(
         &self,
         (line, asked_as): (&str, &str),
         (of, id): (Of, u64),
@@ -180,6 +180,8 @@ impl Mind {
         let mut call = shown.clone();
         call.args[acts::TAKES] = json!(wish.back);
         call.args[acts::WAS] = json!(wish.text);
+        // Owed before it is off the list: what they say of it meanwhile finds it on one of the two.
+        self.owe_whether_meant(asked_as, of.clone(), args);
         let (actors, cause, ask) = (Arc::clone(&self.actors), line.to_owned(), id.clone());
         let result = tokio::task::spawn_blocking(move || {
             acts::act(actors.as_ref(), &[], &call, &ask, &cause).1
@@ -189,7 +191,8 @@ impl Mind {
         if result["ok"] == true {
             let now_us = clock::now_us();
             (self.held).did(line, now_us, vec![(id, shown, result)]);
-            self.owe_whether_meant(asked_as, of, args);
+        } else {
+            self.owes_no_more(&of);
         }
     }
 
