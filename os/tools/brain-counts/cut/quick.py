@@ -13,6 +13,9 @@ leaves the talk to answer and the rest is kept.
 **Set before the run.** Both right as often as thinking first, that is at most 3 of the 60 wrong, and 75 of 78, 23 of 24 and 11 of 12: it is asked in
 place of the one that thinks. Else, if of those who want the rest at most 2 of the sixty's and 1 of 24 get a no: its no ends the wait, and behind its yes
 the one that thinks is waited for as today. Else it stays as it is.
+**The first run (28 Dec, 23:59): no.** 23 of 37 who want it, 14 of 24 who come back to one: neither way. In 0.3 s.
+SAYS=1 asks the same model, still without thinking, to write first in a few words what they do with that line, and then the one word: what it says is what
+it decides on. Same lines, same bars.
 Some 175 short calls, one after the other; every line is invented and every answer printed. Limits and late ones as in `since_then.py`."""
 import json
 import os
@@ -29,6 +32,21 @@ WANTED = (HERE.parents[2] / "crates/mind/src/rest.md").read_text(encoding="utf-8
 SIXTY = [json.loads(line) for line in (HERE.parent / "talk/go-on-forty.jsonl").read_text(encoding="utf-8").splitlines() if line]
 
 
+SAYS = os.environ.get("SAYS") == "1"
+ENDS = {
+    "just now": ("Your whole answer is one word: yes or no.",
+                 "Write first, in a few words, what they are doing by saying this now. Then, on a line of its own, one word: yes or no."),
+    "before": ("Your whole answer is one word: ", "Write first, in a few words, what they are talking about now. Then, on a line of its own, one word: "),
+}
+
+
+def with_its_end(of, text):
+    """The question with the end that has it say what they do first."""
+    old, new = ENDS[of]
+    before, after = text.rsplit(old, 1)
+    return before + (new if SAYS else old) + after
+
+
 def wanted(one):
     """`rest.md` as `rest.rs` fills it: each place once."""
     text, left = "", WANTED
@@ -40,15 +58,15 @@ def wanted(one):
 
 def asks():
     for one in SIXTY:
-        yield {"of": "just now", "kind": "want it" if one["go_on"] else "don't", "words": one["words"], "wants": "yes" if one["go_on"] else "no"}, wanted(one)
+        yield {"of": "just now", "kind": "want it" if one["go_on"] else "don't", "words": one["words"], "wants": "yes" if one["go_on"] else "no"}, with_its_end("just now", wanted(one))
     for one in S.lines():
-        yield {"of": "before", "kind": one["kind"], "words": one["words"], "wants": one["wants"]}, S.which(one)
+        yield {"of": "before", "kind": one["kind"], "words": one["words"], "wants": one["wants"]}, with_its_end("before", S.which(one))
 
 
 def read(of, said):
     """As the mind reads it: only a yes is one, and without a clear number no rest is said."""
-    word = re.match(r"[\W_]*(\w+)", said)
-    word = word[1].lower() if word else ""
+    words = re.findall(r"[^\W_]+", said.lower())
+    word = words[-1 if SAYS else 0] if words else ""
     return ("yes" if word == "yes" else "no") if of == "just now" else (word if word.isdigit() else "none")
 
 
@@ -71,7 +89,7 @@ def main():
             time.sleep(60)
             continue
         lates = 0
-        row.update(said=said[:40], took=round(time.monotonic() - began, 2))
+        row.update(said=" ".join(said.split())[:160], took=round(time.monotonic() - began, 2))
         row["right"] = read(row["of"], said) == row["wants"]
         rows.append(row)
         print(json.dumps(row, ensure_ascii=False), flush=True)
