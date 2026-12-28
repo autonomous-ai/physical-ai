@@ -10,11 +10,12 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 /// can still be told with it.
 const KEPT: usize = pai_msgs::WorldHappened::ENTRIES_MOST;
 /// How far voices lie apart, and how far the lines of one voice lie round it: the variance of each number of a print, which
-/// has the length 1. And how many numbers of it there really are, as they go together. Measured on 3,078 lines of six voices
-/// on a lamp's `mic2` (27 and 28 Dec 2026, `docs/same-voice.md`); with those of any five of them it comes out alike.
-const APART: f64 = 0.001_19;
-const AROUND: f64 = 0.000_758;
-const FREE: f64 = 78.4;
+/// has the length 1. And how many numbers of it there really are, as they go together. Measured on 1,272 lines of 34 people at
+/// their meetings, 20 dB over a lamp's quiet room (28 Dec 2026, `docs/same-voice.md`); with either half of the meetings it
+/// comes out alike. Computer voices, which it was of before, are more like themselves and less like each other.
+const APART: f64 = 0.000_706;
+const AROUND: f64 = 0.001_14;
+const FREE: f64 = 101.0;
 /// How readily one more voice is taken to be there, before anything is heard of it: a talk of twenty lines has about two.
 const ANOTHER: f64 = 0.25;
 /// Two people at once give a print, too, and it is no muddled one of either: it lies between their two voices, and is shorter
@@ -24,7 +25,7 @@ const ANOTHER: f64 = 0.25;
 /// far such prints lie round that, as many times [`AROUND`] as it was with those people.
 const TWO: [f64; 2] = [13.329, -0.636];
 const PARTS: [[f64; 2]; 4] = [[0.43, 0.43], [0.43, 0.43], [0.68, 0.205], [0.205, 0.68]];
-const ROUND_TWO: f64 = 0.001_04;
+const ROUND_TWO: f64 = 0.001_56;
 
 /// One that a print was made of: what it is called by whoever asked, the number it has now, who else is in it, and the print,
 /// of the length 1, with the length it had.
@@ -303,11 +304,12 @@ mod tests {
         print
     }
 
-    /// The voices 1 and 2 at once, the second the likelier, and as `long` a print.
+    /// The voices 1 and 2 at once, the second the likelier, and as `long` a print. Of the first there is as much in it as of
+    /// one who is as loud, by [`PARTS`]: 0.43 of a voice that is 0.6 of its lines.
     fn both(line: usize, long: f32) -> Vec<f32> {
         let mut print = vec![0.0; LONG];
-        (print[1], print[2]) = (long * 0.02_f32.sqrt(), long * 0.4_f32.sqrt());
-        print[100 + line] = long * 0.58_f32.sqrt();
+        (print[1], print[2]) = (long * 0.11_f32.sqrt(), long * 0.4_f32.sqrt());
+        print[100 + line] = long * 0.49_f32.sqrt();
         print
     }
 
