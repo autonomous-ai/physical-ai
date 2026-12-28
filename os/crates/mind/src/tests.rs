@@ -302,6 +302,8 @@ struct Stage {
     cut_by_them: bool,
     /// Each piece of a talk the voice took, or refused as `cut`, with the line it answers.
     pieces: Mutex<Vec<(pai_msgs::TalkPiece, Option<String>)>>,
+    /// A skill run once more for what its look found is refused.
+    not_again: bool,
 }
 
 impl Stage {
@@ -369,6 +371,9 @@ impl acts::Actors for Stage {
             .lock()
             .unwrap()
             .push((service.name, call_id.to_owned(), body.clone()));
+        if self.not_again && service == SKILLS_RUN && call_id.ends_with("-again") {
+            return Ok(json!({"accepted": false, "why": "under_way"}));
+        }
         if let Some(&(after, went, why)) = self.ends.lock().unwrap().get(service.name) {
             let (outcomes, ask) = (Arc::clone(&self.outcomes), call_id.to_owned());
             let effect = self.effect;
@@ -32491,6 +32496,122 @@ async fn taken_back_as_the_head_comes_to_rest_nobody_is_looked_at() {
         std::thread::sleep(Duration::from_millis(20));
         answered.await.unwrap();
         assert_eq!(senses.saw.load(Ordering::SeqCst), 0, "trial {n}");
+    }
+}
+
+/// "Light my book", and it lies to the left: the look is told what they said and finds it there, the skill runs once more that way
+/// before a word is said, and the talk is told that its light is on it. Where the thing is ahead or nowhere nothing runs again, and a
+/// turn that was refused isn't told as made.
+#[tokio::test]
+async fn a_look_that_finds_it_off_to_the_side_turns_before_a_word_is_said() {
+    const POINT: &str = "point_light";
+    const TELL: &str = "The book is there, and your light is on it.";
+    let look = |again: Value| json!({"where": "x", "again": again, "tell": TELL}).to_string();
+    for (what, look, refused, runs) in [
+        (
+            "left",
+            look(json!({"toward": "left"})),
+            false,
+            vec!["ahead", "left"],
+        ),
+        (
+            "refused",
+            look(json!({"toward": "left"})),
+            true,
+            vec!["ahead", "left"],
+        ),
+        ("ahead", look(Value::Null), false, vec!["ahead"]),
+        (
+            "ahead, by a word of its own",
+            look(json!({"toward": "middle"})),
+            false,
+            vec!["ahead"],
+        ),
+        (
+            "ahead, by its word",
+            look(json!({"toward": "ahead"})),
+            false,
+            vec!["ahead"],
+        ),
+        (
+            "ahead, in the shape",
+            look(json!({"toward": null})),
+            false,
+            vec!["ahead"],
+        ),
+        (
+            "a yes of its own",
+            look(json!({"said_yes": true})),
+            false,
+            vec!["ahead"],
+        ),
+    ] {
+        let stage = Stage {
+            skills: json!({
+                "tools": [{"name": POINT, "description": "Someone asks for light on a thing.", "parameters": {"type": "object",
+                    "properties": {"toward": {"type": "string", "enum": ["ahead", "left", "right"]}}}}],
+                "skills": {POINT: "point-light"},
+                "looks": {POINT: "Where is it? They said {asked}."},
+            }),
+            not_again: refused,
+            ..Stage::default()
+        };
+        let begun = json!({"accepted": true, "next": "Say what was found."});
+        let stage = stage.answering(SKILLS_RUN, Ok(begun));
+        let model = Scripted::new(vec![
+            Turn::says(&[""]).calling(POINT, json!({"toward": "ahead", "say": "Let me look."})),
+            Turn::says(&[look.as_str()]),
+            Turn::says(&["There it is."]),
+        ]);
+        let given = Given {
+            world: Some(json!({"conversation_open": true})),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        };
+        let eyed = Eyed(given, Ok(&b"the desk"[..]), AtomicU64::new(0));
+        let senses = Arc::new(OverThePage(eyed, Mutex::new(vec![None])));
+        let stage = Arc::new(stage);
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), senses, kept, stage.clone());
+        let (_, out) = hear(&mind, line("l-book", "can you light my \"red\" book?")).await;
+        assert_eq!(out.concat(), "Let me look. There it is. ", "{what}");
+        let ran: Vec<Value> = (stage.asked().into_iter())
+            .filter(|ask| ask.0 == SKILLS_RUN.name)
+            .map(|ask| ask.2)
+            .collect();
+        let toward: Vec<&str> = (ran.iter())
+            .map(|ran| {
+                ran["action"]["args"]["toward"]
+                    .as_str()
+                    .unwrap_or_else(|| panic!("{ran}"))
+            })
+            .collect();
+        assert_eq!(toward, runs, "{what}: {ran:?}");
+        assert!(
+            ran.iter()
+                .all(|ran| !ran.to_string().contains("said_yes\":true")),
+            "{ran:?}"
+        );
+        let asked = model.asked();
+        let question = asked[1].messages[0]["content"].as_str().unwrap();
+        assert_eq!(
+            question,
+            "Where is it? They said \"can you light my \\\"red\\\" book?\"."
+        );
+        let told = &asked[2].messages.last().unwrap()["content"][0]["text"];
+        let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
+        if refused {
+            assert_eq!(
+                (&told["found"], &told["next"]),
+                (&Value::Null, &json!(see::NOT_TURNED))
+            );
+        } else {
+            assert_eq!(
+                (&told["found"], &told["next"]),
+                (&json!(TELL), &json!("Say what was found.")),
+                "{what}"
+            );
+        }
     }
 }
 
