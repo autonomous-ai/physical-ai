@@ -1046,3 +1046,80 @@ fn a_number_that_comes_late_gives_nobody_anothers_times() {
         }
     }
 }
+
+/// `a` drank at 6 s, and at 20 s `b` is there alone, whom the world hasn't numbered. Then the world is silent for 4 s, so that its last word runs out:
+/// that tells nobody who `b` is, and all stays unsaid until it speaks again. So it is after an empty picture too (Rooms 16 on #13080, 29 Dec).
+#[test]
+fn a_world_that_falls_silent_hands_nothing_on() {
+    for empty_ms in [0, 500] {
+        let mut scene = Scene::owner_at(0);
+        let mut seat = Seat::default();
+        for tick in 1..300 {
+            let at = tick * S / 10;
+            let b_is_here = at >= 20 * S + empty_ms * 1000;
+            match (at < 20 * S, b_is_here) {
+                (true, _) => scene.faces(&[("f1", 0.4)], at),
+                (_, true) => scene.faces(&[("f2", 0.4)], at),
+                _ => scene.faces(&[], at),
+            }
+            if at < 21 * S {
+                scene.people(&[("f1", "a", true)], at);
+            } else if at >= 25 * S {
+                scene.people(&[("f2", "b", true)], at);
+            }
+            let plan = seat_step(&mut scene, &mut seat, at, None, &[]).sitting;
+            if at == 6 * S {
+                let drank = pai_msgs::DoingSeen {
+                    what: pai_msgs::Doing::Drinking,
+                    confidence: 0.9,
+                };
+                seat.sitting_mut().unwrap().saw(&[drank], at);
+            }
+            if (20 * S..25 * S).contains(&at) {
+                assert!(plan.holds(), "{empty_ms} {at}: {plan:?}");
+            }
+        }
+        let own = timers(&seat, 29 * S + 900_000).1;
+        assert!(
+            empty_ms > 0 || own == 9,
+            "b's own, since they sat down: {own}"
+        );
+        assert_ne!(own, 23, "{empty_ms}: b has a's drink");
+    }
+}
+
+/// The 120 s of what is set aside count from when it was last open, not from when the world said whose the new face is.
+#[test]
+fn what_is_set_aside_lasts_from_when_they_were_last_there() {
+    for (back_ms, theirs) in [(119_500, true), (120_100, false)] {
+        let mut scene = Scene::owner_at(0);
+        let mut seat = Seat::default();
+        let back = 20 * S + back_ms * 1000;
+        for tick in 1..=back / 100_000 {
+            let at = tick * 100_000;
+            let (face, number) = match at {
+                _ if at < 20 * S => ("f1", "a"),
+                _ if at < 21 * S => ("f2", ""),
+                _ if at < back => ("f2", "b"),
+                _ => ("f3", "a"),
+            };
+            scene.faces(&[(face, 0.4)], at);
+            let known = if number.is_empty() {
+                ("f1", "a")
+            } else {
+                (face, number)
+            };
+            scene.people(&[(known.0, known.1, true)], at);
+            seat_step(&mut scene, &mut seat, at, None, &[]);
+            if at == 6 * S {
+                let drank = pai_msgs::DoingSeen {
+                    what: pai_msgs::Doing::Drinking,
+                    confidence: 0.9,
+                };
+                seat.sitting_mut().unwrap().saw(&[drank], at);
+            }
+        }
+        let own = timers(&seat, back).1;
+        assert_eq!(own > 100, theirs, "{back_ms}: {own}");
+    }
+}

@@ -926,7 +926,10 @@ up to 120 s (`keep.rs`, `KEEP_US`):
   isn't set aside: it begins anew. The picture is a moment ahead of the
   world: until it says whose a new face is, all is kept and unsaid here too,
   and whoever is known again only after they sat down has what was set aside
-  for them, not what began meanwhile.
+  for them, not what began meanwhile. A world that falls silent before it has
+  said so is no answer: all stays kept. The 120 s count from when the first one
+  was last there, and the new one's sitting from when they came, not from the
+  world's word.
   Whoever sits there may be as far off as they like, also while the world
   still gives their face another number, and with no sitting under
   way anybody in view begins one. Only
