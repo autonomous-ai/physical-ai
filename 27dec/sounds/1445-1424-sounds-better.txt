@@ -1,0 +1,121 @@
+1594 lines, read twice 25, answered aloud 24, of these read twice 17
+
+| what the better reading changed | answered | for the lamp, not answered aloud | for somebody else | never settled |
+|---|---:|---:|---:|---:|
+| word for word the same | 0 | 1 | 0 | 0 |
+| one word | 1 | 0 | 1 | 0 |
+| two or three words | 6 | 0 | 0 | 0 |
+| four words and more | 6 | 0 | 4 | 1 |
+| the name, only in the better one | 1 | 0 | 1 | 0 |
+| the name, only in the first one | 1 | 0 | 0 | 0 |
+| no words at all: a sound | 2 | 0 | 0 | 0 |
+| nothing in either | 0 | 0 | 0 | 0 |
+| it failed: the first words count | 0 | 0 | 0 | 0 |
+
+from the first reading of the whole line to the better one, ms:
+  answered: the middle 1319, nine in ten 3821, together 27 s
+  for the lamp, not answered aloud: the middle 237, nine in ten 237, together 0 s
+  for somebody else: the middle 379, nine in ten 2118, together 3 s
+  never settled: the middle 341, nine in ten 341, together 0 s
+
+| 24 answers | the middle, s | nine in ten, s | over 4 s |
+|---|---:|---:|---:|
+| as they were | 3.9 | 5.8 | 10 |
+| the better words 270 ms after the first | 3.7 | 5.0 | 8 |
+| with no wait for them | 3.7 | 5.0 | 8 |
+
+waited for them before it was settled: 6 answers, the middle 2076 ms, nine in ten 3800 ms
+the slow ones: no name in the words, settled by for_me 6, no name in the words, settled by None 2, no name in the words, settled by name 1, name in the words, settled by name 1
+  10:14:59  6.0 s, of it 0.0 s for the better words: two or three words   055cbc0a250222-line-51
+  10:17:46  6.9 s, of it 2.7 s for the better words: four words and more   055cbc0a250222-line-83
+  10:21:48  5.3 s, of it 0.0 s for the better words: read once   55cbc0a250222-line-111
+  10:43:34  4.5 s, of it 0.0 s for the better words: two or three words   55cbc0a250222-line-235
+  10:43:51  5.0 s, of it 0.0 s for the better words: read once   55cbc0a250222-line-239
+  10:44:22  4.5 s, of it 0.0 s for the better words: four words and more   55cbc0a250222-line-244
+  11:13:13  5.6 s, of it 3.8 s for the better words: four words and more   17bbd417f0d86-line-270
+  12:04:55  5.8 s, of it 2.1 s for the better words: two or three words   3908ec75b67ea3-line-22
+  12:14:54  4.2 s, of it 0.0 s for the better words: the name, only in the first one   908ec75b67ea3-line-148
+  13:27:07  4.5 s, of it 0.0 s for the better words: one word   908ec75b67ea3-line-602
+===== since 13:55
+142 lines, read twice 4, answered aloud 18, of these read twice 4
+
+| what the better reading changed | answered | for the lamp, not answered aloud | for somebody else | never settled |
+|---|---:|---:|---:|---:|
+| word for word the same | 1 | 0 | 0 | 0 |
+| one word | 1 | 0 | 0 | 0 |
+| two or three words | 0 | 0 | 0 | 0 |
+| four words and more | 0 | 0 | 0 | 0 |
+| the name, only in the better one | 2 | 0 | 0 | 0 |
+| the name, only in the first one | 0 | 0 | 0 | 0 |
+| no words at all: a sound | 0 | 0 | 0 | 0 |
+| nothing in either | 0 | 0 | 0 | 0 |
+| it failed: the first words count | 0 | 0 | 0 | 0 |
+
+from the first reading of the whole line to the better one, ms:
+  answered: the middle 699, nine in ten 2721, together 3 s
+
+| 18 answers | the middle, s | nine in ten, s | over 4 s |
+|---|---:|---:|---:|
+| as they were | 2.9 | 7.8 | 5 |
+| the better words 270 ms after the first | 2.7 | 7.8 | 5 |
+| with no wait for them | 2.7 | 7.8 | 5 |
+
+waited for them before it was settled: 1 answers, the middle 680 ms, nine in ten 680 ms
+the slow ones: no name in the words, settled by None 3, name in the words, settled by for_me 1, name in the words, settled by name 1
+  14:01:11  8.6 s, of it 0.0 s for the better words: the name, only in the better one   32bf53447b83b1-line-36
+  14:01:20  7.7 s, of it 0.0 s for the better words: read once   32bf53447b83b1-line-38
+  14:01:26  7.8 s, of it 0.0 s for the better words: read once   32bf53447b83b1-line-39
+  14:05:42  5.3 s, of it 0.0 s for the better words: read once   32bf53447b83b1-line-49
+  14:10:44  5.3 s, of it 0.0 s for the better words: word for word the same   32bf53447b83b1-line-67
+===== slow.py
+## 10:14:59 to 11:51:13: 15 answers, the middle 3.9 s, nine in ten 6.0 s, over 4 s: 7
+(the mind's journal for 0 of them, the voice's for 0)
+
+| ms | settled | reread | whom | memory | model | acts | waits | maker |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| the others, middle | 893 | 0 | 29 | 0 | 0 | 1090 | 701 | 0 |
+| the others, nine in ten | 1698 | 0 | 637 | 0 | 0 | 1997 | 1152 | 0 |
+| the slow ones, middle | 1222 | 0 | 587 | 0 | 0 | 1860 | 706 | 0 |
+
+what made the slow ones slow: whom 3, reread 2, acts 2
+the voice's service a second late: 0 of 0, 0 of them slow answers
+  10:14:59  6.0 s  whom +2.0 s   settled 1693 whom 2015 acts 1860 waits 478   055cbc0a250222-line-51
+  10:17:46  6.9 s  reread +2.7 s   settled 1510 reread 2679 whom 3 acts 2028 waits 706   055cbc0a250222-line-83
+  10:21:48  5.3 s  whom +2.5 s   settled 1353 whom 2522 acts 873 waits 599   55cbc0a250222-line-111
+  10:43:34  4.5 s  acts +1.1 s   settled 833 whom 66 acts 2237 waits 1316   55cbc0a250222-line-235
+  10:43:51  5.0 s  whom +2.5 s   settled 1222 whom 2532 acts 85 waits 1169   55cbc0a250222-line-239
+  10:44:22  4.5 s  acts +0.9 s   settled 1092 whom 587 acts 1997 waits 783   55cbc0a250222-line-244
+  11:13:13  5.6 s  reread +3.8 s   settled 770 reread 3800 whom 8 acts 532 waits 442   17bbd417f0d86-line-270
+
+## 12:04:55 to 13:27:07: 9 answers, the middle 3.9 s, nine in ten 5.8 s, over 4 s: 3
+(the mind's journal for 1 of them, the voice's for 1)
+
+| ms | settled | reread | whom | memory | model | acts | waits | maker |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| the others, middle | 911 | 19 | 13 | 0 | 0 | 1372 | 581 | 0 |
+| the others, nine in ten | 1214 | 541 | 1349 | 0 | 0 | 2381 | 1262 | 0 |
+| the slow ones, middle | 995 | 0 | 33 | 0 | 0 | 2004 | 452 | 0 |
+
+what made the slow ones slow: reread 1, acts 1, model 1
+the voice's service a second late: 0 of 1, 0 of them slow answers
+  12:04:55  5.8 s  reread +2.1 s   settled 995 reread 2076 whom 33 acts 2004 waits 652   3908ec75b67ea3-line-22
+  12:14:54  4.2 s  acts +1.0 s   settled 1421 whom 12 acts 2329 waits 452   908ec75b67ea3-line-148
+  13:27:07  4.5 s  model +0.8 s   settled 925 whom 134 memory 76 model 818 acts 1909 waits 220 maker 461   908ec75b67ea3-line-602
+
+## 14:01:11 to 14:10:44: 18 answers, the middle 2.9 s, nine in ten 7.8 s, over 4 s: 5
+(the mind's journal for 18 of them, the voice's for 18)
+
+| ms | settled | reread | whom | memory | model | acts | waits | maker |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| the others, middle | 1111 | 0 | 350 | 33 | 0 | 71 | 163 | 399 |
+| the others, nine in ten | 1654 | 0 | 526 | 648 | 674 | 226 | 274 | 517 |
+| the slow ones, middle | 1752 | 0 | 590 | 126 | 256 | 120 | 1057 | 368 |
+
+what made the slow ones slow: acts 2, whom 1, memory 1, settled 1
+the voice's service a second late: 0 of 18, 0 of them slow answers
+  14:01:11  8.6 s  whom +2.3 s   settled 1462 whom 2689 memory 74 model 1506 acts 120 waits 2369 maker 428   32bf53447b83b1-line-36
+  14:01:20  7.7 s  memory +3.0 s   settled 1752 whom 668 memory 3052 acts 72 waits 1875 maker 268   32bf53447b83b1-line-38
+  14:01:26  7.8 s  acts +3.3 s   settled 1759 whom 23 memory 126 model 1161 acts 3340 waits 1057 maker 368   32bf53447b83b1-line-39
+  14:05:42  5.3 s  settled +2.8 s   settled 3932 whom 590 memory 7 model 256 acts 77 waits 179 maker 281   32bf53447b83b1-line-49
+  14:10:44  5.3 s  acts +2.4 s   settled 1663 whom 12 memory 225 acts 2520 waits 195 maker 685   32bf53447b83b1-line-67
+
