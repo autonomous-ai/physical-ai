@@ -2391,8 +2391,12 @@ impl Mind {
                         soon.iter()
                             .any(|item| known(one, item) && one["text"] == item.text)
                     }));
-            if !stays {
-                let_go(&one.begins, "it is called off, or another by now");
+            if !stays && one.draft.is_some() {
+                let why = match left > -ahead_ms {
+                    true => "it is called off, or another by now",
+                    false => "its time is long past, and nobody named it as due",
+                };
+                let_go(&one.begins, why);
             }
             stays
         });
