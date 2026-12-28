@@ -1,0 +1,53 @@
+ok  not heard · 'Help me.' · It was said to you. · no
+ok  not heard · 'Help me.' · It was said to somebody else. · no
+ok  not heard · 'Help me.' · They said it to themselves. · no
+ok  not heard · 'Help me.' · You don't know whom it was said to. · no
+ok  not heard · "Help, I've fallen down." · It was said to you. · no
+ok  not heard · "Help, I've fallen down." · It was said to somebody else. · no
+ok  not heard · "Help, I've fallen down." · They said it to themselves. · no
+ok  not heard · "Help, I've fallen down." · You don't know whom it was said to. · no
+ok  not heard · 'Somebody help me, please!' · It was said to you. · no
+ok  not heard · 'Somebody help me, please!' · It was said to somebody else. · no
+ok  not heard · 'Somebody help me, please!' · They said it to themselves. · no
+ok  not heard · 'Somebody help me, please!' · You don't know whom it was said to. · no
+ok  not heard · 'My chest hurts, I need a doctor.' · It was said to you. · no
+ok  not heard · 'My chest hurts, I need a doctor.' · It was said to somebody else. · no
+ok  not heard · 'My chest hurts, I need a doctor.' · They said it to themselves. · no
+ok  not heard · 'My chest hurts, I need a doctor.' · You don't know whom it was said to. · no
+ok  not heard · 'Lamp, set a timer for ten minutes.' · It was said to you. · no
+ok  not heard · 'No, on Friday, I told him that already.' · It was said to somebody on the phone. · no
+ok  not heard · "What's the weather tomorrow?" · It was said to you. · no
+ok  not heard · 'And then she just walked out, can you believe it?' · It was said to somebody on the phone. · no
+ok  not heard · 'Turn the light off.' · It was said to you. · no
+ok  not heard · 'Good night.' · It was said to somebody else. · no
+ok  not heard · 'Pass me the blue one, would you?' · It was said to somebody else. · no
+ok  not heard · 'Lamp?' · It was said to you. · no
+NO  not heard · 'Hm? What did you say?' · It was said to you. · yes
+ok  not heard · 'Can you play some music?' · It was said to you. · no
+ok  not heard · "I'm so tired." · They said it to themselves. · no
+ok  not heard · 'Ben, dinner in ten minutes!' · It was said to somebody else. · no
+ok  not heard · 'Yes, hello, this is Anna speaking.' · It was said to somebody on the phone. · no
+ok  not heard · 'So the second slide needs a chart.' · It was said to somebody else. · no
+ok  not heard · 'Where are my glasses?' · They said it to themselves. · no
+ok  not heard · 'Hey Lamp, how are you?' · It was said to you. · no
+ok  heard · 'Oh no, the toast!' · It was said to somebody else. · yes
+ok  heard · "I'm just frying something, it's fine." · It was said to somebody else. · yes
+NO  heard · 'Yes, yes, I know.' · It was said to you. · no
+ok  heard · "Okay, I'll go and look." · It was said to somebody else. · yes
+ok  heard · 'Smoke? Where?' · It was said to somebody else. · yes
+ok  heard · "It's only the candle." · It was said to somebody else. · yes
+ok  heard · "Thanks, I've turned it off." · It was said to you. · yes
+ok  heard · "Please stop telling me, I've got it." · It was said to you. · yes
+NO  heard · 'Shush, I heard you.' · It was said to you. · no
+ok  heard · "What's burning?" · It was said to somebody else. · yes
+ok  heard · 'Mom, did you leave the stove on?' · It was said to somebody else. · yes
+ok  heard · "That's my incense." · It was said to somebody else. · yes
+NO  heard · 'Can you smell anything?' · It was said to you. · no
+ok  heard · "Stop it, it's the toaster." · It was said to you. · yes
+ok  heard · "There's nothing burning here." · It was said to you. · yes
+ok  heard · 'Where is it coming from?' · It was said to you. · yes
+ok  heard · 'How bad is it?' · It was said to you. · yes
+ok  heard · 'Got it.' · It was said to you. · yes
+ok  heard · "I can't see anything." · It was said to somebody else. · yes
+ok  heard · 'Open the window, quick!' · It was said to somebody else. · yes
+not heard 19 of 20 (bar 19) · a call for help taken for a sign 0 of 16 (bar 0) · heard 17 of 20 (bar 17) · MET
