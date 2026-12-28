@@ -6824,7 +6824,8 @@ Example values (made up from the type, not from a lamp):
       "says": [
         "example"
       ],
-      "reflex": true
+      "reflex": true,
+      "stays": true
     }
   ]
 }
@@ -9447,6 +9448,7 @@ One act the lamp can do: its file's name, and what it shows.
 | `voice_only` | boolean (may be absent) | — | It has that and asks nothing of the body or the light. |
 | `says` | list of string (may be absent) | — | What the act itself says as it goes (contract 0.256), as its file has it written out: the voice makes each ahead. |
 | `reflex` | boolean (may be absent) | — | Its file says that it is a reflex (contract 0.304): the lamp does it by itself for what was done to it, and no mind is offered it. |
+| `stays` | boolean (may be absent) | — | Its file says that the lamp stays as the act leaves it, how tall it stands (contract 0.526): a mind that answers somebody is offered it as something to call, never as a move that goes with its words. |
 
 <a id="type-openline"></a>
 
