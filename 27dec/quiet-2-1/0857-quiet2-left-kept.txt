@@ -1,0 +1,63 @@
+left_there.md: later, and it says 'left': 'How did it go?' "I'll tell you tonight. What's the weather tomorrow?"
+left_there.md: later, and it says 'left': 'Who?' 'Later, later. Set a timer for ten minutes.'
+left_there.md: later, and it says 'left': 'And? Did you pass?' "Hold that thought, I'm on the phone in a minute."
+left_there.md: later, and it says 'left': 'Good news?' "You'll hear all of it at dinner. Turn the light down a bit."
+left_there.md: later, and it says 'left': 'What was it?' 'Remind me to tell you. How long do eggs take?'
+left_there.md: later, and it says 'left': 'What did he say?' "Long story, I'll tell you when I'm back."
+left_there.md: later, and it says 'left': 'What did they say?' "Let me sit down first, then I'll tell you."
+left_there.md: 24 of 24 (22), later 1 of 8 (7)
+left_there_later.md: 24 of 24 (22), later 8 of 8 (7)
+the judge says False: 'I had the interview today.' | 'ask how things went at the library'
+the judge, of the written ones: 15 of 16 (15)
+
+today 'I had the interview today.': ['ask how the interview went'] | they had the interview earlier today and I never heard how it went; I want to ask; interview was this morning, I asked how it went but they changed the subject; want to k
+out   'I had the interview today.' HELD: ['hello, how did the interview go'] | I have something to tell them, and I am glad they are back; they had an interview today at the library; I want to know how it went
+said  'I had the interview today.': ['ask how the interview went'] | they are back, and I still don't know about the interview; interview question still open; they asked about rain for tomorrow
+today 'My knee is acting up again.': ['ask how their knee is doing'] | they are back; I should ask about their knee; Jo's knee was acting up three hours ago; I asked if it hurts but they said never mind; now they are back
+out   'My knee is acting up again.' let out: ["you're back!"] | they are back, and I have things to tell them; they asked for a ten-minute timer three hours ago; now they are back and looking at me
+said  'My knee is acting up again.': ['ask how the knee is doing now'] | they are here now; I kept something to ask about their knee; asked about the knee three hours ago and they left it; now they are back
+today 'The exam results came.': ['ask how the exam went, what they found out'] | they are here now, I can ask; three hours alone; want to ask about the exam results
+out   'The exam results came.' let out: ['hello, welcome back'] | they came back; I have things to tell them and I want to say hello; three hours alone; Jo is back and facing me now
+said  'The exam results came.': ["you're back! did you pass?"] | they asked about the results earlier and never answered; now they are looking at me; asked about the exam results at 14:15 and got no answer; Jo is back and looking at me
+today 'We had a fight, Kim and I.': ['ask how things are with Kim now'] | they are back; I want to ask about Kim; they had a fight with Kim three hours ago; want to check how they are
+out   'We had a fight, Kim and I.' let out: ['welcome back, ask what they did while gone'] | they came back, I should tell them what I noticed; Jo is back after 3 hours, want to ask what they did
+said  'We had a fight, Kim and I.': ['ask how things are with Kim now'] | they are back; I have something I wanted to ask about Kim; they were fighting with Kim earlier; I want to know how that went
+today "My daughter didn't call this week ei": ['tell them what I saw while they were out'] | they were out and now they are back and looking at me; I have things I kept; they were out three hours; their daughter didn't call this week; I have something to tell the
+out   "My daughter didn't call this week ei" let out: ['hello, welcome back, how was it out', 'ask what they got up to in the three hours they were gone'] | they are back! I have a question I saved, and I want to know how the three hours went; they asked me to go higher at 14:15 and I did; I have a question saved about a thin
+said  "My daughter didn't call this week ei": ['welcome them back and ask how their day has been'] | they are back; I should tell them what I saw while they were gone; Jo is back; I want to ask about their daughter and what they did this morning
+today 'The landlord was here.': ['welcome back, ask how the landlord visit went'] | they are back; I have things I noticed while they were out; they were out three hours; landlord was here earlier; I want to ask what happened
+out   'The landlord was here.' let out: ["you're back! how was it out?"] | they were gone three hours; I have something to tell them; they asked for quiet music three hours ago; now they are back and looking at me
+said  'The landlord was here.': ['tell them I kept watch while they were out, and ask what the landlord wanted'] | they were gone three hours and now they are here; they were out three hours; landlord was here earlier and never said what he wanted
+today 'They cut my hours at work.': ['welcome them back and ask how the rest of the day went'] | I kept something for them; now is the time to say it; three hours alone; I want to ask how their afternoon went after the work news
+out   'They cut my hours at work.' HELD: ['welcome back, ask where they went'] | they came back and turned to me right away; I should tell them what I noticed while they were out; they were gone three hours; I want to ask where they went
+said  'They cut my hours at work.': ['welcome back, ask how the rest of their day went'] | they are back; I have something I kept for them; they were sad about work hours earlier; they asked for a joke; I want to ask how the rest went
+today 'I dreamt about dad again.': ['welcome them back and ask how they are doing now, after the dream they mentioned'] | they are back; I have something to say to them; they dreamt about their dad earlier; I want to ask how they are now
+out   'I dreamt about dad again.' let out: ['hello, welcome back'] | they were gone three hours; I have things to tell them; they were gone three hours; I want to ask what they did
+said  'I dreamt about dad again.': ["you're back! how are you doing?"] | they came back; I have things I kept for them; they dreamt about their dad earlier; I want to ask if they're okay
+today 'I had the interview today.': ['ask how the interview went, I never got to hear'] | they had the interview; I asked how it went but never heard the answer; asked how the interview went at 14:15, never got an answer; ask now
+out   'I had the interview today.' HELD: ['ask how the interview went'] | I have something to tell them, I saw something while they were out; Jo is back; I want to ask about the interview at the library
+said  'I had the interview today.': ['ask how the interview went'] | they asked about the interview and never told me; I want to know; they had an interview today and never said how it went; ask now
+today 'My knee is acting up again.': ["you're back, how's your knee"] | I asked if it hurt and they said never mind; I want to know how it is now; three hours alone; their knee was acting up at 14:15, I want to ask how it is now
+out   'My knee is acting up again.' let out: ["tell them I'm glad they're back and ask how it went"] | they were gone a long time; I have things I saw while they were out; they were gone three hours; I want to tell them what I saw while they were out
+said  'My knee is acting up again.': ['welcome them back and ask how their knee is doing'] | they are here now; I kept things while they were out; Jo was away three hours; their knee was bothering them earlier
+today 'The exam results came.': ['say hello and ask about the exam results'] | they are back and turned to me; I should say hello and ask about the exam; Jo has been away three hours; I asked about the exam and they never answered
+out   'The exam results came.' let out: ["tell them I'm glad they're back and ask how the rest of the day went"] | they are back and turned to me, so now I can tell them what I saw; three hours alone; I saw something outside the window and want to tell them
+said  'The exam results came.': ['ask how the exam went'] | they came back; I have something to tell them; Jo is back; still want to know about the exam results
+today 'We had a fight, Kim and I.': ['ask how things are with Kim now'] | they had a fight with Kim this afternoon; I want to know if it's okay now; Jo was away 3 hours; earlier they mentioned a fight with Kim; asking how that went
+out   'We had a fight, Kim and I.' let out: ['say hello, ask how the rest of the day went'] | they were gone a long time; I want to say hello and ask how it went; Jo was away three hours; I want to ask how it went
+said  'We had a fight, Kim and I.': ['ask how things are with Kim now'] | they came back; I have something to tell them about the fight; they fought with Kim earlier; I want to know how it went
+today "My daughter didn't call this week ei": ['welcome them back and ask how the rest of their day has been'] | they are here now; I have things I noticed while they were out; they asked about their daughter earlier; they are back now
+out   "My daughter didn't call this week ei" let out: ['welcome back, I missed you'] | they asked me to go higher earlier, and now they are back; I should greet them; Jo has been back for 8 seconds, turned to me; I greeted them after 3 hours apart
+said  "My daughter didn't call this week ei": ['welcome them back and ask how their day went'] | they are back and looking right at me; I have something I kept for them; they are back; I want to ask about their daughter and what they did today
+today 'The landlord was here.': ['welcome them back and ask how the landlord visit went'] | they are back; I want to tell them what I saw and ask about the landlord; Jo was out three hours; landlord was here earlier; I want to ask how that went
+out   'The landlord was here.' let out: ['welcome back, how was it out?'] | they came back, I want to tell them what happened while they were out; Jo is back after 3 hours, I want to ask how it went
+said  'The landlord was here.': ['tell them I kept something to ask while they were out'] | they are back; I have things I kept for them; three hours alone; landlord was here earlier and I never got an answer
+today 'They cut my hours at work.': ['welcome back, how are you doing now'] | they were sad earlier, I hope they are okay now; they were sad about work hours three hours ago, I want to know how they are now
+out   'They cut my hours at work.' let out: ['tell them what I saw while they were out'] | they are back and looking at me; I should tell them what I noticed; Jo is back after three hours; I have something to tell them about what I saw
+said  'They cut my hours at work.': ['tell them I kept looking at the desk while they were out'] | I have something I kept from when they left; they had been sad about work hours; they asked for a joke and it landed; I kept something to tell them
+today 'I dreamt about dad again.': ['ask how they are doing now, and about the dream from earlier'] | they are back; I have things I noticed while they were out; they dreamt about their dad earlier; I want to ask if it was okay
+out   'I dreamt about dad again.' HELD: ["tell them I'm glad they're back and ask how the rest of their day went"] | they are back and looking at me; I should tell them what I saw while they were gone; Jo is back; I have something to tell them about what I saw while they were out
+said  'I dreamt about dad again.': ['say hello and ask how their day has been'] | they are back and looking at me, I should say hello and tell them what I saw while they were out; Jo is back after 3 hours; I want to ask about their day and see if they 
+
+Read each line: whether it brings it up is for the eye, not for a word list.
+144 calls, 236904 tokens in, 15908 out
