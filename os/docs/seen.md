@@ -906,7 +906,10 @@ up to 120 s (`keep.rs`, `KEEP_US`):
   `ids`), where the world says one: then it goes on for them under any
   passing id, wherever they sit and with somebody beside them, and for
   nobody else, in the same place either. While the world has no number yet
-  for a new face, all stays kept and unsaid (`watch::Again::NotYet`). Only
+  for a new face, all stays kept and unsaid (`watch::Again::NotYet`). A
+  number can be a guess: whoever comes just after somebody left has that
+  one's for some seconds. When the world takes it back and tells them by
+  their own passing id, both are wiped (`watch::OnTrack::taken_back`). Only
   the number and the passing ids are read of the world's people, held in
   memory, and never said. By the passing id alone the sitting began anew at
   445 of 582 openings in a day among people; the same day replayed by the

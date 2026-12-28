@@ -19,11 +19,13 @@ it keeps anything, 120 s from the closing.)
 
 First run (28 Dec, 09:55 to 18:20, with the sitting staying the first one's until it began anew): by the id 445 of 582 anew, by the number 175 of 463, and 1
 of 288 that went on had been beside the one it was. All three bars held.
+Second run, as the program has it: 160 of 465 anew, 1 of 305. How many were a guess that the world took back neither run counted.
 
 Bars, before any run:
 - today's rule begins anew at half of its openings or more, else this is not the cause
 - by the world's number at most half as many begin anew as today
 - of those that go on by the number alone, at most 1 in 20 is one the eyes had in view beside the one it was, in the same look: that is somebody else
+- of the same, at most 1 in 20 has the number taken back while they sit there: the world had guessed by the time alone (World's row, 28 Dec, 21:15)
 Tomorrow, with World's `cadb948327` and Look-up's `0bfddd9bec` on the lamp: at most 1 in 10 openings begins anew.
 """
 import argparse, base64, collections, datetime, gzip, json, re  # noqa: E401
@@ -107,6 +109,7 @@ class ByNumber:
     """The same, for whoever the world says it is."""
     def __init__(self):
         self.whose, self.since, self.opened, self.did, self.ids, self.beside, self.wrong = None, None, None, collections.Counter(), set(), set(), 0
+        self.face, self.by_number, self.took_back = None, False, collections.Counter()
 
     def step(self, now, faces, closed, whose):
         ids = [face["id"] for face in faces]
@@ -124,6 +127,7 @@ class ByNumber:
             back = [name for name in ids if whose.get(name) == self.whose]
             if back:
                 self.did["the same number"] += 1
+                self.face, self.by_number = back[0], back[0] != self.face
                 self.wrong += not (set(back) & self.ids) and bool(set(back) & self.beside)
             elif all(name in whose for name in ids):
                 self.did["begins anew: another number"] += 1
@@ -134,12 +138,18 @@ class ByNumber:
                 self.did["begins anew: the world has no number for it"] += 1
                 self.begin(None)
         self.since = self.opened = None
+        if self.whose and self.face and self.whose != self.face and whose.get(self.face) == self.face:
+            # The world tells them as themselves now: it had only guessed.
+            self.took_back["after it went on for them" if self.by_number else "at another time"] += 1
+            self.begin(None)
         if len(ids) == 1 and whose.get(ids[0], self.whose) != self.whose:
-            self.begin(whose[ids[0]])       # whoever is alone in view while it is open, as `belongs_to` has it
+            self.begin(whose[ids[0]], ids[0])       # whoever is alone in view while it is open, as `belongs_to` has it
+        if len(ids) == 1 and self.whose and whose.get(ids[0]) == self.whose and self.face != ids[0]:
+            self.face, self.by_number = ids[0], False
         self.ids |= {name for name in ids if self.whose and whose.get(name) == self.whose}
 
-    def begin(self, whose):
-        self.whose, self.ids, self.beside = whose, set(), set()
+    def begin(self, whose, face=None):
+        self.whose, self.ids, self.beside, self.face, self.by_number = whose, set(), set(), face, False
 
 
 def replay(rows):
@@ -184,6 +194,10 @@ def show(ways, bad, hours):
     print(f"- by the number: {anew(new)} of {second} · bar at most half as many as today: {word(anew(new) * 2 <= anew(old))}")
     went_on = new.did["the same number"]
     print(f"- went on for a face that had been in view beside the one it was: {new.wrong} of {went_on} · bar at most 1 in 20: {word(new.wrong * 20 <= went_on)}")
+    guessed, others = new.took_back["after it went on for them"], new.took_back["at another time"]
+    print(f"- went on by a number that the world took back while they sat there: {guessed} of {went_on} · bar at most 1 in 20: {word(guessed * 20 <= went_on)}")
+    print(f"- a number taken back at another time, and all begun anew: {others}")
+    print(f"- anew by the number, those taken back with it: {anew(new) + guessed + others} · bar at most half as many as today: {word((anew(new) + guessed + others) * 2 <= anew(old))}")
     print(f"- tomorrow's bar, 1 in 10 anew: {word(anew(new) * 10 <= second)}")
 
 
@@ -211,6 +225,12 @@ def test():
     assert play([a, a] + [away] * 8 + [late, back, back]) == (1, 0, 0), "the world knows a second later"
     assert play([a, a] + [away] * 8 + [late] * 6) == (1, 1, 0), "the world never does"
     assert play([a, a] + [away] * 130 + [back]) == (0, 0, 0), "over two minutes it is over for both"
+    guess, itself = ([face("f2", 0.8)], {"f2": "a"}), ([face("f2", 0.8)], {"f2": "f2"})
+    rows = []
+    for n, (seen, whose) in enumerate([a, a, away, away, away, guess, guess, itself, itself]):
+        at = 1_000_000 + n * 1000
+        rows += [(at, PRESENCE, {"someone": bool(seen), "nobody_s": 0 if seen else 3}), (at + 1, FACES, {"faces": seen}), (at + 2, WORLD, whose)]
+    assert dict(replay(rows)[0]["by the world's number"].took_back) == {"after it went on for them": 1}, "it was only a guess"
     beside = ([face("f1"), face("f3", 0.8)], {"f1": "a", "f3": "b"})
     taken = ([face("f3", 0.8)], {"f3": "a"})
     assert play([a, beside, away, taken])[2] == 1, "the one beside them, under their number"
