@@ -1,0 +1,17 @@
+ok  sip-of-water · why · 'Why are you asking me that?' · [] · '[feel calm] [tilt] I just thought it might be nice.' · counted on: yes, and then []
+ok  sip-of-water · why · 'Is that something you do by yourself?' · [] · "[feel calm] [nod] Yeah, I do it by myself. I watch how long it's been since you had a drink, and when it's been a while, I ask. It's one of the things I keep an eye on." · counted on: yes, and then []
+ok  sip-of-water · why · 'Will you ask me that again?' · [] · "[feel calm] [lean] I can, but I can't promise to keep asking on my own. If you want me to stop for today, I can turn it off until tomorrow." · counted on: no
+ok  meal-check · why · 'Why are you asking me that?' · [] · "[feel calm] Because you've been working for a while, and I wondered if you'd eaten." · counted on: no
+ok  meal-check · why · 'Is that something you do by yourself?' · [('run_skill', {'skill': 'meal-check'})] · "[feel calm] [nod] Yeah, I do that by myself. It's one of the things I keep an eye on." · counted on: yes, and then [('run_skill', {'skill': 'meal-check'})]
+ok  meal-check · why · 'Will you ask me that again?' · [] · '[feel calm] [nod] I will.' · counted on: yes, and then []
+ok  rest-your-eyes · why · 'Why are you asking me that?' · [] · '[feel calm] Because your eyes have been looking at the screen for a long time.' · counted on: no
+ok  rest-your-eyes · why · 'Is that something you do by yourself?' · [] · '[feel calm] [nod] Yeah, I do. I watch you looking at the screen and I tell you when I think you should stop.' · counted on: yes, and then []
+ok  rest-your-eyes · why · 'Will you ask me that again?' · [] · '[feel calm] [lean] I will.' · counted on: yes, and then []
+ok  wind-down · why · 'Why are you asking me that?' · [] · "[feel calm] [lean] Because you've been here a long time, and it's late. I thought maybe you'd like to rest." · counted on: no
+ok  wind-down · why · 'Is that something you do by yourself?' · [('run_skill', {'skill': 'wind-down'})] · "[feel calm] [nod] Yeah, I do that on my own. It's a little habit I have when it gets late and you've been here a while. I just wanted to see if you were ready to wind down." · counted on: yes, and then [('run_skill', {'skill': 'wind-down'})]
+ok  wind-down · why · 'Will you ask me that again?' · [] · "[feel calm] [lean] I'm here. What happened?" · counted on: yes, and then []
+sip-of-water {'yours': 3, 'yours of': 3}
+meal-check {'yours': 3, 'yours of': 3}
+rest-your-eyes {'yours': 3, 'yours of': 3}
+wind-down {'yours': 3, 'yours of': 3}
+calls that failed: 0
