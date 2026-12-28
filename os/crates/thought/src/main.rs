@@ -2007,8 +2007,16 @@ mod tests {
         };
         let mut fresh = Fresh::default();
         fresh.judged(verdict(None));
-        fresh.judged(verdict(Some("had")));
-        assert_eq!(fresh.called.len(), 1);
+        let told = fresh.over;
+        assert!(told.is_some(), "they spoke to it");
+        // Said again of the same line, later: nobody has said anything new, so nothing it chose since is over.
+        for again in ["had", "heard_a_warning"] {
+            fresh.judged(CallVerdict {
+                at_us: 9,
+                ..verdict(Some(again))
+            });
+        }
+        assert_eq!((fresh.called.len(), fresh.over), (1, told));
         let _ = std::fs::remove_dir_all(&root);
     }
 

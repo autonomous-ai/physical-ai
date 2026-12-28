@@ -52,18 +52,18 @@ impl Loudness {
     }
 }
 
-/// Raises `speaker` while a warning is to sound. What an earlier start left raised, or couldn't be put back, is put back
-/// before anything else sounds, tried until it is.
+/// Raises `speaker` while a warning is to sound. What an earlier start left raised is put back before anything else sounds.
+/// Where that can't be done it is tried again and again, and all else sounds meanwhile: too loud is better than silent.
 fn raises<M: Mixer>(speaker: &Loud<M>, asked: &Asked) {
     if let Err(error) = ordinary() {
         log(&format!(
             "a warning's loudness keeps the sound's scheduling: {error}"
         ));
     }
-    let mut failed = false;
+    let mut still_up = false;
     while !asked.stop.load(Ordering::Acquire) {
         let warns = asked.warns.load(Ordering::Acquire);
-        if warns == asked.up.load(Ordering::Acquire) {
+        if warns == asked.up.load(Ordering::Acquire) && (warns || !still_up) {
             thread::park();
             continue;
         }
@@ -74,14 +74,15 @@ fn raises<M: Mixer>(speaker: &Loud<M>, asked: &Asked) {
         };
         match done {
             Err(error) if !warns => {
-                if !std::mem::replace(&mut failed, true) {
+                if !std::mem::replace(&mut still_up, true) {
                     log(&format!("the volume isn't back after a warning: {error}"));
                 }
+                asked.up.store(false, Ordering::Release);
                 thread::park_timeout(AGAIN);
                 continue;
             }
             Err(error) => log(&format!("a warning is no louder than the volume: {error}")),
-            Ok(()) => failed = false,
+            Ok(()) => still_up = false,
         }
         asked.up.store(warns, Ordering::Release);
     }
@@ -229,9 +230,10 @@ mod tests {
         }
     }
 
-    /// The speaker is never said to be as it was before it is, and a raise that fails keeps no warning back.
+    /// The speaker isn't said to be as it was before it is. A control that refuses keeps nothing back, neither a warning nor
+    /// what comes after it, and is asked again until it is down.
     #[test]
-    fn the_speaker_is_down_before_it_is_said_to_be() {
+    fn the_speaker_is_down_before_all_else_sounds_and_a_control_that_refuses_silences_nothing() {
         let kept = std::env::temp_dir().join(format!("pai-sound-warning-{}", std::process::id()));
         std::fs::create_dir_all(&kept).unwrap();
         let control = Control(Arc::default());
@@ -257,12 +259,16 @@ mod tests {
         assert_eq!(until(false), 30);
         assert_eq!(until(true), 100);
         control.0.1.store(true, Ordering::SeqCst);
-        for _ in 0..50 {
-            assert!(loudness.raised(false), "it isn't back yet");
-            thread::sleep(Duration::from_millis(1));
-        }
+        assert_eq!(until(false), 100, "what comes next is said all the same");
+        assert_eq!(until(true), 100, "a warning meanwhile");
+        assert_eq!(until(false), 100);
         control.0.1.store(false, Ordering::SeqCst);
-        assert_eq!(until(false), 30);
+        let began = std::time::Instant::now();
+        while control.0.0.load(Ordering::SeqCst) != 30 {
+            assert!(!loudness.raised(false));
+            assert!(began.elapsed() < Duration::from_secs(20), "never put back");
+            thread::sleep(Duration::from_millis(5));
+        }
         control.0.1.store(true, Ordering::SeqCst);
         assert_eq!(until(true), 30, "said all the same");
         control.0.1.store(false, Ordering::SeqCst);

@@ -540,3 +540,114 @@ fn nothing_but_the_warning_sounds_while_the_speaker_is_raised() {
         assert!(!player.warns());
     }
 }
+
+/// Two to five lines as they come, some of them warnings, some put before the one that sounds, whose rest is said only after
+/// them, some dropped in the middle, and a control that takes its time: each has its end, nothing but a warning sounds while
+/// the speaker is raised, and it is down when all is over. (A timer that rang into a warning left both silent for good.)
+#[test]
+fn nothing_waits_for_ever_however_the_lines_come() {
+    const STEP: usize = 24;
+    let mut seed = 20_261_228_u64;
+    let mut any = |below: u64| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (seed >> 33) % below
+    };
+    struct Line {
+        warns: bool,
+        at: usize,
+        breaks_in: bool,
+        steps: usize,
+        dropped: Option<usize>,
+        before: Option<usize>,
+        said: usize,
+    }
+    let (mut silent, mut broken_into) = (0, 0);
+    for run in 0..4_000 {
+        let mut player = Player::default();
+        let mut lines: Vec<Line> = (0..2 + any(4))
+            .map(|_| Line {
+                warns: any(2) == 0,
+                at: any(60) as usize,
+                breaks_in: any(2) == 0,
+                steps: 2 + any(30) as usize,
+                dropped: (any(5) == 0).then(|| any(120) as usize),
+                before: None,
+                said: 0,
+            })
+            .collect();
+        let slow = any(11);
+        let (mut raised, mut asked, mut now) = (Some(false), 0, 0);
+        let mut ended = vec![false; lines.len()];
+        for look in 0..1_500 {
+            // The one that sounds is the newest begun that isn't over.
+            let sounds = (0..lines.len())
+                .filter(|n| lines[*n].said > 0 && !ended[*n])
+                .find(|n| {
+                    !(0..lines.len()).any(|other| lines[other].before == Some(*n) && !ended[other])
+                });
+            for n in 0..lines.len() {
+                let of = n.to_string();
+                if lines[n].at == look {
+                    lines[n].before = sounds.filter(|_| lines[n].breaks_in);
+                    broken_into +=
+                        usize::from(lines[n].before.is_some_and(|other| lines[other].warns));
+                }
+                if lines[n].dropped == Some(look) && lines[n].said > 0 && !ended[n] {
+                    player.take(drop_of(&of), Vec::new());
+                    lines[n].said = lines[n].steps;
+                }
+                let kept =
+                    (0..lines.len()).any(|other| lines[other].before == Some(n) && !ended[other]);
+                // Said in three parts.
+                let part = lines[n].steps.div_ceil(3);
+                if look >= lines[n].at
+                    && lines[n].said < lines[n].steps
+                    && (lines[n].said == 0 || !kept && look % 8 == 0)
+                {
+                    let steps = part.min(lines[n].steps - lines[n].said);
+                    let play = SpeakerPlay {
+                        warns: lines[n].warns,
+                        before: lines[n].before.map(|other| other.to_string()),
+                        last: lines[n].said + steps == lines[n].steps,
+                        ..say(&of, (lines[n].said * STEP) as u64)
+                    };
+                    player.take(
+                        play,
+                        vec![if lines[n].warns { -7 } else { 7 }; steps * STEP],
+                    );
+                    lines[n].said += steps;
+                }
+            }
+            asked = if Some(player.warns()) == raised {
+                0
+            } else {
+                asked + 1
+            };
+            if asked > slow {
+                raised = Some(player.warns());
+            }
+            player.speaker_is(raised);
+            let mut block = [0; STEP];
+            player.fill(&mut block);
+            assert!(
+                raised == Some(false) || !block.contains(&7),
+                "{run}: another's sound, raised"
+            );
+            player.given(STEP, now);
+            now += us(STEP);
+            for told in player.sounded(0, now) {
+                if let (Some(of), Some(_)) = (told.of, told.ended) {
+                    ended[of.parse::<usize>().unwrap()] = true;
+                }
+            }
+            if !ended.contains(&false) && raised == Some(false) {
+                break;
+            }
+        }
+        silent += usize::from(ended.contains(&false) || raised != Some(false));
+    }
+    assert!(broken_into > 400, "{broken_into} broke into a warning");
+    assert_eq!(silent, 0, "of 4,000 runs with something that never ended");
+}

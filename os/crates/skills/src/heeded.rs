@@ -2,14 +2,16 @@
 //! anybody moves, and calls again.
 use pai_msgs::{WorldEventKind, WorldView};
 
-/// A hand on the lamp or raised to it, or a line that `pai-mind` says shows it ([`pai_msgs::AgainHad::HeardAWarning`]): it
+/// A touch or a hand raised to the lamp, or a line that `pai-mind` says shows it ([`pai_msgs::AgainHad::HeardAWarning`]): it
 /// asks of each line begun after the warning's first sound, whoever said it and to whom. No answer of its is no sign.
+/// Nor is a push that the body feels (`body/hand`): it can't tell a hand from what the head bumped into (contract 0.384), and
+/// each call lifts the head.
 pub fn heeded(world: &WorldView, since_us: u64) -> bool {
     let mut entries = world.happened.iter().flat_map(|list| &list.entries);
     entries.any(|entry| {
         entry.since_us >= since_us
             && match entry.kind {
-                WorldEventKind::Touch | WorldEventKind::HandOn | WorldEventKind::HandRaised => true,
+                WorldEventKind::Touch | WorldEventKind::HandRaised => true,
                 _ => entry.heard_a_warning,
             }
     })
@@ -71,11 +73,14 @@ mod tests {
             let seen = json!({"kind": "raised_hand", "confidence": 0.9, "x": 0.5, "y": 0.5, "size": 0.07, "from": "hand"});
             world.gesture_seen(&is(seen), at);
         };
+        assert!(
+            !after(held, THEN),
+            "it may be a shelf that the head bumped into"
+        );
         type Sign<'a> = &'a dyn Fn(&mut World, u64);
-        let seen: [(&str, Sign); 4] = [
+        let seen: [(&str, Sign); 3] = [
             ("heard", &line(Some("heard_a_warning"))),
             ("touched", &touched),
-            ("held", &held),
             ("raised", &raised),
         ];
         for (what, sign) in seen {

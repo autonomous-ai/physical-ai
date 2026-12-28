@@ -385,6 +385,7 @@ impl List {
             self.new.push(Happened {
                 judged: Some(verdict.called),
                 said_to: verdict.said_to,
+                to_the_lamp: verdict.to_the_lamp(),
                 heard_a_warning: true,
                 ..entry(
                     WorldEventKind::Judged,

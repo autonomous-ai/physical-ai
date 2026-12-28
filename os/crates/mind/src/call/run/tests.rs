@@ -5,7 +5,7 @@ use crate::acts::BusActors;
 use crate::bus_door::{BusDecisions, BusSenses};
 use crate::model::{End, Model, Scripted, Turn};
 use crate::{Decision, Mind, aloud};
-use pai_bus::{Bus, Subscriber, monotonic_us};
+use pai_bus::{Bus, Publisher, Subscriber, monotonic_us};
 use pai_msgs::{
     ActProgress, ActRequest, CallKind, CallOpen, CallPause, CallVerdict, CalledWhy, Finished,
     GateHold, GateMaySay, GateSenses, GateStop, HearingHeard, HearingLine, HearingWord, MaySay,
@@ -151,6 +151,23 @@ impl Lamp {
         self.lines.publish_json(monotonic_us(), &over).unwrap();
     }
 
+    /// A warning of the lamp's with these words, which has just begun to sound. What says so, to be kept.
+    async fn warns(&self, words: &str) -> (Publisher, Publisher) {
+        let mut sentences = (self.bus)
+            .publisher_declared(VoiceSaying::TOPIC, &VoiceSaying::declaration(), "speak")
+            .unwrap();
+        let mut sounds = (self.bus)
+            .publisher_declared(SpeakerPlayed::TOPIC, &SpeakerPlayed::declaration(), "sound")
+            .unwrap();
+        let now_us = monotonic_us();
+        let warning = json!({"warns": true, "of": "skill-1", "at": 0, "words": words, "from": 0, "to": 48_000});
+        sentences.publish_json(now_us, &warning).unwrap();
+        let sounded = json!({"of": "skill-1", "from": 0, "to": 240, "start_us": now_us - 10_000, "end_us": now_us, "level": 0.5});
+        sounds.publish_json(now_us, &sounded).unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        (sentences, sounds)
+    }
+
     /// How a line's second reading went, said every 20 ms until the judge has it, as `pai-hear` does.
     async fn read_until_had(&mut self, line: &str, words: Option<&str>, again: &str) {
         let by = Instant::now() + Duration::from_secs(10);
@@ -238,22 +255,11 @@ async fn a_line_after_a_warning_tells_whether_somebody_heard_it() {
         Some(model.clone() as Arc<dyn Model>),
         Some(talks.clone() as Arc<dyn Model>),
     );
-    let mut lamp = Lamp::looking_for_answers("warned", streams, first, None, None);
+    let mut lamp = Lamp::judged_by("warned", streams, first, None);
     lamp.room();
     lamp.says("l-0", "Did you feed the cat?");
     assert!(!lamp.settled("l-0").await.called.open);
-    let mut sentences = (lamp.bus)
-        .publisher_declared(VoiceSaying::TOPIC, &VoiceSaying::declaration(), "speak")
-        .unwrap();
-    let mut sounds = (lamp.bus)
-        .publisher_declared(SpeakerPlayed::TOPIC, &SpeakerPlayed::declaration(), "sound")
-        .unwrap();
-    let now_us = monotonic_us();
-    let warning = json!({"warns": true, "of": "skill-1", "at": 0, "words": "It smells of smoke.", "from": 0, "to": 48_000});
-    sentences.publish_json(now_us, &warning).unwrap();
-    let sounded = json!({"of": "skill-1", "from": 0, "to": 240, "start_us": now_us - 10_000, "end_us": now_us, "level": 0.5});
-    sounds.publish_json(now_us, &sounded).unwrap();
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    let _warning = lamp.warns("It smells of smoke.").await;
     for (line, words, whom, shows) in [
         ("l-1", "I'm on it!", "somebody else", true),
         ("l-2", "Will it rain?", "said to you", false),
@@ -284,6 +290,42 @@ async fn a_line_after_a_warning_tells_whether_somebody_heard_it() {
         }
     }
     assert_eq!(model.asked().len(), 4, "nothing was asked before it");
+}
+
+/// The first reader misread the line that answers a warning, and its better words come before anybody has judged it: whether
+/// they heard is asked once, of the better words (Bench M2 (b) on #13038, 28 Dec).
+#[tokio::test]
+async fn whether_they_heard_a_warning_is_asked_of_the_better_words() {
+    let model = Scripted::new(vec![Turn::says(&["yes"]); 2]);
+    let slow = Turn {
+        every: Duration::from_millis(400),
+        ..Turn::says(&["person"])
+    };
+    let talks = Scripted::new(vec![slow, Turn::says(&["person"])]);
+    let (streams, first) = (
+        Some(model.clone() as Arc<dyn Model>),
+        Some(talks as Arc<dyn Model>),
+    );
+    let mut lamp = Lamp::judged_by("warned-better", streams, first, None);
+    lamp.room();
+    let _warning = lamp.warns("It smells of smoke.").await;
+    lamp.reads("l-1", Some("Its the coast."), Some("coming"));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    lamp.reads("l-1", Some("It's the toast!"), Some("better"));
+    lamp.settled("l-1").await;
+    let by = Instant::now() + Duration::from_secs(10);
+    while model.asked().is_empty() {
+        assert!(Instant::now() < by, "nobody was asked");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let asked = model.asked();
+    assert_eq!(asked.len(), 1);
+    assert!(
+        asked[0].words.contains("It's the toast!"),
+        "{}",
+        asked[0].words
+    );
 }
 
 /// With `--judge talk` the talk's model is asked, once, and the stream's not at all. What it says settles the line.

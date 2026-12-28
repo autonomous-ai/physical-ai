@@ -196,6 +196,17 @@ impl Player {
         }
     }
 
+    /// Something else stands before a warning that has begun. Once what the card has of the warning has sounded, the speaker
+    /// comes down for the other, and is raised anew as the warning's turn comes again: else each waits for the other.
+    fn warning_waits(&mut self) {
+        let its = |part: &Part| matches!(part, Part::Sound { of, .. } if Some(of) == self.warning.as_ref());
+        let sounds = self.given.iter().chain(&self.made).any(its);
+        let stands = (self.asks.iter()).any(|ask| Some(&ask.of) == self.warning.as_ref());
+        if stands && !sounds {
+            self.warning = None;
+        }
+    }
+
     /// The next block for the card: sound in hand, silence where there is none.
     pub fn fill(&mut self, block: &mut [i16]) {
         let mut at = 0;
@@ -207,6 +218,7 @@ impl Player {
                 }
             } else if self.raised.is_some() && (self.warning.is_some() || self.raised == Some(true))
             {
+                self.warning_waits();
                 break;
             }
             let room = block.len() - at;

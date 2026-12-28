@@ -719,8 +719,7 @@ impl Desk {
     /// A due call can be made while something else sounds. Don't hand over
     /// the following sentence until that call ends. What sounded keeps its
     /// place, its marks, its answer and its one eventual outcome. A remark
-    /// of the lamp's own ends there: nobody waits for the rest of it. A
-    /// warning goes on.
+    /// of the lamp's own ends there: nobody waits for the rest of it.
     fn between_sentences(&mut self) {
         let Some((story, rest)) = self.asks.split_first_mut() else {
             return;
@@ -870,11 +869,11 @@ impl Desk {
     }
 
     /// What there is to tell at `now_us`, in its order. An ask nobody has heard by its time is over. The time of one that
-    /// has the next break counts from that break: people who talk into a story make its sentence long, and what somebody
+    /// has the next break, or comes behind a warning, counts from there: people who talk into a story make its sentence long, and what somebody
     /// set to sound is as true behind it.
     pub fn tell(&mut self, now_us: u64) -> Vec<Tell> {
         if let Some((story, rest)) = self.asks.split_first_mut() {
-            for call in rest.iter_mut().filter(|call| story.lets_in(call)) {
+            for call in rest.iter_mut().filter(|call| story.keeps_waiting(call)) {
                 let by_us = now_us.saturating_add(call.within_us);
                 call.ask.by_us = call.ask.by_us.max(by_us);
             }
@@ -942,8 +941,13 @@ impl Saying {
         self.waits_still() && !self.ask.answers() && (!ask.waits || ask.answers())
     }
 
-    /// Whether `call` comes at the next break of this one, which sounds.
+    /// Whether `call` comes at the next break of this one, which sounds. A warning has none: what was set comes behind it.
     fn lets_in(&self, call: &Self) -> bool {
+        !self.ask.warns && self.keeps_waiting(call)
+    }
+
+    /// Whether `call` is kept waiting by this one alone, which sounds: to its next break, or to a warning's end.
+    fn keeps_waiting(&self, call: &Self) -> bool {
         let sounds = self.begun.is_some()
             && self.ended_by.is_none()
             && !self.ask.rings

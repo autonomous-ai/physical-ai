@@ -22,8 +22,8 @@ own words, which go on after it.
 Then it looks whether anybody moves, for one breath of its light, lifts its
 head and says it again, until somebody who is there has shown that they
 heard it: words after it that show it, also from out of view ("I've got it,
-it's the toast!"), a "stop", or a hand on the lamp or raised to it. A
-television shows nothing, and neither does somebody who simply talks on, not
+it's the toast!"), a "stop", a touch on the lamp, or a hand raised to it. A
+television's words show nothing, and neither does somebody who simply talks on, not
 even to the lamp. It ends too when the air is under 150 again. Then it says
 nothing more for that spell: it speaks again once the air has been under 150
 and jumps anew.
@@ -32,6 +32,7 @@ Its light breathes a soft amber all that while, and is given back at the
 end. No red, no flash, no chime.
 
 It has no quiet hours, and the lamp says it when it was put to sleep too.
+Asleep it hears nobody's words: they call its name first, or touch it.
 Muted, or with its privacy slide closed, it says nothing at all. It is still
 not for the night: a desk lamp's voice won't reliably wake a sleeper.
 

@@ -1258,6 +1258,8 @@ pub fn serve(
                         && let Some(words) = &line.words
                         && let Some(warning) = own.warned_before(line.start_us)
                     {
+                        // By its better words where it has them.
+                        after_a_warning.retain(|(of, ..)| *of != line.line);
                         after_a_warning.push((line.line.clone(), warning, words.clone()));
                     }
                     over.push(line);

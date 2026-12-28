@@ -78,9 +78,10 @@ fn a_story_break_is_between_sentences_and_loses_no_samples() {
 }
 
 /// The same player, with something else than an answer sounding: news a person is owed goes on after the timer, sample
-/// for sample, as a warning does, and a remark of the lamp's own ends with its sentence.
+/// for sample, and a remark of the lamp's own ends with its sentence. A warning is said whole, and the timer comes behind it,
+/// however long it was.
 #[test]
-fn what_was_set_breaks_into_news_and_ends_a_remark() {
+fn what_was_set_breaks_into_news_and_ends_a_remark_and_waits_for_a_warning() {
     for due in [8, 55, 94, 171] {
         play(due, false, false, Says::News);
         play(due, false, false, Says::Remark);
@@ -136,7 +137,7 @@ fn play(due: u64, stop: bool, unbroken: bool, says: Says) {
         if tick == due {
             let mut timer = answer("timer");
             timer.asked_us = now;
-            timer.by_us = now + 8 * S;
+            timer.by_us = now + if says == Says::Warning { 1 } else { 8 } * S;
             timer.answers_nobody = true;
             timer.rings = true;
             timer.between = true;
@@ -197,7 +198,7 @@ fn play(due: u64, stop: bool, unbroken: bool, says: Says) {
         }
     }
     assert_eq!(order, ["story", "timer"]);
-    if unbroken {
+    if unbroken || says == Says::Warning {
         assert_eq!(ends, ["story", "timer"]);
         expected.extend([99; 2401]);
         assert!(
