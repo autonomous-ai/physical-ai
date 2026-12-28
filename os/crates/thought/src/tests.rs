@@ -4814,7 +4814,7 @@ async fn a_forget_lets_the_question_of_the_skills_go() {
 #[tokio::test]
 async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
     use crate::stream::{Heard, Said};
-    let model = Scripted::new((0..8).map(|_| Turn::says(&[RECORD])).collect());
+    let model = Scripted::new((0..10).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let line = |at_us: u64, id: &str, words: &str, to_lamp: Option<bool>| Fresh {
         lines: vec![format!("\"{words}\"")],
@@ -4895,6 +4895,22 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
              - you said: \"Is it nearly done?\"\n\
              At 09:32 on Tuesday:\n  - heard in the room: \"pass the salt\"\n"
         ),
+        "{words}"
+    );
+    // A stop opens nothing, and was said to the lamp.
+    told(
+        12_500_000,
+        &awake(),
+        line(12_500_000, "l-3", "stop it now", None),
+    )
+    .await;
+    let stop = json!({"line": "l-3", "called": {"open": false}, "waited_ms": 300, "at_us": 1,
+        "settled": true, "kind": "stop"});
+    let mut fresh = Fresh::default();
+    fresh.judged(serde_json::from_value(stop).unwrap());
+    let words = told(12_600_000, &awake(), fresh).await;
+    assert!(
+        words.contains("- they said to you: \"stop it now\"\n"),
         "{words}"
     );
     // Offline for a second: nobody has taken back what they said.
@@ -9539,6 +9555,144 @@ async fn said_to_reaches_the_step_from_the_bus_or_world_without_importing_words(
                 && !past.contains("unrelated")
                 && !past.contains("said to a pet")
         );
+    }
+}
+
+/// A stop and a "wait" open nothing. In the very moment in which one comes it isn't told like a line for somebody else, nor
+/// where its better words come later (Stage on #13006, 27 Dec).
+#[tokio::test]
+async fn a_stop_in_the_moment_itself_was_said_to_the_lamp() {
+    for (kind, told) in [(Some("stop"), true), (Some("pause"), true), (None, false)] {
+        let model = Scripted::new((0..3).map(|_| Turn::says(&[NOTED])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        stream.poll(1_000_000, &awake(), Fresh::default());
+        let mut fresh = heard_words("l-1", "Stop it now.");
+        let mut verdict = json!({"line": "l-1", "at_us": 1_000_001, "settled": true,
+            "waited_ms": 300, "called": {"open": false}});
+        if let Some(kind) = kind {
+            verdict["kind"] = json!(kind);
+        }
+        fresh.judged(serde_json::from_value(verdict).unwrap());
+        stream.poll(1_000_001, &awake(), fresh);
+        let now = asks_until(&mut stream, &model, 1).await;
+        assert!(now.contains("Stop it now."), "{now}");
+        let to_it = "said to you, to stop or to wait";
+        assert_eq!(now.contains(to_it), told, "{kind:?}: {now}");
+        let again = crate::stream::Again {
+            line: "l-1".into(),
+            told: r#"{"words":"Stop it right now."}"#.into(),
+            words: Some("Stop it right now.".into()),
+        };
+        let fresh = Fresh {
+            again: vec![again],
+            ..Fresh::default()
+        };
+        stream.poll(1_000_002, &awake(), fresh);
+        let later = asks_until(&mut stream, &model, 2).await;
+        let better = format!("{to_it}: \"Stop it right now.\"");
+        assert_eq!(later.contains(&better), told, "{kind:?}: {later}");
+    }
+}
+
+/// The bus keeps the newest verdict alone. A stop whose own was missed is known by the world's list, wherever it stands
+/// there; a line that opened nothing and says no more is none.
+#[tokio::test]
+async fn a_stop_whose_verdict_was_missed_is_known_by_the_worlds_list() {
+    for (source, to_it) in [
+        ("heard", Some(true)),
+        ("judged", Some(true)),
+        ("heard", Some(false)),
+        ("heard", None),
+    ] {
+        let model = Scripted::new((0..2).map(|_| Turn::says(&[NOTED])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut view = awake();
+        stream.poll(1_000_000, &view, Fresh::default());
+        let called = json!({"open": false});
+        let mut entry = json!({"n": 1, "kind": source, "ref": "l-1", "to_the_lamp": to_it});
+        entry[source] = match source {
+            "heard" => json!({"called": called, "words": "Stop it now."}),
+            _ => called,
+        };
+        view.world = json!({"happened": {"n": 1, "entries": [entry]}});
+        stream.poll(1_000_001, &view, heard_words("l-1", "Stop it now."));
+        let now = asks_until(&mut stream, &model, 1).await;
+        let told = now.contains("said to you, to stop or to wait");
+        assert_eq!(told, to_it == Some(true), "{source} {to_it:?}: {now}");
+    }
+}
+
+/// The last word on a line counts, in the same look or in a later one: what was taken for a stop and wasn't is none any more
+/// (Stage on #13006, 27 Dec).
+#[tokio::test]
+async fn a_correction_in_the_worlds_list_takes_a_stop_back() {
+    let stop = json!({"n": 1, "kind": "heard", "ref": "l-1", "to_the_lamp": true,
+        "heard": {"called": {"open": false}, "words": "Stop it now."}});
+    let no = json!({"n": 2, "kind": "judged", "ref": "l-1", "to_the_lamp": false, "said_to": "person",
+        "judged": {"open": false}});
+    let list = |entries: &[&serde_json::Value]| json!({"happened": {"n": entries.len(), "entries": entries}});
+    let to_it = "said to you, to stop or to wait";
+    for at_once in [true, false] {
+        let model = Scripted::new((0..3).map(|_| Turn::says(&[NOTED])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut view = awake();
+        stream.poll(1_000_000, &view, Fresh::default());
+        if !at_once {
+            view.world = list(&[&stop]);
+            stream.poll(1_000_001, &view, heard_words("l-1", "Stop it now."));
+            assert!(asks_until(&mut stream, &model, 1).await.contains(to_it));
+        }
+        view.world = list(&[&stop, &no]);
+        let fresh = match at_once {
+            true => heard_words("l-1", "Stop it now."),
+            false => heard_words("l-2", "Nice."),
+        };
+        stream.poll(1_000_002, &view, fresh);
+        let now = asks_until(&mut stream, &model, 2 - usize::from(at_once)).await;
+        assert!(!now.contains(to_it), "at once {at_once}: {now}");
+        assert!(
+            now.contains("said to somebody else"),
+            "at once {at_once}: {now}"
+        );
+    }
+}
+
+/// Nor does whom it was for stand against the last word, a look later too.
+#[tokio::test]
+async fn a_correction_in_the_worlds_list_says_anew_for_whom_a_line_was() {
+    let one = json!({"n": 1, "kind": "heard", "ref": "l-1", "to_the_lamp": false, "said_to": "person",
+        "heard": {"called": {"open": false}, "words": "Turn it off."}});
+    let judged = |rest: serde_json::Value| {
+        let mut entry = json!({"n": 2, "kind": "judged", "ref": "l-1"});
+        (entry.as_object_mut().unwrap()).extend(rest.as_object().unwrap().clone());
+        entry
+    };
+    for (last, told) in [
+        (
+            json!({"to_the_lamp": false, "said_to": "radio", "judged": {"open": false}}),
+            "heard from a radio",
+        ),
+        (
+            json!({"to_the_lamp": true, "judged": {"open": true, "why": "for_me"}}),
+            "they said",
+        ),
+        (
+            json!({"to_the_lamp": true, "judged": {"open": false}}),
+            "said to you, to stop or to wait",
+        ),
+    ] {
+        let model = Scripted::new((0..3).map(|_| Turn::says(&[NOTED])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut view = awake();
+        stream.poll(1_000_000, &view, Fresh::default());
+        view.world = json!({"happened": {"n": 1, "entries": [&one]}});
+        stream.poll(1_000_001, &view, heard_words("l-1", "Turn it off."));
+        asks_until(&mut stream, &model, 1).await;
+        view.world = json!({"happened": {"n": 2, "entries": [&one, judged(last)]}});
+        stream.poll(1_000_002, &view, heard_words("l-2", "Nice."));
+        let now = asks_until(&mut stream, &model, 2).await;
+        let line = format!("- {told}: \"Turn it off.\"");
+        assert!(now.contains(&line), "{line}\n{now}");
     }
 }
 

@@ -8135,6 +8135,43 @@ fn said_to_stays_beside_the_verdict_in_either_order() {
     }
 }
 
+/// Of each settled line the list says whether it was for the lamp, wherever its verdict stands: also of a stop and of a
+/// wait, which open nothing.
+#[test]
+fn whether_a_line_was_for_the_lamp_is_kept_also_of_a_stop() {
+    for (kind, open, for_it) in [
+        (json!("stop"), false, true),
+        (json!("pause"), false, true),
+        (json!(null), false, false),
+        (json!("start"), true, true),
+    ] {
+        for order in ["before", "together", "after"] {
+            let mut run = Replay::new();
+            let mut said = verdict("line-1", open, true, T0 + S);
+            said["kind"] = kind.clone();
+            if order == "before" {
+                run.feed(Input::Verdict, "call", T0 + S, said.clone());
+            }
+            let line = over("line-1", Some("Stop it now."), T0);
+            run.feed(Input::HearingLine, "voice", T0, line);
+            if order == "after" {
+                listed(&mut run);
+                let list = run.world.happened();
+                assert_eq!(list.to_the_lamp(&list.entries[0]), None, "nobody has said");
+            }
+            if order != "before" {
+                run.feed(Input::Verdict, "call", T0 + S, said);
+            }
+            listed(&mut run);
+            let list = run.world.happened();
+            assert!(list.check().is_ok(), "{list:?}");
+            for entry in &list.entries {
+                assert_eq!(list.to_the_lamp(entry), Some(for_it), "{kind} {order}");
+            }
+        }
+    }
+}
+
 /// A line has ended and the hearing goes before it said whether there were words: nobody waits for them any more. One
 /// it had told whole stays.
 #[test]

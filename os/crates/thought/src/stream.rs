@@ -2068,6 +2068,10 @@ impl Stream {
     /// The judgment stays with the line, even if its words are read again.
     fn addressed_to(&self, id: &str) -> Option<&'static str> {
         use pai_msgs::SaidTo;
+        // It opens nothing, and by that alone reads like a line for somebody else.
+        if self.asked_to_be_quiet(id) {
+            return Some("said to you, to stop or to wait");
+        }
         let (_, to) = self.said_to.iter().find(|(line, _)| line == id)?;
         Some(match to {
             SaidTo::Person => "said to somebody else",
@@ -4265,11 +4269,9 @@ impl Stream {
         keep_newest(&mut self.called, MOST_KEPT);
         // call/verdict keeps only its latest line. Recover earlier judgments from
         // the world's numbered history, never the words or any new lines.
-        for entry in view.world["happened"]["entries"]
-            .as_array()
-            .into_iter()
-            .flatten()
-        {
+        let entries = view.world["happened"]["entries"].as_array();
+        let entries = entries.map_or(&[][..], Vec::as_slice);
+        for entry in entries {
             // A full world list is longer than our history. Reading its oldest
             // entries again would evict newer judgments on each look.
             let Some(n) = entry["n"].as_u64() else {
@@ -4279,11 +4281,40 @@ impl Stream {
                 continue;
             }
             self.said_to_through = Some(n);
-            if let Some(id) = entry["ref"].as_str()
-                && let Some(word) = entry["said_to"].as_str()
-                && (entry["heard"]["called"]["open"] == false || entry["judged"]["open"] == false)
+            let Some(id) = entry["ref"].as_str() else {
+                continue;
+            };
+            // The last word on the line counts, which may stand in an entry of its own.
+            let corrects = |one: &&Value| one["ref"] == id && one["judged"].is_object();
+            let last = entries.iter().rfind(corrects).unwrap_or(entry);
+            let open = (last["judged"]["open"].as_bool())
+                .or_else(|| last["heard"]["called"]["open"].as_bool());
+            // For the lamp, and it opened nothing: a stop or a "wait" (contract 0.496).
+            match (open, last["to_the_lamp"].as_bool()) {
+                (Some(false), Some(true)) if !self.asked_to_be_quiet(id) => {
+                    self.answered.retain(|(of, _)| of != id);
+                    self.answered.push((id.to_owned(), Became::Stop));
+                }
+                (Some(true), _) | (_, Some(false)) => {
+                    self.answered
+                        .retain(|(of, became)| of != id || *became != Became::Stop);
+                }
+                _ => {}
+            }
+            let to = (last["said_to"].as_str())
+                .filter(|_| open == Some(false))
+                .and_then(|word| serde_json::from_value(Value::from(word)).ok());
+            let known = self.said_to.iter().find(|(line, _)| line == id);
+            // Another word than the one known, or none any more as it was for the lamp.
+            if known.is_some_and(|(_, known)| {
+                to.map_or(open == Some(true) || last["to_the_lamp"] == true, |to| {
+                    to != *known
+                })
+            }) {
+                self.said_to.retain(|(line, _)| line != id);
+            }
+            if let Some(to) = to
                 && !self.said_to.iter().any(|(line, _)| line == id)
-                && let Ok(to) = serde_json::from_value(Value::from(word))
             {
                 self.said_to.push((id.to_owned(), to));
             }
@@ -4410,7 +4441,10 @@ impl Stream {
             if let What::Heard(heard) = &mut past.what
                 && let Some((_, called)) = self.called.iter().find(|(of, _)| *of == heard.line)
             {
-                heard.to_lamp = Some(called.open);
+                // A stop or a "wait" opens nothing, and was said to it.
+                let quiet = (self.answered.iter())
+                    .any(|(of, became)| *of == heard.line && *became == Became::Stop);
+                heard.to_lamp = Some(called.open || quiet);
                 // A name confirmed in the first words is none in others, whenever that word comes.
                 let named =
                     self.named.contains(&heard.line) && !self.reworded.contains(&heard.line);

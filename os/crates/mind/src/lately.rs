@@ -517,7 +517,7 @@ pub(crate) fn has_theirs(own: &[Own], now: &Sayer, world: Option<&Value>, forgot
             entries
                 .filter_map(|one| Some((one, one.heard.as_ref()?)))
                 .filter(|(_, line)| line.words.is_some() && !line.care)
-                .filter(|(one, line)| called_by(one, line, &list).is_some_and(|call| call.open))
+                .filter(|(one, _)| list.to_the_lamp(one) == Some(true))
                 .any(|(_, line)| {
                     // Older than the mind's own lines, so by name: the eyes begin their ids anew.
                     let by = Sayer {
@@ -748,7 +748,7 @@ fn in_words(
         if id.is_some_and(|id| told.answering.contains(&id)) || own.iter().any(has) {
             return None;
         }
-        let to_it = called.map(|call| call.open);
+        let to_it = list.to_the_lamp(entry);
         let mut by = of_entry(entry, line.face.as_deref(), told.world);
         if since >= OWN_KEEPS {
             // The eyes begin their ids anew when they start again, so who said it then goes by name.
@@ -817,8 +817,7 @@ fn in_words(
     })
 }
 
-/// Whether `line` was said to the lamp, by the mind's last word on it, which may have come later as an
-/// entry of its own; none while nobody has said.
+/// The mind's last word on `line`, which may have come later as an entry of its own; none while nobody has said.
 fn called_by(
     entry: &Happened,
     line: &HappenedLine,
@@ -828,15 +827,6 @@ fn called_by(
         .filter(|one| one.r#ref.is_some() && one.r#ref == entry.r#ref)
         .find_map(|one| one.judged);
     later.or(line.called)
-}
-
-/// Whether `line` was said to the lamp ([`called_by`]); none while nobody has said.
-pub(crate) fn said_to_it(
-    entry: &Happened,
-    line: &HappenedLine,
-    list: &WorldHappened,
-) -> Option<bool> {
-    called_by(entry, line, list).map(|called| called.open)
 }
 
 /// What the mute or the shut slide that ended with `entry` had been, and for how long when the list still has its
@@ -1083,6 +1073,12 @@ mod tests {
             let mut entry = entry.clone();
             entry["n"] = json!(n + 1);
             entry["since_us"] = entry["at_us"].clone();
+            // As `pai-world` tells every judgment but a stop's, which a test gives itself.
+            let called = [&entry["judged"], &entry["heard"]["called"]];
+            let open = called.iter().find_map(|called| called["open"].as_bool());
+            if let (Some(open), None) = (open, entry.get("to_the_lamp")) {
+                entry["to_the_lamp"] = json!(open);
+            }
             entry
         };
         let entries: Vec<Value> = entries.iter().enumerate().map(entry).collect();
@@ -1759,6 +1755,31 @@ mod tests {
                 "- 1 min ago, they said: \"What about you?\"",
             ]
         );
+    }
+
+    /// A stop opens nothing, and it was for the lamp all the same: it isn't told as one for somebody else, wherever its
+    /// verdict stands. Of a line that opened nothing and says no more nobody claims either.
+    #[test]
+    fn a_stop_was_for_the_lamp_though_it_opened_nothing() {
+        let closed = json!({"called": {"open": false}});
+        let mut within = heard(900, "l-1", "Stop.", closed.clone());
+        within["to_the_lamp"] = json!(true);
+        let mut later =
+            json!({"kind": "judged", "at_us": 911 * S, "ref": "l-2", "judged": {"open": false}});
+        later["to_the_lamp"] = json!(true);
+        let mut unsaid = heard(920, "l-3", "Wait.", closed.clone());
+        unsaid["to_the_lamp"] = Value::Null;
+        let world = world(&[
+            within,
+            heard(910, "l-2", "Hold on.", json!({})),
+            later,
+            unsaid,
+            heard(930, "l-4", "Pass the salt.", closed),
+        ]);
+        let told = told(&[], &world, &[], 0);
+        let theirs = told.matches("not to you").count();
+        assert_eq!(theirs, 1, "{told}");
+        assert!(told.contains("not to you: \"Pass the salt.\""), "{told}");
     }
 
     #[test]
