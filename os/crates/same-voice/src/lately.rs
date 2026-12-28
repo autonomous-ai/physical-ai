@@ -17,12 +17,22 @@ const AROUND: f64 = 0.000_758;
 const FREE: f64 = 78.4;
 /// How readily one more voice is taken to be there, before anything is heard of it: a talk of twenty lines has about two.
 const ANOTHER: f64 = 0.25;
+/// Two people at once give a print, too, and it is no muddled one of either: it lies between their two voices, and is shorter
+/// than one of a voice alone. Measured on 48 people two at a time (`docs/same-voice.md`), with one piece in four taken to have
+/// two in it: how the odds of that go with the print's length, as a logarithm; which part of each voice is in it, where they
+/// are as loud and where one is 6 dB softer, either way round; and how far such prints lie round that.
+const TWO: [f64; 2] = [13.329, -0.636];
+const PARTS: [[f64; 2]; 4] = [[0.43, 0.43], [0.43, 0.43], [0.68, 0.205], [0.205, 0.68]];
+const ROUND_TWO: f64 = 0.001_04;
 
-/// One that a print was made of: what it is called by whoever asked, the number it has now, and the print, of the length 1.
+/// One that a print was made of: what it is called by whoever asked, the number it has now, who else is in it, and the print,
+/// of the length 1, with the length it had.
 struct Heard {
     of: String,
     voice: Option<u64>,
+    beside: Vec<u64>,
     print: Vec<f32>,
+    long: f64,
 }
 
 /// Whose voice a print is, and of whom that is known better now.
@@ -30,6 +40,8 @@ struct Heard {
 pub struct Whose {
     pub voice: Option<u64>,
     pub changed: Vec<(String, Option<u64>)>,
+    /// Which other voices are likelier in something than not, too: of this one and of those before, where it isn't as it was told.
+    pub beside: Vec<(String, Vec<u64>)>,
 }
 
 /// What was heard lately, newest last.
@@ -56,14 +68,19 @@ impl Lately {
         self.heard.push_back(Heard {
             of: of.to_owned(),
             voice: None,
+            beside: Vec::new(),
             print: print.into_iter().map(|x| x / long).collect(),
+            long: f64::from(long),
         });
         let groups = grouped(&self.heard);
         let numbers = self.numbers(&groups, now_us);
+        let voices: Vec<Voice> = groups.iter().map(|group| self.voice_of(group)).collect();
         let mut whose = Whose::default();
         let last = self.heard.len() - 1;
-        for (group, voice) in groups.iter().zip(numbers) {
+        for (own, group) in groups.iter().enumerate() {
+            let voice = numbers[own];
             for &at in group {
+                let beside = self.beside(at, own, &voices, &numbers);
                 let heard = &mut self.heard[at];
                 let before = std::mem::replace(&mut heard.voice, voice);
                 if at == last {
@@ -71,9 +88,43 @@ impl Lately {
                 } else if before != voice {
                     whose.changed.push((heard.of.clone(), voice));
                 }
+                if heard.beside != beside {
+                    whose.beside.push((heard.of.clone(), beside.clone()));
+                    heard.beside = beside;
+                }
             }
         }
         whose
+    }
+
+    /// The numbers of those of `voices` that are in the line `at`, too, which is of the voice `own`. None in one that is
+    /// nobody's.
+    fn beside(&self, at: usize, own: usize, voices: &[Voice], numbers: &[Option<u64>]) -> Vec<u64> {
+        if numbers[own].is_none() {
+            return Vec::new();
+        }
+        let heard = &self.heard[at];
+        let alone = voices[own].without(&heard.print);
+        let others = numbers.iter().zip(voices).enumerate();
+        let others = others.filter(|(other, _)| *other != own);
+        let known = others.filter_map(|(_, (number, voice))| number.map(|number| (number, voice)));
+        known
+            .filter(|(_, voice)| heard.is_of_both(&alone, voice))
+            .map(|(number, _)| number)
+            .collect()
+    }
+
+    fn voice_of(&self, group: &[usize]) -> Voice {
+        let mut sum = vec![0.0; self.heard[group[0]].print.len()];
+        for &at in group {
+            for (all, one) in sum.iter_mut().zip(&self.heard[at].print) {
+                *all += f64::from(*one);
+            }
+        }
+        Voice {
+            lines: group.len() as f64,
+            sum,
+        }
     }
 
     /// The number of each group: a number stays with the group in which most have it. Two or more together that have none get
@@ -115,6 +166,52 @@ impl Lately {
     /// Every voice heard so far is let go: nobody heard after it is told to be one heard before.
     pub fn forget(&mut self) {
         self.heard.clear();
+    }
+}
+
+/// A voice by its lines: how many, and their prints added up.
+struct Voice {
+    lines: f64,
+    sum: Vec<f64>,
+}
+
+impl Voice {
+    fn without(&self, print: &[f32]) -> Self {
+        let less = self.sum.iter().zip(print);
+        Self {
+            lines: self.lines - 1.0,
+            sum: less.map(|(all, one)| all - f64::from(*one)).collect(),
+        }
+    }
+
+    /// Where it lies, as a part of [`Self::sum`], and how surely.
+    fn lies(&self) -> (f64, f64) {
+        let wide = AROUND + self.lines * APART;
+        (APART / wide, APART * AROUND / wide)
+    }
+}
+
+impl Heard {
+    /// Whether two people are likelier in it than one: `own`, whose it is by its other lines, and `other`.
+    fn is_of_both(&self, own: &Voice, other: &Voice) -> bool {
+        let ((mine, sure), (theirs, as_sure)) = (own.lies(), other.lies());
+        let likely = |mine: f64, theirs: f64, wide: f64| {
+            let voices = own.sum.iter().zip(&other.sum);
+            let far =
+                self.print.iter().zip(voices).map(|(one, (own, other))| {
+                    (f64::from(*one) - mine * own - theirs * other).powi(2)
+                });
+            -0.5 * FREE * (wide.ln() + far.sum::<f64>() / wide / self.print.len() as f64)
+        };
+        let alone = likely(mine, 0.0, AROUND + sure);
+        let both = PARTS.map(|[a, b]| {
+            let wide = ROUND_TWO + a * a * sure + b * b * as_sure;
+            likely(a * mine, b * theirs, wide) - alone
+        });
+        // Added up from the best on, as each alone may be too much for a number.
+        let best = both.into_iter().fold(f64::NEG_INFINITY, f64::max);
+        let all: f64 = both.iter().map(|one| (one - best).exp()).sum();
+        TWO[0] + TWO[1] * self.long + best + (all / PARTS.len() as f64).ln() > 0.0
     }
 }
 
@@ -185,12 +282,71 @@ mod tests {
     /// How many numbers a print has here, as many as on the lamp.
     const LONG: usize = 512;
 
+    /// How long a print is of one voice alone, in the middle.
+    const ALONE: f32 = 23.5;
+
     /// A line of the voice `whose`, `like` to its other lines and to nobody else's: what is its own is in the number `line`.
     fn said(whose: usize, line: usize, like: f32) -> Vec<f32> {
         let mut print = vec![0.0; LONG];
-        print[whose] = like.sqrt();
-        print[100 + line] = (1.0 - like).sqrt();
+        print[whose] = ALONE * like.sqrt();
+        print[100 + line] = ALONE * (1.0 - like).sqrt();
         print
+    }
+
+    /// The voices 1 and 2 at once, the second the likelier, and as `long` a print.
+    fn both(line: usize, long: f32) -> Vec<f32> {
+        let mut print = vec![0.0; LONG];
+        (print[1], print[2]) = (long * 0.02_f32.sqrt(), long * 0.4_f32.sqrt());
+        print[100 + line] = long * 0.58_f32.sqrt();
+        print
+    }
+
+    /// A caller known for some lines, somebody else known for some, and then the two at once: the line has the other's number,
+    /// and that the caller is in it is told beside.
+    #[test]
+    fn two_at_once_are_told_as_two() {
+        let known = || {
+            let mut lately = Lately::default();
+            for line in 0..6 {
+                lately.hear(
+                    &line.to_string(),
+                    said(1 + line % 2, line, 0.6),
+                    100 + line as u64,
+                );
+            }
+            lately
+        };
+        let mut lately = known();
+        let (first, second) = (Some(102), Some(103));
+        let two = lately.hear("two", both(6, 17.0), 200);
+        assert_eq!((two.voice, two.changed), (second, Vec::new()));
+        assert_eq!(two.beside, [("two".to_owned(), vec![102])]);
+        // Said once, and none of the others is.
+        let more = lately.hear("more", said(1, 7, 0.6), 300);
+        assert_eq!((more.voice, more.beside), (first, Vec::new()));
+        // The same print and as long as one of a voice alone: somebody with a little of the other in the voice.
+        let alone = known().hear("alone", both(6, 27.0), 200);
+        assert_eq!((alone.voice, alone.beside), (second, Vec::new()));
+        // However short its print is, somebody who is like nobody else is alone.
+        let short = said(2, 6, 0.6).iter().map(|one| one * 0.7).collect();
+        assert_eq!(known().hear("short", short, 200).beside, []);
+    }
+
+    /// Of a line that was told before, too: the second voice has its number only later.
+    #[test]
+    fn who_else_was_in_a_line_may_be_known_later() {
+        let mut lately = Lately::default();
+        for line in 0..3 {
+            lately.hear(&line.to_string(), said(2, line, 0.6), 100 + line as u64);
+        }
+        let two = lately.hear("two", both(3, 17.0), 200);
+        assert_eq!((two.voice, two.beside), (Some(101), Vec::new()));
+        assert_eq!(lately.hear("a", said(1, 4, 0.6), 300).beside, []);
+        let later = lately.hear("b", said(1, 5, 0.6), 400);
+        assert_eq!(later.voice, Some(400));
+        assert_eq!(later.beside, [("two".to_owned(), vec![400])]);
+        lately.forget();
+        assert_eq!(lately.hear("c", both(6, 17.0), 500), Whose::default());
     }
 
     /// The number each has at last, by what was told of it: with its own line, or later.
@@ -242,8 +398,8 @@ mod tests {
     #[test]
     fn what_comes_later_puts_right_what_was_told_before() {
         let mut between = said(1, 2, 0.3);
-        between[2] = 0.45_f32.sqrt();
-        between[102] = 0.25_f32.sqrt();
+        between[2] = ALONE * 0.45_f32.sqrt();
+        between[102] = ALONE * 0.25_f32.sqrt();
         let mut prints = vec![said(1, 0, 0.6), said(1, 1, 0.6), between];
         let so_far = told(&mut Lately::default(), prints.clone());
         assert_eq!(so_far, [Some(200); 3]);

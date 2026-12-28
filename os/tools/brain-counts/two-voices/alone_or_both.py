@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The caller goes on right behind the call, somebody else beside them: is a line another's, or another's and the caller's together?
 
-    alone_or_both.py PRINTS.npz LENGTHS.npz      # needs numpy and scipy; sends nothing, writes nothing, prints numbers only
+    alone_or_both.py PRINTS.npz LENGTHS.npz                  # needs numpy and scipy; sends nothing, writes nothing, prints numbers only
+    alone_or_both.py PRINTS.npz LENGTHS.npz as-the-lamp      # the same rows with what stands in `lately.rs`, learnt on other people
 
 The two files are those of hear-m2's `voices/another.py print` (`another_p.npz`) and `voices/goeson.py` (`another_n.npz`): prints of pieces with
 one voice and of mixtures, and how long each print was before it was made 1.
@@ -19,8 +20,11 @@ Bars, fixed before any run on a lamp's sound: `both` is worth building if a call
 10 in 100, beside one 6 dB softer and alone in at most 2, and 75 in 100 of the real others are still found."""
 import collections
 import itertools
+import json
 import math
+import pathlib
 import random
+import re
 import sys
 
 import numpy as np
@@ -69,6 +73,14 @@ def learn(sounds, voices):
     line = np.c_[np.ones(len(long)), long]
     says = minimize(lambda at: (weight * np.logaddexp(0, -np.where(two, 1, -1) * (line @ at))).sum(), [0, 0]).x
     return between / sounds.numbers, (1 - between) / sounds.numbers, says, shares, np.mean(round_it) / sounds.numbers
+
+
+def lamp():
+    """What stands in `lately.rs`."""
+    rust = (pathlib.Path(__file__).resolve().parents[3] / "crates/same-voice/src/lately.rs").read_text()
+    apart, around, two, parts, round_it = (json.loads(re.sub(r"_|,(?=\s*\])", "", re.search(rf"const {name}: [^=]*= ([^;]*);", rust)[1]))
+                                           for name in ("APART", "AROUND", "TWO", "PARTS", "ROUND_TWO"))
+    return apart, around, np.array(two) * (1, 10), parts, round_it
 
 
 def grouped(prints, apart, around):
@@ -157,7 +169,7 @@ def count(sounds, voices, learnt, chance, found):
 
 
 def main():
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4):
         sys.exit(__doc__)
     sounds, chance = Sounds(np.load(sys.argv[1]), np.load(sys.argv[2])), random.Random(28)
     found = collections.defaultdict(collections.Counter)
@@ -166,7 +178,10 @@ def main():
     else:
         halves = [set(chance.sample(sounds.voices, len(sounds.voices) // 2)) for _ in range(4)]
     for half in halves:
-        count(sounds, set(sounds.voices) - half, learn(sounds, sorted(half)), chance, found)
+        count(sounds, set(sounds.voices) - half, lamp() if len(sys.argv) == 4 else learn(sounds, sorted(half)), chance, found)
+    apart, around, says, shares, round_it = learn(sounds, sounds.voices)
+    print(f"learnt on all of them: APART {apart:.6f} AROUND {around:.6f} TWO {[round(float(one), 3) for one in says / (1, 10)]} "
+          f"PARTS {[[round(float(one), 3) for one in part] for part in shares]} ROUND_TWO {round_it:.6f}")
     print(f"{len(sounds.voices)} voices, {len(halves)} halvings, {EACH * len(halves)} a row. In 100: another / same, the rest is not known")
     for (heard, name), row in found.items():
         every = row.total() / 3 / 100

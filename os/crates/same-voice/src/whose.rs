@@ -5,7 +5,7 @@ use pai_bus::{
     Bus, Subscriber, Writer, monotonic_us,
     service::{Request, Server},
 };
-use pai_msgs::{Diagnostic, GateSenses, Level, VoiceOf, WhoseVoice};
+use pai_msgs::{BesideOf, Diagnostic, GateSenses, Level, VoiceOf, WhoseVoice};
 use std::{
     io,
     sync::atomic::{AtomicBool, Ordering},
@@ -96,9 +96,11 @@ pub fn serve(
                 why(&whose, printed, held)
             );
             let changed = whose.changed.into_iter();
+            let beside = whose.beside.into_iter();
             let answer = serde_json::json!(WhoseVoice {
                 voice: whose.voice,
                 changed: changed.map(|(of, voice)| VoiceOf { of, voice }).collect(),
+                beside: beside.map(|(of, voices)| BesideOf { of, voices }).collect(),
             });
             // Whoever asked may be gone.
             if let Err(error) = asks.reply(request, Ok(answer)) {
@@ -160,8 +162,9 @@ mod tests {
     fn print(samples: &[f32]) -> Result<Vec<f32>, String> {
         let number = |sample: f32| (sample * 32_768.0).round() as usize;
         let mut print = vec![0.0; 512];
-        print[number(samples[0])] = 0.6_f32.sqrt();
-        print[100 + number(samples[1])] = 0.4_f32.sqrt();
+        // As long as one of a voice alone.
+        print[number(samples[0])] = 23.5 * 0.6_f32.sqrt();
+        print[100 + number(samples[1])] = 23.5 * 0.4_f32.sqrt();
         Ok(print)
     }
 
