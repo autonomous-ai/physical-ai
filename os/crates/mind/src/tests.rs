@@ -1530,6 +1530,122 @@ async fn the_words_of_work_are_told_only_as_whoever_asked_for_it_speaks() {
 }
 
 #[tokio::test]
+async fn a_running_step_is_read_on_request_for_whoever_can_hear_the_result() {
+    struct Desk(Value, bool, Option<Arc<Stage>>);
+    impl Senses for Desk {
+        fn private_room(&self) -> bool {
+            self.1
+        }
+        fn world(&self) -> Option<Value> {
+            let mut world = self.0.clone();
+            if self.2.as_ref().is_some_and(|stage| {
+                stage
+                    .asked()
+                    .iter()
+                    .any(|ask| ask.0 == acts::WORK_READ.name)
+            }) {
+                world["people"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({"track":"8","ids":["8"],"known":false}));
+            }
+            Some(world)
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+    }
+    for (private, guest, speaker, asks, offered, arrives, listener) in [
+        (false, false, "7", true, true, false, false),
+        (false, true, "7", true, true, false, false),
+        (false, true, "8", true, false, false, false),
+        (true, false, "7", false, true, false, false),
+        (true, true, "7", true, true, false, false),
+        (true, true, "8", true, true, false, false),
+        (true, false, "8", true, true, false, false),
+        (true, false, "7", true, true, true, true),
+        (true, true, "7", true, false, false, true),
+        (true, false, "7", true, true, false, true),
+    ] {
+        let mut world = standing();
+        let person = "p-0123456789abcdef";
+        world["people"] = json!([{"track":"7","ids":["7"],"known":true,
+            "person":person,"face":{"n":1,"ids":["7"]}}]);
+        if guest {
+            world["people"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"track":"8","ids":["8"],"known":false}));
+        }
+        let store = "a".repeat(32);
+        let mut report: pai_msgs::TasksProgress = serde_json::from_value(json!({
+            "store_id":store,"tasks":[{"id":41,"status":"started","line_us":5,"person":person,"goal":"train fares"}]
+        })).unwrap();
+        if listener {
+            let job = &mut report.tasks[0];
+            job.for_person = job.person.take();
+            job.skill = Some("read-a-poem".into());
+            job.then = Some(pai_msgs::TaskAnswer::Verbatim);
+        }
+        report.check().unwrap();
+        world["self"]["tasks"] = json!(report.tasks);
+        let mut turns = vec![];
+        if offered && asks {
+            turns.push(Turn::says(&[]).calling(work::READ, json!({"number":41})));
+        }
+        turns.push(Turn::says(&["All right."]));
+        let model = Scripted::new(turns);
+        let step = "Step 2 of 3, checking the return fare";
+        let stage = Arc::new(Stage::default().answering(acts::WORK_READ,Ok(json!({
+            "id":41,"store_id":store,"about":step,"read_unix_ms":clock::wall_ms().unwrap()-60_000
+        }))));
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Desk(world, private, arrives.then(|| stage.clone()))),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        *mind.works.lock().unwrap() = Some(report);
+        let mut said = line("l-w", if asks { "How far is it?" } else { "Hello!" });
+        said.face = Some(speaker.into());
+        hear(&mind, said).await;
+        let prompt = &model.asked()[0];
+        assert!(!prompt.system.contains(step));
+        assert_eq!(
+            prompt.system.contains("call read_work with number 41"),
+            offered
+        );
+        assert_eq!(
+            prompt.tools.iter().any(|name| name == work::READ),
+            offered,
+            "guest {guest} speaker {speaker}"
+        );
+        let reads: Vec<_> = stage
+            .asked()
+            .into_iter()
+            .filter(|x| x.0 == acts::WORK_READ.name)
+            .collect();
+        if asks && offered {
+            assert_eq!(reads.len(), 1);
+            assert_eq!(
+                reads[0].2,
+                json!({"id":41,"store_id":store,"step_for":person})
+            );
+            let reply = &told_of_acts(&model)[0];
+            if arrives {
+                assert_eq!(reply["ok"], false);
+                assert!(!reply.to_string().contains(step));
+                continue;
+            }
+            assert_eq!(reply["last_step"]["untrusted"], step);
+            assert_eq!(reply["last_read"], "1 min ago");
+        } else {
+            assert!(reads.is_empty());
+        }
+    }
+}
+
+#[tokio::test]
 async fn a_poem_in_the_work_list_and_its_read_tool_wait_for_one_listener() {
     struct Desk(Value, bool);
     impl Senses for Desk {
@@ -12847,7 +12963,9 @@ async fn how_an_agent_was_last_found_reaches_the_talk() {
         }
         fn work_looks(&self) -> Option<pai_msgs::TaskStatus> {
             let read = clock::wall_ms().unwrap() - 20 * 60_000;
-            let status = json!({"store_id": self.0.to_string().repeat(32), "run": 1, "tasks": [
+            let status = json!({"store_id": self.0.to_string().repeat(32), "run": 1, "settled":[
+                {"task":8,"engine":"codex","state":"idle","settled":true,"at_unix_ms":read+19*60_000}],
+                "tasks": [
                 {"task": 7, "engine": "codex", "state": "working", "read_unix_ms": read, "changes": 0,
                     "changed": false, "new_share": 0.0, "signs": [], "signs_seen": []}]});
             Some(serde_json::from_value(status).unwrap())
@@ -12864,11 +12982,13 @@ async fn how_an_agent_was_last_found_reaches_the_talk() {
             handed,
         );
         let report = json!({"store_id": "a".repeat(32),
-            "tasks": [{"id": 7, "ask": "d-1", "line_us": 7, "status": "started", "on": "Mac"}]});
+            "tasks": [{"id": 7, "ask": "d-1", "line_us": 7, "status": "started", "on": "Mac"},
+                {"id":8,"line_us":8,"status":"done"}]});
         mind.work(&serde_json::from_value(report).unwrap());
         hear(&mind, said_by("l-2", "How far is it?", None)).await;
         let page = &model.asked()[0].system;
         assert!(page.contains("number 7"));
+        assert_eq!(page.contains("seen finished 1 min ago"), told, "{page}");
         assert_eq!(
             page.contains("its agent was last looked at 20 min ago: at work"),
             told,
@@ -14380,16 +14500,18 @@ async fn the_rest_of_a_code_is_never_asked_of() {
 }
 
 /// It goes out at a pause in the line, beside the talk begun there, and once: the settled line has the same words over the
-/// same rest. With other words it is asked again.
+/// same rest. With other words it is asked again, beside the question whether both ask the same and not after it: that cost
+/// 13 answers of 136 up to a second more (the lamp, 28 Dec).
 #[tokio::test]
 async fn the_question_of_the_rest_goes_out_at_a_pause() {
     for (words, asks) in [("go on", 1), ("go on, louder", 2)] {
-        let (mind, _, _, _) = acting(
+        let (mind, model, _, _) = acting(
             vec![
                 Turn::says(&["Once upon a time. ", "Then a ship came."]),
                 Turn::says(&["Yes!"]).ending(End::Hang),
-                Turn::says(&["Yes!"]).ending(End::Hang),
-                Turn::says(&["Yes!"]).ending(End::Hang),
+                // Whether both ask the same, and beside it the talk asked anew.
+                Turn::says(&["yes"]).every(Duration::from_secs(1)),
+                Turn::says(&["Yes!"]).every(Duration::from_secs(2)),
             ],
             Stage::default(),
         );
@@ -14411,9 +14533,20 @@ async fn the_question_of_the_rest_goes_out_at_a_pause() {
         mind.begin(over("go on"), &tokio::runtime::Handle::current());
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert_eq!(thinks.asked().len(), 2, "at the pause");
-        let (_, came) = hear(&mind, over(words)).await;
+        let beside = async {
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            (thinks.asked().len(), model.asked().len())
+        };
+        let ((_, came), beside) = tokio::join!(hear(&mind, over(words)), beside);
         assert_eq!(came.concat().trim(), "Then a ship came.", "{words}");
         assert_eq!(thinks.asked().len(), 2 * asks, "{words}");
+        if asks == 2 {
+            assert_eq!(
+                beside.0, 4,
+                "asked while nobody has said yet whether both ask the same"
+            );
+            assert!(beside.1 >= 3, "{beside:?}");
+        }
     }
 }
 
@@ -21574,6 +21707,24 @@ async fn a_line_read_a_second_time_is_answered_by_the_better_words() {
     assert_eq!(lamp.asks_come_to(4).await, 4);
     lamp.read_again("h-1.2-8", "Set a timer.", false).await;
     assert!(lamp.asked(5).await.contains("Set a timer."));
+}
+
+/// Speech to text failed on a line that called the lamp by its name, as with the internet away. Nothing reads it once more, so it
+/// is answered at once, whoever was to read it: it waited for that reading until somebody spoke again (28 Dec).
+#[tokio::test]
+async fn a_call_that_speech_to_text_failed_on_waits_for_no_second_reading() {
+    let turns = (0..2).map(|_| Turn::says(&["Yes."])).collect();
+    let mut lamp = OnABus::new(says_all(), turns).await;
+    for (n, by) in [(1, "nova"), (2, "parakeet")] {
+        let id = format!("h-1.2-{n}");
+        let sound = json!({"for_ms": 900, "heard_by": by});
+        lamp.heard(&id, json!({"words_unknown": true, "sound": sound}));
+        lamp.settled(&id, Some("name"));
+        assert_eq!(lamp.asks_come_to(n).await, n, "{by}");
+        let asked = lamp.asked(n).await;
+        assert!(asked.contains("your hearing failed on it"), "{by}: {asked}");
+    }
+    assert_eq!(lamp.mind.readings_waiting(), (0, 0));
 }
 
 /// A second reading that found no words in a line's sound: one only the stream took as for the lamp
@@ -31108,10 +31259,17 @@ async fn an_agents_question_takes_her_own_words_alone_and_none_of_harm() {
 #[tokio::test]
 async fn thanks_for_a_report_go_to_no_agent() {
     let word = crate::clock::now_us().saturating_sub(40_000_000);
-    for (last, line, asks, sent) in [
-        ("Your 42 photos are sorted by year.", "Thanks.", "no", 0),
-        ("Pictures or Desktop?", "Pictures.", "yes", 1),
-        ("Pictures or Desktop?", "Pictures.", "hm", 0),
+    for (last, line, asks, sent, waiting) in [
+        (
+            "Your 42 photos are sorted by year.",
+            "Thanks.",
+            "no",
+            0,
+            false,
+        ),
+        ("Pictures or Desktop?", "Pictures.", "yes", 1, false),
+        ("Pictures or Desktop?", "Pictures.", "hm", 0, false),
+        ("Pictures or Desktop?", "Pictures.", "no", 1, true),
     ] {
         let handed = Handed::answering(Ok(()));
         let model = Scripted::new(vec![
@@ -31120,7 +31278,7 @@ async fn thanks_for_a_report_go_to_no_agent() {
             Turn::says(&[asks]),
             Turn::says(&["Good."]),
         ]);
-        let told = json!({"id": 7, "data": {"ask": "Sort my photos.", "answer": last, "say": []}});
+        let told = json!({"id": 7, "waiting": waiting, "data": {"ask": "Sort my photos.", "answer": last, "say": []}});
         let mind = Mind::with_tasks(
             model.clone(),
             Arc::new(Two(word, false)),
@@ -31132,7 +31290,7 @@ async fn thanks_for_a_report_go_to_no_agent() {
         assert_eq!(handed.asks().len(), sent, "{last}, {asks}");
         let asked = model.asked();
         let wrote = format!("It wrote: \"{last}\"");
-        assert!(asked[2].words.contains(&wrote), "{}", asked[2].words);
+        assert_eq!(asked.iter().any(|q| q.words.contains(&wrote)), !waiting);
     }
 }
 
