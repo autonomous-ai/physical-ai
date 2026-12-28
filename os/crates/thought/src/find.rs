@@ -3,7 +3,7 @@
 //! newest picture alone, so no step waits for it. The step doesn't say it itself: beside its own
 //! last answers it wrote the old numbers again once the head had turned, 12 times in 13; asked by
 //! itself it was right 14 times in 14 (Builder 4's count, c8031141609 on #12872).
-use crate::stream::{Call, STEP_WITHIN, Who, with_pictures};
+use crate::stream::{Call, STEP_WITHIN, View, Who, with_pictures};
 use pai_mind::model::{Ask, Model};
 use pai_msgs::Place;
 use pai_msgs::head_settle::{Pose, picture_moved};
@@ -30,9 +30,9 @@ pub(crate) struct Then {
 }
 
 impl Then {
-    /// Lets the picture go once whoever was in it has gone: somebody else is `there`, or nobody is here.
-    pub fn keep_nobody_gone(&mut self, there: &Who, nobody_here: bool) {
-        if self.who.has_gone(self.somebody, there, nobody_here) {
+    /// Lets the picture go once whoever was in it has gone, as `view` has it ([`Who::has_gone`]).
+    pub fn keep_nobody_gone(&mut self, view: &View) {
+        if self.who.has_gone(self.somebody, view) {
             self.url = None;
         }
     }

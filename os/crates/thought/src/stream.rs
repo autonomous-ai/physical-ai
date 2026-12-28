@@ -1269,10 +1269,14 @@ impl Who {
             && self.0.iter().any(|who| known(who) && !there.has(who))
     }
 
-    /// Whether a picture of these is one of who has gone: somebody else is `there`, or nobody is here. `somebody`: whether anybody was in
-    /// it at all, also by their body alone, whom these don't know.
-    pub fn has_gone(&self, somebody: bool, there: &Self, nobody_here: bool) -> bool {
-        somebody && nobody_here || self.gave_way_to(there)
+    /// Whether a picture of these is one of who has gone, as `view` has it now: somebody else is there, or nobody is here. `somebody`:
+    /// whether anybody was in it at all, also by their body alone, whom these don't know. They have gone once no body is in view either:
+    /// a coat on a chair is a body too, and nobody is ever here beside it.
+    pub fn has_gone(&self, somebody: bool, view: &View) -> bool {
+        match self.0.is_empty() {
+            true => somebody && view.nobody_here && !view.sees_somebody(),
+            false => view.nobody_here || self.gave_way_to(&Self::of(&view.world)),
+        }
     }
 
     /// Whether somebody of these has gone and somebody else is `there`: a picture of these isn't shown on, beside one
@@ -4042,18 +4046,15 @@ impl Stream {
     /// Lets the described picture go once somebody in it has gone and somebody else is there, or nobody is: a picture of who
     /// isn't there any more would go out with every step. Whoever only joins them ends nothing.
     fn keep_no_picture_of_who_has_gone(&mut self, view: &View) {
-        let there = Who::of(&view.world);
-        self.described.take_if(|described| {
-            (described.who).has_gone(described.somebody, &there, view.nobody_here)
-        });
+        self.described
+            .take_if(|described| (described.who).has_gone(described.somebody, view));
         self.keep_no_thing_by_who_has_gone(view);
     }
 
     /// Nor is a thing known by a picture of who has gone. Where it was stays: that shows nobody.
     fn keep_no_thing_by_who_has_gone(&mut self, view: &View) {
         if let Some(first) = &mut self.first_found {
-            let there = Who::of(&view.world);
-            first.then.keep_nobody_gone(&there, view.nobody_here);
+            first.then.keep_nobody_gone(view);
         }
     }
 
