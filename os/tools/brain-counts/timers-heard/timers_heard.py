@@ -4,11 +4,13 @@
     python3 -B timers_heard.py FILE_OR_FOLDER...
     python3 -B timers_heard.py --test
 
-FILE is a recording, {at, t, b} a line, packed or not. It needs `schedule/due`, `act/progress`, `speaker/played` and `voice/saying`; `hearing/turn` if it is there. It prints numbers and seconds: no word, no
+FILE is a recording, {at, t, b} a line, packed or not. It needs `schedule/due`, `mind/decision`, `act/progress`, `speaker/played` and `voice/saying`; `hearing/turn` if it is there. It prints numbers and seconds: no word, no
 name of a timer, no time of day.
 
 - **Due:** `schedule/due` says how late something is, stamped on the lamp's clock. That is the moment it was set for, whenever it was offered.
 - **Heard:** the first sample of its telling at the loudspeaker (`speaker/played`), the ring's if it rings.
+- **Whose sound it is** stands in the record: `mind/decision` names, by the telling's id, the lines that carry its words, and the loudspeaker plays them under the same names. Nothing is guessed from
+  what lay near it. A telling whose sound isn't found that way is shown as "its sound isn't named here", and counts neither as in time nor as late.
 - **The ring:** what sounds of a telling before its first word (`voice/saying` says at which sample that begins). It says that something sounded there, not what.
 - **Behind another:** another timer was being told as this one fell due. Then it is held against the end of that telling. **While it spoke** and **while they spoke** are shown apart and have no bar:
   there it waits on purpose.
@@ -23,8 +25,8 @@ import re
 import statistics
 import sys
 
-TOPICS = ("schedule/due", "act/progress", "speaker/played", "voice/saying", "hearing/turn")
-NEEDED = TOPICS[:4]
+TOPICS = ("schedule/due", "act/progress", "speaker/played", "voice/saying", "mind/decision", "hearing/turn")
+NEEDED = TOPICS[:5]
 DUE = re.compile(r"^due-([0-9a-f]+)-(\d+)-(\d+)-\d+$")
 RATE = 24_000
 ALONE, BEHIND, ITS_OWN, THEIRS = "alone", "behind another", "while it spoke", "while they spoke"
@@ -59,7 +61,7 @@ def one_clock(found):
 
 def tellings(found):
     """[{when it was due, its first sound and last, where its words begin, how often told}], by when it was due."""
-    due, of, words, speech, turns = {}, collections.OrderedDict(), {}, collections.defaultdict(dict), []
+    due, of, words, speech, turns, says = {}, {}, {}, collections.defaultdict(dict), [], {}
     for _, topic, b in found:
         if topic == "schedule/due":
             one, stamp = b.get("oldest") or {}, (b.get("stamp") or {}).get("at_us")
@@ -72,6 +74,8 @@ def tellings(found):
             words[b["of"]] = min(words.get(b["of"], b["from"]), b["from"])
         elif topic == "act/progress" and b.get("kind") == "speech" and b.get("at_us"):
             speech[b["id"]].setdefault(b.get("status"), (b["at_us"], b.get("heard")))
+        elif topic == "mind/decision" and DUE.match(str(b.get("cause_id"))) and b.get("says"):
+            says[b["cause_id"]] = b["says"]
         elif topic == "hearing/turn":
             turns.append((b.get("since_us") or 0, b.get("state")))
     turns.sort()
@@ -79,16 +83,13 @@ def tellings(found):
     for name, went in speech.items():
         its = DUE.match(name)
         if its and "started" in went:
-            began, ended = went["started"][0], next((went[how][0] for how in ("done", "stopped", "failed") if how in went), None)
-            # Its sound is the one that lies most under its telling, whether that was told as begun with the ring or with the first word.
-            shared = [(min(lasts[1], ended or began + 5_000_000) - max(lasts[0], began), sound) for sound, lasts in of.items()]
-            most, sound = max(shared, default=(0, None))
-            begun[its.groups()].append((began, sound if most > 0 else None, went))
+            sounds = [sound for sound in [name, *says.get(name, [])] if sound in of]
+            begun[its.groups()].append((went["started"][0], min(sounds, key=lambda sound: of[sound][0], default=None), went))
     out = []
     for key, at in due.items():
         told = sorted(begun.get(key, []), key=lambda one: one[0])
         whole = [one for one in told if "done" in one[2]]
-        out.append({"due": at, "of": told[0][1] if told else None, "told": len(whole), "begun": len(told)})
+        out.append({"due": at, "of": told[0][1] if told else None, "told": len(whole), "begun": len(told), "ends": [how for one in told for how in one[2] if how != "started"]})
     out.sort(key=lambda one: one["due"])
     mine = {one["of"] for one in out if one["of"]}
     for one in out:
@@ -116,12 +117,12 @@ def tell(found):
     for n, one in enumerate(all_of_it, 1):
         late = one["heard"] and (one["heard"] - one["due"]) / 1e6
         after = one["heard"] and one["from"] != one["due"] and (one["heard"] - one["from"]) / 1e6
-        print(f"| {n} | {one['kind']} | {number(late)} | {number(after or None)} | {number(one['ring'])} | {one['told']}{'' if one['heard'] else ', never heard here'} |")
+        print(f"| {n} | {one['kind']} | {number(late)} | {number(after or None)} | {number(one['ring'])} | {one['told']}{'' if one['told'] == 1 else ' (' + (', '.join(one['ends']) or 'no telling of its own') + ')'}{'' if one['heard'] else ", its sound isn't named here"} |")
     out = {}
     print("\n| | timers | in time | the middle, s | the longest, s | the bar |\n|---|---:|---:|---:|---:|---|")
     said = lambda right, n: f"not shown, fewer than {ENOUGH}" if n < ENOUGH else "held" if right >= RIGHT * n else "missed"
     for kind in (ALONE, BEHIND, ITS_OWN, THEIRS):
-        its = [one for one in all_of_it if one["kind"] == kind]
+        its = [one for one in all_of_it if one["kind"] == kind and (one["heard"] or not one["begun"])]
         waits = [(one["heard"] - one["from"]) / 1e6 for one in its if one["heard"]]
         right = sum(wait * 1e6 <= BARS_US[kind] for wait in waits) if kind in BARS_US else None
         out[kind] = (len(its), right)
@@ -135,7 +136,7 @@ def tell(found):
 
 
 def test():
-    def made(dues, others=(), clock_us=0, ring=0.8, twice=False, told_after=0):
+    def made(dues, others=(), clock_us=0, ring=0.8, twice=False, told_after=0, named=True):
         """dues: [(due s, heard s)]. Each is told for the ring and one second of words."""
         found = []
         add = lambda s, topic, body: found.append((int(s * 1000), topic, body))
@@ -144,6 +145,8 @@ def test():
             for again in range(1 + twice):
                 begins, name, of = heard + 5 * again, f"due-abababab-{n}-1-{again}", f"d-{n}-{again}"
                 add(begins, "act/progress", {"id": name, "kind": "speech", "status": "started", "at_us": int((begins + told_after) * 1e6)})
+                if named:
+                    add(begins, "mind/decision", {"id": of[:-1], "cause": "moment", "cause_id": name, "said": True, "says": [of]})
                 add(begins, "voice/saying", {"of": of, "at": 0, "words": "tea", "from": int(ring * RATE)})
                 add(begins + 0.1, "speaker/played", {"of": of, "from": 0, "to": 2400, "start_us": int(begins * 1e6) + clock_us, "end_us": int((begins + 0.1) * 1e6) + clock_us})
                 add(begins + ring + 1, "speaker/played", {"of": of, "from": 2400, "to": int((ring + 1) * RATE), "start_us": int((begins + 0.1) * 1e6) + clock_us, "end_us": int((begins + ring + 1) * 1e6) + clock_us})
@@ -168,8 +171,14 @@ def test():
     assert tell(made([(10, 10.1)], twice=True))["once"] == 0
     # Told as begun only with its first word: it was heard from the ring on, also right behind another.
     assert tell(made([(10, 10.2), (11, 12.4)], told_after=0.8)) == {ALONE: (1, 1), BEHIND: (1, 1), ITS_OWN: (0, None), THEIRS: (0, None), "rings": 2, "once": 2}
-    # One that was never heard is not in time.
-    silent = [row for row in made([(10 * n, 10 * n + 0.1) for n in range(1, 3)]) if not (row[1] in ("speaker/played", "voice/saying") and row[2]["of"] == "d-2-0")]
+    # A long sound of another's that lies over all of it isn't its own.
+    over = made([(30, 30.1)]) + [(20_000, "speaker/played", {"of": "s-1", "from": 0, "to": 9, "start_us": 5_000_000, "end_us": 60_000_000})]
+    assert tell(sorted(over, key=lambda row: row[0]))[ITS_OWN] == (1, None)
+    # Told, and its sound isn't named: neither in time nor late.
+    lost = made([(10, 10.1)]) + [row for row in made([(10, 10.1), (30, 30.1)], named=False) if row[1] != "schedule/due" and row[2].get("of", row[2].get("id", "")).find("-2-") > 0]
+    lost += [row for row in made([(10, 10.1), (30, 30.1)]) if row[1] == "schedule/due" and row[2]["oldest"]["id"] == 2]
+    assert tell(sorted(lost, key=lambda row: row[0]))[ALONE] == (1, 1)
+    silent = [row for row in made([(10 * n, 10 * n + 0.1) for n in range(1, 3)]) if row[1] != "act/progress" or "-2-1-" not in row[2]["id"]]
     assert tell(silent)[ALONE] == (2, 1)
     for broken, why in ((made([(10, 10.1)], clock_us=21_603_900_000), "apart"), ([row for row in made([(10, 10.1)]) if row[1] != "speaker/played"], "speaker/played")):
         try:
