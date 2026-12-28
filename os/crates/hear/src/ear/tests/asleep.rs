@@ -96,7 +96,7 @@ fn what_was_said_before_its_ears_opened_begins_the_line_and_stays_here() {
     );
     room.slept_through(
         until_us,
-        &[(None, 900), (Some(ITS_NAME), 650), (Some(1), 450)],
+        &[(None, 900), (Some(ITS_NAME), 1_050), (Some(1), 50)],
     )
     .unwrap();
     room.hears(700, true);
@@ -245,7 +245,7 @@ fn asleep_no_word_is_told_unless_its_name_was_in_it() {
         let until_us = room.pricks_up(0.95);
         room.slept_through(
             until_us,
-            &[(None, 900), (Some(first), 650), (Some(voice), 450)],
+            &[(None, 900), (Some(first), 1_050), (Some(voice), 50)],
         )
         .unwrap();
         room.hears(900, true);
@@ -293,7 +293,7 @@ fn each_line_of_a_sleeping_lamp_needs_the_name_itself() {
         let until_us = room.pricks_up(score);
         room.slept_through(
             until_us,
-            &[(None, 900), (Some(ITS_NAME), 650), (Some(voice), 450)],
+            &[(None, 900), (Some(ITS_NAME), 1_050), (Some(voice), 50)],
         )
         .unwrap();
         room.hears(900, true);
@@ -350,8 +350,8 @@ fn a_weaker_sound_behind_a_sure_name_takes_nothing_back() {
         until_us,
         &[
             (None, 900),
-            (Some(ITS_NAME), 650),
-            (Some(called_beside::RADIO), 450),
+            (Some(ITS_NAME), 1_050),
+            (Some(called_beside::RADIO), 50),
         ],
     )
     .unwrap();
@@ -368,7 +368,7 @@ fn a_second_name_is_the_second_lines() {
     let until_us = room.pricks_up(0.97);
     room.slept_through(
         until_us,
-        &[(None, 900), (Some(ITS_NAME), 650), (Some(1), 450)],
+        &[(None, 900), (Some(ITS_NAME), 1_050), (Some(1), 50)],
     )
     .unwrap();
     room.hears(900, true);
@@ -410,7 +410,7 @@ fn ears_its_name_opened_once_hear_everybody_when_it_is_awake() {
         let until_us = room.pricks_up(0.95);
         room.slept_through(
             until_us,
-            &[(None, 900), (Some(ITS_NAME), 650), (Some(1), 450)],
+            &[(None, 900), (Some(ITS_NAME), 1_050), (Some(1), 50)],
         )
         .unwrap();
         room.hears(300, true);
@@ -442,7 +442,7 @@ fn ears_its_name_opened_once_hear_everybody_when_it_is_awake() {
         let until_us = room.pricks_up(0.95);
         (room.slept_through(
             until_us,
-            &[(None, 900), (Some(ITS_NAME), 650), (Some(1), 450)],
+            &[(None, 900), (Some(ITS_NAME), 1_050), (Some(1), 50)],
         ))
         .expect("what was said before its ears opened is taken again");
     }
@@ -458,7 +458,7 @@ fn what_follows_the_name_after_a_breath_waits_for_whom_the_name_was_for() {
         let until_us = room.pricks_up(0.95);
         room.slept_through(
             until_us,
-            &[(None, 900), (Some(ITS_NAME), 650), (Some(1), 450)],
+            &[(None, 900), (Some(ITS_NAME), 1_050), (Some(1), 50)],
         )
         .unwrap();
         room.hears(300, true);

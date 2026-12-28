@@ -24,14 +24,14 @@ pub struct Slept {
 }
 
 impl Slept {
-    /// How far behind the name's first sign the piece goes that is read for the name alone: the rest of the name, and no more. So it was
-    /// counted: "Lamp" is written in it or in the whole line for 54 of 60 calls, and for none of 15 sounds of a television
-    /// (hear-m2 on #13080, 29 Dec).
+    /// How far the piece that is read for the name alone goes behind where the name was surest: the rest of the name, and no more. Not from
+    /// its first sign: of "Hello? Hey, Lamp" that is often the "Hello?". So it was counted: "Lamp" is written in it or in the whole line for
+    /// 130 of 143 calls, and for none of 31 sounds of a television (hear-m2 on #13080, 29 Dec).
     const NAME_ENDS_US: u64 = 150_000;
 
-    /// What was said up to the name.
-    pub fn up_to_the_name(&self) -> &[i16] {
-        let behind_us = (self.until_us).saturating_sub(self.hearing + Self::NAME_ENDS_US);
+    /// What was said up to the name, surest at `name_us`.
+    pub fn up_to_the_name(&self, name_us: u64) -> &[i16] {
+        let behind_us = (self.until_us).saturating_sub(name_us + Self::NAME_ENDS_US);
         let behind = usize::try_from(behind_us * 16 / 1_000).unwrap_or(usize::MAX);
         &self.sound[..self.sound.len().saturating_sub(behind)]
     }

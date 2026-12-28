@@ -1190,7 +1190,12 @@ impl Ear {
     fn reads_its_name(&mut self, slept: &Slept) {
         let (hearing, tells) = (slept.hearing, self.tells.clone());
         let (_, service) = self.reader();
-        let sound = slept.up_to_the_name().to_vec();
+        let its = |(name, sent_us): &(NameHeard, u64)| name.first_us(*sent_us) == hearing;
+        let surest_us = (self.services.asleep.name.filter(its))
+            .map_or(hearing, |(name, sent_us)| name.began_us(sent_us));
+        let mut sound = slept.up_to_the_name(surest_us).to_vec();
+        // A reader makes the last word of what is cut off behind it: it has the quiet that a line has before it.
+        sound.resize(sound.len() + LEAD * BLOCK, 0);
         self.services.asleep.reads_its_name(hearing);
         self.runtime.spawn(async move {
             let words = reading::read_at_once(&service, &sound).await;
