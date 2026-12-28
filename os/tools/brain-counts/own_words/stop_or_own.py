@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A sound like "stop" over the lamp's own voice: did somebody say it, or was it the lamp itself?
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3 -B stop_or_own.py
+    URL=… KEY=… MODEL=… python3 -B stop_or_own.py
 
 On the evening of 28 Dec the lamp ended its own talk three times, and nobody had spoken: each time a sentence of its own had sounded like
 "stop", and the question what it was said stop or wait. For every other line "was that my own voice?" is asked by itself
@@ -80,11 +80,11 @@ def too_long(*_):
 
 
 def ask(system, user):
-    body = {"model": os.environ["TALK"], "reasoning_effort": "none", "temperature": 0, "max_tokens": MOST_OUT,
+    body = {"model": os.environ["MODEL"], "reasoning_effort": "none", "temperature": 0, "max_tokens": MOST_OUT,
             "messages": [{"role": "system", "content": system.rstrip()}, {"role": "user", "content": user}]}
     request = urllib.request.Request(
-        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
-        {"Content-Type": "application/json", "User-Agent": "stop-or-own-count", "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+        os.environ["URL"], json.dumps(body).encode(),
+        {"Content-Type": "application/json", "User-Agent": "stop-or-own-count", "Authorization": f"Bearer {os.environ['KEY']}"})
     signal.signal(signal.SIGALRM, too_long)
     signal.alarm(FIRST_S if USED["calls"] == 0 else WITHIN_S)
     USED["calls"] += 1
