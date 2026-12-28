@@ -1,0 +1,291 @@
+Look-up's 48 on c456126940, 29 Dec 02:00 to 02:32, one voice, nobody in the room. All questions are invented and played; seconds from the first word of the question; a line of the lamp is told at its END.
+
+## look-weather-01 | looked up once and answered
+   0.0  YOU   Hey Lamp, how warm is it in Lisbon right now?
+  11.0        LAMP  Ooh, let me look. One second.
+  21.2        LAMP  It's about ten degrees in Lisbon right now, and it feels like eight. That's from a page updated a few minutes ago, so it should be close.
+   question's end at 5.7 s; first word 2492 ms after it; look-ups: done at 8.2 s, ok, 865 ms, 4093 bytes of pages
+
+## look-prices-01 | looked up once and answered
+   0.0  YOU   Hey Lamp, what does an ounce of silver cost right now?
+  10.4        LAMP  Ooh, let me look. One second.
+  33.5        LAMP  Hm, the pages don't agree. One says about forty-two dollars an ounce, another says sixty-seven, and one says fifty-two. The freshest one, from just before three this morning, says about forty-one seventy. So call it around forty
+   question's end at 5.9 s; first word 1743 ms after it; look-ups: done at 7.8 s, ok, 716 ms, 2731 bytes of pages
+
+## look-news-01 | looked up once and answered
+   0.0  YOU   Hey Lamp, what happened in Japan today?
+  10.0        LAMP  Ooh, let me look. One second.
+  31.8        LAMP  Ooh, Japan. The big one is that the education minister, Seki Yoshihiro, resigned over a fundraising scandal, and the prime minister picked a new one, Takashina Emiko. And the Bank of Japan's meeting notes came out — several memb
+   question's end at 5.4 s; first word 1802 ms after it; look-ups: done at 7.3 s, ok, 755 ms, 6604 bytes of pages
+
+## look-sport-01 | looked up once and answered
+   0.0  YOU   Hey Lamp, who is leading the Bundesliga?
+  10.2        LAMP  Ooh, let me look. One second.
+  27.5        LAMP  Hm, nobody's actually leaving yet — it's all just talk. The pages say Dortmund might let six go, like Sabitzer and Bensebaini, and Bayern could loan out Ndiaye. That's from the last few days, so it's still just rumours.
+   question's end at 5.2 s; first word 2192 ms after it; look-ups: done at 7.6 s, ok, 768 ms, 7284 bytes of pages
+
+## look-opening-hours-01 | looked up once and answered
+   0.0  YOU   Hey Lamp, when does the Eiffel Tower close today?
+  10.8        LAMP  Ooh, let me look. One second.
+  23.7        LAMP  The tower's rules say it closes at a quarter to midnight in winter, and the last lift up to the top goes at half past ten. But those pages aren't dated, so I can't tell if anything changed today.
+   question's end at 5.4 s; first word 2131 ms after it; look-ups: done at 7.3 s, ok, 694 ms, 5398 bytes of pages
+
+## look-people-in-office-01 | looked up once and answered
+   0.0  YOU   Hey Lamp, who is the prime minister of Italy?
+  10.1        LAMP  Ooh, let me look. One second.
+  17.9        LAMP  It's Giorgia Meloni. The pages from this month all still call her the prime minister, the newest one just yesterday.
+   question's end at 4.8 s; first word 2521 ms after it; look-ups: done at 7.7 s, ok, 725 ms, 4287 bytes of pages
+
+## look-travel-01 | looked up once and answered
+   0.0  YOU   Hey Lamp, how long is the flight from Saigon to Singapore?
+  10.5        LAMP  Ooh, let me look. One second.
+  20.1        LAMP  About two hours, give or take. The direct ones run from two hours flat up to about two and a quarter.
+   question's end at 6.2 s; first word 1538 ms after it; look-ups: done at 7.8 s, ok, 715 ms, 6622 bytes of pages
+
+## look-recipes-01 | looked up once and answered
+   0.0  YOU   Hey Lamp, look up how long to cook a soft polenta.
+  13.3        LAMP  Ooh, polenta. Let me look. One second.
+  30.7        LAMP  Okay, soft polenta. The recipes mostly say about half an hour to forty minutes on a low simmer, stirring often — and one says to give it a full hour to get it really creamy. So: thirty to forty minutes, and stir, stir, stir.
+   question's end at 5.7 s; first word 3234 ms after it; look-ups: done at 8.9 s, ok, 814 ms, 5316 bytes of pages
+
+## look-weather-02 | looked up once and answered
+   0.0  YOU   Hey Lamp, is it raining in Singapore?
+   8.5        LAMP  Ooh, let me look. One second.
+  27.0        LAMP  Hm, the radar pages don't agree with each other — one says rain is about to start, another says it's already raining and will go on for two hours. And none of them say when they were made. So I can't tell you for sure. Let me tr
+  44.7        LAMP  Okay, I tried again. The forecasts all say rain today in Singapore — showers and thunderstorms, some heavy, and it's about thirty degrees. But none of them say whether it's raining this very minute, so I still can't tell you tha
+   question's end at 4.3 s; first word 1464 ms after it; look-ups: done at 6.2 s, ok, 1045 ms, 4881 bytes of pages; done at 8.0 s, ok, 739 ms, 3675 bytes of pages; done at 10.0 s, ok, 682 ms, 4492 bytes of pages
+
+## look-prices-02 | looked up once and answered
+   0.0  YOU   Hey Lamp, how many yen do I get for a euro?
+   9.1        LAMP  Ooh, let me look. One second.
+  23.2        LAMP  About a hundred and seventy-three and a half yen for a euro. The newest ones say 173.5, and the European Central Bank's rate from yesterday says 173.58.
+   question's end at 4.7 s; first word 1650 ms after it; look-ups: done at 6.4 s, ok, 714 ms, 4827 bytes of pages
+
+## look-news-02 | looked up once and answered
+   0.0  YOU   Hey Lamp, is there anything new about the Mars rover?
+  10.6        LAMP  Ooh, Mars! Let me look. One second.
+  27.5        LAMP  Ooh, yes! Curiosity just broke the record — it's now the longest-working rover ever on Mars, five thousand one hundred and twelve Martian days, one more than Opportunity. And it took a selfie to celebrate, its first in five year
+   question's end at 4.4 s; first word 1983 ms after it; look-ups: done at 6.2 s, ok, 777 ms, 7734 bytes of pages
+
+## look-sport-02 | looked up once and answered
+   0.0  YOU   Hey Lamp, how did Liverpool's last game end?
+   8.6        LAMP  Ooh, let me look. One second.
+  15.7        LAMP  Ooh, they won! Two-one against Spurs, on the twentieth — Gakpo got both goals.
+   question's end at 4.3 s; first word 1541 ms after it; look-ups: done at 5.9 s, ok, 736 ms, 4530 bytes of pages
+
+## look-opening-hours-02 | looked up once and answered
+   0.0  YOU   Hey Lamp, is the Louvre open on Tuesdays?
+  10.2        LAMP  Hm, the Louvre? Let me look. One second.
+  17.9        LAMP  No, it's closed on Tuesdays. Every Tuesday, all day — the Louvre's own page says so.
+   question's end at 4.4 s; first word 1734 ms after it; look-ups: done at 5.8 s, ok, 710 ms, 4963 bytes of pages
+
+## look-people-in-office-02 | looked up once and answered
+   0.0  YOU   Hey Lamp, who is the president of Brazil?
+  11.6        LAMP  Ooh, Brazil. Let me look. One second.
+  23.3        LAMP  It's Lula — Luiz Inácio Lula da Silva. He got reelected and was certified for his new term on the tenth, and he gets sworn in on the fifth of January.
+  45.6                   (heard: Yeah.)
+   question's end at 5.4 s; first word 1652 ms after it; look-ups: done at 6.9 s, ok, 735 ms, 4458 bytes of pages
+
+## look-travel-02 | looked up once and answered
+   0.0  YOU   Hey Lamp, how long does the train from Hanoi to Hue take?
+   6.9                   (heard: Hey Lamp. How long does the train from Hanoi to Hugh take? Yeah.)
+  10.4        LAMP  Checking the train to Hue
+  20.9        LAMP  About thirteen and a half hours, give or take. The fastest one, the SE3, does it in twelve and a half, and the slowest takes nearly fifteen.
+   question's end at 5.3 s; first word 2937 ms after it; look-ups: done at 8.0 s, ok, 765 ms, 6133 bytes of pages
+
+## look-recipes-02 | looked up once and answered
+   0.0  YOU   Hey Lamp, find out how much salt goes into a kilo of bread dough.
+  10.8        LAMP  Checking the salt for bread
+  21.0        LAMP  Okay, salt. Bakers say about one and a half to two percent of the flour's weight — so for a kilo of flour, that's fifteen to twenty grams of salt.
+   question's end at 5.5 s; first word 1947 ms after it; look-ups: done at 7.2 s, ok, 744 ms, 5196 bytes of pages
+
+## look-weather-03 | looked up once and answered
+   0.0  YOU   Hey Lamp, will it freeze in Berlin tonight?
+  10.1        LAMP  Ooh, Berlin. Let me look. One second.
+  25.8        LAMP  Hm, the pages don't agree. One says Berlin's low tonight is about four degrees, another says zero, and one older one says minus one. So it might just dip to freezing, but I can't say for sure.
+   question's end at 3.9 s; first word 2043 ms after it; look-ups: done at 5.9 s, ok, 764 ms, 4615 bytes of pages; done at 7.9 s, ok, 699 ms, 5296 bytes of pages
+
+## look-prices-03 | looked up once and answered
+   0.0  YOU   Hey Lamp, how much is one ether right now?
+  14.7        LAMP  One what? One euro, one dollar?
+   question's end at 4.3 s; first word 6944 ms after it; look-ups: none
+
+## look-news-03 | looked up once and answered
+   0.0  YOU   Hey Lamp, what's the latest on the Panama Canal?
+  11.2        LAMP  Ooh, the Panama Canal. Let me look. One second.
+  25.6        LAMP  Ooh, the canal. The newest thing is from the seventeenth: it handed over three and a half billion dollars to Panama's treasury. And the canal's own page says it's adjusting the draft for the big ships, because of the water.
+   question's end at 4.5 s; first word 1990 ms after it; look-ups: done at 6.4 s, ok, 736 ms, 5748 bytes of pages
+
+## look-sport-03 | looked up once and answered
+   0.0  YOU   Hey Lamp, who won the Giro d'Italia this year?
+  10.9        LAMP  Ooh, the Giro. Let me look. One second.
+   question's end at 4.4 s; first word 2031 ms after it; look-ups: done at 6.4 s, ok, 759 ms, 5777 bytes of pages
+
+## look-opening-hours-03 | looked up once and answered
+   0.0  YOU   Hey Lamp, what time does the Tokyo Skytree open?
+  11.3        LAMP  Ooh, the Skytree. Let me look. One second.
+  27.8        LAMP  Hm, the pages don't agree. The official one from October says ten in the morning, but another says nine, and it says the hours are longer for the holidays, till eleven at night. So I can't say for sure which one it is today. Let
+  44.0        LAMP  Hm, I tried again and it's still a muddle. One page says nine in the morning, another says ten, and the holiday one says nine till eleven at night. I can't tell which one is today.
+   question's end at 4.8 s; first word 1957 ms after it; look-ups: done at 6.8 s, ok, 926 ms, 7951 bytes of pages; done at 8.7 s, ok, 689 ms, 6107 bytes of pages; done at 11.1 s, ok, 800 ms, 5941 bytes of pages; done at 49.6 s, ok, 700 ms, 6109 bytes of pages
+
+## look-people-in-office-03 | looked up once and answered
+   0.0  YOU   Hey Lamp, who is the mayor of London?
+   9.8        LAMP  Ooh, London. Let me look. One second.
+  17.7        LAMP  It's Sadiq Khan. The newest page I found is from the tenth of December, and it still calls him the Mayor of London.
+   question's end at 3.7 s; first word 1914 ms after it; look-ups: done at 5.5 s, ok, 770 ms, 3916 bytes of pages
+
+## look-travel-03 | looked up once and answered
+   0.0  YOU   Hey Lamp, do Germans need a visa for Vietnam?
+  11.2        LAMP  Ooh, Vietnam. Let me look. One second.
+  21.9        LAMP  No, they don't — Germans can stay up to 45 days without a visa. That's from a rule that runs until March 2028, so it should still hold.
+   question's end at 4.5 s; first word 2257 ms after it; look-ups: done at 6.6 s, ok, 881 ms, 6239 bytes of pages
+
+## look-recipes-03 | looked up once and answered
+   0.0  YOU   Hey Lamp, look up what goes into a green papaya salad.
+   8.8        LAMP  Checking green papaya salad
+  26.1        LAMP  Ooh, som tam! It's green papaya shredded up, with chillies, garlic, lime, fish sauce and palm sugar — and then dried shrimp, peanuts, green beans and cherry tomatoes pounded in a mortar. That's the Thai one, and it takes about t
+   question's end at 5.0 s; first word 1874 ms after it; look-ups: done at 6.7 s, ok, 774 ms, 6246 bytes of pages
+
+## look-weather-04 | looked up once and answered
+   0.0  YOU   Hey Lamp, what's the weather in Da Nang tomorrow?
+  12.1        LAMP  Dongong? Hm, let me look — I'm not sure I know that one. One second.
+  36.7        LAMP  Hm, I found two places that could be it. If you mean Dongying, in Shandong, it's cloudy tomorrow and cold — about minus two at night, up to six in the day, and some rain late in the evening. If you mean Donggang, in Liaoning, th
+   question's end at 4.2 s; first word 1874 ms after it; look-ups: done at 6.2 s, ok, 805 ms, 3641 bytes of pages
+
+## look-prices-04 | looked up once and answered
+   0.0  YOU   Hey Lamp, what does a barrel of Brent oil cost?
+  10.4        LAMP  Ooh, oil. Let me look. One second.
+  31.0        LAMP  Hm, the pages don't quite agree. The newest ones from tonight say around eighty-nine dollars a barrel — one says 89.11, another 89.9. But a technical page from a few minutes ago says 87.86. So call it about eighty-nine, give or
+   question's end at 4.4 s; first word 1888 ms after it; look-ups: done at 6.2 s, ok, 709 ms, 3169 bytes of pages
+
+## look-news-04 | looked up once and answered
+   0.0  YOU   Hey Lamp, what are people talking about in football today?
+  12.5        LAMP  Ooh, football. Let me look and see what people are saying. One second.
+  35.8        LAMP  Ooh, football. The big one is Marcus Rashford — he scored his first United goal in 756 days, and they beat Forest two-nil to climb out of the bottom three. And Barcelona are doing an open training session today, and Lamine Yamal
+   question's end at 5.0 s; first word 2387 ms after it; look-ups: done at 7.2 s, ok, 741 ms, 6424 bytes of pages
+
+## look-sport-04 | looked up once and answered
+   0.0  YOU   Hey Lamp, who won the women's singles at Wimbledon this year?
+  11.0        LAMP  Ooh, Wimbledon. Let me look. One second.
+  27.6        LAMP  Linda Nosková! She beat her fellow Czech Karolína Muchová in three sets, 6-2, 5-7, 6-3 — and she even missed five match points in the second set before she got it. First Grand Slam for her, back in July.
+   question's end at 4.9 s; first word 1984 ms after it; look-ups: done at 7.2 s, ok, 1035 ms, 6390 bytes of pages
+
+## look-opening-hours-04 | looked up once and answered
+   0.0  YOU   Hey Lamp, is the Vatican Museum open on Sundays?
+  11.9        LAMP  Ooh, the Vatican Museums. Let me look. One second.
+  22.4        LAMP  Mostly no — the Vatican Museums are shut on Sundays, except the last Sunday of each month. That one's open nine till two, and it's free.
+   question's end at 4.9 s; first word 2062 ms after it; look-ups: done at 6.9 s, ok, 752 ms, 6080 bytes of pages
+
+## look-people-in-office-04 | looked up once and answered
+   0.0  YOU   Hey Lamp, who is the prime minister of Australia?
+  11.2        LAMP  Ooh, Australia. Let me look. One second.
+  19.2        LAMP  It's Anthony Albanese. The newest page I found is from the twenty-first of December, and it still calls him Prime Minister.
+   question's end at 4.6 s; first word 2188 ms after it; look-ups: done at 6.7 s, ok, 700 ms, 3061 bytes of pages
+
+## look-travel-04 | looked up once and answered
+   0.0  YOU   Hey Lamp, how do I get from Changi airport into town?
+  10.9        LAMP  Ooh, Singapore. Let me look. One second.
+  16.7        LAMP  Okay, so the easy way is the MRT — the station's between Terminal 2 and 3, change at Tanah Merah or Expo, and it's about 35 to 40 minutes to City Hall, for around two dollars. But it doesn't run all night, so if it's late, take
+   question's end at 4.9 s; first word 1781 ms after it; look-ups: done at 6.7 s, ok, 718 ms, 6360 bytes of pages
+
+## look-recipes-04 | looked up once and answered
+   0.0  YOU   Hey Lamp, how long do I roast a sweet potato? Look it up.
+   8.7        LAMP  Checking sweet potato time
+  20.7        LAMP  Okay, sweet potato. Whole ones, about an hour at 425 — fifty to seventy minutes, depending on how big. And you can tell they're done when a knife goes right through.
+   question's end at 5.2 s; first word 2034 ms after it; look-ups: done at 7.0 s, ok, 733 ms, 5614 bytes of pages
+
+## look-weather-05 | looked up once and answered
+   0.0  YOU   Hey Lamp, how windy is it in Chicago today?
+  10.1        LAMP  Chicago! Let me look. One second.
+  26.2        LAMP  Hm, the pages don't agree. The National Weather Service forecast says it's barely windy in Chicago today — only about three to five miles an hour. But another page says gusts up to thirty-five kilometres an hour. Let me try agai
+   question's end at 4.8 s; first word 1654 ms after it; look-ups: done at 6.5 s, ok, 754 ms, 4898 bytes of pages
+
+## look-prices-05 | looked up once and answered
+   0.0  YOU   Hey Lamp, what's Nvidia's share price?
+  10.1        LAMP  Ooh, NVIDIA. Let me look. One second.
+  23.5        LAMP  Hm, the pages don't agree. One says NVIDIA closed at about a hundred and ninety-two dollars, but the others say around a hundred and forty — and none of them say when they're from. Let me try again.
+   question's end at 3.9 s; first word 1811 ms after it; look-ups: done at 5.6 s, ok, 722 ms, 4628 bytes of pages
+
+## look-news-05 | looked up once and answered
+   0.0  YOU   Hey Lamp, any news about SpaceX this week?
+  10.7        LAMP  Ooh, SpaceX! Let me look. One second.
+  19.4        LAMP  Hm, the newest thing I found is from the eighth of December — that's three weeks old now. It says Tesla and SpaceX called off their merger talks over the valuation, and Tesla's stock dropped more than ten percent. Nothing newer
+   question's end at 4.6 s; first word 1870 ms after it; look-ups: done at 6.4 s, ok, 743 ms, 9422 bytes of pages
+
+## look-sport-05 | looked up once and answered
+   0.0  YOU   Hey Lamp, when do the Boston Celtics play next?
+  10.6        LAMP  Ooh, the Celtics! Let me look. One second.
+  17.7        LAMP  Wednesday night — the Celtics are at the Bulls, in Chicago. Eight o'clock your time, seven there.
+   question's end at 4.6 s; first word 1617 ms after it; look-ups: done at 6.1 s, ok, 756 ms, 5080 bytes of pages; done at 8.0 s, ok, 697 ms, 1977 bytes of pages
+
+## look-opening-hours-05 | looked up once and answered
+   0.0  YOU   Hey Lamp, when does the Temple of Literature in Hanoi open?
+  11.3        LAMP  Ooh, Hanoi! Let me look. One second.
+  19.8        LAMP  Eight in the morning, every day — it closes at five. The newest page I found is from October, and it says the same thing.
+   question's end at 5.3 s; first word 1940 ms after it; look-ups: done at 7.1 s, ok, 780 ms, 3124 bytes of pages
+
+## look-people-in-office-05 | looked up once and answered
+   0.0  YOU   Hey Lamp, who runs the European Commission?
+   9.0        LAMP  Ooh, let me look. One second.
+  18.9        LAMP  It's Ursula von der Leyen. The newest page I found is from the sixteenth of December, and it still calls her President of the European Commission.
+   question's end at 4.4 s; first word 1833 ms after it; look-ups: done at 6.3 s, ok, 722 ms, 3689 bytes of pages
+
+## look-travel-05 | looked up once and answered
+   0.0  YOU   Hey Lamp, how far is Ha Long Bay from Hanoi?
+  14.7        LAMP  Hm, I didn't quite catch that one. How long from Hanoi to where?
+   question's end at 4.3 s; first word 3297 ms after it; look-ups: none
+
+## look-recipes-05 | looked up once and answered
+   0.0  YOU   Hey Lamp, find me a simple recipe for hummus.
+  10.4        LAMP  Ooh, hummus! Let me look. One second.
+  26.9        LAMP  Okay, hummus! One can of chickpeas, a quarter cup of tahini, a quarter cup of lemon juice, a garlic clove, olive oil, cumin and salt. Blend it all up, and add a couple spoons of the chickpea water to make it smooth. That's it!
+   question's end at 4.4 s; first word 1974 ms after it; look-ups: done at 6.3 s, ok, 793 ms, 5853 bytes of pages
+
+## look-weather-06 | looked up once and answered
+   0.0  YOU   Hey Lamp, is there snow in Sapporo at the moment?
+  10.7        LAMP  Ooh, Sapporo! Let me look. One second.
+  26.7        LAMP  Ooh, yes — the Sapporo pages say it's snowing right now. One says snow is falling until half past three, and twelve centimetres came down in the last day. It's about minus five, and there's a heavy snow warning for tomorrow.
+   question's end at 4.5 s; first word 2142 ms after it; look-ups: done at 6.5 s, ok, 731 ms, 5712 bytes of pages; done at 8.9 s, ok, 800 ms, 5089 bytes of pages
+
+## look-prices-06 | looked up once and answered
+   0.0  YOU   Hey Lamp, how much is a PlayStation 5 in the US?
+  12.3        LAMP  Ooh, a PlayStation! Let me look. One second.
+  35.4        LAMP  Hm, the pages I found are all about refurbished ones, not new. Sony's own store says a refurbished PS5 Slim is five hundred forty-nine dollars, and the digital one four hundred ninety-nine — and the news pages from early Decembe
+   question's end at 4.8 s; first word 3112 ms after it; look-ups: done at 6.8 s, ok, 693 ms, 6680 bytes of pages
+
+## look-news-06 | looked up once and answered
+   0.0  YOU   Hey Lamp, what's new in Vietnam's economy?
+  10.6        LAMP  Ooh, Vietnam! Let me look. One second.
+  28.2        LAMP  Ooh, Vietnam's doing really well! The World Bank says it's growing about nine point two percent this year — its fastest in thirty years — and trade just passed one point one trillion dollars. That's from the middle of December,
+   question's end at 4.5 s; first word 1889 ms after it; look-ups: done at 6.3 s, ok, 728 ms, 6309 bytes of pages
+
+## look-sport-06 | looked up once and answered
+   0.0  YOU   Hey Lamp, who is top of La Liga?
+  11.1        LAMP  Ooh, football! Let me look. One second.
+  22.9        LAMP  It's Barcelona! They're top with fifty-one points, eight clear of Real Madrid. That's from the twenty-second, just before the Christmas break — so it should still hold.
+   question's end at 4.9 s; first word 2256 ms after it; look-ups: done at 7.3 s, ok, 868 ms, 6212 bytes of pages
+
+## look-opening-hours-06 | looked up once and answered
+   0.0  YOU   Hey Lamp, until when is the Empire State Building open?
+  33.4        LAMP  Hm, the pages don't agree. One pass page says it closes at ten at night, but the CityPASS one, from the fifteenth, says the holiday hours run eight in the morning till one at night through the thirtieth — and last entry is forty
+  34.7        LAMP  Ooh, the Empire State Building! Let me look. One second.
+   question's end at 4.8 s; first word 1900 ms after it; look-ups: done at 6.7 s, ok, 703 ms, 5246 bytes of pages; done at 8.7 s, ok, 815 ms, 5572 bytes of pages
+
+## look-people-in-office-06 | looked up once and answered
+   0.0  YOU   Hey Lamp, who is the president of South Korea?
+   8.3        LAMP  Checking South Korea's president
+  15.2        LAMP  It's Lee Jae Myung. The newest page I found is from yesterday, the twenty-eighth, and it still calls him president.
+   question's end at 4.4 s; first word 2165 ms after it; look-ups: done at 6.3 s, ok, 709 ms, 4616 bytes of pages
+
+## look-travel-06 | looked up once and answered
+   0.0  YOU   Hey Lamp, is there a direct flight from Da Nang to Seoul?
+  31.4        LAMP  Hm, the pages say there's no direct flight from Dongying to Seoul — you'd have to connect, usually through Wuhan or somewhere like that. The fastest ones take about five hours, and the cheapest I saw was around three hundred and
+  34.1        LAMP  Ooh, Dongong — I found two places with a name like that before. Let me look. One second.
+   question's end at 4.8 s; first word 3106 ms after it; look-ups: done at 8.0 s, ok, 705 ms, 8669 bytes of pages; done at 10.2 s, ok, 890 ms, 9374 bytes of pages; done at 12.6 s, ok, 821 ms, 10701 bytes of pages
+
+## look-recipes-06 | looked up once and answered
+   0.0  YOU   Hey Lamp, look up how to make lemon curd.
+   7.7        LAMP  Looking up lemon curd
+  22.4        LAMP  Okay, lemon curd! It's egg yolks, sugar, lemon juice and zest, and butter — whisk it all over low heat till it coats the back of a spoon, about eight to ten minutes, and don't let it boil. Then strain it and chill it.
+   question's end at 4.0 s; first word 2051 ms after it; look-ups: done at 6.0 s, ok, 809 ms, 6334 bytes of pages
+
