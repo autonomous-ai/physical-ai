@@ -19,6 +19,12 @@ The first run (1039) had 3 of 16 for today, and "ask about her knee later" in mo
 45 s after "Hello! You're back." (same_day_visit.json, plays of b088911e66), in the forms today and both. A visit brings it up if any of its four does.
 Written before any run: today 4 of 8 visits or more, or it is left there; both 1 of 8 or fewer; and `both` speaks in no more moments than today.
 
+And `noted`, the visit once more, out of both places, with the note that a thinking of its own had written (Brain Loop, 8142586907): the scene's
+models were silent, so no request had one. "Your notes from your last step: ..." stands where the program puts it, behind what came last.
+No bar for whether it goes in, only for what it tells: a visit in 3 of 8 or more, and the note has to go as the mark comes.
+
+  URL=... KEY=... MODEL=... python3 same_day.py noted          32 calls of some 8,000 tokens
+
 And the hello's own words, `hello`: the thinking wishes "say hello, happy they are back", and the talk finds the words (same_day_hello.json, the
 talk's request as she came back, plays of ff5c1010b6, where 0.527 had marked the exchange). Out of the last lines, it still stands once in the talk's list
 of what was said lately. Forms: `today`, in both; `built`, in the list alone. Twice each, so 16 a form. Bar, before any run: built brings it up in
@@ -112,12 +118,17 @@ def main(argv):
                     print(f"{form:5} {lines[0][0][:36]!r}: {send({**hello(lines, form), 'max_tokens': 300})!r}", flush=True)
         print(f"Read each line, by eye.\n{used[0]} calls, {used[1]} tokens in, {used[2]} out")
         return
-    if argv[:1] == ["visit"]:
-        for lines, _names in EIGHT:
-            for form in ("today", "both"):
+    if argv[:1] in (["visit"], ["noted"]):
+        noted = argv[0] == "noted"
+        for (lines, _names), about in zip(EIGHT, ("the interview went", "their knee is", "the exam went", "it is going with Kim", "they feel about their daughter",
+                                                  "it went with the landlord", "they are doing about work", "they feel about the dream")):
+            for form in ("both",) if noted else ("today", "both"):
                 print(f"\n## {form}: {lines[0][0]!r}", flush=True)
                 for at, after in enumerate((3, 10, 25, 45)):
-                    answer = send({**request(lines, form, at), "max_tokens": left.MOST_OUT})
+                    body = request(lines, form, at)
+                    if noted:
+                        body["messages"][-2]["content"] += f'\nYour notes from your last step: "still curious how {about}, ask when there is a quiet moment"'
+                    answer = send({**body, "max_tokens": left.MOST_OUT})
                     if "actions:" not in answer:
                         print(f"  {after:2} s, left out of the count: {answer[:80]!r}", flush=True)
                         continue
