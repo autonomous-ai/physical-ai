@@ -15,7 +15,9 @@ place of the one that thinks. Else, if of those who want the rest at most 2 of t
 the one that thinks is waited for as today. Else it stays as it is.
 **The first run (28 Dec, 23:59): no.** 23 of 37 who want it, 14 of 24 who come back to one: neither way. In 0.3 s.
 SAYS=1 asks the same model, still without thinking, to write first in a few words what they do with that line, and then the one word: what it says is what
-it decides on. Same lines, same bars.
+it decides on. Same lines, same bars. **The second run (29 Dec, 00:05):** it was read by its last word, and behind its "yes" the model often writes the rest
+itself, so the table under it is wrong. Read where it was asked for, on the line behind the few words: 55 of the 60, 2 of the 37 who want it get a no; 76 of
+78, 24 of 24, 11 of 12. So `rest_later.md` is asked so, and of `rest.md` the no ends the wait.
 Some 175 short calls, one after the other; every line is invented and every answer printed. Limits and late ones as in `since_then.py`."""
 import json
 import os
@@ -63,10 +65,15 @@ def asks():
         yield {"of": "before", "kind": one["kind"], "words": one["words"], "wants": one["wants"]}, with_its_end("before", S.which(one))
 
 
+def answer(said):
+    """The word behind what it says first: the first of the next line, whatever follows it; the last one where all is in one line."""
+    lines = [words for line in said.lower().splitlines() if (words := re.findall(r"[^\W_]+", line))]
+    return "" if not lines else lines[1][0] if len(lines) > 1 else lines[0][-1]
+
+
 def read(of, said):
     """As the mind reads it: only a yes is one, and without a clear number no rest is said."""
-    words = re.findall(r"[^\W_]+", said.lower())
-    word = words[-1 if SAYS else 0] if words else ""
+    word = answer(said) if SAYS else next(iter(re.findall(r"[^\W_]+", said.lower())), "")
     return ("yes" if word == "yes" else "no") if of == "just now" else (word if word.isdigit() else "none")
 
 
@@ -89,7 +96,7 @@ def main():
             time.sleep(60)
             continue
         lates = 0
-        row.update(said=" ".join(said.split())[:160], took=round(time.monotonic() - began, 2))
+        row.update(said=" / ".join(line.strip() for line in said.splitlines() if line.strip())[:160], took=round(time.monotonic() - began, 2))
         row["right"] = read(row["of"], said) == row["wants"]
         rows.append(row)
         print(json.dumps(row, ensure_ascii=False), flush=True)
