@@ -3121,7 +3121,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             list.push(listed);
         }
     }
-    list.sort_by_key(|row| pai_msgs::SkillSection::position(row.section.as_ref()));
+    // The thinking reads this order. Only the catalog and the app sort by section.
     list
 }
 
@@ -14953,7 +14953,7 @@ mod tests {
         let engine = Engine::new(skills);
         let before: Vec<_> = engine.skills().iter().map(|s| &s.name).collect();
         let brief = listed(&engine);
-        let rows: Vec<_> = brief
+        let rows: std::collections::BTreeMap<_, _> = brief
             .iter()
             .filter_map(|s| Some((&s.skill, s.section.as_ref()?)))
             .collect();
@@ -14961,11 +14961,22 @@ mod tests {
             .iter()
             .filter_map(|s| Some((&s.name, s.section.as_ref()?)))
             .collect();
-        assert_eq!(rows, cards);
         assert_eq!(rows.len(), 21);
+        assert_eq!(cards.len(), rows.len());
+        assert_eq!(rows, cards.iter().copied().collect());
+        let in_brief = brief
+            .iter()
+            .filter(|s| s.section.is_some())
+            .map(|s| &s.skill);
+        assert!(
+            in_brief.eq(before
+                .iter()
+                .copied()
+                .filter(|name| rows.contains_key(name)))
+        );
         let mut group = "";
         let mut index = String::new();
-        for (i, (name, section)) in rows.into_iter().enumerate() {
+        for (i, (name, section)) in cards.into_iter().enumerate() {
             assert_eq!(usize::from(section.order.get()), i + 1);
             if group != section.group {
                 group = &section.group;
