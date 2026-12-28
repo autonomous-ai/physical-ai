@@ -1,0 +1,62 @@
+32 played lines in 1 lists; 0 with no line at all, 2 heard as two or more, 0 where a reader failed
+
+## pai-hear, the words that count: 32 of 32 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 1 | 1 (100) | 100.0 | 1 of 1 | 1 | -0.03 s, nine in ten by -0.03 |
+| a call in a talk | 16 | 15 (93) | 100.0 | 16 of 16 | 14 | 0.22 s, nine in ten by 0.42 |
+| a long one | 2 | 2 (100) | 100.0 | 2 of 2 | 2 | 0.12 s, nine in ten by 0.14 |
+| into its own words | 1 | 1 (100) | 100.0 | 0 of 1 | 1 | 0.32 s, nine in ten by 0.32 |
+| without its name | 12 | 11 (91) | 96.7 | 0 of 0 | 10 | 0.21 s, nine in ten by 0.35 |
+| all | 32 | 30 (93) | 99.0 | 19 of 20 | 28 | 0.21 s, nine in ten by 0.38 |
+the words too many: in front, the lamp's name again, 1: 1 lines
+what is wrong: another word 1, more words 1
+
+## Parakeet, the first words: 4 of 32 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 1 | 1 (100) | 100.0 | 1 of 1 | 1 | -0.03 s, nine in ten by -0.03 |
+| a call in a talk | 2 | 2 (100) | 100.0 | 2 of 2 | 2 | 0.13 s, nine in ten by 0.33 |
+| without its name | 1 | 0 (0) | 66.7 | 0 of 0 | 0 | -0.09 s, nine in ten by -0.09 |
+| all | 4 | 3 (75) | 91.7 | 3 of 3 | 3 | -0.05 s, nine in ten by 0.33 |
+what is wrong: another word 1
+
+## Nova, the better words: 31 of 32 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 1 | 1 (100) | 100.0 | 1 of 1 | 0 | 0.73 s, nine in ten by 0.73 |
+| a call in a talk | 16 | 15 (93) | 100.0 | 16 of 16 | 13 | 0.23 s, nine in ten by 0.61 |
+| a long one | 2 | 2 (100) | 100.0 | 2 of 2 | 2 | 0.12 s, nine in ten by 0.14 |
+| into its own words | 1 | 1 (100) | 100.0 | 0 of 1 | 1 | 0.32 s, nine in ten by 0.32 |
+| without its name | 11 | 11 (100) | 100.0 | 0 of 0 | 10 | 0.22 s, nine in ten by 0.35 |
+| all | 31 | 30 (96) | 100.0 | 19 of 20 | 26 | 0.22 s, nine in ten by 0.60 |
+the words too many: in front, the lamp's name again, 1: 1 lines
+what is wrong: more words 1
+
+read by the quick reader alone: 1 lines, right 0; by the good one: 31, right 30
+of the quick one's, one line each and only words too many: 0; right at a pause and longer at the end: 0, too long at the pause already: 0, never told before the end: 0
+
+| a line read whole more than once | who had the last word | lines |
+|---|---|---:|
+| right, and wrong in the end | the last by nova, better | 1 |
+| the same | the last by nova, at its end | 25 |
+| the same | the last by nova, better | 2 |
+| the same | the last by parakeet, coming | 1 |
+| wrong, and right in the end | the last by nova, at its end | 1 |
+
+the quick reader's lines that nobody went on with after the pause: 1, and 0 whose turns aren't in the record, 0 where the turns and the length of the speech disagree
+changed by what came behind: 0
+
+of 20 calls by name: judged a stop or a wait 0, answered aloud 20, that answer broken off 1
+
+both had it, 3: right both 2, Parakeet alone 1, Nova alone 0
+
+| | lines | every word right in the end |
+|---|---:|---:|
+| voice Daniel | 32 | 30 |
+| list t1229d-pm-evening | 32 | 30 |
+
+| wrong in the end | voice | kind | lines | played words lost | others there | first words | better words |
+|---|---|---|---:|---|---:|---|---|
+| t1229d-pm-evening 25-phone2 | Daniel | without its name | 1 | at like | 3 | another word | - |
+| t1229d-pm-evening 26-sister | Daniel | a call in a talk | 1 | none | 1 | right | more words |
