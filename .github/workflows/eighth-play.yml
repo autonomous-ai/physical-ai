@@ -1,0 +1,18 @@
+# This branch only, never merged.
+name: eighth-play
+on:
+  push:
+    branches: ['eighth/play-slow-open-a']
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev pkg-config >/dev/null
+          rustup toolchain install 1.96.0 --profile minimal -c clippy
+          cd os
+          for ms in 3000 200; do echo "PLAY OPEN $ms ms"; PLAY_OPEN_MS=$ms cargo +1.96.0 test --locked -q -p pai-ears --bin pai-ears play_slow_open -- --nocapture 2>&1 | grep -E "PLAY|^error|panicked|test result"; done

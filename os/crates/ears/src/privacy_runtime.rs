@@ -45,6 +45,8 @@ enum Device {
 
 impl Device {
     fn open(name: &str, bus_root: Option<&Path>) -> io::Result<Self> {
+        let ms = std::env::var("PLAY_OPEN_MS").ok().and_then(|ms| ms.parse().ok()).unwrap_or(0);
+        std::thread::sleep(Duration::from_millis(ms));
         if pai_ears::bus_input::is_bus_device(name) {
             let bus = match bus_root {
                 Some(root) => Bus::new(root)?,
@@ -969,6 +971,36 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn play_slow_open() {
+        let root = std::env::temp_dir().join(format!("play-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut gate = bus
+            .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
+            .unwrap();
+        gate.stamp_monotonic_clock();
+        let mut said = bus.subscribe(Diagnostic::TOPIC, "play").unwrap();
+        let arguments = Arguments {
+            device: "null".into(),
+            rise_db: Settings::default().rise_db,
+            bus: Some(root.clone()),
+        };
+        std::thread::spawn(move || run(&arguments));
+        let yes: GateSenses = serde_json::from_str(r#"{"open":true}"#).unwrap();
+        let (start, mut next) = (std::time::Instant::now(), 0u64);
+        while start.elapsed() < Duration::from_secs(30) {
+            if pai_ipc::monotonic_us() >= next {
+                next = pai_ipc::monotonic_us() + 500_000;
+                gate.publish_json(pai_ipc::monotonic_us(), &yes).unwrap();
+            }
+            if let Some(message) = said.recv(Duration::from_millis(5)).unwrap() {
+                let diagnostic: Diagnostic = message.parse().unwrap();
+                println!("PLAY {:4.1} s  {}", start.elapsed().as_secs_f32(), diagnostic.message);
+            }
+        }
+    }
 
     /// No classifier on any route but `on` and `no-slide`: no thread, no
     /// handoff, no publisher, and the yes is never asked for.
