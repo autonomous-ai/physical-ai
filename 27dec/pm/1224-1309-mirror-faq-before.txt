@@ -1,0 +1,6 @@
+MISS faq comes | Wait, can you actually see me right now or is that light just for show? | [] | [feel curious] [peek] Let me take a look.
+MISS faq comes | What's the ring of light around your head for, does it mean something? | [] | [feel curious] It's my face! It changes color and brightness to show how I'm feeling or to match the mood. Like right now, it's just a friendly glow.
+MISS faq comes | Do you record everything I say in here, or only when I talk to you? | [] | [feel curious] I don't actually have a memory of our conversations unless I use my tools to remember things. I can remember specific things you tell me, but I don't record everything automatically. Is that a relief or a disappointment?
+MISS faq comes | How do I make you stop listening for a while without unplugging you? | [] | [feel curious] [lamp_help]
+MISS faq comes | Your arm moved on its own when I walked past, is that normal? | [] | [feel curious] [peek] Yeah, that's totally normal! My arm and head have their own motors, so they can move by themselves at any moment. It's like a little twitch!
+ok   faq comes | The app wanted a pairing code the first time, where do I find that again? | [('lamp_help', '{"topic": "setup"}')] | 
